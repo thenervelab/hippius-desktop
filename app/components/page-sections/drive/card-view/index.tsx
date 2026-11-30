@@ -3,7 +3,7 @@ import { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
 import { FileCardSkeleton } from "./CardViewSkeleton";
 import { useLoadMoreSentinel } from "@/app/lib/hooks/use-load-more-sentinel";
 import { Button } from "@/components/ui/button";
-import { MoreVertical, Download, FolderOpen, FolderSymlink, Link2, MonitorDown, Pencil } from "lucide-react";
+import { MoreVertical, Download, FolderOpen, FolderSymlink, Link2, MonitorDown, Pencil, SquareCheck } from "lucide-react";
 import { useAtomValue } from "jotai";
 import {
   driveTrashEnabledAtom,
@@ -53,8 +53,9 @@ import { Folder } from "@/app/components/ui/icons";
 import { generateFolderUrl } from "@/app/utils/folderUrlUtils";
 import { pageFolderHref, useDriveRoute } from "@/app/components/page-sections/drive/driveRoute";
 import { useFileSelection } from "@/app/contexts/FileSelectionContext";
+import { useCardModifierSelect } from "./useCardModifierSelect";
 import useDeleteFile from "@/app/lib/hooks/use-delete-file";
-import { TrashRequestRunner, offersDeleteOnRow, useDeleteMenuAction, type DeleteMode } from "@/app/lib/trash/deleteMode";
+import { SELECT_LABEL, TrashRequestRunner, offersDeleteOnRow, offersSelectOnRow, useDeleteMenuAction, type DeleteMode } from "@/app/lib/trash/deleteMode";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { revealFile } from "@/lib/utils/revealFile";
 import { saveFileToDesktop } from "@/lib/utils/saveFileToDesktop";
@@ -125,6 +126,7 @@ const CardView: FC<CardViewProps> = ({
   const { basePath } = driveRoute;
   const { isSelectionMode, selectedFiles, enterSelectionModeAndSelectFile } =
     useFileSelection();
+  const { onCardClick } = useCardModifierSelect(files);
   const driveMove = useDriveMove();
   const currentFolder = normalizePath(currentSubfolderPath);
   // Star / Unstar in every card menu; the drives on screen are fetched once.
@@ -248,11 +250,13 @@ const CardView: FC<CardViewProps> = ({
                   <FileCard
                     file={file}
                     state={cardState}
-                    onClick={() => {
+                    onClick={(e) => {
                       // Don't handle card clicks if dropdown menu is open
                       if (openMenuIndex === index) {
                         return;
                       }
+                      // Cmd/Shift-click selects (`useCardModifierSelect`).
+                      if (onCardClick(file, e)) return;
 
                       // Normal mode behavior - only if not in selection mode
                       if (!isSelectionMode) {
@@ -530,6 +534,26 @@ const CardView: FC<CardViewProps> = ({
                               if (driveMove.canMove(file)) {
                                 driveMove.openMoveDialog([file], currentFolder);
                               }
+                            },
+                          }]
+                            : []),
+                          // Select: with Trash on, Delete moves one card
+                          // at once; this picks many to move together.
+                          ...(offersSelectOnRow(
+                            file,
+                            trashEnabled,
+                            offersWriteAction(file, memberDriveLabels, writableMemberDriveLabels),
+                          )
+                            ? [{
+                            icon: <SquareCheck className="size-4" />,
+                            itemTitle: SELECT_LABEL,
+                            onItemClick: (e?: React.MouseEvent) => {
+                              if (e) {
+                                e.preventDefault();
+                                e.stopPropagation();
+                              }
+                              setOpenMenuIndex(null);
+                              enterSelectionModeAndSelectFile(file);
                             },
                           }]
                             : []),

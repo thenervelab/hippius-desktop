@@ -107,13 +107,13 @@ import { useDriveMove } from "../move/DriveMoveProvider";
 import { rowDropClass, useHoverExpand, useMoveRow } from "../move/useMoveDnd";
 import { rangeBetween } from "@/app/lib/drive-move/moveLogic";
 import { MOVE_DISABLED_TOOLTIP } from "@/app/lib/utils/renameGating";
-import { FolderSymlink } from "lucide-react";
+import { FolderSymlink, SquareCheck } from "lucide-react";
 import { rowLabels, useStars } from "@/app/lib/starred/useStars";
 import { canStar } from "@/app/lib/starred/starState";
 import { starMenuItem, withStarItem } from "@/app/lib/starred/starMenu";
 import { useFolderAggregateSelection } from "@/app/lib/hooks/use-folder-aggregate-selection";
 import useDeleteFile from "@/app/lib/hooks/use-delete-file";
-import { TrashRequestRunner, offersDeleteOnRow, useDeleteMenuAction, type DeleteMode } from "@/app/lib/trash/deleteMode";
+import { SELECT_LABEL, TrashRequestRunner, offersDeleteOnRow, offersSelectOnRow, useDeleteMenuAction, type DeleteMode } from "@/app/lib/trash/deleteMode";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { revealFile } from "@/lib/utils/revealFile";
 import { saveFileToDesktop } from "@/lib/utils/saveFileToDesktop";
@@ -468,7 +468,12 @@ const DriveFileRow = memo(function DriveFileRow({
           isDeleting && "opacity-50 cursor-not-allowed pointer-events-none",
           isSelectionMode && canSelectRow && "cursor-pointer",
           // A Cmd/Shift selection highlights the same way, without the mode.
-          isSelectedRow && canSelectRow && "bg-primary-60/10",
+          // Under the same `odd:`/`even:` variants as the stripes: a plain
+          // `bg-` loses to them, which left a Cmd-clicked row looking
+          // unselected.
+          isSelectedRow &&
+            canSelectRow &&
+            "odd:bg-primary-60/10 even:bg-primary-60/10 dark:odd:bg-primary-60/20 dark:even:bg-primary-60/20",
           isSelectionMode &&
             !isSelectedRow &&
             canSelectRow &&
@@ -1013,6 +1018,22 @@ const FilesTable: FC<FilesTableProps> = memo(
       ],
     );
 
+    // "Select" in a row menu: open the checkboxes with this row ticked,
+    // annotated like Delete's selection (a folder row carries only its
+    // name, so where it was listed keeps its key unique). A row in an
+    // expanded subtree passes its own folder.
+    const handleSelectRow = useCallback(
+      (file: FormattedUserFile, parentSubFolderPath?: string) => {
+        enterSelectionModeAndSelectFile({
+          ...file,
+          parentRelativePath: file.isFolder
+            ? (parentSubFolderPath ?? normalizedSubfolderPath)
+            : file.parentRelativePath,
+        });
+      },
+      [enterSelectionModeAndSelectFile, normalizedSubfolderPath],
+    );
+
     // Handle file deletion with captured files from confirmation dialog
     const handleDeleteSelectedFiles = useCallback(
       (capturedFiles: FormattedUserFile[], turnOffLinks?: string[][], mode?: DeleteMode) => {
@@ -1491,6 +1512,24 @@ const FilesTable: FC<FilesTableProps> = memo(
                 },
               ]
             : []),
+          // Select: with Trash on, Delete moves this one row at once, so
+          // this is how many rows are picked and moved together.
+          ...(offersSelectOnRow(
+            file,
+            trashEnabled,
+            offersWriteAction(file, memberDriveLabels, writableMemberDriveLabels),
+          )
+            ? [
+                {
+                  icon: <SquareCheck className="size-4" />,
+                  itemTitle: SELECT_LABEL,
+                  disabled: itemDeleting,
+                  onItemClick: () => {
+                    if (!itemDeleting) handleSelectRow(file, parentSubFolderPath);
+                  },
+                },
+              ]
+            : []),
           // Delete is gated by both sync state (unassigned files are
           // mid-upload) and live deletion state (already in flight). A
           // cloud-only row has it only while the server has Trash (Rust
@@ -1533,6 +1572,7 @@ const FilesTable: FC<FilesTableProps> = memo(
         handleSetSelectedFile,
         localHandleShowFileDetails,
         handleDeleteFile,
+        handleSelectRow,
         deleteMenuLabelFor,
         trashEnabled,
         getParam,

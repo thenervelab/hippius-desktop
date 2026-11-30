@@ -473,6 +473,10 @@ const DriveContent: FC<DriveContentProps> = ({
             deleteMenu.run(file, () => enterSelectionModeAndSelectFile(file));
             setContextMenu(null);
           }}
+          onSelect={(file) => {
+            enterSelectionModeAndSelectFile(file);
+            setContextMenu(null);
+          }}
           onFileDownload={handleFileDownload}
           onSelectFile={(file) => {
             setSelectedFile(file, contextMenu.previewList ?? null);
