@@ -277,6 +277,7 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 
 ### Fixed
 
+- **You can move many files to Trash at once again.** Choose Select from a file's menu (or Cmd-click and Shift-click), tick the files you want, and Move to Trash sends them all together with one Undo. It works in My Drive, in drives you browse from Hippius, in Shared drives, on Recent files and Starred, in list and card views. If some can't be moved, the message says which.
 - **Move to Trash from Recent files finishes right away.** A file from a large drive, such as a phone backup with thousands of photos, no longer leaves "Moving to Trash" spinning for minutes, and the toast ends as soon as the file is in Trash.
 - **Move to Trash works on files and folders you browse from Hippius.** In a drive or folder that isn't synced on this computer, the row menu, the right-click menu, the viewer and the selection bar now offer Move to Trash (and Delete forever where you own or manage the drive), with Undo like everywhere else.
 - **Deleting a whole drive now says plainly that it doesn't go to Trash.** The confirmation reads "Drives don't go to Trash. This deletes every file in it for good." before you type the drive's name.

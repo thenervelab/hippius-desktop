@@ -10,11 +10,24 @@ import { movedToTrashMessage, retentionDays, retentionNotice, undoneMessage } fr
 /** How long Undo stays offered. */
 export const UNDO_TOAST_MS = 8000;
 
-/** The note under the toast for items that did not go to Trash. */
+/** Names a toast spells out before it counts the rest. */
+const NAMED_FAILURES = 2;
+
+/**
+ * The note under the toast for items that did not go to Trash, while the
+ * rest did. One: Rust's reason. More: which ones, by name (two, then a
+ * count), so a person knows what is still where it was.
+ */
 export function failedNote(failed: MoveToTrashResult["failed"]): string | undefined {
   if (failed.length === 0) return undefined;
   if (failed.length === 1) return failed[0].error;
-  return `${failed.length.toLocaleString("en-US")} items couldn't be moved to Trash.`;
+  const names = failed.map((f) => `“${f.name.split("/").pop() || f.name}”`);
+  const rest = names.length - NAMED_FAILURES;
+  const who =
+    rest <= 0
+      ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`
+      : `${names.slice(0, NAMED_FAILURES).join(", ")} and ${rest.toLocaleString("en-US")} more`;
+  return `${who} couldn't be moved to Trash.`;
 }
 
 export function showMovedToTrashToast({

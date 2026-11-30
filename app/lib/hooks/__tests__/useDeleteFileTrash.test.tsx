@@ -143,6 +143,76 @@ describe("useDeleteFile in trash mode", () => {
     expect(options.id).toBe("toast-id");
   });
 
+  // Many rows picked in a drive browsed from the server and on Recent, moved
+  // from the selection bar: one call to Rust for all of them (it groups by
+  // drive), each file named with its id so none needs its folder listed.
+  const BROWSED = [
+    { name: "a.jpg", actualFileName: "Photos/a.jpg", fileId: "a1".repeat(32), label: "Phone", remoteDriveLabel: "Phone", isAssigned: true },
+    { name: "b.jpg", actualFileName: "Photos/b.jpg", fileId: "b2".repeat(32), label: "Phone", remoteDriveLabel: "Phone", isAssigned: true },
+    { name: "Trip", actualFileName: "Trip", source: "remote://Phone", label: "Phone", isFolder: true, parentRelativePath: "Photos", isAssigned: true },
+  ] as unknown as FormattedUserFile[];
+
+  it("moves many rows to Trash in one call, each file by its id, with one toast and one Undo", async () => {
+    moveResult = { trashed: 4, failed: [], hold: "bulk-hold", undoable: true, retentionDays: 30 };
+    const result = renderDeleteHook([...BROWSED, RECENT_ROW]);
+    await act(async () => {
+      result.current.mutate({ mode: "trash" });
+    });
+    await waitFor(() => expect(toast.success).toHaveBeenCalled());
+
+    const calls = invokeCalls.filter(([cmd]) => cmd === "move_to_trash");
+    expect(calls).toHaveLength(1);
+    expect(calls[0][1].files).toEqual([
+      { name: "Photos/a.jpg", source: null, label: "Phone", fileId: "a1".repeat(32) },
+      { name: "Photos/b.jpg", source: null, label: "Phone", fileId: "b2".repeat(32) },
+      // A folder has no id: Rust reads its tree by its path.
+      { name: "Photos/Trip", source: null, label: "Phone", fileId: null },
+      { name: RECENT_ROW.actualFileName, source: null, label: "Phone", fileId: "ab".repeat(32) },
+    ]);
+    expect(vi.mocked(toast.loading).mock.calls[0][0]).toBe("Moving 4 items to Trash…");
+
+    expect(toast.success).toHaveBeenCalledTimes(1);
+    const [title, options] = vi.mocked(toast.success).mock.calls[0] as [
+      string,
+      { action?: { label: string; onClick: () => void } },
+    ];
+    expect(title).toBe("Moved 4 items to Trash");
+    expect(options.action?.label).toBe("Undo");
+    await act(async () => {
+      options.action!.onClick();
+    });
+    await waitFor(() => expect(invokeCalls.some(([cmd]) => cmd === "undo_move_to_trash")).toBe(true));
+    // One Undo puts every item back: the one hold covers them all.
+    expect(invokeCalls.filter(([cmd]) => cmd === "undo_move_to_trash")).toEqual([
+      ["undo_move_to_trash", { accountId: "5TestAddress", hold: "bulk-hold" }],
+    ]);
+  });
+
+  it("says how many moved and names the ones that did not, keeping Undo for the rest", async () => {
+    moveResult = {
+      trashed: 2,
+      failed: [{ name: "Photos/Trip", error: "x" }, { name: RECENT_ROW.actualFileName, error: "y" }],
+      hold: "bulk-hold",
+      undoable: true,
+      retentionDays: 30,
+    };
+    const result = renderDeleteHook([...BROWSED, RECENT_ROW]);
+    await act(async () => {
+      result.current.mutate({ mode: "trash" });
+    });
+    await waitFor(() => expect(toast.success).toHaveBeenCalled());
+    const [title, options] = vi.mocked(toast.success).mock.calls[0] as [
+      string,
+      { description?: string; action?: { label: string } },
+    ];
+    expect(title).toBe("Moved 2 items to Trash");
+    expect(options.description).toBe(
+      `“Trip” and “${RECENT_ROW.name}” couldn't be moved to Trash. Items in Trash are deleted forever after 30 days.`,
+    );
+    expect(options.action?.label).toBe("Undo");
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
   it("releases the hold when the toast closes without Undo", async () => {
     const result = renderDeleteHook();
     await act(async () => {
