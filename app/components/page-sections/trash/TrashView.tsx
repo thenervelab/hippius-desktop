@@ -1,6 +1,13 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  createColumnHelper,
+  getCoreRowModel,
+  getSortedRowModel,
+  useReactTable,
+  type SortingState,
+} from "@tanstack/react-table";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { MoreVertical, RotateCcw, Trash2 } from "lucide-react";
@@ -11,6 +18,19 @@ import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select/Select";
 import ConfirmationDialog from "@/app/components/ConfirmationDialog";
 import TableActionMenu, { type ActionItem } from "@/app/components/ui/alt-table/TableActionMenu";
+import * as TableModule from "@/app/components/ui/alt-table";
+import MiddleTruncatedName from "@/components/ui/MiddleTruncatedName";
+import FileCheckbox from "@/components/page-sections/drive/files-table/FileCheckbox";
+import { FolderRowsSkeleton } from "@/components/page-sections/drive/files-table/FilesTableSkeleton";
+import {
+  FILE_TABLE_CELL_CLASS,
+  FILE_TABLE_HEADER_CELL_CLASS,
+  FILE_TABLE_META_TEXT_CLASS,
+  FILE_TABLE_ROW_CLASS,
+  FILE_TABLE_ROW_SELECTED_CLASS,
+  SELECTION_COLUMN_WIDTH_PX,
+} from "@/components/page-sections/drive/files-table/fileTableStyles";
+import { macosNameCmp } from "@/app/lib/utils/fileSort";
 import NameClashDialog from "@/components/page-sections/drive/move/NameClashDialog";
 import type { Clash, ClashAnswers } from "@/app/lib/drive-move/runMove";
 import { getFileIcon } from "@/lib/utils/fileTypeUtils";
@@ -42,7 +62,6 @@ import {
   daysUntilDeleted,
   deletedExact,
   deletedForeverIn,
-  deletedForeverPhrase,
   emptyTrashNote,
   emptyTrashText,
   itemCount,
@@ -58,9 +77,18 @@ export const TRASH_QUERY_KEY = "drive-trash";
 const ALL_DRIVES = "__all__";
 const NO_DELETE_REASON = "Only the drive's owner or a manager can delete forever.";
 
-/** Six columns from `lg` up; name, a meta line and the menu below it. */
-const GRID =
-  "grid items-center gap-x-3 grid-cols-[20px_minmax(0,1fr)_auto] lg:grid-cols-[20px_minmax(0,2.2fr)_minmax(0,1.5fr)_112px_88px_64px]";
+/**
+ * Column widths in px. "Deleted forever" is sized so its header never wraps;
+ * Name and Location share what is left, down to the 900px window.
+ */
+const COLUMN_PX: Record<string, number> = {
+  selection: SELECTION_COLUMN_WIDTH_PX,
+  deleted: 136,
+  size: 96,
+  actions: 40,
+};
+const COLUMN_ORDER = ["selection", "name", "location", "deleted", "size", "actions"] as const;
+const columnHelper = createColumnHelper<TrashRow>();
 
 /**
  * Drive Trash: every item deleted from this account's drives and the drives
@@ -308,6 +336,13 @@ export default function TrashView() {
     [busy],
   );
 
+  const toggleAll = useCallback(
+    () => setSelected(allSelected ? new Set() : new Set(rows.map(rowKey))),
+    [allSelected, rows],
+  );
+  const restoreOne = useCallback((row: TrashRow) => void restore([row]), [restore]);
+  const askDeleteForeverOne = useCallback((row: TrashRow) => askDeleteForever([row]), [askDeleteForever]);
+
   // Escape clears the selection; Cmd+A (Ctrl+A) selects every row; the
   // delete keys ask "Delete forever?" for the selection.
   useEffect(() => {
@@ -396,67 +431,28 @@ export default function TrashView() {
         ) : rows.length === 0 ? (
           <StateCard icon title="Trash is empty" note={emptyTrashNote(retention)} />
         ) : (
-          <div
-            role="table"
-            aria-label="Trash"
-            className="overflow-hidden rounded-lg border border-grey-80 bg-white dark:border-[#2c2c2c] dark:bg-[#111111]"
-          >
-            <div
-              role="row"
-              className={cn(
-                GRID,
-                "border-b border-grey-80 px-3 py-2 text-xs font-medium uppercase tracking-[0.04em] text-grey-50 dark:border-[#2c2c2c] dark:text-grey-dark-600",
-              )}
-            >
-              <span role="columnheader">
-                <input
-                  type="checkbox"
-                  aria-label={allSelected ? "Clear selection" : "Select all"}
-                  checked={allSelected}
-                  ref={(el) => {
-                    if (el) el.indeterminate = selectedRows.length > 0 && !allSelected;
-                  }}
-                  onChange={() => setSelected(allSelected ? new Set() : new Set(rows.map(rowKey)))}
-                  className="size-4 cursor-pointer accent-primary-50"
-                />
-              </span>
-              <span role="columnheader">Name</span>
-              <span role="columnheader" className="hidden lg:block">
-                Location
-              </span>
-              <span role="columnheader" className="hidden lg:block">
-                Deleted forever
-              </span>
-              <span role="columnheader" className="hidden text-right lg:block">
-                Size
-              </span>
-              <span role="columnheader" className="sr-only lg:not-sr-only" />
-            </div>
-            {rows.map((row) => (
-              <TrashListRow
-                key={rowKey(row)}
-                row={row}
-                retention={retention}
-                selected={selected.has(rowKey(row))}
-                busy={busy}
-                onToggle={toggle}
-                onRestore={(r) => void restore([r])}
-                onDeleteForever={(r) => askDeleteForever([r])}
-              />
-            ))}
-          </div>
+          <TrashTable
+            rows={rows}
+            retention={retention}
+            selected={selected}
+            busy={busy}
+            onToggle={toggle}
+            onToggleAll={toggleAll}
+            onRestore={restoreOne}
+            onDeleteForever={askDeleteForeverOne}
+          />
         )}
       </div>
 
       {selectedRows.length > 0 && (
-        <div className="fixed bottom-8 left-1/2 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2">
+        <div className="fixed bottom-8 left-1/2 z-50 w-full max-w-lg -translate-x-1/2">
           <div
             role="toolbar"
             aria-label="Selected items"
             className="flex items-center justify-between gap-2 rounded-full bg-primary-50 px-4 py-2 text-grey-100 shadow-lg"
           >
             <span className="min-w-0 truncate text-sm font-medium">{selectedRows.length} selected</span>
-            <div className="flex shrink-0 items-center gap-1">
+            <div className="flex shrink-0 items-center gap-2">
               <Button
                 variant="ghost"
                 size="sm"
@@ -522,34 +518,202 @@ export default function TrashView() {
   );
 }
 
-function TrashListRow({
+type TrashTableProps = {
+  rows: TrashRow[];
+  retention: number;
+  selected: Set<string>;
+  busy: boolean;
+  onToggle: (row: TrashRow) => void;
+  onToggleAll: () => void;
+  onRestore: (row: TrashRow) => void;
+  onDeleteForever: (row: TrashRow) => void;
+};
+
+/**
+ * The Trash list, built from the same table parts as Drive's files table so
+ * the two look the same. Unlike Drive, the checkbox column is always shown.
+ */
+function TrashTable({ rows, retention, selected, busy, onToggle, onToggleAll, onRestore, onDeleteForever }: TrashTableProps) {
+  const [sorting, setSorting] = useState<SortingState>([]);
+  const selectedCount = rows.filter((r) => selected.has(rowKey(r))).length;
+  const allSelected = rows.length > 0 && selectedCount === rows.length;
+
+  const columns = useMemo(
+    () => [
+      columnHelper.display({
+        id: "selection",
+        enableSorting: false,
+        header: () => (
+          <div className="flex h-full items-center justify-center">
+            <FileCheckbox
+              selected={allSelected}
+              indeterminate={selectedCount > 0}
+              onChange={onToggleAll}
+              ariaLabel={allSelected ? "Clear selection" : "Select all"}
+            />
+          </div>
+        ),
+        cell: ({ row }) => (
+          <div className="flex h-full items-center justify-center">
+            <FileCheckbox
+              selected={selected.has(rowKey(row.original))}
+              onChange={() => onToggle(row.original)}
+              ariaLabel={`Select ${row.original.name}`}
+            />
+          </div>
+        ),
+      }),
+      columnHelper.accessor("name", {
+        id: "name",
+        header: "Name",
+        sortingFn: (a, b, id) => macosNameCmp(a.getValue<string>(id), b.getValue<string>(id)),
+        cell: ({ row }) => <TrashNameCell row={row.original} />,
+      }),
+      columnHelper.accessor((r) => locationOf(r.driveName, r.parentPath), {
+        id: "location",
+        header: "Location",
+        sortingFn: (a, b, id) => macosNameCmp(a.getValue<string>(id), b.getValue<string>(id)),
+        cell: ({ getValue }) => (
+          <div className={FILE_TABLE_META_TEXT_CLASS} title={getValue()}>
+            {getValue()}
+          </div>
+        ),
+      }),
+      // Sorted by when the server deletes it forever, soonest first.
+      columnHelper.accessor((r) => r.purgeAt || r.trashedAt + retention * 86_400, {
+        id: "deleted",
+        header: "Deleted forever",
+        sortDescFirst: false,
+        cell: ({ row }) => {
+          const status = rowStatus(row.original);
+          const exact = `Moved to Trash ${deletedExact(row.original.trashedAt)}`;
+          return (
+            <div className={FILE_TABLE_META_TEXT_CLASS} title={status ? `${status}. ${exact}` : exact}>
+              {status ?? deletedForeverIn(daysUntilDeleted(row.original, retention))}
+            </div>
+          );
+        },
+      }),
+      columnHelper.accessor("totalBytes", {
+        id: "size",
+        header: "Size",
+        cell: ({ row }) => <div className={FILE_TABLE_META_TEXT_CLASS}>{sizeLabel(row.original, formatBytes)}</div>,
+      }),
+      columnHelper.display({
+        id: "actions",
+        header: "",
+        enableSorting: false,
+        cell: ({ row }) => (
+          <TrashRowMenu row={row.original} busy={busy} onRestore={onRestore} onDeleteForever={onDeleteForever} />
+        ),
+      }),
+    ],
+    [allSelected, selectedCount, selected, busy, retention, onToggle, onToggleAll, onRestore, onDeleteForever],
+  );
+
+  const table = useReactTable({
+    columns,
+    data: rows,
+    state: { sorting },
+    onSortingChange: setSorting,
+    getCoreRowModel: getCoreRowModel(),
+    getSortedRowModel: getSortedRowModel(),
+    getRowId: rowKey,
+  });
+
+  return (
+    <TrashTableFrame>
+      <TableModule.THead className="!bg-transparent">
+        {table.getHeaderGroups().map((group) => (
+          <TableModule.Tr key={group.id} className="border-b-grey-dark-100 dark:border-b-black-300">
+            {group.headers.map((header) => (
+              <TableModule.Th
+                key={header.id}
+                header={header}
+                align={header.id === "selection" ? "center" : "left"}
+                disableUppercase
+                disableResize
+                className={FILE_TABLE_HEADER_CELL_CLASS}
+              />
+            ))}
+          </TableModule.Tr>
+        ))}
+      </TableModule.THead>
+      <TableModule.TBody>
+        {table.getRowModel().rows.map((row) => {
+          const isSelected = selected.has(row.id);
+          return (
+            <TableModule.Tr
+              key={row.id}
+              rowHover
+              transparent
+              aria-selected={isSelected}
+              onClick={(e) => {
+                if ((e.target as HTMLElement).closest("button, [role='menu']")) return;
+                onToggle(row.original);
+              }}
+              className={cn(FILE_TABLE_ROW_CLASS, isSelected && FILE_TABLE_ROW_SELECTED_CLASS)}
+            >
+              {row.getVisibleCells().map((cell) => (
+                <TableModule.Td
+                  key={cell.id}
+                  cell={cell}
+                  className={cn(
+                    FILE_TABLE_CELL_CLASS,
+                    (cell.column.id === "selection" || cell.column.id === "actions") && "p-0",
+                  )}
+                />
+              ))}
+            </TableModule.Tr>
+          );
+        })}
+      </TableModule.TBody>
+    </TrashTableFrame>
+  );
+}
+
+/** Drive's card around a fixed-layout table with the Trash columns. */
+function TrashTableFrame({ children, ...rest }: { children: React.ReactNode } & React.AriaAttributes) {
+  return (
+    <TableModule.TableWrapper className="rounded-[8px] border-grey-dark-100 bg-white dark:border-black-300 dark:bg-black-primary-bg">
+      <TableModule.Table aria-label="Trash" className="w-full table-fixed border-collapse" style={{ borderSpacing: 0 }} {...rest}>
+        <colgroup>
+          {COLUMN_ORDER.map((id) => (
+            <col key={id} style={COLUMN_PX[id] ? { width: `${COLUMN_PX[id]}px` } : undefined} />
+          ))}
+        </colgroup>
+        {children}
+      </TableModule.Table>
+    </TableModule.TableWrapper>
+  );
+}
+
+function TrashNameCell({ row }: { row: TrashRow }) {
+  const type = row.isFolder ? undefined : getFileTypeFromExtension(row.name.includes(".") ? (row.name.split(".").pop() ?? null) : null);
+  const { icon: Icon, color } = getFileIcon(type ?? undefined, row.isFolder);
+  return (
+    <div className="flex min-w-0 items-center">
+      <Icon className={cn("mr-2 size-5 shrink-0", color)} />
+      <MiddleTruncatedName name={row.name} className="text-grey-20 dark:text-grey-light-100" />
+    </div>
+  );
+}
+
+function TrashRowMenu({
   row,
-  retention,
-  selected,
   busy,
-  onToggle,
   onRestore,
   onDeleteForever,
 }: {
   row: TrashRow;
-  retention: number;
-  selected: boolean;
   busy: boolean;
-  onToggle: (row: TrashRow) => void;
   onRestore: (row: TrashRow) => void;
   onDeleteForever: (row: TrashRow) => void;
 }) {
-  const location = locationOf(row.driveName, row.parentPath);
-  const days = daysUntilDeleted(row, retention);
-  const status = rowStatus(row);
-  const restoreText = restoreLabel(row);
-  const exact = `Moved to Trash ${deletedExact(row.trashedAt)}`;
-  const type = row.isFolder ? undefined : getFileTypeFromExtension(row.name.includes(".") ? (row.name.split(".").pop() ?? null) : null);
-  const { icon: Icon, color } = getFileIcon(type ?? undefined, row.isFolder);
   const items: ActionItem[] = [
     {
       icon: <RotateCcw className="size-4" />,
-      itemTitle: restoreText,
+      itemTitle: restoreLabel(row),
       disabled: busy,
       onItemClick: () => onRestore(row),
     },
@@ -562,97 +726,25 @@ function TrashListRow({
       onItemClick: () => onDeleteForever(row),
     },
   ];
-
   return (
-    <div
-      role="row"
-      aria-selected={selected}
-      onClick={(e) => {
-        if ((e.target as HTMLElement).closest("button, input, [role='menu']")) return;
-        onToggle(row);
-      }}
-      className={cn(
-        GRID,
-        "group cursor-default border-b border-grey-90 px-3 py-2.5 text-sm last:border-b-0 dark:border-[#1f1f1f]",
-        selected ? "bg-primary-50/[0.06] dark:bg-primary-brand-dark/10" : "hover:bg-grey-95 dark:hover:bg-white/[0.03]",
-      )}
-    >
-      <span role="cell">
-        <input
-          type="checkbox"
-          aria-label={`Select ${row.name}`}
-          checked={selected}
-          onChange={() => onToggle(row)}
-          className="size-4 cursor-pointer accent-primary-50"
-        />
-      </span>
-      <span role="cell" className="flex min-w-0 items-center gap-2.5">
-        <Icon className={cn("size-5 shrink-0", color)} />
-        <span className="flex min-w-0 flex-col">
-          <span className="truncate font-medium text-grey-10 dark:text-grey-light-100" title={row.name}>
-            {row.name}
-          </span>
-          {/* Below `lg` the other columns fold into one muted line. */}
-          <span className="truncate text-xs text-grey-50 dark:text-grey-dark-600 lg:hidden" title={`${location} · ${exact}`}>
-            {location} · {status ?? deletedForeverPhrase(days)}
-          </span>
-        </span>
-      </span>
-      <span role="cell" className="hidden truncate text-grey-50 dark:text-grey-dark-600 lg:block" title={location}>
-        {location}
-      </span>
-      <span role="cell" className="hidden truncate text-grey-50 dark:text-grey-dark-600 lg:block" title={exact}>
-        {status ?? deletedForeverIn(days)}
-      </span>
-      <span role="cell" className="hidden text-right tabular-nums text-grey-50 dark:text-grey-dark-600 lg:block">
-        {sizeLabel(row, formatBytes)}
-      </span>
-      <span role="cell" className="flex items-center justify-end gap-1">
-        <button
-          type="button"
-          aria-label={`${restoreText} ${row.name}`}
-          title={restoreText}
-          disabled={busy}
-          onClick={() => onRestore(row)}
-          className="hidden size-7 items-center justify-center rounded-md text-grey-50 opacity-0 transition-opacity hover:bg-grey-90 hover:text-grey-10 focus:opacity-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-50 disabled:cursor-not-allowed group-hover:opacity-100 dark:text-grey-dark-600 dark:hover:bg-white/10 dark:hover:text-white lg:flex"
-        >
-          <RotateCcw className="size-4" />
-        </button>
-        <TableActionMenu dropdownTitle="" items={items}>
-          <Button
-            variant="ghost"
-            size="auto"
-            aria-label={`More for ${row.name}`}
-            className="h-7 w-7 p-0 text-grey-50 hover:text-grey-10 focus-visible:ring-2 focus-visible:ring-primary-50 dark:text-grey-dark-600 dark:hover:text-white"
-          >
-            <MoreVertical className="size-4" />
-          </Button>
-        </TableActionMenu>
-      </span>
+    <div className="flex items-center justify-center">
+      <TableActionMenu dropdownTitle="" items={items}>
+        <Button variant="ghost" size="auto" aria-label={`More for ${row.name}`} className="h-6 w-6 p-0 text-grey-70">
+          <MoreVertical className="size-4" />
+        </Button>
+      </TableActionMenu>
     </div>
   );
 }
 
 function TrashSkeleton() {
   return (
-    <div
-      aria-busy="true"
-      aria-label="Loading Trash"
-      className="overflow-hidden rounded-lg border border-grey-80 bg-white dark:border-[#2c2c2c] dark:bg-[#111111]"
-    >
-      {Array.from({ length: 6 }, (_, i) => (
-        <div key={i} className={cn(GRID, "border-b border-grey-90 px-3 py-3 last:border-b-0 dark:border-[#1f1f1f]")}>
-          <span className="size-4 rounded bg-grey-90 dark:bg-white/10" />
-          <span className="flex items-center gap-2.5">
-            <span className="size-5 shrink-0 animate-pulse rounded bg-grey-90 dark:bg-white/10" />
-            <span className="h-3.5 w-2/3 animate-pulse rounded bg-grey-90 dark:bg-white/10" />
-          </span>
-          <span className="hidden h-3.5 w-1/2 animate-pulse rounded bg-grey-90 dark:bg-white/10 lg:block" />
-          <span className="hidden h-3.5 w-16 animate-pulse rounded bg-grey-90 dark:bg-white/10 lg:block" />
-          <span className="hidden h-3.5 w-12 justify-self-end animate-pulse rounded bg-grey-90 dark:bg-white/10 lg:block" />
-          <span className="size-4 justify-self-end rounded bg-grey-90 dark:bg-white/10" />
-        </div>
-      ))}
+    <div aria-busy="true" aria-label="Loading Trash">
+      <TrashTableFrame aria-hidden>
+        <TableModule.TBody>
+          <FolderRowsSkeleton rows={6} orderedColumnIds={[...COLUMN_ORDER]} nameIndentPx={8} />
+        </TableModule.TBody>
+      </TrashTableFrame>
     </div>
   );
 }
@@ -661,7 +753,7 @@ function StateCard({ title, note, icon = false, action }: { title: string; note?
   return (
     <div className="flex flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-grey-80 px-4 py-16 text-center dark:border-[#2c2c2c]">
       {icon && (
-        <span className="flex size-12 items-center justify-center rounded-full bg-grey-95 text-grey-50 dark:bg-white/5 dark:text-grey-dark-600">
+        <span className="flex size-12 items-center justify-center rounded-full bg-grey-90 text-grey-50 dark:bg-white/5 dark:text-grey-dark-600">
           <Trash2 className="size-5" strokeWidth={1.6} />
         </span>
       )}

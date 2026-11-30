@@ -19,6 +19,8 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 
 - Deleting a whole drive now shows the share links reminder in its own card, with a link straight to Shared Links.
 - Side panels such as Insights now line up exactly with the edge of the file list, including the resize line.
+- Trash now looks like your Drive's file list, keeps every column on one line even in a small window, and sorts by name, location, deletion date or size. Restore is in each item's menu and in the bar that appears when you select items.
+- Selected files in Drive and Shared drives are now highlighted.
 
 - **Sync notifications say when files went to Trash.** Files you delete in your Drive folder that go to Trash now read "Moved 12 files to Trash" instead of "Deleted", and a folder link that is off while its folder is in Trash shows a Paused badge in Shared Links.
 - **The Insights panel can be made wider.** Drag its left edge (or use the arrow keys on it) to widen it; it remembers the width, and a double click puts it back.

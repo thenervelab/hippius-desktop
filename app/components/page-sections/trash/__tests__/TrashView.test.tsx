@@ -78,6 +78,20 @@ function renderView() {
 
 const commands = () => calls.map(([cmd]) => cmd);
 
+/** Opens a row's menu and picks an item, as a keyboard user would. */
+async function chooseFromMenu(name: string, item: string) {
+  const trigger = await screen.findByRole("button", { name: `More for ${name}` });
+  fireEvent.keyDown(trigger, { key: "Enter" });
+  fireEvent.click(await screen.findByRole("menuitem", { name: item }));
+}
+
+/** The names in the order the table shows them. */
+const shownNames = () =>
+  screen
+    .getAllByRole("row")
+    .slice(1)
+    .map((tr) => within(tr).getByRole("checkbox").getAttribute("aria-label")!.replace(/^Select /, ""));
+
 describe("TrashView", () => {
   beforeEach(() => {
     calls.length = 0;
@@ -105,8 +119,9 @@ describe("TrashView", () => {
     expect(screen.getByText("Items in Trash are deleted forever after 30 days.")).toBeTruthy();
     expect(screen.getAllByText(/My Drive \/ Legal/).length).toBeGreaterThan(0);
     expect(screen.getByText("In 12 days")).toBeTruthy();
-    expect(screen.getByText(/Deleted in 12 days/)).toBeTruthy();
     expect(screen.getByText("2.05 KB")).toBeTruthy();
+    // One line per row at every width: no folded second line.
+    expect(screen.queryByText(/Deleted in 12 days/)).toBeNull();
   });
 
   it("uses the server's retention and each item's own purge time", async () => {
@@ -122,7 +137,7 @@ describe("TrashView", () => {
     restoreAnswers = [[{ label: "hippius", itemId: "i1", status: "restored", error: null, path: "Trip (1)" }]];
     renderView();
     expect(await screen.findByText("Restore not finished")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Finish restoring Trip" }));
+    await chooseFromMenu("Trip", "Finish restoring");
     await waitFor(() => expect(toast.success).toHaveBeenCalled());
     const sent = calls.find(([cmd]) => cmd === "restore_trash_items")![1];
     expect(sent.items).toEqual([expect.objectContaining({ itemId: "i1", restoreMode: "rename", restoreNewPath: "Trip (1)", storedPath: "Trip" })]);
@@ -137,7 +152,7 @@ describe("TrashView", () => {
   it("restores in place and offers Show", async () => {
     restoreAnswers = [[{ label: "hippius", itemId: "i1", status: "restored", error: null, path: "Legal/report.pdf" }]];
     renderView();
-    fireEvent.click(await screen.findByRole("button", { name: "Restore report.pdf" }));
+    await chooseFromMenu("report.pdf", "Restore");
     await waitFor(() => expect(toast.success).toHaveBeenCalled());
     const sent = calls.find(([cmd]) => cmd === "restore_trash_items")![1];
     expect(sent.items).toEqual([
@@ -166,7 +181,7 @@ describe("TrashView", () => {
       [{ label: "hippius", itemId: "i1", status: "restored", error: null, path: "Legal/report (1).pdf" }],
     ];
     renderView();
-    fireEvent.click(await screen.findByRole("button", { name: "Restore report.pdf" }));
+    await chooseFromMenu("report.pdf", "Restore");
     const keep = await screen.findByRole("button", { name: /Keep both/ });
     expect(screen.queryByRole("button", { name: /Replace/ })).toBeNull();
     fireEvent.click(keep);
@@ -215,5 +230,66 @@ describe("TrashView", () => {
     renderView();
     fireEvent.click(await screen.findByRole("checkbox", { name: "Select all" }));
     expect(screen.getByText("2 selected")).toBeTruthy();
+  });
+
+  it("offers Restore from the row menu and the selection bar, not on the row itself", async () => {
+    renderView();
+    await screen.findByText("report.pdf");
+    expect(screen.queryByRole("button", { name: "Restore report.pdf" })).toBeNull();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select report.pdf" }));
+    const toolbar = screen.getByRole("toolbar", { name: "Selected items" });
+    expect(within(toolbar).getByRole("button", { name: "Restore" })).toBeTruthy();
+  });
+
+  it("selects a row by clicking it, and shows it as selected", async () => {
+    renderView();
+    const name = await screen.findByText("report.pdf");
+    const tr = name.closest("tr")!;
+    expect(tr.getAttribute("aria-selected")).toBe("false");
+    fireEvent.click(name);
+    expect(tr.getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByText("1 selected")).toBeTruthy();
+  });
+
+  it("sorts by each column from its header", async () => {
+    const now = Math.floor(Date.now() / 1000);
+    listing.items = [
+      row({ itemId: "a", name: "b-middle.txt", parentPath: "Zeta", totalBytes: 500, purgeAt: now + 20 * 86_400 }),
+      row({ itemId: "b", name: "a-small.txt", parentPath: "Alpha", totalBytes: 10, purgeAt: now + 3 * 86_400 }),
+      row({ itemId: "c", name: "file 10.txt", parentPath: "Mid", totalBytes: 9000, purgeAt: now + 9 * 86_400 }),
+      row({ itemId: "d", name: "file 9.txt", parentPath: "Beta", totalBytes: 700, purgeAt: now + 29 * 86_400 }),
+    ];
+    renderView();
+    await screen.findByText("a-small.txt");
+    // Until a header is chosen, the order Rust listed them in.
+    expect(shownNames()).toEqual(["b-middle.txt", "a-small.txt", "file 10.txt", "file 9.txt"]);
+
+    const header = (label: string) => screen.getByRole("columnheader", { name: new RegExp(label) });
+    fireEvent.click(header("Name"));
+    // Numbers in names sort as numbers, as in Drive and Finder.
+    expect(shownNames()).toEqual(["a-small.txt", "b-middle.txt", "file 9.txt", "file 10.txt"]);
+    fireEvent.click(header("Name"));
+    expect(shownNames()).toEqual(["file 10.txt", "file 9.txt", "b-middle.txt", "a-small.txt"]);
+
+    fireEvent.click(header("Location"));
+    expect(shownNames()).toEqual(["a-small.txt", "file 9.txt", "file 10.txt", "b-middle.txt"]);
+
+    // Soonest deleted first.
+    fireEvent.click(header("Deleted forever"));
+    expect(shownNames()).toEqual(["a-small.txt", "file 10.txt", "b-middle.txt", "file 9.txt"]);
+
+    // Largest first, as Drive's size column does.
+    fireEvent.click(header("Size"));
+    expect(shownNames()).toEqual(["file 10.txt", "file 9.txt", "b-middle.txt", "a-small.txt"]);
+  });
+
+  it("keeps the selection when the order changes", async () => {
+    listing.items = [row(), row({ itemId: "i2", name: "a.txt", path: "a.txt", parentPath: "" })];
+    renderView();
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Select report.pdf" }));
+    fireEvent.click(screen.getByRole("columnheader", { name: /Name/ }));
+    expect(shownNames()).toEqual(["a.txt", "report.pdf"]);
+    expect(screen.getByRole("checkbox", { name: "Select report.pdf" }).getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByRole("checkbox", { name: "Select a.txt" }).getAttribute("aria-checked")).toBe("false");
   });
 });
