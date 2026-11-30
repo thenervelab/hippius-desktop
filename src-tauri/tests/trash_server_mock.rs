@@ -20,7 +20,11 @@
 //!   rows by path through `/browse` and sends them through the same loops:
 //!   a file as its own item, a folder as one item under a journaled id,
 //!   Undo restores those items in place, and Delete forever is refused in a
-//!   drive shared with the account as an Editor.
+//!   drive shared with the account as an Editor;
+//! - a file row listed with its id is found with one `/search_files` lookup,
+//!   never a listing of its whole folder, and a lookup that does not name
+//!   that very file (an older server, another file's id, an error) falls
+//!   back to the listing.
 
 use axum::Router;
 use axum::extract::{Path as AxPath, Query, State};
@@ -63,6 +67,14 @@ struct Mock {
     empty_more: Arc<Mutex<u32>>,
     /// Trash switched off: every route answers a bare 404.
     off: Arc<Mutex<bool>>,
+    /// `/browse` requests served.
+    browse_calls: Arc<Mutex<u32>>,
+    /// `/search_files` queries received.
+    search_queries: Arc<Mutex<Vec<HashMap<String, String>>>>,
+    /// `/search_files` predates `file_id`: an ordinary search of the drive.
+    search_ignores_file_id: Arc<Mutex<bool>>,
+    /// `/search_files` answers a 500.
+    search_fails: Arc<Mutex<bool>>,
 }
 
 fn ok(value: serde_json::Value) -> Answer {
@@ -251,8 +263,9 @@ fn listed_file(path: &str, hash: u8) -> serde_json::Value {
 
 /// A drive with `Work/report.pdf` and the folder `Work/Trip` (two files and
 /// an empty subfolder), as `/browse` lists it level by level.
-async fn browse_route(AxPath((ss58, hash)): AxPath<(String, String)>, Query(q): Query<HashMap<String, String>>) -> Answer {
+async fn browse_route(State(m): State<Mock>, AxPath((ss58, hash)): AxPath<(String, String)>, Query(q): Query<HashMap<String, String>>) -> Answer {
     assert_eq!((ss58.as_str(), hash.as_str()), (OWNER, HASH), "browsed in the owner's namespace");
+    *m.browse_calls.lock().unwrap() += 1;
     let path = q.get("path").cloned().unwrap_or_default();
     let folder = |name: &str| serde_json::json!({ "name": name, "file_count": 1, "total_bytes": 3 });
     let (folders, files) = match path.as_str() {
@@ -271,6 +284,41 @@ async fn browse_route(AxPath((ss58, hash)): AxPath<(String, String)>, Query(q): 
     }))
 }
 
+/// Every file of the browsed drive: (path, id byte).
+const DRIVE_FILES: [(&str, u8); 3] = [("Work/report.pdf", 0xa1), ("Work/Trip/1.jpg", 0xb1), ("Work/Trip/2.jpg", 0xb2)];
+
+/// `/search_files`: a `file_id` lookup answers that file alone; a server
+/// that predates the lookup answers a page of other files as a search.
+async fn search_route(State(m): State<Mock>, AxPath(ss58): AxPath<String>, Query(q): Query<HashMap<String, String>>) -> Answer {
+    assert_eq!(ss58, OWNER, "searched in the owner's namespace");
+    m.search_queries.lock().unwrap().push(q.clone());
+    if *m.search_fails.lock().unwrap() {
+        return error(StatusCode::INTERNAL_SERVER_ERROR, "internal");
+    }
+    let ignores = *m.search_ignores_file_id.lock().unwrap();
+    let wanted = q.get("file_id").cloned().unwrap_or_default();
+    let hits: Vec<serde_json::Value> = DRIVE_FILES
+        .iter()
+        // An ordinary search answers the drive's newest files, here the
+        // photos, whatever file was asked for.
+        .filter(|(path, byte)| {
+            if ignores {
+                path.starts_with("Work/Trip/")
+            } else {
+                wanted == hex::encode([*byte; 32])
+            }
+        })
+        .map(|(path, byte)| {
+            let mut hit = listed_file(path, *byte);
+            hit["folder_hash"] = HASH.into();
+            hit["folder_label"] = "docs".into();
+            hit
+        })
+        .collect();
+    let count = hits.len();
+    ok(serde_json::json!({ "ss58_address": ss58, "files": hits, "total_count": count, "has_more": false, "offset": 0, "limit": 25 }))
+}
+
 async fn start(mock: Mock) -> HcfsClient {
     let app = Router::new()
         .route("/v1/trash/{ss58}/{hash}", get(list_route))
@@ -280,6 +328,7 @@ async fn start(mock: Mock) -> HcfsClient {
         .route("/v1/trash/{ss58}/{hash}/delete", post(delete_route))
         .route("/v1/trash/{ss58}/{hash}/empty", post(empty_route))
         .route("/browse/{ss58}/{hash}", get(browse_route))
+        .route("/search_files/{ss58}", get(search_route))
         .with_state(mock);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
@@ -566,9 +615,9 @@ async fn a_drive_browsed_from_the_server_trashes_by_path_and_undo_restores_it() 
 
     // Nothing on this computer: the parent's listing says what each row is.
     let mut listings = Listings::default();
-    let file = find(&drive, &mut listings, "Work/report.pdf", false).await.unwrap();
-    let folder = find(&drive, &mut listings, "Work/Trip", false).await.unwrap();
-    let gone = find(&drive, &mut listings, "Work/missing.txt", false).await.unwrap();
+    let file = find(&drive, &mut listings, "Work/report.pdf", false, None).await.unwrap();
+    let folder = find(&drive, &mut listings, "Work/Trip", false, None).await.unwrap();
+    let gone = find(&drive, &mut listings, "Work/missing.txt", false, None).await.unwrap();
     assert!(matches!(file, OnServer::File(_)), "{file:?}");
     assert!(matches!(folder, OnServer::Folder(_)), "{folder:?}");
     assert!(matches!(gone, OnServer::Missing), "a row that is not there is never guessed at");
@@ -619,6 +668,65 @@ async fn a_drive_browsed_from_the_server_trashes_by_path_and_undo_restores_it() 
     let back = restore_in_place(&client, OWNER, HASH, &ids, RestoreConflict::Fail, |_| {}).await.unwrap();
     assert_eq!(back.restored.len(), 2);
     assert_eq!(mock.restore_bodies.lock().unwrap()[0]["item_ids"], serde_json::json!(ids));
+}
+
+#[tokio::test]
+async fn a_file_listed_with_its_id_is_found_without_listing_its_folder() {
+    let mock = Mock::default();
+    let client = start(mock.clone()).await;
+    let key = hcfs_crypto::FileKey::from_bytes([5; 32]);
+    let drive = browsed(&client, &key);
+    let id = hex::encode([0xa1u8; 32]);
+
+    let found = find(&drive, &mut Listings::default(), "Work/report.pdf", false, Some(&id.to_uppercase()))
+        .await
+        .unwrap();
+    let OnServer::File(entry) = &found else {
+        panic!("{found:?}");
+    };
+    assert_eq!(entry.path_hash, [0xa1; 32]);
+    assert_eq!(
+        *mock.browse_calls.lock().unwrap(),
+        0,
+        "a folder of any size is never listed to find one file"
+    );
+    let queries = mock.search_queries.lock().unwrap().clone();
+    assert_eq!(queries.len(), 1, "one request");
+    assert_eq!(queries[0].get("file_id"), Some(&id), "asked for by its id, lowercased");
+    assert_eq!(queries[0].get("folder_hash").map(String::as_str), Some(HASH), "in the row's drive");
+}
+
+#[tokio::test]
+async fn a_lookup_that_does_not_name_the_row_falls_back_to_the_listing() {
+    let key = hcfs_crypto::FileKey::from_bytes([5; 32]);
+    let report = hex::encode([0xa1u8; 32]);
+    let photo = hex::encode([0xb1u8; 32]);
+    // An older server answers an ordinary search; another file's id names
+    // a file at another path; a failed lookup names nothing. Each time the
+    // listing decides, and it finds the row's own file.
+    for (ignores, fails, id) in [(true, false, &report), (false, false, &photo), (false, true, &report)] {
+        let mock = Mock::default();
+        *mock.search_ignores_file_id.lock().unwrap() = ignores;
+        *mock.search_fails.lock().unwrap() = fails;
+        let client = start(mock.clone()).await;
+        let drive = browsed(&client, &key);
+        let found = find(&drive, &mut Listings::default(), "Work/report.pdf", false, Some(id)).await.unwrap();
+        let OnServer::File(entry) = &found else {
+            panic!("{found:?}");
+        };
+        assert_eq!(entry.path_hash, [0xa1; 32], "the row's file, never the one the id named");
+        assert!(*mock.browse_calls.lock().unwrap() > 0, "the listing decided");
+    }
+
+    // An id that is not one is never sent.
+    let mock = Mock::default();
+    let client = start(mock.clone()).await;
+    let drive = browsed(&client, &key);
+    let found = find(&drive, &mut Listings::default(), "Work/report.pdf", false, Some("not-an-id"))
+        .await
+        .unwrap();
+    assert!(matches!(found, OnServer::File(_)));
+    assert!(mock.search_queries.lock().unwrap().is_empty());
 }
 
 #[tokio::test]

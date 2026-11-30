@@ -50,8 +50,22 @@ const FILE = {
   size: 10,
 } as unknown as FormattedUserFile;
 
-function renderDeleteHook() {
+/** A Recent row: a capture listed from `/search_files`, with no copy here. */
+const RECENT_ROW = {
+  name: "4CC86BF4-9DAC-4708-9A7C-530DD89B08EC-1c0022b760.MP4",
+  actualFileName: "4CC86BF4-9DAC-4708-9A7C-530DD89B08EC-1c0022b760.MP4",
+  source: "",
+  fileId: "ab".repeat(32),
+  label: "Phone",
+  syncStatus: "synced",
+  isFolder: false,
+  isAssigned: true,
+  size: 10,
+} as unknown as FormattedUserFile;
+
+function renderDeleteHook(files: FormattedUserFile[] = [FILE], configure?: (client: QueryClient) => void) {
   const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+  configure?.(queryClient);
   const store = createStore();
   store.set(queryClientAtom, queryClient);
   const wrapper = ({ children }: { children: React.ReactNode }) => (
@@ -59,7 +73,7 @@ function renderDeleteHook() {
       <Provider store={store}>{children}</Provider>
     </QueryClientProvider>
   );
-  return renderHook(() => useDeleteFile({ files: [FILE] }), { wrapper }).result;
+  return renderHook(() => useDeleteFile({ files }), { wrapper }).result;
 }
 
 describe("useDeleteFile in trash mode", () => {
@@ -82,7 +96,7 @@ describe("useDeleteFile in trash mode", () => {
     const args = invokeCalls.find(([cmd]) => cmd === "move_to_trash")![1];
     expect(args.accountId).toBe("5TestAddress");
     expect(String(args.jobId)).toMatch(/^trash-/);
-    expect(args.files).toEqual([{ name: "Docs/report.pdf", source: FILE.source, label: "hippius" }]);
+    expect(args.files).toEqual([{ name: "Docs/report.pdf", source: FILE.source, label: "hippius", fileId: null }]);
 
     const [title, options] = vi.mocked(toast.success).mock.calls[0] as [
       string,
@@ -99,6 +113,34 @@ describe("useDeleteFile in trash mode", () => {
     // Undo spent the hold: dismissing the toast afterwards releases nothing.
     options.onDismiss?.();
     expect(invokeCalls.some(([cmd]) => cmd === "release_trash_hold")).toBe(false);
+  });
+
+  it("names a Recent row by its path, its drive and its id on Hippius", async () => {
+    const result = renderDeleteHook([RECENT_ROW]);
+    await act(async () => {
+      result.current.mutate({ mode: "trash" });
+    });
+    await waitFor(() => expect(toast.success).toHaveBeenCalled());
+    const args = invokeCalls.find(([cmd]) => cmd === "move_to_trash")![1];
+    // The id lets Rust find the file with one lookup instead of listing
+    // its whole folder, which for a large drive kept the toast spinning.
+    expect(args.files).toEqual([
+      { name: RECENT_ROW.actualFileName, source: null, label: "Phone", fileId: "ab".repeat(32) },
+    ]);
+  });
+
+  it("ends the Moving toast as soon as Rust answers, however long the lists take to refresh", async () => {
+    const result = renderDeleteHook([RECENT_ROW], (client) => {
+      vi.spyOn(client, "refetchQueries").mockReturnValue(new Promise<void>(() => undefined));
+      vi.spyOn(client, "invalidateQueries").mockReturnValue(new Promise<void>(() => undefined));
+    });
+    await act(async () => {
+      result.current.mutate({ mode: "trash" });
+    });
+    await waitFor(() => expect(toast.success).toHaveBeenCalled());
+    const [title, options] = vi.mocked(toast.success).mock.calls[0] as [string, { id?: unknown }];
+    expect(title).toBe(`Moved “${RECENT_ROW.name}” to Trash`);
+    expect(options.id).toBe("toast-id");
   });
 
   it("releases the hold when the toast closes without Undo", async () => {
