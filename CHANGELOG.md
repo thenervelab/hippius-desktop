@@ -97,6 +97,7 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 
 - **A damaged Word, Excel or PowerPoint file can no longer freeze Hippius.** Previews now check these files before opening them, and one that is broken or built to overload the viewer shows a Download button instead.
 - **Signing in with your recovery phrase uses an updated signing library.** It fixes a timing weakness found in the library Hippius used before. Nothing changes in how you sign in.
+- **A cryptography library Hippius uses is updated to its fixed release.** It fixes a calculation bug reported in it that affects some processors. Nothing changes in how you use Hippius.
 - **A compression library Hippius uses is updated.** It fixes four security issues reported in it.
 - **Signing in with your recovery phrase now proves the whole wallet is yours.** Hippius checks this so nobody else can claim your wallet's account, and will soon require it, so update before then to keep signing in from the app.
 - **Share link addresses stay out of error messages and support logs.** When Insights or a chat preview can't reach Hippius, the message no longer shows the link's address, and logs you attach to a support ticket hide share links and their keys.
