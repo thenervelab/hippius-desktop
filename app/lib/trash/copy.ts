@@ -128,13 +128,6 @@ export function deletedForeverIn(days: number | null): string {
   return `In ${dayCount(days)}`;
 }
 
-/** The same as one phrase, for the row's line on narrow screens. */
-export function deletedForeverPhrase(days: number | null): string {
-  if (days === null) return "Deleting soon";
-  if (days === 0) return "Deleted today";
-  return `Deleted in ${dayCount(days)}`;
-}
-
 /** The full date and time it was moved to Trash, for a tooltip. */
 export function deletedExact(trashedAt: number): string {
   return new Date(trashedAt * 1000).toLocaleString("en-US", {

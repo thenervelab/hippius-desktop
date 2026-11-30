@@ -16,6 +16,7 @@ import {
   deleteForeverPromptAtom,
   deleteLabel,
   deleteScope,
+  offersDeleteOnRow,
   resolveDeleteMode,
   rowDriveLabel,
   useDeleteRules,
@@ -23,6 +24,8 @@ import {
   type DeleteMode,
 } from "@/app/lib/trash/deleteMode";
 import { toast } from "sonner";
+import { useMemberDriveLabels, useWritableMemberDriveLabels } from "@/app/lib/hooks/useSharedDriveRoles";
+import { offersWriteAction } from "@/app/lib/utils/folderShareGating";
 import { trashShortcutHint, useTrashShortcuts } from "@/app/lib/hooks/useTrashShortcuts";
 
 /** Rust's sentence for the same refusal (`trash::NOT_YOURS_TO_DELETE`). */
@@ -62,6 +65,17 @@ const SelectionActionBar: React.FC<SelectionActionBarProps> = ({
   const { rules } = useDeleteRules();
   const optionHeld = useOptionKeyHeld();
   const scope = deleteScope(rules?.drives, selectedFiles.map(rowDriveLabel));
+  // With Trash on, the bar deletes only what each row's own menu would: a
+  // row browsed from the server in a drive this account can only view has
+  // no Delete, so a selection holding one offers none either. With Trash off
+  // the button is today's, untouched.
+  const memberDriveLabels = useMemberDriveLabels();
+  const writableMemberDriveLabels = useWritableMemberDriveLabels();
+  const offersDelete =
+    !trashEnabled ||
+    selectedFiles.every((f) =>
+      offersDeleteOnRow(f, trashEnabled, offersWriteAction(f, memberDriveLabels, writableMemberDriveLabels)),
+    );
   const mode = resolveDeleteMode(trashEnabled, scope.skipsTrash, optionHeld, scope.canDeleteForever);
   // Which confirmation is open: frozen when it opens, so releasing Option
   // while it is up does not change what it asks.
@@ -103,7 +117,7 @@ const SelectionActionBar: React.FC<SelectionActionBarProps> = ({
   }, [foreverPrompt, selectedFiles.length, setForeverPrompt]);
 
   useTrashShortcuts({
-    enabled: trashEnabled && selectedFiles.length > 0 && !showDeleteDialog,
+    enabled: trashEnabled && offersDelete && selectedFiles.length > 0 && !showDeleteDialog,
     onTrash: () => (scope.skipsTrash && scope.canDeleteForever ? openForever() : moveSelectionToTrash()),
     onForever: () => (scope.canDeleteForever ? openForever() : toast.error(NOT_YOURS_TO_DELETE)),
   });
@@ -187,6 +201,7 @@ const SelectionActionBar: React.FC<SelectionActionBarProps> = ({
                 </Button>
               </TableActionMenu>
             )}
+            {offersDelete && (
             <Button
               variant="destructive"
               size="sm"
@@ -208,6 +223,7 @@ const SelectionActionBar: React.FC<SelectionActionBarProps> = ({
                   : deleteLabel(mode)}
               </span>
             </Button>
+            )}
           </div>
         </div>
       </div>

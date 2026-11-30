@@ -19,6 +19,8 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 
 - Deleting a whole drive now shows the share links reminder in its own card, with a link straight to Shared Links.
 - Side panels such as Insights now line up exactly with the edge of the file list, including the resize line.
+- Trash now looks like your Drive's file list, keeps every column on one line even in a small window, and sorts by name, location, deletion date or size. Select many items at once with the checkboxes, Cmd-click or Shift-click, then restore or delete them all from the bar below. Restore is also in each item's menu.
+- Selected files in Drive and Shared drives are now highlighted.
 
 - **Sync notifications say when files went to Trash.** Files you delete in your Drive folder that go to Trash now read "Moved 12 files to Trash" instead of "Deleted", and a folder link that is off while its folder is in Trash shows a Paused badge in Shared Links.
 - **The Insights panel can be made wider.** Drag its left edge (or use the arrow keys on it) to widen it; it remembers the width, and a double click puts it back.
@@ -280,6 +282,8 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 
 ### Fixed
 
+- **You can move many files to Trash at once again.** Choose Select from a file's menu (or Cmd-click and Shift-click), tick the files you want, and Move to Trash sends them all together with one Undo. It works in My Drive, in drives you browse from Hippius, in Shared drives, on Recent files and Starred, in list and card views. If some can't be moved, the message says which.
+- **Move to Trash from Recent files finishes right away.** A file from a large drive, such as a phone backup with thousands of photos, no longer leaves "Moving to Trash" spinning for minutes, and the toast ends as soon as the file is in Trash.
 - **Move to Trash works on files and folders you browse from Hippius.** In a drive or folder that isn't synced on this computer, the row menu, the right-click menu, the viewer and the selection bar now offer Move to Trash (and Delete forever where you own or manage the drive), with Undo like everywhere else.
 - **Deleting a whole drive now says plainly that it doesn't go to Trash.** The confirmation reads "Drives don't go to Trash. This deletes every file in it for good." before you type the drive's name.
 - **Show in folder on a recording or screenshot opens Captures.** From the sync queue, the capture's card or the menu bar, a capture now opens on the Captures page with it highlighted, also when your captures are kept in a folder inside another drive.

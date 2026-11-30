@@ -7,7 +7,16 @@ import type { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
 import { serverCapabilitiesAtom } from "@/app/lib/global-atoms/sharesAtoms";
 import { deleteRulesAtom } from "@/app/lib/trash/deleteMode";
 
-const h = vi.hoisted(() => ({ selected: [] as FormattedUserFile[], clear: vi.fn() }));
+const h = vi.hoisted(() => ({
+  selected: [] as FormattedUserFile[],
+  clear: vi.fn(),
+  members: new Set<string>(),
+  writable: new Set<string>(),
+}));
+vi.mock("@/app/lib/hooks/useSharedDriveRoles", () => ({
+  useMemberDriveLabels: () => h.members,
+  useWritableMemberDriveLabels: () => h.writable,
+}));
 vi.mock("@/app/contexts/FileSelectionContext", () => ({
   useFileSelection: () => ({ isSelectionMode: true, selectedFiles: h.selected, clearSelection: h.clear }),
 }));
@@ -44,6 +53,8 @@ function renderBar(trash: boolean, skip = false, canDeleteForever = true) {
 beforeEach(() => {
   h.selected = [FILE];
   h.clear.mockClear();
+  h.members = new Set();
+  h.writable = new Set();
 });
 
 describe("SelectionActionBar with Trash", () => {
@@ -104,5 +115,46 @@ describe("SelectionActionBar with Trash", () => {
     fireEvent.keyDown(window, { key: "Backspace", metaKey: true, altKey: true });
     expect(onDelete).not.toHaveBeenCalled();
     expect(screen.queryByText("Delete forever?")).toBeNull();
+  });
+});
+
+// Rows browsed from the server (a drive not synced here, Recent files) are
+// moved to Trash together from the bar, under the same rule as each row's
+// own menu: where the account can only view, there is no delete at all.
+describe("SelectionActionBar with rows browsed from the server", () => {
+  const VIEW_ONLY = "shared:5Owner~0123456789abcdef";
+  const remote = (name: string, label: string) =>
+    ({ name, actualFileName: name, fileId: name.padEnd(64, "0"), label, isAssigned: true }) as FormattedUserFile;
+
+  it("moves them all to Trash in one go", () => {
+    h.selected = [remote("a.jpg", "Phone"), remote("b.jpg", "Phone")];
+    const onDelete = renderBar(true);
+    fireEvent.click(screen.getByRole("button", { name: "Move to Trash" }));
+    expect(onDelete).toHaveBeenCalledWith(h.selected, undefined, "trash");
+    expect(h.clear).toHaveBeenCalled();
+  });
+
+  it("offers no delete while one of them sits in a drive the account can only view", () => {
+    h.selected = [remote("a.jpg", "Phone"), remote("b.jpg", VIEW_ONLY)];
+    const onDelete = renderBar(true);
+    expect(screen.queryByRole("button", { name: "Move to Trash" })).toBeNull();
+    fireEvent.keyDown(window, { key: "Backspace", metaKey: true });
+    expect(onDelete).not.toHaveBeenCalled();
+    expect(screen.getByText("2 files selected")).toBeInTheDocument();
+  });
+
+  it("offers it again where the account may write that drive", () => {
+    h.writable = new Set([VIEW_ONLY]);
+    h.selected = [remote("a.jpg", "Phone"), remote("b.jpg", VIEW_ONLY)];
+    renderBar(true);
+    expect(screen.getByRole("button", { name: "Move to Trash" })).toBeInTheDocument();
+  });
+
+  it("keeps today's Delete, word for word, with Trash off", () => {
+    h.selected = [remote("a.jpg", "Phone"), remote("b.jpg", VIEW_ONLY)];
+    const onDelete = renderBar(false);
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    expect(onDelete).not.toHaveBeenCalled();
+    expect(screen.getAllByText("Delete Files").length).toBeGreaterThan(0);
   });
 });

@@ -70,6 +70,16 @@ export function deleteRequestPath(f: FileToDelete): { name: string; source: stri
     return { name: driveRelativePathFor(f), source };
 }
 
+/**
+ * The id Rust can look a file row up by on Hippius: the server row's
+ * `fileId`. Without it Rust lists the row's whole folder to find it, which
+ * for a drive root of tens of thousands of photos takes minutes. A folder
+ * has none.
+ */
+export function deleteRequestFileId(f: FileToDelete): string | null {
+    return !f.isFolder && f.fileId ? f.fileId : null;
+}
+
 function names(files: FileToDelete[]): string[] {
     return files.map((f) => f.actualFileName?.split("/").pop() || f.name);
 }
@@ -191,6 +201,7 @@ export const useDeleteFile = ({
                     trash = await moveToTrash(polkadotAddress, jobId, files.map((f) => ({
                         ...deleteRequestPath(f),
                         label: f.label ?? null,
+                        fileId: deleteRequestFileId(f),
                     })));
                 } finally {
                     stop?.();
@@ -200,7 +211,11 @@ export const useDeleteFile = ({
                     throw new Error(reasons || "Nothing was moved to Trash.");
                 }
                 window.dispatchEvent(new CustomEvent("sync_progress_update"));
-                await refreshAfterDelete(queryClient, polkadotAddress);
+                // The items are in Trash once Rust answers: the toast says so
+                // now. Refreshing every list (the whole drive listing among
+                // them) can take a long while, and awaiting it here kept the
+                // "Moving..." spinner up after the move had finished.
+                void refreshAfterDelete(queryClient, polkadotAddress).catch(() => undefined);
                 return { deleted: trash.trashed, failed: [], trash };
             }
 
@@ -211,6 +226,7 @@ export const useDeleteFile = ({
                 label: f.label ?? null,
                 size: f.size ?? 0,
                 turnOffLinks: turnOffLinks?.get(f) ?? [],
+                fileId: deleteRequestFileId(f),
             }));
             let result: DeleteFilesResult;
             if (options && options.mode === "forever") {

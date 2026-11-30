@@ -9,6 +9,11 @@ export interface TrashFileRequest {
   name: string;
   source: string | null;
   label: string | null;
+  /**
+   * The file's id on Hippius when the row was listed from the server, so
+   * Rust finds it with one lookup instead of listing its whole folder.
+   */
+  fileId: string | null;
 }
 
 export interface MoveToTrashResult {
@@ -147,6 +152,8 @@ export interface DeleteForeverRequest {
   label: string | null;
   size: number;
   turnOffLinks: string[];
+  /** As `TrashFileRequest.fileId`. */
+  fileId: string | null;
 }
 
 /** `delete_files`' answer, from Delete forever while the server has Trash. */
