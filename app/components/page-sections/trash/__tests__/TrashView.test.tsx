@@ -292,4 +292,107 @@ describe("TrashView", () => {
     expect(screen.getByRole("checkbox", { name: "Select report.pdf" }).getAttribute("aria-checked")).toBe("true");
     expect(screen.getByRole("checkbox", { name: "Select a.txt" }).getAttribute("aria-checked")).toBe("false");
   });
+
+  describe("selecting many", () => {
+    const four = () => [
+      row({ itemId: "a", name: "a.txt", path: "a.txt", parentPath: "" }),
+      row({ itemId: "b", name: "b.txt", path: "b.txt", parentPath: "" }),
+      row({ itemId: "c", name: "c.txt", path: "c.txt", parentPath: "" }),
+      row({ itemId: "d", name: "d.txt", path: "d.txt", parentPath: "", canDeleteForever: false }),
+    ];
+    const isChecked = (name: string) => screen.getByRole("checkbox", { name: `Select ${name}` }).getAttribute("aria-checked");
+    const rowOf = (name: string) => screen.getByText(name).closest("tr")!;
+
+    it("selects every row from the header box, shows a part selection, and clears it", async () => {
+      listing.items = four();
+      renderView();
+      fireEvent.click(await screen.findByRole("checkbox", { name: "Select b.txt" }));
+      // Some but not all: the header box shows a dash and still offers Select all.
+      expect(screen.getByRole("checkbox", { name: "Select all" }).getAttribute("aria-checked")).toBe("mixed");
+      fireEvent.click(screen.getByRole("checkbox", { name: "Select all" }));
+      expect(screen.getByText("4 selected")).toBeTruthy();
+      expect(["a.txt", "b.txt", "c.txt", "d.txt"].map(isChecked)).toEqual(["true", "true", "true", "true"]);
+      fireEvent.click(screen.getByRole("checkbox", { name: "Clear selection" }));
+      expect(screen.queryByRole("toolbar", { name: "Selected items" })).toBeNull();
+    });
+
+    it("selects a range with Shift-click, in the order shown", async () => {
+      listing.items = four();
+      renderView();
+      fireEvent.click(await screen.findByText("b.txt"));
+      fireEvent.click(rowOf("d.txt"), { shiftKey: true });
+      expect(["a.txt", "b.txt", "c.txt", "d.txt"].map(isChecked)).toEqual(["false", "true", "true", "true"]);
+
+      // Sorted Z to A, the same two ends cover the rows now between them.
+      fireEvent.click(screen.getByRole("columnheader", { name: /Name/ }));
+      fireEvent.click(screen.getByRole("columnheader", { name: /Name/ }));
+      fireEvent.click(rowOf("d.txt"));
+      fireEvent.click(rowOf("d.txt"));
+      fireEvent.click(rowOf("a.txt"), { shiftKey: true });
+      expect(screen.getByText("4 selected")).toBeTruthy();
+    });
+
+    it("adds rows one at a time with Cmd-click, and starts a range from the last one", async () => {
+      listing.items = four();
+      renderView();
+      fireEvent.click(await screen.findByText("a.txt"), { metaKey: true });
+      fireEvent.click(screen.getByText("c.txt"), { metaKey: true });
+      expect(["a.txt", "b.txt", "c.txt", "d.txt"].map(isChecked)).toEqual(["true", "false", "true", "false"]);
+      fireEvent.click(rowOf("d.txt"), { shiftKey: true });
+      expect(["a.txt", "b.txt", "c.txt", "d.txt"].map(isChecked)).toEqual(["false", "false", "true", "true"]);
+    });
+
+    it("restores the whole selection in one call, with one toast that counts what came back", async () => {
+      listing.items = four();
+      restoreAnswers = [
+        [
+          { label: "hippius", itemId: "a", status: "restored", error: null, path: "a.txt" },
+          { label: "hippius", itemId: "b", status: "restored", error: null, path: "b.txt" },
+          { label: "hippius", itemId: "c", status: "failed", error: "Server said no.", path: "c.txt" },
+        ],
+      ];
+      renderView();
+      fireEvent.click(await screen.findByText("a.txt"));
+      fireEvent.click(rowOf("c.txt"), { shiftKey: true });
+      fireEvent.click(within(screen.getByRole("toolbar", { name: "Selected items" })).getByRole("button", { name: "Restore" }));
+      await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1));
+      const sends = calls.filter(([cmd]) => cmd === "restore_trash_items");
+      expect(sends).toHaveLength(1);
+      expect((sends[0][1].items as Array<{ itemId: string }>).map((i) => i.itemId)).toEqual(["a", "b", "c"]);
+      const [title, options] = vi.mocked(toast.success).mock.calls[0] as [string, { description?: string }];
+      expect(title).toBe("Restored 2 items");
+      expect(options.description).toBe("1 item couldn't be restored.");
+    });
+
+    it("deletes the whole selection forever after one question that counts it, and says what was left", async () => {
+      listing.items = four();
+      renderView();
+      fireEvent.click(await screen.findByText("a.txt"));
+      fireEvent.click(rowOf("c.txt"), { shiftKey: true });
+      const { invoke } = await import("@tauri-apps/api/core");
+      vi.mocked(invoke).mockImplementationOnce(async (cmd: string, args?: unknown) => {
+        calls.push([cmd, args as Record<string, unknown>]);
+        return { deleted: 2, failed: ["“c.txt” is already gone."] };
+      });
+      fireEvent.click(within(screen.getByRole("toolbar", { name: "Selected items" })).getByRole("button", { name: "Delete forever" }));
+      expect(await screen.findByText("These 3 items will be deleted. This can't be undone.")).toBeTruthy();
+      const confirmButtons = screen.getAllByRole("button", { name: "Delete forever" });
+      fireEvent.click(confirmButtons[confirmButtons.length - 1]);
+      await waitFor(() => expect(toast.success).toHaveBeenCalled());
+      expect(calls.filter(([cmd]) => cmd === "delete_trash_items_forever")).toHaveLength(1);
+      expect((calls.find(([cmd]) => cmd === "delete_trash_items_forever")![1].items as Array<{ itemId: string }>).map((i) => i.itemId)).toEqual(["a", "b", "c"]);
+      const [title, options] = vi.mocked(toast.success).mock.calls[0] as [string, { description?: string }];
+      expect(title).toBe("Deleted 2 items");
+      expect(options.description).toBe("1 item couldn't be deleted. “c.txt” is already gone.");
+    });
+
+    it("does not offer Delete forever for a selection holding an item only an owner or manager can delete", async () => {
+      listing.items = four();
+      renderView();
+      fireEvent.click(await screen.findByRole("checkbox", { name: "Select all" }));
+      const toolbar = screen.getByRole("toolbar", { name: "Selected items" });
+      expect((within(toolbar).getByRole("button", { name: "Delete forever" }) as HTMLButtonElement).disabled).toBe(true);
+      expect((within(toolbar).getByRole("button", { name: "Restore" }) as HTMLButtonElement).disabled).toBe(false);
+    });
+  });
 });

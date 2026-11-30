@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   createColumnHelper,
   getCoreRowModel,
@@ -31,6 +31,7 @@ import {
   SELECTION_COLUMN_WIDTH_PX,
 } from "@/components/page-sections/drive/files-table/fileTableStyles";
 import { macosNameCmp } from "@/app/lib/utils/fileSort";
+import { rangeBetween } from "@/app/lib/drive-move/moveLogic";
 import NameClashDialog from "@/components/page-sections/drive/move/NameClashDialog";
 import type { Clash, ClashAnswers } from "@/app/lib/drive-move/runMove";
 import { getFileIcon } from "@/lib/utils/fileTypeUtils";
@@ -283,7 +284,10 @@ export default function TrashView() {
         } else {
           toast.success(result.deleted === 1 && targets.length === 1 ? `Deleted “${targets[0].name}”` : `Deleted ${itemCount(result.deleted)}`, {
             id: toastId,
-            description: result.failed[0],
+            description:
+              result.failed.length > 0
+                ? `${itemCount(result.failed.length)} couldn't be deleted. ${result.failed[0]}`
+                : undefined,
           });
         }
       } catch {
@@ -340,6 +344,7 @@ export default function TrashView() {
     () => setSelected(allSelected ? new Set() : new Set(rows.map(rowKey))),
     [allSelected, rows],
   );
+  const selectRange = useCallback((range: TrashRow[]) => setSelected(new Set(range.map(rowKey))), []);
   const restoreOne = useCallback((row: TrashRow) => void restore([row]), [restore]);
   const askDeleteForeverOne = useCallback((row: TrashRow) => askDeleteForever([row]), [askDeleteForever]);
 
@@ -438,6 +443,7 @@ export default function TrashView() {
             busy={busy}
             onToggle={toggle}
             onToggleAll={toggleAll}
+            onSelectRange={selectRange}
             onRestore={restoreOne}
             onDeleteForever={askDeleteForeverOne}
           />
@@ -525,6 +531,8 @@ type TrashTableProps = {
   busy: boolean;
   onToggle: (row: TrashRow) => void;
   onToggleAll: () => void;
+  /** Shift-click: the rows from the anchor to the clicked one become the selection. */
+  onSelectRange: (rows: TrashRow[]) => void;
   onRestore: (row: TrashRow) => void;
   onDeleteForever: (row: TrashRow) => void;
 };
@@ -533,8 +541,28 @@ type TrashTableProps = {
  * The Trash list, built from the same table parts as Drive's files table so
  * the two look the same. Unlike Drive, the checkbox column is always shown.
  */
-function TrashTable({ rows, retention, selected, busy, onToggle, onToggleAll, onRestore, onDeleteForever }: TrashTableProps) {
+function TrashTable({
+  rows,
+  retention,
+  selected,
+  busy,
+  onToggle,
+  onToggleAll,
+  onSelectRange,
+  onRestore,
+  onDeleteForever,
+}: TrashTableProps) {
   const [sorting, setSorting] = useState<SortingState>([]);
+  // Shift-click extends from the last row clicked on its own, over the rows
+  // in the order they are shown, as on Drive.
+  const anchorRef = useRef<string | null>(null);
+  const toggleRow = useCallback(
+    (row: TrashRow) => {
+      anchorRef.current = rowKey(row);
+      onToggle(row);
+    },
+    [onToggle],
+  );
   const selectedCount = rows.filter((r) => selected.has(rowKey(r))).length;
   const allSelected = rows.length > 0 && selectedCount === rows.length;
 
@@ -557,7 +585,7 @@ function TrashTable({ rows, retention, selected, busy, onToggle, onToggleAll, on
           <div className="flex h-full items-center justify-center">
             <FileCheckbox
               selected={selected.has(rowKey(row.original))}
-              onChange={() => onToggle(row.original)}
+              onChange={() => toggleRow(row.original)}
               ariaLabel={`Select ${row.original.name}`}
             />
           </div>
@@ -608,7 +636,7 @@ function TrashTable({ rows, retention, selected, busy, onToggle, onToggleAll, on
         ),
       }),
     ],
-    [allSelected, selectedCount, selected, busy, retention, onToggle, onToggleAll, onRestore, onDeleteForever],
+    [allSelected, selectedCount, selected, busy, retention, toggleRow, onToggleAll, onRestore, onDeleteForever],
   );
 
   const table = useReactTable({
@@ -648,9 +676,19 @@ function TrashTable({ rows, retention, selected, busy, onToggle, onToggleAll, on
               rowHover
               transparent
               aria-selected={isSelected}
+              // Keeps a Shift-click from selecting the rows' text.
+              onMouseDown={(e) => {
+                if (e.shiftKey) e.preventDefault();
+              }}
               onClick={(e) => {
                 if ((e.target as HTMLElement).closest("button, [role='menu']")) return;
-                onToggle(row.original);
+                if (e.shiftKey) {
+                  const shown = table.getRowModel().rows.map((r) => r.original);
+                  onSelectRange(rangeBetween(shown, rowKey, anchorRef.current, row.id));
+                  return;
+                }
+                // A plain click and a Cmd/Ctrl-click both add or remove the row.
+                toggleRow(row.original);
               }}
               className={cn(FILE_TABLE_ROW_CLASS, isSelected && FILE_TABLE_ROW_SELECTED_CLASS)}
             >
