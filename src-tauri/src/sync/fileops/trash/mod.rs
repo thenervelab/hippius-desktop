@@ -146,6 +146,12 @@ pub struct TrashFileRequest {
     pub name: String,
     pub source: Option<String>,
     pub label: Option<String>,
+    /// The file's id on Hippius (hex `path_hash`) when the row was listed
+    /// from the server, so it is found with one lookup instead of a listing
+    /// of its whole folder (`server::find`). Absent for folders and rows
+    /// read from disk.
+    #[serde(default)]
+    pub file_id: Option<String>,
 }
 
 /// What Move to Trash did.
@@ -464,7 +470,8 @@ async fn trash_in_drive(
         }
         let name = basename_of(&rel).to_string();
         let local = root.as_ref().and_then(|root| root.join(&rel).symlink_metadata().ok());
-        let on_server = server::find(&server, &mut listings, &rel, local.as_ref().is_some_and(std::fs::Metadata::is_dir)).await?;
+        let known_folder = local.as_ref().is_some_and(std::fs::Metadata::is_dir);
+        let on_server = server::find(&server, &mut listings, &rel, known_folder, file.file_id.as_deref()).await?;
         let remote = match &on_server {
             OnServer::Folder(_) => Remote::Folder,
             OnServer::File(_) => Remote::File,
@@ -725,6 +732,7 @@ pub async fn delete_files_forever(
                 name: file.name.clone(),
                 source: file.source.clone(),
                 label: file.label.clone(),
+                file_id: file.file_id.clone(),
             });
         } else {
             failed.push(FileDeleteError {

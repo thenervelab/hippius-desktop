@@ -49,3 +49,34 @@ describe("selecting a whole drive's row", () => {
     expect(isSelectableRow({ ...folder, isAssigned: false })).toBe(false);
   });
 });
+
+// Rows with no copy on this computer (a drive browsed from the server, Recent
+// files, a search hit) are moved to Trash one at a time from their menus, so
+// they are selected like any other row to move many at once. A row still
+// uploading is not.
+describe("selecting rows browsed from the server", () => {
+  const remoteFile = row({ name: "a.jpg", actualFileName: "Photos/a.jpg", fileId: "ab".repeat(32), label: "Phone", remoteDriveLabel: "Phone" });
+  const remoteFolder = row({ name: "Trip", actualFileName: "Trip", isFolder: true, source: "remote://Phone", label: "Phone", parentRelativePath: "Photos" });
+  const recent = row({ name: "b.mp4", actualFileName: "b.mp4", source: "", fileId: "cd".repeat(32), label: "Phone", syncStatus: "synced" });
+  const uploading = row({ name: "c.mov", actualFileName: "c.mov", isAssigned: false, source: "/d/c.mov" });
+
+  it("selects them through every way into the selection", () => {
+    const { result } = renderHook(() => useFileSelection(), {
+      wrapper: ({ children }) => <FileSelectionProvider>{children}</FileSelectionProvider>,
+    });
+    act(() => result.current.enterSelectionModeAndSelectFile(remoteFile));
+    act(() => result.current.toggleFolderSelection(remoteFolder));
+    act(() => result.current.toggleFileSelection(recent));
+    expect(result.current.isSelectionMode).toBe(true);
+    expect(result.current.selectedFiles.map((f) => f.name)).toEqual(["a.jpg", "Trip", "b.mp4"]);
+    act(() => result.current.selectAllFiles([remoteFile, remoteFolder, recent, uploading]));
+    expect(result.current.selectedFiles.map((f) => f.name)).toEqual(["a.jpg", "Trip", "b.mp4"]);
+  });
+
+  it("keeps a row that is still uploading out", () => {
+    expect(isSelectableRow(remoteFile)).toBe(true);
+    expect(isSelectableRow(remoteFolder)).toBe(true);
+    expect(isSelectableRow(recent)).toBe(true);
+    expect(isSelectableRow(uploading)).toBe(false);
+  });
+});

@@ -3,7 +3,6 @@ import {
   daysUntilDeleted,
   deleteForeverText,
   deletedForeverIn,
-  deletedForeverPhrase,
   emptyTrashNote,
   emptyTrashText,
   locationOf,
@@ -106,7 +105,9 @@ describe("Trash copy", () => {
     expect(undoneMessage(0, 1).title).toBe("Couldn't put it back");
     expect(failedNote([])).toBeUndefined();
     expect(failedNote([{ name: "a", error: "Reason." }])).toBe("Reason.");
-    expect(failedNote([{ name: "a", error: "x" }, { name: "b", error: "y" }])).toBe("2 items couldn't be moved to Trash.");
+    expect(failedNote([{ name: "a", error: "x" }, { name: "Docs/b.pdf", error: "y" }])).toBe("“a” and “b.pdf” couldn't be moved to Trash.");
+    const five = ["a", "b", "c", "d", "e"].map((name) => ({ name, error: "x" }));
+    expect(failedNote(five)).toBe("“a”, “b” and 3 more couldn't be moved to Trash.");
   });
 
   it("says when an item is deleted forever: today, in 1 day, in many, never negative", () => {
@@ -117,20 +118,16 @@ describe("Trash copy", () => {
 
     expect(left(new Date(2026, 10, 18, 20))).toBe(0);
     expect(deletedForeverIn(0)).toBe("Today");
-    expect(deletedForeverPhrase(0)).toBe("Deleted today");
 
     expect(left(new Date(2026, 10, 19, 1))).toBe(1);
     expect(deletedForeverIn(1)).toBe("In 1 day");
-    expect(deletedForeverPhrase(1)).toBe("Deleted in 1 day");
 
     expect(left(new Date(2026, 10, 30, 9))).toBe(12);
     expect(deletedForeverIn(12)).toBe("In 12 days");
-    expect(deletedForeverPhrase(12)).toBe("Deleted in 12 days");
 
     // The time has passed and the server has not got to it yet.
     expect(left(new Date(2026, 10, 18, 11))).toBeNull();
     expect(deletedForeverIn(null)).toBe("Soon");
-    expect(deletedForeverPhrase(null)).toBe("Deleting soon");
   });
 
   it("counts from when it was trashed when the server sends no purge time", () => {

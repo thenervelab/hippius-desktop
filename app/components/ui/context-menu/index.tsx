@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
-import { deleteLabel, offersDeleteOnRow, useDeleteMode } from "@/app/lib/trash/deleteMode";
+import { SELECT_LABEL, deleteLabel, offersDeleteOnRow, offersSelectOnRow, useDeleteMode } from "@/app/lib/trash/deleteMode";
 import { createPortal } from "react-dom";
-import { Copy, Download, Link2, Trash2, FolderOpen, MonitorDown, Pencil, FolderInput, FolderSymlink } from "lucide-react";
+import { Copy, Download, Link2, Trash2, FolderOpen, MonitorDown, Pencil, FolderInput, FolderSymlink, SquareCheck } from "lucide-react";
 import { Icons } from "@/components/ui";
 import { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
 import { isPreviewableFileName } from "@/app/lib/utils/filePreviewType";
@@ -65,6 +65,12 @@ interface ContextMenuProps {
   file: FormattedUserFile | null;
   onClose: () => void;
   onDelete?: (file: FormattedUserFile) => void;
+  /**
+   * "Select": open the checkboxes with this row ticked. Shown only while
+   * the server has Trash and the row's Delete is offered
+   * (`offersSelectOnRow`); hidden when omitted.
+   */
+  onSelect?: (file: FormattedUserFile) => void;
   onSelectFile?: (file: FormattedUserFile) => void;
   onShowFileDetails?: (file: FormattedUserFile) => void;
   onFileDownload: (
@@ -107,6 +113,7 @@ export default function FileContextMenu({
   file,
   onClose,
   onDelete,
+  onSelect,
   onSelectFile,
   onShowFileDetails,
   onFileDownload,
@@ -491,6 +498,23 @@ export default function FileContextMenu({
             >
               <FolderSymlink className="size-4" />
               <span>Move to{"\u2026"}</span>
+            </button>
+          )}
+
+          {onSelect && offersSelectOnRow(
+            file,
+            trashEnabled,
+            offersWriteAction(file, memberDriveLabels, writableMemberDriveLabels),
+          ) && (
+            <button
+              className={menuItemClass}
+              onClick={() => {
+                onSelect(file);
+                onClose();
+              }}
+            >
+              <SquareCheck className="size-4" />
+              <span>{SELECT_LABEL}</span>
             </button>
           )}
 

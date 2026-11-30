@@ -14,6 +14,7 @@ import {
 import { useWalletAuth } from "@/app/lib/wallet-auth-context";
 import type { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
 import { isCloudOnlyRow } from "@/app/lib/utils/cloudOnly";
+import { isSelectableRow } from "@/app/lib/utils/selectableRow";
 
 /**
  * - `legacy`: the server has no Trash. Today's delete and its words, exactly.
@@ -59,6 +60,27 @@ export function offersDeleteOnRow(
   if (!isCloudOnlyRow(file)) return true;
   return trashEnabled && canWrite && !file.isDriveRoot;
 }
+
+/**
+ * Pure: whether a row's menus offer "Select", which opens the checkboxes
+ * with this row ticked so more can be added and moved to Trash together.
+ *
+ * Without Trash, Delete itself opens the checkboxes (today's flow), so
+ * nothing is added. With Trash, Delete moves one row at once, and Select
+ * is how a person gets to many: offered wherever that row's Delete is
+ * (`offersDeleteOnRow`) and the row can be selected (`isSelectableRow`: not
+ * while it is still uploading, never a whole drive).
+ */
+export function offersSelectOnRow(
+  file: FormattedUserFile,
+  trashEnabled: boolean,
+  canWrite: boolean,
+): boolean {
+  return trashEnabled && isSelectableRow(file) && offersDeleteOnRow(file, trashEnabled, canWrite);
+}
+
+/** The menu label of `offersSelectOnRow`'s item. */
+export const SELECT_LABEL = "Select";
 
 /** The menu and button label for a mode. */
 export function deleteLabel(mode: DeleteMode): string {

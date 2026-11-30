@@ -21,6 +21,10 @@ pub struct FileDeleteRequest {
     /// off its links" on a capture's delete. Empty for everything else.
     #[serde(default)]
     pub turn_off_links: Vec<String>,
+    /// The file's id on Hippius when the row was listed from the server.
+    /// Only Delete forever reads it (`trash::TrashFileRequest::file_id`).
+    #[serde(default)]
+    pub file_id: Option<String>,
 }
 
 /// Per-file error from a batch delete.
@@ -296,6 +300,7 @@ mod tests {
             label: Some("Hippius Captures".into()),
             size: 1,
             turn_off_links: links.iter().map(|t| (*t).to_string()).collect(),
+            file_id: None,
         }
     }
 
