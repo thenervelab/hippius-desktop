@@ -82,6 +82,14 @@ import { FolderRowsSkeleton } from "./FilesTableSkeleton";
 import { useLoadMoreSentinel } from "@/app/lib/hooks/use-load-more-sentinel";
 import SelectionActionBar from "../SelectionActionBar";
 import { SelectionColumn, SelectionHeaderColumn } from "../SelectionColumn";
+import {
+  FILE_TABLE_CELL_CLASS,
+  FILE_TABLE_HEADER_CELL_CLASS,
+  FILE_TABLE_META_TEXT_CLASS,
+  FILE_TABLE_ROW_CLASS,
+  FILE_TABLE_ROW_SELECTED_CLASS,
+  SELECTION_COLUMN_WIDTH_PX,
+} from "./fileTableStyles";
 import TableActionMenu, {
   type ActionItem,
 } from "@/app/components/ui/alt-table/TableActionMenu";
@@ -159,11 +167,6 @@ const getDeletionItemKey = (
   }
   return `file:${file.label ?? ""}::${name}`;
 };
-
-// Fixed pixel width for the selection (checkbox) column. The other columns
-// remain percentage-based; under `table-layout: fixed` the browser reserves
-// these 40px for the checkbox and distributes the remainder proportionally.
-const SELECTION_COLUMN_WIDTH_PX = 40;
 
 // Default widths when NOT in selection mode (no selection column)
 const DEFAULT_COLUMN_WIDTHS_NO_SELECTION = {
@@ -462,13 +465,13 @@ const DriveFileRow = memo(function DriveFileRow({
         rowHover={!isDeleting}
         transparent
         className={cn(
-          "border-b-0 odd:bg-grey-light-200 even:bg-grey-light-400 hover:bg-grey-light-300 dark:odd:bg-black-500 dark:even:bg-black-primary-bg dark:hover:bg-black-300",
+          FILE_TABLE_ROW_CLASS,
           rowState === "pending" && "animate-pulse",
           rowState === "error" && "bg-red-200/20",
           isDeleting && "opacity-50 cursor-not-allowed pointer-events-none",
           isSelectionMode && canSelectRow && "cursor-pointer",
           // A Cmd/Shift selection highlights the same way, without the mode.
-          isSelectedRow && canSelectRow && "bg-primary-60/10",
+          isSelectedRow && canSelectRow && FILE_TABLE_ROW_SELECTED_CLASS,
           isSelectionMode &&
             !isSelectedRow &&
             canSelectRow &&
@@ -530,7 +533,7 @@ const DriveFileRow = memo(function DriveFileRow({
                 // it) reads as first-class data; the metadata columns
                 // (size/date/type) override back to `text-xs` to stay
                 // visually secondary.
-                "px-2 py-[5px] border-x-0 border-r last:border-r-0 border-grey-dark-100 text-grey-dark-800 text-sm dark:border-black-300",
+                FILE_TABLE_CELL_CLASS,
                 cell.column.id === "actions" && "p-0",
                 cell.column.id === "name" && "p-0 relative",
                 cell.column.id === "arionHash" && "p-0",
@@ -1780,7 +1783,7 @@ const FilesTable: FC<FilesTableProps> = memo(
             const empty = isKnownEmptyFolder(cell.row.original);
             if ((value === undefined || value === 0) && !empty) return "Unknown";
             return (
-              <div className="text-grey-dark-800 text-xs font-medium truncate tracking-[-0.24px]">
+              <div className={FILE_TABLE_META_TEXT_CLASS}>
                 {formatBytesFromBigInt(BigInt(value ?? 0))}
               </div>
             );
@@ -1819,7 +1822,7 @@ const FilesTable: FC<FilesTableProps> = memo(
               const value = getValue();
               return (
                 <div className="flex flex-col">
-                  <div className="text-grey-dark-800 text-xs font-medium truncate tracking-[-0.24px]">
+                  <div className={FILE_TABLE_META_TEXT_CLASS}>
                     {value}
                   </div>
                 </div>
@@ -2180,7 +2183,7 @@ const FilesTable: FC<FilesTableProps> = memo(
                       : undefined
                   }
                   className={cn(
-                    "h-8 px-2 py-2 border-x-0 border-r last:border-r-0 border-grey-dark-100 text-grey-dark-600 dark:bg-black-600 dark:border-black-300 dark:hover:bg-black-400",
+                    FILE_TABLE_HEADER_CELL_CLASS,
                     // When the chevron slot is reserved in body rows, indent
                     // the "Name" header by the same amount (slot 20px + gap 8px)
                     // so the label visually lines up with the file names below.
