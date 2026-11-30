@@ -40,6 +40,7 @@ import type { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
 import { preserveClosestScrollPosition } from "./preserveClosestScrollPosition";
 import MoveTr from "../move/MoveTr";
 import MoveDropTr from "../move/MoveDropTr";
+import { FILE_TABLE_ROW_CLASS, FILE_TABLE_ROW_SELECTED_CLASS } from "./fileTableStyles";
 
 const TIME_BEFORE_ERR = 30 * 60 * 1000;
 const MAX_INLINE_DEPTH = 8;
@@ -584,13 +585,13 @@ const ExpandedFolderRows: React.FC<ExpandedFolderRowsProps> = ({
                   : undefined
               }
               className={cn(
-                "border-b-0 odd:bg-grey-light-200 even:bg-grey-light-400 hover:bg-grey-light-300 dark:odd:bg-black-500 dark:even:bg-black-primary-bg dark:hover:bg-black-300",
+                FILE_TABLE_ROW_CLASS,
                 rowState === "pending" && "animate-pulse",
                 rowState === "error" && "bg-red-200/20",
                 isDeleting &&
                   "opacity-50 cursor-not-allowed pointer-events-none",
                 isSelectionMode && canSelect && "cursor-pointer",
-                isSelected && canSelect && "bg-primary-60/10",
+                isSelected && canSelect && FILE_TABLE_ROW_SELECTED_CLASS,
                 isSelectionMode &&
                   !isSelected &&
                   canSelect &&

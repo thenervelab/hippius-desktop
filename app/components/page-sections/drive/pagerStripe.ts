@@ -4,7 +4,7 @@
  * Kept here rather than inline at both call sites: the row and the footer
  * beneath it have to agree about what the sequence is, and a second copy of
  * these classes is how they stop agreeing. Mirrors the `odd:`/`even:` pair on
- * the row in `files-table/index.tsx`.
+ * the row in `files-table/fileTableStyles.ts`.
  */
 export const ROW_STRIPE = {
   odd: "bg-grey-light-200 dark:bg-black-500",

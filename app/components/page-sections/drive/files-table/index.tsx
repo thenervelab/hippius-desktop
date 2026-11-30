@@ -82,6 +82,14 @@ import { FolderRowsSkeleton } from "./FilesTableSkeleton";
 import { useLoadMoreSentinel } from "@/app/lib/hooks/use-load-more-sentinel";
 import SelectionActionBar from "../SelectionActionBar";
 import { SelectionColumn, SelectionHeaderColumn } from "../SelectionColumn";
+import {
+  FILE_TABLE_CELL_CLASS,
+  FILE_TABLE_HEADER_CELL_CLASS,
+  FILE_TABLE_META_TEXT_CLASS,
+  FILE_TABLE_ROW_CLASS,
+  FILE_TABLE_ROW_SELECTED_CLASS,
+  SELECTION_COLUMN_WIDTH_PX,
+} from "./fileTableStyles";
 import TableActionMenu, {
   type ActionItem,
 } from "@/app/components/ui/alt-table/TableActionMenu";
@@ -107,13 +115,13 @@ import { useDriveMove } from "../move/DriveMoveProvider";
 import { rowDropClass, useHoverExpand, useMoveRow } from "../move/useMoveDnd";
 import { rangeBetween } from "@/app/lib/drive-move/moveLogic";
 import { MOVE_DISABLED_TOOLTIP } from "@/app/lib/utils/renameGating";
-import { FolderSymlink } from "lucide-react";
+import { FolderSymlink, SquareCheck } from "lucide-react";
 import { rowLabels, useStars } from "@/app/lib/starred/useStars";
 import { canStar } from "@/app/lib/starred/starState";
 import { starMenuItem, withStarItem } from "@/app/lib/starred/starMenu";
 import { useFolderAggregateSelection } from "@/app/lib/hooks/use-folder-aggregate-selection";
 import useDeleteFile from "@/app/lib/hooks/use-delete-file";
-import { TrashRequestRunner, offersDeleteOnRow, useDeleteMenuAction, type DeleteMode } from "@/app/lib/trash/deleteMode";
+import { SELECT_LABEL, TrashRequestRunner, offersDeleteOnRow, offersSelectOnRow, useDeleteMenuAction, type DeleteMode } from "@/app/lib/trash/deleteMode";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { revealFile } from "@/lib/utils/revealFile";
 import { saveFileToDesktop } from "@/lib/utils/saveFileToDesktop";
@@ -159,11 +167,6 @@ const getDeletionItemKey = (
   }
   return `file:${file.label ?? ""}::${name}`;
 };
-
-// Fixed pixel width for the selection (checkbox) column. The other columns
-// remain percentage-based; under `table-layout: fixed` the browser reserves
-// these 40px for the checkbox and distributes the remainder proportionally.
-const SELECTION_COLUMN_WIDTH_PX = 40;
 
 // Default widths when NOT in selection mode (no selection column)
 const DEFAULT_COLUMN_WIDTHS_NO_SELECTION = {
@@ -462,13 +465,13 @@ const DriveFileRow = memo(function DriveFileRow({
         rowHover={!isDeleting}
         transparent
         className={cn(
-          "border-b-0 odd:bg-grey-light-200 even:bg-grey-light-400 hover:bg-grey-light-300 dark:odd:bg-black-500 dark:even:bg-black-primary-bg dark:hover:bg-black-300",
+          FILE_TABLE_ROW_CLASS,
           rowState === "pending" && "animate-pulse",
           rowState === "error" && "bg-red-200/20",
           isDeleting && "opacity-50 cursor-not-allowed pointer-events-none",
           isSelectionMode && canSelectRow && "cursor-pointer",
           // A Cmd/Shift selection highlights the same way, without the mode.
-          isSelectedRow && canSelectRow && "bg-primary-60/10",
+          isSelectedRow && canSelectRow && FILE_TABLE_ROW_SELECTED_CLASS,
           isSelectionMode &&
             !isSelectedRow &&
             canSelectRow &&
@@ -530,7 +533,7 @@ const DriveFileRow = memo(function DriveFileRow({
                 // it) reads as first-class data; the metadata columns
                 // (size/date/type) override back to `text-xs` to stay
                 // visually secondary.
-                "px-2 py-[5px] border-x-0 border-r last:border-r-0 border-grey-dark-100 text-grey-dark-800 text-sm dark:border-black-300",
+                FILE_TABLE_CELL_CLASS,
                 cell.column.id === "actions" && "p-0",
                 cell.column.id === "name" && "p-0 relative",
                 cell.column.id === "arionHash" && "p-0",
@@ -1013,6 +1016,22 @@ const FilesTable: FC<FilesTableProps> = memo(
       ],
     );
 
+    // "Select" in a row menu: open the checkboxes with this row ticked,
+    // annotated like Delete's selection (a folder row carries only its
+    // name, so where it was listed keeps its key unique). A row in an
+    // expanded subtree passes its own folder.
+    const handleSelectRow = useCallback(
+      (file: FormattedUserFile, parentSubFolderPath?: string) => {
+        enterSelectionModeAndSelectFile({
+          ...file,
+          parentRelativePath: file.isFolder
+            ? (parentSubFolderPath ?? normalizedSubfolderPath)
+            : file.parentRelativePath,
+        });
+      },
+      [enterSelectionModeAndSelectFile, normalizedSubfolderPath],
+    );
+
     // Handle file deletion with captured files from confirmation dialog
     const handleDeleteSelectedFiles = useCallback(
       (capturedFiles: FormattedUserFile[], turnOffLinks?: string[][], mode?: DeleteMode) => {
@@ -1491,6 +1510,24 @@ const FilesTable: FC<FilesTableProps> = memo(
                 },
               ]
             : []),
+          // Select: with Trash on, Delete moves this one row at once, so
+          // this is how many rows are picked and moved together.
+          ...(offersSelectOnRow(
+            file,
+            trashEnabled,
+            offersWriteAction(file, memberDriveLabels, writableMemberDriveLabels),
+          )
+            ? [
+                {
+                  icon: <SquareCheck className="size-4" />,
+                  itemTitle: SELECT_LABEL,
+                  disabled: itemDeleting,
+                  onItemClick: () => {
+                    if (!itemDeleting) handleSelectRow(file, parentSubFolderPath);
+                  },
+                },
+              ]
+            : []),
           // Delete is gated by both sync state (unassigned files are
           // mid-upload) and live deletion state (already in flight). A
           // cloud-only row has it only while the server has Trash (Rust
@@ -1533,6 +1570,7 @@ const FilesTable: FC<FilesTableProps> = memo(
         handleSetSelectedFile,
         localHandleShowFileDetails,
         handleDeleteFile,
+        handleSelectRow,
         deleteMenuLabelFor,
         trashEnabled,
         getParam,
@@ -1780,7 +1818,7 @@ const FilesTable: FC<FilesTableProps> = memo(
             const empty = isKnownEmptyFolder(cell.row.original);
             if ((value === undefined || value === 0) && !empty) return "Unknown";
             return (
-              <div className="text-grey-dark-800 text-xs font-medium truncate tracking-[-0.24px]">
+              <div className={FILE_TABLE_META_TEXT_CLASS}>
                 {formatBytesFromBigInt(BigInt(value ?? 0))}
               </div>
             );
@@ -1819,7 +1857,7 @@ const FilesTable: FC<FilesTableProps> = memo(
               const value = getValue();
               return (
                 <div className="flex flex-col">
-                  <div className="text-grey-dark-800 text-xs font-medium truncate tracking-[-0.24px]">
+                  <div className={FILE_TABLE_META_TEXT_CLASS}>
                     {value}
                   </div>
                 </div>
@@ -2180,7 +2218,7 @@ const FilesTable: FC<FilesTableProps> = memo(
                       : undefined
                   }
                   className={cn(
-                    "h-8 px-2 py-2 border-x-0 border-r last:border-r-0 border-grey-dark-100 text-grey-dark-600 dark:bg-black-600 dark:border-black-300 dark:hover:bg-black-400",
+                    FILE_TABLE_HEADER_CELL_CLASS,
                     // When the chevron slot is reserved in body rows, indent
                     // the "Name" header by the same amount (slot 20px + gap 8px)
                     // so the label visually lines up with the file names below.
