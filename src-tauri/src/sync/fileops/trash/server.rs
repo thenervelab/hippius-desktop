@@ -15,7 +15,7 @@ use crate::sync::drive_move::entry_path;
 use crate::sync::files::move_entries::{basename_of, join_path, parent_of};
 use crate::sync::remote_rename::{RemoteFolderTree, browse_directory, collect_folder_tree};
 use hcfs_client::client::HcfsClient;
-use hcfs_shared::network::RemoteFileEntry;
+use hcfs_shared::network::{RemoteFileEntry, SearchFilesQuery};
 use std::collections::HashMap;
 use std::path::Path;
 use tracing::warn;
@@ -81,10 +81,16 @@ pub struct Listings(HashMap<String, (Vec<String>, Vec<RemoteFileEntry>)>);
 
 /// Look a row up on Hippius by its drive-relative path. `known_folder`:
 /// its local copy is a folder, so its tree is read without listing its
-/// parent. Otherwise the parent's listing says which it is: a subfolder of
-/// that name, a file at that path, or nothing.
-pub async fn find(drive: &ServerDrive<'_>, listings: &mut Listings, rel: &str, known_folder: bool) -> Result<OnServer> {
+/// parent. `file_id`: the id the row was listed under (a file row from
+/// `/browse` or `/search_files`), so the file is asked for by id first.
+/// Otherwise, or when that lookup does not name this very file, the
+/// parent's listing says which it is: a subfolder of that name, a file at
+/// that path, or nothing.
+pub async fn find(drive: &ServerDrive<'_>, listings: &mut Listings, rel: &str, known_folder: bool, file_id: Option<&str>) -> Result<OnServer> {
     let wire = drive.wire_path(rel);
+    if !known_folder && let Some(entry) = lookup_file(drive, &wire, file_id).await {
+        return Ok(OnServer::File(Box::new(entry)));
+    }
     if !known_folder {
         let parent = parent_of(&wire).to_string();
         if !listings.0.contains_key(&parent) {
@@ -102,6 +108,40 @@ pub async fn find(drive: &ServerDrive<'_>, listings: &mut Listings, rel: &str, k
     }
     let tree = collect_folder_tree(drive.client, drive.ss58, drive.folder_hash, &wire, drive.key).await?;
     Ok(OnServer::Folder(tree))
+}
+
+/// The file `file_id` names, read with one `/search_files` lookup, when it
+/// is the file at `wire`.
+///
+/// Listing the parent instead reads every row in it, 200 a request: a
+/// drive root holding tens of thousands of phone photos took minutes, with
+/// the toast spinning on "Moving..." the whole time. The id comes from the
+/// webview, so the hit is trusted only when its id is the one asked for (a
+/// server older than the lookup runs an ordinary search instead) and its
+/// path is the row's; anything else, an error included, falls back to the
+/// listing, which stays the authority.
+async fn lookup_file(drive: &ServerDrive<'_>, wire: &str, file_id: Option<&str>) -> Option<RemoteFileEntry> {
+    let id = crate::sync::favorites::wire::normalize_file_id(file_id?)?;
+    let query = SearchFilesQuery {
+        folder_hash: Some(drive.folder_hash.to_string()),
+        file_id: Some(id.clone()),
+        ..SearchFilesQuery::default()
+    };
+    let page = match drive.client.search_files(drive.ss58, &query).await {
+        Ok(page) => page,
+        Err(e) => {
+            warn!(error = %e, "Move to Trash: the file lookup failed; listing its folder instead");
+            return None;
+        }
+    };
+    matching_hit(page.files.into_iter().map(|hit| hit.file), &id, wire, drive.key)
+}
+
+/// Pure: the listed file whose id is `id` and whose path is `wire`.
+pub fn matching_hit(files: impl IntoIterator<Item = RemoteFileEntry>, id: &str, wire: &str, key: &hcfs_crypto::FileKey) -> Option<RemoteFileEntry> {
+    files
+        .into_iter()
+        .find(|entry| super::wire::file_id(&entry.path_hash) == id && entry_path(entry, key).as_deref() == Some(wire))
 }
 
 /// One row to send to Trash.

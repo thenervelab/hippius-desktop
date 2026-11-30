@@ -275,6 +275,7 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 
 ### Fixed
 
+- **Move to Trash from Recent files finishes right away.** A file from a large drive, such as a phone backup with thousands of photos, no longer leaves "Moving to Trash" spinning for minutes, and the toast ends as soon as the file is in Trash.
 - **Move to Trash works on files and folders you browse from Hippius.** In a drive or folder that isn't synced on this computer, the row menu, the right-click menu, the viewer and the selection bar now offer Move to Trash (and Delete forever where you own or manage the drive), with Undo like everywhere else.
 - **Deleting a whole drive now says plainly that it doesn't go to Trash.** The confirmation reads "Drives don't go to Trash. This deletes every file in it for good." before you type the drive's name.
 - **Show in folder on a recording or screenshot opens Captures.** From the sync queue, the capture's card or the menu bar, a capture now opens on the Captures page with it highlighted, also when your captures are kept in a folder inside another drive.
