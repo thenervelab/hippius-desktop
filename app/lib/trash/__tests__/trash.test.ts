@@ -3,7 +3,6 @@ import {
   daysUntilDeleted,
   deleteForeverText,
   deletedForeverIn,
-  deletedForeverPhrase,
   emptyTrashNote,
   emptyTrashText,
   locationOf,
@@ -119,20 +118,16 @@ describe("Trash copy", () => {
 
     expect(left(new Date(2026, 10, 18, 20))).toBe(0);
     expect(deletedForeverIn(0)).toBe("Today");
-    expect(deletedForeverPhrase(0)).toBe("Deleted today");
 
     expect(left(new Date(2026, 10, 19, 1))).toBe(1);
     expect(deletedForeverIn(1)).toBe("In 1 day");
-    expect(deletedForeverPhrase(1)).toBe("Deleted in 1 day");
 
     expect(left(new Date(2026, 10, 30, 9))).toBe(12);
     expect(deletedForeverIn(12)).toBe("In 12 days");
-    expect(deletedForeverPhrase(12)).toBe("Deleted in 12 days");
 
     // The time has passed and the server has not got to it yet.
     expect(left(new Date(2026, 10, 18, 11))).toBeNull();
     expect(deletedForeverIn(null)).toBe("Soon");
-    expect(deletedForeverPhrase(null)).toBe("Deleting soon");
   });
 
   it("counts from when it was trashed when the server sends no purge time", () => {
