@@ -97,6 +97,12 @@ import {
 } from "@/lib/utils/userPreferencesDb";
 import { useInfiniteScroll } from "@/lib/hooks/use-infinite-scroll";
 import { FILES_MUTATED_EVENT } from "@/app/lib/utils/fileMutationEvents";
+import {
+  pendingRemovalsAtom,
+  useRemovalClock,
+  withoutPendingRemovals,
+} from "@/app/lib/drive/pendingRemovals";
+import { driveRelativePathFor } from "@/app/lib/utils/driveRelativePath";
 import { useWalletAuth } from "@/app/lib/wallet-auth-context";
 import { useInvokeQuery } from "@/app/lib/hooks/api/useInvokeQuery";
 import { useStorageOverview } from "@/app/lib/hooks/api/useStorageOverview";
@@ -965,10 +971,22 @@ const DriveContainer: FC<{ isRecentFiles?: boolean }> = ({
   // is counted and sliced here.
   const browsePagedOnServer = browsePagingActive && isRemoteView;
 
+  // Rows a delete or a move took away leave the list at once, before the
+  // listing is read again (`pendingRemovals`); a failure brings them back.
+  const pendingRemovals = useAtomValue(pendingRemovalsAtom);
+  const removalNow = useRemovalClock(pendingRemovals);
+  const removalFolder = isNested ? urlSubFolderPath || "" : "";
   const statusFilteredData = useMemo(() => {
-    if (!filterState.excludedOnly) return filteredData;
-    return filteredData.filter((file) => isExcludedSyncStatus(file.syncStatus));
-  }, [filteredData, filterState.excludedOnly]);
+    const shown = filterState.excludedOnly
+      ? filteredData.filter((file) => isExcludedSyncStatus(file.syncStatus))
+      : filteredData;
+    return withoutPendingRemovals(
+      shown,
+      pendingRemovals,
+      (file) => ({ label: file.label, path: driveRelativePathFor(file, removalFolder) }),
+      removalNow,
+    );
+  }, [filteredData, filterState.excludedOnly, pendingRemovals, removalNow, removalFolder]);
 
   // How big the level is. A server-paged remote level reports its own size;
   // every other view holds all of its rows, so the list IS the count.

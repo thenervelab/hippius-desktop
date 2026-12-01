@@ -25,6 +25,8 @@
 //!   never a listing of its whole folder, and a lookup that does not name
 //!   that very file (an older server, another file's id, an error) falls
 //!   back to the listing.
+//! - a folder opened in Trash lists its first files across the server's
+//!   pages and stops there, saying whether it holds more.
 
 use axum::Router;
 use axum::extract::{Path as AxPath, Query, State};
@@ -37,7 +39,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use tauri_project_lib::sync::drive_move::MoveDestination;
 use tauri_project_lib::sync::trash::run::{
-    FileToTrash, KeepBoth, delete_forever, empty, list_all, restore_as, restore_in_place, trash_files, trash_folder,
+    FileToTrash, KeepBoth, delete_forever, empty, list_all, list_item_files, restore_as, restore_in_place, trash_files, trash_folder,
 };
 use tauri_project_lib::sync::trash::server::{Listings, OnServer, ServerDrive, ToSend, find, send};
 use tauri_project_lib::sync::trash::setting::{may_delete_forever, rules_for_drives};
@@ -801,4 +803,27 @@ fn delete_forever_is_refused_in_a_browsed_drive_shared_as_an_editor() {
         tauri_project_lib::sync::trash::NOT_YOURS_TO_DELETE,
         "Only the drive's owner or a manager can delete items forever."
     );
+}
+
+#[tokio::test]
+async fn a_folder_opened_in_trash_lists_its_first_files_and_says_there_are_more() {
+    let mock = Mock::default();
+    *mock.item_files.lock().unwrap() = (0..250u32)
+        .map(|i| {
+            let path = format!("Trip/{i}.jpg");
+            let hash = hcfs_crypto::compute_path_hash(&path);
+            (path, hash)
+        })
+        .collect();
+    let client = start(mock.clone()).await;
+
+    let (files, more) = list_item_files(&client, OWNER, HASH, ITEM, 50).await.unwrap();
+    assert_eq!(files.len(), 50);
+    assert!(more, "the folder holds more than the first 50");
+
+    // Past one server page (200), the cursor is followed to the end.
+    let (all, more) = list_item_files(&client, OWNER, HASH, ITEM, 1_000).await.unwrap();
+    assert_eq!(all.len(), 250);
+    assert!(!more);
+    assert_eq!(all[249].relative_path.as_deref(), Some("Trip/249.jpg"));
 }

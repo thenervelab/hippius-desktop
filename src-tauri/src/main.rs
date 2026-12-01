@@ -458,6 +458,7 @@ fn main() {
             crate::sync::trash::undo_move_to_trash,
             crate::sync::trash::release_trash_hold,
             crate::sync::trash::list_trash,
+            crate::sync::trash::list_trash_item_files,
             crate::sync::trash::restore_trash_items,
             crate::sync::trash::delete_trash_items_forever,
             crate::sync::trash::empty_trash,
