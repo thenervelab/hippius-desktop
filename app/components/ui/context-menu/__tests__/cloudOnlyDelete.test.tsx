@@ -9,7 +9,7 @@ import { Provider, createStore } from "jotai";
 import React from "react";
 import type { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
 import { serverCapabilitiesAtom } from "@/app/lib/global-atoms/sharesAtoms";
-import { deleteRulesAtom, offersDeleteOnRow, offersSelectOnRow } from "@/app/lib/trash/deleteMode";
+import { deleteRulesAtom, offersDeleteOnRow } from "@/app/lib/trash/deleteMode";
 
 const h = vi.hoisted(() => ({ writable: new Set<string>(), members: new Set<string>() }));
 
@@ -69,7 +69,7 @@ function renderMenu(
   file: FormattedUserFile,
   trash: boolean,
   canDeleteForever = true,
-  onSelect?: (file: FormattedUserFile) => void,
+  onDelete: (file: FormattedUserFile) => void = () => {},
 ) {
   const store = createStore();
   store.set(serverCapabilitiesAtom, { drive_trash: trash } as never);
@@ -86,8 +86,7 @@ function renderMenu(
         y={0}
         file={file}
         onClose={() => {}}
-        onDelete={() => {}}
-        onSelect={onSelect}
+        onDelete={onDelete}
         onFileDownload={() => {}}
       />
     </Provider>,
@@ -138,41 +137,18 @@ describe("offersDeleteOnRow", () => {
   });
 });
 
-// With Trash on, Delete moves one row at once; "Select" is how many rows are
-// picked to move together (with Trash off, Delete itself opens the
-// checkboxes, as it always has, and no Select is added).
-describe("Select on a row", () => {
-  /** A Recent row: listed from the server, no copy here. */
-  const RECENT = { name: "clip.mp4", actualFileName: "clip.mp4", source: "", fileId: "ef".repeat(32), label: "Phone", isAssigned: true } as FormattedUserFile;
-
+// The menu's Move to Trash hands the row to the view (which ticks it and
+// shows the selection bar); it is the way into picking many, so no separate
+// "Select" item sits beside it.
+describe("Move to Trash in the menu", () => {
   it.each([
     ["a file browsed from the server", REMOTE_FILE],
-    ["a folder browsed from the server", REMOTE_FOLDER],
-    ["a Recent row", RECENT],
     ["a synced row", SYNCED_FILE],
-  ])("is offered on %s while the server has Trash, and selects it", (_, file) => {
-    const onSelect = vi.fn();
-    renderMenu(file, true, true, onSelect);
-    fireEvent.click(screen.getByText("Select"));
-    expect(onSelect).toHaveBeenCalledWith(file);
-  });
-
-  it("is not added with Trash off", () => {
-    renderMenu(SYNCED_FILE, false, true, vi.fn());
+  ])("hands %s to the view, with no Select item beside it", (_, file) => {
+    const onDelete = vi.fn();
+    renderMenu(file, true, true, onDelete);
     expect(screen.queryByText("Select")).toBeNull();
-    expect(screen.getByText("Delete")).toBeInTheDocument();
-  });
-
-  it("is not offered where the row has no Delete, nor on a row still uploading", () => {
-    const viewOnly = { ...REMOTE_FILE, label: "shared:5Owner~0123456789abcdef" } as FormattedUserFile;
-    expect(offersSelectOnRow(viewOnly, true, false)).toBe(false);
-    expect(offersSelectOnRow({ ...SYNCED_FILE, isAssigned: false } as FormattedUserFile, true, true)).toBe(false);
-    expect(offersSelectOnRow({ ...REMOTE_FOLDER, isDriveRoot: true } as FormattedUserFile, true, true)).toBe(false);
-    expect(offersSelectOnRow(REMOTE_FILE, false, true)).toBe(false);
-  });
-
-  it("is hidden where the menu is not given a selection to open", () => {
-    renderMenu(REMOTE_FILE, true);
-    expect(screen.queryByText("Select")).toBeNull();
+    fireEvent.click(screen.getByText("Move to Trash"));
+    expect(onDelete).toHaveBeenCalledWith(file);
   });
 });
