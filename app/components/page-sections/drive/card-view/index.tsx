@@ -3,7 +3,7 @@ import { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
 import { FileCardSkeleton } from "./CardViewSkeleton";
 import { useLoadMoreSentinel } from "@/app/lib/hooks/use-load-more-sentinel";
 import { Button } from "@/components/ui/button";
-import { MoreVertical, Download, FolderOpen, FolderSymlink, Link2, MonitorDown, Pencil, SquareCheck } from "lucide-react";
+import { MoreVertical, Download, FolderOpen, FolderSymlink, Link2, MonitorDown, Pencil } from "lucide-react";
 import { useAtomValue } from "jotai";
 import {
   driveTrashEnabledAtom,
@@ -27,7 +27,6 @@ import {
   useMemberDriveLabels,
   useWritableMemberDriveLabels,
 } from "@/app/lib/hooks/useSharedDriveRoles";
-import { cn } from "@/lib/utils";
 
 import { isPreviewableFileName } from "@/app/lib/utils/filePreviewType";
 
@@ -55,7 +54,7 @@ import { pageFolderHref, useDriveRoute } from "@/app/components/page-sections/dr
 import { useFileSelection } from "@/app/contexts/FileSelectionContext";
 import { useCardModifierSelect } from "./useCardModifierSelect";
 import useDeleteFile from "@/app/lib/hooks/use-delete-file";
-import { SELECT_LABEL, TrashRequestRunner, offersDeleteOnRow, offersSelectOnRow, useDeleteMenuAction, type DeleteMode } from "@/app/lib/trash/deleteMode";
+import { offersDeleteOnRow, useDeleteMenuAction, type DeleteMode } from "@/app/lib/trash/deleteMode";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { revealFile } from "@/lib/utils/revealFile";
 import { saveFileToDesktop } from "@/lib/utils/saveFileToDesktop";
@@ -70,7 +69,6 @@ const TIME_BEFORE_ERR = 30 * 60 * 1000;
 
 interface CardViewProps {
   files: FormattedUserFile[];
-  isRecentFiles?: boolean;
   sharedState?: FileViewSharedState;
   handleFileDownload: (
     file: FormattedUserFile,
@@ -91,7 +89,6 @@ interface CardViewProps {
 
 const CardView: FC<CardViewProps> = ({
   files,
-  isRecentFiles = false,
   sharedState,
   handleFileDownload,
   hasMore,
@@ -124,8 +121,7 @@ const CardView: FC<CardViewProps> = ({
   const { getParam } = useUrlParams();
   const driveRoute = useDriveRoute();
   const { basePath } = driveRoute;
-  const { isSelectionMode, selectedFiles, enterSelectionModeAndSelectFile } =
-    useFileSelection();
+  const { isSelectionMode, selectedFiles } = useFileSelection();
   const { onCardClick } = useCardModifierSelect(files);
   const driveMove = useDriveMove();
   const currentFolder = normalizePath(currentSubfolderPath);
@@ -176,11 +172,6 @@ const CardView: FC<CardViewProps> = ({
     [deleteFiles],
   );
 
-  // Move to Trash from a menu or the viewer, without the selection bar.
-  const runTrashRequest = useCallback(
-    (files: FormattedUserFile[]) => handleDeleteSelectedFiles(files, undefined, "trash"),
-    [handleDeleteSelectedFiles],
-  );
   const deleteMenu = useDeleteMenuAction();
 
   const localHandleShowFileDetails = useCallback(
@@ -207,12 +198,12 @@ const CardView: FC<CardViewProps> = ({
 
   return (
     <div className="flex flex-col gap-y-8 relative">
-      <div
-        className={cn(
-          "w-full relative",
-          isRecentFiles ? "min-h-[12.5rem]" : "min-h-[43.75rem]",
-        )}
-      >
+      {/* No minimum height: the card's border ends at the last row of
+          cards, as the list's does at its last row. A floor here drew an
+          empty box under a short folder. Drops from Finder land anywhere in
+          the window (OsDropHost) and in-app moves land on folders, so the
+          empty space was never a target. */}
+      <div className="w-full relative">
         <div className="duration-300 delay-300">
           <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-4">
             {files.map((file, index) => {
@@ -537,26 +528,6 @@ const CardView: FC<CardViewProps> = ({
                             },
                           }]
                             : []),
-                          // Select: with Trash on, Delete moves one card
-                          // at once; this picks many to move together.
-                          ...(offersSelectOnRow(
-                            file,
-                            trashEnabled,
-                            offersWriteAction(file, memberDriveLabels, writableMemberDriveLabels),
-                          )
-                            ? [{
-                            icon: <SquareCheck className="size-4" />,
-                            itemTitle: SELECT_LABEL,
-                            onItemClick: (e?: React.MouseEvent) => {
-                              if (e) {
-                                e.preventDefault();
-                                e.stopPropagation();
-                              }
-                              setOpenMenuIndex(null);
-                              enterSelectionModeAndSelectFile(file);
-                            },
-                          }]
-                            : []),
                           // Delete: disabled for unpinned files. A
                           // cloud-only row has it only while the server has
                           // Trash and where this account can write
@@ -596,10 +567,9 @@ const CardView: FC<CardViewProps> = ({
 
                                     // Close the menu
                                     setOpenMenuIndex(null);
-                                    // Move to Trash runs at once; Delete and
-                                    // Delete forever select the card for the
-                                    // bar's confirmation.
-                                    deleteMenu.run(file, () => enterSelectionModeAndSelectFile(file));
+                                    // Ticks the card; the selection bar
+                                    // deletes (`useDeleteMenuAction`).
+                                    deleteMenu.run(file);
                                   },
                                   variant: "destructive" as const,
                                 },
@@ -640,7 +610,6 @@ const CardView: FC<CardViewProps> = ({
           basePath={currentSubfolderPath}
         />
       )}
-      <TrashRequestRunner onTrash={runTrashRequest} />
 
     </div>
   );

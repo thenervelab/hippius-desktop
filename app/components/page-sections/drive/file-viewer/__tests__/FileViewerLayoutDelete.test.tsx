@@ -3,7 +3,8 @@
 // Trash off it has none, as the Drive's menus.
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { invoke } from "@tauri-apps/api/core";
 import "@testing-library/jest-dom";
 import { Provider, createStore } from "jotai";
 import type { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
@@ -20,7 +21,8 @@ vi.mock("@/app/lib/hooks/useSharedDriveRoles", () => ({
   useWritableMemberDriveLabels: () => new Set<string>(),
 }));
 vi.mock("@/app/lib/wallet-auth-context", () => ({ useWalletAuth: () => ({ polkadotAddress: "5Acct" }) }));
-vi.mock("@/app/contexts/FileSelectionContext", () => ({ useFileSelection: () => ({ enterSelectionModeAndSelectFile: vi.fn() }) }));
+const selectFile = vi.hoisted(() => vi.fn());
+vi.mock("@/app/contexts/FileSelectionContext", () => ({ useFileSelection: () => ({ enterSelectionModeAndSelectFile: selectFile }) }));
 vi.mock("../FileViewerThumbnailStrip", () => ({ default: () => null }));
 vi.mock("../FileViewerTitle", () => ({ default: () => null }));
 // The viewer's Copy link is covered by FileViewerLayoutCopyLink.test.tsx.
@@ -40,7 +42,7 @@ const remoteFile = {
   isAssigned: true,
 } as unknown as FormattedUserFile;
 
-function show(trash: boolean) {
+function show(trash: boolean, onClose: () => void = () => {}) {
   const store = createStore();
   store.set(serverCapabilitiesAtom, { drive_trash: trash } as never);
   store.set(deleteRulesAtom, {
@@ -51,7 +53,7 @@ function show(trash: boolean) {
   });
   render(
     <Provider store={store}>
-      <FileViewerLayout file={remoteFile} allFiles={[remoteFile]} onClose={() => {}} onNavigate={() => {}} handleFileDownload={() => {}}>
+      <FileViewerLayout file={remoteFile} allFiles={[remoteFile]} onClose={onClose} onNavigate={() => {}} handleFileDownload={() => {}}>
         <div />
       </FileViewerLayout>
     </Provider>,
@@ -61,6 +63,8 @@ function show(trash: boolean) {
 beforeEach(() => {
   window.scrollTo = vi.fn() as unknown as typeof window.scrollTo;
   memberLabels.set = new Set();
+  selectFile.mockClear();
+  vi.mocked(invoke).mockClear();
 });
 
 describe("the viewer's Delete on a file browsed from the server", () => {
@@ -73,5 +77,19 @@ describe("the viewer's Delete on a file browsed from the server", () => {
     show(false);
     expect(screen.queryByRole("button", { name: "Delete file" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Move to Trash" })).not.toBeInTheDocument();
+  });
+});
+
+// Move to Trash in the viewer closes it and ticks the file in the drive view
+// behind, whose selection bar does the moving, so more files can be added
+// first. Nothing is moved from the viewer itself.
+describe("the viewer's Move to Trash", () => {
+  it("selects the file for the selection bar and moves nothing", () => {
+    const onClose = vi.fn();
+    show(true, onClose);
+    fireEvent.click(screen.getByRole("button", { name: "Move to Trash" }));
+    expect(onClose).toHaveBeenCalled();
+    expect(selectFile).toHaveBeenCalledWith(remoteFile);
+    expect(vi.mocked(invoke).mock.calls.map(([cmd]) => cmd)).not.toContain("move_to_trash");
   });
 });

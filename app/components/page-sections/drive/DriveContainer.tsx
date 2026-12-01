@@ -108,6 +108,7 @@ import {
   driveStatusesAtom,
 } from "@/app/lib/global-atoms/unpinAtoms";
 import { FileSelectionProvider } from "@/app/contexts/FileSelectionContext";
+import { SelectionBarRoom } from "./SelectionActionBar";
 import { SyncConnectivityAlert } from "@/components/ui/SyncConnectivityAlert";
 import { HcfsSetupDialog } from "../settings/HcfsSetupDialog";
 import { MnemonicBackupDialog } from "../settings/MnemonicBackupDialog";
@@ -2675,6 +2676,7 @@ const DriveContainer: FC<{ isRecentFiles?: boolean }> = ({
             // both, so a breadcrumb crumb takes a drop like a folder row.
             return <DriveMoveProvider target={moveTarget}>{driveHeader}</DriveMoveProvider>;
           })()}
+          <SelectionBarRoom />
         </div>
       </FileSelectionProvider>
     );
