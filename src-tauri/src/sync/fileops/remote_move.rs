@@ -18,8 +18,10 @@ use std::collections::{HashMap, HashSet};
 
 use ed25519_dalek::Signer;
 use hcfs_client::client::folder_rename::{self, FolderRenameError};
-use hcfs_shared::network::{BatchRenameRequest, RenameFolderRequest, SingleRename};
+use hcfs_shared::network::{BatchRenameRequest, RenameFolderRequest, SearchFilesQuery, SingleRename};
 use sqlx::sqlite::SqlitePool;
+use tracing::warn;
+use unicode_normalization::UnicodeNormalization;
 
 use crate::app_state::AppState;
 use crate::error::{AppError, Result};
@@ -92,36 +94,176 @@ fn refusal_message(code: &str) -> Option<&'static str> {
     })
 }
 
-/// The current revision of each file in `wanted`, straight from the server.
-async fn current_revisions(
+/// How a client spelled a path when it hashed it into the file's id: the
+/// server stores the path NFC with `/`, but a macOS sync hashes the NFD
+/// bytes it reads from disk and a Windows sync hashes backslash-separated paths.
+///
+/// A copy of hcfs-client's private `folder_rename::PathForm`, which the
+/// folder move and the Trash keep-both restore use: a moved file keeps the
+/// form its device used, so a device syncing the drive sees a rename and
+/// not a delete plus a new file. Pinned by the tests below.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PathForm {
+    nfd: bool,
+    backslash: bool,
+}
+
+impl PathForm {
+    /// Every form, the plain one first.
+    pub const ALL: [Self; 4] = [
+        Self {
+            nfd: false,
+            backslash: false,
+        },
+        Self { nfd: true, backslash: false },
+        Self { nfd: false, backslash: true },
+        Self { nfd: true, backslash: true },
+    ];
+
+    /// The path as it is sealed: this normalization, `/` separators.
+    pub fn sealed(self, path: &str) -> String {
+        if self.nfd { path.nfd().collect() } else { path.to_string() }
+    }
+
+    /// The path as it is hashed.
+    pub fn hashed(self, path: &str) -> String {
+        let sealed = self.sealed(path);
+        if self.backslash { sealed.replace('/', "\\") } else { sealed }
+    }
+
+    /// The id a file at `path` has in this form.
+    pub fn path_hash(self, path: &str) -> [u8; 32] {
+        hcfs_crypto::compute_path_hash(&self.hashed(path))
+    }
+
+    /// Each distinct id `path` can have, with its form: one for a plain
+    /// ASCII name at the top, up to four otherwise.
+    pub fn candidates(path: &str) -> Vec<([u8; 32], Self)> {
+        let mut seen = Vec::with_capacity(4);
+        for form in Self::ALL {
+            let hash = form.path_hash(path);
+            if !seen.iter().any(|(h, _)| *h == hash) {
+                seen.push((hash, form));
+            }
+        }
+        seen
+    }
+}
+
+/// A file found on the server: its id, its current revision, and the form
+/// its id was hashed in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Located {
+    pub path_hash: [u8; 32],
+    pub revision_id: RevisionId,
+    pub form: PathForm,
+}
+
+/// Lookups sent at once.
+const LOOKUP_CONCURRENCY: usize = 8;
+
+/// One file, asked for by id with `/search_files`: each form's id in turn
+/// until one names it. `Err` when the lookup itself failed (the caller then
+/// reads the drive's state instead); `Ok(None)` when no form found it.
+///
+/// A server that predates the `file_id` lookup answers an ordinary search,
+/// so a hit counts only when its id is the very id asked for.
+async fn lookup_file(
     client: &hcfs_client::client::HcfsClient,
     ss58: &str,
     folder_hash: &str,
-    wanted: &HashSet<[u8; 32]>,
-) -> Result<HashMap<[u8; 32], RevisionId>> {
-    let mut found = HashMap::with_capacity(wanted.len());
-    let mut offset = 0u32;
-    for _ in 0..MAX_STATE_PAGES {
-        if found.len() == wanted.len() {
-            return Ok(found);
+    wire: &str,
+) -> std::result::Result<Option<Located>, ()> {
+    for (hash, form) in PathForm::candidates(wire) {
+        let query = SearchFilesQuery {
+            folder_hash: Some(folder_hash.to_string()),
+            file_id: Some(hex::encode(hash)),
+            ..SearchFilesQuery::default()
+        };
+        let page = match client.search_files(ss58, &query).await {
+            Ok(page) => page,
+            Err(e) => {
+                warn!(error = %e, "Move: the file lookup failed; reading the drive's state instead");
+                return Err(());
+            }
+        };
+        if let Some(hit) = page.files.into_iter().find(|hit| hit.file.path_hash == hash) {
+            return Ok(Some(Located {
+                path_hash: hash,
+                revision_id: hit.file.revision_id,
+                form,
+            }));
         }
+    }
+    Ok(None)
+}
+
+/// The file at each of `wires` and its current revision, straight from the
+/// server; `None` for a path where nothing is.
+///
+/// Each file is asked for by id first (`/search_files`), in every form its
+/// id can take: one request per file in the usual case. Only what that did
+/// not find is looked for in the drive's state, a page at a time from the
+/// top, matching every form. Reading the state for everything, with the
+/// plain form only, read the whole drive for any file uploaded from a Mac
+/// with an accented name or from Windows in a subfolder, then said it was
+/// no longer there; and a file past the first 20,000 was refused outright.
+pub async fn locate_files(client: &hcfs_client::client::HcfsClient, ss58: &str, folder_hash: &str, wires: &[String]) -> Result<Vec<Option<Located>>> {
+    let mut found: Vec<Option<Located>> = vec![None; wires.len()];
+    let mut lookups_work = true;
+    let indices: Vec<usize> = (0..wires.len()).collect();
+    for chunk in indices.chunks(LOOKUP_CONCURRENCY) {
+        let answers = futures_util::future::join_all(chunk.iter().map(|&i| lookup_file(client, ss58, folder_hash, &wires[i]))).await;
+        for (&i, answer) in chunk.iter().zip(answers) {
+            match answer {
+                Ok(located) => found[i] = located,
+                Err(()) => lookups_work = false,
+            }
+        }
+        if !lookups_work {
+            break;
+        }
+    }
+
+    let mut wanted: HashMap<[u8; 32], (usize, PathForm)> = HashMap::new();
+    for (i, wire) in wires.iter().enumerate() {
+        if found[i].is_none() {
+            for (hash, form) in PathForm::candidates(wire) {
+                wanted.entry(hash).or_insert((i, form));
+            }
+        }
+    }
+    let mut missing: HashSet<usize> = wanted.values().map(|(i, _)| *i).collect();
+    let mut offset = 0u32;
+    let mut pages = 0u32;
+    while !missing.is_empty() {
+        if pages == MAX_STATE_PAGES {
+            return Err(AppError::Validation(
+                "This drive is too large to move files in from a device that does not sync it".into(),
+            ));
+        }
+        pages += 1;
         let page = client
             .get_state(ss58, folder_hash, offset, STATE_PAGE, None)
             .await
             .map_err(|e| AppError::Hcfs(format!("Could not read the drive's current state: {e}")))?;
         for file in &page.files {
-            if wanted.contains(&file.path_hash) {
-                found.insert(file.path_hash, file.revision_id);
+            if let Some(&(i, form)) = wanted.get(&file.path_hash)
+                && missing.remove(&i)
+            {
+                found[i] = Some(Located {
+                    path_hash: file.path_hash,
+                    revision_id: file.revision_id,
+                    form,
+                });
             }
         }
         if !page.has_more {
-            return Ok(found);
+            break;
         }
         offset = offset.saturating_add(page.files.len().max(1) as u32);
     }
-    Err(AppError::Validation(
-        "This drive is too large to move files in from a device that does not sync it".into(),
-    ))
+    Ok(found)
 }
 
 /// An item's checks and clash choice against the destination listing:
@@ -342,17 +484,21 @@ async fn move_files(
     signing_key: &ed25519_dalek::SigningKey,
     files: &[PlannedFile],
 ) -> Vec<std::result::Result<(), String>> {
-    let wanted: HashSet<[u8; 32]> = files.iter().map(|f| hcfs_crypto::compute_path_hash(&f.old_wire)).collect();
-    let revisions = match current_revisions(client, &identity.wire_ss58, &identity.wire_folder_hash, &wanted).await {
-        Ok(revisions) => revisions,
+    let wires: Vec<String> = files.iter().map(|f| f.old_wire.clone()).collect();
+    let located = match locate_files(client, &identity.wire_ss58, &identity.wire_folder_hash, &wires).await {
+        Ok(located) => located,
         Err(e) => return files.iter().map(|_| Err(e.to_string())).collect(),
     };
 
     let mut outcomes: Vec<std::result::Result<(), String>> = vec![Ok(()); files.len()];
     let mut ready = Vec::with_capacity(files.len());
     for (i, file) in files.iter().enumerate() {
-        let old_path_hash = hcfs_crypto::compute_path_hash(&file.old_wire);
-        let Some(base_revision_id) = revisions.get(&old_path_hash).copied() else {
+        let Some(Located {
+            path_hash: old_path_hash,
+            revision_id: base_revision_id,
+            form,
+        }) = located[i]
+        else {
             outcomes[i] = Err("It's no longer there. Refresh and try again".into());
             continue;
         };
@@ -373,7 +519,8 @@ async fn move_files(
             outcomes[i] = Err(format!("Could not replace the file that is there: {e}"));
             continue;
         }
-        let new_encrypted_path = match hcfs_crypto::encrypt_small(file.new_wire.as_bytes(), encryption_key) {
+        // The new id and sealed path in the form the old id was hashed in.
+        let new_encrypted_path = match hcfs_crypto::encrypt_small(form.sealed(&file.new_wire).as_bytes(), encryption_key) {
             Ok(sealed) => sealed,
             Err(e) => {
                 outcomes[i] = Err(format!("Failed to seal the new path: {e}"));
@@ -384,7 +531,7 @@ async fn move_files(
             i,
             SingleRename {
                 old_path_hash,
-                new_path_hash: hcfs_crypto::compute_path_hash(&file.new_wire),
+                new_path_hash: form.path_hash(&file.new_wire),
                 new_encrypted_path,
                 new_file_name: Some(basename_of(&file.new_wire).to_string()),
                 new_relative_path: Some(file.new_wire.clone()),
@@ -469,6 +616,36 @@ mod tests {
         for code in hcfs_client::client::folder_rename::RETRYABLE_CODES {
             assert!(refusal_message(code).is_some(), "{code} needs a message");
         }
+    }
+
+    #[test]
+    fn a_file_id_is_looked_for_in_every_form_a_device_hashes_it_in() {
+        // A plain name at the top has one id whatever device uploaded it.
+        assert_eq!(PathForm::candidates("a.txt").len(), 1);
+        // A subfolder adds the Windows form.
+        let nested = PathForm::candidates("Work/a.txt");
+        assert_eq!(nested.len(), 2);
+        assert!(nested.iter().any(|(h, _)| *h == hcfs_crypto::compute_path_hash("Work\\a.txt")));
+        // An accented name adds the macOS (NFD) forms.
+        let accented = PathForm::candidates("Caf\u{e9}/r\u{e9}sum\u{e9}.pdf");
+        assert_eq!(accented.len(), 4);
+        let nfd: String = "Caf\u{e9}/r\u{e9}sum\u{e9}.pdf".nfd().collect();
+        assert!(accented.iter().any(|(h, _)| *h == hcfs_crypto::compute_path_hash(&nfd)));
+        // The plain form comes first, so the usual file is one lookup.
+        assert_eq!(accented[0].0, hcfs_crypto::compute_path_hash("Caf\u{e9}/r\u{e9}sum\u{e9}.pdf"));
+    }
+
+    #[test]
+    fn a_moved_file_keeps_the_form_its_id_was_hashed_in() {
+        let old = "Caf\u{e9}/a.txt";
+        let new = "Archive/Caf\u{e9}/a.txt";
+        let (old_hash, form) = PathForm::candidates(old).into_iter().find(|(_, f)| f.nfd && f.backslash).unwrap();
+        let nfd_backslash: String = old.nfd().collect::<String>().replace('/', "\\");
+        assert_eq!(old_hash, hcfs_crypto::compute_path_hash(&nfd_backslash));
+        let expected: String = new.nfd().collect::<String>().replace('/', "\\");
+        assert_eq!(form.path_hash(new), hcfs_crypto::compute_path_hash(&expected));
+        // The sealed path keeps `/`, as an upload from that device would.
+        assert_eq!(form.sealed(new), new.nfd().collect::<String>());
     }
 
     #[test]

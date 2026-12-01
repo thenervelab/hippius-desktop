@@ -10,12 +10,13 @@ import {
 } from "@tanstack/react-table";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { MoreVertical, RotateCcw, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronRight, MoreVertical, RotateCcw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 import PageHeader from "@/components/ui/page-header";
 import { Button } from "@/components/ui/button";
 import { FilterPillSelect } from "@/components/ui/filter-pill";
+import { SearchInput } from "@/components/ui/search-input";
 import ConfirmationDialog from "@/app/components/ConfirmationDialog";
 import TableActionMenu, { type ActionItem } from "@/app/components/ui/alt-table/TableActionMenu";
 import * as TableModule from "@/app/components/ui/alt-table";
@@ -41,6 +42,7 @@ import { cn } from "@/lib/utils";
 import { useWalletAuth } from "@/app/lib/wallet-auth-context";
 import { errorMessage } from "@/app/lib/utils/errorUtils";
 import { notifyFilesMutated } from "@/app/lib/utils/fileMutationEvents";
+import { TRASH_QUERY_KEY } from "@/app/lib/trash/queryKeys";
 import { driveFolderRoute } from "@/app/lib/routes";
 import { useTrashShortcuts, isTypingTarget } from "@/app/lib/hooks/useTrashShortcuts";
 import {
@@ -72,9 +74,18 @@ import {
   retentionDays,
   retentionNotice,
 } from "@/app/lib/trash/copy";
-import { clashDestinationName, restoreLabel, rowKey, rowStatus, sizeLabel } from "./trashRows";
+import {
+  clashDestinationName,
+  restoreLabel,
+  rowKey,
+  rowStatus,
+  sizeLabel,
+  trashViewState,
+  visibleTrashRows,
+} from "./trashRows";
+import TrashFolderRows from "./TrashFolderRows";
 
-export const TRASH_QUERY_KEY = "drive-trash";
+export { TRASH_QUERY_KEY };
 const ALL_DRIVES = "__all__";
 const NO_DELETE_REASON = "Only the drive's owner or a manager can delete forever.";
 
@@ -108,6 +119,12 @@ export default function TrashView() {
   const [confirm, setConfirm] = useState<{ kind: "forever"; rows: TrashRow[] } | { kind: "empty" } | null>(null);
   const [clashes, setClashes] = useState<{ rows: TrashRow[]; request: { clashes: Clash[]; destinationName: string; noReplace: boolean } } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [search, setSearch] = useState("");
+  // Rows an action here has taken away, gone at once and back if it fails;
+  // cleared when the list is read again after it.
+  const [leaving, setLeaving] = useState<ReadonlySet<string>>(new Set());
+  // Folders opened to see what is in them.
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
 
   const query = useQuery({
     queryKey: [TRASH_QUERY_KEY, polkadotAddress],
@@ -116,7 +133,11 @@ export default function TrashView() {
     refetchOnMount: "always",
     refetchOnWindowFocus: true,
   });
-  const listing = query.data;
+  // A list read before this page opened is never shown: Trash may have
+  // changed since (a delete elsewhere), and its rows or its empty state
+  // would be wrong. Until a fresh one lands the page shows loading rows.
+  const fresh = query.isFetchedAfterMount;
+  const listing = fresh ? query.data : undefined;
 
   // The drive filter shows only when Trash holds items from more than one.
   const drivesWithItems = useMemo(() => {
@@ -127,21 +148,53 @@ export default function TrashView() {
     if (drive !== ALL_DRIVES && !drivesWithItems.some((d) => d.label === drive)) setDrive(ALL_DRIVES);
   }, [drive, drivesWithItems]);
 
+  // Every row of the chosen drive, before the search.
+  const driveRows = useMemo(
+    () => visibleTrashRows(listing?.items ?? [], { drive, allDrives: ALL_DRIVES, search: "", leaving }),
+    [listing, drive, leaving],
+  );
   const rows = useMemo(
-    () => (listing?.items ?? []).filter((r) => drive === ALL_DRIVES || r.label === drive),
-    [listing, drive],
+    () => visibleTrashRows(driveRows, { drive: ALL_DRIVES, allDrives: ALL_DRIVES, search, leaving }),
+    [driveRows, search, leaving],
   );
   const selectedRows = useMemo(() => rows.filter((r) => selected.has(rowKey(r))), [rows, selected]);
-  // A row that left the list (restored elsewhere, deleted) leaves the selection.
+  // A row that left the list (restored elsewhere, deleted) leaves the
+  // selection and stops being open. A search only hides rows, so it keeps
+  // both.
   useEffect(() => {
-    setSelected((prev) => {
-      const live = new Set(rows.map(rowKey));
+    const live = new Set(driveRows.map(rowKey));
+    const prune = (prev: ReadonlySet<string>) => {
       const next = new Set([...prev].filter((k) => live.has(k)));
       return next.size === prev.size ? prev : next;
-    });
-  }, [rows]);
+    };
+    setSelected((prev) => prune(prev) as Set<string>);
+    setExpanded(prune);
+  }, [driveRows]);
 
-  const emptiable = rows.filter((r) => r.canDeleteForever);
+  /** `leave`: take rows off the list now. `comeBack`: return them (a failure, or the list read again). */
+  const leave = useCallback((keys: string[]) => setLeaving((prev) => new Set([...prev, ...keys])), []);
+  const comeBack = useCallback(
+    (keys: string[]) =>
+      setLeaving((prev) => {
+        if (keys.length === 0) return prev;
+        const next = new Set(prev);
+        for (const k of keys) next.delete(k);
+        return next;
+      }),
+    [],
+  );
+  const toggleExpanded = useCallback((row: TrashRow) => {
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      const key = rowKey(row);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }, []);
+
+  // Empty trash empties the chosen drive's Trash, whatever the search shows.
+  const emptiable = driveRows.filter((r) => r.canDeleteForever);
   const retention = retentionDays(listing?.retentionDays);
   const allSelected = rows.length > 0 && selectedRows.length === rows.length;
 
@@ -178,6 +231,8 @@ export default function TrashView() {
     async (targets: TrashRow[], answers?: Map<string, RestoreChoice>) => {
       if (!polkadotAddress || targets.length === 0 || busy) return;
       setBusy(true);
+      const keys = targets.map(rowKey);
+      leave(keys);
       try {
         const { result, toastId } = await withProgress("restore", targets.length, (jobId) =>
           restoreTrashItems(
@@ -201,6 +256,9 @@ export default function TrashView() {
         const restored = result.filter((r) => r.status === "restored");
         const clashed = result.filter((r) => r.status === "clash").map((r) => byKey.get(`${r.label}::${r.itemId}`)!).filter(Boolean);
         const failed = result.filter((r) => r.status === "failed" || r.status === "notFound");
+        // What did not go back stays in Trash, on the list.
+        const done = new Set(result.filter((r) => r.status === "restored").map((r) => `${r.label}::${r.itemId}`));
+        comeBack(keys.filter((k) => !done.has(k)));
         setSelected(new Set());
 
         if (restored.length > 0) {
@@ -242,12 +300,14 @@ export default function TrashView() {
         }
       } catch {
         // The toast already says what went wrong.
+        comeBack(keys);
       } finally {
         setBusy(false);
         await refresh();
+        comeBack(keys);
       }
     },
-    [polkadotAddress, busy, withProgress, refresh, router],
+    [polkadotAddress, busy, withProgress, refresh, router, leave, comeBack],
   );
 
   const onClashAnswered = useCallback(
@@ -270,6 +330,8 @@ export default function TrashView() {
     async (targets: TrashRow[]) => {
       if (!polkadotAddress || targets.length === 0) return;
       setBusy(true);
+      const keys = targets.map(rowKey);
+      leave(keys);
       try {
         const { result, toastId } = await withProgress("delete", targets.length, (jobId) =>
           deleteTrashItemsForever(
@@ -279,6 +341,9 @@ export default function TrashView() {
           ),
         );
         setSelected(new Set());
+        // Rust does not say which failed: on any failure every row comes
+        // back, and the list read below drops the ones that went.
+        if (result.failed.length > 0) comeBack(keys);
         if (result.failed.length > 0 && result.deleted === 0) {
           toast.error("Couldn't delete them", { id: toastId, description: result.failed[0] });
         } else {
@@ -292,12 +357,14 @@ export default function TrashView() {
         }
       } catch {
         // Said by the toast.
+        comeBack(keys);
       } finally {
         setBusy(false);
         await refresh();
+        comeBack(keys);
       }
     },
-    [polkadotAddress, withProgress, refresh],
+    [polkadotAddress, withProgress, refresh, leave, comeBack],
   );
 
   const empty = useCallback(async () => {
@@ -305,18 +372,23 @@ export default function TrashView() {
     const labels = [...new Set(emptiable.map((r) => r.label))];
     if (labels.length === 0) return;
     setBusy(true);
+    const keys = emptiable.map(rowKey);
+    leave(keys);
     try {
       const { result, toastId } = await withProgress("empty", emptiable.length, (jobId) => emptyTrash(polkadotAddress, jobId, labels));
       setSelected(new Set());
+      if (result.failed.length > 0) comeBack(keys);
       if (result.failed.length > 0) toast.warning("Trash was partly emptied", { id: toastId, description: result.failed[0] });
       else toast.success("Trash emptied", { id: toastId });
     } catch {
       // Said by the toast.
+      comeBack(keys);
     } finally {
       setBusy(false);
       await refresh();
+      comeBack(keys);
     }
-  }, [polkadotAddress, emptiable, withProgress, refresh]);
+  }, [polkadotAddress, emptiable, withProgress, refresh, leave, comeBack]);
 
   const toggle = useCallback((row: TrashRow) => {
     setSelected((prev) => {
@@ -369,6 +441,13 @@ export default function TrashView() {
     onForever: () => askDeleteForever(selectedRows),
   });
 
+  const viewState = trashViewState({
+    fresh: fresh || query.isError,
+    isError: query.isError,
+    total: driveRows.length,
+    shown: rows.length,
+  });
+
   const header = (
     <PageHeader
       hideStats
@@ -376,6 +455,12 @@ export default function TrashView() {
       className="!shadow-none"
       actions={
         <>
+          <SearchInput
+            value={search}
+            onChange={setSearch}
+            placeholder="Search Trash"
+            className="w-36 sm:w-56"
+          />
           {drivesWithItems.length > 1 && (
             <FilterPillSelect
               ariaLabel="Drive"
@@ -420,9 +505,9 @@ export default function TrashView() {
 
         {rows.length > 0 && <p className="text-sm text-grey-50 dark:text-grey-dark-600">{retentionNotice(retention)}</p>}
 
-        {query.isLoading ? (
+        {viewState === "loading" ? (
           <TrashSkeleton />
-        ) : query.isError ? (
+        ) : viewState === "error" ? (
           <StateCard
             title="Couldn't load Trash"
             action={
@@ -431,10 +516,22 @@ export default function TrashView() {
               </Button>
             }
           />
-        ) : rows.length === 0 ? (
+        ) : viewState === "empty" ? (
           <StateCard icon title="Trash is empty" note={emptyTrashNote(retention)} />
+        ) : viewState === "no-matches" ? (
+          <StateCard
+            title="Nothing in Trash matches"
+            action={
+              <Button variant="raised" size="sm" className="h-8 px-3 text-sm" onClick={() => setSearch("")}>
+                Clear search
+              </Button>
+            }
+          />
         ) : (
           <TrashTable
+            accountId={polkadotAddress ?? ""}
+            expanded={expanded}
+            onToggleExpanded={toggleExpanded}
             rows={rows}
             retention={retention}
             selected={selected}
@@ -523,6 +620,10 @@ export default function TrashView() {
 }
 
 type TrashTableProps = {
+  accountId: string;
+  /** Folders opened to see what they hold, by `rowKey`. */
+  expanded: ReadonlySet<string>;
+  onToggleExpanded: (row: TrashRow) => void;
   rows: TrashRow[];
   retention: number;
   selected: Set<string>;
@@ -540,6 +641,9 @@ type TrashTableProps = {
  * the two look the same. Unlike Drive, the checkbox column is always shown.
  */
 function TrashTable({
+  accountId,
+  expanded,
+  onToggleExpanded,
   rows,
   retention,
   selected,
@@ -593,7 +697,9 @@ function TrashTable({
         id: "name",
         header: "Name",
         sortingFn: (a, b, id) => macosNameCmp(a.getValue<string>(id), b.getValue<string>(id)),
-        cell: ({ row }) => <TrashNameCell row={row.original} />,
+        cell: ({ row }) => (
+          <TrashNameCell row={row.original} open={expanded.has(rowKey(row.original))} onToggleOpen={onToggleExpanded} />
+        ),
       }),
       columnHelper.accessor((r) => locationOf(r.driveName, r.parentPath), {
         id: "location",
@@ -634,7 +740,7 @@ function TrashTable({
         ),
       }),
     ],
-    [allSelected, selectedCount, selected, busy, retention, toggleRow, onToggleAll, onRestore, onDeleteForever],
+    [allSelected, selectedCount, selected, busy, retention, toggleRow, onToggleAll, onRestore, onDeleteForever, expanded, onToggleExpanded],
   );
 
   const table = useReactTable({
@@ -668,9 +774,10 @@ function TrashTable({
       <TableModule.TBody>
         {table.getRowModel().rows.map((row) => {
           const isSelected = selected.has(row.id);
+          const isOpen = row.original.isFolder && expanded.has(row.id);
           return (
+            <React.Fragment key={row.id}>
             <TableModule.Tr
-              key={row.id}
               rowHover
               transparent
               aria-selected={isSelected}
@@ -701,6 +808,8 @@ function TrashTable({
                 />
               ))}
             </TableModule.Tr>
+            {isOpen && <TrashFolderRows row={row.original} accountId={accountId} />}
+            </React.Fragment>
           );
         })}
       </TableModule.TBody>
@@ -724,11 +833,25 @@ function TrashTableFrame({ children, ...rest }: { children: React.ReactNode } & 
   );
 }
 
-function TrashNameCell({ row }: { row: TrashRow }) {
+function TrashNameCell({ row, open, onToggleOpen }: { row: TrashRow; open: boolean; onToggleOpen: (row: TrashRow) => void }) {
   const type = row.isFolder ? undefined : getFileTypeFromExtension(row.name.includes(".") ? (row.name.split(".").pop() ?? null) : null);
   const { icon: Icon, color } = getFileIcon(type ?? undefined, row.isFolder);
   return (
     <div className="flex min-w-0 items-center">
+      {/* A folder opens in place to show what it holds; files keep the same indent. */}
+      {row.isFolder ? (
+        <button
+          type="button"
+          onClick={() => onToggleOpen(row)}
+          aria-expanded={open}
+          aria-label={open ? `Close ${row.name}` : `Open ${row.name}`}
+          className="mr-1 flex size-5 shrink-0 items-center justify-center rounded text-grey-60 transition-colors hover:text-grey-20 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-50 dark:text-grey-dark-700 dark:hover:text-grey-dark-200"
+        >
+          {open ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
+        </button>
+      ) : (
+        <span aria-hidden className="mr-1 size-5 shrink-0" />
+      )}
       <Icon className={cn("mr-2 size-5 shrink-0", color)} />
       <MiddleTruncatedName name={row.name} className="text-grey-20 dark:text-grey-light-100" />
     </div>
