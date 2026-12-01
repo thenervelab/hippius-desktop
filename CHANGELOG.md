@@ -23,6 +23,7 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 - Selected files in Drive and Shared drives are now highlighted.
 - A short folder no longer sits in a tall empty box in the card view: the box now ends at the last row of files.
 - The Trash page's drive filter is the same small dropdown as the Drive filters, and Empty trash is a red button.
+- File menus are shorter and grouped: view, sharing, organizing, this computer, details, then Move to Trash. Items that do not apply to a file are left out (View insights shows once a file has a link), the File Tracker link is under the hash in File Details instead of the menu, Edit image is in the right-click and card menus too, and Windows and Linux say "Show in Explorer" and "Show in folder".
 
 - **Sync notifications say when files went to Trash.** Files you delete in your Drive folder that go to Trash now read "Moved 12 files to Trash" instead of "Deleted", and a folder link that is off while its folder is in Trash shows a Paused badge in Shared Links.
 - **The Insights panel can be made wider.** Drag its left edge (or use the arrow keys on it) to widen it; it remembers the width, and a double click puts it back.
