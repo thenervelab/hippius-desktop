@@ -15,11 +15,11 @@ import {
 import { renameModalFileAtom } from "@/app/lib/global-atoms/renameAtoms";
 import { canRenameFile, RENAME_DISABLED_TOOLTIP } from "@/app/lib/utils/renameGating";
 import { isCloudOnlyRow } from "@/app/lib/utils/cloudOnly";
-import { arionContentHash, fileTrackerUrl } from "@/lib/utils/arionContentHash";
 import {
   canShareFolder,
   offersShareAction,
   offersWriteAction,
+  isMemberDriveLabel,
   FOLDER_SHARE_DISABLED_TOOLTIP,
   shareTargetFor,
 } from "@/app/lib/utils/folderShareGating";
@@ -36,7 +36,9 @@ import { useFileInsightsItem } from "../useCaptureInsightsItem";
 import { useCopyLinkItem } from "../useCopyExistingLink";
 import { linkPathFor } from "../existingLink";
 import SelectionActionBar from "../SelectionActionBar";
-import TableActionMenu from "@/app/components/ui/alt-table/TableActionMenu";
+import TableActionMenu, { menuGroups } from "@/app/components/ui/alt-table/TableActionMenu";
+import { editImageItems } from "../fileMenuItems";
+import { useCaptureAvailability } from "@/app/lib/capture/useCaptureAvailability";
 import MoveCard from "../move/MoveCard";
 import { useDriveMove } from "../move/DriveMoveProvider";
 import { normalizePath } from "@/app/lib/drive-move/moveLogic";
@@ -55,15 +57,14 @@ import { useFileSelection } from "@/app/contexts/FileSelectionContext";
 import { useCardModifierSelect } from "./useCardModifierSelect";
 import useDeleteFile from "@/app/lib/hooks/use-delete-file";
 import { offersDeleteOnRow, useDeleteMenuAction, type DeleteMode } from "@/app/lib/trash/deleteMode";
-import { openUrl } from "@tauri-apps/plugin-opener";
 import { revealFile } from "@/lib/utils/revealFile";
 import { saveFileToDesktop } from "@/lib/utils/saveFileToDesktop";
-import { fileManagerLabel } from "@/lib/utils/isMacPlatform";
+import { revealMenuLabel } from "@/lib/utils/isMacPlatform";
 import { tauriErrorMessage } from "@/lib/utils/dispatchTauriError";
 import { toast } from "sonner";
 import { rowLabels, useStars } from "@/app/lib/starred/useStars";
 import { canStar } from "@/app/lib/starred/starState";
-import { starMenuItem, withStarItem } from "@/app/lib/starred/starMenu";
+import { starMenuItem } from "@/app/lib/starred/starMenu";
 
 const TIME_BEFORE_ERR = 30 * 60 * 1000;
 
@@ -114,6 +115,8 @@ const CardView: FC<CardViewProps> = ({
   // Editor or Manager, on a server that takes `owner_ss58` (hcfs #458).
   const memberFolderShares = useAtomValue(memberFolderSharesEnabledAtom);
   const writableMemberDriveLabels = useWritableMemberDriveLabels();
+  // Edit image: the screenshot editor ships on this computer.
+  const imageEditorEnabled = useCaptureAvailability() === "available";
   const setShareModalFile = useSetAtom(shareModalFileAtom);
   const fileInsightsItem = useFileInsightsItem();
   const copyLinkItem = useCopyLinkItem();
@@ -269,7 +272,7 @@ const CardView: FC<CardViewProps> = ({
                         items={file.isDriveRoot
                           ? // A whole drive's card (Starred): open and star
                             // only; its source is the drive's sync root.
-                            withStarItem(
+                            menuGroups(
                               folderUrl
                                 ? [
                                     {
@@ -282,299 +285,298 @@ const CardView: FC<CardViewProps> = ({
                                     },
                                   ]
                                 : [],
-                              cardStar,
+                              cardStar ? [cardStar] : [],
                             )
-                          : withStarItem([
-                          ...(file.isFolder && folderUrl
-                            ? [
-                                {
-                                  icon: <Folder className="size-4" />,
-                                  itemTitle: "Open",
-                                  onItemClick: () => {
-                                    setOpenMenuIndex(null);
-                                    router.push(folderUrl);
+                          : // Short groups with a divider between them, in the order
+                            // every file menu uses (`fileMenuItems.tsx`).
+                            menuGroups(
+                            [
+                            ...(file.isFolder && folderUrl
+                              ? [
+                                  {
+                                    icon: <Folder className="size-4" />,
+                                    itemTitle: "Open",
+                                    onItemClick: () => {
+                                      setOpenMenuIndex(null);
+                                      router.push(folderUrl);
+                                    },
                                   },
-                                },
-                              ]
-                            : []),
-                          // Cloud-only FOLDER rows have no zip-export source;
-                          // cloud-only FILE rows still download remotely.
-                          ...(isCloudOnlyRow(file) && file.isFolder
-                            ? []
-                            : [
-                                {
-                                  icon: <Download className="size-4" />,
-                                  itemTitle: "Download",
-                                  onItemClick: async (e?: React.MouseEvent) => {
-                                    // Prevent event bubbling to avoid triggering card's onClick
-                                    if (e) {
-                                      e.preventDefault();
-                                      e.stopPropagation();
-                                    }
-                                    setOpenMenuIndex(null);
-                                    handleFileDownload(file, polkadotAddress ?? "");
+                                ]
+                              : []),
+                            ...(!file.isFolder && isPreviewableFileName(file.name)
+                              ? [
+                                  {
+                                    icon: <Icons.Eye className="size-4" />,
+                                    itemTitle: "View",
+                                    onItemClick: () => {
+                                      setOpenMenuIndex(null);
+                                      setSelectedFile?.(file);
+                                    },
                                   },
-                                },
-                              ]),
-                          ...(!file.isFolder && isPreviewableFileName(file.name)
-                            ? [
-                                {
-                                  icon: <Icons.Eye className="size-4" />,
-                                  itemTitle: "View",
-                                  onItemClick: () => {
-                                    setOpenMenuIndex(null);
-                                    setSelectedFile?.(file);
-                                  },
-                                },
-                              ]
-                            : []),
+                                ]
+                              : []),
 
-                          // Nothing on disk to reveal for a cloud-only row.
-                          ...(isCloudOnlyRow(file)
-                            ? []
-                            : [
-                                {
-                                  icon: <FolderOpen className="size-4" />,
-                                  itemTitle: `Reveal in ${fileManagerLabel()}`,
-                                  onItemClick: async (e?: React.MouseEvent) => {
-                                    if (e) {
-                                      e.preventDefault();
-                                      e.stopPropagation();
-                                    }
-                                    setOpenMenuIndex(null);
-                                    try {
-                                      await revealFile({
-                                        sourcePath: file.source,
-                                        label: file.label,
-                                        accountId: polkadotAddress ?? undefined,
-                                        fileName: file.actualFileName || file.name,
-                                      });
-                                    } catch (error) {
-                                      console.error(
-                                        "Failed to reveal file in file manager:",
-                                        error,
-                                      );
-                                      toast.error(tauriErrorMessage(error));
-                                    }
-                                  },
-                                },
-                                ...(file.isFolder
-                                  ? []
-                                  : [
-                                      {
-                                        icon: <MonitorDown className="size-4" />,
-                                        itemTitle: "Save to Desktop",
-                                        onItemClick: async (e?: React.MouseEvent) => {
-                                          if (e) {
-                                            e.preventDefault();
-                                            e.stopPropagation();
-                                          }
-                                          setOpenMenuIndex(null);
-                                          try {
-                                            toast.success(
-                                              await saveFileToDesktop({
-                                                sourcePath: file.source,
-                                                label: file.label,
-                                                accountId: polkadotAddress ?? undefined,
-                                                fileName: file.actualFileName || file.name,
-                                              }),
-                                            );
-                                          } catch (error) {
-                                            toast.error(tauriErrorMessage(error));
-                                          }
-                                        },
-                                      },
-                                    ]),
-                              ]),
-                          {
-                            icon: <Icons.InfoCircle className="size-4" />,
-                            itemTitle: `${file?.isFolder ? "Folder" : "File"} Details`,
-                            onItemClick: (e?: React.MouseEvent) => {
-                              // Prevent event bubbling to avoid triggering card's onClick
-                              if (e) {
-                                e.preventDefault();
-                                e.stopPropagation();
-                              }
-                              setOpenMenuIndex(null);
-                              localHandleShowFileDetails(file);
-                            },
-                          },
-                          ...(() => {
-                            const contentHash = arionContentHash(file);
-                            if (!contentHash) return [];
-                            return [
-                              {
-                                icon: (
-                                  <Icons.SendSquare2 className="size-4" />
-                                ),
-                                itemTitle: "View on Explorer",
-                                onItemClick: async (e?: React.MouseEvent) => {
-                                  if (e) {
-                                    e.preventDefault();
-                                    e.stopPropagation();
-                                  }
-                                  setOpenMenuIndex(null);
-                                  try {
-                                    await openUrl(fileTrackerUrl(contentHash));
-                                  } catch (error) {
-                                    console.error(
-                                      "Failed to open Explorer:",
-                                      error,
-                                    );
-                                  }
-                                },
-                              },
-                            ];
-                          })(),
-                          // Copy link: the link the card already has,
-                          // directly above Share via link.
-                          ...copyLinkItem(
-                            file,
-                            linkPathFor(file, currentSubfolderPath),
-                            () => setOpenMenuIndex(null),
-                          ),
-                          // Share via link — same gating as the right-click
-                          // context menu and the table-view 3-dots menu: a file
-                          // must be fully uploaded, a folder mints a live
-                          // browsable link and shows disabled with a tooltip
-                          // until the `folder_shares` capability is confirmed.
-                          // A FOLDER on a drive shared with this account is
-                          // not offered at all -- see `offersShareAction`.
-                          ...((file.isFolder ||
-                            file.syncStatus === "synced") &&
-                          shareEnabled &&
-                          offersShareAction(file, memberDriveLabels, {
-            memberFolderShares,
-            writableMemberDriveLabels,
-          })
-                            ? [
-                                {
-                                  icon: <Link2 className="size-4" />,
-                                  itemTitle: "Share via link",
-                                  disabled:
-                                    file.isFolder &&
-                                    !canShareFolder(file, folderSharesEnabled),
-                                  tooltip:
-                                    file.isFolder &&
-                                    !canShareFolder(file, folderSharesEnabled)
-                                      ? FOLDER_SHARE_DISABLED_TOOLTIP
-                                      : undefined,
-                                  onItemClick: (e?: React.MouseEvent) => {
-                                    if (e) {
-                                      e.preventDefault();
-                                      e.stopPropagation();
-                                    }
-                                    if (
+                            // The screenshot editor, for a PNG or JPEG in an own drive
+                            // (Rust checks again and opens it over this page).
+                            ...editImageItems(file, {
+                              enabled: imageEditorEnabled,
+                              memberDrive: isMemberDriveLabel(file.label, memberDriveLabels),
+                              basePath: currentSubfolderPath ?? "",
+                              onOpen: () => setOpenMenuIndex(null),
+                            }),
+                            ],
+                            [
+                            // Copy link: the link the card already has,
+                            // directly above Share via link.
+                            ...copyLinkItem(
+                              file,
+                              linkPathFor(file, currentSubfolderPath),
+                              () => setOpenMenuIndex(null),
+                            ),
+                            // Share via link: same gating as the right-click
+                            // context menu and the table-view 3-dots menu: a file
+                            // must be fully uploaded, a folder mints a live
+                            // browsable link and shows disabled with a tooltip
+                            // until the `folder_shares` capability is confirmed.
+                            // A FOLDER on a drive shared with this account is
+                            // not offered at all -- see `offersShareAction`.
+                            ...((file.isFolder ||
+                              file.syncStatus === "synced") &&
+                            shareEnabled &&
+                            offersShareAction(file, memberDriveLabels, {
+              memberFolderShares,
+              writableMemberDriveLabels,
+            })
+                              ? [
+                                  {
+                                    icon: <Link2 className="size-4" />,
+                                    itemTitle: "Share via link",
+                                    disabled:
+                                      file.isFolder &&
+                                      !canShareFolder(file, folderSharesEnabled),
+                                    tooltip:
                                       file.isFolder &&
                                       !canShareFolder(file, folderSharesEnabled)
-                                    ) {
-                                      return;
-                                    }
-                                    setOpenMenuIndex(null);
-                                    setShareModalFile(
-                                      shareTargetFor(file, currentSubfolderPath),
-                                    );
-                                  },
-                                },
-                              ]
-                            : []),
-                          // View insights for any file, after Share via link.
-                          ...fileInsightsItem(
-                            file,
-                            shareTargetFor(file, currentSubfolderPath).relativePath,
-                            () => setOpenMenuIndex(null),
-                          ),
-                          // Rename: same local-presence gating as the
-                          // table-view 3-dots menu (shared `canRenameFile`),
-                          // and absent where the role cannot write.
-                          ...(offersWriteAction(file, memberDriveLabels, writableMemberDriveLabels)
-                            ? [{
-                            icon: <Pencil className="size-4" />,
-                            itemTitle: "Rename",
-                            disabled: !canRenameFile(file),
-                            tooltip: !canRenameFile(file)
-                              ? RENAME_DISABLED_TOOLTIP
-                              : undefined,
-                            onItemClick: (e?: React.MouseEvent) => {
-                              if (e) {
-                                e.preventDefault();
-                                e.stopPropagation();
-                              }
-                              setOpenMenuIndex(null);
-                              if (canRenameFile(file)) {
-                                setRenameModalFile(file);
-                              }
-                            },
-                          }]
-                            : []),
-                          // Move to…: the Rename gates, inside a drive folder.
-                          ...(driveMove?.offersMove(file)
-                            ? [{
-                            icon: <FolderSymlink className="size-4" />,
-                            itemTitle: "Move to\u2026",
-                            disabled: !driveMove.canMove(file),
-                            tooltip: !driveMove.canMove(file)
-                              ? MOVE_DISABLED_TOOLTIP
-                              : undefined,
-                            onItemClick: (e?: React.MouseEvent) => {
-                              if (e) {
-                                e.preventDefault();
-                                e.stopPropagation();
-                              }
-                              setOpenMenuIndex(null);
-                              if (driveMove.canMove(file)) {
-                                driveMove.openMoveDialog([file], currentFolder);
-                              }
-                            },
-                          }]
-                            : []),
-                          // Delete: disabled for unpinned files. A
-                          // cloud-only row has it only while the server has
-                          // Trash and where this account can write
-                          // (`offersDeleteOnRow`).
-                          ...(!offersDeleteOnRow(
-                            file,
-                            trashEnabled,
-                            offersWriteAction(file, memberDriveLabels, writableMemberDriveLabels),
-                          )
-                            ? []
-                            : [
-                                {
-                                  icon: <Icons.Trash className="size-4" />,
-                                  itemTitle: !file.isAssigned
-                                    ? "Delete (Syncing in progress...)"
-                                    : deleteMenu.labelFor(file),
-                                  disabled: !file.isAssigned,
-                                  className: !file.isAssigned
-                                    ? "cursor-not-allowed opacity-60"
-                                    : "",
-                                  tooltip: !file.isAssigned
-                                    ? "This file is currently being synced and cannot be deleted yet. Please wait for the sync to complete."
-                                    : undefined,
-                                  onItemClick: (e?: React.MouseEvent) => {
-                                    // Always prevent event bubbling to avoid triggering card's onClick
-                                    if (e) {
-                                      e.preventDefault();
-                                      e.stopPropagation();
-                                    }
-
-                                    // Don't proceed if file is not assigned (disabled state)
-                                    if (!file.isAssigned) {
-                                      // Close the menu even for disabled items
+                                        ? FOLDER_SHARE_DISABLED_TOOLTIP
+                                        : undefined,
+                                    onItemClick: (e?: React.MouseEvent) => {
+                                      if (e) {
+                                        e.preventDefault();
+                                        e.stopPropagation();
+                                      }
+                                      if (
+                                        file.isFolder &&
+                                        !canShareFolder(file, folderSharesEnabled)
+                                      ) {
+                                        return;
+                                      }
                                       setOpenMenuIndex(null);
-                                      return;
-                                    }
-
-                                    // Close the menu
-                                    setOpenMenuIndex(null);
-                                    // Ticks the card; the selection bar
-                                    // deletes (`useDeleteMenuAction`).
-                                    deleteMenu.run(file);
+                                      setShareModalFile(
+                                        shareTargetFor(file, currentSubfolderPath),
+                                      );
+                                    },
                                   },
-                                  variant: "destructive" as const,
-                                },
-                              ]),
-                        ], cardStar)}
+                                ]
+                              : []),
+                            // View insights for any file, after Share via link.
+                            ...fileInsightsItem(
+                              file,
+                              shareTargetFor(file, currentSubfolderPath).relativePath,
+                              () => setOpenMenuIndex(null),
+                            ),
+                            ],
+                            [
+                            ...(cardStar ? [cardStar] : []),
+                            // Rename: same local-presence gating as the
+                            // table-view 3-dots menu (shared `canRenameFile`),
+                            // and absent where the role cannot write.
+                            ...(offersWriteAction(file, memberDriveLabels, writableMemberDriveLabels)
+                              ? [{
+                              icon: <Pencil className="size-4" />,
+                              itemTitle: "Rename",
+                              disabled: !canRenameFile(file),
+                              tooltip: !canRenameFile(file)
+                                ? RENAME_DISABLED_TOOLTIP
+                                : undefined,
+                              onItemClick: (e?: React.MouseEvent) => {
+                                if (e) {
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                }
+                                setOpenMenuIndex(null);
+                                if (canRenameFile(file)) {
+                                  setRenameModalFile(file);
+                                }
+                              },
+                            }]
+                              : []),
+                            // Move to…: the Rename gates, inside a drive folder.
+                            ...(driveMove?.offersMove(file)
+                              ? [{
+                              icon: <FolderSymlink className="size-4" />,
+                              itemTitle: "Move to\u2026",
+                              disabled: !driveMove.canMove(file),
+                              tooltip: !driveMove.canMove(file)
+                                ? MOVE_DISABLED_TOOLTIP
+                                : undefined,
+                              onItemClick: (e?: React.MouseEvent) => {
+                                if (e) {
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                }
+                                setOpenMenuIndex(null);
+                                if (driveMove.canMove(file)) {
+                                  driveMove.openMoveDialog([file], currentFolder);
+                                }
+                              },
+                            }]
+                              : []),
+                            ],
+                            [
+                            // Cloud-only FOLDER rows have no zip-export source;
+                            // cloud-only FILE rows still download remotely.
+                            ...(isCloudOnlyRow(file) && file.isFolder
+                              ? []
+                              : [
+                                  {
+                                    icon: <Download className="size-4" />,
+                                    itemTitle: "Download",
+                                    onItemClick: async (e?: React.MouseEvent) => {
+                                      // Prevent event bubbling to avoid triggering card's onClick
+                                      if (e) {
+                                        e.preventDefault();
+                                        e.stopPropagation();
+                                      }
+                                      setOpenMenuIndex(null);
+                                      handleFileDownload(file, polkadotAddress ?? "");
+                                    },
+                                  },
+                                ]),
+                            // Save to Desktop: a copy of a file on this computer, next to
+                            // Download (never a folder). Neither it nor Reveal is offered
+                            // for a cloud-only row, which has nothing on disk.
+                            ...(isCloudOnlyRow(file) || file.isFolder
+                              ? []
+                              : [
+                                  {
+                                    icon: <MonitorDown className="size-4" />,
+                                    itemTitle: "Save to Desktop",
+                                    onItemClick: async (e?: React.MouseEvent) => {
+                                      if (e) {
+                                        e.preventDefault();
+                                        e.stopPropagation();
+                                      }
+                                      setOpenMenuIndex(null);
+                                      try {
+                                        toast.success(
+                                          await saveFileToDesktop({
+                                            sourcePath: file.source,
+                                            label: file.label,
+                                            accountId: polkadotAddress ?? undefined,
+                                            fileName: file.actualFileName || file.name,
+                                          }),
+                                        );
+                                      } catch (error) {
+                                        toast.error(tauriErrorMessage(error));
+                                      }
+                                    },
+                                  },
+                                ]),
+                            // Nothing on disk to reveal for a cloud-only row.
+                            ...(isCloudOnlyRow(file)
+                              ? []
+                              : [
+                                  {
+                                    icon: <FolderOpen className="size-4" />,
+                                    itemTitle: revealMenuLabel(),
+                                    onItemClick: async (e?: React.MouseEvent) => {
+                                      if (e) {
+                                        e.preventDefault();
+                                        e.stopPropagation();
+                                      }
+                                      setOpenMenuIndex(null);
+                                      try {
+                                        await revealFile({
+                                          sourcePath: file.source,
+                                          label: file.label,
+                                          accountId: polkadotAddress ?? undefined,
+                                          fileName: file.actualFileName || file.name,
+                                        });
+                                      } catch (error) {
+                                        console.error(
+                                          "Failed to reveal file in file manager:",
+                                          error,
+                                        );
+                                        toast.error(tauriErrorMessage(error));
+                                      }
+                                    },
+                                  },
+                                ]),
+                            ],
+                            [
+                            {
+                              icon: <Icons.InfoCircle className="size-4" />,
+                              itemTitle: `${file?.isFolder ? "Folder" : "File"} Details`,
+                              onItemClick: (e?: React.MouseEvent) => {
+                                // Prevent event bubbling to avoid triggering card's onClick
+                                if (e) {
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                }
+                                setOpenMenuIndex(null);
+                                localHandleShowFileDetails(file);
+                              },
+                            },
+                            ],
+                            [
+                            // Delete: disabled for unpinned files. A
+                            // cloud-only row has it only while the server has
+                            // Trash and where this account can write
+                            // (`offersDeleteOnRow`).
+                            ...(!offersDeleteOnRow(
+                              file,
+                              trashEnabled,
+                              offersWriteAction(file, memberDriveLabels, writableMemberDriveLabels),
+                            )
+                              ? []
+                              : [
+                                  {
+                                    icon: <Icons.Trash className="size-4" />,
+                                    itemTitle: !file.isAssigned
+                                      ? "Delete (Syncing in progress...)"
+                                      : deleteMenu.labelFor(file),
+                                    disabled: !file.isAssigned,
+                                    className: !file.isAssigned
+                                      ? "cursor-not-allowed opacity-60"
+                                      : "",
+                                    tooltip: !file.isAssigned
+                                      ? "This file is currently being synced and cannot be deleted yet. Please wait for the sync to complete."
+                                      : undefined,
+                                    onItemClick: (e?: React.MouseEvent) => {
+                                      // Always prevent event bubbling to avoid triggering card's onClick
+                                      if (e) {
+                                        e.preventDefault();
+                                        e.stopPropagation();
+                                      }
+
+                                      // Don't proceed if file is not assigned (disabled state)
+                                      if (!file.isAssigned) {
+                                        // Close the menu even for disabled items
+                                        setOpenMenuIndex(null);
+                                        return;
+                                      }
+
+                                      // Close the menu
+                                      setOpenMenuIndex(null);
+                                      // Ticks the card; the selection bar
+                                      // deletes (`useDeleteMenuAction`).
+                                      deleteMenu.run(file);
+                                    },
+                                    variant: "destructive" as const,
+                                  },
+                                ]),
+                            ],
+                          )}
                       >
                         <Button
                           variant="ghost"

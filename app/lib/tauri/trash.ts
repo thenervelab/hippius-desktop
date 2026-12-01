@@ -115,6 +115,31 @@ export function listTrash(accountId: string): Promise<TrashListing> {
   return invoke<TrashListing>("list_trash", { accountId });
 }
 
+/** One file inside a folder in Trash: where it sits in the folder, and its size. */
+export interface TrashItemFile {
+  path: string;
+  size: number;
+}
+
+/** The first files of a folder in Trash (Rust lists at most 50), and whether it holds more. */
+export interface TrashItemFiles {
+  files: TrashItemFile[];
+  more: boolean;
+}
+
+/** What a folder in Trash holds, for its opened row. Read only. */
+export function listTrashItemFiles(
+  accountId: string,
+  row: Pick<TrashRow, "label" | "itemId" | "path" | "storedPath">,
+): Promise<TrashItemFiles> {
+  return invoke<TrashItemFiles>("list_trash_item_files", {
+    accountId,
+    label: row.label,
+    itemId: row.itemId,
+    folderPath: row.storedPath || row.path,
+  });
+}
+
 export function restoreTrashItems(
   accountId: string,
   jobId: string,

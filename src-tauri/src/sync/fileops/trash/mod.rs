@@ -1003,6 +1003,89 @@ async fn drive_key(state: &AppState, account_id: &str, label: &str, identity: &D
     keys.encryption_key().ok()
 }
 
+/// How many of a folder's files its row in Trash lists when opened.
+pub const ITEM_FILES_SHOWN: usize = 50;
+
+/// One file inside a folder in Trash.
+#[derive(Serialize, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct TrashItemFile {
+    /// Where it sits inside the folder ("Drafts/a.txt").
+    pub path: String,
+    pub size: u64,
+}
+
+/// The first files of a folder in Trash.
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct TrashItemFiles {
+    /// Sorted by path, at most [`ITEM_FILES_SHOWN`].
+    pub files: Vec<TrashItemFile>,
+    /// The folder holds more than these.
+    pub more: bool,
+}
+
+/// Pure: where a file sits inside a folder in Trash: its path below the
+/// folder, or its whole path (else its name) when it is not under it.
+pub fn path_in_folder(path: Option<&str>, file_name: Option<&str>, folder: &str) -> String {
+    let path = path.map(|p| p.replace('\\', "/").trim_matches('/').to_string()).unwrap_or_default();
+    let folder = folder.replace('\\', "/");
+    let folder = folder.trim_matches('/');
+    if !path.is_empty()
+        && !folder.is_empty()
+        && let Some(rest) = path.strip_prefix(folder).and_then(|rest| rest.strip_prefix('/'))
+        && !rest.is_empty()
+    {
+        return rest.to_string();
+    }
+    if !path.is_empty() {
+        return path;
+    }
+    file_name.filter(|n| !n.is_empty()).unwrap_or("Untitled").to_string()
+}
+
+/// The first files inside a folder in Trash, so its row can be opened to
+/// see what it holds. `folder_path`: the item's `storedPath`, else its
+/// `path`, as the Trash listing gave them.
+#[tauri::command]
+pub async fn list_trash_item_files(
+    state: tauri::State<'_, AppState>,
+    account_id: String,
+    label: String,
+    item_id: String,
+    folder_path: String,
+) -> Result<TrashItemFiles> {
+    let account_id = state.require_session_account(&account_id)?;
+    require_trash(&state, &account_id).await?;
+    let (identity, client) = drive_client(&state, &account_id, &label).await?;
+    let (entries, more) = run::list_item_files(&client, &identity.wire_ss58, &identity.wire_folder_hash, &item_id, ITEM_FILES_SHOWN)
+        .await
+        .map_err(refusal)?;
+    // A file with no plaintext path is opened with the drive key, read once
+    // and only when a file needs it.
+    let mut key: Option<Option<hcfs_crypto::FileKey>> = None;
+    let mut files = Vec::with_capacity(entries.len());
+    for entry in &entries {
+        let mut path = entry.relative_path.clone().filter(|p| !p.trim_matches('/').is_empty());
+        if path.is_none() && !entry.encrypted_path.is_empty() {
+            if key.is_none() {
+                key = Some(drive_key(&state, &account_id, &label, &identity).await);
+            }
+            if let Some(Some(k)) = &key {
+                path = hcfs_crypto::decrypt_small(&entry.encrypted_path, k)
+                    .ok()
+                    .and_then(|b| String::from_utf8(b).ok());
+            }
+        }
+        files.push(TrashItemFile {
+            path: path_in_folder(path.as_deref(), entry.file_name.as_deref(), &folder_path),
+            size: entry.size_bytes,
+        });
+    }
+    files.sort_by(|a, b| a.path.to_lowercase().cmp(&b.path.to_lowercase()).then_with(|| a.path.cmp(&b.path)));
+    Ok(TrashItemFiles { files, more })
+}
+
 /// One item to restore, and what to do when its name is taken.
 #[derive(Deserialize, Debug, Clone)]
 #[serde(rename_all = "camelCase")]
@@ -1362,6 +1445,21 @@ pub async fn empty_trash(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_file_in_a_trashed_folder_is_named_by_its_path_inside_it() {
+        assert_eq!(path_in_folder(Some("Work/Trip/day1/a.jpg"), None, "Work/Trip"), "day1/a.jpg");
+        assert_eq!(path_in_folder(Some("/Work/Trip/a.jpg/"), None, "Work/Trip/"), "a.jpg");
+        assert_eq!(path_in_folder(Some("Work\\Trip\\a.jpg"), None, "Work/Trip"), "a.jpg");
+        // A lookalike sibling is not inside the folder.
+        assert_eq!(
+            path_in_folder(Some("Work/Trip Photos/a.jpg"), None, "Work/Trip"),
+            "Work/Trip Photos/a.jpg"
+        );
+        // No path: the name, else a placeholder.
+        assert_eq!(path_in_folder(None, Some("a.jpg"), "Work"), "a.jpg");
+        assert_eq!(path_in_folder(Some(""), None, "Work"), "Untitled");
+    }
 
     fn request(on_clash: &str, mode: Option<&str>, new_path: Option<&str>) -> RestoreItemRequest {
         RestoreItemRequest {

@@ -1,6 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { GET_USER_IPFS_FILES_QUERY_KEY } from "@/app/lib/hooks/use-user-files";
 import { STARRED_QUERY_KEY } from "@/app/lib/starred/queryKeys";
+import { TRASH_QUERY_KEY } from "@/app/lib/trash/queryKeys";
 
 // Window event fired after an in-app mutation (delete, rename) changes file
 // names/paths OUTSIDE the TanStack-cached lists. The nested-folder listings
@@ -35,6 +36,7 @@ export async function notifyFilesMutated(
   polkadotAddress: string | null | undefined,
 ): Promise<void> {
   dispatchFilesMutated();
+  invalidateTrash(queryClient);
 
   await Promise.all([
     queryClient.refetchQueries({
@@ -49,4 +51,14 @@ export async function notifyFilesMutated(
       queryKey: [STARRED_QUERY_KEY],
     }),
   ]);
+}
+
+/**
+ * Mark the Trash listing stale: a delete, its Undo, a restore or a delete
+ * forever changes what Trash holds, so Trash reads again now if it is open
+ * and the next time it opens otherwise. Not awaited: the Trash listing
+ * reads every drive and must not hold up the caller's own refresh.
+ */
+export function invalidateTrash(queryClient: QueryClient): void {
+  void Promise.resolve(queryClient.invalidateQueries({ queryKey: [TRASH_QUERY_KEY] })).catch(() => undefined);
 }
