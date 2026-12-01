@@ -29,7 +29,7 @@
 use super::wire::{MAX_TRASH_FILE_IDS, MAX_TRASH_ITEM_IDS, RestoreConflict, TRASH_LIST_MAX_LIMIT, TrashItem, TrashRefusal, file_id};
 use hcfs_client::client::HcfsClient;
 use hcfs_client::client::trash::{RestoreTrashOutcome, TrashRestoreTarget};
-use hcfs_shared::network::{ListTrashQuery, TrashFilesRequest};
+use hcfs_shared::network::{ListTrashQuery, RemoteFileEntry, TrashFilesRequest, TrashItemFilesQuery};
 use hcfs_shared::revision_id::RevisionId;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -244,6 +244,36 @@ pub async fn list_all(client: &HcfsClient, ss58: &str, folder_hash: &str) -> Res
         }
     }
     Ok((items, retention))
+}
+
+/// Up to `max` of an item's files, in the server's id order, and whether
+/// the item holds more. Pages on the server's cursor, as the listing does.
+pub async fn list_item_files(
+    client: &HcfsClient,
+    ss58: &str,
+    folder_hash: &str,
+    item_id: &str,
+    max: usize,
+) -> Result<(Vec<RemoteFileEntry>, bool), TrashRefusal> {
+    let mut files: Vec<RemoteFileEntry> = Vec::new();
+    let mut query = TrashItemFilesQuery::default();
+    for _ in 0..MAX_LIST_PAGES {
+        let left = max.saturating_sub(files.len());
+        if left == 0 {
+            return Ok((files, true));
+        }
+        query.limit = Some(TRASH_LIST_MAX_LIMIT.min(u32::try_from(left).unwrap_or(u32::MAX)));
+        let page = client
+            .list_trash_item_files(ss58, folder_hash, item_id, &query)
+            .await
+            .map_err(|e| TrashRefusal::from_sync(&e))?;
+        files.extend(page.files);
+        match (page.has_more, page.next_after_path_hash) {
+            (true, Some(next)) if query.after_path_hash.as_deref() != Some(next.as_str()) => query.after_path_hash = Some(next),
+            (more, _) => return Ok((files, more)),
+        }
+    }
+    Ok((files, true))
 }
 
 /// How an in-place restore of some items went.

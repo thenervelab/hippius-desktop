@@ -7,16 +7,22 @@ import React from "react";
 import { toast } from "sonner";
 import TrashView from "../TrashView";
 import type { TrashListing, TrashRow } from "@/app/lib/tauri/trash";
+import { TRASH_QUERY_KEY } from "@/app/lib/trash/queryKeys";
 
 const calls: Array<[string, Record<string, unknown>]> = [];
 let listing: TrashListing;
 let restoreAnswers: Array<Array<Record<string, unknown>>> = [];
+/** Set to hold `list_trash` / `restore_trash_items` until the test lets them answer. */
+let listGate: Promise<void> | null = null;
+let restoreGate: Promise<void> | null = null;
+let itemFiles: { files: Array<{ path: string; size: number }>; more: boolean } = { files: [], more: false };
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn((cmd: string, args: Record<string, unknown>) => {
     calls.push([cmd, args]);
-    if (cmd === "list_trash") return Promise.resolve(listing);
-    if (cmd === "restore_trash_items") return Promise.resolve(restoreAnswers.shift() ?? []);
+    if (cmd === "list_trash") return (listGate ?? Promise.resolve()).then(() => listing);
+    if (cmd === "restore_trash_items") return (restoreGate ?? Promise.resolve()).then(() => restoreAnswers.shift() ?? []);
+    if (cmd === "list_trash_item_files") return Promise.resolve(itemFiles);
     if (cmd === "delete_trash_items_forever") return Promise.resolve({ deleted: 1, failed: [] });
     if (cmd === "empty_trash") return Promise.resolve({ deleted: 2, failed: [] });
     return Promise.resolve(null);
@@ -63,8 +69,7 @@ const row = (overrides: Partial<TrashRow> = {}): TrashRow => ({
   ...overrides,
 });
 
-function renderView() {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+function renderView(queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   const store = createStore();
   store.set(queryClientAtom, queryClient);
   return render(
@@ -96,6 +101,9 @@ describe("TrashView", () => {
   beforeEach(() => {
     calls.length = 0;
     restoreAnswers = [];
+    listGate = null;
+    restoreGate = null;
+    itemFiles = { files: [], more: false };
     vi.clearAllMocks();
     listing = {
       items: [row()],
@@ -428,6 +436,112 @@ describe("TrashView", () => {
       renderView();
       expect(await screen.findByText("report.pdf")).toBeTruthy();
       expect(screen.queryByRole("button", { name: "Drive" })).toBeNull();
+    });
+  });
+
+  describe("fresh on every visit", () => {
+    it("shows loading rows, never the old list's empty state, until a fresh list is read", async () => {
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      // The last visit saw an empty Trash; a file has been deleted since.
+      queryClient.setQueryData([TRASH_QUERY_KEY, "5Me"], { ...listing, items: [] });
+      let open: () => void = () => {};
+      listGate = new Promise((resolve) => {
+        open = resolve;
+      });
+      renderView(queryClient);
+      expect(screen.getByLabelText("Loading Trash")).toBeTruthy();
+      expect(screen.queryByText("Trash is empty")).toBeNull();
+      open();
+      expect(await screen.findByText("report.pdf")).toBeTruthy();
+      expect(screen.queryByLabelText("Loading Trash")).toBeNull();
+    });
+
+    it("takes a restored row off the list before the restore has answered", async () => {
+      let answer: () => void = () => {};
+      restoreGate = new Promise((resolve) => {
+        answer = resolve;
+      });
+      restoreAnswers = [[{ label: "hippius", itemId: "i1", status: "restored", error: null, path: "Legal/report.pdf" }]];
+      renderView();
+      await chooseFromMenu("report.pdf", "Restore");
+      await waitFor(() => expect(screen.queryByText("report.pdf")).toBeNull());
+      listing = { ...listing, items: [] };
+      answer();
+      expect(await screen.findByText("Trash is empty")).toBeTruthy();
+    });
+
+    it("brings a row back when its restore fails", async () => {
+      restoreAnswers = [[{ label: "hippius", itemId: "i1", status: "failed", error: "Hippius didn't answer. Try again.", path: "Legal/report.pdf" }]];
+      renderView();
+      await chooseFromMenu("report.pdf", "Restore");
+      await waitFor(() => expect(toast.error).toHaveBeenCalled());
+      expect(await screen.findByText("report.pdf")).toBeTruthy();
+    });
+  });
+
+  describe("search", () => {
+    beforeEach(() => {
+      listing.items = [row(), row({ itemId: "i2", name: "Holiday.jpg", path: "Holiday.jpg", parentPath: "" })];
+    });
+
+    it("narrows the list by name, any case", async () => {
+      renderView();
+      await screen.findByText("report.pdf");
+      fireEvent.change(screen.getByPlaceholderText("Search Trash"), { target: { value: "HOLI" } });
+      expect(shownNames()).toEqual(["Holiday.jpg"]);
+    });
+
+    it("says nothing matches, and Clear search shows every row again", async () => {
+      renderView();
+      await screen.findByText("report.pdf");
+      fireEvent.change(screen.getByPlaceholderText("Search Trash"), { target: { value: "zzz" } });
+      expect(screen.getByText("Nothing in Trash matches")).toBeTruthy();
+      expect(screen.queryByText("Trash is empty")).toBeNull();
+      fireEvent.click(screen.getByText("Clear search", { selector: "button" }));
+      expect(shownNames()).toHaveLength(2);
+    });
+  });
+
+  describe("a folder in Trash", () => {
+    beforeEach(() => {
+      listing.items = [row({ isFolder: true, name: "Trip", path: "Work/Trip", storedPath: "Work/Trip", parentPath: "Work", fileCount: 5 })];
+      itemFiles = { files: [{ path: "day1/a.jpg", size: 2048 }, { path: "notes.txt", size: 10 }], more: true };
+    });
+
+    it("opens in place to show what it holds, and closes again", async () => {
+      renderView();
+      fireEvent.click(await screen.findByRole("button", { name: "Open Trip" }));
+      expect(await screen.findByText("day1/a.jpg")).toBeTruthy();
+      expect(screen.getByText("notes.txt")).toBeTruthy();
+      expect(screen.getByText("3 more files")).toBeTruthy();
+      expect(calls.find(([cmd]) => cmd === "list_trash_item_files")?.[1]).toEqual({
+        accountId: "5Me",
+        label: "hippius",
+        itemId: "i1",
+        folderPath: "Work/Trip",
+      });
+      // Opening it selects nothing.
+      expect(screen.queryByRole("toolbar", { name: "Selected items" })).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Close Trip" }));
+      expect(screen.queryByText("day1/a.jpg")).toBeNull();
+    });
+
+    it("is restored as a whole from its own row while open", async () => {
+      restoreAnswers = [[{ label: "hippius", itemId: "i1", status: "restored", error: null, path: "Work/Trip" }]];
+      renderView();
+      fireEvent.click(await screen.findByRole("button", { name: "Open Trip" }));
+      await screen.findByText("day1/a.jpg");
+      await chooseFromMenu("Trip", "Restore");
+      await waitFor(() => expect(commands()).toContain("restore_trash_items"));
+      const [, args] = calls.find(([cmd]) => cmd === "restore_trash_items")!;
+      expect((args.items as Array<{ itemId: string }>).map((i) => i.itemId)).toEqual(["i1"]);
+    });
+
+    it("says when it is empty", async () => {
+      itemFiles = { files: [], more: false };
+      renderView();
+      fireEvent.click(await screen.findByRole("button", { name: "Open Trip" }));
+      expect(await screen.findByText("This folder is empty.")).toBeTruthy();
     });
   });
 });

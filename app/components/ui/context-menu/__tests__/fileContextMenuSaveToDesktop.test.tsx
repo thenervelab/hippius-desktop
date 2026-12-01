@@ -1,5 +1,5 @@
-// Right-click "Save to Desktop": a copy of the file on this computer, next to
-// Reveal, through Rust (which checks the path is in a synced folder and picks
+// Right-click "Save to Desktop": a copy of the file on this computer, after
+// Download, through Rust (which checks the path is in a synced folder and picks
 // a free name). Never offered for a folder or a file only on the server.
 import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
@@ -14,6 +14,7 @@ vi.mock("sonner", () => ({ toast }));
 vi.mock("@/app/lib/featureFlags", () => ({
   SHARED_DRIVES_ENABLED: true,
   FOLDER_ROLES_ENABLED: true,
+  SCREEN_CAPTURE_ENABLED: false,
 }));
 vi.mock("@/app/lib/wallet-auth-context", () => ({
   useWalletAuth: () => ({ polkadotAddress: "5Me" }),

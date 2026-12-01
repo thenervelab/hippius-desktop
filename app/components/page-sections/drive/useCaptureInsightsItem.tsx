@@ -66,8 +66,8 @@ export function useCaptureLinkTokens() {
  * folder) once the server has Insights; `share` is its newest link, or
  * `null` while it has none, when the Insights sheet offers to make one.
  * Off the Captures page nothing is offered. Only the row's Insights button
- * reads this; the menus offer "View insights" for every file
- * ({@link useFileInsightsShare}).
+ * reads this; the menus offer "View insights" for any file with a link
+ * ({@link useFileInsightsItem}).
  */
 export function useCaptureInsightsShare() {
   const { basePath } = useDriveRoute();
@@ -131,10 +131,14 @@ export function captureLinkSource(file: FormattedUserFile, relativePath: string)
 
 /**
  * The "View insights" item for any file row (Drive, Captures, Recent Files,
- * shared drives), placed after its Share via link: offered for every file
- * once the server has Insights, with a link or not (the sheet offers to make
- * one). A folder gets nothing. `relativePath` is the row's drive-relative
- * path, resolved by the caller the same way its Share item is.
+ * shared drives), placed after its Share via link: offered once the server
+ * has Insights and the file has a link, found in the share listing the row's
+ * link icon and Copy link read (`useSharedFiles`, by drive and path, or by
+ * name and size for a link made elsewhere). A file with no link has no
+ * insights to view, so the menus leave the item out rather than open an
+ * empty panel; Share via link is where a link is made. A folder gets
+ * nothing. `relativePath` is the row's drive-relative path, resolved by the
+ * caller the same way its Share item is.
  */
 export function useFileInsightsItem() {
   const shareFor = useFileInsightsShare();
@@ -142,7 +146,7 @@ export function useFileInsightsItem() {
   return useCallback(
     (file: FormattedUserFile, relativePath: string, onOpen?: () => void): ActionItem[] => {
       const { offered, share } = shareFor(file.label, relativePath, Boolean(file.isFolder), file.size);
-      if (!offered) return [];
+      if (!offered || !share) return [];
       return [
         {
           icon: <BarChart3 className="size-4" />,
@@ -152,7 +156,7 @@ export function useFileInsightsItem() {
             e?.stopPropagation();
             onOpen?.();
             open({
-              shareToken: share?.shareToken ?? null,
+              shareToken: share.shareToken,
               fileName: file.actualFileName || file.name,
               file,
               capture: captureLinkSource(file, relativePath),
