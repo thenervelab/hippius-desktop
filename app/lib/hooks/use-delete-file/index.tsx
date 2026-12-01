@@ -16,6 +16,7 @@ import type { DeleteMode } from "@/app/lib/trash/deleteMode";
 import { isCloudOnlyRow } from "@/app/lib/utils/cloudOnly";
 import { driveRelativePathFor } from "@/app/lib/utils/driveRelativePath";
 import { REMOTE_SOURCE_PREFIX } from "@/app/lib/hooks/use-nested-folder-listing";
+import { removalOf, usePendingRemovals } from "@/app/lib/drive/pendingRemovals";
 
 export type FileToDelete = FormattedUserFile;
 
@@ -80,6 +81,32 @@ export function deleteRequestFileId(f: FileToDelete): string | null {
     return !f.isFolder && f.fileId ? f.fileId : null;
 }
 
+/** Where a row sits, as the list hides it while it is being deleted. */
+export function deletePlace(f: FileToDelete) {
+    return removalOf(f.label, driveRelativePathFor(f));
+}
+
+/**
+ * Pure: which rows of a delete that partly failed leave the list and which
+ * come back. Rust names each failure by the name the row was sent under;
+ * when every failure names exactly one row, those come back and the rest
+ * stay gone. Anything less certain brings every row back, and the listing,
+ * read again right after, drops the ones that did go: a row is never
+ * hidden while its file is still there.
+ */
+export function splitByFailures(
+    files: FileToDelete[],
+    failedNames: string[],
+): { gone: FileToDelete[]; back: FileToDelete[] } {
+    if (failedNames.length === 0) return { gone: files, back: [] };
+    const back = files.filter((f) => failedNames.includes(deleteRequestPath(f).name));
+    if (back.length !== failedNames.length) return { gone: [], back: files };
+    return { gone: files.filter((f) => !back.includes(f)), back };
+}
+
+/** A delete that failed after some rows were dealt with: the list is already right. */
+class SettledDeleteError extends Error {}
+
 function names(files: FileToDelete[]): string[] {
     return files.map((f) => f.actualFileName?.split("/").pop() || f.name);
 }
@@ -99,16 +126,28 @@ export const useDeleteFile = ({
 }) => {
     const { polkadotAddress } = useWalletAuth();
     const queryClient = useAtomValue(queryClientAtom);
+    // The rows leave the list the moment the delete starts, and come back
+    // if it fails.
+    const removals = usePendingRemovals();
+    const settleRows = (failedNames: string[]) => {
+        const { gone, back } = splitByFailures(files, failedNames);
+        removals.settle(gone.map(deletePlace));
+        removals.restore(back.map(deletePlace));
+    };
 
     // Track toast for proper cleanup
     const loadingToastRef = useRef<string | number | null>(null);
 
-    return useMutation<DeleteFilesResult, Error, DeleteFilesOptions | void>({
+    return useMutation<DeleteFilesResult, Error, DeleteFilesOptions | void, { places: ReturnType<typeof deletePlace>[] }>({
         mutationKey: ["delete-files", files.map(f => f.actualFileName || f.name).join(',')],
         onMutate: (options) => {
+            // The places as they were when the delete started: the hook can
+            // re-render with other rows (a cleared selection) before it ends.
+            const places = files.map(deletePlace);
+            removals.hide(places);
             if (options && options.mode === "trash") {
                 loadingToastRef.current = toast.loading(movingToTrashMessage(names(files)));
-                return;
+                return { places };
             }
             const fileCount = files.length;
             const isMultiple = fileCount > 1;
@@ -119,8 +158,9 @@ export const useDeleteFile = ({
                 : `Deleting "${firstFileName}"...`;
 
             loadingToastRef.current = toast.loading(loadingMessage);
+            return { places };
         },
-        onSuccess: (result) => {
+        onSuccess: (result, _options, context) => {
             if (result.trash && polkadotAddress) {
                 // The loading toast becomes the result, with Undo.
                 const toastId = loadingToastRef.current ?? undefined;
@@ -130,7 +170,11 @@ export const useDeleteFile = ({
                     names: names(files),
                     result: result.trash,
                     accountId: polkadotAddress,
-                    onChanged: () => refreshAfterDelete(queryClient, polkadotAddress),
+                    // Undo: the rows come back at once, then the lists are read again.
+                    onChanged: () => {
+                        removals.restore(context?.places ?? []);
+                        return refreshAfterDelete(queryClient, polkadotAddress);
+                    },
                 });
                 return;
             }
@@ -156,7 +200,8 @@ export const useDeleteFile = ({
                 toast.success(links ? `${successMessage}. ${links}` : successMessage);
             }
         },
-        onError: (error: Error, options) => {
+        onError: (error: Error, options, context) => {
+            if (!(error instanceof SettledDeleteError)) removals.restore(context?.places ?? []);
             if (loadingToastRef.current) {
                 toast.dismiss(loadingToastRef.current);
                 loadingToastRef.current = null;
@@ -210,6 +255,7 @@ export const useDeleteFile = ({
                     const reasons = trash.failed.map((f) => f.error).join(" ");
                     throw new Error(reasons || "Nothing was moved to Trash.");
                 }
+                settleRows(trash.failed.map((f) => f.name));
                 window.dispatchEvent(new CustomEvent("sync_progress_update"));
                 // The items are in Trash once Rust answers: the toast says so
                 // now. Refreshing every list (the whole drive listing among
@@ -244,9 +290,12 @@ export const useDeleteFile = ({
                 result = await invoke<DeleteFilesResult>("delete_files", { accountId: polkadotAddress, files: requests });
             }
 
+            settleRows(result.failed.map((f) => f.name));
             if (result.failed.length > 0) {
                 const errorMessages = result.failed.map((f) => `${f.name}: ${f.error}`).join("; ");
-                throw new Error(`Failed to delete some files: ${errorMessages}`);
+                // Some did go: read the lists again so they leave too.
+                if (result.deleted > 0) void refreshAfterDelete(queryClient, polkadotAddress).catch(() => undefined);
+                throw new SettledDeleteError(`Failed to delete some files: ${errorMessages}`);
             }
 
             // Notify sync progress system so the widget refreshes immediately

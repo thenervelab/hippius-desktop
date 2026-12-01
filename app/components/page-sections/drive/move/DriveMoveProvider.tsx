@@ -41,13 +41,17 @@ import {
 } from "@/app/lib/hooks/useSharedDriveRoles";
 import {
   MOVE_HINT_PREF,
+  couldNotMoveTitle,
   dragLabel,
   failedMessage,
   moveItemFor,
   movedMessage,
+  movingMessage,
+  splitMoveResults,
   undoRequests,
   type MoveItem,
 } from "@/app/lib/drive-move/moveLogic";
+import { removalOf, usePendingRemovals } from "@/app/lib/drive/pendingRemovals";
 import { dropVerdict, type DropVerdict } from "@/app/lib/drive-move/dropTarget";
 import { moveEntries, runMove, type Clash, type ClashAnswers } from "@/app/lib/drive-move/runMove";
 import { setInAppDragActive, suppressNextClick } from "@/app/lib/drive-move/inAppDrag";
@@ -225,6 +229,9 @@ export default function DriveMoveProvider({
   const destinations: MoveDestination[] | null = drivesEnabled ? (destinationsQuery.data ?? []) : null;
   const busy = useRef(false);
   const driveMoveBusy = useRef(false);
+  // Moved rows leave the folder on screen at once and come back if they
+  // did not move (`pendingRemovals`).
+  const removals = usePendingRemovals();
   const [hintSeen, setHintSeen] = useState<boolean | null>(null);
 
   useEffect(() => {
@@ -262,15 +269,25 @@ export default function DriveMoveProvider({
 
   const moveTo = useCallback(
     async (items: MoveItem[], destination: string, destinationName: string) => {
-      if (!target || !polkadotAddress || items.length === 0 || busy.current) return;
+      if (!target || !polkadotAddress || items.length === 0) return;
+      if (busy.current) {
+        // Said, never silent: a drop that does nothing reads as broken.
+        toast.message("Another move is still running");
+        return;
+      }
       busy.current = true;
       const drive = { label: target.label, remote: target.remote };
-      const toastId = toast.loading(
-        items.length === 1 ? `Moving "${items[0].name}"…` : `Moving ${items.length} items…`,
-      );
+      const placesOf = (list: MoveItem[]) => list.map((i) => removalOf(drive.label, i.path));
+      // Feedback the moment the person lets go: the rows leave the folder
+      // and the toast says what is happening, before Rust has answered.
+      const toastId = toast.loading(movingMessage(items));
+      removals.hide(placesOf(items));
       try {
         const results = await runMove(polkadotAddress, drive, destination, items, askClashes(destinationName));
-        const moved = results.filter((r) => r.status === "moved").length;
+        const { moved: movedItems, stayed } = splitMoveResults(items, results);
+        removals.settle(placesOf(movedItems));
+        removals.restore(placesOf(stayed));
+        const moved = movedItems.length;
         const success = movedMessage(moved, destinationName);
         const failure = failedMessage(results);
         const undo = undoRequests(results);
@@ -283,6 +300,8 @@ export default function DriveMoveProvider({
                   label: "Undo",
                   onClick: () => {
                     void (async () => {
+                      // The rows go back where they were: show them there now.
+                      removals.restore(placesOf(movedItems));
                       try {
                         const back = (
                           await Promise.all(
@@ -296,7 +315,7 @@ export default function DriveMoveProvider({
                           );
                         }
                       } catch (error) {
-                        toast.error(errorMessage(error));
+                        toast.error("Couldn't move it back", { description: errorMessage(error) });
                       } finally {
                         await notifyFilesMutated(queryClient, polkadotAddress);
                       }
@@ -314,12 +333,13 @@ export default function DriveMoveProvider({
         }
         if (moved > 0) await notifyFilesMutated(queryClient, polkadotAddress);
       } catch (error) {
-        toast.error(errorMessage(error), { id: toastId });
+        removals.restore(placesOf(items));
+        toast.error(couldNotMoveTitle(items), { id: toastId, description: errorMessage(error) });
       } finally {
         busy.current = false;
       }
     },
-    [target, polkadotAddress, askClashes, queryClient, clearSelection, dismissHint],
+    [target, polkadotAddress, askClashes, queryClient, clearSelection, dismissHint, removals],
   );
 
   // A move into another drive: a background job (the widget shows each
@@ -335,7 +355,11 @@ export default function DriveMoveProvider({
       }
       driveMoveBusy.current = true;
       const jobId = typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`;
-      let toastId: string | number | undefined;
+      const placesOf = (list: MoveItem[]) => list.map((i) => removalOf(target.label, i.path));
+      // Shown at once: Rust first checks names and sharing on both drives,
+      // which can take a few seconds before the move itself starts.
+      const toastId: string | number = toast.loading(movingMessage(items, drive.name), { duration: Infinity });
+      let started = false;
       try {
         const outcome = await runDriveMove(
           polkadotAddress,
@@ -351,9 +375,10 @@ export default function DriveMoveProvider({
                 setConfirmRequest({ sentence, resolve });
               }),
             onStart: () => {
-              toastId = toast.loading(
-                items.length === 1 ? `Moving "${items[0].name}" to ${drive.name}…` : `Moving ${items.length} items to ${drive.name}…`,
-                {
+              started = true;
+              removals.hide(placesOf(items));
+              toast.loading(movingMessage(items, drive.name), {
+                  id: toastId,
                   duration: Infinity,
                   action: {
                     label: "Cancel",
@@ -363,16 +388,20 @@ export default function DriveMoveProvider({
                       toast.loading("Cancelling…", { id: toastId, duration: Infinity });
                     },
                   },
-                },
-              );
+                });
             },
           },
         );
+        const { moved: movedItems, stayed } = splitMoveResults(items, outcome.cancelled ? [] : outcome.results);
+        if (started) {
+          removals.settle(placesOf(movedItems));
+          removals.restore(placesOf(stayed));
+        }
         if (outcome.cancelled) {
-          if (toastId !== undefined) toast.message("Move cancelled", { id: toastId, duration: 4000, action: undefined });
+          toast.message("Move cancelled", { id: toastId, duration: 4000, action: undefined });
           return;
         }
-        const moved = outcome.results.filter((r) => r.status === "moved").length;
+        const moved = movedItems.length;
         const success = movedToDriveMessage(moved, destination, destinationName, drive.name);
         const failure = failedMessage(outcome.results);
         if (success) {
@@ -383,16 +412,17 @@ export default function DriveMoveProvider({
           await notifyFilesMutated(queryClient, polkadotAddress);
         } else if (failure) {
           toast.error(failure, { id: toastId, duration: 6000, action: undefined });
-        } else if (toastId !== undefined) {
+        } else {
           toast.dismiss(toastId);
         }
       } catch (error) {
-        toast.error(errorMessage(error), { id: toastId, duration: 8000, action: undefined });
+        if (started) removals.restore(placesOf(items));
+        toast.error(couldNotMoveTitle(items), { id: toastId, description: errorMessage(error), duration: 8000, action: undefined });
       } finally {
         driveMoveBusy.current = false;
       }
     },
-    [target, polkadotAddress, queryClient, clearSelection, dismissHint],
+    [target, polkadotAddress, queryClient, clearSelection, dismissHint, removals],
   );
 
   const offersMove = useCallback(
