@@ -14,7 +14,7 @@ import {
 import { useWalletAuth } from "@/app/lib/wallet-auth-context";
 import type { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
 import { isCloudOnlyRow } from "@/app/lib/utils/cloudOnly";
-import { isSelectableRow } from "@/app/lib/utils/selectableRow";
+import { useFileSelection } from "@/app/contexts/FileSelectionContext";
 
 /**
  * - `legacy`: the server has no Trash. Today's delete and its words, exactly.
@@ -60,27 +60,6 @@ export function offersDeleteOnRow(
   if (!isCloudOnlyRow(file)) return true;
   return trashEnabled && canWrite && !file.isDriveRoot;
 }
-
-/**
- * Pure: whether a row's menus offer "Select", which opens the checkboxes
- * with this row ticked so more can be added and moved to Trash together.
- *
- * Without Trash, Delete itself opens the checkboxes (today's flow), so
- * nothing is added. With Trash, Delete moves one row at once, and Select
- * is how a person gets to many: offered wherever that row's Delete is
- * (`offersDeleteOnRow`) and the row can be selected (`isSelectableRow`: not
- * while it is still uploading, never a whole drive).
- */
-export function offersSelectOnRow(
-  file: FormattedUserFile,
-  trashEnabled: boolean,
-  canWrite: boolean,
-): boolean {
-  return trashEnabled && isSelectableRow(file) && offersDeleteOnRow(file, trashEnabled, canWrite);
-}
-
-/** The menu label of `offersSelectOnRow`'s item. */
-export const SELECT_LABEL = "Select";
 
 /** The menu and button label for a mode. */
 export function deleteLabel(mode: DeleteMode): string {
@@ -239,33 +218,25 @@ export function useDeleteMode(files: Array<Pick<FormattedUserFile, "label">>): D
 }
 
 /**
- * A Move to Trash asked for outside the view that runs deletes (the
- * right-click menu, the viewer). The drive view's `TrashRequestRunner`
- * carries it out.
- */
-export const trashRequestAtom = atom<{ id: number; files: FormattedUserFile[] } | null>(null);
-
-/**
- * Set by a "Delete forever" chosen from a menu after it selected the row:
- * the selection bar opens its Delete forever confirmation and clears it.
- */
-export const deleteForeverPromptAtom = atom(false);
-
-/**
- * The Delete item every drive menu shows: its label for the mode, and what
- * it does. `selectForDelete` is the view's own path into the selection bar
- * (today's Delete); Move to Trash skips it and runs at once.
+ * The Delete item every drive menu shows (row menus, the right-click menu,
+ * cards, the viewer): its label for the mode, and what it does.
+ *
+ * Whatever the label says (Delete, Move to Trash, Delete forever), choosing
+ * it never deletes anything: it opens the checkboxes with that row ticked,
+ * so more rows can be added, and the selection bar's own button does the
+ * deleting, for all of them at once (one Undo for a Move to Trash, one
+ * confirm for a Delete forever). That is how a person gets to many rows
+ * without knowing Cmd-click or Shift-click.
  */
 export function useDeleteMenuAction(): {
   modeFor: (file: Pick<FormattedUserFile, "label">) => DeleteMode;
   labelFor: (file: Pick<FormattedUserFile, "label">) => string;
-  run: (file: FormattedUserFile, selectForDelete: () => void) => void;
+  run: (file: FormattedUserFile) => void;
 } {
   const trashEnabled = useAtomValue(driveTrashEnabledAtom);
   const { rules } = useDeleteRules();
   const optionHeld = useOptionKeyHeld();
-  const setTrash = useSetAtom(trashRequestAtom);
-  const setPrompt = useSetAtom(deleteForeverPromptAtom);
+  const { enterSelectionModeAndSelectFile } = useFileSelection();
   const modeFor = useCallback(
     (file: Pick<FormattedUserFile, "label">) => {
       const scope = deleteScope(rules?.drives, [rowDriveLabel(file)]);
@@ -274,28 +245,5 @@ export function useDeleteMenuAction(): {
     [rules, trashEnabled, optionHeld],
   );
   const labelFor = useCallback((file: Pick<FormattedUserFile, "label">) => deleteLabel(modeFor(file)), [modeFor]);
-  const run = useCallback(
-    (file: FormattedUserFile, selectForDelete: () => void) => {
-      const mode = modeFor(file);
-      if (mode === "trash") {
-        setTrash({ id: Date.now() + Math.random(), files: [file] });
-        return;
-      }
-      selectForDelete();
-      if (mode === "forever") setPrompt(true);
-    },
-    [modeFor, setTrash, setPrompt],
-  );
-  return { modeFor, labelFor, run };
-}
-
-/** Carries out Move to Trash requests from outside the view (menus, viewer). */
-export function TrashRequestRunner({ onTrash }: { onTrash: (files: FormattedUserFile[]) => void }): null {
-  const [request, setRequest] = useAtom(trashRequestAtom);
-  useEffect(() => {
-    if (!request) return;
-    setRequest(null);
-    onTrash(request.files);
-  }, [request, setRequest, onTrash]);
-  return null;
+  return { modeFor, labelFor, run: enterSelectionModeAndSelectFile };
 }

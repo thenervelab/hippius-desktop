@@ -395,4 +395,39 @@ describe("TrashView", () => {
       expect((within(toolbar).getByRole("button", { name: "Restore" }) as HTMLButtonElement).disabled).toBe(false);
     });
   });
+
+  // The drive filter is the drive toolbar's compact pill (a button and a
+  // small menu), not a form select, and it narrows the list to one drive.
+  describe("the drive filter", () => {
+    beforeEach(() => {
+      listing.items = [
+        row({ itemId: "a", name: "a.txt", path: "a.txt", label: "hippius", driveName: "My Drive" }),
+        row({ itemId: "b", name: "b.txt", path: "b.txt", label: "downloads", driveName: "Downloads" }),
+      ];
+      listing.drives = [
+        { label: "hippius", name: "My Drive", shared: false, canDeleteForever: true },
+        { label: "downloads", name: "Downloads", shared: false, canDeleteForever: true },
+      ];
+    });
+
+    it("shows one drive's items once that drive is picked", async () => {
+      renderView();
+      expect(await screen.findByText("b.txt")).toBeTruthy();
+      expect(screen.queryByRole("combobox")).toBeNull();
+      const pill = screen.getByRole("button", { name: "Drive" });
+      expect(pill.textContent).toBe("All drives");
+      fireEvent.keyDown(pill, { key: "Enter" });
+      fireEvent.click(await screen.findByRole("menuitem", { name: "Downloads" }));
+      await waitFor(() => expect(screen.queryByText("a.txt")).toBeNull());
+      expect(screen.getByText("b.txt")).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Drive" }).textContent).toBe("Downloads");
+    });
+
+    it("is not drawn while only one drive has items", async () => {
+      listing.items = [row()];
+      renderView();
+      expect(await screen.findByText("report.pdf")).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Drive" })).toBeNull();
+    });
+  });
 });

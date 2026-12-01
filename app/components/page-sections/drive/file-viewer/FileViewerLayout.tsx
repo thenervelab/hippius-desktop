@@ -38,7 +38,6 @@ import {
   shareModalFileAtom,
 } from "@/app/lib/global-atoms/sharesAtoms";
 import { canShareFile, shareTargetFor } from "@/app/lib/utils/folderShareGating";
-import { useFileSelection } from "@/app/contexts/FileSelectionContext";
 
 import FileViewerThumbnailStrip from "./FileViewerThumbnailStrip";
 import FileViewerTitle from "./FileViewerTitle";
@@ -146,7 +145,6 @@ const FileViewerLayout: React.FC<FileViewerLayoutProps> = ({
   const { polkadotAddress } = useWalletAuth();
   const shareEnabled = useAtomValue(shareFeatureEnabledAtom);
   const setShareModalFile = useSetAtom(shareModalFileAtom);
-  const { enterSelectionModeAndSelectFile } = useFileSelection();
   const memberDriveLabels = useMemberDriveLabels();
   const writableMemberDriveLabels = useWritableMemberDriveLabels();
   const trashEnabled = useAtomValue(driveTrashEnabledAtom);
@@ -260,11 +258,10 @@ const FileViewerLayout: React.FC<FileViewerLayoutProps> = ({
     if (onDelete) {
       onDelete(file);
     } else {
-      // Move to Trash runs at once; Delete and Delete forever select the
-      // row for the bar's confirmation.
-      deleteMenu.run(file, () => enterSelectionModeAndSelectFile(file));
+      // Ticks the file in the drive view behind; its selection bar deletes.
+      deleteMenu.run(file);
     }
-  }, [onDelete, enterSelectionModeAndSelectFile, file, onClose, deleteMenu]);
+  }, [onDelete, file, onClose, deleteMenu]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
