@@ -115,13 +115,13 @@ import { useDriveMove } from "../move/DriveMoveProvider";
 import { rowDropClass, useHoverExpand, useMoveRow } from "../move/useMoveDnd";
 import { rangeBetween } from "@/app/lib/drive-move/moveLogic";
 import { MOVE_DISABLED_TOOLTIP } from "@/app/lib/utils/renameGating";
-import { FolderSymlink, SquareCheck } from "lucide-react";
+import { FolderSymlink } from "lucide-react";
 import { rowLabels, useStars } from "@/app/lib/starred/useStars";
 import { canStar } from "@/app/lib/starred/starState";
 import { starMenuItem, withStarItem } from "@/app/lib/starred/starMenu";
 import { useFolderAggregateSelection } from "@/app/lib/hooks/use-folder-aggregate-selection";
 import useDeleteFile from "@/app/lib/hooks/use-delete-file";
-import { SELECT_LABEL, TrashRequestRunner, offersDeleteOnRow, offersSelectOnRow, useDeleteMenuAction, type DeleteMode } from "@/app/lib/trash/deleteMode";
+import { offersDeleteOnRow, useDeleteMenuAction, type DeleteMode } from "@/app/lib/trash/deleteMode";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { revealFile } from "@/lib/utils/revealFile";
 import { saveFileToDesktop } from "@/lib/utils/saveFileToDesktop";
@@ -864,7 +864,6 @@ const FilesTable: FC<FilesTableProps> = memo(
     const {
       isSelectionMode,
       selectedFiles,
-      enterSelectionModeAndSelectFile,
       toggleFileSelection,
       toggleFolderSelection,
       removeFileFromSelection,
@@ -988,48 +987,25 @@ const FilesTable: FC<FilesTableProps> = memo(
       [setSelectedFile],
     );
 
-    // Delete in the row menu: Move to Trash runs at once (Undo in its
-    // toast); Delete, and Delete forever, select the row for the bar's
-    // confirmation as before.
+    // Delete in the row menu, whatever its label: opens the checkboxes with
+    // this row ticked, and the selection bar deletes (`useDeleteMenuAction`).
     const { run: runDeleteMenu, labelFor: deleteMenuLabelFor } = useDeleteMenuAction();
     const handleDeleteFile = useCallback(
-      (file: FormattedUserFile) => {
+      (file: FormattedUserFile, parentSubFolderPath?: string) => {
+        const parentPath = parentSubFolderPath ?? normalizedSubfolderPath;
         // Don't allow re-entering delete flow for a row that's already
         // mid-deletion — the action menu shouldn't get here anyway
         // because it disables the item, but guard defensively.
-        if (isItemDeleting(file, normalizedSubfolderPath)) return;
+        if (isItemDeleting(file, parentPath)) return;
         // Annotate the row with its parent path so the selection
-        // context can build a unique key for folders sharing a name.
-        const annotated = {
+        // context can build a unique key for folders sharing a name. A
+        // row in an expanded subtree passes its own folder.
+        runDeleteMenu({
           ...file,
-          parentRelativePath: file.isFolder
-            ? normalizedSubfolderPath
-            : file.parentRelativePath,
-        };
-        runDeleteMenu(annotated, () => enterSelectionModeAndSelectFile(annotated));
-      },
-      [
-        enterSelectionModeAndSelectFile,
-        isItemDeleting,
-        normalizedSubfolderPath,
-        runDeleteMenu,
-      ],
-    );
-
-    // "Select" in a row menu: open the checkboxes with this row ticked,
-    // annotated like Delete's selection (a folder row carries only its
-    // name, so where it was listed keeps its key unique). A row in an
-    // expanded subtree passes its own folder.
-    const handleSelectRow = useCallback(
-      (file: FormattedUserFile, parentSubFolderPath?: string) => {
-        enterSelectionModeAndSelectFile({
-          ...file,
-          parentRelativePath: file.isFolder
-            ? (parentSubFolderPath ?? normalizedSubfolderPath)
-            : file.parentRelativePath,
+          parentRelativePath: file.isFolder ? parentPath : file.parentRelativePath,
         });
       },
-      [enterSelectionModeAndSelectFile, normalizedSubfolderPath],
+      [isItemDeleting, normalizedSubfolderPath, runDeleteMenu],
     );
 
     // Handle file deletion with captured files from confirmation dialog
@@ -1087,11 +1063,6 @@ const FilesTable: FC<FilesTableProps> = memo(
       [deleteFiles, addDeletingItems, removeDeletingItems],
     );
 
-    // Move to Trash from a menu or the viewer, without the selection bar.
-    const runTrashRequest = useCallback(
-      (files: FormattedUserFile[]) => handleDeleteSelectedFiles(files, undefined, "trash"),
-      [handleDeleteSelectedFiles],
-    );
 
     const createTableItems = useCallback(
       (
@@ -1510,24 +1481,6 @@ const FilesTable: FC<FilesTableProps> = memo(
                 },
               ]
             : []),
-          // Select: with Trash on, Delete moves this one row at once, so
-          // this is how many rows are picked and moved together.
-          ...(offersSelectOnRow(
-            file,
-            trashEnabled,
-            offersWriteAction(file, memberDriveLabels, writableMemberDriveLabels),
-          )
-            ? [
-                {
-                  icon: <SquareCheck className="size-4" />,
-                  itemTitle: SELECT_LABEL,
-                  disabled: itemDeleting,
-                  onItemClick: () => {
-                    if (!itemDeleting) handleSelectRow(file, parentSubFolderPath);
-                  },
-                },
-              ]
-            : []),
           // Delete is gated by both sync state (unassigned files are
           // mid-upload) and live deletion state (already in flight). A
           // cloud-only row has it only while the server has Trash (Rust
@@ -1555,7 +1508,7 @@ const FilesTable: FC<FilesTableProps> = memo(
                       : undefined,
                   onItemClick: () => {
                     if (file.isAssigned && !itemDeleting) {
-                      handleDeleteFile(file);
+                      handleDeleteFile(file, parentSubFolderPath);
                     }
                   },
                   variant: "destructive" as const,
@@ -1570,7 +1523,6 @@ const FilesTable: FC<FilesTableProps> = memo(
         handleSetSelectedFile,
         localHandleShowFileDetails,
         handleDeleteFile,
-        handleSelectRow,
         deleteMenuLabelFor,
         trashEnabled,
         getParam,
@@ -2575,10 +2527,7 @@ const FilesTable: FC<FilesTableProps> = memo(
             </TableModule.Table>
           </TableModule.TableWrapper>
           {/* Sentinel element for infinite scroll */}
-          <div
-            ref={sentinelRef}
-            className={cn("h-1 -mt-1", isSelectionMode && "mb-20")}
-          />
+          <div ref={sentinelRef} className="h-1 -mt-1" />
         </div>
 
         {/* Selection action bar positioned above pagination */}
@@ -2589,7 +2538,6 @@ const FilesTable: FC<FilesTableProps> = memo(
             basePath={normalizedSubfolderPath}
           />
         )}
-        <TrashRequestRunner onTrash={runTrashRequest} />
 
         {dialogComponent}
       </div>
