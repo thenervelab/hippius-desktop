@@ -20,11 +20,12 @@ use unicode_normalization::UnicodeNormalization;
 const OWNER: &str = "5Owner";
 const HASH: &str = "0123456789abcdef";
 type Answer = (StatusCode, axum::Json<serde_json::Value>);
+/// One file on the drive: (stored path, id, revision byte).
+type DriveFile = (String, [u8; 32], u8);
 
 #[derive(Clone, Default)]
 struct Mock {
-    /// Files on the drive: (stored path, id, revision byte).
-    files: Arc<Mutex<Vec<(String, [u8; 32], u8)>>>,
+    files: Arc<Mutex<Vec<DriveFile>>>,
     search_calls: Arc<Mutex<u32>>,
     state_calls: Arc<Mutex<u32>>,
     search_fails: Arc<Mutex<bool>>,
