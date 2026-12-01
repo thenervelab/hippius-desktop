@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { useAtom, useAtomValue } from "jotai";
+import { useAtomValue } from "jotai";
 import { Button } from "@/components/ui/button/NewButton";
 import { useFileSelection } from "@/app/contexts/FileSelectionContext";
 import { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
@@ -13,7 +13,6 @@ import { MOVE_DISABLED_TOOLTIP } from "@/app/lib/utils/renameGating";
 import DeleteConfirmationDialog from "./DeleteConfirmationDialog";
 import { driveTrashEnabledAtom } from "@/app/lib/global-atoms/sharesAtoms";
 import {
-  deleteForeverPromptAtom,
   deleteLabel,
   deleteScope,
   offersDeleteOnRow,
@@ -80,7 +79,6 @@ const SelectionActionBar: React.FC<SelectionActionBarProps> = ({
   // Which confirmation is open: frozen when it opens, so releasing Option
   // while it is up does not change what it asks.
   const [dialogForever, setDialogForever] = useState(false);
-  const [foreverPrompt, setForeverPrompt] = useAtom(deleteForeverPromptAtom);
   // Move sits beside Delete inside a drive folder, under the Rename gates:
   // offered when every item may be written, enabled when every one is
   // settled.
@@ -107,14 +105,6 @@ const SelectionActionBar: React.FC<SelectionActionBarProps> = ({
     clearSelection();
     onDelete(files, undefined, "trash");
   };
-
-  // A menu's "Delete forever" selected its row and asks for the confirm.
-  useEffect(() => {
-    if (!foreverPrompt || selectedFiles.length === 0) return;
-    setForeverPrompt(false);
-    setDialogForever(true);
-    setShowDeleteDialog(true);
-  }, [foreverPrompt, selectedFiles.length, setForeverPrompt]);
 
   useTrashShortcuts({
     enabled: trashEnabled && offersDelete && selectedFiles.length > 0 && !showDeleteDialog,
@@ -240,3 +230,15 @@ const SelectionActionBar: React.FC<SelectionActionBarProps> = ({
 };
 
 export default SelectionActionBar;
+
+/**
+ * Room at the foot of the page while the selection bar floats over it, so
+ * the last row can scroll clear of the bar. It goes AFTER the file box,
+ * never inside it: room inside drew an empty band under the last row, which
+ * read as the box running on past the files.
+ */
+export function SelectionBarRoom() {
+  const { isSelectionMode, selectedFiles } = useFileSelection();
+  if (!isSelectionMode && selectedFiles.length === 0) return null;
+  return <div aria-hidden="true" data-selection-bar-room className="h-20" />;
+}

@@ -15,7 +15,7 @@ import { toast } from "sonner";
 
 import PageHeader from "@/components/ui/page-header";
 import { Button } from "@/components/ui/button";
-import { Select } from "@/components/ui/select/Select";
+import { FilterPillSelect } from "@/components/ui/filter-pill";
 import ConfirmationDialog from "@/app/components/ConfirmationDialog";
 import TableActionMenu, { type ActionItem } from "@/app/components/ui/alt-table/TableActionMenu";
 import * as TableModule from "@/app/components/ui/alt-table";
@@ -377,22 +377,20 @@ export default function TrashView() {
       actions={
         <>
           {drivesWithItems.length > 1 && (
-            <div className="w-[160px] sm:w-[200px]">
-              <Select
-                ariaLabel="Drive"
-                value={drive}
-                onValueChange={setDrive}
-                options={[
-                  { value: ALL_DRIVES, label: "All drives" },
-                  ...drivesWithItems.map((d) => ({ value: d.label, label: d.name })),
-                ]}
-              />
-            </div>
+            <FilterPillSelect
+              ariaLabel="Drive"
+              value={drive}
+              onValueChange={setDrive}
+              options={[
+                { value: ALL_DRIVES, label: "All drives" },
+                ...drivesWithItems.map((d) => ({ value: d.label, label: d.name })),
+              ]}
+            />
           )}
           <Button
-            variant="raised"
+            variant="destructive"
             size="sm"
-            className="h-8 whitespace-nowrap px-3 text-sm"
+            className="h-8 whitespace-nowrap px-3 text-sm text-white"
             disabled={busy || emptiable.length === 0}
             onClick={() => setConfirm({ kind: "empty" })}
           >
