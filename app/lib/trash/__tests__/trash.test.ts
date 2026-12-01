@@ -3,7 +3,6 @@ import {
   daysUntilDeleted,
   deleteForeverText,
   deletedForeverIn,
-  deletedForeverPhrase,
   emptyTrashNote,
   emptyTrashText,
   locationOf,
@@ -14,8 +13,7 @@ import {
   retentionNotice,
   undoneMessage,
 } from "../copy";
-import { deleteLabel, resolveDeleteMode, skipTrashKey } from "../deleteMode";
-import { ENGINE_SENDS_DELETES_TO_TRASH } from "../engine";
+import { deleteLabel, deleteScope, engineSendsDeletesToTrash, resolveDeleteMode, rowDriveLabel } from "../deleteMode";
 import { failedNote } from "../trashToast";
 import { clashDestinationName, rowKey, sizeLabel } from "@/app/components/page-sections/trash/trashRows";
 
@@ -34,12 +32,36 @@ describe("which delete runs", () => {
     expect(deleteLabel("forever")).toBe("Delete forever");
   });
 
-  it("keeps the setting per account", () => {
-    expect(skipTrashKey("5Alice")).not.toBe(skipTrashKey("5Bob"));
+  it("never deletes forever where the account may not, Option or the setting alike", () => {
+    expect(resolveDeleteMode(true, true, true, false)).toBe("trash");
+    expect(resolveDeleteMode(true, false, true, false)).toBe("trash");
+    expect(resolveDeleteMode(false, true, true, false)).toBe("legacy");
   });
 
-  it("does not tell anyone an engine delete goes to Trash until the engine trashes", () => {
-    expect(ENGINE_SENDS_DELETES_TO_TRASH).toBe(false);
+  it("reads Rust's rules per drive, and an unknown drive allows only Move to Trash", () => {
+    const drives = [
+      { label: "mine", canDeleteForever: true, skipsTrash: true },
+      { label: "team", canDeleteForever: true, skipsTrash: false },
+      { label: "theirs", canDeleteForever: false, skipsTrash: false },
+    ];
+    expect(deleteScope(drives, ["mine"])).toEqual({ skipsTrash: true, canDeleteForever: true });
+    expect(deleteScope(drives, ["mine", "team"])).toEqual({ skipsTrash: false, canDeleteForever: true });
+    expect(deleteScope(drives, ["mine", "theirs"])).toEqual({ skipsTrash: false, canDeleteForever: false });
+    expect(deleteScope(drives, ["new"])).toEqual({ skipsTrash: false, canDeleteForever: false });
+    expect(deleteScope(null, ["mine"])).toEqual({ skipsTrash: false, canDeleteForever: false });
+    expect(rowDriveLabel({ label: undefined } as never)).toBe("default");
+  });
+
+  it("says an engine delete goes to Trash only where the drive does not skip it", () => {
+    const drives = [
+      { label: "mine", canDeleteForever: true, skipsTrash: true },
+      { label: "team", canDeleteForever: false, skipsTrash: false },
+    ];
+    expect(engineSendsDeletesToTrash(true, drives, "team")).toBe(true);
+    expect(engineSendsDeletesToTrash(true, drives, "mine")).toBe(false);
+    expect(engineSendsDeletesToTrash(false, drives, "team")).toBe(false);
+    expect(engineSendsDeletesToTrash(true, drives, "unknown")).toBe(false);
+    expect(engineSendsDeletesToTrash(true, null, "team")).toBe(false);
   });
 });
 
@@ -83,7 +105,9 @@ describe("Trash copy", () => {
     expect(undoneMessage(0, 1).title).toBe("Couldn't put it back");
     expect(failedNote([])).toBeUndefined();
     expect(failedNote([{ name: "a", error: "Reason." }])).toBe("Reason.");
-    expect(failedNote([{ name: "a", error: "x" }, { name: "b", error: "y" }])).toBe("2 items couldn't be moved to Trash.");
+    expect(failedNote([{ name: "a", error: "x" }, { name: "Docs/b.pdf", error: "y" }])).toBe("“a” and “b.pdf” couldn't be moved to Trash.");
+    const five = ["a", "b", "c", "d", "e"].map((name) => ({ name, error: "x" }));
+    expect(failedNote(five)).toBe("“a”, “b” and 3 more couldn't be moved to Trash.");
   });
 
   it("says when an item is deleted forever: today, in 1 day, in many, never negative", () => {
@@ -94,20 +118,16 @@ describe("Trash copy", () => {
 
     expect(left(new Date(2026, 10, 18, 20))).toBe(0);
     expect(deletedForeverIn(0)).toBe("Today");
-    expect(deletedForeverPhrase(0)).toBe("Deleted today");
 
     expect(left(new Date(2026, 10, 19, 1))).toBe(1);
     expect(deletedForeverIn(1)).toBe("In 1 day");
-    expect(deletedForeverPhrase(1)).toBe("Deleted in 1 day");
 
     expect(left(new Date(2026, 10, 30, 9))).toBe(12);
     expect(deletedForeverIn(12)).toBe("In 12 days");
-    expect(deletedForeverPhrase(12)).toBe("Deleted in 12 days");
 
     // The time has passed and the server has not got to it yet.
     expect(left(new Date(2026, 10, 18, 11))).toBeNull();
     expect(deletedForeverIn(null)).toBe("Soon");
-    expect(deletedForeverPhrase(null)).toBe("Deleting soon");
   });
 
   it("counts from when it was trashed when the server sends no purge time", () => {

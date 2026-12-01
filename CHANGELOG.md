@@ -17,10 +17,34 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 
 ### Changed
 
+- Deleting a whole drive now shows the share links reminder in its own card, with a link straight to Shared Links.
+- Side panels such as Insights now line up exactly with the edge of the file list, including the resize line.
+- Trash now looks like your Drive's file list, keeps every column on one line even in a small window, and sorts by name, location, deletion date or size. Select many items at once with the checkboxes, Cmd-click or Shift-click, then restore or delete them all from the bar below. Restore is also in each item's menu.
+- Selected files in Drive and Shared drives are now highlighted.
+- A short folder no longer sits in a tall empty box in the card view: the box now ends at the last row of files.
+- The Trash page's drive filter is the same small dropdown as the Drive filters, and Empty trash is a red button.
+- File menus are shorter and grouped: view, sharing, organizing, this computer, details, then Move to Trash. Items that do not apply to a file are left out (View insights shows once a file has a link), the File Tracker link is under the hash in File Details instead of the menu, Edit image is in the right-click and card menus too, and Windows and Linux say "Show in Explorer" and "Show in folder".
+
+- **Sync notifications say when files went to Trash.** Files you delete in your Drive folder that go to Trash now read "Moved 12 files to Trash" instead of "Deleted", and a folder link that is off while its folder is in Trash shows a Paused badge in Shared Links.
+- **The Insights panel can be made wider.** Drag its left edge (or use the arrow keys on it) to widen it; it remembers the width, and a double click puts it back.
+- **Insights charts are calmer and easier to read.** Softer bars and curves with one baseline, one label where it matters, and the exact number when you point at any part of a chart.
+- **Viewers show by name and email.** A viewer who gave a name shows it with their confirmed email under it, one who gave only an email shows the email, and only someone who gave neither shows as "Anonymous viewer". Long names are no longer cut to a few letters.
+- **Allow and block lists take emails and whole domains as chips.** Type or paste several at once; a mistyped entry is marked on the spot.
+- **Link settings say when your Drive needs unlocking, with an Unlock button.** Settings that need your Drive unlocked show a small lock, and pressing one unlocks first and then carries on.
+- **Link settings read more clearly.** Rules that are off say what that means ("Not asked", "None") instead of describing what they would do, and the Allow list and Expiry show their value without an On or Off beside it.
+- **Link settings open in the Insights panel itself.** The gear slides Link settings in over the panel, for file and folder links alike, with a back arrow that returns you to the same tab and place. The Allow list and NDA open a step further in, Escape goes back one step, and closing the panel and opening it again for the same link brings you back where you were.
+
+- **Links per person show how to upgrade on the free plan.** Links per person come with paid Drive plans, so on the free plan the box for adding people is replaced by an upgrade card, and any links already made stay listed to copy or turn off.
 - The sign-in screen now shows what Hippius Drive does, in livelier slides: a network that keeps your files when part of it goes offline, files locked on your computer before they leave it, and screen recordings you can send as a link.
+- **A recording's link is copied the moment you stop recording.** You can paste it in chat straight away while the recording finishes uploading, and the chat shows its preview picture right away; the card shows how far the upload has got, and if the upload fails the card and the notification tell you the copied link won't open, and the card offers Retry. Long recordings also upload faster.
 
 ### Added
 
+- Open a folder in Trash to see what is inside before you restore or delete it.
+- Search Trash by name.
+- **Deleted files go to Trash.** Deleting a file or folder, in the app or in your drive's folder on your computer, moves it to Trash, with Undo right after. Restore it from the Trash page (next to what is there now, if its name is taken), delete it forever, or empty Trash; items left there are deleted for good after the number of days the Trash page shows. Turn on "Skip Trash when deleting" in Settings to delete your own drives' files for good instead.
+- **More choices for emails about your links.** Settings can turn on or off emails for return visits, accepted NDAs and people your allow list turned away, and each file link can send an email after every visit, only the first, or none. They appear once Hippius starts sending these emails.
+- **Ask for an email and an NDA on folder links.** A folder link's Insights now show its rules as cards, like a file link: ask viewers to confirm their email with a code, let in only certain addresses or company domains, and ask them to accept your NDA before any file in the folder opens. A folder link with an NDA gets an NDA tab of who accepted and when, with Export and a Record for each accept. On paid Drive plans.
 - **A notification when an update is ready, even when Hippius sits in the tray.** The update used to be offered only inside the main window, which is easy to miss when the app is minimized, behind other windows or in the tray. Now you also get a system notification, and the tray popover shows "Hippius x.y.z is ready to install" until you update.
 - **Star files, folders and drives.** Choose Star from any file, folder or drive menu, the preview or the selection bar, and find everything you starred on the new Starred page in the sidebar. It looks and works like your Drive, in list or card view: starred folders and drives expand with their arrow or open right there on the Starred page, and each item says where it is. Starred items show a small star beside their name, and your stars are the same in the phone app and on the web.
 - **See the phones and computers linked to your account.** Settings has a new Devices section that lists each one with when it was last active, and you can unlink any of them except the computer you're using. This computer now appears there, and on your other devices, under its device name.
@@ -80,6 +104,7 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 
 - **A damaged Word, Excel or PowerPoint file can no longer freeze Hippius.** Previews now check these files before opening them, and one that is broken or built to overload the viewer shows a Download button instead.
 - **Signing in with your recovery phrase uses an updated signing library.** It fixes a timing weakness found in the library Hippius used before. Nothing changes in how you sign in.
+- **A cryptography library Hippius uses is updated to its fixed release.** It fixes a calculation bug reported in it that affects some processors. Nothing changes in how you use Hippius.
 - **A compression library Hippius uses is updated.** It fixes four security issues reported in it.
 - **Signing in with your recovery phrase now proves the whole wallet is yours.** Hippius checks this so nobody else can claim your wallet's account, and will soon require it, so update before then to keep signing in from the app.
 - **Share link addresses stay out of error messages and support logs.** When Insights or a chat preview can't reach Hippius, the message no longer shows the link's address, and logs you attach to a support ticket hide share links and their keys.
@@ -262,6 +287,19 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 
 ### Fixed
 
+- Files you delete or move leave the list right away, and come back with a message if it fails.
+- Moving files shows "Moving…" the moment you start, then where they went or why they couldn't move.
+- Moving a file in a drive you only browse no longer fails with "no longer there" for files uploaded from a Mac or Windows computer, and no longer waits on large drives.
+- Trash always shows what it holds now: it loads fresh each time you open it instead of showing an old list first.
+- **You can move many files to Trash at once again.** Move to Trash in a file's menu selects that file and shows the selection bar (Cmd-click and Shift-click work too), so you can tick more files, then Move to Trash in the bar sends them all together with one Undo. It works in My Drive, in drives you browse from Hippius, in Shared drives, on Recent files and Starred, in list and card views. If some can't be moved, the message says which.
+- **Move to Trash from Recent files finishes right away.** A file from a large drive, such as a phone backup with thousands of photos, no longer leaves "Moving to Trash" spinning for minutes, and the toast ends as soon as the file is in Trash.
+- **Move to Trash works on files and folders you browse from Hippius.** In a drive or folder that isn't synced on this computer, the row menu, the right-click menu, the viewer and the selection bar now offer Move to Trash (and Delete forever where you own or manage the drive), with Undo like everywhere else.
+- **Deleting a whole drive now says plainly that it doesn't go to Trash.** The confirmation reads "Drives don't go to Trash. This deletes every file in it for good." before you type the drive's name.
+- **Show in folder on a recording or screenshot opens Captures.** From the sync queue, the capture's card or the menu bar, a capture now opens on the Captures page with it highlighted, also when your captures are kept in a folder inside another drive.
+- **Viewer names and emails show in Insights on links made on another computer.** On a link that asks for an email, its viewers' names and confirmed emails, its comments and its NDA accepts now open on any of your computers, not only the one that made the link. While your Drive is locked, Insights says so and offers Unlock.
+- **"Show in folder" in the sync queue opens the right place.** A screenshot or recording opens on the Captures page with it pointed out, instead of an empty folder in My Drive; a file in a paused drive or a shared folder opens where it really is.
+- **A recording's card finishes as soon as its link is ready.** When your captures folder is inside a synced drive, the card no longer shows the copy saved to your drive as a second upload; that copy carries on in the sync queue.
+- **A recording's card shows one upload, its link's.** Once the link is ready the card says it was copied and closes as usual, also when your captures go to a drive that isn't synced on this computer, where it used to start uploading again from 0. An info icon on the card explains that the link has its own encrypted copy and a backup goes to your Drive, and the upload list shows that backup as "Backing up to Drive", then "Backed up to Drive". If the backup fails, it says "Couldn't back up to Drive", the card or a notification tells you, and Retry sends it again.
 - **Expiry in Link settings opens its list.** Choosing how long a link lasts no longer closes Link settings; the list opens and the choice is saved, in a narrow window too.
 - **Steadier sign-in slides.** The pictures on the sign-in screen no longer sway or shake; only their own animations move.
 - **Hippius Drive restarts itself if its background work stops**, instead of staying open without syncing while it keeps using more and more memory. This mostly helped Windows computers that leave the app running for days. If it has to restart twice within an hour, it tells you instead of trying again.
