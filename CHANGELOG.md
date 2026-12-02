@@ -17,6 +17,7 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 
 ### Changed
 
+- The welcome tour for new users is new: five short screens on privacy, folder sync, screen capture, sharing and your unlock password, with fresh pictures of the app in light and dark.
 - Deleting a whole drive now shows the share links reminder in its own card, with a link straight to Shared Links.
 - Side panels such as Insights now line up exactly with the edge of the file list, including the resize line.
 - Trash now looks like your Drive's file list, keeps every column on one line even in a small window, and sorts by name, location, deletion date or size. Select many items at once with the checkboxes, Cmd-click or Shift-click, then restore or delete them all from the bar below. Restore is also in each item's menu.
@@ -286,6 +287,7 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 - Moving files shows "Moving…" the moment you start, then where they went or why they couldn't move.
 - Moving a file in a drive you only browse no longer fails with "no longer there" for files uploaded from a Mac or Windows computer, and no longer waits on large drives.
 - Trash always shows what it holds now: it loads fresh each time you open it instead of showing an old list first.
+- The bar at the top of the window now names the Captures, Trash and Shared Drives pages, instead of "Welcome to Hippius Drive", and the referral share messages say "distributed storage".
 - **You can move many files to Trash at once again.** Move to Trash in a file's menu selects that file and shows the selection bar (Cmd-click and Shift-click work too), so you can tick more files, then Move to Trash in the bar sends them all together with one Undo. It works in My Drive, in drives you browse from Hippius, in Shared drives, on Recent files and Starred, in list and card views. If some can't be moved, the message says which.
 - **Move to Trash from Recent files finishes right away.** A file from a large drive, such as a phone backup with thousands of photos, no longer leaves "Moving to Trash" spinning for minutes, and the toast ends as soon as the file is in Trash.
 - **Move to Trash works on files and folders you browse from Hippius.** In a drive or folder that isn't synced on this computer, the row menu, the right-click menu, the viewer and the selection bar now offer Move to Trash (and Delete forever where you own or manage the drive), with Undo like everywhere else.
