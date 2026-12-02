@@ -13,6 +13,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, ChevronRight, MoreVertical, RotateCcw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
+import DashboardTitleWrapper from "@/components/dashboard-title-wrapper";
 import PageHeader from "@/components/ui/page-header";
 import { Button } from "@/components/ui/button";
 import { FilterPillSelect } from "@/components/ui/filter-pill";
@@ -101,6 +102,8 @@ const COLUMN_PX: Record<string, number> = {
 };
 const COLUMN_ORDER = ["selection", "name", "location", "deleted", "size", "actions"] as const;
 const columnHelper = createColumnHelper<TrashRow>();
+
+export const TRASH_TITLE = "Trash";
 
 /**
  * Drive Trash: every item deleted from this account's drives and the drives
@@ -451,7 +454,7 @@ export default function TrashView() {
   const header = (
     <PageHeader
       hideStats
-      title="Trash"
+      title={TRASH_TITLE}
       className="!shadow-none"
       actions={
         <>
@@ -486,136 +489,140 @@ export default function TrashView() {
     />
   );
 
+  // The top bar names the page, as on My Drive and Starred; without it the
+  // bar kept the default "Welcome to Hippius Drive".
   return (
-    <div className="flex min-w-0 flex-col">
-      {header}
-      <div className={cn("flex flex-col gap-3 px-4", selectedRows.length > 0 ? "pb-28" : "pb-8")}>
-        {listing?.incomplete && (
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-grey-50 dark:text-grey-dark-600">
-            <span>Some drives&apos; Trash couldn&apos;t be read.</span>
-            <button
-              type="button"
-              onClick={() => void query.refetch()}
-              className="rounded font-medium text-primary-50 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-50 dark:text-primary-brand-dark"
-            >
-              Try again
-            </button>
-          </div>
-        )}
-
-        {rows.length > 0 && <p className="text-sm text-grey-50 dark:text-grey-dark-600">{retentionNotice(retention)}</p>}
-
-        {viewState === "loading" ? (
-          <TrashSkeleton />
-        ) : viewState === "error" ? (
-          <StateCard
-            title="Couldn't load Trash"
-            action={
-              <Button variant="raised" size="sm" className="h-8 px-3 text-sm" onClick={() => void query.refetch()}>
+    <DashboardTitleWrapper mainText={TRASH_TITLE}>
+      <div className="flex min-w-0 flex-col">
+        {header}
+        <div className={cn("flex flex-col gap-3 px-4", selectedRows.length > 0 ? "pb-28" : "pb-8")}>
+          {listing?.incomplete && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-grey-50 dark:text-grey-dark-600">
+              <span>Some drives&apos; Trash couldn&apos;t be read.</span>
+              <button
+                type="button"
+                onClick={() => void query.refetch()}
+                className="rounded font-medium text-primary-50 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-50 dark:text-primary-brand-dark"
+              >
                 Try again
-              </Button>
-            }
-          />
-        ) : viewState === "empty" ? (
-          <StateCard icon title="Trash is empty" note={emptyTrashNote(retention)} />
-        ) : viewState === "no-matches" ? (
-          <StateCard
-            title="Nothing in Trash matches"
-            action={
-              <Button variant="raised" size="sm" className="h-8 px-3 text-sm" onClick={() => setSearch("")}>
-                Clear search
-              </Button>
-            }
-          />
-        ) : (
-          <TrashTable
-            accountId={polkadotAddress ?? ""}
-            expanded={expanded}
-            onToggleExpanded={toggleExpanded}
-            rows={rows}
-            retention={retention}
-            selected={selected}
-            busy={busy}
-            onToggle={toggle}
-            onToggleAll={toggleAll}
-            onSelectRange={selectRange}
-            onRestore={restoreOne}
-            onDeleteForever={askDeleteForeverOne}
-          />
-        )}
-      </div>
+              </button>
+            </div>
+          )}
 
-      {selectedRows.length > 0 && (
-        <div className="fixed bottom-8 left-1/2 z-50 w-full max-w-lg -translate-x-1/2">
-          <div
-            role="toolbar"
-            aria-label="Selected items"
-            className="flex items-center justify-between gap-2 rounded-full bg-primary-50 px-4 py-2 text-grey-100 shadow-lg"
-          >
-            <span className="min-w-0 truncate text-sm font-medium">{selectedRows.length} selected</span>
-            <div className="flex shrink-0 items-center gap-2">
-              <Button
-                variant="ghost"
-                size="sm"
-                className="!text-grey-100 hover:!text-grey-90"
-                disabled={busy}
-                onClick={() => setSelected(new Set())}
-              >
-                Cancel
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="flex items-center gap-1 whitespace-nowrap !text-grey-100 hover:!text-grey-90"
-                disabled={busy}
-                onClick={() => void restore(selectedRows)}
-                aria-label="Restore"
-              >
-                <RotateCcw className="size-4" />
-                <span className="max-sm:hidden">Restore</span>
-              </Button>
-              <Button
-                variant="destructive"
-                size="sm"
-                className="flex items-center gap-1 whitespace-nowrap !text-grey-100 hover:!text-error-70"
-                disabled={busy || selectedRows.some((r) => !r.canDeleteForever)}
-                title={selectedRows.some((r) => !r.canDeleteForever) ? NO_DELETE_REASON : undefined}
-                onClick={() => askDeleteForever(selectedRows)}
-                aria-label={DELETE_FOREVER_BUTTON}
-              >
-                <Trash2 className="size-4" />
-                <span className="max-sm:hidden">{DELETE_FOREVER_BUTTON}</span>
-              </Button>
+          {rows.length > 0 && <p className="text-sm text-grey-50 dark:text-grey-dark-600">{retentionNotice(retention)}</p>}
+
+          {viewState === "loading" ? (
+            <TrashSkeleton />
+          ) : viewState === "error" ? (
+            <StateCard
+              title="Couldn't load Trash"
+              action={
+                <Button variant="raised" size="sm" className="h-8 px-3 text-sm" onClick={() => void query.refetch()}>
+                  Try again
+                </Button>
+              }
+            />
+          ) : viewState === "empty" ? (
+            <StateCard icon title="Trash is empty" note={emptyTrashNote(retention)} />
+          ) : viewState === "no-matches" ? (
+            <StateCard
+              title="Nothing in Trash matches"
+              action={
+                <Button variant="raised" size="sm" className="h-8 px-3 text-sm" onClick={() => setSearch("")}>
+                  Clear search
+                </Button>
+              }
+            />
+          ) : (
+            <TrashTable
+              accountId={polkadotAddress ?? ""}
+              expanded={expanded}
+              onToggleExpanded={toggleExpanded}
+              rows={rows}
+              retention={retention}
+              selected={selected}
+              busy={busy}
+              onToggle={toggle}
+              onToggleAll={toggleAll}
+              onSelectRange={selectRange}
+              onRestore={restoreOne}
+              onDeleteForever={askDeleteForeverOne}
+            />
+          )}
+        </div>
+
+        {selectedRows.length > 0 && (
+          <div className="fixed bottom-8 left-1/2 z-50 w-full max-w-lg -translate-x-1/2">
+            <div
+              role="toolbar"
+              aria-label="Selected items"
+              className="flex items-center justify-between gap-2 rounded-full bg-primary-50 px-4 py-2 text-grey-100 shadow-lg"
+            >
+              <span className="min-w-0 truncate text-sm font-medium">{selectedRows.length} selected</span>
+              <div className="flex shrink-0 items-center gap-2">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="!text-grey-100 hover:!text-grey-90"
+                  disabled={busy}
+                  onClick={() => setSelected(new Set())}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="flex items-center gap-1 whitespace-nowrap !text-grey-100 hover:!text-grey-90"
+                  disabled={busy}
+                  onClick={() => void restore(selectedRows)}
+                  aria-label="Restore"
+                >
+                  <RotateCcw className="size-4" />
+                  <span className="max-sm:hidden">Restore</span>
+                </Button>
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  className="flex items-center gap-1 whitespace-nowrap !text-grey-100 hover:!text-error-70"
+                  disabled={busy || selectedRows.some((r) => !r.canDeleteForever)}
+                  title={selectedRows.some((r) => !r.canDeleteForever) ? NO_DELETE_REASON : undefined}
+                  onClick={() => askDeleteForever(selectedRows)}
+                  aria-label={DELETE_FOREVER_BUTTON}
+                >
+                  <Trash2 className="size-4" />
+                  <span className="max-sm:hidden">{DELETE_FOREVER_BUTTON}</span>
+                </Button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        )}
 
-      <ConfirmationDialog
-        open={confirm !== null}
-        onClose={() => setConfirm(null)}
-        onBack={() => setConfirm(null)}
-        onConfirm={() => {
-          const pending = confirm;
-          setConfirm(null);
-          if (pending?.kind === "forever") void deleteForever(pending.rows);
-          else if (pending?.kind === "empty") void empty();
-        }}
-        heading={confirm?.kind === "empty" ? EMPTY_TRASH_TITLE : DELETE_FOREVER_TITLE}
-        text={
-          confirm?.kind === "empty"
-            ? emptyTrashText(emptiable.length)
-            : deleteForeverText(confirm?.kind === "forever" ? confirm.rows.map((r) => r.name) : [])
-        }
-        button={confirm?.kind === "empty" ? EMPTY_TRASH_BUTTON : DELETE_FOREVER_BUTTON}
-        icon={<Trash2 className="size-[18px] text-white" strokeWidth={2.5} />}
-        iconBgColor="bg-[#fc7d73]"
-        confirmVariant="destructive"
-        disableButton={busy}
-      />
+        <ConfirmationDialog
+          open={confirm !== null}
+          onClose={() => setConfirm(null)}
+          onBack={() => setConfirm(null)}
+          onConfirm={() => {
+            const pending = confirm;
+            setConfirm(null);
+            if (pending?.kind === "forever") void deleteForever(pending.rows);
+            else if (pending?.kind === "empty") void empty();
+          }}
+          heading={confirm?.kind === "empty" ? EMPTY_TRASH_TITLE : DELETE_FOREVER_TITLE}
+          text={
+            confirm?.kind === "empty"
+              ? emptyTrashText(emptiable.length)
+              : deleteForeverText(confirm?.kind === "forever" ? confirm.rows.map((r) => r.name) : [])
+          }
+          button={confirm?.kind === "empty" ? EMPTY_TRASH_BUTTON : DELETE_FOREVER_BUTTON}
+          icon={<Trash2 className="size-[18px] text-white" strokeWidth={2.5} />}
+          iconBgColor="bg-[#fc7d73]"
+          confirmVariant="destructive"
+          disableButton={busy}
+        />
 
-      <NameClashDialog request={clashes?.request ?? null} onDone={onClashAnswered} />
-    </div>
+        <NameClashDialog request={clashes?.request ?? null} onDone={onClashAnswered} />
+      </div>
+    </DashboardTitleWrapper>
   );
 }
 

@@ -6,6 +6,7 @@ import { queryClientAtom } from "jotai-tanstack-query";
 import React from "react";
 import { toast } from "sonner";
 import TrashView from "../TrashView";
+import { dashboardPageHeaderAtom } from "@/components/dashboard-title-wrapper/dashboardAtoms";
 import type { TrashListing, TrashRow } from "@/app/lib/tauri/trash";
 import { TRASH_QUERY_KEY } from "@/app/lib/trash/queryKeys";
 
@@ -72,13 +73,14 @@ const row = (overrides: Partial<TrashRow> = {}): TrashRow => ({
 function renderView(queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   const store = createStore();
   store.set(queryClientAtom, queryClient);
-  return render(
+  const view = render(
     <QueryClientProvider client={queryClient}>
       <Provider store={store}>
         <TrashView />
       </Provider>
     </QueryClientProvider>,
   );
+  return Object.assign(view, { store });
 }
 
 const commands = () => calls.map(([cmd]) => cmd);
@@ -111,6 +113,13 @@ describe("TrashView", () => {
       incomplete: false,
       retentionDays: 30,
     };
+  });
+
+  // The top bar names the page, as on every other page. Trash never set
+  // it, so the bar kept the default "Welcome to Hippius Drive".
+  it("names the page in the top bar", () => {
+    const { store } = renderView();
+    expect(store.get(dashboardPageHeaderAtom).mainText).toBe("Trash");
   });
 
   it("says Trash is empty, and Empty trash is off", async () => {

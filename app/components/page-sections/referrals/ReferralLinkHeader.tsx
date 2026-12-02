@@ -67,7 +67,7 @@ const ReferralLinkHeader: React.FC<ReferralLinkHeaderProps> = ({
   const handleShareX = useCallback(async () => {
     if (!referralUrl) return;
     const text = encodeURIComponent(
-      `🚀 I'm using @Hippius_cloud for decentralized storage, compute & more!\n\nJoin using my referral link and we both earn credits:\n${referralUrl}\n\n#Hippius #Web3 #Decentralized`,
+      `🚀 I'm using @Hippius_cloud for distributed storage, compute & more!\n\nJoin using my referral link and we both earn credits:\n${referralUrl}\n\n#Hippius #Web3 #Distributed`,
     );
     try {
       await openUrl(`https://x.com/intent/tweet?text=${text}`);
@@ -80,7 +80,7 @@ const ReferralLinkHeader: React.FC<ReferralLinkHeaderProps> = ({
     if (!referralUrl) return;
     const url = encodeURIComponent(referralUrl);
     const text = encodeURIComponent(
-      "🚀 I'm using Hippius for decentralized storage, compute & more! Join using my referral link and we both earn credits:",
+      "🚀 I'm using Hippius for distributed storage, compute & more! Join using my referral link and we both earn credits:",
     );
     try {
       await openUrl(`https://t.me/share/url?url=${url}&text=${text}`);
@@ -91,7 +91,7 @@ const ReferralLinkHeader: React.FC<ReferralLinkHeaderProps> = ({
 
   const handleShareDiscord = useCallback(async () => {
     if (!referralUrl) return;
-    const shareText = `🚀 Check out Hippius — decentralized storage, compute & more!\n\nJoin using my referral link and we both earn credits:\n${referralUrl}`;
+    const shareText = `🚀 Check out Hippius: distributed storage, compute & more!\n\nJoin using my referral link and we both earn credits:\n${referralUrl}`;
     try {
       await navigator.clipboard.writeText(shareText);
       toast.success(
