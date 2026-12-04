@@ -11,8 +11,12 @@ edition = "2024"
 # The `_lib` suffix may seem redundant but it is necessary
 # to make the lib name unique and wouldn't conflict with the bin name.
 # This seems to be only an issue on Windows, see https://github.com/rust-lang/cargo/issues/8519
+#
+# Desktop-only: `rlib` is the only crate type consumed (by integration tests).
+# Omitting `staticlib` and `cdylib` (Tauri mobile template defaults) avoids
+# linking huge unused `.a` and `.dylib`/`.so`/`.dll` artifacts on every build.
 name = "tauri_project_lib"
-crate-type = ["staticlib", "cdylib", "rlib"]
+crate-type = ["rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -39,6 +43,13 @@ e2e-webdriver = ["dep:tauri-plugin-webdriver"]
 # See docs/plans/2026-06-29-netbird-vpn-vm-connections.md.
 netbird-vpn = ["dep:netbird-embed"]
 
+# Opt-in webview DevTools in release builds. OFF by default so shipped
+# production/beta/staging binaries never expose the web inspector (debug builds
+# enable DevTools automatically via Tauri). Pass `--features devtools` and
+# launch with `HIPPIUS_DEVTOOLS=1` only when inspecting a local release build.
+# Pinned off by default in `tests/release_lane_pins.rs`.
+devtools = ["tauri/devtools"]
+
 [dependencies]
 tauri = { version = "2", features = [
     "protocol-asset",
@@ -49,11 +60,6 @@ tauri = { version = "2", features = [
     # (`macOSPrivateApi: true` in tauri.conf.json). Enables the private
     # macOS APIs Tauri uses to render a borderless, see-through webview.
     'macos-private-api',
-    # Enable devtools even in release builds so we can debug OAuth/recovery
-    # without rebuilding a debug DMG. Gated at runtime via the HIPPIUS_DEVTOOLS
-    # env var — see `main.rs` setup hook. Remove once we stop shipping dev
-    # aids in release.
-    'devtools',
 ] }
 tauri-plugin-opener = "2"
 tauri-plugin-deep-link = "2.0.0"
@@ -615,3 +621,11 @@ uuid = { version = "1", features = ["v4"] }
 axum = "0.8"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+
+# Omit DWARF debug info from dev and test builds (`[profile.test]` inherits
+# from `[profile.dev]`). Keeps `src-tauri/target/` and CI Rust caches compact
+# and avoids emitting debug info anywhere in the build tree. Release builds
+# already omit debug info and keep function symbols so `diagnostics.rs` crash
+# reports retain readable backtraces.
+[profile.dev]
+debug = false
