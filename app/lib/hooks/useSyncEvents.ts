@@ -175,6 +175,13 @@ export function useSyncEvents() {
         ["hcfs_folder_entities_changed", () => {
           scheduleCompletedDispatch(0);
         }],
+        // Background uploader-attribution refresh populated or changed cached
+        // "Added by" metadata for a locally synced shared drive. Coalesced
+        // through the same scheduler so local listings re-read from the warm
+        // in-memory cache without blocking initial folder opens on network I/O.
+        ["hcfs_attribution_updated", () => {
+          scheduleCompletedDispatch(0);
+        }],
         // The engine could not re-authenticate this account — e.g. an
         // OAuth session past its 30-day token, which has no client-side
         // refresh path (the refresh guard in auth/service.rs refuses to
