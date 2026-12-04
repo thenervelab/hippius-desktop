@@ -253,6 +253,10 @@ impl UploaderAttributionCache {
             Err(err) => {
                 debug!(error = %err, "Owned shared-drive probe failed; skipping attribution enrichment");
                 let mut owned = self.lock_owned();
+                if owned.account_id.as_deref() != Some(account_id) {
+                    owned.fetched_at = None;
+                    owned.hashes.clear();
+                }
                 owned.account_id = Some(account_id.to_string());
                 owned.failed_at = Some(Instant::now());
                 false
@@ -371,15 +375,21 @@ impl UploaderAttributionCache {
 }
 
 /// Normalize a subfolder path for `/browse` (`""` for root, no leading or
-/// trailing slashes).
+/// trailing slashes, NFC-normalized because macOS APFS hands back NFD names
+/// while `hcfs-server` stores NFC relative paths).
 pub(crate) fn normalize_subfolder(subfolder: Option<&str>) -> String {
-    subfolder.map_or_default(|s| s.trim_matches('/').to_string())
+    use unicode_normalization::UnicodeNormalization;
+    subfolder.map_or_default(|s| s.trim_matches('/').nfc().collect())
 }
 
 /// Extract the drive-relative parent directory of a relative file path
-/// (`"a/b/c.txt"` → `"a/b"`, `"c.txt"` → `""`).
-pub(crate) fn parent_subfolder_of(rel_path: &str) -> &str {
-    rel_path.trim_matches('/').rsplit_once('/').map_or("", |(parent, _)| parent)
+/// (`"a/b/c.txt"` → `"a/b"`, `"c.txt"` → `""`), NFC-normalized for `/browse`.
+pub(crate) fn parent_subfolder_of(rel_path: &str) -> String {
+    use unicode_normalization::UnicodeNormalization;
+    rel_path
+        .trim_matches('/')
+        .rsplit_once('/')
+        .map_or_else(String::new, |(parent, _)| parent.nfc().collect())
 }
 
 /// Resolve the wire identity of `(account_id, label)` if — and only if — it is
@@ -581,14 +591,14 @@ pub(crate) async fn enrich_user_file_entries(state: &AppState, account_id: &str,
     };
 
     let mut distinct_parents: Vec<String> = Vec::new();
-    let mut seen: HashSet<&str> = HashSet::new();
+    let mut seen: HashSet<String> = HashSet::new();
     for entry in entries.iter() {
         if entry.is_folder || entry.arion_hash.is_empty() {
             continue;
         }
         let parent = parent_subfolder_of(&entry.actual_file_name);
-        if seen.insert(parent) {
-            distinct_parents.push(parent.to_string());
+        if seen.insert(parent.clone()) {
+            distinct_parents.push(parent);
         }
     }
 
@@ -630,7 +640,7 @@ pub(crate) async fn enrich_user_file_entries(state: &AppState, account_id: &str,
             continue;
         }
         let parent = parent_subfolder_of(&entry.actual_file_name);
-        if let Some(uploader) = maps.get(parent).and_then(|m| m.get(&entry.arion_hash)) {
+        if let Some(uploader) = maps.get(&parent).and_then(|m| m.get(&entry.arion_hash)) {
             entry.uploaded_by.clone_from(&uploader.uploaded_by);
             entry.uploaded_by_name.clone_from(&uploader.uploaded_by_name);
             entry.uploaded_by_email.clone_from(&uploader.uploaded_by_email);
@@ -790,6 +800,10 @@ mod tests {
         assert_eq!(parent_subfolder_of("/report.pdf"), "");
         assert_eq!(parent_subfolder_of("Docs/report.pdf"), "Docs");
         assert_eq!(parent_subfolder_of("Docs/2026/report.pdf"), "Docs/2026");
+
+        // macOS APFS NFD ("Cafe\u{0301}") must normalize to NFC ("Caf\u{00e9}") for `/browse`.
+        assert_eq!(normalize_subfolder(Some("/Cafe\u{0301}/2026/")), "Caf\u{00e9}/2026");
+        assert_eq!(parent_subfolder_of("Cafe\u{0301}/note.txt"), "Caf\u{00e9}");
     }
 
     #[tokio::test]
@@ -911,16 +925,37 @@ mod tests {
         );
         assert_eq!(calls.load(Ordering::SeqCst), 0, "recorded set answers without fetching");
 
-        // Different account cannot inherit AccountA's shared set.
+        // Different account cannot inherit AccountA's shared set even if its own
+        // probe fails (stale fetched_at/hashes must be cleared on account switch).
+        assert!(
+            !cache
+                .is_own_drive_shared("5AccountB", "hash_shared", || async {
+                    calls.fetch_add(1, Ordering::SeqCst);
+                    Err::<HashSet<String>, _>("offline")
+                })
+                .await
+        );
         assert!(
             !cache
                 .is_own_drive_shared("5AccountB", "hash_shared", || async {
                     calls.fetch_add(1, Ordering::SeqCst);
                     Ok::<_, &str>(HashSet::new())
                 })
+                .await,
+            "second call during cooldown must not leak AccountA's hashes to AccountB"
+        );
+        assert_eq!(calls.load(Ordering::SeqCst), 1, "failure cooldown skips second fetch");
+
+        // Different account succeeds cleanly once fetched.
+        assert!(
+            !cache
+                .is_own_drive_shared("5AccountC", "hash_shared", || async {
+                    calls.fetch_add(1, Ordering::SeqCst);
+                    Ok::<_, &str>(HashSet::new())
+                })
                 .await
         );
-        assert_eq!(calls.load(Ordering::SeqCst), 1, "different account fetches its own set");
+        assert_eq!(calls.load(Ordering::SeqCst), 2, "different account fetches its own set");
     }
 
     #[tokio::test]
