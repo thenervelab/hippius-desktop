@@ -2,7 +2,7 @@
 /**
  * Main Login Form Component
  *
- * Displays OAuth login options (Google, Apple, GitHub) and Access Key option.
+ * Displays OAuth login options (Apple, Google, GitHub) and Access Key option.
  * Handles switching between OAuth flow and traditional access key authentication.
  */
 

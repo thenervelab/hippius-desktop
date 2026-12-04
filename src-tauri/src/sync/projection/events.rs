@@ -53,6 +53,16 @@ pub const ACTIVITY_UPDATED: &str = "hcfs_activity_updated";
 /// returned. Without this event a folder the user just deleted keeps rendering
 /// as a `pending` row until some unrelated refresh. Payload: [`LabelPayload`].
 pub const FOLDER_ENTITIES_CHANGED: &str = "hcfs_folder_entities_changed";
+/// Emitted when a background uploader-attribution refresh populated or changed
+/// cached attribution for a locally synced shared drive.
+///
+/// Local listings (`get_user_files`, `list_sync_folder`,
+/// `list_sync_folder_grouped`, `search_user_files_recursive`) never block on
+/// network I/O: they return immediately with cached (or stale-while-revalidate)
+/// attribution and schedule a single-flight background fetch. Only when that
+/// fetch produces new or changed attribution does Rust emit this event so the
+/// UI refreshes from the warm cache. Payload: [`LabelPayload`].
+pub const ATTRIBUTION_UPDATED: &str = "hcfs_attribution_updated";
 /// A drive's mass-delete hold began or changed (side, count, empty root).
 /// Payload: [`MassDeleteHoldPayload`]. Emitted only on a change, never on
 /// hcfs's per-cycle repeat; see `sync::mass_delete_hold`.
