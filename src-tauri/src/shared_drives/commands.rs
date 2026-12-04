@@ -1455,8 +1455,6 @@ async fn mint_invite_link(
     )
     .await?;
 
-    state.uploader_attribution.invalidate_owned_sharing();
-
     info!(
         label = %label,
         folder_hash = %identity.wire_folder_hash,
@@ -3589,8 +3587,6 @@ pub async fn revoke_drive_invite(
         member_owner(&identity),
     )
     .await?;
-
-    state.uploader_attribution.invalidate_owned_sharing();
 
     // The id is a token HASH, not the token, so it is safe to log -- it cannot
     // be turned back into a link.

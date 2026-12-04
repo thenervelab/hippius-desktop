@@ -56,14 +56,14 @@ use crate::sync::remote::{BROWSE_PAGE_LIMIT, BrowsePage, build_browse_url, get_s
 use crate::sync::tauri_bridge::TauriSyncBridge;
 
 /// How long one level's attribution map serves listings without re-fetching.
-const ATTRIBUTION_TTL: Duration = Duration::from_secs(60);
+const ATTRIBUTION_TTL: Duration = Duration::from_mins(1);
 
 /// How long the account-wide set of shared own folder hashes stays fresh.
-const OWNED_SHARING_TTL: Duration = Duration::from_secs(60);
+const OWNED_SHARING_TTL: Duration = Duration::from_mins(1);
 
 /// Cooldown after a failed background fetch so an offline device does not
 /// repeatedly hit an unreachable server on every listing.
-const FAILURE_TTL: Duration = Duration::from_secs(60);
+const FAILURE_TTL: Duration = Duration::from_mins(1);
 
 /// Maximum cached `(drive, subfolder)` levels kept in memory at once.
 const MAX_LEVELS: usize = 64;
@@ -146,6 +146,12 @@ struct LevelSlotData {
     cached: Option<CachedLevel>,
     failed_at: Option<Instant>,
     refreshing: bool,
+    /// Bumped by every `mark_drive_stale`. A refresh records the value it saw
+    /// when it claimed the slot (`claimed_stale_epoch`) and only clears
+    /// `stale` if no mark landed while it was in flight, so a sync that
+    /// changes files mid-refresh still gets its own refresh.
+    stale_epoch: u64,
+    claimed_stale_epoch: u64,
 }
 
 /// Per-level state behind a fast synchronous mutex (never held across `.await`)
@@ -192,11 +198,16 @@ struct OwnedSharedData {
 /// task is cancelled or panics.
 struct OwnedProbeGuard {
     cache: Arc<UploaderAttributionCache>,
+    generation: u64,
 }
 
 impl Drop for OwnedProbeGuard {
     fn drop(&mut self) {
-        self.cache.lock_owned().refreshing = false;
+        let mut owned = self.cache.lock_owned();
+        // After `clear_all` the flag belongs to the new generation's probe.
+        if self.cache.generation.load(Ordering::Acquire) == self.generation {
+            owned.refreshing = false;
+        }
     }
 }
 
@@ -273,13 +284,15 @@ impl UploaderAttributionCache {
         owned.hashes = hashes;
     }
 
-    /// Drop the cached owned-shared-drive set (called after invite/member
-    /// mutations so the next listing picks up the new sharing state).
+    /// Mark the owned-shared-drive set as due for a re-probe (called after a
+    /// member is removed). The known hashes keep serving listings until the
+    /// background probe answers, so shared drives never flash a blank
+    /// "Added by" while it runs, or for the cooldown if it fails. Invites do
+    /// not call this: "shared" means joined members only.
     pub fn invalidate_owned_sharing(&self) {
         let mut owned = self.lock_owned();
         owned.fetched_at = None;
         owned.failed_at = None;
-        owned.hashes.clear();
     }
 
     /// Mark every cached level belonging to `label` as stale while keeping the
@@ -295,6 +308,7 @@ impl UploaderAttributionCache {
             if let Some(cached) = &mut data.cached {
                 cached.stale = true;
             }
+            data.stale_epoch = data.stale_epoch.wrapping_add(1);
             data.failed_at = None;
         }
     }
@@ -308,14 +322,16 @@ impl UploaderAttributionCache {
     /// Drop every cached level and the owned-shared set. Called on `SyncReset`
     /// and logout.
     pub fn clear_all(&self) {
-        self.generation.fetch_add(1, Ordering::AcqRel);
+        {
+            // Bump under the owned lock so a probe claim or result is either
+            // wholly before or wholly after the reset. `refreshing` resets too:
+            // an earlier generation's probe must not block the new account's
+            // first probe.
+            let mut owned = self.lock_owned();
+            self.generation.fetch_add(1, Ordering::AcqRel);
+            *owned = OwnedSharedData::default();
+        }
         self.lock_levels().clear();
-        let mut owned = self.lock_owned();
-        let refreshing = owned.refreshing;
-        *owned = OwnedSharedData {
-            refreshing,
-            ..OwnedSharedData::default()
-        };
     }
 
     /// Non-blocking check of whether `folder_hash` is a shared own drive for
@@ -333,8 +349,8 @@ impl UploaderAttributionCache {
     /// Atomically claim the single-flight owned-shared probe slot if one is
     /// needed. Returns `None` if already fresh, in cooldown, or refreshing.
     fn try_begin_owned_probe(self: &Arc<Self>, account_id: &str) -> Option<(u64, OwnedProbeGuard)> {
-        let generation = self.generation.load(Ordering::Acquire);
         let mut owned = self.lock_owned();
+        let generation = self.generation.load(Ordering::Acquire);
         let same_account = owned.account_id.as_deref() == Some(account_id);
         let is_fresh = same_account && owned.fetched_at.is_some_and(|at| at.elapsed() < self.owned_sharing_ttl);
         let in_cooldown = same_account && owned.failed_at.is_some_and(|at| at.elapsed() < self.failure_ttl);
@@ -342,7 +358,13 @@ impl UploaderAttributionCache {
             return None;
         }
         owned.refreshing = true;
-        Some((generation, OwnedProbeGuard { cache: Arc::clone(self) }))
+        Some((
+            generation,
+            OwnedProbeGuard {
+                cache: Arc::clone(self),
+                generation,
+            },
+        ))
     }
 
     /// Record the result of a background owned-shared probe.
@@ -357,12 +379,12 @@ impl UploaderAttributionCache {
         start_gen: u64,
         result: std::result::Result<HashSet<String>, E>,
     ) -> (bool, HashSet<String>) {
+        let mut owned = self.lock_owned();
         if self.generation.load(Ordering::Acquire) != start_gen {
             return (false, HashSet::new());
         }
         match result {
             Ok(hashes) => {
-                let mut owned = self.lock_owned();
                 let same_account = owned.account_id.as_deref() == Some(account_id);
                 let discovered_new_shared = if same_account {
                     hashes.iter().any(|h| !owned.hashes.contains(h))
@@ -377,7 +399,6 @@ impl UploaderAttributionCache {
             }
             Err(err) => {
                 debug!(error = %err, "Owned shared-drive probe failed; backing off");
-                let mut owned = self.lock_owned();
                 if owned.account_id.as_deref() != Some(account_id) {
                     owned.fetched_at = None;
                     owned.hashes.clear();
@@ -429,6 +450,7 @@ impl UploaderAttributionCache {
             return None;
         }
         data.refreshing = true;
+        data.claimed_stale_epoch = data.stale_epoch;
         drop(data);
         Some((generation, Arc::clone(&slot), LevelRefreshGuard { slot }))
     }
@@ -465,10 +487,14 @@ impl UploaderAttributionCache {
                     .cached
                     .as_ref()
                     .map_or(!by_path_hash.is_empty(), |prev| *prev.by_path_hash != by_path_hash);
+                // A `mark_drive_stale` that landed while this fetch was in
+                // flight may describe files this result never saw: keep the
+                // level stale so the next listing refreshes it again.
+                let marked_during_refresh = data.stale_epoch != data.claimed_stale_epoch;
                 data.failed_at = None;
                 data.cached = Some(CachedLevel {
                     fetched_at: Instant::now(),
-                    stale: false,
+                    stale: marked_during_refresh,
                     by_path_hash: Arc::new(by_path_hash),
                 });
                 changed
@@ -1101,14 +1127,14 @@ mod tests {
     #[test]
     fn default_offline_cooldown_is_at_least_60_seconds() {
         assert!(
-            FAILURE_TTL >= Duration::from_secs(60),
+            FAILURE_TTL >= Duration::from_mins(1),
             "offline failure cooldown must not hammer unreachable servers every few seconds"
         );
     }
 
     #[test]
     fn level_cache_single_flight_and_stale_while_revalidate() {
-        let cache = UploaderAttributionCache::with_limits(Duration::from_secs(60), Duration::from_secs(60), Duration::from_secs(60), 4);
+        let cache = UploaderAttributionCache::with_limits(Duration::from_mins(1), Duration::from_mins(1), Duration::from_mins(1), 4);
         let key = LevelKey {
             label: "team".into(),
             ss58: "5Owner".into(),
@@ -1180,7 +1206,7 @@ mod tests {
 
     #[test]
     fn level_cache_cooldown_and_clear_all_generation_guard() {
-        let cache = UploaderAttributionCache::with_limits(Duration::from_secs(60), Duration::from_secs(60), Duration::from_secs(60), 4);
+        let cache = UploaderAttributionCache::with_limits(Duration::from_mins(1), Duration::from_mins(1), Duration::from_mins(1), 4);
         let key = LevelKey {
             label: "team".into(),
             ss58: "5Owner".into(),
@@ -1255,6 +1281,102 @@ mod tests {
         let c1 = cache.peek_own_drive_shared("5AccountC", "hash_shared");
         assert!(!c1.is_shared);
         assert!(!c1.needs_probe);
+    }
+
+    #[test]
+    fn invalidate_owned_sharing_keeps_known_shared_drives_while_revalidating() {
+        let cache = Arc::new(UploaderAttributionCache::default());
+        cache.record_owned_shared_hashes("5AccountA", HashSet::from(["hash_shared".to_string()]));
+
+        // Removing a member asks for a re-probe but keeps the drive shared in
+        // the meantime, so "Added by" never blanks.
+        cache.invalidate_owned_sharing();
+        let p = cache.peek_own_drive_shared("5AccountA", "hash_shared");
+        assert!(p.is_shared, "known shared drive stays shared until the probe answers");
+        assert!(p.needs_probe, "invalidation schedules a background re-probe");
+
+        // A failed re-probe keeps the known set for the whole cooldown.
+        let (gen_a, guard_a) = cache.try_begin_owned_probe("5AccountA").expect("claim re-probe");
+        let (changed, _) = cache.finish_owned_probe("5AccountA", gen_a, Err::<HashSet<String>, _>("offline"));
+        drop(guard_a);
+        assert!(!changed);
+        let after_failure = cache.peek_own_drive_shared("5AccountA", "hash_shared");
+        assert!(after_failure.is_shared, "failed re-probe must not blank a shared drive");
+        assert!(!after_failure.needs_probe, "cooldown suppresses immediate retry");
+
+        // A successful re-probe that no longer lists the drive unshares it.
+        cache.invalidate_owned_sharing();
+        let (gen_b, guard_b) = cache.try_begin_owned_probe("5AccountA").expect("claim second re-probe");
+        let _ = cache.finish_owned_probe("5AccountA", gen_b, Ok::<_, &str>(HashSet::new()));
+        drop(guard_b);
+        assert!(!cache.peek_own_drive_shared("5AccountA", "hash_shared").is_shared);
+    }
+
+    #[test]
+    fn mark_drive_stale_during_in_flight_refresh_is_not_lost() {
+        let cache = UploaderAttributionCache::with_limits(Duration::from_mins(1), Duration::from_mins(1), Duration::from_mins(1), 4);
+        let key = LevelKey {
+            label: "team".into(),
+            ss58: "5Owner".into(),
+            folder_hash: "abcdef0123456789".into(),
+            subfolder: String::new(),
+        };
+        let alice = FileUploader {
+            uploaded_by: Some("5Alice".into()),
+            uploaded_by_name: Some("Alice".into()),
+            uploaded_by_email: None,
+        };
+
+        // Cold refresh in flight; a sync that changed files lands mid-fetch.
+        let (gen1, slot1, guard1) = cache.try_begin_level_refresh(key.clone()).expect("claim");
+        cache.mark_drive_stale("team");
+        let changed = cache.finish_level_refresh(&key, gen1, &slot1, Ok::<_, &str>(HashMap::from([("aa".into(), alice.clone())])));
+        drop(guard1);
+        assert!(changed);
+        let p = cache.peek_level(&key);
+        assert_eq!(p.map.as_ref().and_then(|m| m.get("aa")), Some(&alice), "result still serves listings");
+        assert!(p.needs_refresh, "mark during refresh keeps the level stale");
+
+        // Same for a stale-while-revalidate refresh of a warm level.
+        let (gen2, slot2, guard2) = cache.try_begin_level_refresh(key.clone()).expect("second claim");
+        cache.mark_drive_stale("team");
+        let _ = cache.finish_level_refresh(&key, gen2, &slot2, Ok::<_, &str>(HashMap::from([("aa".into(), alice.clone())])));
+        drop(guard2);
+        assert!(cache.peek_level(&key).needs_refresh, "second mark during refresh is not lost");
+
+        // A refresh with no mark in flight clears `stale` as before.
+        let (gen3, slot3, guard3) = cache.try_begin_level_refresh(key.clone()).expect("third claim");
+        let _ = cache.finish_level_refresh(&key, gen3, &slot3, Ok::<_, &str>(HashMap::from([("aa".into(), alice.clone())])));
+        drop(guard3);
+        assert!(!cache.peek_level(&key).needs_refresh, "quiet refresh leaves the level fresh");
+    }
+
+    #[test]
+    fn clear_all_lets_new_account_probe_while_old_probe_runs() {
+        let cache = Arc::new(UploaderAttributionCache::default());
+
+        // Account A's probe is still in flight when the user logs out.
+        let (gen_a, guard_a) = cache.try_begin_owned_probe("5AccountA").expect("claim A");
+        cache.clear_all();
+
+        // Account B's first probe is not blocked by A's.
+        assert!(cache.peek_own_drive_shared("5AccountB", "hash_b").needs_probe);
+        let (gen_b, guard_b) = cache.try_begin_owned_probe("5AccountB").expect("claim B while A runs");
+
+        // A finishing late writes nothing and does not release B's claim.
+        let (changed_a, _) = cache.finish_owned_probe("5AccountA", gen_a, Ok::<_, &str>(HashSet::from(["hash_a".to_string()])));
+        drop(guard_a);
+        assert!(!changed_a);
+        assert!(cache.try_begin_owned_probe("5AccountB").is_none(), "B's probe is still single-flight");
+
+        let (changed_b, _) = cache.finish_owned_probe("5AccountB", gen_b, Ok::<_, &str>(HashSet::from(["hash_b".to_string()])));
+        drop(guard_b);
+        assert!(changed_b);
+        assert!(cache.peek_own_drive_shared("5AccountB", "hash_b").is_shared);
+        assert!(
+            !cache.peek_own_drive_shared("5AccountB", "hash_a").is_shared,
+            "A's late result never lands"
+        );
     }
 
     #[tokio::test]
