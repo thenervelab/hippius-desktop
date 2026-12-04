@@ -959,7 +959,7 @@ pub(crate) async fn image_thumbnail_path(
 /// echoes the effective value. Stating the real number here keeps the page the
 /// frontend asked for and the page it receives the same size, which paged mode
 /// depends on: it derives a page's offset from the size it requested.
-const BROWSE_PAGE_LIMIT: u32 = 200;
+pub(crate) const BROWSE_PAGE_LIMIT: u32 = 200;
 
 /// The `limit` to put on the wire for a caller-chosen page size.
 fn effective_browse_limit(requested: Option<u32>) -> u32 {
@@ -1130,7 +1130,7 @@ pub struct RemoteGroupedPage {
 /// failure anybody can see. The console splits its own query builder out for
 /// exactly this reason.
 #[allow(clippy::too_many_arguments)]
-fn build_browse_url(
+pub(crate) fn build_browse_url(
     base: &str,
     ss58: &str,
     folder_hash: &str,

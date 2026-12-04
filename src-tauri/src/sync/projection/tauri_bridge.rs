@@ -110,6 +110,15 @@ impl TauriSyncBridge {
             let _ = app.emit(events::CANCELLED_SHARE_LINK_LIVE_NOTIFY, ());
         }
     }
+
+    /// Emit `ATTRIBUTION_UPDATED` when background uploader attribution for a
+    /// shared drive changed, so mounted local file listings re-read from the
+    /// warm in-memory cache. A no-op before the app handle is set.
+    pub fn emit_attribution_updated(&self, label: String) {
+        if let Some(app) = self.app() {
+            let _ = app.emit(events::ATTRIBUTION_UPDATED, events::LabelPayload { label });
+        }
+    }
 }
 
 /// Resolve `(pool, owner)` for durably persisting file failures, or `None` when
@@ -259,9 +268,21 @@ pub(crate) fn handle_sync_completed(app: &AppHandle, mut payload: events::SyncCo
     // A completed cycle accepted a listing, so hcfs is no longer refusing an
     // empty one. Normally the plan callback ended the episode already.
     crate::sync::empty_remote_prompt::end_episode(app, &payload.label);
+    // Snapshot the cycle's completed files from session state before the next
+    // cycle starts. Capped by MAX_NOTIFICATION_FILES and again by the reported
+    // completion counts so a multi-cycle residue of stale Completed files can't
+    // over-report.
+    let reported_count = payload.files_uploaded + payload.files_downloaded + payload.files_deleted_locally + payload.files_deleted_remotely;
+
     // The cycle may have changed the drive's rows; one-off downloads must
     // not keep verifying against the listing from before it.
     app_state.remote_listing_cache.invalidate(&payload.label);
+    // Only mark uploader attribution stale when this cycle actually changed
+    // files — and keep existing names cached (stale-while-revalidate) so active
+    // shared drives don't flash blank or miss cache on every zero-change cycle.
+    if reported_count > 0 || payload.files_trashed_remotely > 0 {
+        app_state.uploader_attribution.mark_drive_stale(&payload.label);
+    }
     // The captures drive's recording count is read again too: an upload or
     // a delete just reached the server (`capture::recording_allowance`).
     crate::capture::recording_allowance::invalidate_label(&app_state, &payload.label);
@@ -269,11 +290,6 @@ pub(crate) fn handle_sync_completed(app: &AppHandle, mut payload: events::SyncCo
     // Update per-file failure counters from the finalized session.
     update_failure_counts(app, &payload.label);
 
-    // Snapshot the cycle's completed files from session state before the next
-    // cycle starts. Capped by MAX_NOTIFICATION_FILES and again by the reported
-    // completion counts so a multi-cycle residue of stale Completed files can't
-    // over-report.
-    let reported_count = payload.files_uploaded + payload.files_downloaded + payload.files_deleted_locally + payload.files_deleted_remotely;
     let max_files = reported_count.min(crate::sync::progress::MAX_NOTIFICATION_FILES);
     payload.files = crate::sync::progress::collect_cycle_files_for_label(&app_state.sync, &payload.label, max_files);
     events::mark_trashed_deletes(&mut payload.files, payload.files_deleted_remotely, payload.files_trashed_remotely);
@@ -1071,6 +1087,7 @@ fn handle_sync_stopped(app: &AppHandle, label: String) {
     // A paused or removed drive must not serve a listing from before it
     // stopped; a resume fetches afresh.
     app_state.remote_listing_cache.invalidate(&label);
+    app_state.uploader_attribution.invalidate_drive(&label);
     // Drop this drive's folder-entity-sync throttle stamp so a resume / re-add
     // syncs immediately instead of being gated by the prior episode's last-run
     // time.
@@ -1122,6 +1139,7 @@ fn handle_sync_reset<R: tauri::Runtime>(app: &AppHandle<R>, account_id: String, 
     app_state.empty_remote.clear_all();
     // Cached listings belong to the previous account's drives.
     app_state.remote_listing_cache.clear_all();
+    app_state.uploader_attribution.clear_all();
     // And the recording counts, read from the previous account's drive.
     crate::capture::recording_allowance::clear(&app_state);
     // And for the folder-restore gate — its armed flags describe the previous

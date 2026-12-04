@@ -15,9 +15,16 @@ describe("OAuth provider buttons", () => {
   // A hardcoded `disabled={true}` is invisible in the UI and easy to
   // reintroduce, so it is pinned here.
   it("offers every supported provider on the same terms", () => {
-    for (const provider of ["google", "github", "apple"]) {
+    for (const provider of ["apple", "google", "github"]) {
       expect(source).toContain(`<OAuthButton provider="${provider}" disabled={disabled} />`);
     }
+  });
+
+  it("lists Apple, Google, then GitHub", () => {
+    const at = (provider: string) =>
+      source.indexOf(`<OAuthButton provider="${provider}" disabled={disabled} />`);
+    expect(at("apple")).toBeLessThan(at("google"));
+    expect(at("google")).toBeLessThan(at("github"));
   });
 
   it("hardcodes no provider as disabled", () => {
