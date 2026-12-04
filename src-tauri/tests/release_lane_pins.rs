@@ -1260,8 +1260,9 @@ fn toml_section<'a>(text: &'a str, header: &str) -> Vec<&'a str> {
         if line.is_empty() || line.starts_with('#') {
             continue;
         }
-        if line.starts_with('[') && line.ends_with(']') {
-            in_section = line == header;
+        let header_candidate = line.split('#').next().unwrap_or("").trim();
+        if header_candidate.starts_with('[') && header_candidate.ends_with(']') {
+            in_section = header_candidate == header;
             continue;
         }
         if in_section {
@@ -1326,17 +1327,23 @@ fn release_builds_keep_devtools_off_by_default() {
 
     let main_rs = repo_file("src/main.rs");
     let main_lines: Vec<&str> = main_rs.lines().map(str::trim).collect();
-    let open_pos = main_lines
+    let open_positions: Vec<usize> = main_lines
         .iter()
-        .position(|line| line.contains("win.open_devtools()"))
-        .expect("main.rs calls win.open_devtools()");
-    let window_start = open_pos.saturating_sub(4);
-    assert!(
-        main_lines[window_start..open_pos]
-            .iter()
-            .any(|line| *line == "#[cfg(any(debug_assertions, feature = \"devtools\"))]"),
-        "win.open_devtools() in src/main.rs must be gated with #[cfg(any(debug_assertions, feature = \"devtools\"))]"
-    );
+        .enumerate()
+        .filter(|(_, line)| !line.starts_with("//") && line.contains("open_devtools("))
+        .map(|(idx, _)| idx)
+        .collect();
+    assert!(!open_positions.is_empty(), "expected at least one open_devtools() call in src/main.rs");
+    for open_pos in open_positions {
+        let window_start = open_pos.saturating_sub(4);
+        assert!(
+            main_lines[window_start..open_pos]
+                .iter()
+                .any(|line| *line == "#[cfg(any(debug_assertions, feature = \"devtools\"))]"),
+            "open_devtools() at src/main.rs:{} must be gated with #[cfg(any(debug_assertions, feature = \"devtools\"))]",
+            open_pos + 1
+        );
+    }
 }
 
 /// Dev and test builds omit DWARF debug info (`[profile.dev] debug = false`)
