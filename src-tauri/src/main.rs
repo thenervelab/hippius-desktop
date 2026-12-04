@@ -1402,10 +1402,11 @@ pub fn setup(builder: Builder<Wry>) -> Builder<Wry> {
         let win = app.get_webview_window("main").expect("main window not found");
 
         // Open devtools on startup when `HIPPIUS_DEVTOOLS=1` is set in the
-        // environment. Works in both debug and release builds because the
-        // Tauri `devtools` feature is enabled in Cargo.toml. Use this to
-        // inspect OAuth/recovery flows without rebuilding a debug DMG:
-        //     HIPPIUS_DEVTOOLS=1 pnpm tauri:static -- --release
+        // environment. Compiled only in debug builds or when the opt-in
+        // `devtools` Cargo feature is enabled, so shipped release builds never
+        // expose the web inspector:
+        //     HIPPIUS_DEVTOOLS=1 pnpm tauri:static -- --release --features devtools
+        #[cfg(any(debug_assertions, feature = "devtools"))]
         if std::env::var("HIPPIUS_DEVTOOLS").as_deref() == Ok("1") {
             info!("HIPPIUS_DEVTOOLS=1 — opening devtools on main window");
             win.open_devtools();
