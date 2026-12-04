@@ -14,25 +14,33 @@
 //! `(label, wire_ss58, wire_folder_hash, subfolder)` for [`ATTRIBUTION_TTL`].
 //!
 //! Design properties:
+//! - **Non-blocking local listings.** Listings NEVER wait on HTTP requests:
+//!   they apply whatever is currently in the in-memory cache (including
+//!   stale-while-revalidate entries) and return immediately. Cache misses and
+//!   stale levels schedule a single-flight background refresh task that emits
+//!   `hcfs_attribution_updated` only when attribution actually changed or
+//!   populated, so mounted UI views re-read from the warm cache.
 //! - **Zero `/browse` traffic for solo private drives.** Member drives are
 //!   known locally from `sync_paths` (`is_member == true`). Owned shared
-//!   drives are tracked via a cached account-wide set of shared folder hashes,
-//!   populated for free whenever `list_owned_drive_sharing` runs and refreshed
-//!   lazily (at most one `GET /list_folders/{account}` per [`OWNED_SHARING_TTL`])
-//!   on cold start.
-//! - **Single-flight deduplication.** Concurrent listings for the same level
-//!   share one `/browse` walk via a per-level async mutex.
+//!   drives (`member_count > 0`) are tracked via a cached account-wide set of
+//!   shared folder hashes, populated for free whenever
+//!   `list_owned_drive_sharing` runs and probed lazily in the background (at
+//!   most one `GET /list_folders/{account}` per [`OWNED_SHARING_TTL`]) on cold
+//!   start.
+//! - **Stale-while-revalidate on sync.** `SyncCompleted` only marks a drive
+//!   stale when the cycle actually changed files, retaining previously cached
+//!   uploader names while refreshing in the background so active shared drives
+//!   never flash blank. `SyncStopped` drops the drive's slots; `SyncReset` and
+//!   logout wipe everything and advance a generation counter so in-flight
+//!   background fetches from an earlier session cannot write back stale data.
 //! - **Offline-safe and bounded.** Short per-request ([`REQUEST_TIMEOUT`]) and
 //!   per-level ([`LEVEL_FETCH_BUDGET`]) timeouts, a page cap
-//!   ([`MAX_ATTRIBUTION_PAGES`]), and a short failure cooldown
-//!   ([`FAILURE_TTL`]) ensure an unreachable server never fails or stalls a
-//!   local listing.
-//! - **Lifecycle-aligned invalidation.** Invalidated per drive on
-//!   `SyncCompleted` and `SyncStopped`, and wiped on `SyncReset` and logout —
-//!   matching [`crate::sync::listing_cache::RemoteListingCache`].
+//!   ([`MAX_ATTRIBUTION_PAGES`]), and a 60-second failure cooldown
+//!   ([`FAILURE_TTL`]) ensure an unreachable server never stalls listings or
+//!   spams background retries.
 
 use std::collections::{HashMap, HashSet};
-use std::future::Future;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -45,6 +53,7 @@ use crate::error::{AppError, Result};
 use crate::sync::files::{FileEntry, UserFileEntry};
 use crate::sync::identity::{DriveIdentity, lookup_drive_identity};
 use crate::sync::remote::{BROWSE_PAGE_LIMIT, BrowsePage, build_browse_url, get_server_url, present_email};
+use crate::sync::tauri_bridge::TauriSyncBridge;
 
 /// How long one level's attribution map serves listings without re-fetching.
 const ATTRIBUTION_TTL: Duration = Duration::from_secs(60);
@@ -52,25 +61,25 @@ const ATTRIBUTION_TTL: Duration = Duration::from_secs(60);
 /// How long the account-wide set of shared own folder hashes stays fresh.
 const OWNED_SHARING_TTL: Duration = Duration::from_secs(60);
 
-/// Cooldown after a failed fetch so an offline device does not stall repeated
-/// listings against an unreachable server.
-const FAILURE_TTL: Duration = Duration::from_secs(5);
+/// Cooldown after a failed background fetch so an offline device does not
+/// repeatedly hit an unreachable server on every listing.
+const FAILURE_TTL: Duration = Duration::from_secs(60);
 
 /// Maximum cached `(drive, subfolder)` levels kept in memory at once.
 const MAX_LEVELS: usize = 64;
 
-/// Per-request HTTP timeout for optional local-listing enrichment. Shorter
-/// than `AppState::api_client`'s 30s default so a blackholed network never
-/// makes a local folder appear frozen.
+/// Per-request HTTP timeout for background local-listing enrichment.
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// Total wall-clock budget for paginating a single directory level.
+/// Total wall-clock budget for paginating a single directory level in the
+/// background.
 const LEVEL_FETCH_BUDGET: Duration = Duration::from_secs(8);
 
 /// Maximum `/browse` pages read per directory level (`25 * 200 = 5,000` rows).
 const MAX_ATTRIBUTION_PAGES: usize = 25;
 
-/// Maximum uncached parent folders fetched during one recursive local search.
+/// Maximum uncached parent folders refreshed in the background for one
+/// recursive local search.
 const MAX_SEARCH_ENRICH_FOLDERS: usize = 10;
 
 /// Uploader attribution for one file on a shared drive, normalized with the
@@ -86,9 +95,10 @@ impl FileUploader {
     /// Normalize attribution from a `/browse` `RemoteFileEntry`.
     ///
     /// Returns `None` when the server provided no usable attribution (blank
-    /// strings and `@hippius.local` system placeholder emails are dropped).
+    /// `uploaded_by`, blank `uploaded_by_name`, and absent/placeholder email)
+    /// so we don't store empty shells in the cache.
     pub(crate) fn from_remote(entry: &RemoteFileEntry) -> Option<Self> {
-        let uploaded_by = entry.uploaded_by.as_deref().filter(|s| !s.is_empty()).map(str::to_string);
+        let uploaded_by = entry.uploaded_by.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
         let uploaded_by_name = entry
             .uploaded_by_name
             .as_deref()
@@ -110,7 +120,8 @@ impl FileUploader {
 /// Cache key for one directory level of one synced drive.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 struct LevelKey {
-    /// Local drive label — the unit invalidated on `SyncCompleted` / `SyncStopped`.
+    /// Local drive label — the unit marked stale on `SyncCompleted` and
+    /// removed on `SyncStopped`.
     label: String,
     /// Wire namespace owner (session account for own drives, owner for member drives).
     ss58: String,
@@ -122,6 +133,10 @@ struct LevelKey {
 
 struct CachedLevel {
     fetched_at: Instant,
+    /// Set by `mark_drive_stale` after a file-changing `SyncCompleted` cycle:
+    /// existing names keep serving listings immediately while one background
+    /// refresh fetches the latest attribution.
+    stale: bool,
     /// Keyed by lowercase hex `path_hash` (matching `FileEntry.arion_hash`).
     by_path_hash: Arc<HashMap<String, FileUploader>>,
 }
@@ -130,25 +145,81 @@ struct CachedLevel {
 struct LevelSlotData {
     cached: Option<CachedLevel>,
     failed_at: Option<Instant>,
+    refreshing: bool,
 }
 
-type LevelSlot = Arc<tokio::sync::Mutex<LevelSlotData>>;
+/// Per-level state behind a fast synchronous mutex (never held across `.await`)
+/// so local listings can always read cached/stale names in nanoseconds even
+/// while a background refresh is in flight.
+#[derive(Default)]
+struct LevelSlotInner {
+    data: Mutex<LevelSlotData>,
+}
 
-/// Cached set of folder hashes for own drives that are shared (have members or
-/// invites), scoped to a single account so account switches never bleed.
+impl LevelSlotInner {
+    fn lock_data(&self) -> std::sync::MutexGuard<'_, LevelSlotData> {
+        self.data.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+}
+
+type LevelSlot = Arc<LevelSlotInner>;
+
+/// RAII guard clearing `LevelSlotData::refreshing` even if a spawned task is
+/// cancelled or panics.
+struct LevelRefreshGuard {
+    slot: LevelSlot,
+}
+
+impl Drop for LevelRefreshGuard {
+    fn drop(&mut self) {
+        self.slot.lock_data().refreshing = false;
+    }
+}
+
+/// Cached set of folder hashes for own drives that have joined members
+/// (`member_count > 0`), scoped to a single account so account switches never
+/// bleed.
 #[derive(Default)]
 struct OwnedSharedData {
     account_id: Option<String>,
     fetched_at: Option<Instant>,
     failed_at: Option<Instant>,
+    refreshing: bool,
     hashes: HashSet<String>,
+}
+
+/// RAII guard clearing `OwnedSharedData::refreshing` even if a spawned probe
+/// task is cancelled or panics.
+struct OwnedProbeGuard {
+    cache: Arc<UploaderAttributionCache>,
+}
+
+impl Drop for OwnedProbeGuard {
+    fn drop(&mut self) {
+        self.cache.lock_owned().refreshing = false;
+    }
+}
+
+/// Non-blocking cache read for one level.
+struct LevelPeek {
+    map: Option<Arc<HashMap<String, FileUploader>>>,
+    needs_refresh: bool,
+}
+
+/// Non-blocking cache read for own-drive shared status.
+struct OwnedSharedPeek {
+    is_shared: bool,
+    needs_probe: bool,
 }
 
 /// Per-level uploader attribution cache plus owned-shared-drive index.
 pub struct UploaderAttributionCache {
     levels: Mutex<HashMap<LevelKey, (Instant, LevelSlot)>>,
     owned_shared_data: Mutex<OwnedSharedData>,
-    owned_shared_fetch: tokio::sync::Mutex<()>,
+    /// Monotonic generation bumped on `clear_all()` so an in-flight background
+    /// task from an earlier account/session cannot write back after logout or
+    /// `SyncReset`.
+    generation: AtomicU64,
     ttl: Duration,
     owned_sharing_ttl: Duration,
     failure_ttl: Duration,
@@ -175,7 +246,7 @@ impl UploaderAttributionCache {
         Self {
             levels: Mutex::new(HashMap::new()),
             owned_shared_data: Mutex::new(OwnedSharedData::default()),
-            owned_shared_fetch: tokio::sync::Mutex::new(()),
+            generation: AtomicU64::new(0),
             ttl,
             owned_sharing_ttl,
             failure_ttl,
@@ -191,8 +262,9 @@ impl UploaderAttributionCache {
         self.owned_shared_data.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    /// Record the complete account-wide set of shared own folder hashes (e.g.
-    /// from `list_owned_drive_sharing` after `http_list_owner_folders`).
+    /// Record the complete account-wide set of shared own folder hashes
+    /// (`member_count > 0`, e.g. from `list_owned_drive_sharing` after
+    /// `http_list_owner_folders`).
     pub fn record_owned_shared_hashes(&self, account_id: &str, hashes: HashSet<String>) {
         let mut owned = self.lock_owned();
         owned.account_id = Some(account_id.to_string());
@@ -210,8 +282,25 @@ impl UploaderAttributionCache {
         owned.hashes.clear();
     }
 
-    /// Drop every cached level belonging to `label`. Called on `SyncCompleted`
-    /// and `SyncStopped` (pause / drive removal).
+    /// Mark every cached level belonging to `label` as stale while keeping the
+    /// existing uploader maps intact (stale-while-revalidate). Called on
+    /// `SyncCompleted` when the cycle actually changed files.
+    pub fn mark_drive_stale(&self, label: &str) {
+        let slots: Vec<LevelSlot> = {
+            let map = self.lock_levels();
+            map.iter().filter(|(k, _)| k.label == label).map(|(_, (_, s))| Arc::clone(s)).collect()
+        };
+        for slot in slots {
+            let mut data = slot.lock_data();
+            if let Some(cached) = &mut data.cached {
+                cached.stale = true;
+            }
+            data.failed_at = None;
+        }
+    }
+
+    /// Drop every cached level belonging to `label`. Called on `SyncStopped`
+    /// (pause / drive removal).
     pub fn invalidate_drive(&self, label: &str) {
         self.lock_levels().retain(|key, _| key.label != label);
     }
@@ -219,39 +308,75 @@ impl UploaderAttributionCache {
     /// Drop every cached level and the owned-shared set. Called on `SyncReset`
     /// and logout.
     pub fn clear_all(&self) {
+        self.generation.fetch_add(1, Ordering::AcqRel);
         self.lock_levels().clear();
         let mut owned = self.lock_owned();
-        *owned = OwnedSharedData::default();
+        let refreshing = owned.refreshing;
+        *owned = OwnedSharedData {
+            refreshing,
+            ..OwnedSharedData::default()
+        };
     }
 
-    /// Check whether `folder_hash` is a shared own drive for `account_id`,
-    /// fetching the account's folder list with `fetch` only when the cache is
-    /// empty/stale and outside [`Self::failure_ttl`].
-    async fn is_own_drive_shared<F, Fut, E>(&self, account_id: &str, folder_hash: &str, fetch: F) -> bool
-    where
-        F: FnOnce() -> Fut,
-        Fut: Future<Output = std::result::Result<HashSet<String>, E>>,
-        E: std::fmt::Display,
-    {
-        // Fast path: check cached set without awaiting the fetch mutex.
-        if let Some(answer) = self.cached_own_drive_shared(account_id, folder_hash) {
-            return answer;
-        }
+    /// Non-blocking check of whether `folder_hash` is a shared own drive for
+    /// `account_id`, plus whether a background probe should be started.
+    fn peek_own_drive_shared(&self, account_id: &str, folder_hash: &str) -> OwnedSharedPeek {
+        let owned = self.lock_owned();
+        let same_account = owned.account_id.as_deref() == Some(account_id);
+        let is_shared = same_account && owned.hashes.contains(folder_hash);
+        let is_fresh = same_account && owned.fetched_at.is_some_and(|at| at.elapsed() < self.owned_sharing_ttl);
+        let in_cooldown = same_account && owned.failed_at.is_some_and(|at| at.elapsed() < self.failure_ttl);
+        let needs_probe = !owned.refreshing && !is_fresh && !in_cooldown;
+        OwnedSharedPeek { is_shared, needs_probe }
+    }
 
-        let _guard = self.owned_shared_fetch.lock().await;
-        // Re-check under single-flight guard in case a sibling just fetched.
-        if let Some(answer) = self.cached_own_drive_shared(account_id, folder_hash) {
-            return answer;
+    /// Atomically claim the single-flight owned-shared probe slot if one is
+    /// needed. Returns `None` if already fresh, in cooldown, or refreshing.
+    fn try_begin_owned_probe(self: &Arc<Self>, account_id: &str) -> Option<(u64, OwnedProbeGuard)> {
+        let generation = self.generation.load(Ordering::Acquire);
+        let mut owned = self.lock_owned();
+        let same_account = owned.account_id.as_deref() == Some(account_id);
+        let is_fresh = same_account && owned.fetched_at.is_some_and(|at| at.elapsed() < self.owned_sharing_ttl);
+        let in_cooldown = same_account && owned.failed_at.is_some_and(|at| at.elapsed() < self.failure_ttl);
+        if owned.refreshing || is_fresh || in_cooldown {
+            return None;
         }
+        owned.refreshing = true;
+        Some((generation, OwnedProbeGuard { cache: Arc::clone(self) }))
+    }
 
-        match fetch().await {
+    /// Record the result of a background owned-shared probe.
+    ///
+    /// Returns `(discovered_new_shared, hashes)` where `discovered_new_shared`
+    /// is `true` only if the probe succeeded, the generation is still current,
+    /// and the set of shared own drives now contains hashes that were not
+    /// previously cached for this account.
+    fn finish_owned_probe<E: std::fmt::Display>(
+        &self,
+        account_id: &str,
+        start_gen: u64,
+        result: std::result::Result<HashSet<String>, E>,
+    ) -> (bool, HashSet<String>) {
+        if self.generation.load(Ordering::Acquire) != start_gen {
+            return (false, HashSet::new());
+        }
+        match result {
             Ok(hashes) => {
-                let is_shared = hashes.contains(folder_hash);
-                self.record_owned_shared_hashes(account_id, hashes);
-                is_shared
+                let mut owned = self.lock_owned();
+                let same_account = owned.account_id.as_deref() == Some(account_id);
+                let discovered_new_shared = if same_account {
+                    hashes.iter().any(|h| !owned.hashes.contains(h))
+                } else {
+                    !hashes.is_empty()
+                };
+                owned.account_id = Some(account_id.to_string());
+                owned.fetched_at = Some(Instant::now());
+                owned.failed_at = None;
+                owned.hashes.clone_from(&hashes);
+                (discovered_new_shared, hashes)
             }
             Err(err) => {
-                debug!(error = %err, "Owned shared-drive probe failed; skipping attribution enrichment");
+                debug!(error = %err, "Owned shared-drive probe failed; backing off");
                 let mut owned = self.lock_owned();
                 if owned.account_id.as_deref() != Some(account_id) {
                     owned.fetched_at = None;
@@ -259,94 +384,99 @@ impl UploaderAttributionCache {
                 }
                 owned.account_id = Some(account_id.to_string());
                 owned.failed_at = Some(Instant::now());
-                false
+                (false, HashSet::new())
             }
         }
     }
 
-    /// Returns `Some(bool)` if the owned-shared cache already has a fresh
-    /// answer (or is inside failure cooldown) for `account_id`.
-    fn cached_own_drive_shared(&self, account_id: &str, folder_hash: &str) -> Option<bool> {
-        let owned = self.lock_owned();
-        if owned.account_id.as_deref() != Some(account_id) {
-            return None;
-        }
-        if owned.fetched_at.is_some_and(|at| at.elapsed() < self.owned_sharing_ttl) {
-            return Some(owned.hashes.contains(folder_hash));
-        }
-        if owned.failed_at.is_some_and(|at| at.elapsed() < self.failure_ttl) {
-            return Some(false);
-        }
-        None
-    }
-
-    /// Non-fetching read of one cached level, if present and still fresh.
-    fn get_cached_level(&self, label: &str, ss58: &str, folder_hash: &str, subfolder: &str) -> Option<Arc<HashMap<String, FileUploader>>> {
-        let key = LevelKey {
-            label: label.to_string(),
-            ss58: ss58.to_string(),
-            folder_hash: folder_hash.to_string(),
-            subfolder: subfolder.to_string(),
-        };
+    /// Non-blocking read of one cached level (fresh OR stale-while-revalidate),
+    /// plus whether a background refresh should be started.
+    fn peek_level(&self, key: &LevelKey) -> LevelPeek {
         let slot = {
             let mut map = self.lock_levels();
-            let entry = map.get_mut(&key)?;
-            entry.0 = Instant::now();
-            Arc::clone(&entry.1)
+            match map.get_mut(key) {
+                Some((last_used, slot)) => {
+                    *last_used = Instant::now();
+                    Arc::clone(slot)
+                }
+                None => {
+                    return LevelPeek {
+                        map: None,
+                        needs_refresh: true,
+                    };
+                }
+            }
         };
-        let guard = slot.try_lock().ok()?;
-        guard
-            .cached
-            .as_ref()
-            .filter(|c| c.fetched_at.elapsed() < self.ttl)
-            .map(|c| Arc::clone(&c.by_path_hash))
+
+        let data = slot.lock_data();
+        let map = data.cached.as_ref().map(|c| Arc::clone(&c.by_path_hash));
+        let is_fresh = data.cached.as_ref().is_some_and(|c| !c.stale && c.fetched_at.elapsed() < self.ttl);
+        let in_cooldown = data.failed_at.is_some_and(|at| at.elapsed() < self.failure_ttl);
+        let needs_refresh = !data.refreshing && !is_fresh && !in_cooldown;
+        LevelPeek { map, needs_refresh }
     }
 
-    /// Get the attribution map for one directory level, calling `fetch` at
-    /// most once per concurrent wave on cache miss.
-    async fn get_or_fetch_level<F, Fut, E>(
-        &self,
-        label: &str,
-        ss58: &str,
-        folder_hash: &str,
-        subfolder: &str,
-        fetch: F,
-    ) -> Option<Arc<HashMap<String, FileUploader>>>
-    where
-        F: FnOnce() -> Fut,
-        Fut: Future<Output = std::result::Result<HashMap<String, FileUploader>, E>>,
-        E: std::fmt::Display,
-    {
-        let key = LevelKey {
-            label: label.to_string(),
-            ss58: ss58.to_string(),
-            folder_hash: folder_hash.to_string(),
-            subfolder: subfolder.to_string(),
-        };
+    /// Atomically claim the single-flight refresh slot for `key` if a refresh
+    /// is still needed. Returns `None` if already fresh, in cooldown, or
+    /// currently refreshing.
+    fn try_begin_level_refresh(&self, key: LevelKey) -> Option<(u64, LevelSlot, LevelRefreshGuard)> {
+        let generation = self.generation.load(Ordering::Acquire);
         let slot = self.slot(key);
-        let mut held = slot.lock().await;
-
-        if let Some(cached) = held.cached.as_ref().filter(|c| c.fetched_at.elapsed() < self.ttl) {
-            return Some(Arc::clone(&cached.by_path_hash));
-        }
-        if held.failed_at.is_some_and(|at| at.elapsed() < self.failure_ttl) {
+        let mut data = slot.lock_data();
+        let is_fresh = data.cached.as_ref().is_some_and(|c| !c.stale && c.fetched_at.elapsed() < self.ttl);
+        let in_cooldown = data.failed_at.is_some_and(|at| at.elapsed() < self.failure_ttl);
+        if data.refreshing || is_fresh || in_cooldown {
             return None;
         }
+        data.refreshing = true;
+        drop(data);
+        Some((generation, Arc::clone(&slot), LevelRefreshGuard { slot }))
+    }
 
-        match fetch().await {
+    /// Store the result of a background `/browse` level fetch if the slot and
+    /// cache generation are still live.
+    ///
+    /// Returns `true` only when the attribution map actually changed (new
+    /// non-empty attribution on a cold miss, or different uploader entries on a
+    /// refresh) so the caller emits `hcfs_attribution_updated` only when UI
+    /// rows will actually change.
+    fn finish_level_refresh<E: std::fmt::Display>(
+        &self,
+        key: &LevelKey,
+        start_gen: u64,
+        slot: &LevelSlot,
+        result: std::result::Result<HashMap<String, FileUploader>, E>,
+    ) -> bool {
+        if self.generation.load(Ordering::Acquire) != start_gen {
+            return false;
+        }
+        let still_live = {
+            let map = self.lock_levels();
+            map.get(key).is_some_and(|(_, current)| Arc::ptr_eq(current, slot))
+        };
+        if !still_live {
+            return false;
+        }
+
+        let mut data = slot.lock_data();
+        match result {
             Ok(by_path_hash) => {
-                let by_path_hash = Arc::new(by_path_hash);
-                held.failed_at = None;
-                held.cached = Some(CachedLevel {
+                let changed = data
+                    .cached
+                    .as_ref()
+                    .map_or(!by_path_hash.is_empty(), |prev| *prev.by_path_hash != by_path_hash);
+                data.failed_at = None;
+                data.cached = Some(CachedLevel {
                     fetched_at: Instant::now(),
-                    by_path_hash: Arc::clone(&by_path_hash),
+                    stale: false,
+                    by_path_hash: Arc::new(by_path_hash),
                 });
-                Some(by_path_hash)
+                changed
             }
             Err(err) => {
-                debug!(label = %label, subfolder = %subfolder, error = %err, "Attribution browse fetch failed");
-                held.failed_at = Some(Instant::now());
-                None
+                debug!(label = %key.label, subfolder = %key.subfolder, error = %err, "Attribution browse fetch failed; backing off");
+                data.failed_at = Some(Instant::now());
+                false
             }
         }
     }
@@ -368,7 +498,7 @@ impl UploaderAttributionCache {
         {
             slots.remove(&oldest_key);
         }
-        let slot = Arc::new(tokio::sync::Mutex::new(LevelSlotData::default()));
+        let slot = Arc::new(LevelSlotInner::default());
         slots.insert(key, (now, Arc::clone(&slot)));
         slot
     }
@@ -379,7 +509,7 @@ impl UploaderAttributionCache {
 /// while `hcfs-server` stores NFC relative paths).
 pub(crate) fn normalize_subfolder(subfolder: Option<&str>) -> String {
     use unicode_normalization::UnicodeNormalization;
-    subfolder.map_or_default(|s| s.trim_matches('/').nfc().collect())
+    subfolder.map_or_else(String::new, |s| s.trim_matches('/').nfc().collect())
 }
 
 /// Extract the drive-relative parent directory of a relative file path
@@ -390,37 +520,6 @@ pub(crate) fn parent_subfolder_of(rel_path: &str) -> String {
         .trim_matches('/')
         .rsplit_once('/')
         .map_or_else(String::new, |(parent, _)| parent.nfc().collect())
-}
-
-/// Resolve the wire identity of `(account_id, label)` if — and only if — it is
-/// a shared drive (either a member drive or an own drive that has been shared).
-/// Returns `None` for solo private drives or if the drive/DB isn't ready.
-async fn resolve_shared_drive_identity(state: &AppState, account_id: &str, label: &str) -> Option<DriveIdentity> {
-    let pool = state.pool().ok()?;
-    let identity = lookup_drive_identity(pool, account_id, label).await.ok().flatten()?;
-    if identity.is_member {
-        return Some(identity);
-    }
-
-    let is_shared = state
-        .uploader_attribution
-        .is_own_drive_shared(account_id, &identity.wire_folder_hash, || async {
-            let server_url = get_server_url(pool, account_id).await?;
-            let base = crate::sync::region::resolve_base_url(&server_url);
-            let token = get_api_token(pool, account_id)
-                .await?
-                .ok_or_else(|| AppError::Auth("No authentication token".into()))?;
-            let folders = tokio::time::timeout(
-                REQUEST_TIMEOUT,
-                crate::shared_drives::commands::http_list_owner_folders(&state.api_client, base, &token, account_id),
-            )
-            .await
-            .map_err(|_| AppError::Hcfs("list-folders timed out".into()))??;
-            Ok::<HashSet<String>, AppError>(folders.into_iter().filter(|f| f.member_count > 0).map(|f| f.folder_hash).collect())
-        })
-        .await;
-
-    is_shared.then_some(identity)
 }
 
 /// Fetch one directory level's uploader attribution map directly from `/browse`,
@@ -483,9 +582,9 @@ pub(crate) async fn fetch_level_attribution_http(
     .map_err(|_| AppError::Hcfs("attribution browse budget exceeded".into()))?
 }
 
-/// Resolve `(base_url, bearer_token)` for HCFS HTTP calls once per operation.
-async fn resolve_hcfs_http_target(state: &AppState, account_id: &str) -> Result<(String, String)> {
-    let pool = state.pool()?;
+/// Resolve `(base_url, bearer_token)` for HCFS HTTP calls once per background
+/// refresh task.
+async fn resolve_hcfs_http_target(pool: &sqlx::SqlitePool, account_id: &str) -> Result<(String, String)> {
     let server_url = get_server_url(pool, account_id).await?;
     let base = crate::sync::region::resolve_base_url(&server_url).to_string();
     let token = get_api_token(pool, account_id)
@@ -494,56 +593,170 @@ async fn resolve_hcfs_http_target(state: &AppState, account_id: &str) -> Result<
     Ok((base, token))
 }
 
-/// Fetch (or read from cache) one directory level's attribution map for an
-/// already-resolved shared `DriveIdentity`.
-async fn level_attribution_map(
-    state: &AppState,
-    account_id: &str,
-    label: &str,
-    identity: &DriveIdentity,
-    subfolder: &str,
-) -> Option<Arc<HashMap<String, FileUploader>>> {
-    state
-        .uploader_attribution
-        .get_or_fetch_level(label, &identity.wire_ss58, &identity.wire_folder_hash, subfolder, || async {
-            let (base, token) = resolve_hcfs_http_target(state, account_id).await?;
-            fetch_level_attribution_http(
-                &state.api_client,
-                &base,
-                &token,
-                &identity.wire_ss58,
-                &identity.wire_folder_hash,
-                subfolder,
-            )
-            .await
-        })
-        .await
+/// Owned handles cloned into detached background refresh tasks so local
+/// listings return immediately without borrowing `&AppState`.
+struct BackgroundCtx {
+    cache: Arc<UploaderAttributionCache>,
+    sync_bridge: Arc<TauriSyncBridge>,
+    http: reqwest::Client,
+    pool: sqlx::SqlitePool,
+    account_id: String,
 }
 
-/// Same as [`level_attribution_map`], reusing a pre-resolved `(base_url, token)`
-/// pair so a multi-folder fan-out resolves credentials only once.
-async fn level_attribution_map_with_target(
-    state: &AppState,
-    base_url: &str,
-    token: &str,
-    label: &str,
-    identity: &DriveIdentity,
-    subfolder: &str,
-) -> Option<Arc<HashMap<String, FileUploader>>> {
-    state
-        .uploader_attribution
-        .get_or_fetch_level(label, &identity.wire_ss58, &identity.wire_folder_hash, subfolder, || async {
-            fetch_level_attribution_http(
-                &state.api_client,
-                base_url,
-                token,
-                &identity.wire_ss58,
-                &identity.wire_folder_hash,
-                subfolder,
+impl BackgroundCtx {
+    fn from_state(state: &AppState, pool: &sqlx::SqlitePool, account_id: &str) -> Self {
+        Self {
+            cache: Arc::clone(&state.uploader_attribution),
+            sync_bridge: Arc::clone(&state.sync_bridge),
+            http: state.api_client.clone(),
+            pool: pool.clone(),
+            account_id: account_id.to_string(),
+        }
+    }
+}
+
+/// Fetch one or more uncached/stale levels in a single detached background task
+/// and emit `hcfs_attribution_updated` once if any level's attribution changed.
+fn spawn_levels_refresh(ctx: BackgroundCtx, label: String, identity: DriveIdentity, subfolders: Vec<String>) {
+    let mut claimed = Vec::new();
+    for subfolder in subfolders {
+        let key = LevelKey {
+            label: label.clone(),
+            ss58: identity.wire_ss58.clone(),
+            folder_hash: identity.wire_folder_hash.clone(),
+            subfolder,
+        };
+        if let Some((start_gen, slot, guard)) = ctx.cache.try_begin_level_refresh(key.clone()) {
+            claimed.push((key, start_gen, slot, guard));
+        }
+    }
+    if claimed.is_empty() {
+        return;
+    }
+
+    tokio::spawn(async move {
+        let target = resolve_hcfs_http_target(&ctx.pool, &ctx.account_id).await;
+        let mut any_changed = false;
+        match target {
+            Ok((base_url, token)) => {
+                let results = futures_util::future::join_all(claimed.into_iter().map(|(key, start_gen, slot, guard)| {
+                    let http = &ctx.http;
+                    let base_url = &base_url;
+                    let token = &token;
+                    async move {
+                        let res = fetch_level_attribution_http(http, base_url, token, &key.ss58, &key.folder_hash, &key.subfolder).await;
+                        (key, start_gen, slot, guard, res)
+                    }
+                }))
+                .await;
+
+                for (key, start_gen, slot, guard, res) in results {
+                    if ctx.cache.finish_level_refresh(&key, start_gen, &slot, res) {
+                        any_changed = true;
+                    }
+                    drop(guard);
+                }
+            }
+            Err(err) => {
+                let msg = err.to_string();
+                for (key, start_gen, slot, guard) in claimed {
+                    ctx.cache
+                        .finish_level_refresh(&key, start_gen, &slot, Err::<HashMap<String, FileUploader>, _>(&msg));
+                    drop(guard);
+                }
+            }
+        }
+
+        if any_changed {
+            ctx.sync_bridge.emit_attribution_updated(label);
+        }
+    });
+}
+
+/// Probe `GET /list_folders/{account}` in a detached background task on cold
+/// start (or after TTL expiry), record own drives with `member_count > 0`, and
+/// — if the requested drive turns out to be shared — immediately chain its
+/// `/browse` refresh inside the same background task.
+fn spawn_owned_probe(ctx: BackgroundCtx, label: String, identity: DriveIdentity, subfolders: Vec<String>) {
+    let Some((start_gen, probe_guard)) = ctx.cache.try_begin_owned_probe(&ctx.account_id) else {
+        return;
+    };
+
+    tokio::spawn(async move {
+        let target = resolve_hcfs_http_target(&ctx.pool, &ctx.account_id).await;
+        let probe_res: Result<(HashSet<String>, String, String)> = match target {
+            Ok((base, token)) => match tokio::time::timeout(
+                REQUEST_TIMEOUT,
+                crate::shared_drives::commands::http_list_owner_folders(&ctx.http, &base, &token, &ctx.account_id),
             )
             .await
-        })
-        .await
+            {
+                Ok(Ok(folders)) => {
+                    let hashes = folders.into_iter().filter(|f| f.member_count > 0).map(|f| f.folder_hash).collect();
+                    Ok((hashes, base, token))
+                }
+                Ok(Err(e)) => Err(e),
+                Err(_) => Err(AppError::Hcfs("list-folders timed out".into())),
+            },
+            Err(e) => Err(e),
+        };
+
+        let (discovered_new_shared, hashes, creds) = match probe_res {
+            Ok((hashes, base, token)) => {
+                let (changed, saved) = ctx.cache.finish_owned_probe(&ctx.account_id, start_gen, Ok::<_, AppError>(hashes));
+                (changed, saved, Some((base, token)))
+            }
+            Err(err) => {
+                let (changed, saved) = ctx.cache.finish_owned_probe(&ctx.account_id, start_gen, Err::<HashSet<String>, _>(err));
+                (changed, saved, None)
+            }
+        };
+        drop(probe_guard);
+
+        let mut any_changed = false;
+        let this_drive_is_shared = hashes.contains(&identity.wire_folder_hash);
+        if this_drive_is_shared && let Some((base, token)) = creds {
+            let mut claimed = Vec::new();
+            for subfolder in subfolders {
+                let key = LevelKey {
+                    label: label.clone(),
+                    ss58: identity.wire_ss58.clone(),
+                    folder_hash: identity.wire_folder_hash.clone(),
+                    subfolder,
+                };
+                if let Some((lvl_gen, slot, guard)) = ctx.cache.try_begin_level_refresh(key.clone()) {
+                    claimed.push((key, lvl_gen, slot, guard));
+                }
+            }
+            if !claimed.is_empty() {
+                let results = futures_util::future::join_all(claimed.into_iter().map(|(key, lvl_gen, slot, guard)| {
+                    let http = &ctx.http;
+                    let base = &base;
+                    let token = &token;
+                    async move {
+                        let res = fetch_level_attribution_http(http, base, token, &key.ss58, &key.folder_hash, &key.subfolder).await;
+                        (key, lvl_gen, slot, guard, res)
+                    }
+                }))
+                .await;
+                for (key, lvl_gen, slot, guard, res) in results {
+                    if ctx.cache.finish_level_refresh(&key, lvl_gen, &slot, res) {
+                        any_changed = true;
+                    }
+                    drop(guard);
+                }
+            }
+        }
+
+        // Also notify if the probe discovered OTHER shared own drives (e.g. a
+        // sibling drive in `get_user_files` that saw `refreshing == true` while
+        // this drive ran the single-flight probe) so they can fetch their own
+        // `/browse` attribution on the next cached re-read.
+        let other_shared_discovered = discovered_new_shared && hashes.iter().any(|h| h != &identity.wire_folder_hash);
+        if any_changed || other_shared_discovered {
+            ctx.sync_bridge.emit_attribution_updated(label);
+        }
+    });
 }
 
 /// Apply a level's attribution map onto `entries`, leaving folders and
@@ -561,32 +774,89 @@ fn apply_to_file_entries(entries: &mut [FileEntry], map: &HashMap<String, FileUp
     }
 }
 
-/// Enrich a single directory level's [`FileEntry`] slice with server-side
-/// uploader attribution when `(account_id, label)` is a shared drive.
+/// Enrich a single directory level's [`FileEntry`] slice with cached
+/// server-side uploader attribution when `(account_id, label)` is a shared
+/// drive, and schedule a non-blocking background refresh on cache miss / stale
+/// entry.
 ///
-/// No-ops immediately if there are no synced non-folder entries, if the drive
-/// is a solo private drive, or if the server cannot be reached.
+/// Never blocks on network I/O. No-ops immediately if there are no synced
+/// non-folder entries or if the drive is a known solo private drive.
 pub(crate) async fn enrich_file_entries(state: &AppState, account_id: &str, label: &str, subfolder: Option<&str>, entries: &mut [FileEntry]) {
     if !entries.iter().any(|e| !e.is_folder && !e.arion_hash.is_empty()) {
         return;
     }
-    let Some(identity) = resolve_shared_drive_identity(state, account_id, label).await else {
+    let Ok(pool) = state.pool() else {
+        return;
+    };
+    let Some(identity) = lookup_drive_identity(pool, account_id, label).await.ok().flatten() else {
         return;
     };
     let normalized = normalize_subfolder(subfolder);
-    if let Some(map) = level_attribution_map(state, account_id, label, &identity, &normalized).await {
-        apply_to_file_entries(entries, &map);
+
+    if identity.is_member {
+        let key = LevelKey {
+            label: label.to_string(),
+            ss58: identity.wire_ss58.clone(),
+            folder_hash: identity.wire_folder_hash.clone(),
+            subfolder: normalized.clone(),
+        };
+        let peek = state.uploader_attribution.peek_level(&key);
+        if let Some(map) = peek.map {
+            apply_to_file_entries(entries, &map);
+        }
+        if peek.needs_refresh {
+            spawn_levels_refresh(
+                BackgroundCtx::from_state(state, pool, account_id),
+                label.to_string(),
+                identity,
+                vec![normalized],
+            );
+        }
+        return;
+    }
+
+    let owned_peek = state.uploader_attribution.peek_own_drive_shared(account_id, &identity.wire_folder_hash);
+    if owned_peek.is_shared {
+        let key = LevelKey {
+            label: label.to_string(),
+            ss58: identity.wire_ss58.clone(),
+            folder_hash: identity.wire_folder_hash.clone(),
+            subfolder: normalized.clone(),
+        };
+        let peek = state.uploader_attribution.peek_level(&key);
+        if let Some(map) = peek.map {
+            apply_to_file_entries(entries, &map);
+        }
+        if peek.needs_refresh {
+            spawn_levels_refresh(
+                BackgroundCtx::from_state(state, pool, account_id),
+                label.to_string(),
+                identity.clone(),
+                vec![normalized.clone()],
+            );
+        }
+    }
+    if owned_peek.needs_probe {
+        spawn_owned_probe(
+            BackgroundCtx::from_state(state, pool, account_id),
+            label.to_string(),
+            identity,
+            vec![normalized],
+        );
     }
 }
 
-/// Enrich recursive-search [`UserFileEntry`] results for one drive by looking
-/// up each matched file's parent subfolder (reading cached levels for free and
-/// fetching at most [`MAX_SEARCH_ENRICH_FOLDERS`] uncached folders in parallel).
+/// Enrich recursive-search [`UserFileEntry`] results for one drive from cached
+/// parent-folder attribution maps, scheduling non-blocking background refreshes
+/// for up to [`MAX_SEARCH_ENRICH_FOLDERS`] uncached/stale parent folders.
 pub(crate) async fn enrich_user_file_entries(state: &AppState, account_id: &str, label: &str, entries: &mut [UserFileEntry]) {
     if !entries.iter().any(|e| !e.is_folder && !e.arion_hash.is_empty()) {
         return;
     }
-    let Some(identity) = resolve_shared_drive_identity(state, account_id, label).await else {
+    let Ok(pool) = state.pool() else {
+        return;
+    };
+    let Some(identity) = lookup_drive_identity(pool, account_id, label).await.ok().flatten() else {
         return;
     };
 
@@ -602,49 +872,57 @@ pub(crate) async fn enrich_user_file_entries(state: &AppState, account_id: &str,
         }
     }
 
-    let mut maps: HashMap<String, Arc<HashMap<String, FileUploader>>> = HashMap::new();
-    let mut to_fetch: Vec<String> = Vec::new();
-    for parent in distinct_parents {
-        if let Some(cached) = state
-            .uploader_attribution
-            .get_cached_level(label, &identity.wire_ss58, &identity.wire_folder_hash, &parent)
-        {
-            maps.insert(parent, cached);
-        } else if to_fetch.len() < MAX_SEARCH_ENRICH_FOLDERS {
-            to_fetch.push(parent);
+    let (is_shared, needs_probe) = if identity.is_member {
+        (true, false)
+    } else {
+        let p = state.uploader_attribution.peek_own_drive_shared(account_id, &identity.wire_folder_hash);
+        (p.is_shared, p.needs_probe)
+    };
+
+    if is_shared {
+        let mut maps: HashMap<String, Arc<HashMap<String, FileUploader>>> = HashMap::new();
+        let mut to_refresh: Vec<String> = Vec::new();
+        for parent in &distinct_parents {
+            let key = LevelKey {
+                label: label.to_string(),
+                ss58: identity.wire_ss58.clone(),
+                folder_hash: identity.wire_folder_hash.clone(),
+                subfolder: parent.clone(),
+            };
+            let peek = state.uploader_attribution.peek_level(&key);
+            if let Some(map) = peek.map {
+                maps.insert(parent.clone(), map);
+            }
+            if peek.needs_refresh && to_refresh.len() < MAX_SEARCH_ENRICH_FOLDERS {
+                to_refresh.push(parent.clone());
+            }
+        }
+
+        for entry in entries.iter_mut() {
+            if entry.is_folder || entry.arion_hash.is_empty() {
+                continue;
+            }
+            let parent = parent_subfolder_of(&entry.actual_file_name);
+            if let Some(uploader) = maps.get(&parent).and_then(|m| m.get(&entry.arion_hash)) {
+                entry.uploaded_by.clone_from(&uploader.uploaded_by);
+                entry.uploaded_by_name.clone_from(&uploader.uploaded_by_name);
+                entry.uploaded_by_email.clone_from(&uploader.uploaded_by_email);
+            }
+        }
+
+        if !to_refresh.is_empty() {
+            spawn_levels_refresh(
+                BackgroundCtx::from_state(state, pool, account_id),
+                label.to_string(),
+                identity.clone(),
+                to_refresh,
+            );
         }
     }
 
-    if !to_fetch.is_empty()
-        && let Ok((base_url, token)) = resolve_hcfs_http_target(state, account_id).await
-    {
-        let fetched = futures_util::future::join_all(to_fetch.into_iter().map(|parent| {
-            let identity = identity.clone();
-            let base_url = &base_url;
-            let token = &token;
-            async move {
-                let map = level_attribution_map_with_target(state, base_url, token, label, &identity, &parent).await;
-                (parent, map)
-            }
-        }))
-        .await;
-        for (parent, map) in fetched {
-            if let Some(m) = map {
-                maps.insert(parent, m);
-            }
-        }
-    }
-
-    for entry in entries.iter_mut() {
-        if entry.is_folder || entry.arion_hash.is_empty() {
-            continue;
-        }
-        let parent = parent_subfolder_of(&entry.actual_file_name);
-        if let Some(uploader) = maps.get(&parent).and_then(|m| m.get(&entry.arion_hash)) {
-            entry.uploaded_by.clone_from(&uploader.uploaded_by);
-            entry.uploaded_by_name.clone_from(&uploader.uploaded_by_name);
-            entry.uploaded_by_email.clone_from(&uploader.uploaded_by_email);
-        }
+    if needs_probe {
+        let capped: Vec<String> = distinct_parents.into_iter().take(MAX_SEARCH_ENRICH_FOLDERS).collect();
+        spawn_owned_probe(BackgroundCtx::from_state(state, pool, account_id), label.to_string(), identity, capped);
     }
 }
 
@@ -654,7 +932,7 @@ mod tests {
     use crate::auth::account_key::account_key;
     use hcfs_client::engine::types::SyncedFileInfo;
     use sqlx::sqlite::SqlitePoolOptions;
-    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::atomic::AtomicUsize;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
     fn make_remote_file(path_hash: [u8; 32], uploaded_by: Option<&str>, name: Option<&str>, email: Option<&str>) -> RemoteFileEntry {
@@ -764,6 +1042,20 @@ mod tests {
         }
     }
 
+    /// Wait until a level slot finishes its background refresh and populates a
+    /// non-stale cached map (bounded so a bug fails loudly instead of hanging).
+    async fn wait_for_level_fresh(cache: &UploaderAttributionCache, key: &LevelKey) {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            let peek = cache.peek_level(key);
+            if peek.map.is_some() && !peek.needs_refresh {
+                return;
+            }
+            assert!(Instant::now() < deadline, "timed out waiting for level {key:?} to warm");
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    }
+
     #[test]
     fn from_remote_normalizes_and_filters_placeholders() {
         let normal = make_remote_file([1; 32], Some("5Member"), Some("  Ada Lovelace  "), Some(" ada@example.com "));
@@ -806,156 +1098,163 @@ mod tests {
         assert_eq!(parent_subfolder_of("Cafe\u{0301}/note.txt"), "Caf\u{00e9}");
     }
 
-    #[tokio::test]
-    async fn level_cache_dedupes_concurrent_fetches_and_respects_invalidation() {
-        let cache = Arc::new(UploaderAttributionCache::with_limits(
-            Duration::from_secs(30),
-            Duration::from_secs(30),
-            Duration::from_secs(5),
-            4,
-        ));
-        let calls = Arc::new(AtomicUsize::new(0));
-        let gate = Arc::new(tokio::sync::Notify::new());
+    #[test]
+    fn default_offline_cooldown_is_at_least_60_seconds() {
+        assert!(
+            FAILURE_TTL >= Duration::from_secs(60),
+            "offline failure cooldown must not hammer unreachable servers every few seconds"
+        );
+    }
 
-        let c1 = Arc::clone(&cache);
-        let calls1 = Arc::clone(&calls);
-        let g1 = Arc::clone(&gate);
-        let t1 = tokio::spawn(async move {
-            c1.get_or_fetch_level("team", "5Owner", "abcdef0123456789", "", || async {
-                calls1.fetch_add(1, Ordering::SeqCst);
-                g1.notified().await;
-                Ok::<_, &str>(HashMap::from([(
-                    "aa".to_string(),
-                    FileUploader {
-                        uploaded_by: Some("5Alice".into()),
-                        uploaded_by_name: Some("Alice".into()),
-                        uploaded_by_email: None,
-                    },
-                )]))
-            })
-            .await
-        });
+    #[test]
+    fn level_cache_single_flight_and_stale_while_revalidate() {
+        let cache = UploaderAttributionCache::with_limits(Duration::from_secs(60), Duration::from_secs(60), Duration::from_secs(60), 4);
+        let key = LevelKey {
+            label: "team".into(),
+            ss58: "5Owner".into(),
+            folder_hash: "abcdef0123456789".into(),
+            subfolder: String::new(),
+        };
 
-        // Let t1 enter the fetch and hold the per-level slot lock.
-        tokio::task::yield_now().await;
+        // Cold miss: peek reports no map and needs_refresh.
+        let p0 = cache.peek_level(&key);
+        assert!(p0.map.is_none());
+        assert!(p0.needs_refresh);
 
-        let c2 = Arc::clone(&cache);
-        let calls2 = Arc::clone(&calls);
-        let t2 = tokio::spawn(async move {
-            c2.get_or_fetch_level("team", "5Owner", "abcdef0123456789", "", || async {
-                calls2.fetch_add(1, Ordering::SeqCst);
-                Ok::<_, &str>(HashMap::new())
-            })
-            .await
-        });
+        // Single-flight claim: first succeeds, second is suppressed while refreshing.
+        let (gen1, slot1, guard1) = cache.try_begin_level_refresh(key.clone()).expect("first claim");
+        assert!(cache.try_begin_level_refresh(key.clone()).is_none(), "concurrent claim suppressed");
+        assert!(!cache.peek_level(&key).needs_refresh, "peek does not spawn while refreshing");
 
-        tokio::task::yield_now().await;
-        gate.notify_one();
+        let alice = FileUploader {
+            uploaded_by: Some("5Alice".into()),
+            uploaded_by_name: Some("Alice".into()),
+            uploaded_by_email: None,
+        };
+        let changed = cache.finish_level_refresh(&key, gen1, &slot1, Ok::<_, &str>(HashMap::from([("aa".into(), alice.clone())])));
+        drop(guard1);
+        assert!(changed, "populating from cold miss reports changed");
 
-        let r1 = t1.await.unwrap().expect("t1 result");
-        let r2 = t2.await.unwrap().expect("t2 result");
-        assert_eq!(calls.load(Ordering::SeqCst), 1, "concurrent callers share one fetch");
-        assert_eq!(r1.get("aa").and_then(|u| u.uploaded_by.as_deref()), Some("5Alice"));
-        assert_eq!(r2.get("aa").and_then(|u| u.uploaded_by.as_deref()), Some("5Alice"));
+        // Warm hit: map returned, no refresh needed.
+        let p1 = cache.peek_level(&key);
+        assert_eq!(p1.map.as_ref().and_then(|m| m.get("aa")), Some(&alice));
+        assert!(!p1.needs_refresh);
 
-        // Invalidating the drive forces a fresh fetch on the next lookup.
+        // `mark_drive_stale` preserves existing names (stale-while-revalidate)
+        // while flagging the level for background refresh.
+        cache.mark_drive_stale("team");
+        let p2 = cache.peek_level(&key);
+        assert_eq!(p2.map.as_ref().and_then(|m| m.get("aa")), Some(&alice), "stale read retains old names");
+        assert!(p2.needs_refresh, "stale level schedules background refresh");
+
+        // While the stale refresh is in flight, reads STILL see Alice (no blank flash).
+        let (gen2, slot2, guard2) = cache.try_begin_level_refresh(key.clone()).expect("stale refresh claim");
+        let p_in_flight = cache.peek_level(&key);
+        assert_eq!(p_in_flight.map.as_ref().and_then(|m| m.get("aa")), Some(&alice));
+        assert!(!p_in_flight.needs_refresh);
+
+        // Finishing with identical attribution reports `changed == false` (no redundant UI refresh).
+        let changed_same = cache.finish_level_refresh(&key, gen2, &slot2, Ok::<_, &str>(HashMap::from([("aa".into(), alice.clone())])));
+        drop(guard2);
+        assert!(!changed_same, "identical refresh must not trigger redundant event");
+
+        // Finishing with updated attribution reports `changed == true`.
+        cache.mark_drive_stale("team");
+        let (gen3, slot3, guard3) = cache.try_begin_level_refresh(key.clone()).expect("third claim");
+        let bob = FileUploader {
+            uploaded_by: Some("5Bob".into()),
+            uploaded_by_name: Some("Bob".into()),
+            uploaded_by_email: None,
+        };
+        let changed_bob = cache.finish_level_refresh(&key, gen3, &slot3, Ok::<_, &str>(HashMap::from([("aa".into(), bob.clone())])));
+        drop(guard3);
+        assert!(changed_bob);
+        assert_eq!(cache.peek_level(&key).map.as_ref().and_then(|m| m.get("aa")), Some(&bob));
+
+        // Hard invalidation (`SyncStopped`) drops the slot completely.
         cache.invalidate_drive("team");
-        let r3 = cache
-            .get_or_fetch_level("team", "5Owner", "abcdef0123456789", "", || async {
-                calls.fetch_add(1, Ordering::SeqCst);
-                Ok::<_, &str>(HashMap::from([(
-                    "aa".to_string(),
-                    FileUploader {
-                        uploaded_by: Some("5Bob".into()),
-                        uploaded_by_name: Some("Bob".into()),
-                        uploaded_by_email: None,
-                    },
-                )]))
-            })
-            .await
-            .expect("r3 result");
-        assert_eq!(calls.load(Ordering::SeqCst), 2);
-        assert_eq!(r3.get("aa").and_then(|u| u.uploaded_by.as_deref()), Some("5Bob"));
+        let p_dropped = cache.peek_level(&key);
+        assert!(p_dropped.map.is_none());
+        assert!(p_dropped.needs_refresh);
     }
 
-    #[tokio::test]
-    async fn level_cache_cooldown_suppresses_immediate_retry_after_failure() {
-        let cache = UploaderAttributionCache::with_limits(Duration::from_secs(30), Duration::from_secs(30), Duration::from_secs(5), 4);
-        let calls = AtomicUsize::new(0);
+    #[test]
+    fn level_cache_cooldown_and_clear_all_generation_guard() {
+        let cache = UploaderAttributionCache::with_limits(Duration::from_secs(60), Duration::from_secs(60), Duration::from_secs(60), 4);
+        let key = LevelKey {
+            label: "team".into(),
+            ss58: "5Owner".into(),
+            folder_hash: "abcdef0123456789".into(),
+            subfolder: String::new(),
+        };
 
-        let first = cache
-            .get_or_fetch_level("team", "5Owner", "abcdef0123456789", "", || async {
-                calls.fetch_add(1, Ordering::SeqCst);
-                Err::<HashMap<String, FileUploader>, _>("offline")
-            })
-            .await;
-        assert!(first.is_none());
+        // Failure puts the slot into cooldown.
+        let (gen1, slot1, guard1) = cache.try_begin_level_refresh(key.clone()).expect("claim");
+        let changed = cache.finish_level_refresh(&key, gen1, &slot1, Err::<HashMap<String, FileUploader>, _>("offline"));
+        drop(guard1);
+        assert!(!changed);
+        assert!(!cache.peek_level(&key).needs_refresh, "failure cooldown suppresses immediate retry");
+        assert!(cache.try_begin_level_refresh(key.clone()).is_none());
 
-        let second = cache
-            .get_or_fetch_level("team", "5Owner", "abcdef0123456789", "", || async {
-                calls.fetch_add(1, Ordering::SeqCst);
-                Ok::<_, &str>(HashMap::new())
-            })
-            .await;
-        assert!(second.is_none());
-        assert_eq!(calls.load(Ordering::SeqCst), 1, "failure cooldown skips second fetch");
+        // `clear_all` during an in-flight refresh prevents stale data from writing back.
+        cache.clear_all();
+        let (gen2, slot2, guard2) = cache.try_begin_level_refresh(key.clone()).expect("post-clear claim");
+        cache.clear_all();
+        let wrote = cache.finish_level_refresh(
+            &key,
+            gen2,
+            &slot2,
+            Ok::<_, &str>(HashMap::from([(
+                "aa".into(),
+                FileUploader {
+                    uploaded_by: Some("5OldAccount".into()),
+                    uploaded_by_name: None,
+                    uploaded_by_email: None,
+                },
+            )])),
+        );
+        drop(guard2);
+        assert!(!wrote, "in-flight fetch from previous generation must not write back after clear_all");
+        assert!(cache.peek_level(&key).map.is_none());
     }
 
-    #[tokio::test]
-    async fn owned_shared_cache_isolates_accounts_and_skips_fetch_when_recorded() {
-        let cache = UploaderAttributionCache::default();
-        let calls = AtomicUsize::new(0);
+    #[test]
+    fn owned_shared_cache_isolates_accounts_and_suppresses_retry_in_cooldown() {
+        let cache = Arc::new(UploaderAttributionCache::default());
 
         cache.record_owned_shared_hashes("5AccountA", HashSet::from(["hash_shared".to_string()]));
-        assert!(
-            cache
-                .is_own_drive_shared("5AccountA", "hash_shared", || async {
-                    calls.fetch_add(1, Ordering::SeqCst);
-                    Ok::<_, &str>(HashSet::new())
-                })
-                .await
-        );
-        assert!(
-            !cache
-                .is_own_drive_shared("5AccountA", "hash_solo", || async {
-                    calls.fetch_add(1, Ordering::SeqCst);
-                    Ok::<_, &str>(HashSet::new())
-                })
-                .await
-        );
-        assert_eq!(calls.load(Ordering::SeqCst), 0, "recorded set answers without fetching");
+        let a_shared = cache.peek_own_drive_shared("5AccountA", "hash_shared");
+        assert!(a_shared.is_shared);
+        assert!(!a_shared.needs_probe);
 
-        // Different account cannot inherit AccountA's shared set even if its own
-        // probe fails (stale fetched_at/hashes must be cleared on account switch).
-        assert!(
-            !cache
-                .is_own_drive_shared("5AccountB", "hash_shared", || async {
-                    calls.fetch_add(1, Ordering::SeqCst);
-                    Err::<HashSet<String>, _>("offline")
-                })
-                .await
-        );
-        assert!(
-            !cache
-                .is_own_drive_shared("5AccountB", "hash_shared", || async {
-                    calls.fetch_add(1, Ordering::SeqCst);
-                    Ok::<_, &str>(HashSet::new())
-                })
-                .await,
-            "second call during cooldown must not leak AccountA's hashes to AccountB"
-        );
-        assert_eq!(calls.load(Ordering::SeqCst), 1, "failure cooldown skips second fetch");
+        let a_solo = cache.peek_own_drive_shared("5AccountA", "hash_solo");
+        assert!(!a_solo.is_shared);
+        assert!(!a_solo.needs_probe);
 
-        // Different account succeeds cleanly once fetched.
-        assert!(
-            !cache
-                .is_own_drive_shared("5AccountC", "hash_shared", || async {
-                    calls.fetch_add(1, Ordering::SeqCst);
-                    Ok::<_, &str>(HashSet::new())
-                })
-                .await
-        );
-        assert_eq!(calls.load(Ordering::SeqCst), 2, "different account fetches its own set");
+        // Account B does not inherit Account A's shared set; if its probe fails,
+        // stale Account A hashes are cleared and cooldown suppresses retries.
+        let b0 = cache.peek_own_drive_shared("5AccountB", "hash_shared");
+        assert!(!b0.is_shared);
+        assert!(b0.needs_probe);
+
+        let (gen_b, guard_b) = cache.try_begin_owned_probe("5AccountB").expect("claim B");
+        assert!(cache.try_begin_owned_probe("5AccountB").is_none(), "single-flight probe");
+        let (changed, _) = cache.finish_owned_probe("5AccountB", gen_b, Err::<HashSet<String>, _>("offline"));
+        drop(guard_b);
+        assert!(!changed);
+
+        let b1 = cache.peek_own_drive_shared("5AccountB", "hash_shared");
+        assert!(!b1.is_shared, "must not leak AccountA hashes after failed probe");
+        assert!(!b1.needs_probe, "cooldown suppresses immediate retry");
+
+        // Account C gets a fresh probe and records its own empty set cleanly.
+        let (gen_c, guard_c) = cache.try_begin_owned_probe("5AccountC").expect("claim C");
+        let (changed_c, _) = cache.finish_owned_probe("5AccountC", gen_c, Ok::<_, &str>(HashSet::new()));
+        drop(guard_c);
+        assert!(!changed_c, "empty shared set for solo account emits nothing");
+        let c1 = cache.peek_own_drive_shared("5AccountC", "hash_shared");
+        assert!(!c1.is_shared);
+        assert!(!c1.needs_probe);
     }
 
     #[tokio::test]
@@ -1038,12 +1337,12 @@ mod tests {
         );
     }
 
-    /// End-to-end test: a locally synced MEMBER shared drive enriches synced
-    /// files in `list_sync_folder_grouped_inner` via `/browse`, leaves folders
-    /// unattributed, and serves the second listing from cache with zero extra
-    /// HTTP requests.
+    /// End-to-end test: a locally synced MEMBER shared drive returns its first
+    /// local listing immediately without blocking on `/browse`, warms the cache
+    /// in the background, and serves subsequent listings populated from cache
+    /// with zero extra HTTP requests.
     #[tokio::test]
-    async fn list_sync_folder_grouped_enriches_synced_member_drive_and_caches() {
+    async fn list_sync_folder_grouped_warms_member_drive_in_background_and_caches() {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("bind");
         let addr = listener.local_addr().expect("addr");
         let browse_hits = Arc::new(AtomicUsize::new(0));
@@ -1113,6 +1412,7 @@ mod tests {
         );
         state.sync.update_synced_paths_cache("team-drive", synced);
 
+        // First call returns immediately (cold cache -> schedules background fetch).
         let first = crate::sync::files::list_sync_folder_grouped_inner(
             &state,
             account.to_string(),
@@ -1122,22 +1422,23 @@ mod tests {
         )
         .await
         .expect("first grouped listing");
+        assert_eq!(first.folders.len(), 1);
+        assert_eq!(first.files.len(), 1);
 
         tokio::time::timeout(Duration::from_secs(5), server)
             .await
             .expect("mock server timed out")
             .expect("server");
 
-        assert_eq!(first.folders.len(), 1);
-        assert_eq!(first.folders[0].uploaded_by, None, "folders stay unattributed");
-        assert_eq!(first.files.len(), 1);
-        assert_eq!(first.files[0].uploaded_by.as_deref(), Some("5Teammate"));
-        assert_eq!(first.files[0].uploaded_by_name.as_deref(), Some("Teammate One"));
-        assert_eq!(first.files[0].uploaded_by_email.as_deref(), Some("teammate@example.com"));
-        assert_eq!(browse_hits.load(Ordering::SeqCst), 1);
+        let key = LevelKey {
+            label: "team-drive".into(),
+            ss58: "5DriveOwner".into(),
+            folder_hash: "0123456789abcdef".into(),
+            subfolder: String::new(),
+        };
+        wait_for_level_fresh(&state.uploader_attribution, &key).await;
 
-        // Second call hits the cache (server task has already exited, so any
-        // network attempt would fail — yet attribution is still returned).
+        // Second call hits the warm cache with zero extra HTTP requests.
         let second = crate::sync::files::list_sync_folder_grouped_inner(
             &state,
             account.to_string(),
@@ -1147,17 +1448,66 @@ mod tests {
         )
         .await
         .expect("second grouped listing");
+        assert_eq!(second.folders[0].uploaded_by, None, "folders stay unattributed");
         assert_eq!(second.files[0].uploaded_by.as_deref(), Some("5Teammate"));
+        assert_eq!(second.files[0].uploaded_by_name.as_deref(), Some("Teammate One"));
+        assert_eq!(second.files[0].uploaded_by_email.as_deref(), Some("teammate@example.com"));
         assert_eq!(browse_hits.load(Ordering::SeqCst), 1);
+    }
+
+    /// Regression for review #2: a blackholed/stalled server must NEVER delay
+    /// local listings (neither `/browse` on member drives nor cold-start
+    /// `/list_folders` probes on own drives).
+    #[tokio::test]
+    async fn local_listing_returns_immediately_when_server_hangs() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("bind");
+        let addr = listener.local_addr().expect("addr");
+
+        // Accept sockets and hold them open without replying (blackholed network).
+        let _blackhole = tokio::spawn(async move {
+            let mut held = Vec::new();
+            while let Ok((sock, _)) = listener.accept().await {
+                held.push(sock);
+            }
+        });
+
+        let account = "5HungServerAttributionTest";
+        let state = test_state_with_server(account, &format!("http://{addr}")).await;
+        sqlx::query(
+            "INSERT INTO sync_paths (owner, path, type, label, timestamp, owner_ss58, wire_folder_hash)
+             VALUES (?, '/tmp/hung-member', 'private', 'hung-member', 0, '5Owner', '0123456789abcdef')",
+        )
+        .bind(account_key(account))
+        .execute(state.pool().expect("pool"))
+        .await
+        .expect("insert member sync_path");
+        sqlx::query(
+            "INSERT INTO sync_paths (owner, path, type, label, timestamp)
+             VALUES (?, '/tmp/hung-own', 'private', 'hung-own', 0)",
+        )
+        .bind(account_key(account))
+        .execute(state.pool().expect("pool"))
+        .await
+        .expect("insert own sync_path");
+
+        let mut member_entries = vec![make_file_entry("a.txt", false, &hex::encode([0x11u8; 32]))];
+        let mut own_entries = vec![make_file_entry("b.txt", false, &hex::encode([0x22u8; 32]))];
+
+        let started = Instant::now();
+        enrich_file_entries(&state, account, "hung-member", None, &mut member_entries).await;
+        enrich_file_entries(&state, account, "hung-own", None, &mut own_entries).await;
+        let elapsed = started.elapsed();
+
+        assert!(
+            elapsed < Duration::from_millis(500),
+            "local listing enrichment must not block on stalled HTTP (took {elapsed:?})"
+        );
     }
 
     /// Solo private drives must never trigger a `/browse` request.
     #[tokio::test]
     async fn solo_private_drive_skips_browse_completely() {
         let account = "5SoloAccountAttributionTest";
-        // Point at an unreachable port; if any HTTP request were attempted the
-        // test still wouldn't stall, and we also pre-populate empty shared set
-        // to prove zero network traffic for solo drives.
         let state = test_state_with_server(account, "http://127.0.0.1:1").await;
         sqlx::query(
             "INSERT INTO sync_paths (owner, path, type, label, timestamp)
@@ -1176,7 +1526,8 @@ mod tests {
     }
 
     /// Recursive search enrichment maps each matched file to its parent
-    /// subfolder and enriches files across root and nested folders.
+    /// subfolder, warms root and nested folders in the background, and applies
+    /// them cleanly on subsequent reads.
     #[tokio::test]
     async fn enrich_user_file_entries_handles_root_and_nested_matches() {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("bind");
@@ -1228,19 +1579,41 @@ mod tests {
         .expect("insert own sync_path");
 
         let own_hash = crate::sync::mnemonic::folder_hash("team-own");
-        state.uploader_attribution.record_owned_shared_hashes(account, HashSet::from([own_hash]));
+        state
+            .uploader_attribution
+            .record_owned_shared_hashes(account, HashSet::from([own_hash.clone()]));
+
+        let mut first_entries = vec![
+            make_user_file_entry("readme.md", &hex::encode(root_hash), "team-own"),
+            make_user_file_entry("Projects/Q1/spec.pdf", &hex::encode(nested_hash), "team-own"),
+            make_user_file_entry("Projects/Q1/unsynced.pdf", "", "team-own"),
+        ];
+
+        enrich_user_file_entries(&state, account, "team-own", &mut first_entries).await;
+        tokio::time::timeout(Duration::from_secs(5), server)
+            .await
+            .expect("mock server timed out")
+            .expect("server");
+
+        for sub in ["", "Projects/Q1"] {
+            wait_for_level_fresh(
+                &state.uploader_attribution,
+                &LevelKey {
+                    label: "team-own".into(),
+                    ss58: account.into(),
+                    folder_hash: own_hash.clone(),
+                    subfolder: sub.into(),
+                },
+            )
+            .await;
+        }
 
         let mut entries = vec![
             make_user_file_entry("readme.md", &hex::encode(root_hash), "team-own"),
             make_user_file_entry("Projects/Q1/spec.pdf", &hex::encode(nested_hash), "team-own"),
             make_user_file_entry("Projects/Q1/unsynced.pdf", "", "team-own"),
         ];
-
         enrich_user_file_entries(&state, account, "team-own", &mut entries).await;
-        tokio::time::timeout(Duration::from_secs(5), server)
-            .await
-            .expect("mock server timed out")
-            .expect("server");
 
         assert_eq!(entries[0].uploaded_by.as_deref(), Some("5RootUser"));
         assert_eq!(entries[0].uploaded_by_name.as_deref(), Some("Root User"));
@@ -1250,8 +1623,9 @@ mod tests {
     }
 
     /// Cold-start own shared drive: when `list_owned_drive_sharing` hasn't run
-    /// yet, `enrich_file_entries` probes `/list_folders/{account}` once, sees
-    /// `member_count > 0`, and enriches via `/browse`.
+    /// yet, `enrich_file_entries` schedules a background `/list_folders/{account}`
+    /// probe that discovers `member_count > 0`, chains `/browse` in the
+    /// background, and warms the cache for subsequent listings.
     #[tokio::test]
     async fn owned_shared_drive_probes_list_folders_on_cold_start_and_enriches() {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("bind");
@@ -1316,19 +1690,33 @@ mod tests {
         .await
         .expect("insert own sync_path");
 
-        let mut entries = vec![make_file_entry("deck.pdf", false, &hex::encode(file_hash))];
-        enrich_file_entries(&state, account, "team-shared", None, &mut entries).await;
+        let mut first = vec![make_file_entry("deck.pdf", false, &hex::encode(file_hash))];
+        enrich_file_entries(&state, account, "team-shared", None, &mut first).await;
+
         tokio::time::timeout(Duration::from_secs(5), server)
             .await
             .expect("mock server timed out")
             .expect("server");
 
+        wait_for_level_fresh(
+            &state.uploader_attribution,
+            &LevelKey {
+                label: "team-shared".into(),
+                ss58: account.into(),
+                folder_hash: own_hash,
+                subfolder: String::new(),
+            },
+        )
+        .await;
+
+        let mut entries = vec![make_file_entry("deck.pdf", false, &hex::encode(file_hash))];
+        enrich_file_entries(&state, account, "team-shared", None, &mut entries).await;
         assert_eq!(entries[0].uploaded_by.as_deref(), Some("5Colleague"));
         assert_eq!(entries[0].uploaded_by_name.as_deref(), Some("Colleague"));
     }
 
     /// Offline resilience: when the server is unreachable, local listings still
-    /// succeed cleanly with `uploaded_by: None` rather than failing.
+    /// succeed cleanly with `uploaded_by: None` rather than failing or blocking.
     #[tokio::test]
     async fn list_sync_folder_grouped_degrades_gracefully_when_offline() {
         let tmp = tempfile::tempdir().expect("tempdir");

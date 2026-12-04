@@ -3499,7 +3499,10 @@ pub async fn list_owned_drive_sharing(app: tauri::AppHandle, labels: Vec<String>
         }
     };
 
-    let mut shared_hashes: std::collections::HashSet<String> = folders_by_hash
+    // Track own drives with at least one joined member (`member_count > 0`) for
+    // uploader-attribution enrichment. Matches the cold-start probe in
+    // `sync::attribution` (an unaccepted invite cannot upload files).
+    let shared_hashes: std::collections::HashSet<String> = folders_by_hash
         .values()
         .filter(|f| f.member_count > 0)
         .map(|f| f.folder_hash.clone())
@@ -3531,18 +3534,12 @@ pub async fn list_owned_drive_sharing(app: tauri::AppHandle, labels: Vec<String>
                 None
             };
 
-            fold_drive_sharing(label, member_count, invites.as_deref()).map(|s| (identity.wire_folder_hash, s))
+            fold_drive_sharing(label, member_count, invites.as_deref())
         }
     }))
     .await;
 
-    let mut summaries = Vec::with_capacity(resolved_summaries.len());
-    for (folder_hash, summary) in resolved_summaries.into_iter().flatten() {
-        if summary.member_count > 0 || summary.total_invite_count > 0 {
-            shared_hashes.insert(folder_hash);
-        }
-        summaries.push(summary);
-    }
+    let summaries: Vec<_> = resolved_summaries.into_iter().flatten().collect();
 
     // Feed the complete account-wide set into the local-listing attribution
     // cache when `http_list_owner_folders` answered, so subsequent local
