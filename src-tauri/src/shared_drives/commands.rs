@@ -1455,6 +1455,8 @@ async fn mint_invite_link(
     )
     .await?;
 
+    state.uploader_attribution.invalidate_owned_sharing();
+
     info!(
         label = %label,
         folder_hash = %identity.wire_folder_hash,
@@ -2173,6 +2175,8 @@ pub async fn remove_drive_member(
         member_owner(&identity),
     )
     .await?;
+
+    state.uploader_attribution.invalidate_owned_sharing();
 
     info!(label = %label, folder_hash = %identity.wire_folder_hash, "Drive member removed");
     Ok(())
@@ -3481,18 +3485,27 @@ pub async fn list_owned_drive_sharing(app: tauri::AppHandle, labels: Vec<String>
 
     // One listing for every own drive's member_count. Failure here means we
     // cannot answer counts; invites-only still describe a half we can.
-    let folders_by_hash = match http_list_owner_folders(&http, &ctx.base_url, &ctx.bearer, &ctx.account_id).await {
-        Ok(folders) => folders
-            .into_iter()
-            .map(|f| (f.folder_hash.clone(), f))
-            .collect::<std::collections::HashMap<_, _>>(),
+    let (folders_by_hash, folders_listed) = match http_list_owner_folders(&http, &ctx.base_url, &ctx.bearer, &ctx.account_id).await {
+        Ok(folders) => (
+            folders
+                .into_iter()
+                .map(|f| (f.folder_hash.clone(), f))
+                .collect::<std::collections::HashMap<_, _>>(),
+            true,
+        ),
         Err(e) => {
             warn!(error = %e, "Own folder listing failed; sharing badge falls back to invites-only");
-            std::collections::HashMap::new()
+            (std::collections::HashMap::new(), false)
         }
     };
 
-    let summaries = futures_util::future::join_all(labels.iter().map(|label| {
+    let mut shared_hashes: std::collections::HashSet<String> = folders_by_hash
+        .values()
+        .filter(|f| f.member_count > 0)
+        .map(|f| f.folder_hash.clone())
+        .collect();
+
+    let resolved_summaries = futures_util::future::join_all(labels.iter().map(|label| {
         let http = http.clone();
         let ctx = &ctx;
         let folders_by_hash = &folders_by_hash;
@@ -3518,13 +3531,25 @@ pub async fn list_owned_drive_sharing(app: tauri::AppHandle, labels: Vec<String>
                 None
             };
 
-            fold_drive_sharing(label, member_count, invites.as_deref())
+            fold_drive_sharing(label, member_count, invites.as_deref()).map(|s| (identity.wire_folder_hash, s))
         }
     }))
-    .await
-    .into_iter()
-    .flatten()
-    .collect::<Vec<_>>();
+    .await;
+
+    let mut summaries = Vec::with_capacity(resolved_summaries.len());
+    for (folder_hash, summary) in resolved_summaries.into_iter().flatten() {
+        if summary.member_count > 0 || summary.total_invite_count > 0 {
+            shared_hashes.insert(folder_hash);
+        }
+        summaries.push(summary);
+    }
+
+    // Feed the complete account-wide set into the local-listing attribution
+    // cache when `http_list_owner_folders` answered, so subsequent local
+    // listings know which own drives are shared without another GET.
+    if folders_listed {
+        state.uploader_attribution.record_owned_shared_hashes(&ctx.account_id, shared_hashes);
+    }
 
     // One line for the set rather than one per drive: this runs for every
     // drive on the account whenever the list refreshes, and a per-drive line
@@ -3567,6 +3592,8 @@ pub async fn revoke_drive_invite(
         member_owner(&identity),
     )
     .await?;
+
+    state.uploader_attribution.invalidate_owned_sharing();
 
     // The id is a token HASH, not the token, so it is safe to log -- it cannot
     // be turned back into a link.
