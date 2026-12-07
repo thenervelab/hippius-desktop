@@ -103,17 +103,26 @@ pub async fn list_sync_folder(
     subfolder: Option<String>,
     label: Option<String>,
 ) -> Result<Vec<FileEntry>> {
-    list_sync_folder_inner(&state, sync_path, subfolder, label).await
+    let account_id = state.current_account_id().ok();
+    list_sync_folder_for_account(&state, account_id.as_deref(), sync_path, subfolder, label).await
 }
 
-async fn list_sync_folder_inner(
+/// Inner listing used by `list_sync_folder` and `get_user_files`. Enriches
+/// synced non-folder entries with server-side uploader attribution when the
+/// drive is shared (no-op for solo drives and offline sessions).
+pub(super) async fn list_sync_folder_for_account(
     state: &crate::app_state::AppState,
+    account_id: Option<&str>,
     sync_path: String,
     subfolder: Option<String>,
     label: Option<String>,
 ) -> Result<Vec<FileEntry>> {
     let view = DriveView::load(state, label.as_deref()).await;
-    list_sync_folder_inner_with(state, sync_path, subfolder, label, &view).await
+    let mut entries = list_sync_folder_inner_with(state, sync_path, subfolder.clone(), label.clone(), &view).await?;
+    if let (Some(acct), Some(l)) = (account_id, label.as_deref()) {
+        crate::sync::attribution::enrich_file_entries(state, acct, l, subfolder.as_deref(), &mut entries).await;
+    }
+    Ok(entries)
 }
 
 fn disk_row_status<'a>(
@@ -722,6 +731,12 @@ pub async fn list_sync_folder_grouped_inner(
                 folders.push(entry);
             }
         }
+    }
+
+    // 4c. Enrich synced files on shared drives with server-side uploader
+    // attribution (cached O(level) `/browse`, no-op for solo drives or offline).
+    if let Some(l) = label.as_deref() {
+        crate::sync::attribution::enrich_file_entries(state, &account_id, l, subfolder.as_deref(), &mut files).await;
     }
 
     // Sort both lists to match macOS Finder name ordering:

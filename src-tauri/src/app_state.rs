@@ -219,6 +219,11 @@ pub struct AppState {
     /// removal), wholesale on `SyncReset` and logout. See
     /// `crate::sync::listing_cache`.
     pub remote_listing_cache: std::sync::Arc<crate::sync::listing_cache::RemoteListingCache>,
+    /// Per-level uploader attribution cache for locally synced shared drives
+    /// (populated from `/browse`, zero traffic for solo private drives).
+    /// Invalidated per label on `SyncCompleted` / `SyncStopped` and wiped on
+    /// `SyncReset` / logout. See `crate::sync::attribution`.
+    pub uploader_attribution: std::sync::Arc<crate::sync::attribution::UploaderAttributionCache>,
     /// Cancel flags of the moves between drives running now, by the id the
     /// webview gave each. See `crate::sync::drive_move`.
     pub drive_moves: crate::sync::drive_move::DriveMoveJobs,
@@ -449,6 +454,7 @@ impl AppState {
             folder_entity_sync: std::sync::Arc::new(crate::sync::folder_entries_reconcile::PerLabelThrottle::new()),
             remote_media_semaphore: std::sync::Arc::new(tokio::sync::Semaphore::new(3)),
             remote_listing_cache: std::sync::Arc::default(),
+            uploader_attribution: std::sync::Arc::default(),
             drive_moves: crate::sync::drive_move::DriveMoveJobs::default(),
             trash_holds: crate::sync::trash::TrashHolds::default(),
             device_registration: crate::devices::registration::RegistrationLoops::default(),

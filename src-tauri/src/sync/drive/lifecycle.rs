@@ -1572,6 +1572,7 @@ pub async fn stop_sync(app: AppHandle) -> Result<()> {
     app_state.preparing.clear_all();
     // Cached remote listings hold the signed-out account's file rows.
     app_state.remote_listing_cache.clear_all();
+    app_state.uploader_attribution.clear_all();
     // Held mass deletes belong to the signed-out account's drives.
     app_state.mass_delete_holds.clear_all();
     // And so do the empty-drive prompts.

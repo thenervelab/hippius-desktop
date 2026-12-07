@@ -288,6 +288,7 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 
 ### Fixed
 
+- **Shared drives synced to your computer now show who added each file.** In a locally synced shared drive, the Added by column and File details now show the teammate (or You / Owner) who uploaded each synced file instead of leaving it blank or attributing everything to the owner. Folders still show a dash.
 - Files you delete or move leave the list right away, and come back with a message if it fails.
 - Moving files shows "Moving…" the moment you start, then where they went or why they couldn't move.
 - Moving a file in a drive you only browse no longer fails with "no longer there" for files uploaded from a Mac or Windows computer, and no longer waits on large drives.
