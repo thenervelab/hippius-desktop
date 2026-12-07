@@ -1053,7 +1053,7 @@ git commit -m "docs(recovery): mark change-recovery-password design implemented"
 
 **Step 10.6 — Manual QA checklist**
 
-Run the app once via `pnpm tauri:static -- --release` (or with `--features devtools` and `HIPPIUS_DEVTOOLS=1` for local inspection) and:
+Run the app once via `pnpm tauri:static -- --release` (or with `--features release-devtools` and `HIPPIUS_DEVTOOLS=1` for local inspection) and:
 
 1. **Happy path.** Settings → Change recovery password → enter correct current + strong new + matching confirm → expect success toast. Log out, log in again, enter new password when prompted on fresh device (or simulate via the dev OAuth injector panel).
 2. **Wrong current.** Type a wrong current password → expect inline error on that field; network tab shows a GET but no POST.

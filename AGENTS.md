@@ -48,7 +48,7 @@ RUST_LOG=debug pnpm tauri:dev   # With debug logging
 
 - **`[profile.dev] debug = false`** (`src-tauri/Cargo.toml`): Local and CI dev/test builds omit DWARF debug info (`[profile.test]` inherits `[profile.dev]`), keeping `src-tauri/target/` and CI Rust caches compact. Release builds keep default symbol tables so `diagnostics.rs` crash reports preserve readable function names.
 - **Desktop-only `[lib]` (`crate-type = ["rlib"]`)**: Avoids linking unused mobile `staticlib` / `cdylib` artifacts on every build.
-- **Opt-in release DevTools (`--features devtools`)**: Tauri's `devtools` feature is off by default so shipped builds never expose the web inspector (`tests/release_lane_pins.rs` pins this). Debug builds still enable DevTools automatically; to inspect a local release build, compile with `--features devtools` and launch with `HIPPIUS_DEVTOOLS=1`.
+- **Opt-in release DevTools (`--features release-devtools`)**: Tauri's `devtools` feature is off by default so shipped builds never expose the web inspector (`tests/release_lane_pins.rs` pins this). Debug builds still enable DevTools automatically; to inspect a local release build, compile with `--features release-devtools` and launch with `HIPPIUS_DEVTOOLS=1`.
 
 ### macOS: signed dev builds (optional, recommended)
 
