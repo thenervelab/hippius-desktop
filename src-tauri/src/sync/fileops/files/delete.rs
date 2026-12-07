@@ -1,6 +1,6 @@
 //! Batch file/folder deletion.
 
-use super::pathops::{derive_relative_name, ensure_within};
+use super::pathops::{RelativePathError, derive_relative_name, ensure_existing_ancestors_within, split_safe_relative_path};
 use crate::error::Result;
 use hcfs_client::engine::runner::trigger_sync;
 use hcfs_client::engine::types::{SyncActivityAction, SyncActivityItem};
@@ -233,22 +233,98 @@ enum RemovedKind {
 /// Resolve `relative_name` under `sync_root`, remove it, and drop the cached
 /// folder totals the removal makes stale.
 ///
-/// The removal itself uses the CANONICALIZED path `ensure_within` returns —
-/// that is the containment check. The cache invalidation deliberately uses the
-/// unresolved `sync_root.join(relative_name)` instead: `list_sync_folder` keys
-/// the stats cache by the drive path exactly as stored in the DB, so on macOS
-/// the canonical `/private/var/…` form would miss every row a `/var/…` listing
-/// wrote and the folder size would stay stale anyway.
+/// Relative path components are validated upfront (`..`, root dirs, and
+/// Windows prefixes are refused; `.` and trailing separators are stripped),
+/// then `sync_root` and the parent directory are canonicalized asynchronously
+/// so `entry = canonical_parent.join(file_name)` is guaranteed free of trailing
+/// `/` or `/.` and intermediate `..`. Symlinks and Windows NTFS junctions are
+/// unlinked in place without following their targets.
+///
+/// The cache invalidation deliberately uses the unresolved listing-form path
+/// instead of the canonicalized path: `list_sync_folder` keys the stats cache
+/// by the drive path exactly as stored in the DB, so on macOS the canonical
+/// `/private/var/…` form would miss every row a `/var/…` listing wrote and the
+/// folder size would stay stale anyway.
 ///
 /// Keeping resolve + remove + invalidate in one function is what makes the
 /// wiring testable; `delete_files` itself needs a live `AppState`.
 async fn remove_and_invalidate(sync_root: &Path, relative_name: &str) -> Result<(RemovedKind, u64)> {
-    let target = sync_root.join(relative_name);
-    let resolved = ensure_within(sync_root, &target)?;
-    let removed = remove_entry(&resolved).await.map_err(crate::error::AppError::Io)?;
+    let (parent_rel, file_name) = match split_safe_relative_path(relative_name) {
+        Ok(parts) => parts,
+        Err(RelativePathError::Empty) => {
+            return Err(crate::error::AppError::Validation("Cannot delete the sync folder itself".into()));
+        }
+        Err(RelativePathError::Traversal) => {
+            return Err(crate::error::AppError::Validation("Path is outside the sync folder".into()));
+        }
+    };
 
-    super::dir_stats::invalidate_dir_stats_for_change(sync_root, &target);
+    let canonical_root = tokio::fs::canonicalize(sync_root).await?;
+    let canonical_parent = if parent_rel.as_os_str().is_empty() {
+        canonical_root.clone()
+    } else {
+        let parent_path = sync_root.join(&parent_rel);
+        match tokio::fs::canonicalize(&parent_path).await {
+            Ok(p) => p,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                // Verify no existing ancestor is a symlink escaping the drive
+                // before treating a missing parent as an idempotent delete.
+                ensure_existing_ancestors_within(sync_root, &canonical_root, &parent_rel).await?;
+                return Ok((RemovedKind::Missing, 0));
+            }
+            Err(e) => return Err(crate::error::AppError::Io(e)),
+        }
+    };
+    if !canonical_parent.starts_with(&canonical_root) {
+        return Err(crate::error::AppError::Validation("Path is outside the sync folder".into()));
+    }
+
+    // `entry` has no trailing `/` or `/.` and no intermediate `..`, so
+    // `symlink_metadata` inspects the directory entry itself rather than
+    // following a directory symlink.
+    let entry = canonical_parent.join(&file_name);
+    let listing_target = if parent_rel.as_os_str().is_empty() {
+        sync_root.join(&file_name)
+    } else {
+        sync_root.join(&parent_rel).join(&file_name)
+    };
+
+    let meta = match tokio::fs::symlink_metadata(&entry).await {
+        Ok(m) => m,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            super::dir_stats::invalidate_dir_stats_for_change(sync_root, &listing_target);
+            return Ok((RemovedKind::Missing, 0));
+        }
+        Err(e) => return Err(crate::error::AppError::Io(e)),
+    };
+
+    // A symlink (or Windows NTFS junction) is judged by WHERE IT LIVES, not
+    // where it points: its parent is inside the drive, so unlink the link
+    // itself without touching its target (whether the target is inside the
+    // drive, the drive root itself, or outside the drive). On Windows std's
+    // `FileType::is_symlink` is true for every name-surrogate reparse point,
+    // junctions included (`library/std/src/sys/fs/windows.rs`, `FileType::new`),
+    // while cloud-files placeholders are not name surrogates and stay files.
+    if meta.file_type().is_symlink() {
+        remove_symlink(&entry).await.map_err(crate::error::AppError::Io)?;
+        super::dir_stats::invalidate_dir_stats_for_change(sync_root, &listing_target);
+        return Ok((RemovedKind::File, 0));
+    }
+
+    let removed = remove_entry(&entry).await.map_err(crate::error::AppError::Io)?;
+
+    super::dir_stats::invalidate_dir_stats_for_change(sync_root, &listing_target);
     Ok(removed)
+}
+
+/// Remove a symlink without touching its target. Windows directory links
+/// (symlinks and junctions) are removed with `remove_dir`; `remove_file`
+/// refuses them.
+async fn remove_symlink(link: &Path) -> std::io::Result<()> {
+    match tokio::fs::remove_file(link).await {
+        Err(e) if cfg!(windows) => tokio::fs::remove_dir(link).await.map_err(|_| e),
+        other => other,
+    }
 }
 
 /// Remove one resolved target, reporting what it was and, for a file, how many
@@ -260,16 +336,19 @@ async fn remove_and_invalidate(sync_root: &Path, relative_name: &str) -> Result<
 /// folder-entity reconcile the caller owes for it, and `metadata()` would fail.
 /// Keeping the order in one function is what makes that invariant testable.
 async fn remove_entry(target: &Path) -> std::io::Result<(RemovedKind, u64)> {
-    if target.is_dir() {
-        tokio::fs::remove_dir_all(target).await?;
-        return Ok((RemovedKind::Directory, 0));
+    match tokio::fs::symlink_metadata(target).await {
+        Ok(meta) if meta.is_dir() => {
+            tokio::fs::remove_dir_all(target).await?;
+            Ok((RemovedKind::Directory, 0))
+        }
+        Ok(meta) => {
+            let size_bytes = meta.len();
+            tokio::fs::remove_file(target).await?;
+            Ok((RemovedKind::File, size_bytes))
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok((RemovedKind::Missing, 0)),
+        Err(e) => Err(e),
     }
-    if target.exists() {
-        let size_bytes = tokio::fs::metadata(target).await.map_or(0, |m| m.len());
-        tokio::fs::remove_file(target).await?;
-        return Ok((RemovedKind::File, size_bytes));
-    }
-    Ok((RemovedKind::Missing, 0))
 }
 
 /// Resolve the drive labels needing a forced folder-entity reconcile from the
@@ -480,5 +559,143 @@ mod tests {
         let err = remove_and_invalidate(&root, "../outside.txt").await.expect_err("must reject");
         assert!(matches!(err, crate::error::AppError::Validation(_)), "got {err:?}");
         assert!(tmp.path().join("outside.txt").exists(), "the escaping target must survive");
+    }
+
+    #[tokio::test]
+    async fn remove_and_invalidate_refuses_sync_root_itself() {
+        let tmp = tempfile::TempDir::new().expect("tempdir");
+        let root = tmp.path().join("drive");
+        let sub = root.join("sub");
+        std::fs::create_dir_all(&sub).expect("mkdir sub");
+        std::fs::write(sub.join("keep.txt"), b"x").expect("write");
+
+        for rel in ["", ".", "sub/.."] {
+            let err = remove_and_invalidate(&root, rel).await.expect_err("must reject sync root");
+            assert!(matches!(err, crate::error::AppError::Validation(_)), "rel={rel:?} got {err:?}");
+        }
+        assert!(sub.join("keep.txt").exists(), "sync root contents must survive");
+    }
+
+    /// A link inside the drive that points outside it is deletable: the link
+    /// goes, the file it points at is untouched.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn remove_and_invalidate_unlinks_a_symlink_pointing_outside_the_drive() {
+        let tmp = tempfile::TempDir::new().expect("tempdir");
+        let root = tmp.path().join("drive");
+        std::fs::create_dir_all(root.join("sub")).expect("mkdir");
+        let outside = tmp.path().join("outside.txt");
+        std::fs::write(&outside, b"keep").expect("write");
+        std::os::unix::fs::symlink(&outside, root.join("sub/link")).expect("symlink");
+
+        let removed = remove_and_invalidate(&root, "sub/link").await.expect("link must be removable");
+
+        assert_eq!(removed, (RemovedKind::File, 0));
+        assert!(std::fs::symlink_metadata(root.join("sub/link")).is_err(), "the link itself must be gone");
+        assert_eq!(std::fs::read(&outside).unwrap(), b"keep", "the link target must survive");
+    }
+
+    /// A link to the drive root is a link, not the root: deleting it unlinks
+    /// it and leaves the drive's contents alone.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn remove_and_invalidate_unlinks_a_symlink_to_the_drive_root() {
+        let tmp = tempfile::TempDir::new().expect("tempdir");
+        let root = tmp.path().join("drive");
+        std::fs::create_dir_all(&root).expect("mkdir");
+        std::fs::write(root.join("keep.txt"), b"x").expect("write");
+        std::os::unix::fs::symlink(&root, root.join("root-link")).expect("symlink");
+
+        remove_and_invalidate(&root, "root-link").await.expect("link must be removable");
+
+        assert!(std::fs::symlink_metadata(root.join("root-link")).is_err(), "the link itself must be gone");
+        assert!(root.join("keep.txt").exists(), "drive contents must survive");
+    }
+
+    /// A link that lives OUTSIDE the drive is still refused, even when it is
+    /// reached through a relative name.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn remove_and_invalidate_refuses_a_symlink_outside_the_drive() {
+        let tmp = tempfile::TempDir::new().expect("tempdir");
+        let root = tmp.path().join("drive");
+        std::fs::create_dir_all(&root).expect("mkdir");
+        std::fs::write(root.join("keep.txt"), b"x").expect("write");
+        let outer_link = tmp.path().join("outer-link");
+        std::os::unix::fs::symlink(root.join("keep.txt"), &outer_link).expect("symlink");
+
+        let err = remove_and_invalidate(&root, "../outer-link").await.expect_err("must reject");
+
+        assert!(matches!(err, crate::error::AppError::Validation(_)), "got {err:?}");
+        assert!(std::fs::symlink_metadata(&outer_link).is_ok(), "a link outside the drive must survive");
+        assert!(root.join("keep.txt").exists(), "the in-drive file it points at must survive");
+    }
+
+    /// Trailing `/` or `/.` on an in-drive directory symlink must unlink the
+    /// symlink itself — never follow it and `remove_dir_all` the real target.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn remove_and_invalidate_trailing_slash_or_dot_unlinks_in_drive_dir_symlink() {
+        for rel in ["dir_link/", "dir_link/."] {
+            let tmp = tempfile::TempDir::new().expect("tempdir");
+            let root = tmp.path().join("drive");
+            let real_dir = root.join("real_dir");
+            std::fs::create_dir_all(&real_dir).expect("mkdir real_dir");
+            std::fs::write(real_dir.join("important.txt"), b"precious").expect("write");
+            let link = root.join("dir_link");
+            std::os::unix::fs::symlink(&real_dir, &link).expect("symlink");
+
+            let removed = remove_and_invalidate(&root, rel).await.expect("symlink must be unlinked");
+
+            assert_eq!(removed, (RemovedKind::File, 0), "rel={rel:?}");
+            assert!(std::fs::symlink_metadata(&link).is_err(), "rel={rel:?}: symlink must be gone");
+            assert!(real_dir.is_dir(), "rel={rel:?}: real_dir must survive");
+            assert_eq!(
+                std::fs::read(real_dir.join("important.txt")).unwrap(),
+                b"precious",
+                "rel={rel:?}: target contents must survive"
+            );
+        }
+    }
+
+    /// Trailing `/` on an out-of-drive directory symlink must unlink the link
+    /// itself and leave the outside directory and its files intact.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn remove_and_invalidate_trailing_slash_unlinks_out_of_drive_dir_symlink() {
+        let tmp = tempfile::TempDir::new().expect("tempdir");
+        let root = tmp.path().join("drive");
+        std::fs::create_dir_all(&root).expect("mkdir drive");
+        let outside_dir = tmp.path().join("outside_dir");
+        std::fs::create_dir_all(&outside_dir).expect("mkdir outside_dir");
+        std::fs::write(outside_dir.join("keep.txt"), b"outside").expect("write");
+        let link = root.join("dir_link");
+        std::os::unix::fs::symlink(&outside_dir, &link).expect("symlink");
+
+        let removed = remove_and_invalidate(&root, "dir_link/").await.expect("symlink must be unlinked");
+
+        assert_eq!(removed, (RemovedKind::File, 0));
+        assert!(std::fs::symlink_metadata(&link).is_err(), "symlink must be gone");
+        assert_eq!(std::fs::read(outside_dir.join("keep.txt")).unwrap(), b"outside");
+    }
+
+    /// A child reached through a symlinked parent directory that points outside
+    /// the drive must be rejected as Validation without touching outside files.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn remove_and_invalidate_rejects_child_under_escaping_dir_symlink() {
+        let tmp = tempfile::TempDir::new().expect("tempdir");
+        let root = tmp.path().join("drive");
+        std::fs::create_dir_all(&root).expect("mkdir drive");
+        let outside_dir = tmp.path().join("outside_dir");
+        std::fs::create_dir_all(&outside_dir).expect("mkdir outside_dir");
+        std::fs::write(outside_dir.join("keep.txt"), b"keep").expect("write");
+        std::os::unix::fs::symlink(&outside_dir, root.join("escape")).expect("symlink");
+
+        for rel in ["escape/keep.txt", "escape/missing_sub/keep.txt"] {
+            let err = remove_and_invalidate(&root, rel).await.expect_err("must reject");
+            assert!(matches!(err, crate::error::AppError::Validation(_)), "rel={rel:?} got {err:?}");
+        }
+        assert_eq!(std::fs::read(outside_dir.join("keep.txt")).unwrap(), b"keep");
     }
 }

@@ -116,6 +116,9 @@ pub async fn lookup(
     file_id: &str,
     now: i64,
 ) -> FileSourceDetails {
+    let Ok(owner) = crate::utils::url_segment::segment(owner) else {
+        return FileSourceDetails::default();
+    };
     let Ok(mut url) = reqwest::Url::parse(&format!("{}/search_files/{owner}", base_url.trim_end_matches('/'))) else {
         return FileSourceDetails::default();
     };

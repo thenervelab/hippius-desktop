@@ -166,13 +166,30 @@ use tauri::{Builder, Emitter, Manager, Wry, path::BaseDirectory};
 use tauri_plugin_deep_link::DeepLinkExt;
 use tracing::{debug, error, info, warn};
 
-/// Load environment variables from `.env` file(s). Tries both the working
-/// directory and the `CARGO_MANIFEST_DIR` path (for development builds).
+/// Load environment variables from `.env` file(s) in development builds.
+/// Release builds load only the bundled resource `.env` during Tauri setup.
 fn load_env() {
-    let _ = dotenvy::dotenv();
-    let manifest_dir = env!("CARGO_MANIFEST_DIR");
-    let env_path = format!("{manifest_dir}/.env");
-    let _ = dotenvy::from_filename(env_path);
+    #[cfg(debug_assertions)]
+    {
+        let _ = dotenvy::dotenv();
+        let manifest_dir = env!("CARGO_MANIFEST_DIR");
+        let env_path = format!("{manifest_dir}/.env");
+        let _ = dotenvy::from_filename(env_path);
+    }
+}
+
+/// Sanitize single-instance `argv` entries before logging so deep-link query
+/// strings are never written to on-disk logs.
+fn redact_argv_for_log(argv: &[String]) -> Vec<&str> {
+    argv.iter()
+        .map(|arg| {
+            if arg.get(..13).is_some_and(|p| p.eq_ignore_ascii_case("hippiusapp://")) {
+                crate::auth::oauth::deep_link_public_part(arg)
+            } else {
+                arg.as_str()
+            }
+        })
+        .collect()
 }
 
 /// Initializes tracing with a stdout layer plus a daily rolling-file layer
@@ -348,7 +365,8 @@ fn main() {
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
-            info!("Another instance attempted to start with argv: {:?}", argv);
+            let safe_argv = redact_argv_for_log(&argv);
+            info!("Another instance attempted to start with argv: {:?}", safe_argv);
             // `hippius --capture`: a keyboard shortcut in the desktop's own
             // settings (Wayland without a shortcut portal). It does what the
             // capture shortcut does and nothing else; bringing the main
@@ -1401,11 +1419,10 @@ pub fn setup(builder: Builder<Wry>) -> Builder<Wry> {
 
         let win = app.get_webview_window("main").expect("main window not found");
 
-        // Open devtools on startup when `HIPPIUS_DEVTOOLS=1` is set in the
-        // environment. Works in both debug and release builds because the
-        // Tauri `devtools` feature is enabled in Cargo.toml. Use this to
-        // inspect OAuth/recovery flows without rebuilding a debug DMG:
-        //     HIPPIUS_DEVTOOLS=1 pnpm tauri:static -- --release
+        // Open devtools on startup when `HIPPIUS_DEVTOOLS=1` is set in debug
+        // builds (or release builds explicitly compiled with
+        // `--features release-devtools`).
+        #[cfg(any(debug_assertions, feature = "release-devtools"))]
         if std::env::var("HIPPIUS_DEVTOOLS").as_deref() == Ok("1") {
             info!("HIPPIUS_DEVTOOLS=1 — opening devtools on main window");
             win.open_devtools();
@@ -1638,5 +1655,27 @@ mod db_perms_tests {
             let wal_mode = std::fs::metadata(&wal).unwrap().permissions().mode() & 0o777;
             assert_eq!(wal_mode, 0o600, "WAL sidecar must be chmod 0600, got {wal_mode:o}");
         }
+    }
+}
+
+#[cfg(test)]
+mod argv_log_tests {
+    use super::redact_argv_for_log;
+
+    #[test]
+    fn redact_argv_strips_deep_link_query_strings() {
+        let argv = vec![
+            "Hippius".to_string(),
+            "hippiusapp://auth/callback?code=secret-code-123&token=secret-token-456".to_string(),
+            "HIPPIUSAPP://auth/callback?code=upper-secret".to_string(),
+            "--capture".to_string(),
+        ];
+        let safe = redact_argv_for_log(&argv);
+        assert_eq!(safe[0], "Hippius");
+        assert!(!safe[1].contains("secret-code-123"));
+        assert!(!safe[1].contains("secret-token-456"));
+        assert!(safe[1].starts_with("hippiusapp://"));
+        assert!(!safe[2].contains("upper-secret"));
+        assert_eq!(safe[3], "--capture");
     }
 }

@@ -24,6 +24,8 @@ use axum::{Json, Router, http::StatusCode, response::IntoResponse, routing::post
 use serde_json::{Value, json};
 use sqlx::sqlite::SqlitePool;
 use std::net::SocketAddr;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use tauri::Manager;
 use tokio::net::TcpListener;
 
@@ -32,6 +34,7 @@ use tauri_project_lib::auth::auth_session_repo::get_by_account;
 use tauri_project_lib::auth::login::login_with_mnemonic;
 use tauri_project_lib::auth::state::AuthCapabilities;
 use tauri_project_lib::error::AppError;
+use tauri_project_lib::recovery_binding::list_recoverable_accounts;
 use tauri_project_lib::utils::schema::ensure_table_schema;
 
 /// Well-known Foundry/Anvil/Hardhat test phrase. Its derived addresses are the
@@ -45,8 +48,10 @@ const EXPECTED_ETH: &str = "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266";
 // Mock Hippius auth API (mirrors `auth::service::challenge_response`)
 // =========================================================================
 
+const MOCK_CHALLENGE_MESSAGE: &str = "Please sign this message to verify your ownership: challenge-token-abc";
+
 async fn challenge_ok() -> Json<Value> {
-    Json(json!({ "challenge": "challenge-token-abc", "message": "Sign this to log in" }))
+    Json(json!({ "challenge": "challenge-token-abc", "message": MOCK_CHALLENGE_MESSAGE }))
 }
 
 /// Answers like the API: refuses a body without a valid `substrate_signature`
@@ -65,7 +70,7 @@ async fn verify_ok(Json(body): Json<Value>) -> impl IntoResponse {
         .and_then(|bytes| <[u8; 64]>::try_from(bytes).ok())
         .map(subxt_signer::sr25519::Signature);
     let proved = matches!((signature, public_key), (Some(sig), Some(key))
-        if subxt_signer::sr25519::verify(&sig, b"Sign this to log in", &key));
+        if subxt_signer::sr25519::verify(&sig, MOCK_CHALLENGE_MESSAGE.as_bytes(), &key));
     if !proved {
         return (
             StatusCode::UNAUTHORIZED,
@@ -100,6 +105,35 @@ fn challenge_failure_router() -> Router {
     Router::new()
         .route("/api/auth/mnemonic/", post(challenge_unauthorized))
         .route("/api/auth/verify/", post(verify_ok))
+}
+
+/// Router whose challenge `message` carries NUL bytes, the shape of a raw
+/// Substrate signing payload. The client must not sign it, so the verify
+/// route counts any request that reaches it in a per-test counter.
+fn refused_challenge_router() -> (Router, Arc<AtomicUsize>) {
+    let verifies = Arc::new(AtomicUsize::new(0));
+    let v = verifies.clone();
+    let router = Router::new()
+        .route(
+            "/api/auth/mnemonic/",
+            post(|| async {
+                Json(json!({
+                    "challenge": "challenge-token-abc",
+                    "message": "Please sign this message\0\0\0\0 to verify your ownership: abc",
+                }))
+            }),
+        )
+        .route(
+            "/api/auth/verify/",
+            post(move |Json(body): Json<Value>| {
+                let v = v.clone();
+                async move {
+                    v.fetch_add(1, Ordering::SeqCst);
+                    verify_ok(Json(body)).await
+                }
+            }),
+        );
+    (router, verifies)
 }
 
 /// Bind an ephemeral port, serve `router`, and return its base URL.
@@ -247,9 +281,69 @@ async fn login_with_mnemonic_orchestration() {
         assert!(row.is_none(), "no session row may be persisted when the challenge fails");
     }
 
+    // -----------------------------------------------------------------
+    // Case 4 — the challenge message is not a sign-in text (NUL bytes): the
+    // login refuses to sign it, sends no verify request, writes nothing, and
+    // surfaces `AppError::ChallengeRefused` with plain copy rather than the
+    // refusal reason. The recovery dialog shows the same error unprefixed.
+    // -----------------------------------------------------------------
+    assert_refused_challenge_leaves_session_untouched().await;
+
     // SAFETY: restore the process-global env so it can't leak the mock URL
     // into another test binary's view of the world.
     unsafe {
         std::env::remove_var("HIPPIUS_API_BASE_URL");
     }
+}
+
+async fn assert_refused_challenge_leaves_session_untouched() {
+    let (router, refused_verifies) = refused_challenge_router();
+    let base = start_server(router).await;
+    // SAFETY: called sequentially from the single test fn (see module note).
+    unsafe {
+        std::env::set_var("HIPPIUS_API_BASE_URL", &base);
+    }
+    let app = managed_app(fresh_pool().await);
+    let Err(err) = login_with_mnemonic(app.state::<AppState>(), MNEMONIC.to_string(), None, None).await else {
+        panic!("a challenge with control characters must fail the login");
+    };
+    assert_plain_challenge_refusal(&err);
+    assert_eq!(
+        refused_verifies.load(Ordering::SeqCst),
+        0,
+        "a refused challenge must never be signed and sent to /api/auth/verify/"
+    );
+    let st = app.state::<AppState>();
+    {
+        let auth = st.auth.lock().expect("auth lock");
+        assert_eq!(auth.capabilities, AuthCapabilities::None, "a refused challenge must not write AuthInfo");
+    }
+    let row = get_by_account(st.pool().expect("pool"), EXPECTED_SUBSTRATE)
+        .await
+        .expect("query auth_session");
+    assert!(row.is_none(), "no session row may be persisted for a refused challenge");
+
+    // The recovery dialog shows `errorMessage(err)` as is, so the error that
+    // `list_recoverable_accounts` propagates must carry the same plain copy
+    // (no "Authentication error: " prefix) and sign nothing either.
+    let Err(err) = list_recoverable_accounts(app.state::<AppState>(), MNEMONIC.to_string()).await else {
+        panic!("a refused challenge must fail the recovery lookup");
+    };
+    assert_plain_challenge_refusal(&err);
+    assert_eq!(
+        refused_verifies.load(Ordering::SeqCst),
+        0,
+        "the recovery path must not sign a refused challenge either"
+    );
+}
+
+/// A refused challenge reaches the frontend as its own kind whose message is
+/// the user copy with no error-kind prefix.
+fn assert_plain_challenge_refusal(err: &AppError) {
+    const COPY: &str = "Sign-in couldn't be completed. Please try again later.";
+    assert!(matches!(err, AppError::ChallengeRefused), "got {err:?}");
+    assert_eq!(err.to_string(), COPY);
+    let wire = serde_json::to_value(err).expect("serialize refused challenge error");
+    assert_eq!(wire["kind"], "ChallengeRefused");
+    assert_eq!(wire["message"], COPY);
 }

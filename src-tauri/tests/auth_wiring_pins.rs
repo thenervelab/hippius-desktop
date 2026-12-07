@@ -16,20 +16,128 @@
 use std::fs;
 
 fn source(path: &str) -> String {
-    fs::read_to_string(path).unwrap_or_else(|e| panic!("cannot read {path}: {e}"))
+    fs::read_to_string(path)
+        .unwrap_or_else(|e| panic!("cannot read {path}: {e}"))
+        .replace("\r\n", "\n")
 }
 
 /// Slice `src` from the first occurrence of `start` to the next
-/// occurrence of `end` (or EOF), panicking if `start` is absent so a
-/// rename fails loudly instead of vacuously passing.
+/// occurrence of `end`, panicking if either marker is absent so a rename
+/// or restructure fails loudly instead of silently slicing to EOF.
 fn slice_between<'a>(src: &'a str, start: &str, end: &str) -> &'a str {
     let begin = src
         .find(start)
-        .unwrap_or_else(|| panic!("marker {start:?} not found — update auth_wiring_pins.rs if the function moved"));
+        .unwrap_or_else(|| panic!("start marker {start:?} not found — update auth_wiring_pins.rs if the function moved"));
     let tail = &src[begin..];
-    match tail.find(end) {
-        Some(stop) => &tail[..stop],
-        None => tail,
+    let stop = tail
+        .find(end)
+        .unwrap_or_else(|| panic!("end marker {end:?} not found after {start:?} — update auth_wiring_pins.rs if the function moved"));
+    &tail[..stop]
+}
+
+/// Strip Rust `//` line comments and `/* ... */` block comments while leaving
+/// string and char literals intact (plain, byte, and raw `r#"…"#` strings, and
+/// char literals such as `'"'`), so a commented-out guard call can never
+/// satisfy a wiring pin and a quote inside a literal cannot hide code from it.
+fn strip_rust_comments(src: &str) -> String {
+    let bytes = src.as_bytes();
+    let is_ident = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
+    let mut out = String::with_capacity(src.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        // Raw string: `r"…"`, `r#"…"#`, `br##"…"##`. Its body has no escapes
+        // and ends only at a quote followed by the same number of hashes.
+        let token_start = i == 0 || !is_ident(bytes[i - 1]) || (bytes[i - 1] == b'b' && (i < 2 || !is_ident(bytes[i - 2])));
+        if bytes[i] == b'r' && token_start {
+            let mut j = i + 1;
+            while j < bytes.len() && bytes[j] == b'#' {
+                j += 1;
+            }
+            if j < bytes.len() && bytes[j] == b'"' {
+                let closing = format!("\"{}", "#".repeat(j - i - 1));
+                let end = src[j + 1..].find(&closing).map_or(src.len(), |at| j + 1 + at + closing.len());
+                out.push_str(&src[i..end]);
+                i = end;
+                continue;
+            }
+        }
+
+        if bytes[i] == b'"' {
+            // Plain or byte string: copy through the closing quote, stepping
+            // over escapes so `\"` does not end it.
+            let mut j = i + 1;
+            while j < bytes.len() && bytes[j] != b'"' {
+                j += if bytes[j] == b'\\' { 2 } else { 1 };
+            }
+            let end = (j + 1).min(bytes.len());
+            out.push_str(&src[i..end]);
+            i = end;
+        } else if bytes[i] == b'\'' {
+            // Char literal (`'x'`, `'"'`, `'\''`, `'\u{1F600}'`) or lifetime
+            // (`'a`): a literal closes with a quote right after one char or
+            // after an escape sequence; a lifetime copies just the quote.
+            let rest = &src[i + 1..];
+            let literal_len = if let Some(escaped) = rest.strip_prefix('\\') {
+                // Skip the escaped char itself so `'\''` closes on its last quote.
+                let first = escaped.chars().next().map_or(0, char::len_utf8);
+                escaped[first..].find('\'').map(|at| 1 + first + at + 1)
+            } else {
+                rest.chars()
+                    .next()
+                    .filter(|c| rest[c.len_utf8()..].starts_with('\''))
+                    .map(|c| c.len_utf8() + 1)
+            };
+            let end = i + 1 + literal_len.unwrap_or(0);
+            out.push_str(&src[i..end]);
+            i = end;
+        } else if bytes[i] == b'/' && i + 1 < bytes.len() && bytes[i + 1] == b'/' {
+            while i < bytes.len() && bytes[i] != b'\n' {
+                i += 1;
+            }
+        } else if bytes[i] == b'/' && i + 1 < bytes.len() && bytes[i + 1] == b'*' {
+            i += 2;
+            let mut depth = 1usize;
+            while i < bytes.len() && depth > 0 {
+                if bytes[i] == b'/' && i + 1 < bytes.len() && bytes[i + 1] == b'*' {
+                    depth += 1;
+                    i += 2;
+                } else if bytes[i] == b'*' && i + 1 < bytes.len() && bytes[i + 1] == b'/' {
+                    depth -= 1;
+                    i += 2;
+                } else {
+                    i += 1;
+                }
+            }
+        } else {
+            let ch = src[i..].chars().next().expect("valid utf-8 char");
+            out.push(ch);
+            i += ch.len_utf8();
+        }
+    }
+    out
+}
+
+#[test]
+fn strip_rust_comments_keeps_literals_and_drops_comments() {
+    let cases = [
+        ("a(); // gone\nb();", "a(); \nb();"),
+        ("a(); /* gone /* nested */ */ b();", "a();  b();"),
+        // `//` inside a string is not a comment; `\"` does not end it.
+        (r#"let u = "http://x\"// y"; c();"#, r#"let u = "http://x\"// y"; c();"#),
+        // Raw strings: an inner `"` must not start a string that would keep
+        // the comment after the literal.
+        ("let s = r#\"say \"hi\" // x\"#; // gone\nc();", "let s = r#\"say \"hi\" // x\"#; \nc();"),
+        ("let s = br##\"a\"#b\"##; // gone", "let s = br##\"a\"#b\"##; "),
+        // Char literals: `'"'` must not start a string either.
+        ("let q = '\"'; // gone\nc();", "let q = '\"'; \nc();"),
+        (r"let q = '\''; let r = '\\'; // gone", r"let q = '\''; let r = '\\'; "),
+        // A lifetime is not a char literal.
+        ("fn f<'a>(x: &'a str) {} // gone", "fn f<'a>(x: &'a str) {} "),
+        // An identifier ending in `r` is not a raw-string prefix.
+        ("for\"x\"; // gone", "for\"x\"; "),
+    ];
+    for (input, expected) in cases {
+        assert_eq!(strip_rust_comments(input), expected, "input: {input:?}");
     }
 }
 
@@ -48,18 +156,147 @@ fn wallet_verification_message_matches_the_login_form() {
     assert!(ts.contains(&format!("\"{prefix}\"")), "walletLoginError.ts must match on {prefix:?}");
 }
 
-/// `billing_auth.rs` builds its own `/api/auth/verify/` body (the
-/// orchestration test in `tests/auth_commands.rs` covers only
-/// `challenge_response`): both must carry the Substrate proof, or the API
-/// refuses an unproved account.
+/// The access-key form recognises a refused challenge by its error `kind` and
+/// shows the Rust copy instead of blaming the user's mnemonic; a drift between
+/// the Rust kind and the TS constant would silently revert to
+/// `"Invalid access key..."`.
+#[test]
+fn challenge_refused_kind_matches_the_login_form() {
+    let rust = source("src/error.rs");
+    let ts = source("../app/lib/auth/walletLoginError.ts");
+    let kind = "ChallengeRefused";
+    assert!(
+        rust.contains(&format!("Self::ChallengeRefused => \"{kind}\",")),
+        "error.rs must serialize AppError::ChallengeRefused as kind {kind:?}"
+    );
+    assert!(
+        ts.contains(&format!("export const CHALLENGE_REFUSED_KIND = \"{kind}\";")),
+        "walletLoginError.ts CHALLENGE_REFUSED_KIND must equal {kind:?}"
+    );
+}
+
+/// Check the single validated dual-signing chokepoint (`sign_validated_challenge`)
+/// and shared HTTP exchange (`execute_challenge_response`) in `service.rs`,
+/// ignoring comments so a commented-out guard never passes.
+fn service_signing_violations(service_src: &str) -> Vec<&'static str> {
+    let clean = strip_rust_comments(service_src);
+    let mut broken = Vec::new();
+
+    // 1. `sign_validated_challenge` must run `validate_challenge_message(message)?;`
+    //    (not ignored via `let _ =`) BEFORE both EVM and sr25519 signing.
+    let signer = slice_between(&clean, "pub(crate) fn sign_validated_challenge(", "\n}\n");
+    let has_checked_validate = signer.lines().position(|line| line.trim() == "validate_challenge_message(message)?;");
+    let evm_line = signer.lines().position(|line| line.contains(".sign_message(message.as_bytes())"));
+    let sr_line = signer.lines().position(|line| line.contains("sr25519_pair.sign(message.as_bytes())"));
+    match (has_checked_validate, evm_line, sr_line) {
+        (Some(v), Some(e), Some(s)) if v < e && v < s => {}
+        (None, _, _) => broken.push("sign_validated_challenge must execute `validate_challenge_message(message)?;`"),
+        _ => broken.push("validate_challenge_message(message)?; must run before both EVM and sr25519 signing"),
+    }
+
+    // 2. `execute_challenge_response` must sign ONLY through `sign_validated_challenge`
+    //    and send both `signature` and `substrate_signature` from `signed` once each.
+    let exchange = slice_between(&clean, "pub(crate) async fn execute_challenge_response(", "\n}\n");
+    let flow = slice_between(exchange, "let cr: ChallengeResponse", ".send()\n        .await");
+    if !flow.contains("sign_validated_challenge(sr25519_pair, eth_signer, &cr.message)") {
+        broken.push("execute_challenge_response must call sign_validated_challenge(sr25519_pair, eth_signer, &cr.message)");
+    }
+    if flow.contains(".sign_message(") || flow.contains("sr25519_pair.sign(") {
+        broken.push("execute_challenge_response must not sign outside sign_validated_challenge");
+    }
+    if flow.matches("\"signature\":").count() != 1 || !flow.contains("\"signature\": signed.evm_signature,") {
+        broken.push("the verify body must set \"signature\": signed.evm_signature exactly once");
+    }
+    if flow.matches("\"substrate_signature\":").count() != 1 || !flow.contains("\"substrate_signature\": signed.substrate_signature,") {
+        broken.push("the verify body must set \"substrate_signature\": signed.substrate_signature exactly once");
+    }
+
+    // 3. `challenge_response` must delegate to `execute_challenge_response` and never sign directly.
+    let login_cr = slice_between(&clean, "pub(crate) async fn challenge_response(", "\n}\n");
+    if !login_cr.contains("execute_challenge_response(") {
+        broken.push("challenge_response must route through execute_challenge_response");
+    }
+    if login_cr.contains(".sign_message(") || login_cr.contains("sr25519_pair.sign(") {
+        broken.push("challenge_response must not sign directly");
+    }
+
+    broken
+}
+
+/// Check that `billing_auth.rs::attempt` routes through the shared
+/// `execute_challenge_response` helper rather than duplicating challenge/verify
+/// or signing directly.
+fn billing_auth_wiring_violations(billing_src: &str) -> Vec<&'static str> {
+    let clean = strip_rust_comments(billing_src);
+    let mut broken = Vec::new();
+    let attempt = slice_between(&clean, "async fn attempt(", "\n}\n");
+    if !attempt.contains("execute_challenge_response(") {
+        broken.push("billing_auth::attempt must route through execute_challenge_response");
+    }
+    if attempt.contains(".sign_message(") || attempt.contains("sr25519_pair.sign(") {
+        broken.push("billing_auth::attempt must not sign directly");
+    }
+    broken
+}
+
+/// Both wallet login (`service.rs::challenge_response`) and billing auth
+/// (`billing_auth.rs::attempt`) must share `execute_challenge_response` and its
+/// single validated dual-signing chokepoint `sign_validated_challenge`.
 #[test]
 fn every_wallet_verify_body_carries_the_substrate_proof() {
-    for path in ["src/auth/service.rs", "src/auth/billing_auth.rs"] {
+    let service_violations = service_signing_violations(&source("src/auth/service.rs"));
+    assert!(service_violations.is_empty(), "src/auth/service.rs: {service_violations:?}");
+
+    let billing_violations = billing_auth_wiring_violations(&source("src/auth/billing_auth.rs"));
+    assert!(billing_violations.is_empty(), "src/auth/billing_auth.rs: {billing_violations:?}");
+}
+
+/// The pin above must catch the regressions it exists for, including
+/// commented-out or ignored validation calls — not pass on any file that merely
+/// mentions the names.
+#[test]
+fn substrate_proof_pin_rejects_broken_wiring() {
+    let good_service = source("src/auth/service.rs");
+    assert!(service_signing_violations(&good_service).is_empty());
+
+    let service_mutations = [
+        // Field sent empty.
+        ("\"substrate_signature\": signed.substrate_signature,", "\"substrate_signature\": \"\","),
+        // Field sent, then overridden by a later duplicate key.
+        (
+            "\"substrate_signature\": signed.substrate_signature,",
+            "\"substrate_signature\": signed.substrate_signature,\n            \"substrate_signature\": \"\",",
+        ),
+        // Validation commented out (line comment).
+        ("validate_challenge_message(message)?;", "// validate_challenge_message(message)?;"),
+        // Validation commented out (block comment).
+        ("validate_challenge_message(message)?;", "/* validate_challenge_message(message)?; */"),
+        // Validation result ignored instead of propagated.
+        ("validate_challenge_message(message)?;", "let _ = validate_challenge_message(message);"),
+        // Validation dropped.
+        ("validate_challenge_message(message)?;", "let _ = message;"),
+        // Validation moved after EVM signing.
+        (
+            "validate_challenge_message(message)?;\n    let evm_signature = eth_signer.sign_message(message.as_bytes()).map_err(SignChallengeError::SigningFailed)?;",
+            "let evm_signature = eth_signer.sign_message(message.as_bytes()).map_err(SignChallengeError::SigningFailed)?;\n    validate_challenge_message(message)?;",
+        ),
+    ];
+    for (from, to) in service_mutations {
+        assert!(good_service.contains(from), "mutation anchor {from:?} missing from service.rs");
+        let broken = good_service.replacen(from, to, 1);
         assert!(
-            source(path).contains("\"substrate_signature\": sign_challenge_sr25519("),
-            "{path} must send substrate_signature on /api/auth/verify/"
+            !service_signing_violations(&broken).is_empty(),
+            "service pin missed mutation {from:?} -> {to:?}"
         );
     }
+
+    let good_billing = source("src/auth/billing_auth.rs");
+    assert!(billing_auth_wiring_violations(&good_billing).is_empty());
+    let broken_billing = good_billing.replacen("execute_challenge_response(", "hand_rolled_exchange(", 1);
+    assert!(
+        !billing_auth_wiring_violations(&broken_billing).is_empty(),
+        "billing pin missed bypassed execute_challenge_response"
+    );
 }
 
 #[test]
