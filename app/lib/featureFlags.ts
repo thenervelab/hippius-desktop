@@ -50,15 +50,6 @@ export const DRIVE_SCOPED_CREDITS_ENABLED = true;
 export const VPN_FEATURE_ENABLED = false;
 
 /**
- * Wallet page. When `false`, the wallet is fully invisible: the sidebar
- * entry is filtered out (`filterNavSections` in NavData.tsx) and a direct
- * `/wallet` navigation redirects to the overview (`FeatureDisabledRedirect`
- * in the page). All wallet code stays in place — same keep-don't-delete
- * policy as VPN. Flip to `true` to restore the page and sidebar entry.
- */
-export const WALLET_FEATURE_ENABLED = false;
-
-/**
  * Virtual Machines. When `false`:
  *   - the "Virtual Machines" sidebar sub-item renders disabled with an
  *     orange "Coming Soon" tag (mirrors the web console's treatment),
@@ -166,7 +157,7 @@ export const FOLDER_ROLES_ENABLED = true;
  * for is a disclosure risk with no matching use.
  *
  * All the code stays (`ApiTokenSection.tsx` and its cards), same
- * keep-don't-delete policy as wallet and VPN. Flip to `true` to restore
+ * keep-don't-delete policy as VPN. Flip to `true` to restore
  * the entry and the page.
  */
 export const API_TOKEN_FEATURE_ENABLED = false;
@@ -176,7 +167,7 @@ export const API_TOKEN_FEATURE_ENABLED = false;
  * entry is filtered out (`filterNavSections` in NavData.tsx) and a direct
  * `/referrals` navigation redirects to the overview (`FeatureDisabledRedirect`
  * in the page). All referrals code stays in place — same keep-don't-delete
- * policy as wallet/VPN. Flip to `true` to restore the page and sidebar entry.
+ * policy as VPN. Flip to `true` to restore the page and sidebar entry.
  */
 export const REFERRALS_FEATURE_ENABLED = false;
 
