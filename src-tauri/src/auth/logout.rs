@@ -119,6 +119,11 @@ pub async fn logout_full(app: tauri::AppHandle, account_id: String) -> Result<()
     //     The same for converted previews: stop their engines, delete copies.
     state.video_engine.close_all();
 
+    // 2c. Abort any pending or in-flight bridge proxy cleanup tasks so cloned
+    //     signing `Keypair`s are immediately dropped and can never sign or
+    //     broadcast extrinsics after sign-out.
+    state.bridge_deposits.cancel_all();
+
     // 3. Clear sync progress data
     if let Err(e) = crate::sync::progress::clear_all_data(&state.sync) {
         warn!("sp_clear_all_data during logout failed: {e}");

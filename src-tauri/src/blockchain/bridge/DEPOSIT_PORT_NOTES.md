@@ -36,11 +36,11 @@ explorer `bittensor_side` cross-ref decodes correctly.
 - `deposit(amount: Balance, hotkey: AccountId) -> Result<DepositRequestId, Error>`, selector `0x2d10c9bd` (`bridge/config.rs::DEPOSIT_SELECTOR`).
 
 ## The 4-step flow (mirror service.ts + the integration test)
-1. **add_proxy** — `bittensor::tx().proxy().add_proxy(MultiAddress::Id(contract), ProxyType::Any, 0)`; submit; ignore a `Duplicate` error. (Lets the contract stake on the caller's behalf.)
-2. **dry-run** — typed runtime API `bittensor::apis().contracts_api().call(origin, dest=contract, value=0, gas_limit=None, storage_deposit_limit=None, input)` where `input = DEPOSIT_SELECTOR ++ scale(amount:u128) ++ scale(hotkey:AccountId32)`. Call via `client.runtime_api().at_latest().await?.call(dry).await?`.
+1. **add_proxy** — Pre-check finalized `Proxy.Proxies` (fail fast on RPC error so we never submit blind on a degraded connection). If absent, submit `bittensor::tx().proxy().add_proxy(MultiAddress::Id(contract), ProxyType::Any, 0)` via `submit_tracked` (explicit 64-block mortal era + typed outcome); `Proxy::Duplicate` marks the grant pre-existing. (Lets the contract stake on the caller's behalf.)
+2. **dry-run** — typed runtime API `bittensor::apis().contracts_api().call(origin, dest=contract, value=0, gas_limit=None, storage_deposit_limit=None, input)` where `input = DEPOSIT_SELECTOR ++ scale(amount:u128) ++ scale(hotkey:AccountId32)`, bounded by `DRY_RUN_TIMEOUT`.
    - On the returned `ContractExecResult`: if it reverted, decode the inner return bytes with `contract::describe_contract_error(...)` and surface the reason; else read `gas_required` (double it) and `storage_deposit`.
-3. **submit** — `bittensor::tx().contracts().call(MultiAddress::Id(contract), 0, gas_limit, storage_deposit_limit, input)`; `sign_and_submit_then_watch_default(&signer)` + `wait_for_finalized_success()`.
-4. **remove_proxy** — `proxy().remove_proxy(MultiAddress::Id(contract), ProxyType::Any, 0)`; best-effort (log on failure; the deposit already succeeded).
+3. **submit** — `bittensor::tx().contracts().call(MultiAddress::Id(contract), 0, gas_limit, storage_deposit_limit, input)` via `submit_tracked` (explicit mortal era + bounded phases; post-broadcast errors/timeouts classify as `SubmittedUnconfirmed` to prevent double deposits).
+4. **remove_proxy** — `proxy().remove_proxy(MultiAddress::Id(contract), ProxyType::Any, 0)` coordinated per signer by `AppState.bridge_deposits`: immediate background revocation (per-attempt bounded with automatic fallback to deferred cleanup on failure/timeout) for a grant created by this call on a final deposit outcome; deferred cleanup (wall-clock settle window + finalized block-height check) for `SubmittedUnconfirmed` / `PreExisting` grants; cancelled on `logout_full`.
 5. Extract `DepositRequestCreated.deposit_request_id` from the `Contracts.ContractEmitted` events (decode the contract event `data` against the ABI event layout).
 
 ## Exact generated type paths (extracted from `bittensor_metadata.scale`)

@@ -23,6 +23,8 @@ use crate::auth::account_key::account_key;
 use crate::blockchain::types::TxOutcome;
 use crate::error::{AppError, NotReadyKind};
 use crate::wallet::{crypto, repo};
+use std::future::Future;
+use std::time::Duration;
 use subxt::blocks::ExtrinsicEvents;
 use subxt::config::DefaultExtrinsicParamsBuilder;
 use subxt::tx::Payload;
@@ -41,9 +43,8 @@ use subxt_signer::{bip39::Mnemonic as SubxtMnemonic, sr25519::Keypair};
 pub(crate) enum TrackedSubmission {
     /// Pre-broadcast failure — nothing reached the chain. Safe to retry.
     RejectedAtSubmission { reason: String },
-    /// Broadcast / finalization-watch error — the extrinsic MAY be in the pool
-    /// or already on-chain, so it must NOT be auto-retried (the double-spend the
-    /// audit flagged, R-01).
+    /// Broadcast / finalization-watch error or timeout — the extrinsic MAY be
+    /// in the pool or already on-chain, so it must NOT be auto-retried.
     SubmittedUnconfirmed { tx_hash: String, reason: String },
     /// Finalized and dispatched successfully; carries the block's events.
     Finalized {
@@ -78,10 +79,106 @@ impl TrackedSubmission {
 /// deferred proxy cleanup relies on.
 pub(crate) const MORTAL_PERIOD_BLOCKS: u64 = 64;
 
-/// Sign, submit, and track an extrinsic, **retaining the finalized events** on
-/// success. This is the core that [`sign_submit_track`] wraps; the bridge calls
-/// it directly because it must read `WithdrawalRequestCreated` /
-/// `DepositRequestCreated` out of the confirmed block.
+/// Default end-to-end timeout for [`submit_tracked`] across anchor fetch,
+/// signing, broadcast, and finalization watch.
+pub(crate) const DEFAULT_SUBMIT_TIMEOUT: Duration = Duration::from_mins(2);
+
+/// Upper bound on pre-broadcast RPC work (fetching the finalized anchor block
+/// and building/signing the extrinsic). Capped to the caller's overall timeout.
+const PRE_BROADCAST_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// Fetch the chain's latest finalized block number, bounded by `timeout`.
+pub(crate) async fn latest_finalized_block_number(client: &OnlineClient<PolkadotConfig>, timeout: Duration) -> Result<u64, AppError> {
+    let block = tokio::time::timeout(timeout, client.blocks().at_latest())
+        .await
+        .map_err(|_| AppError::Substrate("Timed out fetching latest finalized block".into()))?
+        .map_err(|e| AppError::Substrate(format!("Failed to fetch latest finalized block: {e}")))?;
+    Ok(u64::from(block.number()))
+}
+
+/// Outcome of the post-broadcast phases (`submit_and_watch` → `wait_for_finalized`
+/// → `wait_for_success`), parameterized over the event payload so timeout and
+/// error classification can be unit-tested without a live node.
+#[derive(Debug, PartialEq, Eq)]
+enum PostBroadcastOutcome<Ev> {
+    Finalized { tx_hash: String, events: Ev },
+    FinalizedFailed { tx_hash: String, reason: String },
+    SubmittedUnconfirmed { tx_hash: String, reason: String },
+}
+
+/// Execute the post-broadcast lifecycle bounded by `deadline`.
+///
+/// Once broadcast starts, the signed bytes may already sit in the node's
+/// transaction pool, so **every** timeout or non-`Runtime` error classifies as
+/// `SubmittedUnconfirmed` carrying the pre-computed `tx_hash` (never `Err` or
+/// retry-safe `RejectedAtSubmission`).
+async fn run_post_broadcast<BroadcastFut, WatchFut, EventsFut, Progress, InBlock, Ev, E>(
+    tx_hash: String,
+    deadline: tokio::time::Instant,
+    broadcast: BroadcastFut,
+    wait_finalized: impl FnOnce(Progress) -> WatchFut,
+    wait_success: impl FnOnce(InBlock) -> EventsFut,
+    classify_finalized_err: impl FnOnce(&E) -> PostFinalization,
+) -> PostBroadcastOutcome<Ev>
+where
+    BroadcastFut: Future<Output = std::result::Result<Progress, E>>,
+    WatchFut: Future<Output = std::result::Result<InBlock, E>>,
+    EventsFut: Future<Output = std::result::Result<Ev, E>>,
+    E: std::fmt::Display,
+{
+    let progress = match tokio::time::timeout_at(deadline, broadcast).await {
+        Ok(Ok(p)) => p,
+        Ok(Err(e)) => {
+            return PostBroadcastOutcome::SubmittedUnconfirmed {
+                tx_hash,
+                reason: e.to_string(),
+            };
+        }
+        Err(_) => {
+            return PostBroadcastOutcome::SubmittedUnconfirmed {
+                tx_hash,
+                reason: "Timed out broadcasting transaction".into(),
+            };
+        }
+    };
+
+    let in_block = match tokio::time::timeout_at(deadline, wait_finalized(progress)).await {
+        Ok(Ok(b)) => b,
+        Ok(Err(e)) => {
+            return PostBroadcastOutcome::SubmittedUnconfirmed {
+                tx_hash,
+                reason: e.to_string(),
+            };
+        }
+        Err(_) => {
+            return PostBroadcastOutcome::SubmittedUnconfirmed {
+                tx_hash,
+                reason: "Timed out waiting for transaction finalization".into(),
+            };
+        }
+    };
+
+    match tokio::time::timeout_at(deadline, wait_success(in_block)).await {
+        Ok(Ok(events)) => PostBroadcastOutcome::Finalized { tx_hash, events },
+        Ok(Err(e)) => match classify_finalized_err(&e) {
+            PostFinalization::Failed => PostBroadcastOutcome::FinalizedFailed {
+                tx_hash,
+                reason: e.to_string(),
+            },
+            PostFinalization::Unconfirmed => PostBroadcastOutcome::SubmittedUnconfirmed {
+                tx_hash,
+                reason: e.to_string(),
+            },
+        },
+        Err(_) => PostBroadcastOutcome::SubmittedUnconfirmed {
+            tx_hash,
+            reason: "Timed out reading finalized transaction events".into(),
+        },
+    }
+}
+
+/// Sign, submit, and track an extrinsic with an explicit `total_timeout`,
+/// **retaining the finalized events** on success.
 ///
 /// The extrinsic is **mortal**: it carries an explicit 64-block era anchored
 /// to the latest finalized block. We build params explicitly (never relying on
@@ -93,43 +190,56 @@ pub(crate) const MORTAL_PERIOD_BLOCKS: u64 = 64;
 /// then `submit_and_watch`, not the fused `sign_and_submit_then_watch`), because
 /// only the first is provably pre-broadcast. Classification:
 /// 1. `create_signed` — metadata/nonce fetch + offline signing; no bytes leave
-///    the machine, so an error here means nothing reached the chain →
+///    the machine, so an error or timeout here means nothing reached the chain →
 ///    `RejectedAtSubmission` (safe to retry).
 /// 2. `submit_and_watch` — the `author_submitAndWatchExtrinsic` RPC round-trip.
-///    Its `Err` can arrive AFTER the node has the bytes (transport drop mid-RPC
-///    with the extrinsic already in the pool), so it is NOT retry-safe →
-///    `SubmittedUnconfirmed`.
-/// 3. `wait_for_finalized` — an error here means the extrinsic was accepted but
-///    we lost the watch before seeing it land → `SubmittedUnconfirmed` (it MAY
-///    be on-chain; the FE must not auto-resubmit).
+///    Its `Err` or timeout can arrive AFTER the node has the bytes (transport
+///    drop or stall mid-RPC with the extrinsic already in the pool), so it is
+///    NOT retry-safe → `SubmittedUnconfirmed`.
+/// 3. `wait_for_finalized` — an error or timeout here means the extrinsic was
+///    accepted but we lost the watch before seeing it land →
+///    `SubmittedUnconfirmed` (it MAY be on-chain; the FE must not auto-resubmit).
 /// 4. `wait_for_success` — runs only once the extrinsic IS in a finalized
 ///    block; its errors are classified by [`classify_post_finalization`]: only a
 ///    decoded on-chain dispatch error proves the call failed (`FinalizedFailed`);
-///    anything else leaves a finalized extrinsic whose outcome is unproven →
-///    `SubmittedUnconfirmed`.
+///    anything else (including timeout) leaves a finalized extrinsic whose
+///    outcome is unproven → `SubmittedUnconfirmed`.
 ///
 /// The extrinsic hash is captured BEFORE broadcast, so it is available on every
 /// `SubmittedUnconfirmed` path for the FE / user to reconcile against the chain.
-pub(crate) async fn submit_tracked<Call>(client: &OnlineClient<PolkadotConfig>, tx: &Call, signer: &Keypair) -> Result<TrackedSubmission, AppError>
+pub(crate) async fn submit_tracked_with_timeout<Call>(
+    client: &OnlineClient<PolkadotConfig>,
+    tx: &Call,
+    signer: &Keypair,
+    total_timeout: Duration,
+) -> Result<TrackedSubmission, AppError>
 where
     Call: Payload,
 {
+    let now = tokio::time::Instant::now();
+    let deadline = now + total_timeout;
+    let pre_deadline = (now + PRE_BROADCAST_TIMEOUT).min(deadline);
+
     // Mortal era (see [`MORTAL_PERIOD_BLOCKS`]). Anchored to the latest FINALIZED
     // block so the checkpoint can't reorg out from under the extrinsic.
-    let anchor = client
-        .blocks()
-        .at_latest()
+    let anchor = tokio::time::timeout_at(pre_deadline, client.blocks().at_latest())
         .await
+        .map_err(|_| AppError::Substrate("Timed out fetching anchor block for mortal era".into()))?
         .map_err(|e| AppError::Substrate(format!("Failed to fetch anchor block for mortal era: {e}")))?;
     let params = DefaultExtrinsicParamsBuilder::<PolkadotConfig>::new()
         .mortal(anchor.header(), MORTAL_PERIOD_BLOCKS)
         .build();
 
     // Build + sign locally. This fetches metadata/nonce but broadcasts
-    // nothing, so an error here is provably pre-pool.
-    let signed = match client.tx().create_signed(tx, signer, params).await {
-        Ok(s) => s,
-        Err(e) => return Ok(TrackedSubmission::RejectedAtSubmission { reason: e.to_string() }),
+    // nothing, so an error or timeout here is provably pre-pool.
+    let signed = match tokio::time::timeout_at(pre_deadline, client.tx().create_signed(tx, signer, params)).await {
+        Ok(Ok(s)) => s,
+        Ok(Err(e)) => return Ok(TrackedSubmission::RejectedAtSubmission { reason: e.to_string() }),
+        Err(_) => {
+            return Ok(TrackedSubmission::RejectedAtSubmission {
+                reason: "Timed out signing transaction".into(),
+            });
+        }
     };
 
     // Hash of the signed bytes — identical to what the watch handle would
@@ -137,38 +247,36 @@ where
     // can hand it to the FE.
     let tx_hash = format!("{:?}", signed.hash());
 
-    // Broadcast. An Err can arrive after the node already holds the bytes
-    // (transport drop mid-RPC), so the extrinsic MAY be in the pool — never
-    // classify this as retry-safe.
-    let progress = match signed.submit_and_watch().await {
-        Ok(p) => p,
-        Err(e) => {
-            return Ok(TrackedSubmission::SubmittedUnconfirmed {
-                tx_hash,
-                reason: e.to_string(),
-            });
-        }
-    };
+    // Broadcast + watch under the remaining deadline. Any error or timeout once
+    // `submit_and_watch` starts may leave the extrinsic in the pool, so it MUST
+    // classify as `SubmittedUnconfirmed` rather than `Err` or retry-safe.
+    let outcome = run_post_broadcast(
+        tx_hash,
+        deadline,
+        signed.submit_and_watch(),
+        |progress| async move { progress.wait_for_finalized().await },
+        |in_block| async move { in_block.wait_for_success().await },
+        classify_post_finalization,
+    )
+    .await;
 
-    match progress.wait_for_finalized().await {
-        Err(e) => Ok(TrackedSubmission::SubmittedUnconfirmed {
-            tx_hash,
-            reason: e.to_string(),
-        }),
-        Ok(in_block) => match in_block.wait_for_success().await {
-            Ok(events) => Ok(TrackedSubmission::Finalized { tx_hash, events }),
-            Err(e) => Ok(match classify_post_finalization(&e) {
-                PostFinalization::Failed => TrackedSubmission::FinalizedFailed {
-                    tx_hash,
-                    reason: e.to_string(),
-                },
-                PostFinalization::Unconfirmed => TrackedSubmission::SubmittedUnconfirmed {
-                    tx_hash,
-                    reason: e.to_string(),
-                },
-            }),
-        },
-    }
+    Ok(match outcome {
+        PostBroadcastOutcome::Finalized { tx_hash, events } => TrackedSubmission::Finalized { tx_hash, events },
+        PostBroadcastOutcome::FinalizedFailed { tx_hash, reason } => TrackedSubmission::FinalizedFailed { tx_hash, reason },
+        PostBroadcastOutcome::SubmittedUnconfirmed { tx_hash, reason } => TrackedSubmission::SubmittedUnconfirmed { tx_hash, reason },
+    })
+}
+
+/// Sign, submit, and track an extrinsic using [`DEFAULT_SUBMIT_TIMEOUT`],
+/// **retaining the finalized events** on success. This is the core that
+/// [`sign_submit_track`] wraps; the bridge calls it directly because it must
+/// read `WithdrawalRequestCreated` / `DepositRequestCreated` out of the
+/// confirmed block.
+pub(crate) async fn submit_tracked<Call>(client: &OnlineClient<PolkadotConfig>, tx: &Call, signer: &Keypair) -> Result<TrackedSubmission, AppError>
+where
+    Call: Payload,
+{
+    submit_tracked_with_timeout(client, tx, signer, DEFAULT_SUBMIT_TIMEOUT).await
 }
 
 /// Sign, submit, and track an extrinsic to a precise [`TxOutcome`] for the FE.
@@ -347,14 +455,16 @@ async fn migrate_to_argon2(
 
 #[cfg(test)]
 mod tests {
-    /// Static regression guard: `submit_tracked` — the core every signing path
-    /// (transfers, staking, and the bridge writes) goes through — MUST build an
-    /// explicit mortal era via `.mortal(` and never fall back to the fused
-    /// `sign_and_submit_then_watch_default` path.
+    /// Static regression guard: `submit_tracked_with_timeout` — the core every
+    /// signing path (transfers, staking, and the bridge writes) goes through —
+    /// MUST build an explicit mortal era via `.mortal(` and never fall back to
+    /// the fused `sign_and_submit_then_watch_default` path.
     #[test]
     fn signing_helper_uses_a_mortal_era() {
         let src = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/blockchain/helpers.rs")).expect("read helpers.rs");
-        let sig_idx = src.find("pub(crate) async fn submit_tracked").expect("submit_tracked present");
+        let sig_idx = src
+            .find("pub(crate) async fn submit_tracked_with_timeout")
+            .expect("submit_tracked_with_timeout present");
         let body_start = src[sig_idx..].find('{').expect("fn body opens") + sig_idx;
         let mut depth = 0usize;
         let mut body_end = body_start;
@@ -372,24 +482,26 @@ mod tests {
             }
         }
         let body = &src[body_start..=body_end];
-        assert!(body.contains(".mortal("), "submit_tracked must build an explicit mortal era");
+        assert!(body.contains(".mortal("), "submit_tracked_with_timeout must build an explicit mortal era");
         assert!(
             !body.contains("sign_and_submit_then_watch_default"),
-            "submit_tracked must not use sign_and_submit_then_watch_default",
+            "submit_tracked_with_timeout must not use sign_and_submit_then_watch_default",
         );
     }
 
-    /// Static regression guard (review F1): signing and broadcasting MUST be
-    /// separate awaits. The fused `sign_and_submit_then_watch` collapses the
-    /// pre-broadcast `create_signed` errors and the post-broadcast
-    /// `submit_and_watch` errors into one `Err`, which forces a single
-    /// classification — and classifying a broadcast-phase transport drop as
-    /// `RejectedAtSubmission` ("safe to retry") reopens the R-01 double-spend:
-    /// the bytes may already be in the node's pool.
+    /// Static regression guard: signing and broadcasting MUST be separate
+    /// awaits. The fused `sign_and_submit_then_watch` collapses pre-broadcast
+    /// `create_signed` errors and post-broadcast `submit_and_watch` errors into
+    /// one `Err`, which would force a single classification — classifying a
+    /// broadcast-phase transport drop as `RejectedAtSubmission` ("safe to
+    /// retry") would allow double-spends because the bytes may already be in
+    /// the node's pool.
     #[test]
     fn signing_helper_splits_sign_from_broadcast() {
         let src = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/blockchain/helpers.rs")).expect("read helpers.rs");
-        let sig_idx = src.find("pub(crate) async fn submit_tracked").expect("submit_tracked present");
+        let sig_idx = src
+            .find("pub(crate) async fn submit_tracked_with_timeout")
+            .expect("submit_tracked_with_timeout present");
         let body_start = src[sig_idx..].find('{').expect("fn body opens") + sig_idx;
         let mut depth = 0usize;
         let mut body_end = body_start;
@@ -417,10 +529,10 @@ mod tests {
         );
         assert!(
             !body.contains("sign_and_submit_then_watch"),
-            "must NOT use the fused sign_and_submit_then_watch — it conflates pre- and post-broadcast errors (R-01)",
+            "must NOT use the fused sign_and_submit_then_watch — it conflates pre- and post-broadcast errors",
         );
         assert!(
-            body.contains("classify_post_finalization("),
+            body.contains("classify_post_finalization"),
             "wait_for_success errors must go through classify_post_finalization (only Runtime proves dispatch failure)",
         );
     }
@@ -474,5 +586,106 @@ mod tests {
             TrackedSubmission::FinalizedFailed { tx_hash: "0x2".into(), reason: "r".into() }.into_tx_outcome(),
             TxOutcome::FinalizedFailed { tx_hash, reason } if tx_hash == "0x2" && reason == "r"
         ));
+    }
+
+    /// A timeout once broadcast starts (during `submit_and_watch`,
+    /// `wait_for_finalized`, or `wait_for_success`) MUST classify as
+    /// `SubmittedUnconfirmed` carrying the pre-computed `tx_hash`, never as an
+    /// error or retry-safe rejection.
+    #[tokio::test(start_paused = true)]
+    async fn post_broadcast_timeouts_classify_as_submitted_unconfirmed() {
+        use super::{PostBroadcastOutcome, PostFinalization, run_post_broadcast};
+        use std::time::Duration;
+
+        // 1. Timeout during `submit_and_watch` broadcast
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+        let out = run_post_broadcast::<_, _, _, (), (), (), &str>(
+            "0xabc".into(),
+            deadline,
+            std::future::pending(),
+            |()| async { Ok(()) },
+            |()| async { Ok(()) },
+            |_| PostFinalization::Unconfirmed,
+        )
+        .await;
+        assert!(
+            matches!(out, PostBroadcastOutcome::SubmittedUnconfirmed { ref tx_hash, ref reason } if tx_hash == "0xabc" && reason.contains("Timed out")),
+            "broadcast timeout must be SubmittedUnconfirmed, got {out:?}",
+        );
+
+        // 2. Timeout during `wait_for_finalized`
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+        let out = run_post_broadcast::<_, _, _, (), (), (), &str>(
+            "0xdef".into(),
+            deadline,
+            async { Ok(()) },
+            |()| std::future::pending(),
+            |()| async { Ok(()) },
+            |_| PostFinalization::Unconfirmed,
+        )
+        .await;
+        assert!(
+            matches!(out, PostBroadcastOutcome::SubmittedUnconfirmed { ref tx_hash, ref reason } if tx_hash == "0xdef" && reason.contains("finalization")),
+            "finalization watch timeout must be SubmittedUnconfirmed, got {out:?}",
+        );
+
+        // 3. Timeout during `wait_for_success`
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+        let out = run_post_broadcast::<_, _, _, (), (), (), &str>(
+            "0x123".into(),
+            deadline,
+            async { Ok(()) },
+            |()| async { Ok(()) },
+            |()| std::future::pending(),
+            |_| PostFinalization::Unconfirmed,
+        )
+        .await;
+        assert!(
+            matches!(out, PostBroadcastOutcome::SubmittedUnconfirmed { ref tx_hash, ref reason } if tx_hash == "0x123" && reason.contains("events")),
+            "event-fetch timeout must be SubmittedUnconfirmed, got {out:?}",
+        );
+    }
+
+    /// Post-broadcast runtime dispatch failure classifies as `FinalizedFailed`
+    /// while a clean completion classifies as `Finalized`.
+    #[tokio::test(start_paused = true)]
+    async fn post_broadcast_finalized_and_failed_paths() {
+        use super::{PostBroadcastOutcome, PostFinalization, run_post_broadcast};
+        use std::time::Duration;
+
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+        let ok = run_post_broadcast::<_, _, _, (), (), u32, &str>(
+            "0x1".into(),
+            deadline,
+            async { Ok(()) },
+            |()| async { Ok(()) },
+            |()| async { Ok(42) },
+            |_| PostFinalization::Failed,
+        )
+        .await;
+        assert_eq!(
+            ok,
+            PostBroadcastOutcome::Finalized {
+                tx_hash: "0x1".into(),
+                events: 42
+            }
+        );
+
+        let failed = run_post_broadcast::<_, _, _, (), (), u32, &str>(
+            "0x2".into(),
+            deadline,
+            async { Ok(()) },
+            |()| async { Ok(()) },
+            |()| async { Err("Proxy::Duplicate") },
+            |_| PostFinalization::Failed,
+        )
+        .await;
+        assert_eq!(
+            failed,
+            PostBroadcastOutcome::FinalizedFailed {
+                tx_hash: "0x2".into(),
+                reason: "Proxy::Duplicate".into(),
+            }
+        );
     }
 }

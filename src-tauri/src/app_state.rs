@@ -82,6 +82,11 @@ pub struct AppState {
     pub sync_bridge: Arc<TauriSyncBridge>,
     pub blockchain: BlockchainState,
     pub block_sub: BlockSubscriptionState,
+    /// Per-signer deposit lock and background proxy-cleanup task registry for
+    /// Alpha→hAlpha bridge deposits (`blockchain::bridge::deposit`). Tracks
+    /// `AbortHandle`s so `logout_full` cancels pending/in-flight cleanup tasks
+    /// and immediately drops cloned signing keypairs.
+    pub bridge_deposits: Arc<crate::blockchain::bridge::deposit::DepositRegistry>,
     pub oauth: OAuthState,
     /// Team chat: pending OIDC sign-in flows and the HTTP client they use.
     pub chat: crate::chat::ChatState,
@@ -432,6 +437,7 @@ impl AppState {
             sync_bridge,
             blockchain: BlockchainState::new(),
             block_sub: BlockSubscriptionState::new(),
+            bridge_deposits: Arc::new(crate::blockchain::bridge::deposit::DepositRegistry::new()),
             oauth: OAuthState::new(),
             chat: crate::chat::ChatState::new(),
             link_alerts: crate::shares::link_alerts::LinkAlertsState::default(),
