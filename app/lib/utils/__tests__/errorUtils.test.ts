@@ -40,5 +40,12 @@ describe("isExpectedNoSessionError", () => {
     ).toBe(false);
     expect(isExpectedNoSessionError("disk full")).toBe(false);
     expect(isExpectedNoSessionError({ kind: "Hcfs", message: "500 from server" })).toBe(false);
+    // A refused sign-in challenge is a real failure the user must see.
+    expect(
+      isExpectedNoSessionError({
+        kind: "ChallengeRefused",
+        message: "Sign-in couldn't be completed. Please try again later.",
+      }),
+    ).toBe(false);
   });
 });

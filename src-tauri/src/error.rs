@@ -67,6 +67,15 @@ pub enum AppError {
     #[error("Authentication error: {0}")]
     Auth(String),
 
+    /// The client declined to sign the server's sign-in challenge because it
+    /// is not in the expected format. A kind of its own
+    /// (`kind: "ChallengeRefused"`) with the plain user copy as its message:
+    /// `Auth` would prefix it with "Authentication error: " on every surface
+    /// that shows the message raw (the recovery dialog), and the frontend
+    /// treats `Auth` as the harmless not-signed-in case.
+    #[error("{}", crate::auth::service::CHALLENGE_REFUSED_USER_MESSAGE)]
+    ChallengeRefused,
+
     #[error("{0}")]
     NotReady(NotReadyKind),
 
@@ -462,6 +471,7 @@ impl AppError {
             | Self::Hcfs(_)
             | Self::Crypto(_)
             | Self::Api { .. }
+            | Self::ChallengeRefused
             | Self::Progress(_)
             | Self::Lock(_)
             | Self::Intent(_)
@@ -584,6 +594,7 @@ impl Serialize for AppError {
             Self::WrongUnlockPassword => "WrongUnlockPassword",
             Self::NotFound(_) => "NotFound",
             Self::Auth(_) => "Auth",
+            Self::ChallengeRefused => "ChallengeRefused",
             Self::NotReady(_) => "NotReady",
             Self::Progress(_) => "Progress",
             Self::Lock(_) => "Lock",
@@ -1053,6 +1064,7 @@ mod tests {
             AppError::WrongUnlockPassword,
             AppError::NotFound("wallet 1 not found".into()),
             AppError::Auth("unauth".into()),
+            AppError::ChallengeRefused,
             AppError::NotReady(NotReadyKind::ConfigMissing),
             AppError::Progress("tracker".into()),
             AppError::Lock("poisoned".into()),
@@ -1072,6 +1084,7 @@ mod tests {
             "WrongUnlockPassword",
             "NotFound",
             "Auth",
+            "ChallengeRefused",
             "NotReady",
             "Progress",
             "Lock",
