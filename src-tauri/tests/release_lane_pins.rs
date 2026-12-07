@@ -1262,9 +1262,15 @@ fn release_workflows_do_not_restore_build_caches() {
             for step in body["steps"].as_sequence().into_iter().flatten() {
                 let uses = step["uses"].as_str().unwrap_or_default();
                 assert!(
-                    !uses.starts_with("swatinem/rust-cache@") && !uses.starts_with("actions/cache@"),
+                    !uses.starts_with("swatinem/rust-cache@") && !uses.starts_with("actions/cache@") && !uses.starts_with("actions/cache/restore@"),
                     "{lane} job {job_name:?} must not use build cache action {uses:?}"
                 );
+                if uses.starts_with("actions/setup-node@") {
+                    assert!(
+                        step["with"].get("cache").is_none(),
+                        "{lane} job {job_name:?} must not enable `cache:` on actions/setup-node"
+                    );
+                }
             }
         }
     }

@@ -465,19 +465,32 @@ impl ChatBackend {
 /// Maximum HTTPS redirects followed when downloading a GIF rendition.
 const MAX_MEDIA_REDIRECTS: usize = 5;
 
-/// Whether `ip` is a public routable address (rejecting loopback, private,
-/// link-local, unspecified, "this network", broadcast, multicast, CGNAT,
-/// benchmarking and reserved ranges). IPv6 forms that embed an IPv4 address
-/// (IPv4-mapped, IPv4-compatible, NAT64 `64:ff9b::/96`, 6to4 `2002::/16`)
-/// are judged by the embedded address, since that is what they reach.
+/// Whether `ip` is a public routable address.
+///
+/// IPv4 rejects loopback, private, link-local, unspecified/"this network",
+/// documentation, IETF protocol assignments (`192.0.0.0/24`), CGNAT,
+/// benchmarking, multicast, broadcast, and reserved (`240.0.0.0/4`) ranges.
+///
+/// IPv6 uses an explicit allowlist:
+/// - `::ffff:0:0/96` (IPv4-mapped) → judged by the embedded IPv4 address
+/// - `64:ff9b::/96` (well-known NAT64) → judged by the embedded IPv4 address
+/// - `2000::/3` (global unicast), excluding Teredo (`2001:0000::/32`),
+///   benchmarking (`2001:0002::/48`), ORCHID / ORCHIDv2 (`2001:0010::/28`,
+///   `2001:0020::/28`), and documentation (`2001:0db8::/32`); 6to4 (`2002::/16`)
+///   is judged by its embedded IPv4 address.
+/// - Every other IPv6 range (`::/96`, `::ffff:0:0:0/96`, `64:ff9b:1::/48`,
+///   `100::/64`, `fc00::/7`, `fe80::/10`, `fec0::/10`, `ff00::/8`, etc.) is
+///   refused.
 fn is_public_ip(ip: std::net::IpAddr) -> bool {
     use std::net::{IpAddr, Ipv4Addr};
     match ip {
         IpAddr::V4(v4) => {
-            let [a, b, ..] = v4.octets();
+            let [a, b, c, _] = v4.octets();
             // 0.0.0.0/8 includes the unspecified address.
             let is_this_network = a == 0;
             let is_cgnat = a == 100 && (64..=127).contains(&b);
+            // 192.0.0.0/24: IETF Protocol Assignments (RFC 6890).
+            let is_ietf_protocol = a == 192 && b == 0 && c == 0;
             let is_benchmarking = a == 198 && (b & 0xfe) == 18;
             // 240.0.0.0/4, which also covers 255.255.255.255.
             let is_reserved = a >= 240;
@@ -485,45 +498,54 @@ fn is_public_ip(ip: std::net::IpAddr) -> bool {
                 || v4.is_private()
                 || v4.is_link_local()
                 || v4.is_multicast()
+                || v4.is_documentation()
                 || is_this_network
                 || is_cgnat
+                || is_ietf_protocol
                 || is_benchmarking
                 || is_reserved)
         }
         IpAddr::V6(v6) => {
-            if v6.is_loopback() || v6.is_unspecified() {
-                return false;
-            }
             if let Some(mapped) = v6.to_ipv4_mapped() {
                 return is_public_ip(IpAddr::V4(mapped));
             }
             let s = v6.segments();
             let v4_from = |hi: u16, lo: u16| Ipv4Addr::new((hi >> 8) as u8, hi as u8, (lo >> 8) as u8, lo as u8);
-            // IPv4-compatible `::a.b.c.d` (deprecated, but still routed by some stacks).
-            if s[..6].iter().all(|&x| x == 0) {
+            // NAT64 well-known prefix `64:ff9b::/96`.
+            if s[..6] == [0x0064, 0xff9b, 0, 0, 0, 0] {
                 return is_public_ip(IpAddr::V4(v4_from(s[6], s[7])));
             }
-            // NAT64 well-known prefix `64:ff9b::/96`.
-            if s[..6] == [0x64, 0xff9b, 0, 0, 0, 0] {
-                return is_public_ip(IpAddr::V4(v4_from(s[6], s[7])));
+            // Explicit allowlist: only global unicast `2000::/3` passes beyond
+            // the two IPv4-embedding forms above.
+            if (s[0] & 0xe000) != 0x2000 {
+                return false;
             }
             // 6to4 `2002:AABB:CCDD::/48` carries the IPv4 address in segments 1-2.
             if s[0] == 0x2002 {
                 return is_public_ip(IpAddr::V4(v4_from(s[1], s[2])));
             }
-            let is_unique_local = (s[0] & 0xfe00) == 0xfc00;
-            let is_link_local = (s[0] & 0xffc0) == 0xfe80;
-            !(v6.is_multicast() || is_unique_local || is_link_local)
+            let is_teredo = s[0] == 0x2001 && s[1] == 0x0000;
+            let is_benchmarking = s[0] == 0x2001 && s[1] == 0x0002 && s[2] == 0x0000;
+            let is_orchid = s[0] == 0x2001 && ((s[1] & 0xfff0) == 0x0010 || (s[1] & 0xfff0) == 0x0020);
+            let is_documentation = s[0] == 0x2001 && s[1] == 0x0db8;
+            !(is_teredo || is_benchmarking || is_orchid || is_documentation)
         }
     }
 }
 
-/// Whether `url` is an allowed public HTTPS media URL (no plaintext HTTP, no
-/// loopback/local or single-label hostnames, and no private/loopback IP
-/// literals). A hostname that passes here can still resolve to a local
-/// address; [`PublicOnlyResolver`] refuses those at connect time.
+/// Whether `url` is an allowed public HTTPS media URL (strict `https` on port
+/// 443, no userinfo, no loopback/local/single-label or empty-label hostnames,
+/// and no non-public IP literals). A hostname that passes here can still
+/// resolve to a local address; [`PublicOnlyResolver`] refuses those at connect
+/// time.
 pub(crate) fn is_allowed_media_url(url: &reqwest::Url) -> bool {
     if url.scheme() != "https" {
+        return false;
+    }
+    if !url.username().is_empty() || url.password().is_some() {
+        return false;
+    }
+    if url.port_or_known_default() != Some(443) {
         return false;
     }
     let Some(host) = url.host_str() else {
@@ -533,13 +555,15 @@ pub(crate) fn is_allowed_media_url(url: &reqwest::Url) -> bool {
     if let Ok(ip) = trimmed.parse::<std::net::IpAddr>() {
         return is_public_ip(ip);
     }
-    let lower = host.trim_end_matches('.').to_ascii_lowercase();
-    // A single-label name (`intranet`) only resolves through a local search
-    // domain or hosts file, never to a public CDN.
-    let Some((_, tld)) = lower.rsplit_once('.') else {
+    let lower = host.to_ascii_lowercase();
+    let labels: Vec<&str> = lower.split('.').collect();
+    // Require at least two non-empty labels so single-label names (`intranet`)
+    // and malformed hosts (`.com`, `a..b`, `com.`) are rejected.
+    if labels.len() < 2 || labels.iter().any(|label| label.is_empty()) {
         return false;
-    };
-    !tld.is_empty() && tld != "localhost" && tld != "local"
+    }
+    let tld = labels[labels.len() - 1];
+    tld != "localhost" && tld != "local"
 }
 
 /// Keep only the public addresses of a DNS answer. `None` when nothing is
@@ -947,11 +971,25 @@ mod tests {
     }
 
     #[test]
-    fn allowed_media_url_rejects_single_label_hosts() {
-        for url in ["https://intranet/a.gif", "https://intranet./a.gif", "https://nas/a.gif"] {
+    fn allowed_media_url_rejects_single_label_empty_label_userinfo_and_non_443_ports() {
+        for url in [
+            "https://intranet/a.gif",
+            "https://intranet./a.gif",
+            "https://nas/a.gif",
+            "https://.com/a.gif",
+            "https://a..b/a.gif",
+            "https://com./a.gif",
+            "https://media.giphy.com:8443/a.gif",
+            "https://8.8.8.8:8443/a.gif",
+            "https://user:pass@media.giphy.com/a.gif",
+            "https://user@media.giphy.com/a.gif",
+            "https://:pass@media.giphy.com/a.gif",
+        ] {
             let parsed = reqwest::Url::parse(url).unwrap();
             assert!(!is_allowed_media_url(&parsed), "expected refused: {url}");
         }
+        let explicit_443 = reqwest::Url::parse("https://media.giphy.com:443/a.gif").unwrap();
+        assert!(is_allowed_media_url(&explicit_443));
     }
 
     #[test]
@@ -959,6 +997,10 @@ mod tests {
         for ip in [
             "0.0.0.0",
             "0.1.2.3",
+            "192.0.0.1",
+            "192.0.2.1",
+            "198.51.100.1",
+            "203.0.113.1",
             "198.18.0.1",
             "198.19.255.254",
             "240.0.0.1",
@@ -968,26 +1010,41 @@ mod tests {
         ] {
             assert!(!is_public_ip(ip.parse().unwrap()), "expected non-public: {ip}");
         }
-        // Neighbours of the new ranges stay public.
-        for ip in ["1.0.0.1", "198.17.255.255", "198.20.0.1", "223.255.255.254"] {
+        // Neighbours of the reserved ranges stay public.
+        for ip in ["1.0.0.1", "192.0.1.1", "198.17.255.255", "198.20.0.1", "223.255.255.254"] {
             assert!(is_public_ip(ip.parse().unwrap()), "expected public: {ip}");
         }
     }
 
     #[test]
-    fn public_ip_judges_ipv6_by_embedded_ipv4() {
+    fn public_ip_enforces_ipv6_allowlist_and_embedded_ipv4() {
         for ip in [
+            "::",
+            "::1",
+            "::8.8.8.8",
             "::127.0.0.1",
             "::10.0.0.1",
             "::ffff:192.168.0.1",
+            "::ffff:0:0:127.0.0.1",
             "64:ff9b::127.0.0.1",
             "64:ff9b::a9fe:a9fe",
+            "64:ff9b:1::1",
+            "100::1",
+            "2001:0:0:0:0:0:80ff:fffe",
+            "2001:2::1",
+            "2001:10::1",
+            "2001:20::1",
+            "2001:db8::1",
             "2002:7f00:1::",
             "2002:c0a8:101::1",
+            "fc00::1",
+            "fe80::1",
+            "fec0::1",
+            "ff02::1",
         ] {
             assert!(!is_public_ip(ip.parse().unwrap()), "expected non-public: {ip}");
         }
-        for ip in ["::8.8.8.8", "64:ff9b::8.8.8.8", "2002:808:808::1", "2606:4700::1111"] {
+        for ip in ["::ffff:8.8.8.8", "64:ff9b::8.8.8.8", "2002:808:808::1", "2606:4700::1111"] {
             assert!(is_public_ip(ip.parse().unwrap()), "expected public: {ip}");
         }
     }

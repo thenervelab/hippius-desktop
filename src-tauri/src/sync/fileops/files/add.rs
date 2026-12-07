@@ -1507,4 +1507,24 @@ mod tests {
         let ok = resolve_safe_subfolder(&sync_dir, "nested/child").await.expect("valid subfolder");
         assert!(ok.is_dir());
     }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn resolve_safe_subfolder_rejects_symlink_ancestor_before_creating_dirs() {
+        let outer = tempfile::tempdir().unwrap();
+        let sync_dir = outer.path().join("sync");
+        let outside = outer.path().join("outside");
+        tokio::fs::create_dir(&sync_dir).await.unwrap();
+        tokio::fs::create_dir(&outside).await.unwrap();
+        std::os::unix::fs::symlink(&outside, sync_dir.join("escape")).unwrap();
+
+        let err = resolve_safe_subfolder(&sync_dir, "escape/child")
+            .await
+            .expect_err("must reject escaping symlink ancestor");
+        assert!(matches!(err, crate::error::AppError::Validation(_)), "got {err:?}");
+        assert!(
+            !outside.join("child").exists(),
+            "must not create child directory through an escaping symlink ancestor"
+        );
+    }
 }

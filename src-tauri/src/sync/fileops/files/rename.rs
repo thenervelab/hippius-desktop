@@ -1,6 +1,6 @@
 //! In-place file/folder rename inside a sync drive.
 
-use super::pathops::{derive_relative_name, ensure_within};
+use super::pathops::{RelativePathError, derive_relative_name, ensure_existing_ancestors_within, is_symlink_or_junction, split_safe_relative_path};
 use super::synced_state::synced_paths_for_label;
 use crate::error::Result;
 use hcfs_client::engine::runner::trigger_sync;
@@ -70,6 +70,24 @@ pub(super) fn validate_new_name(new_name: &str) -> Result<&str> {
     Ok(name)
 }
 
+/// Whether an existing destination entry is actually the same directory entry
+/// as the source (a case-only rename on a case-insensitive filesystem), without
+/// following symlinks.
+fn is_same_dir_entry(entry_meta: &std::fs::Metadata, dest_meta: &std::fs::Metadata, old_basename: &str, new_name: &str) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        entry_meta.dev() == dest_meta.dev()
+            && entry_meta.ino() == dest_meta.ino()
+            && (entry_meta.nlink() == 1 || old_basename.to_lowercase() == new_name.to_lowercase())
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (entry_meta, dest_meta);
+        old_basename.to_lowercase() == new_name.to_lowercase()
+    }
+}
+
 /// Rename a file or directory in place inside `sync_root`.
 ///
 /// `old_rel` is the entry's current drive-relative path; `new_name` must be a
@@ -82,7 +100,7 @@ pub(super) fn validate_new_name(new_name: &str) -> Result<&str> {
 /// - **Destination pre-check**: `std::fs::rename` silently REPLACES an
 ///   existing destination file on Unix, so without it a name collision would
 ///   clobber another synced file. A case-only rename ("file.txt" →
-///   "File.txt") is told apart from a real clash by canonical-path equality —
+///   "File.txt") is told apart from a real clash by [`is_same_dir_entry`] —
 ///   on case-insensitive filesystems (macOS default) the "existing"
 ///   destination IS the source. The exists→rename window is a TOCTOU gap we
 ///   accept for a single-user desktop UI; the sync engine reconciles either
@@ -100,29 +118,68 @@ pub(super) fn validate_new_name(new_name: &str) -> Result<&str> {
 ///   gap needs an engine-side accessor for server-known paths
 ///   (hcfs-client `state.remote`); tracked follow-up.
 async fn rename_entry_inner(sync_root: &Path, old_rel: &str, new_name: &str, synced_rel_paths: Option<&[String]>) -> Result<String> {
-    // Canonicalizing the root or ensure_within fails when a path is not on
-    // disk locally (a missing drive folder, or a file not downloaded yet)
-    // → NotFound, keeping the helpful message rather than a raw Io error.
+    let (parent_rel, file_name) = match split_safe_relative_path(old_rel) {
+        Ok(parts) => parts,
+        Err(RelativePathError::Empty) => {
+            // Rejecting an invalid rename target (the sync root) → Validation.
+            return Err(crate::error::AppError::Validation("Cannot rename the sync folder itself".into()));
+        }
+        Err(RelativePathError::Traversal) => {
+            return Err(crate::error::AppError::Validation("Path is outside the sync folder".into()));
+        }
+    };
+
+    // Canonicalizing the root or missing local parent/entry fails when the
+    // drive or file is not on disk locally → NotFound, keeping the helpful
+    // message rather than a raw Io error.
     let not_local = || crate::error::AppError::NotFound("File is not available on this device yet — only locally synced files can be renamed".into());
     let canonical_root = tokio::fs::canonicalize(sync_root).await.map_err(|_| not_local())?;
-    let old_abs = ensure_within(sync_root, &sync_root.join(old_rel)).map_err(|_| not_local())?;
-
-    let old_basename = old_abs.file_name().and_then(|n| n.to_str()).unwrap_or_default().to_string();
-    if old_rel.is_empty() || old_basename.is_empty() || old_abs == canonical_root {
-        // Rejecting an invalid rename target (the sync root) → Validation.
-        return Err(crate::error::AppError::Validation("Cannot rename the sync folder itself".into()));
+    let canonical_parent = if parent_rel.as_os_str().is_empty() {
+        canonical_root.clone()
+    } else {
+        let parent_path = sync_root.join(&parent_rel);
+        match tokio::fs::canonicalize(&parent_path).await {
+            Ok(p) => p,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                // Reject an escaping symlink ancestor as Validation even when
+                // the full path beneath it does not exist locally.
+                ensure_existing_ancestors_within(sync_root, &canonical_root, &parent_rel).await?;
+                return Err(not_local());
+            }
+            Err(_) => return Err(not_local()),
+        }
+    };
+    if !canonical_parent.starts_with(&canonical_root) {
+        return Err(crate::error::AppError::Validation("Path is outside the sync folder".into()));
     }
+
+    // Operate on `canonical_parent.join(&file_name)` with `symlink_metadata`
+    // rather than canonicalizing the entry itself, so renaming an in-drive
+    // symlink renames the symlink rather than its target.
+    let entry = canonical_parent.join(&file_name);
+    let entry_meta = tokio::fs::symlink_metadata(&entry).await.map_err(|_| not_local())?;
+    let old_basename = file_name.to_string_lossy();
     if old_basename == new_name {
         return Err(crate::error::AppError::Validation("New name is the same as the current name".into()));
     }
 
+    let normalized_rel = if parent_rel.as_os_str().is_empty() {
+        PathBuf::from(&file_name)
+    } else {
+        parent_rel.join(&file_name)
+    };
+    let normalized_rel_str = normalized_rel.to_string_lossy();
+
     // Rename keeps its historical posture on a missing map (`Unknown` proceeds):
     // it is a local operation the sync engine reconciles either way. Folder
     // SHARE, which reads the same helper, refuses on `Unknown` instead, because
-    // it hands the folder's bytes to a third party.
-    if old_abs.is_dir()
+    // it hands the folder's bytes to a third party. Only real directories (not
+    // symlinks or Windows junctions) are checked.
+    let entry_is_link = is_symlink_or_junction(&entry, &entry_meta);
+    if !entry_is_link
+        && entry_meta.is_dir()
         && matches!(
-            super::synced_state::folder_settlement(sync_root, old_rel, synced_rel_paths),
+            super::synced_state::folder_settlement(sync_root, &normalized_rel_str, synced_rel_paths),
             super::synced_state::FolderSettlement::Pending
         )
     {
@@ -134,15 +191,9 @@ async fn rename_entry_inner(sync_root: &Path, old_rel: &str, new_name: &str, syn
         ));
     }
 
-    // `parent()` is Some for any canonical path below the root we just
-    // guarded against, but stay total rather than panic on the impossible.
-    let parent_dir = old_abs
-        .parent()
-        .ok_or_else(|| crate::error::AppError::Validation("Cannot rename the sync folder itself".into()))?;
-    let new_abs = parent_dir.join(new_name);
-
-    if tokio::fs::try_exists(&new_abs).await.unwrap_or(false) {
-        let same_entry = tokio::fs::canonicalize(&new_abs).await.is_ok_and(|c| c == old_abs);
+    let new_abs = canonical_parent.join(new_name);
+    if let Ok(dest_meta) = tokio::fs::symlink_metadata(&new_abs).await {
+        let same_entry = is_same_dir_entry(&entry_meta, &dest_meta, &old_basename, new_name);
         if !same_entry {
             // The destination name is already taken — a rejected rename target → Validation.
             return Err(crate::error::AppError::Validation(format!(
@@ -152,19 +203,19 @@ async fn rename_entry_inner(sync_root: &Path, old_rel: &str, new_name: &str, syn
     }
 
     // The actual rename failing is an I/O fault → Io (#[from]).
-    tokio::fs::rename(&old_abs, &new_abs).await?;
+    tokio::fs::rename(&entry, &new_abs).await?;
 
-    // New rel path = old rel parent + new name, built from the caller's
-    // `old_rel` rather than the canonical absolute path. NOTE: `Path::join`
+    // New rel path = normalized rel parent + new name. NOTE: `PathBuf::join`
     // appends with the OS separator, so on Windows a forward-slash `old_rel`
     // yields a backslash-joined final segment. The value is informational —
     // the FE displays nothing from it today — so this is acceptable.
-    let new_rel = Path::new(old_rel)
-        .parent()
-        .filter(|p| !p.as_os_str().is_empty())
-        .map_or_else(|| PathBuf::from(new_name), |p| p.join(new_name))
-        .to_string_lossy()
-        .to_string();
+    let new_rel = if parent_rel.as_os_str().is_empty() {
+        PathBuf::from(new_name)
+    } else {
+        parent_rel.join(new_name)
+    }
+    .to_string_lossy()
+    .to_string();
     Ok(new_rel)
 }
 
@@ -467,11 +518,71 @@ mod tests {
         assert!(root_rename.to_string().contains("sync folder itself"), "got: {root_rename}");
 
         tokio::fs::create_dir_all(root.join("sub")).await.unwrap();
-        for rel in [".", "sub/.."] {
-            let err = rename_entry_inner(root, rel, "new-root", None).await.unwrap_err();
-            assert!(err.to_string().contains("sync folder itself"), "rel={rel:?} got: {err}");
-        }
+        let dot_err = rename_entry_inner(root, ".", "new-root", None).await.unwrap_err();
+        assert!(dot_err.to_string().contains("sync folder itself"), "got: {dot_err}");
+        let dotdot_err = rename_entry_inner(root, "sub/..", "new-root", None).await.unwrap_err();
+        assert!(matches!(dotdot_err, crate::error::AppError::Validation(_)), "got: {dotdot_err:?}");
         assert!(root.exists(), "sync root must not be renamed");
+    }
+
+    /// A symlink living OUTSIDE the drive that points to an in-drive file must
+    /// be rejected as Validation without renaming the in-drive target.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn rename_entry_inner_refuses_outer_symlink_pointing_into_drive() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("drive");
+        tokio::fs::create_dir_all(&root).await.unwrap();
+        tokio::fs::write(root.join("keep.txt"), b"keep").await.unwrap();
+        let outer_link = tmp.path().join("outer-link");
+        std::os::unix::fs::symlink(root.join("keep.txt"), &outer_link).unwrap();
+
+        let err = rename_entry_inner(&root, "../outer-link", "stolen.txt", None).await.unwrap_err();
+        assert!(matches!(err, crate::error::AppError::Validation(_)), "got: {err:?}");
+        assert!(std::fs::symlink_metadata(&outer_link).is_ok(), "outer link must survive");
+        assert_eq!(tokio::fs::read(root.join("keep.txt")).await.unwrap(), b"keep");
+        assert!(!root.join("stolen.txt").exists());
+    }
+
+    /// Absolute paths are rejected as Validation (never mapped to NotFound).
+    #[tokio::test]
+    async fn rename_entry_inner_rejects_absolute_path_as_validation() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("drive");
+        tokio::fs::create_dir_all(&root).await.unwrap();
+        let abs = root.join("a.txt").to_string_lossy().to_string();
+
+        let err = rename_entry_inner(&root, &abs, "b.txt", None).await.unwrap_err();
+        assert!(matches!(err, crate::error::AppError::Validation(_)), "got: {err:?}");
+    }
+
+    /// Renaming an in-drive symlink renames the symlink itself and leaves its
+    /// target untouched (and refuses to clobber the target when given its name).
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn rename_entry_inner_renames_in_drive_symlink_not_its_target() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("drive");
+        tokio::fs::create_dir_all(&root).await.unwrap();
+        let real = root.join("real.txt");
+        tokio::fs::write(&real, b"real-data").await.unwrap();
+        let link = root.join("link.txt");
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+
+        // Attempting to rename the symlink onto its own target's name must be
+        // refused as a collision rather than clobbering `real.txt`.
+        let clash = rename_entry_inner(&root, "link.txt", "real.txt", None).await.unwrap_err();
+        assert!(matches!(clash, crate::error::AppError::Validation(_)), "got: {clash:?}");
+        assert_eq!(tokio::fs::read(&real).await.unwrap(), b"real-data");
+
+        let new_rel = rename_entry_inner(&root, "link.txt", "renamed-link.txt", None).await.unwrap();
+        assert_eq!(new_rel, "renamed-link.txt");
+        assert!(std::fs::symlink_metadata(&link).is_err(), "old symlink name must be gone");
+        assert!(
+            std::fs::symlink_metadata(root.join("renamed-link.txt")).unwrap().file_type().is_symlink(),
+            "renamed entry must still be a symlink"
+        );
+        assert_eq!(tokio::fs::read(&real).await.unwrap(), b"real-data", "target must survive untouched");
     }
 
     #[tokio::test]
