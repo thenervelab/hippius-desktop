@@ -6,7 +6,7 @@
 //! testing nothing in the crate under test. The real production crypto is
 //! covered where it lives: `auth::service::derive_keys` has frozen
 //! Foundry/sr25519 vectors (`service.rs::tests`), and the at-rest AES path is
-//! covered by `wallet/crypto` roundtrips and `tests/crypto_migration.rs`.
+//! covered by `tests/crypto_migration.rs`.
 //!
 //! What was actually missing was an *orchestration* test of the login command
 //! itself. These tests drive the REAL `login_with_mnemonic` against an axum

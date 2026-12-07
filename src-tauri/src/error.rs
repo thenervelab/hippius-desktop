@@ -27,8 +27,8 @@ pub enum AppError {
     #[error("JSON error: {0}")]
     Json(#[from] serde_json::Error),
 
-    /// Archive (de)compression failures, e.g. reading/writing a wallet
-    /// backup `.zip`. A typed `#[from]` wrapper (not folded into `Io` or
+    /// Archive (de)compression failures, e.g. writing a folder export
+    /// `.zip`. A typed `#[from]` wrapper (not folded into `Io` or
     /// `Other`) so `ZipError`'s `source()` chain survives `?` and the FE
     /// gets a stable `kind: "Zip"` instead of an opaque string.
     #[error("ZIP archive error: {0}")]
@@ -163,16 +163,10 @@ pub enum NotReadyKind {
     /// effectively unreachable from the UI, but it stays a precise
     /// machine-readable signal for any early-startup path that reaches `pool()`.
     DatabaseNotReady,
-    /// Too many failed wallet-password attempts; the per-wallet rate
-    /// limiter is in lockout. `message` carries the human-readable
-    /// retry-after text ("Try again in N minute(s)/second(s)") produced
-    /// by `wallet::rate_limit`. Structured (rather than `Other`) so the
-    /// FE can tell a lockout apart from a genuinely wrong password —
-    /// before this variant, a locked-out user typing the CORRECT
-    /// password was told it was incorrect and kept retrying blind.
-    /// NOTE: `blockchain::helpers::get_signer_and_address` deliberately
-    /// does NOT use this — on the scripted signing path, lockouts stay
-    /// indistinguishable from wrong passwords (`SigningKeyUnavailable`).
+    /// Too many attempts in a short time; the caller is in a lockout.
+    /// `message` carries the human-readable retry-after text ("Try again
+    /// in N minute(s)/second(s)"). Structured (rather than `Other`) so the
+    /// FE can tell a lockout apart from a genuine failure.
     RateLimited { message: String },
     /// A VM connection over the VPN was requested before the mesh peer was
     /// connected. Raised by `vpn::commands::vpn_open_vm_connection` (mapped from

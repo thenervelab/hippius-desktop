@@ -11,7 +11,7 @@ const tauri = await vi.hoisted(async () => {
 vi.mock("@tauri-apps/api/core", () => tauri.core);
 vi.mock("@tauri-apps/api/event", () => tauri.event);
 vi.mock("@/app/lib/wallet-auth-context", () => ({ useWalletAuth: () => ({ polkadotAddress: "5Alice" }) }));
-// The global header reads staking and plan state; it has its own tests.
+// The global header reads plan state; it has its own tests.
 vi.mock("@/components/ui/page-header", () => ({
   default: ({ title, subtitle, actions }: { title: string; subtitle?: string; actions?: React.ReactNode }) => (
     <header data-testid="page-header">

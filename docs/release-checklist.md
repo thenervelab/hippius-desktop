@@ -247,7 +247,7 @@ Finder extension **[mac]**:
 
 Current expected state (`app/lib/featureFlags.ts`) — update this section when a flag flips:
 
-- [ ] **Wallet** (`WALLET_FEATURE_ENABLED = false`): no sidebar entry, `/wallet` redirects to overview, no Wallets section in settings.
+- [ ] **Wallet** (removed): no sidebar entry, `/wallet` shows the not-found page, `?section=wallets` in Settings opens Sync & Storage.
 - [ ] **VM** (`VM_FEATURE_ENABLED = false`): sidebar sub-item disabled with "Coming Soon" tag; `/vm`, `/vm/create`, `/vm/instance-details` redirect; no VM item in the tray menu.
 - [ ] **VPN** (`VPN_FEATURE_ENABLED = false`, `VM_VPN_ENABLED = false`): no VPN menu in the top bar, no VPN settings entry/section, no per-VM connect surface.
 - [ ] **Referrals** (`REFERRALS_FEATURE_ENABLED = false`): no sidebar entry, `/referrals` redirects.
@@ -269,13 +269,6 @@ Current expected state (`app/lib/featureFlags.ts`) — update this section when 
 Skip these while the flags are off (§17 only verifies they stay hidden). When a
 flag flips ON for a release, pull the matching pack into the main run:
 
-- **Wallet** (`WALLET_FEATURE_ENABLED`): balance display, send/receive (address
-  validation, address book contacts), staking (bond / unbond / withdraw
-  unbonded / claim rewards), local password-encrypted wallets (create, import,
-  export backup + zip, rename, delete, set active, verify password), and the
-  **bridge** (Alpha ↔ hAlpha). ⚠️ The bridge write paths are **funds-critical
-  and compile-verified only** — smoke-test on a funded testnet wallet before
-  any release that exposes them (see `src-tauri/src/blockchain/bridge/DEPOSIT_PORT_NOTES.md`).
 - **VM** (`VM_FEATURE_ENABLED`): flavors/images/applications lists, create,
   instance details, start/stop/reboot/terminate, SSH keys (list/create/delete),
   tray "Open Virtual Machines" item.
