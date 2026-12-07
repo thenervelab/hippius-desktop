@@ -53,6 +53,19 @@ Centralized in `AppState` (`app_state.rs`), registered via `app.manage(AppState:
 
 Database pool lives in `AppState` as a `OnceLock<SqlitePool>`. Schema is maintained via `ensure_table_schema()` in `utils/schema.rs` (not migration files). Access pattern: `state.pool()?` (from command handlers) or `app.state::<AppState>().pool()?` (from background tasks).
 
+## Bridge deposits (`blockchain/bridge/deposit.rs`)
+
+- **Deposits are serialized per wallet** through `AppState.bridge_deposits`, since the bridge contract's `Any` proxy grant is shared on-chain state that overlapping deposits would revoke under each other.
+- **Only a grant this deposit created is revoked straight away**; one that already existed, or one an unconfirmed extrinsic may still use, waits for deferred cleanup, which removes it only after the settle window and once finalized height passes `anchor + MORTAL_PERIOD_BLOCKS`.
+- **`not_before_block` comes from the anchor `submit_tracked_bounded` actually signed with**, never a separate block read, so it matches the extrinsic's mortal era.
+- **Logout calls `bridge_deposits.cancel_all()`**, which aborts every cleanup task and advances the sign-out epoch; a deposit or task holding an older epoch must not sign, broadcast or spawn anything.
+- **A grant this flow creates is recorded in `bridge_proxy_cleanups` before `add_proxy` is signed** and cleared only when the grant is confirmed gone; `login::rehydrate_full_session` replays the records whose signer is the loaded key, because a wallet's key exists only at sign-in or behind its password.
+- **Only the bridge deposit bounds its submissions** (`submit_tracked_bounded`, 2 min); transfers, staking and withdrawals use the unbounded `submit_tracked`, because slow finality must report the real outcome, not `SubmittedUnconfirmed`.
+- **Revocation and deferred-cleanup budgets are compile-time asserted** against their timeouts, so changing one constant cannot silently overrun the bound.
+- **The deposit id is recovered from `deposit_nonce`**: `deposit_request_id` is an `#[ink(topic)]` (hashed, not in the event data), so `extract_deposit_id` decodes the nonce from `Contracts.ContractEmitted` and maps it back with `get_deposit_request_id_by_nonce`.
+- **The contract's event is `DepositRequestCreated`**; there is no `DepositMade` event.
+- **`ProxyType` lives at `runtime_types::subtensor_runtime_common::ProxyType`**, not under a `proxy` module; a dry-run storage `Refund` means no storage-deposit limit.
+
 ## Logging
 
 All Rust code uses `tracing` macros (`info!`, `debug!`, `warn!`, `error!`) — **never `println!`/`eprintln!`**. The subscriber is initialized in `main.rs` with module-path targets. Set `RUST_LOG=debug` for verbose output. For the hot-path throttling rule, see `sync-engine.md`.

@@ -283,7 +283,7 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 
 ### Fixed
 
-- If a bridge transfer doesn't go through, Hippius now removes the temporary permission it set up for it, and a finished transfer no longer keeps you waiting while that permission is removed.
+- Hippius now removes the temporary permission a bridge transfer sets up even when the transfer fails, and if you sign out or quit before that's done, it finishes the job later, usually when you next sign in. A finished transfer no longer keeps you waiting while the permission is removed.
 - **Shared drives synced to your computer now show who added each file.** In a locally synced shared drive, the Added by column and File details now show the teammate (or You / Owner) who uploaded each synced file instead of leaving it blank or attributing everything to the owner. Folders still show a dash.
 - Files you delete or move leave the list right away, and come back with a message if it fails.
 - Moving files shows "Moving…" the moment you start, then where they went or why they couldn't move.

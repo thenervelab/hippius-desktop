@@ -16,6 +16,7 @@ pub mod convert;
 pub mod deposit;
 pub mod explorer;
 pub mod history;
+pub(crate) mod pending_cleanup;
 pub mod queries;
 pub mod runtime;
 pub mod status;

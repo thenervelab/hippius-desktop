@@ -12,16 +12,12 @@
 //!    proxy grant lifecycle notes below).
 //!
 //! Construction + signing live here so the wallet never blind-signs renderer
-//! bytes (audit H-8). Mirrors the proven flow in `app/lib/bridge/service.ts`
-//! and `thebrain/contracts/bridge/integration-tests`.
-//!
-//! ⚠️⚠️ FUNDS-CRITICAL, compile-verified only. The dry-run gas/storage handling
-//! and the contract submit MUST be smoke-tested against a funded
-//! Bittensor-testnet wallet + live node before release (see DEPOSIT_PORT_NOTES.md).
+//! bytes. Mirrors the flow of the bridge contract's integration tests.
 
 use std::collections::HashMap;
 use std::future::Future;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use subxt::blocks::ExtrinsicEvents;
@@ -39,7 +35,7 @@ use super::runtime::bittensor::runtime_types::{
 };
 use super::{client, config, contract, convert, types::BridgeOutcome};
 use crate::blockchain::helpers::{
-    MORTAL_PERIOD_BLOCKS, TrackedSubmission, get_signer_and_address, latest_finalized_block_number, submit_tracked, submit_tracked_with_timeout,
+    AnchoredSubmission, MORTAL_PERIOD_BLOCKS, TrackedSubmission, get_signer_and_address, latest_finalized_block_number, submit_tracked_bounded,
 };
 use crate::blockchain::types::TxOutcome;
 use crate::error::{AppError, Result};
@@ -85,8 +81,14 @@ fn deposit_input(amount: u128, hotkey: &AccountId32) -> Vec<u8> {
 // * A deposit revokes immediately (`RevokeNow`) only a grant it created itself
 //   when the deposit reached a final outcome. If immediate revocation fails or
 //   times out (leaving either the grant active or a `remove_proxy` in flight),
-//   it automatically falls back to deferred cleanup so `ProxyType::Any` is
-//   never silently leaked.
+//   it falls back to deferred cleanup so the `ProxyType::Any` grant is never
+//   silently left behind.
+// * A grant this flow creates is also recorded in SQLite
+//   ([`super::pending_cleanup`]) before `add_proxy` is signed, and the record
+//   is deleted only once the grant is confirmed gone. Sign-in replays the
+//   records of the account whose key it loads
+//   ([`replay_pending_cleanups_on_sign_in`]), so sign-out or quit during the
+//   settle window cannot strand a grant.
 // * When `add_proxy` itself is `Unconfirmed`, or the deposit is
 //   `SubmittedUnconfirmed`, cleanup is deferred (`extend_deadline: true`) until
 //   both [`PENDING_SETTLE_WINDOW`] and `anchor + MORTAL_PERIOD_BLOCKS` have
@@ -96,8 +98,11 @@ fn deposit_input(amount: u128, hotkey: &AccountId32) -> Vec<u8> {
 //   failed before broadcast, deferred cleanup is ensured (`extend_deadline:
 //   false`) without pushing out an already-pending deadline.
 // * On logout (`logout_full`), [`DepositRegistry::cancel_all`] aborts every
-//   pending or in-flight cleanup task so cloned `Keypair`s are immediately
-//   dropped and never sign or broadcast after sign-out.
+//   pending or in-flight cleanup task and advances the registry's sign-out
+//   epoch. A deposit captures the epoch when it starts; once it has moved, the
+//   deposit signs nothing more and spawns no cleanup, and no background task
+//   signs either. The persisted record keeps the grant's removal for the next
+//   sign-in.
 // ---------------------------------------------------------------------------
 
 /// Bittensor's target block time.
@@ -110,20 +115,29 @@ const BITTENSOR_BLOCK_SECS: u64 = 12;
 /// or can never land, so the grant it relied on is safe to remove.
 const PENDING_SETTLE_WINDOW: Duration = Duration::from_secs(MORTAL_PERIOD_BLOCKS * BITTENSOR_BLOCK_SECS + 120);
 
-/// Upper bound on a background revocation (up to two bounded `remove_proxy`
-/// attempts plus reconnect and storage check). The signer's deposit lock is
-/// held for at most this long after a deposit returns.
+/// End-to-end bound on each extrinsic this deposit signs (`add_proxy`,
+/// `Contracts.call`, `remove_proxy`), since the deposit holds the wallet's
+/// lock while it waits. Bridge-only: other signing paths are unbounded.
+const DEPOSIT_SUBMIT_TIMEOUT: Duration = Duration::from_mins(2);
+
+/// Upper bound on a background revocation: two [`REVOKE_ATTEMPT_TIMEOUT`]
+/// attempts plus one reconnect and one storage check, each bounded by
+/// [`RPC_READ_TIMEOUT`] (asserted below). The signer's deposit lock is held
+/// for at most this long after a deposit returns.
 const REVOKE_TIMEOUT: Duration = Duration::from_mins(3);
 
 /// Per-attempt timeout inside [`revoke_proxy_best_effort`] so a stalled
 /// WebSocket on Attempt 1 never starves the fresh-connection Attempt 2 inside
 /// [`REVOKE_TIMEOUT`].
-const REVOKE_ATTEMPT_TIMEOUT: Duration = Duration::from_secs(75);
+const REVOKE_ATTEMPT_TIMEOUT: Duration = Duration::from_secs(65);
 
-/// Timeout for single read-only RPC calls (`Proxy.Proxies`, finalized block
-/// header, contract nonce query) so a stalled connection never holds the
-/// per-signer deposit lock indefinitely.
+/// Timeout for single read-only RPC calls and connects (`Proxy.Proxies`,
+/// finalized block header, contract nonce query, a fresh WebSocket) so a
+/// stalled connection never holds the per-signer deposit lock indefinitely.
 const RPC_READ_TIMEOUT: Duration = Duration::from_secs(20);
+
+// The whole revocation (attempt, reconnect, re-check, attempt) fits its budget.
+const _: () = assert!(REVOKE_ATTEMPT_TIMEOUT.as_secs() * 2 + RPC_READ_TIMEOUT.as_secs() * 2 < REVOKE_TIMEOUT.as_secs());
 
 /// Timeout for the Step 2 `ContractsApi.call` dry-run RPC.
 const DRY_RUN_TIMEOUT: Duration = Duration::from_secs(30);
@@ -146,6 +160,18 @@ const MAX_BLOCK_SETTLE_POLLS: usize = 4;
 
 /// Sleep duration between finalized block height polls during a chain stall.
 const BLOCK_SETTLE_POLL_INTERVAL: Duration = Duration::from_secs(15);
+
+/// Upper bound on one deferred cleanup run: bounded connect retries, the
+/// block-height polls, the grant check, and a full revocation (asserted below).
+/// A run that hits it keeps its persisted record for a later retry.
+const DEFERRED_CLEANUP_TIMEOUT: Duration = Duration::from_mins(8);
+
+const _: () = {
+    let rpc = RPC_READ_TIMEOUT.as_secs();
+    let connects = DEFERRED_CONNECT_ATTEMPTS as u64 * rpc + (DEFERRED_CONNECT_ATTEMPTS as u64 - 1) * DEFERRED_CONNECT_BACKOFF.as_secs();
+    let polls = (MAX_BLOCK_SETTLE_POLLS as u64 + 1) * rpc + MAX_BLOCK_SETTLE_POLLS as u64 * BLOCK_SETTLE_POLL_INTERVAL.as_secs();
+    assert!(connects + polls + rpc + REVOKE_TIMEOUT.as_secs() < DEFERRED_CLEANUP_TIMEOUT.as_secs());
+};
 
 /// Ticket returned by [`DepositRegistry::take_due_cleanup`] when a deferred
 /// cleanup task is ready to execute.
@@ -183,12 +209,36 @@ struct SignerSlot {
 #[derive(Default)]
 pub struct DepositRegistry {
     slots: std::sync::Mutex<HashMap<String, SignerSlot>>,
+    /// Sign-out epoch, advanced by [`Self::cancel_all`] while the `slots`
+    /// lock is held. A deposit or task holding an older epoch must not sign,
+    /// broadcast, or spawn anything.
+    epoch: AtomicU64,
 }
 
 impl DepositRegistry {
     /// Create an empty registry.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// The current sign-out epoch. A deposit captures it before it signs
+    /// anything and passes it to everything that may sign later.
+    pub fn epoch(&self) -> u64 {
+        self.epoch.load(Ordering::SeqCst)
+    }
+
+    /// Whether no sign-out has happened since `epoch` was captured.
+    fn is_current(&self, epoch: u64) -> bool {
+        self.epoch() == epoch
+    }
+
+    /// `Err` once the user has signed out since `epoch` was captured.
+    fn ensure_current(&self, epoch: u64) -> Result<()> {
+        if self.is_current(epoch) {
+            Ok(())
+        } else {
+            Err(AppError::Auth("You signed out while this bridge transfer was in progress.".into()))
+        }
     }
 
     fn slots(&self) -> std::sync::MutexGuard<'_, HashMap<String, SignerSlot>> {
@@ -208,9 +258,13 @@ impl DepositRegistry {
             .map_err(|_| AppError::Validation("Another bridge transfer from this wallet is still finishing. Please try again in a moment.".into()))
     }
 
-    /// Reserve the immediate `RevokeNow` task slot for `signer`.
-    fn prepare_revoke(&self, signer: &str) -> u64 {
+    /// Reserve the immediate `RevokeNow` task slot for `signer`, or `None`
+    /// when a sign-out has happened since `epoch`.
+    fn prepare_revoke(&self, signer: &str, epoch: u64) -> Option<u64> {
         let mut slots = self.slots();
+        if !self.is_current(epoch) {
+            return None;
+        }
         let slot = slots.entry(signer.to_owned()).or_default();
         if let Some(prev) = slot.revoke_task.take() {
             prev.abort();
@@ -218,7 +272,7 @@ impl DepositRegistry {
         slot.next_task_id = slot.next_task_id.wrapping_add(1).max(1);
         let id = slot.next_task_id;
         slot.revoke_task_id = Some(id);
-        id
+        Some(id)
     }
 
     /// Attach the spawned `RevokeNow` task's abort handle, immediately aborting
@@ -254,8 +308,19 @@ impl DepositRegistry {
     ///   `cleanup_not_before_block`, aborts any superseded deferred task so
     ///   sleeping tasks and cloned `Keypair`s never pile up, assigns a fresh
     ///   task id, and returns `Some((task_id, effective_deadline))`.
-    fn prepare_deferred(&self, signer: &str, not_before: Instant, not_before_block: Option<u64>, extend_deadline: bool) -> Option<(u64, Instant)> {
+    /// - Returns `None` when a sign-out has happened since `epoch`.
+    fn prepare_deferred(
+        &self,
+        signer: &str,
+        not_before: Instant,
+        not_before_block: Option<u64>,
+        extend_deadline: bool,
+        epoch: u64,
+    ) -> Option<(u64, Instant)> {
         let mut slots = self.slots();
+        if !self.is_current(epoch) {
+            return None;
+        }
         let slot = slots.entry(signer.to_owned()).or_default();
         if !extend_deadline && slot.deferred_task_id.is_some() {
             return None;
@@ -292,8 +357,11 @@ impl DepositRegistry {
     /// deadline and returns `Some(DueCleanup)` while keeping the task's abort
     /// handle registered until the task finishes (so `cancel_all` can still
     /// abort an executing cleanup on logout).
-    fn take_due_cleanup(&self, signer: &str, now: Instant, id: u64) -> Option<DueCleanup> {
+    fn take_due_cleanup(&self, signer: &str, now: Instant, id: u64, epoch: u64) -> Option<DueCleanup> {
         let mut slots = self.slots();
+        if !self.is_current(epoch) {
+            return None;
+        }
         let slot = slots.get_mut(signer)?;
         if slot.deferred_task_id != Some(id) {
             return None;
@@ -338,14 +406,17 @@ impl DepositRegistry {
     }
 
     /// Abort every pending or in-flight background bridge proxy cleanup task
-    /// (both immediate revocations and deferred cleanups) and clear their
-    /// deadlines.
+    /// (both immediate revocations and deferred cleanups), clear their
+    /// deadlines, and advance the sign-out epoch.
     ///
     /// Invoked from [`crate::auth::logout::logout_full`] so raw `Keypair`s
-    /// cloned into sleeping or retrying tasks are immediately dropped and can
-    /// never sign or broadcast transactions after sign-out.
+    /// cloned into sleeping or retrying tasks are immediately dropped, and a
+    /// deposit still in flight signs nothing more and spawns no new task.
     pub fn cancel_all(&self) {
         let mut slots = self.slots();
+        // Advanced under the `slots` lock, so no `prepare_*` can slip a task
+        // in between the epoch check and this abort sweep.
+        self.epoch.fetch_add(1, Ordering::SeqCst);
         for slot in slots.values_mut() {
             if let Some(handle) = slot.deferred_task.take() {
                 handle.abort();
@@ -536,26 +607,37 @@ where
 }
 
 /// Schedule a deferred cleanup task for `signer` if required by
-/// `extend_deadline`, aborting any superseded task.
+/// `extend_deadline`, aborting any superseded task. Spawns nothing once a
+/// sign-out has happened since `epoch`; returns whether a task was spawned.
 fn schedule_deferred_cleanup<DeferFn, DeferFut>(
     registry: Arc<DepositRegistry>,
+    epoch: u64,
     signer: String,
     settle: Duration,
     not_before_block: Option<u64>,
     extend_deadline: bool,
     deferred: DeferFn,
-) where
+) -> bool
+where
     DeferFn: FnOnce(Option<u64>) -> DeferFut + Send + 'static,
     DeferFut: Future<Output = ()> + Send + 'static,
 {
     let requested_deadline = Instant::now() + settle;
-    let Some((task_id, effective_deadline)) = registry.prepare_deferred(&signer, requested_deadline, not_before_block, extend_deadline) else {
-        return;
+    let Some((task_id, effective_deadline)) = registry.prepare_deferred(&signer, requested_deadline, not_before_block, extend_deadline, epoch) else {
+        return false;
     };
     let reg_for_task = Arc::clone(&registry);
     let signer_for_task = signer.clone();
-    let handle = tokio::spawn(deferred_cleanup(reg_for_task, signer_for_task, task_id, effective_deadline, deferred));
+    let handle = tokio::spawn(deferred_cleanup(
+        reg_for_task,
+        epoch,
+        signer_for_task,
+        task_id,
+        effective_deadline,
+        deferred,
+    ));
     registry.attach_deferred_handle(&signer, task_id, handle.abort_handle());
+    true
 }
 
 /// Carry out `cleanup` without delaying the deposit outcome.
@@ -566,9 +648,14 @@ fn schedule_deferred_cleanup<DeferFn, DeferFut>(
 /// fails or times out, it automatically falls back to scheduling a deferred
 /// cleanup (extending the deadline) before releasing the lock. On confirmed
 /// removal, any stale deferred cleanup for `signer` is aborted and cleared.
+///
+/// `epoch` is the sign-out epoch the deposit captured when it started. If the
+/// user has signed out since, nothing is spawned and nothing is signed: the
+/// persisted record keeps the removal for the next sign-in.
 #[allow(clippy::too_many_arguments)]
 fn finish_deposit<RevokeFn, RevokeFut, DeferFn, DeferFut>(
     registry: Arc<DepositRegistry>,
+    epoch: u64,
     signer: String,
     guard: OwnedMutexGuard<()>,
     cleanup: GrantCleanup,
@@ -582,15 +669,27 @@ fn finish_deposit<RevokeFn, RevokeFut, DeferFn, DeferFut>(
     DeferFn: FnOnce(Option<u64>) -> DeferFut + Send + 'static,
     DeferFut: Future<Output = ()> + Send + 'static,
 {
+    if cleanup != GrantCleanup::Nothing && !registry.is_current(epoch) {
+        tracing::info!(%signer, "Signed out during a bridge transfer; its proxy removal waits for the next sign-in");
+        drop(guard);
+        return;
+    }
     match cleanup {
         GrantCleanup::Nothing => drop(guard),
         GrantCleanup::RevokeNow => {
-            let revoke_id = registry.prepare_revoke(&signer);
+            let Some(revoke_id) = registry.prepare_revoke(&signer, epoch) else {
+                drop(guard);
+                return;
+            };
             let reg_for_task = Arc::clone(&registry);
             let signer_for_task = signer.clone();
             let handle = tokio::spawn(async move {
                 let _guard = guard;
                 let _slot_guard = TaskSlotGuard::revoke(Arc::clone(&reg_for_task), signer_for_task.clone(), revoke_id);
+                // The task may start after a sign-out that raced its spawn.
+                if !reg_for_task.is_current(epoch) {
+                    return;
+                }
                 let started = Instant::now();
                 let outcome = if let Ok(outcome) = tokio::time::timeout(REVOKE_TIMEOUT, revoke()).await {
                     outcome
@@ -612,23 +711,23 @@ fn finish_deposit<RevokeFn, RevokeFut, DeferFn, DeferFut>(
                         // covers any in-flight `remove_proxy` mortal era too.
                         let extra_blocks = (started.elapsed().as_secs() / BITTENSOR_BLOCK_SECS).saturating_add(1);
                         let fallback_block = not_before_block.map(|b| b.saturating_add(extra_blocks));
-                        schedule_deferred_cleanup(Arc::clone(&reg_for_task), signer_for_task, settle, fallback_block, true, deferred);
+                        schedule_deferred_cleanup(Arc::clone(&reg_for_task), epoch, signer_for_task, settle, fallback_block, true, deferred);
                     }
                 }
             });
             registry.attach_revoke_handle(&signer, revoke_id, handle.abort_handle());
         }
         GrantCleanup::Defer { extend_deadline } => {
-            schedule_deferred_cleanup(registry, signer, settle, not_before_block, extend_deadline, deferred);
+            schedule_deferred_cleanup(registry, epoch, signer, settle, not_before_block, extend_deadline, deferred);
             drop(guard);
         }
     }
 }
 
 /// Sleep until `effective_deadline`, take the signer's deposit lock, verify
-/// this task is still due, and run `cleanup(not_before_block)` (bounded by
-/// [`REVOKE_TIMEOUT`]).
-async fn deferred_cleanup<F, Fut>(registry: Arc<DepositRegistry>, signer: String, task_id: u64, effective_deadline: Instant, cleanup: F)
+/// this task is still due and no sign-out has happened since `epoch`, and run
+/// `cleanup(not_before_block)` (bounded by [`DEFERRED_CLEANUP_TIMEOUT`]).
+async fn deferred_cleanup<F, Fut>(registry: Arc<DepositRegistry>, epoch: u64, signer: String, task_id: u64, effective_deadline: Instant, cleanup: F)
 where
     F: FnOnce(Option<u64>) -> Fut,
     Fut: Future<Output = ()>,
@@ -636,11 +735,14 @@ where
     let _slot_guard = TaskSlotGuard::deferred(Arc::clone(&registry), signer.clone(), task_id);
     tokio::time::sleep_until(effective_deadline).await;
     let _guard = registry.lock_for(&signer).lock_owned().await;
-    let Some(due) = registry.take_due_cleanup(&signer, Instant::now(), task_id) else {
+    let Some(due) = registry.take_due_cleanup(&signer, Instant::now(), task_id, epoch) else {
         return;
     };
-    if tokio::time::timeout(REVOKE_TIMEOUT, cleanup(due.not_before_block)).await.is_err() {
-        tracing::warn!(%signer, "Deferred bridge proxy cleanup timed out; the next deposit will schedule it again");
+    if tokio::time::timeout(DEFERRED_CLEANUP_TIMEOUT, cleanup(due.not_before_block))
+        .await
+        .is_err()
+    {
+        tracing::warn!(%signer, "Deferred bridge proxy cleanup timed out; it stays recorded for a later retry");
     }
 }
 
@@ -684,18 +786,135 @@ where
     Ok(classify_add_proxy(&sub))
 }
 
+/// Wall-clock milliseconds since the Unix epoch.
+fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
+}
+
+/// The persisted pending-removal record for one signer's grant to one
+/// contract (see [`super::pending_cleanup`]). Every write is best-effort: a
+/// failed write loses only the retry, never the deposit.
+#[derive(Clone)]
+struct GrantRecord {
+    /// The DB and the signed-in account the record belongs to; `None`
+    /// disables persistence (no DB yet).
+    db: Option<(sqlx::SqlitePool, String)>,
+    signer: String,
+    contract: String,
+    /// Whether this deposit wrote the record, i.e. it may have created the
+    /// grant. Only then does it extend the record to its own later extrinsics.
+    written: Arc<std::sync::atomic::AtomicBool>,
+}
+
+impl GrantRecord {
+    fn new(db: Option<(sqlx::SqlitePool, String)>, signer: String, contract: String) -> Self {
+        Self {
+            db,
+            signer,
+            contract,
+            written: Arc::default(),
+        }
+    }
+
+    /// Extend the record to `not_before_block` if this deposit wrote it; a
+    /// grant this deposit did not create gets no record.
+    async fn extend_if_written(&self, not_before_block: Option<u64>) {
+        if self.written.load(Ordering::SeqCst) {
+            self.write(not_before_block).await;
+        }
+    }
+
+    /// Record (or extend) the pending removal.
+    async fn write(&self, not_before_block: Option<u64>) {
+        self.written.store(true, Ordering::SeqCst);
+        let Some((pool, account_id)) = &self.db else { return };
+        let entry = super::pending_cleanup::PendingCleanup {
+            signer: self.signer.clone(),
+            contract: self.contract.clone(),
+            not_before_block,
+            recorded_at_ms: now_ms(),
+        };
+        if let Err(e) = super::pending_cleanup::record(pool, account_id, &entry).await {
+            tracing::warn!(error = %e, "Could not record the pending bridge proxy removal");
+        }
+    }
+
+    /// Delete the record: the grant is confirmed gone.
+    async fn clear(&self) {
+        let Some((pool, account_id)) = &self.db else { return };
+        if let Err(e) = super::pending_cleanup::clear(pool, account_id, &self.signer, &self.contract).await {
+            tracing::warn!(error = %e, "Could not clear the pending bridge proxy removal");
+        }
+    }
+
+    /// Clear the record on a confirmed removal and keep it otherwise, passing
+    /// the outcome through.
+    async fn settle(&self, outcome: RevokeOutcome) -> RevokeOutcome {
+        match outcome {
+            RevokeOutcome::ConfirmedRemoved => self.clear().await,
+            RevokeOutcome::UnconfirmedOrFailed => {
+                tracing::warn!(signer = %self.signer, "Bridge proxy removal not confirmed; it stays recorded for a later retry");
+            }
+        }
+        outcome
+    }
+}
+
+/// Highest mortal-era anchor among the extrinsics this deposit signed.
+#[derive(Default)]
+struct AnchorTracker(std::sync::Mutex<Option<u64>>);
+
+impl AnchorTracker {
+    fn note(&self, anchor: Option<u64>) {
+        let Some(anchor) = anchor else { return };
+        let mut slot = self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        *slot = Some(slot.map_or(anchor, |prev| prev.max(anchor)));
+    }
+
+    /// The finalized height after which none of those extrinsics can land.
+    fn not_before_block(&self) -> Option<u64> {
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .map(|b| b.saturating_add(MORTAL_PERIOD_BLOCKS))
+    }
+}
+
+/// Submit `add_proxy` with its record kept in step: written before anything
+/// is signed (so a quit mid-submission still leaves it), then extended to the
+/// extrinsic's real era once known. A record whose `add_proxy` never landed is
+/// cleared by the next replay, which finds no grant and signs nothing.
+async fn submit_add_proxy_recorded<SubmitFut>(record: &GrantRecord, anchors: &AnchorTracker, submit: SubmitFut) -> Result<TrackedSubmission>
+where
+    SubmitFut: Future<Output = Result<AnchoredSubmission>>,
+{
+    record.write(None).await;
+    let sent = submit.await?;
+    anchors.note(sent.anchor_block);
+    if let Some(anchor) = sent.anchor_block {
+        record.write(Some(anchor.saturating_add(MORTAL_PERIOD_BLOCKS))).await;
+    }
+    Ok(sent.submission)
+}
+
 /// Submit `Proxy.add_proxy(contract, Any, 0)` unless the grant already exists.
 async fn ensure_proxy_grant(
     client: &OnlineClient<PolkadotConfig>,
     origin: &AccountId32,
     contract: &AccountId32,
     signer: &Keypair,
+    record: &GrantRecord,
+    anchors: &AnchorTracker,
+    signed_in: impl FnOnce() -> Result<()>,
 ) -> Result<AddProxyOutcome> {
     ensure_proxy_grant_with(
         || proxy_grant_exists(client, origin, contract),
-        || async {
+        move || async move {
+            signed_in()?;
             let add = bittensor::tx().proxy().add_proxy(MultiAddress::Id(contract.clone()), ProxyType::Any, 0);
-            submit_tracked(client, &add, signer).await
+            submit_add_proxy_recorded(record, anchors, submit_tracked_bounded(client, &add, signer, DEPOSIT_SUBMIT_TIMEOUT)).await
         },
     )
     .await
@@ -778,20 +997,31 @@ pub async fn bridge_alpha_to_halpha(
         .parse()
         .map_err(|e| AppError::Validation(format!("Invalid bridge contract address: {e:?}")))?;
 
+    // Captured before anything is signed: a sign-out from here on stops the
+    // deposit from signing anything else or spawning any cleanup.
+    let epoch = state.bridge_deposits.epoch();
+    let registry = Arc::clone(&state.bridge_deposits);
+    let signed_in = || registry.ensure_current(epoch);
+
     let (signer, origin_ss58) = get_signer_and_address(&state, &password).await?;
     let origin: AccountId32 = origin_ss58
         .parse()
         .map_err(|e| AppError::Validation(format!("Invalid signer address: {e:?}")))?;
+    let record = GrantRecord::new(
+        state.pool().ok().cloned().zip(state.current_account_id().ok()),
+        origin_ss58.clone(),
+        config::BRIDGE_CONTRACT_ADDRESS.to_owned(),
+    );
 
     // One deposit per wallet at a time: the proxy grant is shared on-chain
     // state, so overlapping deposits would revoke it under each other.
     let guard = state.bridge_deposits.acquire(&origin_ss58, DEPOSIT_LOCK_WAIT).await?;
     let client = client::connect_bittensor().await?;
 
-    // Record the latest finalized block height before submitting any
-    // extrinsics so deferred cleanup can verify the mortal era has actually
-    // expired on-chain even if the WebSocket drops mid-submission.
-    let anchor_block = std::sync::Mutex::new(latest_finalized_block_number(&client, RPC_READ_TIMEOUT).await.ok());
+    // The era anchors of the extrinsics this deposit signs: deferred cleanup
+    // waits until the finalized height has passed the last one's mortal era,
+    // so an unconfirmed extrinsic can no longer land when the grant goes.
+    let anchors = AnchorTracker::default();
 
     // Step 1/4 proxy grant matches the deployed bridge contract ABI
     // (`ProxyType::Any`). `add_proxy` is awaited to finalization so Step 2
@@ -802,27 +1032,24 @@ pub async fn bridge_alpha_to_halpha(
     // deposit is `SubmittedUnconfirmed`, or when the grant pre-existed, and
     // skipped when `add_proxy` definitely failed or the pre-check errored.
     let (outcome, cleanup) = run_with_proxy_grant(
-        || ensure_proxy_grant(&client, &origin, &contract_addr, &signer),
+        || ensure_proxy_grant(&client, &origin, &contract_addr, &signer, &record, &anchors, signed_in),
         || async {
             let input = deposit_input(amount, &hotkey);
             let (gas_limit, storage_deposit_limit) = dry_run_deposit(&client, &origin, &contract_addr, input.clone()).await?;
 
-            // Refresh the anchor block right before Step 3 so `not_before_block`
-            // reflects the deposit extrinsic's mortal era, not Step 1's.
-            if let Ok(b) = latest_finalized_block_number(&client, RPC_READ_TIMEOUT).await
-                && let Ok(mut slot) = anchor_block.lock()
-            {
-                *slot = Some(slot.map_or(b, |prev| prev.max(b)));
-            }
-
-            // Step 3: submit the real contract call via `submit_tracked` so an
-            // ambiguous post-broadcast result (or timeout) surfaces as
+            // Step 3: submit the real contract call via `submit_tracked_bounded`
+            // so an ambiguous post-broadcast result (or timeout) surfaces as
             // `SubmittedUnconfirmed` (FE suppresses "Try Again") instead of
             // risking a double deposit.
+            signed_in()?;
             let call = bittensor::tx()
                 .contracts()
                 .call(MultiAddress::Id(contract_addr.clone()), 0, gas_limit, storage_deposit_limit, input);
-            let outcome = match submit_tracked(&client, &call, &signer).await? {
+            let sent = submit_tracked_bounded(&client, &call, &signer, DEPOSIT_SUBMIT_TIMEOUT).await?;
+            // The era actually signed, so `not_before_block` comes from the
+            // same anchor as the extrinsic's mortality.
+            anchors.note(sent.anchor_block);
+            let outcome = match sent.submission {
                 TrackedSubmission::Finalized { tx_hash, events } => {
                     // Recover the Bittensor-side deposit_request_id for tracking (best-effort).
                     let deposit_id = extract_deposit_id(&client, &contract_addr, origin.clone(), &events).await;
@@ -853,23 +1080,27 @@ pub async fn bridge_alpha_to_halpha(
     )
     .await;
 
-    let not_before_block = anchor_block
-        .into_inner()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .map(|b| b.saturating_add(MORTAL_PERIOD_BLOCKS));
+    let not_before_block = anchors.not_before_block();
+    // A deferred removal must also outwait the deposit's own extrinsic.
+    if matches!(cleanup, GrantCleanup::Defer { .. }) {
+        record.extend_if_written(not_before_block).await;
+    }
 
     let revoke = {
-        let (client, origin, contract, signer) = (client.clone(), origin.clone(), contract_addr.clone(), signer.clone());
-        move || async move { revoke_proxy_best_effort(&client, &origin, &contract, &signer).await }
+        let (client, origin, contract, signer, record) = (client.clone(), origin.clone(), contract_addr.clone(), signer.clone(), record.clone());
+        move || async move { record.settle(revoke_proxy_best_effort(&client, &origin, &contract, &signer).await).await }
     };
     let deferred = {
-        let (contract, signer) = (contract_addr, signer);
+        let (contract, signer, record) = (contract_addr, signer, record);
         move |target_block| async move {
-            let _ = remove_grant_if_present(&origin, &contract, &signer, target_block).await;
+            record
+                .settle(remove_grant_if_present(&origin, &contract, &signer, target_block).await)
+                .await;
         }
     };
     finish_deposit(
-        Arc::clone(&state.bridge_deposits),
+        registry,
+        epoch,
         origin_ss58,
         guard,
         cleanup,
@@ -980,6 +1211,14 @@ where
     }
 }
 
+/// Open a fresh Bittensor connection, bounded by [`RPC_READ_TIMEOUT`] so the
+/// revocation and deferred-cleanup budgets hold.
+async fn connect_bounded() -> Result<OnlineClient<PolkadotConfig>> {
+    tokio::time::timeout(RPC_READ_TIMEOUT, client::connect_bittensor())
+        .await
+        .map_err(|_| AppError::Substrate("Timed out connecting to Bittensor".into()))?
+}
+
 /// Deferred cleanup body: on a fresh connection (the deposit's may be long
 /// gone), wait for the recorded block height if needed, then remove the grant
 /// if it is still there.
@@ -990,12 +1229,93 @@ async fn remove_grant_if_present(origin: &AccountId32, contract: &AccountId32, s
         DEFERRED_CONNECT_BACKOFF,
         MAX_BLOCK_SETTLE_POLLS,
         BLOCK_SETTLE_POLL_INTERVAL,
-        client::connect_bittensor,
+        connect_bounded,
         |c| async move { latest_finalized_block_number(&c, RPC_READ_TIMEOUT).await },
         |c| async move { proxy_grant_exists(&c, origin, contract).await },
         |c| async move { revoke_proxy_best_effort(&c, origin, contract, signer).await },
     )
     .await
+}
+
+/// What is left, at `now_ms`, of the settle window of a record written at
+/// `recorded_at_ms` (zero once it has passed).
+fn remaining_settle(recorded_at_ms: i64, now_ms: i64) -> Duration {
+    let window_ms = i64::try_from(PENDING_SETTLE_WINDOW.as_millis()).unwrap_or(i64::MAX);
+    let remaining_ms = recorded_at_ms.saturating_add(window_ms).saturating_sub(now_ms).max(0);
+    Duration::from_millis(u64::try_from(remaining_ms).unwrap_or(0))
+}
+
+/// Schedule a deferred cleanup for every persisted record whose signer is
+/// `loaded` (the only key available to sign), honouring what is left of its
+/// settle window and its recorded block height. Records for any other wallet
+/// are left for a sign-in or deposit that has that wallet's key. Returns how
+/// many cleanups were scheduled.
+fn schedule_replays<MakeFn, DeferFn, DeferFut>(
+    registry: &Arc<DepositRegistry>,
+    epoch: u64,
+    records: Vec<super::pending_cleanup::PendingCleanup>,
+    loaded: &AccountId32,
+    now_ms: i64,
+    mut make: MakeFn,
+) -> usize
+where
+    MakeFn: FnMut(&super::pending_cleanup::PendingCleanup, AccountId32, AccountId32) -> DeferFn,
+    DeferFn: FnOnce(Option<u64>) -> DeferFut + Send + 'static,
+    DeferFut: Future<Output = ()> + Send + 'static,
+{
+    let mut scheduled = 0;
+    for rec in records {
+        let (Ok(origin), Ok(contract)) = (rec.signer.parse::<AccountId32>(), rec.contract.parse::<AccountId32>()) else {
+            tracing::warn!("Skipping a pending bridge proxy removal with an unreadable address");
+            continue;
+        };
+        if origin != *loaded {
+            tracing::debug!("Pending bridge proxy removal belongs to another wallet; leaving it for that wallet");
+            continue;
+        }
+        let settle = remaining_settle(rec.recorded_at_ms, now_ms);
+        let deferred = make(&rec, origin, contract);
+        if schedule_deferred_cleanup(Arc::clone(registry), epoch, rec.signer, settle, rec.not_before_block, false, deferred) {
+            scheduled += 1;
+        }
+    }
+    scheduled
+}
+
+/// At sign-in, retry the proxy removals an earlier session left unfinished
+/// (sign-out, quit, or a removal that could not be confirmed), for the
+/// records of `account_id` that `keypair` can sign. Runs in the background;
+/// each removal first checks the grant still exists, so a stale record is
+/// cleared without signing anything.
+pub(crate) fn replay_pending_cleanups_on_sign_in(state: &crate::app_state::AppState, account_id: &str, keypair: &Keypair) {
+    let Ok(pool) = state.pool() else { return };
+    let pool = pool.clone();
+    let registry = Arc::clone(&state.bridge_deposits);
+    let epoch = registry.epoch();
+    let account_id = account_id.to_owned();
+    let keypair = keypair.clone();
+    tauri::async_runtime::spawn(async move {
+        let records = match super::pending_cleanup::list(&pool, &account_id).await {
+            Ok(records) => records,
+            Err(e) => {
+                tracing::warn!(error = %e, "Could not read pending bridge proxy removals");
+                return;
+            }
+        };
+        let loaded = AccountId32(keypair.public_key().0);
+        let scheduled = schedule_replays(&registry, epoch, records, &loaded, now_ms(), |rec, origin, contract| {
+            let record = GrantRecord::new(Some((pool.clone(), account_id.clone())), rec.signer.clone(), rec.contract.clone());
+            let signer = keypair.clone();
+            move |target_block| async move {
+                record
+                    .settle(remove_grant_if_present(&origin, &contract, &signer, target_block).await)
+                    .await;
+            }
+        });
+        if scheduled > 0 {
+            tracing::info!(scheduled, "Retrying bridge proxy removals left by an earlier session");
+        }
+    });
 }
 
 /// What to do after the first `remove_proxy` attempt.
@@ -1116,8 +1436,10 @@ where
 /// while the grant is still present.
 ///
 /// Each attempt is bounded by [`REVOKE_ATTEMPT_TIMEOUT`] (with the inner
-/// `submit_tracked_with_timeout` given a slightly tighter deadline so post-
-/// broadcast timeouts preserve the real `tx_hash`).
+/// `submit_tracked_bounded` given a slightly tighter deadline so post-
+/// broadcast timeouts preserve the real `tx_hash`); the reconnect and the
+/// re-check are each bounded by [`RPC_READ_TIMEOUT`], so the whole run fits
+/// inside [`REVOKE_TIMEOUT`].
 ///
 /// The re-check after an unconfirmed removal can still see the grant while
 /// that removal sits in the pool; the retry then finalizes as `Proxy::NotFound`,
@@ -1135,14 +1457,14 @@ async fn revoke_proxy_best_effort(
         .remove_proxy(MultiAddress::Id(contract_addr.clone()), ProxyType::Any, 0);
     let remove_ref = &remove;
     // Keep the inner tracked-submission timeout 2s below the outer guard so
-    // `submit_tracked_with_timeout` fires first and preserves `tx_hash`.
+    // `submit_tracked_bounded` fires first and preserves `tx_hash`.
     let inner_timeout = REVOKE_ATTEMPT_TIMEOUT.saturating_sub(Duration::from_secs(2));
     revoke_proxy_best_effort_with(
         REVOKE_ATTEMPT_TIMEOUT,
-        || submit_tracked_with_timeout(client, remove_ref, signer, inner_timeout),
-        client::connect_bittensor,
+        || async move { Ok(submit_tracked_bounded(client, remove_ref, signer, inner_timeout).await?.submission) },
+        connect_bounded,
         |fresh| async move { proxy_grant_exists(&fresh, origin, contract_addr).await },
-        |fresh| async move { submit_tracked_with_timeout(&fresh, remove_ref, signer, inner_timeout).await },
+        |fresh| async move { Ok(submit_tracked_bounded(&fresh, remove_ref, signer, inner_timeout).await?.submission) },
     )
     .await
 }
@@ -1379,6 +1701,7 @@ mod tests {
         // without awaiting the revocation, however long that takes.
         finish_deposit(
             Arc::clone(&registry),
+            registry.epoch(),
             "alice".into(),
             guard,
             GrantCleanup::RevokeNow,
@@ -1424,6 +1747,7 @@ mod tests {
 
         finish_deposit(
             Arc::clone(&registry),
+            registry.epoch(),
             "alice".into(),
             guard,
             GrantCleanup::RevokeNow,
@@ -1457,6 +1781,7 @@ mod tests {
         let g1 = registry.acquire("alice", DEPOSIT_LOCK_WAIT).await.unwrap();
         finish_deposit(
             Arc::clone(&registry),
+            registry.epoch(),
             "alice".into(),
             g1,
             GrantCleanup::Defer { extend_deadline: true },
@@ -1473,6 +1798,7 @@ mod tests {
         let g2 = registry.acquire("alice", DEPOSIT_LOCK_WAIT).await.unwrap();
         finish_deposit(
             Arc::clone(&registry),
+            registry.epoch(),
             "alice".into(),
             g2,
             GrantCleanup::RevokeNow,
@@ -1539,6 +1865,7 @@ mod tests {
         let g = registry.acquire("alice", DEPOSIT_LOCK_WAIT).await.unwrap();
         finish_deposit(
             Arc::clone(&registry),
+            registry.epoch(),
             "alice".into(),
             g,
             GrantCleanup::Defer { extend_deadline: true },
@@ -1551,6 +1878,7 @@ mod tests {
         let g = registry.acquire("alice", DEPOSIT_LOCK_WAIT).await.unwrap();
         finish_deposit(
             Arc::clone(&registry),
+            registry.epoch(),
             "alice".into(),
             g,
             GrantCleanup::Defer { extend_deadline: true },
@@ -1586,6 +1914,7 @@ mod tests {
         let r1 = Arc::clone(&runs);
         finish_deposit(
             Arc::clone(&registry),
+            registry.epoch(),
             "alice".into(),
             g1,
             GrantCleanup::Defer { extend_deadline: true },
@@ -1604,6 +1933,7 @@ mod tests {
         let r2 = Arc::clone(&runs);
         finish_deposit(
             Arc::clone(&registry),
+            registry.epoch(),
             "alice".into(),
             g2,
             GrantCleanup::Defer { extend_deadline: false },
@@ -1636,6 +1966,7 @@ mod tests {
         let g = registry.acquire("alice", DEPOSIT_LOCK_WAIT).await.unwrap();
         finish_deposit(
             Arc::clone(&registry),
+            registry.epoch(),
             "alice".into(),
             g,
             GrantCleanup::Defer { extend_deadline: false },
@@ -1670,6 +2001,7 @@ mod tests {
         let dropped = FakeKeypairDrop(Arc::clone(&keypair_dropped));
         finish_deposit(
             Arc::clone(&registry),
+            registry.epoch(),
             "alice".into(),
             g,
             GrantCleanup::Defer { extend_deadline: true },
@@ -1688,6 +2020,7 @@ mod tests {
         let g_bob = registry.acquire("bob", DEPOSIT_LOCK_WAIT).await.unwrap();
         finish_deposit(
             Arc::clone(&registry),
+            registry.epoch(),
             "bob".into(),
             g_bob,
             GrantCleanup::RevokeNow,
@@ -1726,6 +2059,7 @@ mod tests {
         let g = registry.acquire("alice", DEPOSIT_LOCK_WAIT).await.unwrap();
         finish_deposit(
             Arc::clone(&registry),
+            registry.epoch(),
             "alice".into(),
             g,
             GrantCleanup::Defer { extend_deadline: true },
@@ -1894,10 +2228,10 @@ mod tests {
     }
 
     /// Wiring pin: `logout_full` must cancel all background bridge deposit
-    /// cleanup tasks so cloned signing keypairs never outlive sign-out, and
-    /// `deposit.rs` must not re-introduce module-level `static` state.
+    /// cleanup tasks (`logout_full` needs a live `AppHandle`, so this stays a
+    /// source pin; the cancellation itself is tested behaviourally above).
     #[test]
-    fn logout_cancels_bridge_deposits_and_no_static_registry() {
+    fn logout_cancels_bridge_deposits() {
         let logout_src = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/auth/logout.rs")).expect("read logout.rs");
         let start = logout_src.find("pub async fn logout_full").expect("logout_full present");
         let logout_body = &logout_src[start..];
@@ -1905,12 +2239,253 @@ mod tests {
             logout_body.contains("state.bridge_deposits.cancel_all()"),
             "logout_full must cancel background bridge proxy cleanup tasks"
         );
+    }
 
-        let deposit_src = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/blockchain/bridge/deposit.rs")).expect("read deposit.rs");
-        let prod_src = deposit_src.split("#[cfg(test)]").next().expect("production code before #[cfg(test)]");
-        assert!(
-            !prod_src.contains("static DEPOSITS") && !prod_src.contains("LazyLock"),
-            "DepositRegistry must live in AppState, never in a module-level static"
+    /// Two registries share nothing: deposit state lives in each `AppState`,
+    /// not in process-wide statics.
+    #[tokio::test(start_paused = true)]
+    async fn registries_are_independent() {
+        let a = test_registry();
+        let b = test_registry();
+        let _held = a.acquire("alice", DEPOSIT_LOCK_WAIT).await.unwrap();
+        assert!(b.lock_for("alice").try_lock().is_ok(), "another registry's lock is independent");
+        let before = b.epoch();
+        a.cancel_all();
+        assert_eq!(b.epoch(), before, "a sign-out on one registry does not touch another");
+        assert_ne!(a.epoch(), before);
+    }
+
+    /// A deposit captures the epoch; the user signs out while it is in flight;
+    /// when the deposit then finishes, nothing is spawned and no signing
+    /// closure ever runs, for every kind of cleanup.
+    #[tokio::test(start_paused = true)]
+    async fn sign_out_during_a_deposit_stops_every_later_signature() {
+        for cleanup in [
+            GrantCleanup::RevokeNow,
+            GrantCleanup::Defer { extend_deadline: true },
+            GrantCleanup::Defer { extend_deadline: false },
+        ] {
+            let registry = test_registry();
+            let epoch = registry.epoch();
+            let guard = registry.acquire("alice", DEPOSIT_LOCK_WAIT).await.unwrap();
+            let signed = Arc::new(AtomicUsize::new(0));
+
+            registry.cancel_all();
+            assert!(
+                registry.ensure_current(epoch).is_err(),
+                "the deposit sees the sign-out before its next signature"
+            );
+
+            let (s1, s2) = (Arc::clone(&signed), Arc::clone(&signed));
+            finish_deposit(
+                Arc::clone(&registry),
+                epoch,
+                "alice".into(),
+                guard,
+                cleanup,
+                Duration::from_secs(10),
+                Some(100),
+                move || async move {
+                    s1.fetch_add(1, Ordering::SeqCst);
+                    RevokeOutcome::UnconfirmedOrFailed
+                },
+                move |_| async move {
+                    s2.fetch_add(1, Ordering::SeqCst);
+                },
+            );
+
+            {
+                let slots = registry.slots();
+                let slot = slots.get("alice").unwrap();
+                assert!(slot.revoke_task.is_none() && slot.revoke_task_id.is_none(), "{cleanup:?}: no revoke task");
+                assert!(
+                    slot.deferred_task.is_none() && slot.deferred_task_id.is_none(),
+                    "{cleanup:?}: no deferred task"
+                );
+            }
+            assert!(registry.lock_for("alice").try_lock().is_ok(), "{cleanup:?}: the wallet is released");
+            tokio::time::sleep(REVOKE_TIMEOUT + Duration::from_mins(30)).await;
+            assert_eq!(signed.load(Ordering::SeqCst), 0, "{cleanup:?}: nothing signs after sign-out");
+        }
+    }
+
+    /// A sign-out after a revoke task was spawned but before it ran stops it
+    /// too, and a fallback deferral from it is refused.
+    #[tokio::test(start_paused = true)]
+    async fn sign_out_before_a_spawned_revoke_runs_stops_it() {
+        let registry = test_registry();
+        let epoch = registry.epoch();
+        let guard = registry.acquire("alice", DEPOSIT_LOCK_WAIT).await.unwrap();
+        let signed = Arc::new(AtomicUsize::new(0));
+        let s1 = Arc::clone(&signed);
+        finish_deposit(
+            Arc::clone(&registry),
+            epoch,
+            "alice".into(),
+            guard,
+            GrantCleanup::RevokeNow,
+            Duration::from_secs(10),
+            None,
+            move || async move {
+                s1.fetch_add(1, Ordering::SeqCst);
+                RevokeOutcome::ConfirmedRemoved
+            },
+            |_| async {},
         );
+        // No yield yet: the task exists but has not been polled.
+        registry.cancel_all();
+        tokio::time::sleep(Duration::from_mins(5)).await;
+        assert_eq!(signed.load(Ordering::SeqCst), 0);
+        assert!(!schedule_deferred_cleanup(
+            Arc::clone(&registry),
+            epoch,
+            "alice".into(),
+            Duration::ZERO,
+            None,
+            true,
+            |_| async {}
+        ));
+    }
+
+    fn record_for(pool: &sqlx::SqlitePool, account: &str, signer: &str) -> GrantRecord {
+        GrantRecord::new(Some((pool.clone(), account.into())), signer.into(), "5Contract".into())
+    }
+
+    /// The record is written before `add_proxy` is signed, extended to the
+    /// signed era, kept while removal is unconfirmed, and cleared once the
+    /// removal is confirmed.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn grant_record_lifecycle() {
+        use super::super::pending_cleanup::list;
+        let pool = super::super::pending_cleanup::tests::pool().await;
+        let record = record_for(&pool, "5Account", "5Signer");
+        let anchors = AnchorTracker::default();
+
+        let seen_before_signing = Arc::new(AtomicUsize::new(0));
+        let seen = Arc::clone(&seen_before_signing);
+        let pool_in_submit = pool.clone();
+        let sub = submit_add_proxy_recorded(&record, &anchors, async move {
+            seen.store(list(&pool_in_submit, "5Account").await.unwrap().len(), Ordering::SeqCst);
+            Ok(AnchoredSubmission {
+                submission: TrackedSubmission::SubmittedUnconfirmed {
+                    tx_hash: "0x1".into(),
+                    reason: "ws dropped".into(),
+                },
+                anchor_block: Some(1_000),
+            })
+        })
+        .await
+        .unwrap();
+        assert!(matches!(sub, TrackedSubmission::SubmittedUnconfirmed { .. }));
+        assert_eq!(seen_before_signing.load(Ordering::SeqCst), 1, "written before anything is signed");
+        let rows = list(&pool, "5Account").await.unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].not_before_block, Some(1_000 + MORTAL_PERIOD_BLOCKS), "extended to the signed era");
+        assert_eq!(anchors.not_before_block(), Some(1_000 + MORTAL_PERIOD_BLOCKS));
+
+        assert_eq!(
+            record.settle(RevokeOutcome::UnconfirmedOrFailed).await,
+            RevokeOutcome::UnconfirmedOrFailed
+        );
+        assert_eq!(list(&pool, "5Account").await.unwrap().len(), 1, "kept until removal is confirmed");
+
+        assert_eq!(record.settle(RevokeOutcome::ConfirmedRemoved).await, RevokeOutcome::ConfirmedRemoved);
+        assert!(list(&pool, "5Account").await.unwrap().is_empty(), "cleared on a confirmed removal");
+    }
+
+    /// A deposit that found the grant already in place records nothing; one
+    /// that wrote the record extends it to its own deposit extrinsic.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn only_a_deposit_that_wrote_the_record_extends_it() {
+        use super::super::pending_cleanup::list;
+        let pool = super::super::pending_cleanup::tests::pool().await;
+
+        let pre_existing = record_for(&pool, "5Account", "5Signer");
+        pre_existing.extend_if_written(Some(900)).await;
+        assert!(list(&pool, "5Account").await.unwrap().is_empty());
+
+        let created = record_for(&pool, "5Account", "5Signer");
+        created.write(Some(100)).await;
+        created.extend_if_written(Some(900)).await;
+        assert_eq!(list(&pool, "5Account").await.unwrap()[0].not_before_block, Some(900));
+    }
+
+    /// The deposit's `not_before_block` comes from the anchors actually signed
+    /// (the latest one), not from a separate block read.
+    #[test]
+    fn not_before_block_uses_the_latest_signed_anchor() {
+        let anchors = AnchorTracker::default();
+        assert_eq!(anchors.not_before_block(), None);
+        anchors.note(Some(500));
+        anchors.note(None);
+        anchors.note(Some(480));
+        assert_eq!(anchors.not_before_block(), Some(500 + MORTAL_PERIOD_BLOCKS));
+    }
+
+    #[test]
+    fn replay_waits_out_only_what_is_left_of_the_settle_window() {
+        let now = 10_000_000_000;
+        assert_eq!(remaining_settle(now, now), PENDING_SETTLE_WINDOW);
+        assert_eq!(
+            remaining_settle(now - 300_000, now),
+            PENDING_SETTLE_WINDOW.checked_sub(Duration::from_mins(5)).unwrap()
+        );
+        assert_eq!(remaining_settle(now - 10_000_000, now), Duration::ZERO);
+    }
+
+    /// Sign-in replays only the records the loaded key can sign, with their
+    /// recorded block height, and a confirmed removal clears them.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn sign_in_replays_records_for_the_loaded_key_only() {
+        use super::super::pending_cleanup::{PendingCleanup, list, record};
+        let pool = super::super::pending_cleanup::tests::pool().await;
+        let alice = subxt_signer::sr25519::dev::alice();
+        let bob = subxt_signer::sr25519::dev::bob();
+        let alice_id = AccountId32(alice.public_key().0);
+        let bob_id = AccountId32(bob.public_key().0);
+        let contract = AccountId32([7u8; 32]).to_string();
+        let now = now_ms();
+        // Alice's settle window has already passed; Bob's has just started.
+        let window_ms = i64::try_from(PENDING_SETTLE_WINDOW.as_millis()).unwrap();
+        for (who, at) in [(&alice_id, now - window_ms - 1_000), (&bob_id, now)] {
+            let entry = PendingCleanup {
+                signer: who.to_string(),
+                contract: contract.clone(),
+                not_before_block: Some(42),
+                recorded_at_ms: at,
+            };
+            record(&pool, "5Account", &entry).await.unwrap();
+        }
+
+        let registry = test_registry();
+        let ran = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let records = list(&pool, "5Account").await.unwrap();
+        let scheduled = schedule_replays(&registry, registry.epoch(), records, &alice_id, now, |rec, origin, _contract| {
+            let ran = Arc::clone(&ran);
+            let grant = GrantRecord::new(Some((pool.clone(), "5Account".into())), rec.signer.clone(), rec.contract.clone());
+            move |block| async move {
+                ran.lock().unwrap().push((origin, block));
+                grant.settle(RevokeOutcome::ConfirmedRemoved).await;
+            }
+        });
+        assert_eq!(scheduled, 1, "only the loaded key's record is replayed");
+
+        let mut rows = list(&pool, "5Account").await.unwrap();
+        for _ in 0..200 {
+            if rows.len() == 1 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+            rows = list(&pool, "5Account").await.unwrap();
+        }
+        assert_eq!(*ran.lock().unwrap(), vec![(alice_id, Some(42))], "runs with the recorded block height");
+        assert_eq!(rows.len(), 1, "alice's record is cleared, bob's waits for bob's key");
+        assert_eq!(rows[0].signer, bob_id.to_string());
+
+        // After a sign-out, a replay with the stale epoch schedules nothing.
+        let stale = registry.epoch();
+        registry.cancel_all();
+        let records = list(&pool, "5Account").await.unwrap();
+        assert_eq!(schedule_replays(&registry, stale, records, &bob_id, now, |_, _, _| |_| async {}), 0);
     }
 }

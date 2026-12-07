@@ -275,7 +275,7 @@ flag flips ON for a release, pull the matching pack into the main run:
   export backup + zip, rename, delete, set active, verify password), and the
   **bridge** (Alpha ↔ hAlpha). ⚠️ The bridge write paths are **funds-critical
   and compile-verified only** — smoke-test on a funded testnet wallet before
-  any release that exposes them (see `src-tauri/src/blockchain/bridge/DEPOSIT_PORT_NOTES.md`).
+  any release that exposes them (design rules in `.claude/rules/backend-modules.md`).
 - **VM** (`VM_FEATURE_ENABLED`): flavors/images/applications lists, create,
   instance details, start/stop/reboot/terminate, SSH keys (list/create/delete),
   tray "Open Virtual Machines" item.

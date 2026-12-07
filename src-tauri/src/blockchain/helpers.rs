@@ -79,13 +79,34 @@ impl TrackedSubmission {
 /// deferred proxy cleanup relies on.
 pub(crate) const MORTAL_PERIOD_BLOCKS: u64 = 64;
 
-/// Default end-to-end timeout for [`submit_tracked`] across anchor fetch,
-/// signing, broadcast, and finalization watch.
-pub(crate) const DEFAULT_SUBMIT_TIMEOUT: Duration = Duration::from_mins(2);
-
 /// Upper bound on pre-broadcast RPC work (fetching the finalized anchor block
-/// and building/signing the extrinsic). Capped to the caller's overall timeout.
+/// and building/signing the extrinsic) for a bounded submission
+/// ([`submit_tracked_bounded`]). Capped to the caller's overall timeout.
+/// Unbounded submissions ([`submit_tracked`]) apply no timeout at all.
 const PRE_BROADCAST_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// Await `fut`, giving up at `deadline` when there is one. `None` means the
+/// deadline passed; with no deadline the future always runs to completion.
+async fn within<F: Future>(deadline: Option<tokio::time::Instant>, fut: F) -> Option<F::Output> {
+    match deadline {
+        Some(d) => tokio::time::timeout_at(d, fut).await.ok(),
+        None => Some(fut.await),
+    }
+}
+
+/// `(pre_broadcast_deadline, overall_deadline)` for a submission started at
+/// `now`. No `total_timeout` means no deadline in either phase, which is what
+/// transfers, staking and withdrawals use: slow finality must surface as the
+/// real outcome, not as `SubmittedUnconfirmed`.
+fn submit_deadlines(now: tokio::time::Instant, total_timeout: Option<Duration>) -> (Option<tokio::time::Instant>, Option<tokio::time::Instant>) {
+    match total_timeout {
+        Some(total) => {
+            let deadline = now + total;
+            (Some((now + PRE_BROADCAST_TIMEOUT).min(deadline)), Some(deadline))
+        }
+        None => (None, None),
+    }
+}
 
 /// Fetch the chain's latest finalized block number, bounded by `timeout`.
 pub(crate) async fn latest_finalized_block_number(client: &OnlineClient<PolkadotConfig>, timeout: Duration) -> Result<u64, AppError> {
@@ -106,7 +127,7 @@ enum PostBroadcastOutcome<Ev> {
     SubmittedUnconfirmed { tx_hash: String, reason: String },
 }
 
-/// Execute the post-broadcast lifecycle bounded by `deadline`.
+/// Execute the post-broadcast lifecycle, bounded by `deadline` when there is one.
 ///
 /// Once broadcast starts, the signed bytes may already sit in the node's
 /// transaction pool, so **every** timeout or non-`Runtime` error classifies as
@@ -114,7 +135,7 @@ enum PostBroadcastOutcome<Ev> {
 /// retry-safe `RejectedAtSubmission`).
 async fn run_post_broadcast<BroadcastFut, WatchFut, EventsFut, Progress, InBlock, Ev, E>(
     tx_hash: String,
-    deadline: tokio::time::Instant,
+    deadline: Option<tokio::time::Instant>,
     broadcast: BroadcastFut,
     wait_finalized: impl FnOnce(Progress) -> WatchFut,
     wait_success: impl FnOnce(InBlock) -> EventsFut,
@@ -126,15 +147,15 @@ where
     EventsFut: Future<Output = std::result::Result<Ev, E>>,
     E: std::fmt::Display,
 {
-    let progress = match tokio::time::timeout_at(deadline, broadcast).await {
-        Ok(Ok(p)) => p,
-        Ok(Err(e)) => {
+    let progress = match within(deadline, broadcast).await {
+        Some(Ok(p)) => p,
+        Some(Err(e)) => {
             return PostBroadcastOutcome::SubmittedUnconfirmed {
                 tx_hash,
                 reason: e.to_string(),
             };
         }
-        Err(_) => {
+        None => {
             return PostBroadcastOutcome::SubmittedUnconfirmed {
                 tx_hash,
                 reason: "Timed out broadcasting transaction".into(),
@@ -142,15 +163,15 @@ where
         }
     };
 
-    let in_block = match tokio::time::timeout_at(deadline, wait_finalized(progress)).await {
-        Ok(Ok(b)) => b,
-        Ok(Err(e)) => {
+    let in_block = match within(deadline, wait_finalized(progress)).await {
+        Some(Ok(b)) => b,
+        Some(Err(e)) => {
             return PostBroadcastOutcome::SubmittedUnconfirmed {
                 tx_hash,
                 reason: e.to_string(),
             };
         }
-        Err(_) => {
+        None => {
             return PostBroadcastOutcome::SubmittedUnconfirmed {
                 tx_hash,
                 reason: "Timed out waiting for transaction finalization".into(),
@@ -158,9 +179,9 @@ where
         }
     };
 
-    match tokio::time::timeout_at(deadline, wait_success(in_block)).await {
-        Ok(Ok(events)) => PostBroadcastOutcome::Finalized { tx_hash, events },
-        Ok(Err(e)) => match classify_finalized_err(&e) {
+    match within(deadline, wait_success(in_block)).await {
+        Some(Ok(events)) => PostBroadcastOutcome::Finalized { tx_hash, events },
+        Some(Err(e)) => match classify_finalized_err(&e) {
             PostFinalization::Failed => PostBroadcastOutcome::FinalizedFailed {
                 tx_hash,
                 reason: e.to_string(),
@@ -170,15 +191,61 @@ where
                 reason: e.to_string(),
             },
         },
-        Err(_) => PostBroadcastOutcome::SubmittedUnconfirmed {
+        None => PostBroadcastOutcome::SubmittedUnconfirmed {
             tx_hash,
             reason: "Timed out reading finalized transaction events".into(),
         },
     }
 }
 
-/// Sign, submit, and track an extrinsic with an explicit `total_timeout`,
-/// **retaining the finalized events** on success.
+/// Outcome of the pre-broadcast phases (anchor fetch + local signing).
+#[derive(Debug, PartialEq, Eq)]
+enum PreBroadcast<A, S> {
+    /// Signed against `anchor`; nothing has left the machine yet.
+    Signed { anchor: A, signed: S },
+    /// Signing failed or timed out: nothing reached the chain, safe to retry.
+    Rejected(String),
+}
+
+/// Fetch the era anchor, then sign against it, each bounded by
+/// `pre_deadline` when there is one. Nothing here broadcasts, so a signing
+/// failure or timeout is a retry-safe `Rejected`; an anchor failure is an
+/// `Err` (nothing was even signed). Parameterized so the timeout paths are
+/// unit-testable without a node.
+async fn run_pre_broadcast<A, AnchorFut, AnchorErr, S, SignFut, SignErr>(
+    pre_deadline: Option<tokio::time::Instant>,
+    fetch_anchor: AnchorFut,
+    sign: impl FnOnce(&A) -> SignFut,
+) -> Result<PreBroadcast<A, S>, AppError>
+where
+    AnchorFut: Future<Output = std::result::Result<A, AnchorErr>>,
+    AnchorErr: std::fmt::Display,
+    SignFut: Future<Output = std::result::Result<S, SignErr>>,
+    SignErr: std::fmt::Display,
+{
+    let anchor = within(pre_deadline, fetch_anchor)
+        .await
+        .ok_or_else(|| AppError::Substrate("Timed out fetching anchor block for mortal era".into()))?
+        .map_err(|e| AppError::Substrate(format!("Failed to fetch anchor block for mortal era: {e}")))?;
+    let signed = match within(pre_deadline, sign(&anchor)).await {
+        Some(Ok(s)) => s,
+        Some(Err(e)) => return Ok(PreBroadcast::Rejected(e.to_string())),
+        None => return Ok(PreBroadcast::Rejected("Timed out signing transaction".into())),
+    };
+    Ok(PreBroadcast::Signed { anchor, signed })
+}
+
+/// A [`TrackedSubmission`] plus the finalized block number its mortal era is
+/// anchored to. Once the chain's finalized height passes
+/// `anchor_block + MORTAL_PERIOD_BLOCKS` the extrinsic can no longer land.
+/// `anchor_block` is `None` only for `RejectedAtSubmission` (nothing was sent).
+pub(crate) struct AnchoredSubmission {
+    pub submission: TrackedSubmission,
+    pub anchor_block: Option<u64>,
+}
+
+/// Sign, submit, and track an extrinsic, **retaining the finalized events** on
+/// success, bounded by `total_timeout` when there is one.
 ///
 /// The extrinsic is **mortal**: it carries an explicit 64-block era anchored
 /// to the latest finalized block. We build params explicitly (never relying on
@@ -207,49 +274,48 @@ where
 ///
 /// The extrinsic hash is captured BEFORE broadcast, so it is available on every
 /// `SubmittedUnconfirmed` path for the FE / user to reconcile against the chain.
-pub(crate) async fn submit_tracked_with_timeout<Call>(
+async fn submit_tracked_core<Call>(
     client: &OnlineClient<PolkadotConfig>,
     tx: &Call,
     signer: &Keypair,
-    total_timeout: Duration,
-) -> Result<TrackedSubmission, AppError>
+    total_timeout: Option<Duration>,
+) -> Result<AnchoredSubmission, AppError>
 where
     Call: Payload,
 {
-    let now = tokio::time::Instant::now();
-    let deadline = now + total_timeout;
-    let pre_deadline = (now + PRE_BROADCAST_TIMEOUT).min(deadline);
+    let (pre_deadline, deadline) = submit_deadlines(tokio::time::Instant::now(), total_timeout);
+    let tx_client = client.tx();
 
     // Mortal era (see [`MORTAL_PERIOD_BLOCKS`]). Anchored to the latest FINALIZED
-    // block so the checkpoint can't reorg out from under the extrinsic.
-    let anchor = tokio::time::timeout_at(pre_deadline, client.blocks().at_latest())
-        .await
-        .map_err(|_| AppError::Substrate("Timed out fetching anchor block for mortal era".into()))?
-        .map_err(|e| AppError::Substrate(format!("Failed to fetch anchor block for mortal era: {e}")))?;
-    let params = DefaultExtrinsicParamsBuilder::<PolkadotConfig>::new()
-        .mortal(anchor.header(), MORTAL_PERIOD_BLOCKS)
-        .build();
-
-    // Build + sign locally. This fetches metadata/nonce but broadcasts
-    // nothing, so an error or timeout here is provably pre-pool.
-    let signed = match tokio::time::timeout_at(pre_deadline, client.tx().create_signed(tx, signer, params)).await {
-        Ok(Ok(s)) => s,
-        Ok(Err(e)) => return Ok(TrackedSubmission::RejectedAtSubmission { reason: e.to_string() }),
-        Err(_) => {
-            return Ok(TrackedSubmission::RejectedAtSubmission {
-                reason: "Timed out signing transaction".into(),
+    // block so the checkpoint can't reorg out from under the extrinsic. Build +
+    // sign locally: this fetches metadata/nonce but broadcasts nothing, so an
+    // error or timeout is provably pre-pool.
+    let pre = run_pre_broadcast(pre_deadline, client.blocks().at_latest(), |anchor| {
+        let params = DefaultExtrinsicParamsBuilder::<PolkadotConfig>::new()
+            .mortal(anchor.header(), MORTAL_PERIOD_BLOCKS)
+            .build();
+        tx_client.create_signed(tx, signer, params)
+    })
+    .await?;
+    let (anchor, signed) = match pre {
+        PreBroadcast::Signed { anchor, signed } => (anchor, signed),
+        PreBroadcast::Rejected(reason) => {
+            return Ok(AnchoredSubmission {
+                submission: TrackedSubmission::RejectedAtSubmission { reason },
+                anchor_block: None,
             });
         }
     };
+    let anchor_block = Some(u64::from(anchor.number()));
 
     // Hash of the signed bytes — identical to what the watch handle would
     // report, but available before broadcast so every ambiguous path below
     // can hand it to the FE.
     let tx_hash = format!("{:?}", signed.hash());
 
-    // Broadcast + watch under the remaining deadline. Any error or timeout once
-    // `submit_and_watch` starts may leave the extrinsic in the pool, so it MUST
-    // classify as `SubmittedUnconfirmed` rather than `Err` or retry-safe.
+    // Broadcast + watch. Any error or timeout once `submit_and_watch` starts
+    // may leave the extrinsic in the pool, so it MUST classify as
+    // `SubmittedUnconfirmed` rather than `Err` or retry-safe.
     let outcome = run_post_broadcast(
         tx_hash,
         deadline,
@@ -260,30 +326,49 @@ where
     )
     .await;
 
-    Ok(match outcome {
+    let submission = match outcome {
         PostBroadcastOutcome::Finalized { tx_hash, events } => TrackedSubmission::Finalized { tx_hash, events },
         PostBroadcastOutcome::FinalizedFailed { tx_hash, reason } => TrackedSubmission::FinalizedFailed { tx_hash, reason },
         PostBroadcastOutcome::SubmittedUnconfirmed { tx_hash, reason } => TrackedSubmission::SubmittedUnconfirmed { tx_hash, reason },
-    })
+    };
+    Ok(AnchoredSubmission { submission, anchor_block })
 }
 
-/// Sign, submit, and track an extrinsic using [`DEFAULT_SUBMIT_TIMEOUT`],
-/// **retaining the finalized events** on success. This is the core that
-/// [`sign_submit_track`] wraps; the bridge calls it directly because it must
-/// read `WithdrawalRequestCreated` / `DepositRequestCreated` out of the
-/// confirmed block.
+/// Sign, submit, and track an extrinsic with no timeout, **retaining the
+/// finalized events** on success. This is the core that [`sign_submit_track`]
+/// wraps; the bridge withdrawal calls it directly because it must read
+/// `WithdrawalRequestCreated` out of the confirmed block.
+///
+/// Unbounded on purpose: a transfer or stake on a slowly finalizing chain must
+/// report its real outcome, not give up as `SubmittedUnconfirmed`.
 pub(crate) async fn submit_tracked<Call>(client: &OnlineClient<PolkadotConfig>, tx: &Call, signer: &Keypair) -> Result<TrackedSubmission, AppError>
 where
     Call: Payload,
 {
-    submit_tracked_with_timeout(client, tx, signer, DEFAULT_SUBMIT_TIMEOUT).await
+    Ok(submit_tracked_core(client, tx, signer, None).await?.submission)
+}
+
+/// [`submit_tracked`] bounded end to end by `total_timeout`, also returning the
+/// block its mortal era is anchored to. Only the bridge deposit uses this: it
+/// holds the wallet's deposit lock while it waits, and its proxy cleanup must
+/// know when an unconfirmed extrinsic can no longer land.
+pub(crate) async fn submit_tracked_bounded<Call>(
+    client: &OnlineClient<PolkadotConfig>,
+    tx: &Call,
+    signer: &Keypair,
+    total_timeout: Duration,
+) -> Result<AnchoredSubmission, AppError>
+where
+    Call: Payload,
+{
+    submit_tracked_core(client, tx, signer, Some(total_timeout)).await
 }
 
 /// Sign, submit, and track an extrinsic to a precise [`TxOutcome`] for the FE.
 ///
 /// Thin wrapper over [`submit_tracked`] that drops the finalized events — the
 /// shape transfers/staking return. The mortal-era + four-state classification
-/// (and the rationale) live on `submit_tracked`.
+/// (and the rationale) live on `submit_tracked_core`.
 pub(crate) async fn sign_submit_track<Call>(client: &OnlineClient<PolkadotConfig>, tx: &Call, signer: &Keypair) -> Result<TxOutcome, AppError>
 where
     Call: Payload,
@@ -455,16 +540,14 @@ async fn migrate_to_argon2(
 
 #[cfg(test)]
 mod tests {
-    /// Static regression guard: `submit_tracked_with_timeout` — the core every
+    /// Static regression guard: `submit_tracked_core` — the core every
     /// signing path (transfers, staking, and the bridge writes) goes through —
     /// MUST build an explicit mortal era via `.mortal(` and never fall back to
     /// the fused `sign_and_submit_then_watch_default` path.
     #[test]
     fn signing_helper_uses_a_mortal_era() {
         let src = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/blockchain/helpers.rs")).expect("read helpers.rs");
-        let sig_idx = src
-            .find("pub(crate) async fn submit_tracked_with_timeout")
-            .expect("submit_tracked_with_timeout present");
+        let sig_idx = src.find("async fn submit_tracked_core").expect("submit_tracked_core present");
         let body_start = src[sig_idx..].find('{').expect("fn body opens") + sig_idx;
         let mut depth = 0usize;
         let mut body_end = body_start;
@@ -482,10 +565,10 @@ mod tests {
             }
         }
         let body = &src[body_start..=body_end];
-        assert!(body.contains(".mortal("), "submit_tracked_with_timeout must build an explicit mortal era");
+        assert!(body.contains(".mortal("), "submit_tracked_core must build an explicit mortal era");
         assert!(
             !body.contains("sign_and_submit_then_watch_default"),
-            "submit_tracked_with_timeout must not use sign_and_submit_then_watch_default",
+            "submit_tracked_core must not use sign_and_submit_then_watch_default",
         );
     }
 
@@ -499,9 +582,7 @@ mod tests {
     #[test]
     fn signing_helper_splits_sign_from_broadcast() {
         let src = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/blockchain/helpers.rs")).expect("read helpers.rs");
-        let sig_idx = src
-            .find("pub(crate) async fn submit_tracked_with_timeout")
-            .expect("submit_tracked_with_timeout present");
+        let sig_idx = src.find("async fn submit_tracked_core").expect("submit_tracked_core present");
         let body_start = src[sig_idx..].find('{').expect("fn body opens") + sig_idx;
         let mut depth = 0usize;
         let mut body_end = body_start;
@@ -598,7 +679,7 @@ mod tests {
         use std::time::Duration;
 
         // 1. Timeout during `submit_and_watch` broadcast
-        let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+        let deadline = Some(tokio::time::Instant::now() + Duration::from_secs(10));
         let out = run_post_broadcast::<_, _, _, (), (), (), &str>(
             "0xabc".into(),
             deadline,
@@ -614,7 +695,7 @@ mod tests {
         );
 
         // 2. Timeout during `wait_for_finalized`
-        let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+        let deadline = Some(tokio::time::Instant::now() + Duration::from_secs(10));
         let out = run_post_broadcast::<_, _, _, (), (), (), &str>(
             "0xdef".into(),
             deadline,
@@ -630,7 +711,7 @@ mod tests {
         );
 
         // 3. Timeout during `wait_for_success`
-        let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+        let deadline = Some(tokio::time::Instant::now() + Duration::from_secs(10));
         let out = run_post_broadcast::<_, _, _, (), (), (), &str>(
             "0x123".into(),
             deadline,
@@ -653,7 +734,7 @@ mod tests {
         use super::{PostBroadcastOutcome, PostFinalization, run_post_broadcast};
         use std::time::Duration;
 
-        let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+        let deadline = Some(tokio::time::Instant::now() + Duration::from_secs(10));
         let ok = run_post_broadcast::<_, _, _, (), (), u32, &str>(
             "0x1".into(),
             deadline,
@@ -687,5 +768,95 @@ mod tests {
                 reason: "Proxy::Duplicate".into(),
             }
         );
+    }
+
+    /// Transfers, staking and withdrawals submit with no timeout: a
+    /// finalization that takes far longer than the bridge's bound still
+    /// reports `Finalized`, never `SubmittedUnconfirmed`.
+    #[tokio::test(start_paused = true)]
+    async fn unbounded_submission_waits_out_slow_finality() {
+        use super::{PostBroadcastOutcome, PostFinalization, run_post_broadcast, submit_deadlines};
+        use std::time::Duration;
+
+        let (pre, overall) = submit_deadlines(tokio::time::Instant::now(), None);
+        assert_eq!((pre, overall), (None, None), "the unbounded path has no deadline in any phase");
+
+        let out = run_post_broadcast::<_, _, _, (), (), u32, &str>(
+            "0x9".into(),
+            overall,
+            async { Ok(()) },
+            |()| async {
+                tokio::time::sleep(Duration::from_mins(30)).await;
+                Ok(())
+            },
+            |()| async { Ok(7) },
+            |_| PostFinalization::Unconfirmed,
+        )
+        .await;
+        assert_eq!(
+            out,
+            PostBroadcastOutcome::Finalized {
+                tx_hash: "0x9".into(),
+                events: 7
+            }
+        );
+    }
+
+    /// The bounded (bridge) path caps pre-broadcast work at
+    /// `PRE_BROADCAST_TIMEOUT`, never past the overall deadline.
+    #[test]
+    fn bounded_deadlines_cap_pre_broadcast_work() {
+        use super::{PRE_BROADCAST_TIMEOUT, submit_deadlines};
+        use std::time::Duration;
+
+        let now = tokio::time::Instant::now();
+        let (pre, overall) = submit_deadlines(now, Some(Duration::from_mins(2)));
+        assert_eq!(pre, Some(now + PRE_BROADCAST_TIMEOUT));
+        assert_eq!(overall, Some(now + Duration::from_mins(2)));
+
+        let (pre, overall) = submit_deadlines(now, Some(Duration::from_secs(5)));
+        assert_eq!(
+            pre,
+            Some(now + Duration::from_secs(5)),
+            "pre-broadcast never outlives the overall deadline"
+        );
+        assert_eq!(overall, pre);
+    }
+
+    /// Pre-broadcast timeouts: a stalled anchor fetch is an error (nothing
+    /// signed), a stalled signing step is a retry-safe rejection, and neither
+    /// is ever `SubmittedUnconfirmed`.
+    #[tokio::test(start_paused = true)]
+    async fn pre_broadcast_timeouts_are_retry_safe() {
+        use super::{PreBroadcast, run_pre_broadcast};
+        use std::time::Duration;
+
+        let deadline = Some(tokio::time::Instant::now() + Duration::from_secs(30));
+        let sign_called = std::sync::atomic::AtomicBool::new(false);
+        let err = run_pre_broadcast::<u64, _, &str, (), _, &str>(deadline, std::future::pending(), |_| {
+            sign_called.store(true, std::sync::atomic::Ordering::SeqCst);
+            async { Ok(()) }
+        })
+        .await
+        .unwrap_err();
+        assert!(err.to_string().contains("Timed out fetching anchor"), "{err}");
+        assert!(
+            !sign_called.load(std::sync::atomic::Ordering::SeqCst),
+            "nothing is signed without an anchor"
+        );
+
+        let deadline = Some(tokio::time::Instant::now() + Duration::from_secs(30));
+        let out = run_pre_broadcast::<u64, _, &str, (), _, &str>(deadline, async { Ok(100) }, |_| std::future::pending())
+            .await
+            .unwrap();
+        assert_eq!(out, PreBroadcast::Rejected("Timed out signing transaction".into()));
+
+        let out = run_pre_broadcast::<u64, _, &str, u8, _, &str>(None, async { Ok(100) }, |a| {
+            let a = *a;
+            async move { Ok(u8::try_from(a).unwrap()) }
+        })
+        .await
+        .unwrap();
+        assert_eq!(out, PreBroadcast::Signed { anchor: 100, signed: 100 });
     }
 }

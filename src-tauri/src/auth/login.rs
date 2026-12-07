@@ -51,6 +51,11 @@ pub struct LoginResult {
 pub(crate) fn rehydrate_full_session(state: &crate::app_state::AppState, mnemonic: Zeroizing<String>) -> Result<(String, String), AppError> {
     let (sr25519_pair, substrate_address, _eth_signer, eth_address) = derive_keys(&mnemonic)?;
 
+    // Sign-in is the moment this account's key is loaded again, so retry any
+    // bridge proxy removal an earlier session could not finish. Background,
+    // and it signs only for records whose wallet is this key.
+    crate::blockchain::bridge::deposit::replay_pending_cleanups_on_sign_in(state, &substrate_address, &sr25519_pair);
+
     let mut auth = state.auth.lock()?;
     auth.capabilities = crate::auth::state::AuthCapabilities::Full;
     auth.sr25519_pair = Some(sr25519_pair);

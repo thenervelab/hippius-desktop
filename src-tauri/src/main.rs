@@ -695,9 +695,8 @@ fn main() {
             validate_send_balance,
             get_referral_links,
             generate_referral_link,
-            // Bridge (Alpha <-> hAlpha). ⚠️ The write paths are FUNDS-CRITICAL and
-            // compile-verified only — smoke-test on a funded testnet wallet
-            // before release (see bridge/DEPOSIT_PORT_NOTES.md).
+            // Bridge (Alpha <-> hAlpha). The write paths move funds: smoke-test
+            // them on a funded testnet wallet before release.
             bridge_estimate_fees,
             bridge_min_transfers,
             bridge_get_balances,

@@ -42,6 +42,7 @@ const EXPECTED_TABLES: &[&str] = &[
     "device_registration",
     "local_wallets",
     "bridge_transactions",
+    "bridge_proxy_cleanups",
     "credit_notification_flags",
 ];
 
@@ -168,6 +169,7 @@ pub async fn ensure_table_schema(pool: &SqlitePool) -> Result<(), sqlx::Error> {
     step!("share_origin", ensure_share_origin);
     step!("folder_share_origin", ensure_folder_share_origin);
     step!("bridge_transactions", ensure_bridge_transactions);
+    step!("bridge_proxy_cleanups", ensure_bridge_proxy_cleanups);
     step!("credit_notification_flags", ensure_credit_notification_flags);
     step!("shared_link_history", ensure_shared_link_history);
     step!("drive_moves_open", ensure_drive_moves_open);
@@ -1162,6 +1164,26 @@ async fn ensure_bridge_transactions(conn: &mut SqliteConnection) -> Result<(), s
     sqlx::query("CREATE INDEX IF NOT EXISTS bridge_transactions_owner_idx ON bridge_transactions (owner, created_at)")
         .execute(&mut *conn)
         .await?;
+    Ok(())
+}
+
+/// `bridge_proxy_cleanups` — bridge proxy grants still waiting to be removed,
+/// so a removal interrupted by sign-out or quit is retried at the next sign-in
+/// (`blockchain::bridge::pending_cleanup`). One row per owner, signer and
+/// contract; no secrets.
+async fn ensure_bridge_proxy_cleanups(conn: &mut SqliteConnection) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "CREATE TABLE IF NOT EXISTS bridge_proxy_cleanups (
+            owner            TEXT NOT NULL,
+            signer           TEXT NOT NULL,
+            contract         TEXT NOT NULL,
+            not_before_block INTEGER,
+            recorded_at_ms   INTEGER NOT NULL,
+            PRIMARY KEY (owner, signer, contract)
+        )",
+    )
+    .execute(&mut *conn)
+    .await?;
     Ok(())
 }
 
