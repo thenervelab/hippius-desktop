@@ -483,12 +483,16 @@ pub async fn cache_remote_file(
     tokio::fs::create_dir_all(&cache_root).await?;
 
     // Content-addressed when we have it (never stale across edits); else keyed
-    // by the path hash. Both values are hex/base-N, so filename-safe. Keep the
-    // original extension so the webview infers the right MIME type.
-    let key = if arion_hash.is_empty() { &file_id } else { &arion_hash };
-    let ext = std::path::Path::new(&file_name).extension().and_then(|e| e.to_str()).unwrap_or("");
-    let cache_name = if ext.is_empty() { key.clone() } else { format!("{key}.{ext}") };
+    // by the path hash. Validate both the key and the extension so the target
+    // path stays a single filename directly under `cache_root`.
+    let raw_key = if arion_hash.is_empty() { &file_id } else { &arion_hash };
+    let key = validate_cache_key(raw_key)?;
+    let ext = sanitize_cache_extension(&file_name);
+    let cache_name = if ext.is_empty() { key.to_string() } else { format!("{key}.{ext}") };
     let target = cache_root.join(&cache_name);
+    if target.parent() != Some(cache_root.as_path()) {
+        return Err(AppError::Validation("Invalid cache file name".into()));
+    }
 
     // Cache hit: reuse the already-decrypted copy. Touch mtime so an
     // in-use preview is not the first eviction candidate.
@@ -670,6 +674,26 @@ pub(crate) fn thumbnail_cache_root() -> Result<PathBuf> {
 /// only newly-seen images looked right.
 const THUMBNAIL_PIPELINE_VERSION: u32 = 2;
 
+/// Validate a cache key (`arion_hash` or `file_id`) before embedding it into a
+/// cache filename under `preview-cache` or `thumbnail-cache`.
+pub(crate) fn validate_cache_key(key: &str) -> Result<&str> {
+    if crate::utils::url_segment::is_segment(key) {
+        Ok(key)
+    } else {
+        Err(AppError::Validation("Invalid cache key".into()))
+    }
+}
+
+/// Extract a filename-safe ASCII alphanumeric extension (at most 16 chars), or
+/// `""` if missing or containing non-alphanumeric characters.
+pub(crate) fn sanitize_cache_extension(file_name: &str) -> &str {
+    std::path::Path::new(file_name)
+        .extension()
+        .and_then(|e| e.to_str())
+        .filter(|ext| !ext.is_empty() && ext.len() <= 16 && ext.bytes().all(|b| b.is_ascii_alphanumeric()))
+        .unwrap_or("")
+}
+
 fn thumbnail_cache_name(key: &str, max_dim: u32) -> String {
     format!("{key}_{max_dim}_v{THUMBNAIL_PIPELINE_VERSION}.jpg")
 }
@@ -688,6 +712,13 @@ pub(crate) async fn local_source_path(source: Option<&str>) -> Option<PathBuf> {
         Ok(meta) if meta.is_file() => Some(p),
         _ => None,
     }
+}
+
+/// Resolve a local thumbnail source only when it sits inside this account's
+/// registered sync drives or the app's preview cache.
+pub(crate) async fn validated_local_source_path(state: &AppState, source: Option<&str>) -> Option<PathBuf> {
+    let local = local_source_path(source).await?;
+    crate::media_preview::validate_preview_source(state, &local).await.ok()
 }
 
 /// Download + decrypt one cloud file to `dest`. The shared cloud-fetch core so
@@ -899,15 +930,19 @@ pub(crate) async fn image_thumbnail_path(
     // Clamp to a sane thumbnail range so a webview can't request a 100k-px decode.
     let max_dim = max_dim.unwrap_or(256).clamp(32, 1024);
 
-    let key = if arion_hash.is_empty() { file_id } else { arion_hash };
-    if key.is_empty() {
+    let raw_key = if arion_hash.is_empty() { file_id } else { arion_hash };
+    if raw_key.is_empty() {
         return Err(AppError::Validation("thumbnail requires a content hash or file id".into()));
     }
+    let key = validate_cache_key(raw_key)?;
 
     let cache_root = thumbnail_cache_root()?;
     tokio::fs::create_dir_all(&cache_root).await?;
     let cache_name = thumbnail_cache_name(key, max_dim);
     let target = cache_root.join(&cache_name);
+    if target.parent() != Some(cache_root.as_path()) {
+        return Err(AppError::Validation("Invalid thumbnail cache path".into()));
+    }
 
     // Cache hit: reuse the already-generated thumbnail.
     if matches!(tokio::fs::metadata(&target).await, Ok(meta) if meta.len() > 0) {
@@ -916,7 +951,7 @@ pub(crate) async fn image_thumbnail_path(
 
     // Source bytes: the local synced copy when present, else a throwaway
     // download of the cloud file (deleted after thumbnailing below).
-    let (src_path, cloud_temp) = if let Some(local) = local_source_path(source).await {
+    let (src_path, cloud_temp) = if let Some(local) = validated_local_source_path(state, source).await {
         (local, None)
     } else {
         let tmp = unique_part_path(&cache_root, &cache_name);
@@ -1140,6 +1175,8 @@ pub(crate) fn build_browse_url(
     sort_by: Option<&str>,
     sort_order: Option<&str>,
 ) -> Result<reqwest::Url> {
+    let ss58 = crate::utils::url_segment::segment(ss58)?;
+    let folder_hash = crate::utils::url_segment::segment(folder_hash)?;
     let mut url = reqwest::Url::parse(&format!("{base}/browse/{ss58}/{folder_hash}", base = base.trim_end_matches('/')))
         .map_err(|e| AppError::Hcfs(format!("invalid browse URL: {e}")))?;
     {
@@ -1191,6 +1228,8 @@ fn shared_drive_identity(owner_ss58: &str, folder_hash: &str) -> Result<DriveIde
             "Browsing a shared drive needs both its owner and its folder hash.".into(),
         ));
     }
+    let owner = crate::utils::url_segment::segment(owner)?;
+    let hash = crate::utils::url_segment::segment(hash)?;
     Ok(DriveIdentity {
         wire_ss58: owner.to_string(),
         wire_folder_hash: hash.to_string(),
@@ -2667,5 +2706,30 @@ mod tests {
         assert!(!entries.iter().any(|e| is_named_file(e, "Notes")), "a folder is never the file");
         assert!(is_named_file(&entries[2], "Notes "), "never trimmed");
         assert!(!is_named_file(&entries[3], "screen.png"), "exact case");
+    }
+
+    #[test]
+    fn validate_cache_key_rejects_traversal_and_absolute_paths() {
+        assert_eq!(validate_cache_key("abc123_DEF-9").unwrap(), "abc123_DEF-9");
+        for bad in ["", "../escape", "a/b", "a\\b", "/etc/passwd", "foo.bar", "key?x=1"] {
+            assert!(matches!(validate_cache_key(bad), Err(AppError::Validation(_))), "bad={bad:?}");
+        }
+    }
+
+    #[test]
+    fn sanitize_cache_extension_strips_non_alphanumeric_values() {
+        assert_eq!(sanitize_cache_extension("photo.png"), "png");
+        assert_eq!(sanitize_cache_extension("clip.MP4"), "MP4");
+        assert_eq!(sanitize_cache_extension("noext"), "");
+        assert_eq!(sanitize_cache_extension("bad.p/ng"), "");
+        assert_eq!(sanitize_cache_extension("bad.a..b"), "b");
+        assert_eq!(sanitize_cache_extension("bad.toolongextensionname"), "");
+    }
+
+    #[test]
+    fn build_browse_url_rejects_unsafe_segments() {
+        assert!(build_browse_url("https://arion.hippius.com", "../admin", "abc123", "", 0, 50, None, None).is_err());
+        assert!(build_browse_url("https://arion.hippius.com", "5GrwvaEF", "../../etc", "", 0, 50, None, None).is_err());
+        assert!(build_browse_url("https://arion.hippius.com", "5GrwvaEF", "abc123", "", 0, 50, None, None).is_ok());
     }
 }

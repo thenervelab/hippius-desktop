@@ -1250,3 +1250,31 @@ fn our_own_runners_never_run_a_fork_pull_request() {
         assert!(!text.contains("CI_RUNS_ON"), "{lane} must build on GitHub-hosted runners");
     }
 }
+
+/// Signed release workflows build cleanly without restoring or saving shared build caches
+/// while signing credentials are in scope.
+#[test]
+fn release_workflows_do_not_restore_build_caches() {
+    for lane in ["tauri-staging.yml", "tauri-beta.yml", "tauri-build.yml"] {
+        let text = repo_file(&format!("../.github/workflows/{lane}"));
+        let document: serde_yaml::Value = serde_yaml::from_str(&text).unwrap_or_else(|e| panic!("{lane} parses: {e}"));
+        for (job_name, body) in document["jobs"].as_mapping().unwrap_or_else(|| panic!("{lane} has jobs")) {
+            for step in body["steps"].as_sequence().into_iter().flatten() {
+                let uses = step["uses"].as_str().unwrap_or_default();
+                assert!(
+                    !uses.starts_with("swatinem/rust-cache@")
+                        && !uses.starts_with("actions/cache@")
+                        && !uses.starts_with("actions/cache/restore@")
+                        && !uses.starts_with("actions/cache/save@"),
+                    "{lane} job {job_name:?} must not use build cache action {uses:?}"
+                );
+                if uses.starts_with("actions/setup-node@") {
+                    assert!(
+                        step["with"].get("cache").is_none(),
+                        "{lane} job {job_name:?} must not enable `cache:` on actions/setup-node"
+                    );
+                }
+            }
+        }
+    }
+}
