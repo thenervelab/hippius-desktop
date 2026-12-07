@@ -149,25 +149,24 @@ describe("DocumentPreview", () => {
   });
 
   it("hands focus back to the viewer when the frame takes it", async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    try {
-      const { container } = render(<DocumentPreview localPath="/drive/a.docx" />);
-      await waitFor(() => expect(container.querySelector("iframe")).not.toBeNull());
-      const frame = container.querySelector("iframe") as HTMLIFrameElement;
-      const scroller = screen.getByTestId("document-scroller");
+    const { container } = render(<DocumentPreview localPath="/drive/a.docx" />);
+    // Wait for the frame's own load to have been handled, so nothing it does
+    // afterwards can move focus under the assertions below.
+    await waitFor(() =>
+      expect(container.querySelector("iframe")).toHaveClass("opacity-100"),
+    );
+    const frame = container.querySelector("iframe") as HTMLIFrameElement;
+    const scroller = screen.getByTestId("document-scroller");
 
-      // A click in the frame: focus moves into it and this window blurs.
-      frame.focus();
-      expect(document.activeElement).toBe(frame);
-      act(() => {
-        window.dispatchEvent(new Event("blur"));
-        vi.runAllTimers();
-      });
-      // Key presses now reach the viewer's window listener (Escape, arrows).
-      expect(document.activeElement).toBe(scroller);
-    } finally {
-      vi.useRealTimers();
-    }
+    // A click in the frame: focus moves into it and this window blurs.
+    act(() => frame.focus());
+    expect(document.activeElement).toBe(frame);
+    act(() => {
+      window.dispatchEvent(new Event("blur"));
+    });
+    // Key presses now reach the viewer's window listener (Escape, arrows).
+    // Awaited on the exact condition: the hook defers one task by design.
+    await waitFor(() => expect(document.activeElement).toBe(scroller));
   });
 });
 
