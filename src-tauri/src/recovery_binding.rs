@@ -193,7 +193,8 @@ fn to_recoverable(namespaces: Vec<ServerOwnedNamespace>) -> Vec<RecoverableAccou
 /// # Errors
 ///
 /// - [`AppError::Crypto`] if the phrase is not a valid mnemonic.
-/// - Auth failure (challenge/verify) surfaces via `From<String>` for [`AppError`].
+/// - Auth failure (challenge/verify) surfaces directly as [`AppError`] (including
+///   `AppError::Auth` when a server challenge is refused).
 /// - [`AppError::Hcfs`] if no hcfs region is reachable.
 /// - [`AppError::Other`] if the server's recovery-binding feature is disabled
 ///   (the endpoint 404s).
@@ -376,7 +377,7 @@ fn validate_recovery_destination(dest: &Path) -> Result<()> {
 /// # Errors
 ///
 /// - [`AppError::Crypto`] for an invalid mnemonic.
-/// - auth failure via `From<String>`; [`AppError::Hcfs`] for region/client/
+/// - auth failure as [`AppError`]; [`AppError::Hcfs`] for region/client/
 ///   folder-enumeration failure; [`AppError::Io`] if the destination cannot be
 ///   created.
 #[tauri::command]
