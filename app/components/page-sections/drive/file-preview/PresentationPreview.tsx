@@ -25,7 +25,7 @@ import { abortError, usePreviewResource } from "./usePreviewResource";
 /**
  * Every slide is rendered in the filmstrip as well as the main view, so a deck
  * is bounded before anything is rendered. 300 slides is far beyond any real
- * deck and still finite for a hostile one.
+ * deck and still finite for a generated one.
  */
 const MAX_PREVIEW_SLIDES = 300;
 /** LRU cap on cached rendered slide `srcDoc` strings so large decks stay bounded. */
@@ -109,9 +109,11 @@ export interface PresentationPreviewData {
  * pptx-viewer creates slide DOM nodes on `window.document` and interpolates
  * presentation fields (`fontFamily`, `color.hex`, `align`, `fontSize`,
  * `lineSpacing`, etc.) directly into `style="…"` / `td.innerHTML` strings
- * before our off-DOM sanitiser runs. Scrubbing every interpolated field in the
- * parsed model first closes attribute/HTML breakout payloads (e.g. a hostile
- * `<a:srgbClr val='000000"><img src="https://evil.test/x"><span style="'/>`).
+ * before our off-DOM sanitiser runs. Each interpolated field in the parsed
+ * model is therefore checked against its expected shape first (a colour is
+ * hex, an alignment is a keyword, a size is a finite number), and a value
+ * outside that shape is removed, so a field can never end the attribute or
+ * element it is written into.
  */
 export function scrubPresentationTree(value: unknown, seen = new Set<object>()): void {
   if (!value || typeof value !== "object" || seen.has(value)) return;
@@ -258,8 +260,15 @@ export async function parsePresentation(
   const blobMap = new Map<string, Blob>();
   const blobUrlByKey = new Map<string, string>();
   let nextBlobId = 0;
+  // An explicit wrapper rather than `{ ...archive }`: a spread copies only own
+  // properties, so the archive's prototype methods would be missing.
   const wrappedArchive: PPTXArchive = {
-    ...archive,
+    files: archive.files,
+    getText: (path) => archive.getText(path),
+    getBytes: (path) => archive.getBytes(path),
+    listFiles: () => archive.listFiles(),
+    hasFile: (path) => archive.hasFile(path),
+    cleanup: () => archive.cleanup(),
     getBlobUrl(path: string, mimeType: string): string | null {
       const key = `${path}\0${mimeType}`;
       const existing = blobUrlByKey.get(key);
@@ -289,7 +298,7 @@ export async function parsePresentation(
   }
 
   // Embedded font object URLs are never injected into the host document;
-  // revoke them immediately so they do not leak.
+  // revoke them immediately so they are released.
   revokeFontUrls(presentation);
 
   if (signal.aborted) {

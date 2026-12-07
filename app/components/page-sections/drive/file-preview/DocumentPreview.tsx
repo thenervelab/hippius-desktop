@@ -16,7 +16,9 @@ import {
   type PageBox,
 } from "@/app/lib/utils/preview/documentLayout";
 import {
+  embeddedFontFaceLength,
   sanitizeDomTree,
+  stripEmbeddedFontFaces,
   wrapSandboxedPreviewHtml,
   type PreviewLink,
 } from "@/app/lib/utils/preview/sanitizeMarkup";
@@ -34,8 +36,17 @@ const DOCUMENT_SANDBOX = "";
 /** Frame padding and gap between pages; `layoutPages` must use the same. */
 const FRAME_PADDING_PX = 16;
 const PAGE_GAP_PX = 16;
-/** Upper bound on pages rendered from a single DOCX so hostile files stay bounded. */
+/** Upper bound on pages rendered from a single DOCX, so memory stays bounded. */
 const MAX_PREVIEW_PAGES = 500;
+/**
+ * Budget, in characters summed over every page's `srcDoc`, for embedded font
+ * data. Each page frame carries its own copy of the document's styles (a
+ * frame cannot share them: a `blob:` URL from the app does not load in an
+ * opaque-origin frame, checked in Chromium and WebKit), so an embedded font
+ * costs its size times the page count. Fonts past the budget are dropped and
+ * their text falls back to system fonts.
+ */
+export const MAX_EMBEDDED_FONT_CHARS_ACROSS_PAGES = 24 * 1024 * 1024;
 /** Page window kept mounted around the current page when `IntersectionObserver` is absent. */
 const FALLBACK_VISIBLE_PAGE_RADIUS = 3;
 
@@ -183,7 +194,7 @@ async function parseDocument(
   const pageElements = truncated ? allPages.slice(0, MAX_PREVIEW_PAGES) : allPages;
 
   const boxes = readPageBoxes(pageElements);
-  // Clamp hostile out-of-range inline dimensions on the section elements
+  // Clamp out-of-range inline dimensions on the section elements
   // themselves so the inner iframe DOM matches the clamped host frame size.
   pageElements.forEach((section, index) => {
     const rawW = cssLengthToPx(section.style.width);
@@ -203,6 +214,7 @@ async function parseDocument(
 
   sanitizeDomTree(styles);
   const { links } = sanitizeDomTree(body);
+  fitEmbeddedFontsToBudget(styles, pageElements.length);
 
   const stylesHtml = styles.innerHTML;
   const pages = pageElements.map((section) =>
@@ -214,6 +226,25 @@ async function parseDocument(
   );
 
   return { pages, pageCount: pages.length, truncated, layout, links };
+}
+
+/**
+ * Keep embedded fonts (docx-preview emits one `<style>` per font file, in
+ * document order) while their combined size times the page count fits
+ * `MAX_EMBEDDED_FONT_CHARS_ACROSS_PAGES`; drop the rest.
+ */
+function fitEmbeddedFontsToBudget(styles: ParentNode, pageCount: number): void {
+  let kept = 0;
+  for (const style of Array.from(styles.querySelectorAll("style"))) {
+    const css = style.textContent ?? "";
+    const fontLength = embeddedFontFaceLength(css);
+    if (fontLength === 0) continue;
+    if ((kept + fontLength) * pageCount <= MAX_EMBEDDED_FONT_CHARS_ACROSS_PAGES) {
+      kept += fontLength;
+    } else {
+      style.textContent = stripEmbeddedFontFaces(css);
+    }
+  }
 }
 
 /** The scroller's inner size, tracked so pages can be fitted to its width. */
@@ -270,24 +301,42 @@ function DocumentPageFrame({
     () => eager || (typeof IntersectionObserver === "undefined" && nearActive),
   );
   const [loaded, setLoaded] = useState(false);
+  // Read by the observer callback, so the observer is not rebuilt on load.
+  const loadedRef = useRef(false);
 
+  const show = useCallback((next: boolean) => {
+    setVisible(next);
+    // An unmounted frame is recreated from scratch when it scrolls back into
+    // view; it must fade in again on its own `load`, not appear blank.
+    if (!next) {
+      loadedRef.current = false;
+      setLoaded(false);
+    }
+  }, []);
+
+  // One observer per page for the frame's lifetime. Visibility comes from the
+  // observer alone, so a change of current page does not rebuild it.
   useEffect(() => {
     const element = wrapperRef.current;
-    if (!element) return;
-    if (typeof IntersectionObserver === "undefined") {
-      setVisible(eager || nearActive);
-      return;
-    }
+    if (!element || typeof IntersectionObserver === "undefined") return;
     const observer = new IntersectionObserver(
       (entries) => {
         const last = entries[entries.length - 1];
-        if (last) setVisible(last.isIntersecting || (eager && !loaded));
+        // The first page stays mounted until it has loaded once, so the
+        // preview's loading state always ends.
+        if (last) show(last.isIntersecting || (eager && !loadedRef.current));
       },
       { root: scrollerRef.current, rootMargin: "100% 0px" },
     );
     observer.observe(element);
     return () => observer.disconnect();
-  }, [eager, loaded, nearActive, scrollerRef]);
+  }, [eager, scrollerRef, show]);
+
+  // Without `IntersectionObserver`, keep a window of pages around the current one.
+  useEffect(() => {
+    if (typeof IntersectionObserver !== "undefined") return;
+    show(eager || nearActive);
+  }, [eager, nearActive, show]);
 
   return (
     <div
@@ -305,6 +354,7 @@ function DocumentPageFrame({
           data-page-count={pageCount}
           data-page-index={pageIndex}
           onLoad={() => {
+            loadedRef.current = true;
             setLoaded(true);
             onReady?.();
           }}

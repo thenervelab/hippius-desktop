@@ -24,6 +24,13 @@ vi.mock("@/app/lib/utils/tauri", () => ({ openExternalLink }));
 const SVG_PICTURE = "data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=";
 const LIST_TAB_RULE = `p.docx-num-1-0:before { content: "%1."counter(docx-num-1-0, decimal)".\\9"; }`;
 const docxRenderSpy = vi.hoisted(() => vi.fn());
+/** Page count and embedded font sizes (base64 characters) the docx stand-in emits. */
+const docxFixture = vi.hoisted(() => ({ pages: 3, fonts: [] as number[] }));
+
+function fontFaceRule(index: number, size: number): string {
+  // docx-preview types embedded fonts as application/octet-stream.
+  return `@font-face { font-family: "Embedded${index}"; src: url(data:application/octet-stream;base64,${"A".repeat(size)}); }`;
+}
 
 vi.mock("docx-preview", () => ({
   renderAsync: vi.fn(
@@ -41,9 +48,15 @@ vi.mock("docx-preview", () => ({
         : doc.createElement("style");
       if (!create) style.textContent = LIST_TAB_RULE;
       styles.appendChild(style);
+      // One <style> per embedded font file, as docx-preview's renderFontTable does.
+      docxFixture.fonts.forEach((size, index) => {
+        const face = doc.createElement("style");
+        face.textContent = fontFaceRule(index, size);
+        styles.appendChild(face);
+      });
       const wrapper = doc.createElement("div");
       wrapper.className = "docx-wrapper";
-      for (let page = 1; page <= 3; page += 1) {
+      for (let page = 1; page <= docxFixture.pages; page += 1) {
         const section = doc.createElement("section");
         section.className = "docx";
         section.style.width = "612pt";
@@ -62,22 +75,45 @@ const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0
 const slideRenders = vi.hoisted(() => ({ count: 0, slideCount: 2 }));
 const archiveCleanupSpy = vi.hoisted(() => vi.fn());
 
+/**
+ * A class instance, like the real archive: its methods live on the prototype,
+ * so a wrapper that copied only own properties would lose them.
+ */
+const StubArchive = vi.hoisted(
+  () =>
+    class {
+      files = new Map<string, Uint8Array>();
+      getText(): string | null {
+        return null;
+      }
+      getBytes(path: string): Uint8Array | null {
+        return this.files.get(path) ?? null;
+      }
+      getBlobUrl(): string | null {
+        throw new Error("wrapped archive should intercept getBlobUrl");
+      }
+      listFiles(): string[] {
+        return Array.from(this.files.keys());
+      }
+      hasFile(path: string): boolean {
+        return this.files.has(path);
+      }
+      cleanup(): void {
+        archiveCleanupSpy();
+      }
+    },
+);
+
 vi.mock("pptx-viewer", () => ({
   extractPPTX: vi.fn(async (): Promise<PPTXArchive> => {
-    const files = new Map<string, Uint8Array>([["ppt/media/image1.png", PNG]]);
-    return {
-      files,
-      getText: () => null,
-      getBytes: (path: string) => files.get(path) ?? null,
-      getBlobUrl: () => {
-        throw new Error("wrapped archive should intercept getBlobUrl");
-      },
-      listFiles: () => Array.from(files.keys()),
-      hasFile: (path: string) => files.has(path),
-      cleanup: archiveCleanupSpy,
-    };
+    const archive = new StubArchive();
+    archive.files.set("ppt/media/image1.png", PNG);
+    return archive;
   }),
   parsePPTX: vi.fn(async (archive: PPTXArchive) => {
+    if (!archive.hasFile("ppt/media/image1.png") || archive.listFiles().length !== 1) {
+      throw new Error("wrapped archive lost the archive's own methods");
+    }
     const imageUrl = archive.getBlobUrl("ppt/media/image1.png", "image/png");
     return {
       metadata: {},
@@ -110,7 +146,7 @@ vi.mock("pptx-viewer", () => ({
   ),
 }));
 
-import DocumentPreview from "../DocumentPreview";
+import DocumentPreview, { MAX_EMBEDDED_FONT_CHARS_ACROSS_PAGES } from "../DocumentPreview";
 import HtmlPreview from "../HtmlPreview";
 import PresentationPreview, {
   MAX_CACHED_SLIDES,
@@ -140,6 +176,8 @@ beforeEach(() => {
   fetchSpy.mockClear();
   slideRenders.count = 0;
   slideRenders.slideCount = 2;
+  docxFixture.pages = 3;
+  docxFixture.fonts = [];
   vi.stubGlobal("fetch", fetchSpy);
   serveBytes(new Uint8Array([1, 2, 3]));
 });
@@ -220,29 +258,100 @@ describe("DocumentPreview", () => {
     expect(openExternalLink).toHaveBeenCalledWith("https://example.com/terms");
   });
 
-  it("hands focus back after settle and never steals focus mid-pointer-drag", async () => {
+  it("hands focus back to the host after a click inside a page frame", async () => {
     const { container } = render(<DocumentPreview localPath="/drive/a.docx" />);
     await waitFor(() => expect(container.querySelector("iframe")).not.toBeNull());
     const frame = container.querySelector("iframe") as HTMLIFrameElement;
-    fireEvent.load(frame);
+    // A later commit (the frame's load) means the host's effects have run.
     await waitFor(() => expect(frame).toHaveClass("opacity-100"));
     const scroller = screen.getByTestId("document-scroller");
 
-    // Simulate a drag in progress: pointerdown -> frame focus + window blur.
+    // All the parent sees of a press or a drag inside a sandboxed frame: focus
+    // moves into the frame and the window blurs. The frame's pointer events
+    // never reach the parent, so no release follows.
     act(() => {
-      window.dispatchEvent(new Event("mousedown"));
       frame.focus();
       window.dispatchEvent(new Event("blur"));
     });
-    // Wait past the 120ms settle window: focus must NOT be stolen mid-drag.
-    await new Promise((resolve) => setTimeout(resolve, 160));
     expect(document.activeElement).toBe(frame);
-
-    // Releasing the pointer returns focus cleanly to the host scroller.
-    act(() => {
-      window.dispatchEvent(new Event("mouseup"));
-    });
     await waitFor(() => expect(document.activeElement).toBe(scroller));
+  });
+
+  it("drops embedded fonts whose copies across page frames exceed the budget", async () => {
+    docxFixture.pages = 40;
+    // The small font fits 40 times over; 40 copies of the large one do not.
+    docxFixture.fonts = [2_000, 1_000_000];
+    const { container } = render(<DocumentPreview localPath="/drive/a.docx" />);
+    await waitFor(() => expect(container.querySelector("iframe")).not.toBeNull());
+
+    const frames = Array.from(container.querySelectorAll("iframe"));
+    expect(frames.length).toBeGreaterThan(0);
+    for (const frame of frames) {
+      const srcDoc = frame.getAttribute("srcdoc") ?? "";
+      expect(srcDoc).toContain(`font-family: "Embedded0"`);
+      expect(srcDoc).not.toContain("Embedded1");
+      // A page's share of the budget, not the font size times the page count.
+      expect(srcDoc.length).toBeLessThan(
+        MAX_EMBEDDED_FONT_CHARS_ACROSS_PAGES / docxFixture.pages + 50_000,
+      );
+    }
+  });
+
+  it("keeps embedded fonts that fit the budget on every page", async () => {
+    docxFixture.fonts = [1_000_000];
+    const { container } = render(<DocumentPreview localPath="/drive/a.docx" />);
+    await waitFor(() => expect(container.querySelectorAll("iframe")).toHaveLength(3));
+    for (const frame of Array.from(container.querySelectorAll("iframe"))) {
+      expect(frame.getAttribute("srcdoc")).toContain("data:application/octet-stream;base64,AAAA");
+    }
+  });
+
+  it("fades a remounted page frame in on its own load and keeps one observer per page", async () => {
+    type Callback = (entries: Array<{ isIntersecting: boolean }>) => void;
+    const observers: Array<{ callback: Callback; element?: Element }> = [];
+    class FakeIntersectionObserver {
+      private readonly entry: { callback: Callback; element?: Element };
+      constructor(callback: Callback) {
+        this.entry = { callback };
+        observers.push(this.entry);
+      }
+      observe(element: Element) {
+        this.entry.element = element;
+      }
+      disconnect() {}
+      unobserve() {}
+      takeRecords() {
+        return [];
+      }
+    }
+    vi.stubGlobal("IntersectionObserver", FakeIntersectionObserver);
+
+    const { container } = render(<DocumentPreview localPath="/drive/a.docx" />);
+    await screen.findByText("1 / 3");
+    const wrapper = container.querySelector('[data-page-wrapper="1"]') as HTMLElement;
+    const observerFor = () => {
+      const found = observers.filter((entry) => entry.element === wrapper);
+      return found[found.length - 1];
+    };
+    const frameIn = () => wrapper.querySelector("iframe");
+    await waitFor(() => expect(observerFor()).toBeDefined());
+
+    act(() => observerFor().callback([{ isIntersecting: true }]));
+    fireEvent.load(frameIn() as HTMLIFrameElement);
+    expect(frameIn()).toHaveClass("opacity-100");
+
+    // Scrolled far away (frame released), then back: hidden until it loads.
+    act(() => observerFor().callback([{ isIntersecting: false }]));
+    expect(frameIn()).toBeNull();
+    act(() => observerFor().callback([{ isIntersecting: true }]));
+    expect(frameIn()).toHaveClass("opacity-0");
+    await waitFor(() => expect(frameIn()).toHaveClass("opacity-100"));
+
+    // Changing the current page does not rebuild the observers.
+    const before = observers.length;
+    fireEvent.click(screen.getByRole("button", { name: "Next page" }));
+    expect(screen.getByText("2 / 3")).toBeInTheDocument();
+    expect(observers.length).toBe(before);
   });
 });
 
@@ -262,18 +371,31 @@ describe("HtmlPreview", () => {
     expect(openExternalLink).toHaveBeenCalledWith("https://example.com/doc");
   });
 
-  it("lets the HTML iframe keep focus when clicked so keyboard scrolling works", async () => {
+  it("hands focus back to the host after a click in the page so Escape reaches the viewer", async () => {
     serveBytes(new TextEncoder().encode(`<p>Scrollable page</p>`));
     const { container } = render(<HtmlPreview localPath="/drive/a.html" filename="a.html" />);
     await waitFor(() => expect(container.querySelector("iframe")).not.toBeNull());
     const frame = container.querySelector("iframe") as HTMLIFrameElement;
+    const host = screen.getByTestId("html-preview-host");
+    expect(host).toContainElement(frame);
+    // A later commit (the frame's load) means the host's effects have run.
+    await waitFor(() => expect(frame).toHaveClass("opacity-100"));
 
     act(() => {
       frame.focus();
       window.dispatchEvent(new Event("blur"));
     });
-    await new Promise((resolve) => setTimeout(resolve, 160));
-    expect(document.activeElement).toBe(frame);
+    await waitFor(() => expect(document.activeElement).toBe(host));
+
+    // Keys now go to the host and bubble to the viewer's window listener.
+    const viewerKeyDown = vi.fn();
+    window.addEventListener("keydown", viewerKeyDown);
+    try {
+      fireEvent.keyDown(document.activeElement as Element, { key: "Escape" });
+      expect(viewerKeyDown).toHaveBeenCalledWith(expect.objectContaining({ key: "Escape" }));
+    } finally {
+      window.removeEventListener("keydown", viewerKeyDown);
+    }
   });
 
   it("resets frameReady when localPath changes", async () => {
@@ -380,14 +502,14 @@ describe("PresentationPreview", () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it("scrubs hostile color, align, numeric, and font fields in scrubPresentationTree", () => {
+  it("removes color, align, numeric, and font fields outside their expected shape", () => {
     const tree = {
       theme: {
         colors: {
-          dark1: '000000"><img src="https://evil.test/x">',
+          dark1: '000000"><img src="https://third-party.example/x">',
           accent1: "#4472C4",
         },
-        fonts: { major: 'Calibri"; background:url(https://evil.test)', minor: "Arial" },
+        fonts: { major: 'Calibri"; background:url(https://third-party.example)', minor: "Arial" },
       },
       slides: [
         {
@@ -395,7 +517,7 @@ describe("PresentationPreview", () => {
           verticalAlign: "middle",
           fontSize: "14px; color: red",
           lineSpacing: Number.POSITIVE_INFINITY,
-          color: { hex: '000000"><img src=x>', alpha: "1); evil(" },
+          color: { hex: '000000"><img src=x>', alpha: "1); other(" },
           okColor: { hex: "#123456", alpha: 0.5 },
         },
       ],

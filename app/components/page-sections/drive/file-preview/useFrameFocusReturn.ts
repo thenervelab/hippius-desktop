@@ -3,25 +3,33 @@
 import { useEffect, type RefObject } from "react";
 
 /**
- * Settle delay before handing focus back to the host after an embedded frame
- * takes focus on `window` `blur`. Deferring slightly avoids stealing focus on
- * the synchronous `mousedown` turn while clicks and pointer interactions settle.
+ * How long after the frame takes focus the host takes it back. The engine
+ * updates `document.activeElement` only after dispatching `blur`, and the
+ * delay lets the click's own default actions in the frame (caret placement,
+ * double-click word selection) run first.
  */
 const DEFAULT_FOCUS_RETURN_DELAY_MS = 120;
 
 /**
- * Keeps the viewer's keyboard shortcuts and host scrolling working after a
- * click inside a sandboxed preview frame (e.g. `DocumentPreview`, where the
- * host `scrollRef` owns scrolling and the page iframes do not need focus).
+ * Keeps the viewer's keyboard shortcuts (Escape, arrow keys) working after a
+ * click inside a sandboxed preview frame. Keys typed while a `sandbox=""`
+ * frame has focus go to the frame's document and never reach the viewer's
+ * window listener, so focus is handed back to `hostRef` shortly after the
+ * frame takes it.
  *
- * Do NOT attach this to a preview whose `<iframe>` itself is the scroll
- * container (such as `HtmlPreview`), because returning focus out of the iframe
- * prevents keyboard scrolling (`ArrowDown` / `PageDown` / `Space`) inside it.
+ * `window` `blur` is the only signal the parent gets for a press inside the
+ * frame: the frame's `pointerdown` / `mouseup` go to the frame's own document,
+ * and while a drag is in progress the frame holds the pointer, so the parent
+ * sees no pointer event until after release. Waiting for a release is
+ * therefore impossible, and it is also unnecessary: moving focus to the host
+ * mid-drag does not end a text selection that started in the frame (checked
+ * in Chromium and WebKit; the selection keeps following the pointer and is
+ * drawn as inactive). The cost is that the selection is no longer the focused
+ * one, so the system copy shortcut does not apply to it.
  *
- * Tracks pointer presses on both pointer and mouse event families (WebKitGTK
- * omits mouse-driven Pointer Events) so focus is never stolen mid-drag — if
- * `blur` fires while a button is held down, focus returns once the pointer is
- * released.
+ * Keyboard scrolling inside the frame is not available after the return, so
+ * the host should own scrolling (`DocumentPreview`) or the frame scrolls by
+ * wheel and scrollbar only (`HtmlPreview`).
  */
 export function useFrameFocusReturn(
   hostRef: RefObject<HTMLElement | null>,
@@ -29,68 +37,30 @@ export function useFrameFocusReturn(
 ): void {
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
-    let pointerDown = false;
-    let pendingReturn = false;
-
-    const returnFocusToHost = () => {
-      pendingReturn = false;
-      const host = hostRef.current;
-      const active = document.activeElement;
-      if (host && active instanceof HTMLIFrameElement && host.contains(active)) {
-        host.focus({ preventScroll: true });
-      }
-    };
-
-    const onPointerDown = () => {
-      pointerDown = true;
-    };
-
-    const onPointerRelease = () => {
-      pointerDown = false;
-      if (pendingReturn) {
-        clearTimeout(timer);
-        timer = undefined;
-        returnFocusToHost();
-      }
-    };
 
     const onBlur = () => {
-      // Engines update `document.activeElement` after dispatching `blur`, and
-      // `blur` fires on `mousedown` rather than `mouseup`. Deferring by a short
-      // settle window (and waiting for release if a drag is active) avoids
-      // fighting drags while still returning focus so Escape / arrows work.
       clearTimeout(timer);
       timer = setTimeout(() => {
         timer = undefined;
-        if (pointerDown) {
-          pendingReturn = true;
-          return;
+        const host = hostRef.current;
+        const active = document.activeElement;
+        if (host && active instanceof HTMLIFrameElement && host.contains(active)) {
+          host.focus({ preventScroll: true });
         }
-        returnFocusToHost();
       }, delayMs);
     };
 
+    // Focus came back to the window some other way (e.g. a click on the host
+    // chrome); nothing left to return.
     const onFocus = () => {
       clearTimeout(timer);
       timer = undefined;
-      pendingReturn = false;
     };
 
-    window.addEventListener("pointerdown", onPointerDown, true);
-    window.addEventListener("mousedown", onPointerDown, true);
-    window.addEventListener("pointerup", onPointerRelease, true);
-    window.addEventListener("pointercancel", onPointerRelease, true);
-    window.addEventListener("mouseup", onPointerRelease, true);
     window.addEventListener("blur", onBlur);
     window.addEventListener("focus", onFocus);
-
     return () => {
       clearTimeout(timer);
-      window.removeEventListener("pointerdown", onPointerDown, true);
-      window.removeEventListener("mousedown", onPointerDown, true);
-      window.removeEventListener("pointerup", onPointerRelease, true);
-      window.removeEventListener("pointercancel", onPointerRelease, true);
-      window.removeEventListener("mouseup", onPointerRelease, true);
       window.removeEventListener("blur", onBlur);
       window.removeEventListener("focus", onFocus);
     };

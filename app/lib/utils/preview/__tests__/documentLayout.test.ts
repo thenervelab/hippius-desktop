@@ -43,7 +43,7 @@ describe("readPageBoxes", () => {
     expect(second).toEqual({ width: DEFAULT_PAGE_WIDTH_PX, height: DEFAULT_PAGE_HEIGHT_PX });
   });
 
-  it("clamps hostile oversized and undersized page dimensions", () => {
+  it("clamps oversized and undersized page dimensions", () => {
     const doc = document.implementation.createHTMLDocument("");
     const giant = doc.createElement("section");
     giant.style.width = "999999pt";

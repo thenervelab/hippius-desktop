@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 
 import { previewByteCap } from "@/app/lib/utils/filePreviewType";
 import {
@@ -13,6 +13,7 @@ import PreviewLinks from "./PreviewLinks";
 import { PreviewError, PreviewLoading } from "./PreviewState";
 import { PreviewPane } from "./PreviewSurface";
 import { decodePlainText } from "./PlainTextPreview";
+import { useFrameFocusReturn } from "./useFrameFocusReturn";
 import { usePreviewResource } from "./usePreviewResource";
 
 /**
@@ -37,12 +38,11 @@ function parseHtml(bytes: Uint8Array): { srcDoc: string; links: PreviewLink[] } 
  * Isolated HTML frame body. Keyed by `localPath` so navigating to another HTML
  * file resets `frameReady` cleanly without an effect.
  *
- * Deliberately does NOT use `useFrameFocusReturn`: unlike `DocumentPreview`
- * (where the host div scrolls stacked pages), this iframe IS the scroll
- * container, so stealing focus on click would break keyboard scrolling
- * (`ArrowDown` / `PageDown` / `Space`) and scrollbar drags inside the page.
- * Viewer shortcuts work immediately on open and again whenever focus is in the
- * host chrome.
+ * The frame is its own scroll container: the host cannot size it to the
+ * page's height, because an opaque-origin frame with no script cannot be
+ * measured. So the host takes keyboard focus back after a click inside the
+ * page (`useFrameFocusReturn`), which keeps Escape and the arrow keys working
+ * for the viewer; the page itself scrolls by wheel, trackpad and scrollbar.
  */
 function HtmlFrame({
   srcDoc,
@@ -54,10 +54,17 @@ function HtmlFrame({
   filename: string;
 }) {
   const [frameReady, setFrameReady] = useState(false);
+  const hostRef = useRef<HTMLDivElement>(null);
+  useFrameFocusReturn(hostRef);
 
   return (
     <PreviewPane>
-      <div className="relative flex min-h-0 w-full flex-1 outline-none">
+      <div
+        ref={hostRef}
+        tabIndex={-1}
+        data-testid="html-preview-host"
+        className="relative flex min-h-0 w-full flex-1 outline-none"
+      >
         <iframe
           srcDoc={srcDoc}
           sandbox={HTML_PREVIEW_SANDBOX}
@@ -86,8 +93,8 @@ function HtmlFrame({
 /**
  * HTML rendered as an isolated document.
  *
- * Two independent layers, because this is the format most likely to be
- * hostile: the markup is sanitised (`sanitizeSandboxedHtmlDocument`) *and* it
+ * Two independent layers, because a web page is the format most likely to
+ * carry script and remote content: the markup is sanitised (`sanitizeSandboxedHtmlDocument`) *and* it
  * is displayed in a fully restricted sandboxed frame via `srcdoc`. `srcdoc` is
  * used rather than a `blob:`/`asset:` URL so no navigable URL to the file's
  * content ever exists.

@@ -18,7 +18,7 @@ export const DEFAULT_PAGE_WIDTH_PX = 816;
 export const DEFAULT_PAGE_HEIGHT_PX = 1056;
 
 /**
- * Sensible bounds on a single page's dimensions so a hostile `<w:pgSz>` cannot
+ * Sensible bounds on a single page's dimensions so an out-of-range `<w:pgSz>` cannot
  * produce a multi-million-pixel iframe or collapse `fitScale` to zero.
  */
 export const MIN_PAGE_DIMENSION_PX = 100;
