@@ -12,7 +12,7 @@
 use zeroize::Zeroize;
 
 use crate::auth::evm_signer::EvmSigner;
-use crate::auth::service::{CHALLENGE_PATH, VERIFY_PATH, base_url, sign_challenge_sr25519};
+use crate::auth::service::{CHALLENGE_PATH, VERIFY_PATH, base_url, sign_challenge_sr25519, validate_challenge_message};
 use crate::auth::tokens::{get_api_token, save_api_token};
 use crate::sync::mnemonic::get_mnemonic_for_account;
 use tracing::{info, warn};
@@ -88,9 +88,14 @@ async fn attempt(
 
     let cr: ChallengeResponse = challenge_res.json().await?;
 
+    if let Err(e) = validate_challenge_message(&cr.message) {
+        warn!(len = cr.message.len(), reason = %e, "Refusing to sign billing authentication challenge");
+        return Err(crate::error::AppError::Validation(e));
+    }
     let formatted_sig = eth_signer
         .sign_message(cr.message.as_bytes())
         .map_err(|e| crate::error::AppError::Crypto(format!("Signing failed: {e}")))?;
+    let substrate_sig = sign_challenge_sr25519(sr25519_pair, &cr.message).map_err(crate::error::AppError::Validation)?;
 
     let verify_res = client
         .post(verify_url)
@@ -99,7 +104,7 @@ async fn attempt(
         .header("X-Requested-With", "XMLHttpRequest")
         .json(&serde_json::json!({
             "signature": formatted_sig,
-            "substrate_signature": sign_challenge_sr25519(sr25519_pair, &cr.message),
+            "substrate_signature": substrate_sig,
             "address": eth_address,
             "substrate_address": substrate_address,
             "challenge": cr.challenge,
@@ -225,6 +230,7 @@ pub async fn ensure_billing_auth(state: tauri::State<'_, crate::app_state::AppSt
                 result = Some(r);
                 break;
             }
+            Err(e @ crate::error::AppError::Validation(_)) => return Err(e),
             Err(e) => last_err = e,
         }
     }

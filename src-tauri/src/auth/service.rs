@@ -113,13 +113,41 @@ pub(crate) fn derive_verified_keys(
     Ok((sr25519_pair, substrate_address, eth_signer, eth_address))
 }
 
+/// Minimum byte length of a server-issued login challenge message.
+const MIN_CHALLENGE_MESSAGE_BYTES: usize = 33;
+
+/// Maximum byte length of a server-issued login challenge message.
+const MAX_CHALLENGE_MESSAGE_BYTES: usize = 512;
+
+/// Validate a server-issued login challenge message before signing it.
+///
+/// Enforces the expected human-readable challenge shape: non-blank printable
+/// text within `[MIN_CHALLENGE_MESSAGE_BYTES, MAX_CHALLENGE_MESSAGE_BYTES]`,
+/// allowing LF or CRLF line endings while rejecting other control characters.
+pub(crate) fn validate_challenge_message(message: &str) -> Result<(), String> {
+    if message.len() < MIN_CHALLENGE_MESSAGE_BYTES {
+        return Err("Refusing to sign authentication challenge: message is too short".into());
+    }
+    if message.len() > MAX_CHALLENGE_MESSAGE_BYTES {
+        return Err("Refusing to sign authentication challenge: message is too long".into());
+    }
+    if message.trim().is_empty() {
+        return Err("Refusing to sign authentication challenge: message is blank".into());
+    }
+    if message.replace("\r\n", "\n").chars().any(|c| c.is_control() && c != '\n') {
+        return Err("Refusing to sign authentication challenge: message contains control characters".into());
+    }
+    Ok(())
+}
+
 /// The `substrate_signature` of a wallet login: an sr25519 signature of the
 /// challenge message's raw bytes by the account's own key, `0x` + hex. The
 /// EVM signature alone proves only the EVM key, so the API needs this to
 /// prove the account's Substrate address; it refuses an account that never
 /// proved it (`substrate_signature_required`). The console sends the same.
-pub(crate) fn sign_challenge_sr25519(sr25519_pair: &subxt_signer::sr25519::Keypair, message: &str) -> String {
-    format!("0x{}", hex::encode(sr25519_pair.sign(message.as_bytes()).0))
+pub(crate) fn sign_challenge_sr25519(sr25519_pair: &subxt_signer::sr25519::Keypair, message: &str) -> Result<String, String> {
+    validate_challenge_message(message)?;
+    Ok(format!("0x{}", hex::encode(sr25519_pair.sign(message.as_bytes()).0)))
 }
 
 /// The user-facing error of a refused `/api/auth/verify/`. A 401 carries a
@@ -174,9 +202,14 @@ pub(crate) async fn challenge_response(
 
     let cr: ChallengeResponse = challenge_res.json().await.map_err(|e| format!("Failed to parse challenge: {e}"))?;
 
+    if let Err(e) = validate_challenge_message(&cr.message) {
+        warn!(len = cr.message.len(), reason = %e, "Refusing to sign authentication challenge");
+        return Err(e);
+    }
     let formatted_sig = eth_signer
         .sign_message(cr.message.as_bytes())
         .map_err(|e| format!("Signing failed: {e}"))?;
+    let substrate_sig = sign_challenge_sr25519(sr25519_pair, &cr.message)?;
 
     let verify_res = client
         .post(format!("{base}{VERIFY_PATH}"))
@@ -185,7 +218,7 @@ pub(crate) async fn challenge_response(
         .header("X-Requested-With", "XMLHttpRequest")
         .json(&serde_json::json!({
             "signature": formatted_sig,
-            "substrate_signature": sign_challenge_sr25519(sr25519_pair, &cr.message),
+            "substrate_signature": substrate_sig,
             "address": eth_address,
             "substrate_address": substrate_address,
             "challenge": cr.challenge,
@@ -363,12 +396,42 @@ mod tests {
             derive_keys("test test test test test test test test test test test junk").expect("valid mnemonic derives");
         let message = "Please sign this message to verify your ownership: abc123";
 
-        let encoded = sign_challenge_sr25519(&pair, message);
+        let encoded = sign_challenge_sr25519(&pair, message).expect("valid challenge signs");
         let hex_sig = encoded.strip_prefix("0x").expect("0x-prefixed");
         assert_eq!(hex_sig.len(), 128, "64-byte signature");
         let sig = Signature(hex::decode(hex_sig).expect("hex").try_into().expect("64 bytes"));
         assert!(verify(&sig, message.as_bytes(), &pair.public_key()));
         assert!(!verify(&sig, b"another message", &pair.public_key()));
+    }
+
+    #[test]
+    fn validate_challenge_message_rejects_short_oversized_and_control_bytes() {
+        use super::{sign_challenge_sr25519, validate_challenge_message};
+
+        let (pair, _, _, _) = derive_keys("test test test test test test test test test test test junk").expect("valid mnemonic derives");
+
+        // Normal login challenges (including LF/CRLF and boundary lengths) pass.
+        assert!(validate_challenge_message("Please sign this message to verify your ownership: abc123").is_ok());
+        assert!(validate_challenge_message("Hippius login\nAddress: 5GrwvaEF\nNonce: 1234567890").is_ok());
+        assert!(validate_challenge_message("Hippius login\r\nAddress: 5GrwvaEF\r\nNonce: 1234567890").is_ok());
+        assert!(validate_challenge_message(&"a".repeat(33)).is_ok());
+        assert!(validate_challenge_message(&"a".repeat(512)).is_ok());
+
+        // Messages at or below 32 bytes are rejected.
+        let thirty_two = "a".repeat(32);
+        assert!(validate_challenge_message(&thirty_two).is_err());
+        assert!(sign_challenge_sr25519(&pair, &thirty_two).is_err());
+        assert!(validate_challenge_message("").is_err());
+
+        // Non-newline control characters (including bare CR and NUL) are rejected.
+        assert!(validate_challenge_message("Please sign this message to verify\0your ownership: 1234").is_err());
+        assert!(validate_challenge_message("Please sign this message to verify\x07your ownership: 1234").is_err());
+        assert!(validate_challenge_message("Please sign this message to verify\ryour ownership: 1234").is_err());
+        assert!(sign_challenge_sr25519(&pair, "Please sign this message\0with control bytes 1234").is_err());
+
+        // Blank whitespace-only and oversized messages are rejected.
+        assert!(validate_challenge_message(&" ".repeat(40)).is_err());
+        assert!(validate_challenge_message(&"a".repeat(513)).is_err());
     }
 
     #[test]

@@ -55,8 +55,13 @@ fn wallet_verification_message_matches_the_login_form() {
 #[test]
 fn every_wallet_verify_body_carries_the_substrate_proof() {
     for path in ["src/auth/service.rs", "src/auth/billing_auth.rs"] {
+        let src = source(path);
         assert!(
-            source(path).contains("\"substrate_signature\": sign_challenge_sr25519("),
+            src.contains("validate_challenge_message(&cr.message)"),
+            "{path} must validate the challenge message before signing"
+        );
+        assert!(
+            src.contains("sign_challenge_sr25519(") && src.contains("\"substrate_signature\":"),
             "{path} must send substrate_signature on /api/auth/verify/"
         );
     }

@@ -45,8 +45,10 @@ const EXPECTED_ETH: &str = "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266";
 // Mock Hippius auth API (mirrors `auth::service::challenge_response`)
 // =========================================================================
 
+const MOCK_CHALLENGE_MESSAGE: &str = "Please sign this message to verify your ownership: challenge-token-abc";
+
 async fn challenge_ok() -> Json<Value> {
-    Json(json!({ "challenge": "challenge-token-abc", "message": "Sign this to log in" }))
+    Json(json!({ "challenge": "challenge-token-abc", "message": MOCK_CHALLENGE_MESSAGE }))
 }
 
 /// Answers like the API: refuses a body without a valid `substrate_signature`
@@ -65,7 +67,7 @@ async fn verify_ok(Json(body): Json<Value>) -> impl IntoResponse {
         .and_then(|bytes| <[u8; 64]>::try_from(bytes).ok())
         .map(subxt_signer::sr25519::Signature);
     let proved = matches!((signature, public_key), (Some(sig), Some(key))
-        if subxt_signer::sr25519::verify(&sig, b"Sign this to log in", &key));
+        if subxt_signer::sr25519::verify(&sig, MOCK_CHALLENGE_MESSAGE.as_bytes(), &key));
     if !proved {
         return (
             StatusCode::UNAUTHORIZED,
