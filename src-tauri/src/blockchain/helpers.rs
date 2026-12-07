@@ -68,6 +68,16 @@ impl TrackedSubmission {
     }
 }
 
+/// Mortal era of every [`submit_tracked`] extrinsic: bounds how long a signed
+/// extrinsic stays valid so it can't be replayed indefinitely — e.g. after the
+/// account is reaped and later re-funded, which resets the nonce. 64 blocks is
+/// the polkadot-js default: ample for inclusion (sign→submit→include is
+/// normally seconds) yet a tight replay bound, and small enough to stay within
+/// any reasonable on-chain `BlockHashCount`. Also the upper bound on how long a
+/// `SubmittedUnconfirmed` extrinsic can still land, which the bridge deposit's
+/// deferred proxy cleanup relies on.
+pub(crate) const MORTAL_PERIOD_BLOCKS: u64 = 64;
+
 /// Sign, submit, and track an extrinsic, **retaining the finalized events** on
 /// success. This is the core that [`sign_submit_track`] wraps; the bridge calls
 /// it directly because it must read `WithdrawalRequestCreated` /
@@ -104,14 +114,8 @@ pub(crate) async fn submit_tracked<Call>(client: &OnlineClient<PolkadotConfig>, 
 where
     Call: Payload,
 {
-    // Mortal era: bound how long a signed extrinsic stays valid so it can't be
-    // replayed indefinitely — e.g. after the account is reaped and later
-    // re-funded, which resets the nonce. 64 blocks (~6 min at 6s) is the
-    // polkadot-js default: ample for inclusion (sign→submit→include is normally
-    // seconds) yet a tight replay bound, and small enough to stay within any
-    // reasonable on-chain `BlockHashCount`. Anchored to the latest FINALIZED
+    // Mortal era (see [`MORTAL_PERIOD_BLOCKS`]). Anchored to the latest FINALIZED
     // block so the checkpoint can't reorg out from under the extrinsic.
-    const MORTAL_PERIOD_BLOCKS: u64 = 64;
     let anchor = client
         .blocks()
         .at_latest()
