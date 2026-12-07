@@ -48,22 +48,70 @@ fn wallet_verification_message_matches_the_login_form() {
     assert!(ts.contains(&format!("\"{prefix}\"")), "walletLoginError.ts must match on {prefix:?}");
 }
 
+/// What a challenge-response function must do between parsing the challenge
+/// and sending the verify body: check the message before either signature,
+/// bind the sr25519 signature of that message to `substrate_sig`, and send
+/// that variable (and nothing else) as `substrate_signature`. Returns the
+/// rules `fn_src` breaks.
+fn substrate_proof_violations(fn_src: &str) -> Vec<&'static str> {
+    let flow = slice_between(fn_src, "let cr: ChallengeResponse", ".send()\n        .await");
+    let mut broken = Vec::new();
+    let validate_at = flow.find("validate_challenge_message(&cr.message)");
+    let evm_sign_at = flow.find(".sign_message(cr.message.as_bytes())");
+    let sr_sign_at = flow.find("let substrate_sig = sign_challenge_sr25519(sr25519_pair, &cr.message)");
+    match (validate_at, evm_sign_at, sr_sign_at) {
+        (Some(v), Some(e), Some(s)) if v < e && v < s => {}
+        (_, _, None) => broken.push("substrate_sig must be bound to sign_challenge_sr25519(sr25519_pair, &cr.message)"),
+        _ => broken.push("validate_challenge_message(&cr.message) must run before both signatures"),
+    }
+    if flow.matches("\"substrate_signature\":").count() != 1 {
+        broken.push("the verify body must set substrate_signature exactly once");
+    }
+    if !flow.contains("\"substrate_signature\": substrate_sig,") {
+        broken.push("the verify body must send substrate_signature: substrate_sig");
+    }
+    broken
+}
+
 /// `billing_auth.rs` builds its own `/api/auth/verify/` body (the
 /// orchestration test in `tests/auth_commands.rs` covers only
-/// `challenge_response`): both must carry the Substrate proof, or the API
-/// refuses an unproved account.
+/// `challenge_response`): both must carry the Substrate proof of the
+/// validated challenge message, or the API refuses an unproved account.
 #[test]
 fn every_wallet_verify_body_carries_the_substrate_proof() {
     for path in ["src/auth/service.rs", "src/auth/billing_auth.rs"] {
-        let src = source(path);
-        assert!(
-            src.contains("validate_challenge_message(&cr.message)"),
-            "{path} must validate the challenge message before signing"
-        );
-        assert!(
-            src.contains("sign_challenge_sr25519(") && src.contains("\"substrate_signature\":"),
-            "{path} must send substrate_signature on /api/auth/verify/"
-        );
+        let violations = substrate_proof_violations(&source(path));
+        assert!(violations.is_empty(), "{path}: {violations:?}");
+    }
+}
+
+/// The pin above must catch the regressions it exists for, not pass on any
+/// file that merely mentions the names.
+#[test]
+fn substrate_proof_pin_rejects_broken_wiring() {
+    let good = source("src/auth/billing_auth.rs");
+    assert!(substrate_proof_violations(&good).is_empty());
+
+    let mutations = [
+        // Field sent empty.
+        ("\"substrate_signature\": substrate_sig,", "\"substrate_signature\": \"\","),
+        // Field sent, then overridden by a later duplicate key.
+        (
+            "\"substrate_signature\": substrate_sig,",
+            "\"substrate_signature\": substrate_sig,\n            \"substrate_signature\": \"\",",
+        ),
+        // Variable bound to something other than the sr25519 signature.
+        (
+            "let substrate_sig = sign_challenge_sr25519(sr25519_pair, &cr.message)",
+            "let substrate_sig = String::new(); let _unused = (sr25519_pair, &cr.message)",
+        ),
+        // Validation dropped.
+        ("validate_challenge_message(&cr.message)", "Ok::<(), String>(())"),
+    ];
+    for (from, to) in mutations {
+        assert!(good.contains(from), "mutation anchor {from:?} missing from billing_auth.rs");
+        let broken = good.replacen(from, to, 1);
+        assert!(!substrate_proof_violations(&broken).is_empty(), "pin missed mutation {from:?} -> {to:?}");
     }
 }
 

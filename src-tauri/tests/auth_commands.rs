@@ -104,6 +104,32 @@ fn challenge_failure_router() -> Router {
         .route("/api/auth/verify/", post(verify_ok))
 }
 
+/// Verify requests reaching `refused_challenge_router`'s verify route.
+static REFUSED_CHALLENGE_VERIFIES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// Router whose challenge `message` carries NUL bytes, the shape of a raw
+/// Substrate signing payload. The client must not sign it, so the verify
+/// route counts any request that reaches it.
+fn refused_challenge_router() -> Router {
+    Router::new()
+        .route(
+            "/api/auth/mnemonic/",
+            post(|| async {
+                Json(json!({
+                    "challenge": "challenge-token-abc",
+                    "message": "Please sign this message\0\0\0\0 to verify your ownership: abc",
+                }))
+            }),
+        )
+        .route(
+            "/api/auth/verify/",
+            post(|Json(body): Json<Value>| async move {
+                REFUSED_CHALLENGE_VERIFIES.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                verify_ok(Json(body)).await
+            }),
+        )
+}
+
 /// Bind an ephemeral port, serve `router`, and return its base URL.
 async fn start_server(router: Router) -> String {
     let listener = TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], 0)))
@@ -247,6 +273,41 @@ async fn login_with_mnemonic_orchestration() {
             .await
             .expect("query auth_session");
         assert!(row.is_none(), "no session row may be persisted when the challenge fails");
+    }
+
+    // -----------------------------------------------------------------
+    // Case 4 — the challenge message is not a sign-in text (NUL bytes): the
+    // login refuses to sign it, sends no verify request, writes nothing, and
+    // shows plain copy rather than the refusal reason.
+    // -----------------------------------------------------------------
+    let base = start_server(refused_challenge_router()).await;
+    // SAFETY: single test fn (see module note).
+    unsafe {
+        std::env::set_var("HIPPIUS_API_BASE_URL", &base);
+    }
+    let app = managed_app(fresh_pool().await);
+    let Err(err) = login_with_mnemonic(app.state::<AppState>(), MNEMONIC.to_string(), None, None).await else {
+        panic!("a challenge with control characters must fail the login");
+    };
+    assert!(
+        matches!(&err, AppError::Other(m) if m == "Sign-in couldn't be completed. Please try again later."),
+        "refused challenge surfaces plain copy, got {err:?}"
+    );
+    assert_eq!(
+        REFUSED_CHALLENGE_VERIFIES.load(std::sync::atomic::Ordering::SeqCst),
+        0,
+        "a refused challenge must never be signed and sent to /api/auth/verify/"
+    );
+    {
+        let st = app.state::<AppState>();
+        {
+            let auth = st.auth.lock().expect("auth lock");
+            assert_eq!(auth.capabilities, AuthCapabilities::None, "a refused challenge must not write AuthInfo");
+        }
+        let row = get_by_account(st.pool().expect("pool"), EXPECTED_SUBSTRATE)
+            .await
+            .expect("query auth_session");
+        assert!(row.is_none(), "no session row may be persisted for a refused challenge");
     }
 
     // SAFETY: restore the process-global env so it can't leak the mock URL

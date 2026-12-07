@@ -88,14 +88,16 @@ async fn attempt(
 
     let cr: ChallengeResponse = challenge_res.json().await?;
 
-    if let Err(e) = validate_challenge_message(&cr.message) {
-        warn!(len = cr.message.len(), reason = %e, "Refusing to sign billing authentication challenge");
-        return Err(crate::error::AppError::Validation(e));
+    // A refusal becomes `AppError::Auth` with plain copy (see
+    // `ChallengeRefusal`'s `From`); the reason is only logged.
+    if let Err(reason) = validate_challenge_message(&cr.message) {
+        warn!(%reason, "Not signing the billing auth challenge: unexpected message shape");
+        return Err(reason.into());
     }
     let formatted_sig = eth_signer
         .sign_message(cr.message.as_bytes())
         .map_err(|e| crate::error::AppError::Crypto(format!("Signing failed: {e}")))?;
-    let substrate_sig = sign_challenge_sr25519(sr25519_pair, &cr.message).map_err(crate::error::AppError::Validation)?;
+    let substrate_sig = sign_challenge_sr25519(sr25519_pair, &cr.message)?;
 
     let verify_res = client
         .post(verify_url)
@@ -134,6 +136,44 @@ async fn attempt(
         user_id: vr.user_id,
         username: vr.username,
     })
+}
+
+/// Run [`attempt`] up to [`MAX_ATTEMPTS`] times against `base`.
+///
+/// An `AppError::Auth` is returned at once: `attempt` produces it only for a
+/// challenge message it refused to sign, and the server would hand back the
+/// same shape on a retry. Everything else (network, HTTP status, parse) is
+/// treated as transient and retried.
+async fn authenticate_with_retries(
+    client: &reqwest::Client,
+    base: &str,
+    sr25519_pair: &subxt_signer::sr25519::Keypair,
+    eth_signer: &EvmSigner,
+    eth_address: &str,
+    substrate_address: &str,
+) -> Result<BillingAuthResult, crate::error::AppError> {
+    let challenge_url = format!("{base}{CHALLENGE_PATH}");
+    let verify_url = format!("{base}{VERIFY_PATH}");
+
+    let mut last_err = crate::error::AppError::Auth("Billing auth failed".into());
+    for _ in 0..MAX_ATTEMPTS {
+        match attempt(
+            client,
+            &challenge_url,
+            &verify_url,
+            sr25519_pair,
+            eth_signer,
+            eth_address,
+            substrate_address,
+        )
+        .await
+        {
+            Ok(r) => return Ok(r),
+            Err(e @ crate::error::AppError::Auth(_)) => return Err(e),
+            Err(e) => last_err = e,
+        }
+    }
+    Err(last_err)
 }
 
 /// Ensure a billing auth token exists for this account.
@@ -207,34 +247,15 @@ pub async fn ensure_billing_auth(state: tauri::State<'_, crate::app_state::AppSt
         }
     };
 
-    let client = state.api_client.clone();
-    let base = base_url();
-    let challenge_url = format!("{base}{CHALLENGE_PATH}");
-    let verify_url = format!("{base}{VERIFY_PATH}");
-
-    let mut last_err = crate::error::AppError::Auth("Billing auth failed".into());
-    let mut result = None;
-    for _ in 0..MAX_ATTEMPTS {
-        match attempt(
-            &client,
-            &challenge_url,
-            &verify_url,
-            &sr25519_pair,
-            &eth_signer,
-            &eth_address,
-            &substrate_address,
-        )
-        .await
-        {
-            Ok(r) => {
-                result = Some(r);
-                break;
-            }
-            Err(e @ crate::error::AppError::Validation(_)) => return Err(e),
-            Err(e) => last_err = e,
-        }
-    }
-    let result = result.ok_or(last_err)?;
+    let result = authenticate_with_retries(
+        &state.api_client,
+        &base_url(),
+        &sr25519_pair,
+        &eth_signer,
+        &eth_address,
+        &substrate_address,
+    )
+    .await?;
 
     save_api_token(pool, &account_id, &result.token).await?;
 
@@ -261,4 +282,102 @@ pub async fn ensure_billing_auth(state: tauri::State<'_, crate::app_state::AppSt
 
     info!("Billing auth token persisted for {account_id}");
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{MAX_ATTEMPTS, authenticate_with_retries};
+    use crate::auth::service::{CHALLENGE_REFUSED_USER_MESSAGE, derive_keys};
+    use crate::error::AppError;
+    use axum::{Json, Router, routing::post};
+    use serde_json::{Value, json};
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    /// Mock challenge/verify API that serves `message` and counts hits on
+    /// each route. Returns the base URL and the (challenge, verify) counters.
+    async fn mock_api(message: &'static str) -> (String, Arc<AtomicUsize>, Arc<AtomicUsize>) {
+        let challenges = Arc::new(AtomicUsize::new(0));
+        let verifies = Arc::new(AtomicUsize::new(0));
+        let (c, v) = (challenges.clone(), verifies.clone());
+        let router = Router::new()
+            .route(
+                "/api/auth/mnemonic/",
+                post(move || {
+                    let c = c.clone();
+                    async move {
+                        c.fetch_add(1, Ordering::SeqCst);
+                        Json(json!({ "challenge": "c0ffee", "message": message, "expires_in": 300 }))
+                    }
+                }),
+            )
+            .route(
+                "/api/auth/verify/",
+                post(move |Json(_body): Json<Value>| {
+                    let v = v.clone();
+                    async move {
+                        v.fetch_add(1, Ordering::SeqCst);
+                        Json(json!({ "token": "billing-token", "user_id": 7, "username": "tester" }))
+                    }
+                }),
+            );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        tokio::spawn(async move {
+            axum::serve(listener, router).await.expect("mock api");
+        });
+        (format!("http://{addr}"), challenges, verifies)
+    }
+
+    async fn run(base: &str) -> Result<super::BillingAuthResult, AppError> {
+        let (pair, ss58, eth_signer, eth) =
+            derive_keys("test test test test test test test test test test test junk").expect("valid mnemonic derives");
+        authenticate_with_retries(&reqwest::Client::new(), base, &pair, &eth_signer, &eth, &ss58).await
+    }
+
+    #[tokio::test]
+    async fn a_refused_billing_challenge_sends_no_verify_and_is_not_retried() {
+        // NUL bytes, as a raw Substrate payload would carry.
+        let (base, challenges, verifies) = mock_api("Please sign this message\0\0\0\0 to verify your ownership: 1234").await;
+
+        let Err(err) = run(&base).await else {
+            panic!("a refused challenge must fail billing auth");
+        };
+
+        assert!(matches!(&err, AppError::Auth(m) if m == CHALLENGE_REFUSED_USER_MESSAGE), "got {err:?}");
+        assert_eq!(
+            verifies.load(Ordering::SeqCst),
+            0,
+            "nothing may be signed and sent for a refused challenge"
+        );
+        assert_eq!(challenges.load(Ordering::SeqCst), 1, "a refused challenge must not be retried");
+    }
+
+    #[tokio::test]
+    async fn a_short_billing_challenge_is_refused_the_same_way() {
+        let (base, challenges, verifies) = mock_api("0123456789abcdef0123456789abcdef").await;
+
+        let Err(err) = run(&base).await else {
+            panic!("a 32-byte challenge must fail billing auth");
+        };
+
+        assert!(matches!(err, AppError::Auth(_)), "got {err:?}");
+        assert_eq!((challenges.load(Ordering::SeqCst), verifies.load(Ordering::SeqCst)), (1, 0));
+    }
+
+    /// Control for the two tests above: the same mock serving the live message
+    /// shape signs, verifies once, and yields the token, so their zero verify
+    /// count is the refusal and not a broken mock.
+    #[tokio::test]
+    async fn a_well_formed_billing_challenge_verifies_once() {
+        let (base, challenges, verifies) =
+            mock_api("Please sign this message to verify your ownership: fccb3705abd3f828a2741fd4655fabaf130158c998d7b7166b78e9043f31ec9c").await;
+
+        let result = run(&base).await.unwrap_or_else(|e| panic!("billing auth should succeed: {e:?}"));
+
+        assert_eq!(result.token, "billing-token");
+        assert_eq!((challenges.load(Ordering::SeqCst), verifies.load(Ordering::SeqCst)), (1, 1));
+        // The no-retry assertions above are only meaningful with retries enabled.
+        const { assert!(MAX_ATTEMPTS > 1) };
+    }
 }

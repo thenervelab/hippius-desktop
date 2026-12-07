@@ -114,28 +114,90 @@ pub(crate) fn derive_verified_keys(
 }
 
 /// Minimum byte length of a server-issued login challenge message.
+///
+/// The login signs the message's raw bytes with sr25519 in the `substrate`
+/// context, the same scheme a Substrate transaction payload is signed with: a
+/// payload of 256 bytes or fewer is signed raw (and always carries NUL bytes
+/// from its little-endian version fields), a longer one as its 32-byte
+/// blake2_256 hash. Refusing control characters and anything of 32 bytes or
+/// fewer means the text we sign can be neither form. The real message is
+/// 115 bytes (pinned by `validate_challenge_message_accepts_the_live_api_message`).
 const MIN_CHALLENGE_MESSAGE_BYTES: usize = 33;
 
 /// Maximum byte length of a server-issued login challenge message.
-const MAX_CHALLENGE_MESSAGE_BYTES: usize = 512;
+///
+/// Not a protocol limit: the API (`POST /api/auth/mnemonic/`, swagger
+/// `MnemonicChallengeResponse.message`) documents no length, and the observed
+/// message is `"Please sign this message to verify your ownership: "` + a
+/// 64-hex challenge, 115 bytes. The ceiling only bounds what we sign; it sits
+/// far above that so a longer (e.g. SIWE-style, multi-line) server message
+/// cannot lock every user out of sign-in.
+const MAX_CHALLENGE_MESSAGE_BYTES: usize = 2048;
+
+/// The text a user sees when a challenge is refused. The message came from
+/// the server, not from anything the user typed, so the copy does not ask them
+/// to change their input; the precise reason goes to the log.
+pub(crate) const CHALLENGE_REFUSED_USER_MESSAGE: &str = "Sign-in couldn't be completed. Please try again later.";
+
+/// Why a server-issued challenge message was not signed. The `Display` text is
+/// for logs; the user is shown [`CHALLENGE_REFUSED_USER_MESSAGE`] instead.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub(crate) enum ChallengeRefusal {
+    #[error("challenge message is {0} bytes, minimum is {MIN_CHALLENGE_MESSAGE_BYTES}")]
+    TooShort(usize),
+    #[error("challenge message is {0} bytes, maximum is {MAX_CHALLENGE_MESSAGE_BYTES}")]
+    TooLong(usize),
+    #[error("challenge message is blank")]
+    Blank,
+    #[error("challenge message contains control character U+{0:04X}")]
+    ControlCharacter(u32),
+    #[error("challenge message contains invisible formatting character U+{0:04X}")]
+    InvisibleFormatCharacter(u32),
+}
+
+impl From<ChallengeRefusal> for crate::error::AppError {
+    /// An `Auth` failure, not `Validation`: nothing the user entered is wrong.
+    fn from(_: ChallengeRefusal) -> Self {
+        Self::Auth(CHALLENGE_REFUSED_USER_MESSAGE.to_string())
+    }
+}
+
+/// Characters that render as nothing or reorder the text around them: bidi
+/// marks/embeddings/overrides/isolates (U+061C, U+200E/F, U+202A-202E,
+/// U+2066-2069), zero-width space/joiners and word joiner (U+200B-200D,
+/// U+2060), and the BOM / zero-width no-break space (U+FEFF). `char::is_control`
+/// does not cover them (they are format characters, category Cf), yet they make
+/// the bytes signed differ from the text a person would read.
+fn is_invisible_format_char(c: char) -> bool {
+    matches!(
+        c,
+        '\u{061C}' | '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}' | '\u{2066}'..='\u{2069}' | '\u{FEFF}'
+    )
+}
 
 /// Validate a server-issued login challenge message before signing it.
 ///
-/// Enforces the expected human-readable challenge shape: non-blank printable
-/// text within `[MIN_CHALLENGE_MESSAGE_BYTES, MAX_CHALLENGE_MESSAGE_BYTES]`,
-/// allowing LF or CRLF line endings while rejecting other control characters.
-pub(crate) fn validate_challenge_message(message: &str) -> Result<(), String> {
-    if message.len() < MIN_CHALLENGE_MESSAGE_BYTES {
-        return Err("Refusing to sign authentication challenge: message is too short".into());
+/// Accepts non-blank text of `MIN_CHALLENGE_MESSAGE_BYTES..=MAX_CHALLENGE_MESSAGE_BYTES`
+/// bytes with LF or CRLF line endings; refuses every other control character
+/// (bare CR included) and the invisible formatting characters of
+/// [`is_invisible_format_char`].
+pub(crate) fn validate_challenge_message(message: &str) -> Result<(), ChallengeRefusal> {
+    let len = message.len();
+    if len < MIN_CHALLENGE_MESSAGE_BYTES {
+        return Err(ChallengeRefusal::TooShort(len));
     }
-    if message.len() > MAX_CHALLENGE_MESSAGE_BYTES {
-        return Err("Refusing to sign authentication challenge: message is too long".into());
+    if len > MAX_CHALLENGE_MESSAGE_BYTES {
+        return Err(ChallengeRefusal::TooLong(len));
     }
     if message.trim().is_empty() {
-        return Err("Refusing to sign authentication challenge: message is blank".into());
+        return Err(ChallengeRefusal::Blank);
     }
-    if message.replace("\r\n", "\n").chars().any(|c| c.is_control() && c != '\n') {
-        return Err("Refusing to sign authentication challenge: message contains control characters".into());
+    let normalized = message.replace("\r\n", "\n");
+    if let Some(c) = normalized.chars().find(|&c| c.is_control() && c != '\n') {
+        return Err(ChallengeRefusal::ControlCharacter(c as u32));
+    }
+    if let Some(c) = normalized.chars().find(|&c| is_invisible_format_char(c)) {
+        return Err(ChallengeRefusal::InvisibleFormatCharacter(c as u32));
     }
     Ok(())
 }
@@ -145,7 +207,9 @@ pub(crate) fn validate_challenge_message(message: &str) -> Result<(), String> {
 /// EVM signature alone proves only the EVM key, so the API needs this to
 /// prove the account's Substrate address; it refuses an account that never
 /// proved it (`substrate_signature_required`). The console sends the same.
-pub(crate) fn sign_challenge_sr25519(sr25519_pair: &subxt_signer::sr25519::Keypair, message: &str) -> Result<String, String> {
+///
+/// Validates `message` itself so no caller can sign an unchecked one.
+pub(crate) fn sign_challenge_sr25519(sr25519_pair: &subxt_signer::sr25519::Keypair, message: &str) -> Result<String, ChallengeRefusal> {
     validate_challenge_message(message)?;
     Ok(format!("0x{}", hex::encode(sr25519_pair.sign(message.as_bytes()).0)))
 }
@@ -202,14 +266,14 @@ pub(crate) async fn challenge_response(
 
     let cr: ChallengeResponse = challenge_res.json().await.map_err(|e| format!("Failed to parse challenge: {e}"))?;
 
-    if let Err(e) = validate_challenge_message(&cr.message) {
-        warn!(len = cr.message.len(), reason = %e, "Refusing to sign authentication challenge");
-        return Err(e);
+    if let Err(reason) = validate_challenge_message(&cr.message) {
+        warn!(%reason, "Not signing the login challenge: unexpected message shape");
+        return Err(CHALLENGE_REFUSED_USER_MESSAGE.to_string());
     }
     let formatted_sig = eth_signer
         .sign_message(cr.message.as_bytes())
         .map_err(|e| format!("Signing failed: {e}"))?;
-    let substrate_sig = sign_challenge_sr25519(sr25519_pair, &cr.message)?;
+    let substrate_sig = sign_challenge_sr25519(sr25519_pair, &cr.message).map_err(|_| CHALLENGE_REFUSED_USER_MESSAGE.to_string())?;
 
     let verify_res = client
         .post(format!("{base}{VERIFY_PATH}"))
@@ -404,34 +468,127 @@ mod tests {
         assert!(!verify(&sig, b"another message", &pair.public_key()));
     }
 
+    /// The message `POST /api/auth/mnemonic/` actually returns: this prefix
+    /// plus the 64-hex `challenge`, 115 bytes (observed against
+    /// api.hippius.com; the swagger schema gives no format). If the server
+    /// changes it, update this pin and re-check the bounds in
+    /// `validate_challenge_message`.
     #[test]
-    fn validate_challenge_message_rejects_short_oversized_and_control_bytes() {
-        use super::{sign_challenge_sr25519, validate_challenge_message};
+    fn validate_challenge_message_accepts_the_live_api_message() {
+        use super::validate_challenge_message;
+
+        let live = format!("Please sign this message to verify your ownership: {}", "fccb3705".repeat(8));
+        assert_eq!(live.len(), 115);
+        assert_eq!(validate_challenge_message(&live), Ok(()));
+    }
+
+    #[test]
+    fn validate_challenge_message_bounds_length() {
+        use super::{ChallengeRefusal, MAX_CHALLENGE_MESSAGE_BYTES, sign_challenge_sr25519, validate_challenge_message};
 
         let (pair, _, _, _) = derive_keys("test test test test test test test test test test test junk").expect("valid mnemonic derives");
 
-        // Normal login challenges (including LF/CRLF and boundary lengths) pass.
-        assert!(validate_challenge_message("Please sign this message to verify your ownership: abc123").is_ok());
-        assert!(validate_challenge_message("Hippius login\nAddress: 5GrwvaEF\nNonce: 1234567890").is_ok());
-        assert!(validate_challenge_message("Hippius login\r\nAddress: 5GrwvaEF\r\nNonce: 1234567890").is_ok());
-        assert!(validate_challenge_message(&"a".repeat(33)).is_ok());
-        assert!(validate_challenge_message(&"a".repeat(512)).is_ok());
+        assert_eq!(validate_challenge_message(&"a".repeat(33)), Ok(()));
+        assert_eq!(validate_challenge_message(&"a".repeat(32)), Err(ChallengeRefusal::TooShort(32)));
+        assert_eq!(validate_challenge_message(""), Err(ChallengeRefusal::TooShort(0)));
+        // The 32-byte refusal also holds when signing directly.
+        assert_eq!(sign_challenge_sr25519(&pair, &"a".repeat(32)), Err(ChallengeRefusal::TooShort(32)));
 
-        // Messages at or below 32 bytes are rejected.
-        let thirty_two = "a".repeat(32);
-        assert!(validate_challenge_message(&thirty_two).is_err());
-        assert!(sign_challenge_sr25519(&pair, &thirty_two).is_err());
-        assert!(validate_challenge_message("").is_err());
+        // A multi-line SIWE-style message well past the old 512-byte ceiling
+        // still signs: the ceiling is headroom, not a format guess.
+        let siwe = format!(
+            "api.hippius.com wants you to sign in with your account:\n5GmS1wtCfR4tK5SSgnZbVT4kYw5W8NmxmijcsxCQE6oLW6A8\n\n{}\n\nURI: https://api.hippius.com\nVersion: 1\nNonce: {}\nIssued At: 2026-12-07T10:00:00Z",
+            "I accept the Hippius Terms of Service. ".repeat(20),
+            "f".repeat(64)
+        );
+        assert!(siwe.len() > 512 && siwe.len() <= MAX_CHALLENGE_MESSAGE_BYTES, "{}", siwe.len());
+        assert_eq!(validate_challenge_message(&siwe), Ok(()));
 
-        // Non-newline control characters (including bare CR and NUL) are rejected.
-        assert!(validate_challenge_message("Please sign this message to verify\0your ownership: 1234").is_err());
-        assert!(validate_challenge_message("Please sign this message to verify\x07your ownership: 1234").is_err());
-        assert!(validate_challenge_message("Please sign this message to verify\ryour ownership: 1234").is_err());
-        assert!(sign_challenge_sr25519(&pair, "Please sign this message\0with control bytes 1234").is_err());
+        let max = "a".repeat(MAX_CHALLENGE_MESSAGE_BYTES);
+        assert_eq!(validate_challenge_message(&max), Ok(()));
+        assert_eq!(
+            validate_challenge_message(&"a".repeat(MAX_CHALLENGE_MESSAGE_BYTES + 1)),
+            Err(ChallengeRefusal::TooLong(MAX_CHALLENGE_MESSAGE_BYTES + 1))
+        );
+        assert_eq!(validate_challenge_message(&" ".repeat(40)), Err(ChallengeRefusal::Blank));
+    }
 
-        // Blank whitespace-only and oversized messages are rejected.
-        assert!(validate_challenge_message(&" ".repeat(40)).is_err());
-        assert!(validate_challenge_message(&"a".repeat(513)).is_err());
+    #[test]
+    fn validate_challenge_message_refuses_control_characters_but_not_line_endings() {
+        use super::{ChallengeRefusal, sign_challenge_sr25519, validate_challenge_message};
+
+        let (pair, _, _, _) = derive_keys("test test test test test test test test test test test junk").expect("valid mnemonic derives");
+
+        assert_eq!(validate_challenge_message("Hippius login\nAddress: 5GrwvaEF\nNonce: 1234567890"), Ok(()));
+        assert_eq!(
+            validate_challenge_message("Hippius login\r\nAddress: 5GrwvaEF\r\nNonce: 1234567890"),
+            Ok(())
+        );
+
+        for (c, code) in [
+            ('\0', 0x00),
+            ('\x07', 0x07),
+            ('\r', 0x0D),
+            ('\t', 0x09),
+            ('\u{7F}', 0x7F),
+            ('\u{85}', 0x85),
+        ] {
+            let msg = format!("Please sign this message to verify{c}your ownership: 1234");
+            assert_eq!(
+                validate_challenge_message(&msg),
+                Err(ChallengeRefusal::ControlCharacter(code)),
+                "U+{code:04X}"
+            );
+        }
+        assert_eq!(
+            sign_challenge_sr25519(&pair, "Please sign this message\0with control bytes 1234"),
+            Err(ChallengeRefusal::ControlCharacter(0))
+        );
+    }
+
+    #[test]
+    fn validate_challenge_message_refuses_bidi_and_zero_width_characters() {
+        use super::{ChallengeRefusal, sign_challenge_sr25519, validate_challenge_message};
+
+        let (pair, _, _, _) = derive_keys("test test test test test test test test test test test junk").expect("valid mnemonic derives");
+
+        let refused = [
+            0x061C, 0x200B, 0x200C, 0x200D, 0x200E, 0x200F, 0x202A, 0x202B, 0x202C, 0x202D, 0x202E, 0x2060, 0x2066, 0x2067, 0x2068, 0x2069, 0xFEFF,
+        ];
+        for code in refused {
+            let c = char::from_u32(code).expect("valid scalar");
+            let msg = format!("Please sign this message to verify{c}your ownership: 1234");
+            assert_eq!(
+                validate_challenge_message(&msg),
+                Err(ChallengeRefusal::InvisibleFormatCharacter(code)),
+                "U+{code:04X}"
+            );
+        }
+        // A leading BOM is refused too, and signing directly honours it.
+        assert_eq!(
+            sign_challenge_sr25519(&pair, "\u{FEFF}Please sign this message to verify your ownership: 1234"),
+            Err(ChallengeRefusal::InvisibleFormatCharacter(0xFEFF))
+        );
+        // Ordinary non-ASCII text is not caught by the format-character check.
+        assert_eq!(
+            validate_challenge_message("Bitte signieren Sie diese Nachricht für Hippius: 1234"),
+            Ok(())
+        );
+    }
+
+    #[test]
+    fn a_refused_challenge_is_an_auth_error_with_plain_copy() {
+        use super::{CHALLENGE_REFUSED_USER_MESSAGE, ChallengeRefusal};
+        use crate::error::AppError;
+
+        let err = AppError::from(ChallengeRefusal::ControlCharacter(0));
+        let AppError::Auth(msg) = &err else {
+            panic!("expected AppError::Auth, got {err:?}");
+        };
+        assert_eq!(msg, CHALLENGE_REFUSED_USER_MESSAGE);
+        let wire = serde_json::to_value(&err).expect("serialize");
+        assert_eq!(wire["kind"], "Auth");
+        assert!(!wire["message"].as_str().unwrap_or_default().contains("challenge"), "{wire}");
     }
 
     #[test]
