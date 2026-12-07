@@ -462,17 +462,83 @@ impl ChatBackend {
     }
 }
 
+/// Maximum HTTPS redirects followed when downloading a GIF rendition.
+const MAX_MEDIA_REDIRECTS: usize = 5;
+
+/// Whether `ip` is a public routable address (rejecting loopback, private,
+/// link-local, unspecified, broadcast, multicast, and CGNAT ranges).
+fn is_public_ip(ip: std::net::IpAddr) -> bool {
+    match ip {
+        std::net::IpAddr::V4(v4) => {
+            let [a, b, ..] = v4.octets();
+            let is_cgnat = a == 100 && (64..=127).contains(&b);
+            !(v4.is_loopback() || v4.is_private() || v4.is_link_local() || v4.is_unspecified() || v4.is_broadcast() || v4.is_multicast() || is_cgnat)
+        }
+        std::net::IpAddr::V6(v6) => {
+            if let Some(mapped) = v6.to_ipv4_mapped() {
+                return is_public_ip(std::net::IpAddr::V4(mapped));
+            }
+            let seg0 = v6.segments()[0];
+            let is_unique_local = (seg0 & 0xfe00) == 0xfc00;
+            let is_link_local = (seg0 & 0xffc0) == 0xfe80;
+            !(v6.is_loopback() || v6.is_unspecified() || v6.is_multicast() || is_unique_local || is_link_local)
+        }
+    }
+}
+
+/// Whether `url` is an allowed public HTTPS media URL (no plaintext HTTP, no
+/// loopback/local hostnames, and no private/loopback IP literals).
+pub(crate) fn is_allowed_media_url(url: &reqwest::Url) -> bool {
+    if url.scheme() != "https" {
+        return false;
+    }
+    let Some(host) = url.host_str() else {
+        return false;
+    };
+    let trimmed = host.trim_start_matches('[').trim_end_matches(']');
+    if let Ok(ip) = trimmed.parse::<std::net::IpAddr>() {
+        return is_public_ip(ip);
+    }
+    let lower = host.trim_end_matches('.').to_ascii_lowercase();
+    let tld = lower.rsplit('.').next().unwrap_or("");
+    !lower.is_empty() && tld != "localhost" && tld != "local"
+}
+
+/// Return a cached HTTP client for GIF media downloads whose redirect policy
+/// enforces [`is_allowed_media_url`] on every hop so a redirect cannot
+/// downgrade to `http://` or target loopback/private addresses.
+fn media_http_client() -> Result<reqwest::Client> {
+    static CLIENT: std::sync::OnceLock<std::result::Result<reqwest::Client, String>> = std::sync::OnceLock::new();
+    let cached = CLIENT.get_or_init(|| {
+        let policy = reqwest::redirect::Policy::custom(|attempt| {
+            if attempt.previous().len() >= MAX_MEDIA_REDIRECTS {
+                attempt.error("too many redirects")
+            } else if !is_allowed_media_url(attempt.url()) {
+                attempt.error("redirect target is not an allowed https media URL")
+            } else {
+                attempt.follow()
+            }
+        });
+        reqwest::Client::builder()
+            .redirect(policy)
+            .timeout(std::time::Duration::from_secs(30))
+            .build()
+            .map_err(|e| format!("Could not build media HTTP client: {e}"))
+    });
+    cached.clone().map_err(AppError::Other)
+}
+
 /// Fetch a media file (a GIF or its MP4) from the provider's CDN with no
 /// credentials, no `Referer`, and a byte cap enforced twice: on the declared
 /// `Content-Length` before the body is read, and on the bytes actually
 /// received while streaming (a CDN may omit or lie about the length).
 ///
-/// Only `https` URLs are fetched — the proxy never returns anything else and
-/// the desktop must not be turned into a plain-HTTP or `file:` reader.
+/// Only public `https` URLs are fetched — the proxy never returns anything else
+/// and the desktop must not follow redirects to plain HTTP or local addresses.
 pub async fn download_media(client: &reqwest::Client, url: &str, cap: u64) -> Result<Vec<u8>> {
     let parsed = reqwest::Url::parse(url).map_err(|_| AppError::Validation("not a valid URL".into()))?;
-    if parsed.scheme() != "https" || parsed.host_str().is_none() {
-        return Err(AppError::Validation("only https media URLs can be fetched".into()));
+    if !is_allowed_media_url(&parsed) {
+        return Err(AppError::Validation("only public https media URLs can be fetched".into()));
     }
     download_from(client, parsed, cap).await
 }
@@ -548,7 +614,9 @@ pub async fn chat_gifs_featured(
 /// Raw bytes via [`tauri::ipc::Response`] (JSON would triple an 8 MiB GIF).
 #[tauri::command]
 pub async fn chat_gif_download(state: tauri::State<'_, AppState>, url: String, cap: Option<u64>) -> Result<tauri::ipc::Response> {
-    let bytes = download_media(&state.api_client, &url, effective_cap(cap)).await?;
+    let _account_id = state.current_account_id()?;
+    let client = media_http_client()?;
+    let bytes = download_media(&client, &url, effective_cap(cap)).await?;
     Ok(tauri::ipc::Response::new(bytes))
 }
 
@@ -771,9 +839,30 @@ mod tests {
             "ftp://x/y",
             "not a url",
             "data:image/gif;base64,R0lGODlh",
+            "https://localhost/a.gif",
+            "https://sub.localhost/a.gif",
+            "https://127.0.0.1/a.gif",
+            "https://[::1]/a.gif",
+            "https://10.0.0.1/a.gif",
+            "https://169.254.169.254/latest/meta-data/",
+            "https://192.168.1.1/a.gif",
+            "https://100.64.0.1/a.gif",
+            "https://[::ffff:127.0.0.1]/a.gif",
         ] {
             let err = download_media(&client, url, GIF_MAX_BYTES).await.unwrap_err();
             assert!(matches!(err, AppError::Validation(_)), "{url}: {err}");
+        }
+    }
+
+    #[test]
+    fn allowed_media_url_accepts_public_https_hosts() {
+        for url in [
+            "https://media.giphy.com/media/abc/giphy.gif",
+            "https://media.tenor.com/abc/tenor.gif",
+            "https://8.8.8.8/a.gif",
+        ] {
+            let parsed = reqwest::Url::parse(url).unwrap();
+            assert!(is_allowed_media_url(&parsed), "expected allowed: {url}");
         }
     }
 }

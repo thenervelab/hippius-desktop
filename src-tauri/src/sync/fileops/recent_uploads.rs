@@ -440,6 +440,7 @@ async fn fetch_search_page(
     // (user-supplied) values just like the console's `URLSearchParams`. This
     // reqwest build doesn't expose `RequestBuilder::query`, so we assemble the
     // URL up front — the same approach `auth::oauth` uses.
+    let search_ss58 = crate::utils::url_segment::segment(search_ss58)?;
     let mut url = reqwest::Url::parse(&format!("{base}/search_files/{search_ss58}", base = base.trim_end_matches('/')))
         .map_err(|e| AppError::Hcfs(format!("invalid search_files URL: {e}")))?;
     url.query_pairs_mut().extend_pairs(query.iter().map(|(k, v)| (*k, v.as_str())));

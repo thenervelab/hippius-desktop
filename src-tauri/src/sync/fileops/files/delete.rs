@@ -244,8 +244,24 @@ enum RemovedKind {
 /// wiring testable; `delete_files` itself needs a live `AppState`.
 async fn remove_and_invalidate(sync_root: &Path, relative_name: &str) -> Result<(RemovedKind, u64)> {
     let target = sync_root.join(relative_name);
+    let canonical_root = std::fs::canonicalize(sync_root)?;
     let resolved = ensure_within(sync_root, &target)?;
-    let removed = remove_entry(&resolved).await.map_err(crate::error::AppError::Io)?;
+    if resolved == canonical_root {
+        return Err(crate::error::AppError::Validation("Cannot delete the sync folder itself".into()));
+    }
+    // If the lexical entry inside the drive is a symlink, unlink the symlink
+    // itself rather than following it to remove its target.
+    let target_meta = tokio::fs::symlink_metadata(&target).await;
+    let removed = if let Ok(meta) = target_meta
+        && meta.file_type().is_symlink()
+        && let Some(parent) = target.parent()
+        && ensure_within(sync_root, parent).is_ok()
+    {
+        tokio::fs::remove_file(&target).await.map_err(crate::error::AppError::Io)?;
+        (RemovedKind::File, 0)
+    } else {
+        remove_entry(&resolved).await.map_err(crate::error::AppError::Io)?
+    };
 
     super::dir_stats::invalidate_dir_stats_for_change(sync_root, &target);
     Ok(removed)
@@ -480,5 +496,20 @@ mod tests {
         let err = remove_and_invalidate(&root, "../outside.txt").await.expect_err("must reject");
         assert!(matches!(err, crate::error::AppError::Validation(_)), "got {err:?}");
         assert!(tmp.path().join("outside.txt").exists(), "the escaping target must survive");
+    }
+
+    #[tokio::test]
+    async fn remove_and_invalidate_refuses_sync_root_itself() {
+        let tmp = tempfile::TempDir::new().expect("tempdir");
+        let root = tmp.path().join("drive");
+        let sub = root.join("sub");
+        std::fs::create_dir_all(&sub).expect("mkdir sub");
+        std::fs::write(sub.join("keep.txt"), b"x").expect("write");
+
+        for rel in ["", ".", "sub/.."] {
+            let err = remove_and_invalidate(&root, rel).await.expect_err("must reject sync root");
+            assert!(matches!(err, crate::error::AppError::Validation(_)), "rel={rel:?} got {err:?}");
+        }
+        assert!(sub.join("keep.txt").exists(), "sync root contents must survive");
     }
 }

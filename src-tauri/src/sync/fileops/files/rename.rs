@@ -102,12 +102,13 @@ pub(super) fn validate_new_name(new_name: &str) -> Result<&str> {
 async fn rename_entry_inner(sync_root: &Path, old_rel: &str, new_name: &str, synced_rel_paths: Option<&[String]>) -> Result<String> {
     // ensure_within here fails when the joined path can't canonicalize — i.e.
     // the file isn't on disk locally → NotFound (keeps the helpful message).
+    let canonical_root = std::fs::canonicalize(sync_root)?;
     let old_abs = ensure_within(sync_root, &sync_root.join(old_rel)).map_err(|_| {
         crate::error::AppError::NotFound("File is not available on this device yet — only locally synced files can be renamed".into())
     })?;
 
     let old_basename = old_abs.file_name().and_then(|n| n.to_str()).unwrap_or_default().to_string();
-    if old_rel.is_empty() || old_basename.is_empty() {
+    if old_rel.is_empty() || old_basename.is_empty() || old_abs == canonical_root {
         // Rejecting an invalid rename target (the sync root) → Validation.
         return Err(crate::error::AppError::Validation("Cannot rename the sync folder itself".into()));
     }
@@ -453,6 +454,13 @@ mod tests {
 
         let root_rename = rename_entry_inner(root, "", "new-root", None).await.unwrap_err();
         assert!(root_rename.to_string().contains("sync folder itself"), "got: {root_rename}");
+
+        tokio::fs::create_dir_all(root.join("sub")).await.unwrap();
+        for rel in [".", "sub/.."] {
+            let err = rename_entry_inner(root, rel, "new-root", None).await.unwrap_err();
+            assert!(err.to_string().contains("sync folder itself"), "rel={rel:?} got: {err}");
+        }
+        assert!(root.exists(), "sync root must not be renamed");
     }
 
     #[tokio::test]
