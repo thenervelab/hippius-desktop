@@ -159,7 +159,7 @@ pub async fn get_marketplace_credits(
     page: Option<i64>,
     limit: Option<i64>,
 ) -> Result<MarketplaceCreditsResult, AppError> {
-    let indexer = IndexerClient::for_session(&state, state.api_client.clone())?;
+    let indexer = IndexerClient::for_session(&state, state.api_client.clone()).await?;
     let page_str = page.unwrap_or(1).to_string();
     let limit_str = limit.unwrap_or(INDEXER_MAX_LIMIT).min(INDEXER_MAX_LIMIT).to_string();
     let params = vec![
@@ -255,7 +255,7 @@ pub async fn get_drive_storage_stats(
 /// [`crate::billing::storage_overview::get_storage_overview`] so the simple
 /// storage card and any legacy stats consumer read the same indexer row.
 pub(crate) async fn fetch_drive_storage_stats(state: &crate::app_state::AppState, account_id: &str) -> Result<DriveStorageStats, AppError> {
-    let indexer = IndexerClient::for_session(state, state.api_client.clone())?;
+    let indexer = IndexerClient::for_session(state, state.api_client.clone()).await?;
     let params = [("account_id", account_id), ("storage", "drive"), ("limit", "1")];
     let response: IndexerResponse<DriveStorageRow> = indexer.get("/user-extended-storage-metrics", &params).await?;
 
@@ -361,7 +361,7 @@ pub async fn get_add_credit_events(
     page: Option<i64>,
     limit: Option<i64>,
 ) -> Result<Vec<CreditEventObject>, AppError> {
-    let indexer = IndexerClient::for_session(&state, state.api_client.clone())?;
+    let indexer = IndexerClient::for_session(&state, state.api_client.clone()).await?;
     let page_str = page.unwrap_or(1).to_string();
     let limit_str = limit.unwrap_or(10).min(INDEXER_MAX_LIMIT).to_string();
     let params = vec![

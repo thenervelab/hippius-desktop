@@ -199,7 +199,7 @@ fi
 echo "==> 2/5 Building the app. This takes a while."
 # A stale bundle from an earlier build must not pass for this one.
 run rm -rf "${app}"
-run node scripts/dev-env.mjs --soft
+run node scripts/dev-env.mjs --build
 # `tauri build` runs `pnpm build` (next build) itself. Only the .app: the DMG
 # is made below, once the helper is in. No updater artifacts: they need the
 # release signing key and a local build has no use for them.

@@ -88,7 +88,7 @@ struct FreeCreditsPage {
 /// or duplicated across a page boundary. Harmless here: the series collapses to
 /// one reading per day, so losing one intra-day row of many changes nothing.
 async fn fetch_all_rows(state: &crate::app_state::AppState, account_id: &str) -> Result<Vec<FreeCreditRow>, AppError> {
-    let indexer = IndexerClient::for_session(state, state.api_client.clone())?;
+    let indexer = IndexerClient::for_session(state, state.api_client.clone()).await?;
     let limit_str = PAGE_LIMIT.to_string();
     let mut all = Vec::new();
 

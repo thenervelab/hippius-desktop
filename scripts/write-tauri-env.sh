@@ -34,8 +34,17 @@ while IFS= read -r line || [[ -n "${line}" ]]; do
   fi
 
   key="${line%%=*}"
+  value="${line#*=}"
+  key="${key#"${key%%[![:space:]]*}"}"
+  # Accept a shell-style `export KEY=value` line: dotenvy does, so a secret
+  # written that way is meant to set KEY, not to be skipped.
+  case "${key}" in
+    export[[:space:]]*) key="${key#export}" ;;
+  esac
   key="${key#"${key%%[![:space:]]*}"}"
   key="${key%"${key##*[![:space:]]}"}"
+  value="${value#"${value%%[![:space:]]*}"}"
+  value="${value%"${value##*[![:space:]]}"}"
 
   allowed=no
   for candidate in "${ALLOWED_KEYS[@]}"; do
@@ -46,7 +55,9 @@ while IFS= read -r line || [[ -n "${line}" ]]; do
   done
 
   if [[ "${allowed}" == yes ]]; then
-    kept+=("${line}")
+    # Rebuilt from the trimmed parts, so what is written is exactly the key
+    # that matched the allowlist (no `export`, no stray whitespace).
+    kept+=("${key}=${value}")
   else
     dropped+=("${key}")
   fi

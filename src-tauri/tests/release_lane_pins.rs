@@ -10,6 +10,48 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::fs;
 
+/// Every CI step that creates `src-tauri/.env` from `TAURI_ENV_FILE` pipes it
+/// through `scripts/write-tauri-env.sh`, so the allowlist applies on every lane
+/// — the `ci.yml` checks and the shared `rust-ci-setup` action included — and no
+/// step copies the secret into the file verbatim.
+#[test]
+fn every_ci_env_file_write_goes_through_the_allowlist_script() {
+    let mut files = Vec::new();
+    for dir in ["../.github/workflows", "../.github/actions/rust-ci-setup"] {
+        let path = format!("{}/{dir}", env!("CARGO_MANIFEST_DIR"));
+        for entry in fs::read_dir(&path).unwrap_or_else(|err| panic!("read {path}: {err}")) {
+            let entry = entry.expect("dir entry");
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let is_yaml = entry
+                .path()
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("yml") || ext.eq_ignore_ascii_case("yaml"));
+            if is_yaml {
+                files.push((format!("{dir}/{name}"), fs::read_to_string(entry.path()).expect("read workflow")));
+            }
+        }
+    }
+
+    let mut writers = 0;
+    for (name, text) in &files {
+        for line in text.lines().map(str::trim).filter(|l| !l.starts_with('#')) {
+            assert!(
+                !line.replace(' ', "").contains(">src-tauri/.env"),
+                "{name} redirects into src-tauri/.env directly; pipe through scripts/write-tauri-env.sh: {line}"
+            );
+            if line.contains("\"$TAURI_ENV_FILE\"") {
+                assert!(
+                    line.contains("| bash scripts/write-tauri-env.sh"),
+                    "{name} uses TAURI_ENV_FILE without the allowlist script: {line}"
+                );
+                writers += 1;
+            }
+        }
+    }
+    // Guards against the scan silently matching nothing (e.g. a moved dir).
+    assert!(writers >= 3, "expected the .env writers to be found, saw {writers}");
+}
+
 fn repo_file(relative: &str) -> String {
     let path = format!("{}/{relative}", env!("CARGO_MANIFEST_DIR"));
     fs::read_to_string(&path).unwrap_or_else(|err| panic!("read {path}: {err}"))

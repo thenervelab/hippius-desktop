@@ -86,8 +86,11 @@ impl From<ApiError> for String {
 
 const DEFAULT_BASE_URL: &str = "https://api.hippius.com";
 
+/// Main API base URL. `HIPPIUS_API_BASE_URL` is honored only where
+/// [`super::endpoint::honors_endpoint_override`] allows, since requests to it
+/// carry the user's API token.
 pub(crate) fn api_base_url() -> String {
-    std::env::var("HIPPIUS_API_BASE_URL").unwrap_or_else(|_| DEFAULT_BASE_URL.to_string())
+    super::endpoint::base_url_from_env("HIPPIUS_API_BASE_URL", DEFAULT_BASE_URL)
 }
 
 // ---------------------------------------------------------------------------
