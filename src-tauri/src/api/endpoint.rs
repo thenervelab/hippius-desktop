@@ -225,9 +225,9 @@ mod tests {
             );
         }
         for untrusted in [
-            "https://evil.example",
-            "https://evilhippius.com",
-            "https://hippius.com.evil.example",
+            "https://third-party.example",
+            "https://hippiuslookalike.com",
+            "https://hippius.com.third-party.example",
             "https://127.0.0.1:8443",
         ] {
             assert_eq!(
@@ -238,8 +238,8 @@ mod tests {
         }
         // Debug builds remain flexible for arbitrary HTTPS endpoints.
         assert_eq!(
-            resolve_base_url(DEFAULT, ReleaseChannel::Staging, true, Some("https://evil.example")),
-            ("https://evil.example".to_string(), None)
+            resolve_base_url(DEFAULT, ReleaseChannel::Staging, true, Some("https://third-party.example")),
+            ("https://third-party.example".to_string(), None)
         );
     }
 

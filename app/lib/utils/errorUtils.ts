@@ -25,18 +25,16 @@ export function errorMessage(e: unknown): string {
  * gracefully and the next post-hydration attempt succeeds. Logging them as
  * errors just spams the console / the Next.js dev "Issues" overlay with
  * non-failures. Use this to skip logging the expected case while still
- * surfacing genuine errors (DB, schema, real backend faults, or a rejected
- * session token such as an indexer 401).
+ * surfacing genuine errors (DB, schema, real backend faults).
  *
- * Mirrors `is_boot_gap_auth` in `src-tauri/src/error.rs`: a generic
- * `kind: "Auth"` whose message does NOT match a pre-login / no-session
- * transition is treated as a real authentication failure, never swallowed.
+ * A session the server refused is NOT this: Rust reports it as its own
+ * `kind: "SessionRejected"`, so every `kind: "Auth"` stays quiet here.
  */
 export function isExpectedNoSessionError(e: unknown): boolean {
   if (e == null) return true;
   if (typeof e === "object") {
     const kind = (e as { kind?: unknown }).kind;
-    if (kind === "NotReady") return true;
+    if (kind === "Auth" || kind === "NotReady") return true;
     if (Object.keys(e as object).length === 0) return true;
   }
   const msg = errorMessage(e).toLowerCase();
@@ -50,26 +48,46 @@ export function isExpectedNoSessionError(e: unknown): boolean {
 }
 
 /**
- * True when a Tauri invoke failed with a genuine `AppError::Auth` (for
- * example, the indexer rejecting the session token with HTTP 401 or a missing
- * stored API token) rather than an expected pre-login / account-transition
- * boot-gap rejection.
+ * Error kinds whose Rust `message` is written as user-facing copy
+ * (`AppError::SessionRejected`, `AppError::KeychainUnavailable` in
+ * `src-tauri/src/error.rs`), so a screen can show it as is.
  */
-export function isSessionAuthError(e: unknown): boolean {
+const USER_COPY_KINDS: ReadonlySet<string> = new Set([
+  "SessionRejected",
+  "KeychainUnavailable",
+]);
+
+/** Copy for any other failed load: no cause the user can act on. */
+export const GENERIC_LOAD_FAILURE =
+  "Couldn't load this right now. Try again later.";
+
+/**
+ * True when the error names something the user can fix (sign in again,
+ * unlock the keychain) and its Rust `message` says how. By `kind` only.
+ */
+export function hasUserFacingCopy(e: unknown): boolean {
   if (!e || typeof e !== "object") return false;
-  if ((e as { kind?: unknown }).kind !== "Auth") return false;
-  return !isExpectedNoSessionError(e);
+  const kind = (e as { kind?: unknown }).kind;
+  return (
+    typeof kind === "string" &&
+    USER_COPY_KINDS.has(kind) &&
+    errorMessage(e).trim() !== ""
+  );
 }
 
 /**
- * Clean user-facing text for a rejected-session `AppError::Auth`, stripping
- * Rust's `"Authentication error: "` Display prefix when present.
+ * The sentence an indexer-backed screen shows under its "Couldn't load …"
+ * heading. Chosen by the structured `kind` only, never by message text.
  */
-export function getSessionAuthErrorMessage(e: unknown): string {
-  const raw = errorMessage(e)
-    .replace(/^Authentication error:\s*/i, "")
-    .trim();
-  return (
-    raw || "Your session was not accepted. Please sign out and sign back in."
-  );
+export function loadFailureCopy(e: unknown): string {
+  return hasUserFacingCopy(e) ? errorMessage(e).trim() : GENERIC_LOAD_FAILURE;
+}
+
+/**
+ * Should a failed query render an error state? A boot-gap no-session
+ * rejection (e.g. "No active account set" mid account switch) is not a
+ * failure: the screen keeps its neutral state and the next fetch succeeds.
+ */
+export function isLoadError(isError: boolean, e: unknown): boolean {
+  return isError && !isExpectedNoSessionError(e);
 }

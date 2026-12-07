@@ -220,7 +220,7 @@ fn render_storage_points(dates: &[NaiveDate], by_day: &BTreeMap<NaiveDate, f64>,
 /// Drive storage time series for the home page's Storage Usage chart.
 ///
 /// # Errors
-/// Propagates [`AppError::Auth`] (no session / rejected token) and
+/// Propagates [`AppError::Auth`] (no session), [`AppError::SessionRejected`] and
 /// [`AppError::Api`] from the underlying indexer request.
 #[tauri::command]
 pub async fn get_drive_storage_chart(

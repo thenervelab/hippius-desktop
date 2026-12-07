@@ -227,7 +227,7 @@ fn render_credit_points(dates: &[NaiveDate], cumulative: &BTreeMap<NaiveDate, f6
 /// Cumulative drive credit usage time series.
 ///
 /// # Errors
-/// Propagates [`AppError::Auth`] (no session / rejected token) and
+/// Propagates [`AppError::Auth`] (no session), [`AppError::SessionRejected`] and
 /// [`AppError::Api`] from the underlying indexer request.
 #[tauri::command]
 pub async fn get_drive_credits_chart(
@@ -243,7 +243,7 @@ pub async fn get_drive_credits_chart(
 /// home-page card.
 ///
 /// # Errors
-/// Propagates [`AppError::Auth`] (no session / rejected token) and
+/// Propagates [`AppError::Auth`] (no session), [`AppError::SessionRejected`] and
 /// [`AppError::Api`] from the underlying indexer request.
 #[tauri::command]
 pub async fn get_drive_credits_total(

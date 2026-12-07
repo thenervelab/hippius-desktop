@@ -155,8 +155,8 @@ pub async fn get_deposit_address(
 ///
 /// # Errors
 ///
-/// Returns [`AppError::Auth`] when there is no authenticated session or the
-/// indexer rejects the session token (HTTP 401), or [`AppError::Api`] if the
+/// Returns [`AppError::Auth`] when there is no authenticated session,
+/// [`AppError::SessionRejected`] when the indexer refuses the token, or [`AppError::Api`] if the
 /// indexer request fails.
 #[tauri::command]
 pub async fn get_marketplace_credits(
@@ -246,8 +246,8 @@ fn parse_indexer_u64(field: &str, raw: &str) -> u64 {
 ///
 /// # Errors
 ///
-/// Returns [`AppError::Auth`] when there is no authenticated session or the
-/// indexer rejects the session token (HTTP 401), or [`AppError::Api`] if the
+/// Returns [`AppError::Auth`] when there is no authenticated session,
+/// [`AppError::SessionRejected`] when the indexer refuses the token, or [`AppError::Api`] if the
 /// indexer request fails or the response is not valid JSON. An empty `data`
 /// array is *not* an error — it returns `{ totalBytes: 0, fileCount: 0 }`.
 #[tauri::command]
@@ -364,8 +364,8 @@ pub struct CreditEventObject {
 ///
 /// # Errors
 ///
-/// Returns [`AppError::Auth`] when there is no authenticated session or the
-/// indexer rejects the session token (HTTP 401), or [`AppError::Api`] on other
+/// Returns [`AppError::Auth`] when there is no authenticated session,
+/// [`AppError::SessionRejected`] when the indexer refuses the token, or [`AppError::Api`] on other
 /// non-success indexer responses.
 #[tauri::command]
 pub async fn get_add_credit_events(

@@ -7,10 +7,7 @@ import { toast } from "sonner";
 import { RefreshButton } from "@/components/ui";
 import { Button } from "@/components/ui/button";
 import { useStorageOverview } from "@/app/lib/hooks/api/useStorageOverview";
-import {
-  getSessionAuthErrorMessage,
-  isSessionAuthError,
-} from "@/app/lib/utils/errorUtils";
+import { isLoadError, loadFailureCopy } from "@/app/lib/utils/errorUtils";
 import { nextSkeletonState } from "@/lib/utils/skeletonGate";
 import { cn } from "@/app/lib/utils";
 
@@ -84,9 +81,16 @@ const StorageOverviewCard: React.FC<{ className?: string }> = ({
     }
   }, [isRefreshing, isFetching, refetch]);
 
+  // A boot-gap "no session yet" rejection (e.g. mid account switch) is not a
+  // failure: with nothing cached, hold the skeleton rather than flash an
+  // error card or a "no plan" state until the next fetch lands.
+  const showError = isLoadError(isError, error);
+  const showSkeleton =
+    gate.showSkeleton || (isError && !showError && !overview);
+
   const view = getStorageOverviewView({
-    showSkeleton: gate.showSkeleton,
-    isError,
+    showSkeleton,
+    isError: showError,
     source: overview?.source,
   });
 
@@ -94,8 +98,8 @@ const StorageOverviewCard: React.FC<{ className?: string }> = ({
   // is managed, the free tier is upgraded. Anything else (error, unknown
   // source) offers nothing rather than guessing at a route.
   const planView = getPlanView({
-    showSkeleton: gate.showSkeleton,
-    isError,
+    showSkeleton,
+    isError: showError,
     source: overview?.source,
   });
 
@@ -189,9 +193,7 @@ const StorageOverviewCard: React.FC<{ className?: string }> = ({
                 Couldn&apos;t load storage
               </p>
               <p className="text-[13px] font-medium leading-[18px] text-grey-50 dark:text-grey-dark-500">
-                {isSessionAuthError(error)
-                  ? getSessionAuthErrorMessage(error)
-                  : "Check your connection and refresh to try again."}
+                {loadFailureCopy(error)}
               </p>
             </div>
           )}

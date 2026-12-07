@@ -10,10 +10,7 @@ import AvailableCreditsChart from "@/components/page-sections/home/available-cre
 import { Select, RefreshButton } from "@/components/ui";
 import CustomTooltip2 from "@/components/ui/CustomTooltip2";
 import { GripIcon } from "@/components/ui/icons";
-import {
-  getSessionAuthErrorMessage,
-  isSessionAuthError,
-} from "@/app/lib/utils/errorUtils";
+import { isLoadError, loadFailureCopy } from "@/app/lib/utils/errorUtils";
 import { formatDriveCreditsUsed } from "./formatDriveCreditsUsed";
 
 // Drive credit history only exists from the endpoint's first event onward, so
@@ -63,7 +60,12 @@ const CreditGraph: FC<CreditGraphProps> = ({ className }) => {
   // (2) while the user-triggered refresh is in flight. Background isFetching is
   // intentionally ignored — there's no automatic polling on this page.
   const hasData = Array.isArray(chartData);
-  const showSkeleton = (isLoading && !hasData) || isRefreshing;
+  // A boot-gap "no session yet" rejection (e.g. mid account switch) is not a
+  // failure: with nothing cached, hold the skeleton rather than flash an
+  // error card or a confident zero until the next fetch lands.
+  const showError = isLoadError(isError, error);
+  const inBootGap = isError && !showError && !hasData;
+  const showSkeleton = (isLoading && !hasData) || isRefreshing || inBootGap;
 
   const points = useMemo(() => chartData ?? [], [chartData]);
 
@@ -130,7 +132,7 @@ const CreditGraph: FC<CreditGraphProps> = ({ className }) => {
         "rounded-tl-[8px] rounded-tr-[8px] border-t border-grey-dark-100",
         "bg-white dark:bg-black-600 dark:border-black-300",
       )}>
-        {!showSkeleton && isError ? (
+        {!showSkeleton && showError ? (
           <div
             role="alert"
             className="flex flex-1 min-h-[222px] flex-col items-center justify-center gap-1 px-4 py-6 text-center"
@@ -139,9 +141,7 @@ const CreditGraph: FC<CreditGraphProps> = ({ className }) => {
               Couldn&apos;t load drive credits
             </p>
             <p className="max-w-[360px] text-[13px] font-medium leading-[18px] text-grey-50 dark:text-grey-dark-500">
-              {isSessionAuthError(error)
-                ? getSessionAuthErrorMessage(error)
-                : "Check your connection and refresh to try again."}
+              {loadFailureCopy(error)}
             </p>
           </div>
         ) : (

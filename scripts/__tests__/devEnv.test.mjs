@@ -8,7 +8,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, it, expect } from "vitest";
 
-import { ALLOWED_KEYS, envLineKey, filterEnvText, parseArgs } from "../dev-env.mjs";
+import { ALLOWED_KEYS, droppedWarning, envLineKey, filterEnvText, parseArgs } from "../dev-env.mjs";
 
 const scriptsDir = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -42,7 +42,7 @@ describe("envLineKey", () => {
     expect(envLineKey("garbage")).toBeNull();
   });
 
-  it("returns null for malformed keys and base64/PEM continuation lines so secrets never leak", () => {
+  it("returns null for malformed keys and base64/PEM continuation lines", () => {
     expect(envLineKey("=secret")).toBeNull();
     expect(envLineKey("export =secret")).toBeNull();
     expect(envLineKey("MIIEvQIBADANBg==")).toBeNull();
@@ -53,7 +53,7 @@ describe("envLineKey", () => {
 });
 
 describe("filterEnvText", () => {
-  it("reports malformed keys and base64 continuations as <invalid> without leaking values", () => {
+  it("only counts malformed keys and base64 continuations, printing none of them", () => {
     const input = [
       "=secret",
       "export =secret",
@@ -62,12 +62,34 @@ describe("filterEnvText", () => {
       "HIPPIUS_INDEXER_URL=https://staging.hippius.network",
     ].join("\n");
 
-    const { text, dropped } = filterEnvText(input);
+    const { text, dropped, unnamed } = filterEnvText(input);
 
     expect(text).toBe("HIPPIUS_INDEXER_URL=https://staging.hippius.network");
-    expect(dropped).toEqual(["<invalid>", "<invalid>", "<invalid>", "<invalid>"]);
-    expect(dropped.join(" ")).not.toContain("secret");
-    expect(dropped.join(" ")).not.toContain("MIIEvQIBADANBg");
+    expect(dropped).toEqual([]);
+    expect(unnamed).toBe(4);
+  });
+
+  // The final line of a base64 or PEM block can be letters and digits ending
+  // in a single `=`, which is shaped exactly like `NAME=`.
+  it("never prints the prefix of a value line ending in a single =", () => {
+    const input = [
+      "SIGNING_KEY=-----BEGIN PRIVATE KEY-----",
+      "MIIEvQIBADANBgkqhkiG9w0BAQEFAASC",
+      "AbC123xyzQ=",
+      "ABC123XYZ=",
+      "-----END PRIVATE KEY-----",
+      "INDEXER_API_KEY=value-not-printed",
+    ].join("\n");
+
+    const { dropped, unnamed } = filterEnvText(input);
+    const warning = droppedWarning(dropped, unnamed);
+
+    expect(dropped).toEqual(["INDEXER_API_KEY"]);
+    expect(unnamed).toBe(5);
+    for (const fragment of ["AbC123xyzQ", "ABC123XYZ", "SIGNING_KEY", "MIIEvQ", "value-not-printed"]) {
+      expect(warning).not.toContain(fragment);
+    }
+    expect(warning).toContain("INDEXER_API_KEY and 5 other line(s)");
   });
   it("keeps comments, blanks and allowlisted keys, and names what it drops", () => {
     const input = [
@@ -80,7 +102,7 @@ describe("filterEnvText", () => {
       "not an assignment",
     ].join("\n");
 
-    const { text, dropped } = filterEnvText(input);
+    const { text, dropped, unnamed } = filterEnvText(input);
 
     expect(text).toBe(
       [
@@ -90,19 +112,20 @@ describe("filterEnvText", () => {
         "HIPPIUS_CONSOLE_BASE_URL=https://console.example.dev",
       ].join("\n"),
     );
-    expect(dropped).toEqual(["INDEXER_API_KEY", "HIPPIUS_API_BASE_URL", "<invalid>"]);
+    expect(dropped).toEqual(["INDEXER_API_KEY", "HIPPIUS_API_BASE_URL"]);
+    expect(unnamed).toBe(1);
     // Only names are reported, never values.
     expect(dropped.join(" ")).not.toContain("value-not-printed");
   });
 
   it("is a no-op on an already-clean file", () => {
     const clean = "# c\nHIPPIUS_INDEXER_URL=https://x\n";
-    expect(filterEnvText(clean)).toEqual({ text: clean, dropped: [] });
+    expect(filterEnvText(clean)).toEqual({ text: clean, dropped: [], unnamed: 0 });
   });
 
   it("leaves the committed template unchanged", () => {
     const template = readFileSync(join(scriptsDir, "..", "src-tauri", ".env.example"), "utf8");
-    expect(filterEnvText(template)).toEqual({ text: template, dropped: [] });
+    expect(filterEnvText(template)).toEqual({ text: template, dropped: [], unnamed: 0 });
   });
 });
 

@@ -1,22 +1,12 @@
 import { describe, it, expect } from "vitest";
 import {
   isExpectedNoSessionError,
-  isSessionAuthError,
-  getSessionAuthErrorMessage,
   errorMessage,
+  isLoadError,
+  loadFailureCopy,
+  hasUserFacingCopy,
+  GENERIC_LOAD_FAILURE,
 } from "../errorUtils";
-
-const INDEXER_REJECTED_ERROR = {
-  kind: "Auth",
-  message:
-    "Authentication error: The indexer did not accept this session. Please sign out and sign back in.",
-};
-
-const NO_STORED_TOKEN_ERROR = {
-  kind: "Auth",
-  message:
-    "Authentication error: No API token stored for this session. Please sign in again.",
-};
 
 describe("errorMessage", () => {
   it("reads strings and {message} objects", () => {
@@ -26,37 +16,29 @@ describe("errorMessage", () => {
 });
 
 describe("isExpectedNoSessionError", () => {
-  it("treats boot-gap Rust AppError::Auth shapes as expected", () => {
+  it("treats the Rust AppError::Auth shape as expected (boot-gap)", () => {
     expect(
-      isExpectedNoSessionError({
-        kind: "Auth",
-        message: "No active account set",
-      }),
-    ).toBe(true);
-    expect(
-      isExpectedNoSessionError({
-        kind: "Auth",
-        message: "Authentication error: No active account set",
-      }),
-    ).toBe(true);
-    expect(
-      isExpectedNoSessionError({
-        kind: "Auth",
-        message:
-          "Authentication error: Requested account is not the active session account",
-      }),
+      isExpectedNoSessionError({ kind: "Auth", message: "No active account set" }),
     ).toBe(true);
   });
 
-  it("does NOT hide rejected-session or missing-token Auth errors", () => {
-    expect(isExpectedNoSessionError(INDEXER_REJECTED_ERROR)).toBe(false);
-    expect(isExpectedNoSessionError(NO_STORED_TOKEN_ERROR)).toBe(false);
+  // Auto-sync retry, credit notifications, the notification DB and the
+  // recovery listener all rely on ANY `kind: "Auth"` being the quiet boot gap.
+  it("keeps every Auth error quiet, whatever its message", () => {
     expect(
       isExpectedNoSessionError({
         kind: "Auth",
-        message: "Authentication error: Sign in again to continue.",
+        message: "Authentication error: No authentication token found",
       }),
-    ).toBe(false);
+    ).toBe(true);
+    expect(
+      isExpectedNoSessionError({ kind: "Auth", message: "Authentication error: anything" }),
+    ).toBe(true);
+  });
+
+  it("does not hide a rejected session or a locked keychain", () => {
+    expect(isExpectedNoSessionError(SESSION_REJECTED)).toBe(false);
+    expect(isExpectedNoSessionError(KEYCHAIN_UNAVAILABLE)).toBe(false);
   });
 
   it("treats NotReady kinds as expected", () => {
@@ -94,43 +76,49 @@ describe("isExpectedNoSessionError", () => {
   });
 });
 
-describe("isSessionAuthError", () => {
-  it("identifies rejected-session and missing-token Auth errors", () => {
-    expect(isSessionAuthError(INDEXER_REJECTED_ERROR)).toBe(true);
-    expect(isSessionAuthError(NO_STORED_TOKEN_ERROR)).toBe(true);
-  });
+// Wire shapes of `AppError::SessionRejected` / `AppError::KeychainUnavailable`
+// (pinned on the Rust side by error.rs's serialization test).
+const SESSION_REJECTED = {
+  kind: "SessionRejected",
+  message: "Your session has expired. Sign in again to load this.",
+};
+const KEYCHAIN_UNAVAILABLE = {
+  kind: "KeychainUnavailable",
+  message: "Your system keychain is locked. Unlock it and try again.",
+};
 
-  it("returns false for boot-gap Auth errors and non-Auth errors", () => {
-    expect(
-      isSessionAuthError({
-        kind: "Auth",
-        message: "Authentication error: No active account set",
-      }),
-    ).toBe(false);
-    expect(
-      isSessionAuthError({
-        kind: "Auth",
-        message:
-          "Authentication error: Requested account is not the active session account",
-      }),
-    ).toBe(false);
-    expect(isSessionAuthError({ kind: "Api", message: "HTTP 403" })).toBe(false);
-    expect(isSessionAuthError({ kind: "NotReady", message: "x" })).toBe(false);
-    expect(isSessionAuthError("some string")).toBe(false);
-    expect(isSessionAuthError(null)).toBe(false);
+describe("isLoadError", () => {
+  it("is false for a boot-gap rejection and true for a real failure", () => {
+    expect(isLoadError(true, { kind: "Auth", message: "No active account set" })).toBe(false);
+    expect(isLoadError(true, { kind: "NotReady", message: "x" })).toBe(false);
+    expect(isLoadError(true, SESSION_REJECTED)).toBe(true);
+    expect(isLoadError(true, { kind: "Api", message: "API error (HTTP 502): x" })).toBe(true);
+    expect(isLoadError(false, SESSION_REJECTED)).toBe(false);
   });
 });
 
-describe("getSessionAuthErrorMessage", () => {
-  it("strips the Rust Authentication error prefix", () => {
-    expect(getSessionAuthErrorMessage(INDEXER_REJECTED_ERROR)).toBe(
-      "The indexer did not accept this session. Please sign out and sign back in.",
-    );
+describe("loadFailureCopy", () => {
+  it("shows Rust's own copy for the actionable kinds", () => {
+    expect(loadFailureCopy(SESSION_REJECTED)).toBe(SESSION_REJECTED.message);
+    expect(loadFailureCopy(KEYCHAIN_UNAVAILABLE)).toBe(KEYCHAIN_UNAVAILABLE.message);
   });
 
-  it("falls back to a clear re-login sentence for blank messages", () => {
-    expect(getSessionAuthErrorMessage({ kind: "Auth", message: "Authentication error:   " })).toBe(
-      "Your session was not accepted. Please sign out and sign back in.",
-    );
+  it("chooses by kind, never by message text", () => {
+    // A 403 or any other failure gets the generic sentence, even when its
+    // body happens to talk about sessions.
+    expect(
+      loadFailureCopy({ kind: "Api", message: "API error (HTTP 403): session expired" }),
+    ).toBe(GENERIC_LOAD_FAILURE);
+    expect(loadFailureCopy({ kind: "Other", message: "boom" })).toBe(GENERIC_LOAD_FAILURE);
+    expect(loadFailureCopy("Your session has expired.")).toBe(GENERIC_LOAD_FAILURE);
+    expect(loadFailureCopy({ kind: "SessionRejected", message: "  " })).toBe(GENERIC_LOAD_FAILURE);
+    expect(GENERIC_LOAD_FAILURE).not.toMatch(/connection/i);
+  });
+
+  it("only the actionable kinds carry user-facing copy", () => {
+    expect(hasUserFacingCopy(SESSION_REJECTED)).toBe(true);
+    expect(hasUserFacingCopy(KEYCHAIN_UNAVAILABLE)).toBe(true);
+    expect(hasUserFacingCopy({ kind: "Auth", message: "x" })).toBe(false);
+    expect(hasUserFacingCopy(null)).toBe(false);
   });
 });

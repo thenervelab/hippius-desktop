@@ -12,8 +12,8 @@
 // it also rewrites an existing `.env` to keep only `ALLOWED_KEYS`, the same
 // allowlist `scripts/write-tauri-env.sh` applies in CI. The file is packaged
 // into the installer, so a key left over from an older setup (for example
-// `INDEXER_API_KEY`) would otherwise ship in every local build. Removed key
-// NAMES are printed; values never are.
+// `INDEXER_API_KEY`) would otherwise ship in every local build. Only known
+// variable names and a count of other removed lines are printed.
 //
 // Node rather than bash because `pnpm tauri:dev` runs this on every start,
 // including on Windows hosts without Git Bash on PATH.
@@ -47,8 +47,7 @@ export function envLineKey(line) {
   const eq = trimmed.indexOf("=");
   if (eq === -1) return null;
   // Base64/PEM continuation lines ending in `==` (e.g. `MIIEvQIBADANBg==`)
-  // carry only padding after `=`; never treat the prefix as a variable name
-  // or warnings would echo secret material.
+  // carry only padding after `=`; never treat the prefix as a variable name.
   if (/^={2,}$/.test(trimmed.slice(eq))) return null;
   const rawKey = trimmed.slice(0, eq).trimStart();
   const exported = /^export\s+(.*)$/.exec(rawKey);
@@ -57,13 +56,34 @@ export function envLineKey(line) {
 }
 
 /**
+ * Variable names the `--build` warning may print: the allowlist plus the
+ * names an older setup is known to have left behind. Any other dropped line
+ * is only counted, because a line that merely looks like `NAME=` can be the
+ * tail of a multiline value (a base64 or PEM block ending in a single `=`).
+ */
+export const REPORTABLE_KEYS = Object.freeze([...ALLOWED_KEYS, "INDEXER_API_KEY", "HIPPIUS_API_BASE_URL"]);
+
+const STRICT_ASSIGNMENT = /^([A-Z_][A-Z0-9_]*)=/;
+
+/**
+ * The name to print for a dropped line, or `null` to only count it: the
+ * line must be a plain `NAME=` assignment whose name is in `REPORTABLE_KEYS`.
+ */
+function reportableName(line) {
+  const match = STRICT_ASSIGNMENT.exec(line.replace(/\r$/, "").trim());
+  return match && REPORTABLE_KEYS.includes(match[1]) ? match[1] : null;
+}
+
+/**
  * Keep blank lines, comments, and allowlisted assignments; drop everything
- * else. Returns the filtered text and the names of the dropped variables
- * (a line with no `=` is reported as `<invalid>`).
+ * else. Returns the filtered text, the names of dropped known variables
+ * (`dropped`), and how many other lines were dropped (`unnamed`). No value
+ * or partial line is ever returned for printing.
  */
 export function filterEnvText(text, allowed = ALLOWED_KEYS) {
   const kept = [];
   const dropped = [];
+  let unnamed = 0;
   for (const line of text.split("\n")) {
     const trimmed = line.replace(/\r$/, "").trim();
     if (trimmed === "" || trimmed.startsWith("#")) {
@@ -73,11 +93,27 @@ export function filterEnvText(text, allowed = ALLOWED_KEYS) {
     const key = envLineKey(line);
     if (key !== null && allowed.includes(key)) {
       kept.push(line);
+      continue;
+    }
+    const name = reportableName(line);
+    if (name === null) {
+      unnamed += 1;
     } else {
-      dropped.push(key ?? "<invalid>");
+      dropped.push(name);
     }
   }
-  return { text: kept.join("\n"), dropped };
+  return { text: kept.join("\n"), dropped, unnamed };
+}
+
+/** The `--build` warning for what `filterEnvText` removed: names and a count only. */
+export function droppedWarning(dropped, unnamed) {
+  const parts = [];
+  if (dropped.length > 0) parts.push(dropped.join(", "));
+  if (unnamed > 0) parts.push(`${unnamed} other line(s)`);
+  return (
+    `WARNING: removed ${dropped.length + unnamed} line(s) from src-tauri/.env so they are not packaged ` +
+    `into this build: ${parts.join(" and ")}. Only ${ALLOWED_KEYS.join(", ")} are bundled.`
+  );
 }
 
 /** Parse the CLI flags this script understands. */
@@ -111,14 +147,11 @@ function main(argv = process.argv.slice(2)) {
 
   if (!build) return 0;
 
-  const { text, dropped } = filterEnvText(readFileSync(envFile, "utf8"));
-  if (dropped.length > 0) {
+  const { text, dropped, unnamed } = filterEnvText(readFileSync(envFile, "utf8"));
+  if (dropped.length > 0 || unnamed > 0) {
     writeFileSync(envFile, text, { mode: 0o600 });
     enforceMode600(envFile);
-    console.warn(
-      `WARNING: removed ${dropped.length} variable(s) from src-tauri/.env so they are not packaged ` +
-        `into this build: ${dropped.join(", ")}. Only ${ALLOWED_KEYS.join(", ")} are bundled.`,
-    );
+    console.warn(droppedWarning(dropped, unnamed));
   } else {
     enforceMode600(envFile);
   }

@@ -24,18 +24,6 @@ fn indexer_base_url() -> &'static str {
         .as_str()
 }
 
-/// Message for an indexer 401. An `AppError::Auth` (not `Api`) so the
-/// frontend can distinguish a rejected session from a transient API outage.
-const INDEXER_REJECTED_TOKEN: &str = "The indexer did not accept this session. Please sign out and sign back in.";
-
-/// Message when a session exists but no API token is stored for it.
-const NO_STORED_TOKEN: &str = "No API token stored for this session. Please sign in again.";
-
-/// Message when the OS keychain cannot be read to fetch the session token.
-/// Returned as a retryable [`AppError::Other`] (never [`AppError::Auth`]) so a
-/// locked keychain does not trigger a spurious re-login flow.
-const KEYCHAIN_UNAVAILABLE: &str = "OS keychain is currently unavailable; unlock it and retry.";
-
 /// HTTP client for the Hippius indexer, authenticated as the logged-in user.
 ///
 /// Each request sends the active session account's Hippius API token as
@@ -60,24 +48,26 @@ impl IndexerClient {
     ///
     /// # Errors
     ///
-    /// - [`AppError::Auth`] when nobody is logged in or no API token is stored
-    ///   for the session — indexer-backed screens then surface an error rather
-    ///   than a confident zero.
-    /// - [`AppError::Other`] (retryable) when the OS keychain is temporarily
-    ///   unavailable and cannot be read.
+    /// - [`AppError::Auth`] when nobody is logged in yet (the boot gap the
+    ///   frontend renders as a neutral state).
+    /// - [`AppError::SessionRejected`] when a session is active but no API
+    ///   token is stored for it — signing in again is the fix, so it reads
+    ///   the same as an indexer 401 rather than a confident zero.
+    /// - [`AppError::KeychainUnavailable`] (retryable, never a re-login) when
+    ///   the OS keychain is locked and the token cannot be read.
     /// - [`AppError::Db`] if the token lookup fails.
     pub async fn for_session(state: &AppState, client: reqwest::Client) -> Result<Self, AppError> {
         let session_account = state.current_session_account()?;
         let pool = state.pool()?;
         let status = crate::auth::auth_session_repo::get_token_and_expiry(pool, &session_account).await?;
         let token = match status {
-            Some(status) if status.keychain_unavailable => return Err(AppError::Other(KEYCHAIN_UNAVAILABLE.into())),
+            Some(status) if status.keychain_unavailable => return Err(AppError::KeychainUnavailable),
             Some(status) => status
                 .token
                 .filter(|token| !token.is_empty())
                 .map(Zeroizing::new)
-                .ok_or_else(|| AppError::Auth(NO_STORED_TOKEN.into()))?,
-            None => return Err(AppError::Auth(NO_STORED_TOKEN.into())),
+                .ok_or(AppError::SessionRejected)?,
+            None => return Err(AppError::SessionRejected),
         };
         Ok(Self::with_token(client, indexer_base_url().to_string(), &token))
     }
@@ -94,9 +84,9 @@ impl IndexerClient {
     }
 
     /// Build a sensitive `Authorization` [`HeaderValue`] so `Debug` formatting
-    /// of requests or headers can never leak the session token.
+    /// of requests or headers prints a placeholder instead of the token.
     fn auth_header_value(&self) -> Result<HeaderValue, AppError> {
-        let mut hv = HeaderValue::from_str(self.auth_header.as_str()).map_err(|_| AppError::Auth(NO_STORED_TOKEN.into()))?;
+        let mut hv = HeaderValue::from_str(self.auth_header.as_str()).map_err(|_| AppError::SessionRejected)?;
         hv.set_sensitive(true);
         Ok(hv)
     }
@@ -105,8 +95,8 @@ impl IndexerClient {
     ///
     /// # Errors
     ///
-    /// [`AppError::Auth`] when the indexer answers 401 (the session token was
-    /// rejected); [`AppError::Api`] for any other non-success status (including
+    /// [`AppError::SessionRejected`] when the indexer answers 401 (the session
+    /// token was rejected); [`AppError::Api`] for any other non-success status (including
     /// 403, so cross-wallet or WAF denials do not trigger re-login loops);
     /// [`AppError::Other`] for transport or JSON decode failures.
     pub async fn get<T: DeserializeOwned>(&self, path: &str, params: &[(&str, &str)]) -> Result<T, AppError> {
@@ -129,15 +119,16 @@ impl IndexerClient {
         // a failed indexer call is attributable in the logs.
         let req_path = resp.url().path().to_string();
         let body = resp.text().await.unwrap_or_default();
-        let body_snippet: String = body.chars().take(200).map(|c| if c.is_control() { ' ' } else { c }).collect();
+        // Status and length only: the response body is server-controlled text
+        // and has no place in the support bundle.
         tracing::warn!(
             status = status.as_u16(),
             path = %req_path,
-            body_snippet = %body_snippet,
+            body_len = body.len(),
             "Indexer API request failed"
         );
         if status == reqwest::StatusCode::UNAUTHORIZED {
-            return Err(AppError::Auth(INDEXER_REJECTED_TOKEN.into()));
+            return Err(AppError::SessionRejected);
         }
         Err(AppError::Api {
             status: status.as_u16(),
@@ -222,22 +213,22 @@ mod tests {
         (state, pool)
     }
 
-    /// A session with no stored API token is an `Auth` error (sign in again),
-    /// not a request sent with an empty credential.
+    /// A session with no stored API token is `SessionRejected` (sign in
+    /// again), not a request sent with an empty credential.
     #[tokio::test]
-    async fn for_session_without_a_stored_token_is_an_auth_error() {
+    async fn for_session_without_a_stored_token_is_session_rejected() {
         let (state, _pool) = make_session_state("5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY").await;
 
         let err = IndexerClient::for_session(&state, reqwest::Client::new())
             .await
             .err()
             .expect("must refuse without a stored token");
-        assert!(matches!(err, AppError::Auth(ref m) if m == NO_STORED_TOKEN), "got: {err:?}");
+        assert!(matches!(err, AppError::SessionRejected), "got: {err:?}");
     }
 
     /// When a session row exists with a NULL plaintext column (token lives in
     /// the OS keychain) and the keychain cannot be read, `for_session` must
-    /// return a retryable non-`Auth` error rather than prompting a re-login.
+    /// return `KeychainUnavailable` rather than prompting a re-login.
     #[tokio::test]
     async fn for_session_returns_retryable_error_when_keychain_unavailable() {
         const ALICE: &str = "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY";
@@ -255,11 +246,8 @@ mod tests {
             .await
             .err()
             .expect("must return retryable error when keychain is unavailable");
-        assert!(
-            matches!(err, AppError::Other(ref m) if m == KEYCHAIN_UNAVAILABLE),
-            "expected AppError::Other(KEYCHAIN_UNAVAILABLE), got: {err:?}"
-        );
-        assert_ne!(serde_json::to_value(&err).unwrap()["kind"], "Auth");
+        assert!(matches!(err, AppError::KeychainUnavailable), "got: {err:?}");
+        assert_eq!(serde_json::to_value(&err).unwrap()["kind"], "KeychainUnavailable");
     }
 
     /// The outgoing `Authorization` header must be marked sensitive so `Debug`
@@ -296,18 +284,18 @@ mod tests {
         assert_eq!(seen.query[1].get("account_id").map(String::as_str), Some("5Grw"));
     }
 
-    /// A 401 token rejection surfaces as `kind: "Auth"`, which the frontend can
-    /// distinguish from a transient outage and surface as a session error.
+    /// A 401 token rejection surfaces as `kind: "SessionRejected"`, not the
+    /// `Auth` kind the frontend silences as a boot gap.
     #[tokio::test]
-    async fn a_401_rejected_token_maps_to_an_auth_error() {
+    async fn a_401_rejected_token_maps_to_session_rejected() {
         let (base, _) = spawn_indexer(StatusCode::UNAUTHORIZED).await;
         let client = IndexerClient::with_token(reqwest::Client::new(), base, "stale");
         let err = client
             .get::<serde_json::Value>("/system-account-balance", &[])
             .await
             .expect_err("401 must be an error");
-        assert!(matches!(err, AppError::Auth(ref m) if m == INDEXER_REJECTED_TOKEN), "401: {err:?}");
-        assert_eq!(serde_json::to_value(&err).unwrap()["kind"], "Auth");
+        assert!(matches!(err, AppError::SessionRejected), "401: {err:?}");
+        assert_eq!(serde_json::to_value(&err).unwrap()["kind"], "SessionRejected");
     }
 
     /// 403 Forbidden (e.g., cross-wallet query denial or WAF rule) must stay

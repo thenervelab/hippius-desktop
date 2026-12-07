@@ -17,54 +17,62 @@ vi.mock(
 
 import CreditGraph from "../CreditGraph";
 
-const REJECTED_SESSION_ERR = {
-  kind: "Auth",
-  message:
-    "Authentication error: The indexer did not accept this session. Please sign out and sign back in.",
+const SESSION_REJECTED = {
+  kind: "SessionRejected",
+  message: "Your session has expired. Sign in again to load this.",
 };
+
+const failWith = (error: unknown) =>
+  mockUseDriveCreditsChart.mockReturnValue({
+    data: undefined,
+    isLoading: false,
+    isError: true,
+    error,
+    refetch: vi.fn(),
+  });
 
 describe("CreditGraph error handling", () => {
   beforeEach(() => {
     mockUseDriveCreditsChart.mockReset();
   });
 
-  it("surfaces a rejected-session Auth error instead of a confident zero", () => {
-    mockUseDriveCreditsChart.mockReturnValue({
-      data: undefined,
-      isLoading: false,
-      isError: true,
-      error: REJECTED_SESSION_ERR,
-      refetch: vi.fn(),
-    });
+  it("surfaces a rejected session instead of a confident zero", () => {
+    failWith(SESSION_REJECTED);
 
     render(<CreditGraph />);
 
     expect(screen.getByRole("alert")).toHaveTextContent(
       "Couldn't load drive credits",
     );
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "The indexer did not accept this session. Please sign out and sign back in.",
-    );
+    expect(screen.getByRole("alert")).toHaveTextContent(SESSION_REJECTED.message);
     expect(screen.queryByText(/drive credits used/i)).not.toBeInTheDocument();
     expect(
       screen.queryByText(/no credits data available/i),
     ).not.toBeInTheDocument();
   });
 
-  it("surfaces a generic connection error for non-Auth failures", () => {
-    mockUseDriveCreditsChart.mockReturnValue({
-      data: undefined,
-      isLoading: false,
-      isError: true,
-      error: { kind: "Api", message: "API error (HTTP 502): bad gateway" },
-      refetch: vi.fn(),
-    });
+  it("shows the generic sentence for any other failure", () => {
+    failWith({ kind: "Api", message: "API error (HTTP 502): bad gateway" });
 
     render(<CreditGraph />);
 
     expect(screen.getByRole("alert")).toHaveTextContent(
-      "Check your connection and refresh to try again.",
+      "Couldn't load this right now. Try again later.",
     );
     expect(screen.queryByText(/drive credits used/i)).not.toBeInTheDocument();
+  });
+
+  // Mid account switch the command briefly answers "No active account set";
+  // that must not flash an error card or a zero.
+  it("keeps the neutral loading state through a boot-gap rejection", () => {
+    failWith({ kind: "Auth", message: "Authentication error: No active account set" });
+
+    render(<CreditGraph />);
+
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByText(/drive credits used/i)).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/no credits data available/i),
+    ).not.toBeInTheDocument();
   });
 });
