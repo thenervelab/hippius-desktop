@@ -1,14 +1,19 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import type { HElement } from "docx-preview";
 
 import { previewByteCap } from "@/app/lib/utils/filePreviewType";
 import {
+  MAX_PAGE_DIMENSION_PX,
+  MIN_PAGE_DIMENSION_PX,
+  cssLengthToPx,
   fitScale,
   layoutPages,
   pageAtScroll,
   readPageBoxes,
   type DocumentLayout,
+  type PageBox,
 } from "@/app/lib/utils/preview/documentLayout";
 import {
   sanitizeDomTree,
@@ -29,20 +34,29 @@ const DOCUMENT_SANDBOX = "";
 /** Frame padding and gap between pages; `layoutPages` must use the same. */
 const FRAME_PADDING_PX = 16;
 const PAGE_GAP_PX = 16;
+/** Upper bound on pages rendered from a single DOCX so hostile files stay bounded. */
+const MAX_PREVIEW_PAGES = 500;
+/** Page window kept mounted around the current page when `IntersectionObserver` is absent. */
+const FALLBACK_VISIBLE_PAGE_RADIUS = 3;
 
 /**
- * Base frame styles matching the viewer's centered paper presentation. The
- * frame is laid out at the widest page's natural width and scaled as a whole
- * by the host, so pages keep their real size here.
+ * Base frame styles for one isolated DOCX page. Each page renders in its own
+ * `sandbox=""` iframe sized to that page's natural paper box (scaled by the
+ * host), so a long document never builds one giant compositor layer.
+ * `overflow-y: auto` ensures a section whose content runs past its paper
+ * `min-height` (e.g. a single-section document with no saved page breaks)
+ * still scrolls cleanly instead of clipping content.
  */
-const DOCUMENT_BASE_CSS = `
+const DOCUMENT_PAGE_BASE_CSS = `
   html, body {
     margin: 0;
-    background: transparent;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    background: #ffffff;
     box-sizing: border-box;
-  }
-  body {
-    padding: ${FRAME_PADDING_PX}px;
+    overflow-x: hidden;
+    overflow-y: auto;
   }
   *, *::before, *::after {
     box-sizing: border-box;
@@ -50,30 +64,71 @@ const DOCUMENT_BASE_CSS = `
   .docx-wrapper {
     background: transparent !important;
     padding: 0 !important;
+    margin: 0 !important;
     display: flex;
     flex-direction: column;
     align-items: center;
   }
   .docx-wrapper > section.docx {
     flex-shrink: 0;
-    margin-bottom: ${PAGE_GAP_PX}px !important;
-    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.14) !important;
-  }
-  .docx-wrapper > section.docx:last-child {
-    margin-bottom: 0 !important;
+    margin: 0 !important;
+    box-shadow: none !important;
   }
 `;
 
+/**
+ * Node factory passed to `docx-preview`'s `options.h` so every element, text
+ * node, fragment, and comment is created on the inert offscreen `Document`
+ * rather than global `window.document`.
+ */
+export function createOffscreenH(doc: Document): (elem: HElement | Node | string) => Node {
+  const create = (elem: HElement | Node | string): Node => {
+    if (typeof elem === "string") return doc.createTextNode(elem);
+    if (elem instanceof Node) {
+      return elem.ownerDocument === doc ? elem : doc.importNode(elem, true);
+    }
+    const { ns, tagName, className, style, children, ...props } = elem;
+    if (tagName === "#fragment") return doc.createDocumentFragment();
+    if (tagName === "#comment") {
+      const comment = typeof children?.[0] === "string" ? children[0] : "";
+      return doc.createComment(comment);
+    }
+    const result = ns ? doc.createElementNS(ns, tagName) : doc.createElement(tagName);
+    if (className) result.setAttribute("class", className);
+    if (style) {
+      if (typeof style === "string") {
+        result.setAttribute("style", style);
+      } else {
+        Object.assign((result as HTMLElement).style, style);
+      }
+    }
+    for (const [key, value] of Object.entries(props)) {
+      if (value !== undefined) {
+        (result as unknown as Record<string, unknown>)[key] = value;
+      }
+    }
+    if (children) {
+      for (const child of children) {
+        if (child != null) result.appendChild(create(child));
+      }
+    }
+    return result;
+  };
+  return create;
+}
+
 interface RenderedDocument {
-  srcDoc: string;
+  /** One sanitised `srcDoc` per `section.docx` page. */
+  pages: string[];
   pageCount: number;
+  truncated: boolean;
   layout: DocumentLayout;
   links: PreviewLink[];
 }
 
 /**
  * Render a DOCX off-DOM, sanitise both its generated `<style>` blocks and body
- * DOM, and wrap the result for a fully sandboxed `<iframe sandbox="" srcDoc>`.
+ * DOM, and split each `section.docx` page into its own `sandbox=""` `srcDoc`.
  * Untrusted document styles and markup never enter the main WebView DOM.
  */
 async function parseDocument(
@@ -96,6 +151,7 @@ async function parseDocument(
       // `experimental` enables docx-preview's unfinished layout paths; leaving
       // it off keeps rendering to the parts it handles correctly.
       experimental: false,
+      h: createOffscreenH(offscreen),
       ignoreFonts: false,
       ignoreHeight: false,
       ignoreLastRenderedPageBreak: false,
@@ -119,11 +175,28 @@ async function parseDocument(
   }
 
   if (signal.aborted) throw abortError();
-  const pages = Array.from(body.querySelectorAll<HTMLElement>(PAGE_SELECTOR));
-  if (pages.length === 0) {
+  const allPages = Array.from(body.querySelectorAll<HTMLElement>(PAGE_SELECTOR));
+  if (allPages.length === 0) {
     throw new Error("This document has no previewable pages.");
   }
-  const layout = layoutPages(readPageBoxes(pages), {
+  const truncated = allPages.length > MAX_PREVIEW_PAGES;
+  const pageElements = truncated ? allPages.slice(0, MAX_PREVIEW_PAGES) : allPages;
+
+  const boxes = readPageBoxes(pageElements);
+  // Clamp hostile out-of-range inline dimensions on the section elements
+  // themselves so the inner iframe DOM matches the clamped host frame size.
+  pageElements.forEach((section, index) => {
+    const rawW = cssLengthToPx(section.style.width);
+    const rawH = cssLengthToPx(section.style.minHeight);
+    if (rawW !== null && (rawW < MIN_PAGE_DIMENSION_PX || rawW > MAX_PAGE_DIMENSION_PX)) {
+      section.style.width = `${boxes[index].width}px`;
+    }
+    if (rawH !== null && (rawH < MIN_PAGE_DIMENSION_PX || rawH > MAX_PAGE_DIMENSION_PX)) {
+      section.style.minHeight = `${boxes[index].height}px`;
+    }
+  });
+
+  const layout = layoutPages(boxes, {
     padding: FRAME_PADDING_PX,
     gap: PAGE_GAP_PX,
   });
@@ -131,13 +204,16 @@ async function parseDocument(
   sanitizeDomTree(styles);
   const { links } = sanitizeDomTree(body);
 
-  const srcDoc = wrapSandboxedPreviewHtml({
-    baseCss: DOCUMENT_BASE_CSS,
-    stylesHtml: styles.innerHTML,
-    bodyHtml: body.innerHTML,
-  });
+  const stylesHtml = styles.innerHTML;
+  const pages = pageElements.map((section) =>
+    wrapSandboxedPreviewHtml({
+      baseCss: DOCUMENT_PAGE_BASE_CSS,
+      stylesHtml,
+      bodyHtml: `<div class="docx-wrapper">${section.outerHTML}</div>`,
+    }),
+  );
 
-  return { srcDoc, pageCount: pages.length, layout, links };
+  return { pages, pageCount: pages.length, truncated, layout, links };
 }
 
 /** The scroller's inner size, tracked so pages can be fitted to its width. */
@@ -162,8 +238,95 @@ function useElementSize(ref: RefObject<HTMLElement | null>) {
 }
 
 /**
- * DOCX rendered as centred, paginated document pages inside an isolated
- * `sandbox=""` iframe so file-controlled styles and markup can never affect
+ * One lazily-mounted sandboxed page frame. Keeps its exact scaled paper box
+ * even while scrolled out of view, so jumping pages or scrolling never shifts
+ * layout while far-off pages release their iframe compositor layers.
+ */
+function DocumentPageFrame({
+  srcDoc,
+  box,
+  frameHeight,
+  scale,
+  pageIndex,
+  pageCount,
+  scrollerRef,
+  eager,
+  nearActive,
+  onReady,
+}: {
+  srcDoc: string;
+  box: PageBox;
+  frameHeight: number;
+  scale: number;
+  pageIndex: number;
+  pageCount: number;
+  scrollerRef: RefObject<HTMLDivElement | null>;
+  eager: boolean;
+  nearActive: boolean;
+  onReady?: () => void;
+}) {
+  const wrapperRef = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(
+    () => eager || (typeof IntersectionObserver === "undefined" && nearActive),
+  );
+  const [loaded, setLoaded] = useState(false);
+
+  useEffect(() => {
+    const element = wrapperRef.current;
+    if (!element) return;
+    if (typeof IntersectionObserver === "undefined") {
+      setVisible(eager || nearActive);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const last = entries[entries.length - 1];
+        if (last) setVisible(last.isIntersecting || (eager && !loaded));
+      },
+      { root: scrollerRef.current, rootMargin: "100% 0px" },
+    );
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [eager, loaded, nearActive, scrollerRef]);
+
+  return (
+    <div
+      ref={wrapperRef}
+      data-page-wrapper={pageIndex}
+      className="relative mx-auto shrink-0 overflow-hidden bg-white shadow-[0_2px_12px_rgba(0,0,0,0.14)]"
+      style={{ width: box.width * scale, height: frameHeight * scale }}
+    >
+      {visible ? (
+        <iframe
+          srcDoc={srcDoc}
+          sandbox={DOCUMENT_SANDBOX}
+          referrerPolicy="no-referrer"
+          title={pageCount > 1 ? `Document page ${pageIndex + 1}` : "Document preview"}
+          data-page-count={pageCount}
+          data-page-index={pageIndex}
+          onLoad={() => {
+            setLoaded(true);
+            onReady?.();
+          }}
+          style={{
+            width: box.width,
+            height: frameHeight,
+            transform: scale < 1 ? `scale(${scale})` : undefined,
+            transformOrigin: "0 0",
+          }}
+          className={cn(
+            "absolute left-0 top-0 block border-none bg-white transition-opacity",
+            loaded ? "opacity-100" : "opacity-0",
+          )}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * DOCX rendered as centred, paginated document pages inside isolated per-page
+ * `sandbox=""` iframes so file-controlled styles and markup can never affect
  * the main application window or make outbound requests.
  */
 export default function DocumentPreview({ localPath }: { localPath: string }) {
@@ -191,10 +354,11 @@ export default function DocumentPreview({ localPath }: { localPath: string }) {
 }
 
 /**
- * The host, not the frame, scrolls: the frame is sized to the document's page
- * geometry and scaled to fit the window's width, which is what lets the host
- * show "page n / total", jump between pages, and keep keyboard focus (see
- * `useFrameFocusReturn`) while the frame stays script-free and opaque.
+ * The host scroller stacks one sandboxed iframe per page, sized to its clamped
+ * paper geometry and scaled to fit the window's width. This lets the host show
+ * "page n / total", jump between pages, avoid giant compositor layers on long
+ * documents, and keep keyboard focus (see `useFrameFocusReturn`) while every
+ * frame stays script-free and opaque.
  */
 function DocumentFrame({ document: rendered }: { document: RenderedDocument }) {
   const [frameReady, setFrameReady] = useState(false);
@@ -206,16 +370,17 @@ function DocumentFrame({ document: rendered }: { document: RenderedDocument }) {
 
   const { layout, pageCount } = rendered;
   const scale = fitScale(viewport.width, layout.frameWidth);
-  // At least one viewport tall, so a document whose single page runs long
-  // scrolls inside the frame instead of stopping at its paper height.
-  const frameHeight = Math.max(layout.contentHeight, viewport.height / scale);
   const pageTops = layout.pageTops.map((top) => top * scale);
+  const scaledPadding = FRAME_PADDING_PX * scale;
+  const scaledGap = PAGE_GAP_PX * scale;
 
   const goToPage = (index: number) => {
     const target = Math.max(0, Math.min(pageCount - 1, index));
     setPage(target);
     scrollRef.current?.scrollTo?.({ top: pageTops[target] ?? 0, behavior: "smooth" });
   };
+
+  const handleFirstPageReady = useCallback(() => setFrameReady(true), []);
 
   return (
     <PreviewPane>
@@ -237,27 +402,43 @@ function DocumentFrame({ document: rendered }: { document: RenderedDocument }) {
         className="relative min-h-0 w-full flex-1 overflow-auto outline-none"
       >
         <div
-          className="relative mx-auto overflow-hidden"
-          style={{ width: layout.frameWidth * scale, height: frameHeight * scale }}
+          className="mx-auto flex flex-col items-center"
+          style={{
+            width: layout.frameWidth * scale,
+            padding: scaledPadding,
+            gap: scaledGap,
+          }}
         >
-          <iframe
-            srcDoc={rendered.srcDoc}
-            sandbox={DOCUMENT_SANDBOX}
-            referrerPolicy="no-referrer"
-            title="Document preview"
-            data-page-count={pageCount}
-            onLoad={() => setFrameReady(true)}
-            style={{
-              width: layout.frameWidth,
-              height: frameHeight,
-              transform: scale < 1 ? `scale(${scale})` : undefined,
-              transformOrigin: "0 0",
-            }}
-            className={cn(
-              "absolute left-0 top-0 block border-none bg-transparent transition-opacity",
-              frameReady ? "opacity-100" : "opacity-0",
-            )}
-          />
+          {rendered.pages.map((srcDoc, index) => {
+            const box = layout.pages[index];
+            // A single-section document (no Word page breaks saved) can run
+            // taller than its paper `min-height`; sizing that single frame to
+            // at least the viewport lets it scroll smoothly inside itself.
+            const frameHeight =
+              pageCount === 1 && viewport.height > 0
+                ? Math.max(box.height, Math.max(0, viewport.height - scaledPadding * 2) / scale)
+                : box.height;
+            return (
+              <DocumentPageFrame
+                key={index}
+                srcDoc={srcDoc}
+                box={box}
+                frameHeight={frameHeight}
+                scale={scale}
+                pageIndex={index}
+                pageCount={pageCount}
+                scrollerRef={scrollRef}
+                eager={index === 0}
+                nearActive={Math.abs(index - page) <= FALLBACK_VISIBLE_PAGE_RADIUS}
+                onReady={index === 0 ? handleFirstPageReady : undefined}
+              />
+            );
+          })}
+          {rendered.truncated ? (
+            <p className="text-center text-xs text-grey-50 dark:text-grey-light-300">
+              First {MAX_PREVIEW_PAGES} pages only.
+            </p>
+          ) : null}
         </div>
       </div>
       {!frameReady ? (

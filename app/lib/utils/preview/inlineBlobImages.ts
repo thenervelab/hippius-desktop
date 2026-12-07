@@ -5,11 +5,17 @@
  * neither shares that origin nor may load anything but `data:` (its CSP).
  */
 
+/** Per-image raw byte cap before base64 encoding. */
+export const MAX_INLINE_IMAGE_BYTES = 16 * 1024 * 1024;
+/** Cumulative raw byte cap across all unique images inlined for one document. */
+export const MAX_TOTAL_INLINE_IMAGE_BYTES = 64 * 1024 * 1024;
+
 /**
- * Image types a preview may inline. Raster formats every WebView decodes,
- * TIFF (WebKit decodes it, the others show nothing), and SVG: an SVG used as an
- * image runs no script and loads nothing. EMF/WMF are absent because no
- * WebView can draw them.
+ * Image types a preview may inline on `<img>` / `<image>`. Raster formats every
+ * WebView decodes, TIFF (WebKit decodes it, the others show nothing), and SVG:
+ * an SVG used as an image runs no script and loads nothing. Inline CSS `url()`
+ * refuses `image/svg+xml` separately. EMF/WMF are absent because no WebView can
+ * draw them.
  */
 const INLINE_IMAGE_MIMES = new Set([
   "image/png",
@@ -37,6 +43,28 @@ function ascii(bytes: Uint8Array, start: number, end: number): string {
 }
 
 /**
+ * Check whether the leading bytes begin an XML/SVG document whose root element
+ * is `<svg>` (after optional UTF-8 BOM, whitespace, XML declarations /
+ * processing instructions, XML comments, and an SVG DOCTYPE). Prevents HTML
+ * documents that merely contain an `<svg>` element from sniffing as SVG.
+ */
+function isSvgDocumentHead(bytes: Uint8Array): boolean {
+  let head = new TextDecoder("utf-8", { fatal: false })
+    .decode(bytes.subarray(0, 1024))
+    .replace(/^\uFEFF/, "");
+  let previous = "";
+  while (head !== previous) {
+    previous = head;
+    head = head
+      .trimStart()
+      .replace(/^<\?[\s\S]*?\?>/, "")
+      .replace(/^<!--[\s\S]*?-->/, "")
+      .replace(/^<!DOCTYPE\s+svg\b[^>]*>/i, "");
+  }
+  return /^<svg(?=[\s/>])/i.test(head.trimStart());
+}
+
+/**
  * Identify an image from its first bytes.
  *
  * pptx-viewer types each blob from the media part's file extension and falls
@@ -55,11 +83,7 @@ export function sniffImageMime(bytes: Uint8Array): string | null {
   }
   if (ascii(bytes, 4, 8) === "ftyp" && /^avi[fs]$/.test(ascii(bytes, 8, 12))) return "image/avif";
   if (startsWith(bytes, [0x00, 0x00, 0x01, 0x00])) return "image/x-icon";
-  const head = new TextDecoder("utf-8", { fatal: false })
-    .decode(bytes.subarray(0, 1024))
-    .replace(/^﻿/, "")
-    .trimStart();
-  if (head.startsWith("<") && /<svg[\s>]/i.test(head)) return "image/svg+xml";
+  if (isSvgDocumentHead(bytes)) return "image/svg+xml";
   return null;
 }
 
@@ -83,15 +107,11 @@ function readHead(blob: Blob): Promise<Uint8Array | null> {
   });
 }
 
-/**
- * Encode an image blob as a `data:` URI whose type this module chose, or
- * `null` when it is not an image a preview may inline.
- *
- * The declared type is trusted only when it is on the allowlist; an untyped
- * blob is sniffed. The URI is built from a re-typed copy, so a blob's own
- * `type` (parameters included) never reaches the markup.
- */
-export async function imageBlobToDataUri(blob: Blob): Promise<string | null> {
+async function encodeImageBlob(
+  blob: Blob,
+  maxBytes: number,
+): Promise<{ dataUri: string; mime: string } | null> {
+  if (blob.size <= 0 || blob.size > maxBytes) return null;
   const declared = (blob.type.split(";")[0] ?? "").trim().toLowerCase();
   let mime: string | null = INLINE_IMAGE_MIMES.has(declared) ? declared : null;
   if (!mime && UNTYPED_MIMES.has(declared)) {
@@ -100,20 +120,43 @@ export async function imageBlobToDataUri(blob: Blob): Promise<string | null> {
   }
   if (!mime || !INLINE_IMAGE_MIMES.has(mime)) return null;
   const result = await readAsDataUri(new Blob([blob], { type: mime }));
-  return result?.startsWith(`data:${mime};`) ? result : null;
+  return result?.startsWith(`data:${mime};`) ? { dataUri: result, mime } : null;
 }
 
-/** Resolves a `blob:` URL to its content. Injectable for tests. */
+/**
+ * Encode an image blob as a `data:` URI whose type this module chose, or
+ * `null` when it exceeds `maxBytes` or is not an image a preview may inline.
+ *
+ * The declared type is trusted only when it is on the allowlist; an untyped
+ * blob is sniffed. The URI is built from a re-typed copy, so a blob's own
+ * `type` (parameters included) never reaches the markup.
+ */
+export async function imageBlobToDataUri(
+  blob: Blob,
+  maxBytes = MAX_INLINE_IMAGE_BYTES,
+): Promise<string | null> {
+  const encoded = await encodeImageBlob(blob, maxBytes);
+  return encoded?.dataUri ?? null;
+}
+
+/** Resolves a `blob:` URL to its content. Injectable for tests and archive-backed loaders. */
 export type BlobLoader = (url: string) => Promise<Blob>;
 
-const fetchBlob: BlobLoader = async (url) => (await fetch(url)).blob();
+const fetchBlob: BlobLoader = async (url) => {
+  const response = await fetch(url);
+  if (!response.ok) {
+    throw new Error(`Failed to read preview image (${response.status})`);
+  }
+  return response.blob();
+};
 
 /**
- * The outcome for one `blob:` URL: its `data:` URI, or `null` with whether
- * that was a failed read (worth retrying) or a type that is never inlined.
+ * The outcome for one `blob:` URL: its `data:` URI and resolved MIME, or `null`
+ * with whether that was a failed read (worth retrying) or a type/cap refusal.
  */
 interface InlineOutcome {
   dataUri: string | null;
+  mime: string | null;
   failed: boolean;
 }
 
@@ -121,18 +164,56 @@ interface InlineOutcome {
  * Shared per document, so an image used on many slides is read and encoded
  * once. A failed read is not kept: the next render retries it instead of
  * leaving that image blank until the file is reopened. A refused type (EMF,
- * say) is kept, since reading it again cannot change the answer.
+ * say) or over-cap image is kept, since reading it again cannot change the
+ * answer.
  */
 export type BlobDataUriCache = Map<string, Promise<InlineOutcome>>;
 
-function dataUriFor(url: string, cache: BlobDataUriCache, load: BlobLoader): Promise<InlineOutcome> {
+export interface InlineBlobOptions {
+  maxImageBytes?: number;
+  maxTotalBytes?: number;
+}
+
+/** Tracks cumulative raw image bytes encoded per document cache. */
+const cacheBudgets = new WeakMap<BlobDataUriCache, { usedBytes: number }>();
+
+function budgetFor(cache: BlobDataUriCache): { usedBytes: number } {
+  let budget = cacheBudgets.get(cache);
+  if (!budget) {
+    budget = { usedBytes: 0 };
+    cacheBudgets.set(cache, budget);
+  }
+  return budget;
+}
+
+function dataUriFor(
+  url: string,
+  cache: BlobDataUriCache,
+  load: BlobLoader,
+  maxImageBytes: number,
+  maxTotalBytes: number,
+): Promise<InlineOutcome> {
   const cached = cache.get(url);
   if (cached) return cached;
+  const budget = budgetFor(cache);
   const pending: Promise<InlineOutcome> = load(url)
-    .then(imageBlobToDataUri)
     .then(
-      (dataUri): InlineOutcome => ({ dataUri, failed: false }),
-      (): InlineOutcome => ({ dataUri: null, failed: true }),
+      async (blob): Promise<InlineOutcome> => {
+        if (blob.size <= 0 || blob.size > maxImageBytes) {
+          return { dataUri: null, mime: null, failed: false };
+        }
+        if (budget.usedBytes + blob.size > maxTotalBytes) {
+          return { dataUri: null, mime: null, failed: false };
+        }
+        budget.usedBytes += blob.size;
+        const encoded = await encodeImageBlob(blob, maxImageBytes);
+        if (!encoded) {
+          budget.usedBytes -= blob.size;
+          return { dataUri: null, mime: null, failed: false };
+        }
+        return { dataUri: encoded.dataUri, mime: encoded.mime, failed: false };
+      },
+      (): InlineOutcome => ({ dataUri: null, mime: null, failed: true }),
     )
     .then((outcome) => {
       if (outcome.failed && cache.get(url) === pending) cache.delete(url);
@@ -150,18 +231,20 @@ const CSS_BLOB_URL = /url\(\s*(["']?)(blob:[^"')\s]+)\1\s*\)/gi;
  * inside inline `style` `url()`s — with a `data:` URI, or remove it when it
  * cannot be inlined.
  *
+ * `image/svg+xml` is permitted only on `<img>` / `<image>` elements and never
+ * inlined into CSS `style` `url()` values, matching `sanitizeMarkup.ts`.
+ *
  * Returns `false` when an image could not be read, so the caller can avoid
  * caching a render that came out with a gap a retry would fill.
- *
- * Note: each slide's markup carries its own copy of an inlined image (the
- * frames share no origin, so nothing else can be shared); the cache keeps that
- * to one encode per image, not one string.
  */
 export async function inlineBlobImages(
   root: Element,
   cache: BlobDataUriCache,
   load: BlobLoader = fetchBlob,
+  options: InlineBlobOptions = {},
 ): Promise<boolean> {
+  const maxImageBytes = options.maxImageBytes ?? MAX_INLINE_IMAGE_BYTES;
+  const maxTotalBytes = options.maxTotalBytes ?? MAX_TOTAL_INLINE_IMAGE_BYTES;
   let complete = true;
   const work: Promise<void>[] = [];
 
@@ -170,14 +253,16 @@ export async function inlineBlobImages(
       const value = element.getAttribute(attr)?.trim();
       if (!value || !/^blob:/i.test(value)) continue;
       work.push(
-        dataUriFor(value, cache, load).then(({ dataUri, failed }) => {
-          if (failed) complete = false;
-          if (dataUri) {
-            element.setAttribute(attr, dataUri);
-          } else {
-            element.removeAttribute(attr);
-          }
-        }),
+        dataUriFor(value, cache, load, maxImageBytes, maxTotalBytes).then(
+          ({ dataUri, failed }) => {
+            if (failed) complete = false;
+            if (dataUri) {
+              element.setAttribute(attr, dataUri);
+            } else {
+              element.removeAttribute(attr);
+            }
+          },
+        ),
       );
     }
   }
@@ -187,12 +272,17 @@ export async function inlineBlobImages(
     if (!/blob:/i.test(style)) continue;
     const urls = Array.from(style.matchAll(CSS_BLOB_URL), (match) => match[2]);
     work.push(
-      Promise.all(urls.map((url) => dataUriFor(url, cache, load))).then((outcomes) => {
+      Promise.all(
+        urls.map((url) => dataUriFor(url, cache, load, maxImageBytes, maxTotalBytes)),
+      ).then((outcomes) => {
         const byUrl = new Map(urls.map((url, index) => [url, outcomes[index]]));
         const next = style.replace(CSS_BLOB_URL, (_match, _quote, url: string) => {
           const outcome = byUrl.get(url);
           if (outcome?.failed) complete = false;
-          return outcome?.dataUri ? `url("${outcome.dataUri}")` : "none";
+          // SVG is never inlined into CSS `url()` — only `<img>` / `<image>`.
+          return outcome?.dataUri && outcome.mime !== "image/svg+xml"
+            ? `url("${outcome.dataUri}")`
+            : "none";
         });
         element.setAttribute("style", next);
       }),

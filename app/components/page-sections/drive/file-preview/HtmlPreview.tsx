@@ -1,11 +1,10 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 
 import { previewByteCap } from "@/app/lib/utils/filePreviewType";
 import {
-  sanitizeHtmlDocumentWithLinks,
-  withSandboxedPreviewCsp,
+  sanitizeSandboxedHtmlDocument,
   type PreviewLink,
 } from "@/app/lib/utils/preview/sanitizeMarkup";
 import { cn } from "@/lib/utils";
@@ -14,7 +13,6 @@ import PreviewLinks from "./PreviewLinks";
 import { PreviewError, PreviewLoading } from "./PreviewState";
 import { PreviewPane } from "./PreviewSurface";
 import { decodePlainText } from "./PlainTextPreview";
-import { useFrameFocusReturn } from "./useFrameFocusReturn";
 import { usePreviewResource } from "./usePreviewResource";
 
 /**
@@ -27,58 +25,41 @@ import { usePreviewResource } from "./usePreviewResource";
 const HTML_PREVIEW_SANDBOX = "";
 
 /**
+ * Sanitise and inject the restrictive preview CSP in a single `DOMParser` pass.
  * Links come out of the page into the host's list (`PreviewLinks`): inside the
  * frame a followed link would navigate the frame itself to the remote page.
  */
 function parseHtml(bytes: Uint8Array): { srcDoc: string; links: PreviewLink[] } {
-  const { html, links } = sanitizeHtmlDocumentWithLinks(decodePlainText(bytes));
-  return { srcDoc: withSandboxedPreviewCsp(html), links };
+  return sanitizeSandboxedHtmlDocument(decodePlainText(bytes));
 }
 
 /**
- * HTML rendered as an isolated document.
+ * Isolated HTML frame body. Keyed by `localPath` so navigating to another HTML
+ * file resets `frameReady` cleanly without an effect.
  *
- * Two independent layers, because this is the format most likely to be
- * hostile: the markup is sanitised (`sanitizeHtmlDocument`) *and* it is
- * displayed in a fully restricted sandboxed frame via `srcdoc`. `srcdoc` is
- * used rather than a `blob:`/`asset:` URL so no navigable URL to the file's
- * content ever exists.
+ * Deliberately does NOT use `useFrameFocusReturn`: unlike `DocumentPreview`
+ * (where the host div scrolls stacked pages), this iframe IS the scroll
+ * container, so stealing focus on click would break keyboard scrolling
+ * (`ArrowDown` / `PageDown` / `Space`) and scrollbar drags inside the page.
+ * Viewer shortcuts work immediately on open and again whenever focus is in the
+ * host chrome.
  */
-export default function HtmlPreview({
-  localPath,
+function HtmlFrame({
+  srcDoc,
+  links,
   filename,
 }: {
-  localPath: string;
+  srcDoc: string;
+  links: PreviewLink[];
   filename: string;
 }) {
-  const parse = useCallback(parseHtml, []);
-  const state = usePreviewResource(localPath, previewByteCap("html"), parse);
   const [frameReady, setFrameReady] = useState(false);
-  const hostRef = useRef<HTMLDivElement>(null);
-  useFrameFocusReturn(hostRef);
-
-  if (state.status === "loading") {
-    return <PreviewLoading title="Loading HTML preview…" />;
-  }
-  if (state.status === "error") {
-    return (
-      <PreviewError
-        title="Couldn't preview this HTML file"
-        description={state.message}
-      />
-    );
-  }
 
   return (
     <PreviewPane>
-      <div
-        ref={hostRef}
-        tabIndex={-1}
-        className="relative flex min-h-0 w-full flex-1 outline-none"
-      >
+      <div className="relative flex min-h-0 w-full flex-1 outline-none">
         <iframe
-          key={localPath}
-          srcDoc={state.data.srcDoc}
+          srcDoc={srcDoc}
           sandbox={HTML_PREVIEW_SANDBOX}
           referrerPolicy="no-referrer"
           title={filename}
@@ -95,9 +76,50 @@ export default function HtmlPreview({
           </div>
         ) : null}
         <div className="pointer-events-none absolute right-3 top-3 flex">
-          <PreviewLinks links={state.data.links} />
+          <PreviewLinks links={links} />
         </div>
       </div>
     </PreviewPane>
+  );
+}
+
+/**
+ * HTML rendered as an isolated document.
+ *
+ * Two independent layers, because this is the format most likely to be
+ * hostile: the markup is sanitised (`sanitizeSandboxedHtmlDocument`) *and* it
+ * is displayed in a fully restricted sandboxed frame via `srcdoc`. `srcdoc` is
+ * used rather than a `blob:`/`asset:` URL so no navigable URL to the file's
+ * content ever exists.
+ */
+export default function HtmlPreview({
+  localPath,
+  filename,
+}: {
+  localPath: string;
+  filename: string;
+}) {
+  const parse = useCallback(parseHtml, []);
+  const state = usePreviewResource(localPath, previewByteCap("html"), parse);
+
+  if (state.status === "loading") {
+    return <PreviewLoading title="Loading HTML preview…" />;
+  }
+  if (state.status === "error") {
+    return (
+      <PreviewError
+        title="Couldn't preview this HTML file"
+        description={state.message}
+      />
+    );
+  }
+
+  return (
+    <HtmlFrame
+      key={localPath}
+      srcDoc={state.data.srcDoc}
+      links={state.data.links}
+      filename={filename}
+    />
   );
 }

@@ -6,6 +6,7 @@ import {
   sanitizeDomTree,
   sanitizeHtmlDocument,
   sanitizeHtmlDocumentWithLinks,
+  sanitizeSandboxedHtmlDocument,
   sanitizeSvgDocument,
   withSandboxedPreviewCsp,
   wrapSandboxedPreviewHtml,
@@ -48,7 +49,7 @@ describe("sanitizeHtmlDocument", () => {
     expect(out).not.toContain("javascript:");
     expect(out).not.toContain("data:text/html");
     expect(links.map((link) => link.href)).toEqual([
-      "https://example.com",
+      "https://example.com/",
       "mailto:x@example.com",
     ]);
   });
@@ -235,7 +236,7 @@ describe("sanitizeDomTree & sandboxed wrappers", () => {
     expect(root.querySelector("feimage")).toBeNull();
     const anchors = Array.from(root.querySelectorAll("a"));
     expect(anchors.some((a) => a.hasAttribute("href"))).toBe(false);
-    expect(links).toEqual([{ href: "https://example.com", text: "ok" }]);
+    expect(links).toEqual([{ href: "https://example.com/", text: "ok" }]);
   });
 
   it("wraps preview markup with a restrictive CSP meta tag", () => {
@@ -316,5 +317,130 @@ describe("sanitizeSvgDocument", () => {
     expect(sanitizeSvgDocument("not markup")).toBeNull();
     expect(sanitizeSvgDocument("<html><body>hi</body></html>")).toBeNull();
     expect(sanitizeSvgDocument("<svg><unclosed>")).toBeNull();
+  });
+
+  it("strips custom-prefixed XLink hrefs (xl:href) and SMIL animation tags in SVG", () => {
+    const out = sanitizeSvgDocument(
+      `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xl="http://www.w3.org/1999/xlink">` +
+        `<a xl:href="javascript:alert(1)"><text>bad</text></a>` +
+        `<image xl:href="https://tracker.test/p.png"/>` +
+        `<use xl:href="https://evil.test/s.svg#icon"/>` +
+        `<animateTransform attributeName="transform"/>` +
+        `<animateMotion path="M0,0"/><mpath href="#p"/><discard begin="0s"/>` +
+        `<rect width="10" height="10"/></svg>`,
+    );
+    expect(out).not.toBeNull();
+    expect(out).not.toContain("javascript:");
+    expect(out).not.toContain("tracker.test");
+    expect(out).not.toContain("evil.test");
+    for (const tag of ["animateTransform", "animateMotion", "mpath", "discard"]) {
+      expect(out?.toLowerCase()).not.toContain(`<${tag.toLowerCase()}`);
+    }
+    expect(out).toContain("<rect");
+  });
+});
+
+describe("hardening regressions (CSS escapes, data allowlist, MathML, XLink, links)", () => {
+  it("strips CSS line continuations inside @import and url()", () => {
+    expect(sanitizeCss("@imp\\\nort url('https://evil.test/a.css');")).not.toContain("evil.test");
+    expect(sanitizeCss("@imp\\\r\nort 'https://evil.test/b.css';")).not.toContain("evil.test");
+    expect(
+      sanitizeCss('body{background:url("data:text/\\\nhtml,<script>x</script>")}'),
+    ).toBe("body{background:none}");
+    expect(
+      sanitizeCss('body{background:url("data:image/\\\fsvg+xml;base64,PHN2Zz48L3N2Zz4=")}'),
+    ).toBe("body{background:none}");
+  });
+
+  it("blocks preserved \\2f hex escape smuggling inside CSS url()", () => {
+    expect(
+      sanitizeCss('div{background:url("data:image\\2f svg+xml;base64,PHN2Zz48L3N2Zz4=")}'),
+    ).toBe("div{background:none}");
+    expect(
+      sanitizeCss('div{background:url("data:text\\2f html,<script>alert(1)</script>")}'),
+    ).toBe("div{background:none}");
+    expect(
+      sanitizeCss('div{background:url("data:application\\2f xhtml+xml,<html></html>")}'),
+    ).toBe("div{background:none}");
+    expect(
+      sanitizeCss('div{background:url("data:image\\/svg+xml;base64,PHN2Zz48L3N2Zz4=")}'),
+    ).toBe("div{background:none}");
+  });
+
+  it("enforces a strict data: MIME allowlist and strips ASCII tabs/newlines before scheme checks", () => {
+    const out = sanitizeHtmlDocument(
+      `<img id="xhtml" src="data:application/xhtml+xml,<html/>">` +
+        `<img id="plain" src="data:text/plain,hi">` +
+        `<img id="empty" src="data:,hi">` +
+        `<img id="tabhtml" src="data:text&#9;/html,<script>x</script>">` +
+        `<img id="nlhtml" src="data:text&#10;/html,<script>x</script>">` +
+        `<a id="tabjs" href="java&#9;script:alert(1)">bad</a>` +
+        `<img id="fontattr" src="data:font/woff2;base64,AAA">` +
+        `<img id="png" src="data:image/png;base64,AAA">`,
+    );
+    const parsed = new DOMParser().parseFromString(out, "text/html");
+    for (const id of ["xhtml", "plain", "empty", "tabhtml", "nlhtml", "fontattr"]) {
+      expect(parsed.getElementById(id)?.hasAttribute("src")).toBe(false);
+    }
+    expect(parsed.getElementById("tabjs")?.hasAttribute("href")).toBe(false);
+    expect(parsed.getElementById("png")?.getAttribute("src")).toBe("data:image/png;base64,AAA");
+    // Fonts remain allowed in CSS url() for embedded DOCX @font-face rules.
+    expect(sanitizeCss("@font-face{src:url(data:font/woff2;base64,AAA)}")).toContain(
+      "data:font/woff2;base64,AAA",
+    );
+    expect(sanitizeCss("body{background:url(data:application/xhtml+xml;base64,AAA)}")).toBe(
+      "body{background:none}",
+    );
+  });
+
+  it("strips external hrefs from MathML and every non-subresource element", () => {
+    const { html, links } = sanitizeHtmlDocumentWithLinks(
+      `<math href="https://evil.test/math"><mtext href="https://evil.test/inner">x</mtext></math>` +
+        `<div href="https://evil.test/div">d</div>` +
+        `<math href="#eq1"><mi>y</mi></math>`,
+    );
+    const parsed = new DOMParser().parseFromString(html, "text/html");
+    const hrefs = Array.from(parsed.querySelectorAll("[href]"), (el) => el.getAttribute("href"));
+    expect(hrefs).toEqual(["#eq1"]);
+    expect(links.map((link) => link.href)).toEqual([
+      "https://evil.test/math",
+      "https://evil.test/inner",
+      "https://evil.test/div",
+    ]);
+  });
+
+  it("removes SVG SMIL tags (animateTransform, animateMotion, mpath, discard) in HTML trees", () => {
+    const out = sanitizeHtmlDocument(
+      `<svg><animateTransform/><animateMotion/><mpath/><discard/><rect/></svg>`,
+    );
+    for (const tag of ["animatetransform", "animatemotion", "mpath", "discard"]) {
+      expect(out.toLowerCase()).not.toContain(`<${tag}`);
+    }
+    expect(out.toLowerCase()).toContain("<rect");
+  });
+
+  it("rejects malformed external URLs and strips bidi/control chars from link text", () => {
+    const { html, links } = sanitizeHtmlDocumentWithLinks(
+      `<a href="http:foo">no-slashes</a>` +
+        `<a href="https:">bare-scheme</a>` +
+        `<a href="http:///foo">triple-slash</a>` +
+        `<a href="mailto:">empty-mail</a>` +
+        `<a href="https://example.com/pay">Safe\u202Eevil\u202C\u2066\u200F\u0007 link</a>`,
+    );
+    const parsed = new DOMParser().parseFromString(html, "text/html");
+    expect(parsed.querySelectorAll("[href]")).toHaveLength(0);
+    expect(links).toEqual([
+      { href: "https://example.com/pay", text: "Safeevil link" },
+    ]);
+  });
+
+  it("sanitizes and injects CSP in a single pass with sanitizeSandboxedHtmlDocument", () => {
+    const { srcDoc, links } = sanitizeSandboxedHtmlDocument(
+      `<html><head></head><body><script>alert(1)</script><a href="https://example.com/docs">Docs</a></body></html>`,
+    );
+    expect(srcDoc).toContain(SANDBOXED_PREVIEW_CSP);
+    expect(srcDoc).not.toContain("<script");
+    expect(srcDoc).not.toContain("https://example.com/docs");
+    expect(links).toEqual([{ href: "https://example.com/docs", text: "Docs" }]);
   });
 });

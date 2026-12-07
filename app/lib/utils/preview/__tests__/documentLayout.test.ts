@@ -3,6 +3,10 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_PAGE_HEIGHT_PX,
   DEFAULT_PAGE_WIDTH_PX,
+  MAX_PAGE_DIMENSION_PX,
+  MIN_FIT_SCALE,
+  MIN_PAGE_DIMENSION_PX,
+  clampPageDimension,
   cssLengthToPx,
   fitScale,
   layoutPages,
@@ -38,6 +42,21 @@ describe("readPageBoxes", () => {
     expect(first.height).toBeCloseTo(1122.5, 1);
     expect(second).toEqual({ width: DEFAULT_PAGE_WIDTH_PX, height: DEFAULT_PAGE_HEIGHT_PX });
   });
+
+  it("clamps hostile oversized and undersized page dimensions", () => {
+    const doc = document.implementation.createHTMLDocument("");
+    const giant = doc.createElement("section");
+    giant.style.width = "999999pt";
+    giant.style.minHeight = "500000in";
+    const tiny = doc.createElement("section");
+    tiny.style.width = "1px";
+    tiny.style.minHeight = "2pt";
+    expect(readPageBoxes([giant, tiny])).toEqual([
+      { width: MAX_PAGE_DIMENSION_PX, height: MAX_PAGE_DIMENSION_PX },
+      { width: MIN_PAGE_DIMENSION_PX, height: MIN_PAGE_DIMENSION_PX },
+    ]);
+    expect(clampPageDimension(Number.NaN)).toBe(MIN_PAGE_DIMENSION_PX);
+  });
 });
 
 describe("layoutPages", () => {
@@ -54,6 +73,12 @@ describe("layoutPages", () => {
     expect(layout.contentHeight).toBe(16 + 1000 + 16 + 600 + 16 + 1000 + 16);
     expect(layout.frameWidth).toBe(1032);
   });
+
+  it("clamps direct layoutPages callers so frame dimensions stay bounded", () => {
+    const layout = layoutPages([{ width: 10_000_000, height: 5 }], { padding: 16, gap: 16 });
+    expect(layout.frameWidth).toBe(MAX_PAGE_DIMENSION_PX + 32);
+    expect(layout.contentHeight).toBe(MIN_PAGE_DIMENSION_PX + 32);
+  });
 });
 
 describe("fitScale", () => {
@@ -64,6 +89,10 @@ describe("fitScale", () => {
 
   it("keeps natural size before the container is measured", () => {
     expect(fitScale(0, 848)).toBe(1);
+  });
+
+  it("never collapses below MIN_FIT_SCALE on tiny viewports", () => {
+    expect(fitScale(1, 4000)).toBe(MIN_FIT_SCALE);
   });
 });
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { Link2 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { PreviewLink } from "@/app/lib/utils/preview/sanitizeMarkup";
 import { openExternalLink } from "@/app/lib/utils/tauri";
@@ -28,12 +28,53 @@ export default function PreviewLinks({
   const [openFor, setOpenFor] = useState<PreviewLink[] | null>(null);
   const open = openFor === links;
   const setOpen = (value: boolean) => setOpenFor(value ? links : null);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+
+    const close = () => setOpenFor(null);
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      // Stop propagation in the capture phase so Escape dismisses only the
+      // Links popover instead of also closing the surrounding preview dialog.
+      event.preventDefault();
+      event.stopPropagation();
+      close();
+      triggerRef.current?.focus({ preventScroll: true });
+    };
+
+    const onOutsidePointer = (event: Event) => {
+      const target = event.target;
+      if (target instanceof Node && containerRef.current?.contains(target)) {
+        return;
+      }
+      close();
+    };
+
+    window.addEventListener("keydown", onKeyDown, true);
+    document.addEventListener("pointerdown", onOutsidePointer, true);
+    document.addEventListener("mousedown", onOutsidePointer, true);
+    // Clicking inside a sandboxed iframe blurs the host window without firing
+    // a pointer event on `document`.
+    window.addEventListener("blur", close);
+
+    return () => {
+      window.removeEventListener("keydown", onKeyDown, true);
+      document.removeEventListener("pointerdown", onOutsidePointer, true);
+      document.removeEventListener("mousedown", onOutsidePointer, true);
+      window.removeEventListener("blur", close);
+    };
+  }, [open]);
 
   if (links.length === 0) return null;
 
   return (
-    <div className={cn("pointer-events-auto relative", className)}>
+    <div ref={containerRef} className={cn("pointer-events-auto relative", className)}>
       <button
+        ref={triggerRef}
         type="button"
         aria-expanded={open}
         aria-label={`Links in this file (${links.length})`}

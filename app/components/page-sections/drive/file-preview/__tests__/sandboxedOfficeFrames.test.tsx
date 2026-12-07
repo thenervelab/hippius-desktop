@@ -1,16 +1,19 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom";
+import type { PPTXArchive } from "pptx-viewer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
  * The host-side behaviour of the sandboxed Office and HTML previews: what the
- * viewer can still do around a frame it can neither script nor measure —
- * page pager, fit-to-width, keyboard focus, and following links.
+ * viewer can still do around frames it can neither script nor measure —
+ * page pager, per-page scaling, keyboard focus, link popover dismissal, and
+ * archive-backed image inlining without `fetch("blob:...")`.
  *
  * docx-preview and pptx-viewer are replaced by stand-ins that emit the same
  * DOM shapes the real libraries do (page `section.docx` with its paper size in
  * inline style, list-marker CSS ending in `\9`, `data:image/svg+xml` pictures,
- * SVG slides with `blob:` images and links), so these run without fixtures.
+ * SVG slides with archive `getBlobUrl` images and links), so these run without
+ * fixtures. Real-library end-to-end checks live in `realOfficeIsolation.test.tsx`.
  */
 const invoke = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke, convertFileSrc: (p: string) => p }));
@@ -20,54 +23,103 @@ vi.mock("@/app/lib/utils/tauri", () => ({ openExternalLink }));
 
 const SVG_PICTURE = "data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=";
 const LIST_TAB_RULE = `p.docx-num-1-0:before { content: "%1."counter(docx-num-1-0, decimal)".\\9"; }`;
+const docxRenderSpy = vi.hoisted(() => vi.fn());
 
 vi.mock("docx-preview", () => ({
-  renderAsync: vi.fn(async (_bytes: Uint8Array, body: HTMLElement, styles: HTMLElement) => {
-    const doc = body.ownerDocument;
-    const style = doc.createElement("style");
-    style.textContent = LIST_TAB_RULE;
-    styles.appendChild(style);
-    const wrapper = doc.createElement("div");
-    wrapper.className = "docx-wrapper";
-    for (let page = 1; page <= 3; page += 1) {
-      const section = doc.createElement("section");
-      section.className = "docx";
-      section.style.width = "612pt";
-      section.style.minHeight = "792pt";
-      section.innerHTML =
-        `<article><p class="docx-num-1-0">Page ${page}</p>` +
-        `<a href="https://example.com/terms">Terms</a><img src="${SVG_PICTURE}"></article>`;
-      wrapper.appendChild(section);
-    }
-    body.appendChild(wrapper);
-  }),
+  renderAsync: vi.fn(
+    async (
+      _bytes: Uint8Array,
+      body: HTMLElement,
+      styles: HTMLElement,
+      options?: { h?: (elem: unknown) => Node },
+    ) => {
+      docxRenderSpy(options);
+      const doc = body.ownerDocument;
+      const create = options?.h;
+      const style = create
+        ? (create({ tagName: "style", children: [LIST_TAB_RULE] }) as HTMLStyleElement)
+        : doc.createElement("style");
+      if (!create) style.textContent = LIST_TAB_RULE;
+      styles.appendChild(style);
+      const wrapper = doc.createElement("div");
+      wrapper.className = "docx-wrapper";
+      for (let page = 1; page <= 3; page += 1) {
+        const section = doc.createElement("section");
+        section.className = "docx";
+        section.style.width = "612pt";
+        section.style.minHeight = "792pt";
+        section.innerHTML =
+          `<article><p class="docx-num-1-0">Page ${page}</p>` +
+          `<a href="https://example.com/terms">Terms</a><img src="${SVG_PICTURE}"></article>`;
+        wrapper.appendChild(section);
+      }
+      body.appendChild(wrapper);
+    },
+  ),
 }));
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
-const slideRenders = vi.hoisted(() => ({ count: 0 }));
+const slideRenders = vi.hoisted(() => ({ count: 0, slideCount: 2 }));
+const archiveCleanupSpy = vi.hoisted(() => vi.fn());
 
 vi.mock("pptx-viewer", () => ({
-  loadPresentation: vi.fn(async () => ({
-    slideSize: { width: 960, height: 540 },
-    slides: [{ notes: "" }, { notes: "" }],
-    cleanup: vi.fn(),
-  })),
-  renderSlideToElement: vi.fn((_p: unknown, index: number, container: HTMLElement) => {
-    slideRenders.count += 1;
-    container.innerHTML =
-      `<svg xmlns="http://www.w3.org/2000/svg"><text>Slide body ${index + 1}</text>` +
-      `<a href="https://example.com/slide-${index + 1}"><text>More</text></a>` +
-      `<image href="blob:http://localhost/picture"/></svg>`;
+  extractPPTX: vi.fn(async (): Promise<PPTXArchive> => {
+    const files = new Map<string, Uint8Array>([["ppt/media/image1.png", PNG]]);
+    return {
+      files,
+      getText: () => null,
+      getBytes: (path: string) => files.get(path) ?? null,
+      getBlobUrl: () => {
+        throw new Error("wrapped archive should intercept getBlobUrl");
+      },
+      listFiles: () => Array.from(files.keys()),
+      hasFile: (path: string) => files.has(path),
+      cleanup: archiveCleanupSpy,
+    };
   }),
+  parsePPTX: vi.fn(async (archive: PPTXArchive) => {
+    const imageUrl = archive.getBlobUrl("ppt/media/image1.png", "image/png");
+    return {
+      metadata: {},
+      slideSize: { width: 960, height: 540 },
+      slides: Array.from({ length: slideRenders.slideCount }, (_, index) => ({
+        index,
+        elements: [],
+        notes: "",
+        imageUrl,
+      })),
+      theme: { colors: {}, fonts: { major: "Calibri", minor: "Calibri" } },
+      slideMasters: new Map(),
+      slideLayouts: new Map(),
+      fonts: new Map(),
+    };
+  }),
+  renderSlideToElement: vi.fn(
+    (
+      presentation: { slides: Array<{ imageUrl?: string | null }> },
+      index: number,
+      container: HTMLElement,
+    ) => {
+      slideRenders.count += 1;
+      const href = presentation.slides[index]?.imageUrl ?? "";
+      container.innerHTML =
+        `<svg xmlns="http://www.w3.org/2000/svg"><text>Slide body ${index + 1}</text>` +
+        `<a href="https://example.com/slide-${index + 1}"><text>More</text></a>` +
+        `<image href="${href}"/></svg>`;
+    },
+  ),
 }));
 
 import DocumentPreview from "../DocumentPreview";
 import HtmlPreview from "../HtmlPreview";
 import PresentationPreview, {
+  MAX_CACHED_SLIDES,
   SlideCanvas,
   parsePresentation,
+  scrubPresentationTree,
   type PresentationPreviewData,
 } from "../PresentationPreview";
+import PreviewLinks from "../PreviewLinks";
 
 function serveBytes(bytes: Uint8Array) {
   invoke.mockImplementation(async (command: string) => {
@@ -76,16 +128,19 @@ function serveBytes(bytes: Uint8Array) {
   });
 }
 
-const fetchBlob = vi.fn(async () => ({
-  blob: async () => new Blob([PNG], { type: "image/png" }),
-}));
+const fetchSpy = vi.fn(async () => {
+  throw new Error("fetch must not be called for blob: preview images");
+});
 
 beforeEach(() => {
   invoke.mockReset();
   openExternalLink.mockClear();
-  fetchBlob.mockClear();
+  docxRenderSpy.mockClear();
+  archiveCleanupSpy.mockClear();
+  fetchSpy.mockClear();
   slideRenders.count = 0;
-  vi.stubGlobal("fetch", fetchBlob);
+  slideRenders.slideCount = 2;
+  vi.stubGlobal("fetch", fetchSpy);
   serveBytes(new Uint8Array([1, 2, 3]));
 });
 
@@ -112,7 +167,7 @@ describe("DocumentPreview", () => {
     expect(scrollTo).toHaveBeenLastCalledWith({ top: 16 + 1056 + 16, behavior: "smooth" });
   });
 
-  it("fits the pages to the window's width by scaling the frame", async () => {
+  it("renders one sandboxed iframe per page and scales each page to fit the window", async () => {
     vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (
       this: HTMLElement,
     ) {
@@ -120,16 +175,33 @@ describe("DocumentPreview", () => {
     });
     const { container } = render(<DocumentPreview localPath="/drive/a.docx" />);
 
-    // 816px page + 2 × 16px padding = 848px, fitted into 424px.
+    // 816px page + 2 × 16px padding = 848px, fitted into 424px -> scale(0.5).
     await waitFor(() =>
       expect(container.querySelector("iframe")?.style.transform).toBe("scale(0.5)"),
     );
-    const frame = container.querySelector("iframe") as HTMLIFrameElement;
-    expect(frame.style.width).toBe("848px");
-    expect(frame.parentElement?.style.width).toBe("424px");
+    const frames = Array.from(container.querySelectorAll("iframe"));
+    expect(frames).toHaveLength(3);
+    for (const frame of frames) {
+      expect(frame.getAttribute("sandbox")).toBe("");
+      expect(frame.style.transform).toBe("scale(0.5)");
+      expect(frame.style.width).toBe("816px");
+      expect(frame.parentElement?.style.width).toBe("408px");
+    }
   });
 
-  it("keeps list tabs and vector pictures, and isolates the frame", async () => {
+  it("binds docx-preview options.h to the offscreen document instead of window.document", async () => {
+    const { container } = render(<DocumentPreview localPath="/drive/a.docx" />);
+    await waitFor(() => expect(container.querySelector("iframe")).not.toBeNull());
+    const options = docxRenderSpy.mock.calls[0]?.[0] as
+      | { h?: (elem: unknown) => Node }
+      | undefined;
+    expect(typeof options?.h).toBe("function");
+    const created = options?.h?.({ tagName: "div", className: "probe" });
+    expect(created).toBeInstanceOf(Node);
+    expect(created?.ownerDocument).not.toBe(document);
+  });
+
+  it("keeps list tabs and vector pictures, and isolates each page frame", async () => {
     const { container } = render(<DocumentPreview localPath="/drive/a.docx" />);
     await waitFor(() => expect(container.querySelector("iframe")).not.toBeNull());
     const frame = container.querySelector("iframe") as HTMLIFrameElement;
@@ -148,31 +220,37 @@ describe("DocumentPreview", () => {
     expect(openExternalLink).toHaveBeenCalledWith("https://example.com/terms");
   });
 
-  it("hands focus back to the viewer when the frame takes it", async () => {
+  it("hands focus back after settle and never steals focus mid-pointer-drag", async () => {
     const { container } = render(<DocumentPreview localPath="/drive/a.docx" />);
-    // Wait for the frame's own load to have been handled, so nothing it does
-    // afterwards can move focus under the assertions below.
-    await waitFor(() =>
-      expect(container.querySelector("iframe")).toHaveClass("opacity-100"),
-    );
+    await waitFor(() => expect(container.querySelector("iframe")).not.toBeNull());
     const frame = container.querySelector("iframe") as HTMLIFrameElement;
+    fireEvent.load(frame);
+    await waitFor(() => expect(frame).toHaveClass("opacity-100"));
     const scroller = screen.getByTestId("document-scroller");
 
-    // A click in the frame: focus moves into it and this window blurs.
-    act(() => frame.focus());
-    expect(document.activeElement).toBe(frame);
+    // Simulate a drag in progress: pointerdown -> frame focus + window blur.
     act(() => {
+      window.dispatchEvent(new Event("mousedown"));
+      frame.focus();
       window.dispatchEvent(new Event("blur"));
     });
-    // Key presses now reach the viewer's window listener (Escape, arrows).
-    // Awaited on the exact condition: the hook defers one task by design.
+    // Wait past the 120ms settle window: focus must NOT be stolen mid-drag.
+    await new Promise((resolve) => setTimeout(resolve, 160));
+    expect(document.activeElement).toBe(frame);
+
+    // Releasing the pointer returns focus cleanly to the host scroller.
+    act(() => {
+      window.dispatchEvent(new Event("mouseup"));
+    });
     await waitFor(() => expect(document.activeElement).toBe(scroller));
   });
 });
 
 describe("HtmlPreview", () => {
   it("lists the page's links instead of letting the frame navigate to them", async () => {
-    serveBytes(new TextEncoder().encode(`<p>Read <a href="https://example.com/doc">the docs</a></p>`));
+    serveBytes(
+      new TextEncoder().encode(`<p>Read <a href="https://example.com/doc">the docs</a></p>`),
+    );
     const { container } = render(<HtmlPreview localPath="/drive/a.html" filename="a.html" />);
 
     await waitFor(() => expect(container.querySelector("iframe")).not.toBeNull());
@@ -182,6 +260,101 @@ describe("HtmlPreview", () => {
     await openLinks();
     fireEvent.click(screen.getByRole("button", { name: /the docs/ }));
     expect(openExternalLink).toHaveBeenCalledWith("https://example.com/doc");
+  });
+
+  it("lets the HTML iframe keep focus when clicked so keyboard scrolling works", async () => {
+    serveBytes(new TextEncoder().encode(`<p>Scrollable page</p>`));
+    const { container } = render(<HtmlPreview localPath="/drive/a.html" filename="a.html" />);
+    await waitFor(() => expect(container.querySelector("iframe")).not.toBeNull());
+    const frame = container.querySelector("iframe") as HTMLIFrameElement;
+
+    act(() => {
+      frame.focus();
+      window.dispatchEvent(new Event("blur"));
+    });
+    await new Promise((resolve) => setTimeout(resolve, 160));
+    expect(document.activeElement).toBe(frame);
+  });
+
+  it("resets frameReady when localPath changes", async () => {
+    serveBytes(new TextEncoder().encode(`<p>First</p>`));
+    const { container, rerender } = render(
+      <HtmlPreview localPath="/drive/a.html" filename="a.html" />,
+    );
+    await waitFor(() => expect(container.querySelector("iframe")).toHaveClass("opacity-100"));
+    const firstFrame = container.querySelector("iframe");
+
+    // Record the class list of the replacement iframe the moment React inserts
+    // it (before jsdom fires its automatic `load` event on `srcdoc`).
+    const insertedClasses: string[] = [];
+    const observer = new MutationObserver((records) => {
+      for (const record of records) {
+        for (const node of Array.from(record.addedNodes)) {
+          if (node instanceof HTMLElement) {
+            const iframe =
+              node.tagName === "IFRAME" ? node : node.querySelector("iframe");
+            if (iframe) insertedClasses.push(iframe.className);
+          }
+        }
+      }
+    });
+    observer.observe(container, { childList: true, subtree: true });
+
+    try {
+      serveBytes(new TextEncoder().encode(`<p>Second</p>`));
+      rerender(<HtmlPreview localPath="/drive/b.html" filename="b.html" />);
+      await waitFor(() =>
+        expect(container.querySelector("iframe")?.getAttribute("srcdoc")).toContain("Second"),
+      );
+      expect(container.querySelector("iframe")).not.toBe(firstFrame);
+      expect(insertedClasses.length).toBeGreaterThan(0);
+      expect(insertedClasses[0]).toContain("opacity-0");
+    } finally {
+      observer.disconnect();
+    }
+  });
+});
+
+describe("PreviewLinks", () => {
+  const sampleLinks = [{ href: "https://example.com/docs", text: "Docs" }];
+
+  it("closes on Escape without propagating to an outer viewer Escape handler", () => {
+    const outerKeyDown = vi.fn();
+    window.addEventListener("keydown", outerKeyDown);
+    try {
+      render(<PreviewLinks links={sampleLinks} />);
+      const trigger = screen.getByRole("button", { name: /Links in this file/ });
+      fireEvent.click(trigger);
+      expect(screen.getByRole("list", { name: "Links in this file" })).toBeInTheDocument();
+
+      fireEvent.keyDown(window, { key: "Escape" });
+      expect(screen.queryByRole("list", { name: "Links in this file" })).toBeNull();
+      expect(outerKeyDown).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener("keydown", outerKeyDown);
+    }
+  });
+
+  it("closes on outside click and on window blur", () => {
+    render(
+      <div>
+        <button type="button">Outside</button>
+        <PreviewLinks links={sampleLinks} />
+      </div>,
+    );
+    const trigger = screen.getByRole("button", { name: /Links in this file/ });
+
+    fireEvent.click(trigger);
+    expect(screen.getByRole("list", { name: "Links in this file" })).toBeInTheDocument();
+    fireEvent.mouseDown(screen.getByRole("button", { name: "Outside" }));
+    expect(screen.queryByRole("list", { name: "Links in this file" })).toBeNull();
+
+    fireEvent.click(trigger);
+    expect(screen.getByRole("list", { name: "Links in this file" })).toBeInTheDocument();
+    act(() => {
+      window.dispatchEvent(new Event("blur"));
+    });
+    expect(screen.queryByRole("list", { name: "Links in this file" })).toBeNull();
   });
 });
 
@@ -195,7 +368,7 @@ describe("PresentationPreview", () => {
     }
   });
 
-  it("inlines slide pictures and lists the current slide's links", async () => {
+  it("inlines slide pictures directly from archive without calling fetch and lists links", async () => {
     const { container } = render(<PresentationPreview localPath="/drive/a.pptx" />);
     await openLinks();
     fireEvent.click(screen.getByRole("button", { name: /More/ }));
@@ -204,6 +377,40 @@ describe("PresentationPreview", () => {
     const srcDoc = container.querySelector("iframe")?.getAttribute("srcdoc") ?? "";
     expect(srcDoc).toMatch(/href="data:image\/png;base64,/);
     expect(srcDoc).not.toContain("blob:");
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("scrubs hostile color, align, numeric, and font fields in scrubPresentationTree", () => {
+    const tree = {
+      theme: {
+        colors: {
+          dark1: '000000"><img src="https://evil.test/x">',
+          accent1: "#4472C4",
+        },
+        fonts: { major: 'Calibri"; background:url(https://evil.test)', minor: "Arial" },
+      },
+      slides: [
+        {
+          align: 'left"><script>x</script>',
+          verticalAlign: "middle",
+          fontSize: "14px; color: red",
+          lineSpacing: Number.POSITIVE_INFINITY,
+          color: { hex: '000000"><img src=x>', alpha: "1); evil(" },
+          okColor: { hex: "#123456", alpha: 0.5 },
+        },
+      ],
+    };
+    scrubPresentationTree(tree);
+    expect(tree.theme.colors).not.toHaveProperty("dark1");
+    expect(tree.theme.colors.accent1).toBe("#4472C4");
+    expect(tree.theme.fonts.major).not.toContain('"');
+    expect(tree.theme.fonts.major).not.toContain(":");
+    expect(tree.slides[0]).not.toHaveProperty("align");
+    expect(tree.slides[0].verticalAlign).toBe("middle");
+    expect(tree.slides[0]).not.toHaveProperty("fontSize");
+    expect(tree.slides[0]).not.toHaveProperty("lineSpacing");
+    expect(tree.slides[0].color).toEqual({ hex: "", alpha: 1 });
+    expect(tree.slides[0].okColor).toEqual({ hex: "#123456", alpha: 0.5 });
   });
 });
 
@@ -234,10 +441,15 @@ describe("SlideCanvas", () => {
 
 describe("slide cache", () => {
   it("re-renders a slide whose picture failed to load instead of keeping the gap", async () => {
-    fetchBlob.mockImplementationOnce(async () => {
-      throw new Error("read failed");
+    let attempts = 0;
+    const loader = vi.fn(async () => {
+      attempts += 1;
+      if (attempts === 1) throw new Error("read failed");
+      return new Blob([PNG], { type: "image/png" });
     });
-    const data = await parsePresentation(new Uint8Array([1]), new AbortController().signal);
+    const data = await parsePresentation(new Uint8Array([1]), new AbortController().signal, {
+      blobLoader: loader,
+    });
 
     const first = await data.renderSlide(0);
     expect(first.srcDoc).not.toContain("data:image/png");
@@ -250,6 +462,21 @@ describe("slide cache", () => {
     // A whole render is cached.
     await data.renderSlide(0);
     expect(slideRenders.count).toBe(2);
+    data.dispose();
+    expect(archiveCleanupSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("evicts oldest cached slides once MAX_CACHED_SLIDES is exceeded", async () => {
+    slideRenders.slideCount = MAX_CACHED_SLIDES + 3;
+    const data = await parsePresentation(new Uint8Array([1]), new AbortController().signal);
+
+    for (let i = 0; i < MAX_CACHED_SLIDES + 2; i += 1) {
+      await data.renderSlide(i);
+    }
+    const rendersBefore = slideRenders.count;
+    // Slide 0 was evicted after MAX_CACHED_SLIDES newer slides were rendered.
+    await data.renderSlide(0);
+    expect(slideRenders.count).toBe(rendersBefore + 1);
     data.dispose();
   });
 });

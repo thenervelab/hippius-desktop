@@ -17,6 +17,14 @@
 export const DEFAULT_PAGE_WIDTH_PX = 816;
 export const DEFAULT_PAGE_HEIGHT_PX = 1056;
 
+/**
+ * Sensible bounds on a single page's dimensions so a hostile `<w:pgSz>` cannot
+ * produce a multi-million-pixel iframe or collapse `fitScale` to zero.
+ */
+export const MIN_PAGE_DIMENSION_PX = 100;
+export const MAX_PAGE_DIMENSION_PX = 4000;
+export const MIN_FIT_SCALE = 0.05;
+
 const PX_PER_UNIT: Record<string, number> = {
   px: 1,
   pt: 96 / 72,
@@ -25,6 +33,12 @@ const PX_PER_UNIT: Record<string, number> = {
   cm: 96 / 2.54,
   mm: 96 / 25.4,
 };
+
+/** Clamp a page width or height into safe compositor bounds (`100..4000` px). */
+export function clampPageDimension(px: number): number {
+  if (!Number.isFinite(px) || px <= MIN_PAGE_DIMENSION_PX) return MIN_PAGE_DIMENSION_PX;
+  return Math.min(MAX_PAGE_DIMENSION_PX, px);
+}
 
 /** A CSS absolute length in px, or `null` for anything else. */
 export function cssLengthToPx(value: string | null | undefined): number | null {
@@ -39,11 +53,11 @@ export interface PageBox {
   height: number;
 }
 
-/** The paper size of each rendered page, in document order. */
+/** The clamped paper size of each rendered page, in document order. */
 export function readPageBoxes(pages: Iterable<HTMLElement>): PageBox[] {
   return Array.from(pages, (page) => ({
-    width: cssLengthToPx(page.style.width) ?? DEFAULT_PAGE_WIDTH_PX,
-    height: cssLengthToPx(page.style.minHeight) ?? DEFAULT_PAGE_HEIGHT_PX,
+    width: clampPageDimension(cssLengthToPx(page.style.width) ?? DEFAULT_PAGE_WIDTH_PX),
+    height: clampPageDimension(cssLengthToPx(page.style.minHeight) ?? DEFAULT_PAGE_HEIGHT_PX),
   }));
 }
 
@@ -54,34 +68,42 @@ export interface DocumentLayout {
   contentHeight: number;
   /** Unscaled top edge of each page inside the frame. */
   pageTops: number[];
+  /** Clamped dimensions of each page, in document order. */
+  pages: PageBox[];
 }
 
-/** Lays pages out the way the frame's own CSS does (`padding`, `gap`). */
+/** Lays pages out the way the host stack does (`padding`, `gap`). */
 export function layoutPages(
   pages: PageBox[],
   { padding, gap }: { padding: number; gap: number },
 ): DocumentLayout {
+  const clampedPages = pages.map((page) => ({
+    width: clampPageDimension(page.width),
+    height: clampPageDimension(page.height),
+  }));
   const pageTops: number[] = [];
   let y = padding;
-  pages.forEach((page, index) => {
+  clampedPages.forEach((page, index) => {
     pageTops.push(y);
-    y += page.height + (index < pages.length - 1 ? gap : 0);
+    y += page.height + (index < clampedPages.length - 1 ? gap : 0);
   });
-  const widest = pages.reduce((max, page) => Math.max(max, page.width), 0);
+  const widest = clampedPages.reduce((max, page) => Math.max(max, page.width), 0);
   return {
     frameWidth: Math.ceil((widest || DEFAULT_PAGE_WIDTH_PX) + padding * 2),
     contentHeight: Math.ceil(y + padding),
     pageTops,
+    pages: clampedPages,
   };
 }
 
 /**
- * Scale that fits `frameWidth` into `available` px. Never enlarges, and an
- * unmeasured container (0) keeps the natural size.
+ * Scale that fits `frameWidth` into `available` px. Never enlarges, never
+ * collapses below `MIN_FIT_SCALE`, and an unmeasured container (0) keeps the
+ * natural size.
  */
 export function fitScale(available: number, frameWidth: number): number {
   if (!(available > 0) || !(frameWidth > 0)) return 1;
-  return Math.min(1, available / frameWidth);
+  return Math.max(MIN_FIT_SCALE, Math.min(1, available / frameWidth));
 }
 
 /**

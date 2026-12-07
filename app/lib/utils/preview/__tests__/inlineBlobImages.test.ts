@@ -31,9 +31,18 @@ describe("sniffImageMime", () => {
     expect(sniffImageMime(bytes)).toBe(mime);
   });
 
-  it("does not call arbitrary bytes an image", () => {
+  it("does not call arbitrary bytes or HTML containing <svg> an image", () => {
     expect(sniffImageMime(new TextEncoder().encode("<html><body>hi</body></html>"))).toBeNull();
+    expect(
+      sniffImageMime(new TextEncoder().encode("<html><body><svg></svg></body></html>")),
+    ).toBeNull();
+    expect(sniffImageMime(new TextEncoder().encode("<!DOCTYPE html><svg/>"))).toBeNull();
     expect(sniffImageMime(new Uint8Array([1, 2, 3, 4]))).toBeNull();
+    // SVG preceded by BOM, XML comments, XML declaration, and SVG DOCTYPE still sniffs.
+    const withPreamble = new TextEncoder().encode(
+      `\uFEFF<!-- lead --><?xml version="1.0"?><!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "x"><svg/>`,
+    );
+    expect(sniffImageMime(withPreamble)).toBe("image/svg+xml");
   });
 });
 
@@ -110,5 +119,65 @@ describe("inlineBlobImages", () => {
     expect(tree.querySelector("img")?.hasAttribute("src")).toBe(false);
     await inlineBlobImages(root(`<img src="blob:http://localhost/emf">`), cache, emf);
     expect(emf).toHaveBeenCalledTimes(1);
+  });
+
+  it("never inlines image/svg+xml into CSS style url() while keeping it on <img>", async () => {
+    const cache: BlobDataUriCache = new Map();
+    const loadSvg = vi.fn(async () => new Blob([SVG], { type: "image/svg+xml" }));
+    const tree = root(
+      `<img src="blob:http://localhost/vec">` +
+        `<div id="bg" style="background:url('blob:http://localhost/vec'); color: green"></div>`,
+    );
+    expect(await inlineBlobImages(tree, cache, loadSvg)).toBe(true);
+    expect(tree.querySelector("img")?.getAttribute("src")).toMatch(/^data:image\/svg\+xml;base64,/);
+    expect(tree.querySelector("#bg")?.getAttribute("style")).toBe("background:none; color: green");
+  });
+
+  it("enforces per-image and cumulative total byte caps across a cache", async () => {
+    const cache: BlobDataUriCache = new Map();
+    const makePng = (size: number) => {
+      const bytes = new Uint8Array(size);
+      bytes.set(PNG);
+      return new Blob([bytes], { type: "image/png" });
+    };
+    const load = vi.fn(async (url: string) => {
+      if (url.endsWith("/huge")) return makePng(64);
+      return makePng(24);
+    });
+
+    // Per-image cap (32 B) rejects `/huge` (64 B) while allowing `/a` (24 B).
+    const first = root(
+      `<img id="huge" src="blob:http://localhost/huge"><img id="a" src="blob:http://localhost/a">`,
+    );
+    expect(
+      await inlineBlobImages(first, cache, load, { maxImageBytes: 32, maxTotalBytes: 40 }),
+    ).toBe(true);
+    expect(first.querySelector("#huge")?.hasAttribute("src")).toBe(false);
+    expect(first.querySelector("#a")?.getAttribute("src")).toMatch(/^data:image\/png;base64,/);
+
+    // Total cap (40 B) already has 24 B used, so a second distinct 24 B image `/b` is dropped.
+    const second = root(`<img id="b" src="blob:http://localhost/b">`);
+    expect(
+      await inlineBlobImages(second, cache, load, { maxImageBytes: 32, maxTotalBytes: 40 }),
+    ).toBe(true);
+    expect(second.querySelector("#b")?.hasAttribute("src")).toBe(false);
+  });
+
+  it("treats non-OK HTTP responses from the fallback fetch loader as failed reads", async () => {
+    const fetchMock = vi.fn(async () => ({
+      ok: false,
+      status: 404,
+      blob: async () => new Blob([PNG], { type: "image/png" }),
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const cache: BlobDataUriCache = new Map();
+      const tree = root(`<img src="blob:http://localhost/missing">`);
+      expect(await inlineBlobImages(tree, cache)).toBe(false);
+      expect(tree.querySelector("img")?.hasAttribute("src")).toBe(false);
+      expect(cache.size).toBe(0);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
