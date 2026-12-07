@@ -150,8 +150,7 @@ const Referrals: React.FC = () => {
   const isLoading = linksLoading || referralsPending || refreshing;
 
   /* Portal targets for each table's MiniPaginationControl — injected
-   * into the section header by the child via createPortal. Same pattern
-   * the wallet bridge tab uses. */
+   * into the section header by the child via createPortal. */
   const [linksControlsContainer, setLinksControlsContainer] =
     useState<HTMLDivElement | null>(null);
   const [historyControlsContainer, setHistoryControlsContainer] =

@@ -49,10 +49,8 @@ mod utils;
 pub mod video_engine;
 pub mod video_stream;
 pub mod vpn;
-pub mod wallet;
 pub mod webview_refresh;
 
-use crate::auth::contacts::{add_contact, delete_contact, get_contacts, update_contact};
 use crate::auth::login::{login_with_mnemonic, validate_mnemonic};
 use crate::auth::logout::logout_full;
 use crate::auth::oauth::{complete_oauth_flow, parse_oauth_deep_link, start_oauth_flow};
@@ -71,25 +69,13 @@ use crate::billing::drive_plans::{
 use crate::billing::drive_storage::get_drive_storage_chart;
 use crate::billing::eligibility::check_action_eligibility;
 use crate::billing::queries::{
-    get_add_credit_events, get_balance_transfers, get_billing_transactions, get_deposit_address, get_drive_storage_stats, get_marketplace_credits,
-    get_system_balance,
+    get_add_credit_events, get_billing_transactions, get_deposit_address, get_drive_storage_stats, get_marketplace_credits,
 };
 use crate::billing::storage_overview::get_storage_overview;
 use crate::billing::subscriptions::{create_subscription, get_customer_portal_url, get_subscription_data};
-use crate::blockchain::bridge::deposit::bridge_alpha_to_halpha;
-use crate::blockchain::bridge::explorer::bridge_fetch_onchain_data;
-use crate::blockchain::bridge::history::bridge_list_transactions;
-use crate::blockchain::bridge::queries::{bridge_estimate_fees, bridge_get_balances, bridge_get_staked_hotkeys, bridge_min_transfers};
-use crate::blockchain::bridge::withdraw::bridge_halpha_to_alpha;
-use crate::blockchain::convert::{planck_to_hip_full, to_plancks};
-use crate::blockchain::queries::{
-    generate_referral_link, get_account_balance, get_block_timestamp, get_referral_links, get_staking_info, validate_address,
-};
+use crate::blockchain::queries::{generate_referral_link, get_referral_links};
 use crate::blockchain::runtime::{get_wss_endpoint, test_rpc_endpoint_command, update_wss_endpoint_command};
-use crate::blockchain::staking::{stake_bond, stake_claim_rewards, stake_unbond, stake_withdraw_unbonded};
 use crate::blockchain::subscription::{get_block_status, start_block_subscription, stop_block_subscription};
-use crate::blockchain::transfers::{compute_available_to_bond, compute_max_transferable};
-use crate::blockchain::transfers::{transfer_balance, validate_send_balance};
 use crate::console_access::validate_recovery_password;
 use crate::infra::vm::{
     create_vm, get_vm_instance, list_vm_applications, list_vm_flavors, list_vm_images, list_vm_instances, reboot_vm, start_vm, stop_vm, terminate_vm,
@@ -154,25 +140,36 @@ use crate::utils::support::{
 };
 use crate::utils::tray_menu::get_tray_menu_data;
 use crate::vpn::commands::{vpn_close_vm_connection, vpn_connect, vpn_disconnect, vpn_list_connections, vpn_open_vm_connection, vpn_status};
-use crate::wallet::commands::{
-    local_wallet_create, local_wallet_delete, local_wallet_derive_address, local_wallet_export_backup, local_wallet_export_backup_zip,
-    local_wallet_generate_mnemonic, local_wallet_get_active, local_wallet_get_decrypted_mnemonic, local_wallet_get_public_key, local_wallet_has_any,
-    local_wallet_import_encrypted_backup, local_wallet_import_encrypted_backup_from_zip, local_wallet_list, local_wallet_rename,
-    local_wallet_set_active, local_wallet_validate_mnemonic, local_wallet_verify_password,
-};
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePool, SqlitePoolOptions, SqliteSynchronous};
 use tauri::{Builder, Emitter, Manager, Wry, path::BaseDirectory};
 #[cfg(target_os = "linux")]
 use tauri_plugin_deep_link::DeepLinkExt;
 use tracing::{debug, error, info, warn};
 
-/// Load environment variables from `.env` file(s). Tries both the working
-/// directory and the `CARGO_MANIFEST_DIR` path (for development builds).
+/// Load environment variables from `.env` file(s) in development builds.
+/// Release builds load only the bundled resource `.env` during Tauri setup.
 fn load_env() {
-    let _ = dotenvy::dotenv();
-    let manifest_dir = env!("CARGO_MANIFEST_DIR");
-    let env_path = format!("{manifest_dir}/.env");
-    let _ = dotenvy::from_filename(env_path);
+    #[cfg(debug_assertions)]
+    {
+        let _ = dotenvy::dotenv();
+        let manifest_dir = env!("CARGO_MANIFEST_DIR");
+        let env_path = format!("{manifest_dir}/.env");
+        let _ = dotenvy::from_filename(env_path);
+    }
+}
+
+/// Sanitize single-instance `argv` entries before logging so deep-link query
+/// strings are never written to on-disk logs.
+fn redact_argv_for_log(argv: &[String]) -> Vec<&str> {
+    argv.iter()
+        .map(|arg| {
+            if arg.get(..13).is_some_and(|p| p.eq_ignore_ascii_case("hippiusapp://")) {
+                crate::auth::oauth::deep_link_public_part(arg)
+            } else {
+                arg.as_str()
+            }
+        })
+        .collect()
 }
 
 /// Initializes tracing with a stdout layer plus a daily rolling-file layer
@@ -348,7 +345,8 @@ fn main() {
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
-            info!("Another instance attempted to start with argv: {:?}", argv);
+            let safe_argv = redact_argv_for_log(&argv);
+            info!("Another instance attempted to start with argv: {:?}", safe_argv);
             // `hippius --capture`: a keyboard shortcut in the desktop's own
             // settings (Wayland without a shortcut portal). It does what the
             // capture shortcut does and nothing else; bringing the main
@@ -682,34 +680,9 @@ fn main() {
             crate::sync::migration::start_server_migration,
             crate::sync::migration::start_migration_polling,
             crate::sync::migration::stop_migration_polling,
-            // Blockchain queries & transactions
-            get_account_balance,
-            get_staking_info,
-            get_block_timestamp,
-            stake_bond,
-            stake_unbond,
-            stake_withdraw_unbonded,
-            stake_claim_rewards,
-            transfer_balance,
-            validate_address,
-            validate_send_balance,
+            // Referrals (on-chain)
             get_referral_links,
             generate_referral_link,
-            // Bridge (Alpha <-> hAlpha). ⚠️ The write paths are FUNDS-CRITICAL and
-            // compile-verified only — smoke-test on a funded testnet wallet
-            // before release (see bridge/DEPOSIT_PORT_NOTES.md).
-            bridge_estimate_fees,
-            bridge_min_transfers,
-            bridge_get_balances,
-            bridge_get_staked_hotkeys,
-            bridge_list_transactions,
-            bridge_fetch_onchain_data,
-            bridge_halpha_to_alpha,
-            bridge_alpha_to_halpha,
-            to_plancks,
-            planck_to_hip_full,
-            compute_max_transferable,
-            compute_available_to_bond,
             // Console access
             // Account recovery (OAuth-based)
             validate_recovery_password,
@@ -769,8 +742,6 @@ fn main() {
             get_drive_checkout_intent,
             get_drive_subscription_history,
             get_marketplace_credits,
-            get_system_balance,
-            get_balance_transfers,
             get_add_credit_events,
             get_drive_storage_stats,
             get_storage_overview,
@@ -919,7 +890,7 @@ fn main() {
             crate::finder_bridge::enablement::open_finder_extension_settings,
             crate::finder_bridge::enablement::enable_finder_extension,
             crate::finder_bridge::enablement::set_finder_extension_preference,
-            // Local DB (notifications, address book, onboarding, preferences, app state)
+            // Local DB (notifications, onboarding, preferences, app state)
             add_notification,
             list_notifications,
             mark_notification_read,
@@ -947,28 +918,6 @@ fn main() {
             mark_first_time_seen,
             get_is_above_half_credit,
             update_is_above_half_credit,
-            add_contact,
-            get_contacts,
-            update_contact,
-            delete_contact,
-            // Local wallets (password-encrypted Substrate wallets)
-            local_wallet_list,
-            local_wallet_has_any,
-            local_wallet_get_active,
-            local_wallet_generate_mnemonic,
-            local_wallet_validate_mnemonic,
-            local_wallet_derive_address,
-            local_wallet_create,
-            local_wallet_set_active,
-            local_wallet_rename,
-            local_wallet_delete,
-            local_wallet_verify_password,
-            local_wallet_get_decrypted_mnemonic,
-            local_wallet_get_public_key,
-            local_wallet_export_backup,
-            local_wallet_export_backup_zip,
-            local_wallet_import_encrypted_backup,
-            local_wallet_import_encrypted_backup_from_zip,
             is_onboarding_done,
             set_onboarding_done,
             get_user_preference,
@@ -1401,12 +1350,10 @@ pub fn setup(builder: Builder<Wry>) -> Builder<Wry> {
 
         let win = app.get_webview_window("main").expect("main window not found");
 
-        // Open devtools on startup when `HIPPIUS_DEVTOOLS=1` is set in the
-        // environment. Compiled only in debug builds or when the opt-in
-        // `devtools` Cargo feature is enabled, so shipped release builds never
-        // expose the web inspector:
-        //     HIPPIUS_DEVTOOLS=1 pnpm tauri:static -- --release --features devtools
-        #[cfg(any(debug_assertions, feature = "devtools"))]
+        // Open devtools on startup when `HIPPIUS_DEVTOOLS=1` is set in debug
+        // builds (or release builds explicitly compiled with
+        // `--features release-devtools`).
+        #[cfg(any(debug_assertions, feature = "release-devtools"))]
         if std::env::var("HIPPIUS_DEVTOOLS").as_deref() == Ok("1") {
             info!("HIPPIUS_DEVTOOLS=1 — opening devtools on main window");
             win.open_devtools();
@@ -1639,5 +1586,27 @@ mod db_perms_tests {
             let wal_mode = std::fs::metadata(&wal).unwrap().permissions().mode() & 0o777;
             assert_eq!(wal_mode, 0o600, "WAL sidecar must be chmod 0600, got {wal_mode:o}");
         }
+    }
+}
+
+#[cfg(test)]
+mod argv_log_tests {
+    use super::redact_argv_for_log;
+
+    #[test]
+    fn redact_argv_strips_deep_link_query_strings() {
+        let argv = vec![
+            "Hippius".to_string(),
+            "hippiusapp://auth/callback?code=secret-code-123&token=secret-token-456".to_string(),
+            "HIPPIUSAPP://auth/callback?code=upper-secret".to_string(),
+            "--capture".to_string(),
+        ];
+        let safe = redact_argv_for_log(&argv);
+        assert_eq!(safe[0], "Hippius");
+        assert!(!safe[1].contains("secret-code-123"));
+        assert!(!safe[1].contains("secret-token-456"));
+        assert!(safe[1].starts_with("hippiusapp://"));
+        assert!(!safe[2].contains("upper-secret"));
+        assert_eq!(safe[3], "--capture");
     }
 }

@@ -1274,9 +1274,9 @@ fn toml_section<'a>(text: &'a str, header: &str) -> Vec<&'a str> {
 
 /// Release builds must never ship Tauri's web inspector (`devtools`) enabled by
 /// default: having `'devtools'` on `[dependencies].tauri` exposes DevTools in
-/// every production window. DevTools stays behind the opt-in `devtools` Cargo
-/// feature, and `main.rs` gates `open_devtools()` on `debug_assertions` or that
-/// feature.
+/// every production window. DevTools stays behind the opt-in `release-devtools`
+/// Cargo feature, and `main.rs` gates `open_devtools()` on `debug_assertions` or
+/// that feature.
 #[test]
 fn release_builds_keep_devtools_off_by_default() {
     let cargo_toml = repo_file("Cargo.toml");
@@ -1304,10 +1304,8 @@ fn release_builds_keep_devtools_off_by_default() {
 
     let features = toml_section(&cargo_toml, "[features]");
     assert!(
-        features
-            .iter()
-            .any(|line| *line == "devtools = [\"tauri/devtools\"]" || *line == "devtools = ['tauri/devtools']"),
-        "expected opt-in `devtools = [\"tauri/devtools\"]` feature in [features]"
+        features.contains(&"release-devtools = [\"tauri/devtools\"]"),
+        "expected opt-in `release-devtools = [\"tauri/devtools\"]` feature in [features]"
     );
     for line in &features {
         if line.starts_with("default ") || line.starts_with("default=") {
@@ -1320,7 +1318,7 @@ fn release_builds_keep_devtools_off_by_default() {
         for line in code_lines(&text) {
             assert!(
                 !line.contains("--features") || !line.contains("devtools"),
-                "{lane} must not pass `--features devtools`: {line}"
+                "{lane} must not pass a devtools feature: {line}"
             );
         }
     }
@@ -1337,10 +1335,8 @@ fn release_builds_keep_devtools_off_by_default() {
     for open_pos in open_positions {
         let window_start = open_pos.saturating_sub(4);
         assert!(
-            main_lines[window_start..open_pos]
-                .iter()
-                .any(|line| *line == "#[cfg(any(debug_assertions, feature = \"devtools\"))]"),
-            "open_devtools() at src/main.rs:{} must be gated with #[cfg(any(debug_assertions, feature = \"devtools\"))]",
+            main_lines[window_start..open_pos].contains(&"#[cfg(any(debug_assertions, feature = \"release-devtools\"))]"),
+            "open_devtools() at src/main.rs:{} must be gated with #[cfg(any(debug_assertions, feature = \"release-devtools\"))]",
             open_pos + 1
         );
     }
@@ -1377,5 +1373,33 @@ fn dev_profile_omits_debug_info_and_lib_is_rlib_only() {
             !line.contains("CARGO_PROFILE_DEV_DEBUG"),
             "ci.yml must not override `[profile.dev]` debug setting via CARGO_PROFILE_DEV_DEBUG: {line}"
         );
+    }
+}
+
+/// Signed release workflows build cleanly without restoring or saving shared build caches
+/// while signing credentials are in scope.
+#[test]
+fn release_workflows_do_not_restore_build_caches() {
+    for lane in ["tauri-staging.yml", "tauri-beta.yml", "tauri-build.yml"] {
+        let text = repo_file(&format!("../.github/workflows/{lane}"));
+        let document: serde_yaml::Value = serde_yaml::from_str(&text).unwrap_or_else(|e| panic!("{lane} parses: {e}"));
+        for (job_name, body) in document["jobs"].as_mapping().unwrap_or_else(|| panic!("{lane} has jobs")) {
+            for step in body["steps"].as_sequence().into_iter().flatten() {
+                let uses = step["uses"].as_str().unwrap_or_default();
+                assert!(
+                    !uses.starts_with("swatinem/rust-cache@")
+                        && !uses.starts_with("actions/cache@")
+                        && !uses.starts_with("actions/cache/restore@")
+                        && !uses.starts_with("actions/cache/save@"),
+                    "{lane} job {job_name:?} must not use build cache action {uses:?}"
+                );
+                if uses.starts_with("actions/setup-node@") {
+                    assert!(
+                        step["with"].get("cache").is_none(),
+                        "{lane} job {job_name:?} must not enable `cache:` on actions/setup-node"
+                    );
+                }
+            }
+        }
     }
 }

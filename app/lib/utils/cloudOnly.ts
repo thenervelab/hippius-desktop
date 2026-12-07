@@ -1,5 +1,5 @@
 import type { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
-import { REMOTE_SOURCE_PREFIX } from "@/app/lib/hooks/use-nested-folder-listing";
+import { REMOTE_SOURCE_PREFIX } from "@/app/lib/utils/remoteSource";
 
 /**
  * True when a row has NO local copy on this machine:

@@ -52,6 +52,7 @@ const ROW_FILES = [
   "app/lib/utils/revealFile.ts",
   "app/lib/utils/renameGating.ts",
   "app/lib/utils/cloudOnly.ts",
+  "app/lib/utils/remoteSource.ts",
   "app/lib/utils/filePreviewType.ts",
   "app/lib/capture/editor/driveEntry.ts",
   "app/lib/tauri/captureEditor.ts",

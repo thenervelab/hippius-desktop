@@ -43,12 +43,9 @@ e2e-webdriver = ["dep:tauri-plugin-webdriver"]
 # See docs/plans/2026-06-29-netbird-vpn-vm-connections.md.
 netbird-vpn = ["dep:netbird-embed"]
 
-# Opt-in webview DevTools in release builds. OFF by default so shipped
-# production/beta/staging binaries never expose the web inspector (debug builds
-# enable DevTools automatically via Tauri). Pass `--features devtools` and
-# launch with `HIPPIUS_DEVTOOLS=1` only when inspecting a local release build.
-# Pinned off by default in `tests/release_lane_pins.rs`.
-devtools = ["tauri/devtools"]
+# Opt-in devtools for internal release diagnostics. Debug builds enable
+# devtools automatically; default production releases omit it.
+release-devtools = ["tauri/devtools"]
 
 [dependencies]
 tauri = { version = "2", features = [
@@ -116,7 +113,6 @@ ed25519-dalek-v3 = { package = "ed25519-dalek", version = "=3.0.0", default-feat
 zip = { version = "9.5.1", default-features = false, features = ["deflate", "aes-crypto"] }
 dotenvy = "0.15"
 base64 = "0.22"
-bs58 = "0.5"
 sha2 = "0.10"
 subxt = "0.38"
 subxt-signer = { version = "0.38", default-features = false, features = ["sr25519", "subxt", "std"] }
@@ -162,7 +158,6 @@ ring = "0.17"
 # ephemeral X25519 key (`shared_drives::invite_key`). Already in the graph
 # through the chat stack; `static_secrets` lets the KAT inject its secret.
 x25519-dalek = { version = "2", features = ["static_secrets"] }
-argon2 = "0.5"
 # No `rand` feature: `auth::mnemonic` fills the entropy itself and calls
 # `Mnemonic::from_entropy`, so bip39 never picks the RNG. hcfs-client and
 # subxt-signer keep their own bip39 2.x; phrases cross as strings.

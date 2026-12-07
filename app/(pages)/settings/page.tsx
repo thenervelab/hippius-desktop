@@ -13,7 +13,6 @@ import FinderExtensionSetting from "@/components/page-sections/settings/FinderEx
 import SkipTrashSetting from "@/components/page-sections/settings/SkipTrashSetting";
 import { isMacPlatform } from "@/app/lib/utils/isMacPlatform";
 import RecoveryPhraseSettings from "@/components/page-sections/settings/RecoveryPhraseSettings";
-import WalletSettings from "@/components/page-sections/settings/WalletSettings";
 import ApiTokenSection from "@/components/page-sections/settings/ApiTokenSection";
 import VPNSettings from "@/components/page-sections/settings/VPNSettings";
 import CustomizeRPC from "@/components/page-sections/settings/CustomizeRPC";
@@ -21,7 +20,6 @@ import InfoTooltip from "@/components/ui/info-tooltip";
 import NotificationSection from "@/components/page-sections/settings/NotificationSection";
 import {
   VPN_FEATURE_ENABLED,
-  WALLET_FEATURE_ENABLED,
   API_TOKEN_FEATURE_ENABLED,
 } from "@/app/lib/featureFlags";
 import { useCaptureAvailability } from "@/app/lib/capture/useCaptureAvailability";
@@ -82,14 +80,6 @@ const SECTION_META: Record<
       "Your theme choice is stored locally and applies right away. It only affects this device, so other devices and the web console keep their own setting.",
     showDescription: true,
   },
-  wallets: {
-    title: "Wallets",
-    description:
-      "Manage the local wallets stored on this device. Switch between them, rename, export a backup, or remove ones you no longer use.",
-    tooltip:
-      "Each local wallet is an encrypted copy of an access key on this device. Renaming and deleting only affects what's stored here — the underlying account on Hippius is unchanged. Always export a backup before deleting.",
-    showDescription: true,
-  },
   security: {
     title: "Security",
     description:
@@ -146,7 +136,6 @@ function SettingsContent() {
   // unreachable. See `resolveSettingsSection`.
   const section = resolveSettingsSection(searchParams.get("section"), {
     vpnEnabled: VPN_FEATURE_ENABLED,
-    walletEnabled: WALLET_FEATURE_ENABLED,
     apiTokenEnabled: API_TOKEN_FEATURE_ENABLED,
     captureEnabled: captureSection,
   });
@@ -195,10 +184,6 @@ function SettingsContent() {
         {captureSection && section === CAPTURE_SETTINGS_SECTION && <CaptureSettings />}
 
         {section === "appearance" && <AppearanceSettings />}
-
-        {/* Wallets is hidden behind the same release gate as the Wallet
-            sidebar entry (code kept). See featureFlags.ts. */}
-        {WALLET_FEATURE_ENABLED && section === "wallets" && <WalletSettings />}
 
         {section === "security" && <RecoveryPhraseSettings />}
 

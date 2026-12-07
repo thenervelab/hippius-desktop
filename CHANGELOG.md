@@ -38,6 +38,11 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 - **Links per person show how to upgrade on the free plan.** Links per person come with paid Drive plans, so on the free plan the box for adding people is replaced by an upgrade card, and any links already made stay listed to copy or turn off.
 - The sign-in screen now shows what Hippius Drive does, in livelier slides: a network that keeps your files when part of it goes offline, files locked on your computer before they leave it, and screen recordings you can send as a link.
 - **A recording's link is copied the moment you stop recording.** You can paste it in chat straight away while the recording finishes uploading, and the chat shows its preview picture right away; the card shows how far the upload has got, and if the upload fails the card and the notification tell you the copied link won't open, and the card offers Retry. Long recordings also upload faster.
+- **Word, PowerPoint and web page previews work better.** Word previews show which page you are on and fit the window, numbered lists, drawings and slide pictures show correctly, links open in your browser from a Links button, and Escape and the arrow keys keep working after you click inside a preview.
+
+### Removed
+
+- The Wallet page (balance, send, receive, bridge and staking) is removed from the desktop app.
 
 ### Added
 
@@ -106,6 +111,7 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 - **Developer tools are disabled in released builds.** The built-in web inspector can no longer be opened in shipped versions of Hippius.
 - **A damaged Word, Excel or PowerPoint file can no longer freeze Hippius.** Previews now check these files before opening them, and one that is broken or built to overload the viewer shows a Download button instead.
 - **Signing in with your recovery phrase uses an updated signing library that fixes a timing weakness.**
+- **Signing in with your recovery phrase only signs a real Hippius sign-in request.** If the server sends anything unexpected, Hippius refuses to sign it and says plainly that sign-in couldn't be completed, instead of saying your recovery phrase is wrong.
 - **Signing in with your recovery phrase now proves the whole wallet is yours.** Hippius checks this so nobody else can claim your wallet's account, and will soon require it, so update before then to keep signing in from the app.
 - **Share link addresses stay out of error messages and support logs.** When Insights or a chat preview can't reach Hippius, the message no longer shows the link's address, and logs you attach to a support ticket hide share links and their keys.
 - **New invite links no longer contain the key to your drive.** Once Hippius turns this on, a drive or folder invite link holds a key of its own, and Hippius hands over the drive's key only to someone signed in who can still join, so a leaked invite link is useless after it is revoked or used up. Older invite links are marked "Old invite link" in Manage access, and Replace swaps one for a new link with the same access and turns the old one off.
@@ -284,6 +290,8 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 
 ### Fixed
 
+- **Screen recordings with system audio on Windows 11 no longer crash at startup.**
+- **Shared drives synced to your computer now show who added each file.** In a locally synced shared drive, the Added by column and File details now show the teammate (or You / Owner) who uploaded each synced file instead of leaving it blank or attributing everything to the owner. Folders still show a dash.
 - Files you delete or move leave the list right away, and come back with a message if it fails.
 - Moving files shows "Moving…" the moment you start, then where they went or why they couldn't move.
 - Moving a file in a drive you only browse no longer fails with "no longer there" for files uploaded from a Mac or Windows computer, and no longer waits on large drives.

@@ -22,24 +22,9 @@ const DEFAULT_DISPLAY_DECIMALS: usize = 6;
 /// Returns `"0"` for zero, for empty input, and for any non-digit input.
 /// Trailing zeros in the fractional part are stripped, so `"1500000000000000000"`
 /// becomes `"1.5"` rather than `"1.500000000000000000"`. The fractional
-/// part is truncated to [`DEFAULT_DISPLAY_DECIMALS`] digits — callers
-/// that need more precision should pass the raw planck string to
-/// [`planck_to_hip_full`].
+/// part is truncated to [`DEFAULT_DISPLAY_DECIMALS`] digits.
 pub fn planck_to_hip(planck: &str) -> String {
     planck_to_hip_with_decimals(planck, DEFAULT_DISPLAY_DECIMALS)
-}
-
-/// Same as [`planck_to_hip`] but keeps the full 18-digit fractional part
-/// (trailing zeros still stripped). Used when the caller needs maximum
-/// precision, e.g. for pre-filling a "send max" field where the UI
-/// value round-trips back to planck for validation.
-///
-/// Exposed as a Tauri command so the frontend can ask for full
-/// precision on demand (e.g. on a max-button click) without every
-/// balance-returning command shipping two copies of each amount.
-#[tauri::command]
-pub fn planck_to_hip_full(planck: String) -> String {
-    planck_to_hip_with_decimals(&planck, DECIMALS as usize)
 }
 
 /// Normalize an indexer-supplied numeric string to plain decimal digits.
@@ -158,7 +143,6 @@ pub(crate) fn planck_to_hip_with_decimals(planck: &str, max_fraction_digits: usi
 }
 
 /// Convert a human-readable amount (e.g. "1.5") to planck string (18 decimals).
-#[tauri::command]
 pub fn to_plancks(amount: String) -> Result<String, crate::error::AppError> {
     if amount.is_empty() {
         return Err(crate::error::AppError::Validation("Invalid amount".into()));
@@ -308,9 +292,12 @@ mod tests {
     }
 
     #[test]
-    fn planck_to_hip_full_keeps_precision() {
-        assert_eq!(planck_to_hip_full("1".to_string()), "0.000000000000000001");
-        assert_eq!(planck_to_hip_full("123456789012345678".to_string()), "0.123456789012345678");
+    fn planck_to_hip_with_all_decimals_keeps_precision() {
+        assert_eq!(planck_to_hip_with_decimals("1", DECIMALS as usize), "0.000000000000000001");
+        assert_eq!(
+            planck_to_hip_with_decimals("123456789012345678", DECIMALS as usize),
+            "0.123456789012345678"
+        );
     }
 
     #[test]

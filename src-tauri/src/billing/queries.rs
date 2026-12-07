@@ -6,9 +6,7 @@
 use crate::api::client::ApiClient;
 use crate::api::indexer::IndexerClient;
 use crate::error::AppError;
-use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
 
 /// Hard cap on indexer `limit` query-param values for chart endpoints.
 ///
@@ -28,29 +26,6 @@ const INDEXER_MAX_LIMIT: i64 = 2000;
 struct IndexerResponse<T> {
     #[serde(default)]
     data: Vec<T>,
-}
-
-/// Row from the system balance endpoint (`/system-account-balance`).
-#[derive(Deserialize, Default)]
-struct BalanceRow {
-    account_id: Option<String>,
-    free_balance: Option<String>,
-    processed_timestamp: Option<String>,
-    #[serde(default)]
-    block_number: i64,
-    #[serde(default)]
-    timestamp: i64,
-}
-
-/// Row from the balance transfers endpoint (`/balance-transfers`).
-#[derive(Deserialize, Default)]
-struct TransferRow {
-    from_account: Option<String>,
-    to_account: Option<String>,
-    amount: Option<String>,
-    block_number: Option<i64>,
-    event_index: Option<i64>,
-    processed_timestamp: Option<String>,
 }
 
 /// Nested event data within a credit event row.
@@ -297,174 +272,6 @@ pub(crate) async fn fetch_drive_storage_stats(state: &crate::app_state::AppState
 // ---------------------------------------------------------------------------
 // UI-ready typed commands (replace frontend select callbacks)
 // ---------------------------------------------------------------------------
-
-/// Normalize a timestamp — API sometimes sends seconds instead of milliseconds.
-fn unit_safe_ms(t: i64) -> i64 {
-    if t < 1_000_000_000_000 { t * 1000 } else { t }
-}
-
-/// Parse an ISO timestamp string to epoch milliseconds.
-fn parse_iso_ms(s: &str) -> Option<i64> {
-    chrono::DateTime::parse_from_rfc3339(s)
-        .or_else(|_| chrono::NaiveDateTime::parse_from_str(s, "%Y-%m-%dT%H:%M:%S%.f").map(|n| n.and_utc().fixed_offset()))
-        .ok()
-        .map(|dt| dt.timestamp_millis())
-}
-
-/// Get the best timestamp for a row (prefer processed_timestamp over numeric).
-fn best_timestamp(processed: Option<&str>, numeric: i64) -> i64 {
-    processed.and_then(parse_iso_ms).unwrap_or_else(|| unit_safe_ms(numeric))
-}
-
-/// Convert epoch milliseconds to a `NaiveDate` for use as HashMap key.
-fn day_date(ms: i64) -> NaiveDate {
-    chrono::DateTime::from_timestamp_millis(ms).unwrap_or_default().date_naive()
-}
-
-// ── Credits (deduplicated, day-bucketed) ────────────────────────────────
-
-// ── System balance (deduplicated, day-bucketed) ─────────────────────────
-
-/// UI-ready balance data point, deduplicated to latest per day.
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct BalanceObject {
-    pub account_id: String,
-    pub block_number: i64,
-    pub free_balance: String,
-    pub total_balance: String,
-    pub timestamp: String,
-}
-
-/// Fetch balance history, deduplicate to latest-per-day, return UI-ready.
-/// Replaces the `select` callback in `useSystemBalance.ts`.
-#[tauri::command]
-pub async fn get_system_balance(
-    state: tauri::State<'_, crate::app_state::AppState>,
-    account_id: String,
-    page: Option<i64>,
-    limit: Option<i64>,
-) -> Result<Vec<BalanceObject>, AppError> {
-    let indexer = IndexerClient::from_env(state.api_client.clone())?;
-    let page_str = page.unwrap_or(1).to_string();
-    // Server-side cap, mirroring the other indexer readers. The
-    // FE's `useSystemBalance.ts` default of 20_000 is silently clamped
-    // to INDEXER_MAX_LIMIT here.
-    let limit_str = limit.unwrap_or(INDEXER_MAX_LIMIT).min(INDEXER_MAX_LIMIT).to_string();
-    let params = vec![
-        ("account_id", account_id.as_str()),
-        ("page", page_str.as_str()),
-        ("limit", limit_str.as_str()),
-    ];
-
-    let resp: IndexerResponse<BalanceRow> = indexer.get("/system-account-balance", &params).await?;
-
-    let mut by_day: HashMap<NaiveDate, (i64, &BalanceRow)> = HashMap::new();
-    for row in &resp.data {
-        let ts = best_timestamp(row.processed_timestamp.as_deref(), row.timestamp);
-        let key = day_date(ts);
-        let entry = by_day.entry(key).or_insert((ts, row));
-        if ts > entry.0 {
-            *entry = (ts, row);
-        }
-    }
-
-    let mut results: Vec<BalanceObject> = by_day
-        .into_iter()
-        .map(|(_date, (ts, row))| {
-            let free = row.free_balance.clone().unwrap_or_else(|| "0".into());
-            BalanceObject {
-                account_id: row.account_id.clone().unwrap_or_default(),
-                block_number: row.block_number,
-                free_balance: free.clone(),
-                total_balance: free,
-                timestamp: chrono::DateTime::from_timestamp_millis(ts).map(|d| d.to_rfc3339()).unwrap_or_default(),
-            }
-        })
-        .collect();
-    results.sort_by_key(|b| std::cmp::Reverse(b.block_number));
-    Ok(results)
-}
-
-// ── Balance transfers (parsed amounts, composite IDs) ───────────────────
-
-/// UI-ready balance transfer.
-///
-/// `amount_planck` carries the raw indexer value (planck digits as a
-/// decimal string) so no precision is lost above 2^53 planck (~9 HIP).
-/// The frontend renders `amount_hip`, which is the same value run
-/// through [`crate::blockchain::convert::planck_to_hip`] — the prior
-/// `amount: f64` field silently rounded large transfers.
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct TransferObject {
-    pub id: String,
-    pub block: i64,
-    pub amount_planck: String,
-    pub amount_hip: String,
-    pub from: String,
-    pub to: String,
-    pub date: String,
-    /// "Sent", "Received", or "-" based on the querying account.
-    pub direction: String,
-}
-
-/// Fetch balance transfers with parsed amounts and composite IDs.
-/// Replaces the `select` callback in `useBalanceTransactions.ts`.
-#[tauri::command]
-pub async fn get_balance_transfers(
-    state: tauri::State<'_, crate::app_state::AppState>,
-    account_id: String,
-    page: Option<i64>,
-    limit: Option<i64>,
-) -> Result<Vec<TransferObject>, AppError> {
-    let indexer = IndexerClient::from_env(state.api_client.clone())?;
-    let page_str = page.unwrap_or(1).to_string();
-    let limit_str = limit.unwrap_or(10).min(INDEXER_MAX_LIMIT).to_string();
-    let params = vec![
-        ("account", account_id.as_str()),
-        ("page", page_str.as_str()),
-        ("limit", limit_str.as_str()),
-    ];
-
-    let resp: IndexerResponse<TransferRow> = indexer.get("/balance-transfers", &params).await?;
-
-    Ok(resp
-        .data
-        .iter()
-        .map(|row| {
-            let block = row.block_number.unwrap_or(0);
-            let event_idx = row.event_index.unwrap_or(0);
-            let from = row.from_account.clone().unwrap_or_default();
-            let to = row.to_account.clone().unwrap_or_default();
-            let direction = if from == account_id {
-                "Sent"
-            } else if to == account_id {
-                "Received"
-            } else {
-                "-"
-            }
-            .to_string();
-            // The indexer returns scientific-notation strings for large
-            // amounts (e.g. "1.23e+20"). Normalize to plain decimal digits
-            // so the planck→HIP divmod and bigint comparisons downstream
-            // never see an "e" that would fail the digit check.
-            let raw_amount = row.amount.as_deref().unwrap_or("0");
-            let amount_planck = crate::blockchain::convert::normalize_decimal_digits(raw_amount);
-            let amount_hip = crate::blockchain::convert::planck_to_hip(&amount_planck);
-            TransferObject {
-                id: format!("{block}-{event_idx}"),
-                block,
-                amount_planck,
-                amount_hip,
-                from,
-                to,
-                date: row.processed_timestamp.clone().unwrap_or_default(),
-                direction,
-            }
-        })
-        .collect())
-}
 
 // ── Billing transactions (payment type classified) ──────────────────────
 
