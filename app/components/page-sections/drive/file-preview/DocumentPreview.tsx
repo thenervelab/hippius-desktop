@@ -1,79 +1,75 @@
 "use client";
 
-import { previewByteCap } from "@/app/lib/utils/filePreviewType";
+import { useCallback, useState } from "react";
 
-import RenderedFilePreview from "./RenderedFilePreview";
+import { previewByteCap } from "@/app/lib/utils/filePreviewType";
+import {
+  sanitizeDomTree,
+  wrapSandboxedPreviewHtml,
+} from "@/app/lib/utils/preview/sanitizeMarkup";
+import { cn } from "@/lib/utils";
+
+import { PreviewError, PreviewLoading } from "./PreviewState";
+import { PreviewPane } from "./PreviewSurface";
+import { abortError, usePreviewResource } from "./usePreviewResource";
 
 const PAGE_SELECTOR = "section.docx";
-const SAFE_LINK = /^(https?:|mailto:|#)/i;
+const DOCUMENT_SANDBOX = "";
 
 /**
- * docx-preview builds its page DOM with `createElement`, so the only
- * file-controlled attribute that could run script is a hyperlink target. A
- * `javascript:` href in a Word document is otherwise a live click target
- * inside the main WebView.
+ * Base frame styles matching the viewer's centered paper presentation while
+ * keeping document pages readable on narrow windows without horizontal bleed.
  */
-function sanitizeLinks(body: HTMLElement): void {
-  for (const anchor of Array.from(body.querySelectorAll("a"))) {
-    const href = anchor.getAttribute("href") ?? "";
-    if (!SAFE_LINK.test(href)) {
-      anchor.removeAttribute("href");
-      continue;
-    }
-    if (!href.startsWith("#")) {
-      anchor.setAttribute("target", "_blank");
-      anchor.setAttribute("rel", "noopener noreferrer");
-    }
+const DOCUMENT_BASE_CSS = `
+  html, body {
+    margin: 0;
+    padding: 16px;
+    background: transparent;
+    box-sizing: border-box;
   }
+  *, *::before, *::after {
+    box-sizing: border-box;
+  }
+  .docx-wrapper {
+    background: transparent !important;
+    padding: 0 !important;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  .docx-wrapper > section.docx {
+    max-width: 100%;
+    overflow-x: auto;
+    margin-bottom: 16px !important;
+    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.14) !important;
+  }
+  .docx-wrapper > section.docx:last-child {
+    margin-bottom: 0 !important;
+  }
+`;
+
+interface RenderedDocument {
+  srcDoc: string;
+  pageCount: number;
 }
 
 /**
- * Word pages have a fixed physical width (816px for US Letter). Scale the
- * rendered document down when the viewer is narrower, so a narrow window shows
- * a whole page rather than a horizontal scrollbar.
+ * Render a DOCX off-DOM, sanitise both its generated `<style>` blocks and body
+ * DOM, and wrap the result for a fully sandboxed `<iframe sandbox="" srcDoc>`.
+ * Untrusted document styles and markup never enter the main WebView DOM.
  */
-function fitPagesToWidth(body: HTMLDivElement): () => void {
-  const wrapper = body.querySelector<HTMLElement>(".docx-wrapper");
-  if (!wrapper) return () => {};
-
-  const apply = () => {
-    const page = wrapper.querySelector<HTMLElement>(PAGE_SELECTOR);
-    const pageWidth = page?.offsetWidth ?? 0;
-    const available = body.clientWidth;
-    const scale =
-      pageWidth > 0 && available > 0 ? Math.min(1, available / pageWidth) : 1;
-    wrapper.style.transformOrigin = "top center";
-    wrapper.style.transform = scale < 1 ? `scale(${scale})` : "";
-    // The transform is visual only, so the layout box is shrunk to match or
-    // the scroller would keep the unscaled height.
-    body.style.height =
-      scale < 1 ? `${Math.ceil(wrapper.offsetHeight * scale)}px` : "";
-  };
-
-  apply();
-  if (typeof ResizeObserver === "undefined") {
-    return () => {
-      body.style.height = "";
-    };
-  }
-  const observer = new ResizeObserver(apply);
-  observer.observe(body);
-  return () => {
-    observer.disconnect();
-    body.style.height = "";
-  };
-}
-
-async function renderDocument(
+async function parseDocument(
   bytes: Uint8Array,
-  body: HTMLDivElement,
-  styles: HTMLDivElement,
   signal: AbortSignal,
-) {
+): Promise<RenderedDocument> {
   // Loaded on demand so docx-preview and its JSZip dependency stay out of the
   // main bundle for the many sessions that never open a Word file.
   const { renderAsync } = await import("docx-preview");
-  if (signal.aborted) return;
+  if (signal.aborted) throw abortError();
+
+  const offscreen = document.implementation.createHTMLDocument("");
+  const styles = offscreen.createElement("div");
+  const body = offscreen.createElement("div");
 
   try {
     await renderAsync(bytes, body, styles, {
@@ -88,7 +84,7 @@ async function renderDocument(
       ignoreWidth: false,
       inWrapper: true,
       // Alt chunks embed arbitrary foreign content (including HTML) inside the
-      // document part; not rendering them keeps that out of the WebView.
+      // document part; not rendering them keeps that out of the preview.
       renderAltChunks: false,
       renderChanges: true,
       renderComments: false,
@@ -96,37 +92,82 @@ async function renderDocument(
       renderFooters: true,
       renderFootnotes: true,
       renderHeaders: true,
-      useBase64URL: false,
+      // Inline images as `data:` URIs so they render cleanly inside an opaque
+      // `sandbox=""` iframe across WKWebView, WebView2, and WebKitGTK.
+      useBase64URL: true,
     });
   } catch {
     throw new Error("This Word document could not be opened.");
   }
 
-  if (signal.aborted) return;
-  if (!body.querySelector(PAGE_SELECTOR)) {
+  if (signal.aborted) throw abortError();
+  const pageCount = body.querySelectorAll(PAGE_SELECTOR).length;
+  if (pageCount === 0) {
     throw new Error("This document has no previewable pages.");
   }
-  sanitizeLinks(body);
-  return fitPagesToWidth(body);
+
+  sanitizeDomTree(styles, { hardenLinks: true });
+  sanitizeDomTree(body, { hardenLinks: true });
+
+  const srcDoc = wrapSandboxedPreviewHtml({
+    baseCss: DOCUMENT_BASE_CSS,
+    stylesHtml: styles.innerHTML,
+    bodyHtml: body.innerHTML,
+  });
+
+  return { srcDoc, pageCount };
 }
 
 /**
- * DOCX rendered as centred, paginated document pages with their own paper
- * colour and drop shadow — the Google Drive / Dropbox presentation, rather
- * than the file's text poured into a generic card.
+ * DOCX rendered as centred, paginated document pages inside an isolated
+ * `sandbox=""` iframe so file-controlled styles and markup can never affect
+ * the main application window or make outbound requests.
  */
 export default function DocumentPreview({ localPath }: { localPath: string }) {
+  const parse = useCallback(parseDocument, []);
+  const state = usePreviewResource(
+    localPath,
+    previewByteCap("document"),
+    parse,
+    { format: "document" },
+  );
+  const [loadedPath, setLoadedPath] = useState<string | null>(null);
+  const frameReady = loadedPath === localPath;
+
+  if (state.status === "loading") {
+    return <PreviewLoading title="Opening document…" />;
+  }
+  if (state.status === "error") {
+    return (
+      <PreviewError
+        title="Couldn't preview this document"
+        description={state.message}
+      />
+    );
+  }
+
   return (
-    <RenderedFilePreview
-      localPath={localPath}
-      maxBytes={previewByteCap("document")}
-      format="document"
-      loadingTitle="Opening document…"
-      errorTitle="Couldn't preview this document"
-      render={renderDocument}
-      pageSelector={PAGE_SELECTOR}
-      pageLabel="page"
-      bodyClassName="[&_.docx-wrapper]:!bg-transparent [&_.docx-wrapper]:!p-0 [&_.docx-wrapper>section.docx]:!mb-4 [&_.docx-wrapper>section.docx]:!shadow-[0_2px_12px_rgba(0,0,0,0.14)] [&_.docx-wrapper>section.docx:last-child]:!mb-0"
-    />
+    <PreviewPane>
+      <div className="relative flex min-h-0 w-full flex-1">
+        <iframe
+          key={localPath}
+          srcDoc={state.data.srcDoc}
+          sandbox={DOCUMENT_SANDBOX}
+          referrerPolicy="no-referrer"
+          title="Document preview"
+          data-page-count={state.data.pageCount}
+          onLoad={() => setLoadedPath(localPath)}
+          className={cn(
+            "min-h-0 w-full flex-1 border-none bg-transparent transition-opacity",
+            frameReady ? "opacity-100" : "opacity-0",
+          )}
+        />
+        {!frameReady ? (
+          <div className="absolute inset-0 flex">
+            <PreviewLoading title="Opening document…" />
+          </div>
+        ) : null}
+      </div>
+    </PreviewPane>
   );
 }

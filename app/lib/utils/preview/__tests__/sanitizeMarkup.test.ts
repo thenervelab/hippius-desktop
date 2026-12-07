@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  SANDBOXED_PREVIEW_CSP,
   sanitizeCss,
+  sanitizeDomTree,
   sanitizeHtmlDocument,
   sanitizeSvgDocument,
+  withSandboxedPreviewCsp,
+  wrapSandboxedPreviewHtml,
 } from "@/app/lib/utils/preview/sanitizeMarkup";
 
 /**
@@ -113,6 +117,96 @@ describe("sanitizeCss", () => {
     expect(sanitizeCss("a{background:url(data:image/png;base64,AAA)}")).toContain("data:image/png");
     expect(sanitizeCss("a{background:url('https://x.test/a.png')}")).toContain("none");
     expect(sanitizeCss("a{background:url(//x.test/a.png)}")).not.toContain("x.test");
+  });
+
+  it("neutralises CSS comments, hex escapes, image-set(), and src() references", () => {
+    expect(sanitizeCss("@\\69 mport url('https://evil.test/a.css');")).not.toContain("evil.test");
+    expect(sanitizeCss('@import "https://evil.test/a;b.css"; body{color:red}')).toBe(
+      " body{color:red}",
+    );
+    expect(sanitizeCss("body{background:\\75 rl(/**/https://tracker.test/p.png)}")).not.toContain(
+      "tracker.test",
+    );
+    expect(
+      sanitizeCss("body{background:image-set('https://tracker.test/a.png' 1x);color:red}"),
+    ).toBe("body{background:none;color:red}");
+    expect(
+      sanitizeCss(
+        "body{background:image-set(url('https://tracker.test/a.png') 1x, url('https://tracker.test/b.png') 2x);color:green}",
+      ),
+    ).toBe("body{background:none;color:green}");
+    expect(sanitizeCss("body{background:src('https://tracker.test/a.png')}")).not.toContain(
+      "tracker.test",
+    );
+    expect(
+      sanitizeCss(`body{background:url("https://tracker.test/a)b.png");color:blue}`),
+    ).toBe("body{background:none;color:blue}");
+  });
+
+  it("keeps same-document SVG fragment url(#id) references and prevents </style> closing tags", () => {
+    expect(sanitizeCss("path{fill:url(#grad0);clip-path:url(#clip_1)}")).toBe(
+      "path{fill:url(#grad0);clip-path:url(#clip_1)}",
+    );
+    expect(sanitizeCss("path{fill:url(https://evil.test/x.svg#grad0)}")).toBe("path{fill:none}");
+    const escaped = sanitizeCss("body{content:'</st\\79 le><img src=x>'}</style>");
+    expect(escaped.toLowerCase()).not.toContain("</style");
+    expect(escaped).not.toContain("</");
+  });
+});
+
+describe("sanitizeDomTree & sandboxed wrappers", () => {
+  it("removes template elements, SVG animate/set/feImage, and hardens external links", () => {
+    const doc = document.implementation.createHTMLDocument("");
+    const root = doc.createElement("div");
+    root.innerHTML =
+      `<template><script>alert(1)</script></template>` +
+      `<svg><animate attributeName="href"/><set/><feImage href="https://tracker.test/x.png"/></svg>` +
+      `<a href="https://example.com">ok</a><a href="javascript:alert(1)">bad</a>`;
+    sanitizeDomTree(root, { hardenLinks: true });
+
+    expect(root.querySelector("template")).toBeNull();
+    expect(root.querySelector("animate")).toBeNull();
+    expect(root.querySelector("set")).toBeNull();
+    expect(root.querySelector("feimage")).toBeNull();
+    const links = Array.from(root.querySelectorAll("a"));
+    expect(links[0].getAttribute("target")).toBe("_blank");
+    expect(links[0].getAttribute("rel")).toBe("noopener noreferrer");
+    expect(links[1].hasAttribute("href")).toBe(false);
+  });
+
+  it("wraps preview markup with a restrictive CSP meta tag", () => {
+    const wrapped = wrapSandboxedPreviewHtml({
+      baseCss: "body{margin:0}",
+      stylesHtml: "<style>p{color:black}</style>",
+      bodyHtml: "<p>hello</p>",
+    });
+    expect(wrapped).toContain(SANDBOXED_PREVIEW_CSP);
+    expect(wrapped).toContain("<p>hello</p>");
+
+    const htmlWithCsp = withSandboxedPreviewCsp("<html><head></head><body>hi</body></html>");
+    expect(htmlWithCsp).toContain(SANDBOXED_PREVIEW_CSP);
+
+    const attrHead = withSandboxedPreviewCsp('<html data-x="<head>"><body><p>hi</p></body></html>');
+    const parsed = new DOMParser().parseFromString(attrHead, "text/html");
+    expect(parsed.head.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute("content")).toBe(
+      SANDBOXED_PREVIEW_CSP,
+    );
+    expect(parsed.documentElement.getAttribute("data-x")).toBe("<head>");
+  });
+
+  it("preserves same-document SVG <use href='#id'> references while stripping remote ones", () => {
+    const doc = document.implementation.createHTMLDocument("");
+    const root = doc.createElement("div");
+    root.innerHTML =
+      `<svg><defs><clipPath id="clip0"></clipPath></defs>` +
+      `<use href="#clip0"/><use xlink:href="#clip0"/>` +
+      `<use href="https://evil.test/sprites.svg#icon"/></svg>`;
+    sanitizeDomTree(root);
+
+    const uses = Array.from(root.querySelectorAll("use"));
+    expect(uses[0].getAttribute("href")).toBe("#clip0");
+    expect(uses[1].getAttribute("xlink:href")).toBe("#clip0");
+    expect(uses[2].hasAttribute("href")).toBe(false);
   });
 });
 

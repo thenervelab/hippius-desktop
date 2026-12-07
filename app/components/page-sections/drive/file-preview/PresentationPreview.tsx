@@ -3,6 +3,10 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 
 import { previewByteCap } from "@/app/lib/utils/filePreviewType";
+import {
+  sanitizeDomTree,
+  wrapSandboxedPreviewHtml,
+} from "@/app/lib/utils/preview/sanitizeMarkup";
 import { cn } from "@/lib/utils";
 
 import PreviewPager from "./PreviewPager";
@@ -11,21 +15,33 @@ import { PreviewPane } from "./PreviewSurface";
 import { abortError, usePreviewResource } from "./usePreviewResource";
 
 /**
- * Every slide is a live SVG in the filmstrip as well as the main view, so a
- * deck is bounded before anything is rendered. 300 slides is far beyond any
- * real deck and still finite for a hostile one.
+ * Every slide is rendered in the filmstrip as well as the main view, so a deck
+ * is bounded before anything is rendered. 300 slides is far beyond any real
+ * deck and still finite for a hostile one.
  */
 const MAX_PREVIEW_SLIDES = 300;
-const SAFE_LINK = /^(?:https?:|mailto:)/i;
+const SLIDE_SANDBOX = "";
 
 /**
- * pptx-viewer renders slide text into `<foreignObject>` HTML, which inherits
- * the page's styles. Tailwind's preflight (`line-height: 1.5`, the app font,
- * the theme text colour) makes every text box taller than PowerPoint laid it
- * out and clips it, so each slide restores browser defaults for its subtree.
+ * Base slide frame styles: restore standard text metrics inside `<foreignObject>`
+ * HTML and scale the SVG to fill the frame without scrollbars.
  */
-const SLIDE_RESET_CLASS =
-  "text-black [line-height:normal] [font-family:Arial,Helvetica,sans-serif] [&_p]:m-0 [&_a]:cursor-pointer";
+const SLIDE_BASE_CSS = `
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #ffffff;
+    color: #000000;
+    line-height: normal;
+    font-family: Arial, Helvetica, sans-serif;
+  }
+  p { margin: 0; }
+  a { cursor: pointer; }
+  svg { display: block; width: 100%; height: 100%; }
+`;
 
 interface PresentationPreviewData {
   slideCount: number;
@@ -33,74 +49,8 @@ interface PresentationPreviewData {
   /** Slide width / height, so the stage keeps the deck's own aspect. */
   aspectRatio: number;
   notes: string[];
-  renderSlide: (index: number, container: HTMLElement) => void;
+  renderSlideSrcDoc: (index: number) => Promise<string>;
   dispose: () => void;
-}
-
-const FORBIDDEN_TAGS = new Set([
-  "script",
-  "iframe",
-  "object",
-  "embed",
-  "link",
-  "meta",
-  "base",
-  "form",
-  "style",
-  "template",
-  "frame",
-  "frameset",
-  "applet",
-  "video",
-  "audio",
-]);
-const URL_ATTRIBUTES = new Set([
-  "href",
-  "src",
-  "xlink:href",
-  "action",
-  "formaction",
-  "srcdoc",
-]);
-
-/**
- * Scrubs the slide DOM the renderer just built.
- *
- * pptx-viewer composes most of a slide with `createElement`, but its table
- * path goes through `innerHTML`, so file-controlled markup can reach the DOM.
- * This is defence in depth for that one sink: forbidden elements are removed,
- * event handlers stripped, and only http(s)/mailto links stay clickable.
- */
-function scrubRenderedSlide(root: HTMLElement): void {
-  for (const element of Array.from(root.querySelectorAll("*"))) {
-    if (FORBIDDEN_TAGS.has(element.tagName.toLowerCase())) {
-      element.remove();
-      continue;
-    }
-    for (const attribute of Array.from(element.attributes)) {
-      const name = attribute.name.toLowerCase();
-      const value = attribute.value.trim().toLowerCase();
-      if (name.startsWith("on")) {
-        element.removeAttribute(attribute.name);
-      } else if (
-        URL_ATTRIBUTES.has(name) &&
-        (value.startsWith("javascript:") ||
-          value.startsWith("vbscript:") ||
-          name === "srcdoc")
-      ) {
-        element.removeAttribute(attribute.name);
-      }
-    }
-  }
-  for (const anchor of Array.from(root.querySelectorAll("a"))) {
-    const href = anchor.getAttribute("href") ?? "";
-    if (!SAFE_LINK.test(href)) {
-      anchor.removeAttribute("href");
-      continue;
-    }
-    anchor.setAttribute("target", "_blank");
-    anchor.setAttribute("rel", "noopener noreferrer");
-  }
 }
 
 /**
@@ -175,6 +125,84 @@ function applyFontFallbacks(root: HTMLElement): void {
   }
 }
 
+/** Raster image media types permitted when inlining slide `blob:` URLs. */
+const SAFE_RASTER_IMAGE_MIMES = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/jpg",
+  "image/gif",
+  "image/webp",
+  "image/bmp",
+  "image/avif",
+  "image/x-icon",
+  "image/vnd.microsoft.icon",
+]);
+
+/**
+ * Convert a `blob:` image URL created by `pptx-viewer` into an inline `data:`
+ * URI so the image renders inside an opaque `sandbox=""` iframe across every
+ * WebView (WKWebView, WebView2, WebKitGTK). Only allowlisted raster MIME
+ * essences (stripping `;charset=...` parameters) are accepted.
+ */
+async function blobUrlToSafeDataUri(url: string): Promise<string | null> {
+  try {
+    const response = await fetch(url);
+    const blob = await response.blob();
+    const mime = (blob.type.split(";")[0] ?? "").trim().toLowerCase();
+    if (!SAFE_RASTER_IMAGE_MIMES.has(mime)) {
+      return null;
+    }
+    return await new Promise<string | null>((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const result = typeof reader.result === "string" ? reader.result : null;
+        if (!result || !/^data:image\/(?!svg\+xml)/i.test(result)) {
+          resolve(null);
+          return;
+        }
+        resolve(result);
+      };
+      reader.onerror = () => resolve(null);
+      reader.readAsDataURL(blob);
+    });
+  } catch {
+    return null;
+  }
+}
+
+async function inlineBlobSubresources(
+  root: HTMLElement,
+  blobCache: Map<string, Promise<string | null>>,
+): Promise<void> {
+  const attrs = ["src", "href", "xlink:href"] as const;
+  const targets: Array<{ element: Element; attr: string; url: string }> = [];
+
+  for (const element of Array.from(root.querySelectorAll("img, image"))) {
+    for (const attr of attrs) {
+      const value = element.getAttribute(attr)?.trim();
+      if (value && value.toLowerCase().startsWith("blob:")) {
+        targets.push({ element, attr, url: value });
+      }
+    }
+  }
+
+  await Promise.all(
+    targets.map(async ({ element, attr, url }) => {
+      let pending = blobCache.get(url);
+      if (!pending) {
+        pending = blobUrlToSafeDataUri(url);
+        blobCache.set(url, pending);
+      }
+      const dataUri = await pending;
+      if (dataUri) {
+        element.setAttribute(attr, dataUri);
+      } else {
+        element.removeAttribute(attr);
+      }
+    }),
+  );
+}
+
 async function parsePresentation(
   bytes: Uint8Array,
   signal: AbortSignal,
@@ -198,6 +226,37 @@ async function parsePresentation(
 
   const { width, height } = presentation.slideSize;
   const slideCount = Math.min(presentation.slides.length, MAX_PREVIEW_SLIDES);
+  const blobCache = new Map<string, Promise<string | null>>();
+  const slideCache = new Map<number, Promise<string>>();
+
+  const buildSlideSrcDoc = async (index: number): Promise<string> => {
+    // Render into a detached HTML document so untrusted table `innerHTML` and
+    // styles never touch the live main WebView DOM.
+    const offscreen = document.implementation.createHTMLDocument("");
+    const container = offscreen.createElement("div");
+    renderSlideToElement(presentation, index, container);
+
+    const svg = container.querySelector("svg");
+    if (svg) {
+      svg.setAttribute("width", "100%");
+      svg.setAttribute("height", "100%");
+      svg.style.display = "block";
+    }
+
+    sanitizeDomTree(container, {
+      allowBlobSubresources: true,
+      stripStyleElements: true,
+      hardenLinks: true,
+    });
+    await inlineBlobSubresources(container, blobCache);
+    applyFontFallbacks(container);
+
+    return wrapSandboxedPreviewHtml({
+      baseCss: SLIDE_BASE_CSS,
+      bodyHtml: container.innerHTML,
+    });
+  };
+
   return {
     slideCount,
     truncated: presentation.slides.length > MAX_PREVIEW_SLIDES,
@@ -205,29 +264,31 @@ async function parsePresentation(
     notes: presentation.slides
       .slice(0, slideCount)
       .map((slide) => slide.notes?.trim() ?? ""),
-    renderSlide(index, container) {
-      renderSlideToElement(presentation, index, container);
-      const svg = container.querySelector("svg");
-      if (svg) {
-        // The library sizes the SVG to the container at render time; letting
-        // the viewBox scale it instead keeps slides following the viewer as
-        // the window resizes.
-        svg.setAttribute("width", "100%");
-        svg.setAttribute("height", "100%");
-        svg.style.display = "block";
+    renderSlideSrcDoc(index) {
+      let cached = slideCache.get(index);
+      if (!cached) {
+        cached = buildSlideSrcDoc(index).catch((error) => {
+          slideCache.delete(index);
+          throw error;
+        });
+        slideCache.set(index, cached);
       }
-      scrubRenderedSlide(container);
-      applyFontFallbacks(container);
+      return cached;
     },
-    dispose: () => presentation.cleanup(),
+    dispose: () => {
+      slideCache.clear();
+      blobCache.clear();
+      presentation.cleanup();
+    },
   };
 }
 
-/** Renders one slide into a box that keeps the deck's aspect ratio. */
+/** Renders one slide inside a sandboxed iframe at the deck's aspect ratio. */
 function SlideCanvas({
   data,
   index,
   lazy = false,
+  interactive = true,
   className,
   style,
 }: {
@@ -235,11 +296,14 @@ function SlideCanvas({
   index: number;
   /** Defer rendering until the box scrolls near the filmstrip's viewport. */
   lazy?: boolean;
+  /** Disable pointer events on filmstrip thumbnails so tab clicks reach the button. */
+  interactive?: boolean;
   className?: string;
   style?: CSSProperties;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(!lazy);
+  const [srcDoc, setSrcDoc] = useState<string | null>(null);
 
   useEffect(() => {
     const element = ref.current;
@@ -262,24 +326,41 @@ function SlideCanvas({
   }, [lazy]);
 
   useEffect(() => {
-    const element = ref.current;
-    if (!element || !visible) return;
-    try {
-      data.renderSlide(index, element);
-    } catch {
-      element.replaceChildren();
-    }
-    // Always clear on the way out: the slide's SVG is not React-owned, so
-    // nothing else would remove it when the deck or the index changes.
-    return () => element.replaceChildren();
+    if (!visible) return;
+    let cancelled = false;
+    void data
+      .renderSlideSrcDoc(index)
+      .then((html) => {
+        if (!cancelled) setSrcDoc(html);
+      })
+      .catch(() => {
+        if (!cancelled) setSrcDoc(null);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [data, index, visible]);
 
   return (
     <div
       ref={ref}
       style={{ aspectRatio: `${data.aspectRatio}`, ...style }}
-      className={cn("overflow-hidden bg-white", SLIDE_RESET_CLASS, className)}
-    />
+      className={cn("overflow-hidden bg-white", className)}
+    >
+      {srcDoc ? (
+        <iframe
+          srcDoc={srcDoc}
+          sandbox={SLIDE_SANDBOX}
+          referrerPolicy="no-referrer"
+          title={`Slide ${index + 1}`}
+          tabIndex={interactive ? 0 : -1}
+          className={cn(
+            "block h-full w-full border-none bg-white",
+            !interactive && "pointer-events-none",
+          )}
+        />
+      ) : null}
+    </div>
   );
 }
 
@@ -290,7 +371,8 @@ function disposePresentation(data: PresentationPreviewData): void {
 /**
  * PPTX rendered as actual slides: a filmstrip of numbered thumbnails, the
  * current slide on a stage at the deck's own aspect ratio, a "n / total"
- * pager, keyboard navigation and the speaker notes.
+ * pager, keyboard navigation and the speaker notes. Each slide renders inside
+ * a `sandbox=""` iframe so file-controlled markup never enters the main DOM.
  */
 export default function PresentationPreview({
   localPath,
@@ -393,6 +475,7 @@ export default function PresentationPreview({
                 data={data}
                 index={index}
                 lazy
+                interactive={false}
                 className={cn(
                   "w-full rounded-[3px] border border-grey-dark-100 shadow-[0_1px_3px_rgba(0,0,0,0.12)] dark:border-black-300",
                   index === current && "border-primary-50 ring-2 ring-primary-50",

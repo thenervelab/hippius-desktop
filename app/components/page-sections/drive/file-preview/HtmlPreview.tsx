@@ -3,7 +3,10 @@
 import { useCallback, useState } from "react";
 
 import { previewByteCap } from "@/app/lib/utils/filePreviewType";
-import { sanitizeHtmlDocument } from "@/app/lib/utils/preview/sanitizeMarkup";
+import {
+  sanitizeHtmlDocument,
+  withSandboxedPreviewCsp,
+} from "@/app/lib/utils/preview/sanitizeMarkup";
 import { cn } from "@/lib/utils";
 
 import { PreviewError, PreviewLoading } from "./PreviewState";
@@ -21,7 +24,7 @@ import { usePreviewResource } from "./usePreviewResource";
 const HTML_PREVIEW_SANDBOX = "";
 
 function parseHtml(bytes: Uint8Array): string {
-  return sanitizeHtmlDocument(decodePlainText(bytes));
+  return withSandboxedPreviewCsp(sanitizeHtmlDocument(decodePlainText(bytes)));
 }
 
 /**
