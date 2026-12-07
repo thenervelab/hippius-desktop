@@ -23,7 +23,7 @@
 //   node scripts/dev-env.mjs --soft    # identical; kept for script compatibility
 //   node scripts/dev-env.mjs --build   # also strip non-allowlisted keys
 
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -34,19 +34,26 @@ import { fileURLToPath, pathToFileURL } from "node:url";
  */
 export const ALLOWED_KEYS = Object.freeze(["HIPPIUS_INDEXER_URL", "HIPPIUS_CONSOLE_BASE_URL"]);
 
+const ENV_KEY_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
 /**
  * The variable name a `.env` line assigns, or `null` for a blank line, a
- * comment, or a line with no `=`. Accepts a leading `export `, as dotenvy does.
+ * comment, a malformed assignment, or a multiline base64/PEM continuation
+ * line. Accepts a leading `export `, as dotenvy does.
  */
 export function envLineKey(line) {
   const trimmed = line.replace(/\r$/, "").trim();
   if (trimmed === "" || trimmed.startsWith("#")) return null;
   const eq = trimmed.indexOf("=");
   if (eq === -1) return null;
-  let key = trimmed.slice(0, eq).trim();
-  const exported = /^export\s+(.*)$/.exec(key);
-  if (exported) key = exported[1].trim();
-  return key;
+  // Base64/PEM continuation lines ending in `==` (e.g. `MIIEvQIBADANBg==`)
+  // carry only padding after `=`; never treat the prefix as a variable name
+  // or warnings would echo secret material.
+  if (/^={2,}$/.test(trimmed.slice(eq))) return null;
+  const rawKey = trimmed.slice(0, eq).trimStart();
+  const exported = /^export\s+(.*)$/.exec(rawKey);
+  const key = (exported ? exported[1] : rawKey).trim();
+  return ENV_KEY_PATTERN.test(key) ? key : null;
 }
 
 /**
@@ -78,6 +85,14 @@ export function parseArgs(argv) {
   return { build: argv.includes("--build") };
 }
 
+function enforceMode600(envFile) {
+  try {
+    chmodSync(envFile, 0o600);
+  } catch {
+    // Best-effort: Windows does not support POSIX permission bits.
+  }
+}
+
 function main(argv = process.argv.slice(2)) {
   const { build } = parseArgs(argv);
   const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -89,6 +104,7 @@ function main(argv = process.argv.slice(2)) {
     // copied into the bundle either.
     const source = existsSync(template) ? readFileSync(template, "utf8") : "";
     writeFileSync(envFile, filterEnvText(source).text, { mode: 0o600 });
+    enforceMode600(envFile);
     console.log("Created src-tauri/.env (all values optional).");
     return 0;
   }
@@ -98,10 +114,13 @@ function main(argv = process.argv.slice(2)) {
   const { text, dropped } = filterEnvText(readFileSync(envFile, "utf8"));
   if (dropped.length > 0) {
     writeFileSync(envFile, text, { mode: 0o600 });
+    enforceMode600(envFile);
     console.warn(
       `WARNING: removed ${dropped.length} variable(s) from src-tauri/.env so they are not packaged ` +
         `into this build: ${dropped.join(", ")}. Only ${ALLOWED_KEYS.join(", ")} are bundled.`,
     );
+  } else {
+    enforceMode600(envFile);
   }
   return 0;
 }

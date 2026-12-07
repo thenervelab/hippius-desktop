@@ -41,9 +41,34 @@ describe("envLineKey", () => {
     expect(envLineKey("# HIPPIUS_INDEXER_URL=x")).toBeNull();
     expect(envLineKey("garbage")).toBeNull();
   });
+
+  it("returns null for malformed keys and base64/PEM continuation lines so secrets never leak", () => {
+    expect(envLineKey("=secret")).toBeNull();
+    expect(envLineKey("export =secret")).toBeNull();
+    expect(envLineKey("MIIEvQIBADANBg==")).toBeNull();
+    expect(envLineKey("abc==")).toBeNull();
+    expect(envLineKey("MIIEvQIBADANBg+k/=")).toBeNull();
+    expect(envLineKey("123BAD=secret")).toBeNull();
+  });
 });
 
 describe("filterEnvText", () => {
+  it("reports malformed keys and base64 continuations as <invalid> without leaking values", () => {
+    const input = [
+      "=secret",
+      "export =secret",
+      "MIIEvQIBADANBg==",
+      "MIIEvQIBADANBg+k/=",
+      "HIPPIUS_INDEXER_URL=https://staging.hippius.network",
+    ].join("\n");
+
+    const { text, dropped } = filterEnvText(input);
+
+    expect(text).toBe("HIPPIUS_INDEXER_URL=https://staging.hippius.network");
+    expect(dropped).toEqual(["<invalid>", "<invalid>", "<invalid>", "<invalid>"]);
+    expect(dropped.join(" ")).not.toContain("secret");
+    expect(dropped.join(" ")).not.toContain("MIIEvQIBADANBg");
+  });
   it("keeps comments, blanks and allowlisted keys, and names what it drops", () => {
     const input = [
       "# local config",

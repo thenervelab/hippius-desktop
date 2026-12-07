@@ -152,6 +152,12 @@ pub async fn get_deposit_address(
 /// product). Backs the legacy home-page Credit Usage chart and Total
 /// Credit Used tile while `DRIVE_SCOPED_CREDITS_ENABLED` is off; the
 /// drive-scoped sibling lives in `crate::billing::drive_credits`.
+///
+/// # Errors
+///
+/// Returns [`AppError::Auth`] when there is no authenticated session or the
+/// indexer rejects the session token (HTTP 401), or [`AppError::Api`] if the
+/// indexer request fails.
 #[tauri::command]
 pub async fn get_marketplace_credits(
     state: tauri::State<'_, crate::app_state::AppState>,
@@ -240,9 +246,10 @@ fn parse_indexer_u64(field: &str, raw: &str) -> u64 {
 ///
 /// # Errors
 ///
-/// Returns [`AppError::Api`] if the indexer request fails or the response
-/// is not valid JSON. An empty `data` array is *not* an error — it returns
-/// `{ totalBytes: 0, fileCount: 0 }`.
+/// Returns [`AppError::Auth`] when there is no authenticated session or the
+/// indexer rejects the session token (HTTP 401), or [`AppError::Api`] if the
+/// indexer request fails or the response is not valid JSON. An empty `data`
+/// array is *not* an error — it returns `{ totalBytes: 0, fileCount: 0 }`.
 #[tauri::command]
 pub async fn get_drive_storage_stats(
     state: tauri::State<'_, crate::app_state::AppState>,
@@ -354,6 +361,12 @@ pub struct CreditEventObject {
 
 /// Fetch credit events with fields remapped for the UI.
 /// Replaces the `select` callback in `useAddCreditEvent.ts`.
+///
+/// # Errors
+///
+/// Returns [`AppError::Auth`] when there is no authenticated session or the
+/// indexer rejects the session token (HTTP 401), or [`AppError::Api`] on other
+/// non-success indexer responses.
 #[tauri::command]
 pub async fn get_add_credit_events(
     state: tauri::State<'_, crate::app_state::AppState>,

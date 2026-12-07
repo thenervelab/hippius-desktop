@@ -288,8 +288,10 @@ not open from a production session.
 `tauri-staging.yml` still sets `HIPPIUS_RELEASE_CHANNEL: staging` on the build
 step. That **compile-time** `option_env!` now lives in
 `src-tauri/src/release_channel.rs` — it moved out of `shares/commands.rs` once it
-had consumers beyond the console — and it decides one thing here: whether the
-build honors a runtime `HIPPIUS_CONSOLE_BASE_URL` override.
+had consumers beyond the console — and for runtime overrides it decides whether
+the build honors `HIPPIUS_CONSOLE_BASE_URL`, `HIPPIUS_INDEXER_URL`, and
+`HIPPIUS_API_BASE_URL` (with non-debug staging builds further restricting API
+and indexer overrides to trusted Hippius `https://` hosts via `api/endpoint.rs`).
 
 | Build | Honors the override |
 |---|---|

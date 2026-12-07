@@ -337,7 +337,8 @@ jobs:
           CARGO_NET_GIT_FETCH_WITH_CLI: "true"
           # Compile-time channel (release_channel.rs). Staging reports itself
           # as staging, which is what disables its update checks — it has no
-          # manifest — and what lets it honour a console override.
+          # manifest — and what lets it honour runtime endpoint overrides
+          # (HIPPIUS_CONSOLE_BASE_URL, HIPPIUS_INDEXER_URL, HIPPIUS_API_BASE_URL).
           HIPPIUS_RELEASE_CHANNEL: staging
         with:
           tagName: v__VERSION__-staging
@@ -560,7 +561,8 @@ jobs:
           CARGO_NET_GIT_FETCH_WITH_CLI: "true"
           # Compile-time channel (release_channel.rs). Staging reports itself
           # as staging, which is what disables its update checks — it has no
-          # manifest — and what lets it honour a console override.
+          # manifest — and what lets it honour runtime endpoint overrides
+          # (HIPPIUS_CONSOLE_BASE_URL, HIPPIUS_INDEXER_URL, HIPPIUS_API_BASE_URL).
           HIPPIUS_RELEASE_CHANNEL: staging
         with:
           tagName: v__VERSION__-staging
@@ -696,7 +698,8 @@ jobs:
           CARGO_NET_GIT_FETCH_WITH_CLI: "true"
           # Compile-time channel (release_channel.rs). Staging reports itself
           # as staging, which is what disables its update checks — it has no
-          # manifest — and what lets it honour a console override.
+          # manifest — and what lets it honour runtime endpoint overrides
+          # (HIPPIUS_CONSOLE_BASE_URL, HIPPIUS_INDEXER_URL, HIPPIUS_API_BASE_URL).
           HIPPIUS_RELEASE_CHANNEL: staging
         with:
           tagName: v__VERSION__-staging

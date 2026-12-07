@@ -1,5 +1,6 @@
 //! Runtime overrides of backend base URLs (`HIPPIUS_API_BASE_URL`,
-//! `HIPPIUS_INDEXER_URL`), gated by release channel and scheme.
+//! `HIPPIUS_INDEXER_URL`), gated by release channel, scheme, URL hygiene, and
+//! host allowlist.
 //!
 //! These clients send the signed-in account's API token, so the URL they talk
 //! to decides where that credential goes. Both variables can arrive from the
@@ -9,9 +10,16 @@
 //! - **Channel**: only dev builds and STAGING builds honor an override — the
 //!   same rule as `HIPPIUS_CONSOLE_BASE_URL` in `shares/commands.rs`. Production
 //!   and beta always use the compiled-in default.
+//! - **URL hygiene**: overrides must be bare base URLs — no `user:pass@`
+//!   userinfo, no `?query`, and no `#fragment`.
 //! - **Scheme**: an honored override must be `https://`. Plain `http://` is
 //!   accepted only for a loopback host in a debug build (local mock servers and
 //!   the integration tests), never in a staging binary.
+//! - **Host allowlist (non-debug staging)**: a staging release binary carries
+//!   real `api.hippius.com` session tokens, so its overrides are restricted to
+//!   trusted Hippius host suffixes (`hippius.com`, `hippius.network`,
+//!   `hippicode.com` and their subdomains). Debug builds stay flexible for
+//!   local development and tests.
 //!
 //! Anything rejected falls back to the default with a `warn!`, logged once per
 //! variable so a per-request call site does not repeat it.
@@ -22,6 +30,12 @@ use std::net::IpAddr;
 use std::sync::{Mutex, OnceLock};
 use tracing::warn;
 
+/// Trusted Hippius host suffixes accepted for runtime endpoint overrides in
+/// non-debug staging binaries. Exact matches and subdomains (`*.<suffix>`) are
+/// permitted; third-party hosts are rejected so staging tokens cannot be
+/// redirected to an arbitrary origin.
+const TRUSTED_STAGING_HOST_SUFFIXES: &[&str] = &["hippius.com", "hippius.network", "hippicode.com"];
+
 /// Why an override was not used. Only the reason is logged, never the value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum OverrideRejection {
@@ -29,6 +43,10 @@ pub(crate) enum OverrideRejection {
     ChannelIgnoresOverride,
     /// Not `https://`, and not the debug-build loopback `http://` exception.
     InsecureScheme,
+    /// Contains userinfo, a query string, or a fragment.
+    DisallowedComponents,
+    /// Non-debug staging override points outside the trusted Hippius domains.
+    UntrustedHost,
     /// Not a parseable absolute URL with a host.
     Unparseable,
 }
@@ -38,6 +56,8 @@ impl OverrideRejection {
         match self {
             OverrideRejection::ChannelIgnoresOverride => "this release channel always uses the built-in endpoint",
             OverrideRejection::InsecureScheme => "the override must use https:// (http:// only for loopback in debug builds)",
+            OverrideRejection::DisallowedComponents => "the override must not include credentials, a query string, or a fragment",
+            OverrideRejection::UntrustedHost => "non-debug staging overrides must target a trusted Hippius host",
             OverrideRejection::Unparseable => "the override is not an absolute URL with a host",
         }
     }
@@ -59,19 +79,38 @@ fn is_loopback_host(host: &str) -> bool {
     bare.parse::<IpAddr>().is_ok_and(|ip| ip.is_loopback())
 }
 
+fn is_trusted_hippius_host(host: &str) -> bool {
+    if host.starts_with('.') {
+        return false;
+    }
+    TRUSTED_STAGING_HOST_SUFFIXES.iter().any(|suffix| {
+        host.eq_ignore_ascii_case(suffix)
+            || (host.len() > suffix.len() + 1
+                && host.as_bytes()[host.len() - suffix.len() - 1] == b'.'
+                && host[host.len() - suffix.len()..].eq_ignore_ascii_case(suffix))
+    })
+}
+
 /// Validate one override value. Returns the normalized base (trailing `/`
 /// trimmed, so callers can append `/path`) or why it was rejected.
 fn validate_override(value: &str, dev_build: bool) -> Result<String, OverrideRejection> {
-    let trimmed = value.trim().trim_end_matches('/');
+    let trimmed = value.trim_start().trim_end_matches(|c: char| c.is_whitespace() || c == '/');
     let parsed = reqwest::Url::parse(trimmed).map_err(|_| OverrideRejection::Unparseable)?;
     let Some(host) = parsed.host_str().filter(|h| !h.is_empty()) else {
         return Err(OverrideRejection::Unparseable);
     };
-    match parsed.scheme() {
-        "https" => Ok(trimmed.to_string()),
-        "http" if dev_build && is_loopback_host(host) => Ok(trimmed.to_string()),
-        _ => Err(OverrideRejection::InsecureScheme),
+    if !parsed.username().is_empty() || parsed.password().is_some() || parsed.query().is_some() || parsed.fragment().is_some() {
+        return Err(OverrideRejection::DisallowedComponents);
     }
+    match parsed.scheme() {
+        "https" => {}
+        "http" if dev_build && is_loopback_host(host) => {}
+        _ => return Err(OverrideRejection::InsecureScheme),
+    }
+    if !dev_build && !is_trusted_hippius_host(host) {
+        return Err(OverrideRejection::UntrustedHost);
+    }
+    Ok(parsed.as_str().trim_end_matches('/').to_string())
 }
 
 /// Pure resolver: the base URL to use, plus the rejection (if any) to log.
@@ -155,11 +194,87 @@ mod tests {
     #[test]
     fn staging_and_dev_builds_honor_an_https_override() {
         assert_eq!(
-            resolve_base_url(DEFAULT, ReleaseChannel::Staging, false, Some(" https://indexer.example.dev/ ")),
-            ("https://indexer.example.dev".to_string(), None)
+            resolve_base_url(
+                DEFAULT,
+                ReleaseChannel::Staging,
+                false,
+                Some(" https://staging-indexer.hippius.network/ ")
+            ),
+            ("https://staging-indexer.hippius.network".to_string(), None)
         );
         assert_eq!(
             resolve_base_url(DEFAULT, ReleaseChannel::Production, true, Some("https://indexer.example.dev/api")),
+            ("https://indexer.example.dev/api".to_string(), None)
+        );
+    }
+
+    #[test]
+    fn staging_allows_trusted_hippius_hosts_and_rejects_third_party_hosts() {
+        for allowed in [
+            "https://hippius.com",
+            "https://api.hippius.com/api",
+            "https://hippius.network",
+            "https://staging-indexer.hippius.network",
+            "https://hippicode.com",
+            "https://console.hippicode.com",
+        ] {
+            assert_eq!(
+                resolve_base_url(DEFAULT, ReleaseChannel::Staging, false, Some(allowed)),
+                (allowed.to_string(), None),
+                "staging must allow trusted host: {allowed}"
+            );
+        }
+        for untrusted in [
+            "https://evil.example",
+            "https://evilhippius.com",
+            "https://hippius.com.evil.example",
+            "https://127.0.0.1:8443",
+        ] {
+            assert_eq!(
+                resolve_base_url(DEFAULT, ReleaseChannel::Staging, false, Some(untrusted)),
+                (DEFAULT.to_string(), Some(OverrideRejection::UntrustedHost)),
+                "staging must reject third-party host: {untrusted}"
+            );
+        }
+        // Debug builds remain flexible for arbitrary HTTPS endpoints.
+        assert_eq!(
+            resolve_base_url(DEFAULT, ReleaseChannel::Staging, true, Some("https://evil.example")),
+            ("https://evil.example".to_string(), None)
+        );
+    }
+
+    #[test]
+    fn rejects_userinfo_query_and_fragment_components() {
+        for bad in [
+            "https://user:pass@staging.hippius.network",
+            "https://user@staging.hippius.network",
+            "https://staging.hippius.network?foo=bar",
+            "https://staging.hippius.network#section",
+            "https://indexer.example.dev?k=v",
+            "https://indexer.example.dev#frag",
+        ] {
+            for dev in [false, true] {
+                assert_eq!(
+                    resolve_base_url(DEFAULT, ReleaseChannel::Staging, dev, Some(bad)),
+                    (DEFAULT.to_string(), Some(OverrideRejection::DisallowedComponents)),
+                    "dev={dev} must reject {bad}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn trailing_whitespace_before_slash_normalizes_idempotently() {
+        assert_eq!(
+            resolve_base_url(DEFAULT, ReleaseChannel::Production, true, Some("https://indexer.example.dev /")),
+            ("https://indexer.example.dev".to_string(), None)
+        );
+        assert_eq!(
+            resolve_base_url(DEFAULT, ReleaseChannel::Staging, false, Some("https://staging.hippius.network /")),
+            ("https://staging.hippius.network".to_string(), None)
+        );
+        assert_eq!(
+            resolve_base_url(DEFAULT, ReleaseChannel::Production, true, Some("  https://indexer.example.dev/api /  ")),
             ("https://indexer.example.dev/api".to_string(), None)
         );
     }

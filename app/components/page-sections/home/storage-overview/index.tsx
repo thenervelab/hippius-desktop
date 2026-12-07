@@ -7,6 +7,10 @@ import { toast } from "sonner";
 import { RefreshButton } from "@/components/ui";
 import { Button } from "@/components/ui/button";
 import { useStorageOverview } from "@/app/lib/hooks/api/useStorageOverview";
+import {
+  getSessionAuthErrorMessage,
+  isSessionAuthError,
+} from "@/app/lib/utils/errorUtils";
 import { nextSkeletonState } from "@/lib/utils/skeletonGate";
 import { cn } from "@/app/lib/utils";
 
@@ -54,6 +58,7 @@ const StorageOverviewCard: React.FC<{ className?: string }> = ({
     data: overview,
     isLoading,
     isError,
+    error,
     isFetching,
     refetch,
   } = useStorageOverview();
@@ -179,12 +184,14 @@ const StorageOverviewCard: React.FC<{ className?: string }> = ({
           {view === "error" && (
             // A failed fetch must NOT read as a real "0 B of 0 B" (the same
             // rule as the old credits card, audit M-16).
-            <div className="flex flex-col items-start gap-1">
+            <div role="alert" className="flex flex-col items-start gap-1">
               <p className="font-mono font-medium text-[16px] leading-[24px] text-grey-10 dark:text-white">
                 Couldn&apos;t load storage
               </p>
               <p className="text-[13px] font-medium leading-[18px] text-grey-50 dark:text-grey-dark-500">
-                Check your connection and refresh to try again.
+                {isSessionAuthError(error)
+                  ? getSessionAuthErrorMessage(error)
+                  : "Check your connection and refresh to try again."}
               </p>
             </div>
           )}

@@ -1,5 +1,22 @@
 import { describe, it, expect } from "vitest";
-import { isExpectedNoSessionError, errorMessage } from "../errorUtils";
+import {
+  isExpectedNoSessionError,
+  isSessionAuthError,
+  getSessionAuthErrorMessage,
+  errorMessage,
+} from "../errorUtils";
+
+const INDEXER_REJECTED_ERROR = {
+  kind: "Auth",
+  message:
+    "Authentication error: The indexer did not accept this session. Please sign out and sign back in.",
+};
+
+const NO_STORED_TOKEN_ERROR = {
+  kind: "Auth",
+  message:
+    "Authentication error: No API token stored for this session. Please sign in again.",
+};
 
 describe("errorMessage", () => {
   it("reads strings and {message} objects", () => {
@@ -9,10 +26,37 @@ describe("errorMessage", () => {
 });
 
 describe("isExpectedNoSessionError", () => {
-  it("treats the Rust AppError::Auth shape as expected (boot-gap)", () => {
+  it("treats boot-gap Rust AppError::Auth shapes as expected", () => {
     expect(
-      isExpectedNoSessionError({ kind: "Auth", message: "No active account set" }),
+      isExpectedNoSessionError({
+        kind: "Auth",
+        message: "No active account set",
+      }),
     ).toBe(true);
+    expect(
+      isExpectedNoSessionError({
+        kind: "Auth",
+        message: "Authentication error: No active account set",
+      }),
+    ).toBe(true);
+    expect(
+      isExpectedNoSessionError({
+        kind: "Auth",
+        message:
+          "Authentication error: Requested account is not the active session account",
+      }),
+    ).toBe(true);
+  });
+
+  it("does NOT hide rejected-session or missing-token Auth errors", () => {
+    expect(isExpectedNoSessionError(INDEXER_REJECTED_ERROR)).toBe(false);
+    expect(isExpectedNoSessionError(NO_STORED_TOKEN_ERROR)).toBe(false);
+    expect(
+      isExpectedNoSessionError({
+        kind: "Auth",
+        message: "Authentication error: Sign in again to continue.",
+      }),
+    ).toBe(false);
   });
 
   it("treats NotReady kinds as expected", () => {
@@ -47,5 +91,46 @@ describe("isExpectedNoSessionError", () => {
         message: "Sign-in couldn't be completed. Please try again later.",
       }),
     ).toBe(false);
+  });
+});
+
+describe("isSessionAuthError", () => {
+  it("identifies rejected-session and missing-token Auth errors", () => {
+    expect(isSessionAuthError(INDEXER_REJECTED_ERROR)).toBe(true);
+    expect(isSessionAuthError(NO_STORED_TOKEN_ERROR)).toBe(true);
+  });
+
+  it("returns false for boot-gap Auth errors and non-Auth errors", () => {
+    expect(
+      isSessionAuthError({
+        kind: "Auth",
+        message: "Authentication error: No active account set",
+      }),
+    ).toBe(false);
+    expect(
+      isSessionAuthError({
+        kind: "Auth",
+        message:
+          "Authentication error: Requested account is not the active session account",
+      }),
+    ).toBe(false);
+    expect(isSessionAuthError({ kind: "Api", message: "HTTP 403" })).toBe(false);
+    expect(isSessionAuthError({ kind: "NotReady", message: "x" })).toBe(false);
+    expect(isSessionAuthError("some string")).toBe(false);
+    expect(isSessionAuthError(null)).toBe(false);
+  });
+});
+
+describe("getSessionAuthErrorMessage", () => {
+  it("strips the Rust Authentication error prefix", () => {
+    expect(getSessionAuthErrorMessage(INDEXER_REJECTED_ERROR)).toBe(
+      "The indexer did not accept this session. Please sign out and sign back in.",
+    );
+  });
+
+  it("falls back to a clear re-login sentence for blank messages", () => {
+    expect(getSessionAuthErrorMessage({ kind: "Auth", message: "Authentication error:   " })).toBe(
+      "Your session was not accepted. Please sign out and sign back in.",
+    );
   });
 });

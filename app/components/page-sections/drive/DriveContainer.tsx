@@ -8,7 +8,12 @@ import React, {
   useCallback,
   useRef,
 } from "react";
-import { errorMessage } from "@/lib/utils/errorUtils";
+import {
+  errorMessage,
+  getSessionAuthErrorMessage,
+  isSessionAuthError,
+} from "@/lib/utils/errorUtils";
+import { ShieldAlert } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import useUserFiles, {
   FormattedUserFile,
@@ -173,7 +178,11 @@ const DriveContainer: FC<{ isRecentFiles?: boolean }> = ({
 
   // Indexer-based drive stats (same source as Home page for consistency).
   // Single round-trip returns size + count from the same snapshot.
-  const { data: driveStats } = useDriveStorageStats();
+  const {
+    data: driveStats,
+    isError: isDriveStatsError,
+    error: driveStatsError,
+  } = useDriveStorageStats();
   const remoteStorageStats = driveStats;
   const remoteFileCount = driveStats?.fileCount;
 
@@ -344,7 +353,13 @@ const DriveContainer: FC<{ isRecentFiles?: boolean }> = ({
   // proactive UI gate for access-key / no-plan and at-or-over capacity:
   // `/can_upload` fail-opens and is polled with 0 bytes, so it alone
   // left Folder/File/Sync looking live on a no-plan account.
-  const { data: storageOverview } = useStorageOverview();
+  const { data: storageOverview, error: storageOverviewError } =
+    useStorageOverview();
+  const indexerAuthError = isSessionAuthError(driveStatsError)
+    ? driveStatsError
+    : isSessionAuthError(storageOverviewError)
+      ? storageOverviewError
+      : null;
   // This account's OWN plan has no room. Says nothing about a drive shared
   // with it, which its owner pays for: see `isStorageFull` below.
   const ownStorageFull = isUploadBlocked(
@@ -1307,12 +1322,17 @@ const DriveContainer: FC<{ isRecentFiles?: boolean }> = ({
       return formatBytes(remoteStorageStats.totalBytes, 2);
     }
 
+    if (isDriveStatsError) {
+      return "—";
+    }
+
     return "0 B";
   }, [
     isRecentFiles,
     activeSyncFolderLabel,
     regularFilesData?.labelStats,
     remoteStorageStats,
+    isDriveStatsError,
   ]);
 
   // Handle search input change
@@ -2114,8 +2134,17 @@ const DriveContainer: FC<{ isRecentFiles?: boolean }> = ({
       return remoteFileCount;
     }
 
+    if (isDriveStatsError) {
+      return "—";
+    }
+
     return 0;
-  }, [activeSyncFolderLabel, remoteFileCount, regularFilesData?.labelStats]);
+  }, [
+    activeSyncFolderLabel,
+    remoteFileCount,
+    regularFilesData?.labelStats,
+    isDriveStatsError,
+  ]);
 
   // Handle file drop events
   useEffect(() => {
@@ -2451,6 +2480,25 @@ const DriveContainer: FC<{ isRecentFiles?: boolean }> = ({
           <SyncConnectivityAlert
             variant={isRecentFiles ? "compact" : "banner"}
           />
+
+          {indexerAuthError && (
+            <div
+              role="alert"
+              className="flex items-center gap-3 rounded-xl border border-red-200/70 bg-red-50 px-4 py-3 mb-4 dark:border-red-400/20 dark:bg-red-500/[0.08]"
+            >
+              <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-red-100 text-red-600 dark:bg-red-500/15 dark:text-red-400">
+                <ShieldAlert className="size-[18px]" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold text-red-900 dark:text-red-200">
+                  Couldn&apos;t load storage metrics
+                </p>
+                <p className="text-xs mt-0.5 text-red-700/90 dark:text-red-300/75">
+                  {getSessionAuthErrorMessage(indexerAuthError)}
+                </p>
+              </div>
+            </div>
+          )}
 
           {(() => {
             // Drive content node — used both as a sibling (recent files) and

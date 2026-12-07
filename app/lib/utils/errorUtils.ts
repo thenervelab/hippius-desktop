@@ -25,13 +25,18 @@ export function errorMessage(e: unknown): string {
  * gracefully and the next post-hydration attempt succeeds. Logging them as
  * errors just spams the console / the Next.js dev "Issues" overlay with
  * non-failures. Use this to skip logging the expected case while still
- * surfacing genuine errors (DB, schema, real backend faults).
+ * surfacing genuine errors (DB, schema, real backend faults, or a rejected
+ * session token such as an indexer 401).
+ *
+ * Mirrors `is_boot_gap_auth` in `src-tauri/src/error.rs`: a generic
+ * `kind: "Auth"` whose message does NOT match a pre-login / no-session
+ * transition is treated as a real authentication failure, never swallowed.
  */
 export function isExpectedNoSessionError(e: unknown): boolean {
   if (e == null) return true;
   if (typeof e === "object") {
     const kind = (e as { kind?: unknown }).kind;
-    if (kind === "Auth" || kind === "NotReady") return true;
+    if (kind === "NotReady") return true;
     if (Object.keys(e as object).length === 0) return true;
   }
   const msg = errorMessage(e).toLowerCase();
@@ -41,5 +46,30 @@ export function isExpectedNoSessionError(e: unknown): boolean {
     msg.includes("not ready") ||
     msg.includes("no wallet") ||
     msg.includes("no session")
+  );
+}
+
+/**
+ * True when a Tauri invoke failed with a genuine `AppError::Auth` (for
+ * example, the indexer rejecting the session token with HTTP 401 or a missing
+ * stored API token) rather than an expected pre-login / account-transition
+ * boot-gap rejection.
+ */
+export function isSessionAuthError(e: unknown): boolean {
+  if (!e || typeof e !== "object") return false;
+  if ((e as { kind?: unknown }).kind !== "Auth") return false;
+  return !isExpectedNoSessionError(e);
+}
+
+/**
+ * Clean user-facing text for a rejected-session `AppError::Auth`, stripping
+ * Rust's `"Authentication error: "` Display prefix when present.
+ */
+export function getSessionAuthErrorMessage(e: unknown): string {
+  const raw = errorMessage(e)
+    .replace(/^Authentication error:\s*/i, "")
+    .trim();
+  return (
+    raw || "Your session was not accepted. Please sign out and sign back in."
   );
 }
