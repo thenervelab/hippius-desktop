@@ -225,9 +225,8 @@ jobs:
       - name: Install deps
         run: pnpm install --frozen-lockfile
 
-      # The script fails the build when the secret carries no INDEXER_API_KEY —
-      # without it the app renders indexer-backed screens as zeros rather than
-      # errors, so a broken staging build looks healthy to testers.
+      # Write only allowlisted optional config variables (HIPPIUS_INDEXER_URL,
+      # HIPPIUS_CONSOLE_BASE_URL) into src-tauri/.env for bundling.
       - name: Create src-tauri/.env
         shell: bash
         env:
@@ -316,9 +315,8 @@ jobs:
             # extension. A build like that looks complete and is not — testers
             # spent days in August 2026 concluding "Share with Hippius is
             # broken" from one, because the only trace of the difference was a
-            # log line nobody opens. Same rule as write-tauri-env.sh's missing
-            # INDEXER_API_KEY: a silent degradation that reads as a product bug
-            # has to announce itself. Deliberately NOT a hard failure — staging
+            # log line nobody opens. A silent degradation that reads as a product
+            # bug should announce itself. Deliberately NOT a hard failure — staging
             # is also used to test everything unrelated to Finder, so losing the
             # whole build to a lapsed secret costs more than it saves. Swap this
             # for `exit 1` if that trade ever changes.

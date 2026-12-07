@@ -1,7 +1,7 @@
 //! Shared HTTP API client with automatic auth token injection.
 //!
 //! Provides `ApiClient` (for the main Hippius API) and `IndexerClient`
-//! (for the indexer API with X-API-KEY auth). Both handle JSON
+//! (for the indexer API using the active session token). Both handle JSON
 //! serialization, error mapping, and structured error responses.
 //!
 //! Pure logic (URL encoding, URL construction, `ApiError` type) lives in

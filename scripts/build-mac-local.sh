@@ -116,7 +116,7 @@ if ((free_gb < 18)); then
 fi
 
 if [[ ! -f src-tauri/.env ]]; then
-  echo "WARN: src-tauri/.env is missing; 'pnpm setup:env' writes it. Without INDEXER_API_KEY storage figures read as zero." >&2
+  echo "WARN: src-tauri/.env is missing; run 'pnpm setup:env' so Tauri can bundle it." >&2
 fi
 
 version="$(node -p "require('./src-tauri/tauri.conf.json').version")"

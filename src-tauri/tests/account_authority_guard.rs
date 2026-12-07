@@ -23,19 +23,15 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
-/// Commands intentionally NOT guarded, each a documented exception: public
-/// on-chain / indexer reads keyed by a global indexer API key (not a
-/// per-account bearer token), where `account_id` is a filter over data that is
-/// already public on-chain.
-const ALLOWLIST: &[&str] = &["get_marketplace_credits", "get_drive_storage_stats", "get_add_credit_events"];
+/// Commands intentionally NOT guarded, each a documented exception. None
+/// today: every indexer read sends the session account's token, so each one
+/// must take `SessionAccount`.
+const ALLOWLIST: &[&str] = &[];
 
 /// Commands intentionally NOT session-guarded for the BROADER cross-account
 /// surface (`account_scoped_commands_validate_session`), each a documented
-/// exception. Superset of [`ALLOWLIST`] (the public chain/indexer reads are
-/// exempt here too) plus:
+/// exception. Superset of [`ALLOWLIST`] plus:
 ///
-/// - **indexer reads** keyed by the global indexer API key:
-///   `get_drive_credits_chart/_total`, `get_drive_storage_chart`.
 /// - **bootstrap / teardown** where a strict session match would break the very
 ///   flow that establishes or tears down the session:
 ///   - `is_token_valid` runs during session *restore*, BEFORE a session exists,
@@ -47,12 +43,6 @@ const ALLOWLIST: &[&str] = &["get_marketplace_credits", "get_drive_storage_stats
 /// - **validated one level in**: `check_action_eligibility` delegates to
 ///   `check_action_eligibility_inner`, which mints `require_session_account_typed`.
 const BROAD_ALLOWLIST: &[&str] = &[
-    "get_marketplace_credits",
-    "get_drive_storage_stats",
-    "get_add_credit_events",
-    "get_drive_credits_chart",
-    "get_drive_credits_total",
-    "get_drive_storage_chart",
     "is_token_valid",
     "logout_full",
     "check_action_eligibility",
@@ -78,6 +68,9 @@ fn touches_account_secret(body: &str) -> bool {
         "get_mnemonic_for_account",
         "fetch_s3_credentials",
         "build_client",
+        // Constructs an IndexerClient, which sends the session account's token
+        // on every indexer call.
+        "IndexerClient::for_session",
     ]
     .iter()
     .any(|needle| body.contains(needle))

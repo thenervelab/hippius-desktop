@@ -310,10 +310,10 @@ Corollary for local work: point a dev build at another console by putting
 ## Secrets each lane needs
 
 Shared by all three: `HCFS_DEPLOY_KEY_B64` (read access to the private `thenervelab/hcfs`),
-`TAURI_ENV_FILE` (full contents of `src-tauri/.env`, and it **must** carry
-`INDEXER_API_KEY` — `scripts/write-tauri-env.sh` fails the build otherwise,
-because a missing key makes every indexer-backed screen render a confident zero
-instead of an error), and the six `APPLE_*` secrets for signing + notarization.
+`TAURI_ENV_FILE` (optional endpoint overrides written through
+`scripts/write-tauri-env.sh`, which filters `src-tauri/.env` to the allowlist
+`HIPPIUS_INDEXER_URL` and `HIPPIUS_CONSOLE_BASE_URL`), and the six `APPLE_*`
+secrets for signing + notarization.
 
 Also shared by all three: `TAURI_SIGNING_PRIVATE_KEY` and
 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. There are no per-lane signing secrets —
