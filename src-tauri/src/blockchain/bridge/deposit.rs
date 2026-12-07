@@ -94,9 +94,15 @@ fn deposit_input(amount: u128, hotkey: &AccountId32) -> Vec<u8> {
 //   both [`PENDING_SETTLE_WINDOW`] and `anchor + MORTAL_PERIOD_BLOCKS` have
 //   passed, aborting any superseded deferred task so sleeping tasks and cloned
 //   `Keypair`s never pile up.
-// * When the grant already existed (`PreExisting`) and the deposit is final or
-//   failed before broadcast, deferred cleanup is ensured (`extend_deadline:
-//   false`) without pushing out an already-pending deadline.
+// * The app removes only grants it created. A grant counts as app-created if,
+//   and only if, a `bridge_proxy_cleanups` record exists for that wallet.
+//   When the grant already existed (`PreExisting`) and has a record (a
+//   leftover from an earlier deposit), deferred cleanup is ensured
+//   (`extend_deadline: false` unless this deposit left an unconfirmed
+//   extrinsic) without pushing out an already-pending deadline. When it has no
+//   record (the user made it, e.g. in the web console), it is left in place.
+// * A deferred cleanup that cannot read `Proxy.Proxies` removes the grant
+//   only when a record for that wallet exists; with none it does nothing.
 // * On logout (`logout_full`), [`DepositRegistry::cancel_all`] aborts every
 //   pending or in-flight cleanup task and advances the registry's sign-out
 //   epoch. A deposit captures the epoch when it starts; once it has moved, the
@@ -476,9 +482,13 @@ impl Drop for TaskSlotGuard {
 enum ProxyGrant {
     /// This deposit's `add_proxy` created it; this deposit revokes it.
     Created,
-    /// It existed before this deposit (an earlier deposit may still rely on
-    /// it); left in place for the deferred cleanup.
-    PreExisting,
+    /// It existed before this deposit. `recorded` says whether a
+    /// `bridge_proxy_cleanups` record exists for the wallet: only then did
+    /// this app create it (an earlier deposit whose removal did not finish),
+    /// and only then is it removed, by the deferred cleanup. Without a record
+    /// it is the user's own and is never touched; grants older than the table
+    /// have no record either and are deliberately left alone.
+    PreExisting { recorded: bool },
 }
 
 /// Outcome of the `Proxy.add_proxy` setup step.
@@ -506,11 +516,14 @@ fn is_proxy_not_found(reason: &str) -> bool {
 
 /// Classify a tracked `add_proxy` submission. A `Proxy::Duplicate` means
 /// another grant already exists (it raced the pre-check), so it is not this
-/// call's to revoke immediately.
-fn classify_add_proxy(submission: &TrackedSubmission) -> AddProxyOutcome {
+/// call's to revoke immediately; `recorded` is whether a record for the
+/// wallet existed before this deposit wrote its own.
+fn classify_add_proxy(submission: &TrackedSubmission, recorded: bool) -> AddProxyOutcome {
     match submission {
         TrackedSubmission::Finalized { .. } => AddProxyOutcome::Active(ProxyGrant::Created),
-        TrackedSubmission::FinalizedFailed { reason, .. } if is_proxy_duplicate(reason) => AddProxyOutcome::Active(ProxyGrant::PreExisting),
+        TrackedSubmission::FinalizedFailed { reason, .. } if is_proxy_duplicate(reason) => {
+            AddProxyOutcome::Active(ProxyGrant::PreExisting { recorded })
+        }
         TrackedSubmission::FinalizedFailed { reason, .. } => AddProxyOutcome::Failed(format!("add_proxy failed on-chain: {reason}")),
         TrackedSubmission::RejectedAtSubmission { reason } => AddProxyOutcome::Failed(format!("add_proxy rejected: {reason}")),
         TrackedSubmission::SubmittedUnconfirmed { tx_hash, reason } => {
@@ -534,8 +547,8 @@ enum GrantCleanup {
     /// - `extend_deadline: true` when this call signed an extrinsic whose
     ///   outcome is unconfirmed (`add_proxy` or `Contracts.call`) — pushes the
     ///   deadline out and aborts any superseded deferred task.
-    /// - `extend_deadline: false` when the grant pre-existed and this deposit
-    ///   did not leave a new unconfirmed extrinsic — ensures a deferred cleanup
+    /// - `extend_deadline: false` when the grant pre-existed with a record and
+    ///   this deposit did not leave a new unconfirmed extrinsic — ensures a deferred cleanup
     ///   is scheduled if none is active, without extending an existing deadline.
     Defer { extend_deadline: bool },
 }
@@ -556,11 +569,12 @@ enum RevokeOutcome {
 /// Decide the grant's fate from the deposit outcome.
 ///
 /// A `SubmittedUnconfirmed` deposit may still execute and needs the grant, so
-/// removal is deferred with `extend_deadline: true`. A pre-existing grant with
-/// a final/reverted deposit is deferred with `extend_deadline: false` (so we
-/// schedule cleanup if none is pending, without pushing out an existing
-/// deadline indefinitely). Every other outcome on a grant this call created is
-/// final, so it is revoked straight away.
+/// removal is deferred with `extend_deadline: true`. A recorded pre-existing
+/// grant with a final/reverted deposit is deferred with `extend_deadline:
+/// false` (so we schedule cleanup if none is pending, without pushing out an
+/// existing deadline indefinitely). A pre-existing grant with no record is not
+/// the app's, so it is never removed. Every other outcome on a grant this call
+/// created is final, so it is revoked straight away.
 fn plan_cleanup(grant: ProxyGrant, outcome: &Result<BridgeOutcome>) -> GrantCleanup {
     let unconfirmed = matches!(
         outcome,
@@ -570,9 +584,10 @@ fn plan_cleanup(grant: ProxyGrant, outcome: &Result<BridgeOutcome>) -> GrantClea
         })
     );
     match (grant, unconfirmed) {
+        (ProxyGrant::PreExisting { recorded: false }, _) => GrantCleanup::Nothing,
         (ProxyGrant::Created, false) => GrantCleanup::RevokeNow,
         (_, true) => GrantCleanup::Defer { extend_deadline: true },
-        (ProxyGrant::PreExisting, false) => GrantCleanup::Defer { extend_deadline: false },
+        (ProxyGrant::PreExisting { recorded: true }, false) => GrantCleanup::Defer { extend_deadline: false },
     }
 }
 
@@ -600,7 +615,9 @@ where
     };
     let outcome = work().await;
     let cleanup = plan_cleanup(grant, &outcome);
-    if matches!(cleanup, GrantCleanup::Defer { .. }) {
+    if grant == (ProxyGrant::PreExisting { recorded: false }) {
+        tracing::info!("Found an existing bridge proxy that this app did not set up; leaving it in place");
+    } else if matches!(cleanup, GrantCleanup::Defer { .. }) {
         tracing::info!(?grant, ?cleanup, "Leaving the bridge proxy in place until pending deposits have settled");
     }
     (outcome, cleanup)
@@ -772,18 +789,28 @@ async fn proxy_grant_exists(client: &OnlineClient<PolkadotConfig>, signer: &Acco
 /// Fails fast when `exists` returns `Err` instead of submitting `add_proxy`
 /// blind on a degraded RPC, guaranteeing we never mistake an unknown pre-check
 /// plus an unconfirmed `add_proxy` for a grant we own.
-async fn ensure_proxy_grant_with<ExistsFn, ExistsFut, SubmitFn, SubmitFut>(exists: ExistsFn, submit_add: SubmitFn) -> Result<AddProxyOutcome>
+///
+/// `has_record` is asked before `submit_add` writes this deposit's own record,
+/// so a grant found in place is the app's only if an earlier deposit recorded it.
+async fn ensure_proxy_grant_with<RecordFn, RecordFut, ExistsFn, ExistsFut, SubmitFn, SubmitFut>(
+    has_record: RecordFn,
+    exists: ExistsFn,
+    submit_add: SubmitFn,
+) -> Result<AddProxyOutcome>
 where
+    RecordFn: FnOnce() -> RecordFut,
+    RecordFut: Future<Output = bool>,
     ExistsFn: FnOnce() -> ExistsFut,
     ExistsFut: Future<Output = Result<bool>>,
     SubmitFn: FnOnce() -> SubmitFut,
     SubmitFut: Future<Output = Result<TrackedSubmission>>,
 {
+    let recorded = has_record().await;
     if exists().await? {
-        return Ok(AddProxyOutcome::Active(ProxyGrant::PreExisting));
+        return Ok(AddProxyOutcome::Active(ProxyGrant::PreExisting { recorded }));
     }
     let sub = submit_add().await?;
-    Ok(classify_add_proxy(&sub))
+    Ok(classify_add_proxy(&sub, recorded))
 }
 
 /// Wall-clock milliseconds since the Unix epoch.
@@ -803,8 +830,10 @@ struct GrantRecord {
     db: Option<(sqlx::SqlitePool, String)>,
     signer: String,
     contract: String,
-    /// Whether this deposit wrote the record, i.e. it may have created the
-    /// grant. Only then does it extend the record to its own later extrinsics.
+    /// Whether the record is this deposit's to extend: it wrote it (it may
+    /// have created the grant), or found an earlier deposit's record for the
+    /// grant already in place. Only then does it extend the record to its own
+    /// later extrinsics.
     written: Arc<std::sync::atomic::AtomicBool>,
 }
 
@@ -818,8 +847,8 @@ impl GrantRecord {
         }
     }
 
-    /// Extend the record to `not_before_block` if this deposit wrote it; a
-    /// grant this deposit did not create gets no record.
+    /// Extend the record to `not_before_block` if it is this deposit's; a
+    /// grant the app did not create gets no record.
     async fn extend_if_written(&self, not_before_block: Option<u64>) {
         if self.written.load(Ordering::SeqCst) {
             self.write(not_before_block).await;
@@ -838,6 +867,36 @@ impl GrantRecord {
         };
         if let Err(e) = super::pending_cleanup::record(pool, account_id, &entry).await {
             tracing::warn!(error = %e, "Could not record the pending bridge proxy removal");
+        }
+    }
+
+    /// Whether a record exists for this wallet's grant, i.e. whether this app
+    /// created the grant. A failed lookup counts as no record, so a grant is
+    /// never removed on a guess.
+    async fn is_recorded(&self) -> bool {
+        let Some((pool, account_id)) = &self.db else { return false };
+        match super::pending_cleanup::exists(pool, account_id, &self.signer, &self.contract).await {
+            Ok(found) => found,
+            Err(e) => {
+                tracing::warn!(error = %e, "Could not look up the pending bridge proxy removal");
+                false
+            }
+        }
+    }
+
+    /// Settle the record once the grant's owner is known: a recorded grant
+    /// becomes this deposit's to extend, and the record this deposit wrote for
+    /// an `add_proxy` that found someone else's grant (`Proxy::Duplicate`) is
+    /// dropped, since no grant of the app's exists.
+    async fn resolve(&self, grant: ProxyGrant) {
+        match grant {
+            ProxyGrant::PreExisting { recorded: true } => self.written.store(true, Ordering::SeqCst),
+            ProxyGrant::PreExisting { recorded: false } => {
+                if self.written.swap(false, Ordering::SeqCst) {
+                    self.clear().await;
+                }
+            }
+            ProxyGrant::Created => {}
         }
     }
 
@@ -909,7 +968,8 @@ async fn ensure_proxy_grant(
     anchors: &AnchorTracker,
     signed_in: impl FnOnce() -> Result<()>,
 ) -> Result<AddProxyOutcome> {
-    ensure_proxy_grant_with(
+    let outcome = ensure_proxy_grant_with(
+        || record.is_recorded(),
         || proxy_grant_exists(client, origin, contract),
         move || async move {
             signed_in()?;
@@ -917,7 +977,11 @@ async fn ensure_proxy_grant(
             submit_add_proxy_recorded(record, anchors, submit_tracked_bounded(client, &add, signer, DEPOSIT_SUBMIT_TIMEOUT)).await
         },
     )
-    .await
+    .await?;
+    if let AddProxyOutcome::Active(grant) = &outcome {
+        record.resolve(*grant).await;
+    }
+    Ok(outcome)
 }
 
 /// Step 2 dry-run via the `ContractsApi.call` runtime API (bounded by
@@ -1029,8 +1093,9 @@ pub async fn bridge_alpha_to_halpha(
     // created is revoked in the background once the deposit is final (falling
     // back to deferred cleanup on failure/timeout). It is deferred by
     // `PENDING_SETTLE_WINDOW` + `MORTAL_PERIOD_BLOCKS` when `add_proxy` or the
-    // deposit is `SubmittedUnconfirmed`, or when the grant pre-existed, and
-    // skipped when `add_proxy` definitely failed or the pre-check errored.
+    // deposit is `SubmittedUnconfirmed`, or when the grant pre-existed with a
+    // record, and skipped when `add_proxy` definitely failed, the pre-check
+    // errored, or the grant pre-existed with no record (it is the user's own).
     let (outcome, cleanup) = run_with_proxy_grant(
         || ensure_proxy_grant(&client, &origin, &contract_addr, &signer, &record, &anchors, signed_in),
         || async {
@@ -1094,7 +1159,7 @@ pub async fn bridge_alpha_to_halpha(
         let (contract, signer, record) = (contract_addr, signer, record);
         move |target_block| async move {
             record
-                .settle(remove_grant_if_present(&origin, &contract, &signer, target_block).await)
+                .settle(remove_grant_if_present(&origin, &contract, &signer, &record, target_block).await)
                 .await;
         }
     };
@@ -1119,8 +1184,11 @@ pub async fn bridge_alpha_to_halpha(
 /// block height has reached it (re-sleeping up to `max_block_polls` times if
 /// the chain stalled), skipping removal if blocks still have not advanced so an
 /// unexpired mortal extrinsic is never broken.
+///
+/// When the grant check itself fails, the grant is removed only if
+/// `has_record` confirms the app created it; otherwise nothing is signed.
 #[allow(clippy::too_many_arguments)]
-async fn remove_grant_if_present_with<ConnectFn, ConnectFut, BlockFn, BlockFut, ExistsFn, ExistsFut, RevokeFn, RevokeFut, C>(
+async fn remove_grant_if_present_with<ConnectFn, ConnectFut, BlockFn, BlockFut, ExistsFn, ExistsFut, RecordFn, RecordFut, RevokeFn, RevokeFut, C>(
     not_before_block: Option<u64>,
     connect_attempts: usize,
     connect_backoff: Duration,
@@ -1129,6 +1197,7 @@ async fn remove_grant_if_present_with<ConnectFn, ConnectFut, BlockFn, BlockFut, 
     mut connect: ConnectFn,
     mut latest_block: BlockFn,
     grant_exists: ExistsFn,
+    has_record: RecordFn,
     revoke: RevokeFn,
 ) -> RevokeOutcome
 where
@@ -1139,6 +1208,8 @@ where
     BlockFut: Future<Output = Result<u64>>,
     ExistsFn: FnOnce(C) -> ExistsFut,
     ExistsFut: Future<Output = Result<bool>>,
+    RecordFn: FnOnce() -> RecordFut,
+    RecordFut: Future<Output = bool>,
     RevokeFn: FnOnce(C) -> RevokeFut,
     RevokeFut: Future<Output = RevokeOutcome>,
 {
@@ -1204,9 +1275,13 @@ where
             RevokeOutcome::ConfirmedRemoved
         }
         Ok(true) => revoke(client).await,
-        Err(e) => {
-            tracing::warn!(error = %e, "Deferred bridge proxy cleanup could not check the grant; removing it anyway");
+        Err(e) if has_record().await => {
+            tracing::warn!(error = %e, "Deferred bridge proxy cleanup could not check the grant; removing the one this app recorded");
             revoke(client).await
+        }
+        Err(e) => {
+            tracing::info!(error = %e, "Deferred bridge proxy cleanup could not check the grant and has no record of creating it; leaving it");
+            RevokeOutcome::UnconfirmedOrFailed
         }
     }
 }
@@ -1221,8 +1296,14 @@ async fn connect_bounded() -> Result<OnlineClient<PolkadotConfig>> {
 
 /// Deferred cleanup body: on a fresh connection (the deposit's may be long
 /// gone), wait for the recorded block height if needed, then remove the grant
-/// if it is still there.
-async fn remove_grant_if_present(origin: &AccountId32, contract: &AccountId32, signer: &Keypair, not_before_block: Option<u64>) -> RevokeOutcome {
+/// if it is still there (or, when that check fails, only if `record` exists).
+async fn remove_grant_if_present(
+    origin: &AccountId32,
+    contract: &AccountId32,
+    signer: &Keypair,
+    record: &GrantRecord,
+    not_before_block: Option<u64>,
+) -> RevokeOutcome {
     remove_grant_if_present_with(
         not_before_block,
         DEFERRED_CONNECT_ATTEMPTS,
@@ -1232,6 +1313,7 @@ async fn remove_grant_if_present(origin: &AccountId32, contract: &AccountId32, s
         connect_bounded,
         |c| async move { latest_finalized_block_number(&c, RPC_READ_TIMEOUT).await },
         |c| async move { proxy_grant_exists(&c, origin, contract).await },
+        || record.is_recorded(),
         |c| async move { revoke_proxy_best_effort(&c, origin, contract, signer).await },
     )
     .await
@@ -1308,7 +1390,7 @@ pub(crate) fn replay_pending_cleanups_on_sign_in(state: &crate::app_state::AppSt
             let signer = keypair.clone();
             move |target_block| async move {
                 record
-                    .settle(remove_grant_if_present(&origin, &contract, &signer, target_block).await)
+                    .settle(remove_grant_if_present(&origin, &contract, &signer, &record, target_block).await)
                     .await;
             }
         });
@@ -1532,6 +1614,7 @@ mod tests {
     async fn ensure_proxy_grant_fails_fast_when_precheck_errors() {
         let submit_called = AtomicBool::new(false);
         let res = ensure_proxy_grant_with(
+            || async { false },
             || async { Err(AppError::Substrate("storage RPC unavailable".into())) },
             || async {
                 submit_called.store(true, Ordering::SeqCst);
@@ -1551,18 +1634,85 @@ mod tests {
 
     #[tokio::test]
     async fn ensure_proxy_grant_skips_submit_when_grant_exists() {
-        let submit_called = AtomicBool::new(false);
-        let res = ensure_proxy_grant_with(
-            || async { Ok(true) },
-            || async {
-                submit_called.store(true, Ordering::SeqCst);
-                Ok(TrackedSubmission::RejectedAtSubmission { reason: "unused".into() })
+        for recorded in [false, true] {
+            let submit_called = AtomicBool::new(false);
+            let res = ensure_proxy_grant_with(
+                || async move { recorded },
+                || async { Ok(true) },
+                || async {
+                    submit_called.store(true, Ordering::SeqCst);
+                    Ok(TrackedSubmission::RejectedAtSubmission { reason: "unused".into() })
+                },
+            )
+            .await
+            .unwrap();
+            assert_eq!(
+                res,
+                AddProxyOutcome::Active(ProxyGrant::PreExisting { recorded }),
+                "ownership comes from the record"
+            );
+            assert!(!submit_called.load(Ordering::SeqCst));
+        }
+    }
+
+    /// Runs a deposit that finds the grant already in place, with or without
+    /// a record for the wallet, through to `finish_deposit`, and reports
+    /// whether any removal ran and whether a cleanup task was left registered.
+    async fn deposit_over_existing_grant(recorded: bool) -> (GrantCleanup, bool, bool) {
+        let registry = test_registry();
+        let settle = Duration::from_secs(50);
+        let removed = Arc::new(AtomicBool::new(false));
+        let (_, cleanup) = run_with_proxy_grant(
+            || {
+                ensure_proxy_grant_with(
+                    || async move { recorded },
+                    || async { Ok(true) },
+                    || async { panic!("add_proxy must not be signed over an existing grant") },
+                )
             },
+            || async { Ok(finalized("0x3")) },
         )
-        .await
-        .unwrap();
-        assert_eq!(res, AddProxyOutcome::Active(ProxyGrant::PreExisting));
-        assert!(!submit_called.load(Ordering::SeqCst));
+        .await;
+        let g = registry.acquire("alice", DEPOSIT_LOCK_WAIT).await.unwrap();
+        let (r1, r2) = (Arc::clone(&removed), Arc::clone(&removed));
+        finish_deposit(
+            Arc::clone(&registry),
+            registry.epoch(),
+            "alice".into(),
+            g,
+            cleanup,
+            settle,
+            Some(100),
+            move || async move {
+                r1.store(true, Ordering::SeqCst);
+                RevokeOutcome::ConfirmedRemoved
+            },
+            move |_| async move {
+                r2.store(true, Ordering::SeqCst);
+            },
+        );
+        let task_registered = registry
+            .slots()
+            .get("alice")
+            .is_some_and(|s| s.deferred_task_id.is_some() || s.revoke_task_id.is_some());
+        tokio::time::sleep(settle + Duration::from_secs(1)).await;
+        (cleanup, removed.load(Ordering::SeqCst), task_registered)
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn unrecorded_pre_existing_grant_is_never_removed() {
+        let (cleanup, removed, task_registered) = deposit_over_existing_grant(false).await;
+        assert_eq!(cleanup, GrantCleanup::Nothing, "a grant the app has no record of is the user's");
+        assert!(!task_registered, "no cleanup task is spawned");
+        assert!(!removed, "no removal is signed");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn recorded_pre_existing_grant_is_scheduled_for_removal() {
+        let (cleanup, removed, task_registered) = deposit_over_existing_grant(true).await;
+        assert_eq!(cleanup, GrantCleanup::Defer { extend_deadline: false });
+        assert!(task_registered, "a deferred cleanup is scheduled");
+        assert!(removed, "the leftover grant is removed once the settle window passes");
     }
 
     #[tokio::test]
@@ -1597,18 +1747,26 @@ mod tests {
 
     #[tokio::test]
     async fn pre_existing_grant_is_never_revoked_immediately() {
-        // Final/failed deposits ensure deferred cleanup without extending an
-        // existing deadline; an unconfirmed deposit extends it.
+        const RECORDED: ProxyGrant = ProxyGrant::PreExisting { recorded: true };
+        const UNRECORDED: ProxyGrant = ProxyGrant::PreExisting { recorded: false };
+        // A recorded grant: final/failed deposits ensure deferred cleanup
+        // without extending an existing deadline; an unconfirmed deposit
+        // extends it. An unrecorded grant is left alone whatever happens.
         for case in [Err(AppError::Substrate("Deposit would revert".into())), Ok(finalized("0x3"))] {
-            let (_, cleanup) = run_with_proxy_grant(|| async { Ok(AddProxyOutcome::Active(ProxyGrant::PreExisting)) }, || async { case }).await;
+            let (_, cleanup) = run_with_proxy_grant(|| async { Ok(AddProxyOutcome::Active(RECORDED)) }, || async { case }).await;
             assert_eq!(cleanup, GrantCleanup::Defer { extend_deadline: false });
         }
-        let (_, cleanup) = run_with_proxy_grant(
-            || async { Ok(AddProxyOutcome::Active(ProxyGrant::PreExisting)) },
-            || async { Ok(unconfirmed()) },
-        )
-        .await;
+        let (_, cleanup) = run_with_proxy_grant(|| async { Ok(AddProxyOutcome::Active(RECORDED)) }, || async { Ok(unconfirmed()) }).await;
         assert_eq!(cleanup, GrantCleanup::Defer { extend_deadline: true });
+
+        for case in [
+            Err(AppError::Substrate("Deposit would revert".into())),
+            Ok(finalized("0x3")),
+            Ok(unconfirmed()),
+        ] {
+            let (_, cleanup) = run_with_proxy_grant(|| async { Ok(AddProxyOutcome::Active(UNRECORDED)) }, || async { case }).await;
+            assert_eq!(cleanup, GrantCleanup::Nothing);
+        }
     }
 
     #[tokio::test]
@@ -1649,40 +1807,48 @@ mod tests {
 
     #[test]
     fn duplicate_add_proxy_requires_proxy_pallet_error() {
-        assert_eq!(
-            classify_add_proxy(&TrackedSubmission::FinalizedFailed {
-                tx_hash: "0x1".into(),
-                reason: "Runtime error: A module error occurred: Proxy::Duplicate".into(),
-            }),
-            AddProxyOutcome::Active(ProxyGrant::PreExisting)
-        );
+        for recorded in [false, true] {
+            assert_eq!(
+                classify_add_proxy(
+                    &TrackedSubmission::FinalizedFailed {
+                        tx_hash: "0x1".into(),
+                        reason: "Runtime error: A module error occurred: Proxy::Duplicate".into(),
+                    },
+                    recorded
+                ),
+                AddProxyOutcome::Active(ProxyGrant::PreExisting { recorded })
+            );
+        }
         // Unrelated pallet or bare "Duplicate" must NOT be mistaken for Proxy::Duplicate.
         assert!(matches!(
             classify_add_proxy(&TrackedSubmission::FinalizedFailed {
                 tx_hash: "0x1b".into(),
                 reason: "OtherPallet::Duplicate".into(),
-            }),
+            }, true),
             AddProxyOutcome::Failed(msg) if msg.contains("OtherPallet::Duplicate")
         ));
         assert!(matches!(
             classify_add_proxy(&TrackedSubmission::FinalizedFailed {
                 tx_hash: "0x2".into(),
                 reason: "Proxy::TooMany".into(),
-            }),
+            }, true),
             AddProxyOutcome::Failed(msg) if msg.contains("TooMany")
         ));
         // A pre-broadcast "Duplicate nonce" is not an on-chain Proxy::Duplicate grant.
         assert!(matches!(
-            classify_add_proxy(&TrackedSubmission::RejectedAtSubmission {
-                reason: "Duplicate nonce".into(),
-            }),
+            classify_add_proxy(
+                &TrackedSubmission::RejectedAtSubmission {
+                    reason: "Duplicate nonce".into(),
+                },
+                true
+            ),
             AddProxyOutcome::Failed(_)
         ));
         assert!(matches!(
             classify_add_proxy(&TrackedSubmission::SubmittedUnconfirmed {
                 tx_hash: "0x3".into(),
                 reason: "ws dropped".into(),
-            }),
+            }, true),
             AddProxyOutcome::Unconfirmed(msg) if msg.contains("0x3")
         ));
     }
@@ -1926,8 +2092,9 @@ mod tests {
             },
         );
 
-        // At t = 60s, Deposit 2 finds PreExisting and fails dry-run
-        // (`extend_deadline: false`). It must NOT push the deadline to t = 160s.
+        // At t = 60s, Deposit 2 finds Deposit 1's recorded grant in place and
+        // fails dry-run (`extend_deadline: false`). It must NOT push the
+        // deadline to t = 160s.
         tokio::time::sleep(Duration::from_mins(1)).await;
         let g2 = registry.acquire("alice", DEPOSIT_LOCK_WAIT).await.unwrap();
         let r2 = Arc::clone(&runs);
@@ -1955,21 +2122,27 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn pre_existing_dry_run_failure_schedules_cleanup_when_none_is_pending() {
+    async fn recorded_pre_existing_dry_run_failure_schedules_cleanup_when_none_is_pending() {
         let registry = test_registry();
         let settle = Duration::from_secs(50);
         let runs = Arc::new(AtomicUsize::new(0));
         let r = Arc::clone(&runs);
 
-        // Simulates an orphan grant left from before an app restart: no task is
-        // pending yet, so `extend_deadline: false` MUST schedule one.
+        // A grant an earlier session of this app created and recorded, whose
+        // removal never finished: no task is pending yet, so the deposit that
+        // finds it MUST schedule one.
+        let cleanup = plan_cleanup(
+            ProxyGrant::PreExisting { recorded: true },
+            &Err(AppError::Substrate("Deposit would revert".into())),
+        );
+        assert_eq!(cleanup, GrantCleanup::Defer { extend_deadline: false });
         let g = registry.acquire("alice", DEPOSIT_LOCK_WAIT).await.unwrap();
         finish_deposit(
             Arc::clone(&registry),
             registry.epoch(),
             "alice".into(),
             g,
-            GrantCleanup::Defer { extend_deadline: false },
+            cleanup,
             settle,
             Some(100),
             || async { RevokeOutcome::ConfirmedRemoved },
@@ -2150,6 +2323,7 @@ mod tests {
                 }
             },
             |()| async { Ok(true) },
+            || async { true },
             move |()| {
                 let rv = Arc::clone(&rv);
                 async move {
@@ -2180,6 +2354,7 @@ mod tests {
             || async { Ok(()) },
             |()| async { Ok(150) },
             |()| async { Ok(true) },
+            || async { true },
             move |()| {
                 let rv = Arc::clone(&rv);
                 async move {
@@ -2195,6 +2370,42 @@ mod tests {
             "must not remove proxy while chain finalized block is still below mortal-era expiry"
         );
         assert_eq!(outcome, RevokeOutcome::UnconfirmedOrFailed);
+    }
+
+    /// When the grant check fails, the grant is removed only if a record
+    /// shows the app created it; with no record nothing is signed.
+    #[tokio::test(start_paused = true)]
+    async fn failed_grant_check_removes_only_a_recorded_grant() {
+        for recorded in [false, true] {
+            let revoke_called = Arc::new(AtomicBool::new(false));
+            let rv = Arc::clone(&revoke_called);
+            let outcome = remove_grant_if_present_with(
+                None,
+                1,
+                Duration::from_secs(5),
+                0,
+                Duration::from_secs(10),
+                || async { Ok(()) },
+                |()| async { Ok(0) },
+                |()| async { Err(AppError::Substrate("Proxy.Proxies lookup failed".into())) },
+                || async move { recorded },
+                move |()| {
+                    let rv = Arc::clone(&rv);
+                    async move {
+                        rv.store(true, Ordering::SeqCst);
+                        RevokeOutcome::ConfirmedRemoved
+                    }
+                },
+            )
+            .await;
+            assert_eq!(revoke_called.load(Ordering::SeqCst), recorded, "recorded = {recorded}");
+            let expected = if recorded {
+                RevokeOutcome::ConfirmedRemoved
+            } else {
+                RevokeOutcome::UnconfirmedOrFailed
+            };
+            assert_eq!(outcome, expected);
+        }
     }
 
     #[test]
@@ -2408,6 +2619,45 @@ mod tests {
         created.write(Some(100)).await;
         created.extend_if_written(Some(900)).await;
         assert_eq!(list(&pool, "5Account").await.unwrap()[0].not_before_block, Some(900));
+    }
+
+    /// A grant counts as the app's only when a record exists for the wallet.
+    /// A later deposit that finds a recorded grant adopts and extends the
+    /// record; one whose `add_proxy` met someone else's grant drops the record
+    /// it wrote, so the deferred cleanup never treats that grant as the app's.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn ownership_follows_the_record() {
+        use super::super::pending_cleanup::list;
+        let pool = super::super::pending_cleanup::tests::pool().await;
+
+        let fresh = record_for(&pool, "5Account", "5Signer");
+        assert!(!fresh.is_recorded().await, "no record: the grant is the user's");
+        fresh.resolve(ProxyGrant::PreExisting { recorded: false }).await;
+        fresh.extend_if_written(Some(900)).await;
+        assert!(
+            list(&pool, "5Account").await.unwrap().is_empty(),
+            "an unrecorded grant never gains a record"
+        );
+
+        // Duplicate race: this deposit wrote a record, then found the grant
+        // was already someone else's.
+        let raced = record_for(&pool, "5Account", "5Signer");
+        raced.write(None).await;
+        raced.resolve(ProxyGrant::PreExisting { recorded: false }).await;
+        assert!(list(&pool, "5Account").await.unwrap().is_empty(), "the record it wrote is dropped");
+        assert!(!raced.is_recorded().await);
+
+        // A leftover from an earlier deposit is adopted and extended.
+        record_for(&pool, "5Account", "5Signer").write(Some(100)).await;
+        let later = record_for(&pool, "5Account", "5Signer");
+        assert!(later.is_recorded().await);
+        later.resolve(ProxyGrant::PreExisting { recorded: true }).await;
+        later.extend_if_written(Some(900)).await;
+        assert_eq!(list(&pool, "5Account").await.unwrap()[0].not_before_block, Some(900));
+
+        // No database: nothing counts as recorded.
+        let no_db = GrantRecord::new(None, "5Signer".into(), "5Contract".into());
+        assert!(!no_db.is_recorded().await);
     }
 
     /// The deposit's `not_before_block` comes from the anchors actually signed

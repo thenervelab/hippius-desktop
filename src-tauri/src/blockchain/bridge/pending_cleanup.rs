@@ -74,6 +74,21 @@ pub(crate) async fn clear(pool: &SqlitePool, account_id: &str, signer: &str, con
     Ok(())
 }
 
+/// Whether a pending removal is recorded under `account_id` for `signer`'s
+/// grant to `contract`, i.e. whether this app created that grant.
+///
+/// # Errors
+/// Propagates a SQLite failure.
+pub(crate) async fn exists(pool: &SqlitePool, account_id: &str, signer: &str, contract: &str) -> Result<bool> {
+    let row = sqlx::query_scalar::<_, i64>("SELECT 1 FROM bridge_proxy_cleanups WHERE owner = ? AND signer = ? AND contract = ? LIMIT 1")
+        .bind(account_key(account_id))
+        .bind(signer)
+        .bind(contract)
+        .fetch_optional(pool)
+        .await?;
+    Ok(row.is_some())
+}
+
 /// Every pending removal recorded under `account_id`.
 ///
 /// # Errors
@@ -134,9 +149,17 @@ pub(crate) mod tests {
         assert_eq!(list(&pool, "5AccountA").await.unwrap(), vec![entry("5Signer", Some(200), 2_000)]);
         assert!(list(&pool, "5AccountB").await.unwrap().is_empty(), "another account never sees the row");
 
+        assert!(exists(&pool, "5AccountA", "5Signer", "5Contract").await.unwrap());
+        assert!(
+            !exists(&pool, "5AccountB", "5Signer", "5Contract").await.unwrap(),
+            "lookup is owner-scoped"
+        );
+        assert!(!exists(&pool, "5AccountA", "5Other", "5Contract").await.unwrap(), "and wallet-scoped");
+
         clear(&pool, "5AccountB", "5Signer", "5Contract").await.unwrap();
         assert_eq!(list(&pool, "5AccountA").await.unwrap().len(), 1, "clearing is owner-scoped too");
         clear(&pool, "5AccountA", "5Signer", "5Contract").await.unwrap();
         assert!(list(&pool, "5AccountA").await.unwrap().is_empty());
+        assert!(!exists(&pool, "5AccountA", "5Signer", "5Contract").await.unwrap());
     }
 }

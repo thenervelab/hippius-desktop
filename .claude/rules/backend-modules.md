@@ -56,7 +56,8 @@ Database pool lives in `AppState` as a `OnceLock<SqlitePool>`. Schema is maintai
 ## Bridge deposits (`blockchain/bridge/deposit.rs`)
 
 - **Deposits are serialized per wallet** through `AppState.bridge_deposits`, since the bridge contract's `Any` proxy grant is shared on-chain state that overlapping deposits would revoke under each other.
-- **Only a grant this deposit created is revoked straight away**; one that already existed, or one an unconfirmed extrinsic may still use, waits for deferred cleanup, which removes it only after the settle window and once finalized height passes `anchor + MORTAL_PERIOD_BLOCKS`.
+- **Only a grant this deposit created is revoked straight away**; one an unconfirmed extrinsic may still use, or a recorded leftover from an earlier deposit, waits for deferred cleanup, which removes it only after the settle window and once finalized height passes `anchor + MORTAL_PERIOD_BLOCKS`.
+- **The app removes only grants it created, and a grant counts as app-created iff a `bridge_proxy_cleanups` record exists for that wallet**: an existing grant with no record (the user's own, or older than the table) is never removed, and a failed `Proxy.Proxies` check removes nothing without a record.
 - **`not_before_block` comes from the anchor `submit_tracked_bounded` actually signed with**, never a separate block read, so it matches the extrinsic's mortal era.
 - **Logout calls `bridge_deposits.cancel_all()`**, which aborts every cleanup task and advances the sign-out epoch; a deposit or task holding an older epoch must not sign, broadcast or spawn anything.
 - **A grant this flow creates is recorded in `bridge_proxy_cleanups` before `add_proxy` is signed** and cleared only when the grant is confirmed gone; `login::rehydrate_full_session` replays the records whose signer is the loaded key, because a wallet's key exists only at sign-in or behind its password.
