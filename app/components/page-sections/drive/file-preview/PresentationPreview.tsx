@@ -1,136 +1,194 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import type { PPTXArchive, Presentation } from "pptx-viewer";
 
 import { previewByteCap } from "@/app/lib/utils/filePreviewType";
+import {
+  inlineBlobImages,
+  type BlobDataUriCache,
+  type BlobLoader,
+} from "@/app/lib/utils/preview/inlineBlobImages";
+import {
+  sanitizeDomTree,
+  wrapSandboxedPreviewHtml,
+  type PreviewLink,
+} from "@/app/lib/utils/preview/sanitizeMarkup";
 import { cn } from "@/lib/utils";
 
+import PreviewLinks from "./PreviewLinks";
 import PreviewPager from "./PreviewPager";
 import { PreviewEmpty, PreviewError, PreviewLoading } from "./PreviewState";
 import { PreviewPane } from "./PreviewSurface";
 import { abortError, usePreviewResource } from "./usePreviewResource";
 
 /**
- * Every slide is a live SVG in the filmstrip as well as the main view, so a
- * deck is bounded before anything is rendered. 300 slides is far beyond any
- * real deck and still finite for a hostile one.
+ * Every slide is rendered in the filmstrip as well as the main view, so a deck
+ * is bounded before anything is rendered. 300 slides is far beyond any real
+ * deck and still finite for a generated one.
  */
 const MAX_PREVIEW_SLIDES = 300;
-const SAFE_LINK = /^(?:https?:|mailto:)/i;
+/** LRU cap on cached rendered slide `srcDoc` strings so large decks stay bounded. */
+export const MAX_CACHED_SLIDES = 24;
+/** Window around the active slide mounted when `IntersectionObserver` is absent. */
+const FALLBACK_VISIBLE_THUMBNAIL_RADIUS = 12;
+const SLIDE_SANDBOX = "";
+
+const STRICT_HEX_COLOR = /^#?[0-9a-fA-F]{3,8}$/;
+const FONT_NAME_KEYS = new Set(["fontFamily", "font", "major", "minor"]);
+const STRING_COLOR_KEYS = new Set([
+  "color",
+  "fill",
+  "stroke",
+  "highlight",
+  "dark1",
+  "dark2",
+  "light1",
+  "light2",
+  "accent1",
+  "accent2",
+  "accent3",
+  "accent4",
+  "accent5",
+  "accent6",
+  "hlink",
+  "folHlink",
+]);
+const ALLOWED_ALIGNS = new Set([
+  "left",
+  "center",
+  "right",
+  "justify",
+  "start",
+  "end",
+  "top",
+  "middle",
+  "bottom",
+]);
+const POSITIVE_NUMBER_KEYS = new Set(["fontSize", "lineSpacing"]);
 
 /**
- * pptx-viewer renders slide text into `<foreignObject>` HTML, which inherits
- * the page's styles. Tailwind's preflight (`line-height: 1.5`, the app font,
- * the theme text colour) makes every text box taller than PowerPoint laid it
- * out and clips it, so each slide restores browser defaults for its subtree.
+ * Base slide frame styles: restore standard text metrics inside `<foreignObject>`
+ * HTML and scale the SVG to fill the frame without scrollbars.
  */
-const SLIDE_RESET_CLASS =
-  "text-black [line-height:normal] [font-family:Arial,Helvetica,sans-serif] [&_p]:m-0 [&_a]:cursor-pointer";
+const SLIDE_BASE_CSS = `
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #ffffff;
+    color: #000000;
+    line-height: normal;
+    font-family: Arial, Helvetica, sans-serif;
+  }
+  p { margin: 0; }
+  a { cursor: pointer; }
+  svg { display: block; width: 100%; height: 100%; }
+`;
 
-interface PresentationPreviewData {
+/** One slide, ready for its sandboxed frame. */
+export interface RenderedSlide {
+  srcDoc: string;
+  /** The slide's external links, opened from the host (`PreviewLinks`). */
+  links: PreviewLink[];
+}
+
+export interface PresentationPreviewData {
   slideCount: number;
   truncated: boolean;
   /** Slide width / height, so the stage keeps the deck's own aspect. */
   aspectRatio: number;
   notes: string[];
-  renderSlide: (index: number, container: HTMLElement) => void;
+  renderSlide: (index: number) => Promise<RenderedSlide>;
   dispose: () => void;
 }
 
-const FORBIDDEN_TAGS = new Set([
-  "script",
-  "iframe",
-  "object",
-  "embed",
-  "link",
-  "meta",
-  "base",
-  "form",
-  "style",
-  "template",
-  "frame",
-  "frameset",
-  "applet",
-  "video",
-  "audio",
-]);
-const URL_ATTRIBUTES = new Set([
-  "href",
-  "src",
-  "xlink:href",
-  "action",
-  "formaction",
-  "srcdoc",
-]);
-
 /**
- * Scrubs the slide DOM the renderer just built.
- *
- * pptx-viewer composes most of a slide with `createElement`, but its table
- * path goes through `innerHTML`, so file-controlled markup can reach the DOM.
- * This is defence in depth for that one sink: forbidden elements are removed,
- * event handlers stripped, and only http(s)/mailto links stay clickable.
+ * pptx-viewer creates slide DOM nodes on `window.document` and interpolates
+ * presentation fields (`fontFamily`, `color.hex`, `align`, `fontSize`,
+ * `lineSpacing`, etc.) directly into `style="…"` / `td.innerHTML` strings
+ * before our off-DOM sanitiser runs. Each interpolated field in the parsed
+ * model is therefore checked against its expected shape first (a colour is
+ * hex, an alignment is a keyword, a size is a finite number), and a value
+ * outside that shape is removed, so a field can never end the attribute or
+ * element it is written into.
  */
-function scrubRenderedSlide(root: HTMLElement): void {
-  for (const element of Array.from(root.querySelectorAll("*"))) {
-    if (FORBIDDEN_TAGS.has(element.tagName.toLowerCase())) {
-      element.remove();
-      continue;
-    }
-    for (const attribute of Array.from(element.attributes)) {
-      const name = attribute.name.toLowerCase();
-      const value = attribute.value.trim().toLowerCase();
-      if (name.startsWith("on")) {
-        element.removeAttribute(attribute.name);
-      } else if (
-        URL_ATTRIBUTES.has(name) &&
-        (value.startsWith("javascript:") ||
-          value.startsWith("vbscript:") ||
-          name === "srcdoc")
-      ) {
-        element.removeAttribute(attribute.name);
-      }
-    }
-  }
-  for (const anchor of Array.from(root.querySelectorAll("a"))) {
-    const href = anchor.getAttribute("href") ?? "";
-    if (!SAFE_LINK.test(href)) {
-      anchor.removeAttribute("href");
-      continue;
-    }
-    anchor.setAttribute("target", "_blank");
-    anchor.setAttribute("rel", "noopener noreferrer");
-  }
-}
-
-/**
- * Font names come straight from the file and the renderer interpolates them
- * into `style="…"` strings, so anything that could break out of a CSS string
- * is stripped before a slide is rendered.
- */
-function scrubFontNames(value: unknown, seen = new Set<object>()): void {
+export function scrubPresentationTree(value: unknown, seen = new Set<object>()): void {
   if (!value || typeof value !== "object" || seen.has(value)) return;
   seen.add(value);
   if (value instanceof Map) {
-    for (const entry of value.values()) scrubFontNames(entry, seen);
+    for (const entry of value.values()) scrubPresentationTree(entry, seen);
     return;
   }
   if (Array.isArray(value)) {
-    for (const entry of value) scrubFontNames(entry, seen);
+    for (const entry of value) scrubPresentationTree(entry, seen);
     return;
   }
   const record = value as Record<string, unknown>;
+  const hasHex = "hex" in record;
   for (const key of Object.keys(record)) {
     const entry = record[key];
-    if (
-      (key === "fontFamily" || key === "font" || key === "major" || key === "minor") &&
-      typeof entry === "string"
-    ) {
-      record[key] = entry.replace(/[^\w\s.-]/g, "");
-    } else if (entry && typeof entry === "object") {
-      scrubFontNames(entry, seen);
+    if (FONT_NAME_KEYS.has(key)) {
+      if (typeof entry === "string") {
+        record[key] = entry.replace(/[^\w\s.-]/g, "");
+      } else if (entry !== undefined) {
+        delete record[key];
+      }
+      continue;
+    }
+    if (key === "hex") {
+      if (typeof entry === "string" && STRICT_HEX_COLOR.test(entry.trim())) {
+        record[key] = entry.trim();
+      } else {
+        // Clear rather than delete so pptx-viewer's color helper never throws
+        // on `color.hex.replace(...)` while interpolating zero untrusted chars.
+        record[key] = "";
+      }
+      continue;
+    }
+    if (key === "alpha" && hasHex) {
+      if (typeof entry !== "number" || !Number.isFinite(entry) || entry < 0 || entry > 1) {
+        record[key] = 1;
+      }
+      continue;
+    }
+    if (STRING_COLOR_KEYS.has(key) && typeof entry === "string") {
+      const trimmed = entry.trim();
+      if (STRICT_HEX_COLOR.test(trimmed)) {
+        record[key] = trimmed;
+      } else {
+        delete record[key];
+      }
+      continue;
+    }
+    if (key === "align" || key === "verticalAlign") {
+      if (typeof entry === "string" && ALLOWED_ALIGNS.has(entry.toLowerCase())) {
+        record[key] = entry.toLowerCase();
+      } else {
+        delete record[key];
+      }
+      continue;
+    }
+    if (POSITIVE_NUMBER_KEYS.has(key)) {
+      if (typeof entry !== "number" || !Number.isFinite(entry) || entry <= 0) {
+        delete record[key];
+      }
+      continue;
+    }
+    if (entry && typeof entry === "object") {
+      scrubPresentationTree(entry, seen);
     }
   }
+}
+
+function revokeFontUrls(presentation: Presentation): void {
+  if (!presentation.fonts || typeof URL?.revokeObjectURL !== "function") return;
+  for (const font of presentation.fonts.values()) {
+    if (font?.url) URL.revokeObjectURL(font.url);
+  }
+  presentation.fonts.clear();
 }
 
 /**
@@ -175,113 +233,278 @@ function applyFontFallbacks(root: HTMLElement): void {
   }
 }
 
-async function parsePresentation(
+export async function parsePresentation(
   bytes: Uint8Array,
   signal: AbortSignal,
+  options?: { blobLoader?: BlobLoader },
 ): Promise<PresentationPreviewData> {
   // Loaded on demand — the renderer and its zip reader stay out of the main
   // bundle until someone opens a deck.
-  const { loadPresentation, renderSlideToElement } = await import("pptx-viewer");
+  const { extractPPTX, parsePPTX, renderSlideToElement } = await import("pptx-viewer");
   if (signal.aborted) throw abortError();
 
-  let presentation: Awaited<ReturnType<typeof loadPresentation>>;
+  let archive: PPTXArchive;
   try {
-    presentation = await loadPresentation(bytes);
+    archive = await extractPPTX(bytes);
   } catch {
     throw new Error("This PowerPoint file could not be opened.");
   }
   if (signal.aborted) {
-    presentation.cleanup();
+    archive.cleanup();
     throw abortError();
   }
-  scrubFontNames(presentation);
+
+  // Intercept `archive.getBlobUrl` so media parts stay in an in-memory map
+  // addressed by synthetic `blob:` URLs rather than real object URLs fetched
+  // over `fetch("blob:...")` (which Tauri's `connect-src` CSP blocks).
+  const blobMap = new Map<string, Blob>();
+  const blobUrlByKey = new Map<string, string>();
+  let nextBlobId = 0;
+  // An explicit wrapper rather than `{ ...archive }`: a spread copies only own
+  // properties, so the archive's prototype methods would be missing.
+  const wrappedArchive: PPTXArchive = {
+    files: archive.files,
+    getText: (path) => archive.getText(path),
+    getBytes: (path) => archive.getBytes(path),
+    listFiles: () => archive.listFiles(),
+    hasFile: (path) => archive.hasFile(path),
+    cleanup: () => archive.cleanup(),
+    getBlobUrl(path: string, mimeType: string): string | null {
+      const key = `${path}\0${mimeType}`;
+      const existing = blobUrlByKey.get(key);
+      if (existing) return existing;
+      const raw = archive.getBytes(path);
+      if (!raw) return null;
+      const copy = new Uint8Array(raw.byteLength);
+      copy.set(raw);
+      const url = `blob:hippius-pptx/${++nextBlobId}`;
+      blobMap.set(url, new Blob([copy], { type: mimeType }));
+      blobUrlByKey.set(key, url);
+      return url;
+    },
+  };
+
+  let presentation: Presentation;
+  try {
+    // Call `parsePPTX` directly instead of `loadPresentation` so pptx-viewer
+    // never injects `<style id="pptx-embedded-fonts">` into the main
+    // WebView's `document.head`.
+    presentation = await parsePPTX(wrappedArchive);
+  } catch {
+    blobMap.clear();
+    blobUrlByKey.clear();
+    archive.cleanup();
+    throw new Error("This PowerPoint file could not be opened.");
+  }
+
+  // Embedded font object URLs are never injected into the host document;
+  // revoke them immediately so they are released.
+  revokeFontUrls(presentation);
+
+  if (signal.aborted) {
+    blobMap.clear();
+    blobUrlByKey.clear();
+    archive.cleanup();
+    throw abortError();
+  }
+  scrubPresentationTree(presentation);
+
+  const loadArchiveBlob: BlobLoader =
+    options?.blobLoader ??
+    (async (url: string) => {
+      const blob = blobMap.get(url);
+      if (!blob) throw new Error(`Missing presentation media blob: ${url}`);
+      return blob;
+    });
 
   const { width, height } = presentation.slideSize;
+  const rawAspect = width > 0 && height > 0 ? width / height : 16 / 9;
+  const aspectRatio = Number.isFinite(rawAspect)
+    ? Math.max(0.25, Math.min(4, rawAspect))
+    : 16 / 9;
   const slideCount = Math.min(presentation.slides.length, MAX_PREVIEW_SLIDES);
+  const blobCache: BlobDataUriCache = new Map();
+  const slideCache = new Map<number, Promise<RenderedSlide>>();
+
+  /**
+   * Renders one slide. `complete` is false when an image could not be inlined
+   * (a transient read failure), so the caller does not cache that render.
+   */
+  const buildSlide = async (
+    index: number,
+  ): Promise<{ slide: RenderedSlide; complete: boolean }> => {
+    const offscreen = document.implementation.createHTMLDocument("");
+    const container = offscreen.createElement("div");
+    renderSlideToElement(presentation, index, container);
+
+    const svg = container.querySelector("svg");
+    if (svg) {
+      svg.setAttribute("width", "100%");
+      svg.setAttribute("height", "100%");
+      svg.style.display = "block";
+    }
+
+    // Apply metric font fallbacks before `sanitizeDomTree` so the sanitiser is
+    // the last DOM transformation before inlining images into `srcDoc`.
+    applyFontFallbacks(container);
+    const { links } = sanitizeDomTree(container, {
+      allowBlobSubresources: true,
+      stripStyleElements: true,
+    });
+    const complete = await inlineBlobImages(container, blobCache, loadArchiveBlob);
+
+    const srcDoc = wrapSandboxedPreviewHtml({
+      baseCss: SLIDE_BASE_CSS,
+      bodyHtml: container.innerHTML,
+    });
+    return { slide: { srcDoc, links }, complete };
+  };
+
   return {
     slideCount,
     truncated: presentation.slides.length > MAX_PREVIEW_SLIDES,
-    aspectRatio: width > 0 && height > 0 ? width / height : 16 / 9,
+    aspectRatio,
     notes: presentation.slides
       .slice(0, slideCount)
       .map((slide) => slide.notes?.trim() ?? ""),
-    renderSlide(index, container) {
-      renderSlideToElement(presentation, index, container);
-      const svg = container.querySelector("svg");
-      if (svg) {
-        // The library sizes the SVG to the container at render time; letting
-        // the viewBox scale it instead keeps slides following the viewer as
-        // the window resizes.
-        svg.setAttribute("width", "100%");
-        svg.setAttribute("height", "100%");
-        svg.style.display = "block";
+    renderSlide(index) {
+      let cached = slideCache.get(index);
+      if (cached) {
+        // Refresh LRU recency.
+        slideCache.delete(index);
+        slideCache.set(index, cached);
+        return cached;
       }
-      scrubRenderedSlide(container);
-      applyFontFallbacks(container);
+      const pending: Promise<RenderedSlide> = buildSlide(index).then(
+        ({ slide, complete }) => {
+          // Shown either way, but kept only when whole: the next visit
+          // retries the missing image instead of keeping the gap.
+          if (!complete && slideCache.get(index) === pending) slideCache.delete(index);
+          return slide;
+        },
+        (error: unknown) => {
+          if (slideCache.get(index) === pending) slideCache.delete(index);
+          throw error;
+        },
+      );
+      cached = pending;
+      slideCache.set(index, cached);
+      while (slideCache.size > MAX_CACHED_SLIDES) {
+        const oldest = slideCache.keys().next().value;
+        if (oldest === undefined) break;
+        slideCache.delete(oldest);
+      }
+      return cached;
     },
-    dispose: () => presentation.cleanup(),
+    dispose: () => {
+      slideCache.clear();
+      blobCache.clear();
+      blobMap.clear();
+      blobUrlByKey.clear();
+      revokeFontUrls(presentation);
+      archive.cleanup();
+    },
   };
 }
 
-/** Renders one slide into a box that keeps the deck's aspect ratio. */
-function SlideCanvas({
+/** Renders one slide inside a sandboxed iframe at the deck's aspect ratio. */
+export function SlideCanvas({
   data,
   index,
   lazy = false,
+  nearActive = true,
+  onRendered,
   className,
   style,
 }: {
   data: PresentationPreviewData;
   index: number;
-  /** Defer rendering until the box scrolls near the filmstrip's viewport. */
+  /** Defer mounting until near the filmstrip's viewport, and unmount when far away. */
   lazy?: boolean;
+  /** Fallback visibility bound when `IntersectionObserver` is unavailable. */
+  nearActive?: boolean;
+  /** Called with each completed render (the stage reads the slide's links). */
+  onRendered?: (slide: RenderedSlide) => void;
   className?: string;
   style?: CSSProperties;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  const [visible, setVisible] = useState(!lazy);
+  const [visible, setVisible] = useState(
+    () => !lazy || (typeof IntersectionObserver === "undefined" && nearActive),
+  );
+  const [srcDoc, setSrcDoc] = useState<string | null>(null);
 
   useEffect(() => {
-    const element = ref.current;
-    if (!element || !lazy) return;
-    if (typeof IntersectionObserver === "undefined") {
+    if (!lazy) {
       setVisible(true);
+      return;
+    }
+    const element = ref.current;
+    if (!element) return;
+    if (typeof IntersectionObserver === "undefined") {
+      setVisible(nearActive);
       return;
     }
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
-          setVisible(true);
-          observer.disconnect();
-        }
+        const last = entries[entries.length - 1];
+        if (last) setVisible(last.isIntersecting);
       },
       { root: element.closest("[data-slide-scroller]"), rootMargin: "100% 0px" },
     );
     observer.observe(element);
     return () => observer.disconnect();
-  }, [lazy]);
+  }, [lazy, nearActive]);
+
+  const onRenderedRef = useRef(onRendered);
+  onRenderedRef.current = onRendered;
 
   useEffect(() => {
-    const element = ref.current;
-    if (!element || !visible) return;
-    try {
-      data.renderSlide(index, element);
-    } catch {
-      element.replaceChildren();
-    }
-    // Always clear on the way out: the slide's SVG is not React-owned, so
-    // nothing else would remove it when the deck or the index changes.
-    return () => element.replaceChildren();
+    // Clear first: a new deck (or slide) must not show the previous one's
+    // slide while its own render is in flight, and an offscreen thumbnail
+    // drops its iframe while keeping its aspect-ratio placeholder box.
+    setSrcDoc(null);
+    if (!visible) return;
+    let cancelled = false;
+    void data
+      .renderSlide(index)
+      .then((slide) => {
+        if (cancelled) return;
+        setSrcDoc(slide.srcDoc);
+        onRenderedRef.current?.(slide);
+      })
+      .catch(() => {
+        if (!cancelled) setSrcDoc(null);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [data, index, visible]);
 
   return (
     <div
       ref={ref}
       style={{ aspectRatio: `${data.aspectRatio}`, ...style }}
-      className={cn("overflow-hidden bg-white", SLIDE_RESET_CLASS, className)}
-    />
+      className={cn("overflow-hidden bg-white", className)}
+    >
+      {/* Never focusable and never hit-tested: focus inside an opaque frame
+          would swallow every viewer shortcut (Escape, arrows), and a slide
+          has nothing to interact with — its links are listed by the host. */}
+      {srcDoc ? (
+        <iframe
+          srcDoc={srcDoc}
+          sandbox={SLIDE_SANDBOX}
+          referrerPolicy="no-referrer"
+          title={`Slide ${index + 1}`}
+          tabIndex={-1}
+          className="pointer-events-none block h-full w-full border-none bg-white"
+        />
+      ) : null}
+    </div>
   );
 }
+
+const NO_LINKS: PreviewLink[] = [];
 
 function disposePresentation(data: PresentationPreviewData): void {
   data.dispose();
@@ -290,7 +513,8 @@ function disposePresentation(data: PresentationPreviewData): void {
 /**
  * PPTX rendered as actual slides: a filmstrip of numbered thumbnails, the
  * current slide on a stage at the deck's own aspect ratio, a "n / total"
- * pager, keyboard navigation and the speaker notes.
+ * pager, keyboard navigation and the speaker notes. Each slide renders inside
+ * a `sandbox=""` iframe so file-controlled markup never enters the main DOM.
  */
 export default function PresentationPreview({
   localPath,
@@ -305,11 +529,21 @@ export default function PresentationPreview({
     { dispose: disposePresentation, format: "presentation" },
   );
   const [current, setCurrent] = useState(0);
+  const [slideLinks, setSlideLinks] = useState<{
+    data: PresentationPreviewData | null;
+    index: number;
+    links: PreviewLink[];
+  }>({
+    data: null,
+    index: -1,
+    links: [],
+  });
   const stripRef = useRef<HTMLDivElement>(null);
   const data = state.status === "ready" ? state.data : null;
 
   useEffect(() => {
     setCurrent(0);
+    setSlideLinks({ data: null, index: -1, links: [] });
   }, [data]);
 
   // Keep the active thumbnail in view when navigating with the pager or keys.
@@ -393,6 +627,7 @@ export default function PresentationPreview({
                 data={data}
                 index={index}
                 lazy
+                nearActive={Math.abs(index - current) <= FALLBACK_VISIBLE_THUMBNAIL_RADIUS}
                 className={cn(
                   "w-full rounded-[3px] border border-grey-dark-100 shadow-[0_1px_3px_rgba(0,0,0,0.12)] dark:border-black-300",
                   index === current && "border-primary-50 ring-2 ring-primary-50",
@@ -429,8 +664,20 @@ export default function PresentationPreview({
                 key={current}
                 data={data}
                 index={current}
+                onRendered={(slide) =>
+                  setSlideLinks({ data, index: current, links: slide.links })
+                }
                 className="w-full rounded-[4px] shadow-[0_14px_31px_rgba(0,0,0,0.12)] animate-scale-in-95-0.4"
               />
+              <div className="pointer-events-none absolute right-3 top-3 flex">
+                <PreviewLinks
+                  links={
+                    slideLinks.data === data && slideLinks.index === current
+                      ? slideLinks.links
+                      : NO_LINKS
+                  }
+                />
+              </div>
               <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center">
                 <PreviewPager
                   page={current}
