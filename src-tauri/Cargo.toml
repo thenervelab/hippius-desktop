@@ -1,6 +1,6 @@
 [package]
 name = "Hippius"
-version = "0.6.25-beta.12"
+version = "0.6.25-beta.13"
 description = "Hippius Desktop App"
 authors = ["you"]
 edition = "2024"
@@ -39,6 +39,10 @@ e2e-webdriver = ["dep:tauri-plugin-webdriver"]
 # See docs/plans/2026-06-29-netbird-vpn-vm-connections.md.
 netbird-vpn = ["dep:netbird-embed"]
 
+# Opt-in devtools for internal release diagnostics. Debug builds enable
+# devtools automatically; default production releases omit it.
+release-devtools = ["tauri/devtools"]
+
 [dependencies]
 tauri = { version = "2", features = [
     "protocol-asset",
@@ -49,11 +53,6 @@ tauri = { version = "2", features = [
     # (`macOSPrivateApi: true` in tauri.conf.json). Enables the private
     # macOS APIs Tauri uses to render a borderless, see-through webview.
     'macos-private-api',
-    # Enable devtools even in release builds so we can debug OAuth/recovery
-    # without rebuilding a debug DMG. Gated at runtime via the HIPPIUS_DEVTOOLS
-    # env var — see `main.rs` setup hook. Remove once we stop shipping dev
-    # aids in release.
-    'devtools',
 ] }
 tauri-plugin-opener = "2"
 tauri-plugin-deep-link = "2.0.0"

@@ -97,6 +97,7 @@ pub async fn start_drive_card_checkout(
 /// Progress of a card checkout: pending, paid (minting), fulfilled or failed.
 #[tauri::command]
 pub async fn get_drive_checkout_intent(state: tauri::State<'_, AppState>, account_id: SessionAccount, intent_id: String) -> Result<Value, AppError> {
+    let intent_id = crate::utils::url_segment::segment(&intent_id)?;
     let path = format!("{SUBSCRIPTION}checkout/{intent_id}/");
     Ok(client(&state)?.get::<Value>(&path, &account_id).await?)
 }
