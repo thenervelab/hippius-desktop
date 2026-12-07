@@ -1,6 +1,6 @@
 //! Batch file/folder deletion.
 
-use super::pathops::{RelativePathError, derive_relative_name, ensure_existing_ancestors_within, is_symlink_or_junction, split_safe_relative_path};
+use super::pathops::{RelativePathError, derive_relative_name, ensure_existing_ancestors_within, split_safe_relative_path};
 use crate::error::Result;
 use hcfs_client::engine::runner::trigger_sync;
 use hcfs_client::engine::types::{SyncActivityAction, SyncActivityItem};
@@ -301,8 +301,11 @@ async fn remove_and_invalidate(sync_root: &Path, relative_name: &str) -> Result<
     // A symlink (or Windows NTFS junction) is judged by WHERE IT LIVES, not
     // where it points: its parent is inside the drive, so unlink the link
     // itself without touching its target (whether the target is inside the
-    // drive, the drive root itself, or outside the drive).
-    if is_symlink_or_junction(&entry, &meta) {
+    // drive, the drive root itself, or outside the drive). On Windows std's
+    // `FileType::is_symlink` is true for every name-surrogate reparse point,
+    // junctions included (`library/std/src/sys/fs/windows.rs`, `FileType::new`),
+    // while cloud-files placeholders are not name surrogates and stay files.
+    if meta.file_type().is_symlink() {
         remove_symlink(&entry).await.map_err(crate::error::AppError::Io)?;
         super::dir_stats::invalidate_dir_stats_for_change(sync_root, &listing_target);
         return Ok((RemovedKind::File, 0));
@@ -686,13 +689,13 @@ mod tests {
         std::fs::create_dir_all(&root).expect("mkdir drive");
         let outside_dir = tmp.path().join("outside_dir");
         std::fs::create_dir_all(&outside_dir).expect("mkdir outside_dir");
-        std::fs::write(outside_dir.join("secret.txt"), b"keep").expect("write");
+        std::fs::write(outside_dir.join("keep.txt"), b"keep").expect("write");
         std::os::unix::fs::symlink(&outside_dir, root.join("escape")).expect("symlink");
 
-        for rel in ["escape/secret.txt", "escape/missing_sub/secret.txt"] {
+        for rel in ["escape/keep.txt", "escape/missing_sub/keep.txt"] {
             let err = remove_and_invalidate(&root, rel).await.expect_err("must reject");
             assert!(matches!(err, crate::error::AppError::Validation(_)), "rel={rel:?} got {err:?}");
         }
-        assert_eq!(std::fs::read(outside_dir.join("secret.txt")).unwrap(), b"keep");
+        assert_eq!(std::fs::read(outside_dir.join("keep.txt")).unwrap(), b"keep");
     }
 }

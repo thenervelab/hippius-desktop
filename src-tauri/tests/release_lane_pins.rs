@@ -1251,7 +1251,7 @@ fn our_own_runners_never_run_a_fork_pull_request() {
     }
 }
 
-/// Signed release workflows build cleanly without restoring shared build caches
+/// Signed release workflows build cleanly without restoring or saving shared build caches
 /// while signing credentials are in scope.
 #[test]
 fn release_workflows_do_not_restore_build_caches() {
@@ -1262,7 +1262,10 @@ fn release_workflows_do_not_restore_build_caches() {
             for step in body["steps"].as_sequence().into_iter().flatten() {
                 let uses = step["uses"].as_str().unwrap_or_default();
                 assert!(
-                    !uses.starts_with("swatinem/rust-cache@") && !uses.starts_with("actions/cache@") && !uses.starts_with("actions/cache/restore@"),
+                    !uses.starts_with("swatinem/rust-cache@")
+                        && !uses.starts_with("actions/cache@")
+                        && !uses.starts_with("actions/cache/restore@")
+                        && !uses.starts_with("actions/cache/save@"),
                     "{lane} job {job_name:?} must not use build cache action {uses:?}"
                 );
                 if uses.starts_with("actions/setup-node@") {

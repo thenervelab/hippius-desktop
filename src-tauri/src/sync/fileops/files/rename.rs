@@ -1,12 +1,13 @@
 //! In-place file/folder rename inside a sync drive.
 
-use super::pathops::{RelativePathError, derive_relative_name, ensure_existing_ancestors_within, is_symlink_or_junction, split_safe_relative_path};
+use super::pathops::{RelativePathError, derive_relative_name, ensure_existing_ancestors_within, split_safe_relative_path};
 use super::synced_state::synced_paths_for_label;
 use crate::error::Result;
 use hcfs_client::engine::runner::trigger_sync;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::ffi::OsStr;
+use std::path::Path;
 use tracing::info;
 
 /// Request to rename a single file or folder, used by the `rename_entry` command.
@@ -88,6 +89,23 @@ fn is_same_dir_entry(entry_meta: &std::fs::Metadata, dest_meta: &std::fs::Metada
     }
 }
 
+/// Join drive-relative path segments with `/` on every platform.
+///
+/// The engine's synced rel-paths always use `/`, and `folder_settlement`
+/// matches them by string prefix. `PathBuf::join` would use `\` on Windows,
+/// so a nested folder such as `sub/folder` would never match its synced
+/// children and the unsettled-folder guard would report it settled.
+fn engine_rel_path<'a>(segments: impl IntoIterator<Item = &'a OsStr>) -> String {
+    let mut out = String::new();
+    for segment in segments {
+        if !out.is_empty() {
+            out.push('/');
+        }
+        out.push_str(&segment.to_string_lossy());
+    }
+    out
+}
+
 /// Rename a file or directory in place inside `sync_root`.
 ///
 /// `old_rel` is the entry's current drive-relative path; `new_name` must be a
@@ -163,19 +181,14 @@ async fn rename_entry_inner(sync_root: &Path, old_rel: &str, new_name: &str, syn
         return Err(crate::error::AppError::Validation("New name is the same as the current name".into()));
     }
 
-    let normalized_rel = if parent_rel.as_os_str().is_empty() {
-        PathBuf::from(&file_name)
-    } else {
-        parent_rel.join(&file_name)
-    };
-    let normalized_rel_str = normalized_rel.to_string_lossy();
+    let normalized_rel_str = engine_rel_path(parent_rel.iter().chain(std::iter::once(file_name.as_os_str())));
 
     // Rename keeps its historical posture on a missing map (`Unknown` proceeds):
     // it is a local operation the sync engine reconciles either way. Folder
     // SHARE, which reads the same helper, refuses on `Unknown` instead, because
     // it hands the folder's bytes to a third party. Only real directories (not
-    // symlinks or Windows junctions) are checked.
-    let entry_is_link = is_symlink_or_junction(&entry, &entry_meta);
+    // symlinks or Windows junctions, which std reports as symlinks) are checked.
+    let entry_is_link = entry_meta.file_type().is_symlink();
     if !entry_is_link
         && entry_meta.is_dir()
         && matches!(
@@ -205,18 +218,9 @@ async fn rename_entry_inner(sync_root: &Path, old_rel: &str, new_name: &str, syn
     // The actual rename failing is an I/O fault → Io (#[from]).
     tokio::fs::rename(&entry, &new_abs).await?;
 
-    // New rel path = normalized rel parent + new name. NOTE: `PathBuf::join`
-    // appends with the OS separator, so on Windows a forward-slash `old_rel`
-    // yields a backslash-joined final segment. The value is informational —
-    // the FE displays nothing from it today — so this is acceptable.
-    let new_rel = if parent_rel.as_os_str().is_empty() {
-        PathBuf::from(new_name)
-    } else {
-        parent_rel.join(new_name)
-    }
-    .to_string_lossy()
-    .to_string();
-    Ok(new_rel)
+    // New rel path = normalized rel parent + new name, `/`-joined like the
+    // engine's paths on every platform.
+    Ok(engine_rel_path(parent_rel.iter().chain(std::iter::once(OsStr::new(new_name)))))
 }
 
 /// Resolve which drive root a rename runs in, and the label whose synced
@@ -537,11 +541,11 @@ mod tests {
         let outer_link = tmp.path().join("outer-link");
         std::os::unix::fs::symlink(root.join("keep.txt"), &outer_link).unwrap();
 
-        let err = rename_entry_inner(&root, "../outer-link", "stolen.txt", None).await.unwrap_err();
+        let err = rename_entry_inner(&root, "../outer-link", "renamed.txt", None).await.unwrap_err();
         assert!(matches!(err, crate::error::AppError::Validation(_)), "got: {err:?}");
         assert!(std::fs::symlink_metadata(&outer_link).is_ok(), "outer link must survive");
         assert_eq!(tokio::fs::read(root.join("keep.txt")).await.unwrap(), b"keep");
-        assert!(!root.join("stolen.txt").exists());
+        assert!(!root.join("renamed.txt").exists());
     }
 
     /// Absolute paths are rejected as Validation (never mapped to NotFound).
@@ -605,6 +609,76 @@ mod tests {
         let new_rel = rename_entry_inner(root, "album", "holiday", Some(&synced_paths)).await.unwrap();
         assert_eq!(new_rel, "holiday");
         assert!(root.join("holiday/on-disk.jpg").exists());
+    }
+
+    #[test]
+    fn engine_rel_path_joins_with_forward_slashes() {
+        let joined = engine_rel_path(["sub", "folder", "x.txt"].map(OsStr::new));
+        assert_eq!(joined, "sub/folder/x.txt");
+        assert_eq!(engine_rel_path([OsStr::new("top")]), "top");
+    }
+
+    /// The settlement check matches by `/` prefix: a `\`-joined nested path
+    /// (what `PathBuf::join` produces on Windows) finds no children and
+    /// reports Settled, so the guard depends on `engine_rel_path`'s `/`.
+    #[test]
+    fn folder_settlement_needs_forward_slash_rel_path_for_nested_folders() {
+        use super::super::synced_state::{FolderSettlement, folder_settlement};
+        let tmp = tempfile::tempdir().unwrap();
+        let synced = vec!["sub/folder/missing.txt".to_string()];
+        assert_eq!(folder_settlement(tmp.path(), "sub\\folder", Some(&synced)), FolderSettlement::Settled);
+        let rel = engine_rel_path(["sub", "folder"].map(OsStr::new));
+        assert_eq!(folder_settlement(tmp.path(), &rel, Some(&synced)), FolderSettlement::Pending);
+    }
+
+    #[tokio::test]
+    async fn rename_entry_inner_nested_folder_blocks_when_synced_children_missing() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        tokio::fs::create_dir_all(root.join("sub/folder")).await.unwrap();
+
+        let synced_paths = vec!["sub/folder/locally-deleted.jpg".to_string()];
+        let err = rename_entry_inner(root, "sub/folder", "renamed", Some(&synced_paths)).await.unwrap_err();
+        assert!(err.to_string().contains("still syncing"), "got: {err}");
+        assert!(root.join("sub/folder").exists());
+    }
+
+    /// Two hard links share an inode but are different directory entries;
+    /// renaming one onto the other must be refused (POSIX `rename(2)` would
+    /// report success and change nothing).
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn rename_entry_inner_rejects_hard_link_destination() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        std::fs::write(root.join("a.txt"), b"data").unwrap();
+        std::fs::hard_link(root.join("a.txt"), root.join("b.txt")).unwrap();
+
+        let err = rename_entry_inner(root, "a.txt", "b.txt", None).await.unwrap_err();
+        assert!(matches!(err, crate::error::AppError::Validation(_)), "got: {err:?}");
+        assert!(root.join("a.txt").exists());
+        assert!(root.join("b.txt").exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn is_same_dir_entry_distinguishes_hard_links_from_case_only_renames() {
+        use std::os::unix::fs::MetadataExt;
+        let tmp = tempfile::tempdir().unwrap();
+        let a = tmp.path().join("a.txt");
+        std::fs::write(&a, b"data").unwrap();
+        let single = std::fs::symlink_metadata(&a).unwrap();
+        // Single link: same inode means the same entry, whatever the names.
+        assert!(is_same_dir_entry(&single, &single, "a.txt", "A.txt"));
+
+        std::fs::hard_link(&a, tmp.path().join("b.txt")).unwrap();
+        let linked_a = std::fs::symlink_metadata(&a).unwrap();
+        let linked_b = std::fs::symlink_metadata(tmp.path().join("b.txt")).unwrap();
+        assert!(linked_a.nlink() > 1);
+        // Hard link under a different name: a different entry.
+        assert!(!is_same_dir_entry(&linked_a, &linked_b, "a.txt", "b.txt"));
+        // Hard-linked file, case-only rename: still the same entry.
+        assert!(is_same_dir_entry(&linked_a, &linked_a, "a.txt", "A.txt"));
     }
 
     #[tokio::test]
