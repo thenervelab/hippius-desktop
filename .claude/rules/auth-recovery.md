@@ -18,6 +18,14 @@ Modules: `login.rs` (mnemonic login), `logout.rs`, `session_restore.rs` (boot-ti
 
 Every path that RE-authenticates an existing account from a stored mnemonic — `service.rs::refresh_auth_token_internal`, `billing_auth.rs::ensure_billing_auth`, and restore's `load_keychain_identity` — must derive via `service.rs::derive_verified_keys(mnemonic, account_id)`, **never the bare `derive_keys`**. An OAuth account's sync mnemonic derives a DIFFERENT identity than its server-custodied login SS58, and the unverified derive challenge-responded as (and could create) a phantom server account, persisting its session/token rows. A refresh mismatch surfaces re-login; a billing mismatch is a non-fatal skip; restore logs it at `info` as expected for an OAuth row and warns only for a `mnemonic` row (`log_identity_mismatch`), since support read the old every-start warning as a fault. Wiring pinned by `tests/auth_wiring_pins.rs` (incl. `restore_identity_check_routes_through_verified_derive`).
 
+## Signing the login challenge
+
+- Both `/api/auth/verify/` signatures (EIP-191 `signature`, sr25519 `substrate_signature`) come from `service.rs::sign_validated_challenge`, reached only through `execute_challenge_response` (wallet login and `billing_auth::attempt`). It runs `validate_challenge_message` first; pinned by `tests/auth_wiring_pins.rs`.
+- The validator accepts 33..=2048 non-blank bytes of printable ASCII (`0x20..=0x7E`) plus LF/CRLF. It refuses `hippius-recovery-binding:` lines and `<Bytes>`/`</Bytes>` (other signing formats), and an EIP-4361 `"wants you to sign in"` header unless it names `hippius.com`, `hippius.network`, or a subdomain of either. Widening it needs the API team: the live message is `"Please sign this message to verify your ownership: <64 hex>"`.
+- A refusal is `AppError::ChallengeRefused` (`kind: "ChallengeRefused"`, message = the plain copy, no prefix), not `Auth`: `Auth` shows `"Authentication error: "` on raw surfaces like the recovery dialog, and `isExpectedNoSessionError` silences it. `walletLoginError.ts` matches the kind. The typed reason (`ChallengeRefusal`) goes to the log only.
+- A failed signature is `signing_failed_error` (`Other`, plain copy; the signer's text goes to the log).
+- `billing_auth` never retries a refusal (`AttemptError::Refused`); transport, status, parse and signing failures are `AttemptError::Retryable`.
+
 ## OAuth
 
 - **Completion probe is bounded**: `complete_oauth_flow` runs its post-persistence hcfs-server recovery probe through `session_restore.rs::probe_recovery_state_bounded` (10s, best-effort; `None` parks the recovery gate `Pending`). An unbounded fatal probe failed/hung login after auth had already succeeded.

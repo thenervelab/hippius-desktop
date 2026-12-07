@@ -36,32 +36,60 @@ fn slice_between<'a>(src: &'a str, start: &str, end: &str) -> &'a str {
 }
 
 /// Strip Rust `//` line comments and `/* ... */` block comments while leaving
-/// double-quoted string literals intact, so a commented-out guard call can
-/// never satisfy a wiring pin.
+/// string and char literals intact (plain, byte, and raw `r#"…"#` strings, and
+/// char literals such as `'"'`), so a commented-out guard call can never
+/// satisfy a wiring pin and a quote inside a literal cannot hide code from it.
 fn strip_rust_comments(src: &str) -> String {
     let bytes = src.as_bytes();
+    let is_ident = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
     let mut out = String::with_capacity(src.len());
     let mut i = 0;
-    let mut in_string = false;
     while i < bytes.len() {
-        if in_string {
-            if bytes[i] == b'\\' && i + 1 < bytes.len() {
-                out.push(bytes[i] as char);
-                out.push(bytes[i + 1] as char);
-                i += 2;
+        // Raw string: `r"…"`, `r#"…"#`, `br##"…"##`. Its body has no escapes
+        // and ends only at a quote followed by the same number of hashes.
+        let token_start = i == 0 || !is_ident(bytes[i - 1]) || (bytes[i - 1] == b'b' && (i < 2 || !is_ident(bytes[i - 2])));
+        if bytes[i] == b'r' && token_start {
+            let mut j = i + 1;
+            while j < bytes.len() && bytes[j] == b'#' {
+                j += 1;
+            }
+            if j < bytes.len() && bytes[j] == b'"' {
+                let closing = format!("\"{}", "#".repeat(j - i - 1));
+                let end = src[j + 1..].find(&closing).map_or(src.len(), |at| j + 1 + at + closing.len());
+                out.push_str(&src[i..end]);
+                i = end;
                 continue;
             }
-            if bytes[i] == b'"' {
-                in_string = false;
-            }
-            out.push(bytes[i] as char);
-            i += 1;
-            continue;
         }
+
         if bytes[i] == b'"' {
-            in_string = true;
-            out.push('"');
-            i += 1;
+            // Plain or byte string: copy through the closing quote, stepping
+            // over escapes so `\"` does not end it.
+            let mut j = i + 1;
+            while j < bytes.len() && bytes[j] != b'"' {
+                j += if bytes[j] == b'\\' { 2 } else { 1 };
+            }
+            let end = (j + 1).min(bytes.len());
+            out.push_str(&src[i..end]);
+            i = end;
+        } else if bytes[i] == b'\'' {
+            // Char literal (`'x'`, `'"'`, `'\''`, `'\u{1F600}'`) or lifetime
+            // (`'a`): a literal closes with a quote right after one char or
+            // after an escape sequence; a lifetime copies just the quote.
+            let rest = &src[i + 1..];
+            let literal_len = if let Some(escaped) = rest.strip_prefix('\\') {
+                // Skip the escaped char itself so `'\''` closes on its last quote.
+                let first = escaped.chars().next().map_or(0, char::len_utf8);
+                escaped[first..].find('\'').map(|at| 1 + first + at + 1)
+            } else {
+                rest.chars()
+                    .next()
+                    .filter(|c| rest[c.len_utf8()..].starts_with('\''))
+                    .map(|c| c.len_utf8() + 1)
+            };
+            let end = i + 1 + literal_len.unwrap_or(0);
+            out.push_str(&src[i..end]);
+            i = end;
         } else if bytes[i] == b'/' && i + 1 < bytes.len() && bytes[i + 1] == b'/' {
             while i < bytes.len() && bytes[i] != b'\n' {
                 i += 1;
@@ -89,6 +117,30 @@ fn strip_rust_comments(src: &str) -> String {
     out
 }
 
+#[test]
+fn strip_rust_comments_keeps_literals_and_drops_comments() {
+    let cases = [
+        ("a(); // gone\nb();", "a(); \nb();"),
+        ("a(); /* gone /* nested */ */ b();", "a();  b();"),
+        // `//` inside a string is not a comment; `\"` does not end it.
+        (r#"let u = "http://x\"// y"; c();"#, r#"let u = "http://x\"// y"; c();"#),
+        // Raw strings: an inner `"` must not start a string that would keep
+        // the comment after the literal.
+        ("let s = r#\"say \"hi\" // x\"#; // gone\nc();", "let s = r#\"say \"hi\" // x\"#; \nc();"),
+        ("let s = br##\"a\"#b\"##; // gone", "let s = br##\"a\"#b\"##; "),
+        // Char literals: `'"'` must not start a string either.
+        ("let q = '\"'; // gone\nc();", "let q = '\"'; \nc();"),
+        (r"let q = '\''; let r = '\\'; // gone", r"let q = '\''; let r = '\\'; "),
+        // A lifetime is not a char literal.
+        ("fn f<'a>(x: &'a str) {} // gone", "fn f<'a>(x: &'a str) {} "),
+        // An identifier ending in `r` is not a raw-string prefix.
+        ("for\"x\"; // gone", "for\"x\"; "),
+    ];
+    for (input, expected) in cases {
+        assert_eq!(strip_rust_comments(input), expected, "input: {input:?}");
+    }
+}
+
 /// The access-key form shows the "verify this wallet" refusal by matching
 /// the start of the Rust message (`app/lib/auth/walletLoginError.ts`); a
 /// reworded message would silently fall back to the generic error.
@@ -104,22 +156,22 @@ fn wallet_verification_message_matches_the_login_form() {
     assert!(ts.contains(&format!("\"{prefix}\"")), "walletLoginError.ts must match on {prefix:?}");
 }
 
-/// The access-key form strips `AppError::Auth`'s wire prefix and displays
-/// `CHALLENGE_REFUSED_USER_MESSAGE` verbatim instead of blaming the user's
-/// mnemonic; a drift between the Rust and TS constants would silently revert
-/// to `"Invalid access key..."`.
+/// The access-key form recognises a refused challenge by its error `kind` and
+/// shows the Rust copy instead of blaming the user's mnemonic; a drift between
+/// the Rust kind and the TS constant would silently revert to
+/// `"Invalid access key..."`.
 #[test]
-fn challenge_refused_message_matches_the_login_form() {
-    let rust = source("src/auth/service.rs");
+fn challenge_refused_kind_matches_the_login_form() {
+    let rust = source("src/error.rs");
     let ts = source("../app/lib/auth/walletLoginError.ts");
-    let expected = "Sign-in couldn't be completed. Please try again later.";
+    let kind = "ChallengeRefused";
     assert!(
-        rust.contains(&format!("pub(crate) const CHALLENGE_REFUSED_USER_MESSAGE: &str = \"{expected}\";")),
-        "service.rs CHALLENGE_REFUSED_USER_MESSAGE must equal {expected:?}"
+        rust.contains(&format!("Self::ChallengeRefused => \"{kind}\",")),
+        "error.rs must serialize AppError::ChallengeRefused as kind {kind:?}"
     );
     assert!(
-        ts.contains(&format!("export const CHALLENGE_REFUSED_MESSAGE = \"{expected}\";")),
-        "walletLoginError.ts CHALLENGE_REFUSED_MESSAGE must equal {expected:?}"
+        ts.contains(&format!("export const CHALLENGE_REFUSED_KIND = \"{kind}\";")),
+        "walletLoginError.ts CHALLENGE_REFUSED_KIND must equal {kind:?}"
     );
 }
 

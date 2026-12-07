@@ -160,10 +160,23 @@ pub(crate) enum ChallengeRefusal {
 }
 
 impl From<ChallengeRefusal> for crate::error::AppError {
-    /// An `Auth` failure, not `Validation`: nothing the user entered is wrong.
+    /// Its own kind, not `Validation` (nothing the user entered is wrong) and
+    /// not `Auth` (whose wire message carries an "Authentication error: "
+    /// prefix and which the frontend reads as "not signed in").
     fn from(_: ChallengeRefusal) -> Self {
-        Self::Auth(CHALLENGE_REFUSED_USER_MESSAGE.to_string())
+        Self::ChallengeRefused
     }
+}
+
+/// The text a user sees when signing the sign-in challenge itself fails. The
+/// signer's own error is logged, not shown: its wording is a library's.
+pub(crate) const SIGNING_FAILED_USER_MESSAGE: &str = "Sign-in couldn't be completed. Please try again.";
+
+/// The `AppError` for a failed challenge signature: plain copy for every
+/// surface that shows the message as is, with the detail going to the log.
+pub(crate) fn signing_failed_error(detail: &str) -> crate::error::AppError {
+    warn!(error = %detail, "Signing the sign-in challenge failed");
+    crate::error::AppError::Other(SIGNING_FAILED_USER_MESSAGE.to_string())
 }
 
 /// True for a single lowercase DNS label (RFC 1123): non-empty ASCII letters,
@@ -177,7 +190,7 @@ fn is_valid_dns_label(label: &str) -> bool {
 
 /// True only for `hippius.com`, `*.hippius.com`, `hippius.network`, or
 /// `*.hippius.network` with valid DNS subdomain labels (no path, userinfo,
-/// spaces, or lookalike suffixes like `evil-hippius.com`).
+/// spaces, or lookalike suffixes like `my-hippius.com`).
 fn is_hippius_domain(domain: &str) -> bool {
     let lower = domain.to_ascii_lowercase();
     let Some(prefix) = lower.strip_suffix("hippius.com").or_else(|| lower.strip_suffix("hippius.network")) else {
@@ -194,8 +207,8 @@ fn is_hippius_domain(domain: &str) -> bool {
 
 /// Validate a server-issued login challenge message before signing it.
 ///
-/// Enforces a strict allowlist and closes known cross-protocol / cross-domain
-/// signing oracles:
+/// Enforces a strict allowlist so the app only signs messages in the
+/// login-challenge format:
 /// - Byte length in `MIN_CHALLENGE_MESSAGE_BYTES..=MAX_CHALLENGE_MESSAGE_BYTES`
 ///   and non-blank.
 /// - Printable ASCII (`0x20..=0x7E`) plus LF / CRLF line endings only (bare CR,
@@ -421,7 +434,7 @@ pub(crate) async fn execute_challenge_response(
 ///
 /// Delegates the HTTP + validated dual-signing flow to
 /// [`execute_challenge_response`], mapping a refused challenge to
-/// `AppError::Auth(CHALLENGE_REFUSED_USER_MESSAGE)` (matching `billing_auth`)
+/// `AppError::ChallengeRefused` (matching `billing_auth`)
 /// and verify rejections through [`verify_failure_message`].
 pub(crate) async fn challenge_response(
     client: &reqwest::Client,
@@ -441,7 +454,7 @@ pub(crate) async fn challenge_response(
             }
             ChallengeExchangeError::ChallengeParse(e) => crate::error::AppError::Other(format!("Failed to parse challenge: {e}")),
             ChallengeExchangeError::ChallengeRefused(reason) => reason.into(),
-            ChallengeExchangeError::SigningFailed(e) => crate::error::AppError::Crypto(format!("Signing failed: {e}")),
+            ChallengeExchangeError::SigningFailed(e) => signing_failed_error(&e),
             ChallengeExchangeError::VerifyTransport(e) => crate::error::AppError::Other(format!("Verify request failed: {e}")),
             ChallengeExchangeError::VerifyStatus { status, body } => crate::error::AppError::Other(verify_failure_message(status, &body)),
             ChallengeExchangeError::VerifyParse(e) => crate::error::AppError::Other(format!("Failed to parse verify response: {e}")),
@@ -767,7 +780,7 @@ mod tests {
 
         let (pair, _, eth_signer, _) = derive_keys("test test test test test test test test test test test junk").expect("valid mnemonic derives");
 
-        // Recovery-binding domain prefix (closes replay against recovery_binding.rs).
+        // Recovery-binding domain prefix (the format `recovery_binding.rs` signs).
         for msg in [
             "hippius-recovery-binding:0123456789abcdef0123456789abcdef",
             "HIPPIUS-RECOVERY-BINDING:0123456789abcdef0123456789abcdef",
@@ -790,7 +803,7 @@ mod tests {
 
         // Polkadot.js / SubWallet signRaw / SIWS <Bytes>...</Bytes> envelope.
         for msg in [
-            "<Bytes>Transfer 1000 TAO to attacker address 5GrwvaEF</Bytes>",
+            "<Bytes>Transfer 1000 TAO to 5GrwvaEF</Bytes>",
             "<bytes>0xdeadbeef0123456789abcdef0123456789abcdef</bytes>",
             "  <BYTES>Sign in with Substrate payload of enough length</BYTES>  ",
             "<Bytes>Unclosed signRaw payload of sufficient length",
@@ -834,14 +847,14 @@ mod tests {
         for bad_header in [
             "uniswap.org wants you to sign in with your Ethereum account:",
             "UNISWAP.ORG WANTS YOU TO SIGN IN WITH YOUR ETHEREUM ACCOUNT:",
-            "evil-hippius.com wants you to sign in with your Ethereum account:",
-            "hippius.com.evil.org wants you to sign in with your Ethereum account:",
+            "my-hippius.com wants you to sign in with your Ethereum account:",
+            "hippius.com.example.org wants you to sign in with your Ethereum account:",
             ".hippius.com wants you to sign in with your Ethereum account:",
             "a..hippius.com wants you to sign in with your Ethereum account:",
             "-bad.hippius.com wants you to sign in with your Ethereum account:",
-            "evil.com@api.hippius.com wants you to sign in with your Ethereum account:",
-            "evil.com/api.hippius.com wants you to sign in with your Ethereum account:",
-            "evil.com api.hippius.com wants you to sign in with your Ethereum account:",
+            "example.com@api.hippius.com wants you to sign in with your Ethereum account:",
+            "example.com/api.hippius.com wants you to sign in with your Ethereum account:",
+            "example.com api.hippius.com wants you to sign in with your Ethereum account:",
             "localhost wants you to sign in with your Ethereum account:",
             "wants you to sign in with your Ethereum account:",
             "Header\nuniswap.org wants you to sign in with your Ethereum account:",
@@ -861,18 +874,28 @@ mod tests {
     }
 
     #[test]
-    fn a_refused_challenge_is_an_auth_error_with_plain_copy() {
+    fn a_refused_challenge_is_its_own_kind_with_plain_copy() {
         use super::{CHALLENGE_REFUSED_USER_MESSAGE, ChallengeRefusal};
         use crate::error::AppError;
 
         let err = AppError::from(ChallengeRefusal::ControlCharacter(0));
-        let AppError::Auth(msg) = &err else {
-            panic!("expected AppError::Auth, got {err:?}");
-        };
-        assert_eq!(msg, CHALLENGE_REFUSED_USER_MESSAGE);
+        assert!(matches!(err, AppError::ChallengeRefused), "got {err:?}");
+        // Display is the copy itself: `?`-propagating callers and
+        // `e.to_string()` show it without an error-kind prefix.
+        assert_eq!(err.to_string(), CHALLENGE_REFUSED_USER_MESSAGE);
         let wire = serde_json::to_value(&err).expect("serialize");
-        assert_eq!(wire["kind"], "Auth");
-        assert_eq!(wire["message"], format!("Authentication error: {CHALLENGE_REFUSED_USER_MESSAGE}"));
+        assert_eq!(wire["kind"], "ChallengeRefused");
+        assert_eq!(wire["message"], CHALLENGE_REFUSED_USER_MESSAGE);
+    }
+
+    #[test]
+    fn a_failed_challenge_signature_shows_plain_copy_not_the_signer_error() {
+        use super::{SIGNING_FAILED_USER_MESSAGE, signing_failed_error};
+
+        let err = signing_failed_error("k256: signature error");
+        assert_eq!(err.to_string(), SIGNING_FAILED_USER_MESSAGE);
+        let wire = serde_json::to_value(&err).expect("serialize");
+        assert_eq!(wire["message"], SIGNING_FAILED_USER_MESSAGE);
     }
 
     #[test]

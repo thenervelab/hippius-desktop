@@ -66,7 +66,7 @@ async fn attempt(
                     body,
                 })
             }
-            ChallengeExchangeError::SigningFailed(e) => AttemptError::Retryable(crate::error::AppError::Crypto(format!("Signing failed: {e}"))),
+            ChallengeExchangeError::SigningFailed(e) => AttemptError::Retryable(crate::auth::service::signing_failed_error(&e)),
         })?;
 
     Ok(BillingAuthResult {
@@ -79,7 +79,7 @@ async fn attempt(
 /// Run [`attempt`] up to [`MAX_ATTEMPTS`] times against `base`.
 ///
 /// [`AttemptError::Refused`] is returned immediately as
-/// `AppError::Auth(CHALLENGE_REFUSED_USER_MESSAGE)`; only
+/// `AppError::ChallengeRefused`; only
 /// [`AttemptError::Retryable`] failures are retried.
 async fn authenticate_with_retries(
     client: &reqwest::Client,
@@ -211,7 +211,7 @@ pub async fn ensure_billing_auth(state: tauri::State<'_, crate::app_state::AppSt
 #[cfg(test)]
 mod tests {
     use super::{MAX_ATTEMPTS, authenticate_with_retries};
-    use crate::auth::service::{CHALLENGE_REFUSED_USER_MESSAGE, derive_keys};
+    use crate::auth::service::derive_keys;
     use crate::error::AppError;
     use axum::{Json, Router, http::StatusCode, response::IntoResponse, routing::post};
     use serde_json::{Value, json};
@@ -318,7 +318,7 @@ mod tests {
             panic!("a refused challenge must fail billing auth");
         };
 
-        assert!(matches!(&err, AppError::Auth(m) if m == CHALLENGE_REFUSED_USER_MESSAGE), "got {err:?}");
+        assert!(matches!(err, AppError::ChallengeRefused), "got {err:?}");
         assert_eq!(
             verifies.load(Ordering::SeqCst),
             0,
@@ -335,7 +335,7 @@ mod tests {
             panic!("a 32-byte challenge must fail billing auth");
         };
 
-        assert!(matches!(err, AppError::Auth(_)), "got {err:?}");
+        assert!(matches!(err, AppError::ChallengeRefused), "got {err:?}");
         assert_eq!((challenges.load(Ordering::SeqCst), verifies.load(Ordering::SeqCst)), (1, 0));
     }
 

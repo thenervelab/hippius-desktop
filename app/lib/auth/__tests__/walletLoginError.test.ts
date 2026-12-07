@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { CHALLENGE_REFUSED_MESSAGE, WALLET_VERIFICATION_REQUIRED, walletLoginErrorText } from "../walletLoginError";
+import { CHALLENGE_REFUSED_KIND, WALLET_VERIFICATION_REQUIRED, walletLoginErrorText } from "../walletLoginError";
+
+const REFUSED_COPY = "Sign-in couldn't be completed. Please try again later.";
 
 describe("walletLoginErrorText", () => {
   it("shows the Rust verification message from an AppError", () => {
@@ -7,18 +9,13 @@ describe("walletLoginErrorText", () => {
     expect(walletLoginErrorText({ kind: "Other", message })).toBe(message);
   });
 
-  it("shows the plain challenge-refused message for an AppError::Auth without the wire prefix", () => {
-    expect(
-      walletLoginErrorText({
-        kind: "Auth",
-        message: `Authentication error: ${CHALLENGE_REFUSED_MESSAGE}`,
-      }),
-    ).toBe(CHALLENGE_REFUSED_MESSAGE);
+  it("shows the Rust copy of a refused challenge, matched on its kind", () => {
+    expect(walletLoginErrorText({ kind: CHALLENGE_REFUSED_KIND, message: REFUSED_COPY })).toBe(REFUSED_COPY);
   });
 
-  it("shows the plain challenge-refused message when unprefixed", () => {
-    expect(walletLoginErrorText({ kind: "Other", message: CHALLENGE_REFUSED_MESSAGE })).toBe(CHALLENGE_REFUSED_MESSAGE);
-    expect(walletLoginErrorText(CHALLENGE_REFUSED_MESSAGE)).toBe(CHALLENGE_REFUSED_MESSAGE);
+  it("does not match a refused challenge on its text alone", () => {
+    expect(walletLoginErrorText({ kind: "Other", message: REFUSED_COPY })).toMatch(/^Invalid access key/);
+    expect(walletLoginErrorText(REFUSED_COPY)).toMatch(/^Invalid access key/);
   });
 
   it("keeps the generic text for any other login failure", () => {

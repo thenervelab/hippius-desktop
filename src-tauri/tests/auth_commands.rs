@@ -34,6 +34,7 @@ use tauri_project_lib::auth::auth_session_repo::get_by_account;
 use tauri_project_lib::auth::login::login_with_mnemonic;
 use tauri_project_lib::auth::state::AuthCapabilities;
 use tauri_project_lib::error::AppError;
+use tauri_project_lib::recovery_binding::list_recoverable_accounts;
 use tauri_project_lib::utils::schema::ensure_table_schema;
 
 /// Well-known Foundry/Anvil/Hardhat test phrase. Its derived addresses are the
@@ -283,7 +284,8 @@ async fn login_with_mnemonic_orchestration() {
     // -----------------------------------------------------------------
     // Case 4 — the challenge message is not a sign-in text (NUL bytes): the
     // login refuses to sign it, sends no verify request, writes nothing, and
-    // surfaces `AppError::Auth` with plain copy rather than the refusal reason.
+    // surfaces `AppError::ChallengeRefused` with plain copy rather than the
+    // refusal reason. The recovery dialog shows the same error unprefixed.
     // -----------------------------------------------------------------
     assert_refused_challenge_leaves_session_untouched().await;
 
@@ -305,16 +307,7 @@ async fn assert_refused_challenge_leaves_session_untouched() {
     let Err(err) = login_with_mnemonic(app.state::<AppState>(), MNEMONIC.to_string(), None, None).await else {
         panic!("a challenge with control characters must fail the login");
     };
-    assert!(
-        matches!(&err, AppError::Auth(m) if m == "Sign-in couldn't be completed. Please try again later."),
-        "refused challenge surfaces AppError::Auth with plain copy, got {err:?}"
-    );
-    let wire = serde_json::to_value(&err).expect("serialize refused challenge error");
-    assert_eq!(wire["kind"], "Auth");
-    assert_eq!(
-        wire["message"],
-        "Authentication error: Sign-in couldn't be completed. Please try again later."
-    );
+    assert_plain_challenge_refusal(&err);
     assert_eq!(
         refused_verifies.load(Ordering::SeqCst),
         0,
@@ -329,4 +322,28 @@ async fn assert_refused_challenge_leaves_session_untouched() {
         .await
         .expect("query auth_session");
     assert!(row.is_none(), "no session row may be persisted for a refused challenge");
+
+    // The recovery dialog shows `errorMessage(err)` as is, so the error that
+    // `list_recoverable_accounts` propagates must carry the same plain copy
+    // (no "Authentication error: " prefix) and sign nothing either.
+    let Err(err) = list_recoverable_accounts(app.state::<AppState>(), MNEMONIC.to_string()).await else {
+        panic!("a refused challenge must fail the recovery lookup");
+    };
+    assert_plain_challenge_refusal(&err);
+    assert_eq!(
+        refused_verifies.load(Ordering::SeqCst),
+        0,
+        "the recovery path must not sign a refused challenge either"
+    );
+}
+
+/// A refused challenge reaches the frontend as its own kind whose message is
+/// the user copy with no error-kind prefix.
+fn assert_plain_challenge_refusal(err: &AppError) {
+    const COPY: &str = "Sign-in couldn't be completed. Please try again later.";
+    assert!(matches!(err, AppError::ChallengeRefused), "got {err:?}");
+    assert_eq!(err.to_string(), COPY);
+    let wire = serde_json::to_value(err).expect("serialize refused challenge error");
+    assert_eq!(wire["kind"], "ChallengeRefused");
+    assert_eq!(wire["message"], COPY);
 }
