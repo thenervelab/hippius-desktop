@@ -44,6 +44,12 @@ RUST_LOG=debug pnpm tauri:dev   # With debug logging
 
 **Prerequisites:** Node.js v18+, pnpm 9.12.3+, Rust toolchain. A `src-tauri/.env` file must exist (referenced in tauri.conf.json resources).
 
+### Rust build profile & release devtools
+
+- **`[profile.dev] debug = false`** (`src-tauri/Cargo.toml`): Local and CI dev/test builds omit DWARF debug info (`[profile.test]` inherits `[profile.dev]`), keeping `src-tauri/target/` and CI Rust caches compact. Release builds keep default symbol tables so `diagnostics.rs` crash reports preserve readable function names.
+- **Desktop-only `[lib]` (`crate-type = ["rlib"]`)**: Avoids linking unused mobile `staticlib` / `cdylib` artifacts on every build.
+- **Opt-in release DevTools (`--features release-devtools`)**: Tauri's `devtools` feature is off by default so shipped builds never expose the web inspector (`tests/release_lane_pins.rs` pins this). Debug builds still enable DevTools automatically; to inspect a local release build, compile with `--features release-devtools` and launch with `HIPPIUS_DEVTOOLS=1`.
+
 ### macOS: signed dev builds (optional, recommended)
 
 macOS TCC remembers "Allow this app to access Documents/Desktop/Downloads" per signed identity (Designated Requirement), not per binary hash. Ad-hoc signed builds — what `pnpm tauri:dev` produces by default — get a fresh DR every rebuild, so TCC re-prompts on every run.

@@ -133,7 +133,7 @@ export default function LoadingScreen() {
           <div style={{ flexShrink: 0 }}>{Math.round(progress)}%</div>
         </div>
 
-        {/* Animated hippo, centered. Rendered as an <img> (a GIF), NOT a
+        {/* Animated hippo, centered. Rendered as an <img> (animated WebP), NOT a
             <video>: WebKitGTK (Tauri's Linux/macOS webview) composites <video>
             on its own GPU layer that the parent's mix-blend-mode can't reach,
             which leaves the video's black background as an opaque square. An
@@ -141,7 +141,7 @@ export default function LoadingScreen() {
             the black out against the blue card exactly like the mockup. */}
         <div style={{ display: "flex", justifyContent: "center" }}>
           <img
-            src="/hippo.gif"
+            src="/hippo.webp"
             alt=""
             aria-hidden="true"
             style={{

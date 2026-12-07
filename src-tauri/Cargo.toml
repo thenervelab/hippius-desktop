@@ -11,8 +11,12 @@ edition = "2024"
 # The `_lib` suffix may seem redundant but it is necessary
 # to make the lib name unique and wouldn't conflict with the bin name.
 # This seems to be only an issue on Windows, see https://github.com/rust-lang/cargo/issues/8519
+#
+# Desktop-only: `rlib` is the only crate type consumed (by integration tests).
+# Omitting `staticlib` and `cdylib` (Tauri mobile template defaults) avoids
+# linking huge unused `.a` and `.dylib`/`.so`/`.dll` artifacts on every build.
 name = "tauri_project_lib"
-crate-type = ["staticlib", "cdylib", "rlib"]
+crate-type = ["rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -612,3 +616,11 @@ uuid = { version = "1", features = ["v4"] }
 axum = "0.8"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+
+# Omit DWARF debug info from dev and test builds (`[profile.test]` inherits
+# from `[profile.dev]`). Keeps `src-tauri/target/` and CI Rust caches compact
+# and avoids emitting debug info anywhere in the build tree. Release builds
+# already omit debug info and keep function symbols so `diagnostics.rs` crash
+# reports retain readable backtraces.
+[profile.dev]
+debug = false
