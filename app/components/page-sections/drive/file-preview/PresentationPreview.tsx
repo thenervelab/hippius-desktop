@@ -4,11 +4,17 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties } from "re
 
 import { previewByteCap } from "@/app/lib/utils/filePreviewType";
 import {
+  inlineBlobImages,
+  type BlobDataUriCache,
+} from "@/app/lib/utils/preview/inlineBlobImages";
+import {
   sanitizeDomTree,
   wrapSandboxedPreviewHtml,
+  type PreviewLink,
 } from "@/app/lib/utils/preview/sanitizeMarkup";
 import { cn } from "@/lib/utils";
 
+import PreviewLinks from "./PreviewLinks";
 import PreviewPager from "./PreviewPager";
 import { PreviewEmpty, PreviewError, PreviewLoading } from "./PreviewState";
 import { PreviewPane } from "./PreviewSurface";
@@ -43,13 +49,20 @@ const SLIDE_BASE_CSS = `
   svg { display: block; width: 100%; height: 100%; }
 `;
 
-interface PresentationPreviewData {
+/** One slide, ready for its sandboxed frame. */
+export interface RenderedSlide {
+  srcDoc: string;
+  /** The slide's external links, opened from the host (`PreviewLinks`). */
+  links: PreviewLink[];
+}
+
+export interface PresentationPreviewData {
   slideCount: number;
   truncated: boolean;
   /** Slide width / height, so the stage keeps the deck's own aspect. */
   aspectRatio: number;
   notes: string[];
-  renderSlideSrcDoc: (index: number) => Promise<string>;
+  renderSlide: (index: number) => Promise<RenderedSlide>;
   dispose: () => void;
 }
 
@@ -125,85 +138,7 @@ function applyFontFallbacks(root: HTMLElement): void {
   }
 }
 
-/** Raster image media types permitted when inlining slide `blob:` URLs. */
-const SAFE_RASTER_IMAGE_MIMES = new Set([
-  "image/png",
-  "image/jpeg",
-  "image/jpg",
-  "image/gif",
-  "image/webp",
-  "image/bmp",
-  "image/avif",
-  "image/x-icon",
-  "image/vnd.microsoft.icon",
-]);
-
-/**
- * Convert a `blob:` image URL created by `pptx-viewer` into an inline `data:`
- * URI so the image renders inside an opaque `sandbox=""` iframe across every
- * WebView (WKWebView, WebView2, WebKitGTK). Only allowlisted raster MIME
- * essences (stripping `;charset=...` parameters) are accepted.
- */
-async function blobUrlToSafeDataUri(url: string): Promise<string | null> {
-  try {
-    const response = await fetch(url);
-    const blob = await response.blob();
-    const mime = (blob.type.split(";")[0] ?? "").trim().toLowerCase();
-    if (!SAFE_RASTER_IMAGE_MIMES.has(mime)) {
-      return null;
-    }
-    return await new Promise<string | null>((resolve) => {
-      const reader = new FileReader();
-      reader.onload = () => {
-        const result = typeof reader.result === "string" ? reader.result : null;
-        if (!result || !/^data:image\/(?!svg\+xml)/i.test(result)) {
-          resolve(null);
-          return;
-        }
-        resolve(result);
-      };
-      reader.onerror = () => resolve(null);
-      reader.readAsDataURL(blob);
-    });
-  } catch {
-    return null;
-  }
-}
-
-async function inlineBlobSubresources(
-  root: HTMLElement,
-  blobCache: Map<string, Promise<string | null>>,
-): Promise<void> {
-  const attrs = ["src", "href", "xlink:href"] as const;
-  const targets: Array<{ element: Element; attr: string; url: string }> = [];
-
-  for (const element of Array.from(root.querySelectorAll("img, image"))) {
-    for (const attr of attrs) {
-      const value = element.getAttribute(attr)?.trim();
-      if (value && value.toLowerCase().startsWith("blob:")) {
-        targets.push({ element, attr, url: value });
-      }
-    }
-  }
-
-  await Promise.all(
-    targets.map(async ({ element, attr, url }) => {
-      let pending = blobCache.get(url);
-      if (!pending) {
-        pending = blobUrlToSafeDataUri(url);
-        blobCache.set(url, pending);
-      }
-      const dataUri = await pending;
-      if (dataUri) {
-        element.setAttribute(attr, dataUri);
-      } else {
-        element.removeAttribute(attr);
-      }
-    }),
-  );
-}
-
-async function parsePresentation(
+export async function parsePresentation(
   bytes: Uint8Array,
   signal: AbortSignal,
 ): Promise<PresentationPreviewData> {
@@ -226,10 +161,16 @@ async function parsePresentation(
 
   const { width, height } = presentation.slideSize;
   const slideCount = Math.min(presentation.slides.length, MAX_PREVIEW_SLIDES);
-  const blobCache = new Map<string, Promise<string | null>>();
-  const slideCache = new Map<number, Promise<string>>();
+  const blobCache: BlobDataUriCache = new Map();
+  const slideCache = new Map<number, Promise<RenderedSlide>>();
 
-  const buildSlideSrcDoc = async (index: number): Promise<string> => {
+  /**
+   * Renders one slide. `complete` is false when an image could not be inlined
+   * (a transient read failure), so the caller does not cache that render.
+   */
+  const buildSlide = async (
+    index: number,
+  ): Promise<{ slide: RenderedSlide; complete: boolean }> => {
     // Render into a detached HTML document so untrusted table `innerHTML` and
     // styles never touch the live main WebView DOM.
     const offscreen = document.implementation.createHTMLDocument("");
@@ -243,18 +184,18 @@ async function parsePresentation(
       svg.style.display = "block";
     }
 
-    sanitizeDomTree(container, {
+    const { links } = sanitizeDomTree(container, {
       allowBlobSubresources: true,
       stripStyleElements: true,
-      hardenLinks: true,
     });
-    await inlineBlobSubresources(container, blobCache);
+    const complete = await inlineBlobImages(container, blobCache);
     applyFontFallbacks(container);
 
-    return wrapSandboxedPreviewHtml({
+    const srcDoc = wrapSandboxedPreviewHtml({
       baseCss: SLIDE_BASE_CSS,
       bodyHtml: container.innerHTML,
     });
+    return { slide: { srcDoc, links }, complete };
   };
 
   return {
@@ -264,13 +205,22 @@ async function parsePresentation(
     notes: presentation.slides
       .slice(0, slideCount)
       .map((slide) => slide.notes?.trim() ?? ""),
-    renderSlideSrcDoc(index) {
+    renderSlide(index) {
       let cached = slideCache.get(index);
       if (!cached) {
-        cached = buildSlideSrcDoc(index).catch((error) => {
-          slideCache.delete(index);
-          throw error;
-        });
+        const pending: Promise<RenderedSlide> = buildSlide(index).then(
+          ({ slide, complete }) => {
+            // Shown either way, but kept only when whole: the next visit
+            // retries the missing image instead of keeping the gap.
+            if (!complete && slideCache.get(index) === pending) slideCache.delete(index);
+            return slide;
+          },
+          (error: unknown) => {
+            if (slideCache.get(index) === pending) slideCache.delete(index);
+            throw error;
+          },
+        );
+        cached = pending;
         slideCache.set(index, cached);
       }
       return cached;
@@ -284,11 +234,11 @@ async function parsePresentation(
 }
 
 /** Renders one slide inside a sandboxed iframe at the deck's aspect ratio. */
-function SlideCanvas({
+export function SlideCanvas({
   data,
   index,
   lazy = false,
-  interactive = true,
+  onRendered,
   className,
   style,
 }: {
@@ -296,8 +246,8 @@ function SlideCanvas({
   index: number;
   /** Defer rendering until the box scrolls near the filmstrip's viewport. */
   lazy?: boolean;
-  /** Disable pointer events on filmstrip thumbnails so tab clicks reach the button. */
-  interactive?: boolean;
+  /** Called with each completed render (the stage reads the slide's links). */
+  onRendered?: (slide: RenderedSlide) => void;
   className?: string;
   style?: CSSProperties;
 }) {
@@ -325,13 +275,21 @@ function SlideCanvas({
     return () => observer.disconnect();
   }, [lazy]);
 
+  const onRenderedRef = useRef(onRendered);
+  onRenderedRef.current = onRendered;
+
   useEffect(() => {
+    // Clear first: a new deck (or slide) must not show the previous one's
+    // slide while its own render is in flight.
+    setSrcDoc(null);
     if (!visible) return;
     let cancelled = false;
     void data
-      .renderSlideSrcDoc(index)
-      .then((html) => {
-        if (!cancelled) setSrcDoc(html);
+      .renderSlide(index)
+      .then((slide) => {
+        if (cancelled) return;
+        setSrcDoc(slide.srcDoc);
+        onRenderedRef.current?.(slide);
       })
       .catch(() => {
         if (!cancelled) setSrcDoc(null);
@@ -347,22 +305,24 @@ function SlideCanvas({
       style={{ aspectRatio: `${data.aspectRatio}`, ...style }}
       className={cn("overflow-hidden bg-white", className)}
     >
+      {/* Never focusable and never hit-tested: focus inside an opaque frame
+          would swallow every viewer shortcut (Escape, arrows), and a slide
+          has nothing to interact with — its links are listed by the host. */}
       {srcDoc ? (
         <iframe
           srcDoc={srcDoc}
           sandbox={SLIDE_SANDBOX}
           referrerPolicy="no-referrer"
           title={`Slide ${index + 1}`}
-          tabIndex={interactive ? 0 : -1}
-          className={cn(
-            "block h-full w-full border-none bg-white",
-            !interactive && "pointer-events-none",
-          )}
+          tabIndex={-1}
+          className="pointer-events-none block h-full w-full border-none bg-white"
         />
       ) : null}
     </div>
   );
 }
+
+const NO_LINKS: PreviewLink[] = [];
 
 function disposePresentation(data: PresentationPreviewData): void {
   data.dispose();
@@ -387,6 +347,10 @@ export default function PresentationPreview({
     { dispose: disposePresentation, format: "presentation" },
   );
   const [current, setCurrent] = useState(0);
+  const [slideLinks, setSlideLinks] = useState<{ index: number; links: PreviewLink[] }>({
+    index: -1,
+    links: [],
+  });
   const stripRef = useRef<HTMLDivElement>(null);
   const data = state.status === "ready" ? state.data : null;
 
@@ -475,7 +439,6 @@ export default function PresentationPreview({
                 data={data}
                 index={index}
                 lazy
-                interactive={false}
                 className={cn(
                   "w-full rounded-[3px] border border-grey-dark-100 shadow-[0_1px_3px_rgba(0,0,0,0.12)] dark:border-black-300",
                   index === current && "border-primary-50 ring-2 ring-primary-50",
@@ -512,8 +475,14 @@ export default function PresentationPreview({
                 key={current}
                 data={data}
                 index={current}
+                onRendered={(slide) => setSlideLinks({ index: current, links: slide.links })}
                 className="w-full rounded-[4px] shadow-[0_14px_31px_rgba(0,0,0,0.12)] animate-scale-in-95-0.4"
               />
+              <div className="pointer-events-none absolute right-3 top-3 flex">
+                <PreviewLinks
+                  links={slideLinks.index === current ? slideLinks.links : NO_LINKS}
+                />
+              </div>
               <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center">
                 <PreviewPager
                   page={current}

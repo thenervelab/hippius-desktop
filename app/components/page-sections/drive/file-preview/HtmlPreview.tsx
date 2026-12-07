@@ -1,17 +1,20 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 
 import { previewByteCap } from "@/app/lib/utils/filePreviewType";
 import {
-  sanitizeHtmlDocument,
+  sanitizeHtmlDocumentWithLinks,
   withSandboxedPreviewCsp,
+  type PreviewLink,
 } from "@/app/lib/utils/preview/sanitizeMarkup";
 import { cn } from "@/lib/utils";
 
+import PreviewLinks from "./PreviewLinks";
 import { PreviewError, PreviewLoading } from "./PreviewState";
 import { PreviewPane } from "./PreviewSurface";
 import { decodePlainText } from "./PlainTextPreview";
+import { useFrameFocusReturn } from "./useFrameFocusReturn";
 import { usePreviewResource } from "./usePreviewResource";
 
 /**
@@ -23,8 +26,13 @@ import { usePreviewResource } from "./usePreviewResource";
  */
 const HTML_PREVIEW_SANDBOX = "";
 
-function parseHtml(bytes: Uint8Array): string {
-  return withSandboxedPreviewCsp(sanitizeHtmlDocument(decodePlainText(bytes)));
+/**
+ * Links come out of the page into the host's list (`PreviewLinks`): inside the
+ * frame a followed link would navigate the frame itself to the remote page.
+ */
+function parseHtml(bytes: Uint8Array): { srcDoc: string; links: PreviewLink[] } {
+  const { html, links } = sanitizeHtmlDocumentWithLinks(decodePlainText(bytes));
+  return { srcDoc: withSandboxedPreviewCsp(html), links };
 }
 
 /**
@@ -46,6 +54,8 @@ export default function HtmlPreview({
   const parse = useCallback(parseHtml, []);
   const state = usePreviewResource(localPath, previewByteCap("html"), parse);
   const [frameReady, setFrameReady] = useState(false);
+  const hostRef = useRef<HTMLDivElement>(null);
+  useFrameFocusReturn(hostRef);
 
   if (state.status === "loading") {
     return <PreviewLoading title="Loading HTML preview…" />;
@@ -61,10 +71,14 @@ export default function HtmlPreview({
 
   return (
     <PreviewPane>
-      <div className="relative flex min-h-0 w-full flex-1">
+      <div
+        ref={hostRef}
+        tabIndex={-1}
+        className="relative flex min-h-0 w-full flex-1 outline-none"
+      >
         <iframe
           key={localPath}
-          srcDoc={state.data}
+          srcDoc={state.data.srcDoc}
           sandbox={HTML_PREVIEW_SANDBOX}
           referrerPolicy="no-referrer"
           title={filename}
@@ -80,6 +94,9 @@ export default function HtmlPreview({
             <PreviewLoading title="Loading HTML preview…" />
           </div>
         ) : null}
+        <div className="pointer-events-none absolute right-3 top-3 flex">
+          <PreviewLinks links={state.data.links} />
+        </div>
       </div>
     </PreviewPane>
   );

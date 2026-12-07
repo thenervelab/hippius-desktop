@@ -38,6 +38,7 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 - **Links per person show how to upgrade on the free plan.** Links per person come with paid Drive plans, so on the free plan the box for adding people is replaced by an upgrade card, and any links already made stay listed to copy or turn off.
 - The sign-in screen now shows what Hippius Drive does, in livelier slides: a network that keeps your files when part of it goes offline, files locked on your computer before they leave it, and screen recordings you can send as a link.
 - **A recording's link is copied the moment you stop recording.** You can paste it in chat straight away while the recording finishes uploading, and the chat shows its preview picture right away; the card shows how far the upload has got, and if the upload fails the card and the notification tell you the copied link won't open, and the card offers Retry. Long recordings also upload faster.
+- **Word, PowerPoint and web page previews work better.** Word previews show which page you are on and fit the window, numbered lists, drawings and slide pictures show correctly, links open in your browser from a Links button, and Escape and the arrow keys keep working after you click inside a preview.
 
 ### Added
 

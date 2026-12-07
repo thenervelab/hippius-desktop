@@ -5,6 +5,7 @@ import {
   sanitizeCss,
   sanitizeDomTree,
   sanitizeHtmlDocument,
+  sanitizeHtmlDocumentWithLinks,
   sanitizeSvgDocument,
   withSandboxedPreviewCsp,
   wrapSandboxedPreviewHtml,
@@ -37,8 +38,8 @@ describe("sanitizeHtmlDocument", () => {
     expect(out).toContain("t");
   });
 
-  it("drops javascript: and data:text/html hrefs but keeps ordinary links", () => {
-    const out = sanitizeHtmlDocument(
+  it("drops javascript: and data:text/html hrefs but keeps ordinary links for the host", () => {
+    const { html: out, links } = sanitizeHtmlDocumentWithLinks(
       `<a href="javascript:alert(1)">a</a>` +
         `<a href="data:text/html,<script>x</script>">b</a>` +
         `<a href="https://example.com">c</a>` +
@@ -46,8 +47,10 @@ describe("sanitizeHtmlDocument", () => {
     );
     expect(out).not.toContain("javascript:");
     expect(out).not.toContain("data:text/html");
-    expect(out).toContain("https://example.com");
-    expect(out).toContain("mailto:x@example.com");
+    expect(links.map((link) => link.href)).toEqual([
+      "https://example.com",
+      "mailto:x@example.com",
+    ]);
   });
 
   it("removes elements that embed another document", () => {
@@ -78,12 +81,56 @@ describe("sanitizeHtmlDocument", () => {
   });
 
   it("does not let a data: URL smuggle a document into an image slot", () => {
-    const out = sanitizeHtmlDocument(
-      `<img src="data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=">` +
-        `<img src="data:text/html,<script>x</script>">`,
-    );
-    expect(out).not.toContain("data:image/svg+xml");
+    const out = sanitizeHtmlDocument(`<img src="data:text/html,<script>x</script>">`);
     expect(out).not.toContain("data:text/html");
+  });
+
+  it("keeps an inline SVG image on <img> but nowhere else", () => {
+    // docx-preview emits Word's vector pictures as data:image/svg+xml on an
+    // <img>, which never runs the SVG's script. Other slots stay closed.
+    const svg = "data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=";
+    const out = sanitizeHtmlDocument(
+      `<img id="a" src="${svg}"><table id="b" background="${svg}"></table>` +
+        `<div id="c" style="background:url(${svg})"></div><img id="d" srcset="${svg} 1x">`,
+    );
+    const parsed = new DOMParser().parseFromString(out, "text/html");
+    expect(parsed.getElementById("a")?.getAttribute("src")).toBe(svg);
+    expect(parsed.getElementById("b")?.hasAttribute("background")).toBe(false);
+    expect(parsed.getElementById("c")?.getAttribute("style")).not.toContain("svg+xml");
+    expect(parsed.getElementById("d")?.hasAttribute("srcset")).toBe(false);
+  });
+
+  it("keeps an inline SVG image on an SVG <image>", () => {
+    const doc = document.implementation.createHTMLDocument("");
+    const root = doc.createElement("div");
+    const svg = "data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=";
+    root.innerHTML = `<svg><image href="${svg}"/><image href="data:text/html,x"/></svg>`;
+    sanitizeDomTree(root);
+    const images = Array.from(root.querySelectorAll("image"));
+    expect(images[0].getAttribute("href")).toBe(svg);
+    expect(images[1].hasAttribute("href")).toBe(false);
+  });
+
+  it("takes external links out of the page and returns them for the host", () => {
+    // Inside the sandboxed frame a followed link would navigate the frame to
+    // the remote page; the host lists them and opens them outside the app.
+    const { html, links } = sanitizeHtmlDocumentWithLinks(
+      `<a href="https://example.com/a">  Example\n  site </a>` +
+        `<a href="https://example.com/a">again</a>` +
+        `<a href="mailto:x@example.com">mail</a>` +
+        `<a href="#section">jump</a>` +
+        `<a href="javascript:alert(1)">bad</a>` +
+        `<map><area href="https://example.com/area"></map>`,
+    );
+    expect(links).toEqual([
+      { href: "https://example.com/a", text: "Example site" },
+      { href: "mailto:x@example.com", text: "mail" },
+      { href: "https://example.com/area", text: "" },
+    ]);
+    const parsed = new DOMParser().parseFromString(html, "text/html");
+    const hrefs = Array.from(parsed.querySelectorAll("[href]"), (el) => el.getAttribute("href"));
+    expect(hrefs).toEqual(["#section"]);
+    expect(parsed.body.textContent).toContain("Example");
   });
 
   it("keeps styling but neutralises remote CSS references", () => {
@@ -143,6 +190,24 @@ describe("sanitizeCss", () => {
     ).toBe("body{background:none;color:blue}");
   });
 
+  it("keeps the tab escape docx-preview puts after a list marker", () => {
+    // docx-preview's numbering rule, verbatim in shape: without the \9 the
+    // marker runs straight into the item text ("1.Item").
+    const rule = `p.docx-num-1-0:before { content: "%1."counter(docx-num-1-0, decimal)".\\9"; }`;
+    expect(sanitizeCss(rule)).toContain(`".\\9"`);
+    expect(sanitizeCss(`a:before{content:"x\\a y\\d\\20 z"}`)).toBe(
+      `a:before{content:"x\\a y\\d\\20 z"}`,
+    );
+    // Other control code points still go.
+    expect(sanitizeCss(`a:before{content:"x\\1 y\\7f z"}`)).toBe(`a:before{content:"xyz"}`);
+  });
+
+  it("keeps blob: urls only when the caller is about to inline them", () => {
+    const css = `background-image:url("blob:http://localhost/1234")`;
+    expect(sanitizeCss(css)).toBe("background-image:none");
+    expect(sanitizeCss(css, { allowBlobSubresources: true })).toBe(css);
+  });
+
   it("keeps same-document SVG fragment url(#id) references and prevents </style> closing tags", () => {
     expect(sanitizeCss("path{fill:url(#grad0);clip-path:url(#clip_1)}")).toBe(
       "path{fill:url(#grad0);clip-path:url(#clip_1)}",
@@ -155,23 +220,22 @@ describe("sanitizeCss", () => {
 });
 
 describe("sanitizeDomTree & sandboxed wrappers", () => {
-  it("removes template elements, SVG animate/set/feImage, and hardens external links", () => {
+  it("removes template elements, SVG animate/set/feImage, and takes external links out", () => {
     const doc = document.implementation.createHTMLDocument("");
     const root = doc.createElement("div");
     root.innerHTML =
       `<template><script>alert(1)</script></template>` +
       `<svg><animate attributeName="href"/><set/><feImage href="https://tracker.test/x.png"/></svg>` +
       `<a href="https://example.com">ok</a><a href="javascript:alert(1)">bad</a>`;
-    sanitizeDomTree(root, { hardenLinks: true });
+    const { links } = sanitizeDomTree(root);
 
     expect(root.querySelector("template")).toBeNull();
     expect(root.querySelector("animate")).toBeNull();
     expect(root.querySelector("set")).toBeNull();
     expect(root.querySelector("feimage")).toBeNull();
-    const links = Array.from(root.querySelectorAll("a"));
-    expect(links[0].getAttribute("target")).toBe("_blank");
-    expect(links[0].getAttribute("rel")).toBe("noopener noreferrer");
-    expect(links[1].hasAttribute("href")).toBe(false);
+    const anchors = Array.from(root.querySelectorAll("a"));
+    expect(anchors.some((a) => a.hasAttribute("href"))).toBe(false);
+    expect(links).toEqual([{ href: "https://example.com", text: "ok" }]);
   });
 
   it("wraps preview markup with a restrictive CSP meta tag", () => {

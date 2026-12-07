@@ -73,6 +73,19 @@ const SAFE_EMBEDDED_SCHEME = /^data:(?!text\/html|image\/svg\+xml)/i;
 /** Same-document SVG fragment references (e.g. `#clip0`, `#grad1`). */
 const SAFE_FRAGMENT_REF = /^#[A-Za-z0-9_.:-]+$/;
 const BLOB_SCHEME = /^blob:/i;
+/**
+ * Image sources an `<img>` / SVG `<image>` may keep: any inline `data:image/*`,
+ * SVG included. An SVG loaded as an image runs no script and fetches nothing,
+ * which is why the SVG preview itself renders through `<img>`; docx-preview
+ * emits Word's vector images exactly this way. Every other subresource slot
+ * still refuses `image/svg+xml` through `SAFE_EMBEDDED_SCHEME`.
+ */
+const SAFE_IMAGE_SOURCE = /^data:image\//i;
+/** External link schemes collected for the host's link list. */
+const EXTERNAL_LINK_SCHEME = /^(?:https?:|mailto:)/i;
+/** Upper bounds on the link list, so a generated document cannot flood it. */
+const MAX_COLLECTED_LINKS = 200;
+const MAX_LINK_TEXT_LENGTH = 120;
 
 /** Elements whose URL attribute loads a subresource rather than linking out. */
 const SUBRESOURCE_TAGS = new Set(["img", "image", "use", "input", "td", "th", "body", "table"]);
@@ -83,14 +96,35 @@ export const SANDBOXED_PREVIEW_CSP =
 
 export interface SanitizeTreeOptions {
   /**
-   * Temporarily keep `blob:` subresource URLs while the caller is about to
-   * inline them into `data:` URLs before serialising to `srcdoc`.
+   * Temporarily keep `blob:` subresource URLs (attributes and CSS `url()`)
+   * while the caller is about to inline them into `data:` URLs before
+   * serialising to `srcdoc`.
    */
   allowBlobSubresources?: boolean;
   /** Strip `<style>` elements outright instead of sanitising their contents. */
   stripStyleElements?: boolean;
-  /** Rewrite safe external hyperlinks to open cleanly in a new context. */
-  hardenLinks?: boolean;
+}
+
+/** An external hyperlink found in a previewed document. */
+export interface PreviewLink {
+  href: string;
+  /** The link's visible text (trimmed, bounded); empty when it has none. */
+  text: string;
+}
+
+export interface SanitizeTreeResult {
+  /**
+   * External links (`http(s):`, `mailto:`), de-duplicated by `href`, in
+   * document order.
+   *
+   * Their `href`s are removed from the tree. A `sandbox=""` frame cannot open
+   * a popup (no `allow-popups`) and must not navigate itself to a remote page,
+   * so a live link inside it either does nothing or replaces the preview with
+   * the remote site. The host lists these instead and opens one through the
+   * system browser (`openExternalLink`), which keeps the frame free of every
+   * sandbox allowance.
+   */
+  links: PreviewLink[];
 }
 
 function stripDangerousAttributes(
@@ -134,8 +168,12 @@ function stripDangerousAttributes(
     // would tell a third party the moment the user opened the file, and
     // `data:text/html` / `data:image/svg+xml` are excluded because they carry
     // documents.
+    const isImageSource =
+      (tag === "img" && name === "src") ||
+      (tag === "image" && (name === "href" || name === "xlink:href"));
     const isEmbedded =
       SAFE_EMBEDDED_SCHEME.test(value) ||
+      (isImageSource && SAFE_IMAGE_SOURCE.test(value)) ||
       (Boolean(options.allowBlobSubresources) && BLOB_SCHEME.test(value)) ||
       (tag === "use" &&
         (name === "href" || name === "xlink:href") &&
@@ -155,12 +193,21 @@ function stripDangerousAttributes(
  * Control characters are dropped, while syntax-delimiting characters (`"`, `'`,
  * `\`, `<`, `>`, `/`) stay escaped so decoding cannot break out of CSS strings
  * or introduce an HTML closing tag sequence.
+ *
+ * Whitespace escapes (`\9` tab, `\a` line feed, `\d` carriage return, `\20`
+ * space) are kept as escapes: they are the only way to put those characters in
+ * a CSS string, and docx-preview ends every numbered-list marker with
+ * `content: "…\9"` — dropping it glued "1." to the item text. Kept escaped
+ * rather than decoded because a raw newline would end the string early.
  */
 function stripCssCommentsAndEscapes(css: string): string {
   return css
     .replace(/\/\*[\s\S]*?\*\//g, "")
     .replace(/\\([0-9a-fA-F]{1,6})\s?/g, (match, hex: string) => {
       const code = Number.parseInt(hex, 16);
+      if (code === 0x09 || code === 0x0a || code === 0x0d || code === 0x20) {
+        return match;
+      }
       if (!Number.isFinite(code) || code < 0x20 || code === 0x7f || code > 0x10ffff) {
         return "";
       }
@@ -252,9 +299,14 @@ const CSS_URL_PATTERN =
  * Neutralises remote references inside a `<style>` block or a `style=`
  * attribute. CSS `url()`, `image-set()`, and `src()` are subresource loads,
  * and `@import` pulls in a whole remote stylesheet. Same-document SVG fragment
- * references (`url(#id)`) and safe inline `data:` URIs are preserved.
+ * references (`url(#id)`) and safe inline `data:` URIs are preserved, and so
+ * are `blob:` URLs when `allowBlobSubresources` is set (the caller inlines
+ * them before the markup leaves the off-DOM tree).
  */
-export function sanitizeCss(css: string): string {
+export function sanitizeCss(
+  css: string,
+  options: Pick<SanitizeTreeOptions, "allowBlobSubresources"> = {},
+): string {
   const normalized = stripCssCommentsAndEscapes(css);
   const withoutImports = normalized.replace(CSS_IMPORT_PATTERN, "");
   const withoutImageSets = stripImageSetCalls(withoutImports);
@@ -262,7 +314,9 @@ export function sanitizeCss(css: string): string {
     CSS_URL_PATTERN,
     (match, dq?: string, sq?: string, unquoted?: string) => {
       const rawUrl = (dq ?? sq ?? unquoted ?? "").trim();
-      return SAFE_EMBEDDED_SCHEME.test(rawUrl) || SAFE_FRAGMENT_REF.test(rawUrl)
+      return SAFE_EMBEDDED_SCHEME.test(rawUrl) ||
+        SAFE_FRAGMENT_REF.test(rawUrl) ||
+        (Boolean(options.allowBlobSubresources) && BLOB_SCHEME.test(rawUrl))
         ? match
         : "none";
     },
@@ -273,13 +327,45 @@ export function sanitizeCss(css: string): string {
 }
 
 /**
+ * Take an anchor's external link out of the tree and into `links`.
+ *
+ * In-document `#fragment` links stay: following one only scrolls the frame.
+ */
+function extractLink(
+  element: Element,
+  links: PreviewLink[],
+  seen: Set<string>,
+): void {
+  for (const name of ["href", "xlink:href"]) {
+    const href = element.getAttribute(name)?.trim();
+    if (!href || href.startsWith("#")) continue;
+    element.removeAttribute(name);
+    if (
+      EXTERNAL_LINK_SCHEME.test(href) &&
+      !seen.has(href) &&
+      links.length < MAX_COLLECTED_LINKS
+    ) {
+      seen.add(href);
+      const text = (element.textContent ?? "").replace(/\s+/g, " ").trim();
+      links.push({ href, text: text.slice(0, MAX_LINK_TEXT_LENGTH) });
+    }
+  }
+  element.removeAttribute("target");
+}
+
+/**
  * Sanitise an off-DOM tree in place. Shared by HTML, SVG, DOCX, and PPTX
  * renderers before markup is serialised into a sandboxed frame.
+ *
+ * Returns the external links it took out of the tree (see
+ * `SanitizeTreeResult.links`).
  */
 export function sanitizeDomTree(
   root: ParentNode,
   options: SanitizeTreeOptions = {},
-): void {
+): SanitizeTreeResult {
+  const links: PreviewLink[] = [];
+  const seenLinks = new Set<string>();
   for (const element of Array.from(root.querySelectorAll("*"))) {
     const tag = element.tagName.toLowerCase();
     if (FORBIDDEN_TAGS.has(tag)) {
@@ -290,21 +376,16 @@ export function sanitizeDomTree(
       if (options.stripStyleElements) {
         element.remove();
       } else {
-        element.textContent = sanitizeCss(element.textContent ?? "");
+        element.textContent = sanitizeCss(element.textContent ?? "", options);
       }
       continue;
     }
     stripDangerousAttributes(element, options);
     const inlineStyle = element.getAttribute("style");
-    if (inlineStyle) element.setAttribute("style", sanitizeCss(inlineStyle));
-    if (options.hardenLinks && tag === "a") {
-      const href = element.getAttribute("href");
-      if (href && !href.startsWith("#")) {
-        element.setAttribute("target", "_blank");
-        element.setAttribute("rel", "noopener noreferrer");
-      }
-    }
+    if (inlineStyle) element.setAttribute("style", sanitizeCss(inlineStyle, options));
+    if (tag === "a" || tag === "area") extractLink(element, links, seenLinks);
   }
+  return { links };
 }
 
 /**
@@ -336,10 +417,18 @@ export function wrapSandboxedPreviewHtml({
  * page keeps its `<head>` styling.
  */
 export function sanitizeHtmlDocument(html: string): string {
-  if (typeof DOMParser === "undefined") return "";
+  return sanitizeHtmlDocumentWithLinks(html).html;
+}
+
+/** `sanitizeHtmlDocument`, also returning the external links it removed. */
+export function sanitizeHtmlDocumentWithLinks(html: string): {
+  html: string;
+  links: PreviewLink[];
+} {
+  if (typeof DOMParser === "undefined") return { html: "", links: [] };
   const parsed = new DOMParser().parseFromString(html, "text/html");
-  sanitizeDomTree(parsed);
-  return parsed.documentElement?.outerHTML ?? "";
+  const { links } = sanitizeDomTree(parsed);
+  return { html: parsed.documentElement?.outerHTML ?? "", links };
 }
 
 /**
