@@ -7,5 +7,5 @@ export const dashboardPageHeaderAtom = atomWithReset<{
   infoTooltip?: ReactNode;
 }>({
   mainText: "Welcome to Hippius Drive",
-  subText: "Your decentralized storage solution",
+  subText: "Your distributed storage solution",
 });
