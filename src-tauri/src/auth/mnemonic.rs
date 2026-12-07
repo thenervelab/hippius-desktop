@@ -1,4 +1,4 @@
-//! Fresh BIP-39 mnemonics for new accounts and local wallets.
+//! Fresh BIP-39 mnemonics for new accounts.
 //!
 //! The entropy is read straight from the operating system's CSPRNG
 //! (`rand::rngs::SysRng`, which is getrandom) and encoded with

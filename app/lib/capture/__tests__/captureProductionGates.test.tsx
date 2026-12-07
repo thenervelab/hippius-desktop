@@ -33,7 +33,6 @@ vi.mock("@/components/page-sections/settings/MultiFolderSyncManager", () => ({ d
 vi.mock("@/components/page-sections/settings/DeviceNameSetting", () => ({ default: () => null }));
 vi.mock("@/components/page-sections/settings/FinderExtensionSetting", () => ({ default: () => null }));
 vi.mock("@/components/page-sections/settings/RecoveryPhraseSettings", () => ({ default: () => null }));
-vi.mock("@/components/page-sections/settings/WalletSettings", () => ({ default: () => null }));
 vi.mock("@/components/page-sections/settings/ApiTokenSection", () => ({ default: () => null }));
 vi.mock("@/components/page-sections/settings/VPNSettings", () => ({ default: () => null }));
 vi.mock("@/components/page-sections/settings/CustomizeRPC", () => ({ default: () => null }));

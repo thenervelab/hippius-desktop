@@ -30,7 +30,6 @@ const EXPECTED_TABLES: &[&str] = &[
     "notifications",
     "app_state",
     "notification_preferences",
-    "address_book",
     "onboarding",
     "user_preferences",
     "share_keystore",
@@ -40,8 +39,6 @@ const EXPECTED_TABLES: &[&str] = &[
     "shared_link_history",
     "drive_moves_open",
     "device_registration",
-    "local_wallets",
-    "bridge_transactions",
     "credit_notification_flags",
 ];
 
@@ -159,27 +156,22 @@ pub async fn ensure_table_schema(pool: &SqlitePool) -> Result<(), sqlx::Error> {
     step!("notifications", ensure_notifications);
     step!("app_state", ensure_app_state);
     step!("notification_preferences", ensure_notification_preferences);
-    step!("address_book", ensure_address_book);
     step!("onboarding", ensure_onboarding);
-    step!("local_wallets", ensure_local_wallets);
     step!("user_preferences", ensure_user_preferences);
     step!("share_keystore", ensure_share_keystore);
     step!("share_file_link_key", ensure_share_file_link_key);
     step!("share_origin", ensure_share_origin);
     step!("folder_share_origin", ensure_folder_share_origin);
-    step!("bridge_transactions", ensure_bridge_transactions);
     step!("credit_notification_flags", ensure_credit_notification_flags);
     step!("shared_link_history", ensure_shared_link_history);
     step!("drive_moves_open", ensure_drive_moves_open);
     step!("device_registration", ensure_device_registration);
 
-    // No `bridge_transactions` helper by design: the first cut of the bridge
-    // persisted a full per-account tx-history table, but the FE now mirrors
-    // hippius-web's localStorage-backed tracking via `app/lib/bridge/
-    // local-cache.ts` — there is no Rust writer left to populate it. Pre-existing
-    // rows in upgraded installs are harmless; we leave them rather than running a
-    // destructive DROP. If the bridge ever moves back to Rust persistence, add an
-    // `ensure_bridge_transactions` helper here alongside the new writer.
+    // The Wallet page's tables (`local_wallets`, `address_book`,
+    // `bridge_transactions`) are no longer created or migrated. An existing
+    // database keeps them exactly as they were: `local_wallets` holds the
+    // user's password-encrypted wallet phrases, so it is never dropped or
+    // rewritten. Nothing in the app reads them any more.
 
     tx.commit().await?;
 
@@ -881,43 +873,6 @@ async fn ensure_notification_preferences(conn: &mut SqliteConnection) -> Result<
     Ok(())
 }
 
-/// `address_book` — replaces frontend `addressBookDb.ts`, plus the `owner`
-/// column migration that scopes contacts per account.
-async fn ensure_address_book(conn: &mut SqliteConnection) -> Result<(), sqlx::Error> {
-    // Address book (replaces frontend addressBookDb.ts)
-    //
-    // `owner` scopes contacts to one account (account_key hash, same convention
-    // as sync_paths). Pre-existing installs created the table without it; the
-    // migration below adds it with DEFAULT '' so legacy rows are owner-empty
-    // until the first account to open the address book claims them (see
-    // `contacts::claim_legacy_contacts`).
-    sqlx::query(
-        "CREATE TABLE IF NOT EXISTS address_book (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            owner TEXT NOT NULL DEFAULT '',
-            name TEXT NOT NULL,
-            wallet_address TEXT NOT NULL,
-            date_added INTEGER DEFAULT (strftime('%s','now') * 1000)
-        )",
-    )
-    .execute(&mut *conn)
-    .await?;
-
-    // Migration: add `owner` to existing address_book tables. Without this the
-    // four contacts IPCs queried the table globally — every account saw every
-    // contact, and delete/update by `id` could hit another account's row (IDOR).
-    if !table_columns(&mut *conn, "address_book").await?.contains("owner") {
-        info!("Adding owner column to address_book");
-        sqlx::query("ALTER TABLE address_book ADD COLUMN owner TEXT NOT NULL DEFAULT ''")
-            .execute(&mut *conn)
-            .await?;
-    }
-    sqlx::query("CREATE INDEX IF NOT EXISTS idx_address_book_owner_name ON address_book (owner, name)")
-        .execute(&mut *conn)
-        .await?;
-    Ok(())
-}
-
 /// `onboarding` — singleton "is onboarding done" flag, seeded on first run.
 async fn ensure_onboarding(conn: &mut SqliteConnection) -> Result<(), sqlx::Error> {
     // Onboarding (replaces frontend onboardingDb.ts)
@@ -933,39 +888,6 @@ async fn ensure_onboarding(conn: &mut SqliteConnection) -> Result<(), sqlx::Erro
     sqlx::query("INSERT OR IGNORE INTO onboarding (id, is_done) VALUES (1, 0)")
         .execute(&mut *conn)
         .await?;
-    Ok(())
-}
-
-/// `local_wallets` — per-logged-in-account wallet store, scoped via `owner`
-/// (mirrors `sync_paths`). See `src-tauri/src/wallet/{crypto,repo,commands}.rs`.
-async fn ensure_local_wallets(conn: &mut SqliteConnection) -> Result<(), sqlx::Error> {
-    // Migration policy: legacy installs had a global `local_wallets` table with
-    // no `owner` column. We drop those rows wholesale on first boot of this build
-    // rather than silently attributing them to whichever account logs in first —
-    // the wallet password is the only thing that decrypts the mnemonic and we
-    // cannot prove who that mnemonic belongs to. Users must re-create/re-import.
-    let local_wallets_cols = table_columns(&mut *conn, "local_wallets").await?;
-    if !local_wallets_cols.is_empty() && !local_wallets_cols.contains("owner") {
-        info!("Dropping legacy unscoped local_wallets table; wallets must be re-created per-account");
-        sqlx::query("DROP TABLE local_wallets").execute(&mut *conn).await?;
-    }
-
-    sqlx::query(
-        "CREATE TABLE IF NOT EXISTS local_wallets (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            owner TEXT NOT NULL,
-            name TEXT NOT NULL,
-            address TEXT NOT NULL,
-            encrypted_mnemonic TEXT NOT NULL,
-            password_hash TEXT NOT NULL,
-            is_active INTEGER NOT NULL DEFAULT 0,
-            created_at INTEGER NOT NULL DEFAULT (strftime('%s','now') * 1000),
-            updated_at INTEGER NOT NULL DEFAULT (strftime('%s','now') * 1000),
-            UNIQUE(owner, address)
-        )",
-    )
-    .execute(&mut *conn)
-    .await?;
     Ok(())
 }
 
@@ -1129,37 +1051,6 @@ async fn ensure_folder_share_origin(conn: &mut SqliteConnection) -> Result<(), s
     .execute(&mut *conn)
     .await?;
     sqlx::query("CREATE INDEX IF NOT EXISTS folder_share_origin_owner_idx ON folder_share_origin (owner, folder_label)")
-        .execute(&mut *conn)
-        .await?;
-    Ok(())
-}
-
-/// `bridge_transactions` — locally-tracked Alpha↔hAlpha bridge submissions
-/// (replaces the renderer's localStorage tracker, audit TSLOGIC-7). Owner-scoped
-/// by `account_key`; the chain explorer reads are the authoritative status, this
-/// just records what this device submitted (incl. a pending row until the chain
-/// reflects it). The `(owner, created_at)` index keeps the DESC list off a scan.
-async fn ensure_bridge_transactions(conn: &mut SqliteConnection) -> Result<(), sqlx::Error> {
-    sqlx::query(
-        "CREATE TABLE IF NOT EXISTS bridge_transactions (
-            id              TEXT PRIMARY KEY,
-            owner           TEXT NOT NULL,
-            direction       TEXT NOT NULL,
-            status          TEXT NOT NULL,
-            amount          TEXT NOT NULL,
-            sender          TEXT,
-            recipient       TEXT,
-            source_tx_hash  TEXT,
-            deposit_id      TEXT,
-            withdrawal_id   TEXT,
-            created_at      INTEGER NOT NULL DEFAULT (unixepoch()),
-            updated_at      INTEGER NOT NULL DEFAULT (unixepoch()),
-            error           TEXT
-        )",
-    )
-    .execute(&mut *conn)
-    .await?;
-    sqlx::query("CREATE INDEX IF NOT EXISTS bridge_transactions_owner_idx ON bridge_transactions (owner, created_at)")
         .execute(&mut *conn)
         .await?;
     Ok(())
@@ -1342,12 +1233,16 @@ pub async fn migrate_account_keys(pool: &SqlitePool) -> Result<(), sqlx::Error> 
             // `?`-propagation below roll the migration back on that guaranteed
             // error EVERY run, permanently breaking every legacy account.
             //
-            // Excluded for (b): `local_wallets` and `share_origin` DO have an
-            // `owner` column, but both were introduced AFTER the legacy→16-char
-            // migration shipped, so they only ever stored 16-char keys and hold
-            // no legacy rows to rename. Deliberately omitted — do not "fix" the
-            // list by adding them.
-            let tables = ["auth_session", "objectstore_auth_scoped", "sync_paths", "address_book", "hcfs_config"];
+            // Excluded for (b): `share_origin` DOES have an `owner` column, but
+            // it was introduced AFTER the legacy→16-char migration shipped, so
+            // it only ever stored 16-char keys and holds no legacy rows to
+            // rename. Deliberately omitted — do not "fix" the list by adding it.
+            //
+            // `address_book` and `local_wallets` (the removed Wallet page's
+            // tables) are left out on purpose: a fresh database no longer has
+            // them, so an UPDATE would fail and roll the whole migration back,
+            // and an existing one keeps them untouched.
+            let tables = ["auth_session", "objectstore_auth_scoped", "sync_paths", "hcfs_config"];
 
             for table in tables {
                 // Use explicit per-table queries to avoid SQL injection.
@@ -1388,41 +1283,70 @@ mod tests {
             .expect("failed to create in-memory SQLite pool")
     }
 
-    /// Migration guard: a legacy `address_book` created before the `owner`
-    /// column must gain it (DEFAULT '') when `ensure_table_schema` runs, and
-    /// pre-existing rows keep `owner = ''` so the first account can later claim
-    /// them (see `auth::contacts::claim_legacy_contacts`). Without the ALTER,
-    /// the four contacts IPCs would query a non-existent column and fail.
+    /// The removed Wallet page stored each user's wallet phrase, encrypted with
+    /// their wallet password, in `local_wallets`, plus contacts in
+    /// `address_book`. Startup must leave both exactly as they are: no DROP
+    /// (an older build dropped an unscoped `local_wallets` table), no ALTER,
+    /// no owner rewrite. Support points users at this data to recover a
+    /// wallet, so losing a row loses someone's keys.
     #[tokio::test]
-    async fn address_book_owner_added_to_legacy_table() {
-        let pool = temp_pool().await;
+    async fn existing_wallet_tables_are_left_untouched() {
+        use crate::auth::account_key::account_key_legacy;
 
-        // Legacy install: address_book WITHOUT the owner column, one seeded row.
+        let pool = temp_pool().await;
+        // Both shapes an existing install may have: an unscoped
+        // `local_wallets` (no `owner`) and a legacy-keyed contact.
         sqlx::query(
-            "CREATE TABLE address_book (
+            "CREATE TABLE local_wallets (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 name TEXT NOT NULL,
-                wallet_address TEXT NOT NULL,
-                date_added INTEGER
+                address TEXT NOT NULL,
+                encrypted_mnemonic TEXT NOT NULL,
+                password_hash TEXT NOT NULL
             )",
         )
         .execute(&pool)
         .await
-        .expect("create legacy table");
-        sqlx::query("INSERT INTO address_book (name, wallet_address) VALUES ('Legacy', 'addrL')")
+        .expect("create local_wallets");
+        sqlx::query("INSERT INTO local_wallets (name, address, encrypted_mnemonic, password_hash) VALUES ('Main', 'addrW', 'ct', 'h')")
             .execute(&pool)
             .await
-            .expect("seed legacy row");
+            .expect("seed wallet");
+        let addr = "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY";
+        let legacy = account_key_legacy(addr);
+        sqlx::query("CREATE TABLE address_book (id INTEGER PRIMARY KEY, owner TEXT NOT NULL, name TEXT NOT NULL, wallet_address TEXT NOT NULL)")
+            .execute(&pool)
+            .await
+            .expect("create address_book");
+        sqlx::query("INSERT INTO address_book (owner, name, wallet_address) VALUES (?, 'Alice', 'addr1')")
+            .bind(&legacy)
+            .execute(&pool)
+            .await
+            .expect("seed contact");
 
         ensure_table_schema(&pool).await.expect("schema");
+        sqlx::query("INSERT INTO auth_session (owner, substrate_address) VALUES (?, ?)")
+            .bind(&legacy)
+            .bind(addr)
+            .execute(&pool)
+            .await
+            .expect("seed legacy session");
+        migrate_account_keys(&pool).await.expect("account key migration");
 
-        // If the migration didn't add `owner`, this SELECT errors. The value
-        // proves both the column's existence and its '' default (claimable).
-        let (owner,): (String,) = sqlx::query_as("SELECT owner FROM address_book WHERE name = 'Legacy'")
+        let wallet: (String, String, String) = sqlx::query_as("SELECT address, encrypted_mnemonic, password_hash FROM local_wallets")
             .fetch_one(&pool)
             .await
-            .expect("legacy row must have an owner column after migration");
-        assert_eq!(owner, "", "legacy rows must default to empty owner for first-account claim");
+            .expect("the wallet row must survive startup");
+        assert_eq!(wallet, ("addrW".to_string(), "ct".to_string(), "h".to_string()));
+        assert!(
+            !table_columns(&pool, "local_wallets").await.expect("columns").contains("owner"),
+            "local_wallets must not be altered"
+        );
+        let (owner,): (String,) = sqlx::query_as("SELECT owner FROM address_book WHERE name = 'Alice'")
+            .fetch_one(&pool)
+            .await
+            .expect("the contact must survive startup");
+        assert_eq!(owner, legacy, "address_book rows must not be rewritten");
     }
 
     /// Regression guard: verifies that [`ensure_table_schema`] creates every
@@ -1484,7 +1408,6 @@ mod tests {
             "idx_sync_intent_account_bytes",
             "idx_notifications_user_list",
             "idx_notifications_user_unread",
-            "idx_address_book_owner_name",
         ] {
             assert!(names.iter().any(|n| n == needed), "missing index {needed} in {names:?}");
         }
@@ -1821,7 +1744,7 @@ mod tests {
         let legacy = account_key_legacy(addr);
         let new_key = account_key(addr);
 
-        // Legacy-keyed rows across three owner-bearing tables, no collisions.
+        // Legacy-keyed rows across two owner-bearing tables, no collisions.
         sqlx::query("INSERT INTO auth_session (owner, substrate_address) VALUES (?, ?)")
             .bind(&legacy)
             .bind(addr)
@@ -1833,21 +1756,12 @@ mod tests {
             .execute(&pool)
             .await
             .expect("seed sync_path");
-        sqlx::query("INSERT INTO address_book (owner, name, wallet_address) VALUES (?, 'Alice', 'addr1')")
-            .bind(&legacy)
-            .execute(&pool)
-            .await
-            .expect("seed contact");
 
         // Must COMMIT, not roll back on a phantom columnless-table error.
         migrate_account_keys(&pool).await.expect("clean migration must commit");
 
         // Every owner-bearing table moved legacy → new_key.
-        for (table, where_col, where_val) in [
-            ("auth_session", "substrate_address", addr),
-            ("sync_paths", "path", "/p"),
-            ("address_book", "name", "Alice"),
-        ] {
+        for (table, where_col, where_val) in [("auth_session", "substrate_address", addr), ("sync_paths", "path", "/p")] {
             let (owner,): (String,) = sqlx::query_as(&format!("SELECT owner FROM {table} WHERE {where_col} = ?"))
                 .bind(where_val)
                 .fetch_one(&pool)

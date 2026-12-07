@@ -2,7 +2,6 @@ import { Icons } from "@/components/ui";
 import { Camera, MessagesSquare, Share2Icon, Star, Trash2, Users } from "lucide-react";
 import Support from "../ui/icons/Support";
 import {
-  WALLET_FEATURE_ENABLED,
   REFERRALS_FEATURE_ENABLED,
   SHARED_DRIVES_ENABLED,
 } from "@/app/lib/featureFlags";
@@ -30,8 +29,7 @@ export interface NavItemData {
   external?: boolean;
   // Capability gate consulted by the sidebar before rendering this
   // item. `"shares"` hides the entry until the connected hcfs-server
-  // advertises `shares: true` (see `shareFeatureEnabledAtom`); `"wallet"`
-  // hides it while `WALLET_FEATURE_ENABLED` is off; `"referrals"` hides it
+  // advertises `shares: true` (see `shareFeatureEnabledAtom`); `"referrals"` hides it
   // while `REFERRALS_FEATURE_ENABLED` is off; `"chat"` hides it until Rust's
   // `chat_get_config` reports `enabled: true` (see `chatEnabledAtom`);
   // `"capture"` hides it unless the caller says capture is on for this
@@ -41,7 +39,7 @@ export interface NavItemData {
   // (see `driveTrashEnabledAtom`).
   // Adding a new gate is one entry here plus one branch in
   // `filterNavSections`.
-  featureFlag?: "shares" | "wallet" | "referrals" | "chat" | "capture" | "sharedDrives" | "trash";
+  featureFlag?: "shares" | "referrals" | "chat" | "capture" | "sharedDrives" | "trash";
 }
 
 export interface NavSection {
@@ -139,12 +137,6 @@ export const navSections: NavSection[] = [
         path: BILLING_ROUTE,
         icon: <Icons.CreditCard className={ICON_CLASS} />,
       },
-      {
-        label: "Wallet",
-        path: "/wallet",
-        icon: <Icons.Wallet className={ICON_CLASS} />,
-        featureFlag: "wallet",
-      },
       // In Account, as in the console, with the parts of the account that
       // are about other people. Untitled under DRIVE it read as a fourth
       // Drive row.
@@ -187,10 +179,9 @@ export const navSections: NavSection[] = [
  * Pure so the gating rules are unit-testable: `shares` is a runtime server
  * capability (passed in by the sidebar from `shareFeatureEnabledAtom`) and
  * `chat` is the runtime answer of Rust's `chat_get_config` (from
- * `chatEnabledAtom`; defaults to hidden until known), `wallet` and
- * `referrals` are the build-time `WALLET_FEATURE_ENABLED` /
- * `REFERRALS_FEATURE_ENABLED` flags (defaulted here so callers don't
- * re-import them), and `capture` is the capture flag AND Rust's support for
+ * `chatEnabledAtom`; defaults to hidden until known), `referrals` is the
+ * build-time `REFERRALS_FEATURE_ENABLED` flag (defaulted here so callers
+ * don't re-import it), and `capture` is the capture flag AND Rust's support for
  * this computer (`useCaptureAvailability`), hidden unless said to be on: the
  * flag alone is true in production on platforms that cannot capture. Sections whose items are all filtered out are dropped
  * entirely so no orphaned heading renders.
@@ -200,14 +191,12 @@ export function filterNavSections(
   gates: {
     shareEnabled: boolean;
     chatEnabled?: boolean;
-    walletEnabled?: boolean;
     referralsEnabled?: boolean;
     captureEnabled?: boolean;
     sharedDrivesEnabled?: boolean;
     trashEnabled?: boolean;
   },
 ): NavSection[] {
-  const walletEnabled = gates.walletEnabled ?? WALLET_FEATURE_ENABLED;
   const sharedDrivesEnabled = gates.sharedDrivesEnabled ?? SHARED_DRIVES_ENABLED;
   const referralsEnabled =
     gates.referralsEnabled ?? REFERRALS_FEATURE_ENABLED;
@@ -217,7 +206,6 @@ export function filterNavSections(
       ...section,
       items: section.items.filter((item) => {
         if (item.featureFlag === "shares") return gates.shareEnabled;
-        if (item.featureFlag === "wallet") return walletEnabled;
         if (item.featureFlag === "referrals") return referralsEnabled;
         if (item.featureFlag === "chat") return gates.chatEnabled === true;
         if (item.featureFlag === "capture") return captureEnabled;

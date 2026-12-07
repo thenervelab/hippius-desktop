@@ -6,8 +6,8 @@
 //! commands: app-defined commands are callable from any window unless the
 //! build ships an app manifest. The small windows float over every app and
 //! render remote-derived text (file names, account details), so a flaw in one
-//! of them must not be able to read the recovery phrase, export a wallet,
-//! move money or delete files.
+//! of them must not be able to read the recovery phrase, change a plan or
+//! delete files.
 //!
 //! [`main_window_only`] wraps the generated handler and refuses the commands
 //! in [`MAIN_WINDOW_ONLY`] unless they come from the main window. Everything
@@ -29,11 +29,6 @@ pub const MAIN_WINDOW_ONLY: &[&str] = &[
     // The recovery phrase, keys, tokens and the passwords that unlock them.
     "get_drive_mnemonic",
     "ensure_sync_mnemonic",
-    "local_wallet_get_decrypted_mnemonic",
-    "local_wallet_generate_mnemonic",
-    "local_wallet_export_backup",
-    "local_wallet_export_backup_zip",
-    "local_wallet_verify_password",
     "recover_mnemonic",
     "restore_with_mnemonic",
     "login_with_mnemonic",
@@ -49,25 +44,12 @@ pub const MAIN_WINDOW_ONLY: &[&str] = &[
     "reset_unlock_password",
     "resume_recovery_password_rotation",
     "save_hcfs_config",
-    // Accounts and wallets on this device.
-    "local_wallet_create",
-    "local_wallet_delete",
-    "local_wallet_import_encrypted_backup",
-    "local_wallet_import_encrypted_backup_from_zip",
-    "local_wallet_rename",
-    "local_wallet_set_active",
+    // Accounts on this device.
     "logout_full",
     "sp_clear_all_data",
     "cancel_account_recovery",
     "recover_account_files",
-    // Money: transfers, staking, the bridge and plan changes.
-    "transfer_balance",
-    "stake_bond",
-    "stake_unbond",
-    "stake_withdraw_unbonded",
-    "stake_claim_rewards",
-    "bridge_alpha_to_halpha",
-    "bridge_halpha_to_alpha",
+    // Money: plan changes.
     "create_subscription",
     "subscribe_drive_plan",
     "change_drive_plan",
@@ -98,7 +80,6 @@ pub const MAIN_WINDOW_ONLY: &[&str] = &[
     "hcfs_remove_share_history",
     "create_ssh_key",
     "delete_ssh_key",
-    "delete_contact",
     "remove_sync_path",
     "terminate_vm",
     // Exports, saves and anything that widens what the app reads or where it
@@ -164,12 +145,11 @@ mod tests {
             for command in [
                 "get_drive_mnemonic",
                 "chat_derive_secret_storage_key",
-                "local_wallet_export_backup_zip",
                 "delete_files",
                 "move_to_trash",
                 "empty_trash",
                 "export_file",
-                "transfer_balance",
+                "subscribe_drive_plan",
             ] {
                 assert!(!allowed(command, window), "{window} must not call {command}");
             }

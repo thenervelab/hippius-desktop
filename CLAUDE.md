@@ -12,7 +12,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Overview
 
-Hippius Desktop is a Tauri 2.0 application combining a Next.js 15 frontend with a Rust backend. It provides encrypted file sync, blockchain wallet management, VM provisioning, and billing — all integrated with the Hippius/Bittensor network.
+Hippius Desktop is a Tauri 2.0 application combining a Next.js 15 frontend with a Rust backend. It provides encrypted file sync, screen capture, sharing, VM provisioning, and billing — all integrated with the Hippius/Bittensor network.
 
 ## Coding rules
 

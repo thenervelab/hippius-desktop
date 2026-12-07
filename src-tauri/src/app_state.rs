@@ -350,12 +350,6 @@ pub struct AppState {
     /// the owner is signed in. Started by the frontend, stopped on sign-out.
     /// See `crate::shared_drives::auto_seal`.
     pub invite_auto_seal: crate::shared_drives::auto_seal::AutoSealState,
-    /// Per-wallet rate limiter for password operations. See
-    /// `crate::wallet::rate_limit` for the policy. Process-local — no
-    /// persistence across app restarts (intentional: against a
-    /// stolen-DB attacker this layer adds nothing; its job is to clamp
-    /// online IPC abuse during a single session).
-    pub wallet_rate_limit: Arc<crate::wallet::rate_limit::RateLimitState>,
     /// App-scoped NetBird VPN for VM connections. Embeds a userspace mesh peer
     /// (no OS TUN / root / separate binary) used only for opt-in connections to
     /// Hippius VMs — never for the app's regular traffic. The default engine is
@@ -491,7 +485,6 @@ impl AppState {
             recovery_lock: tokio::sync::Mutex::new(()),
             share_active_list_cache: Mutex::new(HashMap::new()),
             invite_auto_seal: crate::shared_drives::auto_seal::AutoSealState::default(),
-            wallet_rate_limit: Arc::new(crate::wallet::rate_limit::RateLimitState::new()),
             vpn: Arc::new(crate::vpn::VpnState::new(crate::vpn::engine::default_engine())),
             #[cfg(any(unix, windows))]
             finder_bridge: OnceLock::new(),
