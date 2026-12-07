@@ -468,6 +468,20 @@ describe("embedded fonts", () => {
     ).toBe(`${octetFace}p{cursor:none}`);
   });
 
+  it("keeps Word's obfuscated font content type only inside @font-face", () => {
+    const mime = "application/vnd.openxmlformats-officedocument.obfuscatedFont";
+    const face = `@font-face{font-family:"Doc";src:url(data:${mime};base64,AAAA)}`;
+    // The type is matched without regard to case, as Word writes it in camel case.
+    expect(sanitizeCss(face)).toBe(face);
+    expect(sanitizeCss(face.replace(mime, mime.toLowerCase()))).toBe(
+      face.replace(mime, mime.toLowerCase()),
+    );
+    expect(sanitizeCss(`p{background:url(data:${mime};base64,AAAA)}`)).toBe(
+      "p{background:none}",
+    );
+    expect(sanitizeCss(`p{cursor:url(data:${mime};base64,AAAA)}`)).toBe("p{cursor:none}");
+  });
+
   it("measures and removes only the @font-face rules that carry inline font data", () => {
     const localFace = '@font-face{font-family:"Local";src:local("Arial")}';
     const css = `${octetFace}${localFace}p{color:red}`;

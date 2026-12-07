@@ -96,7 +96,9 @@ const SAFE_DATA_IMAGE_MIMES = new Set([
  * Font MIME types permitted in inline `data:` URLs inside an `@font-face`
  * block (whose only URL-valued descriptor is `src`), so the embedded fonts
  * `docx-preview` declares keep rendering. `application/octet-stream` is here
- * because docx-preview types every embedded font that way. Never allowed in
+ * because docx-preview types every embedded font that way, and the obfuscated
+ * font type is the content type Word stores embedded fonts under (some
+ * documents carry it through to the data URL). Never allowed in
  * any other CSS `url()` or on element attributes (`<img>`, `<a>`, etc.).
  */
 const SAFE_DATA_FONT_MIMES = new Set([
@@ -112,6 +114,7 @@ const SAFE_DATA_FONT_MIMES = new Set([
   "application/x-font-opentype",
   "application/vnd.ms-fontobject",
   "application/octet-stream",
+  "application/vnd.openxmlformats-officedocument.obfuscatedfont",
 ]);
 
 /** Schemes a hyperlink may keep before external link extraction runs. */
