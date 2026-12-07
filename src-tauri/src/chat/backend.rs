@@ -462,17 +462,187 @@ impl ChatBackend {
     }
 }
 
+/// Maximum HTTPS redirects followed when downloading a GIF rendition.
+const MAX_MEDIA_REDIRECTS: usize = 5;
+
+/// Whether `ip` is a public routable address.
+///
+/// IPv4 rejects loopback, private, link-local, unspecified/"this network",
+/// documentation, IETF protocol assignments (`192.0.0.0/24`), CGNAT,
+/// benchmarking, multicast, broadcast, and reserved (`240.0.0.0/4`) ranges.
+///
+/// IPv6 uses an explicit allowlist:
+/// - `::ffff:0:0/96` (IPv4-mapped) → judged by the embedded IPv4 address
+/// - `64:ff9b::/96` (well-known NAT64) → judged by the embedded IPv4 address
+/// - `2000::/3` (global unicast), excluding Teredo (`2001:0000::/32`),
+///   benchmarking (`2001:0002::/48`), ORCHID / ORCHIDv2 (`2001:0010::/28`,
+///   `2001:0020::/28`), and documentation (`2001:0db8::/32`); 6to4 (`2002::/16`)
+///   is judged by its embedded IPv4 address.
+/// - Every other IPv6 range (`::/96`, `::ffff:0:0:0/96`, `64:ff9b:1::/48`,
+///   `100::/64`, `fc00::/7`, `fe80::/10`, `fec0::/10`, `ff00::/8`, etc.) is
+///   refused.
+fn is_public_ip(ip: std::net::IpAddr) -> bool {
+    use std::net::{IpAddr, Ipv4Addr};
+    match ip {
+        IpAddr::V4(v4) => {
+            let [a, b, c, _] = v4.octets();
+            // 0.0.0.0/8 includes the unspecified address.
+            let is_this_network = a == 0;
+            let is_cgnat = a == 100 && (64..=127).contains(&b);
+            // 192.0.0.0/24: IETF Protocol Assignments (RFC 6890).
+            let is_ietf_protocol = a == 192 && b == 0 && c == 0;
+            let is_benchmarking = a == 198 && (b & 0xfe) == 18;
+            // 240.0.0.0/4, which also covers 255.255.255.255.
+            let is_reserved = a >= 240;
+            !(v4.is_loopback()
+                || v4.is_private()
+                || v4.is_link_local()
+                || v4.is_multicast()
+                || v4.is_documentation()
+                || is_this_network
+                || is_cgnat
+                || is_ietf_protocol
+                || is_benchmarking
+                || is_reserved)
+        }
+        IpAddr::V6(v6) => {
+            if let Some(mapped) = v6.to_ipv4_mapped() {
+                return is_public_ip(IpAddr::V4(mapped));
+            }
+            let s = v6.segments();
+            let v4_from = |hi: u16, lo: u16| Ipv4Addr::new((hi >> 8) as u8, hi as u8, (lo >> 8) as u8, lo as u8);
+            // NAT64 well-known prefix `64:ff9b::/96`.
+            if s[..6] == [0x0064, 0xff9b, 0, 0, 0, 0] {
+                return is_public_ip(IpAddr::V4(v4_from(s[6], s[7])));
+            }
+            // Explicit allowlist: only global unicast `2000::/3` passes beyond
+            // the two IPv4-embedding forms above.
+            if (s[0] & 0xe000) != 0x2000 {
+                return false;
+            }
+            // 6to4 `2002:AABB:CCDD::/48` carries the IPv4 address in segments 1-2.
+            if s[0] == 0x2002 {
+                return is_public_ip(IpAddr::V4(v4_from(s[1], s[2])));
+            }
+            let is_teredo = s[0] == 0x2001 && s[1] == 0x0000;
+            let is_benchmarking = s[0] == 0x2001 && s[1] == 0x0002 && s[2] == 0x0000;
+            let is_orchid = s[0] == 0x2001 && ((s[1] & 0xfff0) == 0x0010 || (s[1] & 0xfff0) == 0x0020);
+            let is_documentation = s[0] == 0x2001 && s[1] == 0x0db8;
+            !(is_teredo || is_benchmarking || is_orchid || is_documentation)
+        }
+    }
+}
+
+/// Whether `url` is an allowed public HTTPS media URL (strict `https` on port
+/// 443, no userinfo, no loopback/local/single-label or empty-label hostnames,
+/// and no non-public IP literals). A hostname that passes here can still
+/// resolve to a local address; [`PublicOnlyResolver`] refuses those at connect
+/// time.
+pub(crate) fn is_allowed_media_url(url: &reqwest::Url) -> bool {
+    if url.scheme() != "https" {
+        return false;
+    }
+    if !url.username().is_empty() || url.password().is_some() {
+        return false;
+    }
+    if url.port_or_known_default() != Some(443) {
+        return false;
+    }
+    let Some(host) = url.host_str() else {
+        return false;
+    };
+    let trimmed = host.trim_start_matches('[').trim_end_matches(']');
+    if let Ok(ip) = trimmed.parse::<std::net::IpAddr>() {
+        return is_public_ip(ip);
+    }
+    let lower = host.to_ascii_lowercase();
+    let labels: Vec<&str> = lower.split('.').collect();
+    // Require at least two non-empty labels so single-label names (`intranet`)
+    // and malformed hosts (`.com`, `a..b`, `com.`) are rejected.
+    if labels.len() < 2 || labels.iter().any(|label| label.is_empty()) {
+        return false;
+    }
+    let tld = labels[labels.len() - 1];
+    tld != "localhost" && tld != "local"
+}
+
+/// Keep only the public addresses of a DNS answer. `None` when nothing is
+/// left, so the connection is refused rather than attempted.
+fn public_addrs_only(addrs: impl IntoIterator<Item = std::net::SocketAddr>) -> Option<Vec<std::net::SocketAddr>> {
+    let kept: Vec<_> = addrs.into_iter().filter(|a| is_public_ip(a.ip())).collect();
+    (!kept.is_empty()).then_some(kept)
+}
+
+/// DNS resolver for the media client: resolves through the system resolver
+/// and drops every non-public address. It runs for each new connection,
+/// redirect hops included, so a public-looking hostname that resolves to a
+/// loopback or LAN address (wildcard DNS such as `127.0.0.1.nip.io`) is never
+/// connected to. IP-literal hosts skip DNS; [`is_allowed_media_url`] checks
+/// those on the request and on every redirect hop.
+struct PublicOnlyResolver;
+
+impl reqwest::dns::Resolve for PublicOnlyResolver {
+    fn resolve(&self, name: reqwest::dns::Name) -> reqwest::dns::Resolving {
+        let host = name.as_str().to_string();
+        Box::pin(async move {
+            // Port 0: the connector substitutes the URL's port.
+            let resolved = tokio::net::lookup_host((host.as_str(), 0)).await?;
+            let Some(addrs) = public_addrs_only(resolved) else {
+                debug!("chat: media host resolved only to non-public addresses");
+                return Err(format!("{host} does not resolve to a public address").into());
+            };
+            Ok(Box::new(addrs.into_iter()) as reqwest::dns::Addrs)
+        })
+    }
+}
+
+/// Redirect decision for the media client. `previous_len` counts every URL
+/// already requested, the original included, so `previous_len - 1` redirects
+/// have been followed before this one and [`MAX_MEDIA_REDIRECTS`] are allowed.
+fn media_redirect_allowed(previous_len: usize, next: &reqwest::Url) -> std::result::Result<(), &'static str> {
+    if previous_len > MAX_MEDIA_REDIRECTS {
+        Err("too many redirects")
+    } else if !is_allowed_media_url(next) {
+        Err("redirect target is not an allowed https media URL")
+    } else {
+        Ok(())
+    }
+}
+
+/// Return a cached HTTP client for GIF media downloads whose redirect policy
+/// enforces [`is_allowed_media_url`] on every hop and whose resolver refuses
+/// non-public addresses, so neither the first request nor a redirect reaches
+/// plain HTTP or a loopback/private address. Only a successfully built client
+/// is cached; a build failure is retried on the next call.
+fn media_http_client() -> Result<reqwest::Client> {
+    static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
+    if let Some(client) = CLIENT.get() {
+        return Ok(client.clone());
+    }
+    let policy = reqwest::redirect::Policy::custom(|attempt| match media_redirect_allowed(attempt.previous().len(), attempt.url()) {
+        Ok(()) => attempt.follow(),
+        Err(reason) => attempt.error(reason),
+    });
+    let client = reqwest::Client::builder()
+        .redirect(policy)
+        .dns_resolver(PublicOnlyResolver)
+        .timeout(std::time::Duration::from_secs(30))
+        .build()
+        .map_err(|e| AppError::Other(format!("Could not build media HTTP client: {e}")))?;
+    Ok(CLIENT.get_or_init(|| client).clone())
+}
+
 /// Fetch a media file (a GIF or its MP4) from the provider's CDN with no
 /// credentials, no `Referer`, and a byte cap enforced twice: on the declared
 /// `Content-Length` before the body is read, and on the bytes actually
 /// received while streaming (a CDN may omit or lie about the length).
 ///
-/// Only `https` URLs are fetched — the proxy never returns anything else and
-/// the desktop must not be turned into a plain-HTTP or `file:` reader.
+/// Only public `https` URLs are fetched — the proxy never returns anything else
+/// and the desktop must not follow redirects to plain HTTP or local addresses.
 pub async fn download_media(client: &reqwest::Client, url: &str, cap: u64) -> Result<Vec<u8>> {
     let parsed = reqwest::Url::parse(url).map_err(|_| AppError::Validation("not a valid URL".into()))?;
-    if parsed.scheme() != "https" || parsed.host_str().is_none() {
-        return Err(AppError::Validation("only https media URLs can be fetched".into()));
+    if !is_allowed_media_url(&parsed) {
+        return Err(AppError::Validation("only public https media URLs can be fetched".into()));
     }
     download_from(client, parsed, cap).await
 }
@@ -548,7 +718,9 @@ pub async fn chat_gifs_featured(
 /// Raw bytes via [`tauri::ipc::Response`] (JSON would triple an 8 MiB GIF).
 #[tauri::command]
 pub async fn chat_gif_download(state: tauri::State<'_, AppState>, url: String, cap: Option<u64>) -> Result<tauri::ipc::Response> {
-    let bytes = download_media(&state.api_client, &url, effective_cap(cap)).await?;
+    let _account_id = state.current_account_id()?;
+    let client = media_http_client()?;
+    let bytes = download_media(&client, &url, effective_cap(cap)).await?;
     Ok(tauri::ipc::Response::new(bytes))
 }
 
@@ -771,9 +943,146 @@ mod tests {
             "ftp://x/y",
             "not a url",
             "data:image/gif;base64,R0lGODlh",
+            "https://localhost/a.gif",
+            "https://sub.localhost/a.gif",
+            "https://127.0.0.1/a.gif",
+            "https://[::1]/a.gif",
+            "https://10.0.0.1/a.gif",
+            "https://169.254.169.254/latest/meta-data/",
+            "https://192.168.1.1/a.gif",
+            "https://100.64.0.1/a.gif",
+            "https://[::ffff:127.0.0.1]/a.gif",
         ] {
             let err = download_media(&client, url, GIF_MAX_BYTES).await.unwrap_err();
             assert!(matches!(err, AppError::Validation(_)), "{url}: {err}");
         }
+    }
+
+    #[test]
+    fn allowed_media_url_accepts_public_https_hosts() {
+        for url in [
+            "https://media.giphy.com/media/abc/giphy.gif",
+            "https://media.tenor.com/abc/tenor.gif",
+            "https://8.8.8.8/a.gif",
+        ] {
+            let parsed = reqwest::Url::parse(url).unwrap();
+            assert!(is_allowed_media_url(&parsed), "expected allowed: {url}");
+        }
+    }
+
+    #[test]
+    fn allowed_media_url_rejects_single_label_empty_label_userinfo_and_non_443_ports() {
+        for url in [
+            "https://intranet/a.gif",
+            "https://intranet./a.gif",
+            "https://nas/a.gif",
+            "https://.com/a.gif",
+            "https://a..b/a.gif",
+            "https://com./a.gif",
+            "https://media.giphy.com:8443/a.gif",
+            "https://8.8.8.8:8443/a.gif",
+            "https://user:pass@media.giphy.com/a.gif",
+            "https://user@media.giphy.com/a.gif",
+            "https://:pass@media.giphy.com/a.gif",
+        ] {
+            let parsed = reqwest::Url::parse(url).unwrap();
+            assert!(!is_allowed_media_url(&parsed), "expected refused: {url}");
+        }
+        let explicit_443 = reqwest::Url::parse("https://media.giphy.com:443/a.gif").unwrap();
+        assert!(is_allowed_media_url(&explicit_443));
+    }
+
+    #[test]
+    fn public_ip_refuses_reserved_ipv4_ranges() {
+        for ip in [
+            "0.0.0.0",
+            "0.1.2.3",
+            "192.0.0.1",
+            "192.0.2.1",
+            "198.51.100.1",
+            "203.0.113.1",
+            "198.18.0.1",
+            "198.19.255.254",
+            "240.0.0.1",
+            "255.255.255.255",
+            "127.0.0.1",
+            "100.64.0.1",
+        ] {
+            assert!(!is_public_ip(ip.parse().unwrap()), "expected non-public: {ip}");
+        }
+        // Neighbours of the reserved ranges stay public.
+        for ip in ["1.0.0.1", "192.0.1.1", "198.17.255.255", "198.20.0.1", "223.255.255.254"] {
+            assert!(is_public_ip(ip.parse().unwrap()), "expected public: {ip}");
+        }
+    }
+
+    #[test]
+    fn public_ip_enforces_ipv6_allowlist_and_embedded_ipv4() {
+        for ip in [
+            "::",
+            "::1",
+            "::8.8.8.8",
+            "::127.0.0.1",
+            "::10.0.0.1",
+            "::ffff:192.168.0.1",
+            "::ffff:0:0:127.0.0.1",
+            "64:ff9b::127.0.0.1",
+            "64:ff9b::a9fe:a9fe",
+            "64:ff9b:1::1",
+            "100::1",
+            "2001:0:0:0:0:0:80ff:fffe",
+            "2001:2::1",
+            "2001:10::1",
+            "2001:20::1",
+            "2001:db8::1",
+            "2002:7f00:1::",
+            "2002:c0a8:101::1",
+            "fc00::1",
+            "fe80::1",
+            "fec0::1",
+            "ff02::1",
+        ] {
+            assert!(!is_public_ip(ip.parse().unwrap()), "expected non-public: {ip}");
+        }
+        for ip in ["::ffff:8.8.8.8", "64:ff9b::8.8.8.8", "2002:808:808::1", "2606:4700::1111"] {
+            assert!(is_public_ip(ip.parse().unwrap()), "expected public: {ip}");
+        }
+    }
+
+    #[test]
+    fn public_addrs_only_drops_local_answers() {
+        let addr = |s: &str| std::net::SocketAddr::new(s.parse().unwrap(), 0);
+        assert_eq!(public_addrs_only([addr("127.0.0.1"), addr("::1"), addr("192.168.1.10")]), None);
+        assert_eq!(public_addrs_only(Vec::new()), None);
+        assert_eq!(
+            public_addrs_only([addr("10.0.0.1"), addr("93.184.216.34"), addr("fd00::1"), addr("2606:4700::1111")]),
+            Some(vec![addr("93.184.216.34"), addr("2606:4700::1111")])
+        );
+    }
+
+    /// `localhost` resolves without the network, to loopback only, so the
+    /// resolver must refuse it rather than hand the connector an address.
+    #[tokio::test]
+    async fn public_only_resolver_refuses_a_name_that_resolves_to_loopback() {
+        use reqwest::dns::Resolve;
+        let name: reqwest::dns::Name = "localhost".parse().unwrap();
+        let result = PublicOnlyResolver.resolve(name).await;
+        assert!(result.is_err(), "loopback answer must be refused");
+    }
+
+    #[test]
+    fn media_redirects_allow_exactly_the_cap() {
+        let next = reqwest::Url::parse("https://media.giphy.com/a.gif").unwrap();
+        // previous_len = original + redirects already followed.
+        for followed in 0..MAX_MEDIA_REDIRECTS {
+            assert!(
+                media_redirect_allowed(followed + 1, &next).is_ok(),
+                "redirect #{} must be followed",
+                followed + 1
+            );
+        }
+        assert!(media_redirect_allowed(MAX_MEDIA_REDIRECTS + 1, &next).is_err());
+        let plain = reqwest::Url::parse("http://media.giphy.com/a.gif").unwrap();
+        assert!(media_redirect_allowed(1, &plain).is_err());
     }
 }

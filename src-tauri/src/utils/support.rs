@@ -60,6 +60,9 @@ pub(crate) async fn first_message_id(
     account_id: &crate::app_state::SessionAccount,
     ticket_id: &str,
 ) -> Result<i64, AppError> {
+    if ticket_id.is_empty() || !ticket_id.chars().all(|c| c.is_ascii_digit()) {
+        return Err(AppError::Validation("Invalid ticket ID".into()));
+    }
     let client = ApiClient::new(state.api_client.clone(), state.pool()?.clone());
     let path = format!("/api/support/tickets/{ticket_id}/messages/");
     // `ordering=created_at` pins the oldest message to index 0 rather than
@@ -228,11 +231,11 @@ pub(crate) async fn upload_attachment_bytes(
         .await
         .map_err(|e| AppError::Other(format!("Auth token error: {e}")))?;
 
-    // Validate IDs are numeric to prevent URL path injection
-    if !ticket_id.chars().all(|c| c.is_ascii_digit()) {
+    // Validate IDs are non-empty decimal digits to prevent URL path injection
+    if ticket_id.is_empty() || !ticket_id.chars().all(|c| c.is_ascii_digit()) {
         return Err(AppError::Validation("Invalid ticket ID".into()));
     }
-    if !message_id.chars().all(|c| c.is_ascii_digit()) {
+    if message_id.is_empty() || !message_id.chars().all(|c| c.is_ascii_digit()) {
         return Err(AppError::Validation("Invalid message ID".into()));
     }
 

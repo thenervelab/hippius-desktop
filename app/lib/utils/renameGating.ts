@@ -1,6 +1,6 @@
 import type { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
 import { isCloudOnlyRow } from "@/app/lib/utils/cloudOnly";
-import { remoteLabelFromSource } from "@/app/lib/hooks/use-nested-folder-listing";
+import { remoteLabelFromSource } from "@/app/lib/utils/remoteSource";
 
 /**
  * The drive a row was browsed from when it is not synced here, or `null`.

@@ -3691,6 +3691,7 @@ pub(crate) async fn http_list_owner_folders(
     bearer: &str,
     owner_ss58: &str,
 ) -> Result<Vec<hcfs_shared::network::RemoteFolderInfo>> {
+    let owner_ss58 = crate::utils::url_segment::segment(owner_ss58)?;
     let resp = http
         .get(format!("{}/list_folders/{}", base_url.trim_end_matches('/'), owner_ss58))
         .header("Authorization", format!("Bearer {bearer}"))
