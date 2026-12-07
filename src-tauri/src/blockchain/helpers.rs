@@ -73,11 +73,11 @@ impl TrackedSubmission {
 /// it directly because it must read `WithdrawalRequestCreated` /
 /// `DepositRequestCreated` out of the confirmed block.
 ///
-/// The extrinsic is **mortal** (audit R-12): it carries a bounded era anchored
-/// to the latest finalized block, so a signed payload can't be replayed
-/// indefinitely. subxt's `_default` path is Immortal, so we build params
-/// explicitly — and this is precisely why every funds-moving extrinsic (including
-/// the bridge writes) must go through here, never `sign_and_submit_then_watch`.
+/// The extrinsic is **mortal**: it carries an explicit 64-block era anchored
+/// to the latest finalized block. We build params explicitly (never relying on
+/// `sign_and_submit_then_watch_default`, which also collapses pre- and
+/// post-broadcast errors) so every funds-moving extrinsic has an explicit
+/// mortality window and typed 4-state outcome.
 ///
 /// Signing and broadcasting are deliberately SEPARATE awaits (`create_signed`
 /// then `submit_and_watch`, not the fused `sign_and_submit_then_watch`), because
@@ -343,12 +343,10 @@ async fn migrate_to_argon2(
 
 #[cfg(test)]
 mod tests {
-    /// Static regression guard (audit R-12): `submit_tracked` — the core every
-    /// signing path (transfers, staking, AND the bridge writes) goes through —
-    /// MUST build a mortal era and submit with explicit params, never the
-    /// Immortal `_default` path. A refactor that drops `.mortal(` (or reverts to
-    /// `sign_and_submit_then_watch_default`) silently reopens the indefinite-
-    /// replay window, so pin it on the core where the logic actually lives.
+    /// Static regression guard: `submit_tracked` — the core every signing path
+    /// (transfers, staking, and the bridge writes) goes through — MUST build an
+    /// explicit mortal era via `.mortal(` and never fall back to the fused
+    /// `sign_and_submit_then_watch_default` path.
     #[test]
     fn signing_helper_uses_a_mortal_era() {
         let src = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/blockchain/helpers.rs")).expect("read helpers.rs");
@@ -370,10 +368,10 @@ mod tests {
             }
         }
         let body = &src[body_start..=body_end];
-        assert!(body.contains(".mortal("), "submit_tracked must build a mortal era (R-12)");
+        assert!(body.contains(".mortal("), "submit_tracked must build an explicit mortal era");
         assert!(
             !body.contains("sign_and_submit_then_watch_default"),
-            "submit_tracked must NOT use the Immortal `_default` path (R-12)",
+            "submit_tracked must not use sign_and_submit_then_watch_default",
         );
     }
 

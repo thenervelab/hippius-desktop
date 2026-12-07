@@ -42,11 +42,11 @@ pub async fn bridge_halpha_to_alpha(
     let client = client::connect_hippius().await?;
 
     let tx = hippius_tn::tx().alpha_bridge().withdraw(amount);
-    // Route through the tracked submitter (mortal era + typed outcome) instead
-    // of the fused Immortal `sign_and_submit_then_watch_default`: a withdraw
+    // Route through the tracked submitter (explicit mortal era + typed outcome)
+    // instead of the fused `sign_and_submit_then_watch_default`: a withdraw
     // burns hAlpha, so an ambiguous post-broadcast result MUST surface as
     // `SubmittedUnconfirmed` (the FE then suppresses "Try Again") rather than a
-    // generic error the user could resubmit into a double-burn (audit R-01/R-12).
+    // generic error the user could resubmit into a double-burn.
     let outcome = match submit_tracked(&client, &tx, &signer).await? {
         TrackedSubmission::Finalized { tx_hash, events } => {
             // Extract the withdrawal request id from WithdrawalRequestCreated.
