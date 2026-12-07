@@ -113,13 +113,234 @@ pub(crate) fn derive_verified_keys(
     Ok((sr25519_pair, substrate_address, eth_signer, eth_address))
 }
 
-/// The `substrate_signature` of a wallet login: an sr25519 signature of the
-/// challenge message's raw bytes by the account's own key, `0x` + hex. The
-/// EVM signature alone proves only the EVM key, so the API needs this to
-/// prove the account's Substrate address; it refuses an account that never
-/// proved it (`substrate_signature_required`). The console sends the same.
-pub(crate) fn sign_challenge_sr25519(sr25519_pair: &subxt_signer::sr25519::Keypair, message: &str) -> String {
-    format!("0x{}", hex::encode(sr25519_pair.sign(message.as_bytes()).0))
+/// Minimum byte length of a server-issued login challenge message.
+///
+/// The login signs the message's raw bytes with sr25519 in the `substrate`
+/// context, the same scheme a Substrate transaction payload is signed with: a
+/// payload of 256 bytes or fewer is signed raw (and always carries NUL bytes
+/// from its little-endian version fields), a longer one as its 32-byte
+/// blake2_256 hash. Refusing control characters and anything of 32 bytes or
+/// fewer means the text we sign can be neither form. The real message is
+/// 115 bytes (pinned by `validate_challenge_message_accepts_the_live_api_message`).
+const MIN_CHALLENGE_MESSAGE_BYTES: usize = 33;
+
+/// Maximum byte length of a server-issued login challenge message.
+///
+/// Not a protocol limit: the API (`POST /api/auth/mnemonic/`, swagger
+/// `MnemonicChallengeResponse.message`) documents no length, and the observed
+/// message is `"Please sign this message to verify your ownership: "` + a
+/// 64-hex challenge, 115 bytes. The ceiling only bounds what we sign; it sits
+/// far above that so a longer (e.g. SIWE-style, multi-line) server message
+/// cannot lock every user out of sign-in.
+const MAX_CHALLENGE_MESSAGE_BYTES: usize = 2048;
+
+/// The text a user sees when a challenge is refused. The message came from
+/// the server, not from anything the user typed, so the copy does not ask them
+/// to change their input; the precise reason goes to the log.
+pub(crate) const CHALLENGE_REFUSED_USER_MESSAGE: &str = "Sign-in couldn't be completed. Please try again later.";
+
+/// Why a server-issued challenge message was not signed. The `Display` text is
+/// for logs; the user is shown [`CHALLENGE_REFUSED_USER_MESSAGE`] instead.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub(crate) enum ChallengeRefusal {
+    #[error("challenge message is {0} bytes, minimum is {MIN_CHALLENGE_MESSAGE_BYTES}")]
+    TooShort(usize),
+    #[error("challenge message is {0} bytes, maximum is {MAX_CHALLENGE_MESSAGE_BYTES}")]
+    TooLong(usize),
+    #[error("challenge message is blank")]
+    Blank,
+    #[error("challenge message contains control character U+{0:04X}")]
+    ControlCharacter(u32),
+    #[error("challenge message contains invisible format character U+{0:04X}")]
+    FormatCharacter(u32),
+    #[error("challenge message matches disallowed cross-protocol marker {0:?}")]
+    DisallowedProtocolPrefix(&'static str),
+    #[error("challenge message names a non-Hippius sign-in domain")]
+    ForeignSignInDomain,
+}
+
+impl From<ChallengeRefusal> for crate::error::AppError {
+    /// Its own kind, not `Validation` (nothing the user entered is wrong) and
+    /// not `Auth` (whose wire message carries an "Authentication error: "
+    /// prefix and which the frontend reads as "not signed in").
+    fn from(_: ChallengeRefusal) -> Self {
+        Self::ChallengeRefused
+    }
+}
+
+/// The text a user sees when signing the sign-in challenge itself fails. The
+/// signer's own error is logged, not shown: its wording is a library's.
+pub(crate) const SIGNING_FAILED_USER_MESSAGE: &str = "Sign-in couldn't be completed. Please try again.";
+
+/// The `AppError` for a failed challenge signature: plain copy for every
+/// surface that shows the message as is, with the detail going to the log.
+pub(crate) fn signing_failed_error(detail: &str) -> crate::error::AppError {
+    warn!(error = %detail, "Signing the sign-in challenge failed");
+    crate::error::AppError::Other(SIGNING_FAILED_USER_MESSAGE.to_string())
+}
+
+/// True for a single lowercase DNS label (RFC 1123): non-empty ASCII letters,
+/// digits, or interior hyphens.
+fn is_valid_dns_label(label: &str) -> bool {
+    !label.is_empty()
+        && !label.starts_with('-')
+        && !label.ends_with('-')
+        && label.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+
+/// True only for `hippius.com`, `*.hippius.com`, `hippius.network`, or
+/// `*.hippius.network` with valid DNS subdomain labels (no path, userinfo,
+/// spaces, or lookalike suffixes like `my-hippius.com`).
+fn is_hippius_domain(domain: &str) -> bool {
+    let lower = domain.to_ascii_lowercase();
+    let Some(prefix) = lower.strip_suffix("hippius.com").or_else(|| lower.strip_suffix("hippius.network")) else {
+        return false;
+    };
+    if prefix.is_empty() {
+        return true;
+    }
+    let Some(subdomains) = prefix.strip_suffix('.') else {
+        return false;
+    };
+    !subdomains.is_empty() && subdomains.split('.').all(is_valid_dns_label)
+}
+
+/// True for every character of Unicode general category `Cf` (format), as of
+/// Unicode 16. Spelled out because no crate in the tree exposes general
+/// categories and one is not worth adding for this; a `Cf` character added
+/// in a later Unicode version is not refused until listed here.
+fn is_format_character(c: char) -> bool {
+    matches!(
+        c as u32,
+        0x00AD                  // soft hyphen
+            | 0x0600..=0x0605   // Arabic number signs
+            | 0x061C            // Arabic letter mark
+            | 0x06DD            // Arabic end of ayah
+            | 0x070F            // Syriac abbreviation mark
+            | 0x0890..=0x0891   // Arabic pound / piastre mark above
+            | 0x08E2            // Arabic disputed end of ayah
+            | 0x180E            // Mongolian vowel separator
+            | 0x200B..=0x200F   // ZWSP, ZWNJ, ZWJ, LRM, RLM
+            | 0x202A..=0x202E   // LRE, RLE, PDF, LRO, RLO
+            | 0x2060..=0x2064   // word joiner, invisible operators
+            | 0x2066..=0x206F   // LRI, RLI, FSI, PDI, deprecated format chars
+            | 0xFEFF            // BOM / zero-width no-break space
+            | 0xFFF9..=0xFFFB   // interlinear annotation controls
+            | 0x110BD | 0x110CD // Kaithi number signs
+            | 0x13430..=0x1343F // Egyptian hieroglyph format controls
+            | 0x1BCA0..=0x1BCA3 // shorthand format controls
+            | 0x1D173..=0x1D17A // musical symbol format controls
+            | 0xE0001 | 0xE0020..=0xE007F // language tag, tag characters
+    )
+}
+
+/// Validate a server-issued login challenge message before signing it.
+///
+/// Checks, in order:
+/// - Length in UTF-8 bytes (the bytes that get signed, not characters) in
+///   `MIN_CHALLENGE_MESSAGE_BYTES..=MAX_CHALLENGE_MESSAGE_BYTES`, and non-blank.
+///   A multi-byte character counts as its encoded length, e.g. `—` is 3.
+/// - A character denylist, not an allowlist, so ordinary punctuation such as
+///   `’` or `—` in a future server message does not break every sign-in. It
+///   refuses every control character (Unicode `Cc`) except LF and CRLF line
+///   endings (bare CR and tab are refused), and every format character
+///   (`Cf`, see [`is_format_character`]): bidi controls, zero-width
+///   characters, BOM, soft hyphen and the like, which change how the text
+///   reads without being visible.
+/// - Rejects cross-protocol markers (`hippius-recovery-binding:` from
+///   `recovery_binding.rs`, and `<Bytes>` / `</Bytes>` from Polkadot.js /
+///   SubWallet `signRaw` / SIWS).
+/// - If any line contains an EIP-4361-style `"wants you to sign in"` header,
+///   requires the leading domain before `" wants you to sign in"` to be a
+///   Hippius domain (`hippius.com`, `*.hippius.com`, `hippius.network`, or
+///   `*.hippius.network`).
+pub(crate) fn validate_challenge_message(message: &str) -> Result<(), ChallengeRefusal> {
+    let len = message.len();
+    if len < MIN_CHALLENGE_MESSAGE_BYTES {
+        return Err(ChallengeRefusal::TooShort(len));
+    }
+    if len > MAX_CHALLENGE_MESSAGE_BYTES {
+        return Err(ChallengeRefusal::TooLong(len));
+    }
+    if message.trim().is_empty() {
+        return Err(ChallengeRefusal::Blank);
+    }
+
+    let normalized = message.replace("\r\n", "\n");
+    for c in normalized.chars() {
+        if c == '\n' {
+            continue;
+        }
+        // `char::is_control` is exactly general category Cc.
+        if c.is_control() {
+            return Err(ChallengeRefusal::ControlCharacter(c as u32));
+        }
+        if is_format_character(c) {
+            return Err(ChallengeRefusal::FormatCharacter(c as u32));
+        }
+    }
+
+    let lower = normalized.to_ascii_lowercase();
+    if lower.lines().any(|line| line.trim_start().starts_with("hippius-recovery-binding:")) {
+        return Err(ChallengeRefusal::DisallowedProtocolPrefix("hippius-recovery-binding:"));
+    }
+    if lower.contains("<bytes>") || lower.contains("</bytes>") {
+        return Err(ChallengeRefusal::DisallowedProtocolPrefix("<Bytes>"));
+    }
+
+    for line in normalized.lines() {
+        let line_lower = line.to_ascii_lowercase();
+        if line_lower.contains("wants you to sign in") {
+            let domain = line_lower.find(" wants you to sign in").map_or("", |idx| &line[..idx]);
+            if !is_hippius_domain(domain) {
+                return Err(ChallengeRefusal::ForeignSignInDomain);
+            }
+        }
+    }
+
+    Ok(())
+}
+
+/// Both signatures required by `POST /api/auth/verify/` over a single validated
+/// login challenge message.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct SignedChallenge {
+    /// EIP-191 `personal_sign` signature (`0x` + 130 lowercase hex) by the Ethereum key.
+    pub(crate) evm_signature: String,
+    /// sr25519 signature (`0x` + 128 lowercase hex) over the challenge's raw bytes
+    /// by the Substrate key — proves the account's Substrate address so the API
+    /// does not refuse with `substrate_signature_required`.
+    pub(crate) substrate_signature: String,
+}
+
+/// Failure from [`sign_validated_challenge`]. Distinguishes a refused challenge
+/// (which callers must never retry) from a signing error.
+#[derive(Debug, PartialEq, Eq, thiserror::Error)]
+pub(crate) enum SignChallengeError {
+    #[error(transparent)]
+    Refused(#[from] ChallengeRefusal),
+    #[error("Signing failed: {0}")]
+    SigningFailed(String),
+}
+
+/// Single validated dual-signing chokepoint for login and billing auth.
+///
+/// Runs [`validate_challenge_message`] ONCE, then signs `message` with both the
+/// Ethereum key (EIP-191 `personal_sign`) and the Substrate key (sr25519 over
+/// raw bytes). Neither key can sign an unvalidated server challenge, and
+/// validation never runs redundantly twice.
+pub(crate) fn sign_validated_challenge(
+    sr25519_pair: &subxt_signer::sr25519::Keypair,
+    eth_signer: &EvmSigner,
+    message: &str,
+) -> Result<SignedChallenge, SignChallengeError> {
+    validate_challenge_message(message)?;
+    let evm_signature = eth_signer.sign_message(message.as_bytes()).map_err(SignChallengeError::SigningFailed)?;
+    let substrate_signature = format!("0x{}", hex::encode(sr25519_pair.sign(message.as_bytes()).0));
+    Ok(SignedChallenge {
+        evm_signature,
+        substrate_signature,
+    })
 }
 
 /// The user-facing error of a refused `/api/auth/verify/`. A 401 carries a
@@ -136,22 +357,43 @@ pub(crate) fn verify_failure_message(status: reqwest::StatusCode, body: &str) ->
     format!("Authentication failed (HTTP {status}). Please try again.")
 }
 
-/// Execute the two-step challenge-response authentication against the Hippius API.
+/// Outcome of one challenge-response exchange against `{base}`.
+pub(crate) struct ChallengeExchange {
+    pub(crate) token: String,
+    pub(crate) user_id: serde_json::Value,
+    pub(crate) username: String,
+    pub(crate) is_new: bool,
+}
+
+/// Typed failure of one challenge-response exchange so [`challenge_response`]
+/// and `billing_auth::attempt` can share the HTTP + validated-signing flow
+/// while keeping their distinct error/retry contracts type-safe.
+#[derive(Debug)]
+pub(crate) enum ChallengeExchangeError {
+    ChallengeTransport(reqwest::Error),
+    ChallengeStatus { status: reqwest::StatusCode, body: String },
+    ChallengeParse(reqwest::Error),
+    ChallengeRefused(ChallengeRefusal),
+    SigningFailed(String),
+    VerifyTransport(reqwest::Error),
+    VerifyStatus { status: reqwest::StatusCode, body: String },
+    VerifyParse(reqwest::Error),
+}
+
+/// Execute one two-step challenge-response exchange against `base`:
 ///
-/// 1. POST to `/api/auth/mnemonic/` with addresses to receive a challenge
-/// 2. Sign the challenge message with the Ethereum key (EIP-191 personal_sign)
-///    and with the sr25519 key ([`sign_challenge_sr25519`])
-/// 3. POST to `/api/auth/verify/` with both signatures to receive a session token
-pub(crate) async fn challenge_response(
+/// 1. POST `{base}/api/auth/mnemonic/` with addresses to receive a challenge
+/// 2. Validate and dual-sign via [`sign_validated_challenge`]
+/// 3. POST `{base}/api/auth/verify/` with both signatures to receive a token
+pub(crate) async fn execute_challenge_response(
     client: &reqwest::Client,
+    base: &str,
     sr25519_pair: &subxt_signer::sr25519::Keypair,
     eth_signer: &EvmSigner,
     eth_address: &str,
     substrate_address: &str,
     referral_code: Option<&str>,
-) -> Result<(String, serde_json::Value, String, bool, i64), String> {
-    let base = base_url();
-
+) -> Result<ChallengeExchange, ChallengeExchangeError> {
     let challenge_res = client
         .post(format!("{base}{CHALLENGE_PATH}"))
         .header("Content-Type", "application/json")
@@ -163,20 +405,27 @@ pub(crate) async fn challenge_response(
         }))
         .send()
         .await
-        .map_err(|e| format!("Challenge request failed: {e}"))?;
+        .map_err(ChallengeExchangeError::ChallengeTransport)?;
 
     if !challenge_res.status().is_success() {
         let status = challenge_res.status();
         let body = challenge_res.text().await.unwrap_or_default();
         warn!(status = %status, "Challenge request failed: {body}");
-        return Err(format!("Authentication failed (HTTP {status}). Please try again."));
+        return Err(ChallengeExchangeError::ChallengeStatus { status, body });
     }
 
-    let cr: ChallengeResponse = challenge_res.json().await.map_err(|e| format!("Failed to parse challenge: {e}"))?;
+    let cr: ChallengeResponse = challenge_res.json().await.map_err(ChallengeExchangeError::ChallengeParse)?;
 
-    let formatted_sig = eth_signer
-        .sign_message(cr.message.as_bytes())
-        .map_err(|e| format!("Signing failed: {e}"))?;
+    let signed = match sign_validated_challenge(sr25519_pair, eth_signer, &cr.message) {
+        Ok(signed) => signed,
+        Err(SignChallengeError::Refused(reason)) => {
+            warn!(%reason, "Not signing the auth challenge: unexpected message shape");
+            return Err(ChallengeExchangeError::ChallengeRefused(reason));
+        }
+        Err(SignChallengeError::SigningFailed(err)) => {
+            return Err(ChallengeExchangeError::SigningFailed(err));
+        }
+    };
 
     let verify_res = client
         .post(format!("{base}{VERIFY_PATH}"))
@@ -184,8 +433,8 @@ pub(crate) async fn challenge_response(
         .header("Accept", "application/json")
         .header("X-Requested-With", "XMLHttpRequest")
         .json(&serde_json::json!({
-            "signature": formatted_sig,
-            "substrate_signature": sign_challenge_sr25519(sr25519_pair, &cr.message),
+            "signature": signed.evm_signature,
+            "substrate_signature": signed.substrate_signature,
             "address": eth_address,
             "substrate_address": substrate_address,
             "challenge": cr.challenge,
@@ -197,21 +446,59 @@ pub(crate) async fn challenge_response(
         }))
         .send()
         .await
-        .map_err(|e| format!("Verify request failed: {e}"))?;
+        .map_err(ChallengeExchangeError::VerifyTransport)?;
 
     if !verify_res.status().is_success() {
         let status = verify_res.status();
         let body = verify_res.text().await.unwrap_or_default();
         warn!(status = %status, "Verify request failed: {body}");
-        return Err(verify_failure_message(status, &body));
+        return Err(ChallengeExchangeError::VerifyStatus { status, body });
     }
 
-    let vr: VerifyResponse = verify_res.json().await.map_err(|e| format!("Failed to parse verify response: {e}"))?;
+    let vr: VerifyResponse = verify_res.json().await.map_err(ChallengeExchangeError::VerifyParse)?;
+
+    Ok(ChallengeExchange {
+        token: vr.token,
+        user_id: vr.user_id,
+        username: vr.username,
+        is_new: vr.is_new,
+    })
+}
+
+/// Execute the two-step challenge-response authentication against the Hippius API.
+///
+/// Delegates the HTTP + validated dual-signing flow to
+/// [`execute_challenge_response`], mapping a refused challenge to
+/// `AppError::ChallengeRefused` (matching `billing_auth`)
+/// and verify rejections through [`verify_failure_message`].
+pub(crate) async fn challenge_response(
+    client: &reqwest::Client,
+    sr25519_pair: &subxt_signer::sr25519::Keypair,
+    eth_signer: &EvmSigner,
+    eth_address: &str,
+    substrate_address: &str,
+    referral_code: Option<&str>,
+) -> Result<(String, serde_json::Value, String, bool, i64), crate::error::AppError> {
+    let base = base_url();
+    let exchange = execute_challenge_response(client, &base, sr25519_pair, eth_signer, eth_address, substrate_address, referral_code)
+        .await
+        .map_err(|err| match err {
+            ChallengeExchangeError::ChallengeTransport(e) => crate::error::AppError::Other(format!("Challenge request failed: {e}")),
+            ChallengeExchangeError::ChallengeStatus { status, .. } => {
+                crate::error::AppError::Other(format!("Authentication failed (HTTP {status}). Please try again."))
+            }
+            ChallengeExchangeError::ChallengeParse(e) => crate::error::AppError::Other(format!("Failed to parse challenge: {e}")),
+            ChallengeExchangeError::ChallengeRefused(reason) => reason.into(),
+            ChallengeExchangeError::SigningFailed(e) => signing_failed_error(&e),
+            ChallengeExchangeError::VerifyTransport(e) => crate::error::AppError::Other(format!("Verify request failed: {e}")),
+            ChallengeExchangeError::VerifyStatus { status, body } => crate::error::AppError::Other(verify_failure_message(status, &body)),
+            ChallengeExchangeError::VerifyParse(e) => crate::error::AppError::Other(format!("Failed to parse verify response: {e}")),
+        })?;
 
     // Token expires in 30 days (matching frontend authService behavior)
     let token_expiry = chrono::Utc::now().timestamp_millis() + 30 * 24 * 60 * 60 * 1000;
 
-    Ok((vr.token, vr.user_id, vr.username, vr.is_new, token_expiry))
+    Ok((exchange.token, exchange.user_id, exchange.username, exchange.is_new, token_expiry))
 }
 
 /// Internal implementation for token refresh, callable from both the Tauri
@@ -268,7 +555,9 @@ pub(crate) async fn refresh_auth_token_internal(pool: &SqlitePool, app: &tauri::
     })?;
 
     let (token, user_id, username, _is_new, token_expiry) =
-        challenge_response(&app_state.api_client, &sr25519_pair, &eth_signer, &eth_address, &substrate_address, None).await?;
+        challenge_response(&app_state.api_client, &sr25519_pair, &eth_signer, &eth_address, &substrate_address, None)
+            .await
+            .map_err(|e| e.to_string())?;
 
     crate::auth::auth_session_repo::upsert(
         pool,
@@ -350,25 +639,330 @@ mod tests {
         assert!(derive_keys("not a valid bip39 mnemonic at all").is_err());
     }
 
-    /// The API verifies `substrate_signature` as sr25519 over the challenge
-    /// message's raw bytes by the login address's key (py-substrate-interface
-    /// `Keypair.verify`, the same "substrate" signing context). sr25519
-    /// signatures are randomized, so this asserts verification, never bytes.
+    /// The API verifies `signature` (EIP-191 personal_sign) and
+    /// `substrate_signature` (sr25519 over the challenge message's raw bytes by
+    /// the login address's key, matching py-substrate-interface `Keypair.verify`).
+    /// sr25519 signatures are randomized, so this asserts verification on the
+    /// Substrate side and pins the deterministic RFC 6979 EVM signature.
     #[test]
-    fn substrate_signature_verifies_over_the_challenge_message() {
-        use super::sign_challenge_sr25519;
+    fn sign_validated_challenge_produces_both_verifiable_signatures() {
+        use super::sign_validated_challenge;
         use subxt_signer::sr25519::{Signature, verify};
 
-        let (pair, _substrate, _eth_signer, _eth) =
+        let (pair, _substrate, eth_signer, _eth) =
             derive_keys("test test test test test test test test test test test junk").expect("valid mnemonic derives");
         let message = "Please sign this message to verify your ownership: abc123";
 
-        let encoded = sign_challenge_sr25519(&pair, message);
-        let hex_sig = encoded.strip_prefix("0x").expect("0x-prefixed");
+        let signed = sign_validated_challenge(&pair, &eth_signer, message).expect("valid challenge signs");
+        // Matches the pinned Foundry account-0 EIP-191 vector in evm_signer.rs.
+        assert_eq!(
+            signed.evm_signature,
+            "0xefdbaf719b4c9709dc15b3b9deb8f0db477883f419ac0f02524cd515fbffe85a2df4bc73055ee3462ff148027f8964d7fe39ec400500dd2173cbac14ff04e4c41b"
+        );
+        let hex_sig = signed.substrate_signature.strip_prefix("0x").expect("0x-prefixed");
         assert_eq!(hex_sig.len(), 128, "64-byte signature");
         let sig = Signature(hex::decode(hex_sig).expect("hex").try_into().expect("64 bytes"));
         assert!(verify(&sig, message.as_bytes(), &pair.public_key()));
         assert!(!verify(&sig, b"another message", &pair.public_key()));
+    }
+
+    /// The message `POST /api/auth/mnemonic/` actually returns: this prefix
+    /// plus the 64-hex `challenge`, 115 bytes (observed against
+    /// api.hippius.com; the swagger schema gives no format). If the server
+    /// changes it, update this pin and re-check the bounds in
+    /// `validate_challenge_message`.
+    #[test]
+    fn validate_challenge_message_accepts_the_live_api_message() {
+        use super::validate_challenge_message;
+
+        let live = format!("Please sign this message to verify your ownership: {}", "fccb3705".repeat(8));
+        assert_eq!(live.len(), 115);
+        assert_eq!(validate_challenge_message(&live), Ok(()));
+    }
+
+    #[test]
+    fn validate_challenge_message_bounds_length() {
+        use super::{ChallengeRefusal, MAX_CHALLENGE_MESSAGE_BYTES, SignChallengeError, sign_validated_challenge, validate_challenge_message};
+
+        let (pair, _, eth_signer, _) = derive_keys("test test test test test test test test test test test junk").expect("valid mnemonic derives");
+
+        assert_eq!(validate_challenge_message(&"a".repeat(33)), Ok(()));
+        assert_eq!(validate_challenge_message(&"a".repeat(32)), Err(ChallengeRefusal::TooShort(32)));
+        assert_eq!(validate_challenge_message(""), Err(ChallengeRefusal::TooShort(0)));
+        // The 32-byte refusal also holds when signing through the chokepoint.
+        assert_eq!(
+            sign_validated_challenge(&pair, &eth_signer, &"a".repeat(32)),
+            Err(SignChallengeError::Refused(ChallengeRefusal::TooShort(32)))
+        );
+
+        // A multi-line Hippius SIWE-style message well past 512 bytes still
+        // signs: the ceiling is headroom, not a format guess.
+        let siwe = format!(
+            "api.hippius.com wants you to sign in with your account:\n5GmS1wtCfR4tK5SSgnZbVT4kYw5W8NmxmijcsxCQE6oLW6A8\n\n{}\n\nURI: https://api.hippius.com\nVersion: 1\nNonce: {}\nIssued At: 2026-12-07T10:00:00Z",
+            "I accept the Hippius Terms of Service. ".repeat(20),
+            "f".repeat(64)
+        );
+        assert!(siwe.len() > 512 && siwe.len() <= MAX_CHALLENGE_MESSAGE_BYTES, "{}", siwe.len());
+        assert_eq!(validate_challenge_message(&siwe), Ok(()));
+
+        let max = "a".repeat(MAX_CHALLENGE_MESSAGE_BYTES);
+        assert_eq!(validate_challenge_message(&max), Ok(()));
+        assert_eq!(
+            validate_challenge_message(&"a".repeat(MAX_CHALLENGE_MESSAGE_BYTES + 1)),
+            Err(ChallengeRefusal::TooLong(MAX_CHALLENGE_MESSAGE_BYTES + 1))
+        );
+        assert_eq!(validate_challenge_message(&" ".repeat(40)), Err(ChallengeRefusal::Blank));
+    }
+
+    #[test]
+    fn validate_challenge_message_refuses_control_characters_but_not_line_endings() {
+        use super::{ChallengeRefusal, SignChallengeError, sign_validated_challenge, validate_challenge_message};
+
+        let (pair, _, eth_signer, _) = derive_keys("test test test test test test test test test test test junk").expect("valid mnemonic derives");
+
+        assert_eq!(validate_challenge_message("Hippius login\nAddress: 5GrwvaEF\nNonce: 1234567890"), Ok(()));
+        assert_eq!(
+            validate_challenge_message("Hippius login\r\nAddress: 5GrwvaEF\r\nNonce: 1234567890"),
+            Ok(())
+        );
+
+        for (c, code) in [
+            ('\0', 0x00),
+            ('\x07', 0x07),
+            ('\r', 0x0D),
+            ('\t', 0x09),
+            ('\u{7F}', 0x7F),
+            ('\u{85}', 0x85),
+        ] {
+            let msg = format!("Please sign this message to verify{c}your ownership: 1234");
+            assert_eq!(
+                validate_challenge_message(&msg),
+                Err(ChallengeRefusal::ControlCharacter(code)),
+                "U+{code:04X}"
+            );
+        }
+        assert_eq!(
+            sign_validated_challenge(&pair, &eth_signer, "Please sign this message\0with control bytes 1234"),
+            Err(SignChallengeError::Refused(ChallengeRefusal::ControlCharacter(0)))
+        );
+    }
+
+    /// Typographic punctuation is ordinary text: refusing it would fail every
+    /// sign-in the day the server message gains a curly apostrophe or a dash.
+    #[test]
+    fn validate_challenge_message_accepts_typographic_punctuation() {
+        use super::{ChallengeRefusal, sign_validated_challenge, validate_challenge_message};
+
+        let (pair, _, eth_signer, _) = derive_keys("test test test test test test test test test test test junk").expect("valid mnemonic derives");
+
+        let msg = format!(
+            "Please sign this message \u{2014} it\u{2019}s how we verify your ownership: {}",
+            "ab".repeat(32)
+        );
+        assert_eq!(validate_challenge_message(&msg), Ok(()));
+        let signed = sign_validated_challenge(&pair, &eth_signer, &msg).expect("typographic message signs");
+        // The signature is over the message's exact UTF-8 bytes.
+        let sig_bytes: [u8; 64] = hex::decode(signed.substrate_signature.trim_start_matches("0x"))
+            .expect("hex")
+            .try_into()
+            .expect("64 bytes");
+        assert!(subxt_signer::sr25519::verify(
+            &subxt_signer::sr25519::Signature(sig_bytes),
+            msg.as_bytes(),
+            &pair.public_key()
+        ));
+
+        // Other languages pass too.
+        assert_eq!(
+            validate_challenge_message("Bitte signieren Sie diese Nachricht f\u{fc}r Hippius: 1234"),
+            Ok(())
+        );
+
+        // Length is counted in UTF-8 bytes: eleven 3-byte em dashes are 33 bytes.
+        assert_eq!(validate_challenge_message(&"\u{2014}".repeat(11)), Ok(()));
+        assert_eq!(validate_challenge_message(&"\u{2014}".repeat(10)), Err(ChallengeRefusal::TooShort(30)));
+    }
+
+    #[test]
+    fn validate_challenge_message_refuses_invisible_format_characters() {
+        use super::{ChallengeRefusal, SignChallengeError, sign_validated_challenge, validate_challenge_message};
+
+        let (pair, _, eth_signer, _) = derive_keys("test test test test test test test test test test test junk").expect("valid mnemonic derives");
+
+        let refused = [
+            0x00AD,  // soft hyphen
+            0x0600,  // Arabic number sign
+            0x061C,  // Arabic letter mark
+            0x180E,  // Mongolian vowel separator
+            0x200B,  // ZWSP
+            0x200C,  // ZWNJ
+            0x200D,  // ZWJ
+            0x200E,  // LRM
+            0x200F,  // RLM
+            0x202A,  // LRE
+            0x202B,  // RLE
+            0x202C,  // PDF
+            0x202D,  // LRO
+            0x202E,  // RLO
+            0x2060,  // word joiner
+            0x2062,  // invisible times
+            0x2066,  // LRI
+            0x2067,  // RLI
+            0x2068,  // FSI
+            0x2069,  // PDI
+            0x206F,  // nominal digit shapes
+            0xFEFF,  // BOM / ZWNBSP
+            0xFFF9,  // interlinear annotation anchor
+            0x1BCA0, // shorthand format letter overlap
+            0xE0001, // language tag
+            0xE0041, // tag Latin capital letter A
+        ];
+        for code in refused {
+            let c = char::from_u32(code).expect("valid scalar");
+            let msg = format!("Please sign this message to verify{c}your ownership: 1234");
+            assert_eq!(
+                validate_challenge_message(&msg),
+                Err(ChallengeRefusal::FormatCharacter(code)),
+                "U+{code:04X}"
+            );
+        }
+        // A leading BOM is refused through the signing chokepoint too.
+        assert_eq!(
+            sign_validated_challenge(&pair, &eth_signer, "\u{FEFF}Please sign this message to verify your ownership: 1234"),
+            Err(SignChallengeError::Refused(ChallengeRefusal::FormatCharacter(0xFEFF)))
+        );
+
+        // Visible non-ASCII next to a refused character does not mask it.
+        assert_eq!(
+            validate_challenge_message("Please sign \u{2014} it\u{2019}s yours\u{202E}: 0123456789abcdef"),
+            Err(ChallengeRefusal::FormatCharacter(0x202E))
+        );
+    }
+
+    #[test]
+    fn validate_challenge_message_refuses_cross_protocol_markers() {
+        use super::{ChallengeRefusal, SignChallengeError, sign_validated_challenge, validate_challenge_message};
+
+        let (pair, _, eth_signer, _) = derive_keys("test test test test test test test test test test test junk").expect("valid mnemonic derives");
+
+        // Recovery-binding domain prefix (the format `recovery_binding.rs` signs).
+        for msg in [
+            "hippius-recovery-binding:0123456789abcdef0123456789abcdef",
+            "HIPPIUS-RECOVERY-BINDING:0123456789abcdef0123456789abcdef",
+            "   hippius-recovery-binding:0123456789abcdef0123456789abcdef",
+            "Hippius login\nhippius-recovery-binding:0123456789abcdef",
+        ] {
+            assert_eq!(
+                validate_challenge_message(msg),
+                Err(ChallengeRefusal::DisallowedProtocolPrefix("hippius-recovery-binding:")),
+                "{msg:?}"
+            );
+            assert_eq!(
+                sign_validated_challenge(&pair, &eth_signer, msg),
+                Err(SignChallengeError::Refused(ChallengeRefusal::DisallowedProtocolPrefix(
+                    "hippius-recovery-binding:"
+                ))),
+                "{msg:?}"
+            );
+        }
+
+        // Polkadot.js / SubWallet signRaw / SIWS <Bytes>...</Bytes> envelope.
+        for msg in [
+            "<Bytes>Transfer 1000 TAO to 5GrwvaEF</Bytes>",
+            "<bytes>0xdeadbeef0123456789abcdef0123456789abcdef</bytes>",
+            "  <BYTES>Sign in with Substrate payload of enough length</BYTES>  ",
+            "<Bytes>Unclosed signRaw payload of sufficient length",
+            "Unopened signRaw payload of sufficient length</Bytes>",
+        ] {
+            assert_eq!(
+                validate_challenge_message(msg),
+                Err(ChallengeRefusal::DisallowedProtocolPrefix("<Bytes>")),
+                "{msg:?}"
+            );
+            assert_eq!(
+                sign_validated_challenge(&pair, &eth_signer, msg),
+                Err(SignChallengeError::Refused(ChallengeRefusal::DisallowedProtocolPrefix("<Bytes>"))),
+                "{msg:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn validate_challenge_message_gates_siwe_domains_to_hippius() {
+        use super::{ChallengeRefusal, SignChallengeError, sign_validated_challenge, validate_challenge_message};
+
+        let (pair, _, eth_signer, _) = derive_keys("test test test test test test test test test test test junk").expect("valid mnemonic derives");
+
+        // Legitimate Hippius SIWE headers pass.
+        for domain in [
+            "hippius.com",
+            "api.hippius.com",
+            "console.hippius.com",
+            "sub.api.hippius.com",
+            "hippius.network",
+            "api.hippius.network",
+            "API.HIPPIUS.COM",
+        ] {
+            let msg =
+                format!("{domain} wants you to sign in with your Ethereum account:\n0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\n\nNonce: 12345678");
+            assert_eq!(validate_challenge_message(&msg), Ok(()), "domain {domain} should be accepted");
+        }
+
+        // Third-party and lookalike SIWE headers are refused.
+        for bad_header in [
+            "uniswap.org wants you to sign in with your Ethereum account:",
+            "UNISWAP.ORG WANTS YOU TO SIGN IN WITH YOUR ETHEREUM ACCOUNT:",
+            "my-hippius.com wants you to sign in with your Ethereum account:",
+            "hippius.com.example.org wants you to sign in with your Ethereum account:",
+            ".hippius.com wants you to sign in with your Ethereum account:",
+            "a..hippius.com wants you to sign in with your Ethereum account:",
+            "-bad.hippius.com wants you to sign in with your Ethereum account:",
+            "example.com@api.hippius.com wants you to sign in with your Ethereum account:",
+            "example.com/api.hippius.com wants you to sign in with your Ethereum account:",
+            "example.com api.hippius.com wants you to sign in with your Ethereum account:",
+            "localhost wants you to sign in with your Ethereum account:",
+            // Cyrillic U+0456: visible non-ASCII is fine in the text, never in the domain.
+            "h\u{456}ppius.com wants you to sign in with your Ethereum account:",
+            "wants you to sign in with your Ethereum account:",
+            "Header\nuniswap.org wants you to sign in with your Ethereum account:",
+        ] {
+            let msg = format!("{bad_header}\n0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\n\nNonce: 12345678");
+            assert_eq!(
+                validate_challenge_message(&msg),
+                Err(ChallengeRefusal::ForeignSignInDomain),
+                "header {bad_header:?} must be refused"
+            );
+            assert_eq!(
+                sign_validated_challenge(&pair, &eth_signer, &msg),
+                Err(SignChallengeError::Refused(ChallengeRefusal::ForeignSignInDomain)),
+                "signing chokepoint must refuse {bad_header:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_refused_challenge_is_its_own_kind_with_plain_copy() {
+        use super::{CHALLENGE_REFUSED_USER_MESSAGE, ChallengeRefusal};
+        use crate::error::AppError;
+
+        let err = AppError::from(ChallengeRefusal::ControlCharacter(0));
+        assert!(matches!(err, AppError::ChallengeRefused), "got {err:?}");
+        // Display is the copy itself: `?`-propagating callers and
+        // `e.to_string()` show it without an error-kind prefix.
+        assert_eq!(err.to_string(), CHALLENGE_REFUSED_USER_MESSAGE);
+        let wire = serde_json::to_value(&err).expect("serialize");
+        assert_eq!(wire["kind"], "ChallengeRefused");
+        assert_eq!(wire["message"], CHALLENGE_REFUSED_USER_MESSAGE);
+    }
+
+    #[test]
+    fn a_failed_challenge_signature_shows_plain_copy_not_the_signer_error() {
+        use super::{SIGNING_FAILED_USER_MESSAGE, signing_failed_error};
+
+        let err = signing_failed_error("k256: signature error");
+        assert_eq!(err.to_string(), SIGNING_FAILED_USER_MESSAGE);
+        let wire = serde_json::to_value(&err).expect("serialize");
+        assert_eq!(wire["message"], SIGNING_FAILED_USER_MESSAGE);
     }
 
     #[test]
