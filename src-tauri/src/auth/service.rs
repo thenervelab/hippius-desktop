@@ -151,8 +151,8 @@ pub(crate) enum ChallengeRefusal {
     Blank,
     #[error("challenge message contains control character U+{0:04X}")]
     ControlCharacter(u32),
-    #[error("challenge message contains non-ASCII character U+{0:04X}")]
-    NonAsciiCharacter(u32),
+    #[error("challenge message contains invisible format character U+{0:04X}")]
+    FormatCharacter(u32),
     #[error("challenge message matches disallowed cross-protocol marker {0:?}")]
     DisallowedProtocolPrefix(&'static str),
     #[error("challenge message names a non-Hippius sign-in domain")]
@@ -205,16 +205,48 @@ fn is_hippius_domain(domain: &str) -> bool {
     !subdomains.is_empty() && subdomains.split('.').all(is_valid_dns_label)
 }
 
+/// True for every character of Unicode general category `Cf` (format), as of
+/// Unicode 16. Spelled out because no crate in the tree exposes general
+/// categories and one is not worth adding for this; a `Cf` character added
+/// in a later Unicode version is not refused until listed here.
+fn is_format_character(c: char) -> bool {
+    matches!(
+        c as u32,
+        0x00AD                  // soft hyphen
+            | 0x0600..=0x0605   // Arabic number signs
+            | 0x061C            // Arabic letter mark
+            | 0x06DD            // Arabic end of ayah
+            | 0x070F            // Syriac abbreviation mark
+            | 0x0890..=0x0891   // Arabic pound / piastre mark above
+            | 0x08E2            // Arabic disputed end of ayah
+            | 0x180E            // Mongolian vowel separator
+            | 0x200B..=0x200F   // ZWSP, ZWNJ, ZWJ, LRM, RLM
+            | 0x202A..=0x202E   // LRE, RLE, PDF, LRO, RLO
+            | 0x2060..=0x2064   // word joiner, invisible operators
+            | 0x2066..=0x206F   // LRI, RLI, FSI, PDI, deprecated format chars
+            | 0xFEFF            // BOM / zero-width no-break space
+            | 0xFFF9..=0xFFFB   // interlinear annotation controls
+            | 0x110BD | 0x110CD // Kaithi number signs
+            | 0x13430..=0x1343F // Egyptian hieroglyph format controls
+            | 0x1BCA0..=0x1BCA3 // shorthand format controls
+            | 0x1D173..=0x1D17A // musical symbol format controls
+            | 0xE0001 | 0xE0020..=0xE007F // language tag, tag characters
+    )
+}
+
 /// Validate a server-issued login challenge message before signing it.
 ///
-/// Enforces a strict allowlist so the app only signs messages in the
-/// login-challenge format:
-/// - Byte length in `MIN_CHALLENGE_MESSAGE_BYTES..=MAX_CHALLENGE_MESSAGE_BYTES`
-///   and non-blank.
-/// - Printable ASCII (`0x20..=0x7E`) plus LF / CRLF line endings only (bare CR,
-///   all other control characters, and every non-ASCII character — including
-///   bidi overrides, zero-width chars, Unicode Tag chars, variation selectors,
-///   soft hyphens, line separators, and homographs — are refused).
+/// Checks, in order:
+/// - Length in UTF-8 bytes (the bytes that get signed, not characters) in
+///   `MIN_CHALLENGE_MESSAGE_BYTES..=MAX_CHALLENGE_MESSAGE_BYTES`, and non-blank.
+///   A multi-byte character counts as its encoded length, e.g. `—` is 3.
+/// - A character denylist, not an allowlist, so ordinary punctuation such as
+///   `’` or `—` in a future server message does not break every sign-in. It
+///   refuses every control character (Unicode `Cc`) except LF and CRLF line
+///   endings (bare CR and tab are refused), and every format character
+///   (`Cf`, see [`is_format_character`]): bidi controls, zero-width
+///   characters, BOM, soft hyphen and the like, which change how the text
+///   reads without being visible.
 /// - Rejects cross-protocol markers (`hippius-recovery-binding:` from
 ///   `recovery_binding.rs`, and `<Bytes>` / `</Bytes>` from Polkadot.js /
 ///   SubWallet `signRaw` / SIWS).
@@ -236,13 +268,16 @@ pub(crate) fn validate_challenge_message(message: &str) -> Result<(), ChallengeR
 
     let normalized = message.replace("\r\n", "\n");
     for c in normalized.chars() {
-        if c == '\n' || (' '..='~').contains(&c) {
+        if c == '\n' {
             continue;
         }
+        // `char::is_control` is exactly general category Cc.
         if c.is_control() {
             return Err(ChallengeRefusal::ControlCharacter(c as u32));
         }
-        return Err(ChallengeRefusal::NonAsciiCharacter(c as u32));
+        if is_format_character(c) {
+            return Err(ChallengeRefusal::FormatCharacter(c as u32));
+        }
     }
 
     let lower = normalized.to_ascii_lowercase();
@@ -712,65 +747,95 @@ mod tests {
         );
     }
 
+    /// Typographic punctuation is ordinary text: refusing it would fail every
+    /// sign-in the day the server message gains a curly apostrophe or a dash.
     #[test]
-    fn validate_challenge_message_refuses_non_ascii_and_invisible_unicode() {
+    fn validate_challenge_message_accepts_typographic_punctuation() {
+        use super::{ChallengeRefusal, sign_validated_challenge, validate_challenge_message};
+
+        let (pair, _, eth_signer, _) = derive_keys("test test test test test test test test test test test junk").expect("valid mnemonic derives");
+
+        let msg = format!(
+            "Please sign this message \u{2014} it\u{2019}s how we verify your ownership: {}",
+            "ab".repeat(32)
+        );
+        assert_eq!(validate_challenge_message(&msg), Ok(()));
+        let signed = sign_validated_challenge(&pair, &eth_signer, &msg).expect("typographic message signs");
+        // The signature is over the message's exact UTF-8 bytes.
+        let sig_bytes: [u8; 64] = hex::decode(signed.substrate_signature.trim_start_matches("0x"))
+            .expect("hex")
+            .try_into()
+            .expect("64 bytes");
+        assert!(subxt_signer::sr25519::verify(
+            &subxt_signer::sr25519::Signature(sig_bytes),
+            msg.as_bytes(),
+            &pair.public_key()
+        ));
+
+        // Other languages pass too.
+        assert_eq!(
+            validate_challenge_message("Bitte signieren Sie diese Nachricht f\u{fc}r Hippius: 1234"),
+            Ok(())
+        );
+
+        // Length is counted in UTF-8 bytes: eleven 3-byte em dashes are 33 bytes.
+        assert_eq!(validate_challenge_message(&"\u{2014}".repeat(11)), Ok(()));
+        assert_eq!(validate_challenge_message(&"\u{2014}".repeat(10)), Err(ChallengeRefusal::TooShort(30)));
+    }
+
+    #[test]
+    fn validate_challenge_message_refuses_invisible_format_characters() {
         use super::{ChallengeRefusal, SignChallengeError, sign_validated_challenge, validate_challenge_message};
 
         let (pair, _, eth_signer, _) = derive_keys("test test test test test test test test test test test junk").expect("valid mnemonic derives");
 
-        // Every non-ASCII character is rejected by the printable-ASCII
-        // allowlist: bidi controls, zero-width chars, BOM, soft hyphen,
-        // combining grapheme joiner, line/paragraph separators, invisible math
-        // operators, variation selectors, Unicode Tag chars, and homographs.
         let refused = [
             0x00AD,  // soft hyphen
-            0x034F,  // combining grapheme joiner
-            0x0430,  // Cyrillic 'а' homograph
+            0x0600,  // Arabic number sign
             0x061C,  // Arabic letter mark
+            0x180E,  // Mongolian vowel separator
             0x200B,  // ZWSP
             0x200C,  // ZWNJ
             0x200D,  // ZWJ
             0x200E,  // LRM
             0x200F,  // RLM
-            0x2028,  // line separator
-            0x2029,  // paragraph separator
             0x202A,  // LRE
             0x202B,  // RLE
             0x202C,  // PDF
             0x202D,  // LRO
             0x202E,  // RLO
             0x2060,  // word joiner
-            0x2061,  // function application
             0x2062,  // invisible times
             0x2066,  // LRI
             0x2067,  // RLI
             0x2068,  // FSI
             0x2069,  // PDI
             0x206F,  // nominal digit shapes
-            0xFE00,  // variation selector-1
-            0xFE0F,  // variation selector-16
             0xFEFF,  // BOM / ZWNBSP
-            0xE0041, // Unicode Tag Latin Capital Letter A
-            0xE0100, // variation selector supplement
+            0xFFF9,  // interlinear annotation anchor
+            0x1BCA0, // shorthand format letter overlap
+            0xE0001, // language tag
+            0xE0041, // tag Latin capital letter A
         ];
         for code in refused {
             let c = char::from_u32(code).expect("valid scalar");
             let msg = format!("Please sign this message to verify{c}your ownership: 1234");
             assert_eq!(
                 validate_challenge_message(&msg),
-                Err(ChallengeRefusal::NonAsciiCharacter(code)),
+                Err(ChallengeRefusal::FormatCharacter(code)),
                 "U+{code:04X}"
             );
         }
         // A leading BOM is refused through the signing chokepoint too.
         assert_eq!(
             sign_validated_challenge(&pair, &eth_signer, "\u{FEFF}Please sign this message to verify your ownership: 1234"),
-            Err(SignChallengeError::Refused(ChallengeRefusal::NonAsciiCharacter(0xFEFF)))
+            Err(SignChallengeError::Refused(ChallengeRefusal::FormatCharacter(0xFEFF)))
         );
-        // Arbitrary non-ASCII text is rejected (printable ASCII + LF/CRLF only).
+
+        // Visible non-ASCII next to a refused character does not mask it.
         assert_eq!(
-            validate_challenge_message("Bitte signieren Sie diese Nachricht für Hippius: 1234"),
-            Err(ChallengeRefusal::NonAsciiCharacter('ü' as u32))
+            validate_challenge_message("Please sign \u{2014} it\u{2019}s yours\u{202E}: 0123456789abcdef"),
+            Err(ChallengeRefusal::FormatCharacter(0x202E))
         );
     }
 
@@ -856,6 +921,8 @@ mod tests {
             "example.com/api.hippius.com wants you to sign in with your Ethereum account:",
             "example.com api.hippius.com wants you to sign in with your Ethereum account:",
             "localhost wants you to sign in with your Ethereum account:",
+            // Cyrillic U+0456: visible non-ASCII is fine in the text, never in the domain.
+            "h\u{456}ppius.com wants you to sign in with your Ethereum account:",
             "wants you to sign in with your Ethereum account:",
             "Header\nuniswap.org wants you to sign in with your Ethereum account:",
         ] {
