@@ -244,27 +244,49 @@ enum RemovedKind {
 /// wiring testable; `delete_files` itself needs a live `AppState`.
 async fn remove_and_invalidate(sync_root: &Path, relative_name: &str) -> Result<(RemovedKind, u64)> {
     let target = sync_root.join(relative_name);
-    let canonical_root = std::fs::canonicalize(sync_root)?;
+    let canonical_root = tokio::fs::canonicalize(sync_root).await?;
+
+    // A symlink is judged by WHERE IT LIVES, not where it points: when the
+    // lexical entry is a link whose parent directory is inside the drive,
+    // unlink the link itself. This runs before the `ensure_within` on the
+    // full path because that check follows the link, and would refuse a
+    // link to somewhere outside the drive, and the root comparison below
+    // would refuse a link to the drive root, leaving the user unable to
+    // delete either link.
+    let parent_inside = target.file_name().is_some() && target.parent().is_some_and(|p| ensure_within(sync_root, p).is_ok());
+    if parent_inside
+        && let Ok(meta) = tokio::fs::symlink_metadata(&target).await
+        && meta.file_type().is_symlink()
+    {
+        remove_symlink(&target).await.map_err(crate::error::AppError::Io)?;
+        super::dir_stats::invalidate_dir_stats_for_change(sync_root, &target);
+        return Ok((RemovedKind::File, 0));
+    }
+
     let resolved = ensure_within(sync_root, &target)?;
     if resolved == canonical_root {
         return Err(crate::error::AppError::Validation("Cannot delete the sync folder itself".into()));
     }
-    // If the lexical entry inside the drive is a symlink, unlink the symlink
-    // itself rather than following it to remove its target.
-    let target_meta = tokio::fs::symlink_metadata(&target).await;
-    let removed = if let Ok(meta) = target_meta
-        && meta.file_type().is_symlink()
-        && let Some(parent) = target.parent()
-        && ensure_within(sync_root, parent).is_ok()
-    {
-        tokio::fs::remove_file(&target).await.map_err(crate::error::AppError::Io)?;
-        (RemovedKind::File, 0)
-    } else {
-        remove_entry(&resolved).await.map_err(crate::error::AppError::Io)?
-    };
+    // The entry must also LIVE inside the drive: `../link` names a link
+    // outside it, and following that link to a file inside the drive must
+    // not delete the file.
+    if !parent_inside {
+        return Err(crate::error::AppError::Validation("Path is outside the sync folder".into()));
+    }
+    let removed = remove_entry(&resolved).await.map_err(crate::error::AppError::Io)?;
 
     super::dir_stats::invalidate_dir_stats_for_change(sync_root, &target);
     Ok(removed)
+}
+
+/// Remove a symlink without touching its target. Windows directory links
+/// (symlinks and junctions) are removed with `remove_dir`; `remove_file`
+/// refuses them.
+async fn remove_symlink(link: &Path) -> std::io::Result<()> {
+    match tokio::fs::remove_file(link).await {
+        Err(e) if cfg!(windows) => tokio::fs::remove_dir(link).await.map_err(|_| e),
+        other => other,
+    }
 }
 
 /// Remove one resolved target, reporting what it was and, for a file, how many
@@ -511,5 +533,60 @@ mod tests {
             assert!(matches!(err, crate::error::AppError::Validation(_)), "rel={rel:?} got {err:?}");
         }
         assert!(sub.join("keep.txt").exists(), "sync root contents must survive");
+    }
+
+    /// A link inside the drive that points outside it is deletable: the link
+    /// goes, the file it points at is untouched.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn remove_and_invalidate_unlinks_a_symlink_pointing_outside_the_drive() {
+        let tmp = tempfile::TempDir::new().expect("tempdir");
+        let root = tmp.path().join("drive");
+        std::fs::create_dir_all(root.join("sub")).expect("mkdir");
+        let outside = tmp.path().join("outside.txt");
+        std::fs::write(&outside, b"keep").expect("write");
+        std::os::unix::fs::symlink(&outside, root.join("sub/link")).expect("symlink");
+
+        let removed = remove_and_invalidate(&root, "sub/link").await.expect("link must be removable");
+
+        assert_eq!(removed, (RemovedKind::File, 0));
+        assert!(std::fs::symlink_metadata(root.join("sub/link")).is_err(), "the link itself must be gone");
+        assert_eq!(std::fs::read(&outside).unwrap(), b"keep", "the link target must survive");
+    }
+
+    /// A link to the drive root is a link, not the root: deleting it unlinks
+    /// it and leaves the drive's contents alone.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn remove_and_invalidate_unlinks_a_symlink_to_the_drive_root() {
+        let tmp = tempfile::TempDir::new().expect("tempdir");
+        let root = tmp.path().join("drive");
+        std::fs::create_dir_all(&root).expect("mkdir");
+        std::fs::write(root.join("keep.txt"), b"x").expect("write");
+        std::os::unix::fs::symlink(&root, root.join("root-link")).expect("symlink");
+
+        remove_and_invalidate(&root, "root-link").await.expect("link must be removable");
+
+        assert!(std::fs::symlink_metadata(root.join("root-link")).is_err(), "the link itself must be gone");
+        assert!(root.join("keep.txt").exists(), "drive contents must survive");
+    }
+
+    /// A link that lives OUTSIDE the drive is still refused, even when it is
+    /// reached through a relative name.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn remove_and_invalidate_refuses_a_symlink_outside_the_drive() {
+        let tmp = tempfile::TempDir::new().expect("tempdir");
+        let root = tmp.path().join("drive");
+        std::fs::create_dir_all(&root).expect("mkdir");
+        std::fs::write(root.join("keep.txt"), b"x").expect("write");
+        let outer_link = tmp.path().join("outer-link");
+        std::os::unix::fs::symlink(root.join("keep.txt"), &outer_link).expect("symlink");
+
+        let err = remove_and_invalidate(&root, "../outer-link").await.expect_err("must reject");
+
+        assert!(matches!(err, crate::error::AppError::Validation(_)), "got {err:?}");
+        assert!(std::fs::symlink_metadata(&outer_link).is_ok(), "a link outside the drive must survive");
+        assert!(root.join("keep.txt").exists(), "the in-drive file it points at must survive");
     }
 }

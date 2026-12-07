@@ -100,12 +100,12 @@ pub(super) fn validate_new_name(new_name: &str) -> Result<&str> {
 ///   gap needs an engine-side accessor for server-known paths
 ///   (hcfs-client `state.remote`); tracked follow-up.
 async fn rename_entry_inner(sync_root: &Path, old_rel: &str, new_name: &str, synced_rel_paths: Option<&[String]>) -> Result<String> {
-    // ensure_within here fails when the joined path can't canonicalize — i.e.
-    // the file isn't on disk locally → NotFound (keeps the helpful message).
-    let canonical_root = std::fs::canonicalize(sync_root)?;
-    let old_abs = ensure_within(sync_root, &sync_root.join(old_rel)).map_err(|_| {
-        crate::error::AppError::NotFound("File is not available on this device yet — only locally synced files can be renamed".into())
-    })?;
+    // Canonicalizing the root or ensure_within fails when a path is not on
+    // disk locally (a missing drive folder, or a file not downloaded yet)
+    // → NotFound, keeping the helpful message rather than a raw Io error.
+    let not_local = || crate::error::AppError::NotFound("File is not available on this device yet — only locally synced files can be renamed".into());
+    let canonical_root = tokio::fs::canonicalize(sync_root).await.map_err(|_| not_local())?;
+    let old_abs = ensure_within(sync_root, &sync_root.join(old_rel)).map_err(|_| not_local())?;
 
     let old_basename = old_abs.file_name().and_then(|n| n.to_str()).unwrap_or_default().to_string();
     if old_rel.is_empty() || old_basename.is_empty() || old_abs == canonical_root {
@@ -407,6 +407,17 @@ mod tests {
         assert!(err.to_string().contains("not available on this device"), "got: {err}");
         // Pin the taxonomy: a locally-absent file is NotFound, not Other.
         assert!(matches!(err, crate::error::AppError::NotFound(_)), "got: {err:?}");
+    }
+
+    /// A drive whose folder is gone (unmounted volume, folder deleted) maps
+    /// to the same NotFound message as a missing file, not a raw Io error.
+    #[tokio::test]
+    async fn rename_entry_inner_maps_missing_drive_folder_to_not_found() {
+        let tmp = tempfile::tempdir().unwrap();
+        let gone_root = tmp.path().join("unmounted-drive");
+        let err = rename_entry_inner(&gone_root, "a.txt", "b.txt", None).await.unwrap_err();
+        assert!(matches!(err, crate::error::AppError::NotFound(_)), "got: {err:?}");
+        assert!(err.to_string().contains("not available on this device"), "got: {err}");
     }
 
     #[tokio::test]
