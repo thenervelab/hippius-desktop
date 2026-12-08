@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { RefreshButton } from "@/components/ui";
 import { Button } from "@/components/ui/button";
 import { useStorageOverview } from "@/app/lib/hooks/api/useStorageOverview";
+import { isLoadError, loadFailureCopy } from "@/app/lib/utils/errorUtils";
 import { nextSkeletonState } from "@/lib/utils/skeletonGate";
 import { cn } from "@/app/lib/utils";
 
@@ -54,6 +55,7 @@ const StorageOverviewCard: React.FC<{ className?: string }> = ({
     data: overview,
     isLoading,
     isError,
+    error,
     isFetching,
     refetch,
   } = useStorageOverview();
@@ -79,9 +81,16 @@ const StorageOverviewCard: React.FC<{ className?: string }> = ({
     }
   }, [isRefreshing, isFetching, refetch]);
 
+  // A boot-gap "no session yet" rejection (e.g. mid account switch) is not a
+  // failure: with nothing cached, hold the skeleton rather than flash an
+  // error card or a "no plan" state until the next fetch lands.
+  const showError = isLoadError(isError, error);
+  const showSkeleton =
+    gate.showSkeleton || (isError && !showError && !overview);
+
   const view = getStorageOverviewView({
-    showSkeleton: gate.showSkeleton,
-    isError,
+    showSkeleton,
+    isError: showError,
     source: overview?.source,
   });
 
@@ -89,8 +98,8 @@ const StorageOverviewCard: React.FC<{ className?: string }> = ({
   // is managed, the free tier is upgraded. Anything else (error, unknown
   // source) offers nothing rather than guessing at a route.
   const planView = getPlanView({
-    showSkeleton: gate.showSkeleton,
-    isError,
+    showSkeleton,
+    isError: showError,
     source: overview?.source,
   });
 
@@ -179,12 +188,12 @@ const StorageOverviewCard: React.FC<{ className?: string }> = ({
           {view === "error" && (
             // A failed fetch must NOT read as a real "0 B of 0 B" (the same
             // rule as the old credits card, audit M-16).
-            <div className="flex flex-col items-start gap-1">
+            <div role="alert" className="flex flex-col items-start gap-1">
               <p className="font-mono font-medium text-[16px] leading-[24px] text-grey-10 dark:text-white">
                 Couldn&apos;t load storage
               </p>
               <p className="text-[13px] font-medium leading-[18px] text-grey-50 dark:text-grey-dark-500">
-                Check your connection and refresh to try again.
+                {loadFailureCopy(error)}
               </p>
             </div>
           )}

@@ -190,9 +190,8 @@ jobs:
       - name: Install deps
         run: pnpm install --frozen-lockfile
 
-      # The script fails the build when the secret carries no INDEXER_API_KEY —
-      # without it the app renders indexer-backed screens as zeros rather than
-      # errors, so a broken beta build looks healthy to users.
+      # Write only allowlisted optional config variables (HIPPIUS_INDEXER_URL,
+      # HIPPIUS_CONSOLE_BASE_URL) into src-tauri/.env for bundling.
       - name: Create src-tauri/.env
         shell: bash
         env:

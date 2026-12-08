@@ -76,6 +76,20 @@ pub enum AppError {
     #[error("{}", crate::auth::service::CHALLENGE_REFUSED_USER_MESSAGE)]
     ChallengeRefused,
 
+    /// The signed-in session's API token was refused by a Hippius service
+    /// (indexer HTTP 401) or is missing for the active session. Its own kind
+    /// (`kind: "SessionRejected"`) because the frontend treats every `Auth` as
+    /// a quiet boot-gap precondition, whereas this one must reach the user.
+    /// The Display text is the user-facing copy.
+    #[error("Your session has expired. Sign in again to load this.")]
+    SessionRejected,
+
+    /// The OS keychain holding the session token could not be read (locked or
+    /// unavailable). Retryable and not a session failure, so it never sends
+    /// the user to sign in again. The Display text is the user-facing copy.
+    #[error("Your system keychain is locked. Unlock it and try again.")]
+    KeychainUnavailable,
+
     #[error("{0}")]
     NotReady(NotReadyKind),
 
@@ -462,7 +476,9 @@ impl AppError {
             // default `Hippius=info` filter drops, so a failed sign-in left
             // NOTHING in the log file to diagnose from.
             Self::Auth(msg) => is_boot_gap_auth(msg),
-            Self::Db(_)
+            Self::SessionRejected
+            | Self::KeychainUnavailable
+            | Self::Db(_)
             | Self::Io(_)
             | Self::Http(_)
             | Self::Json(_)
@@ -595,6 +611,8 @@ impl Serialize for AppError {
             Self::NotFound(_) => "NotFound",
             Self::Auth(_) => "Auth",
             Self::ChallengeRefused => "ChallengeRefused",
+            Self::SessionRejected => "SessionRejected",
+            Self::KeychainUnavailable => "KeychainUnavailable",
             Self::NotReady(_) => "NotReady",
             Self::Progress(_) => "Progress",
             Self::Lock(_) => "Lock",
@@ -734,6 +752,19 @@ mod tests {
 
         let other = serde_json::to_value(AppError::NotReady(NotReadyKind::MassDeleteNothingHeld)).expect("serialize");
         assert!(other.get("held").is_none(), "only the changed-hold subkind carries a count");
+    }
+
+    /// The frontend picks the indexer screens' copy by these kinds; they must
+    /// not collapse into `Auth`, which it treats as a quiet boot gap.
+    #[test]
+    fn session_rejected_and_keychain_unavailable_have_their_own_kinds() {
+        let rejected = serde_json::to_value(AppError::SessionRejected).expect("serialize");
+        assert_eq!(rejected["kind"], "SessionRejected");
+        assert_eq!(rejected["message"], "Your session has expired. Sign in again to load this.");
+
+        let keychain = serde_json::to_value(AppError::KeychainUnavailable).expect("serialize");
+        assert_eq!(keychain["kind"], "KeychainUnavailable");
+        assert_eq!(keychain["message"], "Your system keychain is locked. Unlock it and try again.");
     }
 
     #[test]
@@ -1065,6 +1096,8 @@ mod tests {
             AppError::NotFound("wallet 1 not found".into()),
             AppError::Auth("unauth".into()),
             AppError::ChallengeRefused,
+            AppError::SessionRejected,
+            AppError::KeychainUnavailable,
             AppError::NotReady(NotReadyKind::ConfigMissing),
             AppError::Progress("tracker".into()),
             AppError::Lock("poisoned".into()),
@@ -1085,6 +1118,8 @@ mod tests {
             "NotFound",
             "Auth",
             "ChallengeRefused",
+            "SessionRejected",
+            "KeychainUnavailable",
             "NotReady",
             "Progress",
             "Lock",
