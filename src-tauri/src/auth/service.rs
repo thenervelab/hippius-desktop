@@ -159,7 +159,15 @@ pub(crate) enum ChallengeRefusal {
     DisallowedProtocolPrefix(&'static str),
     #[error("challenge message names a non-Hippius sign-in domain")]
     ForeignSignInDomain,
+    #[error("issued challenge is {0} bytes, not 64 hex characters")]
+    MalformedChallenge(usize),
+    #[error("challenge message does not end with the issued challenge")]
+    NotBoundToChallenge,
 }
+
+/// Byte length of the `challenge` value `POST /api/auth/mnemonic/` issues:
+/// 32 random bytes as hex.
+const CHALLENGE_HEX_LEN: usize = 64;
 
 impl From<ChallengeRefusal> for crate::error::AppError {
     /// Its own kind, not `Validation` (nothing the user entered is wrong) and
@@ -256,7 +264,17 @@ fn is_format_character(c: char) -> bool {
 ///   requires the leading domain before `" wants you to sign in"` to be a
 ///   Hippius domain (`hippius.com`, `*.hippius.com`, `hippius.network`, or
 ///   `*.hippius.network`).
-pub(crate) fn validate_challenge_message(message: &str) -> Result<(), ChallengeRefusal> {
+/// - Requires `challenge` (the response's separate `challenge` field, which
+///   the app sends back to `/api/auth/verify/`) to be exactly 64 ASCII hex
+///   characters, and `message` to end with it, with nothing after it. The
+///   live message is `"Please sign this message to verify your ownership: "`
+///   followed by the challenge, so this ties the signature to the challenge
+///   issued for this sign-in rather than to whatever text the response carries.
+pub(crate) fn validate_challenge_message(message: &str, challenge: &str) -> Result<(), ChallengeRefusal> {
+    if challenge.len() != CHALLENGE_HEX_LEN || !challenge.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(ChallengeRefusal::MalformedChallenge(challenge.len()));
+    }
+
     let len = message.len();
     if len < MIN_CHALLENGE_MESSAGE_BYTES {
         return Err(ChallengeRefusal::TooShort(len));
@@ -300,6 +318,10 @@ pub(crate) fn validate_challenge_message(message: &str) -> Result<(), ChallengeR
         }
     }
 
+    if !message.ends_with(challenge) {
+        return Err(ChallengeRefusal::NotBoundToChallenge);
+    }
+
     Ok(())
 }
 
@@ -327,7 +349,8 @@ pub(crate) enum SignChallengeError {
 
 /// Single validated dual-signing chokepoint for login and billing auth.
 ///
-/// Runs [`validate_challenge_message`] ONCE, then signs `message` with both the
+/// Runs [`validate_challenge_message`] ONCE against the `challenge` issued
+/// alongside `message`, then signs `message` with both the
 /// Ethereum key (EIP-191 `personal_sign`) and the Substrate key (sr25519 over
 /// raw bytes). Neither key can sign an unvalidated server challenge, and
 /// validation never runs redundantly twice.
@@ -335,8 +358,9 @@ pub(crate) fn sign_validated_challenge(
     sr25519_pair: &subxt_signer::sr25519::Keypair,
     eth_signer: &EvmSigner,
     message: &str,
+    challenge: &str,
 ) -> Result<SignedChallenge, SignChallengeError> {
-    validate_challenge_message(message)?;
+    validate_challenge_message(message, challenge)?;
     let evm_signature = eth_signer.sign_message(message.as_bytes()).map_err(SignChallengeError::SigningFailed)?;
     let substrate_signature = format!("0x{}", hex::encode(sr25519_pair.sign(message.as_bytes()).0));
     Ok(SignedChallenge {
@@ -418,7 +442,7 @@ pub(crate) async fn execute_challenge_response(
 
     let cr: ChallengeResponse = challenge_res.json().await.map_err(ChallengeExchangeError::ChallengeParse)?;
 
-    let signed = match sign_validated_challenge(sr25519_pair, eth_signer, &cr.message) {
+    let signed = match sign_validated_challenge(sr25519_pair, eth_signer, &cr.message, &cr.challenge) {
         Ok(signed) => signed,
         Err(SignChallengeError::Refused(reason)) => {
             warn!(%reason, "Not signing the auth challenge: unexpected message shape");
@@ -605,6 +629,10 @@ pub(crate) async fn refresh_auth_token_internal(pool: &SqlitePool, app: &tauri::
 mod tests {
     use super::derive_keys;
 
+    /// A 64-hex challenge as `POST /api/auth/mnemonic/` issues one. Tests that
+    /// expect another refusal pass it so the binding check is not what fires.
+    const CH: &str = "fccb3705abd3f828a2741fd4655fabaf130158c998d7b7166b78e9043f31ec9c";
+
     /// Frozen derivation vectors (audit R-28). `derive_keys` turns one BIP-39
     /// mnemonic into the user's funds-bearing Substrate (sr25519) and Ethereum
     /// (secp256k1, `m/44'/60'/0'/0/0`) addresses. A silent change in either
@@ -653,13 +681,15 @@ mod tests {
 
         let (pair, _substrate, eth_signer, _eth) =
             derive_keys("test test test test test test test test test test test junk").expect("valid mnemonic derives");
-        let message = "Please sign this message to verify your ownership: abc123";
+        let message = format!("Please sign this message to verify your ownership: {CH}");
+        let message = message.as_str();
 
-        let signed = sign_validated_challenge(&pair, &eth_signer, message).expect("valid challenge signs");
-        // Matches the pinned Foundry account-0 EIP-191 vector in evm_signer.rs.
+        let signed = sign_validated_challenge(&pair, &eth_signer, message, CH).expect("valid challenge signs");
+        // Deterministic RFC 6979 signature by Foundry account 0 over the live
+        // message shape (the signer itself is pinned in evm_signer.rs).
         assert_eq!(
             signed.evm_signature,
-            "0xefdbaf719b4c9709dc15b3b9deb8f0db477883f419ac0f02524cd515fbffe85a2df4bc73055ee3462ff148027f8964d7fe39ec400500dd2173cbac14ff04e4c41b"
+            "0x50aaf171818b65cba84005c5311b651730a3ff7fc59a52bc598ccdd3ed225e416adaa1e546da698b7eec5a56f62c5a0aef37f4f549679a0c42af2cb2143240a01c"
         );
         let hex_sig = signed.substrate_signature.strip_prefix("0x").expect("0x-prefixed");
         assert_eq!(hex_sig.len(), 128, "64-byte signature");
@@ -679,7 +709,72 @@ mod tests {
 
         let live = format!("Please sign this message to verify your ownership: {}", "fccb3705".repeat(8));
         assert_eq!(live.len(), 115);
-        assert_eq!(validate_challenge_message(&live), Ok(()));
+        assert_eq!(validate_challenge_message(&live, &"fccb3705".repeat(8)), Ok(()));
+    }
+
+    /// The signature is tied to the challenge issued for this sign-in: the
+    /// message must end with the response's `challenge`, which must itself be
+    /// 64 hex characters.
+    #[test]
+    fn validate_challenge_message_requires_the_message_to_end_with_the_issued_challenge() {
+        use super::{ChallengeRefusal, SignChallengeError, sign_validated_challenge, validate_challenge_message};
+
+        let (pair, _, eth_signer, _) = derive_keys("test test test test test test test test test test test junk").expect("valid mnemonic derives");
+        let prefix = "Please sign this message to verify your ownership: ";
+
+        // Matching challenge, either hex case as issued.
+        assert_eq!(validate_challenge_message(&format!("{prefix}{CH}"), CH), Ok(()));
+        let upper = CH.to_ascii_uppercase();
+        assert_eq!(validate_challenge_message(&format!("{prefix}{upper}"), &upper), Ok(()));
+
+        // A different 64-hex value at the end.
+        let other = "0123456789abcdef".repeat(4);
+        assert_eq!(
+            validate_challenge_message(&format!("{prefix}{other}"), CH),
+            Err(ChallengeRefusal::NotBoundToChallenge)
+        );
+        assert_eq!(
+            sign_validated_challenge(&pair, &eth_signer, &format!("{prefix}{other}"), CH),
+            Err(SignChallengeError::Refused(ChallengeRefusal::NotBoundToChallenge))
+        );
+
+        // The challenge in the middle, or followed by anything (even whitespace).
+        for msg in [
+            format!("{prefix}{CH} and also {other}"),
+            format!("Nonce: {CH}\nPlease sign this message to verify your ownership"),
+            format!("{prefix}{CH}\n"),
+            format!("{prefix}{CH} "),
+        ] {
+            assert_eq!(
+                validate_challenge_message(&msg, CH),
+                Err(ChallengeRefusal::NotBoundToChallenge),
+                "{msg:?}"
+            );
+        }
+
+        // A challenge that is not 64 hex characters is refused even when the
+        // message ends with it.
+        for bad in [
+            String::new(),
+            "c0ffee".to_string(),
+            CH[..63].to_string(),
+            format!("{CH}0"),
+            format!("{}g", &CH[..63]),
+            format!("{}\u{e9}", &CH[..62]),
+            format!("0x{}", &CH[..62]),
+        ] {
+            let bad = bad.as_str();
+            assert_eq!(
+                validate_challenge_message(&format!("{prefix}{bad}"), bad),
+                Err(ChallengeRefusal::MalformedChallenge(bad.len())),
+                "{bad:?}"
+            );
+            assert_eq!(
+                sign_validated_challenge(&pair, &eth_signer, &format!("{prefix}{bad}"), bad),
+                Err(SignChallengeError::Refused(ChallengeRefusal::MalformedChallenge(bad.len()))),
+                "{bad:?}"
+            );
+        }
     }
 
     #[test]
@@ -688,32 +783,36 @@ mod tests {
 
         let (pair, _, eth_signer, _) = derive_keys("test test test test test test test test test test test junk").expect("valid mnemonic derives");
 
-        assert_eq!(validate_challenge_message(&"a".repeat(33)), Ok(()));
-        assert_eq!(validate_challenge_message(&"a".repeat(32)), Err(ChallengeRefusal::TooShort(32)));
-        assert_eq!(validate_challenge_message(""), Err(ChallengeRefusal::TooShort(0)));
+        // 33 bytes clears the length floor (it is refused only for not ending
+        // with the challenge); 32 does not.
+        assert_eq!(
+            validate_challenge_message(&"a".repeat(33), CH),
+            Err(ChallengeRefusal::NotBoundToChallenge)
+        );
+        assert_eq!(validate_challenge_message(&"a".repeat(32), CH), Err(ChallengeRefusal::TooShort(32)));
+        assert_eq!(validate_challenge_message("", CH), Err(ChallengeRefusal::TooShort(0)));
         // The 32-byte refusal also holds when signing through the chokepoint.
         assert_eq!(
-            sign_validated_challenge(&pair, &eth_signer, &"a".repeat(32)),
+            sign_validated_challenge(&pair, &eth_signer, &"a".repeat(32), CH),
             Err(SignChallengeError::Refused(ChallengeRefusal::TooShort(32)))
         );
 
         // A multi-line Hippius SIWE-style message well past 512 bytes still
         // signs: the ceiling is headroom, not a format guess.
         let siwe = format!(
-            "api.hippius.com wants you to sign in with your account:\n5GmS1wtCfR4tK5SSgnZbVT4kYw5W8NmxmijcsxCQE6oLW6A8\n\n{}\n\nURI: https://api.hippius.com\nVersion: 1\nNonce: {}\nIssued At: 2026-12-07T10:00:00Z",
+            "api.hippius.com wants you to sign in with your account:\n5GmS1wtCfR4tK5SSgnZbVT4kYw5W8NmxmijcsxCQE6oLW6A8\n\n{}\n\nURI: https://api.hippius.com\nVersion: 1\nIssued At: 2026-12-07T10:00:00Z\nNonce: {CH}",
             "I accept the Hippius Terms of Service. ".repeat(20),
-            "f".repeat(64)
         );
         assert!(siwe.len() > 512 && siwe.len() <= MAX_CHALLENGE_MESSAGE_BYTES, "{}", siwe.len());
-        assert_eq!(validate_challenge_message(&siwe), Ok(()));
+        assert_eq!(validate_challenge_message(&siwe, CH), Ok(()));
 
-        let max = "a".repeat(MAX_CHALLENGE_MESSAGE_BYTES);
-        assert_eq!(validate_challenge_message(&max), Ok(()));
+        let max = format!("{}{CH}", "a".repeat(MAX_CHALLENGE_MESSAGE_BYTES - CH.len()));
+        assert_eq!(validate_challenge_message(&max, CH), Ok(()));
         assert_eq!(
-            validate_challenge_message(&"a".repeat(MAX_CHALLENGE_MESSAGE_BYTES + 1)),
+            validate_challenge_message(&"a".repeat(MAX_CHALLENGE_MESSAGE_BYTES + 1), CH),
             Err(ChallengeRefusal::TooLong(MAX_CHALLENGE_MESSAGE_BYTES + 1))
         );
-        assert_eq!(validate_challenge_message(&" ".repeat(40)), Err(ChallengeRefusal::Blank));
+        assert_eq!(validate_challenge_message(&" ".repeat(40), CH), Err(ChallengeRefusal::Blank));
     }
 
     #[test]
@@ -722,9 +821,12 @@ mod tests {
 
         let (pair, _, eth_signer, _) = derive_keys("test test test test test test test test test test test junk").expect("valid mnemonic derives");
 
-        assert_eq!(validate_challenge_message("Hippius login\nAddress: 5GrwvaEF\nNonce: 1234567890"), Ok(()));
         assert_eq!(
-            validate_challenge_message("Hippius login\r\nAddress: 5GrwvaEF\r\nNonce: 1234567890"),
+            validate_challenge_message(&format!("Hippius login\nAddress: 5GrwvaEF\nNonce: {CH}"), CH),
+            Ok(())
+        );
+        assert_eq!(
+            validate_challenge_message(&format!("Hippius login\r\nAddress: 5GrwvaEF\r\nNonce: {CH}"), CH),
             Ok(())
         );
 
@@ -738,13 +840,13 @@ mod tests {
         ] {
             let msg = format!("Please sign this message to verify{c}your ownership: 1234");
             assert_eq!(
-                validate_challenge_message(&msg),
+                validate_challenge_message(&msg, CH),
                 Err(ChallengeRefusal::ControlCharacter(code)),
                 "U+{code:04X}"
             );
         }
         assert_eq!(
-            sign_validated_challenge(&pair, &eth_signer, "Please sign this message\0with control bytes 1234"),
+            sign_validated_challenge(&pair, &eth_signer, "Please sign this message\0with control bytes 1234", CH),
             Err(SignChallengeError::Refused(ChallengeRefusal::ControlCharacter(0)))
         );
     }
@@ -757,12 +859,9 @@ mod tests {
 
         let (pair, _, eth_signer, _) = derive_keys("test test test test test test test test test test test junk").expect("valid mnemonic derives");
 
-        let msg = format!(
-            "Please sign this message \u{2014} it\u{2019}s how we verify your ownership: {}",
-            "ab".repeat(32)
-        );
-        assert_eq!(validate_challenge_message(&msg), Ok(()));
-        let signed = sign_validated_challenge(&pair, &eth_signer, &msg).expect("typographic message signs");
+        let msg = format!("Please sign this message \u{2014} it\u{2019}s how we verify your ownership: {CH}");
+        assert_eq!(validate_challenge_message(&msg, CH), Ok(()));
+        let signed = sign_validated_challenge(&pair, &eth_signer, &msg, CH).expect("typographic message signs");
         // The signature is over the message's exact UTF-8 bytes.
         let sig_bytes: [u8; 64] = hex::decode(signed.substrate_signature.trim_start_matches("0x"))
             .expect("hex")
@@ -776,13 +875,20 @@ mod tests {
 
         // Other languages pass too.
         assert_eq!(
-            validate_challenge_message("Bitte signieren Sie diese Nachricht f\u{fc}r Hippius: 1234"),
+            validate_challenge_message(&format!("Bitte signieren Sie diese Nachricht f\u{fc}r Hippius: {CH}"), CH),
             Ok(())
         );
 
-        // Length is counted in UTF-8 bytes: eleven 3-byte em dashes are 33 bytes.
-        assert_eq!(validate_challenge_message(&"\u{2014}".repeat(11)), Ok(()));
-        assert_eq!(validate_challenge_message(&"\u{2014}".repeat(10)), Err(ChallengeRefusal::TooShort(30)));
+        // Length is counted in UTF-8 bytes: eleven 3-byte em dashes are 33
+        // bytes, so they clear the length floor and fail only the binding.
+        assert_eq!(
+            validate_challenge_message(&"\u{2014}".repeat(11), CH),
+            Err(ChallengeRefusal::NotBoundToChallenge)
+        );
+        assert_eq!(
+            validate_challenge_message(&"\u{2014}".repeat(10), CH),
+            Err(ChallengeRefusal::TooShort(30))
+        );
     }
 
     #[test]
@@ -823,20 +929,20 @@ mod tests {
             let c = char::from_u32(code).expect("valid scalar");
             let msg = format!("Please sign this message to verify{c}your ownership: 1234");
             assert_eq!(
-                validate_challenge_message(&msg),
+                validate_challenge_message(&msg, CH),
                 Err(ChallengeRefusal::FormatCharacter(code)),
                 "U+{code:04X}"
             );
         }
         // A leading BOM is refused through the signing chokepoint too.
         assert_eq!(
-            sign_validated_challenge(&pair, &eth_signer, "\u{FEFF}Please sign this message to verify your ownership: 1234"),
+            sign_validated_challenge(&pair, &eth_signer, "\u{FEFF}Please sign this message to verify your ownership: 1234", CH),
             Err(SignChallengeError::Refused(ChallengeRefusal::FormatCharacter(0xFEFF)))
         );
 
         // Visible non-ASCII next to a refused character does not mask it.
         assert_eq!(
-            validate_challenge_message("Please sign \u{2014} it\u{2019}s yours\u{202E}: 0123456789abcdef"),
+            validate_challenge_message("Please sign \u{2014} it\u{2019}s yours\u{202E}: 0123456789abcdef", CH),
             Err(ChallengeRefusal::FormatCharacter(0x202E))
         );
     }
@@ -855,12 +961,12 @@ mod tests {
             "Hippius login\nhippius-recovery-binding:0123456789abcdef",
         ] {
             assert_eq!(
-                validate_challenge_message(msg),
+                validate_challenge_message(msg, CH),
                 Err(ChallengeRefusal::DisallowedProtocolPrefix("hippius-recovery-binding:")),
                 "{msg:?}"
             );
             assert_eq!(
-                sign_validated_challenge(&pair, &eth_signer, msg),
+                sign_validated_challenge(&pair, &eth_signer, msg, CH),
                 Err(SignChallengeError::Refused(ChallengeRefusal::DisallowedProtocolPrefix(
                     "hippius-recovery-binding:"
                 ))),
@@ -877,12 +983,12 @@ mod tests {
             "Unopened signRaw payload of sufficient length</Bytes>",
         ] {
             assert_eq!(
-                validate_challenge_message(msg),
+                validate_challenge_message(msg, CH),
                 Err(ChallengeRefusal::DisallowedProtocolPrefix("<Bytes>")),
                 "{msg:?}"
             );
             assert_eq!(
-                sign_validated_challenge(&pair, &eth_signer, msg),
+                sign_validated_challenge(&pair, &eth_signer, msg, CH),
                 Err(SignChallengeError::Refused(ChallengeRefusal::DisallowedProtocolPrefix("<Bytes>"))),
                 "{msg:?}"
             );
@@ -905,9 +1011,8 @@ mod tests {
             "api.hippius.network",
             "API.HIPPIUS.COM",
         ] {
-            let msg =
-                format!("{domain} wants you to sign in with your Ethereum account:\n0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\n\nNonce: 12345678");
-            assert_eq!(validate_challenge_message(&msg), Ok(()), "domain {domain} should be accepted");
+            let msg = format!("{domain} wants you to sign in with your Ethereum account:\n0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\n\nNonce: {CH}");
+            assert_eq!(validate_challenge_message(&msg, CH), Ok(()), "domain {domain} should be accepted");
         }
 
         // Third-party and lookalike SIWE headers are refused.
@@ -928,14 +1033,14 @@ mod tests {
             "wants you to sign in with your Ethereum account:",
             "Header\nuniswap.org wants you to sign in with your Ethereum account:",
         ] {
-            let msg = format!("{bad_header}\n0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\n\nNonce: 12345678");
+            let msg = format!("{bad_header}\n0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\n\nNonce: {CH}");
             assert_eq!(
-                validate_challenge_message(&msg),
+                validate_challenge_message(&msg, CH),
                 Err(ChallengeRefusal::ForeignSignInDomain),
                 "header {bad_header:?} must be refused"
             );
             assert_eq!(
-                sign_validated_challenge(&pair, &eth_signer, &msg),
+                sign_validated_challenge(&pair, &eth_signer, &msg, CH),
                 Err(SignChallengeError::Refused(ChallengeRefusal::ForeignSignInDomain)),
                 "signing chokepoint must refuse {bad_header:?}"
             );
