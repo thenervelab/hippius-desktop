@@ -86,9 +86,7 @@ fn verdict_label(verdict: PassphraseVerdict) -> &'static str {
 /// a mystery.
 fn verdict_hint(verdict: PassphraseVerdict) -> Option<String> {
     match verdict {
-        PassphraseVerdict::TooShort => Some(format!(
-            "Use at least {MIN_PASSPHRASE_LEN} characters. A few unrelated words work well."
-        )),
+        PassphraseVerdict::TooShort => Some(format!("Use at least {MIN_PASSPHRASE_LEN} characters. A few unrelated words work well.")),
         PassphraseVerdict::Weak => Some("Add a few unrelated words. You can continue once it's Strong.".into()),
         PassphraseVerdict::Ok => Some("Add another word or two. You can continue once it's Strong.".into()),
         PassphraseVerdict::Strong => None,
