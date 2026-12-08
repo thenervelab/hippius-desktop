@@ -416,20 +416,18 @@ async fn read_stored(store: &Store<'_>) -> Result<Stored> {
             writable: true,
         });
     };
-    Ok(match open(store.key, store.ss58, &stored.blob) {
-        Some(list) => Stored {
+    if let Some(list) = open(store.key, store.ss58, &stored.blob) {
+        return Ok(Stored {
             list,
             version: Some(stored.version),
             writable: true,
-        },
-        None => {
-            debug!("saved NDAs: the stored list does not open here");
-            Stored {
-                list: SavedNdaList::default(),
-                version: Some(stored.version),
-                writable: false,
-            }
-        }
+        });
+    }
+    debug!("saved NDAs: the stored list does not open here");
+    Ok(Stored {
+        list: SavedNdaList::default(),
+        version: Some(stored.version),
+        writable: false,
     })
 }
 
@@ -1073,16 +1071,16 @@ mod tests {
     async fn a_429_that_clears_on_the_retry_is_saved() {
         let tries = Arc::new(Mutex::new(0));
         let t = tries.clone();
-        let (base, _) = mock(move |s| match s.method.as_str() {
-            "GET" => (404, String::new()),
-            _ => {
-                let mut n = t.lock().unwrap();
-                *n += 1;
-                if *n == 1 {
-                    (429, r#"{"error":"rate_limit_exceeded"}"#.into())
-                } else {
-                    (200, r#"{"version":1}"#.into())
-                }
+        let (base, _) = mock(move |s| {
+            if s.method == "GET" {
+                return (404, String::new());
+            }
+            let mut n = t.lock().unwrap();
+            *n += 1;
+            if *n == 1 {
+                (429, r#"{"error":"rate_limit_exceeded"}"#.into())
+            } else {
+                (200, r#"{"version":1}"#.into())
             }
         })
         .await;
