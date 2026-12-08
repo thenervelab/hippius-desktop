@@ -220,18 +220,37 @@ const VERDICT_BARS: Record<string, string> = {
   strong: "bg-success-50",
 };
 
+/**
+ * Meter, label and the one Rust-owned hint for the password being typed.
+ * The hint says that only Strong lets the user continue, so a disabled
+ * button is never a mystery. The wrapper and the hint stay mounted even
+ * with nothing to show, so screen readers announce each new hint; both
+ * are taken out of the layout flow while empty so the form keeps its
+ * spacing.
+ */
 export const StrengthMeter: React.FC<{ strength: PassphraseStrength | null }> = ({ strength }) => {
-  if (!strength) return null;
-  const bar = VERDICT_BARS[strength.verdict] ?? "bg-grey-70";
+  const bar = strength ? VERDICT_BARS[strength.verdict] ?? "bg-grey-70" : "";
+  const hint = strength?.hints[0] ?? "";
   return (
-    <div className="flex flex-col gap-1">
-      <div className="h-1.5 w-full bg-grey-90 rounded-full overflow-hidden">
-        <div className={cn("h-full rounded-full transition-[width]", bar)} style={{ width: `${strength.progressPercent}%` }} />
-      </div>
-      <div className="flex justify-between text-xs text-grey-50">
-        <span>{strength.label}</span>
-        <span>{strength.bits.toFixed(0)} bits</span>
-      </div>
+    <div className={strength ? "flex flex-col gap-1" : "absolute"}>
+      {strength && (
+        <>
+          <div className="h-1.5 w-full bg-grey-90 rounded-full overflow-hidden">
+            <div className={cn("h-full rounded-full transition-[width]", bar)} style={{ width: `${strength.progressPercent}%` }} />
+          </div>
+          <div className="flex justify-between text-xs text-grey-50">
+            <span>{strength.label}</span>
+            <span>{strength.bits.toFixed(0)} bits</span>
+          </div>
+        </>
+      )}
+      <p
+        role="status"
+        aria-live="polite"
+        className={hint ? "text-xs text-grey-40 dark:text-grey-dark-600" : "sr-only"}
+      >
+        {hint}
+      </p>
     </div>
   );
 };
