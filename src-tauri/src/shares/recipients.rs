@@ -67,7 +67,7 @@ use super::capabilities::ServerCapabilities;
 use super::comment_crypto::{self, CommentKey};
 use super::insights::{
     Api, KeyUnavailable, LINK_GONE, OfferedSwitches, PLAN_UNREADABLE, REQUEST_TIMEOUT, SettingsPatch, UNREACHABLE, WireEmail, capabilities_checked,
-    get_meta_body, patch_settings, read_ok, share_key_for, transport,
+    get_meta_body, patch_settings, read_ok, read_switches_in_plan, share_key_for, transport,
 };
 use super::nda::{read_link_text, set_link_text};
 use super::owner_wrap::{WrapKey, derive_wrap_key, open_file_link_secret, push_file_link_secrets};
@@ -88,7 +88,6 @@ pub const MAX_GROUP_LINKS: usize = 100;
 
 const UNAVAILABLE: &str = "Links per person aren't available yet.";
 const LIMIT: &str = "A file can have up to 100 links. Revoke one to add another.";
-const GATE_REQUIRED: &str = "This link asks people for their email, so links per person can't be made from it yet.";
 /// Refused on a plan without links per person (`403 paid_plan_required`).
 pub const RECIPIENTS_NOT_IN_PLAN: &str = "Links per person are available on paid Drive plans.";
 const GATE_QUOTA: &str = "Your account has as many links asking for an email as it can have. Remove one to add another.";
@@ -101,9 +100,10 @@ const SOURCE_GONE: &str = "This link has expired or was revoked. Make a new link
 const PASSWORD_LINK: &str = "A link with a password can't have links per person.";
 const KEY_NOT_HERE: &str = "This link's key isn't on this computer, so people can't be added here.";
 /// A `#s=` link whose share key was never kept here and that the server no
-/// longer hands out (it asks for an email, or it has ended).
+/// longer hands out, to the owner either: it has ended.
 const KEY_NOT_FETCHABLE: &str = "This link's key can no longer be fetched on this computer, so people can't be added here.";
 const KEY_UNREACHABLE: &str = "Couldn't reach Hippius to get this link ready. Try again.";
+const KEY_LOCKED: &str = "Unlock your Drive to add people to this link.";
 const NAME_TOO_LONG: &str = "A name is too long. Use a shorter one.";
 const COULDNT_MAKE: &str = "Couldn't make the link. Try again.";
 
@@ -460,6 +460,11 @@ pub struct RecipientLinks {
     pub can_add: bool,
     /// Oldest first.
     pub people: Vec<RecipientPerson>,
+    /// Whether the plan includes links per person (paid Drive plans only):
+    /// `Some(false)` on the free plan, where the app shows the upgrade prompt
+    /// in place of adding people; `None` when the plan could not be read
+    /// (nothing is locked, and the server still checks).
+    pub in_plan: Option<bool>,
 }
 
 /// What adding people did.
@@ -560,7 +565,6 @@ fn create_refusal(err: AppError) -> AppError {
                 .and_then(|v| v.get("error").and_then(|e| e.as_str()).map(str::to_string))
                 .unwrap_or_default();
             match (status, code.as_str()) {
-                (409, "gate_required") => AppError::Validation(GATE_REQUIRED.into()),
                 (409, "gate_quota_exceeded") => AppError::Validation(GATE_QUOTA.into()),
                 (409, _) => AppError::Validation(LIMIT.into()),
                 (400, _) => AppError::Validation(COULDNT_MAKE.into()),
@@ -982,7 +986,7 @@ pub async fn share_recipient_links(state: tauri::State<'_, AppState>, share_toke
     if source.link_label.is_some() {
         return Ok(RecipientLinks::default());
     }
-    let (label_key, wrap_key) = account_keys(&state, &account_id).await;
+    let ((label_key, wrap_key), in_plan) = tokio::join!(account_keys(&state, &account_id), read_switches_in_plan(&state, &account_id));
     let can_add = label_key.is_some() && share_key_for(&state, &account_id, &share_token).await.is_ok();
     let origin = super::commands::console_base_url();
     let recipients = recipient_rows(&rows, &source, Utc::now());
@@ -1002,6 +1006,7 @@ pub async fn share_recipient_links(state: tauri::State<'_, AppState>, share_toke
         offered: can_add || !people.is_empty(),
         can_add,
         people,
+        in_plan,
     })
 }
 
@@ -1013,6 +1018,11 @@ pub async fn share_add_recipient_links(state: tauri::State<'_, AppState>, share_
     let caps = capabilities_checked(&state, &account_id, UNREACHABLE).await?;
     if !caps.share_recipient_links {
         return Err(AppError::Validation(UNAVAILABLE.into()));
+    }
+    // Paid Drive plans only: a known free plan is refused before anything is
+    // minted, in the upgrade prompt's words. The server checks too.
+    if read_switches_in_plan(&state, &account_id).await == Some(false) {
+        return Err(AppError::Validation(RECIPIENTS_NOT_IN_PLAN.into()));
     }
     let api = Api::for_account(&state, &account_id).await?;
     let rows = get_listing(&state.api_client, &api).await?;
@@ -1165,6 +1175,7 @@ fn key_refusal(reason: KeyUnavailable) -> &'static str {
         KeyUnavailable::NotOnDevice => KEY_NOT_HERE,
         KeyUnavailable::NotFetchable => KEY_NOT_FETCHABLE,
         KeyUnavailable::Unreachable => KEY_UNREACHABLE,
+        KeyUnavailable::Locked => KEY_LOCKED,
     }
 }
 
@@ -1179,11 +1190,12 @@ mod tests {
             KeyUnavailable::NotOnDevice,
             KeyUnavailable::NotFetchable,
             KeyUnavailable::Unreachable,
+            KeyUnavailable::Locked,
         ]
         .into_iter()
         .map(key_refusal)
         .collect();
-        assert_eq!(sentences.len(), 4);
+        assert_eq!(sentences.len(), 5);
         assert_eq!(key_refusal(KeyUnavailable::Password), PASSWORD_LINK);
     }
 
@@ -1537,7 +1549,6 @@ mod tests {
         };
         assert!(matches!(conflict(r#"{"error":"recipient_link_limit"}"#), AppError::Validation(m) if m == LIMIT));
         assert!(matches!(conflict(""), AppError::Validation(m) if m == LIMIT));
-        assert!(matches!(conflict(r#"{"error":"gate_required"}"#), AppError::Validation(m) if m == GATE_REQUIRED));
         assert!(matches!(conflict(r#"{"error":"gate_quota_exceeded"}"#), AppError::Validation(m) if m == GATE_QUOTA));
         let api = |status, body: &str| create_refusal(AppError::Api { status, body: body.into() });
         // A free plan reads as the plan, never as "sign in again".

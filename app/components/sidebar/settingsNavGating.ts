@@ -11,7 +11,6 @@ export interface GatedSettingsItem {
 
 export interface SettingsNavFlags {
   vpnEnabled: boolean;
-  walletEnabled: boolean;
   apiTokenEnabled: boolean;
   /**
    * Screenshots & Recording: the capture flag AND capture working on this
@@ -31,7 +30,6 @@ export function filterSettingsNavItems<T extends GatedSettingsItem>(
   return items.filter(
     (item) =>
       (flags.vpnEnabled || item.section !== "vpn") &&
-      (flags.walletEnabled || item.section !== "wallets") &&
       (flags.apiTokenEnabled || item.section !== "api-key") &&
       (flags.captureEnabled === true || item.section !== CAPTURE_SETTINGS_SECTION),
   );
@@ -88,7 +86,9 @@ export function resolveSettingsSection(
   const section = requested ?? DEFAULT_SETTINGS_SECTION;
   const available: Record<string, boolean> = {
     vpn: flags.vpnEnabled,
-    wallets: flags.walletEnabled,
+    // The Wallets section was removed with the Wallet page; an old
+    // `?section=wallets` link lands on the default instead of an empty page.
+    wallets: false,
     "api-key": flags.apiTokenEnabled,
     [CAPTURE_SETTINGS_SECTION]: flags.captureEnabled === true,
   };

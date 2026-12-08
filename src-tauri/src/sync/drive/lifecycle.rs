@@ -1230,6 +1230,20 @@ pub(crate) async fn initialize_sync_inner(
         .mass_delete_holds
         .arm(&label, &account_id, is_member, std::path::Path::new(&cfg.sync_path), &seed);
 
+    // Where this drive's local deletes go once the server has Trash: the
+    // engine reads its `delete_permanently` marker at every cycle start, so
+    // it is brought in line with "Skip Trash when deleting" before the
+    // first one. See `sync::trash::setting`.
+    crate::sync::trash::setting::apply_to_drive(pool, &account_id, is_member, PathBuf::from(&cfg.sync_path), folder_dir.clone()).await;
+
+    // Recordings kept in the chosen captures folder while its drive could
+    // not be added are declared before this drive can sync them, when the
+    // folder is in it. Not on a member drive: the folder is never there, and
+    // its recordings would count against the owner's plan.
+    if !is_member {
+        crate::capture::setup::declare_kept_in_starting_drive(pool, &account_id, std::path::Path::new(&cfg.sync_path), &folder_dir).await;
+    }
+
     // Create drive and set HCFS config
     let mut manager = DriveManager::new(PathBuf::from(&cfg.sync_path), folder_dir.clone());
 
@@ -1558,6 +1572,7 @@ pub async fn stop_sync(app: AppHandle) -> Result<()> {
     app_state.preparing.clear_all();
     // Cached remote listings hold the signed-out account's file rows.
     app_state.remote_listing_cache.clear_all();
+    app_state.uploader_attribution.clear_all();
     // Held mass deletes belong to the signed-out account's drives.
     app_state.mass_delete_holds.clear_all();
     // And so do the empty-drive prompts.

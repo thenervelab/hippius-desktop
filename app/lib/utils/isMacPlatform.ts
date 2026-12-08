@@ -38,4 +38,16 @@ export function fileManagerLabel(): string {
   return "Explorer";
 }
 
+/**
+ * The file menus' item that opens the file's folder with the file selected,
+ * in each platform's own words: "Reveal in Finder" on macOS, "Show in
+ * Explorer" on Windows, "Show in folder" on Linux (whose file manager has
+ * no one name).
+ */
+export function revealMenuLabel(): string {
+  if (isMacPlatform()) return "Reveal in Finder";
+  if (isLinuxPlatform()) return "Show in folder";
+  return "Show in Explorer";
+}
+
 export default isMacPlatform;

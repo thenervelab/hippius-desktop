@@ -96,7 +96,8 @@ describe("NdaSettings", () => {
     await screen.findByRole("textbox", { name: "NDA text" });
     fireEvent.click(toggle);
     await waitFor(() => expect(screen.queryByRole("textbox")).toBeNull());
-    expect(invokeMock.mock.calls.map((c) => c[0])).toEqual(["share_get_nda"]);
+    // Only reads: the link's setting, and the saved NDAs the open box offers.
+    expect(invokeMock.mock.calls.map((c) => c[0]).filter((c) => c !== "saved_ndas_list")).toEqual(["share_get_nda"]);
   });
 
   it("shows the upgrade card on the free plan instead of opening the box", async () => {
@@ -137,7 +138,9 @@ describe("NdaSettings", () => {
     expect(screen.queryByRole("alert")).toBeNull();
 
     refusal = { kind: "Validation", message: "The text is too long." };
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    // Found again, not reused: the editor re-renders after the refusal, and on
+    // a slow runner the button is not back yet when the prompt appears.
+    fireEvent.click(await screen.findByRole("button", { name: "Save" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("The text is too long.");
   });
 

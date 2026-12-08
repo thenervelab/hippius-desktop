@@ -432,11 +432,11 @@ fn activate_process_loopback(pid: u32) -> Result<IAudioClient, String> {
             },
         },
     };
-    let mut prop = PROPVARIANT::default();
+    let mut prop = std::mem::ManuallyDrop::new(PROPVARIANT::default());
     // SAFETY: a zeroed PROPVARIANT filled in as a VT_BLOB pointing at
-    // `params`, which outlives the call below. The PROPVARIANT is never
-    // cleared (no PropVariantClear), so the blob is not freed as if
-    // CoTaskMemAlloc'd.
+    // `params`, which outlives the activation call below. `ManuallyDrop`
+    // suppresses `windows`'s `Drop` impl (`PropVariantClear`), which would
+    // otherwise pass the stack address `&params` to `CoTaskMemFree`.
     unsafe {
         let inner = &mut *prop.Anonymous.Anonymous;
         inner.vt = VT_BLOB;
@@ -452,8 +452,13 @@ fn activate_process_loopback(pid: u32) -> Result<IAudioClient, String> {
     // which the operation is dropped and never reads them again: the call
     // copies the blob before it returns).
     let operation = unsafe {
-        ActivateAudioInterfaceAsync(VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK, &IAudioClient::IID, Some(&raw const prop), &handler)
-            .map_err(|e| format!("asking for process loopback: {e}"))?
+        ActivateAudioInterfaceAsync(
+            VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK,
+            &IAudioClient::IID,
+            Some(&raw const *prop),
+            &handler,
+        )
+        .map_err(|e| format!("asking for process loopback: {e}"))?
     };
     done_rx
         .recv_timeout(ACTIVATE_WITHIN)

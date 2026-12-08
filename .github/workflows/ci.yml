@@ -75,13 +75,9 @@ concurrency:
 
 env:
   CARGO_NET_GIT_FETCH_WITH_CLI: "true"
-  # Line tables only, not full debug info, for every CI build (the test
-  # profile inherits dev; Cargo.toml has no profile of its own, so local
-  # builds keep full debug info). Backtraces keep file:line; the target dir,
-  # the links and the saved caches shrink. Workflow-wide on purpose:
-  # rust-cache hashes CARGO_* variables into its key, so every job that
-  # shares a cache must see the same value.
-  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  # `[profile.dev]` in `src-tauri/Cargo.toml` sets `debug = false` (inherited
+  # by `[profile.test]`), so local and CI builds alike omit DWARF debug info
+  # without a workflow-only override.
 
 jobs:
   # Which areas does this PR actually touch? Pure path gate for the Rust jobs
@@ -583,8 +579,7 @@ jobs:
           TAURI_ENV_FILE: ${{ secrets.TAURI_ENV_FILE }}
         run: |
           set -euo pipefail
-          mkdir -p src-tauri
-          printf '%s\n' "$TAURI_ENV_FILE" > src-tauri/.env
+          printf '%s\n' "$TAURI_ENV_FILE" | bash scripts/write-tauri-env.sh
 
       - name: Clippy (Windows, deny warnings)
         working-directory: src-tauri
@@ -704,8 +699,7 @@ jobs:
           TAURI_ENV_FILE: ${{ secrets.TAURI_ENV_FILE }}
         run: |
           set -euo pipefail
-          mkdir -p src-tauri
-          printf '%s\n' "$TAURI_ENV_FILE" > src-tauri/.env
+          printf '%s\n' "$TAURI_ENV_FILE" | bash scripts/write-tauri-env.sh
 
       # Windows Server ships Media Foundation's H.264 and AAC encoders only
       # with the Server Media Foundation feature. Report what this runner has

@@ -10,6 +10,139 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::fs;
 
+fn collect_yaml_files(dir: &std::path::Path, prefix: &str, out: &mut Vec<(String, String)>) {
+    for entry in fs::read_dir(dir).unwrap_or_else(|err| panic!("read {}: {err}", dir.display())) {
+        let entry = entry.expect("dir entry");
+        let path = entry.path();
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let label = format!("{prefix}/{name}");
+        if path.is_dir() {
+            collect_yaml_files(&path, &label, out);
+        } else if path
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("yml") || ext.eq_ignore_ascii_case("yaml"))
+        {
+            out.push((label, fs::read_to_string(&path).expect("read workflow yaml")));
+        }
+    }
+}
+
+fn collect_run_scripts(value: &serde_yaml::Value, out: &mut Vec<String>) {
+    match value {
+        serde_yaml::Value::Mapping(map) => {
+            for (k, v) in map {
+                if k.as_str() == Some("run") {
+                    if let Some(script) = v.as_str() {
+                        out.push(script.to_string());
+                    }
+                } else {
+                    collect_run_scripts(v, out);
+                }
+            }
+        }
+        serde_yaml::Value::Sequence(seq) => {
+            for item in seq {
+                collect_run_scripts(item, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Every CI step that creates `src-tauri/.env` from `TAURI_ENV_FILE` pipes it
+/// through `scripts/write-tauri-env.sh`, so the allowlist applies on every lane
+/// — `ci.yml`, every release lane, and every composite action under
+/// `.github/actions/**` — and no step copies the secret into the file directly.
+#[test]
+fn every_ci_env_file_write_goes_through_the_allowlist_script() {
+    let mut files = Vec::new();
+    for dir in ["../.github/workflows", "../.github/actions"] {
+        let path = std::path::PathBuf::from(format!("{}/{dir}", env!("CARGO_MANIFEST_DIR")));
+        collect_yaml_files(&path, dir, &mut files);
+    }
+
+    let mut writers = 0;
+    for (name, text) in &files {
+        let document: serde_yaml::Value = serde_yaml::from_str(text).unwrap_or_else(|err| panic!("{name} is not valid YAML: {err}"));
+        let mut run_scripts = Vec::new();
+        collect_run_scripts(&document, &mut run_scripts);
+
+        // 1. Inside any executed `run:` script, `src-tauri/.env` may never be
+        // touched directly (blocking `>`, `>>`, `tee`, `cp`, `"src-tauri/.env"`,
+        // `./src-tauri/.env`, etc.), and every reference to `TAURI_ENV_FILE` or
+        // `inputs.tauri-env` (regardless of `${...}` or quoting) must pipe
+        // through `scripts/write-tauri-env.sh`.
+        for script in &run_scripts {
+            for line in script.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')) {
+                assert!(
+                    !line.contains("src-tauri/.env"),
+                    "{name} references src-tauri/.env directly in a run step; pipe through scripts/write-tauri-env.sh instead: {line}"
+                );
+                if line.contains("TAURI_ENV_FILE") || line.contains("inputs.tauri-env") {
+                    assert!(
+                        line.contains("| bash scripts/write-tauri-env.sh"),
+                        "{name} uses TAURI_ENV_FILE / inputs.tauri-env without the allowlist script: {line}"
+                    );
+                    writers += 1;
+                }
+            }
+        }
+
+        // 2. Outside `run:` scripts, any non-comment YAML line mentioning
+        // `TAURI_ENV_FILE` or `inputs.tauri-env` may only be an explicit
+        // `env:`/`with:` binding or the allowlist writer itself.
+        for line in text.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')) {
+            if line.contains("TAURI_ENV_FILE") || line.contains("inputs.tauri-env") {
+                let allowed_binding = line == "TAURI_ENV_FILE: ${{ secrets.TAURI_ENV_FILE }}"
+                    || line == "TAURI_ENV_FILE: ${{ inputs.tauri-env }}"
+                    || line == "tauri-env: ${{ secrets.TAURI_ENV_FILE }}"
+                    || line.contains("| bash scripts/write-tauri-env.sh");
+                assert!(
+                    allowed_binding,
+                    "{name} references TAURI_ENV_FILE / inputs.tauri-env outside an allowlisted binding or write-tauri-env.sh: {line}"
+                );
+            }
+        }
+    }
+    // Guards against silent drift across jobs: currently 10 writers (1 in
+    // rust-ci-setup, 1 in tauri-build, 3 in tauri-beta, 3 in tauri-staging,
+    // 2 in ci.yml).
+    assert!(
+        writers >= 10,
+        "expected at least 10 .env writers across CI workflows/actions, saw {writers}"
+    );
+}
+
+/// Local packaged builds (`pnpm tauri:build` and `scripts/build-mac-local.sh`)
+/// must run `scripts/dev-env.mjs --build` before `tauri build` so non-allowlisted
+/// keys in a developer's `src-tauri/.env` are stripped before bundling.
+#[test]
+fn local_packaged_builds_filter_env_with_build_flag() {
+    let package_json: serde_json::Value = serde_json::from_str(&repo_file("../package.json")).expect("package.json is valid JSON");
+    let tauri_build_script = package_json["scripts"]["tauri:build"]
+        .as_str()
+        .expect("package.json defines scripts[\"tauri:build\"]");
+    let dev_env_pos = tauri_build_script
+        .find("scripts/dev-env.mjs --build")
+        .expect("package.json tauri:build must invoke scripts/dev-env.mjs --build");
+    let build_pos = tauri_build_script
+        .find("tauri build")
+        .expect("package.json tauri:build invokes tauri build");
+    assert!(
+        dev_env_pos < build_pos,
+        "package.json tauri:build must run scripts/dev-env.mjs --build BEFORE tauri build"
+    );
+
+    let mac_local = repo_file("../scripts/build-mac-local.sh");
+    let lines = code_lines(&mac_local);
+    let mac_dev_env = position_of(&lines, "scripts/dev-env.mjs --build").expect("scripts/build-mac-local.sh must invoke scripts/dev-env.mjs --build");
+    let mac_tauri_build = position_of(&lines, "tauri build").expect("scripts/build-mac-local.sh invokes tauri build");
+    assert!(
+        mac_dev_env < mac_tauri_build,
+        "scripts/build-mac-local.sh must run scripts/dev-env.mjs --build BEFORE tauri build"
+    );
+}
+
 fn repo_file(relative: &str) -> String {
     let path = format!("{}/{relative}", env!("CARGO_MANIFEST_DIR"));
     fs::read_to_string(&path).unwrap_or_else(|err| panic!("read {path}: {err}"))
@@ -1248,5 +1381,158 @@ fn our_own_runners_never_run_a_fork_pull_request() {
     for lane in ["tauri-staging.yml", "tauri-beta.yml", "tauri-build.yml"] {
         let text = repo_file(&format!("../.github/workflows/{lane}"));
         assert!(!text.contains("CI_RUNS_ON"), "{lane} must build on GitHub-hosted runners");
+    }
+}
+
+/// Non-comment lines belonging to a top-level TOML `[section]` header.
+fn toml_section<'a>(text: &'a str, header: &str) -> Vec<&'a str> {
+    let mut in_section = false;
+    let mut out = Vec::new();
+    for raw in text.lines() {
+        let line = raw.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let header_candidate = line.split('#').next().unwrap_or("").trim();
+        if header_candidate.starts_with('[') && header_candidate.ends_with(']') {
+            in_section = header_candidate == header;
+            continue;
+        }
+        if in_section {
+            out.push(line);
+        }
+    }
+    out
+}
+
+/// Release builds must never ship Tauri's web inspector (`devtools`) enabled by
+/// default: having `'devtools'` on `[dependencies].tauri` exposes DevTools in
+/// every production window. DevTools stays behind the opt-in `release-devtools`
+/// Cargo feature, and `main.rs` gates `open_devtools()` on `debug_assertions` or
+/// that feature.
+#[test]
+fn release_builds_keep_devtools_off_by_default() {
+    let cargo_toml = repo_file("Cargo.toml");
+
+    let deps = toml_section(&cargo_toml, "[dependencies]");
+    // Walk the `tauri = { ... }` dependency block only.
+    let mut in_tauri_dep = false;
+    let mut saw_tauri_dep = false;
+    for line in &deps {
+        if line.starts_with("tauri =") || line.starts_with("tauri=") {
+            in_tauri_dep = true;
+            saw_tauri_dep = true;
+        }
+        if in_tauri_dep {
+            assert!(
+                !line.contains("\"devtools\"") && !line.contains("'devtools'"),
+                "src-tauri/Cargo.toml must not enable `devtools` on `tauri` by default: {line}"
+            );
+            if line.contains('}') {
+                in_tauri_dep = false;
+            }
+        }
+    }
+    assert!(saw_tauri_dep, "expected `tauri` entry in [dependencies]");
+
+    let features = toml_section(&cargo_toml, "[features]");
+    assert!(
+        features.contains(&"release-devtools = [\"tauri/devtools\"]"),
+        "expected opt-in `release-devtools = [\"tauri/devtools\"]` feature in [features]"
+    );
+    for line in &features {
+        if line.starts_with("default ") || line.starts_with("default=") {
+            assert!(!line.contains("devtools"), "default features must not enable devtools: {line}");
+        }
+    }
+
+    for lane in ["tauri-staging.yml", "tauri-beta.yml", "tauri-build.yml"] {
+        let text = repo_file(&format!("../.github/workflows/{lane}"));
+        for line in code_lines(&text) {
+            assert!(
+                !line.contains("--features") || !line.contains("devtools"),
+                "{lane} must not pass a devtools feature: {line}"
+            );
+        }
+    }
+
+    let main_rs = repo_file("src/main.rs");
+    let main_lines: Vec<&str> = main_rs.lines().map(str::trim).collect();
+    let open_positions: Vec<usize> = main_lines
+        .iter()
+        .enumerate()
+        .filter(|(_, line)| !line.starts_with("//") && line.contains("open_devtools("))
+        .map(|(idx, _)| idx)
+        .collect();
+    assert!(!open_positions.is_empty(), "expected at least one open_devtools() call in src/main.rs");
+    for open_pos in open_positions {
+        let window_start = open_pos.saturating_sub(4);
+        assert!(
+            main_lines[window_start..open_pos].contains(&"#[cfg(any(debug_assertions, feature = \"release-devtools\"))]"),
+            "open_devtools() at src/main.rs:{} must be gated with #[cfg(any(debug_assertions, feature = \"release-devtools\"))]",
+            open_pos + 1
+        );
+    }
+}
+
+/// Dev and test builds omit DWARF debug info (`[profile.dev] debug = false`)
+/// and desktop-only `[lib]` builds only `rlib` (no unused mobile `staticlib` /
+/// `cdylib` artifacts), keeping `src-tauri/target/` and CI caches compact.
+#[test]
+fn dev_profile_omits_debug_info_and_lib_is_rlib_only() {
+    let cargo_toml = repo_file("Cargo.toml");
+
+    let dev_profile = toml_section(&cargo_toml, "[profile.dev]");
+    assert!(
+        dev_profile.contains(&"debug = false"),
+        "src-tauri/Cargo.toml must set `debug = false` under [profile.dev]"
+    );
+
+    let lib = toml_section(&cargo_toml, "[lib]");
+    assert!(
+        lib.contains(&"crate-type = [\"rlib\"]"),
+        "src-tauri/Cargo.toml [lib] must set `crate-type = [\"rlib\"]` only"
+    );
+    for line in &lib {
+        assert!(
+            !line.contains("staticlib") && !line.contains("cdylib"),
+            "desktop-only [lib] must not emit staticlib/cdylib: {line}"
+        );
+    }
+
+    let ci = repo_file("../.github/workflows/ci.yml");
+    for line in code_lines(&ci) {
+        assert!(
+            !line.contains("CARGO_PROFILE_DEV_DEBUG"),
+            "ci.yml must not override `[profile.dev]` debug setting via CARGO_PROFILE_DEV_DEBUG: {line}"
+        );
+    }
+}
+
+/// Signed release workflows build cleanly without restoring or saving shared build caches
+/// while signing credentials are in scope.
+#[test]
+fn release_workflows_do_not_restore_build_caches() {
+    for lane in ["tauri-staging.yml", "tauri-beta.yml", "tauri-build.yml"] {
+        let text = repo_file(&format!("../.github/workflows/{lane}"));
+        let document: serde_yaml::Value = serde_yaml::from_str(&text).unwrap_or_else(|e| panic!("{lane} parses: {e}"));
+        for (job_name, body) in document["jobs"].as_mapping().unwrap_or_else(|| panic!("{lane} has jobs")) {
+            for step in body["steps"].as_sequence().into_iter().flatten() {
+                let uses = step["uses"].as_str().unwrap_or_default();
+                assert!(
+                    !uses.starts_with("swatinem/rust-cache@")
+                        && !uses.starts_with("actions/cache@")
+                        && !uses.starts_with("actions/cache/restore@")
+                        && !uses.starts_with("actions/cache/save@"),
+                    "{lane} job {job_name:?} must not use build cache action {uses:?}"
+                );
+                if uses.starts_with("actions/setup-node@") {
+                    assert!(
+                        step["with"].get("cache").is_none(),
+                        "{lane} job {job_name:?} must not enable `cache:` on actions/setup-node"
+                    );
+                }
+            }
+        }
     }
 }

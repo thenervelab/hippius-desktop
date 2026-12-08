@@ -240,17 +240,17 @@ const DOCX = "/home/arham/Downloads/sample_document.docx";
 const PPTX = "/home/arham/Downloads/sample_presentation.pptx";
 
 describe.skipIf(!existsSync(DOCX))("DocumentPreview against a real .docx", () => {
-  it("renders paginated Word pages the pager can count", async () => {
+  it("renders paginated Word pages inside a sandboxed iframe", async () => {
     serveBytes(new Uint8Array(readFileSync(DOCX)));
     const { container } = render(<DocumentPreview localPath="/drive/a.docx" />);
 
-    // `section.docx` is the page element the pager's selector targets; if
-    // docx-preview stopped emitting it the pager would silently read zero.
     await waitFor(
-      () => expect(container.querySelectorAll("section.docx").length).toBeGreaterThan(0),
+      () => expect(container.querySelector("iframe[sandbox='']")).not.toBeNull(),
       { timeout: 15000 },
     );
-    expect(container.textContent?.length ?? 0).toBeGreaterThan(0);
+    const frame = container.querySelector<HTMLIFrameElement>("iframe[sandbox='']");
+    expect(Number(frame?.getAttribute("data-page-count") ?? "0")).toBeGreaterThan(0);
+    expect(frame?.getAttribute("srcdoc")).toContain("section");
   }, 30000);
 
   it("reports a corrupt document instead of rendering a blank page", async () => {
@@ -264,7 +264,7 @@ describe.skipIf(!existsSync(DOCX))("DocumentPreview against a real .docx", () =>
 });
 
 describe.skipIf(!existsSync(PPTX))("PresentationPreview against a real .pptx", () => {
-  it("renders real slides with a slide count", async () => {
+  it("renders real slides inside sandboxed iframes with a slide count", async () => {
     serveBytes(new Uint8Array(readFileSync(PPTX)));
     const { container } = render(<PresentationPreview localPath="/drive/a.pptx" />);
 
@@ -272,8 +272,10 @@ describe.skipIf(!existsSync(PPTX))("PresentationPreview against a real .pptx", (
       () => expect(screen.getAllByRole("tab", { name: /^Slide \d+$/ }).length).toBeGreaterThan(0),
       { timeout: 15000 },
     );
-    // Slides are drawn as SVG, not as a text dump.
-    expect(container.querySelector("svg")).not.toBeNull();
+    await waitFor(
+      () => expect(container.querySelector("iframe[sandbox='']")).not.toBeNull(),
+      { timeout: 15000 },
+    );
   }, 30000);
 
   it("reports a file it cannot open", async () => {

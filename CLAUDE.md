@@ -12,7 +12,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Overview
 
-Hippius Desktop is a Tauri 2.0 application combining a Next.js 15 frontend with a Rust backend. It provides encrypted file sync, blockchain wallet management, VM provisioning, and billing — all integrated with the Hippius/Bittensor network.
+Hippius Desktop is a Tauri 2.0 application combining a Next.js 15 frontend with a Rust backend. It provides encrypted file sync, screen capture, sharing, VM provisioning, and billing — all integrated with the Hippius/Bittensor network.
 
 ## Coding rules
 
@@ -90,14 +90,15 @@ Development and all three release lanes live in the **public** repo `thenervelab
 - **A push that changes nothing the artifact can see cuts no release.** All three workflows carry a `paths-ignore` denylist (markdown, `docs/`, `.claude/`, `.vscode/`, the ignore files); everything else builds, `.github/**` included. It is a denylist so a path nobody listed still ships. Run the workflow manually when a skipped push does need a release — `workflow_dispatch` ignores path filters.
 - `hcfs-bump.yml` bases its PR on `staging`, not the default branch: an engine pin must be proven by a staging build and the `e2e-live` lane before it can reach production.
 
-### `src-tauri/.env` and `INDEXER_API_KEY`
+### `src-tauri/.env`
 
-`src-tauri/.env` is gitignored, bundled as a Tauri resource, and loaded at runtime by dotenvy (`main.rs`). It must carry `INDEXER_API_KEY`: the indexer answers **401** without it, so `api/indexer.rs::IndexerClient` fails and EVERY indexer-backed surface — the home page's storage card, the storage total, the billing charts — renders a **confident zero instead of an error**. A build with no key looks healthy and the symptom reads as a data bug, which is why the key is guarded in three places rather than documented once.
+`src-tauri/.env` is gitignored, bundled as a Tauri resource, and loaded by dotenvy (`main.rs`); it carries only optional overrides (`HIPPIUS_INDEXER_URL`, `HIPPIUS_CONSOLE_BASE_URL`), because the indexer authenticates with the session token (`api/indexer.rs::IndexerClient::for_session`).
 
-- **Local dev**: `pnpm setup:env` (`scripts/dev-env.mjs`) resolves the key from `$INDEXER_API_KEY` or from an installed Hippius build's bundled `.env`, and writes it. It is Node, not bash, deliberately: `pnpm tauri:dev` runs it on every start, and a bash wrapper makes the project's primary dev command fail outright on a Windows machine without Git Bash on PATH. Its parse/rewrite/resolve helpers are pure and unit-tested (`scripts/__tests__/devEnv.test.mjs`), because the script rewrites a gitignored file in place. `pnpm tauri:dev` and `pnpm tauri:build` run it in `--soft` mode first, so a missing key is a loud warning rather than a hard block — everything except indexer data works without it. Harvesting from an installed app is deliberate: the same key ships in every distributed build and is extractable from any of them. The key is cached in a `OnceLock` for the process lifetime — **restart the app**, a hot reload won't pick it up.
-- **`.env.example`** is the committed template listing every var the app reads (`INDEXER_API_KEY`, optional `HIPPIUS_INDEXER_URL` / `HIPPIUS_CONSOLE_BASE_URL`).
-- **CI**: both release workflows (`tauri-build.yml` prod, `tauri-staging.yml`) write the file from the **`TAURI_ENV_FILE`** repository secret through `scripts/write-tauri-env.sh`, which **fails the build** when the result carries no key. Do not read `secrets.INDEXER_API_KEY` directly — an undefined secret expands to the empty string, so a prod release would bundle an empty key and ship the zeros. `ci.yml` writes the same file but deliberately does NOT gate on the key: it only needs the file to exist for `cargo check`.
-- **Every channel mints share links at the production console.** `tauri-staging.yml` still sets `HIPPIUS_RELEASE_CHANNEL: staging` on the build step, and the compile-time channel — now `src-tauri/src/release_channel.rs` — decides only whether the build honors a `HIPPIUS_CONSOLE_BASE_URL` override (dev and staging do; production and beta do not). Compile-time on purpose: an `.env` line is a file that can be copied between lanes, whereas a build-step env var cannot leave the workflow that sets it.
+- **Indexer errors are structured kinds**: no session yet → `Auth` (quiet boot gap), 401 or no stored token → `SessionRejected`, locked keychain → `KeychainUnavailable`, 403 and the rest → `Api`; screens pick copy by kind via `errorUtils.loadFailureCopy`.
+- **Overrides are channel-gated** (`api/endpoint.rs`): `HIPPIUS_INDEXER_URL` / `HIPPIUS_API_BASE_URL` apply only on dev and staging, https only (loopback http in debug), trusted Hippius hosts only on non-debug staging, because those clients send the user's token.
+- **`scripts/dev-env.mjs`** creates the file from `.env.example`; with `--build` (`tauri:build`, `build:mac-local`) it strips non-allowlisted keys and prints only known names plus a count. Node, not bash, so `pnpm tauri:dev` runs on Windows without Git Bash.
+- **CI** writes the file from the `TAURI_ENV_FILE` secret through `scripts/write-tauri-env.sh` (the allowlist) in every workflow; pinned by `release_lane_pins.rs` and `scripts/__tests__/devEnv.test.mjs`.
+- **Every channel mints share links at the production console**; the compile-time channel (`src-tauri/src/release_channel.rs`, set by `HIPPIUS_RELEASE_CHANNEL` on the build step) decides which builds honor endpoint overrides — compile-time because an `.env` line can be copied between lanes and a build-step env var cannot.
 
 ## Architecture
 

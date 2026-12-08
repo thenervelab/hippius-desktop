@@ -211,11 +211,6 @@ jobs:
           rustup target add --toolchain "${channel}" aarch64-apple-darwin x86_64-apple-darwin
           rustup show
 
-      - name: Rust cache
-        uses: swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
-        with:
-          workspaces: './src-tauri -> target'
-
       - name: Setup Node
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
@@ -227,22 +222,11 @@ jobs:
           version: 10.34.7
           run_install: false
 
-      - name: PNPM store path
-        run: echo "STORE_PATH=$(pnpm store path --silent)" >> "$GITHUB_ENV"
-
-      - name: PNPM cache
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with:
-          path: ${{ env.STORE_PATH }}
-          key: ${{ runner.os }}-pnpm-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: ${{ runner.os }}-pnpm-
-
       - name: Install deps
         run: pnpm install --frozen-lockfile
 
-      # The script fails the build when the secret carries no INDEXER_API_KEY —
-      # without it the app renders indexer-backed screens as zeros rather than
-      # errors, so a broken staging build looks healthy to testers.
+      # Write only allowlisted optional config variables (HIPPIUS_INDEXER_URL,
+      # HIPPIUS_CONSOLE_BASE_URL) into src-tauri/.env for bundling.
       - name: Create src-tauri/.env
         shell: bash
         env:
@@ -331,9 +315,8 @@ jobs:
             # extension. A build like that looks complete and is not — testers
             # spent days in August 2026 concluding "Share with Hippius is
             # broken" from one, because the only trace of the difference was a
-            # log line nobody opens. Same rule as write-tauri-env.sh's missing
-            # INDEXER_API_KEY: a silent degradation that reads as a product bug
-            # has to announce itself. Deliberately NOT a hard failure — staging
+            # log line nobody opens. A silent degradation that reads as a product
+            # bug should announce itself. Deliberately NOT a hard failure — staging
             # is also used to test everything unrelated to Finder, so losing the
             # whole build to a lapsed secret costs more than it saves. Swap this
             # for `exit 1` if that trade ever changes.
@@ -354,7 +337,8 @@ jobs:
           CARGO_NET_GIT_FETCH_WITH_CLI: "true"
           # Compile-time channel (release_channel.rs). Staging reports itself
           # as staging, which is what disables its update checks — it has no
-          # manifest — and what lets it honour a console override.
+          # manifest — and what lets it honour runtime endpoint overrides
+          # (HIPPIUS_CONSOLE_BASE_URL, HIPPIUS_INDEXER_URL, HIPPIUS_API_BASE_URL).
           HIPPIUS_RELEASE_CHANNEL: staging
         with:
           tagName: v__VERSION__-staging
@@ -577,7 +561,8 @@ jobs:
           CARGO_NET_GIT_FETCH_WITH_CLI: "true"
           # Compile-time channel (release_channel.rs). Staging reports itself
           # as staging, which is what disables its update checks — it has no
-          # manifest — and what lets it honour a console override.
+          # manifest — and what lets it honour runtime endpoint overrides
+          # (HIPPIUS_CONSOLE_BASE_URL, HIPPIUS_INDEXER_URL, HIPPIUS_API_BASE_URL).
           HIPPIUS_RELEASE_CHANNEL: staging
         with:
           tagName: v__VERSION__-staging
@@ -713,7 +698,8 @@ jobs:
           CARGO_NET_GIT_FETCH_WITH_CLI: "true"
           # Compile-time channel (release_channel.rs). Staging reports itself
           # as staging, which is what disables its update checks — it has no
-          # manifest — and what lets it honour a console override.
+          # manifest — and what lets it honour runtime endpoint overrides
+          # (HIPPIUS_CONSOLE_BASE_URL, HIPPIUS_INDEXER_URL, HIPPIUS_API_BASE_URL).
           HIPPIUS_RELEASE_CHANNEL: staging
         with:
           tagName: v__VERSION__-staging

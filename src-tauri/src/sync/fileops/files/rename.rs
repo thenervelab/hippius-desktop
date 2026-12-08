@@ -1,12 +1,13 @@
 //! In-place file/folder rename inside a sync drive.
 
-use super::pathops::{derive_relative_name, ensure_within};
+use super::pathops::{RelativePathError, derive_relative_name, ensure_existing_ancestors_within, split_safe_relative_path};
 use super::synced_state::synced_paths_for_label;
 use crate::error::Result;
 use hcfs_client::engine::runner::trigger_sync;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::ffi::OsStr;
+use std::path::Path;
 use tracing::info;
 
 /// Request to rename a single file or folder, used by the `rename_entry` command.
@@ -70,6 +71,54 @@ pub(super) fn validate_new_name(new_name: &str) -> Result<&str> {
     Ok(name)
 }
 
+/// Whether an existing destination entry is actually the same directory entry
+/// as the source (a case-only or normalization-only rename on a case- or
+/// normalization-insensitive filesystem), without following symlinks — both
+/// metadata values must come from `symlink_metadata`.
+///
+/// Directories: the same device and inode is enough. A directory cannot have
+/// a second hard link under another name, so a matching inode means the
+/// destination path resolves to the source itself. This covers APFS, where
+/// NFC "café" and NFD "cafe\u{301}" name the same folder but are not equal
+/// under `to_lowercase`, and where a directory's `nlink` counts its
+/// subdirectories, so the single-link test below does not apply.
+///
+/// Files: a hard link shares the inode under a different name, so the inode
+/// match only counts when there is a single link or the names differ by case.
+fn is_same_dir_entry(entry_meta: &std::fs::Metadata, dest_meta: &std::fs::Metadata, old_basename: &str, new_name: &str) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let same_inode = entry_meta.dev() == dest_meta.dev() && entry_meta.ino() == dest_meta.ino();
+        if entry_meta.is_dir() && dest_meta.is_dir() {
+            return same_inode;
+        }
+        same_inode && (entry_meta.nlink() == 1 || old_basename.to_lowercase() == new_name.to_lowercase())
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (entry_meta, dest_meta);
+        old_basename.to_lowercase() == new_name.to_lowercase()
+    }
+}
+
+/// Join drive-relative path segments with `/` on every platform.
+///
+/// The engine's synced rel-paths always use `/`, and `folder_settlement`
+/// matches them by string prefix. `PathBuf::join` would use `\` on Windows,
+/// so a nested folder such as `sub/folder` would never match its synced
+/// children and the unsettled-folder guard would report it settled.
+fn engine_rel_path<'a>(segments: impl IntoIterator<Item = &'a OsStr>) -> String {
+    let mut out = String::new();
+    for segment in segments {
+        if !out.is_empty() {
+            out.push('/');
+        }
+        out.push_str(&segment.to_string_lossy());
+    }
+    out
+}
+
 /// Rename a file or directory in place inside `sync_root`.
 ///
 /// `old_rel` is the entry's current drive-relative path; `new_name` must be a
@@ -82,7 +131,7 @@ pub(super) fn validate_new_name(new_name: &str) -> Result<&str> {
 /// - **Destination pre-check**: `std::fs::rename` silently REPLACES an
 ///   existing destination file on Unix, so without it a name collision would
 ///   clobber another synced file. A case-only rename ("file.txt" →
-///   "File.txt") is told apart from a real clash by canonical-path equality —
+///   "File.txt") is told apart from a real clash by [`is_same_dir_entry`] —
 ///   on case-insensitive filesystems (macOS default) the "existing"
 ///   destination IS the source. The exists→rename window is a TOCTOU gap we
 ///   accept for a single-user desktop UI; the sync engine reconciles either
@@ -100,28 +149,63 @@ pub(super) fn validate_new_name(new_name: &str) -> Result<&str> {
 ///   gap needs an engine-side accessor for server-known paths
 ///   (hcfs-client `state.remote`); tracked follow-up.
 async fn rename_entry_inner(sync_root: &Path, old_rel: &str, new_name: &str, synced_rel_paths: Option<&[String]>) -> Result<String> {
-    // ensure_within here fails when the joined path can't canonicalize — i.e.
-    // the file isn't on disk locally → NotFound (keeps the helpful message).
-    let old_abs = ensure_within(sync_root, &sync_root.join(old_rel)).map_err(|_| {
-        crate::error::AppError::NotFound("File is not available on this device yet — only locally synced files can be renamed".into())
-    })?;
+    let (parent_rel, file_name) = match split_safe_relative_path(old_rel) {
+        Ok(parts) => parts,
+        Err(RelativePathError::Empty) => {
+            // Rejecting an invalid rename target (the sync root) → Validation.
+            return Err(crate::error::AppError::Validation("Cannot rename the sync folder itself".into()));
+        }
+        Err(RelativePathError::Traversal) => {
+            return Err(crate::error::AppError::Validation("Path is outside the sync folder".into()));
+        }
+    };
 
-    let old_basename = old_abs.file_name().and_then(|n| n.to_str()).unwrap_or_default().to_string();
-    if old_rel.is_empty() || old_basename.is_empty() {
-        // Rejecting an invalid rename target (the sync root) → Validation.
-        return Err(crate::error::AppError::Validation("Cannot rename the sync folder itself".into()));
+    // Canonicalizing the root or missing local parent/entry fails when the
+    // drive or file is not on disk locally → NotFound, keeping the helpful
+    // message rather than a raw Io error.
+    let not_local = || crate::error::AppError::NotFound("File is not available on this device yet — only locally synced files can be renamed".into());
+    let canonical_root = tokio::fs::canonicalize(sync_root).await.map_err(|_| not_local())?;
+    let canonical_parent = if parent_rel.as_os_str().is_empty() {
+        canonical_root.clone()
+    } else {
+        let parent_path = sync_root.join(&parent_rel);
+        match tokio::fs::canonicalize(&parent_path).await {
+            Ok(p) => p,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                // Reject an escaping symlink ancestor as Validation even when
+                // the full path beneath it does not exist locally.
+                ensure_existing_ancestors_within(sync_root, &canonical_root, &parent_rel).await?;
+                return Err(not_local());
+            }
+            Err(_) => return Err(not_local()),
+        }
+    };
+    if !canonical_parent.starts_with(&canonical_root) {
+        return Err(crate::error::AppError::Validation("Path is outside the sync folder".into()));
     }
+
+    // Operate on `canonical_parent.join(&file_name)` with `symlink_metadata`
+    // rather than canonicalizing the entry itself, so renaming an in-drive
+    // symlink renames the symlink rather than its target.
+    let entry = canonical_parent.join(&file_name);
+    let entry_meta = tokio::fs::symlink_metadata(&entry).await.map_err(|_| not_local())?;
+    let old_basename = file_name.to_string_lossy();
     if old_basename == new_name {
         return Err(crate::error::AppError::Validation("New name is the same as the current name".into()));
     }
 
+    let normalized_rel_str = engine_rel_path(parent_rel.iter().chain(std::iter::once(file_name.as_os_str())));
+
     // Rename keeps its historical posture on a missing map (`Unknown` proceeds):
     // it is a local operation the sync engine reconciles either way. Folder
     // SHARE, which reads the same helper, refuses on `Unknown` instead, because
-    // it hands the folder's bytes to a third party.
-    if old_abs.is_dir()
+    // it hands the folder's bytes to a third party. Only real directories (not
+    // symlinks or Windows junctions, which std reports as symlinks) are checked.
+    let entry_is_link = entry_meta.file_type().is_symlink();
+    if !entry_is_link
+        && entry_meta.is_dir()
         && matches!(
-            super::synced_state::folder_settlement(sync_root, old_rel, synced_rel_paths),
+            super::synced_state::folder_settlement(sync_root, &normalized_rel_str, synced_rel_paths),
             super::synced_state::FolderSettlement::Pending
         )
     {
@@ -133,15 +217,9 @@ async fn rename_entry_inner(sync_root: &Path, old_rel: &str, new_name: &str, syn
         ));
     }
 
-    // `parent()` is Some for any canonical path below the root we just
-    // guarded against, but stay total rather than panic on the impossible.
-    let parent_dir = old_abs
-        .parent()
-        .ok_or_else(|| crate::error::AppError::Validation("Cannot rename the sync folder itself".into()))?;
-    let new_abs = parent_dir.join(new_name);
-
-    if tokio::fs::try_exists(&new_abs).await.unwrap_or(false) {
-        let same_entry = tokio::fs::canonicalize(&new_abs).await.is_ok_and(|c| c == old_abs);
+    let new_abs = canonical_parent.join(new_name);
+    if let Ok(dest_meta) = tokio::fs::symlink_metadata(&new_abs).await {
+        let same_entry = is_same_dir_entry(&entry_meta, &dest_meta, &old_basename, new_name);
         if !same_entry {
             // The destination name is already taken — a rejected rename target → Validation.
             return Err(crate::error::AppError::Validation(format!(
@@ -151,20 +229,11 @@ async fn rename_entry_inner(sync_root: &Path, old_rel: &str, new_name: &str, syn
     }
 
     // The actual rename failing is an I/O fault → Io (#[from]).
-    tokio::fs::rename(&old_abs, &new_abs).await?;
+    tokio::fs::rename(&entry, &new_abs).await?;
 
-    // New rel path = old rel parent + new name, built from the caller's
-    // `old_rel` rather than the canonical absolute path. NOTE: `Path::join`
-    // appends with the OS separator, so on Windows a forward-slash `old_rel`
-    // yields a backslash-joined final segment. The value is informational —
-    // the FE displays nothing from it today — so this is acceptable.
-    let new_rel = Path::new(old_rel)
-        .parent()
-        .filter(|p| !p.as_os_str().is_empty())
-        .map_or_else(|| PathBuf::from(new_name), |p| p.join(new_name))
-        .to_string_lossy()
-        .to_string();
-    Ok(new_rel)
+    // New rel path = normalized rel parent + new name, `/`-joined like the
+    // engine's paths on every platform.
+    Ok(engine_rel_path(parent_rel.iter().chain(std::iter::once(OsStr::new(new_name)))))
 }
 
 /// Resolve which drive root a rename runs in, and the label whose synced
@@ -408,6 +477,17 @@ mod tests {
         assert!(matches!(err, crate::error::AppError::NotFound(_)), "got: {err:?}");
     }
 
+    /// A drive whose folder is gone (unmounted volume, folder deleted) maps
+    /// to the same NotFound message as a missing file, not a raw Io error.
+    #[tokio::test]
+    async fn rename_entry_inner_maps_missing_drive_folder_to_not_found() {
+        let tmp = tempfile::tempdir().unwrap();
+        let gone_root = tmp.path().join("unmounted-drive");
+        let err = rename_entry_inner(&gone_root, "a.txt", "b.txt", None).await.unwrap_err();
+        assert!(matches!(err, crate::error::AppError::NotFound(_)), "got: {err:?}");
+        assert!(err.to_string().contains("not available on this device"), "got: {err}");
+    }
+
     #[tokio::test]
     async fn rename_entry_inner_rejects_existing_destination_without_clobbering() {
         let tmp = tempfile::tempdir().unwrap();
@@ -453,6 +533,73 @@ mod tests {
 
         let root_rename = rename_entry_inner(root, "", "new-root", None).await.unwrap_err();
         assert!(root_rename.to_string().contains("sync folder itself"), "got: {root_rename}");
+
+        tokio::fs::create_dir_all(root.join("sub")).await.unwrap();
+        let dot_err = rename_entry_inner(root, ".", "new-root", None).await.unwrap_err();
+        assert!(dot_err.to_string().contains("sync folder itself"), "got: {dot_err}");
+        let dotdot_err = rename_entry_inner(root, "sub/..", "new-root", None).await.unwrap_err();
+        assert!(matches!(dotdot_err, crate::error::AppError::Validation(_)), "got: {dotdot_err:?}");
+        assert!(root.exists(), "sync root must not be renamed");
+    }
+
+    /// A symlink living OUTSIDE the drive that points to an in-drive file must
+    /// be rejected as Validation without renaming the in-drive target.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn rename_entry_inner_refuses_outer_symlink_pointing_into_drive() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("drive");
+        tokio::fs::create_dir_all(&root).await.unwrap();
+        tokio::fs::write(root.join("keep.txt"), b"keep").await.unwrap();
+        let outer_link = tmp.path().join("outer-link");
+        std::os::unix::fs::symlink(root.join("keep.txt"), &outer_link).unwrap();
+
+        let err = rename_entry_inner(&root, "../outer-link", "renamed.txt", None).await.unwrap_err();
+        assert!(matches!(err, crate::error::AppError::Validation(_)), "got: {err:?}");
+        assert!(std::fs::symlink_metadata(&outer_link).is_ok(), "outer link must survive");
+        assert_eq!(tokio::fs::read(root.join("keep.txt")).await.unwrap(), b"keep");
+        assert!(!root.join("renamed.txt").exists());
+    }
+
+    /// Absolute paths are rejected as Validation (never mapped to NotFound).
+    #[tokio::test]
+    async fn rename_entry_inner_rejects_absolute_path_as_validation() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("drive");
+        tokio::fs::create_dir_all(&root).await.unwrap();
+        let abs = root.join("a.txt").to_string_lossy().to_string();
+
+        let err = rename_entry_inner(&root, &abs, "b.txt", None).await.unwrap_err();
+        assert!(matches!(err, crate::error::AppError::Validation(_)), "got: {err:?}");
+    }
+
+    /// Renaming an in-drive symlink renames the symlink itself and leaves its
+    /// target untouched (and refuses to clobber the target when given its name).
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn rename_entry_inner_renames_in_drive_symlink_not_its_target() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("drive");
+        tokio::fs::create_dir_all(&root).await.unwrap();
+        let real = root.join("real.txt");
+        tokio::fs::write(&real, b"real-data").await.unwrap();
+        let link = root.join("link.txt");
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+
+        // Attempting to rename the symlink onto its own target's name must be
+        // refused as a collision rather than clobbering `real.txt`.
+        let clash = rename_entry_inner(&root, "link.txt", "real.txt", None).await.unwrap_err();
+        assert!(matches!(clash, crate::error::AppError::Validation(_)), "got: {clash:?}");
+        assert_eq!(tokio::fs::read(&real).await.unwrap(), b"real-data");
+
+        let new_rel = rename_entry_inner(&root, "link.txt", "renamed-link.txt", None).await.unwrap();
+        assert_eq!(new_rel, "renamed-link.txt");
+        assert!(std::fs::symlink_metadata(&link).is_err(), "old symlink name must be gone");
+        assert!(
+            std::fs::symlink_metadata(root.join("renamed-link.txt")).unwrap().file_type().is_symlink(),
+            "renamed entry must still be a symlink"
+        );
+        assert_eq!(tokio::fs::read(&real).await.unwrap(), b"real-data", "target must survive untouched");
     }
 
     #[tokio::test]
@@ -475,6 +622,142 @@ mod tests {
         let new_rel = rename_entry_inner(root, "album", "holiday", Some(&synced_paths)).await.unwrap();
         assert_eq!(new_rel, "holiday");
         assert!(root.join("holiday/on-disk.jpg").exists());
+    }
+
+    #[test]
+    fn engine_rel_path_joins_with_forward_slashes() {
+        let joined = engine_rel_path(["sub", "folder", "x.txt"].map(OsStr::new));
+        assert_eq!(joined, "sub/folder/x.txt");
+        assert_eq!(engine_rel_path([OsStr::new("top")]), "top");
+    }
+
+    /// The settlement check matches by `/` prefix: a `\`-joined nested path
+    /// (what `PathBuf::join` produces on Windows) finds no children and
+    /// reports Settled, so the guard depends on `engine_rel_path`'s `/`.
+    #[test]
+    fn folder_settlement_needs_forward_slash_rel_path_for_nested_folders() {
+        use super::super::synced_state::{FolderSettlement, folder_settlement};
+        let tmp = tempfile::tempdir().unwrap();
+        let synced = vec!["sub/folder/missing.txt".to_string()];
+        assert_eq!(folder_settlement(tmp.path(), "sub\\folder", Some(&synced)), FolderSettlement::Settled);
+        let rel = engine_rel_path(["sub", "folder"].map(OsStr::new));
+        assert_eq!(folder_settlement(tmp.path(), &rel, Some(&synced)), FolderSettlement::Pending);
+    }
+
+    #[tokio::test]
+    async fn rename_entry_inner_nested_folder_blocks_when_synced_children_missing() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        tokio::fs::create_dir_all(root.join("sub/folder")).await.unwrap();
+
+        let synced_paths = vec!["sub/folder/locally-deleted.jpg".to_string()];
+        let err = rename_entry_inner(root, "sub/folder", "renamed", Some(&synced_paths)).await.unwrap_err();
+        assert!(err.to_string().contains("still syncing"), "got: {err}");
+        assert!(root.join("sub/folder").exists());
+    }
+
+    /// Two hard links share an inode but are different directory entries;
+    /// renaming one onto the other must be refused (POSIX `rename(2)` would
+    /// report success and change nothing).
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn rename_entry_inner_rejects_hard_link_destination() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        std::fs::write(root.join("a.txt"), b"data").unwrap();
+        std::fs::hard_link(root.join("a.txt"), root.join("b.txt")).unwrap();
+
+        let err = rename_entry_inner(root, "a.txt", "b.txt", None).await.unwrap_err();
+        assert!(matches!(err, crate::error::AppError::Validation(_)), "got: {err:?}");
+        assert!(root.join("a.txt").exists());
+        assert!(root.join("b.txt").exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn is_same_dir_entry_distinguishes_hard_links_from_case_only_renames() {
+        use std::os::unix::fs::MetadataExt;
+        let tmp = tempfile::tempdir().unwrap();
+        let a = tmp.path().join("a.txt");
+        std::fs::write(&a, b"data").unwrap();
+        let single = std::fs::symlink_metadata(&a).unwrap();
+        // Single link: same inode means the same entry, whatever the names.
+        assert!(is_same_dir_entry(&single, &single, "a.txt", "A.txt"));
+
+        std::fs::hard_link(&a, tmp.path().join("b.txt")).unwrap();
+        let linked_a = std::fs::symlink_metadata(&a).unwrap();
+        let linked_b = std::fs::symlink_metadata(tmp.path().join("b.txt")).unwrap();
+        assert!(linked_a.nlink() > 1);
+        // Hard link under a different name: a different entry.
+        assert!(!is_same_dir_entry(&linked_a, &linked_b, "a.txt", "b.txt"));
+        // Hard-linked file, case-only rename: still the same entry.
+        assert!(is_same_dir_entry(&linked_a, &linked_a, "a.txt", "A.txt"));
+    }
+
+    /// Two paths to one directory ("dir/." and "dir") share dev/ino and are
+    /// the same entry even though the names do not match case-insensitively;
+    /// two different directories are not. This is the check that lets a
+    /// normalization-only folder rename through on APFS, exercised here on any
+    /// Unix filesystem.
+    #[cfg(unix)]
+    #[test]
+    fn is_same_dir_entry_matches_directories_by_inode() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("caf\u{e9}");
+        std::fs::create_dir(&dir).unwrap();
+        std::fs::create_dir(dir.join("sub")).unwrap();
+        let other = tmp.path().join("other");
+        std::fs::create_dir(&other).unwrap();
+
+        let dir_meta = std::fs::symlink_metadata(&dir).unwrap();
+        let dot_meta = std::fs::symlink_metadata(dir.join(".")).unwrap();
+        // The subdirectory raises the parent's link count above one, so the
+        // file rule (single link or case-only) alone would refuse this pair.
+        assert!(is_same_dir_entry(&dir_meta, &dot_meta, "caf\u{e9}", "cafe\u{301}"));
+
+        let other_meta = std::fs::symlink_metadata(&other).unwrap();
+        assert!(!is_same_dir_entry(&dir_meta, &other_meta, "caf\u{e9}", "other"));
+    }
+
+    /// A folder renamed between its NFC and NFD spellings is allowed. On a
+    /// normalization-insensitive filesystem (APFS on macOS) the "existing"
+    /// destination is the folder itself; on one that stores both spellings as
+    /// distinct names (ext4, tmpfs) the destination does not exist yet, so
+    /// only the outcome is asserted there.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn rename_entry_inner_allows_normalization_only_folder_rename() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let nfc = "caf\u{e9}";
+        let nfd = "cafe\u{301}";
+        std::fs::create_dir(root.join(nfc)).unwrap();
+        std::fs::create_dir(root.join(nfc).join("sub")).unwrap();
+        std::fs::write(root.join(nfc).join("a.txt"), b"a").unwrap();
+        let fs_normalizes = std::fs::symlink_metadata(root.join(nfd)).is_ok();
+
+        let new_rel = rename_entry_inner(root, nfc, nfd, None).await.unwrap();
+        assert_eq!(new_rel, nfd);
+        assert!(root.join(nfd).join("a.txt").exists());
+        if fs_normalizes {
+            // Still exactly one folder in the root.
+            assert_eq!(std::fs::read_dir(root).unwrap().count(), 1);
+        }
+    }
+
+    /// Renaming onto a different, existing directory is still refused.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn rename_entry_inner_rejects_existing_directory_destination() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        std::fs::create_dir(root.join("a")).unwrap();
+        std::fs::create_dir(root.join("b")).unwrap();
+
+        let err = rename_entry_inner(root, "a", "b", None).await.unwrap_err();
+        assert!(matches!(err, crate::error::AppError::Validation(_)), "got: {err:?}");
+        assert!(root.join("a").is_dir());
+        assert!(root.join("b").is_dir());
     }
 
     #[tokio::test]

@@ -1,6 +1,6 @@
 [package]
 name = "Hippius"
-version = "0.6.24"
+version = "0.6.25"
 description = "Hippius Desktop App"
 authors = ["you"]
 edition = "2024"
@@ -11,8 +11,12 @@ edition = "2024"
 # The `_lib` suffix may seem redundant but it is necessary
 # to make the lib name unique and wouldn't conflict with the bin name.
 # This seems to be only an issue on Windows, see https://github.com/rust-lang/cargo/issues/8519
+#
+# Desktop-only: `rlib` is the only crate type consumed (by integration tests).
+# Omitting `staticlib` and `cdylib` (Tauri mobile template defaults) avoids
+# linking huge unused `.a` and `.dylib`/`.so`/`.dll` artifacts on every build.
 name = "tauri_project_lib"
-crate-type = ["staticlib", "cdylib", "rlib"]
+crate-type = ["rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -39,6 +43,10 @@ e2e-webdriver = ["dep:tauri-plugin-webdriver"]
 # See docs/plans/2026-06-29-netbird-vpn-vm-connections.md.
 netbird-vpn = ["dep:netbird-embed"]
 
+# Opt-in devtools for internal release diagnostics. Debug builds enable
+# devtools automatically; default production releases omit it.
+release-devtools = ["tauri/devtools"]
+
 [dependencies]
 tauri = { version = "2", features = [
     "protocol-asset",
@@ -49,11 +57,6 @@ tauri = { version = "2", features = [
     # (`macOSPrivateApi: true` in tauri.conf.json). Enables the private
     # macOS APIs Tauri uses to render a borderless, see-through webview.
     'macos-private-api',
-    # Enable devtools even in release builds so we can debug OAuth/recovery
-    # without rebuilding a debug DMG. Gated at runtime via the HIPPIUS_DEVTOOLS
-    # env var — see `main.rs` setup hook. Remove once we stop shipping dev
-    # aids in release.
-    'devtools',
 ] }
 tauri-plugin-opener = "2"
 tauri-plugin-deep-link = "2.0.0"
@@ -94,6 +97,11 @@ reqwest = { version = "0.13.1", default-features = false, features = [
     "form",
 ] }
 ed25519-dalek = "2.2"
+# The key type hcfs-client's signed calls take (`restore_trash_as`): hcfs
+# moved to ed25519-dalek 3, the desktop still signs with 2.2 elsewhere. Same
+# version hcfs-client resolves to, so no new crate is built; only the seed
+# bytes cross between the two.
+ed25519-dalek-v3 = { package = "ed25519-dalek", version = "=3.0.0", default-features = false }
 # zip 9: upstream yanked every release before 9.0.3 over security advisories,
 # some still unpublished, and unyanked the last of each major only for a
 # while (zip-rs/zip2#1075). The app writes archives and parses one
@@ -105,7 +113,6 @@ ed25519-dalek = "2.2"
 zip = { version = "9.5.1", default-features = false, features = ["deflate", "aes-crypto"] }
 dotenvy = "0.15"
 base64 = "0.22"
-bs58 = "0.5"
 sha2 = "0.10"
 subxt = "0.38"
 subxt-signer = { version = "0.38", default-features = false, features = ["sr25519", "subxt", "std"] }
@@ -151,7 +158,6 @@ ring = "0.17"
 # ephemeral X25519 key (`shared_drives::invite_key`). Already in the graph
 # through the chat stack; `static_secrets` lets the KAT inject its secret.
 x25519-dalek = { version = "2", features = ["static_secrets"] }
-argon2 = "0.5"
 # No `rand` feature: `auth::mnemonic` fills the entropy itself and calls
 # `Mnemonic::from_entropy`, so bip39 never picks the RNG. hcfs-client and
 # subxt-signer keep their own bip39 2.x; phrases cross as strings.
@@ -333,17 +339,37 @@ sha3 = "0.10"
 # (#1378), which the desktop does not read yet. hcfs-client changes by one
 # field (`device_unlinked` on a listing's backup row); hcfs-crypto not at all.
 #
+# Now at hcfs 86a0baf7, the merge of #1456 into main. A share's chunks go up
+# four at a time, and the new `create_share_reporting_link` reports the link
+# right after `init`, before the chunks, which is how a screen recording's
+# link is copied while it still uploads (`capture::deliver::EARLY_LINK`).
+# Also from main: the server's "still uploading" answer for such a link
+# (#1462, behind `share_open_while_uploading`) and `ShareError::Uploading`
+# from `open_file_link` (#1464), which every match here covers with a
+# wildcard arm; the favorites listing types and `favorite` on a drive
+# membership row (hcfs-shared, not read here yet); hcfs-crypto changes by a
+# doc comment.
+#
+# Now at hcfs 10e06665, main with Drive Trash in all three parts: the server's
+# `/v1/trash` routes (`hcfs_shared::network::trash`), `HcfsClient`'s typed
+# Trash calls and keep-both planner (`restore_trash_as`, signed with
+# ed25519-dalek 3, see `ed25519-dalek-v3` above), and the sync engine
+# sending local deletes to Trash while the server advertises `drive_trash`
+# and the drive has no `delete_permanently` marker (`sync::trash::setting`
+# writes it). `SyncEvent::SyncCompleted` is now non-exhaustive and carries
+# `files_trashed_remotely`.
+#
 # Bumping this rev is the only way a hcfs change reaches the desktop, so it
 # stays exact and is guarded by the wire-contract pins in tests/hcfs_contract.rs.
-hcfs-client = { git = "ssh://git@github.com/thenervelab/hcfs.git", rev = "cb8dfcdccb4fdc91e5b0e555cc8479d0a1058901" }
+hcfs-client = { git = "ssh://git@github.com/thenervelab/hcfs.git", rev = "10e0666584a0b37d082c5f8308a307442c282332" }
 # hcfs-shared pulls in the `network` module types (RegisterRelativePathEntry,
 # MAX_REGISTER_RELATIVE_PATHS_BATCH, ...) that hcfs-client takes/returns on
 # its public API but does not re-export. Pinned to the same git rev so the
 # wire types stay in lockstep with the client.
-hcfs-shared = { git = "ssh://git@github.com/thenervelab/hcfs.git", rev = "cb8dfcdccb4fdc91e5b0e555cc8479d0a1058901" }
+hcfs-shared = { git = "ssh://git@github.com/thenervelab/hcfs.git", rev = "10e0666584a0b37d082c5f8308a307442c282332" }
 # The file cipher, path hash and `FileKey`, which hcfs-client uses but does
 # not re-export. Same rev as hcfs-client so a `FileKey` is the type its API takes.
-hcfs-crypto = { git = "ssh://git@github.com/thenervelab/hcfs.git", rev = "cb8dfcdccb4fdc91e5b0e555cc8479d0a1058901" }
+hcfs-crypto = { git = "ssh://git@github.com/thenervelab/hcfs.git", rev = "10e0666584a0b37d082c5f8308a307442c282332" }
 # NFC-normalise relative_path strings before posting them to the server's
 # register_relative_paths endpoint. macOS APFS hands filenames back in NFD
 # and the server's path_validator hard-rejects anything non-NFC — see the
@@ -590,3 +616,11 @@ uuid = { version = "1", features = ["v4"] }
 axum = "0.8"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+
+# Omit DWARF debug info from dev and test builds (`[profile.test]` inherits
+# from `[profile.dev]`). Keeps `src-tauri/target/` and CI Rust caches compact
+# and avoids emitting debug info anywhere in the build tree. Release builds
+# already omit debug info and keep function symbols so `diagnostics.rs` crash
+# reports retain readable backtraces.
+[profile.dev]
+debug = false
