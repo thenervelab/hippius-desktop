@@ -268,13 +268,8 @@ jobs:
       - name: Install deps
         run: pnpm install --frozen-lockfile
 
-      # Same secret the staging and dev channels use. This step used to write
-      # `INDEXER_API_KEY=${{ secrets.INDEXER_API_KEY }}`, and no secret by that
-      # name exists at the repository or organization level — an undefined
-      # secret expands to the empty string, so the release would have bundled an
-      # empty key. The app treats that as "configured" and sends it, the indexer
-      # answers 401, and every indexer-backed screen renders a zero instead of an
-      # error. The script fails the build rather than let that ship again.
+      # Write only allowlisted optional config variables (HIPPIUS_INDEXER_URL,
+      # HIPPIUS_CONSOLE_BASE_URL) into src-tauri/.env for bundling.
       - name: Create src-tauri/.env
         shell: bash
         env:

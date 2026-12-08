@@ -10,6 +10,139 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::fs;
 
+fn collect_yaml_files(dir: &std::path::Path, prefix: &str, out: &mut Vec<(String, String)>) {
+    for entry in fs::read_dir(dir).unwrap_or_else(|err| panic!("read {}: {err}", dir.display())) {
+        let entry = entry.expect("dir entry");
+        let path = entry.path();
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let label = format!("{prefix}/{name}");
+        if path.is_dir() {
+            collect_yaml_files(&path, &label, out);
+        } else if path
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("yml") || ext.eq_ignore_ascii_case("yaml"))
+        {
+            out.push((label, fs::read_to_string(&path).expect("read workflow yaml")));
+        }
+    }
+}
+
+fn collect_run_scripts(value: &serde_yaml::Value, out: &mut Vec<String>) {
+    match value {
+        serde_yaml::Value::Mapping(map) => {
+            for (k, v) in map {
+                if k.as_str() == Some("run") {
+                    if let Some(script) = v.as_str() {
+                        out.push(script.to_string());
+                    }
+                } else {
+                    collect_run_scripts(v, out);
+                }
+            }
+        }
+        serde_yaml::Value::Sequence(seq) => {
+            for item in seq {
+                collect_run_scripts(item, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Every CI step that creates `src-tauri/.env` from `TAURI_ENV_FILE` pipes it
+/// through `scripts/write-tauri-env.sh`, so the allowlist applies on every lane
+/// — `ci.yml`, every release lane, and every composite action under
+/// `.github/actions/**` — and no step copies the secret into the file directly.
+#[test]
+fn every_ci_env_file_write_goes_through_the_allowlist_script() {
+    let mut files = Vec::new();
+    for dir in ["../.github/workflows", "../.github/actions"] {
+        let path = std::path::PathBuf::from(format!("{}/{dir}", env!("CARGO_MANIFEST_DIR")));
+        collect_yaml_files(&path, dir, &mut files);
+    }
+
+    let mut writers = 0;
+    for (name, text) in &files {
+        let document: serde_yaml::Value = serde_yaml::from_str(text).unwrap_or_else(|err| panic!("{name} is not valid YAML: {err}"));
+        let mut run_scripts = Vec::new();
+        collect_run_scripts(&document, &mut run_scripts);
+
+        // 1. Inside any executed `run:` script, `src-tauri/.env` may never be
+        // touched directly (blocking `>`, `>>`, `tee`, `cp`, `"src-tauri/.env"`,
+        // `./src-tauri/.env`, etc.), and every reference to `TAURI_ENV_FILE` or
+        // `inputs.tauri-env` (regardless of `${...}` or quoting) must pipe
+        // through `scripts/write-tauri-env.sh`.
+        for script in &run_scripts {
+            for line in script.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')) {
+                assert!(
+                    !line.contains("src-tauri/.env"),
+                    "{name} references src-tauri/.env directly in a run step; pipe through scripts/write-tauri-env.sh instead: {line}"
+                );
+                if line.contains("TAURI_ENV_FILE") || line.contains("inputs.tauri-env") {
+                    assert!(
+                        line.contains("| bash scripts/write-tauri-env.sh"),
+                        "{name} uses TAURI_ENV_FILE / inputs.tauri-env without the allowlist script: {line}"
+                    );
+                    writers += 1;
+                }
+            }
+        }
+
+        // 2. Outside `run:` scripts, any non-comment YAML line mentioning
+        // `TAURI_ENV_FILE` or `inputs.tauri-env` may only be an explicit
+        // `env:`/`with:` binding or the allowlist writer itself.
+        for line in text.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')) {
+            if line.contains("TAURI_ENV_FILE") || line.contains("inputs.tauri-env") {
+                let allowed_binding = line == "TAURI_ENV_FILE: ${{ secrets.TAURI_ENV_FILE }}"
+                    || line == "TAURI_ENV_FILE: ${{ inputs.tauri-env }}"
+                    || line == "tauri-env: ${{ secrets.TAURI_ENV_FILE }}"
+                    || line.contains("| bash scripts/write-tauri-env.sh");
+                assert!(
+                    allowed_binding,
+                    "{name} references TAURI_ENV_FILE / inputs.tauri-env outside an allowlisted binding or write-tauri-env.sh: {line}"
+                );
+            }
+        }
+    }
+    // Guards against silent drift across jobs: currently 10 writers (1 in
+    // rust-ci-setup, 1 in tauri-build, 3 in tauri-beta, 3 in tauri-staging,
+    // 2 in ci.yml).
+    assert!(
+        writers >= 10,
+        "expected at least 10 .env writers across CI workflows/actions, saw {writers}"
+    );
+}
+
+/// Local packaged builds (`pnpm tauri:build` and `scripts/build-mac-local.sh`)
+/// must run `scripts/dev-env.mjs --build` before `tauri build` so non-allowlisted
+/// keys in a developer's `src-tauri/.env` are stripped before bundling.
+#[test]
+fn local_packaged_builds_filter_env_with_build_flag() {
+    let package_json: serde_json::Value = serde_json::from_str(&repo_file("../package.json")).expect("package.json is valid JSON");
+    let tauri_build_script = package_json["scripts"]["tauri:build"]
+        .as_str()
+        .expect("package.json defines scripts[\"tauri:build\"]");
+    let dev_env_pos = tauri_build_script
+        .find("scripts/dev-env.mjs --build")
+        .expect("package.json tauri:build must invoke scripts/dev-env.mjs --build");
+    let build_pos = tauri_build_script
+        .find("tauri build")
+        .expect("package.json tauri:build invokes tauri build");
+    assert!(
+        dev_env_pos < build_pos,
+        "package.json tauri:build must run scripts/dev-env.mjs --build BEFORE tauri build"
+    );
+
+    let mac_local = repo_file("../scripts/build-mac-local.sh");
+    let lines = code_lines(&mac_local);
+    let mac_dev_env = position_of(&lines, "scripts/dev-env.mjs --build").expect("scripts/build-mac-local.sh must invoke scripts/dev-env.mjs --build");
+    let mac_tauri_build = position_of(&lines, "tauri build").expect("scripts/build-mac-local.sh invokes tauri build");
+    assert!(
+        mac_dev_env < mac_tauri_build,
+        "scripts/build-mac-local.sh must run scripts/dev-env.mjs --build BEFORE tauri build"
+    );
+}
+
 fn repo_file(relative: &str) -> String {
     let path = format!("{}/{relative}", env!("CARGO_MANIFEST_DIR"));
     fs::read_to_string(&path).unwrap_or_else(|err| panic!("read {path}: {err}"))

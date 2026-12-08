@@ -10,6 +10,7 @@ import AvailableCreditsChart from "@/components/page-sections/home/available-cre
 import { Select, RefreshButton } from "@/components/ui";
 import CustomTooltip2 from "@/components/ui/CustomTooltip2";
 import { GripIcon } from "@/components/ui/icons";
+import { isLoadError, loadFailureCopy } from "@/app/lib/utils/errorUtils";
 import { formatDriveCreditsUsed } from "./formatDriveCreditsUsed";
 
 // Drive credit history only exists from the endpoint's first event onward, so
@@ -39,6 +40,8 @@ const CreditGraph: FC<CreditGraphProps> = ({ className }) => {
   const {
     data: chartData,
     isLoading,
+    isError,
+    error,
     refetch,
   } = useDriveCreditsChart(timeRange);
 
@@ -57,7 +60,12 @@ const CreditGraph: FC<CreditGraphProps> = ({ className }) => {
   // (2) while the user-triggered refresh is in flight. Background isFetching is
   // intentionally ignored — there's no automatic polling on this page.
   const hasData = Array.isArray(chartData);
-  const showSkeleton = (isLoading && !hasData) || isRefreshing;
+  // A boot-gap "no session yet" rejection (e.g. mid account switch) is not a
+  // failure: with nothing cached, hold the skeleton rather than flash an
+  // error card or a confident zero until the next fetch lands.
+  const showError = isLoadError(isError, error);
+  const inBootGap = isError && !showError && !hasData;
+  const showSkeleton = (isLoading && !hasData) || isRefreshing || inBootGap;
 
   const points = useMemo(() => chartData ?? [], [chartData]);
 
@@ -124,44 +132,60 @@ const CreditGraph: FC<CreditGraphProps> = ({ className }) => {
         "rounded-tl-[8px] rounded-tr-[8px] border-t border-grey-dark-100",
         "bg-white dark:bg-black-600 dark:border-black-300",
       )}>
-        {/* Headline stat */}
-        <div className="flex items-end gap-1 pt-3 px-4">
-          {showSkeleton ? (
-            <div className="h-[30px] w-[140px] rounded bg-grey-light-700 dark:bg-grey-dark-200 animate-pulse" />
-          ) : (
-            <>
-              <span className="font-mono font-medium text-[24px] leading-[30px] tracking-[-0.96px] text-grey-10 dark:text-white">
-                {formatDriveCreditsUsed(usedTotal)}
-              </span>
-              <span className="font-mono font-medium text-[12px] leading-[18px] tracking-[-0.48px] text-grey-10/50 dark:text-white/50 pb-[3px]">
-                drive credits used
-              </span>
-            </>
-          )}
-        </div>
-
-        {/* Chart */}
-        <div className="relative w-full h-[180px] px-4 py-3">
-          {!showSkeleton && points.length === 0 ? (
-            <div className="h-full flex items-center justify-center">
-              <span className="text-[13px] text-grey-dark-600 font-medium">No credits data available</span>
+        {!showSkeleton && showError ? (
+          <div
+            role="alert"
+            className="flex flex-1 min-h-[222px] flex-col items-center justify-center gap-1 px-4 py-6 text-center"
+          >
+            <p className="font-mono font-medium text-[15px] leading-[22px] text-grey-10 dark:text-white">
+              Couldn&apos;t load drive credits
+            </p>
+            <p className="max-w-[360px] text-[13px] font-medium leading-[18px] text-grey-50 dark:text-grey-dark-500">
+              {loadFailureCopy(error)}
+            </p>
+          </div>
+        ) : (
+          <>
+            {/* Headline stat */}
+            <div className="flex items-end gap-1 pt-3 px-4">
+              {showSkeleton ? (
+                <div className="h-[30px] w-[140px] rounded bg-grey-light-700 dark:bg-grey-dark-200 animate-pulse" />
+              ) : (
+                <>
+                  <span className="font-mono font-medium text-[24px] leading-[30px] tracking-[-0.96px] text-grey-10 dark:text-white">
+                    {formatDriveCreditsUsed(usedTotal)}
+                  </span>
+                  <span className="font-mono font-medium text-[12px] leading-[18px] tracking-[-0.48px] text-grey-10/50 dark:text-white/50 pb-[3px]">
+                    drive credits used
+                  </span>
+                </>
+              )}
             </div>
-          ) : (
-            <AvailableCreditsChart
-              data={points}
-              color="#3167DD"
-              height="100%"
-              isLoading={showSkeleton}
-              tooltipValueLabel="Drive credits used"
-              formatTooltipValue={(point) => {
-                const date = new Date(point.x);
-                const dayName = date.toLocaleDateString("en-US", { weekday: "long" });
-                const monthDay = date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-                return `${dayName}, ${monthDay}\n${point.formattedBalance ?? point.balance}`;
-              }}
-            />
-          )}
-        </div>
+
+            {/* Chart */}
+            <div className="relative w-full h-[180px] px-4 py-3">
+              {!showSkeleton && points.length === 0 ? (
+                <div className="h-full flex items-center justify-center">
+                  <span className="text-[13px] text-grey-dark-600 font-medium">No credits data available</span>
+                </div>
+              ) : (
+                <AvailableCreditsChart
+                  data={points}
+                  color="#3167DD"
+                  height="100%"
+                  isLoading={showSkeleton}
+                  tooltipValueLabel="Drive credits used"
+                  formatTooltipValue={(point) => {
+                    const date = new Date(point.x);
+                    const dayName = date.toLocaleDateString("en-US", { weekday: "long" });
+                    const monthDay = date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+                    return `${dayName}, ${monthDay}\n${point.formattedBalance ?? point.balance}`;
+                  }}
+                />
+              )}
+            </div>
+          </>
+        )}
       </div>
     </div>
   );
