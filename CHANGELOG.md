@@ -290,6 +290,7 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 
 ### Fixed
 
+- GIFs in chat now load when a VPN or proxy app is running in fake-IP mode.
 - **Screen recordings with system audio on Windows 11 no longer crash at startup.**
 - **Shared drives synced to your computer now show who added each file.** In a locally synced shared drive, the Added by column and File details now show the teammate (or You / Owner) who uploaded each synced file instead of leaving it blank or attributing everything to the owner. Folders still show a dash.
 - Files you delete or move leave the list right away, and come back with a message if it fails.
