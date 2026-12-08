@@ -111,13 +111,16 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 
 - **Developer tools are disabled in released builds.** The built-in web inspector can no longer be opened in shipped versions of Hippius.
 - **A damaged Word, Excel or PowerPoint file can no longer freeze Hippius.** Previews now check these files before opening them, and one that is broken or built to overload the viewer shows a Download button instead.
-- **Signing in with your recovery phrase uses an updated signing library that fixes a timing weakness.**
+- **Signing in with your recovery phrase uses an updated signing library.** It fixes a timing weakness found in the library Hippius used before. Nothing changes in how you sign in.
+- **A cryptography library Hippius uses is updated to its fixed release.** It fixes a calculation bug reported in it that affects some processors. Nothing changes in how you use Hippius.
+- **A compression library Hippius uses is updated.** It fixes four security issues reported in it.
 - **Signing in with your recovery phrase only signs a real Hippius sign-in request.** If the server sends anything unexpected, Hippius refuses to sign it and says plainly that sign-in couldn't be completed, instead of saying your recovery phrase is wrong.
 - **Signing in with your recovery phrase now proves the whole wallet is yours.** Hippius checks this so nobody else can claim your wallet's account, and will soon require it, so update before then to keep signing in from the app.
 - **Share link addresses stay out of error messages and support logs.** When Insights or a chat preview can't reach Hippius, the message no longer shows the link's address, and logs you attach to a support ticket hide share links and their keys.
 - **New invite links no longer contain the key to your drive.** Once Hippius turns this on, a drive or folder invite link holds a key of its own, and Hippius hands over the drive's key only to someone signed in who can still join, so a leaked invite link is useless after it is revoked or used up. Older invite links are marked "Old invite link" in Manage access, and Replace swaps one for a new link with the same access and turns the old one off.
 - **Hippius's main window can only reach the files you choose.** It can no longer read other files in your home folder or open any file on your computer; files you pick or drop, and files in your synced folders, work as before.
 - **New folder links no longer contain the key to your whole drive.** Once Hippius turns this on, a folder link holds a key of its own, so a link that was forwarded or leaked stops working for good when you revoke it, unless someone had already opened it. Older folder links are marked "Old link" in Shared Links, and Reshare swaps one for a new link to the same folder (with a new password if it had one) and turns the old one off.
+- **Secure connections no longer trust distrusted emSign certificates.** Hippius now refuses connections that rely on certain emSign certificate authorities, which have been distrusted.
 - **New file links no longer contain the file's key.** A file link made from the app holds a key of its own, and Hippius hands over the file's key only to someone who opens the link, so a link that was forwarded or leaked stops working for good once you revoke it, unless someone had already opened it. Copy link, chat previews, comments and viewer emails work as before for links made on this computer.
 - **"Mentioned you" only shows when a comment really mentions you.** A comment can no longer claim to mention you without your name in its text, and drive and link details are checked before Hippius sends them.
 
@@ -172,6 +175,8 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 - **A tidier menu bar window.** Screenshot, Record and Upload sit side by side at the top (drop files on the window to upload them), your captures and all your files are a tab apart, sync status is one short line, and every file shows a small picture of itself with Copy link and Edit a hover away.
 
 - **The menu bar window says it is Hippius.** The name now sits next to the logo at the top, in light and dark mode, so the window is easy to tell apart from other apps'.
+
+- **The Hippius logo has a fresh look.** The app's name and logo at the top of the window, on the sign-in screens, in the menu bar window and in the update dialog use the flat Hippius mark, with the name in black, or white in dark mode.
 
 - **Record comes first.** Record now sits before Screenshot in the menu bar window, in the capture bar, among the shortcuts in Settings, and in the Record and Screenshot buttons on the Drive, Overview and Captures pages. Your keyboard shortcuts stay the same.
 
