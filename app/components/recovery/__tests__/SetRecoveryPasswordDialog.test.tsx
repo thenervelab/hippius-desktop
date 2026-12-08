@@ -101,3 +101,34 @@ describe("SetRecoveryPasswordDialog — refused seal", () => {
     expect(onError).not.toHaveBeenCalled();
   });
 });
+
+describe("SetRecoveryPasswordDialog — strength meter", () => {
+  it("a 40 to 49 bit password shows Almost there, says Strong is needed, and keeps the button disabled", async () => {
+    recoveryMocks.validateRecoveryPassword.mockResolvedValue({
+      bits: 45,
+      verdict: "ok",
+      label: "Almost there",
+      progressPercent: 90,
+      hints: ["Add another word or two. You can continue once it's Strong."],
+      acceptableForSubmit: false,
+    });
+    render(
+      <SetRecoveryPasswordDialog open onOpenChange={vi.fn()} onSuccess={vi.fn()} onError={vi.fn()} />
+    );
+
+    const almost = "violet octopus hammer";
+    fireEvent.change(screen.getByPlaceholderText("Create a Strong Password"), {
+      target: { value: almost },
+    });
+    fireEvent.change(screen.getByPlaceholderText("Confirm Your Password"), {
+      target: { value: almost },
+    });
+
+    await waitFor(() => expect(screen.getByText("Almost there")).toBeInTheDocument());
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Add another word or two. You can continue once it's Strong."
+    );
+    expect(screen.getByText("45 bits")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /create password/i })).toBeDisabled();
+  });
+});
