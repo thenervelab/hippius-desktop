@@ -11,7 +11,6 @@ import SidebarSearch from "./SidebarSearch";
 import CustomTooltip2 from "@/components/ui/CustomTooltip2";
 import {
   VPN_FEATURE_ENABLED,
-  WALLET_FEATURE_ENABLED,
   API_TOKEN_FEATURE_ENABLED,
   SCREEN_CAPTURE_ENABLED,
 } from "@/app/lib/featureFlags";
@@ -57,11 +56,6 @@ export const settingsNavItems = [
     label: "Security",
     section: "security",
     icon: <Icons.KeySquare className={ICON_CLASS} />,
-  },
-  {
-    label: "Wallets",
-    section: "wallets",
-    icon: <Icons.Wallet className={ICON_CLASS} />,
   },
   {
     label: "API Token",
@@ -149,12 +143,11 @@ const SettingsSidebar: React.FC = () => {
           )}
 
           <div className="flex flex-col w-full gap-y-0.5">
-            {/* VPN, Wallets and API Token are hidden behind feature flags
+            {/* VPN and API Token are hidden behind feature flags
                 (entries kept in the array); Screenshots & Recording behind
                 the capture flag and Rust's support for this computer. */}
             {filterSettingsNavItems(settingsNavItems, {
               vpnEnabled: VPN_FEATURE_ENABLED,
-              walletEnabled: WALLET_FEATURE_ENABLED,
               apiTokenEnabled: API_TOKEN_FEATURE_ENABLED,
               captureEnabled: SCREEN_CAPTURE_ENABLED && captureSupported,
             })

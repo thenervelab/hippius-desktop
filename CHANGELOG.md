@@ -40,6 +40,10 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 - **A recording's link is copied the moment you stop recording.** You can paste it in chat straight away while the recording finishes uploading, and the chat shows its preview picture right away; the card shows how far the upload has got, and if the upload fails the card and the notification tell you the copied link won't open, and the card offers Retry. Long recordings also upload faster.
 - **Word, PowerPoint and web page previews work better.** Word previews show which page you are on and fit the window, numbered lists, drawings and slide pictures show correctly, links open in your browser from a Links button, and Escape and the arrow keys keep working after you click inside a preview.
 
+### Removed
+
+- The Wallet page (balance, send, receive, bridge and staking) is removed from the desktop app.
+
 ### Added
 
 - Open a folder in Trash to see what is inside before you restore or delete it.
@@ -104,6 +108,7 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 
 ### Security
 
+- **Developer tools are disabled in released builds.** The built-in web inspector can no longer be opened in shipped versions of Hippius.
 - **A damaged Word, Excel or PowerPoint file can no longer freeze Hippius.** Previews now check these files before opening them, and one that is broken or built to overload the viewer shows a Download button instead.
 - **Signing in with your recovery phrase uses an updated signing library.** It fixes a timing weakness found in the library Hippius used before. Nothing changes in how you sign in.
 - **A cryptography library Hippius uses is updated to its fixed release.** It fixes a calculation bug reported in it that affects some processors. Nothing changes in how you use Hippius.

@@ -24,10 +24,8 @@ export interface OnboardingAccountFacts extends OnboardingFacts {
  * What the tour shows that depends on this account and computer. Every
  * answer comes from Rust; this hook only asks.
  *
- * The tour renders in place of the app, above `LocalWalletProvider`, so it
- * cannot use `useStorageOverview` (whose `useInvokeQuery` needs that
- * provider). It asks the same command under the same query key instead,
- * which also leaves the Overview's storage card warm for after the tour.
+ * The storage command is asked under the same query key the Overview uses,
+ * which leaves the Overview's storage card warm for after the tour.
  * Capture is asked directly for the same reason: `CaptureHost`, which fills
  * the capture atoms, is not mounted until the tour is done.
  */

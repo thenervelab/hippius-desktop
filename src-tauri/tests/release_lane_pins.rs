@@ -1251,6 +1251,131 @@ fn our_own_runners_never_run_a_fork_pull_request() {
     }
 }
 
+/// Non-comment lines belonging to a top-level TOML `[section]` header.
+fn toml_section<'a>(text: &'a str, header: &str) -> Vec<&'a str> {
+    let mut in_section = false;
+    let mut out = Vec::new();
+    for raw in text.lines() {
+        let line = raw.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let header_candidate = line.split('#').next().unwrap_or("").trim();
+        if header_candidate.starts_with('[') && header_candidate.ends_with(']') {
+            in_section = header_candidate == header;
+            continue;
+        }
+        if in_section {
+            out.push(line);
+        }
+    }
+    out
+}
+
+/// Release builds must never ship Tauri's web inspector (`devtools`) enabled by
+/// default: having `'devtools'` on `[dependencies].tauri` exposes DevTools in
+/// every production window. DevTools stays behind the opt-in `release-devtools`
+/// Cargo feature, and `main.rs` gates `open_devtools()` on `debug_assertions` or
+/// that feature.
+#[test]
+fn release_builds_keep_devtools_off_by_default() {
+    let cargo_toml = repo_file("Cargo.toml");
+
+    let deps = toml_section(&cargo_toml, "[dependencies]");
+    // Walk the `tauri = { ... }` dependency block only.
+    let mut in_tauri_dep = false;
+    let mut saw_tauri_dep = false;
+    for line in &deps {
+        if line.starts_with("tauri =") || line.starts_with("tauri=") {
+            in_tauri_dep = true;
+            saw_tauri_dep = true;
+        }
+        if in_tauri_dep {
+            assert!(
+                !line.contains("\"devtools\"") && !line.contains("'devtools'"),
+                "src-tauri/Cargo.toml must not enable `devtools` on `tauri` by default: {line}"
+            );
+            if line.contains('}') {
+                in_tauri_dep = false;
+            }
+        }
+    }
+    assert!(saw_tauri_dep, "expected `tauri` entry in [dependencies]");
+
+    let features = toml_section(&cargo_toml, "[features]");
+    assert!(
+        features.contains(&"release-devtools = [\"tauri/devtools\"]"),
+        "expected opt-in `release-devtools = [\"tauri/devtools\"]` feature in [features]"
+    );
+    for line in &features {
+        if line.starts_with("default ") || line.starts_with("default=") {
+            assert!(!line.contains("devtools"), "default features must not enable devtools: {line}");
+        }
+    }
+
+    for lane in ["tauri-staging.yml", "tauri-beta.yml", "tauri-build.yml"] {
+        let text = repo_file(&format!("../.github/workflows/{lane}"));
+        for line in code_lines(&text) {
+            assert!(
+                !line.contains("--features") || !line.contains("devtools"),
+                "{lane} must not pass a devtools feature: {line}"
+            );
+        }
+    }
+
+    let main_rs = repo_file("src/main.rs");
+    let main_lines: Vec<&str> = main_rs.lines().map(str::trim).collect();
+    let open_positions: Vec<usize> = main_lines
+        .iter()
+        .enumerate()
+        .filter(|(_, line)| !line.starts_with("//") && line.contains("open_devtools("))
+        .map(|(idx, _)| idx)
+        .collect();
+    assert!(!open_positions.is_empty(), "expected at least one open_devtools() call in src/main.rs");
+    for open_pos in open_positions {
+        let window_start = open_pos.saturating_sub(4);
+        assert!(
+            main_lines[window_start..open_pos].contains(&"#[cfg(any(debug_assertions, feature = \"release-devtools\"))]"),
+            "open_devtools() at src/main.rs:{} must be gated with #[cfg(any(debug_assertions, feature = \"release-devtools\"))]",
+            open_pos + 1
+        );
+    }
+}
+
+/// Dev and test builds omit DWARF debug info (`[profile.dev] debug = false`)
+/// and desktop-only `[lib]` builds only `rlib` (no unused mobile `staticlib` /
+/// `cdylib` artifacts), keeping `src-tauri/target/` and CI caches compact.
+#[test]
+fn dev_profile_omits_debug_info_and_lib_is_rlib_only() {
+    let cargo_toml = repo_file("Cargo.toml");
+
+    let dev_profile = toml_section(&cargo_toml, "[profile.dev]");
+    assert!(
+        dev_profile.contains(&"debug = false"),
+        "src-tauri/Cargo.toml must set `debug = false` under [profile.dev]"
+    );
+
+    let lib = toml_section(&cargo_toml, "[lib]");
+    assert!(
+        lib.contains(&"crate-type = [\"rlib\"]"),
+        "src-tauri/Cargo.toml [lib] must set `crate-type = [\"rlib\"]` only"
+    );
+    for line in &lib {
+        assert!(
+            !line.contains("staticlib") && !line.contains("cdylib"),
+            "desktop-only [lib] must not emit staticlib/cdylib: {line}"
+        );
+    }
+
+    let ci = repo_file("../.github/workflows/ci.yml");
+    for line in code_lines(&ci) {
+        assert!(
+            !line.contains("CARGO_PROFILE_DEV_DEBUG"),
+            "ci.yml must not override `[profile.dev]` debug setting via CARGO_PROFILE_DEV_DEBUG: {line}"
+        );
+    }
+}
+
 /// Signed release workflows build cleanly without restoring or saving shared build caches
 /// while signing credentials are in scope.
 #[test]

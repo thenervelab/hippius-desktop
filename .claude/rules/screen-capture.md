@@ -1869,7 +1869,7 @@ the folder list's toolbar (`DriveOnboarding`, `size="compact"`, 26px), the
 in-drive toolbar (`DriveHeader`, every drive, a Viewer's shared drive included:
 a capture is filed in the capture drive, not the open one) and Overview's Recent Files toolbar
 (`DriveHeader`'s recent layout, just before Folder and File; never in the
-shared home `PageHeader`, which Billing, Wallet, Referrals and Plans use too). Labels show at `@[52rem]` of the app's scroll
+shared home `PageHeader`, which Billing, Referrals and Plans use too). Labels show at `@[52rem]` of the app's scroll
 `@container`; below it the buttons are an icon and the chevron, named by
 `aria-label` + `title`.
 Record's state comes from ONE helper, `recordAvailability`
