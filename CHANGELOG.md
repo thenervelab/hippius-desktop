@@ -46,6 +46,7 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 
 ### Added
 
+- **Saved NDAs.** Save an NDA text once and choose it again when you ask people to accept an NDA on any file or folder link. Rename or delete saved NDAs from the same place. The list follows your account, so NDAs saved in the web console show here too.
 - Open a folder in Trash to see what is inside before you restore or delete it.
 - Search Trash by name.
 - **Deleted files go to Trash.** Deleting a file or folder, in the app or in your drive's folder on your computer, moves it to Trash, with Undo right after. Restore it from the Trash page (next to what is there now, if its name is taken), delete it forever, or empty Trash; items left there are deleted for good after the number of days the Trash page shows. Turn on "Skip Trash when deleting" in Settings to delete your own drives' files for good instead.
