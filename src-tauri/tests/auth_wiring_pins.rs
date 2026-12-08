@@ -182,24 +182,27 @@ fn service_signing_violations(service_src: &str) -> Vec<&'static str> {
     let clean = strip_rust_comments(service_src);
     let mut broken = Vec::new();
 
-    // 1. `sign_validated_challenge` must run `validate_challenge_message(message)?;`
-    //    (not ignored via `let _ =`) BEFORE both EVM and sr25519 signing.
+    // 1. `sign_validated_challenge` must run `validate_challenge_message(message, challenge)?;`
+    //    (not ignored via `let _ =`) BEFORE both EVM and sr25519 signing, so
+    //    nothing is signed unless it ends with the challenge issued for it.
     let signer = slice_between(&clean, "pub(crate) fn sign_validated_challenge(", "\n}\n");
-    let has_checked_validate = signer.lines().position(|line| line.trim() == "validate_challenge_message(message)?;");
+    let has_checked_validate = signer
+        .lines()
+        .position(|line| line.trim() == "validate_challenge_message(message, challenge)?;");
     let evm_line = signer.lines().position(|line| line.contains(".sign_message(message.as_bytes())"));
     let sr_line = signer.lines().position(|line| line.contains("sr25519_pair.sign(message.as_bytes())"));
     match (has_checked_validate, evm_line, sr_line) {
         (Some(v), Some(e), Some(s)) if v < e && v < s => {}
-        (None, _, _) => broken.push("sign_validated_challenge must execute `validate_challenge_message(message)?;`"),
-        _ => broken.push("validate_challenge_message(message)?; must run before both EVM and sr25519 signing"),
+        (None, _, _) => broken.push("sign_validated_challenge must execute `validate_challenge_message(message, challenge)?;`"),
+        _ => broken.push("validate_challenge_message(message, challenge)?; must run before both EVM and sr25519 signing"),
     }
 
     // 2. `execute_challenge_response` must sign ONLY through `sign_validated_challenge`
     //    and send both `signature` and `substrate_signature` from `signed` once each.
     let exchange = slice_between(&clean, "pub(crate) async fn execute_challenge_response(", "\n}\n");
     let flow = slice_between(exchange, "let cr: ChallengeResponse", ".send()\n        .await");
-    if !flow.contains("sign_validated_challenge(sr25519_pair, eth_signer, &cr.message)") {
-        broken.push("execute_challenge_response must call sign_validated_challenge(sr25519_pair, eth_signer, &cr.message)");
+    if !flow.contains("sign_validated_challenge(sr25519_pair, eth_signer, &cr.message, &cr.challenge)") {
+        broken.push("execute_challenge_response must call sign_validated_challenge(sr25519_pair, eth_signer, &cr.message, &cr.challenge)");
     }
     if flow.contains(".sign_message(") || flow.contains("sr25519_pair.sign(") {
         broken.push("execute_challenge_response must not sign outside sign_validated_challenge");
@@ -268,17 +271,37 @@ fn substrate_proof_pin_rejects_broken_wiring() {
             "\"substrate_signature\": signed.substrate_signature,\n            \"substrate_signature\": \"\",",
         ),
         // Validation commented out (line comment).
-        ("validate_challenge_message(message)?;", "// validate_challenge_message(message)?;"),
+        (
+            "validate_challenge_message(message, challenge)?;",
+            "// validate_challenge_message(message, challenge)?;",
+        ),
         // Validation commented out (block comment).
-        ("validate_challenge_message(message)?;", "/* validate_challenge_message(message)?; */"),
+        (
+            "validate_challenge_message(message, challenge)?;",
+            "/* validate_challenge_message(message, challenge)?; */",
+        ),
         // Validation result ignored instead of propagated.
-        ("validate_challenge_message(message)?;", "let _ = validate_challenge_message(message);"),
+        (
+            "validate_challenge_message(message, challenge)?;",
+            "let _ = validate_challenge_message(message, challenge);",
+        ),
         // Validation dropped.
-        ("validate_challenge_message(message)?;", "let _ = message;"),
+        ("validate_challenge_message(message, challenge)?;", "let _ = message;"),
+        // Validation bound to a value taken from the message itself instead of
+        // the issued challenge.
+        (
+            "validate_challenge_message(message, challenge)?;",
+            "validate_challenge_message(message, &message[message.len() - 64..])?;",
+        ),
+        // The exchange passes something other than the response's `challenge`.
+        (
+            "sign_validated_challenge(sr25519_pair, eth_signer, &cr.message, &cr.challenge)",
+            "sign_validated_challenge(sr25519_pair, eth_signer, &cr.message, &cr.message[cr.message.len() - 64..])",
+        ),
         // Validation moved after EVM signing.
         (
-            "validate_challenge_message(message)?;\n    let evm_signature = eth_signer.sign_message(message.as_bytes()).map_err(SignChallengeError::SigningFailed)?;",
-            "let evm_signature = eth_signer.sign_message(message.as_bytes()).map_err(SignChallengeError::SigningFailed)?;\n    validate_challenge_message(message)?;",
+            "validate_challenge_message(message, challenge)?;\n    let evm_signature = eth_signer.sign_message(message.as_bytes()).map_err(SignChallengeError::SigningFailed)?;",
+            "let evm_signature = eth_signer.sign_message(message.as_bytes()).map_err(SignChallengeError::SigningFailed)?;\n    validate_challenge_message(message, challenge)?;",
         ),
     ];
     for (from, to) in service_mutations {

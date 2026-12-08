@@ -220,11 +220,19 @@ mod tests {
 
     const TEST_MNEMONIC: &str = "test test test test test test test test test test test junk";
 
-    /// Mock challenge/verify API that serves `message` (optionally returning
-    /// HTTP 500 on the first `fail_first_challenges` hits), cryptographically
-    /// verifies both `signature` (EIP-191) and `substrate_signature` (sr25519)
-    /// on `/api/auth/verify/`, and counts hits on each route.
-    async fn mock_api_with_failures(message: &'static str, fail_first_challenges: usize) -> (String, Arc<AtomicUsize>, Arc<AtomicUsize>) {
+    /// The 64-hex `challenge` the mocks issue unless a test passes its own.
+    const CHALLENGE: &str = "fccb3705abd3f828a2741fd4655fabaf130158c998d7b7166b78e9043f31ec9c";
+
+    /// Mock challenge/verify API that serves `challenge` and `message`
+    /// (optionally returning HTTP 500 on the first `fail_first_challenges`
+    /// hits), cryptographically verifies both `signature` (EIP-191) and
+    /// `substrate_signature` (sr25519) on `/api/auth/verify/`, and counts hits
+    /// on each route.
+    async fn mock_api_with_failures(
+        challenge: &'static str,
+        message: &'static str,
+        fail_first_challenges: usize,
+    ) -> (String, Arc<AtomicUsize>, Arc<AtomicUsize>) {
         let (_, _, eth_signer, expected_eth) = derive_keys(TEST_MNEMONIC).expect("valid mnemonic derives");
         let expected_evm_sig = eth_signer.sign_message(message.as_bytes()).expect("sign");
 
@@ -243,7 +251,7 @@ mod tests {
                         }
                         (
                             StatusCode::OK,
-                            Json(json!({ "challenge": "c0ffee", "message": message, "expires_in": 300 })),
+                            Json(json!({ "challenge": challenge, "message": message, "expires_in": 300 })),
                         )
                             .into_response()
                     }
@@ -301,7 +309,7 @@ mod tests {
     }
 
     async fn mock_api(message: &'static str) -> (String, Arc<AtomicUsize>, Arc<AtomicUsize>) {
-        mock_api_with_failures(message, 0).await
+        mock_api_with_failures(CHALLENGE, message, 0).await
     }
 
     async fn run(base: &str) -> Result<super::BillingAuthResult, AppError> {
@@ -339,7 +347,27 @@ mod tests {
         assert_eq!((challenges.load(Ordering::SeqCst), verifies.load(Ordering::SeqCst)), (1, 0));
     }
 
-    /// Control for the two tests above: the same mock serving the live message
+    /// A message ending with a 64-hex value other than the issued `challenge`
+    /// is refused like any other malformed challenge: nothing is signed or
+    /// sent, and billing auth does not ask for another challenge.
+    #[tokio::test]
+    async fn a_billing_challenge_not_ending_with_the_issued_challenge_is_refused_without_retry() {
+        let (base, challenges, verifies) = mock_api_with_failures(
+            CHALLENGE,
+            "Please sign this message to verify your ownership: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+            0,
+        )
+        .await;
+
+        let Err(err) = run(&base).await else {
+            panic!("a message not ending with the issued challenge must fail billing auth");
+        };
+
+        assert!(matches!(err, AppError::ChallengeRefused), "got {err:?}");
+        assert_eq!((challenges.load(Ordering::SeqCst), verifies.load(Ordering::SeqCst)), (1, 0));
+    }
+
+    /// Control for the tests above: the same mock serving the live message
     /// shape signs, verifies both signatures once, and yields the token, so
     /// their zero verify count is the refusal and not a broken mock.
     #[tokio::test]
@@ -361,6 +389,7 @@ mod tests {
     #[tokio::test]
     async fn a_transient_500_is_retried_and_succeeds_on_attempt_two() {
         let (base, challenges, verifies) = mock_api_with_failures(
+            CHALLENGE,
             "Please sign this message to verify your ownership: fccb3705abd3f828a2741fd4655fabaf130158c998d7b7166b78e9043f31ec9c",
             1,
         )

@@ -2,7 +2,8 @@ import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import "@testing-library/jest-dom";
 
-import { MnemonicField, PasswordField, seedWordsFor } from "../_shared";
+import type { PassphraseStrength } from "@/app/lib/utils/recovery";
+import { MnemonicField, PasswordField, StrengthMeter, seedWordsFor } from "../_shared";
 
 describe("MnemonicField", () => {
   it("uses the shared Input shell, not a one-off textarea", () => {
@@ -106,5 +107,66 @@ describe("seedWordsFor", () => {
     for (const auth of ["oauth", null, undefined] as const) {
       expect(seedWordsFor(auth)).toMatchObject({ name: "recovery seed", title: "Recovery Seed" });
     }
+  });
+});
+
+describe("StrengthMeter", () => {
+  const strength = (over: Partial<PassphraseStrength>): PassphraseStrength => ({
+    bits: 49.6,
+    verdict: "ok",
+    label: "Almost there",
+    progressPercent: 99,
+    hints: ["Add another word or two. You can continue once it's Strong."],
+    acceptableForSubmit: false,
+    ...over,
+  });
+
+  const filledSegments = () =>
+    Array.from(screen.getByTestId("strength-meter-bar").children).map(
+      (el) => el.getAttribute("data-filled") === "true"
+    );
+
+  it("fills 3 of 4 segments for Almost there and shows no bits, even at 49.6 bits", () => {
+    const { container } = render(<StrengthMeter strength={strength({})} />);
+    expect(filledSegments()).toEqual([true, true, true, false]);
+    expect(screen.getByText("Almost there")).toBeInTheDocument();
+    expect(container.textContent).not.toMatch(/bits/i);
+    expect(container.textContent).not.toMatch(/\b50\b/);
+  });
+
+  it("fills one segment per verdict, in the verdict's colour", () => {
+    const cases = [
+      { verdict: "too_short", label: "Too short", filled: 1, colour: "bg-grey-70" },
+      { verdict: "weak", label: "Weak", filled: 2, colour: "bg-error-60" },
+      { verdict: "ok", label: "Almost there", filled: 3, colour: "bg-warning-50" },
+      { verdict: "strong", label: "Strong", filled: 4, colour: "bg-success-50" },
+    ] as const;
+    for (const c of cases) {
+      const { unmount } = render(
+        <StrengthMeter strength={strength({ verdict: c.verdict, label: c.label })} />
+      );
+      const segments = Array.from(screen.getByTestId("strength-meter-bar").children);
+      expect(segments).toHaveLength(4);
+      segments.forEach((el, i) => {
+        if (i < c.filled) expect(el.className).toContain(c.colour);
+        else expect(el.className).toContain("bg-grey-90");
+      });
+      expect(filledSegments().filter(Boolean)).toHaveLength(c.filled);
+      unmount();
+    }
+  });
+
+  it("keeps the bar out of the accessibility tree and announces only the hint", () => {
+    render(<StrengthMeter strength={strength({})} />);
+    expect(screen.getByTestId("strength-meter-bar")).toHaveAttribute("aria-hidden", "true");
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Add another word or two. You can continue once it's Strong."
+    );
+  });
+
+  it("draws no bar while nothing has been typed", () => {
+    render(<StrengthMeter strength={null} />);
+    expect(screen.queryByTestId("strength-meter-bar")).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
   });
 });

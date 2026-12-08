@@ -469,7 +469,11 @@ const MAX_MEDIA_REDIRECTS: usize = 5;
 ///
 /// IPv4 rejects loopback, private, link-local, unspecified/"this network",
 /// documentation, IETF protocol assignments (`192.0.0.0/24`), CGNAT,
-/// benchmarking, multicast, broadcast, and reserved (`240.0.0.0/4`) ranges.
+/// multicast, broadcast, and reserved (`240.0.0.0/4`) ranges. The IPv4
+/// benchmarking range `198.18.0.0/15` is allowed on purpose: VPN and proxy
+/// tools using fake-ip DNS (e.g. Clash) hand out addresses from this range
+/// and route the connection themselves, so refusing it would stop GIFs from
+/// loading for those users. This function only gates GIF/media downloads.
 ///
 /// IPv6 uses an explicit allowlist:
 /// - `::ffff:0:0/96` (IPv4-mapped) → judged by the embedded IPv4 address
@@ -491,7 +495,6 @@ fn is_public_ip(ip: std::net::IpAddr) -> bool {
             let is_cgnat = a == 100 && (64..=127).contains(&b);
             // 192.0.0.0/24: IETF Protocol Assignments (RFC 6890).
             let is_ietf_protocol = a == 192 && b == 0 && c == 0;
-            let is_benchmarking = a == 198 && (b & 0xfe) == 18;
             // 240.0.0.0/4, which also covers 255.255.255.255.
             let is_reserved = a >= 240;
             !(v4.is_loopback()
@@ -502,7 +505,6 @@ fn is_public_ip(ip: std::net::IpAddr) -> bool {
                 || is_this_network
                 || is_cgnat
                 || is_ietf_protocol
-                || is_benchmarking
                 || is_reserved)
         }
         IpAddr::V6(v6) => {
@@ -1001,8 +1003,6 @@ mod tests {
             "192.0.2.1",
             "198.51.100.1",
             "203.0.113.1",
-            "198.18.0.1",
-            "198.19.255.254",
             "240.0.0.1",
             "255.255.255.255",
             "127.0.0.1",
@@ -1011,9 +1011,16 @@ mod tests {
             assert!(!is_public_ip(ip.parse().unwrap()), "expected non-public: {ip}");
         }
         // Neighbours of the reserved ranges stay public.
-        for ip in ["1.0.0.1", "192.0.1.1", "198.17.255.255", "198.20.0.1", "223.255.255.254"] {
+        for ip in ["1.0.0.1", "192.0.1.1", "198.17.255.255", "198.20.0.0", "198.20.0.1", "223.255.255.254"] {
             assert!(is_public_ip(ip.parse().unwrap()), "expected public: {ip}");
         }
+        // 198.18.0.0/15 is allowed: VPN and proxy tools using fake-ip DNS
+        // hand out addresses from this range for ordinary public hosts.
+        for ip in ["198.18.0.1", "198.19.255.254"] {
+            assert!(is_public_ip(ip.parse().unwrap()), "expected allowed (fake-ip range): {ip}");
+        }
+        let fake_ip = std::net::SocketAddr::from(([198, 18, 0, 7], 443));
+        assert_eq!(public_addrs_only([fake_ip]), Some(vec![fake_ip]));
     }
 
     #[test]

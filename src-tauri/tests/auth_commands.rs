@@ -48,10 +48,12 @@ const EXPECTED_ETH: &str = "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266";
 // Mock Hippius auth API (mirrors `auth::service::challenge_response`)
 // =========================================================================
 
-const MOCK_CHALLENGE_MESSAGE: &str = "Please sign this message to verify your ownership: challenge-token-abc";
+const MOCK_CHALLENGE: &str = "fccb3705abd3f828a2741fd4655fabaf130158c998d7b7166b78e9043f31ec9c";
+const MOCK_CHALLENGE_MESSAGE: &str =
+    "Please sign this message to verify your ownership: fccb3705abd3f828a2741fd4655fabaf130158c998d7b7166b78e9043f31ec9c";
 
 async fn challenge_ok() -> Json<Value> {
-    Json(json!({ "challenge": "challenge-token-abc", "message": MOCK_CHALLENGE_MESSAGE }))
+    Json(json!({ "challenge": MOCK_CHALLENGE, "message": MOCK_CHALLENGE_MESSAGE }))
 }
 
 /// Answers like the API: refuses a body without a valid `substrate_signature`
@@ -118,7 +120,7 @@ fn refused_challenge_router() -> (Router, Arc<AtomicUsize>) {
             "/api/auth/mnemonic/",
             post(|| async {
                 Json(json!({
-                    "challenge": "challenge-token-abc",
+                    "challenge": MOCK_CHALLENGE,
                     "message": "Please sign this message\0\0\0\0 to verify your ownership: abc",
                 }))
             }),
