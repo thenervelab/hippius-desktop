@@ -97,7 +97,7 @@ impl IndexerClient {
     ///
     /// [`AppError::SessionRejected`] when the indexer answers 401 (the session
     /// token was rejected); [`AppError::Api`] for any other non-success status (including
-    /// 403, so cross-wallet or WAF denials do not trigger re-login loops);
+    /// 403, so cross-account or WAF denials do not trigger re-login loops);
     /// [`AppError::Other`] for transport or JSON decode failures.
     pub async fn get<T: DeserializeOwned>(&self, path: &str, params: &[(&str, &str)]) -> Result<T, AppError> {
         let url = url_with_params(&self.base_url, path, params);
@@ -298,7 +298,7 @@ mod tests {
         assert_eq!(serde_json::to_value(&err).unwrap()["kind"], "SessionRejected");
     }
 
-    /// 403 Forbidden (e.g., cross-wallet query denial or WAF rule) must stay
+    /// 403 Forbidden (e.g., cross-account query denial or WAF rule) must stay
     /// `AppError::Api { status: 403, .. }` rather than triggering a re-login.
     #[tokio::test]
     async fn a_403_stays_an_api_error() {

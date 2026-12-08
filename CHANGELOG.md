@@ -17,7 +17,7 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 
 ### Changed
 
-- Storage, wallet and billing screens now tell you when your data couldn't be loaded, instead of showing zero.
+- Storage and billing screens now tell you when your data couldn't be loaded, instead of showing zero.
 - The welcome tour for new users is new: five short screens on privacy, folder sync, screen capture, sharing and your unlock password, with fresh pictures of the app in light and dark.
 - Deleting a whole drive now shows the share links reminder in its own card, with a link straight to Shared Links.
 - Side panels such as Insights now line up exactly with the edge of the file list, including the resize line.
