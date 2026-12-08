@@ -88,7 +88,6 @@ pub const MAX_GROUP_LINKS: usize = 100;
 
 const UNAVAILABLE: &str = "Links per person aren't available yet.";
 const LIMIT: &str = "A file can have up to 100 links. Revoke one to add another.";
-const GATE_REQUIRED: &str = "This link asks people for their email, so links per person can't be made from it yet.";
 /// Refused on a plan without links per person (`403 paid_plan_required`).
 pub const RECIPIENTS_NOT_IN_PLAN: &str = "Links per person are available on paid Drive plans.";
 const GATE_QUOTA: &str = "Your account has as many links asking for an email as it can have. Remove one to add another.";
@@ -566,7 +565,6 @@ fn create_refusal(err: AppError) -> AppError {
                 .and_then(|v| v.get("error").and_then(|e| e.as_str()).map(str::to_string))
                 .unwrap_or_default();
             match (status, code.as_str()) {
-                (409, "gate_required") => AppError::Validation(GATE_REQUIRED.into()),
                 (409, "gate_quota_exceeded") => AppError::Validation(GATE_QUOTA.into()),
                 (409, _) => AppError::Validation(LIMIT.into()),
                 (400, _) => AppError::Validation(COULDNT_MAKE.into()),
@@ -1551,7 +1549,6 @@ mod tests {
         };
         assert!(matches!(conflict(r#"{"error":"recipient_link_limit"}"#), AppError::Validation(m) if m == LIMIT));
         assert!(matches!(conflict(""), AppError::Validation(m) if m == LIMIT));
-        assert!(matches!(conflict(r#"{"error":"gate_required"}"#), AppError::Validation(m) if m == GATE_REQUIRED));
         assert!(matches!(conflict(r#"{"error":"gate_quota_exceeded"}"#), AppError::Validation(m) if m == GATE_QUOTA));
         let api = |status, body: &str| create_refusal(AppError::Api { status, body: body.into() });
         // A free plan reads as the plan, never as "sign in again".

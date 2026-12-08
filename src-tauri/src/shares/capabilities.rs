@@ -159,6 +159,10 @@ pub struct ServerCapabilities {
     /// key (`name_ct` on `GET .../nda/accepts`, hcfs #1419). Absent on older
     /// servers, which send no name.
     pub share_nda_signer_names: bool,
+    /// Sealed per-account blobs (`GET|PUT /v1/account/blobs/{name}`, hcfs
+    /// #1422), where the owner's saved NDAs are kept so every device reads
+    /// one list. Absent on older servers: no saved NDAs are offered.
+    pub account_blobs: bool,
     /// Links per person (`POST /v1/shares/{token}/recipients`, hcfs #1183):
     /// one link for each person over one stored copy, each with its own
     /// name, views and revoke. Absent on older servers and off in production
@@ -338,7 +342,7 @@ mod tests {
             r#""share_reaction_moments":true,"share_document_views":true,"share_download_switch":true,"share_gates":true,"share_nda":true,"#,
             r#""folder_share_gates":true,"folder_share_nda":true,"#,
             r#""share_recipient_links":true,"share_group_insights":true,"#,
-            r#""share_expiry_date":true,"share_watermark_switch":true,"share_nda_signer_names":true,"#,
+            r#""share_expiry_date":true,"share_watermark_switch":true,"share_nda_signer_names":true,"account_blobs":true,"#,
             r#""drive_moves":true,"folder_share_insights":true,"drive_trash":true,"share_open_while_uploading":true}"#,
         ))
         .expect("parse");
@@ -370,6 +374,7 @@ mod tests {
         assert!(caps.share_expiry_date);
         assert!(caps.share_watermark_switch);
         assert!(caps.share_nda_signer_names);
+        assert!(caps.account_blobs);
         assert!(caps.folder_share_link_envelopes);
         assert!(caps.drive_invite_link_envelopes);
         assert!(caps.drive_moves);
@@ -384,6 +389,7 @@ mod tests {
         assert_eq!(
             keys,
             [
+                "account_blobs",
                 "drive_invite_link_envelopes",
                 "drive_moves",
                 "drive_trash",
@@ -462,6 +468,7 @@ mod tests {
         assert!(!old.share_expiry_date, "a server without chosen dates offers only the presets");
         assert!(!old.share_watermark_switch, "a server without the watermark switch is never sent one");
         assert!(!old.share_nda_signer_names, "a server without signer names sends none");
+        assert!(!old.account_blobs, "a server without account blobs offers no saved NDAs");
         assert!(
             !old.folder_share_link_envelopes,
             "a server without link envelopes keeps every folder mint on #k= / #p="
