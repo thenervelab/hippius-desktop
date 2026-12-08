@@ -17,6 +17,7 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 
 ### Changed
 
+- The unlock password strength bar now has four steps, Too short, Weak, Almost there and Strong, so you can see how far you are from Strong. It no longer shows a "bits" number.
 - Storage and billing screens now tell you when your data couldn't be loaded, instead of showing zero.
 - The welcome tour for new users is new: five short screens on privacy, folder sync, screen capture, sharing and your unlock password, with fresh pictures of the app in light and dark.
 - Deleting a whole drive now shows the share links reminder in its own card, with a link straight to Shared Links.
