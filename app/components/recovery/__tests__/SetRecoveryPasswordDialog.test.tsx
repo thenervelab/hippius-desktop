@@ -103,7 +103,7 @@ describe("SetRecoveryPasswordDialog — refused seal", () => {
 });
 
 describe("SetRecoveryPasswordDialog — strength meter", () => {
-  it("a 40 to 49 bit password shows Almost there, says Strong is needed, and keeps the button disabled", async () => {
+  it("a 40 to 49 bit password shows Almost there on 3 of 4 segments with no bits, says Strong is needed, and keeps the button disabled", async () => {
     recoveryMocks.validateRecoveryPassword.mockResolvedValue({
       bits: 45,
       verdict: "ok",
@@ -128,7 +128,14 @@ describe("SetRecoveryPasswordDialog — strength meter", () => {
     expect(screen.getByRole("status")).toHaveTextContent(
       "Add another word or two. You can continue once it's Strong."
     );
-    expect(screen.getByText("45 bits")).toBeInTheDocument();
+    const segments = Array.from(screen.getByTestId("strength-meter-bar").children);
+    expect(segments.map((el) => el.getAttribute("data-filled"))).toEqual([
+      "true",
+      "true",
+      "true",
+      "false",
+    ]);
+    expect(screen.queryByText(/bits/i)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /create password/i })).toBeDisabled();
   });
 });
