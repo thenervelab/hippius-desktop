@@ -167,6 +167,14 @@ pub(crate) enum ChallengeRefusal {
 /// 32 random bytes as hex.
 const CHALLENGE_HEX_LEN: usize = 64;
 
+/// True when `challenge` is what both Hippius challenge issuers send: 32 random
+/// bytes as 64 ASCII hex characters (`POST /api/auth/mnemonic/`'s `challenge`,
+/// and hcfs-server's `POST /v1/recovery-binding/challenge`). Anything else is
+/// refused before any key signs over it.
+pub(crate) fn is_issued_challenge(challenge: &str) -> bool {
+    challenge.len() == CHALLENGE_HEX_LEN && challenge.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
 impl From<ChallengeRefusal> for crate::error::AppError {
     /// Its own kind, not `Validation` (nothing the user entered is wrong) and
     /// not `Auth` (whose wire message carries an "Authentication error: "
@@ -245,6 +253,7 @@ fn is_format_character(c: char) -> bool {
 /// Validate a server-issued login challenge message before signing it.
 ///
 /// Checks, in order:
+/// - `challenge` is exactly 64 ASCII hex characters ([`is_issued_challenge`]).
 /// - Length in UTF-8 bytes (the bytes that get signed, not characters) in
 ///   `MIN_CHALLENGE_MESSAGE_BYTES..=MAX_CHALLENGE_MESSAGE_BYTES`, and non-blank.
 ///   A multi-byte character counts as its encoded length, e.g. `—` is 3.
@@ -262,14 +271,14 @@ fn is_format_character(c: char) -> bool {
 ///   requires the leading domain before `" wants you to sign in"` to be a
 ///   Hippius domain (`hippius.com`, `*.hippius.com`, `hippius.network`, or
 ///   `*.hippius.network`).
-/// - Requires `challenge` (the response's separate `challenge` field, which
-///   the app sends back to `/api/auth/verify/`) to be exactly 64 ASCII hex
-///   characters, and `message` to end with it, with nothing after it. The
+/// - Requires `message` to end with `challenge` (the response's separate
+///   `challenge` field, which the app sends back to `/api/auth/verify/`),
+///   with nothing after it. The
 ///   live message is `"Please sign this message to verify your ownership: "`
 ///   followed by the challenge, so this ties the signature to the challenge
 ///   issued for this sign-in rather than to whatever text the response carries.
 pub(crate) fn validate_challenge_message(message: &str, challenge: &str) -> Result<(), ChallengeRefusal> {
-    if challenge.len() != CHALLENGE_HEX_LEN || !challenge.bytes().all(|b| b.is_ascii_hexdigit()) {
+    if !is_issued_challenge(challenge) {
         return Err(ChallengeRefusal::MalformedChallenge(challenge.len()));
     }
 
@@ -686,8 +695,13 @@ mod tests {
     /// `validate_challenge_message_bounds_length`).
     #[test]
     fn a_32_byte_message_the_shape_of_a_payload_hash_is_never_signed() {
-        use super::{ChallengeRefusal, validate_challenge_message};
+        use super::{ChallengeRefusal, SignChallengeError, sign_validated_challenge, validate_challenge_message};
 
+        let (pair, _, eth_signer, _) = derive_keys("test test test test test test test test test test test junk").expect("valid mnemonic derives");
+        assert_eq!(
+            sign_validated_challenge(&pair, &eth_signer, &"\u{e9}".repeat(16), CH),
+            Err(SignChallengeError::Refused(ChallengeRefusal::TooShort(32)))
+        );
         assert_eq!(validate_challenge_message(&"\u{e9}".repeat(16), CH), Err(ChallengeRefusal::TooShort(32)));
     }
 

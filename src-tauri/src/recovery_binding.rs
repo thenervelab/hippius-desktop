@@ -25,7 +25,7 @@ use tracing::{info, warn};
 use zeroize::Zeroizing;
 
 use crate::app_state::AppState;
-use crate::auth::service::{challenge_response, derive_keys};
+use crate::auth::service::{challenge_response, derive_keys, is_issued_challenge};
 use crate::console_access::{HcfsServerCtx, HttpOutcome, get_json, post_json, post_json_discard};
 use crate::error::{AppError, Result};
 use crate::sync::config::build_hcfs_config;
@@ -63,8 +63,21 @@ fn build_binding_message(challenge: &str) -> Vec<u8> {
 /// Sign the domain-separated challenge and hex-encode the raw 64-byte sr25519
 /// signature (the form hcfs-server's bind endpoint hex-decodes). sr25519 signing
 /// is randomized, so the output differs per call but always verifies.
-fn sign_binding(keypair: &Keypair, challenge: &str) -> String {
-    hex::encode(keypair.sign(&build_binding_message(challenge)).0)
+///
+/// Refuses, without signing, a challenge that is not 64 hex characters, the
+/// only form hcfs-server issues (`hex::encode` of 32 random bytes). The key
+/// is the account's mnemonic sr25519 key, which signs raw bytes in the same
+/// scheme as a Substrate transaction, so a compromised server must not choose
+/// what follows the domain tag (#875 is the login half of this rule).
+fn sign_binding(keypair: &Keypair, challenge: &str) -> Result<String> {
+    if !is_issued_challenge(challenge) {
+        warn!(
+            len = challenge.len(),
+            "Refused a recovery-binding challenge that is not 64 hex characters"
+        );
+        return Err(AppError::ChallengeRefused);
+    }
+    Ok(hex::encode(keypair.sign(&build_binding_message(challenge)).0))
 }
 
 /// Register the active account's master-mnemonic identity as a read-only
@@ -81,6 +94,8 @@ fn sign_binding(keypair: &Keypair, challenge: &str) -> String {
 /// - [`AppError::Crypto`] if the mnemonic cannot derive the sr25519 keypair.
 /// - [`AppError::Api`] if the server rejects the challenge or bind (e.g.
 ///   `bad_signature`, feature disabled), via the shared HTTP error mapping.
+/// - [`AppError::ChallengeRefused`] if the server's challenge is not 64 hex
+///   characters; nothing is signed.
 /// - Propagates session/mnemonic-resolution errors from [`get_mnemonic_for_account`].
 pub(crate) async fn bind_recovery_identity_core(state: &tauri::State<'_, AppState>) -> Result<()> {
     let account_id = state.current_account_id()?;
@@ -99,7 +114,7 @@ pub(crate) async fn bind_recovery_identity_core(state: &tauri::State<'_, AppStat
     )
     .await?;
 
-    let signature = sign_binding(&keypair, &challenge.challenge);
+    let signature = sign_binding(&keypair, &challenge.challenge)?;
     post_json_discard(
         &ctx,
         "/v1/recovery-binding",
@@ -590,9 +605,10 @@ mod tests {
         // sr25519 (schnorrkel) signatures are randomized, so we assert
         // verification, never byte-equality.
         let keypair = derive_keys(TEST_MNEMONIC).unwrap().0;
-        let challenge = "deadbeefcafe";
+        // hcfs-server's shape: 32 random bytes as hex.
+        let challenge = "fccb3705abd3f828a2741fd4655fabaf130158c998d7b7166b78e9043f31ec9c";
 
-        let sig_bytes = hex::decode(sign_binding(&keypair, challenge)).expect("hex");
+        let sig_bytes = hex::decode(sign_binding(&keypair, challenge).expect("issued challenge signs")).expect("hex");
         let sig = subxt_signer::sr25519::Signature(sig_bytes.try_into().expect("64-byte signature"));
         let message = build_binding_message(challenge);
 
@@ -605,6 +621,30 @@ mod tests {
         // challenge, or the proof-of-possession would be replayable.
         let other = build_binding_message("0000");
         assert!(!subxt_signer::sr25519::verify(&sig, &other, &keypair.public_key()));
+    }
+
+    /// The mnemonic sr25519 key signs raw bytes, the scheme a Substrate
+    /// transaction is signed with, so the server must not choose what follows
+    /// the domain tag: only hcfs-server's 64-hex nonce is signed.
+    #[test]
+    fn a_challenge_that_is_not_the_servers_64_hex_nonce_is_never_signed() {
+        let keypair = derive_keys(TEST_MNEMONIC).unwrap().0;
+        let hex64 = "fccb3705abd3f828a2741fd4655fabaf130158c998d7b7166b78e9043f31ec9c";
+        for bad in [
+            String::new(),
+            "deadbeefcafe".to_string(),
+            format!("{hex64}0"),
+            format!("{}g", &hex64[..63]),
+            format!("{}\u{0}", &hex64[..63]),
+            format!("{hex64}\n\u{5}\u{4}transfer"),
+            "\u{5}\u{4}".repeat(32),
+        ] {
+            assert!(
+                matches!(sign_binding(&keypair, &bad), Err(AppError::ChallengeRefused)),
+                "challenge {bad:?} must be refused"
+            );
+        }
+        assert!(sign_binding(&keypair, &hex64.to_uppercase()).is_ok(), "hex is case-insensitive");
     }
 
     #[test]

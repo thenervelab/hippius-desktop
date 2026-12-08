@@ -308,7 +308,8 @@ async fn login_with_mnemonic_orchestration() {
     }
 
     // -----------------------------------------------------------------
-    // Case 4 — the challenge message is not a sign-in text (NUL bytes): the
+    // Case 4 — the challenge message is a transaction's signing payload
+    // followed by the issued challenge (#875): the
     // login refuses to sign it, sends no verify request, writes nothing, and
     // surfaces `AppError::ChallengeRefused` with plain copy rather than the
     // refusal reason. The recovery dialog shows the same error unprefixed.
