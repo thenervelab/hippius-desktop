@@ -225,8 +225,10 @@ fn consume_fallback_flow(states: &mut HashMap<String, PkceState>) -> Option<Pkce
 const API_BASE_URL: &str = "https://api.hippius.com";
 const CALLBACK_URL: &str = "https://console.hippius.com/auth/callback";
 
+/// Channel- and scheme-gated like every `HIPPIUS_API_BASE_URL` read — see
+/// [`crate::api::endpoint`].
 fn api_base_url() -> String {
-    std::env::var("HIPPIUS_API_BASE_URL").unwrap_or_else(|_| API_BASE_URL.to_string())
+    crate::api::endpoint::base_url_from_env("HIPPIUS_API_BASE_URL", API_BASE_URL)
 }
 
 /// The authorization URL and provider name returned to the frontend
