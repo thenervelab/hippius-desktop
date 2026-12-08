@@ -42,11 +42,7 @@ const ALLOWLIST: &[&str] = &[];
 ///     logout if `account_id` drifts during an account switch. Robustness wins.
 /// - **validated one level in**: `check_action_eligibility` delegates to
 ///   `check_action_eligibility_inner`, which mints `require_session_account_typed`.
-const BROAD_ALLOWLIST: &[&str] = &[
-    "is_token_valid",
-    "logout_full",
-    "check_action_eligibility",
-];
+const BROAD_ALLOWLIST: &[&str] = &["is_token_valid", "logout_full", "check_action_eligibility"];
 
 /// A command reaches a per-account SECRET if its body references a known
 /// account-keyed accessor: a Hippius API bearer token (`ApiClient` /
