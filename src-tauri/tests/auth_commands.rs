@@ -109,9 +109,27 @@ fn challenge_failure_router() -> Router {
         .route("/api/auth/verify/", post(verify_ok))
 }
 
-/// Router whose challenge `message` carries NUL bytes, the shape of a raw
-/// Substrate signing payload. The client must not sign it, so the verify
-/// route counts any request that reaches it in a per-test counter.
+/// A Substrate signing payload for `Balances.transfer_all(dest, keep_alive)`
+/// (call, era, nonce, tip, metadata-hash mode, spec_version,
+/// transaction_version, genesis, block hash, metadata hash), as a hostile API
+/// would have to send it: a JSON string, so the 32-byte fields are printable.
+/// Signed raw, the login's signature over it would be a valid transaction
+/// signature (`auth::service` tests prove that half).
+fn transfer_all_signing_payload() -> String {
+    let mut p = vec![0x05, 0x04, 0x00];
+    p.extend_from_slice(&[b'A'; 32]);
+    p.extend_from_slice(&[0x00, 0x00, 0x04, 0x00, 0x00]);
+    p.extend_from_slice(&100u32.to_le_bytes());
+    p.extend_from_slice(&1u32.to_le_bytes());
+    p.extend_from_slice(&[b'G'; 32]);
+    p.extend_from_slice(&[b'B'; 32]);
+    p.push(0x00);
+    String::from_utf8(p).expect("printable fields keep the payload valid UTF-8")
+}
+
+/// Router whose challenge `message` is a transaction's signing payload
+/// (issue #875). The client must not sign it, so the verify route counts any
+/// request that reaches it in a per-test counter.
 fn refused_challenge_router() -> (Router, Arc<AtomicUsize>) {
     let verifies = Arc::new(AtomicUsize::new(0));
     let v = verifies.clone();
@@ -121,7 +139,7 @@ fn refused_challenge_router() -> (Router, Arc<AtomicUsize>) {
             post(|| async {
                 Json(json!({
                     "challenge": MOCK_CHALLENGE,
-                    "message": "Please sign this message\0\0\0\0 to verify your ownership: abc",
+                    "message": transfer_all_signing_payload(),
                 }))
             }),
         )
@@ -307,7 +325,7 @@ async fn assert_refused_challenge_leaves_session_untouched() {
     }
     let app = managed_app(fresh_pool().await);
     let Err(err) = login_with_mnemonic(app.state::<AppState>(), MNEMONIC.to_string(), None, None).await else {
-        panic!("a challenge with control characters must fail the login");
+        panic!("a transaction signing payload sent as the challenge must fail the login");
     };
     assert_plain_challenge_refusal(&err);
     assert_eq!(

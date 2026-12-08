@@ -631,6 +631,68 @@ mod tests {
     /// expect another refusal pass it so the binding check is not what fires.
     const CH: &str = "fccb3705abd3f828a2741fd4655fabaf130158c998d7b7166b78e9043f31ec9c";
 
+    /// A Substrate signing payload for `Balances.transfer_all(dest, keep_alive)`,
+    /// laid out as the runtime signs it: call, era, nonce, tip, metadata-hash
+    /// mode, then spec_version, transaction_version, genesis and block hash,
+    /// metadata hash. The 32-byte fields are printable only so the payload is
+    /// valid UTF-8, the form a hostile API must send it in (the `message`
+    /// field is a JSON string). Kept in step with hippius-console's
+    /// `substrate-challenge.test.ts`.
+    fn transfer_all_signing_payload() -> Vec<u8> {
+        let mut p = vec![0x05, 0x04]; // pallet 5, call 4
+        p.push(0x00); // MultiAddress::Id
+        p.extend_from_slice(&[b'A'; 32]); // dest
+        p.push(0x00); // keep_alive: false
+        p.push(0x00); // immortal era
+        p.push(0x04); // compact nonce 1
+        p.push(0x00); // compact tip 0
+        p.push(0x00); // CheckMetadataHash mode: disabled
+        p.extend_from_slice(&100u32.to_le_bytes()); // spec_version
+        p.extend_from_slice(&1u32.to_le_bytes()); // transaction_version
+        p.extend_from_slice(&[b'G'; 32]); // genesis hash
+        p.extend_from_slice(&[b'B'; 32]); // block hash
+        p.push(0x00); // metadata hash: None
+        p
+    }
+
+    /// The attack in #875: the API sends a transaction's signing payload as the
+    /// challenge `message`. Signed raw, as the login signs it, that is a valid
+    /// signature of the transaction, so the chokepoint must refuse it. Appending
+    /// the issued challenge (to satisfy the binding check) does not help it.
+    #[test]
+    fn a_transfer_all_signing_payload_sent_as_the_challenge_is_never_signed() {
+        use super::{ChallengeRefusal, SignChallengeError, sign_validated_challenge, validate_challenge_message};
+        use subxt_signer::sr25519::verify;
+
+        let (pair, _, eth_signer, _) = derive_keys("test test test test test test test test test test test junk").expect("valid mnemonic derives");
+        let payload = transfer_all_signing_payload();
+        let message = String::from_utf8(payload.clone()).expect("payload survives as a JSON string");
+        assert!(message.len() > 32 && message.len() <= 256, "signed raw by the runtime, not hashed");
+
+        // The danger being guarded: signing the string's bytes raw IS the
+        // transaction signature.
+        assert!(verify(&pair.sign(message.as_bytes()), &payload, &pair.public_key()));
+
+        for msg in [message.clone(), format!("{message}{CH}")] {
+            assert_eq!(validate_challenge_message(&msg, CH), Err(ChallengeRefusal::ControlCharacter(0x05)));
+            assert_eq!(
+                sign_validated_challenge(&pair, &eth_signer, &msg, CH),
+                Err(SignChallengeError::Refused(ChallengeRefusal::ControlCharacter(0x05)))
+            );
+        }
+    }
+
+    /// A payload over 256 bytes is signed as its 32-byte blake2_256 hash, which
+    /// an attacker can grind until it is valid UTF-8. Any 32-byte message is
+    /// refused, counted in bytes, not characters.
+    #[test]
+    fn a_32_byte_message_the_shape_of_a_payload_hash_is_never_signed() {
+        use super::{ChallengeRefusal, validate_challenge_message};
+
+        assert_eq!(validate_challenge_message(&"x".repeat(32), CH), Err(ChallengeRefusal::TooShort(32)));
+        assert_eq!(validate_challenge_message(&"\u{e9}".repeat(16), CH), Err(ChallengeRefusal::TooShort(32)));
+    }
+
     /// Frozen derivation vectors (audit R-28). `derive_keys` turns one BIP-39
     /// mnemonic into the user's funds-bearing Substrate (sr25519) and Ethereum
     /// (secp256k1, `m/44'/60'/0'/0/0`) addresses. A silent change in either
