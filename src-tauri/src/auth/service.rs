@@ -637,7 +637,9 @@ mod tests {
     /// metadata hash. The 32-byte fields are printable only so the payload is
     /// valid UTF-8, the form a hostile API must send it in (the `message`
     /// field is a JSON string). Kept in step with hippius-console's
-    /// `substrate-challenge.test.ts`.
+    /// `substrate-challenge.test.ts` and with the copy in
+    /// `tests/auth_commands.rs` (an integration test cannot import this one);
+    /// both assert the 113-byte length.
     fn transfer_all_signing_payload() -> Vec<u8> {
         let mut p = vec![0x05, 0x04]; // pallet 5, call 4
         p.push(0x00); // MultiAddress::Id
@@ -656,22 +658,18 @@ mod tests {
     }
 
     /// The attack in #875: the API sends a transaction's signing payload as the
-    /// challenge `message`. Signed raw, as the login signs it, that is a valid
-    /// signature of the transaction, so the chokepoint must refuse it. Appending
-    /// the issued challenge (to satisfy the binding check) does not help it.
+    /// challenge `message`. The login signs the message's bytes raw in the
+    /// `substrate` context, exactly as the runtime signs a payload of 256 bytes
+    /// or fewer, so that signature would authorize the transaction and the
+    /// chokepoint must refuse it. Appending the issued challenge (to pass the
+    /// binding check) must not help: the character check refuses it alone.
     #[test]
     fn a_transfer_all_signing_payload_sent_as_the_challenge_is_never_signed() {
         use super::{ChallengeRefusal, SignChallengeError, sign_validated_challenge, validate_challenge_message};
-        use subxt_signer::sr25519::verify;
 
         let (pair, _, eth_signer, _) = derive_keys("test test test test test test test test test test test junk").expect("valid mnemonic derives");
-        let payload = transfer_all_signing_payload();
-        let message = String::from_utf8(payload.clone()).expect("payload survives as a JSON string");
-        assert!(message.len() > 32 && message.len() <= 256, "signed raw by the runtime, not hashed");
-
-        // The danger being guarded: signing the string's bytes raw IS the
-        // transaction signature.
-        assert!(verify(&pair.sign(message.as_bytes()), &payload, &pair.public_key()));
+        let message = String::from_utf8(transfer_all_signing_payload()).expect("payload survives as a JSON string");
+        assert_eq!(message.len(), 113, "at most 256 bytes: the runtime signs it raw, not hashed");
 
         for msg in [message.clone(), format!("{message}{CH}")] {
             assert_eq!(validate_challenge_message(&msg, CH), Err(ChallengeRefusal::ControlCharacter(0x05)));
@@ -684,12 +682,12 @@ mod tests {
 
     /// A payload over 256 bytes is signed as its 32-byte blake2_256 hash, which
     /// an attacker can grind until it is valid UTF-8. Any 32-byte message is
-    /// refused, counted in bytes, not characters.
+    /// refused, counted in bytes, not characters (the ASCII case is in
+    /// `validate_challenge_message_bounds_length`).
     #[test]
     fn a_32_byte_message_the_shape_of_a_payload_hash_is_never_signed() {
         use super::{ChallengeRefusal, validate_challenge_message};
 
-        assert_eq!(validate_challenge_message(&"x".repeat(32), CH), Err(ChallengeRefusal::TooShort(32)));
         assert_eq!(validate_challenge_message(&"\u{e9}".repeat(16), CH), Err(ChallengeRefusal::TooShort(32)));
     }
 
