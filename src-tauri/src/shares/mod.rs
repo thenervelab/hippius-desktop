@@ -33,6 +33,7 @@ pub(crate) mod owner_wrap;
 pub mod preview;
 pub mod quick_link;
 pub mod recipients;
+pub mod saved_ndas;
 pub mod viewer_visits;
 
 pub use keystore::SqliteShareKeystore;

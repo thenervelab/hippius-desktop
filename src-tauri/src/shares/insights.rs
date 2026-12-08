@@ -1332,6 +1332,12 @@ impl Api {
         };
         Ok(format!("{}{}", self.base, checked.path(rest)))
     }
+
+    /// `/v1/account/blobs/{name}`, one of the account's sealed blobs (hcfs
+    /// #1422). The names are the server's fixed list, never typed input.
+    pub(super) fn account_blob_url(&self, name: &'static str) -> String {
+        format!("{}/v1/account/blobs/{name}", self.base)
+    }
 }
 
 /// `s` percent-encoded for a query value (RFC 3986 unreserved characters
