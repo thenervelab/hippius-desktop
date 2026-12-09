@@ -674,6 +674,8 @@ function TrashTable({
   );
   const selectedCount = rows.filter((r) => selected.has(rowKey(r))).length;
   const allSelected = rows.length > 0 && selectedCount === rows.length;
+  // Files keep a chevron-wide spacer only when a folder is shown, so their names line up with the folders'.
+  const hasFolder = rows.some((r) => r.isFolder);
 
   const columns = useMemo(
     () => [
@@ -705,7 +707,7 @@ function TrashTable({
         header: "Name",
         sortingFn: (a, b, id) => macosNameCmp(a.getValue<string>(id), b.getValue<string>(id)),
         cell: ({ row }) => (
-          <TrashNameCell row={row.original} open={expanded.has(rowKey(row.original))} onToggleOpen={onToggleExpanded} />
+          <TrashNameCell row={row.original} spacer={hasFolder} open={expanded.has(rowKey(row.original))} onToggleOpen={onToggleExpanded} />
         ),
       }),
       columnHelper.accessor((r) => locationOf(r.driveName, r.parentPath), {
@@ -747,7 +749,7 @@ function TrashTable({
         ),
       }),
     ],
-    [allSelected, selectedCount, selected, busy, retention, toggleRow, onToggleAll, onRestore, onDeleteForever, expanded, onToggleExpanded],
+    [allSelected, selectedCount, selected, busy, retention, toggleRow, onToggleAll, onRestore, onDeleteForever, expanded, onToggleExpanded, hasFolder],
   );
 
   const table = useReactTable({
@@ -840,12 +842,12 @@ function TrashTableFrame({ children, ...rest }: { children: React.ReactNode } & 
   );
 }
 
-function TrashNameCell({ row, open, onToggleOpen }: { row: TrashRow; open: boolean; onToggleOpen: (row: TrashRow) => void }) {
+function TrashNameCell({ row, open, spacer, onToggleOpen }: { row: TrashRow; open: boolean; spacer: boolean; onToggleOpen: (row: TrashRow) => void }) {
   const type = row.isFolder ? undefined : getFileTypeFromExtension(row.name.includes(".") ? (row.name.split(".").pop() ?? null) : null);
   const { icon: Icon, color } = getFileIcon(type ?? undefined, row.isFolder);
   return (
     <div className="flex min-w-0 items-center">
-      {/* A folder opens in place to show what it holds; files keep the same indent. */}
+      {/* A folder opens in place to show what it holds; files keep the same indent while a folder is in the list. */}
       {row.isFolder ? (
         <button
           type="button"
@@ -856,9 +858,9 @@ function TrashNameCell({ row, open, onToggleOpen }: { row: TrashRow; open: boole
         >
           {open ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
         </button>
-      ) : (
-        <span aria-hidden className="mr-1 size-5 shrink-0" />
-      )}
+      ) : spacer ? (
+        <span aria-hidden data-testid="trash-name-spacer" className="mr-1 size-5 shrink-0" />
+      ) : null}
       <Icon className={cn("mr-2 size-5 shrink-0", color)} />
       <MiddleTruncatedName name={row.name} className="text-grey-20 dark:text-grey-light-100" />
     </div>
