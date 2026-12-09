@@ -511,6 +511,21 @@ describe("TrashView", () => {
     });
   });
 
+  describe("name alignment", () => {
+    it("gives file rows no spacer when the list has no folder", async () => {
+      renderView();
+      await screen.findByText("report.pdf");
+      expect(screen.queryAllByTestId("trash-name-spacer")).toHaveLength(0);
+    });
+
+    it("keeps the spacer on file rows when a folder is listed", async () => {
+      listing.items = [row(), row({ itemId: "i2", isFolder: true, name: "Trip", path: "Work/Trip", storedPath: "Work/Trip", parentPath: "Work", fileCount: 5 })];
+      renderView();
+      await screen.findByText("report.pdf");
+      expect(screen.getAllByTestId("trash-name-spacer")).toHaveLength(1);
+    });
+  });
+
   describe("a folder in Trash", () => {
     beforeEach(() => {
       listing.items = [row({ isFolder: true, name: "Trip", path: "Work/Trip", storedPath: "Work/Trip", parentPath: "Work", fileCount: 5 })];
