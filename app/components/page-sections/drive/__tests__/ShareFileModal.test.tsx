@@ -7,7 +7,7 @@
 // transition is the seam where users have historically gotten stuck (frozen
 // spinner, silent failure, double-revoke), so we cover all three.
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, type Mock } from "vitest";
 import { render, screen, waitFor, fireEvent, act, within } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { Provider, createStore } from "jotai";
@@ -60,7 +60,7 @@ const canReceiveMock = vi.fn().mockRejectedValue(new Error("not offered"));
 const getGateMock = vi.fn().mockResolvedValue({ offered: false, on: false, allowCount: 0, blockCount: 0, lists: null, inPlan: null });
 // The finished link's NDA setting: a server without it unless a test says.
 const getNdaMock = vi.fn().mockResolvedValue({ offered: false, on: false, text: null, editable: false, inPlan: null });
-const PREVIEW_COMMANDS: Record<string, ReturnType<typeof vi.fn>> = {
+const PREVIEW_COMMANDS: Record<string, Mock> = {
   share_get_notification_preferences: getPrefsMock,
   share_set_notification_preferences: setPrefsMock,
   share_can_receive_link_emails: canReceiveMock,
@@ -112,7 +112,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: routerPush }) }));
 // `navigator.clipboard.writeText` is invoked on the `done` transition
 // (auto-copy) and on Copy clicks. jsdom doesn't ship a clipboard, so
 // we install a stub on the navigator before each test.
-function installClipboard(): { writeText: ReturnType<typeof vi.fn> } {
+function installClipboard(): { writeText: Mock } {
   const writeText = vi.fn().mockResolvedValue(undefined);
   Object.assign(navigator, { clipboard: { writeText } });
   return { writeText };

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import type { LoaderCallbacks, LoaderConfiguration, LoaderContext } from "hls.js";
 
 /**
@@ -24,8 +24,8 @@ function callbacks() {
     onError: vi.fn(),
     onTimeout: vi.fn(),
   } as unknown as LoaderCallbacks<LoaderContext> & {
-    onSuccess: ReturnType<typeof vi.fn>;
-    onError: ReturnType<typeof vi.fn>;
+    onSuccess: Mock;
+    onError: Mock;
   };
 }
 
