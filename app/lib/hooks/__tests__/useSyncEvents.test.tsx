@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from "vitest";
 import { renderHook, act, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { Provider, createStore } from "jotai";
@@ -388,7 +388,7 @@ describe("useSyncEvents — auth relogin toast (PR #102 follow-up)", () => {
     });
 
     const { toast } = await import("sonner");
-    const errorSpy = toast.error as unknown as ReturnType<typeof vi.fn>;
+    const errorSpy = toast.error as unknown as Mock;
     errorSpy.mockClear();
 
     const relogin = listenHandlers.get("hcfs_auth_relogin_required")!;
