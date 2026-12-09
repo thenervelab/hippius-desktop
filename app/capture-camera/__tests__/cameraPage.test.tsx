@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import type { CaptureCameraState } from "@/app/lib/tauri/capture";
@@ -286,7 +286,7 @@ describe("the camera while it starts or is taken away", () => {
     };
     return { track, stream: { getTracks: () => [track], getVideoTracks: () => [track] } };
   };
-  let getUserMedia: ReturnType<typeof vi.fn>;
+  let getUserMedia: Mock;
   let play: ReturnType<typeof vi.spyOn>;
   let first: ReturnType<typeof makeStream>;
 
@@ -358,8 +358,8 @@ describe("the camera while it starts or is taken away", () => {
 // and shows a placeholder instead of a black or frozen picture.
 describe("the stage when the recorder has the camera", () => {
   const STAGE: CaptureCameraState = { ...BUBBLE, shape: "stage", size: "full" };
-  let stop: ReturnType<typeof vi.fn>;
-  let getUserMedia: ReturnType<typeof vi.fn>;
+  let stop: Mock;
+  let getUserMedia: Mock;
 
   beforeEach(() => {
     vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(() => Promise.resolve());
@@ -394,7 +394,7 @@ describe("the stage when the recorder has the camera", () => {
 // sends the new device in the camera state and this page, the only one that
 // may open a camera, opens it. The window keeps recording all along.
 describe("a camera switched mid-recording", () => {
-  let getUserMedia: ReturnType<typeof vi.fn>;
+  let getUserMedia: Mock;
   const cameras = [
     { kind: "videoinput", deviceId: "web-facetime", label: "FaceTime HD Camera", groupId: "" },
     { kind: "videoinput", deviceId: "web-phone", label: "Ahmad’s iPhone Camera", groupId: "" },
@@ -526,7 +526,7 @@ describe("the camera that never shows a picture", () => {
     };
   };
   const cameras = [{ kind: "videoinput", deviceId: "web-rgb-0123456789", label: "Integrated Camera: Integrated C", groupId: "" }];
-  let getUserMedia: ReturnType<typeof vi.fn>;
+  let getUserMedia: Mock;
 
   beforeEach(() => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -637,7 +637,7 @@ describe("the camera that never shows a picture", () => {
 // `camera_access`). The page must not race that question with its own
 // getUserMedia, and after a no it must say so instead of trying.
 describe("the camera while the system is asked for it", () => {
-  let getUserMedia: ReturnType<typeof vi.fn>;
+  let getUserMedia: Mock;
 
   beforeEach(() => {
     vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(() => Promise.resolve());

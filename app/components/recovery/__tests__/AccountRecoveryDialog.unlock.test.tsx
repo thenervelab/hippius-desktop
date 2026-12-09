@@ -9,7 +9,7 @@
 // banner; before this wiring it lingered until the next restart. A
 // failed unlock must leave both the banner and the dialog in place.
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, type Mock } from "vitest";
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { Provider, createStore } from "jotai";
@@ -331,7 +331,7 @@ describe("AccountRecoveryDialog — Unlock branch", () => {
     fireEvent.click(screen.getByRole("button", { name: /restore and set password/i }));
 
     await waitFor(() => expect(toast.warning).toHaveBeenCalled());
-    expect(String((toast.warning as ReturnType<typeof vi.fn>).mock.calls[0]?.[0])).toMatch(
+    expect(String((toast.warning as Mock).mock.calls[0]?.[0])).toMatch(
       /finishes applying to your synced folders/i
     );
     expect(toast.success).not.toHaveBeenCalled();

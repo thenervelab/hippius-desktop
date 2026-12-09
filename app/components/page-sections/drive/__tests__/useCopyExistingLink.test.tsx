@@ -1,7 +1,7 @@
 // "Copy link" on a file menu copies the link the file already has and never
 // makes one; locked, it unlocks first and copies after.
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, type Mock } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { Provider, createStore } from "jotai";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -51,7 +51,7 @@ const linkRow = (over: Partial<ShareSummary> = {}): ShareSummary =>
 
 let listing: ShareSummary[] = [];
 let folderListing: FolderShareSummary[] = [];
-let writeText: ReturnType<typeof vi.fn>;
+let writeText: Mock;
 
 function setup({ locked = false }: { locked?: boolean } = {}) {
   const store = createStore();
