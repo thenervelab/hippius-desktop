@@ -837,23 +837,36 @@ fn approve_email_invite_seals_the_drives_key() {
     );
 }
 
-/// An emailed invite is sealed to the recipient at send, through the same
-/// two helpers Approve uses, and a locked app sends nothing: the key check
-/// comes before the mint, so the frontend can unlock and send again.
+/// A locked app sends no emailed invite: the key check comes before the
+/// mint, so the frontend can unlock and send again. K-1: nothing is sealed
+/// to the mint's unsigned `recipient_key`; the mint is recorded as THIS
+/// device's (drive owner, folder hash, the folder asked for), which is what
+/// lets the auto-seal task deliver to the recipient's signed claim.
 #[test]
-fn an_email_invite_needs_the_key_before_it_is_sent_and_preseals_like_approve() {
+fn an_email_invite_needs_the_key_before_it_is_sent_and_is_recorded_not_presealed() {
     let src = shared_drive_commands_src();
     let body = fn_body(&src, "pub async fn email_drive_invite(");
     let locked = body.find("require_session_key(").expect("the send checks the key is loaded");
     let mint = body.find("http_email_invite(").expect("then mints");
     assert!(locked < mint, "a locked app is refused before anything is sent");
-    assert!(body.contains("preseal_row("), "the folder echo decides what is pre-sealed");
-    assert!(body.contains("preseal_landed("), "the sender learns whether it landed");
+    let record = body.find("invite_trust::record_minted(").expect("the mint is recorded");
+    assert!(mint < record, "recorded once the server named the invite");
+    assert!(body.contains("folder_prefix.as_deref()"), "the folder recorded is the one asked for");
+    assert!(!body.contains("seal_invite_row("), "nothing is sealed at send");
+    assert!(!body.contains(".recipient_key"), "the unsigned mint key is never sealed to");
+}
 
-    let preseal = fn_body(&src, "async fn preseal_minted_invite(");
-    assert!(preseal.contains("invite_seal_keys("), "keys come from the shared helper");
-    assert!(preseal.contains("seal_invite_row("), "sealed and posted by the shared helper");
-    assert!(!preseal.contains("seal_invite_key("), "no second seal path");
+/// K-1: Approve checks the row's key itself and records the delivery before
+/// the sealed key leaves; nothing that calls it skips the checks.
+#[test]
+fn approve_checks_the_key_and_records_before_it_seals() {
+    let src = shared_drive_commands_src();
+    let body = fn_body(&src, "pub async fn approve_email_invite(");
+    let plan = body.find("invite_trust::plan_for_row(").expect("the key is checked");
+    let gate = body.find("approve_acknowledged(").expect("approve anyway is gated");
+    let record = body.find("invite_trust::record_delivery(").expect("the delivery is recorded");
+    let seal = body.find("seal_invite_row(").expect("then sealed");
+    assert!(plan < gate && gate < record && record < seal, "check, gate, record, then seal");
 }
 
 fn auto_seal_src() -> String {
@@ -889,6 +902,13 @@ fn automatic_delivery_uses_the_approve_path_and_the_manager_gate() {
         "delivery follows the plan rule inviting follows"
     );
     assert!(pass.contains("recovery_lock.try_lock()"), "never waits behind a recovery or rotation");
+    // K-1: only what `invite_trust` allows, recorded before the PUT.
+    let due = fn_body(&src, "async fn delivery_for<'a>(");
+    assert!(due.contains("auto_seal_verdict("), "every row goes through the K-1 verdict");
+    let seal = fn_body(&src, "async fn seal_drive(");
+    let record = seal.find("invite_trust::record_delivery(").expect("the delivery is recorded");
+    let put = seal.find("seal_invite_row(").expect("then sealed");
+    assert!(record < put, "binding and pin are written before the sealed key leaves");
     assert!(!pass.contains("recovery_check") && !pass.contains("unlock"), "never raises a prompt");
 
     let logout = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/auth/logout.rs")).expect("read logout.rs");

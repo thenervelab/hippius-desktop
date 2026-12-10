@@ -521,9 +521,41 @@ export interface DriveInviteInfo {
   emailStatus?: EmailInviteStatus;
   /** The account that claimed a mailed invitation, once it was opened. */
   requesterSs58?: string;
+  /**
+   * Where an `awaiting_seal` row stands for this device, decided in Rust
+   * (`shared_drives::invite_trust`). Absent on other rows.
+   */
+  sealState?: InviteSealState;
+  /**
+   * Fingerprint of the key Approve would seal to (`"1a2b 3c4d 5e6f 7a8b"`),
+   * shown next to the requester's full address so it can be checked with
+   * them. The console shows the same string for the same key.
+   */
+  requesterKeyFingerprint?: string;
 }
 
 export type EmailInviteStatus = "sent" | "awaiting_seal" | "sealed";
+
+/**
+ * `joins-automatically`: this device sent it and delivers it on its own.
+ * `needs-approval`: a checked key; Approve is one click.
+ * `key-changed`: not the key or account this device trusted or delivered
+ * to before; Approve needs "Approve anyway".
+ * `waiting-for-key`: the key is not signed; Approve needs "Approve anyway".
+ * `scope-mismatch`: listed for another drive or folder than it was sent
+ * for; never approved.
+ */
+export type InviteSealState =
+  | "joins-automatically"
+  | "needs-approval"
+  | "key-changed"
+  | "waiting-for-key"
+  | "scope-mismatch";
+
+/** States whose Approve needs an explicit "Approve anyway" step. */
+export function approveNeedsAcknowledgement(state: InviteSealState | undefined): boolean {
+  return state === "key-changed" || state === "waiting-for-key";
+}
 
 /** The live invites for an OWN drive. */
 export async function listDriveInvites(
@@ -737,11 +769,6 @@ export function isSharedDrivesNotEntitled(error: unknown): boolean {
 /** What `email_drive_invite` answers. */
 export interface EmailInviteResult {
   inviteId: string;
-  /**
-   * The drive key (or the folder's key) was sealed to the recipient right
-   * after the mint, so they can join with nobody online.
-   */
-  presealed: boolean;
 }
 
 /**
@@ -758,10 +785,9 @@ export function isSessionLocked(error: unknown): boolean {
  *
  * Viewer or Editor only (a Manager invite has to be a link), single use,
  * between one hour and thirty days; Rust refuses anything else by name.
- * Returns the new invite's id (the token exists only in the mail) and
- * whether the key went up sealed to the recipient right away
- * (`presealed`); when it did not, they may need approving when they open
- * it. A locked session is refused before anything is sent
+ * Returns the new invite's id (the token exists only in the mail). The key
+ * reaches the recipient once they open it, from this app while it runs, or
+ * through Approve. A locked session is refused before anything is sent
  * ({@link isSessionLocked}): unlock, then send again.
  */
 export async function emailDriveInvite(
@@ -809,19 +835,41 @@ export async function emailInvitesAvailable(
 
 /**
  * Approve a mailed invitation that is `awaiting_seal`: Rust re-reads the row,
- * seals the drive key to the recipient's published key and posts it.
+ * checks the recipient's key itself, seals the drive key to it and posts it.
  * `already_sealed` means somebody approved it first.
+ *
+ * `acknowledgedFingerprint` is the "Approve anyway" step for a row whose
+ * `sealState` needs it: the fingerprint the user was shown. Rust seals only
+ * if it is still that row's key.
  */
 export async function approveEmailInvite(
   label: string,
   inviteId: string,
   target?: DriveTarget,
+  acknowledgedFingerprint?: string,
 ): Promise<{ status: "sealed" | "already_sealed" }> {
   return invoke<{ status: "sealed" | "already_sealed" }>("approve_email_invite", {
     label,
     inviteId,
+    acknowledgedFingerprint: acknowledgedFingerprint ?? null,
     ...targetArgs(target),
   });
+}
+
+/** This account's own invite key, for Settings. */
+export interface OwnInviteKey {
+  /** The full account address. */
+  account: string;
+  /** Fingerprint of the published invite key; absent while locked. */
+  fingerprint?: string;
+}
+
+/**
+ * This account's address and invite-key fingerprint: what someone approving
+ * an invitation to this account sees, to check with them.
+ */
+export async function ownInviteKey(): Promise<OwnInviteKey> {
+  return invoke<OwnInviteKey>("own_invite_key_identity");
 }
 
 /**

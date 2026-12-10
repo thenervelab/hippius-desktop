@@ -152,7 +152,7 @@ pub async fn stage(req: StageRequest<'_>, progress: impl Fn(u64)) -> std::result
                     chunk_size: UPLOAD_CHUNK_SIZE,
                     ciphertext_size,
                 },
-                source_path_hash: req.source_path_hash,
+                source_path_hash: hcfs_shared::path_hash::PathHash::from_bytes(req.source_path_hash),
                 expected_revision_id: req.expected_revision_id,
             },
         )

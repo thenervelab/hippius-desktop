@@ -61,7 +61,11 @@ export type RowActions = {
   /** Swap an old `#k=` link for a `#i=` one (hcfs#686), then revoke the old. */
   replace: (inviteId: string, who: string) => void;
   cancel: (inviteId: string, who: string) => void;
-  approve: (inviteId: string, who: string) => void;
+  /**
+   * `acknowledgedFingerprint` is the "Approve anyway" step: the key
+   * fingerprint the user was shown and confirmed.
+   */
+  approve: (inviteId: string, who: string, acknowledgedFingerprint?: string) => void;
   changeFolders: (ss58: string, folders: string[], role?: FolderRole) => Promise<void>;
 };
 
@@ -169,7 +173,7 @@ export function PendingItem({ invite, ctx }: { invite: AccessPanelInvite; ctx: R
         invite={invite}
         busy={ctx.busy[invite.inviteId]}
         onCancel={() => ctx.actions.cancel(invite.inviteId, who)}
-        onApprove={ctx.canAddAccess ? () => ctx.actions.approve(invite.inviteId, who) : undefined}
+        onApprove={ctx.canAddAccess ? (ack) => ctx.actions.approve(invite.inviteId, who, ack) : undefined}
         meta={
           <>
             <StagePill status={invite.emailStatus} />

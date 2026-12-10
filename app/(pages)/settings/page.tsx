@@ -13,6 +13,7 @@ import FinderExtensionSetting from "@/components/page-sections/settings/FinderEx
 import SkipTrashSetting from "@/components/page-sections/settings/SkipTrashSetting";
 import { isMacPlatform } from "@/app/lib/utils/isMacPlatform";
 import RecoveryPhraseSettings from "@/components/page-sections/settings/RecoveryPhraseSettings";
+import InviteKeySection from "@/components/page-sections/settings/InviteKeySection";
 import ApiTokenSection from "@/components/page-sections/settings/ApiTokenSection";
 import VPNSettings from "@/components/page-sections/settings/VPNSettings";
 import CustomizeRPC from "@/components/page-sections/settings/CustomizeRPC";
@@ -21,6 +22,7 @@ import NotificationSection from "@/components/page-sections/settings/Notificatio
 import {
   VPN_FEATURE_ENABLED,
   API_TOKEN_FEATURE_ENABLED,
+  SHARED_DRIVES_ENABLED,
 } from "@/app/lib/featureFlags";
 import { useCaptureAvailability } from "@/app/lib/capture/useCaptureAvailability";
 import {
@@ -186,6 +188,7 @@ function SettingsContent() {
         {section === "appearance" && <AppearanceSettings />}
 
         {section === "security" && <RecoveryPhraseSettings />}
+        {section === "security" && SHARED_DRIVES_ENABLED && <InviteKeySection />}
 
         {section === "notifications" && <NotificationSection />}
 

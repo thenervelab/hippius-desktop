@@ -249,7 +249,8 @@ impl DriveStateLookup<'_> {
 /// hcfs's `TrackedFiles::knows`: the id is in any of the state's three
 /// trees.
 fn state_knows_file_id(state: &SyncState, id: &[u8; 32]) -> bool {
-    state.local.files.contains_key(id) || state.remote.files.contains_key(id) || state.synced.files.contains_key(id)
+    let id = hcfs_shared::path_hash::PathHash::from_bytes(*id);
+    state.local.files.contains_key(&id) || state.remote.files.contains_key(&id) || state.synced.files.contains_key(&id)
 }
 
 async fn list_sync_folder_inner_with(
@@ -1071,7 +1072,7 @@ mod tests {
         use hcfs_client::drive::FileMetadata;
 
         let meta = |byte: u8| FileMetadata {
-            path_hash: [byte; 32],
+            path_hash: hcfs_shared::path_hash::PathHash::from_bytes([byte; 32]),
             salted_hash: hcfs_shared::salted_hash::SaltedHash::default(),
             size_bytes: 0,
             revision_seq: 0,
@@ -1079,9 +1080,9 @@ mod tests {
             encryption_nonce: [0; 24],
         };
         let mut state = SyncState::default();
-        state.local.files.insert([1; 32], meta(1));
-        state.remote.files.insert([2; 32], meta(2));
-        state.synced.files.insert([3; 32], meta(3));
+        state.local.files.insert(hcfs_shared::path_hash::PathHash::from_bytes([1; 32]), meta(1));
+        state.remote.files.insert(hcfs_shared::path_hash::PathHash::from_bytes([2; 32]), meta(2));
+        state.synced.files.insert(hcfs_shared::path_hash::PathHash::from_bytes([3; 32]), meta(3));
 
         for byte in 1..=3 {
             assert!(state_knows_file_id(&state, &[byte; 32]), "tree {byte}");

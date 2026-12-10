@@ -616,7 +616,7 @@ describe("changes are pessimistic", () => {
     );
     expect(pending.getByText("Viewer · 7 days left")).toBeInTheDocument();
     fireEvent.click(pending.getByRole("button", { name: "Approve" }));
-    await waitFor(() => expect(approveMock).toHaveBeenCalledWith("team-docs", "p1", undefined));
+    await waitFor(() => expect(approveMock).toHaveBeenCalledWith("team-docs", "p1", undefined, undefined));
   });
 
   it("cancels an invitation", async () => {

@@ -50,7 +50,7 @@ async fn current_revision_id(client: &hcfs_client::client::HcfsClient, ss58: &st
             .await
             .map_err(|e| AppError::Hcfs(format!("Could not read the folder's current state: {e}")))?;
 
-        if let Some(found) = page.files.iter().find(|f| &f.path_hash == path_hash) {
+        if let Some(found) = page.files.iter().find(|f| f.path_hash.as_bytes() == path_hash) {
             return Ok(found.revision_id);
         }
         if !page.has_more {
@@ -127,8 +127,8 @@ pub async fn rename_in_remote_folder(state: &AppState, pool: &SqlitePool, req: R
     let base_revision_id = current_revision_id(&client, &identity.wire_ss58, &folder_hash, &old_path_hash).await?;
 
     let renames = vec![SingleRename {
-        old_path_hash,
-        new_path_hash,
+        old_path_hash: hcfs_shared::path_hash::PathHash::from_bytes(old_path_hash),
+        new_path_hash: hcfs_shared::path_hash::PathHash::from_bytes(new_path_hash),
         new_encrypted_path,
         new_file_name: Some(new_name.to_string()),
         new_relative_path: Some(new_relative),
@@ -182,7 +182,7 @@ pub(crate) fn refused_renames(result: &BatchRenameResult) -> HashMap<[u8; 32], S
     result
         .failures
         .iter()
-        .map(|f| (f.old_path_hash, rename_failure_sentence(&f.reason)))
+        .map(|f| (*f.old_path_hash.as_bytes(), rename_failure_sentence(&f.reason)))
         .collect()
 }
 
@@ -389,7 +389,7 @@ pub(crate) async fn collect_folder_tree(
             };
             tree.files.push(RemoteEntry {
                 path: resolved.replace('\\', "/").trim_matches('/').to_string(),
-                path_hash: file.path_hash,
+                path_hash: *file.path_hash.as_bytes(),
                 revision_id: file.revision_id,
                 salted_hash: *file.salted_hash.as_bytes(),
                 size_bytes: file.size_bytes,
@@ -521,8 +521,8 @@ pub(super) async fn move_folder_by_batches(
             let new_encrypted_path = hcfs_crypto::encrypt_small(item.new_path.as_bytes(), encryption_key)
                 .map_err(|e| AppError::Crypto(format!("Failed to seal the new path: {e}")))?;
             renames.push(SingleRename {
-                old_path_hash: item.old_path_hash,
-                new_path_hash: hcfs_crypto::compute_path_hash(&item.new_path),
+                old_path_hash: hcfs_shared::path_hash::PathHash::from_bytes(item.old_path_hash),
+                new_path_hash: hcfs_shared::path_hash::PathHash::from_bytes(hcfs_crypto::compute_path_hash(&item.new_path)),
                 new_encrypted_path,
                 new_file_name: item.new_path.rsplit('/').next().map(str::to_string),
                 new_relative_path: Some(item.new_path.clone()),

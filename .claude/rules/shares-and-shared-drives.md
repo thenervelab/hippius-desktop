@@ -528,35 +528,36 @@ flush right: `ROLE_SLOT` is `justify-end`, `ROLE_TEXT` right-aligned, the quiet 
 pulled right by its own padding (`FLUSH_SELECT`), and a folder holder's Remove (red text,
 `DANGER_TEXT_BUTTON`) comes after the role, last.
 
-**An emailed invitation is pre-sealed at send** (hcfs #514, invite key directory,
-`docs/plans/2026-09-28-invite-key-directory-design.md` in hcfs). Every account publishes an
-X25519 invite key, `blake3::derive_key("hippius.hcfs.invite-account-key.v1", seed[..32])`:
-`invite_key::account_invite_public_key` delegates to `hcfs_client::client::invite_key` (needs
-the hcfs pin at or after a954460d; the frozen vector shared with the console stays pinned here
-and in `hcfs_contract.rs`). The auto-seal task PUTs `/v1/account/invite-key` (body is hcfs-shared's
-`PublishInviteKeyRequest`) once per account per sign-in (`InviteKeyPublishMemo`: a failed publish
-is not recorded and retries next pass, sign-out clears it), only while a session mnemonic is in
-memory, never prompting; `recover_mnemonic` calls `invite_auto_seal.unlocked(account)`, which
-forgets the account and nudges, so a session that started locked publishes right after the unlock.
+**Invite keys are signed, and only signed keys are sealed without a click (K-1)**
+(`shared_drives/invite_trust.rs`, a port of the console's `invite-seal-policy.ts`, hcfs#1609).
+Every account publishes an X25519 invite key, `blake3::derive_key("hippius.hcfs.invite-account-key.v1", seed[..32])`
+(`invite_key::account_invite_public_key`, delegating to `hcfs_client::client::invite_key`), and the
+auto-seal task now signs it on publish (`sign_own_invite_key` → `sign_invite_key_binding`,
+`key_signature`/`key_signer` on `PublishInviteKeyRequest`; unsigned only if signing fails). The
+publish runs once per account per sign-in (`InviteKeyPublishMemo`) and again after an unlock.
+The desktop never claims an invite (joining stays in the console), so there is no claim to sign.
+**Nothing is sealed at send**: the mint's `recipient_key` is unsigned (the decoy design keeps it
+so), so `email_drive_invite` records the mint instead (`record_minted`: drive OWNER as decoded
+account, folder hash, the folder the sender asked for) in SQLite `invite_minted`. A listed row is
+checked here, never trusted: `row_trust` verifies the signature against `requester_ss58` with
+`hcfs_crypto::invite_key_binding` (decoded 32-byte keys, zero key refused). `auto_seal_verdict`
+seals only a verifying key on an invitation THIS device minted, for the same owner + drive +
+folder, not bound to another requester, and (TOFU, `UNVERIFIED_SIGNER_POLICY`) with no other
+signer pinned for that account, self-signed included. The folder sealed for is the local
+record's. Binding and pin are written BEFORE the PUT (`record_delivery`, under
+`AutoSealState::seal_lock` in one transaction; a missing record or a failed write refuses the
+seal). Approve re-checks the same rules (`approval_plan` → `SealState`); `key-changed` and
+`waiting-for-key` need "Approve anyway" with the fingerprint the user saw
+(`approve_acknowledged`), `scope-mismatch` is never approved. Rows carry `sealState` and
+`requesterKeyFingerprint` (`annotate_seal_states`); the row shows the FULL requester address and
+the fingerprint, and Settings > Security shows this account's own (`own_invite_key_identity`).
+Records and pins hold no personal data and survive sign-out. Pinned by the 13 shared vectors
+(`invite_key_binding_vectors.json`, verbatim from hcfs), the `invite_trust` and `auto_seal` unit
+tests, `drive_invite_listing_key_signature_wire_pinned`, and the wiring tests.
 **A locked app sends no email invite**: `email_drive_invite` checks `require_session_key` last before
 the mint and answers `NotReady(NoEncryptionKey)`; the Share dialog (`InvitePeopleSection` +
-`useUnlockThenResume`) opens the same unlock as Manage access's locked links (`useUnlockFlow`) and
-re-sends once when the recovery dialog closes; a cancelled unlock is refused again the same way, so
-nothing is sent and the address stays. Refusals that need no key (bad folder, no folder invites on
-the server) come back before any unlock. After the mint, `email_drive_invite` reads `recipient_key`
-and seals to it through the same `invite_seal_keys` + `seal_invite_row` path Approve uses, so a
-recipient with an account joins with nobody online. `recipient_key` is a real key or a server decoy,
-indistinguishable by design: always seal, never branch on it. A folder key is pre-sealed only when
-the mint echoed that exact folder (`preseal_row`, fails closed). Best-effort: any error, a stale row
-or no key leaves the handshake below, and `EmailInviteResult.presealed` is `false`
-(`preseal_landed`), which the dialog words as an info toast, "They may need approving when they open
-it." A pre-seal does not change the listing: the row stays `sent` until the recipient claims, then
-lands `sealed` ("Approved, not joined yet") with no `awaiting_seal` step, so the pending copy needs no
-pre-seal state (and could not have one: a decoy looks the same). The envelope refuses a low-order
-recipient key (`was_contributory`), whose seal would open under `HKDF(0, invite_id)`. Pinned by the
-`invite_key`, `preseal_row` and pre-seal mock-server unit tests in `commands.rs`, the publish-memo
-tests in `auto_seal.rs`, `an_email_invite_needs_the_key_before_it_is_sent_and_preseals_like_approve`,
-`email_invite_mint_and_invite_key_publish_wire_pinned`, and `emailInviteUnlock.test.tsx`.
+`useUnlockThenResume`) opens the same unlock as Manage access's locked links and re-sends once when
+the recovery dialog closes. The envelope refuses a low-order recipient key (`was_contributory`).
 
 **Emailed invitations are approved automatically while an owner or a Manager is signed in**
 (`shared_drives/auto_seal.rs`). An opened invitation (`awaiting_seal` with a
@@ -564,7 +565,7 @@ tests in `auto_seal.rs`, `an_email_invite_needs_the_key_before_it_is_sent_and_pr
 does it: keys from `invite_seal_keys`, sealed and posted by `seal_invite_row` (derived
 file key for a row with `path_prefix`, entropy otherwise), the only two helpers
 `approve_email_invite` uses too. Safe without a click because the server lets only the
-invited mailbox publish the key (HCFS #480). Rules: drives this account owns
+invited mailbox publish the key (HCFS #480), and only rows `invite_trust` allows (K-1, above). Rules: drives this account owns
 (`/list_folders` in its namespace) or manages (`/v1/drive-memberships` with role
 `manager`), chosen by `seal_targets` through `manages_drive`; a managed drive's invites are
 listed and sealed with `?owner=` (`member_owner`), and its key comes from the owner's seal or
@@ -583,7 +584,8 @@ open. Each delivery emits `shared-drive:invite-key-delivered`; the listener toas
 "{email} can join {drive}." ("Someone" when the address is hidden), bumps
 `driveInvitesVersionAtom` and `inviteKeyDeliveredVersionAtom` (the Share dialog reloads
 on it) and invalidates the sharing badges. The row copy is "Opened · they join while the
-app is open" (panel pill "Opened"), with Approve kept as the fallback. Pinned by the
+app is open" (panel pill "Opened") only for a row it will deliver; any other opened row reads
+"Opened · needs your approval". Pinned by the
 `auto_seal` unit tests and `automatic_delivery_uses_the_approve_path_and_the_manager_gate`.
 
 **The Manage access panel is one list, from one Rust fold** (`ShareDrivePanel.tsx` +

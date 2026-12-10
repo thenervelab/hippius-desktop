@@ -359,17 +359,24 @@ sha3 = "0.10"
 # writes it). `SyncEvent::SyncCompleted` is now non-exhaustive and carries
 # `files_trashed_remotely`.
 #
+# DRAFT PIN, DO NOT MERGE AS IS: now at 48f1418d, the head of hcfs PR #1609
+# (feat/signed-invite-keys, not merged yet). It adds
+# `hcfs_crypto::invite_key_binding` and `invite_key::sign_invite_key_binding`
+# (K-1 signed invite keys) and the optional `key_signature` / `key_signer`
+# wire fields. Re-pin all three crates to #1609's MERGE commit on hcfs main
+# before this PR merges.
+#
 # Bumping this rev is the only way a hcfs change reaches the desktop, so it
 # stays exact and is guarded by the wire-contract pins in tests/hcfs_contract.rs.
-hcfs-client = { git = "ssh://git@github.com/thenervelab/hcfs.git", rev = "10e0666584a0b37d082c5f8308a307442c282332" }
+hcfs-client = { git = "ssh://git@github.com/thenervelab/hcfs.git", rev = "48f1418d7a95254b1f89212b8a08812db0b4e6f6" }
 # hcfs-shared pulls in the `network` module types (RegisterRelativePathEntry,
 # MAX_REGISTER_RELATIVE_PATHS_BATCH, ...) that hcfs-client takes/returns on
 # its public API but does not re-export. Pinned to the same git rev so the
 # wire types stay in lockstep with the client.
-hcfs-shared = { git = "ssh://git@github.com/thenervelab/hcfs.git", rev = "10e0666584a0b37d082c5f8308a307442c282332" }
+hcfs-shared = { git = "ssh://git@github.com/thenervelab/hcfs.git", rev = "48f1418d7a95254b1f89212b8a08812db0b4e6f6" }
 # The file cipher, path hash and `FileKey`, which hcfs-client uses but does
 # not re-export. Same rev as hcfs-client so a `FileKey` is the type its API takes.
-hcfs-crypto = { git = "ssh://git@github.com/thenervelab/hcfs.git", rev = "10e0666584a0b37d082c5f8308a307442c282332" }
+hcfs-crypto = { git = "ssh://git@github.com/thenervelab/hcfs.git", rev = "48f1418d7a95254b1f89212b8a08812db0b4e6f6" }
 # NFC-normalise relative_path strings before posting them to the server's
 # register_relative_paths endpoint. macOS APFS hands filenames back in NFD
 # and the server's path_validator hard-rejects anything non-NFC — see the

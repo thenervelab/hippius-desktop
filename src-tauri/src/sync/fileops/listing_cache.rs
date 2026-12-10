@@ -294,7 +294,7 @@ fn listing_from(entries: Vec<RemoteFileEntry>) -> Listing {
                 size_bytes: entry.size_bytes,
                 revision_id: entry.revision_id,
             };
-            (entry.path_hash, expected)
+            (*entry.path_hash.as_bytes(), expected)
         })
         .collect();
     Listing {

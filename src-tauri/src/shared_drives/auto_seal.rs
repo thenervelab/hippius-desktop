@@ -253,6 +253,11 @@ pub struct AutoSealState {
     nudge: Arc<tokio::sync::Notify>,
     /// Held only for a lookup or an insert, never across an await.
     published: std::sync::Mutex<InviteKeyPublishMemo>,
+    /// The device-wide invite-seal lock (K-1): the delivery task and Approve
+    /// record a binding and a pin under it, so the two can never bind one
+    /// invitation to different requesters
+    /// ([`super::invite_trust::record_delivery`]).
+    pub(crate) seal_lock: tokio::sync::Mutex<()>,
 }
 
 impl AutoSealState {
@@ -334,6 +339,31 @@ pub fn nudge_invite_auto_seal(app: tauri::AppHandle) {
     app.state::<AppState>().invite_auto_seal.nudge();
 }
 
+/// This account's full address and invite-key fingerprint, for Settings.
+#[derive(Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct OwnInviteKey {
+    pub account: String,
+    /// Absent while the session is locked: the key is derived from the
+    /// mnemonic, which is not in memory then.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fingerprint: Option<String>,
+}
+
+/// The account's own address and the fingerprint of the invite key it
+/// publishes (K-1): what an owner or Manager approving an invitation to this
+/// account sees, so the two can compare them. Never prompts.
+#[tauri::command]
+pub async fn own_invite_key_identity(app: tauri::AppHandle) -> Result<OwnInviteKey> {
+    let state = app.state::<AppState>();
+    let account = state.current_account_id()?;
+    let fingerprint = crate::sync::remote::session_mnemonic(&state)
+        .ok()
+        .and_then(|mnemonic| super::invite_key::account_invite_public_key(&mnemonic).ok())
+        .and_then(|public| super::invite_trust::invite_key_fingerprint(&public));
+    Ok(OwnInviteKey { account, fingerprint })
+}
+
 /// The task body: one pass, then a wait decided by [`next_delay`] that a
 /// nudge cuts short. Ends when the session account is no longer the one it
 /// started for.
@@ -385,11 +415,18 @@ async fn publish_invite_key(state: &AppState, account_id: &str) {
             return;
         }
     };
+    // Signed for this account (K-1), so a sealing client can check the key
+    // is this account's. Unsigned only if signing is impossible; the key is
+    // then still deliverable through an explicit "approve anyway".
+    let signature = super::invite_trust::sign_own_invite_key(&mnemonic, account_id);
+    if signature.is_none() {
+        warn!("Invite key could not be signed; publishing it unsigned");
+    }
     drop(mnemonic);
     let Ok(ctx) = commands::api_ctx_for(state).await else {
         return;
     };
-    match commands::http_put_account_invite_key(&state.api_client, ctx.base_url(), ctx.bearer(), &public).await {
+    match commands::http_put_account_invite_key(&state.api_client, ctx.base_url(), ctx.bearer(), &public, signature).await {
         Ok(()) => {
             if let Ok(mut memo) = state.invite_auto_seal.published.lock() {
                 memo.record(account_id);
@@ -667,12 +704,16 @@ async fn pass(
         }
         tally.active |= has_open_email_invite(&invites);
 
+        let drive = super::invite_trust::DriveRef::new(&target.identity.wire_ss58, &target.identity.wire_folder_hash);
         let mut due = Vec::new();
         for invite in &invites {
             if let Some(row) = auto_sealable(invite, folder_invites) {
                 tally.waiting.insert((invite.invite_id.clone(), row.requester_pubkey.clone()));
-                if !memory.contains(&invite.invite_id, &row.requester_pubkey) {
-                    due.push((invite, row));
+                if memory.contains(&invite.invite_id, &row.requester_pubkey) {
+                    continue;
+                }
+                if let Some(due_row) = delivery_for(pool, account_id, &drive, invite, row).await {
+                    due.push(due_row);
                 }
             }
         }
@@ -693,6 +734,66 @@ async fn pass(
     tally.outcome()
 }
 
+/// A row this device delivers on its own, and what the delivery records.
+pub(crate) struct DueRow<'a> {
+    invite: &'a DriveInviteInfo,
+    row: ApprovableInvite,
+    bind: super::invite_trust::Binding,
+    pin: Option<super::invite_trust::Pin>,
+}
+
+/// Whether this device seals `invite` with no click (K-1,
+/// [`super::invite_trust::auto_seal_verdict`]): a signed key that verifies,
+/// on an invitation THIS device minted for this drive and folder, from a
+/// requester it may trust and not bound to someone else. The folder sealed
+/// for is the local record's, never the server's. Anything else waits for
+/// Approve, which shows the requester's address and key fingerprint. A
+/// store that cannot be read delivers nothing.
+async fn delivery_for<'a>(
+    pool: &sqlx::SqlitePool,
+    account_id: &str,
+    drive: &super::invite_trust::DriveRef,
+    invite: &'a DriveInviteInfo,
+    mut row: ApprovableInvite,
+) -> Option<DueRow<'a>> {
+    use super::invite_trust as trust;
+    let key_trust = trust::row_trust(invite);
+    let minted = match trust::minted_invite(pool, account_id, &invite.invite_id, trust::now_ms()).await {
+        Ok(minted) => minted,
+        Err(e) => {
+            warn!(invite_id = %invite.invite_id, error = %e, "Could not read the minted invites; not delivering");
+            return None;
+        }
+    };
+    let pinned = match invite.requester_ss58.as_deref().and_then(trust::account_key) {
+        Some(account) => match trust::pinned_signer(pool, account_id, &hex::encode(account)).await {
+            Ok(pinned) => pinned,
+            Err(e) => {
+                warn!(invite_id = %invite.invite_id, error = %e, "Could not read the signer pins; not delivering");
+                return None;
+            }
+        },
+        None => None,
+    };
+    match trust::auto_seal_verdict(
+        invite,
+        drive,
+        key_trust,
+        minted.as_ref(),
+        pinned.as_deref(),
+        trust::UNVERIFIED_SIGNER_POLICY,
+    ) {
+        trust::AutoSealVerdict::Seal { bind, pin } => {
+            row.path_prefix = minted.and_then(|m| m.path_prefix);
+            Some(DueRow { invite, row, bind, pin })
+        }
+        trust::AutoSealVerdict::Refuse(reason) => {
+            debug!(invite_id = %invite.invite_id, ?reason, "Emailed invite left for Approve");
+            None
+        }
+    }
+}
+
 /// Resolve one drive's keys and seal its due rows, reporting each delivery.
 #[allow(clippy::too_many_arguments)] // one drive's worth of context, all borrowed
 async fn seal_drive(
@@ -702,7 +803,7 @@ async fn seal_drive(
     ctx: &commands::ApiCtx,
     account_id: &str,
     drive: &SealTarget,
-    due: Vec<(&DriveInviteInfo, ApprovableInvite)>,
+    due: Vec<DueRow<'_>>,
     memory: &mut AttemptMemory,
 ) -> DriveSeal {
     // Never wait behind a recovery or a password rotation; the next pass
@@ -725,13 +826,48 @@ async fn seal_drive(
     };
 
     let mut failed = false;
-    for (invite, row) in due {
+    for DueRow { invite, row, bind, pin } in due {
         // Signed out or switched mid-pass: post nothing for the old account.
         if !session_is(state, account_id) {
             return DriveSeal::Stop;
         }
         if !memory.begin(&invite.invite_id, &row.requester_pubkey) {
             continue;
+        }
+        // K-1: bind the invitation and pin the signer BEFORE the key leaves.
+        // A lying server could keep the blob and answer an error; its answer
+        // never decides what was delivered. Refused (bound to someone else,
+        // or another signer pinned since the pass read the store): nothing
+        // is sealed, and Approve shows why.
+        let Ok(pool) = state.pool() else {
+            return DriveSeal::Stop;
+        };
+        match super::invite_trust::record_delivery(
+            pool,
+            &state.invite_auto_seal.seal_lock,
+            account_id,
+            &invite.invite_id,
+            Some(&bind),
+            pin.as_ref(),
+            false,
+            // The verdict rested on this device's minted record: if it is
+            // gone by now, nothing is sealed.
+            true,
+            super::invite_trust::now_ms(),
+        )
+        .await
+        {
+            Ok(true) => {}
+            Ok(false) => {
+                debug!(invite_id = %invite.invite_id, "Emailed invite is bound to someone else; left for Approve");
+                continue;
+            }
+            Err(e) => {
+                warn!(invite_id = %invite.invite_id, error = %e, "Could not record the delivery; not sealing");
+                memory.settle(&invite.invite_id, &row.requester_pubkey, AttemptVerdict::Forget);
+                failed = true;
+                continue;
+            }
         }
         let result = commands::seal_invite_row(http, ctx, &drive.identity, &invite.invite_id, &row, &keys).await;
         let verdict = attempt_verdict(&result);
@@ -1060,5 +1196,113 @@ mod tests {
             serde_json::json!({"label":"Team","folderHash":"fh","inviteId":"i","pathPrefix":"A"})
         );
         assert_eq!(INVITE_KEY_DELIVERED_EVENT, "shared-drive:invite-key-delivered");
+    }
+
+    // =========================================================================
+    // K-1: what this task seals on its own
+    // =========================================================================
+
+    /// A vector from the shared known answers (`invite_trust`'s copy).
+    fn vector(name: &str) -> serde_json::Value {
+        let file: serde_json::Value = serde_json::from_str(include_str!("invite_key_binding_vectors.json")).expect("vectors");
+        file["vectors"]
+            .as_array()
+            .expect("array")
+            .iter()
+            .find(|v| v["name"] == name)
+            .cloned()
+            .expect("vector")
+    }
+
+    fn claimed(name: &str, signed: bool, path_prefix: Option<&str>) -> DriveInviteInfo {
+        let v = vector(name);
+        serde_json::from_value(serde_json::json!({
+            "invite_id": "inv-1",
+            "role": "reader",
+            "expires_at": "",
+            "max_uses": 1,
+            "use_count": 0,
+            "revoked": false,
+            "valid": true,
+            "created_at": "",
+            "email_status": "awaiting_seal",
+            "requester_ss58": v["account_ss58"],
+            "requester_pubkey": v["x25519_b64"],
+            "key_signature": if signed { v["signature_b64"].clone() } else { serde_json::Value::Null },
+            "key_signer": if signed { v["signer_ss58"].clone() } else { serde_json::Value::Null },
+            "path_prefix": path_prefix,
+        }))
+        .expect("row")
+    }
+
+    const OWNER: &str = "5EHgWw2Af1pnoc7f1A8bfmM97W3DAYW8xr82RfhLL9oAabAe";
+
+    async fn store() -> sqlx::SqlitePool {
+        let pool = sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .expect("pool");
+        sqlx::query(super::super::invite_trust::CREATE_MINTED_TABLE)
+            .execute(&pool)
+            .await
+            .expect("minted");
+        sqlx::query(super::super::invite_trust::CREATE_PINS_TABLE)
+            .execute(&pool)
+            .await
+            .expect("pins");
+        pool
+    }
+
+    fn drive() -> super::super::invite_trust::DriveRef {
+        super::super::invite_trust::DriveRef::new(OWNER, "fh")
+    }
+
+    async fn due(pool: &sqlx::SqlitePool, invite: &DriveInviteInfo) -> Option<(Option<String>, bool)> {
+        let row = auto_sealable(invite, true)?;
+        delivery_for(pool, "me", &drive(), invite, row)
+            .await
+            .map(|d| (d.row.path_prefix, d.pin.is_some()))
+    }
+
+    #[tokio::test]
+    async fn only_a_signed_claim_on_an_invitation_minted_here_is_sealed_on_its_own() {
+        let pool = store().await;
+        let signed = claimed("self", true, None);
+        // Not minted on this device: left for Approve.
+        assert_eq!(due(&pool, &signed).await, None);
+
+        super::super::invite_trust::record_minted(&pool, "me", "inv-1", &drive(), None, super::super::invite_trust::now_ms())
+            .await
+            .expect("record");
+        assert_eq!(due(&pool, &signed).await, Some((None, true)), "sealed, and pins the account to itself");
+        // The same row unsigned, or with a forged zero signer: never.
+        assert_eq!(due(&pool, &claimed("self", false, None)).await, None);
+        assert_eq!(due(&pool, &claimed("zero-signer-forgery", true, None)).await, None);
+    }
+
+    #[tokio::test]
+    async fn the_folder_sealed_for_is_the_local_record_and_never_widened() {
+        let pool = store().await;
+        super::super::invite_trust::record_minted(&pool, "me", "inv-1", &drive(), Some("Clients"), super::super::invite_trust::now_ms())
+            .await
+            .expect("record");
+        // The server lists the folder invitation as a whole-drive one.
+        assert_eq!(due(&pool, &claimed("self", true, None)).await, None);
+        // Listed for the folder (spelled with slashes): sealed for the record's.
+        assert_eq!(
+            due(&pool, &claimed("self", true, Some("/Clients/"))).await,
+            Some((Some("Clients".into()), true))
+        );
+    }
+
+    #[tokio::test]
+    async fn an_invitation_minted_for_another_owners_drive_is_not_sealed() {
+        let pool = store().await;
+        let elsewhere = super::super::invite_trust::DriveRef::new("5EPCUjPxiHAcNooYipQFWr9NmmXJKpNG5RhcntXwbtUySrgH", "fh");
+        super::super::invite_trust::record_minted(&pool, "me", "inv-1", &elsewhere, None, super::super::invite_trust::now_ms())
+            .await
+            .expect("record");
+        assert_eq!(due(&pool, &claimed("self", true, None)).await, None);
     }
 }

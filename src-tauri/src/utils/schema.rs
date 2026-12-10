@@ -40,6 +40,8 @@ const EXPECTED_TABLES: &[&str] = &[
     "drive_moves_open",
     "device_registration",
     "credit_notification_flags",
+    "invite_minted",
+    "invite_signer_pins",
 ];
 
 /// Read the column names of a table via `PRAGMA table_info(...)`.
@@ -166,6 +168,7 @@ pub async fn ensure_table_schema(pool: &SqlitePool) -> Result<(), sqlx::Error> {
     step!("shared_link_history", ensure_shared_link_history);
     step!("drive_moves_open", ensure_drive_moves_open);
     step!("device_registration", ensure_device_registration);
+    step!("invite_trust", ensure_invite_trust);
 
     // The Wallet page's tables (`local_wallets`, `address_book`,
     // `bridge_transactions`) are no longer created or migrated. An existing
@@ -1097,6 +1100,20 @@ async fn ensure_drive_moves_open(conn: &mut SqliteConnection) -> Result<(), sqlx
 /// sign-in reconnects the same device. See `crate::devices::store`.
 async fn ensure_device_registration(conn: &mut SqliteConnection) -> Result<(), sqlx::Error> {
     sqlx::query(crate::devices::store::CREATE_TABLE).execute(&mut *conn).await?;
+    Ok(())
+}
+
+/// `invite_minted` and `invite_signer_pins`: the emailed invitations this
+/// device minted, who each was delivered to, and the signer first trusted
+/// per requester account (security audit K-1). See
+/// `crate::shared_drives::invite_trust`.
+async fn ensure_invite_trust(conn: &mut SqliteConnection) -> Result<(), sqlx::Error> {
+    sqlx::query(crate::shared_drives::invite_trust::CREATE_MINTED_TABLE)
+        .execute(&mut *conn)
+        .await?;
+    sqlx::query(crate::shared_drives::invite_trust::CREATE_PINS_TABLE)
+        .execute(&mut *conn)
+        .await?;
     Ok(())
 }
 

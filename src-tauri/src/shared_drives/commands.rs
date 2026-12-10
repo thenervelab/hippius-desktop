@@ -762,6 +762,25 @@ pub struct DriveInviteInfo {
     /// and lets Rust re-read the row.
     #[serde(default, alias = "requester_pubkey", skip_serializing)]
     pub requester_pubkey: Option<String>,
+    /// The requester's signature over `requester_pubkey` (K-1, hcfs#1609),
+    /// base64. Absent when their client did not sign, or from an older
+    /// server. Read for [`super::invite_trust`] only; never sent to the FE.
+    #[serde(default, alias = "key_signature", skip_serializing)]
+    pub key_signature: Option<String>,
+    /// Who made `key_signature`, an SS58 address.
+    #[serde(default, alias = "key_signer", skip_serializing)]
+    pub key_signer: Option<String>,
+    /// Where an `awaiting_seal` row stands for this device
+    /// ([`super::invite_trust::SealState`]): whether it joins on its own,
+    /// needs a click, or needs "approve anyway". Set by
+    /// [`super::invite_trust::annotate_seal_states`]; absent on other rows.
+    #[serde(default, skip_deserializing, skip_serializing_if = "Option::is_none")]
+    pub seal_state: Option<super::invite_trust::SealState>,
+    /// Fingerprint of `requester_pubkey` for people to compare
+    /// ([`super::invite_trust::invite_key_fingerprint`]): Approve shows it
+    /// next to the requester's full address.
+    #[serde(default, skip_deserializing, skip_serializing_if = "Option::is_none")]
+    pub requester_key_fingerprint: Option<String>,
 }
 
 /// The mailed-invite stages this build understands.
@@ -1794,6 +1813,13 @@ pub async fn list_share_access(
         Vec::new()
     });
     invites.iter_mut().for_each(normalize_invite_fields);
+    super::invite_trust::annotate_seal_states(
+        state.pool()?,
+        &ctx.account_id,
+        &super::invite_trust::DriveRef::new(&identity.wire_ss58, &identity.wire_folder_hash),
+        &mut invites,
+    )
+    .await;
 
     // How full the drive is, as the server counts it. A Viewer or an Editor
     // is refused the seats route and adds nobody, so their unknown answer
@@ -1871,6 +1897,13 @@ pub async fn list_access_panel(
         Vec::new()
     });
     let key_unavailable = open_invite_links(&state, &ctx.account_id, &label, &identity, &mut invites).await;
+    super::invite_trust::annotate_seal_states(
+        state.pool()?,
+        &ctx.account_id,
+        &super::invite_trust::DriveRef::new(&identity.wire_ss58, &identity.wire_folder_hash),
+        &mut invites,
+    )
+    .await;
     // From inside a folder grant, only the invites to that folder or below.
     let scope = crate::sync::identity::folder_grant_browse(&label).map(|(_, root)| root);
     invites.retain(|i| in_scope(scope.as_deref(), i.path_prefix.as_deref()));
@@ -2386,6 +2419,13 @@ pub async fn list_drive_invites(
     .await?;
 
     open_invite_links(&state, &ctx.account_id, &label, &identity, &mut invites).await;
+    super::invite_trust::annotate_seal_states(
+        state.pool()?,
+        &ctx.account_id,
+        &super::invite_trust::DriveRef::new(&identity.wire_ss58, &identity.wire_folder_hash),
+        &mut invites,
+    )
+    .await;
 
     // From inside a folder grant, only the invites to that folder or below.
     let scope = crate::sync::identity::folder_grant_browse(&label).map(|(_, root)| root);
@@ -2803,9 +2843,11 @@ pub struct MintedEmailInvite {
     /// an invite the server confirmed is one.
     #[serde(default)]
     pub path_prefix: Option<String>,
-    /// The key to pre-seal to right now: the recipient's published invite
-    /// key, or a decoy the server discards. Indistinguishable by design;
-    /// always seal. Absent from a server that predates pre-sealing.
+    /// The recipient's published invite key, or a decoy the server discards.
+    /// Never sealed to (K-1): it carries no signature, so nothing proves it
+    /// is the recipient's and not one the server holds. The key goes to the
+    /// recipient's signed claim instead ([`super::auto_seal`]). Parsed only
+    /// so the wire stays pinned.
     #[serde(default)]
     pub recipient_key: Option<String>,
 }
@@ -2834,67 +2876,12 @@ pub async fn http_email_invite(http: &reqwest::Client, base_url: &str, bearer: &
     serde_json::from_str(&text).map_err(|e| AppError::Hcfs(format!("email-invite response did not parse: {e}")))
 }
 
-/// The row a mint-time pre-seal targets, or `None` when there is nothing to
-/// seal to.
-///
-/// Fails closed on folders: a folder key is sealed only to an invite the
-/// server echoed back as that folder's. Without the echo the row could be a
-/// whole-drive invite, and a folder key sealed to it would be the wrong key
-/// for what the recipient joins. An echo the sender never asked for is
-/// refused the same way. Pure, so the rule is tested.
-pub(crate) fn preseal_row(minted: &MintedEmailInvite, asked_folder: Option<&str>) -> Option<ApprovableInvite> {
-    let recipient_key = minted.recipient_key.as_deref().map(str::trim).filter(|k| !k.is_empty())?;
-    let echoed = minted.path_prefix.as_deref().filter(|p| !p.trim().is_empty());
-    let path_prefix = match (asked_folder, echoed) {
-        (None, None) => None,
-        (Some(asked), Some(echo)) if asked == echo => Some(echo.to_string()),
-        _ => return None,
-    };
-    Some(ApprovableInvite {
-        requester_pubkey: recipient_key.to_string(),
-        path_prefix,
-    })
-}
-
-/// Seal a just-minted invite's key to the key the mint named.
-///
-/// Through the same funnel and the same PUT the Approve uses
-/// ([`invite_seal_keys`], [`seal_invite_row`]), so a pre-seal can never pick
-/// a different key than an approval would. Needs the session mnemonic; with
-/// none in memory it returns the `NotReady` the funnel gives and seals
-/// nothing.
-async fn preseal_minted_invite(
-    state: &AppState,
-    ctx: &ApiCtx,
-    label: &str,
-    identity: &crate::sync::identity::DriveIdentity,
-    invite_id: &str,
-    row: &ApprovableInvite,
-) -> Result<SealKeyPut> {
-    let keys = {
-        let _recovery_guard = state.recovery_lock.lock().await;
-        let mnemonic = crate::sync::remote::session_mnemonic(state)?;
-        invite_seal_keys(state, &ctx.account_id, label, &mnemonic, identity).await?
-    };
-    seal_invite_row(&state.api_client, ctx, identity, invite_id, row, &keys).await
-}
-
-/// Whether a pre-seal left the recipient able to join with nobody online.
-///
-/// `AlreadySealed` counts: somebody delivered the key first. A stale row, an
-/// error, or no pre-seal at all leaves the invitation to the approval
-/// handshake, which the sender is told about. A decoy `recipient_key` answers
-/// `Sealed` like a real one, by design, so this is "as far as the sender can
-/// tell"; the handshake still covers a recipient who turns out to be new.
-pub(crate) fn preseal_landed(outcome: Option<&Result<SealKeyPut>>) -> bool {
-    matches!(outcome, Some(Ok(SealKeyPut::Sealed | SealKeyPut::AlreadySealed)))
-}
-
-/// Sending an emailed invitation needs the drive key loaded, because the
-/// pre-seal right after the mint seals it. A locked session (no mnemonic in
-/// memory) is refused BEFORE anything is sent, as `NoEncryptionKey`, so the
-/// frontend runs the unlock and sends after it: sent from a locked app,
-/// nothing would deliver the key until an owner or Manager came back.
+/// Sending an emailed invitation needs the drive key loaded, because this
+/// app delivers the key to the recipient's signed claim while it runs
+/// ([`super::auto_seal`]). A locked session (no mnemonic in memory) is refused
+/// BEFORE anything is sent, as `NoEncryptionKey`, so the frontend runs the
+/// unlock and sends after it: sent from a locked app, nothing would deliver
+/// the key until an owner or Manager came back.
 fn require_session_key(state: &AppState) -> Result<()> {
     if state.auth.lock()?.mnemonic.is_some() {
         Ok(())
@@ -2908,10 +2895,6 @@ fn require_session_key(state: &AppState) -> Result<()> {
 #[serde(rename_all = "camelCase")]
 pub struct EmailInviteResult {
     pub invite_id: String,
-    /// The key went up sealed to the recipient right after the mint, so they
-    /// can join with nobody online. `false` means they may need approving
-    /// when they open it (the handshake, `auto_seal`, or Approve).
-    pub presealed: bool,
 }
 
 /// Invite someone into a drive by email (owner, or a manager naming the owner).
@@ -2978,26 +2961,28 @@ pub async fn email_drive_invite(
     // correlate with the server.
     info!(label = %label, folder_hash = %identity.wire_folder_hash, invite_id = %invite_id, "Drive invite emailed");
 
-    // Seal the key now, while the sender is here, so a recipient who already
-    // has an account can join with nobody online. Best-effort: the invite is
-    // already sent, and without a pre-seal it still arrives through the
-    // approval handshake (`auto_seal`), exactly as before, and the result
-    // says so for the sender.
-    let outcome = match preseal_row(&minted, folder_prefix.as_deref()) {
-        Some(row) => Some(preseal_minted_invite(&state, &ctx, &label, &identity, &invite_id, &row).await),
-        None => None,
-    };
-    let presealed = preseal_landed(outcome.as_ref());
-    match &outcome {
-        Some(Ok(SealKeyPut::Sealed | SealKeyPut::AlreadySealed)) => info!(invite_id = %invite_id, "Drive invite pre-sealed"),
-        Some(Ok(SealKeyPut::Stale)) => warn!(invite_id = %invite_id, "Drive invite pre-seal refused as stale"),
-        Some(Err(e)) => warn!(invite_id = %invite_id, error = %e, "Drive invite pre-seal skipped"),
-        None => info!(invite_id = %invite_id, "Drive invite not pre-sealed: no key to seal to"),
+    // Remember that THIS device minted it, for this drive and the folder the
+    // sender asked for (never the server's echo). Only such an invitation is
+    // delivered with no click, to the recipient's signed claim, and only for
+    // this folder (K-1, `invite_trust`). Nothing is sealed to the mint's
+    // `recipient_key`: it carries no signature. A failed write leaves the
+    // invitation to Approve, which still works.
+    if let Err(e) = super::invite_trust::record_minted(
+        state.pool()?,
+        &ctx.account_id,
+        &invite_id,
+        &super::invite_trust::DriveRef::new(&identity.wire_ss58, &identity.wire_folder_hash),
+        folder_prefix.as_deref(),
+        super::invite_trust::now_ms(),
+    )
+    .await
+    {
+        warn!(invite_id = %invite_id, error = %e, "Could not record the minted invite; it will need approving");
     }
     // A mailed invitation is now in flight: the background delivery looks
     // again at once and keeps its fast cadence until the key is delivered.
     state.invite_auto_seal.nudge();
-    Ok(EmailInviteResult { invite_id, presealed })
+    Ok(EmailInviteResult { invite_id })
 }
 
 /// Whether this server can send invitations by email, asked without sending
@@ -3093,13 +3078,25 @@ pub async fn http_put_sealed_key(
 /// `PUT /v1/account/invite-key`: publish this account's invite public key,
 /// filed by the server under the mailbox its identity provider reports.
 /// Idempotent. A bodiless 404 is a server without shared drives.
-pub async fn http_put_account_invite_key(http: &reqwest::Client, base_url: &str, bearer: &str, public_key_b64: &str) -> Result<()> {
+///
+/// `signature` binds the key to this account (K-1,
+/// [`super::invite_trust::sign_own_invite_key`]). A sealing client delivers
+/// to a key without one only after an explicit "approve anyway". A server
+/// without hcfs#1609 ignores the fields.
+pub async fn http_put_account_invite_key(
+    http: &reqwest::Client,
+    base_url: &str,
+    bearer: &str,
+    public_key_b64: &str,
+    signature: Option<hcfs_shared::network::InviteKeySignature>,
+) -> Result<()> {
     let resp = http
         .put(format!("{}/v1/account/invite-key", base_url.trim_end_matches('/')))
         .header("Authorization", format!("Bearer {bearer}"))
         // The server's own request type, so the body cannot drift from it.
         .json(&hcfs_shared::network::PublishInviteKeyRequest {
             pubkey: public_key_b64.to_string(),
+            signature,
         })
         .timeout(REQUEST_TIMEOUT)
         .send()
@@ -3168,8 +3165,18 @@ pub struct ApproveInviteResult {
 /// owner's seal or this manager's grant for a member drive), never derived
 /// from the caller's own master for somebody else's drive.
 ///
+/// K-1: the row's key is checked here, whatever the frontend showed
+/// ([`super::invite_trust::approval_plan`]). A row listed for another drive or
+/// folder than this device minted it for is refused. A key that is unsigned,
+/// or changed from the one this device trusted for that account or
+/// invitation, is sealed only with `acknowledged_fingerprint` equal to the
+/// key's fingerprint: the user's explicit "approve anyway" after seeing the
+/// requester's full address and that fingerprint. The binding and pin are
+/// written before the PUT ([`super::invite_trust::record_delivery`]). The
+/// folder sealed for is this device's record when it minted the invitation.
+///
 /// A 404 means the recipient replaced their key after the row was read; the
-/// row is re-read once and sealed again for the new key.
+/// row is re-read once and checked again for the new key.
 #[tauri::command]
 pub async fn approve_email_invite(
     app: tauri::AppHandle,
@@ -3177,10 +3184,12 @@ pub async fn approve_email_invite(
     invite_id: String,
     owner_ss58: Option<String>,
     folder_hash: Option<String>,
+    acknowledged_fingerprint: Option<String>,
 ) -> Result<ApproveInviteResult> {
     let state = app.state::<AppState>();
     let ctx = api_ctx(&state).await?;
-    let identity = resolve_managed_target(state.pool()?, &ctx.account_id, &label, owner_ss58, folder_hash).await?;
+    let pool = state.pool()?;
+    let identity = resolve_managed_target(pool, &ctx.account_id, &label, owner_ss58, folder_hash).await?;
     let http = state.api_client.clone();
     let owner = member_owner(&identity);
 
@@ -3194,10 +3203,44 @@ pub async fn approve_email_invite(
 
     for attempt in 0..2 {
         let invites = http_list_invites(&http, &ctx.base_url, &ctx.bearer, &identity.wire_folder_hash, owner).await?;
-        let row = approvable_invite(&invites, &invite_id)?;
+        let mut row = approvable_invite(&invites, &invite_id)?;
+        let listed = invites
+            .iter()
+            .find(|i| i.invite_id == invite_id)
+            .ok_or_else(|| AppError::NotFound("This invitation no longer exists.".into()))?;
+        let drive = super::invite_trust::DriveRef::new(&identity.wire_ss58, &identity.wire_folder_hash);
+        let plan = super::invite_trust::plan_for_row(pool, &ctx.account_id, &drive, listed).await?;
+        let acknowledged = approve_acknowledged(plan.state, &row.requester_pubkey, acknowledged_fingerprint.as_deref())?;
+        // Fail closed: a delivery that cannot be bound to an account is not
+        // sealed, approve anyway included.
+        if plan.binding.is_none() {
+            return Err(AppError::Validation(
+                "This invitation doesn't name a valid account to deliver to. Cancel it and invite them again.".into(),
+            ));
+        }
+        row.path_prefix = plan.path_prefix.clone();
+
+        // Recorded BEFORE the sealed key leaves: the server's answer to the
+        // PUT cannot be trusted to say whether it kept the key.
+        let recorded = super::invite_trust::record_delivery(
+            pool,
+            &state.invite_auto_seal.seal_lock,
+            &ctx.account_id,
+            &invite_id,
+            plan.binding.as_ref(),
+            plan.pin.as_ref(),
+            acknowledged,
+            plan.minted_here,
+            super::invite_trust::now_ms(),
+        )
+        .await?;
+        if !recorded {
+            return Err(AppError::Validation(APPROVE_KEY_CHANGED.into()));
+        }
+
         match seal_invite_row(&http, &ctx, &identity, &invite_id, &row, &keys).await? {
             SealKeyPut::Sealed => {
-                info!(label = %label, invite_id = %invite_id, "Emailed invite approved");
+                info!(label = %label, invite_id = %invite_id, acknowledged, "Emailed invite approved");
                 return Ok(ApproveInviteResult { status: "sealed".into() });
             }
             SealKeyPut::AlreadySealed => {
@@ -3214,6 +3257,38 @@ pub async fn approve_email_invite(
     Err(AppError::Validation(
         "The invitation changed while it was being approved. Refresh the list and try again.".into(),
     ))
+}
+
+/// What Approve says when the key is not the one that was shown or trusted.
+pub(crate) const APPROVE_KEY_CHANGED: &str =
+    "This person's key changed since you last looked. Refresh the list, check their address and key with them, and approve again.";
+
+/// Whether an Approve may go ahead for a row in `state`, and whether it is an
+/// explicit "approve anyway" (which may move a binding or a pin).
+///
+/// A scope mismatch is never approved. A state that needs acknowledging goes
+/// ahead only when the fingerprint the user confirmed is this row's key's,
+/// so an acknowledgement for one key never carries over to another. Pure, so
+/// the gate is tested.
+pub(crate) fn approve_acknowledged(state: super::invite_trust::SealState, requester_pubkey: &str, acknowledged: Option<&str>) -> Result<bool> {
+    use super::invite_trust::SealState;
+    if state == SealState::ScopeMismatch {
+        return Err(AppError::Validation(
+            "This invitation is listed for a different drive or folder than it was sent for, so it can't be approved. Cancel it and invite them again."
+                .into(),
+        ));
+    }
+    if !state.needs_acknowledgement() {
+        return Ok(false);
+    }
+    let fingerprint = super::invite_trust::invite_key_fingerprint(requester_pubkey);
+    match (fingerprint.as_deref(), acknowledged) {
+        (Some(fp), Some(ack)) if fp == ack.trim() => Ok(true),
+        (_, Some(_)) => Err(AppError::Validation(APPROVE_KEY_CHANGED.into())),
+        (_, None) => Err(AppError::Validation(
+            "Their key isn't confirmed. Check their address and key fingerprint with them, then choose Approve anyway.".into(),
+        )),
+    }
 }
 
 /// What this account holds to seal an emailed invitation with: the drive's
@@ -4230,6 +4305,10 @@ mod tests {
             email_status: None,
             requester_ss58: None,
             requester_pubkey: None,
+            key_signature: None,
+            key_signer: None,
+            seal_state: None,
+            requester_key_fingerprint: None,
         }
     }
 
@@ -5366,54 +5445,6 @@ mod tests {
         assert!(email_probe_says_available(&Ok("unexpected".into())));
     }
 
-    fn minted(path_prefix: Option<&str>, recipient_key: Option<&str>) -> MintedEmailInvite {
-        MintedEmailInvite {
-            invite_id: "id".into(),
-            path_prefix: path_prefix.map(str::to_string),
-            recipient_key: recipient_key.map(str::to_string),
-        }
-    }
-
-    #[test]
-    fn a_whole_drive_mint_is_presealed_to_the_key_it_names() {
-        let row = preseal_row(&minted(None, Some("KEY")), None).expect("a row to seal");
-        assert_eq!(row.requester_pubkey, "KEY");
-        assert_eq!(row.path_prefix, None, "a whole-drive invite gets the drive entropy");
-    }
-
-    #[test]
-    fn a_folder_mint_is_presealed_only_when_the_server_echoed_that_folder() {
-        let echoed = preseal_row(&minted(Some("Clients"), Some("KEY")), Some("Clients")).expect("echoed");
-        assert_eq!(
-            echoed.path_prefix.as_deref(),
-            Some("Clients"),
-            "the folder's derived key, never the entropy"
-        );
-
-        // No echo: the row may be a whole-drive invite; sealing a folder key
-        // to it would be the wrong key, and sealing the entropy would hand a
-        // one-folder invitee the whole drive. Nothing is sealed.
-        assert!(preseal_row(&minted(None, Some("KEY")), Some("Clients")).is_none());
-        // A different folder, or a folder nobody asked for: refused too.
-        assert!(preseal_row(&minted(Some("Other"), Some("KEY")), Some("Clients")).is_none());
-        assert!(preseal_row(&minted(Some("Clients"), Some("KEY")), None).is_none());
-    }
-
-    #[test]
-    fn nothing_is_presealed_without_a_key() {
-        assert!(preseal_row(&minted(None, None), None).is_none());
-        assert!(preseal_row(&minted(None, Some("  ")), None).is_none());
-    }
-
-    #[test]
-    fn only_a_landed_preseal_lets_the_recipient_join_on_their_own() {
-        assert!(preseal_landed(Some(&Ok(SealKeyPut::Sealed))));
-        assert!(preseal_landed(Some(&Ok(SealKeyPut::AlreadySealed))), "somebody delivered it first");
-        assert!(!preseal_landed(Some(&Ok(SealKeyPut::Stale))));
-        assert!(!preseal_landed(Some(&Err(AppError::Hcfs("offline".into())))));
-        assert!(!preseal_landed(None), "no key to seal to: the handshake it is");
-    }
-
     /// The BIP-39 all-`abandon` phrase, standing in for a drive's folder
     /// mnemonic (sealed) and for the recipient's master (sealed to).
     const PRESEAL_PHRASE: &str = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon \
@@ -5472,11 +5503,14 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_whole_drive_preseal_seals_the_entropy_to_the_minted_key_and_names_it() {
+    async fn a_whole_drive_seal_carries_the_entropy_to_the_requesters_key_and_names_it() {
         let (base, seen) = serve_sealed_key().await;
         let (recipient_key, recipient_secret) = recipient();
         let identity = crate::sync::identity::DriveIdentity::own("5Owner", "0123456789abcdef");
-        let row = preseal_row(&minted(None, Some(&recipient_key)), None).expect("a row");
+        let row = ApprovableInvite {
+            requester_pubkey: recipient_key.clone(),
+            path_prefix: None,
+        };
 
         let put = seal_invite_row(&reqwest::Client::new(), &preseal_ctx(base), &identity, "invite-1", &row, &drive_keys())
             .await
@@ -5487,10 +5521,7 @@ mod tests {
         assert_eq!(seen.len(), 1);
         assert_eq!(seen[0].path, "0123456789abcdef/invite-1");
         let body = seen[0].body.clone().expect("body");
-        assert_eq!(
-            body["sealed_for"], recipient_key,
-            "the server keeps a pre-seal only for the key it minted"
-        );
+        assert_eq!(body["sealed_for"], recipient_key, "the server keeps a seal only for the key it listed");
         let opened = super::super::invite_key::open_invite_key(body["sealed_key"].as_str().expect("blob"), recipient_secret, "invite-1")
             .expect("the recipient's account key opens it");
         assert_eq!(
@@ -5501,11 +5532,14 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_folder_preseal_seals_the_derived_key_never_the_entropy() {
+    async fn a_folder_seal_carries_the_derived_key_never_the_entropy() {
         let (base, seen) = serve_sealed_key().await;
         let (recipient_key, recipient_secret) = recipient();
         let identity = crate::sync::identity::DriveIdentity::own("5Owner", "0123456789abcdef");
-        let row = preseal_row(&minted(Some("Clients"), Some(&recipient_key)), Some("Clients")).expect("an echoed folder");
+        let row = ApprovableInvite {
+            requester_pubkey: recipient_key,
+            path_prefix: Some("Clients".into()),
+        };
 
         seal_invite_row(&reqwest::Client::new(), &preseal_ctx(base), &identity, "invite-2", &row, &drive_keys())
             .await
@@ -5523,21 +5557,23 @@ mod tests {
     }
 
     /// A key the seal refuses fails before any request: nothing half-sealed
-    /// reaches the server, and the caller falls back to the handshake. The
+    /// reaches the server. The
     /// key bytes live only in `Zeroizing` buffers (`InviteSealKeys`,
     /// `key_for`), which wipe on drop on this path as on every other.
     #[tokio::test]
-    async fn a_preseal_that_cannot_seal_sends_nothing() {
+    async fn a_seal_that_cannot_seal_sends_nothing() {
         use base64::Engine;
         let (base, seen) = serve_sealed_key().await;
         let identity = crate::sync::identity::DriveIdentity::own("5Owner", "0123456789abcdef");
         let low_order = base64::engine::general_purpose::STANDARD.encode([0u8; 32]);
-        let row = preseal_row(&minted(None, Some(&low_order)), None).expect("a row");
+        let row = ApprovableInvite {
+            requester_pubkey: low_order,
+            path_prefix: None,
+        };
 
         let result = seal_invite_row(&reqwest::Client::new(), &preseal_ctx(base), &identity, "invite-3", &row, &drive_keys()).await;
 
         assert!(matches!(result, Err(AppError::Crypto(_))), "{result:?}");
-        assert!(!preseal_landed(Some(&result)), "the sender is told they may need approving");
         assert!(seen.lock().unwrap().is_empty(), "no request");
     }
 
@@ -5548,6 +5584,37 @@ mod tests {
             requester_pubkey: pubkey.map(str::to_string),
             ..invite(true, false)
         }
+    }
+
+    /// K-1: Approve on a row whose key is unsigned or changed needs the
+    /// fingerprint the user confirmed, and only that row's; a row listed for
+    /// another drive or folder is never approved.
+    #[test]
+    fn approve_anyway_needs_this_keys_fingerprint() {
+        use super::super::invite_trust::{SealState, invite_key_fingerprint};
+        let key = super::super::invite_key::account_invite_public_key(PRESEAL_PHRASE).expect("derive");
+        let fp = invite_key_fingerprint(&key).expect("fingerprint");
+
+        assert!(!approve_acknowledged(SealState::NeedsApproval, &key, None).expect("one click"));
+        assert!(!approve_acknowledged(SealState::JoinsAutomatically, &key, None).expect("one click"));
+        for state in [SealState::WaitingForKey, SealState::KeyChanged] {
+            assert!(
+                matches!(approve_acknowledged(state, &key, None), Err(AppError::Validation(_))),
+                "{state:?}"
+            );
+            assert!(
+                matches!(
+                    approve_acknowledged(state, &key, Some("0000 0000 0000 0000")),
+                    Err(AppError::Validation(_))
+                ),
+                "another key's fingerprint"
+            );
+            assert!(approve_acknowledged(state, &key, Some(&fp)).expect("approve anyway"), "{state:?}");
+        }
+        assert!(matches!(
+            approve_acknowledged(SealState::ScopeMismatch, &key, Some(&fp)),
+            Err(AppError::Validation(_))
+        ));
     }
 
     #[test]
