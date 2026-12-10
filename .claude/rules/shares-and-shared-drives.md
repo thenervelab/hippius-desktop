@@ -546,9 +546,14 @@ folder, not bound to another requester, and (TOFU, `UNVERIFIED_SIGNER_POLICY`) w
 signer pinned for that account, self-signed included. The folder sealed for is the local
 record's. Binding and pin are written BEFORE the PUT (`record_delivery`, under
 `AutoSealState::seal_lock` in one transaction; a missing record or a failed write refuses the
-seal). Approve re-checks the same rules (`approval_plan` → `SealState`); `key-changed` and
-`waiting-for-key` need "Approve anyway" with the fingerprint the user saw
-(`approve_acknowledged`), `scope-mismatch` is never approved. Rows carry `sealState` and
+seal). Approve re-checks the same rules (`approval_plan` → `SealState`). Every Approve sends the
+requester address and key fingerprint the row showed, and Rust refuses unless the re-read row
+carries exactly those (decoded account, fingerprint), in every state (`approve_acknowledged`);
+`key-changed` and `waiting-for-key` also need "Approve anyway"; `scope-mismatch` is never
+approved. A 404 on the PUT (key changed) is never re-read and sealed: the user refreshes and
+approves again, and a real key rotation after a binding then needs "Approve anyway". The verdict's
+pin is always passed to `record_delivery` and re-checked in its transaction; `record_minted` is a
+plain INSERT, so a server-chosen id never replaces a record or its binding. Rows carry `sealState` and
 `requesterKeyFingerprint` (`annotate_seal_states`); the row shows the FULL requester address and
 the fingerprint, and Settings > Security shows this account's own (`own_invite_key_identity`).
 Records and pins hold no personal data and survive sign-out. Pinned by the 13 shared vectors

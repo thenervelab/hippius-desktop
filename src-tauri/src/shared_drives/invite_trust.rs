@@ -244,7 +244,13 @@ pub(crate) enum AutoSealRefusal {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum AutoSealVerdict {
-    Seal { bind: Binding, pin: Option<Pin> },
+    /// `pin` is the signer this verdict trusted for the account: written on
+    /// first sight, and checked again inside the delivery's transaction
+    /// ([`record_delivery`]) so a pin that moved since is never sealed past.
+    Seal {
+        bind: Binding,
+        pin: Pin,
+    },
     Refuse(AutoSealRefusal),
 }
 
@@ -323,7 +329,13 @@ pub(crate) fn auto_seal_verdict(
         // which is what a re-delivery after the server cleared the sealed
         // key looks like.
         return if *bound == binding {
-            AutoSealVerdict::Seal { bind: binding, pin: None }
+            AutoSealVerdict::Seal {
+                pin: Pin {
+                    account: binding.account.clone(),
+                    signer: hex::encode(signer),
+                },
+                bind: binding,
+            }
         } else {
             refuse(AutoSealRefusal::KeyChanged)
         };
@@ -337,10 +349,10 @@ pub(crate) fn auto_seal_verdict(
         return refuse(AutoSealRefusal::KeyChanged);
     }
     let first_sight = |binding: Binding| AutoSealVerdict::Seal {
-        pin: pinned.is_none().then(|| Pin {
+        pin: Pin {
             account: binding.account.clone(),
             signer: signer.clone(),
-        }),
+        },
         bind: binding,
     };
     match trust {
@@ -487,8 +499,18 @@ pub(crate) async fn record_minted(
         return Err(sqlx::Error::Protocol("the drive owner is not a valid account".into()));
     };
     let mut tx = pool.begin().await?;
+    // Expired first, so an expired record never blocks the insert.
+    sqlx::query("DELETE FROM invite_minted WHERE account = ? AND expires_at <= ?")
+        .bind(session)
+        .bind(now)
+        .execute(&mut *tx)
+        .await?;
     sqlx::query(
-        "INSERT OR REPLACE INTO invite_minted (account, invite_id, owner, folder_hash, path_prefix, expires_at)
+        // Plain INSERT: the invite id is the server's choice, and a record
+        // already under it (bound to a requester, maybe) is never replaced.
+        // A conflict is an error; the caller logs it and the invitation is
+        // simply not delivered without a click.
+        "INSERT INTO invite_minted (account, invite_id, owner, folder_hash, path_prefix, expires_at)
          VALUES (?, ?, ?, ?, ?, ?)",
     )
     .bind(session)
@@ -499,11 +521,6 @@ pub(crate) async fn record_minted(
     .bind(now + MINTED_TTL_MS)
     .execute(&mut *tx)
     .await?;
-    sqlx::query("DELETE FROM invite_minted WHERE account = ? AND expires_at <= ?")
-        .bind(session)
-        .bind(now)
-        .execute(&mut *tx)
-        .await?;
     sqlx::query(
         "DELETE FROM invite_minted WHERE account = ?1 AND invite_id NOT IN
            (SELECT invite_id FROM invite_minted WHERE account = ?1 ORDER BY expires_at DESC LIMIT ?2)",
@@ -954,7 +971,6 @@ mod tests {
         let AutoSealVerdict::Seal { bind, pin } = verdict(&row, Some(&minted(None)), None, TOFU) else {
             panic!("seals");
         };
-        let pin = pin.expect("pins on first sight");
         assert_eq!(pin.account, pin.signer, "signer = account");
         assert_eq!(bind.account, pin.account);
     }
@@ -969,14 +985,13 @@ mod tests {
         let AutoSealVerdict::Seal { pin, .. } = verdict(&row, Some(&minted(None)), None, TOFU) else {
             panic!("tofu seals");
         };
-        let pin = pin.expect("pinned on first sight");
         assert_ne!(pin.account, pin.signer);
-        // Seen before with this signer: seals, pins nothing new.
+        // Seen before with this signer: seals, expecting that same pin.
         assert_eq!(
             verdict(&row, Some(&minted(None)), Some(&pin.signer), TOFU),
             AutoSealVerdict::Seal {
                 bind: row_binding(&row, row_trust(&row)).expect("binding"),
-                pin: None
+                pin: pin.clone()
             }
         );
         // Pinned to another signer: changed.
@@ -1164,6 +1179,39 @@ mod tests {
         let pool = pool().await;
         assert!(record_minted(&pool, "me", "inv", &DriveRef::new("nope", "fh"), None, 0).await.is_err());
         assert!(minted_invite(&pool, "me", "inv", 1).await.expect("read").is_none());
+    }
+
+    /// The invite id is the server's: a second mint answered with an id this
+    /// device already recorded never replaces the record or its binding.
+    #[tokio::test]
+    async fn a_mint_under_a_recorded_id_never_replaces_it() {
+        let pool = pool().await;
+        let lock = tokio::sync::Mutex::new(());
+        record_minted(&pool, "me", "inv", &drive(), Some("Clients"), 0).await.expect("record");
+        assert!(
+            record_delivery(&pool, &lock, "me", "inv", Some(&binding("aa")), None, false, true, 1)
+                .await
+                .expect("bind")
+        );
+        assert!(
+            record_minted(&pool, "me", "inv", &drive(), None, 2).await.is_err(),
+            "a conflict is refused"
+        );
+        let m = minted_invite(&pool, "me", "inv", 3).await.expect("read").expect("kept");
+        assert_eq!(m.bound, Some(binding("aa")), "the binding survives");
+        assert_eq!(m.path_prefix.as_deref(), Some("Clients"), "and the folder");
+        // An expired record does not block a new mint under its id.
+        record_minted(&pool, "me", "inv", &drive(), None, MINTED_TTL_MS + 5)
+            .await
+            .expect("after expiry");
+        assert!(
+            minted_invite(&pool, "me", "inv", MINTED_TTL_MS + 6)
+                .await
+                .expect("read")
+                .expect("new")
+                .bound
+                .is_none()
+        );
     }
 
     #[tokio::test]

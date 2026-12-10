@@ -838,22 +838,33 @@ export async function emailInvitesAvailable(
  * checks the recipient's key itself, seals the drive key to it and posts it.
  * `already_sealed` means somebody approved it first.
  *
- * `acknowledgedFingerprint` is the "Approve anyway" step for a row whose
- * `sealState` needs it: the fingerprint the user was shown. Rust seals only
- * if it is still that row's key.
+ * `shown` is the requester address and key fingerprint the user saw on the
+ * row, sent with every Approve: Rust seals only if the row it re-reads still
+ * carries exactly those, so a key swapped in after display is refused.
+ * `approveAnyway` is the explicit step for a row whose `sealState` needs it.
  */
 export async function approveEmailInvite(
   label: string,
   inviteId: string,
-  target?: DriveTarget,
-  acknowledgedFingerprint?: string,
+  target: DriveTarget | undefined,
+  shown: ShownRequesterKey,
 ): Promise<{ status: "sealed" | "already_sealed" }> {
   return invoke<{ status: "sealed" | "already_sealed" }>("approve_email_invite", {
     label,
     inviteId,
-    acknowledgedFingerprint: acknowledgedFingerprint ?? null,
+    shownRequester: shown.requesterSs58,
+    shownFingerprint: shown.fingerprint,
+    approveAnyway: shown.approveAnyway,
     ...targetArgs(target),
   });
+}
+
+/** What the user saw on a row when they chose Approve (K-1). */
+export interface ShownRequesterKey {
+  requesterSs58: string;
+  fingerprint: string;
+  /** The "Approve anyway" step was confirmed. */
+  approveAnyway: boolean;
 }
 
 /** This account's own invite key, for Settings. */

@@ -739,7 +739,7 @@ pub(crate) struct DueRow<'a> {
     invite: &'a DriveInviteInfo,
     row: ApprovableInvite,
     bind: super::invite_trust::Binding,
-    pin: Option<super::invite_trust::Pin>,
+    pin: super::invite_trust::Pin,
 }
 
 /// Whether this device seals `invite` with no click (K-1,
@@ -848,7 +848,9 @@ async fn seal_drive(
             account_id,
             &invite.invite_id,
             Some(&bind),
-            pin.as_ref(),
+            // Always the pin the verdict trusted: checked again in the
+            // transaction, written only on first sight.
+            Some(&pin),
             false,
             // The verdict rested on this device's minted record: if it is
             // gone by now, nothing is sealed.
@@ -1262,7 +1264,7 @@ mod tests {
         let row = auto_sealable(invite, true)?;
         delivery_for(pool, "me", &drive(), invite, row)
             .await
-            .map(|d| (d.row.path_prefix, d.pin.is_some()))
+            .map(|d| (d.row.path_prefix, !d.pin.signer.is_empty()))
     }
 
     #[tokio::test]
@@ -1304,5 +1306,57 @@ mod tests {
             .await
             .expect("record");
         assert_eq!(due(&pool, &claimed("self", true, None)).await, None);
+    }
+
+    /// The pin the verdict trusted is checked again when the delivery is
+    /// recorded: a pin that moved in between (an Approve anyway for another
+    /// signer) stops the seal.
+    #[tokio::test]
+    async fn a_pin_that_moved_after_the_verdict_stops_the_delivery() {
+        use super::super::invite_trust as trust;
+        let pool = store().await;
+        let lock = tokio::sync::Mutex::new(());
+        trust::record_minted(&pool, "me", "inv-1", &drive(), None, trust::now_ms())
+            .await
+            .expect("record");
+        let invite = claimed("delegated", true, None);
+        // The account is already pinned to this signer (seen before), so
+        // the verdict writes no new pin but still expects this one.
+        let first = delivery_for(&pool, "me", &drive(), &invite, auto_sealable(&invite, true).expect("sealable"))
+            .await
+            .expect("due");
+        assert!(
+            trust::record_delivery(&pool, &lock, "me", "seen", None, Some(&first.pin), false, false, trust::now_ms())
+                .await
+                .expect("pin")
+        );
+        let due = delivery_for(&pool, "me", &drive(), &invite, auto_sealable(&invite, true).expect("sealable"))
+            .await
+            .expect("due");
+        // Meanwhile the account is pinned to another signer.
+        let moved = trust::Pin {
+            account: due.pin.account.clone(),
+            signer: "ab".repeat(32),
+        };
+        assert!(
+            trust::record_delivery(&pool, &lock, "me", "other", None, Some(&moved), true, false, trust::now_ms())
+                .await
+                .expect("move")
+        );
+        assert!(
+            !trust::record_delivery(&pool, &lock, "me", "inv-1", Some(&due.bind), Some(&due.pin), false, true, trust::now_ms())
+                .await
+                .expect("checked"),
+            "the delivery is refused"
+        );
+        assert!(
+            trust::minted_invite(&pool, "me", "inv-1", trust::now_ms())
+                .await
+                .expect("read")
+                .expect("m")
+                .bound
+                .is_none(),
+            "nothing bound"
+        );
     }
 }

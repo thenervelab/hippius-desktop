@@ -34,6 +34,7 @@ import {
   type DriveTarget,
   type ShareAccessHolder,
   type ShareAccessMember,
+  type ShownRequesterKey,
 } from "@/app/lib/tauri/sharedDrives";
 import {
   DRIVE_ROLES,
@@ -240,7 +241,7 @@ export function PeopleWithAccessSection({
             onCancel={() => void run(i.inviteId, who, "removing", () => revokeDriveInvite(label, i.inviteId, target))}
             onApprove={
               canAddAccess
-                ? (ack) => void run(i.inviteId, who, "saving", () => approveEmailInvite(label, i.inviteId, target, ack))
+                ? (shown) => void run(i.inviteId, who, "saving", () => approveEmailInvite(label, i.inviteId, target, shown))
                 : undefined
             }
           />
@@ -601,9 +602,10 @@ export function PendingRow({
   onCancel: () => void;
   /**
    * Omitted when this account may not add people (a plan without sharing).
-   * Called with the confirmed key fingerprint after "Approve anyway".
+   * Called with the requester and key fingerprint this row showed, which
+   * Rust requires the row to still carry, and whether it was "Approve anyway".
    */
-  onApprove?: (acknowledgedFingerprint?: string) => void;
+  onApprove?: (shown: ShownRequesterKey) => void;
   /**
    * The line under the address, in place of the dialog's stage and expiry
    * words (the Manage access panel draws a stage pill and a folder tag).
@@ -616,10 +618,15 @@ export function PendingRow({
   // decides how far the key is trusted (`sealState`); a row listed for
   // another drive or folder than it was sent for is never approved.
   const needsApproval = invite.emailStatus === "awaiting_seal";
-  const canApprove = needsApproval && invite.sealState !== "scope-mismatch";
+  const requester = invite.requesterSs58 ?? undefined;
+  const fingerprint = invite.requesterKeyFingerprint ?? undefined;
+  // Approve always names what was shown; a row without an address and a
+  // key fingerprint to show cannot be approved.
+  const canApprove = needsApproval && invite.sealState !== "scope-mismatch" && !!requester && !!fingerprint;
+  const approve = (approveAnyway: boolean) =>
+    requester && fingerprint ? onApprove?.({ requesterSs58: requester, fingerprint, approveAnyway }) : undefined;
   const warn = needsApproval && approveNeedsAcknowledgement(invite.sealState);
   const address = invite.recipientEmail ?? "Address no longer on file";
-  const fingerprint = invite.requesterKeyFingerprint;
   const icon = (
     <span
       aria-hidden
@@ -656,7 +663,7 @@ export function PendingRow({
         confirmLabel="Approve anyway"
         onConfirm={() => {
           done();
-          onApprove?.(fingerprint);
+          approve(true);
         }}
         onCancel={cancel}
       />
@@ -699,7 +706,7 @@ export function PendingRow({
               type="button"
               variant="primary"
               size="auto"
-              onClick={() => (warn ? ask("approve-anyway") : onApprove())}
+              onClick={() => (warn ? ask("approve-anyway") : approve(false))}
               className={SMALL_BUTTON}
               {...(warn ? ROW_TRIGGER : {})}
             >

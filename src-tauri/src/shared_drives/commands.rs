@@ -3167,24 +3167,32 @@ pub struct ApproveInviteResult {
 ///
 /// K-1: the row's key is checked here, whatever the frontend showed
 /// ([`super::invite_trust::approval_plan`]). A row listed for another drive or
-/// folder than this device minted it for is refused. A key that is unsigned,
+/// folder than this device minted it for is refused. Every Approve names the
+/// requester address and key fingerprint the user was shown
+/// (`shown_requester`, `shown_fingerprint`); the row re-read here must carry
+/// exactly those, in every state, or nothing is sealed, so a server cannot
+/// swap in another key between display and click. A key that is unsigned,
 /// or changed from the one this device trusted for that account or
-/// invitation, is sealed only with `acknowledged_fingerprint` equal to the
-/// key's fingerprint: the user's explicit "approve anyway" after seeing the
-/// requester's full address and that fingerprint. The binding and pin are
-/// written before the PUT ([`super::invite_trust::record_delivery`]). The
-/// folder sealed for is this device's record when it minted the invitation.
+/// invitation, also needs `approve_anyway`: the user's explicit step after
+/// seeing that address and fingerprint. The binding and pin are written
+/// before the PUT ([`super::invite_trust::record_delivery`]). The folder
+/// sealed for is this device's record when it minted the invitation.
 ///
-/// A 404 means the recipient replaced their key after the row was read; the
-/// row is re-read once and checked again for the new key.
+/// A 404 means the recipient's key changed after the row was read. Nothing
+/// is re-read and sealed: the user is asked to refresh and approve the new
+/// key. When the old key was already bound, a genuine key rotation then
+/// needs "Approve anyway" (fails closed, as in the console).
 #[tauri::command]
+#[allow(clippy::too_many_arguments)] // IPC surface: invite, drive target, and what the user was shown
 pub async fn approve_email_invite(
     app: tauri::AppHandle,
     label: String,
     invite_id: String,
     owner_ss58: Option<String>,
     folder_hash: Option<String>,
-    acknowledged_fingerprint: Option<String>,
+    shown_requester: Option<String>,
+    shown_fingerprint: Option<String>,
+    approve_anyway: Option<bool>,
 ) -> Result<ApproveInviteResult> {
     let state = app.state::<AppState>();
     let ctx = api_ctx(&state).await?;
@@ -3201,62 +3209,64 @@ pub async fn approve_email_invite(
         invite_seal_keys(&state, &ctx.account_id, &label, &mnemonic, &identity).await?
     };
 
-    for attempt in 0..2 {
-        let invites = http_list_invites(&http, &ctx.base_url, &ctx.bearer, &identity.wire_folder_hash, owner).await?;
-        let mut row = approvable_invite(&invites, &invite_id)?;
-        let listed = invites
-            .iter()
-            .find(|i| i.invite_id == invite_id)
-            .ok_or_else(|| AppError::NotFound("This invitation no longer exists.".into()))?;
-        let drive = super::invite_trust::DriveRef::new(&identity.wire_ss58, &identity.wire_folder_hash);
-        let plan = super::invite_trust::plan_for_row(pool, &ctx.account_id, &drive, listed).await?;
-        let acknowledged = approve_acknowledged(plan.state, &row.requester_pubkey, acknowledged_fingerprint.as_deref())?;
-        // Fail closed: a delivery that cannot be bound to an account is not
-        // sealed, approve anyway included.
-        if plan.binding.is_none() {
-            return Err(AppError::Validation(
-                "This invitation doesn't name a valid account to deliver to. Cancel it and invite them again.".into(),
-            ));
-        }
-        row.path_prefix = plan.path_prefix.clone();
+    let invites = http_list_invites(&http, &ctx.base_url, &ctx.bearer, &identity.wire_folder_hash, owner).await?;
+    let mut row = approvable_invite(&invites, &invite_id)?;
+    let listed = invites
+        .iter()
+        .find(|i| i.invite_id == invite_id)
+        .ok_or_else(|| AppError::NotFound("This invitation no longer exists.".into()))?;
+    let drive = super::invite_trust::DriveRef::new(&identity.wire_ss58, &identity.wire_folder_hash);
+    let plan = super::invite_trust::plan_for_row(pool, &ctx.account_id, &drive, listed).await?;
+    let acknowledged = approve_acknowledged(
+        plan.state,
+        listed.requester_ss58.as_deref(),
+        &row.requester_pubkey,
+        shown_requester.as_deref(),
+        shown_fingerprint.as_deref(),
+        approve_anyway.unwrap_or(false),
+    )?;
+    // Fail closed: a delivery that cannot be bound to an account is not
+    // sealed, approve anyway included.
+    if plan.binding.is_none() {
+        return Err(AppError::Validation(
+            "This invitation doesn't name a valid account to deliver to. Cancel it and invite them again.".into(),
+        ));
+    }
+    row.path_prefix = plan.path_prefix.clone();
 
-        // Recorded BEFORE the sealed key leaves: the server's answer to the
-        // PUT cannot be trusted to say whether it kept the key.
-        let recorded = super::invite_trust::record_delivery(
-            pool,
-            &state.invite_auto_seal.seal_lock,
-            &ctx.account_id,
-            &invite_id,
-            plan.binding.as_ref(),
-            plan.pin.as_ref(),
-            acknowledged,
-            plan.minted_here,
-            super::invite_trust::now_ms(),
-        )
-        .await?;
-        if !recorded {
-            return Err(AppError::Validation(APPROVE_KEY_CHANGED.into()));
-        }
+    // Recorded BEFORE the sealed key leaves: the server's answer to the
+    // PUT cannot be trusted to say whether it kept the key.
+    let recorded = super::invite_trust::record_delivery(
+        pool,
+        &state.invite_auto_seal.seal_lock,
+        &ctx.account_id,
+        &invite_id,
+        plan.binding.as_ref(),
+        plan.pin.as_ref(),
+        acknowledged,
+        plan.minted_here,
+        super::invite_trust::now_ms(),
+    )
+    .await?;
+    if !recorded {
+        return Err(AppError::Validation(APPROVE_KEY_CHANGED.into()));
+    }
 
-        match seal_invite_row(&http, &ctx, &identity, &invite_id, &row, &keys).await? {
-            SealKeyPut::Sealed => {
-                info!(label = %label, invite_id = %invite_id, acknowledged, "Emailed invite approved");
-                return Ok(ApproveInviteResult { status: "sealed".into() });
-            }
-            SealKeyPut::AlreadySealed => {
-                return Ok(ApproveInviteResult {
-                    status: "already_sealed".into(),
-                });
-            }
-            SealKeyPut::Stale if attempt == 0 => {
-                info!(invite_id = %invite_id, "Recipient key changed before the seal landed; re-reading the invite");
-            }
-            SealKeyPut::Stale => {}
+    match seal_invite_row(&http, &ctx, &identity, &invite_id, &row, &keys).await? {
+        SealKeyPut::Sealed => {
+            info!(label = %label, invite_id = %invite_id, acknowledged, "Emailed invite approved");
+            Ok(ApproveInviteResult { status: "sealed".into() })
+        }
+        SealKeyPut::AlreadySealed => Ok(ApproveInviteResult {
+            status: "already_sealed".into(),
+        }),
+        // The key changed after it was read. A new key is never sealed
+        // without the user seeing it: refresh, check, approve again.
+        SealKeyPut::Stale => {
+            info!(invite_id = %invite_id, "Recipient key changed before the seal landed; asking for a refresh");
+            Err(AppError::Validation(APPROVE_KEY_CHANGED.into()))
         }
     }
-    Err(AppError::Validation(
-        "The invitation changed while it was being approved. Refresh the list and try again.".into(),
-    ))
 }
 
 /// What Approve says when the key is not the one that was shown or trusted.
@@ -3266,29 +3276,45 @@ pub(crate) const APPROVE_KEY_CHANGED: &str =
 /// Whether an Approve may go ahead for a row in `state`, and whether it is an
 /// explicit "approve anyway" (which may move a binding or a pin).
 ///
-/// A scope mismatch is never approved. A state that needs acknowledging goes
-/// ahead only when the fingerprint the user confirmed is this row's key's,
-/// so an acknowledgement for one key never carries over to another. Pure, so
-/// the gate is tested.
-pub(crate) fn approve_acknowledged(state: super::invite_trust::SealState, requester_pubkey: &str, acknowledged: Option<&str>) -> Result<bool> {
-    use super::invite_trust::SealState;
+/// The row must carry the requester and key the user was shown, in EVERY
+/// state: accounts are compared decoded, keys by fingerprint. A scope
+/// mismatch is never approved. A state that needs acknowledging also needs
+/// `approve_anyway`. Pure, so the gate is tested.
+pub(crate) fn approve_acknowledged(
+    state: super::invite_trust::SealState,
+    row_requester: Option<&str>,
+    requester_pubkey: &str,
+    shown_requester: Option<&str>,
+    shown_fingerprint: Option<&str>,
+    approve_anyway: bool,
+) -> Result<bool> {
+    use super::invite_trust::{SealState, account_key, invite_key_fingerprint};
     if state == SealState::ScopeMismatch {
         return Err(AppError::Validation(
             "This invitation is listed for a different drive or folder than it was sent for, so it can't be approved. Cancel it and invite them again."
                 .into(),
         ));
     }
+    let same_account = match (row_requester.and_then(account_key), shown_requester.and_then(account_key)) {
+        (Some(row), Some(shown)) => row == shown,
+        _ => false,
+    };
+    let same_key = match (invite_key_fingerprint(requester_pubkey), shown_fingerprint) {
+        (Some(fp), Some(shown)) => fp == shown.trim(),
+        _ => false,
+    };
+    if !same_account || !same_key {
+        return Err(AppError::Validation(APPROVE_KEY_CHANGED.into()));
+    }
     if !state.needs_acknowledgement() {
         return Ok(false);
     }
-    let fingerprint = super::invite_trust::invite_key_fingerprint(requester_pubkey);
-    match (fingerprint.as_deref(), acknowledged) {
-        (Some(fp), Some(ack)) if fp == ack.trim() => Ok(true),
-        (_, Some(_)) => Err(AppError::Validation(APPROVE_KEY_CHANGED.into())),
-        (_, None) => Err(AppError::Validation(
+    if !approve_anyway {
+        return Err(AppError::Validation(
             "Their key isn't confirmed. Check their address and key fingerprint with them, then choose Approve anyway.".into(),
-        )),
+        ));
     }
+    Ok(true)
 }
 
 /// What this account holds to seal an emailed invitation with: the drive's
@@ -5586,35 +5612,70 @@ mod tests {
         }
     }
 
-    /// K-1: Approve on a row whose key is unsigned or changed needs the
-    /// fingerprint the user confirmed, and only that row's; a row listed for
-    /// another drive or folder is never approved.
+    /// K-1: every Approve must name the requester and key the user saw; a
+    /// row whose key is unsigned or changed also needs "approve anyway"; a
+    /// row listed for another drive or folder is never approved.
     #[test]
-    fn approve_anyway_needs_this_keys_fingerprint() {
-        use super::super::invite_trust::{SealState, invite_key_fingerprint};
+    fn approve_needs_the_shown_requester_and_key_in_every_state() {
+        use super::super::invite_trust::{SealState, invite_key_fingerprint, ss58_of};
         let key = super::super::invite_key::account_invite_public_key(PRESEAL_PHRASE).expect("derive");
         let fp = invite_key_fingerprint(&key).expect("fingerprint");
+        let other_key =
+            super::super::invite_key::account_invite_public_key("legal winner thank year wave sausage worth useful legal winner thank yellow")
+                .expect("derive");
+        let account = ss58_of(&[7; 32]);
+        let other_account = ss58_of(&[8; 32]);
+        let refused = |r: Result<bool>| matches!(r, Err(AppError::Validation(_)));
 
-        assert!(!approve_acknowledged(SealState::NeedsApproval, &key, None).expect("one click"));
-        assert!(!approve_acknowledged(SealState::JoinsAutomatically, &key, None).expect("one click"));
+        for state in [SealState::NeedsApproval, SealState::JoinsAutomatically] {
+            assert!(!approve_acknowledged(state, Some(&account), &key, Some(&account), Some(&fp), false).expect("one click"));
+            // The server swapped in another key (self-signed, no pin) after display.
+            assert!(
+                refused(approve_acknowledged(state, Some(&account), &other_key, Some(&account), Some(&fp), false)),
+                "{state:?}"
+            );
+            // Or another account.
+            assert!(
+                refused(approve_acknowledged(state, Some(&other_account), &key, Some(&account), Some(&fp), false)),
+                "{state:?}"
+            );
+            // Nothing shown: nothing sealed.
+            assert!(refused(approve_acknowledged(state, Some(&account), &key, None, None, false)), "{state:?}");
+        }
         for state in [SealState::WaitingForKey, SealState::KeyChanged] {
             assert!(
-                matches!(approve_acknowledged(state, &key, None), Err(AppError::Validation(_))),
+                refused(approve_acknowledged(state, Some(&account), &key, Some(&account), Some(&fp), false)),
                 "{state:?}"
             );
             assert!(
-                matches!(
-                    approve_acknowledged(state, &key, Some("0000 0000 0000 0000")),
-                    Err(AppError::Validation(_))
-                ),
-                "another key's fingerprint"
+                refused(approve_acknowledged(state, Some(&account), &other_key, Some(&account), Some(&fp), true)),
+                "another key"
             );
-            assert!(approve_acknowledged(state, &key, Some(&fp)).expect("approve anyway"), "{state:?}");
+            assert!(
+                approve_acknowledged(state, Some(&account), &key, Some(&account), Some(&fp), true).expect("approve anyway"),
+                "{state:?}"
+            );
         }
-        assert!(matches!(
-            approve_acknowledged(SealState::ScopeMismatch, &key, Some(&fp)),
-            Err(AppError::Validation(_))
-        ));
+        assert!(refused(approve_acknowledged(
+            SealState::ScopeMismatch,
+            Some(&account),
+            &key,
+            Some(&account),
+            Some(&fp),
+            true
+        )));
+    }
+
+    /// A key swapped between the read and the PUT (the server's 404) is
+    /// never re-read and sealed: Approve stops and asks for a refresh.
+    #[test]
+    fn approve_does_not_seal_a_key_that_changed_during_the_put() {
+        let src = include_str!("commands.rs");
+        let start = src.find("pub async fn approve_email_invite(").expect("approve");
+        let body = &src[start..start + src[start..].find("\n}\n").expect("end")];
+        assert_eq!(body.matches("http_list_invites(").count(), 1, "the invite is read once");
+        assert!(body.contains("SealKeyPut::Stale => {"), "a stale key is handled");
+        assert!(!body.contains("for attempt"), "no retry seals a new key");
     }
 
     #[test]
