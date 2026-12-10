@@ -17,6 +17,7 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 
 ### Changed
 
+- **You hear that a shared drive is full before you invite someone, not after.** When a drive already has as many people as your plan allows, the Share dialog says so ("8 of 8 people, plus you") and offers to upgrade, and it won't send an invite that could not get anyone in. The Subscription Plans page now shows how many people you can share a drive with on each plan (Plus 3, Max 8, Scale 20), and marks Plus as the most popular.
 - The unlock password strength bar now has four steps, Too short, Weak, Almost there and Strong, so you can see how far you are from Strong. It no longer shows a "bits" number.
 - Storage and billing screens now tell you when your data couldn't be loaded, instead of showing zero.
 - The welcome tour for new users is new: five short screens on privacy, folder sync, screen capture, sharing and your unlock password, with fresh pictures of the app in light and dark.
