@@ -107,7 +107,7 @@ env:
 
 jobs:
   live:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNS_ON_LINUX_LARGE || 'ubuntu-latest' }}
     # Cold compile of this dependency graph is ~20-30 min on a 2-core runner;
     # the live suites themselves are minutes. 60 leaves headroom for a cold
     # cache without letting a hung network call burn a full 6 hours.

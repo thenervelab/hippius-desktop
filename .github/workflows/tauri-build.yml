@@ -512,12 +512,33 @@ jobs:
     needs: publish-tauri
     permissions:
       contents: write # upload latest.json + SHA256SUMS, edit the release notes
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNS_ON_LINUX || 'ubuntu-latest' }}
     steps:
       - name: Checkout (read version -> tag)
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
           persist-credentials: false
+
+      - name: Install gh (our runners)
+        if: runner.environment == 'self-hosted'
+        shell: bash
+        run: |
+          set -euo pipefail
+          pkgs=()
+          if ! command -v gh >/dev/null; then
+            curl --retry 6 --retry-delay 5 --retry-all-errors -fsSL -o "$RUNNER_TEMP/gh.gpg" \
+              https://cli.github.com/packages/githubcli-archive-keyring.gpg
+            sudo install -D -m 0644 "$RUNNER_TEMP/gh.gpg" /etc/apt/keyrings/githubcli-archive-keyring.gpg
+            rm -f "$RUNNER_TEMP/gh.gpg"
+            echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" |
+              sudo tee /etc/apt/sources.list.d/github-cli.list >/dev/null
+            pkgs+=(gh)
+          fi
+          command -v jq >/dev/null || pkgs+=(jq)
+          if [ "${#pkgs[@]}" -gt 0 ]; then
+            bash "$GITHUB_WORKSPACE/scripts/apt-get-retry.sh" update
+            bash "$GITHUB_WORKSPACE/scripts/apt-get-retry.sh" install -y --no-install-recommends "${pkgs[@]}"
+          fi
 
       - name: Fix latest.json (macOS)
         shell: bash
@@ -663,12 +684,33 @@ jobs:
     needs: verify-release
     permissions:
       contents: write # draft -> published
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNS_ON_LINUX || 'ubuntu-latest' }}
     steps:
       - name: Checkout (read version -> tag)
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
           persist-credentials: false
+
+      - name: Install gh (our runners)
+        if: runner.environment == 'self-hosted'
+        shell: bash
+        run: |
+          set -euo pipefail
+          pkgs=()
+          if ! command -v gh >/dev/null; then
+            curl --retry 6 --retry-delay 5 --retry-all-errors -fsSL -o "$RUNNER_TEMP/gh.gpg" \
+              https://cli.github.com/packages/githubcli-archive-keyring.gpg
+            sudo install -D -m 0644 "$RUNNER_TEMP/gh.gpg" /etc/apt/keyrings/githubcli-archive-keyring.gpg
+            rm -f "$RUNNER_TEMP/gh.gpg"
+            echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" |
+              sudo tee /etc/apt/sources.list.d/github-cli.list >/dev/null
+            pkgs+=(gh)
+          fi
+          command -v jq >/dev/null || pkgs+=(jq)
+          if [ "${#pkgs[@]}" -gt 0 ]; then
+            bash "$GITHUB_WORKSPACE/scripts/apt-get-retry.sh" update
+            bash "$GITHUB_WORKSPACE/scripts/apt-get-retry.sh" install -y --no-install-recommends "${pkgs[@]}"
+          fi
 
       - name: Publish the release
         shell: bash

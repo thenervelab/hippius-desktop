@@ -216,10 +216,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # ubuntu-latest, not the releases' 22.04: the shared Rust setup's
-        # Linux packages do not install on 22.04's image. The engine itself
-        # builds the same on both.
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        # ubuntu-latest (or CI_RUNS_ON_LINUX_LARGE for in-repo PRs), not the
+        # releases' 22.04: the shared Rust setup's Linux packages do not
+        # install on 22.04's image. The engine itself builds the same on both.
+        os:
+          - ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNS_ON_LINUX_LARGE || 'ubuntu-latest' }}
+          - macos-latest
+          - windows-latest
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     steps:
@@ -232,7 +235,13 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           bash "$GITHUB_WORKSPACE/scripts/apt-get-retry.sh" update
-          bash "$GITHUB_WORKSPACE/scripts/apt-get-retry.sh" install -y --no-install-recommends nasm zlib1g-dev
+          bash "$GITHUB_WORKSPACE/scripts/apt-get-retry.sh" install -y --no-install-recommends build-essential nasm zlib1g-dev xz-utils
+
+      # build-ffmpeg.sh names the sidecar from `rustc -vV`'s host triple; our
+      # own runners may not preinstall rustup before Rust CI setup runs below.
+      - name: Install rustup (our runners)
+        if: runner.os == 'Linux' && runner.environment == 'self-hosted'
+        uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
 
       - name: Set up MSYS2 (Windows)
         if: runner.os == 'Windows'

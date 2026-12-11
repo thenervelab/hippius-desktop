@@ -9,6 +9,7 @@ pub mod drive_plans;
 pub mod drive_quota;
 pub mod drive_storage;
 pub mod eligibility;
+pub mod golden_hippo;
 pub mod queries;
 pub mod services_status;
 pub mod sharing_entitlement;

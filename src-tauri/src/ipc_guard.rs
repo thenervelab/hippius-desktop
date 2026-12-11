@@ -56,6 +56,8 @@ pub const MAIN_WINDOW_ONLY: &[&str] = &[
     "change_drive_plan",
     "cancel_drive_subscription",
     "start_drive_card_checkout",
+    // Opens the account's one gift of the round; only the main window's dialog asks.
+    "golden_hippo_unwrap",
     // Deletes, revokes and leaving shared drives.
     "delete_files",
     "move_to_trash",

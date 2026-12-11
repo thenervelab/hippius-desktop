@@ -14,6 +14,9 @@ import { useEffect, useMemo, useRef } from "react";
 import SidebarSearch from "./SidebarSearch";
 import SidebarFooter from "./SidebarFooter";
 import { BELOW_TITLEBAR_TOP_54 } from "@/app/lib/utils/platformChrome";
+import { GoldenHippoSidebarCard } from "@/components/golden-hippo/GoldenHippoBanner";
+import { useGoldenHippo } from "@/components/golden-hippo/GoldenHippoProvider";
+import { sidebarShowsGiftCard } from "@/components/golden-hippo/giftPlacement";
 
 const AUTO_COLLAPSE_WIDTH = 1100;
 
@@ -64,6 +67,8 @@ const Sidebar: React.FC = () => {
       window.removeEventListener("zoom-changed", handleChange);
     };
   }, [setCollapsed]);
+
+  const giftCardShown = !!useGoldenHippo()?.entry && sidebarShowsGiftCard(collapsed, pathname);
 
   const shareEnabled = useAtomValue(shareFeatureEnabledAtom);
   const chatEnabled = useAtomValue(chatEnabledAtom);
@@ -156,6 +161,16 @@ const Sidebar: React.FC = () => {
                   </div>
                 </div>
               ))}
+
+              {/* The December gift (Golden Hippo); nothing when the campaign
+                  is off. It scrolls with the pages rather than sitting in
+                  the pinned footer, so on a short window it never hides the
+                  footer; with room it rests at the bottom, above it. */}
+              {giftCardShown ? (
+                <div className="mt-auto pt-4">
+                  <GoldenHippoSidebarCard />
+                </div>
+              ) : null}
             </div>
 
           <SidebarFooter collapsed={collapsed} />

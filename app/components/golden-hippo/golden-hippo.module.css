@@ -1,0 +1,744 @@
+/*
+ * The Golden Hippo gift: a scratch card on the design board (full screen),
+ * a small panel that invites (or says why it cannot open yet), and the entry
+ * points that open it. The card's art is in foil-card-art.ts, its 3D scene in
+ * foil-card-3d.ts and the flat fallback in foil-card-2d.ts.
+ */
+
+/* ---------- The card's plain stage (the dev gallery's inline card) ---------- */
+
+.cardStage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  margin: 14px 16px 16px;
+  overflow: hidden;
+  isolation: isolate;
+  border-radius: 14px;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+}
+
+.cardHost {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+}
+
+/* The coin that follows a mouse while it scratches. */
+.coin {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 3;
+  width: 46px;
+  height: 46px;
+  margin: -23px 0 0 -23px;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at 35% 30%,
+    rgba(255, 255, 255, 0.95),
+    rgba(220, 228, 240, 0.55) 60%,
+    rgba(190, 200, 215, 0.45)
+  );
+  box-shadow:
+    0 6px 16px rgba(20, 40, 90, 0.18),
+    inset 0 -2px 4px rgba(0, 0, 0, 0.08);
+  opacity: 0;
+  transform: scale(0.6);
+  transition:
+    opacity 0.15s,
+    transform 0.15s;
+  pointer-events: none;
+}
+
+.coin:global(.on) {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.coin:global(.down) {
+  transform: scale(0.85);
+}
+
+/* The caption and the Reveal (then Flip) button, under the card. */
+.cardUi {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 18px;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 0 16px;
+  pointer-events: none;
+}
+
+.caption {
+  margin: 0;
+  max-width: 640px;
+  min-height: 22px;
+  font-size: 15px;
+  line-height: 22px;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.caption b {
+  font-weight: 600;
+}
+
+.cardButton {
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.cardButton[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.cardButton:focus-visible {
+  outline: 2px solid #3167dd;
+  outline-offset: 2px;
+}
+
+/* ---------- The small panel ---------- */
+
+.panel {
+  position: fixed;
+  z-index: var(--z-dialog, 61);
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(346px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  border-width: 1px;
+  border-style: solid;
+  border-radius: 12px;
+  box-shadow:
+    0 24px 48px -12px rgba(0, 0, 0, 0.18),
+    0 6px 14px -4px rgba(0, 0, 0, 0.08),
+    0 1px 2px rgba(0, 0, 0, 0.06);
+  outline: none;
+  animation: gh-panel-in 0.24s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes gh-panel-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, calc(-50% + 8px)) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+
+.inlinePanel {
+  width: min(346px, 100%);
+  border-width: 1px;
+  border-style: solid;
+  border-radius: 12px;
+}
+
+.panelInner {
+  padding: 4px;
+}
+
+.panelArt {
+  position: relative;
+}
+
+.panelArt img {
+  display: block;
+  width: 100%;
+  height: 168px;
+  border-radius: 9px;
+  object-fit: cover;
+}
+
+/* The close on the gift art, here and on Drive's sidebar card. */
+.artClose {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.28);
+  color: #fff;
+  cursor: pointer;
+}
+
+.artClose:hover {
+  background: rgba(255, 255, 255, 0.4);
+}
+
+.artClose:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 1px;
+}
+
+.artClose svg {
+  width: 12px;
+  height: 12px;
+}
+
+.panelBody {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+}
+
+.introLineNarrow {
+  max-width: 212px;
+}
+
+.panelPrimary {
+  width: 100%;
+  height: 42px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.panelClose {
+  height: 36px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.panelClose:focus-visible {
+  outline: 2px solid #3167dd;
+  outline-offset: 1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel {
+    animation: none;
+  }
+  .coin {
+    transition: none;
+  }
+}
+
+/* ---------- The backdrop, and the words under the card ---------- */
+
+.scrim {
+  position: fixed;
+  inset: 0;
+  /* One layer under the dialog, whichever of the two the portal adds last. */
+  z-index: calc(var(--z-dialog, 61) - 1);
+  background: rgba(0, 0, 0, 0.4);
+  -webkit-backdrop-filter: blur(5.75px);
+  backdrop-filter: blur(5.75px);
+}
+
+:global(.dark) .scrim {
+  background: rgba(0, 0, 0, 0.62);
+}
+
+.inline {
+  width: min(960px, 100%);
+  border-radius: 18px;
+  overflow: hidden;
+}
+
+.dhead {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 18px 18px 0 22px;
+}
+
+.dheadText {
+  flex: 1;
+  min-width: 0;
+}
+
+.dbody {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 22px 20px;
+}
+
+/* The lines keep a readable measure. */
+.dbody p {
+  max-width: 60ch;
+}
+
+.dacts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: max-content;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+}
+
+.pill::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: currentColor;
+}
+
+.pillPending {
+  background: rgba(183, 121, 31, 0.14);
+  color: #7c4f0e;
+}
+
+.pillGood {
+  background: rgba(31, 157, 98, 0.14);
+  color: #11653e;
+}
+
+.pillBad {
+  background: rgba(214, 69, 69, 0.12);
+  color: #9b2f2f;
+}
+
+:global(.dark) .pillPending {
+  background: rgba(231, 176, 79, 0.16);
+  color: #e7b04f;
+}
+
+:global(.dark) .pillGood {
+  background: rgba(60, 207, 142, 0.14);
+  color: #3ccf8e;
+}
+
+:global(.dark) .pillBad {
+  background: rgba(240, 110, 110, 0.14);
+  color: #f08a8a;
+}
+
+@media (max-width: 559px) {
+  .caption {
+    font-size: 14px;
+    line-height: 20px;
+  }
+}
+
+/* ---------- The entry points ---------- */
+
+.banner {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  overflow: hidden;
+  padding: 9px 10px 9px 12px;
+  border-radius: 12px;
+  background: linear-gradient(100deg, #1d3fa3 0%, #3167dd 55%, #4f86f3 100%);
+  color: #fff;
+}
+
+.banner::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.07) 0 2px, transparent 2px 9px);
+  pointer-events: none;
+}
+
+.banner > * {
+  position: relative;
+  z-index: 1;
+}
+
+.bannerArt {
+  flex: none;
+  width: 66px;
+  height: 38px;
+  border-radius: 7px;
+  object-fit: cover;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.25);
+}
+
+.bannerText {
+  flex: 1;
+  min-width: 0;
+}
+
+.bannerTitle {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.bannerLine {
+  display: block;
+  font-size: 12.5px;
+  line-height: 18px;
+  opacity: 0.85;
+}
+
+.bannerButton {
+  flex: none;
+  height: 32px;
+  padding: 0 13px;
+  border: 0;
+  border-radius: 8px;
+  background: #fff;
+  color: #1d3fa3;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.bannerButton:focus-visible,
+.bannerClose:focus-visible,
+.sideLink:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+.bannerClose {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.bannerClose:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.bannerClose svg {
+  width: 15px;
+  height: 15px;
+}
+
+.quiet {
+  background: transparent;
+  color: #151821;
+  box-shadow: inset 0 0 0 1px rgba(127, 127, 127, 0.28);
+}
+
+:global(.dark) .quiet {
+  color: #eef0f3;
+}
+
+.quiet::after {
+  display: none;
+}
+
+.quiet .bannerButton {
+  background: transparent;
+  color: inherit;
+  border: 1px solid currentColor;
+  opacity: 0.9;
+}
+
+.quiet .bannerLine {
+  opacity: 0.7;
+}
+
+.quiet .bannerClose:hover {
+  background: rgba(127, 127, 127, 0.14);
+}
+
+@media (max-width: 639px) {
+  .bannerArt {
+    display: none;
+  }
+}
+
+/* Drive's sidebar card: the gift art, a title and line, and a link. */
+
+.side {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 4px 4px 14px;
+  border-radius: 8px;
+}
+
+.sideArt {
+  display: block;
+  width: 100%;
+  height: 116px;
+  border-radius: 4px;
+  object-fit: cover;
+}
+
+.sideText {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 10px;
+}
+
+.sideTitle {
+  display: block;
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 21px;
+  letter-spacing: -0.36px;
+}
+
+.sideLine {
+  margin: 0;
+  font-size: 14px;
+  line-height: 19px;
+}
+
+.sideLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  margin-left: 10px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  cursor: pointer;
+}
+
+.sideLink svg {
+  width: 18px;
+  height: 18px;
+}
+
+.dcol {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.inline .dcol {
+  height: 640px;
+}
+
+/* The prize step, in the space kept under the card. */
+.cardFooter {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  max-width: 520px;
+  pointer-events: auto;
+}
+
+.cardFooter .dbody {
+  align-items: center;
+  width: 100%;
+  padding: 0;
+  text-align: center;
+}
+
+.cardFooter .dbody:not(:has(> :not(:empty))) {
+  display: none;
+}
+
+.cardFooter .dacts {
+  justify-content: center;
+}
+
+/* ---------- The design board, full screen ---------- */
+
+.boardDialog {
+  --gh-bg: #f3f3f3;
+  --gh-dot: #dcdcdc;
+  --gh-line: #e4e4e4;
+  --gh-tick: #bdbdbd;
+  --gh-frame: #efefef;
+  --gh-hatch: rgba(0, 0, 0, 0.035);
+  --gh-chip: #fff;
+  --gh-chipline: #e3e3e3;
+  /* The design's ink, and a muted tone dark enough for 4.5:1 on the frame. */
+  --gh-ink: #111318;
+  --gh-muted: #52525b;
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-dialog, 61);
+  overflow: hidden;
+  outline: none;
+  background: var(--gh-bg) radial-gradient(var(--gh-dot) 1px, transparent 1.3px) 0 0 / 30px 30px;
+  animation: gh-board-in 0.3s ease-out both;
+}
+
+:global(.dark) .boardDialog {
+  --gh-bg: #111214;
+  --gh-dot: #26282c;
+  --gh-line: #24262a;
+  --gh-tick: #4a4d53;
+  --gh-frame: #16171a;
+  --gh-hatch: rgba(255, 255, 255, 0.035);
+  --gh-chip: #1d1f23;
+  --gh-chipline: #2c2f34;
+  --gh-ink: #eef0f3;
+  --gh-muted: #979ca6;
+}
+
+@keyframes gh-board-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.boardCol {
+  position: absolute;
+  inset: 0;
+}
+
+.board {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  isolation: isolate;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.board .cardHost {
+  z-index: 1;
+}
+
+.boardChrome {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.guide {
+  position: absolute;
+  background: var(--gh-line);
+}
+
+.boardFrame {
+  position: absolute;
+  border: 1px solid var(--gh-chipline);
+  background: var(--gh-frame) repeating-linear-gradient(135deg, var(--gh-hatch) 0 1px, transparent 1px 7px);
+}
+
+.tick {
+  position: absolute;
+  background: var(--gh-tick);
+}
+
+.badge {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  margin: -17px 0 0 -17px;
+  border: 1px solid var(--gh-chipline);
+  border-radius: 6px;
+  background: var(--gh-chip);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.07);
+}
+
+.badge svg {
+  width: 18px;
+  height: 18px;
+  opacity: 0.45;
+}
+
+.boardHead,
+.boardCorner {
+  position: absolute;
+  z-index: 3;
+}
+
+.boardUi {
+  bottom: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .boardDialog {
+    animation: none;
+  }
+}
+
+/* On the board the card is scratched and clicked; its Reveal / Flip button
+   stays for the keyboard and screen readers and shows only when focused. */
+.keyboardOnly:not(:focus-visible) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  border: 0;
+  white-space: nowrap;
+}
+
+/* Focused from the keyboard: shown in the gap above the caption, so the words
+   under it never move. */
+.boardUi .keyboardOnly:focus-visible {
+  position: absolute;
+  top: -50px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.cardFooter .dbody > div {
+  align-items: center;
+}
+
+/* The words under the card on the board, in the design's ink and muted tones. */
+.boardDialog .boardUi .caption,
+.boardDialog .boardUi .cardFooter p {
+  color: var(--gh-muted);
+}
+
+.boardDialog .boardUi .caption b {
+  color: var(--gh-ink);
+}
+
+/* The status lines sit close together, under the headline. */
+.boardUi .cardFooter .dbody > div {
+  gap: 6px;
+}
