@@ -6,7 +6,7 @@
  * this interface.
  *
  * Unlike the web apps, the desktop links an email in the browser (Settings
- * on the console), so the client has no email-linking calls.
+ * in the Hippius Drive web app), so the client has no email-linking calls.
  */
 
 import { invoke } from "@tauri-apps/api/core";
