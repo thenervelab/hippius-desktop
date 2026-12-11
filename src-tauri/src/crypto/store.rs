@@ -8,7 +8,7 @@ use chacha20poly1305::{ChaCha20Poly1305, KeyInit, aead::Aead};
 use hkdf::Hkdf;
 use sha2::Sha256;
 use sqlx::sqlite::SqlitePool;
-use tracing::info;
+use tracing::{info, warn};
 use zeroize::Zeroizing;
 
 /// HKDF info string for key separation (drive-password encryption).
@@ -192,6 +192,14 @@ pub fn decrypt_with_aad(key: &[u8; 32], encoded: &str, aad: &[u8]) -> Result<Zer
 /// rows already at version 1 are skipped, and the key derivation is performed
 /// only when there is at least one row to migrate.
 ///
+/// Every row it touches ends at `encryption_version = 2`, the current
+/// format: [`encrypt_with_aad`] with the account id as associated data, so a
+/// ciphertext copied into another account's row (`owner` is UNIQUE, so the
+/// account names the row) no longer decrypts. Plaintext `0` rows and `1` rows
+/// (encrypted before AAD existed, never upgraded until now) both go there;
+/// a `1` row that does not decrypt under this account's key is left as it is
+/// and logged, never overwritten.
+///
 /// NOTE: this migrates ONLY `hcfs_config.drive_password`. (The dead
 /// `sub_accounts` table — which once prompted a caveat here — was removed in
 /// the R-35 cleanup.)
@@ -215,11 +223,11 @@ pub async fn migrate_if_needed(pool: &SqlitePool, mnemonic: &str, account_id: &s
     // Fetch the unmigrated rows BEFORE deriving the key. derive_key runs BIP-39
     // PBKDF2-HMAC-SHA512 (2048 iterations), so deriving it unconditionally — as
     // the previous version did — paid that cost on EVERY login and boot even
-    // though the steady state (everything already at encryption_version = 1) has
+    // though the steady state (everything already at encryption_version = 2) has
     // nothing to migrate. The key is derived only when a row needs it.
-    let drive_rows: Vec<(i64, String)> = sqlx::query_as(
-        "SELECT id, drive_password FROM hcfs_config \
-         WHERE owner = ? AND encryption_version = 0 AND drive_password != ''",
+    let drive_rows: Vec<(i64, String, i32)> = sqlx::query_as(
+        "SELECT id, drive_password, encryption_version FROM hcfs_config \
+         WHERE owner = ? AND encryption_version IN (0, 1) AND drive_password != ''",
     )
     .bind(&owner)
     .fetch_all(&mut *tx)
@@ -228,16 +236,27 @@ pub async fn migrate_if_needed(pool: &SqlitePool, mnemonic: &str, account_id: &s
     let drive_count = drive_rows.len();
     if !drive_rows.is_empty() {
         let drive_key = derive_key(mnemonic, account_id, INFO_DRIVE_PASSWORD)?;
-        for (id, plaintext) in &drive_rows {
-            if plaintext.trim().is_empty() {
+        for (id, stored, version) in &drive_rows {
+            if stored.trim().is_empty() {
                 continue;
             }
-            let ciphertext = encrypt(&drive_key, plaintext)?;
+            let plaintext = if *version == 1 {
+                match decrypt(&drive_key, stored) {
+                    Ok(p) => p,
+                    Err(e) => {
+                        warn!(row = id, error = %e, "Left a v1 drive password as it is: it does not decrypt under this account");
+                        continue;
+                    }
+                }
+            } else {
+                Zeroizing::new(stored.clone())
+            };
+            let ciphertext = encrypt_with_aad(&drive_key, &plaintext, account_id.as_bytes())?;
             // `owner` re-asserted on the UPDATE as defense-in-depth, so a future
             // change to the SELECT above can't silently widen the write across
             // accounts.
             sqlx::query(
-                "UPDATE hcfs_config SET drive_password = ?, encryption_version = 1 \
+                "UPDATE hcfs_config SET drive_password = ?, encryption_version = 2 \
                  WHERE id = ? AND owner = ?",
             )
             .bind(&ciphertext)
