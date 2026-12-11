@@ -10,6 +10,7 @@ pub mod drive_quota;
 pub mod drive_storage;
 pub mod eligibility;
 pub mod golden_hippo;
+pub mod payment_link;
 pub mod queries;
 pub mod services_status;
 pub mod sharing_entitlement;
