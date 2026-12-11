@@ -437,7 +437,7 @@ describe("an owner's drive", () => {
     expect(bar).toHaveAttribute("aria-valuenow", "24");
     expect(bar).toHaveClass("h-1");
     // The field sits under the bar and cuts a long address short; never the key.
-    const address = links.getByText(/^console\.hippius\.com\/invite\/tok_abcd/);
+    const address = links.getByText(/^drive\.hippius\.com\/invite\/tok_abcd/);
     expect(address).toHaveClass("truncate");
     expect(bar.compareDocumentPosition(address) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(links.queryByText(/SECRETKEY/)).not.toBeInTheDocument();
@@ -969,7 +969,7 @@ describe("a big drive", () => {
     const links = within(group(/^Links/));
     expect(links.getAllByRole("button", { name: "Revoke" })).toHaveLength(10);
     expect(links.getAllByRole("button", { name: "Copy invite link" })).toHaveLength(10);
-    expect(links.getAllByText(/^console\.hippius\.com\/invite\//)).toHaveLength(10);
+    expect(links.getAllByText(/^drive\.hippius\.com\/invite\//)).toHaveLength(10);
     expect(links.queryByText(/SECRETKEY/)).not.toBeInTheDocument();
     expect(links.getByRole("button", { name: "Show all 45 links" })).toBeInTheDocument();
     fireEvent.click(links.getAllByRole("button", { name: "Copy invite link" })[0]);
@@ -981,7 +981,7 @@ describe("a big drive", () => {
     renderPanel();
     fireEvent.click(await screen.findByRole("button", { name: "Show all 45 links" }));
     const list = within(fullList("Links"));
-    expect(list.getAllByText(/^console\.hippius\.com\/invite\//).length).toBeGreaterThan(0);
+    expect(list.getAllByText(/^drive\.hippius\.com\/invite\//).length).toBeGreaterThan(0);
     expect(list.queryByText(/SECRETKEY/)).not.toBeInTheDocument();
     expect(list.getAllByRole("button", { name: "Copy invite link" }).length).toBeGreaterThan(0);
     expect(list.queryByRole("button", { name: "Copy link" })).not.toBeInTheDocument();
@@ -992,7 +992,7 @@ describe("a big drive", () => {
     renderPanel();
     const links = within(await waitFor(() => group(/^Links/)));
     expect(links.getAllByRole("button", { name: "Copy invite link" })).toHaveLength(7);
-    expect(links.getAllByText(/^console\.hippius\.com\/invite\//)).toHaveLength(7);
+    expect(links.getAllByText(/^drive\.hippius\.com\/invite\//)).toHaveLength(7);
     expect(links.getAllByRole("button", { name: "Revoke" })).toHaveLength(7);
     expect(links.queryByRole("button", { name: /^Show all \d+ links$/ })).not.toBeInTheDocument();
   });
