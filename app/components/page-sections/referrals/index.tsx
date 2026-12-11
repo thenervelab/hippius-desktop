@@ -130,7 +130,9 @@ const Referrals: React.FC = () => {
     try {
       // Goes through Rust IPC (audit M-17) instead of a renderer fetch, so the
       // referral action crosses the same boundary as every other domain call.
-      await invoke("generate_referral_link", { address: polkadotAddress });
+      // Rust checks `accountId` against the session and sends that account's
+      // token, so a referral is only ever generated for the signed-in account.
+      await invoke("generate_referral_link", { accountId: polkadotAddress });
       toast.success("Referral Code Generated Successfully!");
       reloadLinks?.();
       refetchReferrals();
