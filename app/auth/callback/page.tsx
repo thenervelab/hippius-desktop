@@ -28,6 +28,23 @@ import { BackgroundContainer } from "@/components/ui/BackgroundContainer";
 import { LogoMark } from "@/components/ui/LogoMark";
 import AppVersion from "@/components/ui/AppVersion";
 import { openUrl } from "@tauri-apps/plugin-opener";
+import SignInConfirmDialog from "@/components/auth/SignInConfirmDialog";
+
+/** The session `complete_oauth_flow` / `confirm_oauth_sign_in` return. */
+type OAuthSessionPayload = {
+    token: string;
+    userId: number;
+    username: string;
+    email: string;
+    substrateAddress: string;
+    provider: string;
+    expiresAt: string;
+};
+
+/** What Rust did with the callback (`OAuthCompletion` in oauth.rs). */
+type OAuthCompletion =
+    | { status: "signedIn"; session: OAuthSessionPayload }
+    | { status: "confirmAccount"; confirmId: string; account: string };
 
 export default function OAuthCallbackPage() {
     const router = useRouter();
@@ -36,6 +53,84 @@ export default function OAuthCallbackPage() {
     const setRecoveryCheck = useSetAtom(activeRecoveryCheckAtom);
     const [error, setError] = useState<string | null>(null);
     const hasProcessed = useRef(false);
+    // Set while "Sign in as <account>?" is waiting for an answer.
+    const [confirm, setConfirm] = useState<{ confirmId: string; account: string } | null>(null);
+
+    // Everything after Rust has persisted the session, shared by a direct
+    // sign-in and a confirmed one.
+    const finishSignIn = async (result: OAuthSessionPayload) => {
+        // Map Rust result to OAuthSession for the auth context
+        const session: OAuthSession = {
+            token: result.token,
+            userId: result.userId,
+            username: result.username,
+            email: result.email,
+            substrateAddress: result.substrateAddress,
+            provider: result.provider as OAuthSession["provider"],
+            expiresAt: result.expiresAt,
+        };
+
+        // Store in localStorage for session restoration on boot
+        persistOAuthSessionHint(session);
+
+        // Update auth context with OAuth session. The welcome
+        // notification is created by Rust inside the sign-in via
+        // `ensure_welcome_notification`, so there is no FE-side
+        // addNotification call here.
+        await setOAuthSession(session);
+
+        // Populate the recovery atom BEFORE navigating so the
+        // AccountRecoveryDialog renders in the same tick the
+        // (pages) layout mounts. The backend also emits
+        // `oauth_recovery_check_needed` during the sign-in and the
+        // layout's RecoveryEventListener picks that up; this explicit
+        // check is the primary path (no race between emit and
+        // subscribe), the event is belt-and-braces.
+        try {
+            const recoveryCheck = await checkRecoveryState();
+            setRecoveryCheck(recoveryCheck);
+        } catch (err) {
+            console.warn("[OAuthCallback] Recovery check failed:", err);
+            // Fall through: the event listener and Rust gate
+            // will still fire the dialog on the next tick.
+        }
+
+        // Get redirect path from URL params, sessionStorage, or default
+        const urlRedirect = searchParams.get("redirect");
+        const storedRedirect = sessionStorage.getItem("oauth_redirect");
+        const redirectPath = urlRedirect || storedRedirect || "/";
+
+        // Clean up - remove all OAuth-related session storage
+        sessionStorage.removeItem("oauth_redirect");
+
+        // Use replace to avoid back button issues
+        router.replace(redirectPath);
+    };
+
+    const confirmSignIn = async () => {
+        if (!confirm) return;
+        setConfirm(null);
+        try {
+            const result = await invoke<OAuthSessionPayload>("confirm_oauth_sign_in", {
+                confirmId: confirm.confirmId,
+            });
+            await finishSignIn(result);
+        } catch (err) {
+            console.error("[OAuthCallback] Failed to confirm sign-in:", err);
+            setError(oauthCallbackErrorMessage(err));
+        }
+    };
+
+    const cancelSignIn = () => {
+        if (!confirm) return;
+        const { confirmId } = confirm;
+        setConfirm(null);
+        invoke("cancel_oauth_sign_in", { confirmId }).catch((err) =>
+            console.warn("[OAuthCallback] Failed to cancel sign-in:", err),
+        );
+        sessionStorage.setItem("manual_navigation", "true");
+        router.replace("/login");
+    };
 
     useEffect(() => {
         // Prevent multiple executions
@@ -80,97 +175,38 @@ export default function OAuthCallbackPage() {
 
                 const paramsToUse = fixedSearchParams || searchParams;
 
-                const token = paramsToUse.get("token") || undefined;
                 const code = paramsToUse.get("code") || undefined;
-                // `state` is the CSRF token we minted in start_oauth_flow
-                // and threaded through the callback URL. Forward it to
-                // Rust unchanged — complete_oauth_flow rejects the
-                // callback outright if it doesn't match a pending flow.
+                // `state` is the sign-in request id start_oauth_flow put in
+                // the callback URL. Forward it to Rust unchanged:
+                // complete_oauth_flow refuses a callback whose state does
+                // not match a sign-in this app started. Nothing else in the
+                // URL names the account; that comes from the server.
                 const state = paramsToUse.get("state") || undefined;
                 const error = paramsToUse.get("error") || undefined;
                 const errorDescription = paramsToUse.get("error_description") || undefined;
 
-                if (!token && !code && !error) {
+                if (!code && !error) {
                     router.replace("/login");
                     return;
                 }
 
-                const userId = paramsToUse.get("user_id") || paramsToUse.get("id");
-                const username = paramsToUse.get("username");
-                const email = paramsToUse.get("email");
-                const substrateAddress = paramsToUse.get("substrate_address");
-
-                // Call Rust backend to handle token exchange + DB persistence
-                const result = await invoke<{
-                    token: string;
-                    userId: number;
-                    username: string;
-                    email: string;
-                    substrateAddress: string;
-                    provider: string;
-                    expiresAt: string;
-                }>("complete_oauth_flow", {
+                const completion = await invoke<OAuthCompletion>("complete_oauth_flow", {
                     params: {
-                        token: token || null,
                         code: code || null,
                         state: state || null,
                         error: error || null,
                         errorDescription: errorDescription || null,
-                        userId: userId ? parseInt(userId, 10) : null,
-                        username: username || null,
-                        email: email || null,
-                        substrateAddress: substrateAddress || null,
                     },
                 });
 
-                // Map Rust result to OAuthSession for the auth context
-                const session: OAuthSession = {
-                    token: result.token,
-                    userId: result.userId,
-                    username: result.username,
-                    email: result.email,
-                    substrateAddress: result.substrateAddress,
-                    provider: result.provider as OAuthSession["provider"],
-                    expiresAt: result.expiresAt,
-                };
-
-                // Store in localStorage for session restoration on boot
-                persistOAuthSessionHint(session);
-
-                // Update auth context with OAuth session. The welcome
-                // notification is now created by Rust inside
-                // `complete_oauth_flow` via
-                // `ensure_welcome_notification`, so there is no FE-side
-                // addNotification call here anymore.
-                await setOAuthSession(session);
-
-                // Populate the recovery atom BEFORE navigating so the
-                // AccountRecoveryDialog renders in the same tick the
-                // (pages) layout mounts. The backend also emits
-                // `oauth_recovery_check_needed` during
-                // `complete_oauth_flow` and the layout's
-                // RecoveryEventListener picks that up — this explicit
-                // check is the primary path (no race between emit and
-                // subscribe), the event is belt-and-braces.
-                try {
-                    const recoveryCheck = await checkRecoveryState();
-                    setRecoveryCheck(recoveryCheck);
-                } catch (err) {
-                    console.warn("[OAuthCallback] Recovery check failed:", err);
-                    // Fall through — the event listener and Rust gate
-                    // will still fire the dialog on the next tick.
+                if (completion.status === "confirmAccount") {
+                    // A different account from the one on this computer:
+                    // Rust holds the session until the user answers.
+                    setConfirm({ confirmId: completion.confirmId, account: completion.account });
+                    return;
                 }
 
-                // Get redirect path from URL params, sessionStorage, or default
-                const urlRedirect = searchParams.get("redirect");
-                const storedRedirect = sessionStorage.getItem("oauth_redirect");
-                const redirectPath = urlRedirect || storedRedirect || "/";
-
-                // Clean up - remove all OAuth-related session storage
-                sessionStorage.removeItem("oauth_redirect");
-
-                // Use replace to avoid back button issues
-                router.replace(redirectPath);
+                await finishSignIn(completion.session);
             } catch (err) {
                 console.error("[OAuthCallback] Failed to process callback:", err);
                 setError(oauthCallbackErrorMessage(err));
@@ -255,6 +291,13 @@ export default function OAuthCallbackPage() {
                     Version <AppVersion />
                 </p>
             </BackgroundContainer>
+            {confirm ? (
+                <SignInConfirmDialog
+                    account={confirm.account}
+                    onSignIn={confirmSignIn}
+                    onCancel={cancelSignIn}
+                />
+            ) : null}
         </div>
     );
 }
