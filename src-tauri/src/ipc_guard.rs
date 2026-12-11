@@ -109,6 +109,7 @@ pub const MAIN_WINDOW_ONLY: &[&str] = &[
     "upload_files_to_remote_folder",
     "upload_folder_to_remote_folder",
     "upload_ticket_attachment",
+    "pick_ticket_attachment",
     "chat_save_attachment",
     "chat_gif_download",
     "share_export_insights_csv",
