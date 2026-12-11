@@ -17,15 +17,16 @@
 //! password-protected choice additionally wraps the key under a random
 //! password (`#p=`).
 //!
-//! ## Security: socket peer trust (accepted risk)
-//! The App Group socket ([`super::socket`]) is reachable by any local process
-//! running as the logged-in user, and the accept loop does not authenticate the
-//! peer's code signature. Such a process already has full read access to the
-//! user's files, but it can additionally use *this* path to mint a public share
-//! of an arbitrary file under the user's Hippius account and credits — a
-//! confused-deputy escalation. Accepted for v1 (the bar is "a process already
-//! running as you"); a follow-up should verify the connecting peer is the
-//! codesigned extension (`LOCAL_PEERCRED` → pid → `SecCode` requirement).
+//! ## Security: socket peer trust
+//! The socket ([`super::socket`]) is reachable by any local process running as
+//! the logged-in user. Nothing is minted without the user confirming in the
+//! chooser, but such a process could still make the chooser ask about a file
+//! the user never picked. On macOS the accept loop therefore serves only a
+//! peer code signed by this app's own team, found by its audit token
+//! ([`super::peer`]); a build with no team (local and dev builds) accepts
+//! every peer. Linux's file-manager shims are unsigned scripts and Windows'
+//! named pipe has no such check yet: there the per-user socket or pipe is
+//! the only gate.
 
 use std::path::{Path, PathBuf};
 
