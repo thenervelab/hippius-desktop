@@ -883,10 +883,7 @@ async fn a_link_secret_invite_stores_its_envelope_and_links_with_the_secret() {
 
     let secret =
         hcfs_client::client::invite_link::derive_invite_link_secret(&entropy, &hcfs_client::client::invite_link::invite_id_for_token("tok_mock_1"));
-    assert_eq!(
-        url,
-        hcfs_client::client::invite_link::build_invite_link_url(DRIVE, "tok_mock_1", &secret)
-    );
+    assert_eq!(url, hcfs_client::client::invite_link::build_invite_link_url(DRIVE, "tok_mock_1", &secret));
     assert!(!url.contains("#k="));
     assert!(!url.contains(&base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(entropy)));
 
