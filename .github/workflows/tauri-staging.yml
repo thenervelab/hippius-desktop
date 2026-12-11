@@ -226,7 +226,8 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       # Write only allowlisted optional config variables (HIPPIUS_INDEXER_URL,
-      # HIPPIUS_CONSOLE_BASE_URL) into src-tauri/.env for bundling.
+      # HIPPIUS_DRIVE_BASE_URL, or its older name HIPPIUS_CONSOLE_BASE_URL)
+      # into src-tauri/.env for bundling.
       - name: Create src-tauri/.env
         shell: bash
         env:
@@ -338,7 +339,7 @@ jobs:
           # Compile-time channel (release_channel.rs). Staging reports itself
           # as staging, which is what disables its update checks — it has no
           # manifest — and what lets it honour runtime endpoint overrides
-          # (HIPPIUS_CONSOLE_BASE_URL, HIPPIUS_INDEXER_URL, HIPPIUS_API_BASE_URL).
+          # (HIPPIUS_DRIVE_BASE_URL, HIPPIUS_INDEXER_URL, HIPPIUS_API_BASE_URL).
           HIPPIUS_RELEASE_CHANNEL: staging
         with:
           tagName: v__VERSION__-staging
@@ -562,7 +563,7 @@ jobs:
           # Compile-time channel (release_channel.rs). Staging reports itself
           # as staging, which is what disables its update checks — it has no
           # manifest — and what lets it honour runtime endpoint overrides
-          # (HIPPIUS_CONSOLE_BASE_URL, HIPPIUS_INDEXER_URL, HIPPIUS_API_BASE_URL).
+          # (HIPPIUS_DRIVE_BASE_URL, HIPPIUS_INDEXER_URL, HIPPIUS_API_BASE_URL).
           HIPPIUS_RELEASE_CHANNEL: staging
         with:
           tagName: v__VERSION__-staging
@@ -699,7 +700,7 @@ jobs:
           # Compile-time channel (release_channel.rs). Staging reports itself
           # as staging, which is what disables its update checks — it has no
           # manifest — and what lets it honour runtime endpoint overrides
-          # (HIPPIUS_CONSOLE_BASE_URL, HIPPIUS_INDEXER_URL, HIPPIUS_API_BASE_URL).
+          # (HIPPIUS_DRIVE_BASE_URL, HIPPIUS_INDEXER_URL, HIPPIUS_API_BASE_URL).
           HIPPIUS_RELEASE_CHANNEL: staging
         with:
           tagName: v__VERSION__-staging
@@ -755,12 +756,33 @@ jobs:
     needs: [publish-tauri-macos, publish-tauri-linux, publish-tauri-windows]
     permissions:
       contents: write # upload SHA256SUMS + edit the release notes
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNS_ON_LINUX || 'ubuntu-latest' }}
     steps:
       - name: Checkout (read version -> tag)
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
           persist-credentials: false
+
+      - name: Install gh (our runners)
+        if: runner.environment == 'self-hosted'
+        shell: bash
+        run: |
+          set -euo pipefail
+          pkgs=()
+          if ! command -v gh >/dev/null; then
+            curl --retry 6 --retry-delay 5 --retry-all-errors -fsSL -o "$RUNNER_TEMP/gh.gpg" \
+              https://cli.github.com/packages/githubcli-archive-keyring.gpg
+            sudo install -D -m 0644 "$RUNNER_TEMP/gh.gpg" /etc/apt/keyrings/githubcli-archive-keyring.gpg
+            rm -f "$RUNNER_TEMP/gh.gpg"
+            echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" |
+              sudo tee /etc/apt/sources.list.d/github-cli.list >/dev/null
+            pkgs+=(gh)
+          fi
+          command -v jq >/dev/null || pkgs+=(jq)
+          if [ "${#pkgs[@]}" -gt 0 ]; then
+            bash "$GITHUB_WORKSPACE/scripts/apt-get-retry.sh" update
+            bash "$GITHUB_WORKSPACE/scripts/apt-get-retry.sh" install -y --no-install-recommends "${pkgs[@]}"
+          fi
 
       - name: Attach SHA256SUMS and name the downloads
         shell: bash

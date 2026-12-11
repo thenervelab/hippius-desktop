@@ -1,3 +1,4 @@
+import { DRIVE_BILLING_URL } from "@/app/lib/driveOrigin";
 import { useInvokeMutation } from "./useInvokeMutation";
 import { useInvokeQuery } from "./useInvokeQuery";
 import type {
@@ -12,11 +13,11 @@ export const DRIVE_SUBSCRIPTION_QUERY_KEY = "drive-subscription";
 
 /**
  * Where Stripe sends the browser after a card checkout. The desktop cannot
- * receive that redirect, so it lands on the console's plans page and the
- * desktop polls the intent itself (see `useDriveCheckoutIntent`).
+ * receive that redirect, so it lands on the Drive web app's Billing page
+ * (where Drive's own checkout returns too) and the desktop polls the intent
+ * itself (see `useDriveCheckoutIntent`).
  */
-export const DRIVE_CHECKOUT_RETURN_URL =
-  "https://console.hippius.com/dashboard/storage/drive/plans";
+export const DRIVE_CHECKOUT_RETURN_URL = DRIVE_BILLING_URL;
 
 /**
  * The account's drive subscription, or `{ active: false }` when there is

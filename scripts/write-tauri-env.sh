@@ -11,8 +11,11 @@
 
 set -euo pipefail
 
+# HIPPIUS_CONSOLE_BASE_URL is the older name of HIPPIUS_DRIVE_BASE_URL, still
+# read as a fallback.
 ALLOWED_KEYS=(
   HIPPIUS_INDEXER_URL
+  HIPPIUS_DRIVE_BASE_URL
   HIPPIUS_CONSOLE_BASE_URL
 )
 
