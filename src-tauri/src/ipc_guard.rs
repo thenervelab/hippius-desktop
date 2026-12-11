@@ -9,12 +9,15 @@
 //! of them must not be able to read the recovery phrase, change a plan or
 //! delete files.
 //!
-//! [`main_window_only`] wraps the generated handler and refuses the commands
-//! in [`MAIN_WINDOW_ONLY`] unless they come from the main window. Everything
-//! else passes through untouched, so a window that needs a command not on
-//! this list keeps working. `app/lib/__tests__/mainWindowOnlyCommands.test.ts`
-//! walks every other window's code and fails if it calls one of these, or
-//! calls any command it does not name as a literal.
+//! [`main_window_only`] wraps the generated handler. The main window may call
+//! anything. Every other window may call only the commands its own list names
+//! ([`CAPTURE_WINDOW_COMMANDS`], [`CAPTURE_PREVIEW_COMMANDS`],
+//! [`TRAY_PANEL_COMMANDS`]), deny by default, and never one in
+//! [`MAIN_WINDOW_ONLY`]. Only app-defined commands reach this handler: Tauri
+//! routes `plugin:*` commands to their plugins first, gated by the
+//! capability files. `app/lib/__tests__/mainWindowOnlyCommands.test.ts` walks
+//! every other window's code and fails if it reaches a command outside its
+//! list or in `MAIN_WINDOW_ONLY`, or calls one it does not name as a literal.
 //!
 //! The list is a block-list, so the danger is a sensitive command that never
 //! made it on. `every_sensitive_looking_command_is_guarded_or_exempt` watches
@@ -284,13 +287,180 @@ fn looks_sensitive(command: &str) -> bool {
     has(ALWAYS) || (has(&["sign"]) && has(&["out"])) || OBJECT_VERB.iter().any(|(objects, verbs)| has(objects) && has(verbs))
 }
 
-/// Whether the window labelled `window` may call `command`.
-pub fn allowed(command: &str, window: &str) -> bool {
-    window == MAIN_WINDOW || !MAIN_WINDOW_ONLY.contains(&command)
+/// What every capture window may call: the capture flow's own commands. The
+/// capture windows share one module (`app/lib/tauri/capture.ts`), so each is
+/// given the whole set. `mainWindowOnlyCommands.test.ts` fails when a window's
+/// code reaches a command its list does not have, so adding one is a choice.
+pub const CAPTURE_WINDOW_COMMANDS: &[&str] = &[
+    "capture_add_desktop_shortcut",
+    "capture_area_choose",
+    "capture_area_context",
+    "capture_camera_context",
+    "capture_camera_dismiss",
+    "capture_camera_report",
+    "capture_camera_set_size",
+    "capture_camera_switch",
+    "capture_camera_toggle",
+    "capture_cameras",
+    "capture_cancel",
+    "capture_check_recording_start",
+    "capture_configure_shortcut",
+    "capture_confirm",
+    "capture_controls_context",
+    "capture_controls_menu",
+    "capture_controls_menu_side",
+    "capture_drive_create",
+    "capture_drive_location",
+    "capture_drive_status",
+    "capture_free_plan_notice",
+    "capture_get_options",
+    "capture_get_shortcut",
+    "capture_hold_bar",
+    "capture_launch_shortcut",
+    "capture_limit_upgrade",
+    "capture_mic_meter_start",
+    "capture_mic_meter_stop",
+    "capture_microphone_mute",
+    "capture_microphone_state",
+    "capture_microphone_switch",
+    "capture_microphones",
+    "capture_open_permission_settings",
+    "capture_open_privacy_settings",
+    "capture_overlay_backdrop",
+    "capture_overlay_context",
+    "capture_panel_fit",
+    "capture_pause",
+    "capture_permission_status",
+    "capture_pill_tip",
+    "capture_pill_tip_now",
+    "capture_plan_retry",
+    "capture_plan_status",
+    "capture_preview_context",
+    "capture_preview_copy_link",
+    "capture_preview_discard",
+    "capture_preview_dismiss",
+    "capture_preview_edit",
+    "capture_preview_manage_link",
+    "capture_preview_mint_link",
+    "capture_preview_open_insights",
+    "capture_preview_pointer",
+    "capture_preview_retry",
+    "capture_preview_reveal",
+    "capture_preview_revoke_link",
+    "capture_preview_save_to_desktop",
+    "capture_preview_show_in_folder",
+    "capture_preview_start_drag",
+    "capture_preview_upgrade",
+    "capture_refresh_windows",
+    "capture_relaunch_for_permission",
+    "capture_request_permission",
+    "capture_reset_permission",
+    "capture_restart",
+    "capture_resume",
+    "capture_select",
+    "capture_set_cameras",
+    "capture_set_mode",
+    "capture_set_options",
+    "capture_set_pending",
+    "capture_set_shortcut",
+    "capture_share_done",
+    "capture_share_targets",
+    "capture_skip_countdown",
+    "capture_start",
+    "capture_state",
+    "capture_stop",
+    "capture_support",
+    "capture_sync_shortcut",
+];
+
+/// The capture card's Insights panel, on top of [`CAPTURE_WINDOW_COMMANDS`].
+pub const CAPTURE_PREVIEW_COMMANDS: &[&str] = &[
+    "insights_panel_link_default",
+    "share_block_commenter",
+    "share_can_receive_link_emails",
+    "share_engagement_features",
+    "share_get_insights",
+    "share_get_link_settings",
+    "share_get_link_visit_emails",
+    "share_get_notification_preferences",
+    "share_get_reactions",
+    "share_link_settings_default",
+    "share_list_comments",
+    "share_switches_in_plan",
+    "share_unblock_commenter",
+    "share_viewer_visits",
+];
+
+/// The tray popover's own commands, on top of [`CAPTURE_WINDOW_COMMANDS`]
+/// (it starts captures and opens the editor).
+pub const TRAY_PANEL_COMMANDS: &[&str] = &[
+    "app_close",
+    "capture_annotate_latest",
+    "capture_annotate_open_latest",
+    "capture_annotate_pick",
+    "capture_editor_close",
+    "capture_editor_context",
+    "capture_editor_copy",
+    "capture_editor_copy_saved_link",
+    "capture_editor_image",
+    "capture_editor_open_file",
+    "capture_editor_save",
+    "capture_editor_save_preference",
+    "capture_editor_set_save_preference",
+    "chat_get_unread_count",
+    "copy_file_share_link",
+    "get_block_status",
+    "get_platform_info",
+    "get_recent_captures",
+    "get_recent_uploads",
+    "get_storage_overview",
+    "get_tray_menu_data",
+    "get_tray_thumbnail",
+    "get_unread_count",
+    "hcfs_list_shares",
+    "hide_tray_panel",
+    "link_activity_recent",
+    "open_update_from_tray",
+    "resolve_file_path",
+    "reveal_drive_in_finder",
+    "reveal_path_in_file_manager",
+    "save_file_to_desktop",
+    "sp_get_snapshot",
+    "update_available_version",
+    "webview_reload_due",
+];
+
+/// Whether the small window labelled `window` may call `command`: only what
+/// its list names. A window this file does not know is refused everything,
+/// so a new window starts with nothing rather than with every command.
+fn small_window_allows(window: &str, command: &str) -> bool {
+    use crate::capture::commands::{
+        AREA_LABEL, BUBBLE_CONTROLS_LABEL, CAMERA_LABEL, CONTROLS_LABEL, OVERLAY_LABEL_PREFIX, PILL_TIP_LABEL, PREVIEW_LABEL,
+    };
+    let capture = CAPTURE_WINDOW_COMMANDS.contains(&command);
+    if window == crate::tray::panel::PANEL_LABEL {
+        capture || TRAY_PANEL_COMMANDS.contains(&command)
+    } else if window == PREVIEW_LABEL {
+        capture || CAPTURE_PREVIEW_COMMANDS.contains(&command)
+    } else if [CONTROLS_LABEL, CAMERA_LABEL, BUBBLE_CONTROLS_LABEL, PILL_TIP_LABEL, AREA_LABEL].contains(&window)
+        || window.strip_prefix(OVERLAY_LABEL_PREFIX).is_some_and(|display| !display.is_empty())
+    {
+        capture
+    } else {
+        false
+    }
 }
 
-/// Wrap the generated invoke handler so the commands in [`MAIN_WINDOW_ONLY`]
-/// are refused from every other window. A refusal is logged and rejected
+/// Whether the window labelled `window` may call `command`: the main window
+/// anything; any other window only what its list names, and never a command
+/// in [`MAIN_WINDOW_ONLY`] (kept as a second layer, so a careless addition to
+/// a list still cannot hand a small window a sensitive command).
+pub fn allowed(command: &str, window: &str) -> bool {
+    window == MAIN_WINDOW || (!MAIN_WINDOW_ONLY.contains(&command) && small_window_allows(window, command))
+}
+
+/// Wrap the generated invoke handler so every window other than the main one
+/// gets only what [`allowed`] lets it call. A refusal is logged and rejected
 /// with a `Validation` error, like any other bad request.
 pub fn main_window_only<R, H>(handler: H) -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'static
 where
@@ -303,10 +473,10 @@ where
         if allowed(command, window) {
             return handler(invoke);
         }
-        tracing::warn!(command, window, "refused a main-window-only command from another window");
+        tracing::warn!(command, window, "refused a command this window may not call");
         invoke
             .resolver
-            .reject(AppError::Validation(format!("{command} can only be used from the main window")));
+            .reject(AppError::Validation(format!("{command} can't be used from this window")));
         true
     }
 }
@@ -393,6 +563,43 @@ mod tests {
             ("capture-camera", "capture_camera_set_size"),
         ] {
             assert!(allowed(command, window), "{window} must still call {command}");
+        }
+    }
+
+    #[test]
+    fn a_window_gets_only_its_own_list() {
+        // The capture overlay has no business with the tray's data or the
+        // preview's Insights, and an unknown window gets nothing at all.
+        assert!(!allowed("get_tray_menu_data", "capture-overlay-1"));
+        assert!(!allowed("share_list_comments", "capture-controls"));
+        assert!(allowed("share_list_comments", "capture-preview"));
+        assert!(allowed("capture_state", "capture-camera"));
+        for window in ["", "capture-overlay-", "splash", "tray", "capture-editor"] {
+            assert!(!allowed("capture_state", window), "{window:?} is not a known window");
+        }
+        // Not on any list: refused even though it is not main-window-only.
+        assert!(!MAIN_WINDOW_ONLY.contains(&"list_ssh_keys"));
+        assert!(!allowed("list_ssh_keys", "tray-panel"));
+        assert!(allowed("list_ssh_keys", MAIN_WINDOW));
+    }
+
+    /// Every list entry is a registered command, unique within its list,
+    /// and never also main-window-only (where it would be refused anyway and
+    /// the list would mislead its reader).
+    #[test]
+    fn the_window_lists_are_registered_and_disjoint_from_the_guard() {
+        let registered = registered_commands();
+        for (name, list) in [
+            ("CAPTURE_WINDOW_COMMANDS", CAPTURE_WINDOW_COMMANDS),
+            ("CAPTURE_PREVIEW_COMMANDS", CAPTURE_PREVIEW_COMMANDS),
+            ("TRAY_PANEL_COMMANDS", TRAY_PANEL_COMMANDS),
+        ] {
+            let unique: std::collections::HashSet<_> = list.iter().collect();
+            assert_eq!(unique.len(), list.len(), "{name} has a duplicate");
+            for command in list {
+                assert!(registered.contains(command), "{name}: {command} is not registered");
+                assert!(!MAIN_WINDOW_ONLY.contains(command), "{name}: {command} is main-window-only");
+            }
         }
     }
 
