@@ -14,7 +14,8 @@
  * The server decides everything. This reads the state and opens the gift
  * (`golden_hippo_state`, `golden_hippo_unwrap`; the unwrap is idempotent, so
  * a double tap is harmless). Where the web apps link an email in their own
- * Settings, the desktop opens the console's Settings in the browser and
+ * Settings, the desktop opens the Hippius Drive web app's Settings in the
+ * browser and
  * reads the state again when that can have changed it. A locked gift (no
  * upload or no email yet) is read again after whatever can unlock it, so it
  * unlocks without a restart (`unlock-watch.ts`); a finished desktop upload
@@ -441,7 +442,7 @@ export function GoldenHippoProviderLive({ children, autoOpen = false }: GoldenHi
         });
         return;
       case "add-email":
-        // Settings on the console, in the browser; the gift unlocks here once
+        // Settings in the Drive web app, in the browser; the gift unlocks here once
         // the server counts the email (read again on a backoff and on return).
         close();
         void openExternalLink(GH_SIGN_IN_METHODS_URL);
