@@ -56,8 +56,11 @@ use std::time::{Duration, Instant};
 use tauri::{Emitter, Manager};
 use tracing::{debug, info, warn};
 
-/// Emitted once per key this task delivers.
+/// Emitted once per key this task delivers, to the main window only.
 pub const INVITE_KEY_DELIVERED_EVENT: &str = "shared-drive:invite-key-delivered";
+
+/// The only webview that shows the delivery toast.
+const MAIN_WINDOW_LABEL: &str = "main";
 
 /// Cadence while some drive it owns or manages has an emailed invitation in
 /// flight.
@@ -237,6 +240,15 @@ pub struct InviteKeyDelivered {
     pub recipient_email: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub path_prefix: Option<String>,
+}
+
+/// Tells the main window a key was delivered. Sent to that window alone,
+/// never broadcast: the payload carries the recipient's email address, which
+/// the tray panel and capture windows have no use for.
+fn report_delivered<R: tauri::Runtime>(app: &tauri::AppHandle<R>, payload: &InviteKeyDelivered) {
+    if let Err(e) = app.emit_to(MAIN_WINDOW_LABEL, INVITE_KEY_DELIVERED_EVENT, payload) {
+        warn!(error = %e, "Could not report a delivered invite key");
+    }
 }
 
 /// The one running task, if any.
@@ -884,9 +896,7 @@ async fn seal_drive(
                     recipient_email: invite.recipient_email.clone(),
                     path_prefix: invite.path_prefix.clone(),
                 };
-                if let Err(e) = app.emit("shared-drive:invite-key-delivered", &payload) {
-                    warn!(error = %e, "Could not report a delivered invite key");
-                }
+                report_delivered(app, &payload);
             }
             Ok(SealKeyPut::AlreadySealed) => {
                 debug!(invite_id = %invite.invite_id, "Emailed invite was already approved");
@@ -1198,6 +1208,44 @@ mod tests {
             serde_json::json!({"label":"Team","folderHash":"fh","inviteId":"i","pathPrefix":"A"})
         );
         assert_eq!(INVITE_KEY_DELIVERED_EVENT, "shared-drive:invite-key-delivered");
+    }
+
+    /// The delivery event names the recipient's email address, so only the
+    /// main window may receive it; another webview (tray panel, capture
+    /// windows) listening for the same name hears nothing.
+    #[test]
+    fn delivered_event_reaches_only_the_main_window() {
+        use std::sync::Mutex;
+        use tauri::Listener;
+
+        let app = tauri::test::mock_app();
+        let main = tauri::WebviewWindowBuilder::new(&app, MAIN_WINDOW_LABEL, tauri::WebviewUrl::default())
+            .build()
+            .expect("main window");
+        let tray = tauri::WebviewWindowBuilder::new(&app, "tray-panel", tauri::WebviewUrl::default())
+            .build()
+            .expect("tray window");
+        let heard: Arc<Mutex<Vec<(&str, String)>>> = Arc::default();
+        for (label, window) in [("main", &main), ("tray-panel", &tray)] {
+            let heard = Arc::clone(&heard);
+            window.listen(INVITE_KEY_DELIVERED_EVENT, move |event| {
+                heard.lock().expect("heard").push((label, event.payload().to_string()));
+            });
+        }
+
+        let payload = InviteKeyDelivered {
+            label: "Team".into(),
+            folder_hash: "fh".into(),
+            invite_id: "i".into(),
+            recipient_email: Some("ada@example.com".into()),
+            path_prefix: None,
+        };
+        report_delivered(app.handle(), &payload);
+
+        let heard = heard.lock().expect("heard");
+        assert_eq!(heard.len(), 1, "exactly one webview hears it: {heard:?}");
+        assert_eq!(heard[0].0, "main");
+        assert!(heard[0].1.contains("ada@example.com"));
     }
 
     // =========================================================================
