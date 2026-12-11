@@ -163,8 +163,9 @@ pub(crate) enum ChallengeRefusal {
     NotBoundToChallenge,
 }
 
-/// Byte length of the `challenge` value `POST /api/auth/mnemonic/` issues:
-/// 32 random bytes as hex.
+/// Length of the challenge BOTH issuers send, 32 random bytes as hex: the
+/// login API's `POST /api/auth/mnemonic/` and hcfs-server's recovery-binding
+/// nonce. Changing it for one changes [`is_issued_challenge`] for the other.
 const CHALLENGE_HEX_LEN: usize = 64;
 
 /// True when `challenge` is what both Hippius challenge issuers send: 32 random

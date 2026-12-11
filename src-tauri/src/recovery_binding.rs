@@ -157,6 +157,10 @@ pub fn spawn_default_recovery_binding(app: tauri::AppHandle) {
                     bound.insert(account_id);
                 }
             }
+            // `sign_binding` already logged why it refused; the error's own
+            // text is the sign-in copy, which would misread here as a failed
+            // sign-in in a support bundle.
+            Err(AppError::ChallengeRefused) => warn!("Default recovery binding refused the server's challenge; will retry on next sync init"),
             Err(e) => warn!(error = %e, "Default recovery binding failed; will retry on next sync init"),
         }
     });
