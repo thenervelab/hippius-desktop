@@ -460,7 +460,7 @@ export interface CaptureLink {
 
 /**
  * "Create link" in the Insights panel of a capture with no link: Rust makes
- * a public link that lasts until it is revoked, through the same funnels as
+ * a public link that lasts Settings' "Links expire after" (30 days by default), through the same funnels as
  * the tray's Copy link, turns on its insights, comments and reactions where
  * the plan includes them, and copies it. `fileId` only for a capture with no
  * copy on this computer, `size` when known (a link made elsewhere is matched
