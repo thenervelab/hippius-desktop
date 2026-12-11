@@ -287,7 +287,7 @@ link a staging build mints opens for anyone. Links already sent with
 `tauri-staging.yml` still sets `HIPPIUS_RELEASE_CHANNEL: staging` on the build
 step. That **compile-time** `option_env!` now lives in
 `src-tauri/src/release_channel.rs` — it moved out of `shares/commands.rs` once it
-had consumers beyond share links — and for runtime overrides it decides whether
+had consumers beyond share links. For runtime overrides it decides whether
 the build honors `HIPPIUS_DRIVE_BASE_URL` (older name
 `HIPPIUS_CONSOLE_BASE_URL`), `HIPPIUS_INDEXER_URL`, and
 `HIPPIUS_API_BASE_URL` (with non-debug staging builds further restricting API

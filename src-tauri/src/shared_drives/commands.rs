@@ -245,7 +245,7 @@ pub struct AddSharedDriveResult {
 
 /// Assemble the invite URL: `{drive}/invite/{token}#k={base64url no-pad
 /// entropy}`. The fragment never reaches the server (browsers do not send
-/// fragments), so the key rides the link without the web app ever seeing it —
+/// fragments), so the key rides the link without the web app ever seeing it,
 /// the share-link `#k=` pattern.
 fn build_invite_url(drive_base: &str, invite_token: &str, entropy: &[u8; 32]) -> String {
     let fragment = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(entropy);

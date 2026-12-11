@@ -37,7 +37,7 @@ export default function CreditsExhaustedBanner() {
   const handleTopUp = useCallback(() => {
     // Reuse the existing CREDITS link (Drive's Billing with its top-up
     // dialog open). The plan deliberately chose not to introduce new top-up
-    // logic in-app — the web app already owns that flow and a stub navigation would duplicate it.
+    // logic in-app: the web app already owns that flow and a stub navigation would duplicate it.
     void openLinkByKey("CREDITS");
   }, []);
 
