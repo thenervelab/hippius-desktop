@@ -17,3 +17,4 @@ pub mod folder_roles;
 pub mod grant;
 pub mod invite_key;
 pub mod invite_token;
+pub mod invite_trust;

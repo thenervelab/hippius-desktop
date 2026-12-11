@@ -223,6 +223,8 @@ const full = () =>
         createdAt: "t",
         recipientEmail: "mia@example.com",
         emailStatus: "awaiting_seal",
+        requesterSs58: "5EPCUjPxiHAcNooYipQFWr9NmmXJKpNG5RhcntXwbtUySrgH",
+        requesterKeyFingerprint: "1a2b 3c4d 5e6f 7a8b",
         expiresInSecs: 7 * DAY - 5,
       },
     ],
@@ -616,7 +618,11 @@ describe("changes are pessimistic", () => {
     );
     expect(pending.getByText("Viewer · 7 days left")).toBeInTheDocument();
     fireEvent.click(pending.getByRole("button", { name: "Approve" }));
-    await waitFor(() => expect(approveMock).toHaveBeenCalledWith("team-docs", "p1", undefined));
+    await waitFor(() => expect(approveMock).toHaveBeenCalledWith("team-docs", "p1", undefined, {
+        requesterSs58: "5EPCUjPxiHAcNooYipQFWr9NmmXJKpNG5RhcntXwbtUySrgH",
+        fingerprint: "1a2b 3c4d 5e6f 7a8b",
+        approveAnyway: false,
+      }),);
   });
 
   it("cancels an invitation", async () => {

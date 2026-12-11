@@ -114,8 +114,13 @@ function access(over: Partial<ShareAccess> = {}): ShareAccess {
   };
 }
 
+const REQUESTER = "5EPCUjPxiHAcNooYipQFWr9NmmXJKpNG5RhcntXwbtUySrgH";
+const FINGERPRINT = "1a2b 3c4d 5e6f 7a8b";
+
 function mailed(id: string, email: string, status: DriveInviteInfo["emailStatus"]): DriveInviteInfo {
   return {
+    // An opened invitation names who opened it and their key.
+    ...(status === "awaiting_seal" ? { requesterSs58: REQUESTER, requesterKeyFingerprint: FINGERPRINT } : {}),
     inviteId: id,
     role: "reader",
     mintedBy: ME,
@@ -477,7 +482,7 @@ describe("a full drive", () => {
   // Someone already on the drive takes no new place.
   it("lets an email go to someone already on the drive", async () => {
     listShareAccessMock.mockResolvedValue(fullDrive());
-    emailDriveInviteMock.mockResolvedValue({ inviteId: "i9", presealed: true });
+    emailDriveInviteMock.mockResolvedValue({ inviteId: "i9" });
     renderDialog();
     await screen.findByText(FULL);
     await typeEmail("Ann@Example.com");
@@ -674,7 +679,7 @@ describe("By email", () => {
   });
 
   it("emails a Manager invite, says it works once within 24 hours, and leaves the expiry to Rust", async () => {
-    emailDriveInviteMock.mockResolvedValue({ inviteId: "i1", presealed: true });
+    emailDriveInviteMock.mockResolvedValue({ inviteId: "i1" });
     renderDialog();
     await typeEmail("ada@example.com");
     choose("Invite role", "Manager");
@@ -1301,11 +1306,92 @@ describe("People with access", () => {
     expect(screen.getAllByRole("button", { name: "Approve" })).toHaveLength(1);
 
     fireEvent.click(screen.getByRole("button", { name: "Approve" }));
-    await waitFor(() => expect(approveEmailInviteMock).toHaveBeenCalledWith("team-docs", "i2", undefined));
+    await waitFor(() => expect(approveEmailInviteMock).toHaveBeenCalledWith("team-docs", "i2", undefined, { requesterSs58: REQUESTER, fingerprint: FINGERPRINT, approveAnyway: false }));
 
     fireEvent.click(screen.getByRole("button", { name: "Cancel invite to sent@example.com" }));
     confirmCancelInvite();
     await waitFor(() => expect(revokeDriveInviteMock).toHaveBeenCalledWith("team-docs", "i1", undefined));
+  });
+
+  it("shows the requester's full address and key fingerprint where Approve is offered", async () => {
+    listShareAccessMock.mockResolvedValue(
+      access({
+        pendingInvites: [
+          {
+            ...mailed("i2", "opened@example.com", "awaiting_seal"),
+            requesterSs58: REQUESTER,
+            requesterKeyFingerprint: "1a2b 3c4d 5e6f 7a8b",
+            sealState: "needs-approval",
+          },
+        ],
+      }),
+    );
+    approveEmailInviteMock.mockResolvedValue({ status: "sealed" });
+    renderDialog();
+    expect(await screen.findByTestId("requester-account")).toHaveTextContent(REQUESTER);
+    expect(screen.getByTestId("requester-key-fingerprint")).toHaveTextContent("Key 1a2b 3c4d 5e6f 7a8b");
+    // A checked key: one click.
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    await waitFor(() => expect(approveEmailInviteMock).toHaveBeenCalledWith("team-docs", "i2", undefined, { requesterSs58: REQUESTER, fingerprint: FINGERPRINT, approveAnyway: false }));
+  });
+
+  it.each([
+    ["waiting-for-key", "Key not confirmed"],
+    ["key-changed", "Key changed"],
+  ] as const)("asks for Approve anyway on a %s row, naming the account and key", async (sealState, note) => {
+    listShareAccessMock.mockResolvedValue(
+      access({
+        pendingInvites: [
+          {
+            ...mailed("i2", "opened@example.com", "awaiting_seal"),
+            requesterSs58: REQUESTER,
+            requesterKeyFingerprint: "1a2b 3c4d 5e6f 7a8b",
+            sealState,
+          },
+        ],
+      }),
+    );
+    approveEmailInviteMock.mockResolvedValue({ status: "sealed" });
+    renderDialog();
+    expect(await screen.findByText(new RegExp(`^${note}`))).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    // Nothing is sealed on the first click.
+    expect(approveEmailInviteMock).not.toHaveBeenCalled();
+    expect(await screen.findByText("Approve anyway?")).toBeInTheDocument();
+    expect(screen.getByText(new RegExp(`account is ${REQUESTER} and their key is 1a2b 3c4d 5e6f 7a8b`))).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Approve anyway" }));
+    await waitFor(() =>
+      expect(approveEmailInviteMock).toHaveBeenCalledWith("team-docs", "i2", undefined, { requesterSs58: REQUESTER, fingerprint: FINGERPRINT, approveAnyway: true }),
+    );
+  });
+
+  it("offers no Approve on an opened row with no address or key to show", async () => {
+    listShareAccessMock.mockResolvedValue(
+      access({
+        pendingInvites: [{ ...mailed("i2", "opened@example.com", "awaiting_seal"), requesterKeyFingerprint: undefined }],
+      }),
+    );
+    renderDialog();
+    await screen.findByText("opened@example.com");
+    expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
+  });
+
+  it("never offers Approve on a row listed for another drive or folder", async () => {
+    listShareAccessMock.mockResolvedValue(
+      access({
+        pendingInvites: [
+          {
+            ...mailed("i2", "opened@example.com", "awaiting_seal"),
+            requesterSs58: REQUESTER,
+            sealState: "scope-mismatch",
+          },
+        ],
+      }),
+    );
+    renderDialog();
+    await screen.findByText("opened@example.com");
+    expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
+    expect(screen.getByText(/Listed for a different drive or folder/)).toBeInTheDocument();
   });
 
   it("reads the list again when the app delivers an invitation's key on its own", async () => {

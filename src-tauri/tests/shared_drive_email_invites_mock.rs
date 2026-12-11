@@ -338,11 +338,31 @@ async fn publishing_the_invite_key_puts_the_public_half() {
     ))
     .await;
 
-    http_put_account_invite_key(&reqwest::Client::new(), &base, BEARER, "PUBKEY")
+    http_put_account_invite_key(&reqwest::Client::new(), &base, BEARER, "PUBKEY", None)
         .await
         .expect("publish");
+    http_put_account_invite_key(
+        &reqwest::Client::new(),
+        &base,
+        BEARER,
+        "PUBKEY",
+        Some(hcfs_shared::network::InviteKeySignature {
+            signature: "SIG".into(),
+            signer: "SIGNER".into(),
+        }),
+    )
+    .await
+    .expect("signed publish");
 
-    assert_eq!(seen.lock().unwrap().as_slice(), [serde_json::json!({ "pubkey": "PUBKEY" })]);
+    // Unsigned, the body is what an older server reads; signed, it carries
+    // the K-1 fields hcfs#1609 checks.
+    assert_eq!(
+        seen.lock().unwrap().as_slice(),
+        [
+            serde_json::json!({ "pubkey": "PUBKEY" }),
+            serde_json::json!({ "pubkey": "PUBKEY", "key_signature": "SIG", "key_signer": "SIGNER" }),
+        ]
+    );
 }
 
 /// A refusal is an error, so the auto-seal task retries next pass rather
@@ -361,7 +381,7 @@ async fn a_refused_publish_is_an_error() {
     .await;
 
     assert!(
-        http_put_account_invite_key(&reqwest::Client::new(), &base, BEARER, "PUBKEY")
+        http_put_account_invite_key(&reqwest::Client::new(), &base, BEARER, "PUBKEY", None)
             .await
             .is_err()
     );

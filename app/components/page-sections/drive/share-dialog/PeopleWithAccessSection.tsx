@@ -25,6 +25,7 @@ import AccountLabel from "../AccountLabel";
 import { cn } from "@/lib/utils";
 import {
   approveEmailInvite,
+  approveNeedsAcknowledgement,
   changeDriveMemberRole,
   isSharedDrivesNotEntitled,
   removeDriveMember,
@@ -33,6 +34,7 @@ import {
   type DriveTarget,
   type ShareAccessHolder,
   type ShareAccessMember,
+  type ShownRequesterKey,
 } from "@/app/lib/tauri/sharedDrives";
 import {
   DRIVE_ROLES,
@@ -239,7 +241,7 @@ export function PeopleWithAccessSection({
             onCancel={() => void run(i.inviteId, who, "removing", () => revokeDriveInvite(label, i.inviteId, target))}
             onApprove={
               canAddAccess
-                ? () => void run(i.inviteId, who, "saving", () => approveEmailInvite(label, i.inviteId, target))
+                ? (shown) => void run(i.inviteId, who, "saving", () => approveEmailInvite(label, i.inviteId, target, shown))
                 : undefined
             }
           />
@@ -598,18 +600,32 @@ export function PendingRow({
   invite: DriveInviteInfo;
   busy?: Busy;
   onCancel: () => void;
-  /** Omitted when this account may not add people (a plan without sharing). */
-  onApprove?: () => void;
+  /**
+   * Omitted when this account may not add people (a plan without sharing).
+   * Called with the requester and key fingerprint this row showed, which
+   * Rust requires the row to still carry, and whether it was "Approve anyway".
+   */
+  onApprove?: (shown: ShownRequesterKey) => void;
   /**
    * The line under the address, in place of the dialog's stage and expiry
    * words (the Manage access panel draws a stage pill and a folder tag).
    */
   meta?: React.ReactNode;
 }) {
-  const { asking, ask, cancel, done, rowRef } = useRowConfirm<"cancel">(invite.inviteId);
+  const { asking, ask, cancel, done, rowRef } = useRowConfirm<"cancel" | "approve-anyway">(invite.inviteId);
   // Approval is the one step a mailed invitation needs from this side: the
-  // recipient opened it, and approving seals the drive key to them.
+  // recipient opened it, and approving seals the drive key to them. Rust
+  // decides how far the key is trusted (`sealState`); a row listed for
+  // another drive or folder than it was sent for is never approved.
   const needsApproval = invite.emailStatus === "awaiting_seal";
+  const requester = invite.requesterSs58 ?? undefined;
+  const fingerprint = invite.requesterKeyFingerprint ?? undefined;
+  // Approve always names what was shown; a row without an address and a
+  // key fingerprint to show cannot be approved.
+  const canApprove = needsApproval && invite.sealState !== "scope-mismatch" && !!requester && !!fingerprint;
+  const approve = (approveAnyway: boolean) =>
+    requester && fingerprint ? onApprove?.({ requesterSs58: requester, fingerprint, approveAnyway }) : undefined;
+  const warn = needsApproval && approveNeedsAcknowledgement(invite.sealState);
   const address = invite.recipientEmail ?? "Address no longer on file";
   const icon = (
     <span
@@ -620,7 +636,7 @@ export function PendingRow({
     </span>
   );
 
-  if (asking) {
+  if (asking === "cancel") {
     return (
       <RowConfirm
         leading={icon}
@@ -631,6 +647,23 @@ export function PendingRow({
         onConfirm={() => {
           done();
           onCancel();
+        }}
+        onCancel={cancel}
+      />
+    );
+  }
+
+  if (asking === "approve-anyway") {
+    return (
+      <RowConfirm
+        leading={icon}
+        title={<MiddleTruncate text={address} className={ADDRESS_TEXT} />}
+        question="Approve anyway?"
+        detail={approveAnywayDetail(invite)}
+        confirmLabel="Approve anyway"
+        onConfirm={() => {
+          done();
+          approve(true);
         }}
         onCancel={cancel}
       />
@@ -659,6 +692,7 @@ export function PendingRow({
             <span className="@sm:hidden"> · {driveRoleLabel(parseDriveRole(invite.role))}</span>
           </p>
         )}
+        {needsApproval ? <RequesterKey invite={invite} /> : null}
       </div>
       {meta !== undefined ? null : (
         <span className={cn(ROLE_TEXT, "hidden @sm:inline")}>{driveRoleLabel(parseDriveRole(invite.role))}</span>
@@ -667,8 +701,15 @@ export function PendingRow({
         <BusyLabel busy={busy} />
       ) : (
         <div className="ml-auto flex shrink-0 items-center gap-2">
-          {needsApproval && onApprove ? (
-            <Button type="button" variant="primary" size="auto" onClick={onApprove} className={SMALL_BUTTON}>
+          {canApprove && onApprove ? (
+            <Button
+              type="button"
+              variant="primary"
+              size="auto"
+              onClick={() => (warn ? ask("approve-anyway") : approve(false))}
+              className={SMALL_BUTTON}
+              {...(warn ? ROW_TRIGGER : {})}
+            >
               Approve
             </Button>
           ) : null}
@@ -687,6 +728,54 @@ export function PendingRow({
       )}
     </div>
   );
+}
+
+/**
+ * Who Approve would deliver to: the requester's FULL address and the key
+ * fingerprint, to check with them. A warning line when Rust did not confirm
+ * the key, or it changed.
+ */
+function RequesterKey({ invite }: { invite: DriveInviteInfo }) {
+  if (!invite.requesterSs58) return null;
+  return (
+    <div className="mt-0.5 space-y-0.5 text-xs text-grey-50 dark:text-grey-dark-600">
+      <p className="break-all font-mono" data-testid="requester-account">
+        {invite.requesterSs58}
+      </p>
+      {invite.requesterKeyFingerprint ? (
+        <p className="font-mono" data-testid="requester-key-fingerprint">
+          Key {invite.requesterKeyFingerprint}
+        </p>
+      ) : null}
+      {sealStateNote(invite.sealState) ? (
+        <p className="text-warning-50 dark:text-warning-50">{sealStateNote(invite.sealState)}</p>
+      ) : null}
+    </div>
+  );
+}
+
+/** The warning a row carries, or null when its key is fine. */
+export function sealStateNote(state: DriveInviteInfo["sealState"]): string | null {
+  switch (state) {
+    case "key-changed":
+      return "Key changed: this isn't the account or key this invitation was delivered to or trusted for before.";
+    case "waiting-for-key":
+      return "Key not confirmed: their app hasn't signed this key.";
+    case "scope-mismatch":
+      return "Listed for a different drive or folder than it was sent for. Cancel it and invite them again.";
+    default:
+      return null;
+  }
+}
+
+/** The "Approve anyway" step's detail: what to check with the recipient. */
+export function approveAnywayDetail(invite: DriveInviteInfo): string {
+  const why =
+    invite.sealState === "key-changed"
+      ? "This is a different account or key than before."
+      : "Their key isn't confirmed by their app.";
+  const fp = invite.requesterKeyFingerprint ?? "unknown";
+  return `${why} Only continue if they confirm their account is ${invite.requesterSs58 ?? "unknown"} and their key is ${fp}.`;
 }
 
 /** Rows shaped like the real ones, so the list does not jump when it lands. */

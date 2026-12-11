@@ -346,7 +346,7 @@ function AccessPanelBody({ target, onClose }: { target: ShareDriveModalTarget; o
           toast.success(await replacedInviteMessage(outcome));
         }),
       cancel: (id, who) => void run(id, who, "removing", () => revokeDriveInvite(target.label, id, driveTarget)),
-      approve: (id, who) => void run(id, who, "saving", () => approveEmailInvite(target.label, id, driveTarget)),
+      approve: (id, who, shown) => void run(id, who, "saving", () => approveEmailInvite(target.label, id, driveTarget, shown)),
       // Throws on refusal: the Change folders view shows why and stays. A plan
       // refusal also puts the upgrade card in place behind it.
       changeFolders: async (ss58, folders, role) => {

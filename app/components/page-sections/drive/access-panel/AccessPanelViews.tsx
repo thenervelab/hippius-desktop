@@ -23,6 +23,7 @@ import type {
   AccessPanelHolder,
   AccessPanelInvite,
   AccessPanelLink,
+  ShownRequesterKey,
 } from "@/app/lib/tauri/sharedDrives";
 import { accountDisplayName } from "@/app/lib/shared-drives/accountLabel";
 import { driveRoleLabel, parseDriveRole, type DriveRole } from "@/app/lib/shared-drives/roles";
@@ -61,7 +62,8 @@ export type RowActions = {
   /** Swap an old `#k=` link for a `#i=` one (hcfs#686), then revoke the old. */
   replace: (inviteId: string, who: string) => void;
   cancel: (inviteId: string, who: string) => void;
-  approve: (inviteId: string, who: string) => void;
+  /** `shown` is the requester and key the user saw, and whether they chose "Approve anyway". */
+  approve: (inviteId: string, who: string, shown: ShownRequesterKey) => void;
   changeFolders: (ss58: string, folders: string[], role?: FolderRole) => Promise<void>;
 };
 
@@ -169,7 +171,7 @@ export function PendingItem({ invite, ctx }: { invite: AccessPanelInvite; ctx: R
         invite={invite}
         busy={ctx.busy[invite.inviteId]}
         onCancel={() => ctx.actions.cancel(invite.inviteId, who)}
-        onApprove={ctx.canAddAccess ? () => ctx.actions.approve(invite.inviteId, who) : undefined}
+        onApprove={ctx.canAddAccess ? (shown) => ctx.actions.approve(invite.inviteId, who, shown) : undefined}
         meta={
           <>
             <StagePill status={invite.emailStatus} />

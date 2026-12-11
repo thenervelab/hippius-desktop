@@ -137,6 +137,15 @@ describe("pending invite rows", () => {
       "Invite sent · expires in 7 days",
     );
     expect(pendingInviteMeta({ emailStatus: "awaiting_seal", expiresAt: "x" }, now)).toBe("Opened · they join while the app is open");
+    expect(
+      pendingInviteMeta({ emailStatus: "awaiting_seal", expiresAt: "x", sealState: "joins-automatically" }, now),
+    ).toBe("Opened · they join while the app is open");
+    // K-1: a row the app will not deliver on its own says it needs approving.
+    for (const sealState of ["needs-approval", "key-changed", "waiting-for-key", "scope-mismatch"]) {
+      expect(pendingInviteMeta({ emailStatus: "awaiting_seal", expiresAt: "x", sealState }, now)).toBe(
+        "Opened · needs your approval",
+      );
+    }
   });
 });
 

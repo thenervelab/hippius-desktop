@@ -64,7 +64,7 @@ impl OnServer {
             ),
             OnServer::File(entry) => (
                 vec![FileToTrash {
-                    path_hash: entry.path_hash,
+                    path_hash: *entry.path_hash.as_bytes(),
                     revision_id: entry.revision_id,
                 }],
                 entry.size_bytes,
@@ -141,7 +141,7 @@ async fn lookup_file(drive: &ServerDrive<'_>, wire: &str, file_id: Option<&str>)
 pub fn matching_hit(files: impl IntoIterator<Item = RemoteFileEntry>, id: &str, wire: &str, key: &hcfs_crypto::FileKey) -> Option<RemoteFileEntry> {
     files
         .into_iter()
-        .find(|entry| super::wire::file_id(&entry.path_hash) == id && entry_path(entry, key).as_deref() == Some(wire))
+        .find(|entry| super::wire::file_id(entry.path_hash.as_bytes()) == id && entry_path(entry, key).as_deref() == Some(wire))
 }
 
 /// One row to send to Trash.

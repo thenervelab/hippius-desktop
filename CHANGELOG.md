@@ -117,6 +117,7 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 
 ### Security
 
+- **Drive invitations sent by email only go to the person who opened them.** Hippius now checks that the key it hands a drive to was signed by the invited person's own app, and only delivers on its own the invitations sent from this computer. Anything else waits for you to approve it, showing their full account address and a key fingerprint to check with them first. Settings > Security shows your own, so others can check yours.
 - **Developer tools are disabled in released builds.** The built-in web inspector can no longer be opened in shipped versions of Hippius.
 - **A damaged Word, Excel or PowerPoint file can no longer freeze Hippius.** Previews now check these files before opening them, and one that is broken or built to overload the viewer shows a Download button instead.
 - **Signing in with your recovery phrase uses an updated signing library that fixes a timing weakness.**

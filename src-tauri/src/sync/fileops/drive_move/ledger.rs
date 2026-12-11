@@ -151,12 +151,14 @@ mod tests {
         };
         OpenDriveMove {
             move_id: id.into(),
+            opened_by_ss58: "5Owner".into(),
             source: drive.clone(),
             dest: drive,
             created_at: expires_at - 86_400,
             expires_at,
             staged_files: 1,
             staged_bytes: 10,
+            held_bytes: 0,
         }
     }
 

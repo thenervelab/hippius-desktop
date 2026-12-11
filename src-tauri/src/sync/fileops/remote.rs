@@ -1727,7 +1727,7 @@ mod tests {
 
     fn browse_file(name: Option<&str>, rel_path: Option<&str>, size: u64, created: i64, updated: i64) -> hcfs_shared::network::RemoteFileEntry {
         hcfs_shared::network::RemoteFileEntry {
-            path_hash: [7u8; 32],
+            path_hash: hcfs_shared::path_hash::PathHash::from_bytes([7u8; 32]),
             salted_hash: hcfs_shared::salted_hash::SaltedHash::from_bytes([0u8; 32]),
             size_bytes: size,
             revision_seq: 1,

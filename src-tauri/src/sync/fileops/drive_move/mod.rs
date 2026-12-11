@@ -372,7 +372,7 @@ async fn read_sources(side: &Side, items: &[MoveItem]) -> Result<Vec<ItemSource>
         let found = parents[&parent].iter().find_map(|file| {
             (entry_path(file, &side.key).as_deref() == Some(wire.as_str())).then(|| RemoteEntry {
                 path: wire.clone(),
-                path_hash: file.path_hash,
+                path_hash: *file.path_hash.as_bytes(),
                 revision_id: file.revision_id,
                 salted_hash: *file.salted_hash.as_bytes(),
                 size_bytes: file.size_bytes,

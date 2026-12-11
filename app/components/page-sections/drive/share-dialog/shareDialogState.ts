@@ -266,9 +266,9 @@ export function expiresInLabel(expiresAt: string, now: Date = new Date()): strin
 
 /**
  * How far an emailed invitation has got, as its row says it. An opened
- * invitation is approved by the app on its own while the owner is signed in
- * (Rust's `shared_drives::auto_seal`); Approve stays on the row as the
- * fallback for when it cannot (a locked session).
+ * invitation this app sent, to a signed key, is approved by the app on its
+ * own while the owner is signed in (Rust's `shared_drives::auto_seal`, see
+ * `invite_trust`); any other opened one waits for Approve.
  */
 const PENDING_STAGE: Record<string, string> = {
   sent: "Invite sent",
@@ -276,12 +276,19 @@ const PENDING_STAGE: Record<string, string> = {
   sealed: "Approved, not joined yet",
 };
 
+/** An opened invitation the app will not deliver on its own. */
+const OPENED_NEEDS_APPROVAL = "Opened · needs your approval";
+
 /** "Invite sent · expires in 7 days" for a pending emailed invitation. */
 export function pendingInviteMeta(
-  invite: { emailStatus?: string | null; expiresAt: string },
+  invite: { emailStatus?: string | null; expiresAt: string; sealState?: string | null },
   now: Date = new Date(),
 ): string {
-  const stage = PENDING_STAGE[invite.emailStatus ?? ""] ?? "Invite sent";
+  const opensOnItsOwn = !invite.sealState || invite.sealState === "joins-automatically";
+  const stage =
+    invite.emailStatus === "awaiting_seal" && !opensOnItsOwn
+      ? OPENED_NEEDS_APPROVAL
+      : (PENDING_STAGE[invite.emailStatus ?? ""] ?? "Invite sent");
   const expiry = expiresInLabel(invite.expiresAt, now);
   return expiry ? `${stage} · ${expiry}` : stage;
 }

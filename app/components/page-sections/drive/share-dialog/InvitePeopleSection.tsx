@@ -9,7 +9,6 @@
 // is pressed and can never accept what the send would refuse.
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
 import { Button } from "@/components/ui";
 import Input from "@/components/ui/input";
 import { Select } from "@/components/ui/select/Select";
@@ -37,13 +36,6 @@ import { useUnlockThenResume } from "./useUnlockThenResume";
 export const EMAIL_INVITE_HINT = "They get their own invite, just for them.";
 
 const NOT_CHECKED: InviteEmailCheck = { valid: false };
-
-/**
- * The info toast after a send whose key could not be sealed to the recipient
- * at once: the invite went out, and an owner or Manager delivers the key once
- * they open it (automatically while the app is open, or with Approve).
- */
-export const MAY_NEED_APPROVING = "They may need approving when they open it.";
 
 const NO_EMAILS: readonly string[] = [];
 
@@ -148,7 +140,7 @@ export function InvitePeopleSection({
       setNotice(null);
       setSentTo(null);
       try {
-        const sent = await emailDriveInvite(label, address, {
+        await emailDriveInvite(label, address, {
           role: asRole,
           target,
           ...(folder ? { pathPrefix: pathPrefix ?? "" } : {}),
@@ -159,7 +151,6 @@ export function InvitePeopleSection({
         setCheck(NOT_CHECKED);
         setShowCheck(false);
         setSentTo(address);
-        if (sent.presealed === false) toast.info(MAY_NEED_APPROVING);
         onSent();
       } catch (err) {
         // Locked: nothing was sent. Unlock, then send the same address once
