@@ -217,10 +217,6 @@ export function listShareComments(shareToken: string): Promise<ShareComments> {
   return invoke<ShareComments>("share_list_comments", { shareToken });
 }
 
-export function deleteShareComment(shareToken: string, commentId: string): Promise<void> {
-  return invoke<void>("share_delete_comment", { shareToken, commentId });
-}
-
 /**
  * Block the author of a comment from commenting and reacting on this link.
  * Their comments stay, and the server never says who they are. The listing
@@ -248,14 +244,6 @@ export function getLinkSettings(shareToken: string): Promise<LinkSettingsDefault
 /** A change to a link's switches: only the ones flipped. */
 export type LinkSettingsChange = Partial<LinkSettings> & { download?: boolean; watermark?: boolean };
 
-/**
- * Flip some of a link's switches. Only the switches in `change` are sent, so
- * a change made from a screen that is a moment out of date can never put
- * back a switch it did not touch.
- */
-export function setLinkSettings(shareToken: string, change: LinkSettingsChange): Promise<void> {
-  return invoke<void>("share_set_link_settings", { shareToken, change });
-}
 
 /** The switches that differ between `before` and `next`, as a change to send. */
 export function switchChange(before: LinkSettings, next: LinkSettings): LinkSettingsChange {
@@ -309,20 +297,12 @@ export function getNotificationPreferences(): Promise<NotificationPreferences> {
   return invoke<NotificationPreferences>("share_get_notification_preferences");
 }
 
-export function setNotificationPreferences(preferences: NotificationPreferences): Promise<void> {
-  return invoke<void>("share_set_notification_preferences", { preferences });
-}
-
 /**
  * A file link's own email setting; `null` when the server has none for it
  * (Rust's `share_get_link_visit_emails`), and then nothing is shown.
  */
 export function getLinkVisitEmails(shareToken: string): Promise<VisitEmails | null> {
   return invoke<VisitEmails | null>("share_get_link_visit_emails", { shareToken });
-}
-
-export function setLinkVisitEmails(shareToken: string, visits: VisitEmails): Promise<void> {
-  return invoke<void>("share_set_link_visit_emails", { shareToken, visits });
 }
 
 /**
