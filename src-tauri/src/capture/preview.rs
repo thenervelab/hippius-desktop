@@ -6,6 +6,8 @@
 
 use std::path::PathBuf;
 
+use chrono::{DateTime, Utc};
+
 use serde::Serialize;
 
 use super::destination::CaptureDestination;
@@ -112,13 +114,13 @@ impl LinkState {
         matches!(self, Self::Creating | Self::Uploading { .. })
     }
 
-    /// Who can open the link and for how long, while there is one. A
-    /// capture's link is public and never expires; the card says so, and
-    /// its More menu opens Shared Links to change it.
+    /// The card's second line about the link, for every state but
+    /// [`Self::Public`], whose line says how long the link lasts and so is
+    /// worked out from the card's [`PreviewCard::link_expires_at`]
+    /// ([`public_link_note`]).
     #[must_use]
     pub fn note(&self) -> Option<&'static str> {
         match self {
-            Self::Public { .. } => Some(PUBLIC_LINK_NOTE),
             Self::Uploading { .. } => Some(UPLOADING_LINK_NOTE),
             Self::Broken { .. } => Some(BROKEN_LINK_NOTE),
             _ => None,
@@ -126,8 +128,42 @@ impl LinkState {
     }
 }
 
-/// [`LinkState::note`] for a public link.
+/// [`public_link_note`] for a public link that lasts until revoked (the user
+/// chose "Never" in Settings).
 pub const PUBLIC_LINK_NOTE: &str = "Anyone with the link can view. Never expires.";
+
+/// The card's line under a public link: who can open it and for how long.
+/// Capture links expire after Settings' "Links expire after" choice (30 days
+/// unless changed), so the line reads the link's own `expires_at` (RFC 3339,
+/// `None` = never) rather than assuming either; More > Manage link changes it.
+#[must_use]
+pub fn public_link_note(expires_at: Option<&str>, now: DateTime<Utc>) -> String {
+    const WHO: &str = "Anyone with the link can view.";
+    let Some(raw) = expires_at else {
+        return PUBLIC_LINK_NOTE.to_string();
+    };
+    let Ok(at) = DateTime::parse_from_rfc3339(raw) else {
+        return WHO.to_string();
+    };
+    let Ok(secs) = u64::try_from((at.with_timezone(&Utc) - now).num_seconds()) else {
+        return "This link has expired.".to_string();
+    };
+    if secs == 0 {
+        return "This link has expired.".to_string();
+    }
+    // Rounded up, so a 30-day link read a moment after it was made still
+    // says 30 days, and a 24-hour one 24 hours.
+    let (count, unit) = if secs >= DAY {
+        (secs.div_ceil(DAY), "day")
+    } else {
+        (secs.div_ceil(HOUR), "hour")
+    };
+    let plural = if count == 1 { "" } else { "s" };
+    format!("{WHO} Expires in {count} {unit}{plural}.")
+}
+
+const HOUR: u64 = 3600;
+const DAY: u64 = 24 * HOUR;
 
 /// [`LinkState::note`] while a link that is out still uploads: the upload
 /// runs in this app, so quitting it leaves a link that never opens.
@@ -227,6 +263,10 @@ pub struct PreviewCard {
     /// The share's token, which Revoke needs. Never sent to the card.
     #[serde(skip)]
     pub share_token: Option<String>,
+    /// When that link stops opening (RFC 3339, `None` = until revoked), as
+    /// the mint answered; [`public_link_note`] words it. Never sent as is.
+    #[serde(skip)]
+    pub link_expires_at: Option<String>,
     /// The capture on disk, kept until it uploads. Never sent to the card.
     #[serde(skip)]
     pub file_path: PathBuf,
@@ -550,7 +590,10 @@ impl PreviewCard {
             (link, None) => link.text().map(str::to_string),
         };
         let link_percent = progress.and_then(LinkProgress::percent);
-        let link_note = self.link.note().map(str::to_string);
+        let link_note = match self.link {
+            LinkState::Public { .. } => Some(public_link_note(self.link_expires_at.as_deref(), Utc::now())),
+            ref other => other.note().map(str::to_string),
+        };
         // A screenshot's link is up in a moment; a recording's is most of the
         // wait, and the backup that follows it shows in the upload list.
         let link_info = (self.kind == CaptureKind::Recording && self.link.is_being_made()).then(|| LINK_COPY_INFO.to_string());
@@ -680,6 +723,7 @@ mod tests {
             settled: false,
             share_url: None,
             share_token: None,
+            link_expires_at: None,
             file_path: PathBuf::from("/tmp/capture/Recording.mp4"),
             placed_path: None,
             destination: CaptureDestination::own("Work", "Work"),
@@ -789,10 +833,10 @@ mod tests {
     #[test]
     fn the_link_line_is_worded_by_rust() {
         assert_eq!(LinkState::Public { copied: true }.text(), Some("Public link copied"));
-        // A public link says who can open it and that it never expires;
-        // no other state has a link to describe.
-        assert_eq!(LinkState::Public { copied: false }.note(), Some(PUBLIC_LINK_NOTE));
+        // A public link's line is the card's (it reads the link's expiry);
+        // no other state below has a link to describe.
         for other in [
+            LinkState::Public { copied: false },
             LinkState::None,
             LinkState::Revoked,
             LinkState::Creating,
@@ -806,6 +850,44 @@ mod tests {
         let mut c = card(1);
         c.link = LinkState::Public { copied: true };
         assert_eq!(c.refreshed().link_text.as_deref(), Some("Public link copied"));
+    }
+
+    /// F-31: the card says how long the capture's link lasts, from the
+    /// link's own expiry: 30 days by default, "Never" only when it was
+    /// chosen, and whatever else was chosen.
+    #[test]
+    fn a_public_links_line_says_when_it_expires() {
+        let now = DateTime::parse_from_rfc3339("2026-12-11T12:00:00Z").unwrap().with_timezone(&Utc);
+        let at = |d: chrono::Duration| (now + d).to_rfc3339();
+        // Read a moment after the mint, a preset still reads as itself.
+        let made = |d: chrono::Duration| at(d - chrono::Duration::seconds(5));
+        assert_eq!(
+            public_link_note(Some(&made(chrono::Duration::days(30))), now),
+            "Anyone with the link can view. Expires in 30 days."
+        );
+        assert_eq!(
+            public_link_note(Some(&made(chrono::Duration::days(7))), now),
+            "Anyone with the link can view. Expires in 7 days."
+        );
+        assert_eq!(
+            public_link_note(Some(&made(chrono::Duration::hours(24))), now),
+            "Anyone with the link can view. Expires in 24 hours."
+        );
+        assert_eq!(
+            public_link_note(Some(&at(chrono::Duration::minutes(30))), now),
+            "Anyone with the link can view. Expires in 1 hour."
+        );
+        assert_eq!(public_link_note(None, now), PUBLIC_LINK_NOTE);
+        assert_eq!(public_link_note(Some(&at(-chrono::Duration::minutes(1))), now), "This link has expired.");
+        assert_eq!(public_link_note(Some("garbage"), now), "Anyone with the link can view.");
+
+        let mut c = card(1);
+        c.link = LinkState::Public { copied: true };
+        c.link_expires_at = Some((Utc::now() + chrono::Duration::days(30)).to_rfc3339());
+        assert_eq!(
+            c.refreshed().link_note.as_deref(),
+            Some("Anyone with the link can view. Expires in 30 days.")
+        );
     }
 
     #[test]

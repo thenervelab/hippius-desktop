@@ -936,13 +936,13 @@ link failed stays up with Create link. `deliver::mint` tries a link three
 times in all (`mint_retry_after`: 1 s, then 3 s) unless the drive is full, since
 a request that did not get through is often fine a second later.
 Rust also owns `link` (`LinkState`), `linkText` ("Public link copied"),
-`linkNote` (`LinkState::note`, `PUBLIC_LINK_NOTE` "Anyone with the link can
-view. Never expires." for a public link; drawn in the destination line's
+`linkNote` (`public_link_note` from the card's `link_expires_at` for a
+public link, "Expires in 30 days." by default; drawn in the destination line's
 place, destination in its `title`, so the card's height is unchanged; a
 `notice` still wins that slot) and
 `actions` (`CardActions`: retry, discard, copyLink, mintLink, revokeLink,
-manageLink, reveal, upgrade). Capture links stay public and never expire by
-design; More > Manage link (`capture_preview_manage_link`) shows the main
+manageLink, reveal, upgrade). Capture links are public and expire per
+`quick_link::chosen_link_ttl` (30 days unless Settings says otherwise); More > Manage link (`capture_preview_manage_link`) shows the main
 window and emits `capture_manage_link { shareToken }` to it only, and
 `CaptureHost` opens `sharesPageHref([fileShareRowId(token)])`. All of it comes
 through `PreviewCard::refreshed`; every change goes through

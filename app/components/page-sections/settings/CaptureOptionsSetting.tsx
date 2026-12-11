@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { BarChart3, ExternalLink, Image as ImageIcon, Link2, MonitorDown, Timer, Video, Volume2 } from "lucide-react";
+import { BarChart3, CalendarClock, ExternalLink, Image as ImageIcon, Link2, MonitorDown, Timer, Video, Volume2 } from "lucide-react";
 import { useAtomValue } from "jotai";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { RECORD_COUNTDOWN_OPTIONS } from "@/app/capture-overlay/barText";
 import { getCaptureOptions, setCaptureOptions, type CaptureOptions } from "@/app/lib/tauri/capture";
+import type { ShareTtl } from "@/app/lib/tauri/shares";
 import { errorMessage } from "@/app/lib/utils/errorUtils";
 import { SettingsToggle } from "./SettingsToggle";
 import { SettingRow } from "./SettingRow";
@@ -27,9 +28,34 @@ type Choices = Pick<
   | "systemAudio"
   | "desktopCopy"
   | "desktopCopyRecordings"
+  | "linkExpiry"
+  | "defaultLinkExpiry"
 >;
 
 const COUNTDOWN_OPTIONS = RECORD_COUNTDOWN_OPTIONS.map((t) => ({ value: String(t.secs), label: t.label }));
+
+/** The lifetimes a capture or quick link can be given, in the share dialog's order. */
+export const LINK_EXPIRY_OPTIONS: { value: ShareTtl; label: string }[] = [
+  { value: "24h", label: "24 hours" },
+  { value: "7d", label: "7 days" },
+  { value: "30d", label: "30 days" },
+  { value: "never", label: "Never" },
+];
+
+/**
+ * The lifetime shown as selected: the saved choice, else the one Rust gives a
+ * link with no choice made. Presentation only: Rust decides what a link gets.
+ */
+export function shownLinkExpiry(options: Pick<CaptureOptions, "linkExpiry" | "defaultLinkExpiry">): ShareTtl | null {
+  return options.linkExpiry ?? options.defaultLinkExpiry ?? null;
+}
+
+/** The expiry row's line, naming Rust's default so "Never" reads as a choice. */
+export function linkExpiryDescription(defaultTtl: ShareTtl | undefined): string {
+  const label = LINK_EXPIRY_OPTIONS.find((o) => o.value === defaultTtl)?.label.toLowerCase();
+  const base = "For links made after a capture and with Copy link.";
+  return label ? `${base} Unless you choose, links expire after ${label}.` : base;
+}
 
 const TRACK_TITLE = "Track views, comments and reactions";
 /**
@@ -181,6 +207,26 @@ export function SharingOptions({ choices }: { choices: CaptureChoices }) {
               ariaLabel="Open the link in your browser"
               checked={options.openLink}
               onCheckedChange={(openLink) => void change({ openLink })}
+            />
+          }
+        />
+      )}
+
+      {/* Older backends send no default and take no choice: no row then. */}
+      {options.defaultLinkExpiry && (
+        <SettingRow
+          wide
+          icon={<CalendarClock className={ICON} strokeWidth={2} />}
+          title="Links expire after"
+          description={linkExpiryDescription(options.defaultLinkExpiry)}
+          control={
+            <SegmentedControl
+              ariaLabel="Links expire after"
+              options={LINK_EXPIRY_OPTIONS}
+              value={shownLinkExpiry(options)}
+              onChange={(linkExpiry) => void change({ linkExpiry })}
+              fullWidth
+              showActiveIndicator={false}
             />
           }
         />

@@ -4519,7 +4519,7 @@ async fn deliver_and_announce(app: &AppHandle, path: &Path, card_id: Option<u64>
                 chat_preview,
                 link_insights,
             };
-            Some(link_first(app, &account_id, path, card.as_ref(), card_id, choices).await)
+            Some(Box::new(link_first(app, &account_id, path, card.as_ref(), card_id, choices).await))
         } else {
             None
         };
@@ -4664,6 +4664,7 @@ async fn link_first(
             minted: super::deliver::Minted {
                 share_url: card.share_url.clone(),
                 share_token: card.share_token.clone(),
+                expires_at: card.link_expires_at.clone(),
                 link_error: None,
             },
             copied: card.link_fields().0,
@@ -4845,6 +4846,7 @@ fn announce_minted(app: &AppHandle, state: &CaptureState, id: u64, minted: &supe
     update_card(app, state, id, |card| {
         card.share_url.clone_from(&minted.share_url);
         card.share_token.clone_from(&minted.share_token);
+        card.link_expires_at.clone_from(&minted.expires_at);
         card.link = link;
         let (copied, link_error) = card.link_fields();
         card.status = with_link_fields(&card.status, copied, link_error);
@@ -5020,8 +5022,9 @@ enum Delivery {
         account_id: String,
         destination: CaptureDestination,
         /// The link made before the file was placed; `None` when copying
-        /// links is off (`CaptureOptions::copy_link`).
-        link: Option<LinkFirst>,
+        /// links is off (`CaptureOptions::copy_link`). Boxed: the variant
+        /// is otherwise far larger than [`Delivery::KeptHere`].
+        link: Option<Box<LinkFirst>>,
         placed: super::deliver::Placed,
     },
     /// No captures drive yet: keep it on this computer.
@@ -5814,6 +5817,7 @@ async fn open_preview(app: &AppHandle, kind: CaptureKind, path: &Path, thumbnail
         settled: false,
         share_url: None,
         share_token: None,
+        link_expires_at: None,
         file_path: path.to_path_buf(),
         placed_path: None,
         destination,
@@ -6218,6 +6222,7 @@ pub async fn capture_preview_mint_link(state: tauri::State<'_, AppState>, app: A
             update_card(&app, &state.capture, card.id, |c| {
                 c.share_url = Some(link.share_url);
                 c.share_token = Some(link.share_token);
+                c.link_expires_at = link.expires_at;
                 c.link = LinkState::Public { copied };
                 c.status = with_link_fields(&c.status, copied, None);
             });
@@ -6255,6 +6260,7 @@ pub async fn capture_preview_revoke_link(state: tauri::State<'_, AppState>, app:
     update_card(&app, &state.capture, card.id, |c| {
         c.share_url = None;
         c.share_token = None;
+        c.link_expires_at = None;
         c.link = LinkState::Revoked;
         c.status = with_link_fields(&c.status, false, None);
     });
@@ -8173,6 +8179,7 @@ mod tests {
         let made = super::super::deliver::Minted {
             share_url: Some("https://h/share/t#s=x".into()),
             share_token: Some("t".into()),
+            expires_at: None,
             link_error: None,
         };
         assert_eq!(minted_link_state(&made, true, true), LinkState::Public { copied: true });

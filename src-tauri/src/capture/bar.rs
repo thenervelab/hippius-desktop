@@ -6,6 +6,7 @@
 //! and a Capture / Record button. Everything it decides lives here, as pure
 //! functions, so the overlay only draws.
 
+use hcfs_client::client::share::ShareTtl;
 use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
 
@@ -115,6 +116,16 @@ pub struct CaptureOptions {
     /// The same for recordings, a choice of its own (videos are large).
     /// Off by default.
     pub desktop_copy_recordings: bool,
+    /// "Links expire after": how long a capture's link and a quick link (the
+    /// tray's Copy link, Insights' Create link) last. `None` is no choice
+    /// made, which is every row saved before this existed, and reads as
+    /// [`crate::shares::quick_link::DEFAULT_LINK_TTL`]; a saved value,
+    /// "never" included, is the user's and is kept.
+    pub link_expiry: Option<ShareTtl>,
+    /// The lifetime a link gets with no choice made, for Settings to show
+    /// as selected. Sent, never read back: the default stays Rust's.
+    #[serde(skip_deserializing)]
+    pub default_link_expiry: ShareTtl,
 }
 
 impl Default for CaptureOptions {
@@ -138,6 +149,8 @@ impl Default for CaptureOptions {
             record_countdown_secs: RECORDING_COUNTDOWN_SECS,
             desktop_copy: false,
             desktop_copy_recordings: false,
+            link_expiry: None,
+            default_link_expiry: crate::shares::quick_link::DEFAULT_LINK_TTL,
         }
     }
 }
@@ -782,7 +795,8 @@ mod tests {
                 "cameraSize": "small", "showClicks": false, "systemAudio": false,
                 "lastKind": "screenshot", "lastMode": "area",
                 "copyLink": true, "openLink": true, "chatPreview": true, "linkInsights": true,
-                "recordCountdownSecs": 3, "desktopCopy": false, "desktopCopyRecordings": false
+                "recordCountdownSecs": 3, "desktopCopy": false, "desktopCopyRecordings": false,
+                "linkExpiry": null, "defaultLinkExpiry": "30d"
             })
         );
         let partial: CaptureOptions = serde_json::from_value(serde_json::json!({ "timerSecs": 5 })).unwrap();
@@ -798,6 +812,42 @@ mod tests {
         assert!(!partial.system_audio);
         // Nor puts anything on the Desktop.
         assert!(!partial.desktop_copy && !partial.desktop_copy_recordings);
+        // Nor made a link-expiry choice: its links get the default.
+        assert_eq!(partial.link_expiry, None);
+    }
+
+    /// F-31: a link made with no choice saved expires after 30 days; a saved
+    /// choice, "never" included, is kept and honoured; the default a page
+    /// sends back is ignored, so it can never be pinned by a round trip.
+    #[tokio::test]
+    async fn link_expiry_defaults_to_30_days_and_a_saved_choice_is_kept() {
+        use crate::shares::quick_link::link_ttl;
+        let pool = sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .expect("pool");
+        crate::utils::schema::ensure_table_schema(&pool).await.expect("schema");
+
+        // Nothing saved, and a row saved before the choice existed.
+        assert_eq!(link_ttl(load_options(&pool).await.unwrap().link_expiry), ShareTtl::Days30);
+        crate::utils::preferences::save_user_preference_internal(&pool, OPTIONS_KEY, r#"{"copyLink":true}"#)
+            .await
+            .unwrap();
+        assert_eq!(link_ttl(load_options(&pool).await.unwrap().link_expiry), ShareTtl::Days30);
+
+        for chosen in [ShareTtl::Never, ShareTtl::Days7, ShareTtl::Hours24, ShareTtl::Days30] {
+            let options = CaptureOptions {
+                link_expiry: Some(chosen),
+                ..CaptureOptions::default()
+            };
+            save_options(&pool, options).await.unwrap();
+            assert_eq!(link_ttl(load_options(&pool).await.unwrap().link_expiry), chosen, "{chosen:?}");
+        }
+
+        let sent: CaptureOptions = serde_json::from_value(serde_json::json!({ "linkExpiry": "never", "defaultLinkExpiry": "never" })).unwrap();
+        assert_eq!(sent.link_expiry, Some(ShareTtl::Never));
+        assert_eq!(sent.default_link_expiry, ShareTtl::Days30, "the default is Rust's, never the page's");
     }
 
     #[tokio::test]
@@ -829,6 +879,8 @@ mod tests {
             record_countdown_secs: 5,
             desktop_copy: true,
             desktop_copy_recordings: true,
+            link_expiry: Some(ShareTtl::Never),
+            default_link_expiry: crate::shares::quick_link::DEFAULT_LINK_TTL,
         };
         save_options(&pool, chosen.clone()).await.unwrap();
         assert_eq!(load_options(&pool).await.unwrap(), chosen);

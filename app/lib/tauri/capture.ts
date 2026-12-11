@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { isNotReady } from "@/app/lib/utils/dispatchTauriError";
+import type { ShareTtl } from "./shares";
 
 /**
  * Screen capture IPCs. Every decision — whether a capture may start, where it
@@ -102,6 +103,14 @@ export interface CaptureOptions {
   desktopCopy?: boolean;
   /** Recordings too, under `desktopCopy` (default off). */
   desktopCopyRecordings?: boolean;
+  /**
+   * "Links expire after": how long capture links and quick links (the tray's
+   * Copy link, Insights' Create link) last. `null` = no choice made, which
+   * Rust reads as `defaultLinkExpiry`. Absent from an older backend.
+   */
+  linkExpiry?: ShareTtl | null;
+  /** What a link gets with no choice made (Rust's, 30 days); shown as selected then. */
+  defaultLinkExpiry?: ShareTtl;
 }
 
 /** `capture_set_options` (via `saveCaptureOptions`). Mirrors Rust's `SavedOptions`. */
@@ -415,7 +424,7 @@ export interface CapturePreviewCard {
   link: CaptureLinkState;
   /** Rust's line about the link ("Public link copied"); absent = say nothing. */
   linkText?: string;
-  /** Rust's line on who can open the link ("Anyone with the link can view. Never expires."); absent = none. */
+  /** Rust's line on who can open the link and until when ("Anyone with the link can view. Expires in 30 days."); absent = none. */
   linkNote?: string;
   /**
    * Rust's words for the info icon beside the status line while a
