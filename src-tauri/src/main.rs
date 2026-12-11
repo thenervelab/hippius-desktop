@@ -53,7 +53,7 @@ pub mod webview_refresh;
 
 use crate::auth::login::{login_with_mnemonic, validate_mnemonic};
 use crate::auth::logout::logout_full;
-use crate::auth::oauth::{complete_oauth_flow, parse_oauth_deep_link, start_oauth_flow};
+use crate::auth::oauth::{complete_oauth_flow, parse_oauth_deep_link, resolve_oauth_sign_in, start_oauth_flow};
 use crate::auth::session_restore::{is_token_valid, restore_session};
 use crate::auth::ssh_keys::{create_ssh_key, delete_ssh_key, list_ssh_keys};
 use crate::billing::charts::{
@@ -772,6 +772,7 @@ fn main() {
             // OAuth
             start_oauth_flow,
             complete_oauth_flow,
+            resolve_oauth_sign_in,
             parse_oauth_deep_link,
             // Authentication & crypto
             login_with_mnemonic,

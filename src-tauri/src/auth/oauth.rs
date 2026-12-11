@@ -21,12 +21,19 @@
 //! (mobile only), so today every real callback arrives state-less and
 //! takes the TEMPORARY fallback in `complete_oauth_flow`: consume the
 //! NEWEST pending flow and drain the rest (see `consume_fallback_flow`).
-//! The protection that actually holds is therefore "a pending flow must
-//! exist" — a cold deep link with no login in progress is still
-//! rejected, but a forged state-less callback racing a real login is
-//! not distinguishable from the real one. Restoring the strict binding
-//! (and deleting the fallback) only needs console to forward `state`
-//! for desktop; see `AUDIT_LOGIN_2026-08-06.md` S-3.
+//! A pending flow proves only that a login is in progress, not that this
+//! code came from it: someone else's unredeemed code exchanges just as
+//! well and would sign this device into THEIR account (F-07). So a
+//! state-less callback is exchanged but not committed. It parks in
+//! [`OAuthState::pending_confirmation`] and the user is asked "Sign in as
+//! <account>?"; only [`resolve_oauth_sign_in`] with that same account
+//! persists anything. A callback whose `state` matched commits at once.
+//! Restoring the strict binding (and deleting the fallback and the
+//! confirmation) only needs console to forward `state` for desktop.
+//!
+//! The direct grant (a bearer token and the account's identity in the
+//! deep link itself, no server round-trip) is refused outright: nothing
+//! about that account was ever checked with the server.
 //!
 //! The server's `/accounts/<provider>/login/` endpoint also sets its
 //! own Django `state` cookie for the upstream Google/GitHub leg; ours
@@ -57,14 +64,23 @@ use tauri::Emitter;
 /// count against the TTL — macOS `Instant` does not tick during sleep
 /// (audit L-1).
 ///
-/// 30 minutes, not 5: the browser leg is not just a sign-in. A first-time
-/// user creates the Hippius account, clears a provider consent screen and
-/// often a 2FA challenge inside this window, which overruns 5 minutes
-/// routinely — the flow then expires and every retry of the console's
-/// "Open Hippius" button fails too, because the pending entry is already
-/// gone. Widening it costs little: the entry is single-use, consumed on
-/// first match, and carries no secret (see `persist_pending_state`).
-const PKCE_STATE_TTL_MS: i64 = 30 * 60 * 1000;
+/// 15 minutes. A pending flow is what lets a state-less callback in at all,
+/// so its lifetime is how long a forged callback has to land (F-07); 30
+/// minutes was too generous. It is not 5 because the browser leg is not
+/// just a sign-in: a first-time user creates the Hippius account, clears a
+/// provider consent screen and often a 2FA challenge inside this window,
+/// and 5 minutes overran routinely (every retry of the console's "Open
+/// Hippius" button then fails too, the pending entry being gone); a
+/// 10-minute sign-up must still complete
+/// (`a_slow_first_time_signup_still_has_a_pending_flow`). The account
+/// confirmation in front of every state-less commit is what makes the
+/// remaining window acceptable.
+const PKCE_STATE_TTL_MS: i64 = 15 * 60 * 1000;
+
+/// How long an exchanged-but-unconfirmed sign-in waits for the user's answer.
+/// The question is on screen when it starts, so this only bounds how long a
+/// token nobody confirmed stays in memory.
+const CONFIRM_TTL_MS: i64 = 5 * 60 * 1000;
 
 /// In-flight OAuth flow states, keyed by the random `state` CSRF token.
 ///
@@ -80,6 +96,12 @@ pub struct OAuthState {
     /// delete after it) lets a concurrent duplicate callback resurrect
     /// an already-consumed state and replay it (PR #105 review).
     pub pkce_states: tokio::sync::Mutex<HashMap<String, PkceState>>,
+    /// A state-less callback's exchanged account, waiting for the user to
+    /// confirm it is theirs. Memory only, never persisted: an app restart
+    /// drops it, and the user signs in again. One slot: a newer callback
+    /// replaces it, and [`resolve_oauth_sign_in`] commits only the account
+    /// the user was shown.
+    pub pending_confirmation: tokio::sync::Mutex<Option<PendingConfirmation>>,
 }
 
 impl Default for OAuthState {
@@ -92,6 +114,7 @@ impl OAuthState {
     pub fn new() -> Self {
         Self {
             pkce_states: tokio::sync::Mutex::new(HashMap::new()),
+            pending_confirmation: tokio::sync::Mutex::new(None),
         }
     }
 }
@@ -242,9 +265,11 @@ pub struct OAuthUrlResult {
 
 /// Parameters received from the OAuth callback deep-link.
 ///
-/// Either `token` (direct grant) or `code` (authorization code) will be
-/// present, but never both. Error fields are populated when the provider
-/// rejects the request.
+/// `code` is the one-time authorization code; error fields are populated
+/// when the provider rejects the request. `token` is read only so that a
+/// direct-grant callback (bearer token in the link) is refused by name
+/// rather than read as "no code"; the identity fields that came with it
+/// are no longer read at all.
 ///
 /// `state` is the CSRF token that was minted in [`start_oauth_flow`]
 /// and embedded in the callback URL. `complete_oauth_flow` requires
@@ -260,10 +285,6 @@ pub struct OAuthCallbackParams {
     pub state: Option<String>,
     pub error: Option<String>,
     pub error_description: Option<String>,
-    pub user_id: Option<i64>,
-    pub username: Option<String>,
-    pub email: Option<String>,
-    pub substrate_address: Option<String>,
 }
 
 /// Authenticated session data returned to the frontend after a
@@ -320,10 +341,12 @@ pub async fn start_oauth_flow(state: tauri::State<'_, crate::app_state::AppState
     };
 
     // Cryptographically random CSRF token. UUID v4 gives us 122 bits
-    // of entropy from `OsRng` — more than enough for a 30-minute TTL
+    // of entropy from `OsRng` — more than enough for a 15-minute TTL
     // and a map that is purged on every access.
     let oauth_state = uuid::Uuid::new_v4().to_string();
     let created_at_ms = chrono::Utc::now().timestamp_millis();
+    // A new sign-in supersedes any question still waiting for an answer.
+    state.oauth.pending_confirmation.lock().await.take();
     {
         let mut states = state.oauth.pkce_states.lock().await;
         // Drop any stale entries from a previous abandoned attempt
@@ -453,42 +476,25 @@ pub fn parse_oauth_deep_link(url: String) -> Result<ParsedDeepLink, AppError> {
     // Extract standard parameters. `state` is the CSRF token minted by
     // `start_oauth_flow` — it must be preserved here so the downstream
     // `complete_oauth_flow` call can match it against a pending flow.
+    //
+    // Only what a code exchange uses is forwarded. A direct grant's `token`
+    // and the identity fields beside it (`username`, `email`, `user_id`,
+    // `substrate_address`) are dropped: `complete_oauth_flow` refuses that
+    // shape, and the token must not ride into the router URL either.
     let mut out = std::collections::HashMap::new();
-    for key in &[
-        "token",
-        "code",
-        "state",
-        "username",
-        "email",
-        "user_id",
-        "substrate_address",
-        "error",
-        "error_description",
-    ] {
+    for key in &["code", "state", "error", "error_description"] {
         if let Some(val) = params.get(*key) {
             out.insert(key.to_string(), val.clone());
         }
     }
 
-    // Handle JSON `session` parameter (fallback source for code, username, user_id)
+    // Handle JSON `session` parameter (fallback source for the code)
     if let Some(session_str) = params.get("session")
         && let Ok(session_data) = serde_json::from_str::<serde_json::Value>(session_str)
+        && !out.contains_key("code")
+        && let Some(c) = session_data.get("code").and_then(|v| v.as_str())
     {
-        if !out.contains_key("code")
-            && let Some(c) = session_data.get("code").and_then(|v| v.as_str())
-        {
-            out.insert("code".to_string(), c.to_string());
-        }
-        if !out.contains_key("username")
-            && let Some(u) = session_data.get("username").and_then(|v| v.as_str())
-        {
-            out.insert("username".to_string(), u.to_string());
-        }
-        if !out.contains_key("user_id")
-            && let Some(id) = session_data.get("id")
-        {
-            out.insert("user_id".to_string(), id.to_string().trim_matches('"').to_string());
-        }
+        out.insert("code".to_string(), c.to_string());
     }
 
     // Build callback path with proper URL encoding via reqwest::Url
@@ -507,16 +513,111 @@ pub fn parse_oauth_deep_link(url: String) -> Result<ParsedDeepLink, AppError> {
     })
 }
 
-/// - If `code` is present, exchange it for a token.
-/// - Store the resulting session in the DB.
-/// Returns the session data for the frontend to update React state.
+/// The account a code exchange returned, before anything about it is
+/// persisted. Holds the bearer token, so it is deliberately not `Debug`.
+pub struct ExchangedAccount {
+    token: String,
+    user_id: i64,
+    username: String,
+    email: String,
+    substrate_address: String,
+    provider: String,
+}
+
+/// A state-less callback's exchanged account, waiting in
+/// [`OAuthState::pending_confirmation`] for the user's answer.
+pub struct PendingConfirmation {
+    account: ExchangedAccount,
+    created_at_ms: i64,
+}
+
+/// Who a state-less callback would sign this device in as, for the
+/// "Sign in as …?" question. Carries no token.
+#[derive(Serialize, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct OAuthAccountToConfirm {
+    /// The account's email when it has a real one, else its username, else
+    /// empty (the address alone then names it).
+    pub label: String,
+    pub substrate_address: String,
+    pub provider: String,
+}
+
+impl OAuthAccountToConfirm {
+    fn of(account: &ExchangedAccount) -> Self {
+        let label = crate::utils::display_email::display_email(Some(&account.email))
+            .filter(|e| !e.is_empty())
+            .unwrap_or_else(|| account.username.trim().to_string());
+        Self {
+            label,
+            substrate_address: account.substrate_address.clone(),
+            provider: account.provider.clone(),
+        }
+    }
+}
+
+/// What a callback led to: signed in, or a question for the user first.
+#[derive(Serialize)]
+#[serde(tag = "status", rename_all = "camelCase")]
+pub enum OAuthCompletion {
+    /// The callback's `state` matched a flow this device started; the session
+    /// is persisted.
+    SignedIn { session: OAuthSessionResult },
+    /// The callback carried no `state`. Nothing is persisted until the user
+    /// confirms this account through [`resolve_oauth_sign_in`].
+    ConfirmAccount { account: OAuthAccountToConfirm },
+}
+
+/// Take the parked sign-in and decide what the user's answer does with it.
+///
+/// The slot is emptied whatever the answer, so an answer is single-use.
+/// `Ok(None)` is a cancel; `Ok(Some(_))` is the account to commit. Confirming
+/// is refused when the question has outlived [`CONFIRM_TTL_MS`], or when the
+/// parked account is not the one the user was shown (`shown_address`): a
+/// second callback can replace the slot while the question is on screen.
+fn take_confirmation(
+    slot: &mut Option<PendingConfirmation>,
+    now_ms: i64,
+    confirm: bool,
+    shown_address: &str,
+) -> Result<Option<ExchangedAccount>, AppError> {
+    let Some(pending) = slot.take() else {
+        return Err(AppError::Auth(
+            "This sign-in expired or was already completed. Please start a new sign-in from the Hippius app.".into(),
+        ));
+    };
+    if !confirm {
+        return Ok(None);
+    }
+    if now_ms.saturating_sub(pending.created_at_ms) >= CONFIRM_TTL_MS {
+        return Err(AppError::Auth(
+            "This sign-in waited too long to be confirmed. Please start a new sign-in from the Hippius app.".into(),
+        ));
+    }
+    if pending.account.substrate_address != shown_address.trim() {
+        return Err(AppError::Auth(
+            "The account to sign in to changed while you were confirming. Please start a new sign-in from the Hippius app.".into(),
+        ));
+    }
+    Ok(Some(pending.account))
+}
+
+/// Finish an OAuth callback: bind it to a pending flow, exchange its code,
+/// and either commit the session or park it for the user to confirm.
+///
+/// A callback whose `state` matched a pending flow commits at once. A
+/// state-less one (all of them today, see the module docs) is exchanged and
+/// parked: nothing is written to the database, the keychain or `AuthInfo`
+/// until [`resolve_oauth_sign_in`] confirms the account the user was shown.
+/// A direct-grant callback (`token` in the link) is refused before any flow
+/// is consumed.
 #[tauri::command]
 #[expect(clippy::too_many_lines, reason = "OAuth protocol flow; splitting loses coherence")]
-pub async fn complete_oauth_flow(
-    app: tauri::AppHandle,
+pub async fn complete_oauth_flow<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
     state: tauri::State<'_, crate::app_state::AppState>,
     params: OAuthCallbackParams,
-) -> Result<OAuthSessionResult, AppError> {
+) -> Result<OAuthCompletion, AppError> {
     if let Some(ref err) = params.error {
         let desc = params.error_description.as_deref().unwrap_or("");
         error!("OAuth error from provider: {err} {desc}");
@@ -524,23 +625,33 @@ pub async fn complete_oauth_flow(
         return Err(AppError::Auth(format!("The sign-in provider rejected the request: {reason}")));
     }
 
-    // CSRF binding: every incoming callback MUST carry a `state`
-    // parameter that matches a non-expired entry in `pkce_states`. The
-    // matching entry is consumed on first use so a replayed deep link
-    // can't re-authenticate the same session. Without this, any call
-    // with `hippiusapp://auth/callback?token=…&substrate_address=…`
-    // would be accepted as a valid session by the app — and the
-    // `hippiusapp://` custom scheme is OS-wide, so any program or
-    // compromised browser tab could deliver one.
+    // The direct grant put a bearer token and the account's identity in the
+    // deep link itself, with no server round-trip, so any program able to
+    // open a `hippiusapp://` URL could name the account. hippius-console has
+    // only ever sent `code`. Refused before the pending flow is consumed, so
+    // a forged link of this shape cannot cancel a real sign-in in progress.
+    if params.token.is_some() {
+        warn!("Refused an OAuth callback carrying a token in the link (direct grant is no longer accepted)");
+        return Err(AppError::Auth(
+            "This sign-in link isn't supported. Please start a new sign-in from the Hippius app.".into(),
+        ));
+    }
+    let Some(code) = params.code.as_deref() else {
+        return Err(AppError::Validation("Missing authorization code".into()));
+    };
+
+    // CSRF binding: every incoming callback MUST match a non-expired
+    // pending flow, consumed on first use so a replayed deep link can't
+    // re-authenticate. The `hippiusapp://` custom scheme is OS-wide, so any
+    // program or compromised browser tab could deliver one.
     // TEMPORARY — console bridge (`hippius-console`) currently drops the
     // `state` param when building the desktop deep link (its callback
     // page forwards it for mobile only), so an OAuth callback arrives
     // without one. Until that's fixed upstream, a state-less callback
     // consumes the NEWEST pending flow and drains the rest (see
-    // `consume_fallback_flow` for why newest-wins and why draining
-    // preserves the replay protection). An attacker still has to race a
-    // real login in progress. Remove this branch once console forwards
-    // `state` for desktop.
+    // `consume_fallback_flow`), and its account must be confirmed by the
+    // user before it is committed (see below). Remove this branch once
+    // console forwards `state` for desktop.
     // ONE async critical section for load → merge → consume → mirror
     // delete. Splitting these apart (mirror load before the lock, mirror
     // delete after it) let a concurrent duplicate callback re-read the
@@ -550,7 +661,7 @@ pub async fn complete_oauth_flow(
     // are rare, user-paced operations. In-memory entries win the merge
     // on key collision (they are fresher by construction).
     let now_ms = chrono::Utc::now().timestamp_millis();
-    let matched_provider = {
+    let (matched_provider, bound_by_state) = {
         let mut states = state.oauth.pkce_states.lock().await;
         let persisted = match state.pool() {
             Ok(pool) => load_pending_states(pool, now_ms).await,
@@ -576,7 +687,7 @@ pub async fn complete_oauth_flow(
             if let Ok(pool) = state.pool() {
                 delete_pending_state(pool, received_state).await;
             }
-            entry.provider
+            (entry.provider, true)
         } else {
             let Some(entry) = consume_fallback_flow(&mut states) else {
                 warn!("Rejected OAuth callback: no state parameter and no pending flow to bind it to");
@@ -592,86 +703,38 @@ pub async fn complete_oauth_flow(
                 clear_pending_states(pool).await;
             }
             warn!(
-                "OAuth callback missing state parameter; consuming the newest pending flow. \
-                 This is a temporary workaround — fix console to propagate `state` for desktop \
+                "OAuth callback missing state parameter; consuming the newest pending flow and asking the user \
+                 to confirm the account. Temporary — fix console to propagate `state` for desktop \
                  (its callback page already does so for mobile)."
             );
-            entry.provider
+            (entry.provider, false)
         }
     };
 
-    let (token, user_id, username, email, substrate_address) = if let Some(ref t) = params.token {
-        // Direct grant: the deep link carried a bearer token instead of a
-        // one-time code. This is the RFC 6750 §2.3 shape we want gone —
-        // the token transits OS deep-link plumbing and is persisted with
-        // no server-side introspection (audit R-02/L-4).
-        //
-        // hippius-console sends only `code`, so this branch should be
-        // reachable ONLY via the env-gated dev injector or a hand-crafted
-        // deep link. This warning is the evidence for that: if a release
-        // goes by without it firing, the branch can be deleted outright —
-        // which closes R-02 desktop-side with no API change, and takes the
-        // empty-`substrate_address` guard below with it.
-        warn!(
-            has_substrate_address = params.substrate_address.is_some(),
-            "OAuth callback used the DIRECT-GRANT path (token in deep link) rather than a code exchange"
-        );
-        (
-            t.clone(),
-            params.user_id.unwrap_or(0),
-            params.username.clone().unwrap_or_default(),
-            params.email.clone().unwrap_or_default(),
-            params.substrate_address.clone().unwrap_or_default(),
-        )
-    } else if let Some(ref code) = params.code {
-        // The matched provider from the state lookup becomes the
-        // `code_verifier` placeholder the Hippius server currently
-        // expects on `/api/auth/exchange/`. (It ignores the value in
-        // practice, but we keep the shape the server already accepts to
-        // avoid surprising the backend.)
-        let base = api_base_url();
-        let resp = state
-            .api_client
-            .post(format!("{base}/api/auth/exchange/"))
-            .header("Content-Type", "application/json")
-            .header("Accept", "application/json")
-            .json(&serde_json::json!({
-                "code": code,
-                "code_verifier": matched_provider,
-            }))
-            .send()
-            .await?;
+    // The matched provider becomes the `code_verifier` placeholder the
+    // Hippius server currently expects on `/api/auth/exchange/`. It ignores
+    // the value: this is not PKCE, and the server-side fix is tracked with
+    // the console's `state` forwarding.
+    let base = api_base_url();
+    let resp = state
+        .api_client
+        .post(format!("{base}/api/auth/exchange/"))
+        .header("Content-Type", "application/json")
+        .header("Accept", "application/json")
+        .json(&serde_json::json!({
+            "code": code,
+            "code_verifier": matched_provider,
+        }))
+        .send()
+        .await?;
 
-        if !resp.status().is_success() {
-            let status = resp.status().as_u16();
-            let body = resp.text().await.unwrap_or_default();
-            return Err(AppError::Api { status, body });
-        }
+    if !resp.status().is_success() {
+        let status = resp.status().as_u16();
+        let body = resp.text().await.unwrap_or_default();
+        return Err(AppError::Api { status, body });
+    }
 
-        let data: ExchangeResponse = resp.json().await?;
-
-        // The pending `PkceState` entry was already consumed by the
-        // state-lookup block above — there is nothing to clean up
-        // here. `matched_provider` owns the last reference to the
-        // provider string and drops at the end of this scope.
-
-        (
-            data.token,
-            data.user.id,
-            data.user.username,
-            data.user.email,
-            data.user.substrate_address.unwrap_or_default(),
-        )
-    } else {
-        return Err(AppError::Validation("Missing both token and authorization code".into()));
-    };
-
-    let expires_at = {
-        let now = chrono::Utc::now();
-        let expiry = now + chrono::Duration::days(30);
-        expiry.to_rfc3339()
-    };
-    let token_expiry_ms = chrono::Utc::now().timestamp_millis() + 30 * 24 * 60 * 60 * 1000;
+    let data: ExchangeResponse = resp.json().await?;
 
     // The SPECIFIC provider, from the PkceState this callback matched —
     // "google" / "github" / "apple". It used to be flattened to the
@@ -683,23 +746,101 @@ pub async fn complete_oauth_flow(
     // idle-logout timer), so any other value keeps reading as an OAuth
     // account. The empty fallback preserves that for a callback whose
     // state carried no provider.
-    let provider_name = if matched_provider.is_empty() {
+    let provider = if matched_provider.is_empty() {
         "oauth".to_string()
     } else {
-        matched_provider.clone()
+        matched_provider
+    };
+    let account = ExchangedAccount {
+        token: data.token,
+        user_id: data.user.id,
+        username: data.user.username,
+        email: data.user.email,
+        substrate_address: data.user.substrate_address.unwrap_or_default(),
+        provider,
     };
 
     // A callback that yields no substrate address is unusable: nothing
     // below would be persisted and no AuthInfo set, yet the old code still
     // returned Ok — the FE then marked itself authenticated with no
     // account and stored a localStorage session that can never restore
-    // (audit M-7, the half-login). The console flow always supplies the
-    // address (the exchange response carries it), so an empty one means a
-    // malformed/truncated callback: fail loudly so the user retries.
-    if substrate_address.is_empty() {
+    // (audit M-7, the half-login). The exchange response always carries
+    // the address, so an empty one means a malformed response: fail
+    // loudly so the user retries, before asking them to confirm it.
+    if account.substrate_address.is_empty() {
         error!("OAuth callback yielded no substrate_address; refusing half-login");
         return Err(AppError::Auth("Sign-in did not return an account address. Please try again.".into()));
     }
+
+    if bound_by_state {
+        let session = commit_oauth_session(&app, &state, account).await?;
+        return Ok(OAuthCompletion::SignedIn { session });
+    }
+
+    let to_confirm = OAuthAccountToConfirm::of(&account);
+    *state.oauth.pending_confirmation.lock().await = Some(PendingConfirmation {
+        account,
+        created_at_ms: chrono::Utc::now().timestamp_millis(),
+    });
+    info!(provider = %to_confirm.provider, "OAuth sign-in exchanged; waiting for the user to confirm the account");
+    Ok(OAuthCompletion::ConfirmAccount { account: to_confirm })
+}
+
+/// The user's answer to "Sign in as <account>?" after a state-less callback.
+///
+/// `confirm: false` discards the exchanged session and returns `None`.
+/// `confirm: true` persists it and returns the session, but only for the
+/// account the user was shown (`substrate_address`) and within
+/// [`CONFIRM_TTL_MS`]. Either way the question is consumed.
+#[tauri::command]
+pub async fn resolve_oauth_sign_in<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    state: tauri::State<'_, crate::app_state::AppState>,
+    confirm: bool,
+    substrate_address: String,
+) -> Result<Option<OAuthSessionResult>, AppError> {
+    let now_ms = chrono::Utc::now().timestamp_millis();
+    let taken = {
+        let mut slot = state.oauth.pending_confirmation.lock().await;
+        take_confirmation(&mut slot, now_ms, confirm, &substrate_address)
+    };
+    let account = match taken {
+        Ok(Some(account)) => account,
+        Ok(None) => {
+            info!("OAuth sign-in cancelled at the account confirmation; nothing was saved");
+            return Ok(None);
+        }
+        Err(e) => {
+            warn!(error = %e, "OAuth account confirmation refused");
+            return Err(e);
+        }
+    };
+    commit_oauth_session(&app, &state, account).await.map(Some)
+}
+
+/// Persist an exchanged OAuth account as this device's session: the
+/// `auth_session` row, the API token, `AuthInfo`, the recovery gate, and the
+/// events the frontend waits on. The only writer for an OAuth sign-in.
+async fn commit_oauth_session<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    state: &tauri::State<'_, crate::app_state::AppState>,
+    account: ExchangedAccount,
+) -> Result<OAuthSessionResult, AppError> {
+    let ExchangedAccount {
+        token,
+        user_id,
+        username,
+        email,
+        substrate_address,
+        provider: provider_name,
+    } = account;
+
+    let expires_at = {
+        let now = chrono::Utc::now();
+        let expiry = now + chrono::Duration::days(30);
+        expiry.to_rfc3339()
+    };
+    let token_expiry_ms = chrono::Utc::now().timestamp_millis() + 30 * 24 * 60 * 60 * 1000;
 
     let pool = state.pool()?;
 
@@ -771,7 +912,7 @@ pub async fn complete_oauth_flow(
     // mint a fresh mnemonic that collides with a server blob. The
     // FE callback page runs its own `checkRecoveryState`, and
     // `restore_session` re-probes on the next launch.
-    let recovery_check = crate::auth::session_restore::probe_recovery_state_bounded(crate::recovery::check_recovery_state_inner(&state)).await;
+    let recovery_check = crate::auth::session_restore::probe_recovery_state_bounded(crate::recovery::check_recovery_state_inner(state)).await;
     state.set_recovery_state(crate::auth::session_restore::recovery_gate_target(recovery_check.as_ref()));
 
     // Tell the FE which dialog to show, if any. Emit before
@@ -1108,5 +1249,111 @@ mod tests {
         let completed = states.remove("flow-1");
         assert!(completed.is_some());
         assert!(states.contains_key("flow-2"));
+    }
+
+    // ── Account confirmation for state-less callbacks (F-07) ───────────
+
+    fn exchanged(address: &str, username: &str, email: &str) -> ExchangedAccount {
+        ExchangedAccount {
+            token: "bearer".into(),
+            user_id: 7,
+            username: username.into(),
+            email: email.into(),
+            substrate_address: address.into(),
+            provider: "google".into(),
+        }
+    }
+
+    fn parked(address: &str, age_ms: i64) -> Option<PendingConfirmation> {
+        Some(PendingConfirmation {
+            account: exchanged(address, "alice", "alice@example.com"),
+            created_at_ms: NOW_MS - age_ms,
+        })
+    }
+
+    #[test]
+    fn confirming_the_shown_account_hands_it_over_once() {
+        let mut slot = parked("5Alice", 1_000);
+        let account = take_confirmation(&mut slot, NOW_MS, true, " 5Alice ")
+            .expect("the shown account confirms")
+            .expect("a confirm returns the account");
+        assert_eq!(account.substrate_address, "5Alice");
+        assert!(slot.is_none(), "the answer consumes the question");
+        assert!(
+            take_confirmation(&mut slot, NOW_MS, true, "5Alice").is_err(),
+            "a second confirm finds nothing to commit"
+        );
+    }
+
+    #[test]
+    fn cancelling_discards_the_exchanged_session() {
+        let mut slot = parked("5Alice", 1_000);
+        assert!(matches!(take_confirmation(&mut slot, NOW_MS, false, ""), Ok(None)));
+        assert!(slot.is_none(), "cancel drops the token");
+    }
+
+    #[test]
+    fn a_swapped_account_is_never_committed() {
+        // A second callback replaced the slot while the question for the
+        // first account was on screen.
+        let mut slot = parked("5Mallory", 1_000);
+        let err = take_confirmation(&mut slot, NOW_MS, true, "5Alice").err().expect("refused");
+        assert!(matches!(err, AppError::Auth(_)), "got {err:?}");
+        assert!(slot.is_none(), "the refused account is discarded, not left to confirm later");
+    }
+
+    #[test]
+    fn a_confirmation_past_its_ttl_is_refused() {
+        let mut slot = parked("5Alice", CONFIRM_TTL_MS);
+        assert!(take_confirmation(&mut slot, NOW_MS, true, "5Alice").is_err());
+        assert!(slot.is_none());
+
+        let mut fresh = parked("5Alice", CONFIRM_TTL_MS - 1);
+        assert!(matches!(take_confirmation(&mut fresh, NOW_MS, true, "5Alice"), Ok(Some(_))));
+    }
+
+    #[test]
+    fn nothing_pending_is_refused_even_as_a_cancel() {
+        let mut slot = None;
+        assert!(take_confirmation(&mut slot, NOW_MS, true, "5Alice").is_err());
+        assert!(take_confirmation(&mut slot, NOW_MS, false, "5Alice").is_err());
+    }
+
+    #[test]
+    fn the_question_names_the_account_by_email_then_username() {
+        let named = OAuthAccountToConfirm::of(&exchanged("5A", "alice", "alice@example.com"));
+        assert_eq!(named.label, "alice@example.com");
+        assert_eq!(named.substrate_address, "5A");
+        assert_eq!(named.provider, "google");
+
+        // A system placeholder email is never shown; the username stands in.
+        let placeholder = OAuthAccountToConfirm::of(&exchanged("5B", "bob", "user_5b@hippius.local"));
+        assert_eq!(placeholder.label, "bob");
+
+        let bare = OAuthAccountToConfirm::of(&exchanged("5C", "  ", ""));
+        assert_eq!(bare.label, "", "with neither, the address alone names the account");
+    }
+
+    #[test]
+    fn parse_drops_the_direct_grant_token_and_identity() {
+        let url = "hippiusapp:///auth/callback?token=SECRET&username=mallory&email=m%40x.io&user_id=9\
+                   &substrate_address=5Mallory&code=abc&state=s1&session=%7B%22username%22%3A%22eve%22%7D"
+            .to_string();
+        let parsed = parse_oauth_deep_link(url).expect("parses");
+        let path = parsed.callback_path.expect("a callback");
+        for leaked in [
+            "SECRET",
+            "token=",
+            "mallory",
+            "username",
+            "user_id",
+            "substrate_address",
+            "5Mallory",
+            "eve",
+        ] {
+            assert!(!path.contains(leaked), "{leaked} must not reach the callback route: {path}");
+        }
+        assert!(path.contains("code=abc"), "{path}");
+        assert!(path.contains("state=s1"), "{path}");
     }
 }
