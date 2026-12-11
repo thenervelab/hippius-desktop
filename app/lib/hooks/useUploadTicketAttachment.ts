@@ -13,8 +13,8 @@ import { useWalletAuth } from "@/lib/wallet-auth-context";
 export interface UploadTicketAttachmentPayload {
   ticket_id: string;
   message_id: string;
-  filePath: string;
-  filename: string;
+  /** The token `pickTicketAttachment` returned, never a path. */
+  attachment: string;
 }
 
 // Response type for a ticket attachment
@@ -28,8 +28,8 @@ export interface TicketAttachment {
 /**
  * Hook to upload an attachment to a ticket message.
  *
- * Writes the browser File to a temp path, then delegates to Rust for the
- * multipart upload — no hardcoded URL or auth token in the frontend.
+ * Rust reads the file the user picked (by its token) and does the multipart
+ * upload, so no URL, auth token or file path is in the frontend.
  */
 export default function useUploadTicketAttachment(
   options?: Omit<
@@ -46,15 +46,13 @@ export default function useUploadTicketAttachment(
         throw new Error("No wallet address available");
       }
 
-      const { ticket_id, message_id, filePath, filename } = payload;
+      const { ticket_id, message_id, attachment } = payload;
 
-      // Rust reads the file directly from disk and handles auth + multipart upload
       return invoke<TicketAttachment>("upload_ticket_attachment", {
         accountId: polkadotAddress,
         ticketId: ticket_id,
         messageId: message_id,
-        filePath,
-        filename,
+        attachment,
       });
     },
     onSuccess: (data, variables) => {

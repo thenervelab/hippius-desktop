@@ -767,6 +767,7 @@ fn main() {
             create_support_ticket,
             update_support_ticket,
             upload_ticket_attachment,
+            crate::utils::ticket_attachment::pick_ticket_attachment,
             attach_logs_to_ticket,
             post_ticket_message,
             // OAuth

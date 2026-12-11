@@ -2,6 +2,7 @@
 
 import React, { useState, useMemo, useRef, useEffect } from "react";
 import { toast } from "sonner";
+import { errorMessage } from "@/app/lib/utils/errorUtils";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
@@ -146,14 +147,10 @@ const Support: React.FC = () => {
                 await uploadAttachment({
                   ticket_id: ticket.id.toString(),
                   message_id: firstMessageId.toString(),
-                  filePath: attachment.path,
-                  filename: attachment.name,
+                  attachment: attachment.token,
                 });
               } catch (error) {
-                attachmentError =
-                  error instanceof Error
-                    ? error.message
-                    : "Failed to upload attachment";
+                attachmentError = errorMessage(error);
               }
             }
           }

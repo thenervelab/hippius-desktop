@@ -85,6 +85,8 @@ pub struct AppState {
     pub oauth: OAuthState,
     /// Team chat: pending OIDC sign-in flows and the HTTP client they use.
     pub chat: crate::chat::ChatState,
+    /// Files picked for support tickets, by the token the webview holds.
+    pub ticket_attachments: crate::utils::ticket_attachment::AttachmentPicks,
     /// Link activity: the counts the last poll saw, and a notification's pending open.
     pub link_alerts: crate::shares::link_alerts::LinkAlertsState,
     /// When each long-lived webview went out of sight (`webview_refresh`).
@@ -428,6 +430,7 @@ impl AppState {
             block_sub: BlockSubscriptionState::new(),
             oauth: OAuthState::new(),
             chat: crate::chat::ChatState::new(),
+            ticket_attachments: crate::utils::ticket_attachment::AttachmentPicks::default(),
             link_alerts: crate::shares::link_alerts::LinkAlertsState::default(),
             webview_refresh: crate::webview_refresh::WebviewRefreshState::default(),
             capture: crate::capture::commands::CaptureState::default(),
