@@ -156,5 +156,88 @@ pub async fn logout_full(app: tauri::AppHandle, account_id: String) -> Result<()
     //    would otherwise keep the previous account's count on the login screen.
     crate::chat::notify::clear_unread_badge(&app);
 
+    // 6b. Sign out of chat: drop this account's Matrix session from the OS
+    //     keyring now, and revoke its tokens on the server in the background
+    //     so an offline homeserver never holds the sign-out up. Calls the Rust
+    //     functions, not the `chat_sign_out` command, which needs an active
+    //     account that step 2 just cleared.
+    //     Its own client: `ChatState`'s is private to `chat::sign_in`.
+    if let Some(session) = remove_chat_session(&account_id).await {
+        match reqwest::Client::builder().timeout(CHAT_REVOKE_TIMEOUT).build() {
+            Ok(http) => {
+                tauri::async_runtime::spawn(async move {
+                    revoke_chat_session(&http, &session, CHAT_REVOKE_TIMEOUT).await;
+                });
+            }
+            Err(e) => warn!(error = %e, "chat: no HTTP client to revoke tokens on logout"),
+        }
+    }
+
+    // 7. Delete this account's share keys, so nobody signing in next on this
+    //    machine can rebuild or read its share links (F-32).
+    match state.pool() {
+        Ok(pool) => {
+            if let Err(e) = crate::shares::keystore::forget_account(pool, &account_id).await {
+                warn!("share keystore cleanup during logout failed: {e}");
+            }
+        }
+        Err(e) => warn!("pool unavailable during logout share keystore cleanup: {e}"),
+    }
+
     Ok(())
+}
+
+/// How long the background chat token revocation may take after sign-out.
+pub const CHAT_REVOKE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// Remove `account_id`'s chat session from the OS keyring, returning it so its
+/// tokens can still be revoked. Best effort: a keyring failure is logged and
+/// never fails sign-out. A corrupt record is deleted too (nothing to revoke).
+pub async fn remove_chat_session(account_id: &str) -> Option<crate::chat::session::ChatSession> {
+    let id = account_id.to_owned();
+    let result = tokio::task::spawn_blocking(move || {
+        let loaded = crate::chat::session::load_session(&id);
+        if let Err(e) = crate::chat::session::delete_session(&id) {
+            warn!(error = %e, "Failed to remove the chat session from the keyring on logout");
+        }
+        loaded
+    })
+    .await;
+    match result {
+        Ok(Ok(session)) => session,
+        Ok(Err(e)) => {
+            warn!(error = %e, "Could not read the chat session on logout; nothing to revoke");
+            None
+        }
+        Err(e) => {
+            warn!(error = %e, "chat keyring task failed on logout");
+            None
+        }
+    }
+}
+
+/// Revoke a removed chat session's refresh and access tokens on its server
+/// (RFC 7009), giving up after `timeout`. Never fails: the session is already
+/// gone from this device, and an unrevoked token expires on its own.
+pub async fn revoke_chat_session(http: &reqwest::Client, session: &crate::chat::session::ChatSession, timeout: std::time::Duration) {
+    use crate::chat::sign_in::{fetch_auth_metadata, revoke_token};
+    let revoke = async {
+        let metadata = match fetch_auth_metadata(http, &session.base_url).await {
+            Ok(m) => m,
+            Err(e) => {
+                warn!(error = %e, "chat: no auth metadata on logout; tokens not revoked");
+                return;
+            }
+        };
+        let Some(endpoint) = metadata.revocation_endpoint.as_deref() else {
+            return;
+        };
+        if let Some(rt) = session.refresh_token.as_deref() {
+            revoke_token(http, endpoint, &session.client_id, rt, "refresh_token").await;
+        }
+        revoke_token(http, endpoint, &session.client_id, &session.access_token, "access_token").await;
+    };
+    if tokio::time::timeout(timeout, revoke).await.is_err() {
+        warn!("chat: token revocation on logout timed out");
+    }
 }

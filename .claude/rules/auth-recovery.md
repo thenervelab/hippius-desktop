@@ -104,3 +104,5 @@ The private `align_drive_password` helper in `src-tauri/src/recovery.rs` runs af
 `recovery_binding.rs` binds the OAuth login account to the encryption mnemonic via the sealed recovery blob (login SS58 + SS58-as-AEAD-AAD), solving cross-device recovery without a separate association. Proof table: `recovery_proof.rs`.
 
 (The crate-wide `HOME_LOCK` rule for `$HOME`-touching tests lives in the root CLAUDE.md invariants — it applies well beyond this subsystem.)
+
+**`logout_full` signs out of chat and drops share keys, after the auth clear.** After `clear_unread_badge` it calls `logout::remove_chat_session` (the account's Matrix session out of the keyring, awaited) and spawns `revoke_chat_session` (bounded by `CHAT_REVOKE_TIMEOUT`, so an offline homeserver never holds sign-out up), then `shares::keystore::forget_account`; all best-effort. Not the `chat_sign_out` command: it needs the active account step 2 just cleared. Pinned by `tests/logout_chat_sign_out.rs` and `tests/chat_unread_wiring.rs`.

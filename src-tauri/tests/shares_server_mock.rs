@@ -553,7 +553,7 @@ async fn public_mint_posts_exact_metadata_and_persists_the_key() {
         "besides the envelope pair, the POST body is exactly the four metadata fields"
     );
 
-    let keystore = SqliteShareKeystore::new(pool);
+    let keystore = SqliteShareKeystore::for_account(pool, account);
     assert_eq!(
         keystore.get("tok_pub").expect("keystore get"),
         Some(ShareSecret::FolderLink(link_secret)),
@@ -670,7 +670,7 @@ async fn password_mint_yields_an_sp_url_and_a_private_secret() {
         link.share_url
     );
 
-    let keystore = SqliteShareKeystore::new(pool);
+    let keystore = SqliteShareKeystore::for_account(pool, account);
     let Some(ShareSecret::FolderLinkPrivate(blob)) = keystore.get("tok_priv").expect("keystore get") else {
         panic!("the keystore must hold the password-wrapped link secret, never the raw key");
     };
@@ -729,7 +729,7 @@ async fn member_drive_mint_refuses_before_any_mint_request() {
     }
 
     assert!(recorded.create_bodies.lock().unwrap().is_empty(), "no mint request may reach the server");
-    let keystore = SqliteShareKeystore::new(pool);
+    let keystore = SqliteShareKeystore::for_account(pool, account);
     assert!(keystore.all_entries().expect("scan").is_empty(), "nothing may be persisted on refusal");
 }
 
@@ -836,7 +836,7 @@ async fn unregistered_drive_envelope_maps_to_a_shown_validation() {
         AppError::Validation(msg) => assert!(msg.contains("isn't registered on the server"), "actionable message: {msg}"),
         other => panic!("expected Validation, got {other:?}"),
     }
-    let keystore = SqliteShareKeystore::new(pool);
+    let keystore = SqliteShareKeystore::for_account(pool, account);
     assert!(
         keystore.all_entries().expect("scan").is_empty(),
         "no secret may be stored on a failed mint"
@@ -958,7 +958,7 @@ async fn revoke_sends_the_plaintext_token_and_forgets_the_secret() {
     create_folder_share_inner(&state, account, label, "", ShareTtl::Days7, ShareChoice::Public)
         .await
         .expect("mint");
-    let keystore = SqliteShareKeystore::new(pool);
+    let keystore = SqliteShareKeystore::for_account(pool, account);
     assert!(keystore.get("tok_rev").expect("get").is_some(), "the mint persisted the secret");
 
     revoke_folder_share_inner(&state, account, "tok_rev").await.expect("revoke");
@@ -991,7 +991,7 @@ async fn revoke_404_with_capability_confirmed_forgets_the_local_secret() {
 
     seed_account(&pool, account, &base).await;
     let state = make_state(pool.clone(), account);
-    let keystore = SqliteShareKeystore::new(pool);
+    let keystore = SqliteShareKeystore::for_account(pool, account);
     keystore.put("tok_gone", &ShareSecret::Public([7u8; 32])).expect("seed secret");
 
     revoke_folder_share_inner(&state, account, "tok_gone")
@@ -1035,7 +1035,7 @@ async fn revoke_404_without_the_capability_keeps_the_local_secret() {
 
     seed_account(&pool, account, &base).await;
     let state = make_state(pool.clone(), account);
-    let keystore = SqliteShareKeystore::new(pool);
+    let keystore = SqliteShareKeystore::for_account(pool, account);
     let secret = ShareSecret::Public([9u8; 32]);
     keystore.put("tok_keep", &secret).expect("seed secret");
 
@@ -1254,7 +1254,7 @@ async fn an_editor_shares_a_folder_naming_the_owner() {
         "never a key derived from this account's own master"
     );
 
-    let keystore = SqliteShareKeystore::new(pool);
+    let keystore = SqliteShareKeystore::for_account(pool, account);
     assert!(matches!(keystore.get("tok_member").expect("get"), Some(ShareSecret::Public(_))));
 }
 
@@ -1721,7 +1721,7 @@ async fn outside_folder_share_uploads_every_file_then_seals() {
         Some("2026-10-09T00:00:00+00:00"),
         "expiry comes from the seal"
     );
-    let keystore = SqliteShareKeystore::new(state.pool().unwrap().clone());
+    let keystore = SqliteShareKeystore::for_account(state.pool().unwrap().clone(), account);
     assert_eq!(keystore.get(&link.share_token).unwrap(), Some(ShareSecret::Public(key)));
 
     let seen = seen.lock().unwrap();
@@ -1775,7 +1775,7 @@ async fn an_uploaded_copy_is_wrapped_exactly_like_a_drive_folder_link() {
 
     let wraps = rec.folder_wraps.lock().unwrap().clone();
     assert_eq!(wraps.len(), 2, "one wrap per link: {wraps:?}");
-    let keystore = SqliteShareKeystore::new(state.pool().unwrap().clone());
+    let keystore = SqliteShareKeystore::for_account(state.pool().unwrap().clone(), account);
     for link in [&drive_link, &copy_link] {
         let row_hash = folder_share_token_hash(&link.share_token);
         let entry = wraps
@@ -1860,7 +1860,7 @@ async fn an_uploaded_copy_lists_as_one_and_is_managed_like_a_drive_link() {
     revoke_folder_share_inner(&state, account, UPLOAD_TOKEN).await.expect("revoke");
     assert_eq!(*recorded.revoked_tokens.lock().unwrap(), vec![UPLOAD_TOKEN.to_string()]);
     assert_eq!(recorded.patch_bodies.lock().unwrap().len(), 1);
-    let keystore = SqliteShareKeystore::new(state.pool().unwrap().clone());
+    let keystore = SqliteShareKeystore::for_account(state.pool().unwrap().clone(), account);
     assert_eq!(keystore.get(UPLOAD_TOKEN).unwrap(), None, "revoke forgets the copy's key");
 }
 
@@ -1928,7 +1928,7 @@ async fn a_cancel_during_the_seal_revokes_the_sealed_link() {
     );
     assert!(recorded.revoked_tokens.lock().unwrap().is_empty(), "revoked once, not twice");
     assert!(rec.folder_wraps.lock().unwrap().is_empty(), "no owner wrap for a cancelled link");
-    let keystore = SqliteShareKeystore::new(state.pool().unwrap().clone());
+    let keystore = SqliteShareKeystore::for_account(state.pool().unwrap().clone(), account);
     assert_eq!(keystore.get(UPLOAD_TOKEN).unwrap(), None, "the cancelled link's key is forgotten");
 }
 
@@ -1959,7 +1959,7 @@ async fn a_cancel_during_the_owner_wrap_revokes_the_finished_link() {
         vec![UPLOAD_TOKEN.to_string()],
         "the finished link is revoked"
     );
-    let keystore = SqliteShareKeystore::new(state.pool().unwrap().clone());
+    let keystore = SqliteShareKeystore::for_account(state.pool().unwrap().clone(), account);
     assert_eq!(keystore.get(UPLOAD_TOKEN).unwrap(), None, "the cancelled link's key is forgotten");
 }
 
@@ -2260,7 +2260,7 @@ async fn a_link_removed_mid_upload_says_to_share_again() {
         "{err:?}"
     );
     assert_eq!(*rec.seals.lock().unwrap(), 0, "never sealed");
-    let keystore = SqliteShareKeystore::new(state.pool().unwrap().clone());
+    let keystore = SqliteShareKeystore::for_account(state.pool().unwrap().clone(), account);
     assert_eq!(keystore.get(UPLOAD_TOKEN).unwrap(), None, "no key kept for a link that never existed");
 }
 
@@ -2360,7 +2360,7 @@ async fn a_password_upload_link_round_trips_through_its_blob_and_owner_wrap() {
     let link = share_outside_folder(&state, account, request).await.expect("share");
 
     assert_eq!(link.password.as_deref(), Some(password), "shown once, on the create response");
-    let keystore = SqliteShareKeystore::new(state.pool().unwrap().clone());
+    let keystore = SqliteShareKeystore::for_account(state.pool().unwrap().clone(), account);
     let Some(ShareSecret::Private(blob)) = keystore.get(UPLOAD_TOKEN).expect("keystore get") else {
         panic!("the keystore must hold the password-wrapped blob");
     };
@@ -2543,7 +2543,7 @@ async fn a_link_secret_mint_keeps_the_drive_key_off_the_url() {
     let body = recorded.create_bodies.lock().unwrap().last().cloned().expect("a mint landed");
     assert_body_seals(&body, &link_secret, &key);
 
-    let keystore = SqliteShareKeystore::new(pool);
+    let keystore = SqliteShareKeystore::for_account(pool, account);
     assert_eq!(keystore.get("tok_s").expect("get"), Some(ShareSecret::FolderLink(link_secret)));
 }
 
@@ -2591,7 +2591,7 @@ async fn an_editor_mints_a_link_secret_link_in_someone_elses_drive() {
     assert_eq!(body["folder_hash"], WIRE_HASH);
     assert_body_seals(&body, &link_secret, &drive_key);
 
-    let keystore = SqliteShareKeystore::new(pool);
+    let keystore = SqliteShareKeystore::for_account(pool, account);
     assert_eq!(keystore.get("tok_member_s").expect("get"), Some(ShareSecret::FolderLink(link_secret)));
 }
 
@@ -2631,7 +2631,7 @@ async fn a_member_mint_whose_envelope_was_dropped_is_revoked() {
         .expect_err("a dropped envelope must fail the mint");
     assert!(matches!(err, AppError::Hcfs(ref m) if m.contains("turned off")), "{err:?}");
     assert_eq!(*recorded.revoked_tokens.lock().unwrap(), vec!["tok_dropped".to_string()]);
-    let keystore = SqliteShareKeystore::new(pool);
+    let keystore = SqliteShareKeystore::for_account(pool, account);
     assert_eq!(keystore.get("tok_dropped").expect("get"), None);
 }
 
@@ -2669,7 +2669,7 @@ async fn the_listing_offers_a_reshare_only_for_a_legacy_link_minted_here() {
     .await;
     seed_account(&pool, account, &base).await;
     seed_own_drive(&pool, account, label).await;
-    let keystore = SqliteShareKeystore::new(pool.clone());
+    let keystore = SqliteShareKeystore::for_account(pool.clone(), account);
     keystore.put("tok_legacy", &ShareSecret::Public([1u8; 32])).expect("put");
     keystore.put("tok_new", &ShareSecret::FolderLink([2u8; 32])).expect("put");
     record_folder(&pool, "tok_legacy", &account_key(account), label, "photos")
@@ -2725,7 +2725,7 @@ async fn a_legacy_link_reshares_as_a_link_secret_link_and_the_old_one_is_revoked
     seed_account(&pool, account, &base).await;
     seed_own_drive(&pool, account, label).await;
     write_master_seal(account);
-    let keystore = SqliteShareKeystore::new(pool.clone());
+    let keystore = SqliteShareKeystore::for_account(pool.clone(), account);
     keystore.put("tok_old", &ShareSecret::Public(expected_file_key(label))).expect("put");
     record_folder(&pool, "tok_old", &account_key(account), label, "photos/2026")
         .await
@@ -2779,7 +2779,7 @@ async fn a_password_link_reshares_with_a_new_password() {
     seed_own_drive(&pool, account, label).await;
     write_master_seal(account);
     let blob = hcfs_client::client::share::wrap_share_key("old password!", &expected_file_key(label)).expect("wrap");
-    SqliteShareKeystore::new(pool.clone())
+    SqliteShareKeystore::for_account(pool.clone(), account)
         .put("tok_old_p", &ShareSecret::Private(blob))
         .expect("put");
     record_folder(&pool, "tok_old_p", &account_key(account), label, "").await.expect("origin");

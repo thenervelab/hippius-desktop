@@ -483,7 +483,7 @@ async fn create_share_inner(
     // before we even return.
     let client = build_account_client(pool, account_id).await?;
     let mut reader = tokio::fs::File::open(&local_path).await?;
-    let keystore = SqliteShareKeystore::new(pool.clone());
+    let keystore = SqliteShareKeystore::for_account(pool.clone(), account_id);
     let drive_base = drive_base_url();
     let result = client
         .create_share(
@@ -530,7 +530,7 @@ async fn create_share_inner(
     super::file_link_key::keep_after_mint(
         &client,
         &keystore,
-        &super::file_link_key::FileLinkKeys::new(pool.clone()),
+        &super::file_link_key::FileLinkKeys::for_account(pool.clone(), account_id),
         &result.share_token,
     )
     .await;
@@ -677,7 +677,7 @@ pub async fn hcfs_set_share_preview(app: tauri::AppHandle, state: tauri::State<'
         return super::preview::remove(&state, &account_id, &share_token).await;
     }
     let pool = state.pool()?;
-    let keystore = SqliteShareKeystore::new(pool.clone());
+    let keystore = SqliteShareKeystore::for_account(pool.clone(), &account_id);
     if !matches!(keystore.get(&share_token), Ok(Some(secret)) if super::preview::secret_takes_preview(&secret)) {
         return Err(AppError::Validation("Links with a password can't show a preview in chats.".into()));
     }
@@ -809,7 +809,7 @@ pub(crate) async fn share_external_file_reporting_link(
 
     let client = build_account_client(pool, account_id).await?;
     let mut reader = tokio::fs::File::open(abs_path).await?;
-    let keystore = SqliteShareKeystore::new(pool.clone());
+    let keystore = SqliteShareKeystore::for_account(pool.clone(), account_id);
     let drive_base = drive_base_url();
     let result = client
         .create_share_reporting_link(
@@ -837,7 +837,7 @@ pub(crate) async fn share_external_file_reporting_link(
     super::file_link_key::keep_after_mint(
         &client,
         &keystore,
-        &super::file_link_key::FileLinkKeys::new(pool.clone()),
+        &super::file_link_key::FileLinkKeys::for_account(pool.clone(), account_id),
         &result.share_token,
     )
     .await;
@@ -983,7 +983,7 @@ async fn mint_remote_share_at(
 
     let client = build_account_client(pool, account_id).await?;
     let mut reader = tokio::fs::File::open(tmp).await?;
-    let keystore = SqliteShareKeystore::new(pool.clone());
+    let keystore = SqliteShareKeystore::for_account(pool.clone(), account_id);
     let drive_base = drive_base_url();
     let result = client
         .create_share(
@@ -1020,7 +1020,7 @@ async fn mint_remote_share_at(
     super::file_link_key::keep_after_mint(
         &client,
         &keystore,
-        &super::file_link_key::FileLinkKeys::new(pool.clone()),
+        &super::file_link_key::FileLinkKeys::for_account(pool.clone(), account_id),
         &result.share_token,
     )
     .await;
@@ -1201,7 +1201,7 @@ pub async fn create_folder_share_inner(
     // the client CONFIG, so `build_account_client`'s label-less client would
     // be refused (`MissingFolderHash`) before any request went out.
     let client = crate::sync::remote::build_client(pool, account_id, &identity).await?;
-    let keystore = SqliteShareKeystore::new(pool.clone());
+    let keystore = SqliteShareKeystore::for_account(pool.clone(), account_id);
     let drive_base = drive_base_url();
     let result = client
         .create_folder_share(
@@ -1460,7 +1460,7 @@ async fn create_member_folder_share(
         ));
     }
 
-    let keystore = SqliteShareKeystore::new(pool.clone());
+    let keystore = SqliteShareKeystore::for_account(pool.clone(), account_id);
     if let Err(e) = keystore.put(&created.share_token, &secret) {
         warn!(error = ?e, "member folder-share keystore put failed; revoking the new share");
         // Compensate: a share whose token exists nowhere else is unrevokable.
@@ -1801,7 +1801,7 @@ pub async fn list_folder_shares_inner(state: &AppState, account_id: &str) -> Res
     let (rows, pauses) = tokio::join!(client.list_folder_shares(), super::link_pause::fetch_pauses(state, account_id));
     let rows = rows.map_err(|e| AppError::Hcfs(format!("list_folder_shares: {e}")))?;
 
-    let keystore = SqliteShareKeystore::new(pool.clone());
+    let keystore = SqliteShareKeystore::for_account(pool.clone(), account_id);
     let mut secrets_by_hash = folder_share_secrets_by_hash(&keystore)?;
     let hashes: Vec<String> = rows.iter().map(|row| row.token_hash.clone()).collect();
     super::owner_wrap::sync_folder_wraps(state, account_id, &keystore, &mut secrets_by_hash, &hashes).await;
@@ -1900,7 +1900,7 @@ pub async fn reshare_folder_link_inner(state: &AppState, account_id: &str, share
     let (folder_label, path_prefix) = origin::folder_origin(pool, &owner, share_token)
         .await?
         .ok_or_else(|| AppError::Validation(RESHARE_ELSEWHERE.into()))?;
-    let keystore = SqliteShareKeystore::new(pool.clone());
+    let keystore = SqliteShareKeystore::for_account(pool.clone(), account_id);
     let secret = keystore
         .get(share_token)
         .map_err(|e| AppError::Hcfs(format!("keystore lookup: {e}")))?
@@ -1975,7 +1975,7 @@ pub async fn hcfs_revoke_folder_share(state: tauri::State<'_, AppState>, share_t
 pub async fn revoke_folder_share_inner(state: &AppState, account_id: &str, share_token: &str) -> Result<()> {
     let pool = state.pool()?;
     let client = build_account_client(pool, account_id).await?;
-    let keystore = SqliteShareKeystore::new(pool.clone());
+    let keystore = SqliteShareKeystore::for_account(pool.clone(), account_id);
     let owner = account_key(account_id);
     let origin_row = origin::folder_origin(pool, &owner, share_token).await.ok().flatten();
     match client.revoke_folder_share(share_token, &keystore).await {
@@ -2218,7 +2218,7 @@ pub async fn hcfs_list_shares(state: tauri::State<'_, AppState>) -> Result<Vec<S
     let account_id = state.current_account_id()?;
     let pool = state.pool()?;
     let client = build_account_client(pool, &account_id).await?;
-    let keystore = SqliteShareKeystore::new(pool.clone());
+    let keystore = SqliteShareKeystore::for_account(pool.clone(), &account_id);
     let summaries = client.list_shares().await.map_err(|e| AppError::Hcfs(format!("list_shares: {e}")))?;
 
     // Rebuild the share URL per row from the keystore. We do this with
@@ -2345,7 +2345,7 @@ pub async fn hcfs_revoke_share(state: tauri::State<'_, AppState>, share_token: S
     });
 
     let client = build_account_client(pool, &account_id).await?;
-    let keystore = SqliteShareKeystore::new(pool.clone());
+    let keystore = SqliteShareKeystore::for_account(pool.clone(), &account_id);
     client
         .revoke_share(&share_token, &keystore)
         .await
@@ -2437,6 +2437,8 @@ pub async fn hcfs_clear_share_history(state: tauri::State<'_, AppState>) -> Resu
 
 #[cfg(test)]
 mod tests {
+    /// The account every keystore handle in these tests belongs to.
+    const TEST_ACCOUNT: &str = "5TestShareKeystoreAccount";
     #[test]
     fn only_a_real_token_hash_shape_is_accepted() {
         use super::is_folder_share_token_hash;
@@ -3297,7 +3299,7 @@ mod tests {
         let pool = SqlitePoolOptions::new().max_connections(1).connect_with(opts).await.expect("pool");
         crate::utils::schema::ensure_table_schema(&pool).await.expect("schema");
 
-        let keystore = SqliteShareKeystore::new(pool);
+        let keystore = SqliteShareKeystore::for_account(pool, TEST_ACCOUNT);
         let secret = ShareSecret::Public([9u8; 32]);
         keystore.put("minted-token", &secret).expect("put");
 

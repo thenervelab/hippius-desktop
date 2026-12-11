@@ -50,17 +50,24 @@ use super::insights::{Api, REQUEST_TIMEOUT};
 #[derive(Clone, Debug)]
 pub(crate) struct FileLinkKeys {
     pool: SqlitePool,
+    /// The account's `account_key`; every read and write is scoped to it, as
+    /// in `SqliteShareKeystore`.
+    owner: String,
 }
 
 impl FileLinkKeys {
-    pub(crate) fn new(pool: SqlitePool) -> Self {
-        Self { pool }
+    pub(crate) fn for_account(pool: SqlitePool, account_id: &str) -> Self {
+        Self {
+            pool,
+            owner: crate::auth::account_key::account_key(account_id),
+        }
     }
 
     /// The share key kept for `token`, if any.
     pub(crate) async fn get(&self, token: &str) -> Result<Option<[u8; 32]>, ShareError> {
-        let stored: Option<Vec<u8>> = sqlx::query_scalar("SELECT share_key FROM share_file_link_key WHERE share_token = ?")
+        let stored: Option<Vec<u8>> = sqlx::query_scalar("SELECT share_key FROM share_file_link_key WHERE share_token = ? AND owner = ?")
             .bind(token)
+            .bind(&self.owner)
             .fetch_optional(&self.pool)
             .await
             .map_err(keys_db)?;
@@ -76,15 +83,17 @@ impl FileLinkKeys {
     /// one.
     pub(crate) async fn keep(&self, token: &str, link_secret: &[u8; 32], share_key: &[u8; 32]) -> Result<(), ShareError> {
         sqlx::query(
-            "INSERT INTO share_file_link_key (share_token, share_key) \
-             SELECT ?1, ?2 WHERE EXISTS ( \
+            "INSERT INTO share_file_link_key (share_token, share_key, owner) \
+             SELECT ?1, ?2, ?4 WHERE EXISTS ( \
                  SELECT 1 FROM share_keystore \
-                 WHERE share_token = ?1 AND secret_kind = 'file_link' AND share_key = ?3) \
-             ON CONFLICT(share_token) DO UPDATE SET share_key = excluded.share_key",
+                 WHERE share_token = ?1 AND owner = ?4 AND secret_kind = 'file_link' AND share_key = ?3) \
+             ON CONFLICT(share_token) DO UPDATE SET share_key = excluded.share_key \
+             WHERE share_file_link_key.owner = excluded.owner",
         )
         .bind(token)
         .bind(share_key.as_slice())
         .bind(link_secret.as_slice())
+        .bind(&self.owner)
         .execute(&self.pool)
         .await
         .map(|_| ())
@@ -252,6 +261,8 @@ mod tests {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
     use tempfile::TempDir;
+    /// The account every keystore handle in these tests belongs to.
+    const TEST_ACCOUNT: &str = "5TestShareKeystoreAccount";
 
     const TOKEN: &str = "abcdefghijabcdefghijab";
     const SHARE_KEY: [u8; 32] = [0x42; 32];
@@ -372,7 +383,11 @@ mod tests {
             .create_if_missing(true);
         let pool = SqlitePoolOptions::new().max_connections(1).connect_with(opts).await.expect("pool");
         crate::utils::schema::ensure_table_schema(&pool).await.expect("schema");
-        (dir, SqliteShareKeystore::new(pool.clone()), FileLinkKeys::new(pool))
+        (
+            dir,
+            SqliteShareKeystore::for_account(pool.clone(), TEST_ACCOUNT),
+            FileLinkKeys::for_account(pool, TEST_ACCOUNT),
+        )
     }
 
     /// The reason the key is kept at mint: once the link has an email gate

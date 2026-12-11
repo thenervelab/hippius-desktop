@@ -750,6 +750,12 @@ pub async fn complete_oauth_flow(
         warn!(error = %e, "Could not note the sign-in for this computer's device");
     }
 
+    // Switching accounts without signing out first must not leave the
+    // previous account's share keys on this machine either (F-32).
+    if let Err(e) = crate::shares::keystore::forget_other_accounts(pool, &substrate_address).await {
+        warn!(error = %e, "Could not remove another account's share keys on sign-in");
+    }
+
     // Populate AuthInfo so OAuth users participate in the same
     // get_mnemonic_for_account cache path as mnemonic-login users.
     // OAuth has no eth_address or sr25519_pair — those derive from a

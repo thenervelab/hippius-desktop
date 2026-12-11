@@ -34,18 +34,54 @@ use tokio::task::block_in_place;
 /// SQLite-backed [`ShareKeystore`]. Cheap to clone — `SqlitePool`
 /// is an `Arc` internally — so callers can stash a handle next to
 /// their `HcfsClient` without worrying about lifetimes.
+///
+/// Every handle belongs to one account: it reads and writes only rows whose
+/// `owner` is that account's `account_key`, so a second account signed in on
+/// the same machine never sees the first one's share keys (F-32).
 #[derive(Clone)]
 pub struct SqliteShareKeystore {
     pool: SqlitePool,
+    owner: String,
 }
 
 impl SqliteShareKeystore {
-    /// Build a keystore over an already-initialised pool. The
-    /// `share_keystore` table must exist; `ensure_table_schema`
-    /// creates it on every startup.
-    pub fn new(pool: SqlitePool) -> Self {
-        Self { pool }
+    /// Build `account_id`'s keystore over an already-initialised pool. The
+    /// `share_keystore` table must exist; `ensure_table_schema` creates it on
+    /// every startup.
+    pub fn for_account(pool: SqlitePool, account_id: &str) -> Self {
+        Self {
+            pool,
+            owner: crate::auth::account_key::account_key(account_id),
+        }
     }
+}
+
+/// Delete `account_id`'s share keys (both tables), plus the rows from before
+/// the `owner` column that could not be attributed (`owner = ''`), which no
+/// account can read anyway. Called on sign-out, so the next person to sign in
+/// on this machine inherits none of them.
+pub async fn forget_account(pool: &SqlitePool, account_id: &str) -> Result<(), sqlx::Error> {
+    let owner = crate::auth::account_key::account_key(account_id);
+    delete_where(pool, "owner = ? OR owner = ''", &owner).await
+}
+
+/// Delete every account's share keys except `account_id`'s. Called when an
+/// account signs in, so switching accounts without signing out first leaves
+/// nothing of the previous one behind either.
+pub async fn forget_other_accounts(pool: &SqlitePool, account_id: &str) -> Result<(), sqlx::Error> {
+    let owner = crate::auth::account_key::account_key(account_id);
+    delete_where(pool, "owner != ?", &owner).await
+}
+
+async fn delete_where(pool: &SqlitePool, predicate: &str, owner: &str) -> Result<(), sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    for table in ["share_file_link_key", "share_keystore"] {
+        sqlx::query(&format!("DELETE FROM {table} WHERE {predicate}"))
+            .bind(owner)
+            .execute(&mut *tx)
+            .await?;
+    }
+    tx.commit().await
 }
 
 /// Run `fut` to completion from a sync context that lives inside a
@@ -85,7 +121,7 @@ const KIND_FILE_LINK_PRIVATE: &str = "file_link_private";
 
 /// Ends a token's opened file link share key (`shares::file_link_key`, the
 /// `share_file_link_key` table) whenever its secret is replaced or forgotten.
-const DELETE_FILE_LINK_KEY: &str = "DELETE FROM share_file_link_key WHERE share_token = ?";
+const DELETE_FILE_LINK_KEY: &str = "DELETE FROM share_file_link_key WHERE share_token = ? AND owner = ?";
 
 /// The 32-byte payload of a `public`, `folder_link` or `file_link` row.
 fn key_bytes(kind: &str, bytes: &[u8]) -> Result<[u8; 32], ShareError> {
@@ -122,6 +158,7 @@ fn decode_secret(kind: &str, bytes: Vec<u8>) -> Result<ShareSecret, ShareError> 
 impl ShareKeystore for SqliteShareKeystore {
     fn put(&self, token: &str, secret: &ShareSecret) -> Result<(), ShareError> {
         let pool = self.pool.clone();
+        let owner = self.owner.clone();
         let token = token.to_owned();
         // sqlx needs owned data whose lifetime spans the await, so we copy.
         // The temporary heap allocation holds the secret until this scope
@@ -140,30 +177,44 @@ impl ShareKeystore for SqliteShareKeystore {
             // opened share key (`shares::file_link_key`) land together. A share
             // key opened under the previous secret belongs to that secret only.
             let mut tx = pool.begin().await.map_err(map_db)?;
-            sqlx::query(
-                "INSERT INTO share_keystore (share_token, secret_kind, share_key) \
-                 VALUES (?, ?, ?) \
+            // The update is limited to this account's own row: a token held
+            // by another account is never overwritten or taken over.
+            let written = sqlx::query(
+                "INSERT INTO share_keystore (share_token, owner, secret_kind, share_key) \
+                 VALUES (?, ?, ?, ?) \
                  ON CONFLICT(share_token) DO UPDATE SET \
                      secret_kind = excluded.secret_kind, \
-                     share_key   = excluded.share_key",
+                     share_key   = excluded.share_key \
+                 WHERE share_keystore.owner = excluded.owner",
             )
             .bind(&token)
+            .bind(&owner)
             .bind(kind)
             .bind(&bytes)
             .execute(&mut *tx)
             .await
             .map_err(map_db)?;
-            sqlx::query(DELETE_FILE_LINK_KEY).bind(&token).execute(&mut *tx).await.map_err(map_db)?;
+            if written.rows_affected() == 0 {
+                return Err(ShareError::Keystore("share_keystore: token belongs to another account".into()));
+            }
+            sqlx::query(DELETE_FILE_LINK_KEY)
+                .bind(&token)
+                .bind(&owner)
+                .execute(&mut *tx)
+                .await
+                .map_err(map_db)?;
             tx.commit().await.map_err(map_db)
         })
     }
 
     fn get(&self, token: &str) -> Result<Option<ShareSecret>, ShareError> {
         let pool = self.pool.clone();
+        let owner = self.owner.clone();
         let token = token.to_owned();
         let row: Option<(String, Vec<u8>)> = run_sync(async move {
-            sqlx::query_as::<_, (String, Vec<u8>)>("SELECT secret_kind, share_key FROM share_keystore WHERE share_token = ?")
+            sqlx::query_as::<_, (String, Vec<u8>)>("SELECT secret_kind, share_key FROM share_keystore WHERE share_token = ? AND owner = ?")
                 .bind(&token)
+                .bind(&owner)
                 .fetch_optional(&pool)
                 .await
                 .map_err(map_db)
@@ -173,15 +224,22 @@ impl ShareKeystore for SqliteShareKeystore {
 
     fn forget(&self, token: &str) -> Result<(), ShareError> {
         let pool = self.pool.clone();
+        let owner = self.owner.clone();
         let token = token.to_owned();
         run_sync(async move {
             let mut tx = pool.begin().await.map_err(map_db)?;
-            sqlx::query("DELETE FROM share_keystore WHERE share_token = ?")
+            sqlx::query("DELETE FROM share_keystore WHERE share_token = ? AND owner = ?")
                 .bind(&token)
+                .bind(&owner)
                 .execute(&mut *tx)
                 .await
                 .map_err(map_db)?;
-            sqlx::query(DELETE_FILE_LINK_KEY).bind(&token).execute(&mut *tx).await.map_err(map_db)?;
+            sqlx::query(DELETE_FILE_LINK_KEY)
+                .bind(&token)
+                .bind(&owner)
+                .execute(&mut *tx)
+                .await
+                .map_err(map_db)?;
             tx.commit().await.map_err(map_db)
         })
     }
@@ -210,6 +268,7 @@ impl SqliteShareKeystore {
             return Ok(HashMap::new());
         }
         let pool = self.pool.clone();
+        let owner = self.owner.clone();
         let owned: Vec<String> = tokens.iter().map(|s| (*s).to_string()).collect();
         run_sync(async move {
             // sqlx 0.8 doesn't expand a `Vec<T>` into an IN-list, so we
@@ -220,9 +279,9 @@ impl SqliteShareKeystore {
             let placeholders = vec!["?"; owned.len()].join(", ");
             let sql = format!(
                 "SELECT share_token, secret_kind, share_key FROM share_keystore \
-                 WHERE share_token IN ({placeholders})"
+                 WHERE owner = ? AND share_token IN ({placeholders})"
             );
-            let mut q = sqlx::query_as::<_, (String, String, Vec<u8>)>(&sql);
+            let mut q = sqlx::query_as::<_, (String, String, Vec<u8>)>(&sql).bind(&owner);
             for t in &owned {
                 q = q.bind(t);
             }
@@ -253,11 +312,14 @@ impl SqliteShareKeystore {
     /// never as a public link to a private share.
     pub fn all_entries(&self) -> Result<Vec<(String, ShareSecret)>, ShareError> {
         let pool = self.pool.clone();
+        let owner = self.owner.clone();
         run_sync(async move {
-            let rows = sqlx::query_as::<_, (String, String, Vec<u8>)>("SELECT share_token, secret_kind, share_key FROM share_keystore")
-                .fetch_all(&pool)
-                .await
-                .map_err(map_db)?;
+            let rows =
+                sqlx::query_as::<_, (String, String, Vec<u8>)>("SELECT share_token, secret_kind, share_key FROM share_keystore WHERE owner = ?")
+                    .bind(&owner)
+                    .fetch_all(&pool)
+                    .await
+                    .map_err(map_db)?;
             Ok(rows
                 .into_iter()
                 .filter_map(|(token, kind, bytes)| decode_secret(&kind, bytes).ok().map(|secret| (token, secret)))
@@ -269,9 +331,12 @@ impl SqliteShareKeystore {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::shares::file_link_key::FileLinkKeys;
     use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
     use std::str::FromStr;
     use tempfile::TempDir;
+    /// The account every keystore handle in these tests belongs to.
+    const TEST_ACCOUNT: &str = "5TestShareKeystoreAccount";
 
     /// Build a tempfile-backed pool so `block_in_place + block_on` cannot
     /// race the in-memory connection lifecycle. `:memory:` URLs give each
@@ -293,7 +358,7 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn put_get_roundtrip() {
         let (_dir, pool) = fresh_pool().await;
-        let ks = SqliteShareKeystore::new(pool);
+        let ks = SqliteShareKeystore::for_account(pool, TEST_ACCOUNT);
         let secret = ShareSecret::Public([42u8; 32]);
         ks.put("tok-1", &secret).expect("put");
         assert_eq!(ks.get("tok-1").expect("get"), Some(secret));
@@ -302,14 +367,14 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn get_missing_returns_none() {
         let (_dir, pool) = fresh_pool().await;
-        let ks = SqliteShareKeystore::new(pool);
+        let ks = SqliteShareKeystore::for_account(pool, TEST_ACCOUNT);
         assert_eq!(ks.get("nope").expect("get"), None);
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn put_replaces_existing_key() {
         let (_dir, pool) = fresh_pool().await;
-        let ks = SqliteShareKeystore::new(pool);
+        let ks = SqliteShareKeystore::for_account(pool, TEST_ACCOUNT);
         let k1 = ShareSecret::Public([1u8; 32]);
         let k2 = ShareSecret::Public([2u8; 32]);
         ks.put("tok", &k1).expect("put-1");
@@ -320,7 +385,7 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn forget_removes_row_and_is_idempotent() {
         let (_dir, pool) = fresh_pool().await;
-        let ks = SqliteShareKeystore::new(pool);
+        let ks = SqliteShareKeystore::for_account(pool, TEST_ACCOUNT);
         ks.put("tok", &ShareSecret::Public([7u8; 32])).expect("put");
         ks.forget("tok").expect("forget");
         assert_eq!(ks.get("tok").expect("get"), None);
@@ -330,7 +395,7 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn get_many_returns_only_known_tokens() {
         let (_dir, pool) = fresh_pool().await;
-        let ks = SqliteShareKeystore::new(pool);
+        let ks = SqliteShareKeystore::for_account(pool, TEST_ACCOUNT);
         let k1 = ShareSecret::Public([1u8; 32]);
         let k3 = ShareSecret::Public([3u8; 32]);
         ks.put("tok-1", &k1).expect("put-1");
@@ -344,7 +409,7 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn all_entries_returns_every_row_with_its_kind() {
         let (_dir, pool) = fresh_pool().await;
-        let ks = SqliteShareKeystore::new(pool);
+        let ks = SqliteShareKeystore::for_account(pool, TEST_ACCOUNT);
         let public = ShareSecret::Public([1u8; 32]);
         let private = ShareSecret::Private(vec![2u8; 89]);
         ks.put("tok-pub", &public).expect("put public");
@@ -358,14 +423,14 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn all_entries_on_an_empty_table_is_empty() {
         let (_dir, pool) = fresh_pool().await;
-        let ks = SqliteShareKeystore::new(pool);
+        let ks = SqliteShareKeystore::for_account(pool, TEST_ACCOUNT);
         assert!(ks.all_entries().expect("all_entries").is_empty());
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn get_many_with_empty_input_avoids_db_round_trip() {
         let (_dir, pool) = fresh_pool().await;
-        let ks = SqliteShareKeystore::new(pool);
+        let ks = SqliteShareKeystore::for_account(pool, TEST_ACCOUNT);
         // Empty input must not build a `WHERE share_token IN ()` query
         // — that's invalid SQL. The early-return path is the contract.
         let map = ks.get_many(&[]).expect("get_many empty");
@@ -393,7 +458,7 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn private_secret_round_trips_and_keeps_its_kind() {
         let (_dir, pool) = fresh_pool().await;
-        let ks = SqliteShareKeystore::new(pool);
+        let ks = SqliteShareKeystore::for_account(pool, TEST_ACCOUNT);
         // 89 bytes: the real wrapped-blob framing (1 + 16 + 24 + 32 + 16).
         let blob: Vec<u8> = (0..89u8).collect();
         let secret = ShareSecret::Private(blob);
@@ -413,7 +478,7 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn put_replaces_kind_as_well_as_bytes() {
         let (_dir, pool) = fresh_pool().await;
-        let ks = SqliteShareKeystore::new(pool);
+        let ks = SqliteShareKeystore::for_account(pool, TEST_ACCOUNT);
         let blob: Vec<u8> = vec![9u8; 89];
 
         ks.put("tok", &ShareSecret::Public([1u8; 32])).expect("put public");
@@ -427,7 +492,7 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn get_many_preserves_the_secret_kind_per_row() {
         let (_dir, pool) = fresh_pool().await;
-        let ks = SqliteShareKeystore::new(pool);
+        let ks = SqliteShareKeystore::for_account(pool, TEST_ACCOUNT);
         let public = ShareSecret::Public([1u8; 32]);
         let private = ShareSecret::Private(vec![2u8; 89]);
         ks.put("pub", &public).expect("put public");
@@ -484,8 +549,9 @@ mod tests {
             .expect("seed legacy row");
 
         crate::utils::schema::ensure_table_schema(&pool).await.expect("migrate");
+        adopt_unowned(&pool).await;
 
-        let ks = SqliteShareKeystore::new(pool.clone());
+        let ks = SqliteShareKeystore::for_account(pool.clone(), TEST_ACCOUNT);
         assert_eq!(
             ks.get("legacy").expect("get"),
             Some(ShareSecret::Public([5u8; 32])),
@@ -507,7 +573,7 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn folder_link_secrets_round_trip_and_keep_their_kind() {
         let (_dir, pool) = fresh_pool().await;
-        let ks = SqliteShareKeystore::new(pool);
+        let ks = SqliteShareKeystore::for_account(pool, TEST_ACCOUNT);
         let public = ShareSecret::FolderLink([4u8; 32]);
         let private = ShareSecret::FolderLinkPrivate(vec![5u8; 89]);
         ks.put("s", &public).expect("put folder link");
@@ -588,8 +654,9 @@ mod tests {
         crate::utils::schema::ensure_table_schema(&pool).await.expect("migrate");
         // A second start finds the new CHECK and leaves the table alone.
         crate::utils::schema::ensure_table_schema(&pool).await.expect("migrate again");
+        adopt_unowned(&pool).await;
 
-        let ks = SqliteShareKeystore::new(pool);
+        let ks = SqliteShareKeystore::for_account(pool, TEST_ACCOUNT);
         assert_eq!(ks.get("pub").expect("get"), Some(ShareSecret::Public([6u8; 32])));
         assert_eq!(ks.get("priv").expect("get"), Some(ShareSecret::Private(vec![7u8; 89])));
         ks.put("link", &ShareSecret::FolderLink([8u8; 32]))
@@ -608,7 +675,7 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn file_link_secrets_round_trip_and_keep_their_kind() {
         let (_dir, pool) = fresh_pool().await;
-        let ks = SqliteShareKeystore::new(pool);
+        let ks = SqliteShareKeystore::for_account(pool, TEST_ACCOUNT);
         let public = ShareSecret::FileLink([4u8; 32]);
         let private = ShareSecret::FileLinkPrivate(vec![5u8; 89]);
         ks.put("s", &public).expect("put file link");
@@ -707,8 +774,9 @@ mod tests {
         crate::utils::schema::ensure_table_schema(&pool).await.expect("migrate");
         // A second start finds the new CHECK and leaves the table alone.
         crate::utils::schema::ensure_table_schema(&pool).await.expect("migrate again");
+        adopt_unowned(&pool).await;
 
-        let ks = SqliteShareKeystore::new(pool.clone());
+        let ks = SqliteShareKeystore::for_account(pool.clone(), TEST_ACCOUNT);
         for (token, secret) in &seeded {
             assert_eq!(ks.get(token).expect("get").as_ref(), Some(secret), "{token} keeps its secret and kind");
         }
@@ -729,8 +797,6 @@ mod tests {
     /// keys.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn the_file_link_key_table_is_created_on_a_fresh_and_an_existing_database() {
-        use crate::shares::file_link_key::FileLinkKeys;
-
         let (_fresh_dir, fresh) = fresh_pool().await;
         let exists: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'share_file_link_key'")
             .fetch_one(&fresh)
@@ -750,8 +816,9 @@ mod tests {
         seed_row(&pool, "pub", "public", &[6u8; 32]).await.expect("seed");
 
         crate::utils::schema::ensure_table_schema(&pool).await.expect("upgrade");
-        let ks = SqliteShareKeystore::new(pool.clone());
-        let keys = FileLinkKeys::new(pool.clone());
+        adopt_unowned(&pool).await;
+        let ks = SqliteShareKeystore::for_account(pool.clone(), TEST_ACCOUNT);
+        let keys = FileLinkKeys::for_account(pool.clone(), TEST_ACCOUNT);
         assert_eq!(ks.get("pub").expect("get"), Some(ShareSecret::Public([6u8; 32])), "keystore rows survive");
         ks.put("file", &ShareSecret::FileLink([1u8; 32])).expect("put");
         keys.keep("file", &[1u8; 32], &[3u8; 32]).await.expect("keep");
@@ -764,5 +831,223 @@ mod tests {
             .execute(&pool)
             .await;
         assert!(short.is_err(), "the CHECK refuses a key that is not 32 bytes: {short:?}");
+    }
+
+    /// Hand rows from before the `owner` column to [`TEST_ACCOUNT`]. Unattributed
+    /// legacy rows belong to nobody; the tests that call this are about the
+    /// `secret_kind` migration keeping rows, not about ownership.
+    async fn adopt_unowned(pool: &SqlitePool) {
+        for table in ["share_keystore", "share_file_link_key"] {
+            sqlx::query(&format!("UPDATE {table} SET owner = ? WHERE owner = ''"))
+                .bind(crate::auth::account_key::account_key(TEST_ACCOUNT))
+                .execute(pool)
+                .await
+                .expect("adopt");
+        }
+    }
+
+    /// The account a second person signs in with on the same machine.
+    const OTHER_ACCOUNT: &str = "5OtherShareKeystoreAccount";
+
+    async fn row_count(pool: &SqlitePool, table: &str) -> i64 {
+        sqlx::query_scalar(&format!("SELECT COUNT(*) FROM {table}"))
+            .fetch_one(pool)
+            .await
+            .expect("count")
+    }
+
+    /// F-32: one account's share keys are invisible to another account on the
+    /// same database, through every read, and its writes cannot touch them.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_second_account_cannot_read_or_overwrite_the_first_accounts_keys() {
+        let (_dir, pool) = fresh_pool().await;
+        let alice = SqliteShareKeystore::for_account(pool.clone(), TEST_ACCOUNT);
+        let bob = SqliteShareKeystore::for_account(pool.clone(), OTHER_ACCOUNT);
+        let secret = ShareSecret::Public([5u8; 32]);
+        alice.put("alice-tok", &secret).expect("put");
+
+        assert_eq!(bob.get("alice-tok").expect("get"), None);
+        assert!(bob.get_many(&["alice-tok"]).expect("get_many").is_empty());
+        assert!(bob.all_entries().expect("all_entries").is_empty());
+
+        bob.forget("alice-tok").expect("forget is a no-op for another account");
+        assert!(
+            bob.put("alice-tok", &ShareSecret::Public([6u8; 32])).is_err(),
+            "a token another account holds is never taken over"
+        );
+        assert_eq!(alice.get("alice-tok").expect("get"), Some(secret), "the owner's row is untouched");
+    }
+
+    /// A kept `#s=` share key is per account too: another account cannot read
+    /// it, nor keep one against the first account's keystore row.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn kept_file_link_keys_are_per_account() {
+        let (_dir, pool) = fresh_pool().await;
+        SqliteShareKeystore::for_account(pool.clone(), TEST_ACCOUNT)
+            .put("file", &ShareSecret::FileLink([1u8; 32]))
+            .expect("put");
+        let alice = FileLinkKeys::for_account(pool.clone(), TEST_ACCOUNT);
+        let bob = FileLinkKeys::for_account(pool.clone(), OTHER_ACCOUNT);
+
+        bob.keep("file", &[1u8; 32], &[4u8; 32]).await.expect("keep");
+        assert_eq!(
+            row_count(&pool, "share_file_link_key").await,
+            0,
+            "no keystore row of bob's, so nothing kept"
+        );
+
+        alice.keep("file", &[1u8; 32], &[3u8; 32]).await.expect("keep");
+        assert_eq!(alice.get("file").await.expect("get"), Some([3u8; 32]));
+        assert_eq!(bob.get("file").await.expect("get"), None);
+    }
+
+    /// What sign-out runs: the account's rows in both tables go, together with
+    /// unattributed rows from before the `owner` column; another account's stay.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn forget_account_deletes_that_accounts_rows_and_unowned_ones_only() {
+        let (_dir, pool) = fresh_pool().await;
+        let alice = SqliteShareKeystore::for_account(pool.clone(), TEST_ACCOUNT);
+        let bob = SqliteShareKeystore::for_account(pool.clone(), OTHER_ACCOUNT);
+        alice.put("alice-file", &ShareSecret::FileLink([1u8; 32])).expect("put");
+        alice.put("alice-pub", &ShareSecret::Public([2u8; 32])).expect("put");
+        FileLinkKeys::for_account(pool.clone(), TEST_ACCOUNT)
+            .keep("alice-file", &[1u8; 32], &[3u8; 32])
+            .await
+            .expect("keep");
+        bob.put("bob-pub", &ShareSecret::Public([4u8; 32])).expect("put");
+        sqlx::query("INSERT INTO share_keystore (share_token, owner, secret_kind, share_key) VALUES ('legacy', '', 'public', ?)")
+            .bind(vec![7u8; 32])
+            .execute(&pool)
+            .await
+            .expect("legacy row");
+
+        forget_account(&pool, TEST_ACCOUNT).await.expect("forget_account");
+
+        assert!(alice.all_entries().expect("all").is_empty());
+        assert_eq!(row_count(&pool, "share_file_link_key").await, 0, "the kept share key goes too");
+        let left: Vec<String> = sqlx::query_scalar("SELECT share_token FROM share_keystore")
+            .fetch_all(&pool)
+            .await
+            .expect("rows");
+        assert_eq!(left, vec!["bob-pub".to_string()], "only the other account's row is left");
+    }
+
+    /// What signing in runs: every other account's rows go (an account switch
+    /// without a sign-out), the signed-in account's stay.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn forget_other_accounts_keeps_only_the_signed_in_accounts_rows() {
+        let (_dir, pool) = fresh_pool().await;
+        let alice = SqliteShareKeystore::for_account(pool.clone(), TEST_ACCOUNT);
+        let bob = SqliteShareKeystore::for_account(pool.clone(), OTHER_ACCOUNT);
+        alice.put("alice-file", &ShareSecret::FileLink([1u8; 32])).expect("put");
+        FileLinkKeys::for_account(pool.clone(), TEST_ACCOUNT)
+            .keep("alice-file", &[1u8; 32], &[3u8; 32])
+            .await
+            .expect("keep");
+        bob.put("bob-pub", &ShareSecret::Public([4u8; 32])).expect("put");
+
+        forget_other_accounts(&pool, OTHER_ACCOUNT).await.expect("forget_other_accounts");
+
+        assert_eq!(row_count(&pool, "share_keystore").await, 1);
+        assert_eq!(row_count(&pool, "share_file_link_key").await, 0);
+        assert_eq!(bob.get("bob-pub").expect("get"), Some(ShareSecret::Public([4u8; 32])));
+    }
+
+    /// An install from before the `owner` column: a row this device recorded
+    /// one minting account for (`share_origin` / `folder_share_origin`) goes to
+    /// that account; a row with no record, or with two different accounts on
+    /// record, is readable by nobody. Its kept `#s=` share key follows its
+    /// keystore row.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn rows_from_before_the_owner_column_go_only_to_an_unambiguous_owner() {
+        let dir = TempDir::new().expect("tempdir");
+        let opts = SqliteConnectOptions::from_str(&format!("sqlite://{}", dir.path().join("pre-owner.db").display()))
+            .expect("opts")
+            .create_if_missing(true);
+        let pool = SqlitePoolOptions::new().max_connections(1).connect_with(opts).await.expect("pool");
+        // The schema as it was: everything current, but the two share-key
+        // tables without `owner`.
+        crate::utils::schema::ensure_table_schema(&pool).await.expect("schema");
+        for sql in [
+            "DROP TABLE share_keystore",
+            "DROP TABLE share_file_link_key",
+            "CREATE TABLE share_keystore (
+                share_token TEXT PRIMARY KEY,
+                secret_kind TEXT NOT NULL DEFAULT 'public'
+                            CHECK (secret_kind IN ('public', 'private', 'folder_link', 'folder_link_private', 'file_link', 'file_link_private')),
+                share_key BLOB NOT NULL,
+                created_at INTEGER NOT NULL DEFAULT (unixepoch()),
+                CHECK (
+                    (secret_kind IN ('public', 'folder_link', 'file_link') AND length(share_key) = 32)
+                 OR (secret_kind IN ('private', 'folder_link_private', 'file_link_private') AND length(share_key) > 32)
+                )
+            )",
+            "CREATE TABLE share_file_link_key (
+                share_token TEXT PRIMARY KEY,
+                share_key BLOB NOT NULL CHECK (length(share_key) = 32),
+                created_at INTEGER NOT NULL DEFAULT (unixepoch())
+            )",
+        ] {
+            sqlx::query(sql).execute(&pool).await.expect("old schema");
+        }
+        let alice_key = crate::auth::account_key::account_key(TEST_ACCOUNT);
+        let bob_key = crate::auth::account_key::account_key(OTHER_ACCOUNT);
+        for (token, kind) in [
+            ("file-origin", "file_link"),
+            ("folder-origin", "public"),
+            ("no-origin", "public"),
+            ("two-owners", "public"),
+        ] {
+            seed_row(&pool, token, kind, &[1u8; 32]).await.expect("seed");
+        }
+        sqlx::query("INSERT INTO share_file_link_key (share_token, share_key) VALUES ('file-origin', ?)")
+            .bind(vec![3u8; 32])
+            .execute(&pool)
+            .await
+            .expect("kept key");
+        for (table, token, owner) in [
+            ("share_origin", "file-origin", &alice_key),
+            ("folder_share_origin", "folder-origin", &alice_key),
+            ("share_origin", "two-owners", &alice_key),
+            ("folder_share_origin", "two-owners", &bob_key),
+        ] {
+            sqlx::query(&format!(
+                "INSERT INTO {table} (share_token, owner, folder_label, {}) VALUES (?, ?, 'default', 'x')",
+                if table == "share_origin" { "relative_path" } else { "path_prefix" }
+            ))
+            .bind(token)
+            .bind(owner)
+            .execute(&pool)
+            .await
+            .expect("origin");
+        }
+
+        crate::utils::schema::ensure_table_schema(&pool).await.expect("upgrade");
+
+        let alice = SqliteShareKeystore::for_account(pool.clone(), TEST_ACCOUNT);
+        let bob = SqliteShareKeystore::for_account(pool.clone(), OTHER_ACCOUNT);
+        let mut alices: Vec<String> = alice.all_entries().expect("all").into_iter().map(|(t, _)| t).collect();
+        alices.sort();
+        assert_eq!(alices, vec!["file-origin".to_string(), "folder-origin".to_string()]);
+        assert!(bob.all_entries().expect("all").is_empty(), "an ambiguous row goes to nobody");
+        assert_eq!(
+            FileLinkKeys::for_account(pool.clone(), TEST_ACCOUNT)
+                .get("file-origin")
+                .await
+                .expect("get"),
+            Some([3u8; 32]),
+            "the kept share key follows its keystore row"
+        );
+        let unowned: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM share_keystore WHERE owner = ''")
+            .fetch_one(&pool)
+            .await
+            .expect("count");
+        assert_eq!(unowned, 2, "no-origin and two-owners stay unowned");
+
+        // A later start changes nothing, and the next sign-out clears the
+        // unowned rows along with the account's own.
+        crate::utils::schema::ensure_table_schema(&pool).await.expect("a second start");
+        forget_account(&pool, OTHER_ACCOUNT).await.expect("forget");
+        assert_eq!(row_count(&pool, "share_keystore").await, 2, "only alice's two rows are left");
     }
 }

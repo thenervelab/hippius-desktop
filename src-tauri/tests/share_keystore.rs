@@ -43,7 +43,7 @@ async fn fresh_pool() -> (TempDir, sqlx::SqlitePool) {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn share_keystore_round_trip_via_public_api() {
     let (_dir, pool) = fresh_pool().await;
-    let ks = SqliteShareKeystore::new(pool);
+    let ks = SqliteShareKeystore::for_account(pool, "5KeystoreTestAcct");
 
     let token = "tok-integration";
     let secret = ShareSecret::Public([9u8; 32]);

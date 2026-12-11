@@ -23,6 +23,25 @@ fn logout_full_clears_the_chat_unread_badge_after_auth_clear() {
     assert!(badge > auth_clear, "the badge reset must run after the session is cleared");
 }
 
+/// `logout_full` signs out of chat and deletes the account's share keys, both
+/// AFTER the session is cleared (a failed clear leaves the user signed in) and
+/// for the account being signed out, not the (already cleared) active one.
+#[test]
+fn logout_full_signs_out_of_chat_and_forgets_share_keys_after_auth_clear() {
+    let body = &LOGOUT_RS[LOGOUT_RS.find("pub async fn logout_full").expect("logout_full exists")..];
+    let auth_clear = body
+        .find("auth_logout_internal(&state, &account_id).await?;")
+        .expect("logout_full clears auth");
+    for call in [
+        "remove_chat_session(&account_id).await",
+        "revoke_chat_session(&http, &session, CHAT_REVOKE_TIMEOUT)",
+        "crate::shares::keystore::forget_account(pool, &account_id)",
+    ] {
+        let at = body.find(call).unwrap_or_else(|| panic!("logout_full must call {call}"));
+        assert!(at > auth_clear, "{call} must run after the session is cleared");
+    }
+}
+
 #[test]
 fn unread_badge_commands_are_registered() {
     for cmd in [

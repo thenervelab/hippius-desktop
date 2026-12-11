@@ -443,7 +443,7 @@ pub async fn share_set_gate(
 /// on this computer (`shares::file_link_key`).
 async fn keep_file_link_key(state: &AppState, account_id: &str, share_token: &str) -> Result<()> {
     let pool = state.pool()?;
-    let keystore = super::SqliteShareKeystore::new(pool.clone());
+    let keystore = super::SqliteShareKeystore::for_account(pool.clone(), account_id);
     let held_back = |e: &dyn std::fmt::Display| {
         warn!(error = %e, "email gate held back: the link's share key is not kept");
         AppError::Validation(KEY_NOT_KEPT.into())
@@ -463,7 +463,7 @@ async fn keep_file_link_key(state: &AppState, account_id: &str, share_token: &st
     super::file_link_key::keep_before_gate(
         &client,
         Some(&owner),
-        &super::file_link_key::FileLinkKeys::new(pool.clone()),
+        &super::file_link_key::FileLinkKeys::for_account(pool.clone(), account_id),
         share_token,
         &link_secret,
     )

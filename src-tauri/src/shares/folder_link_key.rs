@@ -186,7 +186,7 @@ pub(crate) async fn folder_comment_key_for(state: &AppState, account_id: &str, t
         }
     };
     let pool = state.pool().map_err(|_| KeyUnavailable::NotOnDevice)?;
-    let keystore = SqliteShareKeystore::new(pool.clone());
+    let keystore = SqliteShareKeystore::for_account(pool.clone(), account_id);
     let mut secrets: HashMap<String, (String, ShareSecret)> = super::commands::folder_share_secrets_by_hash(&keystore).unwrap_or_default();
     if !secrets.contains_key(token_hash) {
         super::owner_wrap::sync_folder_wraps(state, account_id, &keystore, &mut secrets, &[token_hash.to_string()]).await;
