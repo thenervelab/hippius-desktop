@@ -8,7 +8,8 @@
 //! touches that chip.
 //!
 //! Every command forwards the API's JSON as-is, except that the catalogue
-//! gains `included_people` per sharing plan ([`with_included_people`]). The
+//! gains `included_people` per sharing plan ([`with_included_people`]) and
+//! the card checkout's `checkout_url` must pass the payment-link check. The
 //! shapes are owned by the frontend's `drive-plans.ts`, the same file the
 //! console uses, so the two clients cannot drift on what a plan or a
 //! subscription looks like.
@@ -122,13 +123,31 @@ pub async fn start_drive_card_checkout(
     period: Option<String>,
     return_to: Option<String>,
 ) -> Result<Value, AppError> {
+    start_drive_card_checkout_with(&client(&state)?, &account_id, plan, period, return_to).await
+}
+
+/// [`start_drive_card_checkout`] against a given client, so it is testable
+/// against a mock API without a Tauri runtime.
+///
+/// The one exception to "forwarded as-is": the `checkout_url` the frontend
+/// opens is checked to be a Stripe Checkout page first, and the whole answer
+/// is refused otherwise ([`crate::billing::payment_link`]).
+pub async fn start_drive_card_checkout_with(
+    client: &ApiClient,
+    account_id: &SessionAccount,
+    plan: String,
+    period: Option<String>,
+    return_to: Option<String>,
+) -> Result<Value, AppError> {
     let body = json!({
         "plan": plan,
         "period": period.unwrap_or_else(|| "monthly".into()),
         "payment": "card",
         "return_to": return_to,
     });
-    Ok(client(&state)?.post::<Value, _>(SUBSCRIPTION, &body, &account_id).await?)
+    let mut out = client.post::<Value, _>(SUBSCRIPTION, &body, account_id).await?;
+    crate::billing::payment_link::check_payment_link_field(&mut out, "checkout_url")?;
+    Ok(out)
 }
 
 /// Progress of a card checkout: pending, paid (minting), fulfilled or failed.

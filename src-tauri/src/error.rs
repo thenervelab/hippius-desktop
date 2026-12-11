@@ -90,6 +90,13 @@ pub enum AppError {
     #[error("Your system keychain is locked. Unlock it and try again.")]
     KeychainUnavailable,
 
+    /// A payment or billing-portal link from the billing API is not an
+    /// `https` page on Stripe's hosted-payment hosts, so it is not handed to
+    /// the browser (`billing::payment_link`). Its own kind
+    /// (`kind: "UntrustedPaymentLink"`) with the user copy as its message.
+    #[error("This payment page could not be verified as Stripe's, so it was not opened. Try again, or contact support if this keeps happening.")]
+    UntrustedPaymentLink,
+
     #[error("{0}")]
     NotReady(NotReadyKind),
 
@@ -488,6 +495,7 @@ impl AppError {
             Self::Auth(msg) => is_boot_gap_auth(msg),
             Self::SessionRejected
             | Self::KeychainUnavailable
+            | Self::UntrustedPaymentLink
             | Self::Db(_)
             | Self::Io(_)
             | Self::Http(_)
@@ -623,6 +631,7 @@ impl Serialize for AppError {
             Self::ChallengeRefused => "ChallengeRefused",
             Self::SessionRejected => "SessionRejected",
             Self::KeychainUnavailable => "KeychainUnavailable",
+            Self::UntrustedPaymentLink => "UntrustedPaymentLink",
             Self::NotReady(_) => "NotReady",
             Self::Progress(_) => "Progress",
             Self::Lock(_) => "Lock",
@@ -1110,6 +1119,7 @@ mod tests {
             AppError::ChallengeRefused,
             AppError::SessionRejected,
             AppError::KeychainUnavailable,
+            AppError::UntrustedPaymentLink,
             AppError::NotReady(NotReadyKind::ConfigMissing),
             AppError::Progress("tracker".into()),
             AppError::Lock("poisoned".into()),
@@ -1132,6 +1142,7 @@ mod tests {
             "ChallengeRefused",
             "SessionRejected",
             "KeychainUnavailable",
+            "UntrustedPaymentLink",
             "NotReady",
             "Progress",
             "Lock",
