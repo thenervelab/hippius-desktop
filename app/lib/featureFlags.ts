@@ -219,3 +219,13 @@ export const SCREEN_CAPTURE_ENABLED = true;
  */
 export const DRIVE_MOVE_ENABLED = true;
 
+
+/**
+ * Golden Hippo, the December gift campaign (the same campaign as the
+ * Hippius Drive web app and the console): the gift card in the sidebar, the
+ * banner, the gift dialog and the bell's "This week's gift is ready". On in
+ * every lane: the campaign is live, and the server decides when it runs
+ * (off, between rounds and ended all hide or quiet the card). When `false`,
+ * `GoldenHippoProvider` renders its children only and makes no request.
+ */
+export const GOLDEN_HIPPO_ENABLED = true;

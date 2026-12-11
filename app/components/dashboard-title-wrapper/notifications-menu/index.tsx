@@ -18,6 +18,7 @@ import { useNotificationPreferences } from "@/app/lib/hooks/useNotificationPrefe
 import { useNotifications } from "@/lib/hooks/useNotifications";
 import { deleteAllNotifications } from "@/app/lib/helpers/notificationsDb";
 import ArchiveAllConfirmationDialog from "@/components/page-sections/notifications/ArchiveAllConfirmationDialog";
+import { useGoldenHippo } from "@/components/golden-hippo/GoldenHippoProvider";
 
 type Props = {
   className?: string;
@@ -31,7 +32,11 @@ export default function NotificationMenu({ className = "delay-500" }: Props) {
   // the session account), ensuring the unread count is available immediately.
   const { refresh } = useNotifications();
   const refreshUnread = useSetAtom(refreshUnreadCountAtom);
-  const [count] = useAtom(unreadCountAtom);
+  const [storedUnread] = useAtom(unreadCountAtom);
+  // The gift's "This week's gift is ready" counts as unread too, per round,
+  // until it is clicked or the gift is opened (`golden-hippo/bell.ts`).
+  const giftUnread = useGoldenHippo()?.bellItem?.unread ? 1 : 0;
+  const count = storedUnread + giftUnread;
   const [menuValue, setMenuValue] = useState<string>("");
   // Delete-all confirmation. Owned here — NOT inside the dropdown content —
   // because opening a modal steals focus and closes the menu, which would

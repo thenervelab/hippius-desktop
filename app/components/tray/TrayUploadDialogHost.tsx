@@ -8,6 +8,7 @@ import { hasConfiguredDrivesAtom } from "@/app/lib/global-atoms/unpinAtoms";
 import { uploadToIpfsAndSubmitToBlockcahinRequestStateAtom } from "@/app/components/page-sections/drive/atoms/query-atoms";
 import { useCreditCheck } from "@/app/lib/hooks/useCreditCheck";
 import { TRAY_OPEN_UPLOAD_EVENT } from "@/app/lib/tray/trayDrop";
+import { OPEN_UPLOAD_DIALOG_EVENT } from "@/app/lib/drive/uploadDialogRequest";
 import UploadFileDialog from "@/app/components/page-sections/drive/UploadFileDialog";
 
 /** Said when there is no drive to upload into yet (the Upload button's words). */
@@ -19,7 +20,8 @@ export const UPLOAD_ALREADY_RUNNING =
 
 /**
  * Opens the "Upload File" dialog over whatever page the main window shows
- * when the tray popover's Upload tile is pressed (`TRAY_OPEN_UPLOAD_EVENT`).
+ * when the tray popover's Upload tile is pressed (`TRAY_OPEN_UPLOAD_EVENT`),
+ * or when the main window asks for it (`OPEN_UPLOAD_DIALOG_EVENT`).
  * It is the same dialog the Drive and Recent Files Upload buttons open
  * (`UploadFileDialog`), behind the same gates in the same order: room to
  * upload first (the plan dialog explains a refusal), then a drive to upload
@@ -58,6 +60,11 @@ export default function TrayUploadDialogHost() {
     return () => {
       void unlisten.then((fn) => fn());
     };
+  }, []);
+  useEffect(() => {
+    const onRequest = () => void requestRef.current();
+    window.addEventListener(OPEN_UPLOAD_DIALOG_EVENT, onRequest);
+    return () => window.removeEventListener(OPEN_UPLOAD_DIALOG_EVENT, onRequest);
   }, []);
 
   const close = useCallback(() => setOpen(false), []);
