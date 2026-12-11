@@ -1328,60 +1328,160 @@ fn every_apt_call_goes_through_the_retry_wrapper() {
     }
 }
 
+fn collect_yaml_strings(value: &serde_yaml::Value, out: &mut Vec<String>) {
+    match value {
+        serde_yaml::Value::String(s) => out.push(s.clone()),
+        serde_yaml::Value::Sequence(seq) => {
+            for item in seq {
+                collect_yaml_strings(item, out);
+            }
+        }
+        serde_yaml::Value::Mapping(map) => {
+            for (_, v) in map {
+                collect_yaml_strings(v, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn triggers_on_pull_request(document: &serde_yaml::Value) -> bool {
+    let on = document.get("on").or_else(|| document.get(serde_yaml::Value::Bool(true)));
+    match on {
+        Some(serde_yaml::Value::String(s)) => s == "pull_request",
+        Some(serde_yaml::Value::Sequence(seq)) => seq.iter().any(|v| v.as_str() == Some("pull_request")),
+        Some(serde_yaml::Value::Mapping(map)) => map.contains_key(serde_yaml::Value::String("pull_request".into())),
+        _ => false,
+    }
+}
+
+fn assert_release_linux_builds_stay_on_ubuntu_2204() {
+    for lane in ["tauri-staging.yml", "tauri-beta.yml"] {
+        let text = repo_file(&format!("../.github/workflows/{lane}"));
+        let doc: serde_yaml::Value = serde_yaml::from_str(&text).unwrap_or_else(|err| panic!("{lane} parses: {err}"));
+        assert_eq!(
+            doc["jobs"]["publish-tauri-linux"]["runs-on"].as_str(),
+            Some("ubuntu-22.04"),
+            "{lane} publish-tauri-linux must stay pinned to ubuntu-22.04"
+        );
+    }
+    let build_text = repo_file("../.github/workflows/tauri-build.yml");
+    let build_doc: serde_yaml::Value = serde_yaml::from_str(&build_text).expect("tauri-build.yml parses");
+    let publish_tauri = &build_doc["jobs"]["publish-tauri"];
+    let publish_runs_on = publish_tauri["runs-on"].as_str().unwrap_or_default();
+    assert!(
+        !publish_runs_on.contains("CI_RUNS_ON"),
+        "tauri-build.yml publish-tauri runs-on must not use CI_RUNS_ON: {publish_runs_on}"
+    );
+    let include = publish_tauri["strategy"]["matrix"]["include"]
+        .as_sequence()
+        .expect("tauri-build.yml publish-tauri declares strategy.matrix.include");
+    assert!(
+        include.iter().any(|entry| entry["platform"].as_str() == Some("ubuntu-22.04")),
+        "tauri-build.yml publish-tauri must keep its ubuntu-22.04 Linux build leg"
+    );
+    assert!(
+        include
+            .iter()
+            .all(|entry| !entry["platform"].as_str().unwrap_or_default().contains("CI_RUNS_ON")),
+        "tauri-build.yml publish-tauri matrix must not route release builds onto CI_RUNS_ON"
+    );
+}
+
 /// This repo is public, and the Linux CI jobs can run on our own runners
 /// (`vars.CI_RUNS_ON_LINUX*`). Those must never execute code from outside
-/// the repo: every such job routes a fork's pull request to GitHub-hosted
-/// `ubuntu-latest`, and the workflow has no trigger that runs outside code
-/// with repo rights. A dropped guard fails nothing, the fork's code simply
-/// runs on our machine. The release builds stay hosted on ubuntu-22.04: that
-/// image's glibc is the oldest the Linux app supports, and a newer runner
-/// would silently raise it.
+/// the repo: every PR-triggered job that picks its runner from a variable
+/// routes a fork's pull request to GitHub-hosted `ubuntu-latest`, and no
+/// workflow has a trigger that runs outside code with repo rights. A dropped
+/// guard fails nothing, the fork's code simply runs on our machine. The
+/// Linux release **build** jobs stay hosted on ubuntu-22.04: that image's
+/// glibc is the oldest the Linux app supports, and a newer runner would
+/// silently raise it.
 #[test]
 fn our_own_runners_never_run_a_fork_pull_request() {
     const FORK_GUARD: &str = "${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && ";
     const HOSTED_FALLBACK: &str = "|| 'ubuntu-latest' }}";
 
-    let ci = repo_file("../.github/workflows/ci.yml");
-    for line in code_lines(&ci) {
-        for trigger in ["pull_request_target", "workflow_run", "issue_comment"] {
-            assert!(!line.contains(trigger), "ci.yml must not run on `{trigger}`: {line}");
-        }
-    }
+    let mut workflow_files = Vec::new();
+    let workflows_dir = std::path::PathBuf::from(format!("{}/../.github/workflows", env!("CARGO_MANIFEST_DIR")));
+    collect_yaml_files(&workflows_dir, ".github/workflows", &mut workflow_files);
 
-    let document: serde_yaml::Value = serde_yaml::from_str(&ci).expect("ci.yml parses");
-    let mut guarded = 0;
-    for (name, job) in document["jobs"].as_mapping().expect("ci.yml has jobs") {
-        let name = name.as_str().unwrap_or_default();
-        let runs_on = job["runs-on"].as_str().unwrap_or_default();
-        if !runs_on.contains("vars.") {
+    let mut guarded_per_workflow: HashMap<String, usize> = HashMap::new();
+    for (label, text) in &workflow_files {
+        for line in code_lines(text) {
+            for trigger in ["pull_request_target", "workflow_run", "issue_comment"] {
+                assert!(!line.contains(trigger), "{label} must not run on `{trigger}`: {line}");
+            }
+        }
+
+        let document: serde_yaml::Value = serde_yaml::from_str(text).unwrap_or_else(|err| panic!("{label} parses: {err}"));
+        if !triggers_on_pull_request(&document) {
             continue;
         }
-        assert!(
-            runs_on.starts_with(FORK_GUARD) && runs_on.ends_with(HOSTED_FALLBACK),
-            "ci.yml job {name} picks its runner from a variable without the fork guard and the hosted fallback: {runs_on}"
-        );
-        guarded += 1;
+        let mut guarded = 0;
+        for (name, job) in document["jobs"].as_mapping().unwrap_or_else(|| panic!("{label} has jobs")) {
+            let name = name.as_str().unwrap_or_default();
+            let mut candidates = Vec::new();
+            collect_yaml_strings(&job["runs-on"], &mut candidates);
+            collect_yaml_strings(&job["strategy"]["matrix"], &mut candidates);
+            for expr in candidates {
+                if !expr.contains("vars.") {
+                    continue;
+                }
+                assert!(
+                    expr.starts_with(FORK_GUARD) && expr.ends_with(HOSTED_FALLBACK),
+                    "{label} job {name} picks its runner from a variable without the fork guard and the hosted fallback: {expr}"
+                );
+                guarded += 1;
+            }
+        }
+        guarded_per_workflow.insert(label.clone(), guarded);
     }
-    assert!(guarded > 0, "no ci.yml job reads its runner from a variable any more; update this pin");
-    // The Rust builds read only the large label: deleting it must send them
-    // to GitHub-hosted runners, not down to the light jobs' smaller ones.
+
+    assert!(
+        guarded_per_workflow.get(".github/workflows/ci.yml").copied().unwrap_or(0) > 0,
+        "no ci.yml job reads its runner from a variable any more; update this pin"
+    );
+    assert!(
+        guarded_per_workflow.get(".github/workflows/promotion-order.yml").copied().unwrap_or(0) > 0,
+        "promotion-order.yml must guard its runner variable against fork PRs"
+    );
+
+    let ci_doc: serde_yaml::Value = serde_yaml::from_str(&repo_file("../.github/workflows/ci.yml")).expect("ci.yml parses");
+    let expected_large = format!("{FORK_GUARD}vars.CI_RUNS_ON_LINUX_LARGE {HOSTED_FALLBACK}");
+    // The heavy Linux builds read only the large label: deleting it must send
+    // them to GitHub-hosted runners, not down to the light jobs' smaller ones.
     for name in ["rust-linux-clippy", "rust-linux-test", "capture-runtime-linux"] {
-        let runs_on = document["jobs"][name]["runs-on"].as_str().unwrap_or_default();
-        assert!(
-            runs_on == format!("{FORK_GUARD}vars.CI_RUNS_ON_LINUX_LARGE {HOSTED_FALLBACK}"),
+        let runs_on = ci_doc["jobs"][name]["runs-on"].as_str().unwrap_or_default();
+        assert_eq!(
+            runs_on, expected_large,
             "{name} runs on CI_RUNS_ON_LINUX_LARGE or GitHub-hosted, nothing else: {runs_on}"
         );
     }
+    let video_engine_os = ci_doc["jobs"]["video-engine"]["strategy"]["matrix"]["os"]
+        .as_sequence()
+        .expect("video-engine declares strategy.matrix.os");
+    assert!(
+        video_engine_os.iter().any(|entry| entry.as_str() == Some(expected_large.as_str())),
+        "video-engine's Linux matrix leg runs on CI_RUNS_ON_LINUX_LARGE or GitHub-hosted, with the fork guard"
+    );
     assert_eq!(
-        document["jobs"]["release-deps-linux"]["runs-on"].as_str(),
+        ci_doc["jobs"]["release-deps-linux"]["runs-on"].as_str(),
         Some("ubuntu-22.04"),
         "release-deps-linux proves the packages install on the release image"
     );
 
-    for lane in ["tauri-staging.yml", "tauri-beta.yml", "tauri-build.yml"] {
-        let text = repo_file(&format!("../.github/workflows/{lane}"));
-        assert!(!text.contains("CI_RUNS_ON"), "{lane} must build on GitHub-hosted runners");
-    }
+    let promo_doc: serde_yaml::Value =
+        serde_yaml::from_str(&repo_file("../.github/workflows/promotion-order.yml")).expect("promotion-order.yml parses");
+    assert_eq!(
+        promo_doc["jobs"]["check-promotion-order"]["runs-on"].as_str(),
+        Some(format!("{FORK_GUARD}vars.CI_RUNS_ON_LINUX {HOSTED_FALLBACK}").as_str()),
+        "check-promotion-order runs on CI_RUNS_ON_LINUX or GitHub-hosted, with the fork guard"
+    );
+
+    // The Linux release build jobs stay on ubuntu-22.04 so shipped .deb/.rpm
+    // binaries stay linked against Ubuntu 22.04's glibc (2.35).
+    assert_release_linux_builds_stay_on_ubuntu_2204();
 }
 
 /// Non-comment lines belonging to a top-level TOML `[section]` header.
