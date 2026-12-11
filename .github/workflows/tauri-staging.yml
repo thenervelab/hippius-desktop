@@ -755,12 +755,25 @@ jobs:
     needs: [publish-tauri-macos, publish-tauri-linux, publish-tauri-windows]
     permissions:
       contents: write # upload SHA256SUMS + edit the release notes
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNS_ON_LINUX || 'ubuntu-latest' }}
     steps:
       - name: Checkout (read version -> tag)
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
           persist-credentials: false
+
+      - name: Install gh (our runners)
+        if: runner.environment == 'self-hosted'
+        shell: bash
+        run: |
+          set -euo pipefail
+          pkgs=()
+          command -v gh >/dev/null || pkgs+=(gh)
+          command -v jq >/dev/null || pkgs+=(jq)
+          if [ "${#pkgs[@]}" -gt 0 ]; then
+            bash "$GITHUB_WORKSPACE/scripts/apt-get-retry.sh" update
+            bash "$GITHUB_WORKSPACE/scripts/apt-get-retry.sh" install -y --no-install-recommends "${pkgs[@]}"
+          fi
 
       - name: Attach SHA256SUMS and name the downloads
         shell: bash
