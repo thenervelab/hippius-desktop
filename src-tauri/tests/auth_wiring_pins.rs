@@ -499,7 +499,7 @@ fn oauth_mirror_consume_stays_inside_the_state_lock() {
     let delete_at = body.find("delete_pending_state(").expect("strict path must delete its mirror row");
     let clear_at = body.find("clear_pending_states(").expect("fallback path must drain the mirror");
     let after_block = body
-        .find("let (token, user_id")
+        .find("let base = api_base_url();")
         .expect("marker for the end of the consume block — update this pin if restructured");
     assert!(lock_at < load_at && load_at < after_block, "mirror load must happen inside the lock");
     assert!(

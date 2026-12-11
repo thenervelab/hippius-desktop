@@ -1,15 +1,15 @@
 /**
  * OAuth Callback Page
  * 
- * Handles OAuth redirects from Google, GitHub, and Apple.
- * Exchanges authorization code for token and establishes persistent session.
+ * Handles OAuth redirects from Google, GitHub, and Apple. Rust exchanges the
+ * code; when it cannot tie the callback to the sign-in this computer started,
+ * the page asks the user to confirm the account before anything is saved.
  */
 
 "use client";
 
 import { useEffect, useState, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { invoke } from "@tauri-apps/api/core";
 import { useSetAtom } from "jotai";
 import { useWalletAuth } from "@/app/lib/wallet-auth-context";
 import { Loader2, AlertCircle } from "lucide-react";
@@ -21,6 +21,12 @@ import {
     persistOAuthSessionHint,
 } from "@/app/lib/auth/oauthSessionHint";
 import { oauthCallbackErrorMessage } from "@/app/lib/auth/oauthCallbackError";
+import {
+    completeOAuthCallback,
+    resolveOAuthSignIn,
+    type OAuthAccountToConfirm,
+    type OAuthSessionPayload,
+} from "@/app/lib/auth/oauthCompletion";
 import { activeRecoveryCheckAtom } from "@/app/lib/global-atoms/recoveryAtoms";
 import { checkRecoveryState } from "@/app/lib/utils/recovery";
 import { Button } from "@/components/ui/button";
@@ -35,7 +41,96 @@ export default function OAuthCallbackPage() {
     const { setOAuthSession } = useWalletAuth();
     const setRecoveryCheck = useSetAtom(activeRecoveryCheckAtom);
     const [error, setError] = useState<string | null>(null);
+    // Set when Rust exchanged a callback it could not tie to the sign-in this
+    // computer started: nothing is saved until the user confirms the account.
+    const [accountToConfirm, setAccountToConfirm] = useState<OAuthAccountToConfirm | null>(null);
+    const [answering, setAnswering] = useState(false);
     const hasProcessed = useRef(false);
+
+    // Everything after Rust persisted the session: the token-free hint, the
+    // auth context, the recovery dialog, and the route.
+    const finishSignIn = async (result: OAuthSessionPayload) => {
+        const session: OAuthSession = {
+            token: result.token,
+            userId: result.userId,
+            username: result.username,
+            email: result.email,
+            substrateAddress: result.substrateAddress,
+            provider: result.provider as OAuthSession["provider"],
+            expiresAt: result.expiresAt,
+        };
+
+        // Store in localStorage for session restoration on boot
+        persistOAuthSessionHint(session);
+
+        // Update auth context with OAuth session. The welcome
+        // notification is created by Rust when the session is persisted
+        // (`ensure_welcome_notification`), so there is no FE-side
+        // addNotification call here.
+        await setOAuthSession(session);
+
+        // Populate the recovery atom BEFORE navigating so the
+        // AccountRecoveryDialog renders in the same tick the
+        // (pages) layout mounts. The backend also emits
+        // `oauth_recovery_check_needed` when it persists the session and
+        // the layout's RecoveryEventListener picks that up — this explicit
+        // check is the primary path (no race between emit and
+        // subscribe), the event is belt-and-braces.
+        try {
+            const recoveryCheck = await checkRecoveryState();
+            setRecoveryCheck(recoveryCheck);
+        } catch (err) {
+            console.warn("[OAuthCallback] Recovery check failed:", err);
+            // Fall through — the event listener and Rust gate
+            // will still fire the dialog on the next tick.
+        }
+
+        // Get redirect path from URL params, sessionStorage, or default
+        const urlRedirect = searchParams.get("redirect");
+        const storedRedirect = sessionStorage.getItem("oauth_redirect");
+        const redirectPath = urlRedirect || storedRedirect || "/";
+
+        // Clean up - remove all OAuth-related session storage
+        sessionStorage.removeItem("oauth_redirect");
+
+        // Use replace to avoid back button issues
+        router.replace(redirectPath);
+    };
+
+    const backToLogin = () => {
+        // Mark as manual navigation to prevent deep link re-processing
+        sessionStorage.setItem("manual_navigation", "true");
+        router.replace("/login");
+    };
+
+    const confirmAccount = async () => {
+        if (!accountToConfirm) return;
+        setAnswering(true);
+        try {
+            const session = await resolveOAuthSignIn(true, accountToConfirm.substrateAddress);
+            if (!session) throw new Error("Sign-in was not saved. Please try again.");
+            setAccountToConfirm(null);
+            await finishSignIn(session);
+        } catch (err) {
+            console.error("[OAuthCallback] Account confirmation failed:", err);
+            setAccountToConfirm(null);
+            setError(oauthCallbackErrorMessage(err));
+        } finally {
+            setAnswering(false);
+        }
+    };
+
+    const cancelAccount = async () => {
+        if (!accountToConfirm) return;
+        setAnswering(true);
+        try {
+            await resolveOAuthSignIn(false, accountToConfirm.substrateAddress);
+        } catch (err) {
+            // Nothing was saved either way; the question may already have expired.
+            console.warn("[OAuthCallback] Discarding the sign-in failed:", err);
+        }
+        backToLogin();
+    };
 
     useEffect(() => {
         // Prevent multiple executions
@@ -80,7 +175,6 @@ export default function OAuthCallbackPage() {
 
                 const paramsToUse = fixedSearchParams || searchParams;
 
-                const token = paramsToUse.get("token") || undefined;
                 const code = paramsToUse.get("code") || undefined;
                 // `state` is the CSRF token we minted in start_oauth_flow
                 // and threaded through the callback URL. Forward it to
@@ -90,87 +184,26 @@ export default function OAuthCallbackPage() {
                 const error = paramsToUse.get("error") || undefined;
                 const errorDescription = paramsToUse.get("error_description") || undefined;
 
-                if (!token && !code && !error) {
+                // Only a code exchange signs in. The old direct grant (a token
+                // and the account in the link) is refused by Rust, so it is
+                // not forwarded at all.
+                if (!code && !error) {
                     router.replace("/login");
                     return;
                 }
 
-                const userId = paramsToUse.get("user_id") || paramsToUse.get("id");
-                const username = paramsToUse.get("username");
-                const email = paramsToUse.get("email");
-                const substrateAddress = paramsToUse.get("substrate_address");
-
-                // Call Rust backend to handle token exchange + DB persistence
-                const result = await invoke<{
-                    token: string;
-                    userId: number;
-                    username: string;
-                    email: string;
-                    substrateAddress: string;
-                    provider: string;
-                    expiresAt: string;
-                }>("complete_oauth_flow", {
-                    params: {
-                        token: token || null,
-                        code: code || null,
-                        state: state || null,
-                        error: error || null,
-                        errorDescription: errorDescription || null,
-                        userId: userId ? parseInt(userId, 10) : null,
-                        username: username || null,
-                        email: email || null,
-                        substrateAddress: substrateAddress || null,
-                    },
+                const completion = await completeOAuthCallback({
+                    code: code || null,
+                    state: state || null,
+                    error: error || null,
+                    errorDescription: errorDescription || null,
                 });
 
-                // Map Rust result to OAuthSession for the auth context
-                const session: OAuthSession = {
-                    token: result.token,
-                    userId: result.userId,
-                    username: result.username,
-                    email: result.email,
-                    substrateAddress: result.substrateAddress,
-                    provider: result.provider as OAuthSession["provider"],
-                    expiresAt: result.expiresAt,
-                };
-
-                // Store in localStorage for session restoration on boot
-                persistOAuthSessionHint(session);
-
-                // Update auth context with OAuth session. The welcome
-                // notification is now created by Rust inside
-                // `complete_oauth_flow` via
-                // `ensure_welcome_notification`, so there is no FE-side
-                // addNotification call here anymore.
-                await setOAuthSession(session);
-
-                // Populate the recovery atom BEFORE navigating so the
-                // AccountRecoveryDialog renders in the same tick the
-                // (pages) layout mounts. The backend also emits
-                // `oauth_recovery_check_needed` during
-                // `complete_oauth_flow` and the layout's
-                // RecoveryEventListener picks that up — this explicit
-                // check is the primary path (no race between emit and
-                // subscribe), the event is belt-and-braces.
-                try {
-                    const recoveryCheck = await checkRecoveryState();
-                    setRecoveryCheck(recoveryCheck);
-                } catch (err) {
-                    console.warn("[OAuthCallback] Recovery check failed:", err);
-                    // Fall through — the event listener and Rust gate
-                    // will still fire the dialog on the next tick.
+                if (completion.status === "confirmAccount") {
+                    setAccountToConfirm(completion.account);
+                    return;
                 }
-
-                // Get redirect path from URL params, sessionStorage, or default
-                const urlRedirect = searchParams.get("redirect");
-                const storedRedirect = sessionStorage.getItem("oauth_redirect");
-                const redirectPath = urlRedirect || storedRedirect || "/";
-
-                // Clean up - remove all OAuth-related session storage
-                sessionStorage.removeItem("oauth_redirect");
-
-                // Use replace to avoid back button issues
-                router.replace(redirectPath);
+                await finishSignIn(completion.session);
             } catch (err) {
                 console.error("[OAuthCallback] Failed to process callback:", err);
                 setError(oauthCallbackErrorMessage(err));
@@ -186,9 +219,16 @@ export default function OAuthCallbackPage() {
     // (Terms/Privacy + version, matching `LoginForm`) instead of a bare white
     // page — otherwise the flash between login → callback reads as a jarring
     // unstyled screen, and in dark mode the old `bg-white` blinded the user.
-    const heading = error ? "Authentication Failed" : "Completing Sign In";
+    const heading = error
+        ? "Authentication Failed"
+        : accountToConfirm
+          ? "Confirm your account"
+          : "Completing Sign In";
     const description =
-        error ?? "Please wait while we securely authenticate your account...";
+        error ??
+        (accountToConfirm
+            ? "Only continue if this is the account you just signed in with in your browser."
+            : "Please wait while we securely authenticate your account...");
 
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-white dark:bg-[#0a0a0a]">
@@ -207,6 +247,18 @@ export default function OAuthCallbackPage() {
                     <div className="flex size-12 items-center justify-center rounded-full bg-error-100 dark:bg-error-50/15">
                         <AlertCircle className="size-6 text-error-50" />
                     </div>
+                ) : accountToConfirm ? (
+                    <div className="flex w-full flex-col items-center gap-1 rounded-md bg-grey-90 px-4 py-3 dark:bg-[#2c2c2c]">
+                        <p className="text-[16px] font-medium leading-6 text-grey-10 dark:text-grey-light-100">
+                            Sign in as {accountToConfirm.label || "this account"}?
+                        </p>
+                        <p
+                            className="w-full break-all text-center font-mono text-[12px] leading-[18px] text-grey-60 dark:text-grey-dark-600"
+                            data-testid="oauth-confirm-address"
+                        >
+                            {accountToConfirm.substrateAddress}
+                        </p>
+                    </div>
                 ) : (
                     <Loader2 className="size-6 animate-spin text-primary-50 dark:text-primary-65" />
                 )}
@@ -216,17 +268,28 @@ export default function OAuthCallbackPage() {
                 </p>
 
                 {error ? (
-                    <Button
-                        variant="primary"
-                        className="h-12 w-full"
-                        onClick={() => {
-                            // Mark as manual navigation to prevent deep link re-processing
-                            sessionStorage.setItem("manual_navigation", "true");
-                            router.replace("/login");
-                        }}
-                    >
+                    <Button variant="primary" className="h-12 w-full" onClick={backToLogin}>
                         Back to Login
                     </Button>
+                ) : accountToConfirm ? (
+                    <div className="flex w-full flex-col gap-2">
+                        <Button
+                            variant="primary"
+                            className="h-12 w-full"
+                            disabled={answering}
+                            onClick={confirmAccount}
+                        >
+                            Continue
+                        </Button>
+                        <Button
+                            variant="defaultStable"
+                            className="h-12 w-full"
+                            disabled={answering}
+                            onClick={cancelAccount}
+                        >
+                            Cancel
+                        </Button>
+                    </div>
                 ) : null}
 
                 <div className="h-px w-full bg-grey-80 dark:bg-[#494949]" />

@@ -122,6 +122,7 @@ pub const MAIN_WINDOW_ONLY: &[&str] = &[
     "update_wss_endpoint_command",
     "switch_release_channel",
     "install_update",
+    "resolve_oauth_sign_in",
 ];
 
 /// Whether the window labelled `window` may call `command`.
