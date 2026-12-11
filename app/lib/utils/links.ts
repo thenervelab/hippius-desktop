@@ -22,11 +22,28 @@ export const APP_LINKS: any = {
   // Add more links as needed
 };
 
+/** Whether the app may open `url` as one of its own links: https only. */
+export function isAppLinkAllowed(url: unknown): url is string {
+  if (typeof url !== "string") return false;
+  try {
+    return new URL(url).protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Opens a URL using Tauri's opener plugin
  * @param url The URL to open
  */
 export const openAppLink = async (url: string): Promise<void> => {
+  // A link the app itself opens is always https: a plain-http one could be
+  // read or rewritten on the way (the opener plugin allows http for links
+  // in the user's own documents, which this helper never opens).
+  if (!isAppLinkAllowed(url)) {
+    console.error("Refused to open a non-https app link:", url);
+    return;
+  }
   try {
     await openUrl(url);
   } catch (error) {
