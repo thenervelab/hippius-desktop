@@ -33,12 +33,28 @@ const OTHER_WINDOW_ROUTES = [
   "capture-area",
 ];
 
-function mainWindowOnly(): string[] {
+/** A `pub const NAME: &[&str] = &[...]` list from `ipc_guard.rs`. */
+function guardList(name: string): string[] {
   const src = readFileSync(join(ROOT, "src-tauri", "src", "ipc_guard.rs"), "utf8");
-  const start = src.indexOf("pub const MAIN_WINDOW_ONLY");
+  const start = src.indexOf(`pub const ${name}`);
   const end = src.indexOf("];", start);
-  expect(start, "MAIN_WINDOW_ONLY not found").toBeGreaterThan(-1);
+  expect(start, `${name} not found`).toBeGreaterThan(-1);
   return [...src.slice(start, end).matchAll(/"([a-z0-9_]+)"/g)].map((m) => m[1]);
+}
+
+function mainWindowOnly(): string[] {
+  return guardList("MAIN_WINDOW_ONLY");
+}
+
+/**
+ * What Rust lets each window call (`small_window_allows`): every capture
+ * window the capture set, the preview and the tray their own on top.
+ */
+function windowAllowList(route: string): Set<string> {
+  const allowed = new Set(guardList("CAPTURE_WINDOW_COMMANDS"));
+  if (route === "capture-preview") guardList("CAPTURE_PREVIEW_COMMANDS").forEach((c) => allowed.add(c));
+  if (route === "tray-panel") guardList("TRAY_PANEL_COMMANDS").forEach((c) => allowed.add(c));
+  return allowed;
 }
 
 const EXTENSIONS = ["", ".ts", ".tsx", ".js", "/index.ts", "/index.tsx", "/index.js"];
@@ -130,6 +146,18 @@ describe("main-window-only commands", () => {
       .filter((command) => reachable.has(command))
       .map((command) => `${command} (${reachable.get(command)!.join(", ")})`);
     expect(refused, `${route} would be refused`).toEqual([]);
+  });
+
+  it.each(OTHER_WINDOW_ROUTES)("the %s window calls only what its list allows", (route) => {
+    // Rust refuses a small window anything its list does not name, so a
+    // command reached here and missing there fails at runtime. Add it to the
+    // window's list in ipc_guard.rs on purpose, or keep the window off it.
+    const reachable = commandsReachableFrom(join("app", route, "page.tsx"));
+    const allowed = windowAllowList(route);
+    const missing = [...reachable.keys()]
+      .filter((command) => !allowed.has(command))
+      .map((command) => `${command} (${reachable.get(command)!.join(", ")})`);
+    expect(missing, `${route} would be refused`).toEqual([]);
   });
 
   it.each(OTHER_WINDOW_ROUTES)("the %s window names every command it invokes", (route) => {
