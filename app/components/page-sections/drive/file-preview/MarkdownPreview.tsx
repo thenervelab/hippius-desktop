@@ -1,7 +1,11 @@
 "use client";
 
 import React, { useCallback } from "react";
-import ReactMarkdown, { type Components } from "react-markdown";
+import ReactMarkdown, {
+  type Components,
+  defaultUrlTransform,
+  type UrlTransform,
+} from "react-markdown";
 import remarkGfm from "remark-gfm";
 
 import { previewByteCap } from "@/app/lib/utils/filePreviewType";
@@ -10,6 +14,31 @@ import { PreviewEmpty, PreviewError, PreviewLoading } from "./PreviewState";
 import { PreviewCard, PreviewPane } from "./PreviewSurface";
 import { decodePlainText } from "./PlainTextPreview";
 import { usePreviewResource } from "./usePreviewResource";
+
+/**
+ * An inline `data:image/…` URL: the only picture source a Markdown preview
+ * loads, because it carries its own bytes. `blob:`/`asset:` are not needed —
+ * Markdown text cannot name an object URL the app minted for it.
+ */
+const INLINE_IMAGE_SRC = /^data:image\/[a-z0-9.+-]+[;,]/i;
+
+function isInlineImageSrc(src: unknown): src is string {
+  // Browsers ignore tabs/newlines inside a URL scheme, so strip them first.
+  return (
+    typeof src === "string" &&
+    INLINE_IMAGE_SRC.test(src.replace(/[\t\n\r]/g, "").trim())
+  );
+}
+
+/**
+ * react-markdown's default transform blanks every `data:` URL, which would
+ * hide inline pictures too; keep them on `<img src>` only and defer to the
+ * default (http/https/mailto/relative) everywhere else.
+ */
+const urlTransform: UrlTransform = (url, key, node) =>
+  key === "src" && node.tagName === "img" && isInlineImageSrc(url)
+    ? url
+    : defaultUrlTransform(url);
 
 /**
  * Renderers for the Markdown AST.
@@ -122,16 +151,17 @@ const components: Components = {
       {children}
     </td>
   ),
-  // Images resolve against no base, so only inline `data:` images can load.
-  // A remote `src` simply fails to fetch; it is never a tracking beacon the
-  // preview fires on the user's behalf.
-  img: ({ src, alt }) => (
-    <img
-      src={typeof src === "string" ? src : undefined}
-      alt={alt ?? ""}
-      className="my-3 max-w-full rounded"
-    />
-  ),
+  // Only inline `data:image/…` pictures render; any other `src` (remote,
+  // protocol-relative, relative, script) becomes its alt text, so opening a
+  // synced file never makes the app fetch a URL the file names.
+  img: ({ src, alt }) =>
+    isInlineImageSrc(src) ? (
+      <img src={src} alt={alt ?? ""} className="my-3 max-w-full rounded" />
+    ) : (
+      <span className="italic text-grey-50 dark:text-grey-light-300">
+        {alt ? alt : "[image]"}
+      </span>
+    ),
 };
 
 /** Renders already-decoded Markdown text. Exported for direct unit testing. */
@@ -142,7 +172,11 @@ export const MarkdownBody = React.memo(function MarkdownBody({
 }) {
   return (
     <div className="select-text text-sm text-grey-10 dark:text-grey-light-100">
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
+      <ReactMarkdown
+        remarkPlugins={[remarkGfm]}
+        components={components}
+        urlTransform={urlTransform}
+      >
         {text}
       </ReactMarkdown>
     </div>
