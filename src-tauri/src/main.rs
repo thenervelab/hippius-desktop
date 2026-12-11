@@ -211,7 +211,10 @@ fn init_logging() -> Option<tracing_appender::non_blocking::WorkerGuard> {
                 .build(&log_dir)
             {
                 Ok(appender) => {
-                    let (non_blocking, guard) = tracing_appender::non_blocking(appender);
+                    // Every line is scrubbed before it reaches the file, and the
+                    // files are kept 0600: see `utils::logs::RedactingWriter`.
+                    let writer = crate::utils::logs::RedactingWriter::new(appender, log_dir.clone());
+                    let (non_blocking, guard) = tracing_appender::non_blocking(writer);
                     // `with_ansi(false)`: files are read as plain text (and shipped to
                     // support), so colour escape codes would be noise.
                     let layer = fmt::layer().with_ansi(false).with_target(true).with_writer(non_blocking);
