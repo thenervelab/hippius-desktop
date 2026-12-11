@@ -21,6 +21,11 @@ pub mod protocol;
 pub mod resolve;
 pub mod socket;
 
+/// macOS: the socket accepts only processes code signed by this app's team
+/// (the Finder extension), checked by audit token.
+#[cfg(target_os = "macos")]
+pub mod peer;
+
 /// `--finder-share <path>` CLI mode: the Linux file-manager action files invoke
 /// the main binary in this short-lived second mode to forward a click over the
 /// bridge socket (the one-binary requirement — no separate helper). `unix` so it

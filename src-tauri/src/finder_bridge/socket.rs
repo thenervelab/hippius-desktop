@@ -196,6 +196,37 @@ fn spawn_accept_loop(
     Ok(())
 }
 
+/// Whether to serve the process that just connected. On macOS it must be code
+/// signed by this app's team (`peer::verify`), checked off the runtime since
+/// the signature check reads the peer's code from disk; `stream` stays open
+/// meanwhile, so the descriptor it hands over stays valid. Elsewhere the 0600
+/// socket in a 0700 directory is the gate: the Linux file-manager shims are
+/// unsigned scripts, so there is no signature to check.
+#[cfg(unix)]
+async fn peer_is_trusted(stream: &tokio::net::UnixStream) -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        use std::os::fd::AsRawFd;
+        let fd = stream.as_raw_fd();
+        match tokio::task::spawn_blocking(move || crate::finder_bridge::peer::verify(fd)).await {
+            Ok(crate::finder_bridge::peer::PeerVerdict::Refused(why)) => {
+                warn!(reason = %why, "finder bridge: refused a connection from a process not signed by this app");
+                false
+            }
+            Ok(_) => true,
+            Err(e) => {
+                warn!(error = %e, "finder bridge: peer check failed to run; refusing the connection");
+                false
+            }
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = stream;
+        true
+    }
+}
+
 /// Accept Unix-socket connections until cancelled, spawning a task per
 /// connection. Best-effort cleanup removes the socket file so a future
 /// [`FinderBridge::start`] can rebind the same path.
@@ -211,7 +242,11 @@ async fn accept_loop_unix(
     loop {
         tokio::select! {
             accepted = listener.accept() => match accepted {
-                Ok((stream, _addr)) => spawn_connection(stream, &outgoing, &incoming_tx, &roots, &cancel),
+                Ok((stream, _addr)) => {
+                    if peer_is_trusted(&stream).await {
+                        spawn_connection(stream, &outgoing, &incoming_tx, &roots, &cancel);
+                    }
+                }
                 Err(e) => warn!(error = %e, "finder bridge: accept failed; continuing"),
             },
             () = cancel.cancelled() => break,

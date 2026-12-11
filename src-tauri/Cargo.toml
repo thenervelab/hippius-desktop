@@ -416,6 +416,11 @@ nix = { version = "0.31.2", features = ["fs"] }
 [target.'cfg(target_os = "macos")'.dependencies]
 cocoa = "0.25"
 objc = "0.2"
+# The Finder bridge checks that whoever connects to its socket is code signed
+# by this app's own team (`finder_bridge/peer.rs`). Already in the graph
+# through the TLS and keychain stacks, so nothing new is built.
+security-framework = "3"
+core-foundation = "0.10"
 # `proc_pid_rusage` for the hourly memory line (`process_memory.rs`). Already
 # in the graph through many crates.
 libc = "0.2"
