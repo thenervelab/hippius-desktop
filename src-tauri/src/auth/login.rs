@@ -125,6 +125,12 @@ pub async fn login_with_mnemonic(
         warn!(error = %e, "Could not note the sign-in for this computer's device");
     }
 
+    // Switching accounts without signing out first must not leave the
+    // previous account's share keys on this machine either (F-32).
+    if let Err(e) = crate::shares::keystore::forget_other_accounts(pool, &substrate_address).await {
+        warn!(error = %e, "Could not remove another account's share keys on sign-in");
+    }
+
     // Ensure the one-time welcome notification exists for this user.
     // Idempotent: user-scoped dedup makes repeat calls a no-op. Non-
     // fatal — a failed insert must not block login.

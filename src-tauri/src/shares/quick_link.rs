@@ -230,7 +230,7 @@ async fn existing_links(state: &AppState, account_id: &str, folder_label: &str, 
     if matching.is_empty() {
         return Ok(Vec::new());
     }
-    let keystore = SqliteShareKeystore::new(pool.clone());
+    let keystore = SqliteShareKeystore::for_account(pool.clone(), account_id);
     let mut keys = keystore
         .get_many(&matching)
         .map_err(|e| AppError::Hcfs(format!("keystore lookup: {e}")))?;

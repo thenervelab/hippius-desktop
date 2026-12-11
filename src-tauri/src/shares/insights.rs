@@ -1567,7 +1567,7 @@ pub(super) async fn share_key_for(state: &AppState, account_id: &str, token: &st
     let Ok(pool) = state.pool() else {
         return Err(KeyUnavailable::NotOnDevice);
     };
-    let keystore = SqliteShareKeystore::new(pool.clone());
+    let keystore = SqliteShareKeystore::for_account(pool.clone(), account_id);
     let mut keys: HashMap<String, ShareSecret> = HashMap::new();
     if let Ok(Some(secret)) = keystore.get(token) {
         keys.insert(token.to_string(), secret);
@@ -1596,7 +1596,7 @@ async fn file_link_share_key(
     token: &str,
     link_secret: &[u8; 32],
 ) -> std::result::Result<Zeroizing<[u8; 32]>, KeyUnavailable> {
-    let keys = super::file_link_key::FileLinkKeys::new(pool.clone());
+    let keys = super::file_link_key::FileLinkKeys::for_account(pool.clone(), account_id);
     // A kept key needs no client: building one reads the bearer, which a
     // local decrypt does not need.
     if let Ok(Some(kept)) = keys.get(token).await {

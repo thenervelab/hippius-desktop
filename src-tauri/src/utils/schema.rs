@@ -932,30 +932,81 @@ async fn ensure_share_keystore(conn: &mut SqliteConnection) -> Result<(), sqlx::
     //   from before link-secret file links (thenervelab/hcfs#1253). Same:
     //   rows keep their kind and the CHECK widens.
     let columns = table_columns(&mut *conn, "share_keystore").await?;
-    let kind_select = if columns.iter().any(|c| c == "secret_kind") {
+    let had_owner = columns.contains("owner");
+    let kind_select = if columns.contains("secret_kind") {
         let ddl: String = sqlx::query_scalar("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'share_keystore'")
             .fetch_one(&mut *conn)
             .await?;
-        if ddl.contains("'file_link'") {
-            return Ok(());
-        }
-        "secret_kind"
+        if ddl.contains("'file_link'") { None } else { Some("secret_kind") }
     } else {
-        "'public'"
+        Some("'public'")
     };
 
-    sqlx::query(&share_keystore_ddl("share_keystore_rebuild")).execute(&mut *conn).await?;
-    sqlx::query(&format!(
-        "INSERT INTO share_keystore_rebuild (share_token, secret_kind, share_key, created_at) \
-         SELECT share_token, {kind_select}, share_key, created_at FROM share_keystore"
-    ))
-    .execute(&mut *conn)
-    .await?;
-    sqlx::query("DROP TABLE share_keystore").execute(&mut *conn).await?;
-    sqlx::query("ALTER TABLE share_keystore_rebuild RENAME TO share_keystore")
+    if let Some(kind_select) = kind_select {
+        // The copy carries `owner` when the old table has it; otherwise the
+        // rebuilt table's `''` default applies and `attribute_unowned_share_keys`
+        // below decides who the rows belong to.
+        let owner_select = if had_owner { "owner" } else { "''" };
+        sqlx::query(&share_keystore_ddl("share_keystore_rebuild")).execute(&mut *conn).await?;
+        sqlx::query(&format!(
+            "INSERT INTO share_keystore_rebuild (share_token, owner, secret_kind, share_key, created_at) \
+             SELECT share_token, {owner_select}, {kind_select}, share_key, created_at FROM share_keystore"
+        ))
+        .execute(&mut *conn)
+        .await?;
+        sqlx::query("DROP TABLE share_keystore").execute(&mut *conn).await?;
+        sqlx::query("ALTER TABLE share_keystore_rebuild RENAME TO share_keystore")
+            .execute(&mut *conn)
+            .await?;
+    } else if !had_owner {
+        sqlx::query("ALTER TABLE share_keystore ADD COLUMN owner TEXT NOT NULL DEFAULT ''")
+            .execute(&mut *conn)
+            .await?;
+    }
+
+    if !had_owner {
+        info!("Adding owner column to share_keystore");
+        attribute_unowned_share_keys(&mut *conn).await?;
+    }
+    sqlx::query("CREATE INDEX IF NOT EXISTS share_keystore_owner_idx ON share_keystore (owner)")
         .execute(&mut *conn)
         .await?;
 
+    Ok(())
+}
+
+/// Give each `share_keystore` row from before the `owner` column the account
+/// that minted it, when this device recorded exactly one: the `owner` of its
+/// `share_origin` / `folder_share_origin` row (the same `account_key`).
+///
+/// Everything else keeps `owner = ''`, which no account's key equals, so those
+/// rows are readable by nobody and are deleted on the next sign-out or account
+/// switch (`shares::keystore::forget_account`). Guessing an owner would hand
+/// one account's share keys to another.
+async fn attribute_unowned_share_keys(conn: &mut SqliteConnection) -> Result<(), sqlx::Error> {
+    // On a fresh database the origin tables do not exist yet (they are created
+    // by later steps), and there are no rows to attribute either.
+    let origins: Vec<String> =
+        sqlx::query_scalar("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('share_origin', 'folder_share_origin')")
+            .fetch_all(&mut *conn)
+            .await?;
+    if origins.is_empty() {
+        return Ok(());
+    }
+    let known = origins
+        .iter()
+        .map(|t| format!("SELECT share_token, owner FROM {t} WHERE owner != ''"))
+        .collect::<Vec<_>>()
+        .join(" UNION ");
+    sqlx::query(&format!(
+        "WITH known AS ({known}), \
+              sole AS (SELECT share_token, MIN(owner) AS owner FROM known \
+                       GROUP BY share_token HAVING COUNT(DISTINCT owner) = 1) \
+         UPDATE share_keystore SET owner = (SELECT owner FROM sole WHERE sole.share_token = share_keystore.share_token) \
+         WHERE owner = '' AND share_token IN (SELECT share_token FROM sole)"
+    ))
+    .execute(&mut *conn)
+    .await?;
     Ok(())
 }
 
@@ -973,6 +1024,7 @@ pub fn share_keystore_ddl(name: &str) -> String {
     format!(
         "CREATE TABLE IF NOT EXISTS {name} (
             share_token TEXT PRIMARY KEY,
+            owner TEXT NOT NULL DEFAULT '',
             secret_kind TEXT NOT NULL DEFAULT 'public'
                         CHECK (secret_kind IN ('public', 'private', 'folder_link', 'folder_link_private', 'file_link', 'file_link_private')),
             share_key BLOB NOT NULL,
@@ -995,8 +1047,24 @@ pub fn share_keystore_ddl(name: &str) -> String {
 /// URL is rebuilt from, and this key must never reach a URL. Only a token whose
 /// keystore row is `file_link` gets one (`FileLinkKeys::keep`), and the
 /// keystore's `put` and `forget` delete it.
+///
+/// `owner` is the minting account's `account_key`, as in `share_keystore`. A
+/// row from before the column takes its keystore row's owner, else stays `''`
+/// (readable by nobody, deleted on the next sign-out).
 async fn ensure_share_file_link_key(conn: &mut SqliteConnection) -> Result<(), sqlx::Error> {
     sqlx::query(share_file_link_key_ddl()).execute(&mut *conn).await?;
+    if !table_columns(&mut *conn, "share_file_link_key").await?.contains("owner") {
+        info!("Adding owner column to share_file_link_key");
+        sqlx::query("ALTER TABLE share_file_link_key ADD COLUMN owner TEXT NOT NULL DEFAULT ''")
+            .execute(&mut *conn)
+            .await?;
+        sqlx::query(
+            "UPDATE share_file_link_key SET owner = COALESCE( \
+                 (SELECT k.owner FROM share_keystore k WHERE k.share_token = share_file_link_key.share_token), '')",
+        )
+        .execute(&mut *conn)
+        .await?;
+    }
     Ok(())
 }
 
@@ -1005,6 +1073,7 @@ async fn ensure_share_file_link_key(conn: &mut SqliteConnection) -> Result<(), s
 pub fn share_file_link_key_ddl() -> &'static str {
     "CREATE TABLE IF NOT EXISTS share_file_link_key (
         share_token TEXT PRIMARY KEY,
+        owner TEXT NOT NULL DEFAULT '',
         share_key BLOB NOT NULL CHECK (length(share_key) = 32),
         created_at INTEGER NOT NULL DEFAULT (unixepoch())
     )"
