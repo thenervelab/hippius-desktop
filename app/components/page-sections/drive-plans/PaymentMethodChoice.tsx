@@ -65,7 +65,7 @@ const BalanceChip: FC<{ balance: number; short: boolean }> = ({
 
 /**
  * Buying credits is not a desktop flow, so this leaves the app for the
- * console's add-credits view rather than pointing at an in-app route that
+ * Drive web app's top-up dialog rather than pointing at an in-app route that
  * cannot complete the purchase.
  *
  * It renders OUTSIDE the tile's labels. A control nested in a `<label>`

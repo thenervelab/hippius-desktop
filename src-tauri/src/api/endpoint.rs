@@ -8,7 +8,7 @@
 //! between lanes. The gate therefore keys off what the BINARY is:
 //!
 //! - **Channel**: only dev builds and STAGING builds honor an override — the
-//!   same rule as `HIPPIUS_CONSOLE_BASE_URL` in `shares/commands.rs`. Production
+//!   same rule as `HIPPIUS_DRIVE_BASE_URL` in `shares/commands.rs`. Production
 //!   and beta always use the compiled-in default.
 //! - **URL hygiene**: overrides must be bare base URLs — no `user:pass@`
 //!   userinfo, no `?query`, and no `#fragment`.
@@ -217,6 +217,7 @@ mod tests {
             "https://staging-indexer.hippius.network",
             "https://hippicode.com",
             "https://console.hippicode.com",
+            "https://drive.hippicode.com",
         ] {
             assert_eq!(
                 resolve_base_url(DEFAULT, ReleaseChannel::Staging, false, Some(allowed)),

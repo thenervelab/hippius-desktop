@@ -25,7 +25,7 @@ use crate::error::{AppError, NotReadyKind, Result};
 use crate::shares::SqliteShareKeystore;
 use crate::shares::capabilities::fetch_capabilities;
 use crate::shares::client::build_account_client;
-use crate::shares::commands::{ShareChoice, ShareLink, console_base_url};
+use crate::shares::commands::{ShareChoice, ShareLink, drive_base_url};
 use crate::shares::folder_scan::{FolderScan, ScanLimits, empty_folder_names_too_long, scan_until_dropped, too_many_items};
 
 /// Refusal on a server without uploaded-copy folder links. The mock-server
@@ -105,12 +105,12 @@ pub async fn share_outside_folder(state: &AppState, account_id: &str, request: O
     let pool = state.pool()?;
     let client = before_open(cancel, build_account_client(pool, account_id)).await?;
     let keystore = SqliteShareKeystore::new(pool.clone());
-    let console_base = console_base_url();
+    let drive_base = drive_base_url();
     let options = UploadFolderShareOptions {
         display_name: &display_name,
         ttl: request.ttl,
         password: request.choice.password(),
-        console_base_url: &console_base,
+        console_base_url: &drive_base,
     };
     let created = client
         .create_upload_folder_share(scan.entries, &options, &keystore, request.progress, request.cancel.clone())

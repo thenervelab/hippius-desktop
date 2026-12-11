@@ -45,6 +45,15 @@ const PRODUCTION_MANIFEST_URL: &str = "https://github.com/thenervelab/hippius-de
 /// lane exists for.
 const BETA_MANIFEST_URL: &str = "https://github.com/thenervelab/hippius-desktop/releases/download/beta-channel/latest.json";
 
+/// The Drive web app (`hippius-drive`) for production and beta builds. Share
+/// links, invites, sign-in, billing and referrals open here.
+pub const PRODUCTION_DRIVE_ORIGIN: &str = "https://drive.hippius.com";
+
+/// The Drive web app's staging deployment, for staging builds. It talks to the
+/// same API and HCFS server as production, so a link a staging build mints
+/// opens for anyone, signed in or not.
+pub const STAGING_DRIVE_ORIGIN: &str = "https://drive.hippicode.com";
+
 /// The release lane a build came from.
 ///
 /// Serialized lowercase for the frontend, matching the tagged-state convention
@@ -72,6 +81,18 @@ impl ReleaseChannel {
             ReleaseChannel::Production => Some(PRODUCTION_MANIFEST_URL),
             ReleaseChannel::Beta => Some(BETA_MANIFEST_URL),
             ReleaseChannel::Staging => None,
+        }
+    }
+
+    /// The Drive web app this channel sends people to, with no trailing `/`.
+    ///
+    /// Staging gets the staging deployment and every public lane (production,
+    /// beta) the production one. The frontend mirrors this in
+    /// `app/lib/driveOrigin.ts`, keyed on the same compile-time channel.
+    pub fn drive_origin(self) -> &'static str {
+        match self {
+            ReleaseChannel::Production | ReleaseChannel::Beta => PRODUCTION_DRIVE_ORIGIN,
+            ReleaseChannel::Staging => STAGING_DRIVE_ORIGIN,
         }
     }
 }
@@ -164,6 +185,15 @@ mod tests {
     #[test]
     fn staging_publishes_no_manifest() {
         assert_eq!(ReleaseChannel::Staging.manifest_url(), None);
+    }
+
+    /// Public lanes send people to production Drive; only staging uses the
+    /// staging deployment. Pinned with `app/lib/__tests__/driveOrigin.test.ts`.
+    #[test]
+    fn drive_origin_per_channel() {
+        assert_eq!(ReleaseChannel::Production.drive_origin(), "https://drive.hippius.com");
+        assert_eq!(ReleaseChannel::Beta.drive_origin(), "https://drive.hippius.com");
+        assert_eq!(ReleaseChannel::Staging.drive_origin(), "https://drive.hippicode.com");
     }
 
     /// `Display` must stay in lockstep with the serde wire name: log lines

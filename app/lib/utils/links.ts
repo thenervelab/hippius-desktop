@@ -13,12 +13,14 @@ import {
   emptyRemoteFromLink,
   showEmptyRemote,
 } from "@/app/lib/emptyRemote/notificationLink";
+import { DRIVE_BILLING_URL, DRIVE_TOP_UP_URL } from "@/app/lib/driveOrigin";
 
-// Centralized object containing all application links
+// Centralized object containing all application links. Billing lives in the
+// Drive web app, whose Billing page holds the plans too.
 export const APP_LINKS: any = {
-  BILLING: "https://console.hippius.com/dashboard/billing",
-  CREDITS: "https://console.hippius.com/dashboard/billing?addCredits=true",
-  PLANS: "https://console.hippius.com/dashboard/storage/drive/plans",
+  BILLING: DRIVE_BILLING_URL,
+  CREDITS: DRIVE_TOP_UP_URL,
+  PLANS: DRIVE_BILLING_URL,
   // Add more links as needed
 };
 

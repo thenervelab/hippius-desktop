@@ -8,6 +8,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { useWalletAuth } from "@/lib/wallet-auth-context";
 import { FramedDialog } from "@/components/ui/FramedDialog";
 import { Button } from "@/components/ui/button";
+import { DRIVE_BILLING_URL } from "@/app/lib/driveOrigin";
 
 export interface Plan {
   name: string;
@@ -47,7 +48,8 @@ const CancelSubscriptionDialog: FC<CancelSubscriptionDialogProps> = ({
         "get_customer_portal_url",
         {
           accountId: polkadotAddress,
-          returnUrl: "https://console.hippius.com/dashboard/billing",
+          // The Stripe portal comes back to Drive's Billing page.
+          returnUrl: DRIVE_BILLING_URL,
         },
       );
 

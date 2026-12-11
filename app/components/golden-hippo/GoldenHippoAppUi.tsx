@@ -13,15 +13,15 @@ import { ArrowRight, X } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
+import { driveSignInMethodsUrl } from "@/lib/golden-hippo/driveLinks";
 import { cn } from "@/lib/utils";
 import { openExternalLink } from "@/lib/utils/tauri";
 
 /**
- * Where a prize email or a sign-in email is added: Settings on the console,
- * in the browser. The desktop app has no sign-in methods screen of its own.
+ * Where a prize email or a sign-in email is added: the Hippius Drive web
+ * app's Settings, in the browser, for this build's lane (`driveLinks.ts`).
  */
-export const GH_SIGN_IN_METHODS_URL =
-  "https://console.hippius.com/dashboard/settings?section=sign-in-methods#sign-in-methods";
+export const GH_SIGN_IN_METHODS_URL = driveSignInMethodsUrl();
 
 /** The few icons the Golden Hippo pieces draw. */
 export const GhIcons = { close: X, arrow: ArrowRight };
