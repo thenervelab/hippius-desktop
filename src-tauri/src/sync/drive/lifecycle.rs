@@ -2187,6 +2187,12 @@ pub async fn auto_init_sync(
     // FE entry that flows account_id into the secret-using inner; authorize
     // against the session before it reaches the mnemonic/token paths.
     let account_id = state.require_session_account(&account_id)?;
+    // A drive configured before sync paths were per account has no owner;
+    // the device's first account takes it here, before the init loop reads
+    // this account's rows. Best-effort: failing leaves the row ownerless.
+    if let Err(e) = crate::sync::paths::adopt_legacy_sync_paths(state.pool()?, &crate::auth::account_key::account_key(&account_id)).await {
+        warn!("Could not adopt legacy sync paths: {e}");
+    }
     // Register (or keep linked) this computer as one of the account's
     // devices, and check again every minute while it stays signed in. Before
     // the drive init, which can fail for reasons a device does not care
