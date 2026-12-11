@@ -42,7 +42,7 @@ function shares(count: number): ShareSummary[] {
       mimeType: "text/plain",
       createdAt: `2026-10-${n}T10:00:00Z`,
       expiresAt: null,
-      shareUrl: `https://console.hippius.com/share/t${n}#k=x`,
+      shareUrl: `https://drive.hippius.com/share/t${n}#k=x`,
       isPrivate: false,
     } as ShareSummary;
   });

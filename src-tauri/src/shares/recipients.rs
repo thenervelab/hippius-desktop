@@ -988,7 +988,7 @@ pub async fn share_recipient_links(state: tauri::State<'_, AppState>, share_toke
     }
     let ((label_key, wrap_key), in_plan) = tokio::join!(account_keys(&state, &account_id), read_switches_in_plan(&state, &account_id));
     let can_add = label_key.is_some() && share_key_for(&state, &account_id, &share_token).await.is_ok();
-    let origin = super::commands::console_base_url();
+    let origin = super::commands::drive_base_url();
     let recipients = recipient_rows(&rows, &source, Utc::now());
     let pending = if caps.share_nda {
         nda_pending_links(&state.api_client, &api, &recipients).await
@@ -1047,7 +1047,7 @@ pub async fn share_add_recipient_links(state: tauri::State<'_, AppState>, share_
     if names.iter().any(|n| !label_fits(n)) {
         return Err(AppError::Validation(NAME_TOO_LONG.into()));
     }
-    let origin = super::commands::console_base_url();
+    let origin = super::commands::drive_base_url();
     let minting = Minting {
         owner: &account_id,
         source_token: &share_token,
@@ -1294,12 +1294,8 @@ mod tests {
     #[test]
     fn the_mailto_carries_the_link_and_the_file_name() {
         assert_eq!(
-            mailto_for(
-                "bob+x@example.com",
-                "Q3 plan & notes.pdf",
-                "https://console.hippius.com/share/tok#s=AB-c_"
-            ),
-            "mailto:bob%2Bx@example.com?subject=Q3%20plan%20%26%20notes.pdf&body=https%3A%2F%2Fconsole.hippius.com%2Fshare%2Ftok%23s%3DAB-c_%0A"
+            mailto_for("bob+x@example.com", "Q3 plan & notes.pdf", "https://drive.hippius.com/share/tok#s=AB-c_"),
+            "mailto:bob%2Bx@example.com?subject=Q3%20plan%20%26%20notes.pdf&body=https%3A%2F%2Fdrive.hippius.com%2Fshare%2Ftok%23s%3DAB-c_%0A"
         );
     }
 
@@ -1447,7 +1443,7 @@ mod tests {
             label_key,
             ttl: ShareTtl::Days7,
             patch,
-            origin: "https://console.hippius.com",
+            origin: "https://drive.hippius.com",
             file_name: "Plan.pdf",
         }
     }
@@ -1488,7 +1484,7 @@ mod tests {
         let (_, secret) = &secrets[0];
         assert_eq!(
             p.url.as_deref(),
-            Some(file_link_url("https://console.hippius.com", "new_tok", secret).as_str())
+            Some(file_link_url("https://drive.hippius.com", "new_tok", secret).as_str())
         );
         assert!(
             p.mailto

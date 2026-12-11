@@ -16,7 +16,7 @@ import { openLinkByKey } from "@/lib/utils/links";
  * mis-attribute the failure to a sync engine bug) with a billing-
  * specific CTA: "Top up". It is intentionally dismissible per cycle —
  * the user might be aware of the situation already (e.g. they kicked
- * off a top-up in the console and don't need a constant reminder).
+ * off a top-up in the Drive web app and don't need a constant reminder).
  *
  * Visibility lifecycle (driven by `useCreditsExhausted` writing to the
  * atom; see that hook for the contract):
@@ -35,9 +35,9 @@ export default function CreditsExhaustedBanner() {
   const [info, setInfo] = useAtom(creditsExhaustedAtom);
 
   const handleTopUp = useCallback(() => {
-    // Reuse the existing CREDITS console link. The plan deliberately
-    // chose not to introduce new top-up logic in-app — the console
-    // already owns that flow and a stub navigation would duplicate it.
+    // Reuse the existing CREDITS link (Drive's Billing with its top-up
+    // dialog open). The plan deliberately chose not to introduce new top-up
+    // logic in-app — the web app already owns that flow and a stub navigation would duplicate it.
     void openLinkByKey("CREDITS");
   }, []);
 

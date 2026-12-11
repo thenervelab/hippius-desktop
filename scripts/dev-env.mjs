@@ -5,7 +5,8 @@
 //
 // `tauri.conf.json` lists `.env` as a bundle resource and `main.rs` loads it
 // via dotenvy, so the file must exist even when empty. Every variable it can
-// carry (`HIPPIUS_INDEXER_URL`, `HIPPIUS_CONSOLE_BASE_URL`) is optional and
+// carry (`HIPPIUS_INDEXER_URL`, `HIPPIUS_DRIVE_BASE_URL`, and its older name
+// `HIPPIUS_CONSOLE_BASE_URL`) is optional and
 // defaults sensibly, so this copies the committed template if `.env` is absent.
 //
 // With `--build` (used by `pnpm tauri:build` and `scripts/build-mac-local.sh`)
@@ -32,7 +33,12 @@ import { fileURLToPath, pathToFileURL } from "node:url";
  * `ALLOWED_KEYS` in `scripts/write-tauri-env.sh` (pinned by
  * `scripts/__tests__/devEnv.test.mjs`).
  */
-export const ALLOWED_KEYS = Object.freeze(["HIPPIUS_INDEXER_URL", "HIPPIUS_CONSOLE_BASE_URL"]);
+export const ALLOWED_KEYS = Object.freeze([
+  "HIPPIUS_INDEXER_URL",
+  "HIPPIUS_DRIVE_BASE_URL",
+  // The older name of HIPPIUS_DRIVE_BASE_URL, still read as a fallback.
+  "HIPPIUS_CONSOLE_BASE_URL",
+]);
 
 const ENV_KEY_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
 

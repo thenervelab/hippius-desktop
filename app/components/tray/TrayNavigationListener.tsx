@@ -80,7 +80,7 @@ export default function TrayNavigationListener() {
       goTo("/chat"),
     );
     // The popover's ⋮ menu: a page by name (never a route or URL from the
-    // other webview), or Top up, which opens the console like every other
+    // other webview), or Top up, which opens Drive's Billing like every other
     // Top up in the app.
     const unlistenPage = listen(TRAY_OPEN_PAGE_EVENT, (event) => {
       const page = parseTrayPagePayload(event.payload);

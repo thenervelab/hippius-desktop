@@ -183,7 +183,7 @@ function link(over: Partial<AccessPanelLink> = {}): AccessPanelLink {
     expiresAt: "2026-09-29T12:00:00Z",
     neverExpires: false,
     expiresInSecs: 5 * DAY,
-    inviteUrl: "https://console.hippius.com/invite/tok_abcdefgh#k=SECRETKEY",
+    inviteUrl: "https://drive.hippius.com/invite/tok_abcdefgh#k=SECRETKEY",
     linkAvailable: true,
     ...over,
   };
@@ -858,7 +858,7 @@ function bigPanel(
       mintedByYou: a % 2 === 0,
       useCount: a % 50,
       usagePercent: Math.round(((a % 50) / 50) * 100),
-      inviteUrl: locked ? undefined : `https://console.hippius.com/invite/tok${a}abcdefgh#k=SECRETKEY`,
+      inviteUrl: locked ? undefined : `https://drive.hippius.com/invite/tok${a}abcdefgh#k=SECRETKEY`,
     }),
   );
   const endedStatuses = ["revoked", "expired", "used_up"] as const;
@@ -1332,7 +1332,7 @@ describe("one dialog at a time", () => {
 describe("old invite links (hcfs #686)", () => {
   const replaced = (oldInviteRevoked: boolean) => ({
     link: {
-      inviteUrl: "https://console.hippius.com/invite/tok_new#i=SECRET",
+      inviteUrl: "https://drive.hippius.com/invite/tok_new#i=SECRET",
       inviteId: "l2",
       role: "writer",
       expiresInSecs: 5 * DAY,
@@ -1357,7 +1357,7 @@ describe("old invite links (hcfs #686)", () => {
     await waitFor(() =>
       expect(toast.success).toHaveBeenCalledWith("Made a safer link and copied it. The old link no longer works."),
     );
-    expect(navigator.clipboard.writeText).toHaveBeenCalledWith("https://console.hippius.com/invite/tok_new#i=SECRET");
+    expect(navigator.clipboard.writeText).toHaveBeenCalledWith("https://drive.hippius.com/invite/tok_new#i=SECRET");
     expect(listAccessPanelMock.mock.calls.length).toBeGreaterThan(1);
   });
 

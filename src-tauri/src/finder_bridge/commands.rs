@@ -173,7 +173,7 @@ mod tests {
     fn public_share_link_wire_shape_omits_password() {
         let json = serde_json::to_value(ShareLink {
             share_token: "tok".into(),
-            share_url: "https://console.hippius.com/share/tok#k=K".into(),
+            share_url: "https://drive.hippius.com/share/tok#k=K".into(),
             expires_at: Some("2026-01-01T00:00:00Z".into()),
             password: None,
         })
@@ -189,7 +189,7 @@ mod tests {
     fn private_share_link_wire_shape_includes_password() {
         let json = serde_json::to_value(ShareLink {
             share_token: "tok".into(),
-            share_url: "https://console.hippius.com/share/tok#p=B".into(),
+            share_url: "https://drive.hippius.com/share/tok#p=B".into(),
             expires_at: Some("2026-01-01T00:00:00Z".into()),
             password: Some("pw-123".into()),
         })
@@ -205,7 +205,7 @@ mod tests {
     fn never_expiring_share_link_serializes_null_expiry() {
         let json = serde_json::to_value(ShareLink {
             share_token: "tok".into(),
-            share_url: "https://console.hippius.com/share/tok#k=K".into(),
+            share_url: "https://drive.hippius.com/share/tok#k=K".into(),
             expires_at: None,
             password: None,
         })

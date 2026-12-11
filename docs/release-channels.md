@@ -275,21 +275,21 @@ extension because it is used to test much else and its testers can be told; a
 beta user cannot be told, would meet an unsigned build at Gatekeeper and a
 missing "Share with Hippius", and would report both as product bugs.
 
-## Every channel mints share links at the production console
+## Links open in the Drive web app
 
-`console.hippius.com`, on every lane. Staging used to default to
-`console.hippicode.com`, and that made the console the ONLY behaviour differing
-between lanes — every backend the app talks to is identical on all of them
-(`api.hippius.com` in `api/client.rs`, `auth/service.rs` and `auth/oauth.rs`;
-the HCFS server const). The staging console was therefore a different front end
-onto the same data, and the split bought nothing except a link a recipient could
-not open from a production session.
+Share links, invites, sign-in, billing, top up and referral links point at the
+Drive web app: `drive.hippius.com` on production and beta, `drive.hippicode.com`
+on staging (`ReleaseChannel::drive_origin` in Rust, `app/lib/driveOrigin.ts` in
+the frontend). Both Drive deployments talk to the same API and HCFS server, so a
+link a staging build mints opens for anyone. Links already sent with
+`console.hippius.com` keep working, because the console still serves them.
 
 `tauri-staging.yml` still sets `HIPPIUS_RELEASE_CHANNEL: staging` on the build
 step. That **compile-time** `option_env!` now lives in
 `src-tauri/src/release_channel.rs` — it moved out of `shares/commands.rs` once it
-had consumers beyond the console — and for runtime overrides it decides whether
-the build honors `HIPPIUS_CONSOLE_BASE_URL`, `HIPPIUS_INDEXER_URL`, and
+had consumers beyond share links — and for runtime overrides it decides whether
+the build honors `HIPPIUS_DRIVE_BASE_URL` (older name
+`HIPPIUS_CONSOLE_BASE_URL`), `HIPPIUS_INDEXER_URL`, and
 `HIPPIUS_API_BASE_URL` (with non-debug staging builds further restricting API
 and indexer overrides to trusted Hippius `https://` hosts via `api/endpoint.rs`).
 
@@ -306,15 +306,17 @@ lane shipped to real users, so a link it mints has to go where the user expects.
 Compile-time is deliberate: an `.env` line is a file that can be copied between
 lanes, whereas a build-step env var cannot leave the workflow that sets it.
 
-Corollary for local work: point a dev build at another console by putting
-`HIPPIUS_CONSOLE_BASE_URL=…` in your own `src-tauri/.env`.
+Corollary for local work: point a dev build's share and invite links at another
+deployment by putting `HIPPIUS_DRIVE_BASE_URL=…` in your own `src-tauri/.env`.
+Sign-in always returns through the channel's Drive, never an override.
 
 ## Secrets each lane needs
 
 Shared by all three: `HCFS_DEPLOY_KEY_B64` (read access to the private `thenervelab/hcfs`),
 `TAURI_ENV_FILE` (optional endpoint overrides written through
 `scripts/write-tauri-env.sh`, which filters `src-tauri/.env` to the allowlist
-`HIPPIUS_INDEXER_URL` and `HIPPIUS_CONSOLE_BASE_URL`), and the six `APPLE_*`
+`HIPPIUS_INDEXER_URL`, `HIPPIUS_DRIVE_BASE_URL` and its older name
+`HIPPIUS_CONSOLE_BASE_URL`), and the six `APPLE_*`
 secrets for signing + notarization.
 
 Also shared by all three: `TAURI_SIGNING_PRIVATE_KEY` and

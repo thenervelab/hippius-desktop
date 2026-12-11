@@ -97,6 +97,7 @@ describe("filterEnvText", () => {
       "INDEXER_API_KEY=value-not-printed",
       "",
       "export HIPPIUS_INDEXER_URL=https://indexer.example.dev",
+      "HIPPIUS_DRIVE_BASE_URL=https://drive.example.dev",
       "HIPPIUS_CONSOLE_BASE_URL=https://console.example.dev",
       "HIPPIUS_API_BASE_URL=https://api.example.dev",
       "not an assignment",
@@ -109,6 +110,7 @@ describe("filterEnvText", () => {
         "# local config",
         "",
         "export HIPPIUS_INDEXER_URL=https://indexer.example.dev",
+        "HIPPIUS_DRIVE_BASE_URL=https://drive.example.dev",
         "HIPPIUS_CONSOLE_BASE_URL=https://console.example.dev",
       ].join("\n"),
     );
