@@ -18,6 +18,8 @@ import NotificationMenuFooter from "./NotificationMenuFooter";
 import { notificationCategoryLabel } from "@/app/lib/helpers/notificationCategories";
 import { revealHeldDelete } from "@/app/lib/massDelete/notificationLink";
 import { revealEmptyRemote } from "@/app/lib/emptyRemote/notificationLink";
+import GoldenHippoBellItem from "@/components/golden-hippo/GoldenHippoBellItem";
+import { useGoldenHippo } from "@/components/golden-hippo/GoldenHippoProvider";
 
 interface Props {
   count: number;
@@ -40,6 +42,9 @@ const NotificationMenuContent: React.FC<Props> = ({
 
   const { notifications, refresh, markRead, markUnread, markAllRead } =
     useNotifications();
+  const gift = useGoldenHippo();
+  // The gift item is not one of the stored categories: it shows under "All".
+  const giftShown = !!gift?.bellItem && activeCategory === "All";
 
   useEffect(() => {
     refresh();
@@ -97,6 +102,7 @@ const NotificationMenuContent: React.FC<Props> = ({
   // Mirrors the notifications page's "Mark all as read": the atom updates
   // the shared list in place, so the menu stays open and rows settle.
   const handleMarkAllRead = async () => {
+    gift?.readBellItem();
     await markAllRead();
     toast.success("All notifications marked as read");
     refreshUnread();
@@ -116,6 +122,11 @@ const NotificationMenuContent: React.FC<Props> = ({
       />
 
       <div className="flex-1 min-h-0 overflow-y-auto">
+        {giftShown ? (
+          <div className="px-[4px] pt-[4px]">
+            <GoldenHippoBellItem onSelect={onClose} />
+          </div>
+        ) : null}
         {enabledTypes.length === 0 ? (
           <div className="p-4">
             <NoNotificationsEnabled
@@ -124,7 +135,7 @@ const NotificationMenuContent: React.FC<Props> = ({
             />
           </div>
         ) : filteredNotifications.length === 0 ? (
-          <NoNotificationsFound heightClassName="min-h-[15rem]" />
+          giftShown ? null : <NoNotificationsFound heightClassName="min-h-[15rem]" />
         ) : (
           <NotificationMenuList
             notifications={filteredNotifications}
