@@ -798,6 +798,7 @@ fn main() {
             hide_tray_panel,
             // Screen capture
             crate::capture::commands::capture_start,
+            crate::capture::main_window_protection::set_main_window_capture_protected,
             crate::capture::commands::capture_overlay_context,
             crate::capture::commands::capture_overlay_backdrop,
             crate::capture::commands::capture_select,

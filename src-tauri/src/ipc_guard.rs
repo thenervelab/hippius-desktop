@@ -122,6 +122,7 @@ pub const MAIN_WINDOW_ONLY: &[&str] = &[
     "update_wss_endpoint_command",
     "switch_release_channel",
     "install_update",
+    "set_main_window_capture_protected",
 ];
 
 /// Whether the window labelled `window` may call `command`.

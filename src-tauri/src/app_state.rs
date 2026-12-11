@@ -91,6 +91,8 @@ pub struct AppState {
     pub webview_refresh: crate::webview_refresh::WebviewRefreshState,
     /// Screen capture: the one live capture session, if any.
     pub capture: crate::capture::commands::CaptureState,
+    /// Which reveal surfaces keep the main window out of screen captures.
+    pub main_window_protection: crate::capture::main_window_protection::MainWindowProtectionState,
     /// The file viewer's loopback video stream on Linux (`video_stream.rs`):
     /// its tokens and, once a video was opened, the server.
     pub video_stream: crate::video_stream::VideoStreams,
@@ -431,6 +433,7 @@ impl AppState {
             link_alerts: crate::shares::link_alerts::LinkAlertsState::default(),
             webview_refresh: crate::webview_refresh::WebviewRefreshState::default(),
             capture: crate::capture::commands::CaptureState::default(),
+            main_window_protection: crate::capture::main_window_protection::MainWindowProtectionState::default(),
             video_stream: crate::video_stream::VideoStreams::default(),
             video_engine: crate::video_engine::VideoEngineState::default(),
             migration: MigrationState::new(),
