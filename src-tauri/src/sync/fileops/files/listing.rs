@@ -4,6 +4,7 @@
 use super::dir_stats::dir_stats_recursive;
 use super::pathops::{ensure_within, is_engine_hidden_name, is_internal_hidden_name, rel_has_engine_hidden_component};
 use super::refused_rows::RefusedRows;
+use super::resolve::require_registered_sync_path;
 use super::synced_state::{shared_sync_state_for_label, synced_paths_and_excludes_for_label};
 use crate::auth::account_key::account_key;
 use crate::error::Result;
@@ -103,8 +104,13 @@ pub async fn list_sync_folder(
     subfolder: Option<String>,
     label: Option<String>,
 ) -> Result<Vec<FileEntry>> {
-    let account_id = state.current_account_id().ok();
-    list_sync_folder_for_account(&state, account_id.as_deref(), sync_path, subfolder, label).await
+    // `ensure_within` only keeps `subfolder` below `sync_path`; the base itself
+    // comes from the webview, so it must be one of this account's drive roots
+    // or the command lists any directory on the machine (as `export_file` was
+    // closed against).
+    let account_id = state.current_account_id()?;
+    require_registered_sync_path(state.pool()?, &account_key(&account_id), &sync_path).await?;
+    list_sync_folder_for_account(&state, Some(&account_id), sync_path, subfolder, label).await
 }
 
 /// Inner listing used by `list_sync_folder` and `get_user_files`. Enriches
@@ -458,6 +464,9 @@ pub async fn list_sync_folder_grouped(
     label: Option<String>,
 ) -> Result<GroupedListing> {
     let account_id = state.require_session_account(&account_id)?;
+    // Same gate as `list_sync_folder`: a drive root of this account, never an
+    // arbitrary directory (each folder row also starts a recursive walk).
+    require_registered_sync_path(state.pool()?, &account_key(&account_id), &sync_path).await?;
     list_sync_folder_grouped_inner(&state, account_id, sync_path, subfolder, label).await
 }
 

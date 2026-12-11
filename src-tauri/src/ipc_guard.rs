@@ -118,6 +118,7 @@ pub const MAIN_WINDOW_ONLY: &[&str] = &[
     "attach_logs_to_ticket",
     "allow_asset_scope",
     "set_sync_path",
+    "get_sync_path",
     "change_sync_folder",
     "update_wss_endpoint_command",
     "switch_release_channel",
