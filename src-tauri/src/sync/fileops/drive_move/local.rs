@@ -28,9 +28,30 @@
 //! Hippius" question), and a destination path that is already taken is never
 //! overwritten (its engine reconciles it against the server's copy).
 //! Pinned against the pinned engine by `tests/drive_move_local_sync.rs`.
+//!
+//! Every plan path is joined onto a drive folder through [`join_plan_path`],
+//! because the paths come from the server's listing: a file or folder whose
+//! path is not plain segments under the drive is refused and nothing is done
+//! on disk for it.
 
+use crate::sync::migrate::folder_entries_materialize::safe_join_under_root;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
+
+/// `root` joined with a drive-relative plan path, or `None` when the path
+/// is empty or has any segment that is not a plain name (`..`, `.`, an
+/// empty segment, an absolute root or drive prefix).
+///
+/// [`safe_join_under_root`] checks components, and `Path::components`
+/// silently folds `a//b` and `a/./b` into `a/b`, so the raw segments are
+/// checked first: the server never names a path that way, and a path it
+/// did not mean is not one to act on.
+pub(crate) fn join_plan_path(root: &Path, rel: &str) -> Option<PathBuf> {
+    if rel.split('/').any(|seg| seg.is_empty() || seg == "." || seg == "..") {
+        return None;
+    }
+    safe_join_under_root(root, rel)
+}
 
 /// What a file looked like when its bytes were read for the copy. A file
 /// that no longer looks like this has changed since and is left alone.
@@ -72,6 +93,9 @@ pub struct PlacementReport {
     pub removed: usize,
     /// Files left for the engines (changed since read, or a taken path).
     pub left: usize,
+    /// Files and folders whose path would leave its drive's folder (`..`,
+    /// an absolute path, an empty segment): nothing was done for them.
+    pub refused: usize,
 }
 
 /// The local side of a committed move. Either root may be absent (that
@@ -80,18 +104,26 @@ pub struct PlacementReport {
 pub fn place_after_commit(source_root: Option<&Path>, dest_root: Option<&Path>, files: &[LocalFile], moved_folders: &[String]) -> PlacementReport {
     let mut report = PlacementReport::default();
     for file in files {
+        // Both sides resolved before anything is touched: a file with
+        // either path outside its drive is refused whole.
+        let source_path = source_root
+            .zip(file.source.as_ref())
+            .map(|(root, (rel, stamp))| (join_plan_path(root, rel), *stamp));
+        let dest_abs = dest_root.map(|root| join_plan_path(root, &file.dest_rel));
+        if matches!(source_path, Some((None, _))) || matches!(dest_abs, Some(None)) {
+            report.refused += 1;
+            continue;
+        }
+        let source_path = source_path.and_then(|(abs, stamp)| abs.map(|abs| (abs, stamp)));
+        let dest_abs = dest_abs.flatten();
         // The source as it was read, or nothing to act on.
-        let source_abs = source_root.zip(file.source.as_ref()).and_then(|(root, (rel, stamp))| {
-            let abs = root.join(rel);
-            (FileStamp::of(&abs) == Some(*stamp)).then_some(abs)
-        });
+        let source_abs = source_path.and_then(|(abs, stamp)| (FileStamp::of(&abs) == Some(stamp)).then_some(abs));
         let changed_source = file.source.is_some() && source_root.is_some() && source_abs.is_none();
         if changed_source {
             report.left += 1;
         }
 
-        if let Some(dest_root) = dest_root {
-            let dest_abs = dest_root.join(&file.dest_rel);
+        if let Some(dest_abs) = dest_abs {
             let placed = if dest_abs.symlink_metadata().is_ok() {
                 false
             } else if let Some(src) = &source_abs {
@@ -123,7 +155,10 @@ pub fn place_after_commit(source_root: Option<&Path>, dest_root: Option<&Path>, 
     }
     if let Some(root) = source_root {
         for folder in moved_folders {
-            remove_empty_dirs(root, &root.join(folder));
+            match join_plan_path(root, folder) {
+                Some(dir) => remove_empty_dirs(root, &dir),
+                None => report.refused += 1,
+            }
         }
     }
     report
@@ -295,6 +330,64 @@ mod tests {
         assert!(!src.path().join("F/a.txt").exists());
         assert!(src.path().join("F/.hidden").exists(), "a folder holding anything else stays");
         assert_eq!(report.removed, 1);
+    }
+
+    #[test]
+    fn a_plan_path_outside_a_drive_is_refused_and_nothing_on_disk_changes() {
+        // Each drive folder sits beside a sentinel the plan aims at.
+        let outer = tempfile::tempdir().unwrap();
+        let src = outer.path().join("src");
+        let dst = outer.path().join("dst");
+        std::fs::create_dir_all(&src).unwrap();
+        std::fs::create_dir_all(&dst).unwrap();
+        let sentinel = outer.path().join("sentinel.txt");
+        std::fs::write(&sentinel, "keep").unwrap();
+        let sentinel_stamp = FileStamp::of(&sentinel).unwrap();
+        let absolute = sentinel.to_string_lossy().into_owned();
+        std::fs::create_dir_all(outer.path().join("outside-dir")).unwrap();
+        let scratch = tempfile::tempdir().unwrap();
+
+        let in_drive = write(&src, "ok.txt", "ok");
+        let mut files = Vec::new();
+        // Sources that leave the source folder: never removed.
+        for rel in ["../sentinel.txt", absolute.as_str(), "a//../../sentinel.txt", ""] {
+            files.push(LocalFile {
+                source: Some((rel.to_string(), sentinel_stamp)),
+                downloaded: None,
+                dest_rel: "landed.txt".into(),
+            });
+        }
+        // Destinations that leave the destination folder: never written.
+        let absolute_dest = outer.path().join("abs-planted.txt").to_string_lossy().into_owned();
+        for (i, rel) in ["../planted.txt", absolute_dest.as_str(), "x//y.txt", ""].into_iter().enumerate() {
+            let downloaded = scratch.path().join(format!("plain-{i}"));
+            std::fs::write(&downloaded, "copy").unwrap();
+            files.push(LocalFile {
+                source: None,
+                downloaded: Some(downloaded),
+                dest_rel: rel.to_string(),
+            });
+        }
+        // A safe source paired with an unsafe destination is refused whole:
+        // the source stays, since its copy was not placed.
+        files.push(LocalFile {
+            source: Some(("ok.txt".into(), in_drive)),
+            downloaded: None,
+            dest_rel: "../planted-too.txt".into(),
+        });
+
+        let report = place_after_commit(Some(&src), Some(&dst), &files, &["../outside-dir".into(), absolute.clone()]);
+
+        assert_eq!(report.refused, files.len() + 2);
+        assert_eq!((report.placed, report.removed), (0, 0));
+        assert_eq!(std::fs::read_to_string(&sentinel).unwrap(), "keep");
+        assert!(outer.path().join("outside-dir").is_dir(), "a folder outside the drive is never removed");
+        assert!(!outer.path().join("planted.txt").exists());
+        assert!(!outer.path().join("planted-too.txt").exists());
+        assert!(!Path::new(&absolute_dest).exists());
+        assert!(src.join("ok.txt").exists());
+        assert!(!dst.join("landed.txt").exists());
+        assert_eq!(std::fs::read_dir(&dst).unwrap().count(), 0);
     }
 
     #[test]

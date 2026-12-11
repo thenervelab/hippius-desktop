@@ -109,6 +109,44 @@ async fn refuse_unconfirmed_overwrite(dest: &Path, name: &str, overwrite: bool) 
     }
 }
 
+/// Why a picked symlink is not added. A copy would follow the link and put
+/// the bytes of whatever it points at into the drive, a file the person did
+/// not pick; folder uploads already skip links for the same reason.
+fn symlink_refused_message(name: &str) -> String {
+    format!("\"{name}\" is a shortcut to another file, so it wasn't added. Add the file it points to instead.")
+}
+
+/// Refuse a picked path that is a symlink (or, on Windows, a junction).
+/// `symlink_metadata` does not follow the link; a stat failure is left for
+/// the copy to report in its own words.
+async fn refuse_symlinked_file(source: &Path, name: &str) -> Result<()> {
+    match tokio::fs::symlink_metadata(source).await {
+        Ok(meta) if meta.file_type().is_symlink() => Err(crate::error::AppError::Validation(symlink_refused_message(name))),
+        _ => Ok(()),
+    }
+}
+
+/// The byte size `add_file` gates on: the picked file itself, never a
+/// symlink's target. A symlink is refused here, before the gate, so the
+/// quota pre-flight never sees a size the upload would not carry. A stat
+/// failure sizes as 0 (see `add_file`).
+async fn picked_file_upload_bytes(file_path: &str) -> Result<u64> {
+    let path = Path::new(file_path);
+    match tokio::fs::symlink_metadata(path).await {
+        Ok(meta) if meta.file_type().is_symlink() => {
+            let name = path
+                .file_name()
+                .map_or_else(|| file_path.to_string(), |n| n.to_string_lossy().into_owned());
+            Err(crate::error::AppError::Validation(symlink_refused_message(&name)))
+        }
+        Ok(meta) => Ok(meta.len()),
+        Err(e) => {
+            warn!(file = %file_path, error = %e, "could not size file for credit gate; falling back to legacy >0 floor");
+            Ok(0)
+        }
+    }
+}
+
 async fn add_file_internal(canonical_parent: &Path, file_path: &str, overwrite: bool) -> Result<String> {
     let source = Path::new(file_path);
     let name = source
@@ -127,6 +165,7 @@ async fn add_file_internal(canonical_parent: &Path, file_path: &str, overwrite: 
         return Err(crate::error::AppError::Validation("Path escapes sync folder".into()));
     }
 
+    refuse_symlinked_file(source, &name).await?;
     refuse_unconfirmed_overwrite(&canonical_dest, &name, overwrite).await?;
 
     // Stage then rename, rather than writing the destination directly.
@@ -241,14 +280,8 @@ pub async fn add_file(
     // A stat failure falls back to bytes=0, which collapses the byte-priced
     // credit gate to the legacy `> 0` floor (intentional — see above). Log it
     // so the under-pricing is observable instead of silent; the server 402
-    // path remains the real backstop.
-    let bytes = match tokio::fs::metadata(Path::new(&file_path)).await {
-        Ok(m) => m.len(),
-        Err(e) => {
-            warn!(file = %file_path, error = %e, "could not size file for credit gate; falling back to legacy >0 floor");
-            0
-        }
-    };
+    // path remains the real backstop. A symlink is refused before the gate.
+    let bytes = picked_file_upload_bytes(&file_path).await?;
     // A drive shared WITH this account is paid for by its owner, so the gate
     // names it; see `member_drive_for_sync_path`.
     let drive = crate::billing::eligibility::member_drive_for_sync_path(&state, &account_id, &sync_path).await;
@@ -674,7 +707,8 @@ fn compute_startup_pending_summary_std(folder_dir: &std::path::Path, sync_root: 
 /// directories) returning `(total_bytes, regular_file_count)`. Used by
 /// `add_files` for both the credit-eligibility byte total and the banner count
 /// — previously two separate passes that each walked every directory. Each
-/// file is sized via `tokio::fs::metadata`; each directory is walked once via
+/// file is sized via `symlink_metadata` (a symlinked file is sized 0 and not
+/// counted: the copy refuses it); each directory is walked once via
 /// [`walk_regular_files_stats`]. Per-path metadata failures degrade to zero so
 /// a missing/unreadable entry doesn't reject the rest of the batch — the copy
 /// loop surfaces the real I/O error.
@@ -699,8 +733,17 @@ fn sum_and_count_batch_std(paths: &[String]) -> (u64, u64) {
             // raises the banner (mirrors the prior `count_regular_files().max(1)`).
             count = count.saturating_add(walk.count.max(1));
         } else {
-            bytes = bytes.saturating_add(std::fs::metadata(p).map_or(0, |m| m.len()));
-            count = count.saturating_add(1);
+            // `symlink_metadata`: a symlinked file is refused by the copy, so
+            // it carries no bytes and no banner count, and its target's size
+            // never reaches the gate.
+            match std::fs::symlink_metadata(p) {
+                Ok(meta) if meta.file_type().is_symlink() => {}
+                Ok(meta) => {
+                    bytes = bytes.saturating_add(meta.len());
+                    count = count.saturating_add(1);
+                }
+                Err(_) => count = count.saturating_add(1),
+            }
         }
     }
     (bytes, count)
@@ -1333,6 +1376,47 @@ mod tests {
         copy_tree_into_sync_dest(&src, &dest).await.unwrap();
         assert_eq!(tokio::fs::read(dest.join("old.txt")).await.unwrap(), b"o");
         assert_eq!(tokio::fs::read(dest.join("new.txt")).await.unwrap(), b"n");
+    }
+
+    /// A picked symlink to a large file outside the picked location is refused
+    /// with the Rust-owned message, its target's size never reaches the quota
+    /// gate (single and batch), and nothing lands in the drive.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_symlinked_file_is_refused_and_never_sized_as_its_target() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let sync_root = tmp.path().join("sync");
+        let picked = tmp.path().join("picked");
+        let elsewhere = tmp.path().join("elsewhere");
+        for dir in [&sync_root, &picked, &elsewhere] {
+            tokio::fs::create_dir(dir).await.unwrap();
+        }
+        let target = elsewhere.join("big.bin");
+        std::fs::File::create(&target).unwrap().set_len(5 * 1024 * 1024).unwrap();
+        let link = picked.join("report.pdf");
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+        let real = picked.join("notes.txt");
+        tokio::fs::write(&real, b"hello").await.unwrap();
+        let link_str = link.to_str().unwrap().to_string();
+
+        let err = picked_file_upload_bytes(&link_str)
+            .await
+            .expect_err("a symlink is refused before the gate");
+        assert!(
+            matches!(&err, crate::error::AppError::Validation(m) if m == &symlink_refused_message("report.pdf")),
+            "got {err:?}"
+        );
+        assert_eq!(picked_file_upload_bytes(real.to_str().unwrap()).await.unwrap(), 5);
+
+        let (bytes, count) = sum_and_count_batch_std(&[link_str.clone(), real.to_str().unwrap().to_string()]);
+        assert_eq!((bytes, count), (5, 1), "the batch gate sees only the real file");
+
+        let err = add_file_internal(&sync_root, &link_str, false)
+            .await
+            .expect_err("the copy refuses it too");
+        assert!(matches!(&err, crate::error::AppError::Validation(m) if m == &symlink_refused_message("report.pdf")));
+        assert_eq!(std::fs::read_dir(&sync_root).unwrap().count(), 0, "nothing lands in the drive");
+        assert_eq!(std::fs::metadata(&target).unwrap().len(), 5 * 1024 * 1024);
     }
 
     #[cfg(unix)]

@@ -12,6 +12,9 @@ use crate::sync::remote_rename::{RemoteEntry, RemoteFolderTree};
 use hcfs_shared::revision_id::RevisionId;
 use std::collections::HashMap;
 
+/// Why a folder whose listing holds a path outside the drive does not move.
+pub(crate) const UNPLACEABLE_FOLDER: &str = "This folder holds an item whose path isn't inside the drive, so it wasn't moved";
+
 /// What one selected item is on the source drive, as the server lists it.
 #[derive(Debug, Clone)]
 pub enum ItemSource {
@@ -155,9 +158,10 @@ pub(crate) fn plan_move(
             }
         };
         let is_folder = matches!(source, ItemSource::Folder(_));
-        if matches!(source, ItemSource::Missing) {
-            plan.settled
-                .push((index, MoveItemResult::failed(item, "It's no longer here. Refresh and try again")));
+        // A folder listing's paths become paths on disk after the commit, so
+        // one that is not plain segments refuses the whole folder up front.
+        if let Some(refusal) = unusable(source) {
+            plan.settled.push((index, MoveItemResult::failed(item, refusal)));
             continue;
         }
 
@@ -230,6 +234,24 @@ pub(crate) fn plan_move(
         });
     }
     plan
+}
+
+/// Why an item cannot move as the source drive lists it, if it cannot.
+fn unusable(source: &ItemSource) -> Option<&'static str> {
+    match source {
+        ItemSource::Missing => Some("It's no longer here. Refresh and try again"),
+        ItemSource::Folder(tree) if !listing_is_placeable(tree) => Some(UNPLACEABLE_FOLDER),
+        _ => None,
+    }
+}
+
+/// Whether every file row of a folder listing names a plain drive-relative
+/// path (no `..`, `.`, empty segment or leading `/`), as it must to become a
+/// path on disk after the commit.
+fn listing_is_placeable(tree: &RemoteFolderTree) -> bool {
+    tree.files
+        .iter()
+        .all(|entry| normalize_drive_path(&entry.path).is_ok_and(|p| !p.is_empty() && p == entry.path))
 }
 
 /// The name a listed entry is known by in its folder, lowercased.
@@ -408,6 +430,39 @@ mod tests {
         assert_eq!(plan.settled[0].1.status, MoveStatus::Failed);
         assert!(plan.copies.is_empty());
         assert!(plan.folders.is_empty());
+    }
+
+    #[test]
+    fn a_folder_listing_with_a_path_outside_the_drive_is_refused_before_anything_is_sent() {
+        for bad in ["Trip/../../outside.txt", "Trip//a.jpg", "Trip/./a.jpg"] {
+            let tree = RemoteFolderTree {
+                directory_paths: vec!["Trip".into()],
+                files: vec![entry("Trip/a.jpg", 1), entry(bad, 2)],
+            };
+            let plan = plan_move(
+                &[item("Trip", true, ClashChoice::Ask), item("Other", true, ClashChoice::Ask)],
+                &[
+                    ItemSource::Folder(tree),
+                    ItemSource::Folder(RemoteFolderTree {
+                        directory_paths: vec!["Other".into()],
+                        files: vec![entry("Other/b.jpg", 3)],
+                    }),
+                ],
+                "",
+                "",
+                "Albums",
+                &HashMap::new(),
+            );
+            assert_eq!(plan.settled.len(), 1, "{bad:?}");
+            assert_eq!(plan.settled[0].0, 0);
+            assert_eq!(plan.settled[0].1.status, MoveStatus::Failed);
+            assert_eq!(plan.settled[0].1.message.as_deref(), Some(UNPLACEABLE_FOLDER));
+            assert!(
+                plan.copies.iter().all(|c| c.source.path.starts_with("Other/")),
+                "{bad:?}: nothing of the refused folder is copied"
+            );
+            assert_eq!(plan.folders.len(), 1);
+        }
     }
 
     #[test]
