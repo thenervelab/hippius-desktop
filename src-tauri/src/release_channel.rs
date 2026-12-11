@@ -106,6 +106,22 @@ pub fn current() -> ReleaseChannel {
     parse_release_channel(RELEASE_CHANNEL)
 }
 
+/// Whether a build honours the developer switches read from the environment
+/// (`HIPPIUS_DISABLE_*_KEYCHAIN`, `HIPPIUS_CHAT_ENABLED`): debug builds and
+/// staging only. A release build loads the bundled `.env` into its
+/// environment, and that file is plain text (user-writable on a Windows
+/// per-user install), so on beta and production a line in it must not move
+/// the bearer token out of the keychain or turn on a feature the lane ships
+/// off. Same lanes as the endpoint overrides in `api::endpoint`.
+pub fn honors_dev_switches(channel: ReleaseChannel, debug_build: bool) -> bool {
+    debug_build || channel == ReleaseChannel::Staging
+}
+
+/// [`honors_dev_switches`] for this binary.
+pub fn this_build_honors_dev_switches() -> bool {
+    honors_dev_switches(current(), cfg!(debug_assertions))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -118,6 +134,38 @@ mod tests {
         // env line, where both are easy to introduce and neither is meaningful.
         assert_eq!(parse_release_channel(Some("  Staging ")), ReleaseChannel::Staging);
         assert_eq!(parse_release_channel(Some("BETA")), ReleaseChannel::Beta);
+    }
+
+    #[test]
+    fn only_debug_and_staging_builds_honor_dev_switches() {
+        assert!(honors_dev_switches(ReleaseChannel::Staging, false));
+        assert!(!honors_dev_switches(ReleaseChannel::Beta, false));
+        assert!(!honors_dev_switches(ReleaseChannel::Production, false));
+        for channel in [ReleaseChannel::Production, ReleaseChannel::Beta, ReleaseChannel::Staging] {
+            assert!(honors_dev_switches(channel, true), "{channel}");
+        }
+    }
+
+    /// Every environment switch that weakens storage or opens a gate asks
+    /// the rule above first. A new one that reads the environment directly
+    /// would work on a production build again.
+    #[test]
+    fn every_dev_switch_asks_the_build_first() {
+        for (file, src) in [
+            ("auth/token_keychain.rs", include_str!("auth/token_keychain.rs")),
+            ("auth/keychain.rs", include_str!("auth/keychain.rs")),
+            ("chat/session.rs", include_str!("chat/session.rs")),
+        ] {
+            let start = src
+                .find("fn keychain_disabled() -> bool {")
+                .unwrap_or_else(|| panic!("{file}: keychain_disabled"));
+            let body = &src[start..start + src[start..].find("\n}").expect("fn ends")];
+            assert!(body.contains("this_build_honors_dev_switches()"), "{file}: {body}");
+        }
+        let chat = include_str!("chat/config.rs");
+        let start = chat.find("pub fn chat_enabled() -> bool {").expect("chat_enabled");
+        let body = &chat[start..start + chat[start..].find("\n}").expect("fn ends")];
+        assert!(body.contains("this_build_honors_dev_switches()"), "chat_enabled: {body}");
     }
 
     #[test]
