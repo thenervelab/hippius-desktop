@@ -9,10 +9,10 @@ import { LinkEmailsNeedSignIn } from "@/app/components/page-sections/drive/Secur
 import {
   canReceiveLinkEmails,
   getNotificationPreferences,
-  setNotificationPreferences,
   type Digest,
   type NotificationPreferences,
 } from "@/app/lib/tauri/shareInsights";
+import { setNotificationPreferences } from "@/app/lib/tauri/shareLinkWrites";
 import { errorMessage } from "@/app/lib/utils/errorUtils";
 import {
   shareEventNotificationsEnabledAtom,

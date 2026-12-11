@@ -13,7 +13,14 @@
 //! in [`MAIN_WINDOW_ONLY`] unless they come from the main window. Everything
 //! else passes through untouched, so a window that needs a command not on
 //! this list keeps working. `app/lib/__tests__/mainWindowOnlyCommands.test.ts`
-//! walks every other window's code and fails if it calls one of these.
+//! walks every other window's code and fails if it calls one of these, or
+//! calls any command it does not name as a literal.
+//!
+//! The list is a block-list, so the danger is a sensitive command that never
+//! made it on. `every_sensitive_looking_command_is_guarded_or_exempt` watches
+//! that direction: every registered command whose name says it mints, seals,
+//! deletes, spends or touches a secret ([`looks_sensitive`]) must be listed
+//! here or in [`ANY_WINDOW_BY_DESIGN`] with a reason.
 
 use tauri::Runtime;
 use tauri::ipc::Invoke;
@@ -85,6 +92,67 @@ pub const MAIN_WINDOW_ONLY: &[&str] = &[
     "delete_ssh_key",
     "remove_sync_path",
     "terminate_vm",
+    // Creating or loosening a link. A share URL carries the file's content
+    // key, so minting one is worth as much as exporting the file; the revoke
+    // commands above have always been here.
+    "hcfs_create_share",
+    "hcfs_create_folder_share",
+    "hcfs_create_remote_share",
+    "hcfs_reshare_folder_link",
+    "hcfs_set_share_preview",
+    "hcfs_update_share_expiry",
+    "hcfs_update_folder_share_expiry",
+    "hcfs_update_folder_share_expiry_by_hash",
+    "share_set_gate",
+    "share_set_nda",
+    "share_set_link_settings",
+    "share_set_expiry_date",
+    "share_add_recipient_links",
+    "share_revoke_recipient_link",
+    "share_remove_gate",
+    "share_remove_nda",
+    "share_set_link_visit_emails",
+    "share_set_notification_preferences",
+    "share_delete_comment",
+    "folder_share_set_insights",
+    "create_capture_link",
+    "hcfs_finder_confirm_share",
+    // Granting drive or folder access: an invite seals the drive key for its
+    // recipient, so it hands over the key itself.
+    "create_drive_invite",
+    "create_folder_invite",
+    "email_drive_invite",
+    "replace_drive_invite",
+    "replace_folder_grants",
+    "change_drive_member_role",
+    "add_shared_drive",
+    "create_cloud_drive",
+    "approve_email_invite",
+    "chat_create_workspace_invite",
+    "chat_accept_workspace_invite",
+    "chat_sign_out",
+    "mark_recovery_skipped",
+    "delete_notification",
+    "delete_all_notifications",
+    "delete_system_notification_by_version",
+    "restore_mass_delete",
+    "release_trash_hold",
+    // Sync decisions that delete files or move a drive root, like
+    // `confirm_mass_delete` and `set_sync_path`.
+    "complete_migration_transition",
+    "sync_with_conflict_resolutions",
+    "stage_changes",
+    "apply_sync_selection",
+    // Spending on and controlling VMs, like `terminate_vm`; the mesh VPN and
+    // its loopback forwards to them.
+    "create_vm",
+    "start_vm",
+    "stop_vm",
+    "reboot_vm",
+    "vpn_connect",
+    "vpn_disconnect",
+    "vpn_open_vm_connection",
+    "vpn_close_vm_connection",
     // Exports, saves, file writes/reads and anything that widens what the app
     // reads or where it talks to.
     "export_file",
@@ -123,6 +191,78 @@ pub const MAIN_WINDOW_ONLY: &[&str] = &[
     "switch_release_channel",
     "install_update",
 ];
+
+/// Commands whose names look sensitive to [`looks_sensitive`] but that any
+/// window may call, each with why. The reverse-completeness test fails on a
+/// registered command that looks sensitive and is on neither this list nor
+/// [`MAIN_WINDOW_ONLY`], so a new one has to be put on one side on purpose.
+#[cfg(test)]
+const ANY_WINDOW_BY_DESIGN: &[(&str, &str)] = &[
+    (
+        "capture_drive_create",
+        "the capture window's own setup: picks a folder for captures, mints and reads nothing",
+    ),
+    (
+        "capture_preview_mint_link",
+        "shares only the capture card Rust holds, never a file the window names",
+    ),
+    ("capture_preview_revoke_link", "revokes only the capture card's own link"),
+    ("check_recovery_state", "returns which recovery flow to show, never the phrase"),
+    ("hcfs_generate_share_password", "returns a fresh random password and touches no state"),
+    (
+        "validate_mnemonic",
+        "checks a phrase the caller already holds and returns only whether it is valid",
+    ),
+];
+
+/// Whether a command's name says it mints, loosens, seals, deletes, spends or
+/// touches a secret. Deliberately broad: a false hit costs one line in
+/// [`ANY_WINDOW_BY_DESIGN`], a miss is an unguarded command nobody noticed.
+/// Reads (`get_`/`list_`/`check_`/`is_`) are left out unless they name a
+/// secret.
+#[cfg(test)]
+fn looks_sensitive(command: &str) -> bool {
+    const SECRET: &[&str] = &["mnemonic", "password", "secret", "seed", "recovery"];
+    const ALWAYS: &[&str] = &[
+        "delete",
+        "revoke",
+        "trash",
+        "empty",
+        "forget",
+        "wipe",
+        "export",
+        "download",
+        "upload",
+        "subscribe",
+        "checkout",
+        "unwrap",
+        "logout",
+    ];
+    // An object and a verb together: `hcfs_create_share`, `approve_email_invite`, `start_vm`.
+    const OBJECT_VERB: &[(&[&str], &[&str])] = &[
+        (
+            &[
+                "share", "link", "links", "gate", "nda", "invite", "grant", "grants", "member", "role", "drive",
+            ],
+            &[
+                "create", "add", "set", "update", "remove", "revoke", "reshare", "approve", "replace", "change", "email", "accept", "confirm", "mint",
+            ],
+        ),
+        (
+            &["vm", "vpn"],
+            &["create", "start", "stop", "reboot", "terminate", "connect", "disconnect", "open", "close"],
+        ),
+    ];
+    let words: Vec<&str> = command.split('_').collect();
+    let has = |set: &[&str]| words.iter().any(|w| set.contains(w));
+    if has(SECRET) {
+        return true;
+    }
+    if matches!(words.first(), Some(&("get" | "list" | "check" | "is"))) {
+        return false;
+    }
+    has(ALWAYS) || (has(&["sign"]) && has(&["out"])) || OBJECT_VERB.iter().any(|(objects, verbs)| has(objects) && has(verbs))
+}
 
 /// Whether the window labelled `window` may call `command`.
 pub fn allowed(command: &str, window: &str) -> bool {
@@ -196,6 +336,14 @@ mod tests {
                 "upload_folder_to_remote_folder",
                 "upload_ticket_attachment",
                 "chat_gif_download",
+                "hcfs_create_share",
+                "share_add_recipient_links",
+                "create_drive_invite",
+                "approve_email_invite",
+                "complete_migration_transition",
+                "sync_with_conflict_resolutions",
+                "create_vm",
+                "vpn_connect",
             ] {
                 assert!(!allowed(command, window), "{window} must not call {command}");
             }
@@ -227,20 +375,84 @@ mod tests {
         assert!(!allowed("get_drive_mnemonic", ""));
     }
 
-    /// Every entry must name a registered command, or a rename would silently
-    /// drop its guard.
-    #[test]
-    fn every_listed_command_is_registered() {
+    /// The commands `main.rs` registers, by their last path segment.
+    fn registered_commands() -> std::collections::HashSet<&'static str> {
         let main = include_str!("main.rs");
         let start = main.find("generate_handler![").expect("generate_handler! in main.rs");
         let end = start + main[start..].find("])").expect("end of generate_handler!");
-        let registered: std::collections::HashSet<&str> = main[start..end]
+        main[start..end]
             .lines()
             .map(|line| line.split("//").next().unwrap_or_default())
             .flat_map(|line| line.split(','))
             .filter_map(|entry| entry.trim().rsplit("::").next())
-            .filter(|name| !name.is_empty())
+            .filter(|name| !name.is_empty() && name.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_'))
+            .collect()
+    }
+
+    /// The other direction from `every_listed_command_is_registered`: every
+    /// registered command that looks sensitive is guarded or was let through
+    /// on purpose. Without it a new mint, seal or delete starts out callable
+    /// from every window, which is how share minting and invites went
+    /// unguarded while their revoke siblings were listed.
+    #[test]
+    fn every_sensitive_looking_command_is_guarded_or_exempt() {
+        let exempt: std::collections::HashSet<&str> = ANY_WINDOW_BY_DESIGN.iter().map(|(c, _)| *c).collect();
+        let mut missing: Vec<&str> = registered_commands()
+            .into_iter()
+            .filter(|c| looks_sensitive(c) && !MAIN_WINDOW_ONLY.contains(c) && !exempt.contains(c))
             .collect();
+        missing.sort_unstable();
+        assert!(
+            missing.is_empty(),
+            "add these to MAIN_WINDOW_ONLY, or to ANY_WINDOW_BY_DESIGN with a reason: {missing:?}"
+        );
+    }
+
+    /// An exemption must name a registered command that is not also guarded,
+    /// and must say why, or the list rots into a way around the test.
+    #[test]
+    fn exemptions_are_real_unguarded_and_explained() {
+        let registered = registered_commands();
+        for (command, why) in ANY_WINDOW_BY_DESIGN {
+            assert!(registered.contains(command), "{command} is not registered in main.rs");
+            assert!(!MAIN_WINDOW_ONLY.contains(command), "{command} is both guarded and exempt");
+            assert!(looks_sensitive(command), "{command} need not be exempt: nothing flags it");
+            assert!(why.len() > 20, "{command} needs a reason");
+        }
+    }
+
+    /// The classifier catches each family that once went unguarded. If one of
+    /// these stops matching, the reverse test above stops watching that family.
+    #[test]
+    fn the_classifier_catches_the_families_that_went_unguarded() {
+        for command in [
+            "hcfs_create_share",
+            "hcfs_reshare_folder_link",
+            "share_set_gate",
+            "share_remove_nda",
+            "create_drive_invite",
+            "approve_email_invite",
+            "change_drive_member_role",
+            "replace_folder_grants",
+            "create_vm",
+            "reboot_vm",
+            "vpn_open_vm_connection",
+            "delete_files",
+            "get_drive_mnemonic",
+            "chat_sign_out",
+        ] {
+            assert!(looks_sensitive(command), "{command}");
+        }
+        for command in ["get_tray_menu_data", "list_vm_instances", "share_list_comments", "capture_state"] {
+            assert!(!looks_sensitive(command), "{command}");
+        }
+    }
+
+    /// Every entry must name a registered command, or a rename would silently
+    /// drop its guard.
+    #[test]
+    fn every_listed_command_is_registered() {
+        let registered = registered_commands();
         for command in MAIN_WINDOW_ONLY {
             assert!(registered.contains(command), "{command} is not registered in main.rs");
         }

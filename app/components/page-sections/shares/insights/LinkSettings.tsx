@@ -9,11 +9,11 @@ import { cn } from "@/lib/utils";
 import { BILLING_ROUTE } from "@/app/lib/routes";
 import {
   getLinkSettings,
-  setLinkSettings,
   switchChange,
   type LinkSettingsChange,
   type LinkSettingsDefault,
 } from "@/app/lib/tauri/shareInsights";
+import { setLinkSettings } from "@/app/lib/tauri/shareLinkWrites";
 import { useIsOnline } from "@/app/lib/hooks/useIsOnline";
 import LinkEngagementSwitches from "@/components/page-sections/drive/LinkEngagementSwitches";
 import RecipientLinks from "./RecipientLinks";
