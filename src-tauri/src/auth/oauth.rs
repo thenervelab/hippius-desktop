@@ -810,7 +810,11 @@ pub async fn confirm_oauth_sign_in(
     confirm_id: String,
 ) -> Result<OAuthSessionResult, AppError> {
     let now_ms = chrono::Utc::now().timestamp_millis();
-    let taken = take_pending(&mut state.oauth.pending_confirm.lock()?, &confirm_id, now_ms);
+    // The guard is dropped at the end of this block, before any `.await`.
+    let taken = {
+        let mut slot = state.oauth.pending_confirm.lock()?;
+        take_pending(&mut slot, &confirm_id, now_ms)
+    };
     let Some(account) = taken else {
         warn!("Rejected sign-in confirmation: nothing is waiting under that id");
         return Err(AppError::Validation(SIGN_IN_MISMATCH.into()));
@@ -823,7 +827,8 @@ pub async fn confirm_oauth_sign_in(
 #[tauri::command]
 pub async fn cancel_oauth_sign_in(state: tauri::State<'_, crate::app_state::AppState>, confirm_id: String) -> Result<(), AppError> {
     let now_ms = chrono::Utc::now().timestamp_millis();
-    if take_pending(&mut state.oauth.pending_confirm.lock()?, &confirm_id, now_ms).is_some() {
+    let mut slot = state.oauth.pending_confirm.lock()?;
+    if take_pending(&mut slot, &confirm_id, now_ms).is_some() {
         info!("OAuth sign-in to a different account cancelled by the user");
     }
     Ok(())
