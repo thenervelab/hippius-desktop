@@ -14,7 +14,7 @@ function share(overrides: Partial<ShareSummary>): ShareSummary {
     mimeType: "image/png",
     createdAt: "2026-10-30T09:00:00Z",
     expiresAt: null,
-    shareUrl: "https://console.hippius.com/s/t#k=1",
+    shareUrl: "https://drive.hippius.com/s/t#k=1",
     isPrivate: false,
     folderLabel: null,
     relativePath: null,

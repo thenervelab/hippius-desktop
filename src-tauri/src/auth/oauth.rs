@@ -223,7 +223,17 @@ fn consume_fallback_flow(states: &mut HashMap<String, PkceState>) -> Option<Pkce
 }
 
 const API_BASE_URL: &str = "https://api.hippius.com";
-const CALLBACK_URL: &str = "https://console.hippius.com/auth/callback";
+
+/// The web page the API sends the browser back to after the provider: the
+/// Drive web app's `/auth/callback`, which sees `source=desktop` and hands
+/// the code and `state` to the app as a `hippiusapp:///auth/callback` deep
+/// link (the console's page does the same, for builds that still use it).
+///
+/// The channel's Drive and nothing else: no runtime override, because this
+/// page receives the sign-in code, so where it lives is never configuration.
+fn callback_url(channel: crate::release_channel::ReleaseChannel) -> String {
+    format!("{}/auth/callback", channel.drive_origin())
+}
 
 /// Channel- and scheme-gated like every `HIPPIUS_API_BASE_URL` read — see
 /// [`crate::api::endpoint`].
@@ -353,7 +363,11 @@ pub async fn start_oauth_flow(state: tauri::State<'_, crate::app_state::AppState
     // Hippius `/get-token/` endpoint passes `callback_url` through
     // untouched, so anything we append here survives the OAuth
     // provider redirect round-trip.
-    let callback = format!("{CALLBACK_URL}?source=desktop&state={}", crate::api::client::urlencoding(&oauth_state));
+    let callback = format!(
+        "{}?source=desktop&state={}",
+        callback_url(crate::release_channel::current()),
+        crate::api::client::urlencoding(&oauth_state)
+    );
     let next = format!("/get-token/?callback_url={}", crate::api::client::urlencoding(&callback));
 
     let url = format!("{base}{auth_path}?next={}", crate::api::client::urlencoding(&next));
@@ -815,6 +829,16 @@ pub async fn complete_oauth_flow(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Sign-in returns through the Drive web app's callback page: production
+    /// Drive on the public lanes, the staging deployment on staging.
+    #[test]
+    fn the_callback_is_drives_page_for_the_channel() {
+        use crate::release_channel::ReleaseChannel;
+        assert_eq!(callback_url(ReleaseChannel::Production), "https://drive.hippius.com/auth/callback");
+        assert_eq!(callback_url(ReleaseChannel::Beta), "https://drive.hippius.com/auth/callback");
+        assert_eq!(callback_url(ReleaseChannel::Staging), "https://drive.hippicode.com/auth/callback");
+    }
 
     /// Fixed wall-clock "now" for the TTL tests — deterministic, no
     /// real clock reads.
