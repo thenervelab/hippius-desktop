@@ -29,6 +29,7 @@ pub mod kept_failed;
 pub mod linux_portal;
 pub mod linux_x11;
 pub mod live_controls;
+pub mod main_window_protection;
 pub mod mic_meter;
 pub mod naming;
 pub mod overlay_panel;

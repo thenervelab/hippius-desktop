@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense } from "react";
+import { Suspense, useEffect } from "react";
 import { Toaster } from "sonner";
 import NextTopLoader from "nextjs-toploader";
 import Providers from "@/components/providers";
@@ -18,6 +18,7 @@ import ZoomController from "@/app/components/ZoomController";
 import SettingsShortcut from "@/app/components/SettingsShortcut";
 import { IdleWebviewReload } from "@/app/lib/hooks/useIdleWebviewReload";
 import SplashWrapper from "./splash-screen-v2";
+import { resetMainWindowCaptureProtection } from "@/app/lib/hooks/useMainWindowCaptureProtection";
 
 /**
  * Toaster that follows the user's resolved theme rather than the OS
@@ -56,6 +57,11 @@ function ThemedToaster() {
  * do not download or parse polkadot, react-query or framer-motion.
  */
 export default function FullAppShell({ children }: { children: React.ReactNode }) {
+  // A reload skips the old page's cleanup: drop whatever capture protection
+  // its reveal surfaces left on, before anything new can ask for it.
+  useEffect(() => {
+    void resetMainWindowCaptureProtection();
+  }, []);
   return (
     <Providers>
       <AppThemeProvider>
