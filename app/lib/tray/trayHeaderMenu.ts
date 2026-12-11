@@ -27,7 +27,7 @@ export function parseTrayPagePayload(payload: unknown): TrayPage | null {
 
 /**
  * Where a page lives in the main window. `top-up` is not a page of the app:
- * credits are bought on the console (`openLinkByKey("CREDITS")`, as every
+ * credits are bought in the Drive web app (`openLinkByKey("CREDITS")`, as every
  * other Top up does), so it has no route.
  */
 export function trayPageRoute(page: TrayPage): string | null {

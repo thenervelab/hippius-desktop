@@ -256,7 +256,7 @@ const COPIED_MS = 1500;
 function displayInviteUrl(url: string): string {
   return truncateInviteUrl(url).replace(/^https?:\/\//, "");
 }
-const LOCKED_PLACEHOLDER = "console.hippius.com/invite/Xk29fLpQ7rTnB4vW8yHc";
+const LOCKED_PLACEHOLDER = "drive.hippius.com/invite/Xk29fLpQ7rTnB4vW8yHc";
 const LINK_FIELD =
   "flex h-[34px] min-w-0 items-center gap-1.5 rounded-[8px] border border-grey-80 bg-white py-0 pl-2.5 pr-1 dark:border-white/10 dark:bg-[#1f1f1f]";
 const FIELD_BUTTON = "h-[26px] shrink-0 gap-1 rounded-[6px] px-2 text-xs font-medium";

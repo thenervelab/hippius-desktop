@@ -81,7 +81,7 @@ const InsufficientCreditsDialog: React.FC = () => {
     }
     openLinkByKey("BILLING");
   };
-  const handleOpenConsoleCreditsPage = () => {
+  const handleOpenTopUp = () => {
     setReason(false);
     openLinkByKey("CREDITS");
   };
@@ -125,7 +125,7 @@ const InsufficientCreditsDialog: React.FC = () => {
           <Button
             variant="defaultStable"
             size="auto"
-            onClick={handleOpenConsoleCreditsPage}
+            onClick={handleOpenTopUp}
             className="h-[52px] w-full rounded-[6px] text-base font-normal tracking-[-0.36px]"
           >
             Top up

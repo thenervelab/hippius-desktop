@@ -40,7 +40,7 @@ const consoleLink: ShareSummary = {
   mimeType: "video/mp4",
   createdAt: "2026-10-30T09:00:00Z",
   expiresAt: null,
-  shareUrl: "https://console.hippius.com/s/web#k=1",
+  shareUrl: "https://drive.hippius.com/s/web#k=1",
   isPrivate: false,
   folderLabel: null,
   relativePath: null,

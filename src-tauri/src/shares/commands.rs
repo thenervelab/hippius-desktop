@@ -8,8 +8,9 @@
 //!
 //! All three delegate to `hcfs_client::client::HcfsClient` via
 //! [`super::client::build_account_client`] and route their keystore
-//! through [`super::SqliteShareKeystore`]. The recipient page lives in
-//! `hippius-console`; this crate only handles the sender flow.
+//! through [`super::SqliteShareKeystore`]. The recipient page lives in the
+//! Drive web app (`hippius-drive`; the console serves the same page for links
+//! minted before); this crate only handles the sender flow.
 
 use crate::app_state::AppState;
 use crate::auth::account_key::account_key;
@@ -41,51 +42,61 @@ use std::sync::Arc;
 use tauri::ipc::Channel;
 use tracing::{debug, info, warn};
 
-/// Console origin used to build the recipient URL, for EVERY channel.
-/// `console.hippius.com` serves the share recipient page in `hippius-console`.
-///
-/// There is deliberately no per-channel origin. Staging builds used to mint at
-/// `console.hippicode.com`, which made the console the one behaviour that
-/// differed between lanes — while every backend the app talks to (`api.hippius.com`
-/// in `api/client.rs`, `auth/service.rs` and `auth/oauth.rs`, and the HCFS server
-/// const) is the same on all of them. The staging console was therefore a
-/// different front end onto the same data, and the split bought nothing but a
-/// link that a recipient could not open from a production session.
-const DEFAULT_CONSOLE_BASE_URL: &str = "https://console.hippius.com";
+/// The runtime override for the origin minted links use.
+const DRIVE_BASE_URL_ENV: &str = "HIPPIUS_DRIVE_BASE_URL";
 
-/// Whether this build honors the `HIPPIUS_CONSOLE_BASE_URL` runtime override.
+/// The override's name before links moved to the Drive web app. Still read,
+/// after [`DRIVE_BASE_URL_ENV`], so an existing `.env` keeps working.
+const LEGACY_CONSOLE_BASE_URL_ENV: &str = "HIPPIUS_CONSOLE_BASE_URL";
+
+/// Whether this build honors the Drive base URL runtime override.
 ///
 /// Dev builds and STAGING builds do; production and beta release binaries do
 /// not — their link base is not configuration, so a stray line in a bundled
 /// `.env` can never repoint them. Beta sits with production rather than with
 /// staging deliberately: it is a public lane shipped to real users, and it
 /// carries the same "a link must go where the user expects" obligation.
-fn honors_console_override(channel: ReleaseChannel, dev_build: bool) -> bool {
+fn honors_drive_override(channel: ReleaseChannel, dev_build: bool) -> bool {
     dev_build || channel == ReleaseChannel::Staging
 }
 
-/// The console origin to embed in minted share links.
+/// The origin to embed in minted share and invite links: the Drive web app
+/// (`hippius-drive`), which serves `/share/<token>`, `/share/folder/<token>`
+/// and `/invite/<token>` with the same fragments the console does. Links
+/// already sent with `console.hippius.com` keep working, because the console
+/// still serves those pages.
 ///
-/// One origin for every channel, with the `HIPPIUS_CONSOLE_BASE_URL` runtime
-/// override honored only where [`honors_console_override`] allows.
-pub(crate) fn console_base_url() -> String {
+/// The default follows the channel ([`ReleaseChannel::drive_origin`]):
+/// staging builds mint at `drive.hippicode.com`, every public lane at
+/// `drive.hippius.com`. Both talk to the same API and HCFS server, so either
+/// link opens for any recipient. `HIPPIUS_DRIVE_BASE_URL` (or the older
+/// `HIPPIUS_CONSOLE_BASE_URL`) overrides it where [`honors_drive_override`]
+/// allows.
+pub(crate) fn drive_base_url() -> String {
     let channel = crate::release_channel::current();
     let dev_build = cfg!(debug_assertions);
-    let override_value = std::env::var("HIPPIUS_CONSOLE_BASE_URL").ok();
-    if override_value.is_some() && !honors_console_override(channel, dev_build) {
-        warn!("HIPPIUS_CONSOLE_BASE_URL is set but ignored: release builds always mint links at the production console");
+    let override_value = pick_drive_override(std::env::var(DRIVE_BASE_URL_ENV).ok(), std::env::var(LEGACY_CONSOLE_BASE_URL_ENV).ok());
+    if override_value.is_some() && !honors_drive_override(channel, dev_build) {
+        warn!("Drive base URL override is set but ignored: release builds always mint links at production Drive");
     }
-    resolve_console_base_url(channel, dev_build, override_value)
+    resolve_drive_base_url(channel, dev_build, override_value)
 }
 
-/// Pure resolver for [`console_base_url`], split out so the env-independent
+/// The override to use: `HIPPIUS_DRIVE_BASE_URL` when it holds anything, else
+/// the older `HIPPIUS_CONSOLE_BASE_URL`. A blank new name falls through to the
+/// old one rather than hiding it.
+fn pick_drive_override(drive: Option<String>, legacy_console: Option<String>) -> Option<String> {
+    drive.filter(|value| !value.trim().is_empty()).or(legacy_console)
+}
+
+/// Pure resolver for [`drive_base_url`], split out so the env-independent
 /// logic is unit-testable without mutating process env under the parallel test
 /// runner (env writes are process-global and racy). A blank/whitespace override
 /// falls back to the default, and any trailing `/` is trimmed so callers can
 /// join `/share/<token>` without doubling the separator.
-fn resolve_console_base_url(channel: ReleaseChannel, dev_build: bool, override_value: Option<String>) -> String {
-    let channel_default = DEFAULT_CONSOLE_BASE_URL;
-    if !honors_console_override(channel, dev_build) {
+fn resolve_drive_base_url(channel: ReleaseChannel, dev_build: bool, override_value: Option<String>) -> String {
+    let channel_default = channel.drive_origin();
+    if !honors_drive_override(channel, dev_build) {
         return channel_default.to_string();
     }
     override_value
@@ -94,7 +105,7 @@ fn resolve_console_base_url(channel: ReleaseChannel, dev_build: bool, override_v
         // normalization idempotent. The two-step `.trim().trim_end_matches('/')`
         // was NOT idempotent: removing a trailing slash can re-expose trailing
         // whitespace (e.g. "x\u{b}/" → "x\u{b}"), which a second pass would then
-        // trim (proptest `resolve_console_base_url_is_idempotent`).
+        // trim (proptest `resolve_drive_base_url_is_idempotent`).
         .map(|value| value.trim_start().trim_end_matches(|c: char| c.is_whitespace() || c == '/').to_string())
         .filter(|value| !value.is_empty())
         .unwrap_or_else(|| channel_default.to_string())
@@ -473,7 +484,7 @@ async fn create_share_inner(
     let client = build_account_client(pool, account_id).await?;
     let mut reader = tokio::fs::File::open(&local_path).await?;
     let keystore = SqliteShareKeystore::new(pool.clone());
-    let console_base = console_base_url();
+    let drive_base = drive_base_url();
     let result = client
         .create_share(
             &mut reader,
@@ -483,7 +494,7 @@ async fn create_share_inner(
                 mime_type: &mime_type,
                 ttl,
                 password: choice.password(),
-                console_base_url: &console_base,
+                console_base_url: &drive_base,
             },
             &keystore,
             progress,
@@ -799,7 +810,7 @@ pub(crate) async fn share_external_file_reporting_link(
     let client = build_account_client(pool, account_id).await?;
     let mut reader = tokio::fs::File::open(abs_path).await?;
     let keystore = SqliteShareKeystore::new(pool.clone());
-    let console_base = console_base_url();
+    let drive_base = drive_base_url();
     let result = client
         .create_share_reporting_link(
             &mut reader,
@@ -809,7 +820,7 @@ pub(crate) async fn share_external_file_reporting_link(
                 mime_type: &mime_type,
                 ttl,
                 password: choice.password(),
-                console_base_url: &console_base,
+                console_base_url: &drive_base,
             },
             &keystore,
             progress,
@@ -973,7 +984,7 @@ async fn mint_remote_share_at(
     let client = build_account_client(pool, account_id).await?;
     let mut reader = tokio::fs::File::open(tmp).await?;
     let keystore = SqliteShareKeystore::new(pool.clone());
-    let console_base = console_base_url();
+    let drive_base = drive_base_url();
     let result = client
         .create_share(
             &mut reader,
@@ -983,7 +994,7 @@ async fn mint_remote_share_at(
                 mime_type: &mime_type,
                 ttl,
                 password: choice.password(),
-                console_base_url: &console_base,
+                console_base_url: &drive_base,
             },
             &keystore,
             progress,
@@ -1191,7 +1202,7 @@ pub async fn create_folder_share_inner(
     // be refused (`MissingFolderHash`) before any request went out.
     let client = crate::sync::remote::build_client(pool, account_id, &identity).await?;
     let keystore = SqliteShareKeystore::new(pool.clone());
-    let console_base = console_base_url();
+    let drive_base = drive_base_url();
     let result = client
         .create_folder_share(
             &file_key,
@@ -1200,7 +1211,7 @@ pub async fn create_folder_share_inner(
                 display_name: folder_share_display_name(folder_label, path_prefix),
                 ttl,
                 password: choice.password(),
-                console_base_url: &console_base,
+                console_base_url: &drive_base,
             },
             &keystore,
         )
@@ -1457,7 +1468,7 @@ async fn create_member_folder_share(
         return Err(AppError::Other(format!("could not store the share link: {e}")));
     }
 
-    let share_url = build_folder_share_url_for(&console_base_url(), &created.share_token, &secret)
+    let share_url = build_folder_share_url_for(&drive_base_url(), &created.share_token, &secret)
         .expect("a member mint's secret is a folder link secret or the drive key, never a file link secret");
     let owner = account_key(account_id);
     if let Err(e) = origin::record_folder(pool, &created.share_token, &owner, folder_label, path_prefix).await {
@@ -1724,7 +1735,7 @@ pub(super) fn folder_share_secrets_by_hash(keystore: &SqliteShareKeystore) -> Re
 fn resolve_folder_share_rows(
     rows: Vec<FolderShareListItem>,
     secrets_by_hash: &HashMap<String, (String, ShareSecret)>,
-    console_base: &str,
+    drive_base: &str,
     reshare: &ReshareContext,
 ) -> Vec<FolderShareSummary> {
     rows.into_iter()
@@ -1738,7 +1749,7 @@ fn resolve_folder_share_rows(
                 reshare_offered: reshare_offered(&row, reshare.envelopes, minted_here, reshare.now),
                 resolvable: resolved.is_some(),
                 share_token: resolved.map(|(token, _)| token.clone()),
-                share_url: resolved.and_then(|(token, secret)| build_folder_share_url_for(console_base, token, secret).ok()),
+                share_url: resolved.and_then(|(token, secret)| build_folder_share_url_for(drive_base, token, secret).ok()),
                 is_private: resolved.map(|(_, secret)| secret.is_private()),
                 token_hash: row.token_hash,
                 folder_hash: row.folder_hash,
@@ -1795,7 +1806,7 @@ pub async fn list_folder_shares_inner(state: &AppState, account_id: &str) -> Res
     let hashes: Vec<String> = rows.iter().map(|row| row.token_hash.clone()).collect();
     super::owner_wrap::sync_folder_wraps(state, account_id, &keystore, &mut secrets_by_hash, &hashes).await;
     let reshare = reshare_context(state, account_id, &rows, &secrets_by_hash).await;
-    let mut summaries = resolve_folder_share_rows(rows, &secrets_by_hash, &console_base_url(), &reshare);
+    let mut summaries = resolve_folder_share_rows(rows, &secrets_by_hash, &drive_base_url(), &reshare);
     super::link_pause::apply_pauses(&mut summaries, &pauses);
     Ok(summaries)
 }
@@ -2279,7 +2290,7 @@ pub async fn hcfs_list_shares(state: tauri::State<'_, AppState>) -> Result<Vec<S
         cache.insert(account_id.clone(), summaries.clone());
     }
 
-    let console_base = console_base_url();
+    let drive_base = drive_base_url();
     let wire = summaries
         .into_iter()
         .map(|s| {
@@ -2290,7 +2301,7 @@ pub async fn hcfs_list_shares(state: tauri::State<'_, AppState>) -> Result<Vec<S
             let secret = key_map.get(&s.share_token);
             // A folder-link secret under a file token has no file-share URL
             // (`WrongShareKind`); the row then reads as "key not on this device".
-            let share_url = secret.and_then(|secret| build_share_url_for(&console_base, &s.share_token, secret).ok());
+            let share_url = secret.and_then(|secret| build_share_url_for(&drive_base, &s.share_token, secret).ok());
             let is_private = secret.is_some_and(ShareSecret::is_private);
             let (folder_label, relative_path) = origin_map
                 .get(&s.share_token)
@@ -2458,10 +2469,10 @@ mod tests {
         // produces from arbitrary input must be a fixed point. Guards against a
         // future edit that trims or re-defaults inconsistently on the second pass.
         #[test]
-        fn resolve_console_base_url_is_idempotent(raw in ".*", staging in proptest::bool::ANY) {
+        fn resolve_drive_base_url_is_idempotent(raw in ".*", staging in proptest::bool::ANY) {
             let channel = if staging { ReleaseChannel::Staging } else { ReleaseChannel::Production };
-            let once = resolve_console_base_url(channel, true, Some(raw));
-            let twice = resolve_console_base_url(channel, true, Some(once.clone()));
+            let once = resolve_drive_base_url(channel, true, Some(raw));
+            let twice = resolve_drive_base_url(channel, true, Some(once.clone()));
             prop_assert_eq!(once, twice);
         }
     }
@@ -2521,64 +2532,62 @@ mod tests {
         assert!(!source_moved(&file, before).await);
     }
 
+    const PRODUCTION_DRIVE: &str = "https://drive.hippius.com";
+    const STAGING_DRIVE: &str = "https://drive.hippicode.com";
+
     #[test]
-    fn console_base_url_defaults_when_override_absent_or_blank() {
+    fn drive_base_url_defaults_when_override_absent_or_blank() {
         let dev = true;
-        assert_eq!(resolve_console_base_url(ReleaseChannel::Production, dev, None), DEFAULT_CONSOLE_BASE_URL);
+        assert_eq!(resolve_drive_base_url(ReleaseChannel::Production, dev, None), PRODUCTION_DRIVE);
         // A set-but-empty / whitespace-only env value is a no-op, not a broken base.
         assert_eq!(
-            resolve_console_base_url(ReleaseChannel::Production, dev, Some(String::new())),
-            DEFAULT_CONSOLE_BASE_URL
+            resolve_drive_base_url(ReleaseChannel::Production, dev, Some(String::new())),
+            PRODUCTION_DRIVE
         );
         assert_eq!(
-            resolve_console_base_url(ReleaseChannel::Production, dev, Some("   ".into())),
-            DEFAULT_CONSOLE_BASE_URL
+            resolve_drive_base_url(ReleaseChannel::Production, dev, Some("   ".into())),
+            PRODUCTION_DRIVE
         );
         // A value that is only slashes trims to empty → still the default.
         assert_eq!(
-            resolve_console_base_url(ReleaseChannel::Production, dev, Some("/".into())),
-            DEFAULT_CONSOLE_BASE_URL
+            resolve_drive_base_url(ReleaseChannel::Production, dev, Some("/".into())),
+            PRODUCTION_DRIVE
         );
     }
 
     #[test]
-    fn console_base_url_uses_override_and_normalizes_it() {
+    fn drive_base_url_uses_override_and_normalizes_it() {
         assert_eq!(
-            resolve_console_base_url(ReleaseChannel::Production, true, Some("https://console.hippicode.com".into())),
-            "https://console.hippicode.com"
+            resolve_drive_base_url(ReleaseChannel::Production, true, Some("https://drive.example.dev".into())),
+            "https://drive.example.dev"
         );
         // Surrounding whitespace and trailing slashes are stripped so callers can
         // append `/share/<token>` without doubling the separator.
         assert_eq!(
-            resolve_console_base_url(ReleaseChannel::Production, true, Some("  https://console.hippicode.com///  ".into())),
-            "https://console.hippicode.com"
+            resolve_drive_base_url(ReleaseChannel::Production, true, Some("  https://drive.example.dev///  ".into())),
+            "https://drive.example.dev"
         );
     }
 
-    /// Regression guard for the console unification.
-    ///
-    /// Staging used to default to `console.hippicode.com`. Deleting a branch is
-    /// exactly the kind of change that comes back — a later reader sees a
-    /// `channel` parameter that no longer selects anything and "restores" the
-    /// arm. Every channel now mints at the production console by default.
+    /// Links open in the Drive web app: production Drive on every public lane,
+    /// the staging deployment on staging. Never the console.
     #[test]
-    fn every_channel_mints_production_links_by_default() {
-        for channel in [ReleaseChannel::Production, ReleaseChannel::Beta, ReleaseChannel::Staging] {
-            assert_eq!(
-                resolve_console_base_url(channel, false, None),
-                DEFAULT_CONSOLE_BASE_URL,
-                "{channel:?} must mint at the production console"
-            );
+    fn each_channel_mints_at_its_drive_by_default() {
+        for (channel, expected) in [
+            (ReleaseChannel::Production, PRODUCTION_DRIVE),
+            (ReleaseChannel::Beta, PRODUCTION_DRIVE),
+            (ReleaseChannel::Staging, STAGING_DRIVE),
+        ] {
+            assert_eq!(resolve_drive_base_url(channel, false, None), expected, "{channel:?}");
         }
     }
 
     /// Staging keeps the override so an internal build can still be pointed at
-    /// a staging or local console deliberately — the capability survives, only
-    /// the automatic default is gone.
+    /// another deployment (a local Drive, or the console) deliberately.
     #[test]
     fn a_staging_build_can_still_be_repointed() {
         assert_eq!(
-            resolve_console_base_url(ReleaseChannel::Staging, false, Some("https://console.example.dev".into())),
+            resolve_drive_base_url(ReleaseChannel::Staging, false, Some("https://console.example.dev".into())),
             "https://console.example.dev"
         );
     }
@@ -2586,17 +2595,30 @@ mod tests {
     #[test]
     fn release_builds_ignore_the_override() {
         // A RELEASE binary on a public lane always mints prod links — a stray
-        // HIPPIUS_CONSOLE_BASE_URL in a bundled .env must not repoint it (the
-        // pre-channel design's standing release hazard). Beta is a public lane
-        // shipped to real users, so it is bound by this too, not by staging's
-        // looser rule.
+        // override in a bundled .env must not repoint it (the pre-channel
+        // design's standing release hazard). Beta is a public lane shipped to
+        // real users, so it is bound by this too, not by staging's looser rule.
         for channel in [ReleaseChannel::Production, ReleaseChannel::Beta] {
             assert_eq!(
-                resolve_console_base_url(channel, false, Some("https://console.hippicode.com".into())),
-                DEFAULT_CONSOLE_BASE_URL,
+                resolve_drive_base_url(channel, false, Some("https://console.hippicode.com".into())),
+                PRODUCTION_DRIVE,
                 "{channel:?} is a release lane and must ignore the override"
             );
         }
+    }
+
+    /// `HIPPIUS_DRIVE_BASE_URL` wins; the older `HIPPIUS_CONSOLE_BASE_URL` is
+    /// still read when the new name is absent or blank, so an existing `.env`
+    /// keeps working.
+    #[test]
+    fn the_old_override_name_is_still_read() {
+        let new = || Some("https://drive.example.dev".to_string());
+        let old = || Some("https://console.example.dev".to_string());
+        assert_eq!(pick_drive_override(new(), old()), new());
+        assert_eq!(pick_drive_override(None, old()), old());
+        assert_eq!(pick_drive_override(Some("  ".into()), old()), old());
+        assert_eq!(pick_drive_override(new(), None), new());
+        assert_eq!(pick_drive_override(None, None), None);
     }
 
     /// Wire-contract pin for the FOREIGN `hcfs_client::client::share::ShareProgress`,
