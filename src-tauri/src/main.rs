@@ -745,6 +745,9 @@ fn main() {
             start_drive_card_checkout,
             get_drive_checkout_intent,
             get_drive_subscription_history,
+            // Golden Hippo, the December gift campaign
+            crate::billing::golden_hippo::golden_hippo_state,
+            crate::billing::golden_hippo::golden_hippo_unwrap,
             get_marketplace_credits,
             get_add_credit_events,
             get_drive_storage_stats,
