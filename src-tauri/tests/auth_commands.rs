@@ -109,9 +109,33 @@ fn challenge_failure_router() -> Router {
         .route("/api/auth/verify/", post(verify_ok))
 }
 
-/// Router whose challenge `message` carries NUL bytes, the shape of a raw
-/// Substrate signing payload. The client must not sign it, so the verify
-/// route counts any request that reaches it in a per-test counter.
+/// A Substrate signing payload for `Balances.transfer_all(dest, keep_alive)`
+/// (call, era, nonce, tip, metadata-hash mode, spec_version,
+/// transaction_version, genesis, block hash, metadata hash), as a hostile API
+/// would have to send it: a JSON string, so the 32-byte fields are printable.
+/// Signed raw, the login's signature over it would be a valid transaction
+/// signature. A copy of `auth::service`'s test builder (an integration test
+/// cannot import a `#[cfg(test)]` item); both assert the 113-byte length.
+fn transfer_all_signing_payload() -> String {
+    let mut p = vec![0x05, 0x04, 0x00]; // pallet 5, call 4, MultiAddress::Id
+    p.extend_from_slice(&[b'A'; 32]); // dest
+    // keep_alive false, immortal era, compact nonce 1, compact tip 0,
+    // CheckMetadataHash mode disabled
+    p.extend_from_slice(&[0x00, 0x00, 0x04, 0x00, 0x00]);
+    p.extend_from_slice(&100u32.to_le_bytes()); // spec_version
+    p.extend_from_slice(&1u32.to_le_bytes()); // transaction_version
+    p.extend_from_slice(&[b'G'; 32]); // genesis hash
+    p.extend_from_slice(&[b'B'; 32]); // block hash
+    p.push(0x00); // metadata hash: None
+    assert_eq!(p.len(), 113, "same layout as auth::service's builder");
+    String::from_utf8(p).expect("printable fields keep the payload valid UTF-8")
+}
+
+/// Router whose challenge `message` is a transaction's signing payload
+/// (issue #875) followed by the issued challenge, so the message passes the
+/// binding check and only the character check can refuse it. The client must
+/// not sign it, so the verify route counts any request that reaches it in a
+/// per-test counter.
 fn refused_challenge_router() -> (Router, Arc<AtomicUsize>) {
     let verifies = Arc::new(AtomicUsize::new(0));
     let v = verifies.clone();
@@ -121,7 +145,7 @@ fn refused_challenge_router() -> (Router, Arc<AtomicUsize>) {
             post(|| async {
                 Json(json!({
                     "challenge": MOCK_CHALLENGE,
-                    "message": "Please sign this message\0\0\0\0 to verify your ownership: abc",
+                    "message": format!("{}{MOCK_CHALLENGE}", transfer_all_signing_payload()),
                 }))
             }),
         )
@@ -284,7 +308,8 @@ async fn login_with_mnemonic_orchestration() {
     }
 
     // -----------------------------------------------------------------
-    // Case 4 — the challenge message is not a sign-in text (NUL bytes): the
+    // Case 4 — the challenge message is a transaction's signing payload
+    // followed by the issued challenge (#875): the
     // login refuses to sign it, sends no verify request, writes nothing, and
     // surfaces `AppError::ChallengeRefused` with plain copy rather than the
     // refusal reason. The recovery dialog shows the same error unprefixed.
@@ -307,7 +332,7 @@ async fn assert_refused_challenge_leaves_session_untouched() {
     }
     let app = managed_app(fresh_pool().await);
     let Err(err) = login_with_mnemonic(app.state::<AppState>(), MNEMONIC.to_string(), None, None).await else {
-        panic!("a challenge with control characters must fail the login");
+        panic!("a transaction signing payload sent as the challenge must fail the login");
     };
     assert_plain_challenge_refusal(&err);
     assert_eq!(
