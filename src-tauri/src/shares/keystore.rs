@@ -80,8 +80,15 @@ const LOCKED: &str = "share keystore is locked: this account's recovery phrase i
 /// its master mnemonic's seed, salted with the account id
 /// (`crypto::store::derive_key` with `INFO_SHARE_KEYSTORE`). Cheap to clone;
 /// the bytes are wiped when the last clone drops.
+///
+/// It also carries a check value for the phrase it came from (a hash keyed
+/// by the key itself, so it says nothing without the key), so a cached key
+/// can tell when the account's session phrase has since been replaced.
 #[derive(Clone)]
-pub struct ShareSealKey(Arc<Zeroizing<[u8; 32]>>);
+pub struct ShareSealKey {
+    key: Arc<Zeroizing<[u8; 32]>>,
+    phrase_check: blake3::Hash,
+}
 
 impl std::fmt::Debug for ShareSealKey {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -96,17 +103,28 @@ impl ShareSealKey {
     ///
     /// [`AppError::Crypto`] when `master_mnemonic` is not a BIP-39 phrase.
     pub fn derive(master_mnemonic: &str, account_id: &str) -> Result<Self, AppError> {
-        crate::crypto::store::derive_key(master_mnemonic, account_id, crate::crypto::store::INFO_SHARE_KEYSTORE).map(|k| Self(Arc::new(k)))
+        let key = crate::crypto::store::derive_key(master_mnemonic, account_id, crate::crypto::store::INFO_SHARE_KEYSTORE)?;
+        let phrase_check = blake3::keyed_hash(&key, master_mnemonic.as_bytes());
+        Ok(Self {
+            key: Arc::new(key),
+            phrase_check,
+        })
+    }
+
+    /// Whether this key was derived from `master_mnemonic` (cheap: no seed
+    /// derivation). `blake3::Hash` compares in constant time.
+    fn derived_from(&self, master_mnemonic: &str) -> bool {
+        blake3::keyed_hash(&self.key, master_mnemonic.as_bytes()) == self.phrase_check
     }
 
     pub(super) fn seal(&self, aad: &[u8], plaintext: &[u8]) -> Result<Vec<u8>, ShareError> {
-        crate::crypto::store::seal_bytes_with_aad(&self.0, plaintext, aad).map_err(|e| ShareError::Keystore(e.to_string()))
+        crate::crypto::store::seal_bytes_with_aad(&self.key, plaintext, aad).map_err(|e| ShareError::Keystore(e.to_string()))
     }
 
     /// The plaintext, or `None` when the bytes do not open under this key
     /// and `aad`.
     pub(super) fn open(&self, aad: &[u8], sealed: &[u8]) -> Option<Zeroizing<Vec<u8>>> {
-        crate::crypto::store::open_bytes_with_aad(&self.0, sealed, aad).ok()
+        crate::crypto::store::open_bytes_with_aad(&self.key, sealed, aad).ok()
     }
 }
 
@@ -199,6 +217,13 @@ impl SqliteShareKeystore {
 /// from its master mnemonic and cached. A first derivation in this sign-in
 /// also seals the account's plaintext rows.
 ///
+/// The cache is never trusted past the phrase it came from: when the
+/// session phrase in memory is no longer the one the cached key was derived
+/// from (an unlock or recovery installed another), the key is derived again,
+/// so nothing is sealed under a key the next sign-in would not have. And a
+/// key is cached only while `account_id` is still the signed-in account, so
+/// a lookup that finishes after sign-out cannot put the key back.
+///
 /// # Errors
 ///
 /// The mnemonic lookup's error when the phrase is not available here (an
@@ -206,9 +231,24 @@ impl SqliteShareKeystore {
 /// the unlock prompt), or a poisoned lock. Never a panic.
 pub async fn seal_key_for(state: &AppState, account_id: &str) -> Result<ShareSealKey, AppError> {
     let owner = crate::auth::account_key::account_key(account_id);
-    if let Some(key) = state.share_seal_keys.lock()?.get(&owner).cloned() {
-        return Ok(key);
+    let session_phrase: Option<Zeroizing<String>> = {
+        let auth = state.auth.lock()?;
+        (auth.substrate_address.as_deref() == Some(account_id))
+            .then(|| auth.mnemonic.clone())
+            .flatten()
+    };
+    {
+        let mut keys = state.share_seal_keys.lock()?;
+        if let Some(key) = keys.get(&owner).cloned() {
+            match session_phrase.as_deref() {
+                Some(phrase) if !key.derived_from(phrase) => {
+                    keys.remove(&owner);
+                }
+                _ => return Ok(key),
+            }
+        }
     }
+    drop(session_phrase);
     let mnemonic = crate::sync::mnemonic::get_mnemonic_for_account(state, account_id).await?;
     let key = ShareSealKey::derive(&mnemonic, account_id)?;
     drop(mnemonic);
@@ -217,7 +257,13 @@ pub async fn seal_key_for(state: &AppState, account_id: &str) -> Result<ShareSea
         Ok(n) => tracing::info!(rows = n, "sealed this account's share keys"),
         Err(e) => warn!(error = %e, "could not seal this account's share keys yet; retried on the next read"),
     }
-    state.share_seal_keys.lock()?.insert(owner, key.clone());
+    // Checked under the cache lock: `logout_full` clears the session before
+    // it drops the cached key under this same lock, so either this insert
+    // lands first and is dropped, or it sees the cleared session and skips.
+    let mut keys = state.share_seal_keys.lock()?;
+    if state.auth.lock()?.substrate_address.as_deref() == Some(account_id) {
+        keys.insert(owner, key.clone());
+    }
     Ok(key)
 }
 
@@ -1775,5 +1821,83 @@ mod tests {
         let alice = keystore_for(&state, TEST_ACCOUNT).await.expect("alice again");
         assert_eq!(alice.get("alice-tok").expect("get"), Some(ShareSecret::Public([1u8; 32])));
         assert_eq!(row_count(&pool, "share_keystore").await, 2, "both accounts kept their keys");
+    }
+
+    /// A session phrase replaced mid-sign-in (an unlock or a recovery
+    /// installing another phrase) is not outlived by the cached key: what is
+    /// sealed afterwards opens under the key the next sign-in derives.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    #[expect(
+        clippy::await_holding_lock,
+        reason = "HOME_LOCK held so no master seal is found on disk; see test_helpers"
+    )]
+    async fn a_replaced_session_phrase_is_not_outlived_by_the_cached_key() {
+        const GENERATED: &str = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+        const RECOVERED: &str = "legal winner thank year wave sausage worth useful legal winner thank yellow";
+        let home = TempDir::new().expect("home");
+        let _home = crate::test_helpers::set_test_home(home.path());
+        let (_dir, pool) = fresh_pool().await;
+        let state = AppState::new();
+        state.set_pool(pool.clone());
+        state
+            .set_active_account(TEST_ACCOUNT, crate::auth::state::AuthCapabilities::default())
+            .expect("account");
+        state.auth.lock().expect("auth").mnemonic = Some(Zeroizing::new(GENERATED.to_string()));
+        keystore_for(&state, TEST_ACCOUNT).await.expect("first key, cached");
+
+        state.auth.lock().expect("auth").mnemonic = Some(Zeroizing::new(RECOVERED.to_string()));
+        keystore_for(&state, TEST_ACCOUNT)
+            .await
+            .expect("keystore")
+            .put("tok", &ShareSecret::Public([5u8; 32]))
+            .expect("put");
+
+        let next_sign_in = SqliteShareKeystore::for_account(pool, TEST_ACCOUNT, ShareSealKey::derive(RECOVERED, TEST_ACCOUNT).expect("key"));
+        assert_eq!(
+            next_sign_in.get("tok").expect("opens under the phrase now in use"),
+            Some(ShareSecret::Public([5u8; 32]))
+        );
+    }
+
+    /// A key lookup that finishes after the account signed out does not put
+    /// the key back in the cache.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    #[expect(
+        clippy::await_holding_lock,
+        reason = "HOME_LOCK held so no master seal is found on disk; see test_helpers"
+    )]
+    async fn a_lookup_finishing_after_sign_out_caches_nothing() {
+        const PHRASE: &str = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+        let home = TempDir::new().expect("home");
+        let _home = crate::test_helpers::set_test_home(home.path());
+        let (_dir, pool) = fresh_pool().await;
+        let state = Arc::new(AppState::new());
+        state.set_pool(pool.clone());
+        state
+            .set_active_account(TEST_ACCOUNT, crate::auth::state::AuthCapabilities::default())
+            .expect("account");
+        state.auth.lock().expect("auth").mnemonic = Some(Zeroizing::new(PHRASE.to_string()));
+
+        // Hold the pool's only connection so the lookup parks after reading
+        // the phrase, at the sealing of plaintext rows.
+        let held = pool.acquire().await.expect("connection");
+        let lookup = tokio::spawn({
+            let state = Arc::clone(&state);
+            async move { seal_key_for(&state, TEST_ACCOUNT).await.map(|_| ()) }
+        });
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        {
+            let mut auth = state.auth.lock().expect("auth");
+            auth.substrate_address = None;
+            auth.mnemonic = None;
+        }
+        forget_seal_key(&state, TEST_ACCOUNT);
+        drop(held);
+
+        lookup.await.expect("task").expect("the lookup read the phrase before sign-out");
+        assert!(
+            state.share_seal_keys.lock().expect("keys").is_empty(),
+            "a signed-out account's key is not cached"
+        );
     }
 }

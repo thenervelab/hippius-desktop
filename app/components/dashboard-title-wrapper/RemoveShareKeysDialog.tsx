@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { KeyRound } from "lucide-react";
+import { toast } from "sonner";
 
 import { FramedDialog } from "@/components/ui/FramedDialog";
 import { Button } from "@/components/ui";
@@ -13,7 +14,7 @@ interface RemoveShareKeysDialogProps {
   open: boolean;
   accountId: string | null;
   onClose: () => void;
-  /** Rust has signed out and removed the keys: clear the webview's session. */
+  /** Rust has signed out (keys removed or not): clear the webview's session. */
   onSignedOut: () => void;
 }
 
@@ -42,8 +43,9 @@ export function RemoveShareKeysDialog({
     if (!accountId) return;
     setBusy(true);
     setError(null);
+    let keysRemoved: boolean;
     try {
-      await removeAccountShareKeysAndSignOut(accountId);
+      ({ keysRemoved } = await removeAccountShareKeysAndSignOut(accountId));
     } catch (e) {
       // Rust signed out first and deletes only after: a rejection with
       // nothing signed out keeps the session and every key. Its message is
@@ -53,6 +55,13 @@ export function RemoveShareKeysDialog({
       return;
     }
     setBusy(false);
+    // A resolved call means Rust has signed out, whether or not the keys
+    // could be deleted afterwards, so the webview always finishes too.
+    if (!keysRemoved) {
+      toast.error(
+        "You're logged out, but this account's share keys couldn't be removed. Sign in and try again."
+      );
+    }
     onSignedOut();
   };
 

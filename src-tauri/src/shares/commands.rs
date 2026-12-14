@@ -677,10 +677,10 @@ pub async fn hcfs_set_share_preview(app: tauri::AppHandle, state: tauri::State<'
         return super::preview::remove(&state, &account_id, &share_token).await;
     }
     let pool = state.pool()?;
-    let keystore = super::keystore::keystore_for_reading(&state, &account_id).await?;
-    if !matches!(keystore.get(&share_token), Ok(Some(secret)) if super::preview::secret_takes_preview(&secret)) {
-        return Err(AppError::Validation("Links with a password can't show a preview in chats.".into()));
-    }
+    // With this account's key: a locked Drive refuses with the unlock
+    // prompt (`NotReady`), not as if the link had a password.
+    let keystore = super::keystore::keystore_for(&state, &account_id).await?;
+    preview_allowed_for(keystore.get(&share_token))?;
     let owner = account_key(&account_id);
     let origin_row = origin::fetch_for_tokens(pool, &owner, &[share_token.as_str()])
         .await?
@@ -702,6 +702,19 @@ pub async fn hcfs_set_share_preview(app: tauri::AppHandle, state: tauri::State<'
 }
 
 const PREVIEW_NEEDS_LOCAL_FILE: &str = "A preview can only be made when the file is on this computer.";
+const PREVIEW_PASSWORD_LINK: &str = "Links with a password can't show a preview in chats.";
+const PREVIEW_KEY_NOT_HERE: &str = "This link's key can't be read on this computer, so a preview can't be made here.";
+
+/// Whether the stored secret lets `hcfs_set_share_preview` turn a preview
+/// on: only a password link is refused as one; a secret that is missing or
+/// does not open here says so instead.
+fn preview_allowed_for(read: std::result::Result<Option<ShareSecret>, hcfs_client::client::share::ShareError>) -> Result<()> {
+    match read {
+        Ok(Some(secret)) if super::preview::secret_takes_preview(&secret) => Ok(()),
+        Ok(Some(_)) => Err(AppError::Validation(PREVIEW_PASSWORD_LINK.into())),
+        Ok(None) | Err(_) => Err(AppError::Validation(PREVIEW_KEY_NOT_HERE.into())),
+    }
+}
 
 /// Where the share dialog's "Show a preview in chats" switch starts for a
 /// file: shown for a picture or video a preview can be made of, on for a
@@ -3405,5 +3418,21 @@ mod tests {
         assert!(matches!(map_member_folder_share_status(404, ""), AppError::Validation(m) if m.contains("not enabled")));
         assert!(matches!(map_member_folder_share_status(403, ""), AppError::Auth(_)));
         assert!(matches!(map_member_folder_share_status(500, ""), AppError::Hcfs(_)));
+    }
+
+    /// A link whose key does not open here (a locked or another phrase) is
+    /// not reported as a password link when its preview is turned on.
+    #[test]
+    fn a_preview_is_refused_as_a_password_link_only_for_one() {
+        use super::{PREVIEW_KEY_NOT_HERE, PREVIEW_PASSWORD_LINK, preview_allowed_for};
+        use hcfs_client::client::share::{ShareError, ShareSecret};
+        let refused = |read| match preview_allowed_for(read) {
+            Err(AppError::Validation(m)) => m,
+            other => panic!("expected a refusal, got {other:?}"),
+        };
+        assert!(preview_allowed_for(Ok(Some(ShareSecret::Public([1u8; 32])))).is_ok());
+        assert_eq!(refused(Ok(Some(ShareSecret::Private(vec![1u8; 89])))), PREVIEW_PASSWORD_LINK);
+        assert_eq!(refused(Err(ShareError::Keystore("does not open".into()))), PREVIEW_KEY_NOT_HERE);
+        assert_eq!(refused(Ok(None)), PREVIEW_KEY_NOT_HERE);
     }
 }

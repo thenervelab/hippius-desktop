@@ -9,6 +9,9 @@ const tauri = await vi.hoisted(async () => {
 vi.mock("@tauri-apps/api/core", () => tauri.core);
 vi.mock("@tauri-apps/api/event", () => tauri.event);
 
+const toastError = vi.hoisted(() => vi.fn());
+vi.mock("sonner", () => ({ toast: { error: toastError } }));
+
 import { RemoveShareKeysDialog } from "../RemoveShareKeysDialog";
 
 const COMMAND = "remove_account_share_keys_and_sign_out";
@@ -24,7 +27,10 @@ function renderDialog() {
 }
 
 describe("Log out and remove share keys", () => {
-  beforeEach(() => tauri.reset());
+  beforeEach(() => {
+    tauri.reset();
+    toastError.mockClear();
+  });
 
   it("says exactly what is removed, and nothing about drives or files going", () => {
     renderDialog();
@@ -45,11 +51,20 @@ describe("Log out and remove share keys", () => {
   });
 
   it("calls the command for this account on confirm, then finishes the sign-out", async () => {
-    tauri.onInvoke(COMMAND, () => undefined);
+    tauri.onInvoke(COMMAND, () => ({ keysRemoved: true }));
     const { onSignedOut } = renderDialog();
     fireEvent.click(screen.getByRole("button", { name: /Log out and remove/ }));
     await waitFor(() => expect(onSignedOut).toHaveBeenCalledTimes(1));
     expect(tauri.core.invoke).toHaveBeenCalledWith(COMMAND, { accountId: ACCOUNT });
+    expect(toastError).not.toHaveBeenCalled();
+  });
+
+  it("finishes the sign-out and says so when Rust signed out but kept the keys", async () => {
+    tauri.onInvoke(COMMAND, () => ({ keysRemoved: false }));
+    const { onSignedOut } = renderDialog();
+    fireEvent.click(screen.getByRole("button", { name: /Log out and remove/ }));
+    await waitFor(() => expect(onSignedOut).toHaveBeenCalledTimes(1));
+    expect(toastError).toHaveBeenCalledWith(expect.stringMatching(/couldn't be removed/));
   });
 
   it("shows Rust's sentence and stays signed in when the command is refused", async () => {

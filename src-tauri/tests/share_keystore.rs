@@ -96,12 +96,35 @@ async fn removing_share_keys_signs_out_first_and_removes_only_that_account() {
     assert_eq!(tokens(&pool).await, vec!["alice-tok", "bob-tok"], "a failed sign-out deletes nothing");
 
     let mut signed_out = false;
-    remove_share_keys_after_sign_out(&pool, alice, async {
+    let outcome = remove_share_keys_after_sign_out(&pool, alice, async {
         signed_out = true;
         Ok(())
     })
     .await
     .expect("removed");
     assert!(signed_out);
+    assert!(outcome.keys_removed);
     assert_eq!(tokens(&pool).await, vec!["bob-tok"], "only this account's keys go");
+}
+
+/// Once the sign-out has gone through, a failure deleting the keys is not an
+/// error: the account is signed out, so the webview must finish its sign-out
+/// too, and is told the keys stayed.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_failed_delete_after_signing_out_still_reports_the_sign_out() {
+    use tauri_project_lib::auth::logout::remove_share_keys_after_sign_out;
+
+    let (_dir, pool) = fresh_pool().await;
+    let alice = "5AliceRemovesHerKeys";
+    SqliteShareKeystore::for_account(pool.clone(), alice, ShareSealKey::derive(MNEMONIC, alice).expect("seal key"))
+        .put("alice-tok", &ShareSecret::Public([1u8; 32]))
+        .expect("put");
+    // Make the delete fail: the kept-key table is the first one it touches.
+    sqlx::query("DROP TABLE share_file_link_key").execute(&pool).await.expect("drop");
+
+    let outcome = remove_share_keys_after_sign_out(&pool, alice, async { Ok(()) })
+        .await
+        .expect("the sign-out succeeded, so this is not an error");
+    assert!(!outcome.keys_removed, "says the keys were not removed");
+    assert_eq!(tokens(&pool).await, vec!["alice-tok"], "a failed delete removes nothing");
 }

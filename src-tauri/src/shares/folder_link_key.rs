@@ -84,6 +84,16 @@ fn from_secret(row: &LinkRow, held: Option<&ShareSecret>) -> Found {
     }
 }
 
+/// [`from_secret`]'s answer, with a key that is not here read as `Locked`
+/// while this account's phrase is not loaded: the sealed secret or the owner
+/// wrap may well hold it, and unlocking is what reads them.
+fn found_with_lock(found: Found, keystore_unlocked: bool) -> Found {
+    match found {
+        Found::Unavailable(KeyUnavailable::NotOnDevice) if !keystore_unlocked => Found::Unavailable(KeyUnavailable::Locked),
+        found => found,
+    }
+}
+
 /// Whether `identity` is the drive the row names. The owner is checked when
 /// the server reports one and the drive is somebody else's.
 fn identity_matches(row: &LinkRow, account_id: &str, identity: &DriveIdentity) -> bool {
@@ -192,7 +202,7 @@ pub(crate) async fn folder_comment_key_for(state: &AppState, account_id: &str, t
         super::owner_wrap::sync_folder_wraps(state, account_id, &keystore, &mut secrets, &[token_hash.to_string()]).await;
     }
     let held = secrets.get(token_hash).filter(|(_, secret)| !secret.is_file_link());
-    let key = match from_secret(&row, held.map(|(_, secret)| secret)) {
+    let key = match found_with_lock(from_secret(&row, held.map(|(_, secret)| secret)), keystore.is_unlocked()) {
         Found::Key(key) => Zeroizing::new(key),
         Found::FromDrive => drive_key(state, account_id, &row, held.map(|(token, _)| token.as_str())).await?,
         Found::Unavailable(why) => return Err(why),
@@ -264,6 +274,27 @@ mod tests {
         let mut nameless = drive;
         nameless.folder_hash.clear();
         assert_eq!(from_secret(&nameless, None), Found::Unavailable(KeyUnavailable::NotOnDevice));
+    }
+
+    /// A key that is not here reads as locked while the phrase is not
+    /// loaded, and nothing else changes.
+    #[test]
+    fn a_missing_key_reads_as_locked_while_the_drive_is_locked() {
+        let upload = row(Some("upload"), None);
+        assert_eq!(
+            found_with_lock(from_secret(&upload, None), false),
+            Found::Unavailable(KeyUnavailable::Locked)
+        );
+        assert_eq!(
+            found_with_lock(from_secret(&upload, None), true),
+            Found::Unavailable(KeyUnavailable::NotOnDevice)
+        );
+        assert_eq!(
+            found_with_lock(from_secret(&upload, Some(&ShareSecret::Private(vec![1]))), false),
+            Found::Unavailable(KeyUnavailable::Password)
+        );
+        let drive = row(Some("drive"), None);
+        assert_eq!(found_with_lock(from_secret(&drive, None), false), Found::FromDrive);
     }
 
     #[test]

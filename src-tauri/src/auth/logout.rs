@@ -199,7 +199,7 @@ pub async fn remove_account_share_keys_and_sign_out(
     app: tauri::AppHandle,
     state: tauri::State<'_, crate::app_state::AppState>,
     account_id: String,
-) -> Result<(), AppError> {
+) -> Result<RemovedShareKeys, AppError> {
     // Unlike `logout_full`, this deletes data, so only the signed-in account
     // may name itself: a stale or forged id deletes nothing.
     let account_id = state.require_session_account(&account_id)?;
@@ -207,25 +207,46 @@ pub async fn remove_account_share_keys_and_sign_out(
     remove_share_keys_after_sign_out(&pool, &account_id, logout_full(app, account_id.clone())).await
 }
 
+/// What [`remove_account_share_keys_and_sign_out`] did once the sign-out
+/// succeeded. The account is signed out either way, so the webview always
+/// finishes its sign-out; `keys_removed: false` means the keys are still on
+/// this computer (still sealed, and the removal can be run again after the
+/// next sign-in).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RemovedShareKeys {
+    pub keys_removed: bool,
+}
+
 /// The order [`remove_account_share_keys_and_sign_out`] holds: `sign_out`
 /// first, and the account's share keys deleted only once it succeeded.
 ///
+/// A failure deleting the keys is not an error: the account is already
+/// signed out by then, and reporting it as one would leave the webview
+/// showing a session Rust has ended.
+///
 /// # Errors
 ///
-/// The sign-out's error (nothing deleted), or a database failure deleting
-/// the keys (the account is signed out by then).
+/// Only the sign-out's error (nothing deleted, the session still live).
 pub async fn remove_share_keys_after_sign_out(
     pool: &sqlx::SqlitePool,
     account_id: &str,
     sign_out: impl std::future::Future<Output = Result<(), AppError>>,
-) -> Result<(), AppError> {
+) -> Result<RemovedShareKeys, AppError> {
     if account_id.is_empty() {
         return Err(AppError::Validation("No account is signed in.".into()));
     }
     sign_out.await?;
-    let removed = crate::shares::keystore::remove_account_share_keys(pool, account_id).await?;
-    info!(rows = removed, "removed this account's share keys from this computer");
-    Ok(())
+    match crate::shares::keystore::remove_account_share_keys(pool, account_id).await {
+        Ok(removed) => {
+            info!(rows = removed, "removed this account's share keys from this computer");
+            Ok(RemovedShareKeys { keys_removed: true })
+        }
+        Err(e) => {
+            warn!(error = %e, "signed out, but this account's share keys could not be removed");
+            Ok(RemovedShareKeys { keys_removed: false })
+        }
+    }
 }
 
 /// How long the background chat token revocation may take after sign-out.
