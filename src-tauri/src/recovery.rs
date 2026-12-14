@@ -620,14 +620,15 @@ where
 /// hcfs-client's `save_encrypted_mnemonic` chmods the file to `0o600`,
 /// so no additional permission tightening is needed here.
 async fn install_recovered_mnemonic(account_id: &str, mnemonic: &str, password: &str) -> Result<()> {
-    reseal_master_file(account_id, mnemonic, password).await?;
+    reseal_master_file(account_id, mnemonic, password, true).await?;
     cache_mnemonic_in_keychain(account_id, mnemonic);
     Ok(())
 }
 
-/// Write `master_enc_mnemonic.json` under `password` and retire the `.bak`
-/// of the blob it replaces (sealed under the old password).
-async fn reseal_master_file(account_id: &str, mnemonic: &str, password: &str) -> Result<()> {
+/// Write `master_enc_mnemonic.json` under `password` and, when
+/// `retire_backup`, retire the `.bak` of the blob it replaces (sealed under
+/// the old password). Keep it when the replaced file's seed was not checked.
+async fn reseal_master_file(account_id: &str, mnemonic: &str, password: &str, retire_backup: bool) -> Result<()> {
     let path = crate::sync::mnemonic::master_mnemonic_path(account_id)?;
     if let Some(parent) = path.parent() {
         tokio::fs::create_dir_all(parent).await?;
@@ -640,7 +641,7 @@ async fn reseal_master_file(account_id: &str, mnemonic: &str, password: &str) ->
         // reaches it via step 7), so the `.bak` upstream leaves behind holds
         // the master sealed under the password the user just replaced.
         // Retire it on success only — see `retire_key_backup`.
-        if outcome.is_ok() {
+        if outcome.is_ok() && retire_backup {
             crate::sync::mnemonic::retire_key_backup(&path);
         }
         outcome
@@ -942,7 +943,7 @@ async fn align_drive_password(pool: &SqlitePool, account_id: &str, server_url: &
 /// backup. Requiring the user to also write down the seed phrase to
 /// tick a box is friction without added safety.
 #[tauri::command]
-pub async fn seal_and_upload_mnemonic(state: tauri::State<'_, crate::app_state::AppState>, password: String) -> Result<()> {
+pub async fn seal_and_upload_mnemonic(app: tauri::AppHandle, state: tauri::State<'_, crate::app_state::AppState>, password: String) -> Result<()> {
     // Serialize against other recovery/rotation commands (audit R-18).
     let _recovery_guard = state.recovery_lock.lock().await;
     let password = Zeroizing::new(password);
@@ -982,11 +983,13 @@ pub async fn seal_and_upload_mnemonic(state: tauri::State<'_, crate::app_state::
     // here, surface a clear error, and abort instead of corrupting the
     // server-side recovery state.
     validate_master_against_existing_folders(pool, &account_id, &mnemonic, GuardFlow::Seal).await?;
-    if !is_fresh_signup {
-        // The master file is rewritten under the new password below; refuse
-        // now, before the upload, if it holds a different seed.
-        guard_master_file_holds(pool, &account_id, &mnemonic).await?;
-    }
+    // The master file is rewritten under the new password below; refuse
+    // now, before the upload, if it holds a different seed.
+    let master_file = if is_fresh_signup {
+        MasterFileCheck::Holds
+    } else {
+        guard_master_file_holds(pool, &account_id, &mnemonic).await?
+    };
 
     let ctx = HcfsServerCtx::resolve(&state).await?;
     // Argon2id off the executor. `mnemonic` is reused after sealing (installed
@@ -1030,8 +1033,13 @@ pub async fn seal_and_upload_mnemonic(state: tauri::State<'_, crate::app_state::
             auth.cache_session_mnemonic(&account_id, (*mnemonic).clone());
         }
         align_drive_password(pool, &account_id, &ctx.base_url, &mnemonic, &password).await?;
-    } else {
-        rewrap_existing_master(pool, &account_id, &ctx.base_url, &mnemonic, &password).await?;
+    } else if rewrap_existing_master(pool, &account_id, &ctx.base_url, &mnemonic, &password, master_file).await? {
+        // Drives cannot open until the rewrite finishes: ask for it now,
+        // not at the next launch (`RecoveryEventListener` opens the dialog).
+        use tauri::Emitter;
+        if let Err(e) = app.emit("recovery_rotation_pending", &account_id) {
+            warn!(error = %e, "recovery: failed to emit recovery_rotation_pending");
+        }
     }
 
     state.set_recovery_state(crate::recovery::RecoveryGateState::Resolved);
@@ -1047,20 +1055,31 @@ pub async fn seal_and_upload_mnemonic(state: tauri::State<'_, crate::app_state::
 /// phrase than the one about to be protected.
 const MASTER_FILE_MISMATCH: &str = "This computer's saved key does not match your account's recovery phrase, so the unlock password was not set. Sign in again with your recovery phrase, then try again.";
 
+/// What [`guard_master_file_holds`] could tell about the master file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum MasterFileCheck {
+    /// Absent, or opens to the seed in hand.
+    Holds,
+    /// Present but not openable with the row's password: its seed is
+    /// unknown, so the copy it leaves behind (`.bak`) is kept.
+    Unverified,
+}
+
 /// Refuse when `master_enc_mnemonic.json` opens, under the password the
 /// `drive_password` row holds, to a different seed than `master`.
 ///
 /// [`rewrap_existing_master`] overwrites that file, and must never replace
 /// one seed with another. A file that does not open with the row's password
 /// (no row, or a file left under an earlier password) is not evidence of a
-/// different seed; `master` already passed the folder and row guard.
-async fn guard_master_file_holds(pool: &SqlitePool, account_id: &str, master: &str) -> Result<()> {
+/// different seed; `master` already passed the folder and row guard, but
+/// the file's previous contents are kept as `.bak` in that case.
+async fn guard_master_file_holds(pool: &SqlitePool, account_id: &str, master: &str) -> Result<MasterFileCheck> {
     let path = crate::sync::mnemonic::master_mnemonic_path(account_id)?;
     if !path.exists() {
-        return Ok(());
+        return Ok(MasterFileCheck::Holds);
     }
     let Ok(password) = crate::sync::config::get_drive_password(pool, account_id, Some(master)).await else {
-        return Ok(());
+        return Ok(MasterFileCheck::Unverified);
     };
     let stored = run_kdf(move || {
         Ok(hcfs_client::auth::recover_mnemonic(&path, &password)
@@ -1076,9 +1095,15 @@ async fn guard_master_file_holds(pool: &SqlitePool, account_id: &str, master: &s
             );
             Err(AppError::Validation(MASTER_FILE_MISMATCH.into()))
         }
-        _ => Ok(()),
+        Some(_) => Ok(MasterFileCheck::Holds),
+        None => Ok(MasterFileCheck::Unverified),
     }
 }
+
+/// Shown when the unlock password reached the server but this computer
+/// could not record that its own key still has to follow.
+const LOCAL_REWRITE_NOT_STARTED: &str =
+    "Your unlock password is set, but this computer could not finish updating its saved key. Use Change Unlock Password in Settings to finish.";
 
 /// Move an account's EXISTING local key material to `new_password`: the
 /// master file, every own folder seal, and the `drive_password` row.
@@ -1097,36 +1122,44 @@ async fn guard_master_file_holds(pool: &SqlitePool, account_id: &str, master: &s
 /// 3. Folder seals, then the row ([`align_drive_password`]).
 /// 4. Clear the sidecar.
 ///
-/// After a local failure with the sidecar in place this returns `Ok`: the
-/// password is set on the server and the next launch finishes the rest.
-async fn rewrap_existing_master(pool: &SqlitePool, account_id: &str, server_url: &str, master: &str, new_password: &str) -> Result<()> {
-    let sidecar = write_rotation_sidecar(account_id).await;
-    if let Err(e) = &sidecar {
+/// Returns `Ok(true)` when the rewrite is left to finish (sidecar in
+/// place): the password is set on the server, and the caller asks the user
+/// to finish now. If the sidecar cannot be written nothing local is
+/// touched, so the drives keep opening under the old password.
+async fn rewrap_existing_master(
+    pool: &SqlitePool,
+    account_id: &str,
+    server_url: &str,
+    master: &str,
+    new_password: &str,
+    master_file: MasterFileCheck,
+) -> Result<bool> {
+    if let Err(e) = write_rotation_sidecar(account_id).await {
         warn!(
             error = %e,
             account = %crate::console_access::short_ss58(account_id),
-            "recovery: could not write the rotation sidecar before rewriting local keys"
+            "recovery: could not write the rotation sidecar; leaving local keys under the old password"
         );
+        return Err(AppError::Other(LOCAL_REWRITE_NOT_STARTED.into()));
     }
     let local = async {
-        reseal_master_file(account_id, master, new_password).await?;
+        reseal_master_file(account_id, master, new_password, master_file == MasterFileCheck::Holds).await?;
         align_drive_password(pool, account_id, server_url, master, new_password).await
     }
     .await;
     match local {
         Ok(()) => {
             clear_rotation_sidecar(account_id).await;
-            Ok(())
+            Ok(false)
         }
-        Err(e) if sidecar.is_ok() => {
+        Err(e) => {
             warn!(
                 error = %e,
                 account = %crate::console_access::short_ss58(account_id),
-                "recovery: blob uploaded but local key rewrite failed; sidecar left for the next launch"
+                "recovery: blob uploaded but local key rewrite failed; sidecar left to finish"
             );
-            Ok(())
+            Ok(true)
         }
-        Err(e) => Err(e),
     }
 }
 
@@ -2954,9 +2987,17 @@ mod tests {
         let master_path = crate::sync::mnemonic::master_mnemonic_path(account).unwrap();
         assert!(backup_of(&master_path).exists(), "fixture leaves a .bak like a real install");
 
-        super::rewrap_existing_master(&pool, account, "https://example.invalid", REWRAP_MASTER, NEW_PW)
-            .await
-            .unwrap();
+        let pending = super::rewrap_existing_master(
+            &pool,
+            account,
+            "https://example.invalid",
+            REWRAP_MASTER,
+            NEW_PW,
+            super::MasterFileCheck::Holds,
+        )
+        .await
+        .unwrap();
+        assert!(!pending, "a clean run has nothing left to finish");
 
         let row_pw = crate::sync::config::get_drive_password(&pool, account, Some(REWRAP_MASTER))
             .await
@@ -3003,9 +3044,17 @@ mod tests {
         tokio::fs::write(&blocked, b"blocker").await.unwrap();
         let master_path = crate::sync::mnemonic::master_mnemonic_path(account).unwrap();
 
-        super::rewrap_existing_master(&pool, account, "https://example.invalid", REWRAP_MASTER, NEW_PW)
-            .await
-            .expect("the server already holds the new password; the sidecar finishes the rest");
+        let pending = super::rewrap_existing_master(
+            &pool,
+            account,
+            "https://example.invalid",
+            REWRAP_MASTER,
+            NEW_PW,
+            super::MasterFileCheck::Holds,
+        )
+        .await
+        .expect("the server already holds the new password; the sidecar finishes the rest");
+        assert!(pending, "the caller must be told to ask the user to finish now");
 
         assert!(
             hcfs_client::auth::recover_mnemonic(&master_path, NEW_PW).is_ok(),
@@ -3024,9 +3073,16 @@ mod tests {
         // master-file + align sequence `resume_recovery_password_rotation`
         // runs with the password that opens the server blob) completes.
         tokio::fs::remove_file(&blocked).await.unwrap();
-        super::rewrap_existing_master(&pool, account, "https://example.invalid", REWRAP_MASTER, NEW_PW)
-            .await
-            .unwrap();
+        super::rewrap_existing_master(
+            &pool,
+            account,
+            "https://example.invalid",
+            REWRAP_MASTER,
+            NEW_PW,
+            super::MasterFileCheck::Holds,
+        )
+        .await
+        .unwrap();
         let row_pw = crate::sync::config::get_drive_password(&pool, account, Some(REWRAP_MASTER))
             .await
             .unwrap();
@@ -3047,13 +3103,17 @@ mod tests {
         let account = "5TestRewrapGuard";
         let pool = existing_master_device(account, &[]).await;
 
-        super::guard_master_file_holds(&pool, account, REWRAP_MASTER)
-            .await
-            .expect("same seed passes");
+        assert_eq!(
+            super::guard_master_file_holds(&pool, account, REWRAP_MASTER).await.unwrap(),
+            super::MasterFileCheck::Holds
+        );
         // Spacing differences are the same seed.
-        super::guard_master_file_holds(&pool, account, &format!(" {REWRAP_MASTER}\n"))
-            .await
-            .expect("same seed, other spacing");
+        assert_eq!(
+            super::guard_master_file_holds(&pool, account, &format!(" {REWRAP_MASTER}\n"))
+                .await
+                .unwrap(),
+            super::MasterFileCheck::Holds
+        );
 
         // The file holds another seed under the row's password: refuse.
         let master_path = crate::sync::mnemonic::master_mnemonic_path(account).unwrap();
@@ -3063,9 +3123,65 @@ mod tests {
 
         // Under some other password it proves nothing either way.
         hcfs_client::auth::save_encrypted_mnemonic(&master_path, VALIDATION_MASTER, "unrelated").unwrap();
-        super::guard_master_file_holds(&pool, account, REWRAP_MASTER)
+        assert_eq!(
+            super::guard_master_file_holds(&pool, account, REWRAP_MASTER).await.unwrap(),
+            super::MasterFileCheck::Unverified,
+            "unopenable file is not a veto"
+        );
+    }
+
+    /// A master file whose seed could not be checked is replaced, but the
+    /// copy of what it held stays next to it.
+    #[tokio::test]
+    async fn an_unverified_master_file_keeps_its_backup() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let _home = crate::test_helpers::set_test_home(tmp.path());
+        let account = "5TestRewrapUnverified";
+        let pool = existing_master_device(account, &[]).await;
+        let master_path = crate::sync::mnemonic::master_mnemonic_path(account).unwrap();
+        hcfs_client::auth::save_encrypted_mnemonic(&master_path, VALIDATION_MASTER, "unrelated").unwrap();
+        let check = super::guard_master_file_holds(&pool, account, REWRAP_MASTER).await.unwrap();
+
+        super::rewrap_existing_master(&pool, account, "https://example.invalid", REWRAP_MASTER, NEW_PW, check)
             .await
-            .expect("unopenable file is not a veto");
+            .unwrap();
+
+        assert_eq!(
+            hcfs_client::auth::recover_mnemonic(&master_path, NEW_PW).unwrap().to_string(),
+            REWRAP_MASTER
+        );
+        let kept = hcfs_client::auth::recover_mnemonic(backup_of(&master_path), "unrelated").expect("previous file kept as .bak");
+        assert_eq!(kept.to_string(), VALIDATION_MASTER);
+    }
+
+    /// Without the sidecar nothing could finish the job later, so nothing
+    /// local moves: the drives keep opening under the old password.
+    #[tokio::test]
+    async fn no_sidecar_means_no_local_rewrite() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let _home = crate::test_helpers::set_test_home(tmp.path());
+        let account = "5TestRewrapNoSidecar";
+        let pool = existing_master_device(account, &["docs"]).await;
+        // A directory where the sidecar file goes makes its write fail.
+        std::fs::create_dir_all(super::rotation_sidecar_path(account).unwrap()).unwrap();
+        let master_path = crate::sync::mnemonic::master_mnemonic_path(account).unwrap();
+
+        let err = super::rewrap_existing_master(
+            &pool,
+            account,
+            "https://example.invalid",
+            REWRAP_MASTER,
+            NEW_PW,
+            super::MasterFileCheck::Holds,
+        )
+        .await
+        .unwrap_err();
+        assert!(matches!(err, AppError::Other(ref m) if m == super::LOCAL_REWRITE_NOT_STARTED), "{err:?}");
+        assert!(hcfs_client::auth::recover_mnemonic(&master_path, OLD_PW).is_ok(), "master file untouched");
+        let row_pw = crate::sync::config::get_drive_password(&pool, account, Some(REWRAP_MASTER))
+            .await
+            .unwrap();
+        assert_eq!(*row_pw, OLD_PW, "row untouched");
     }
 
     /// `seal_and_upload_mnemonic` on an existing master must route through
@@ -3080,8 +3196,12 @@ mod tests {
         let guard = body.find("guard_master_file_holds(").expect("guard runs");
         let post = body.find("post_json_discard(").expect("upload");
         let rewrap = body.find("rewrap_existing_master(").expect("existing master is re-wrapped");
+        let ask = body
+            .find("\"recovery_rotation_pending\"")
+            .expect("an unfinished rewrite asks the user now");
         assert!(guard < post, "refuse before the blob is uploaded");
         assert!(post < rewrap, "local keys move only after the upload commits");
+        assert!(rewrap < ask, "ask after the rewrite reports it is unfinished");
     }
 
     /// Phrases entering the recovery flows become the canonical sentence
