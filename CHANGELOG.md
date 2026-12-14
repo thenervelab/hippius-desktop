@@ -120,6 +120,7 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 
 - **Developer tools are disabled in released builds.** The built-in web inspector can no longer be opened in shipped versions of Hippius.
 - **A damaged Word, Excel or PowerPoint file can no longer freeze Hippius.** Previews now check these files before opening them, and one that is broken or built to overload the viewer shows a Download button instead.
+- **Markdown previews no longer load pictures from the internet.** Pictures stored inside the file still show; any other picture appears as its description instead.
 - **Signing in with your recovery phrase uses an updated signing library that fixes a timing weakness.**
 - **Signing in with your recovery phrase only signs a real Hippius sign-in request.** If the server sends anything unexpected, Hippius refuses to sign it and says plainly that sign-in couldn't be completed, instead of saying your recovery phrase is wrong.
 - **Signing in with your recovery phrase now proves the whole wallet is yours.** Hippius checks this so nobody else can claim your wallet's account, and will soon require it, so update before then to keep signing in from the app.
