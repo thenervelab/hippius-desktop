@@ -18,7 +18,6 @@ import { cn } from "@/lib/utils";
 import { shareCommentRepliesEnabledAtom } from "@/app/lib/global-atoms/sharesAtoms";
 import {
   blockShareCommenter,
-  deleteShareComment,
   listShareComments,
   unblockShareCommenter,
   type ShareComment,
@@ -26,6 +25,7 @@ import {
   type ShareCommentReply,
   type ShareInsights,
 } from "@/app/lib/tauri/shareInsights";
+import { deleteShareComment } from "@/app/lib/tauri/shareLinkWrites";
 import { useIsOnline } from "@/app/lib/hooks/useIsOnline";
 import { InsightsAvatar } from "./InsightsAvatar";
 import { DriveLockedLine, useDriveLocked } from "./DriveUnlock";

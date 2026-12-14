@@ -12,11 +12,10 @@ import {
   canReceiveLinkEmails,
   getLinkVisitEmails,
   getNotificationPreferences,
-  setLinkVisitEmails,
-  setNotificationPreferences,
   type NotificationPreferences,
   type VisitEmails,
 } from "@/app/lib/tauri/shareInsights";
+import { setLinkVisitEmails, setNotificationPreferences } from "@/app/lib/tauri/shareLinkWrites";
 import { errorMessage } from "@/app/lib/utils/errorUtils";
 
 /** The section's heading, and its accessible name. */

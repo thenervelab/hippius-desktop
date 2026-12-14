@@ -217,33 +217,41 @@ fn log_identity_mismatch(stored_provider: &str, addr: &str, derived: &str) {
     }
 }
 
+/// [`KeychainIdentity`] for a phrase read from the keychain.
+fn identity_from_stored(addr: &str, stored: &str) -> KeychainIdentity {
+    // An older build stored the phrase as it was typed. Read it back
+    // as the canonical sentence so the identity check, the session
+    // cache and every key derived from the sentence (chat's
+    // secret-storage key) match what a canonical copy gives.
+    let mnemonic = crate::auth::mnemonic::canonical_or_unchanged(stored);
+    // Routed through `derive_verified_keys` rather than a
+    // hand-rolled compare against the bare `derive_keys`: CLAUDE.md's
+    // identity guard keeps the "may this stored mnemonic act for
+    // this account?" equality in exactly ONE place, so the H-3/H-4
+    // phantom-identity class cannot reappear through a second,
+    // subtly-different copy of the check.
+    let (derives_row_account, derived_other) = match crate::auth::service::derive_verified_keys(&mnemonic, addr) {
+        Ok(_) => (Some(true), None),
+        // Logged by the caller, which knows the row's provider and
+        // so whether this is expected (`identity_mismatch_note`).
+        Err(crate::auth::service::IdentityError::Mismatch { derived }) => (Some(false), Some(derived)),
+        Err(crate::auth::service::IdentityError::DeriveFailed(e)) => {
+            warn!(error = %e, "restore: keychain mnemonic failed to derive an identity");
+            (None, None)
+        }
+    };
+    KeychainIdentity {
+        mnemonic: Some(mnemonic),
+        derives_row_account,
+        derived_other,
+    }
+}
+
 /// Read the OS keychain once and decide whether what it holds is this
 /// account's own identity.
 fn load_keychain_identity(addr: &str) -> KeychainIdentity {
     match keychain::load_mnemonic(addr) {
-        KeychainResult::Found(mnemonic) => {
-            // Routed through `derive_verified_keys` rather than a
-            // hand-rolled compare against the bare `derive_keys`: CLAUDE.md's
-            // identity guard keeps the "may this stored mnemonic act for
-            // this account?" equality in exactly ONE place, so the H-3/H-4
-            // phantom-identity class cannot reappear through a second,
-            // subtly-different copy of the check.
-            let (derives_row_account, derived_other) = match crate::auth::service::derive_verified_keys(&mnemonic, addr) {
-                Ok(_) => (Some(true), None),
-                // Logged by the caller, which knows the row's provider and
-                // so whether this is expected (`identity_mismatch_note`).
-                Err(crate::auth::service::IdentityError::Mismatch { derived }) => (Some(false), Some(derived)),
-                Err(crate::auth::service::IdentityError::DeriveFailed(e)) => {
-                    warn!(error = %e, "restore: keychain mnemonic failed to derive an identity");
-                    (None, None)
-                }
-            };
-            KeychainIdentity {
-                mnemonic: Some(mnemonic),
-                derives_row_account,
-                derived_other,
-            }
-        }
+        KeychainResult::Found(stored) => identity_from_stored(addr, &stored),
         KeychainResult::NotFound => {
             // Expected for users without a keychain entry yet (first launch
             // since keychain integration shipped, or post-logout). Mnemonic
@@ -818,6 +826,20 @@ pub async fn is_token_valid(state: tauri::State<'_, crate::app_state::AppState>,
 mod tests {
     use super::*;
     use crate::recovery::{RecoveryCheck, RecoveryFlow, RecoveryGateState};
+
+    /// A phrase an older build stored with stray whitespace still proves its
+    /// own account at restore, and the session gets the canonical sentence.
+    #[test]
+    fn a_keychain_phrase_stored_as_typed_is_read_back_canonical() {
+        const PHRASE: &str = "test test test test test test test test test test test junk";
+        const ADDR: &str = "5GmS1wtCfR4tK5SSgnZbVT4kYw5W8NmxmijcsxCQE6oLW6A8";
+        let id = identity_from_stored(ADDR, "  test test test  test test test\ntest test test test test junk\n");
+        assert_eq!(id.derives_row_account, Some(true));
+        assert_eq!(id.mnemonic.as_deref().map(String::as_str), Some(PHRASE));
+
+        let unparseable = identity_from_stored(ADDR, "not a phrase");
+        assert_eq!(unparseable.derives_row_account, None, "an invalid stored phrase still concludes nothing");
+    }
 
     fn sample_check() -> RecoveryCheck {
         RecoveryCheck {
