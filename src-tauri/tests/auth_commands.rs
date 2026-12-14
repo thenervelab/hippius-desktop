@@ -257,6 +257,31 @@ async fn login_with_mnemonic_orchestration() {
     }
 
     // -----------------------------------------------------------------
+    // Case 1b — a pasted phrase with stray whitespace and capitals logs in as
+    // the same account, and the session caches the canonical sentence (the
+    // one the keychain gets and chat's secret-storage key is derived from).
+    // -----------------------------------------------------------------
+    let app = managed_app(fresh_pool().await);
+    let messy = "  Test test\ttest test  test test\ntest test test test test JUNK\n";
+    let result = login_with_mnemonic(app.state::<AppState>(), messy.to_string(), None, None)
+        .await
+        .expect("a messy paste of a valid phrase must log in");
+    assert_eq!(result.substrate_address, EXPECTED_SUBSTRATE);
+    {
+        let st = app.state::<AppState>();
+        let auth = st.auth.lock().expect("auth lock");
+        assert_eq!(
+            auth.mnemonic.as_deref().map(String::as_str),
+            Some(MNEMONIC),
+            "the canonical sentence is cached"
+        );
+    }
+    assert_eq!(
+        tauri_project_lib::chat::keys::derive_secret_storage_key(MNEMONIC).as_ref(),
+        tauri_project_lib::chat::keys::derive_secret_storage_key(&tauri_project_lib::auth::mnemonic::canonical_phrase(messy).unwrap()).as_ref(),
+    );
+
+    // -----------------------------------------------------------------
     // Case 2 — invalid mnemonic: rejected before any I/O, session untouched.
     // `derive_keys` fails first, so no network call and no AuthInfo write.
     // -----------------------------------------------------------------
@@ -362,6 +387,13 @@ async fn assert_refused_challenge_leaves_session_untouched() {
         0,
         "the recovery path must not sign a refused challenge either"
     );
+
+    // A pasted phrase with stray whitespace and capitals derives the same
+    // recovery identity, so it gets as far as the challenge too.
+    let Err(err) = list_recoverable_accounts(app.state::<AppState>(), format!("\n {} ", MNEMONIC.to_uppercase().replace(' ', "  "))).await else {
+        panic!("a refused challenge must fail the recovery lookup");
+    };
+    assert_plain_challenge_refusal(&err);
 }
 
 /// A refused challenge reaches the frontend as its own kind whose message is

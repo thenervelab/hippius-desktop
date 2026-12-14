@@ -3,7 +3,7 @@
 // (`create_mass_delete_held_notification`), and opening it shows that
 // banner again.
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, type Mock } from "vitest";
 
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
 vi.mock("@/components/updater/checkForUpdates", () => ({ checkForUpdates: vi.fn() }));
@@ -37,7 +37,7 @@ function click(link: string) {
   const router = { push: vi.fn() } as unknown as AppRouterInstance;
   const event = { preventDefault: vi.fn(), stopPropagation: vi.fn() } as unknown as React.MouseEvent;
   handleButtonLink(event, link, router);
-  return router.push as ReturnType<typeof vi.fn>;
+  return router.push as Mock;
 }
 
 beforeEach(() => {

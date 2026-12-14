@@ -22,6 +22,16 @@ import {
   reportRemoteUploadOutcomeForFolder,
   reportRemoteUploadStarted,
 } from "@/app/lib/remote-upload/reportOutcome";
+import { requestUnlockRecheck } from "@/app/lib/golden-hippo/unlock-watch";
+
+/**
+ * A file landed in a browsed drive: the Golden Hippo gift reads its state
+ * again (an account's first file unlocks it). Into a drive shared with this
+ * account the file is the owner's, so it only asks for a read.
+ */
+function giftAfterRemoteUpload(label: string): void {
+  requestUnlockRecheck(parseSharedDriveLabel(label) ? "other" : "upload");
+}
 
 /**
  * Uploading into a folder that is not synced on this computer.
@@ -92,7 +102,10 @@ export async function uploadPathsToRemoteFolder({
       parseSharedDriveLabel(label) ?? undefined,
     );
     reportRemoteUploadOutcome(paths.length, failures);
-    if (paths.length - failures.length > 0) onUploaded?.();
+    if (paths.length - failures.length > 0) {
+      onUploaded?.();
+      giftAfterRemoteUpload(label);
+    }
   } catch (err) {
     // The plan gate refuses before any encryption happens, and the way
     // out is a bigger plan: same dialog as every other storage refusal.
@@ -131,6 +144,7 @@ export async function uploadFolderPathToRemoteFolder({
     );
     reportRemoteUploadOutcomeForFolder(failures);
     onUploaded?.();
+    giftAfterRemoteUpload(label);
   } catch (err) {
     // The plan gate refuses before anything is read, and the way out is
     // a bigger plan: same dialog as every other storage refusal.

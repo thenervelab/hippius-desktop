@@ -14,11 +14,14 @@ describe("MiddleTruncatedName", () => {
   // end of a name that had just fitted without it.
   it("measures again when its suffix changes size, not only its own box", () => {
     const observed: Element[] = [];
-    globalThis.ResizeObserver = vi.fn().mockImplementation(() => ({
-      observe: (el: Element) => observed.push(el),
-      unobserve: () => {},
-      disconnect: () => {},
-    })) as unknown as typeof ResizeObserver;
+    // A plain function, not an arrow: the component calls it with `new`.
+    globalThis.ResizeObserver = vi.fn().mockImplementation(function () {
+      return {
+        observe: (el: Element) => observed.push(el),
+        unobserve: () => {},
+        disconnect: () => {},
+      };
+    }) as unknown as typeof ResizeObserver;
 
     render(<MiddleTruncatedName name="Recording 2026-10-30 at 11.09.18.mp4" suffix={<span data-testid="icon" />} />);
 

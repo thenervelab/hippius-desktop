@@ -1,5 +1,6 @@
 "use client";
 import { useAtom } from "jotai";
+import { usePathname } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { sidebarCollapsedAtom } from "@/components/sidebar/sideBarAtoms";
 import cn from "@/app/lib/utils/cn";
@@ -15,6 +16,8 @@ import ShareDrivePanel from "../components/page-sections/drive/ShareDrivePanel";
 import ShareInsightsSheet from "../components/page-sections/shares/insights/ShareInsightsSheet";
 import FolderInsightsPanel from "../components/page-sections/shares/folder-insights/FolderInsightsPanel";
 import ShareDialog from "../components/page-sections/drive/share-dialog/ShareDialog";
+import GoldenHippoBanner from "@/components/golden-hippo/GoldenHippoBanner";
+import { sidebarShowsGiftCard } from "@/components/golden-hippo/giftPlacement";
 
 /**
  * Distance the content's left margin changes between the expanded and collapsed
@@ -39,6 +42,7 @@ export default function ResponsiveContent({
   children: React.ReactNode;
 }) {
   const [collapsed] = useAtom(sidebarCollapsedAtom);
+  const pathname = usePathname();
   const mainRef = useRef<HTMLElement>(null);
   const prevCollapsed = useRef(collapsed);
 
@@ -126,6 +130,12 @@ export default function ResponsiveContent({
               area, so container-query breakpoints still see the full
               viewport width — fine, since 1800px fits every max layout. */}
           <div className="w-full max-w-[1800px] mx-auto flex-1 flex flex-col font-geist">
+            {/* The December gift (Golden Hippo) on every signed-in page,
+                while the sidebar's gift card is not on screen: one way in
+                at a time. Nothing when the campaign has nothing to say. */}
+            {sidebarShowsGiftCard(collapsed, pathname) ? null : (
+              <GoldenHippoBanner className="mx-4 mt-3 shrink-0" />
+            )}
             {children}
           </div>
         </div>

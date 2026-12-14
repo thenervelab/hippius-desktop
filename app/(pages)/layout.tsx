@@ -23,6 +23,8 @@ import AppContextMenu from "@/components/ui/context-menu/AppContextMenu";
 import AccountRecoveryDialog from "@/components/recovery/AccountRecoveryDialog";
 import RecoveryEventListener from "@/components/recovery/RecoveryEventListener";
 import ChatHost from "@/components/chat/ChatHost";
+import GoldenHippoProvider from "@/components/golden-hippo/GoldenHippoProvider";
+import GoldenHippoUploadListener from "@/components/golden-hippo/GoldenHippoUploadListener";
 
 export default function ProtectedLayout({
   children,
@@ -63,6 +65,12 @@ export default function ProtectedLayout({
         <AppContextMenu />
         <RecoveryEventListener />
         <AccountRecoveryDialog />
+        {/* The December gift campaign (Golden Hippo): the sidebar card, the
+            banner, the bell item and the gift dialog, which opens by itself
+            once per sign-in while the round's gift waits. Renders only its
+            children while GOLDEN_HIPPO_ENABLED is off. */}
+        <GoldenHippoProvider autoOpen>
+        <GoldenHippoUploadListener />
         <div className="flex flex-col min-h-screen w-full bg-cover bg-center bg-no-repeat bg-fixed bg-[url('/logged-in-app-background.png')] dark:bg-[url('/logged-in-app-background-dark.png')]">
           <TopBar />
           <div className="flex flex-1 min-h-0 w-full">
@@ -71,6 +79,7 @@ export default function ProtectedLayout({
             <ResponsiveContent>{children}</ResponsiveContent>
           </div>
         </div>
+        </GoldenHippoProvider>
       </ChatHost>
     </OnBoardingGuard>
   );

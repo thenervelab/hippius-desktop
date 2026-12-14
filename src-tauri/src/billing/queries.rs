@@ -152,14 +152,20 @@ pub async fn get_deposit_address(
 /// product). Backs the legacy home-page Credit Usage chart and Total
 /// Credit Used tile while `DRIVE_SCOPED_CREDITS_ENABLED` is off; the
 /// drive-scoped sibling lives in `crate::billing::drive_credits`.
+///
+/// # Errors
+///
+/// Returns [`AppError::Auth`] when there is no authenticated session,
+/// [`AppError::SessionRejected`] when the indexer refuses the token, or [`AppError::Api`] if the
+/// indexer request fails.
 #[tauri::command]
 pub async fn get_marketplace_credits(
     state: tauri::State<'_, crate::app_state::AppState>,
-    account_id: String,
+    account_id: crate::app_state::SessionAccount,
     page: Option<i64>,
     limit: Option<i64>,
 ) -> Result<MarketplaceCreditsResult, AppError> {
-    let indexer = IndexerClient::from_env(state.api_client.clone())?;
+    let indexer = IndexerClient::for_session(&state, state.api_client.clone()).await?;
     let page_str = page.unwrap_or(1).to_string();
     let limit_str = limit.unwrap_or(INDEXER_MAX_LIMIT).min(INDEXER_MAX_LIMIT).to_string();
     let params = vec![
@@ -240,11 +246,15 @@ fn parse_indexer_u64(field: &str, raw: &str) -> u64 {
 ///
 /// # Errors
 ///
-/// Returns [`AppError::Api`] if the indexer request fails or the response
-/// is not valid JSON. An empty `data` array is *not* an error — it returns
-/// `{ totalBytes: 0, fileCount: 0 }`.
+/// Returns [`AppError::Auth`] when there is no authenticated session,
+/// [`AppError::SessionRejected`] when the indexer refuses the token, or [`AppError::Api`] if the
+/// indexer request fails or the response is not valid JSON. An empty `data`
+/// array is *not* an error — it returns `{ totalBytes: 0, fileCount: 0 }`.
 #[tauri::command]
-pub async fn get_drive_storage_stats(state: tauri::State<'_, crate::app_state::AppState>, account_id: String) -> Result<DriveStorageStats, AppError> {
+pub async fn get_drive_storage_stats(
+    state: tauri::State<'_, crate::app_state::AppState>,
+    account_id: crate::app_state::SessionAccount,
+) -> Result<DriveStorageStats, AppError> {
     fetch_drive_storage_stats(state.inner(), &account_id).await
 }
 
@@ -252,7 +262,7 @@ pub async fn get_drive_storage_stats(state: tauri::State<'_, crate::app_state::A
 /// [`crate::billing::storage_overview::get_storage_overview`] so the simple
 /// storage card and any legacy stats consumer read the same indexer row.
 pub(crate) async fn fetch_drive_storage_stats(state: &crate::app_state::AppState, account_id: &str) -> Result<DriveStorageStats, AppError> {
-    let indexer = IndexerClient::from_env(state.api_client.clone())?;
+    let indexer = IndexerClient::for_session(state, state.api_client.clone()).await?;
     let params = [("account_id", account_id), ("storage", "drive"), ("limit", "1")];
     let response: IndexerResponse<DriveStorageRow> = indexer.get("/user-extended-storage-metrics", &params).await?;
 
@@ -351,14 +361,20 @@ pub struct CreditEventObject {
 
 /// Fetch credit events with fields remapped for the UI.
 /// Replaces the `select` callback in `useAddCreditEvent.ts`.
+///
+/// # Errors
+///
+/// Returns [`AppError::Auth`] when there is no authenticated session,
+/// [`AppError::SessionRejected`] when the indexer refuses the token, or [`AppError::Api`] on other
+/// non-success indexer responses.
 #[tauri::command]
 pub async fn get_add_credit_events(
     state: tauri::State<'_, crate::app_state::AppState>,
-    account_id: String,
+    account_id: crate::app_state::SessionAccount,
     page: Option<i64>,
     limit: Option<i64>,
 ) -> Result<Vec<CreditEventObject>, AppError> {
-    let indexer = IndexerClient::from_env(state.api_client.clone())?;
+    let indexer = IndexerClient::for_session(&state, state.api_client.clone()).await?;
     let page_str = page.unwrap_or(1).to_string();
     let limit_str = limit.unwrap_or(10).min(INDEXER_MAX_LIMIT).to_string();
     let params = vec![

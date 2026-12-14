@@ -56,9 +56,7 @@ use crate::auth::logout::logout_full;
 use crate::auth::oauth::{complete_oauth_flow, parse_oauth_deep_link, start_oauth_flow};
 use crate::auth::session_restore::{is_token_valid, restore_session};
 use crate::auth::ssh_keys::{create_ssh_key, delete_ssh_key, list_ssh_keys};
-use crate::billing::charts::{
-    calculate_storage_capacity, calculate_storage_cost, format_balance_chart, format_credits_chart, transform_marketplace_credits,
-};
+use crate::billing::charts::{calculate_storage_capacity, calculate_storage_cost, format_balance_chart, format_credits_chart};
 use crate::billing::credit_balance::get_credit_balance_chart;
 use crate::billing::credits::{check_sync_eligibility, get_user_credits};
 use crate::billing::drive_credits::{get_drive_credits_chart, get_drive_credits_total};
@@ -604,6 +602,10 @@ fn main() {
             crate::shares::nda::share_set_nda,
             crate::shares::nda::share_remove_nda,
             crate::shares::nda::share_nda_accepts,
+            crate::shares::saved_ndas::saved_ndas_list,
+            crate::shares::saved_ndas::saved_ndas_save,
+            crate::shares::saved_ndas::saved_ndas_rename,
+            crate::shares::saved_ndas::saved_ndas_remove,
             crate::shares::nda_records::share_nda_accepts_csv_name,
             crate::shares::nda_records::share_nda_record_name,
             crate::shares::nda_records::share_export_nda_accepts_csv,
@@ -741,6 +743,9 @@ fn main() {
             start_drive_card_checkout,
             get_drive_checkout_intent,
             get_drive_subscription_history,
+            // Golden Hippo, the December gift campaign
+            crate::billing::golden_hippo::golden_hippo_state,
+            crate::billing::golden_hippo::golden_hippo_unwrap,
             get_marketplace_credits,
             get_add_credit_events,
             get_drive_storage_stats,
@@ -765,6 +770,8 @@ fn main() {
             // OAuth
             start_oauth_flow,
             complete_oauth_flow,
+            auth::oauth::confirm_oauth_sign_in,
+            auth::oauth::cancel_oauth_sign_in,
             parse_oauth_deep_link,
             // Authentication & crypto
             login_with_mnemonic,
@@ -929,7 +936,6 @@ fn main() {
             // Chart data formatting
             format_credits_chart,
             format_balance_chart,
-            transform_marketplace_credits,
             calculate_storage_cost,
             calculate_storage_capacity,
         ]));

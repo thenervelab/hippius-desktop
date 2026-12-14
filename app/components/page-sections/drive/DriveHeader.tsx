@@ -53,7 +53,7 @@ interface DriveHeaderProps {
   formattedStorageSize: string;
   /** Console parity — see StorageStateList. Defaults to "Storage Used:". */
   storageLabel?: string;
-  allFilteredDataLength: number;
+  allFilteredDataLength: number | string;
   viewMode: "list" | "card";
   setViewMode: (mode: "list" | "card") => void;
   searchTerm: string;
@@ -558,7 +558,7 @@ const DriveHeader: FC<DriveHeaderProps> = ({
                     <StorageStateList
                       storageUsed={formattedStorageSize}
                       storageLabel={storageLabel}
-                      numberOfFiles={allFilteredDataLength || 0}
+                      numberOfFiles={allFilteredDataLength ?? 0}
                     />
                   )}
                   <SearchInput

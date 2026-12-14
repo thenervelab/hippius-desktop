@@ -10,7 +10,7 @@ inputs:
     description: Base64-encoded SSH deploy key for the private hcfs git deps.
     required: true
   tauri-env:
-    description: Contents of src-tauri/.env (a build-time resource).
+    description: Source for src-tauri/.env (a build-time resource); filtered through scripts/write-tauri-env.sh.
     required: true
   linux-deps:
     description: "Install Tauri's Linux system deps (set 'true' on ubuntu runners)."
@@ -197,12 +197,11 @@ runs:
 
     # Write the secret via an env var (never interpolated into the script body)
     # so a secret containing shell metacharacters can't break or inject.
+    # The script keeps only allowlisted variables, matching the release lanes.
     - name: Create src-tauri/.env
       shell: bash
       env:
         TAURI_ENV_FILE: ${{ inputs.tauri-env }}
       run: |
         set -euo pipefail
-        mkdir -p src-tauri
-        printf '%s\n' "$TAURI_ENV_FILE" > src-tauri/.env
-        chmod 600 src-tauri/.env
+        printf '%s\n' "$TAURI_ENV_FILE" | bash scripts/write-tauri-env.sh

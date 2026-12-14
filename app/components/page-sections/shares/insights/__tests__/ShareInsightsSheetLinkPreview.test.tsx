@@ -74,7 +74,7 @@ const SHOT = "Screenshot 2026-10-29 at 10.00.00.png";
 const REC = "Recording 2026-10-29 at 16.04.09.mp4";
 const TOKEN = "tokABC123";
 const KEY = "secretKey0987";
-const URL_FULL = `https://console.hippius.com/s/${TOKEN}#k=${KEY}`;
+const URL_FULL = `https://drive.hippius.com/s/${TOKEN}#k=${KEY}`;
 const PAID: ShareInsights = {
   plan: "paid",
   totalViews: 0,
@@ -148,7 +148,7 @@ describe("panelLink", () => {
   });
 
   it("masks everything that opens the link", () => {
-    expect(maskedLink(URL_FULL)).toBe(`console.hippius.com/${HIDDEN_DOTS}`);
+    expect(maskedLink(URL_FULL)).toBe(`drive.hippius.com/${HIDDEN_DOTS}`);
     expect(maskedLink(URL_FULL)).not.toContain(TOKEN);
     expect(maskedLink(URL_FULL)).not.toContain(KEY);
     expect(maskedLink(null)).toBe(HIDDEN_DOTS);
@@ -206,7 +206,7 @@ describe("Insights panel link", () => {
     renderSheet();
 
     const text = await screen.findByTestId("insights-link-text");
-    expect(text).toHaveTextContent(`console.hippius.com/${HIDDEN_DOTS}`);
+    expect(text).toHaveTextContent(`drive.hippius.com/${HIDDEN_DOTS}`);
     expect(screen.getByTestId("insights-panel").textContent).not.toContain(KEY);
 
     fireEvent.click(screen.getByRole("button", { name: SHOW_LINK }));

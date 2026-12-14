@@ -15,8 +15,16 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 
 ## [Unreleased]
 
+### Added
+
+- **The December gift is in the app.** Each week you can unwrap one gift from the sidebar, the banner at the top of the page or the bell: scratch the card to find a standard, silver or golden hippo. If your account still needs an email or a first upload, the gift tells you what to do and unlocks by itself once that is done.
+
 ### Changed
 
+- **Links now open in Hippius Drive on the web (drive.hippius.com) instead of the console.** That covers new share links and shared drive invites, signing in with Google, GitHub or Apple, Billing and Top up, and referral links. Links you already sent still work.
+- **You hear that a shared drive is full before you invite someone, not after.** When a drive already has as many people as your plan allows, the Share dialog says so ("8 of 8 people, plus you") and offers to upgrade, and it won't send an invite that could not get anyone in. The Subscription Plans page now shows how many people you can share a drive with on each plan (Plus 3, Max 8, Scale 20), and marks Plus as the most popular.
+- The unlock password strength bar now has four steps, Too short, Weak, Almost there and Strong, so you can see how far you are from Strong. It no longer shows a "bits" number.
+- Storage and billing screens now tell you when your data couldn't be loaded, instead of showing zero.
 - The welcome tour for new users is new: five short screens on privacy, folder sync, screen capture, sharing and your unlock password, with fresh pictures of the app in light and dark.
 - Deleting a whole drive now shows the share links reminder in its own card, with a link straight to Shared Links.
 - Side panels such as Insights now line up exactly with the edge of the file list, including the resize line.
@@ -39,6 +47,7 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 - The sign-in screen now shows what Hippius Drive does, in livelier slides: a network that keeps your files when part of it goes offline, files locked on your computer before they leave it, and screen recordings you can send as a link.
 - **A recording's link is copied the moment you stop recording.** You can paste it in chat straight away while the recording finishes uploading, and the chat shows its preview picture right away; the card shows how far the upload has got, and if the upload fails the card and the notification tell you the copied link won't open, and the card offers Retry. Long recordings also upload faster.
 - **Word, PowerPoint and web page previews work better.** Word previews show which page you are on and fit the window, numbered lists, drawings and slide pictures show correctly, links open in your browser from a Links button, and Escape and the arrow keys keep working after you click inside a preview.
+- **Signing in with Google, GitHub or Apple only finishes the sign-in you started.** Hippius Drive accepts the browser's answer only for a sign-in it opened in the last ten minutes, and if that sign-in is for a different account from the one on this computer, it asks "Sign in as ...?" before switching.
 
 ### Removed
 
@@ -46,6 +55,7 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 
 ### Added
 
+- **Saved NDAs.** Save an NDA text once and choose it again when you ask people to accept an NDA on any file or folder link. Rename or delete saved NDAs from the same place. The list follows your account, so NDAs saved in the web console show here too.
 - Open a folder in Trash to see what is inside before you restore or delete it.
 - Search Trash by name.
 - **Deleted files go to Trash.** Deleting a file or folder, in the app or in your drive's folder on your computer, moves it to Trash, with Undo right after. Restore it from the Trash page (next to what is there now, if its name is taken), delete it forever, or empty Trash; items left there are deleted for good after the number of days the Trash page shows. Turn on "Skip Trash when deleting" in Settings to delete your own drives' files for good instead.
@@ -119,6 +129,7 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 - **New folder links no longer contain the key to your whole drive.** Once Hippius turns this on, a folder link holds a key of its own, so a link that was forwarded or leaked stops working for good when you revoke it, unless someone had already opened it. Older folder links are marked "Old link" in Shared Links, and Reshare swaps one for a new link to the same folder (with a new password if it had one) and turns the old one off.
 - **New file links no longer contain the file's key.** A file link made from the app holds a key of its own, and Hippius hands over the file's key only to someone who opens the link, so a link that was forwarded or leaked stops working for good once you revoke it, unless someone had already opened it. Copy link, chat previews, comments and viewer emails work as before for links made on this computer.
 - **"Mentioned you" only shows when a comment really mentions you.** A comment can no longer claim to mention you without your name in its text, and drive and link details are checked before Hippius sends them.
+- **Only the main window can create links or invite people.** Creating or changing share links, inviting people to a drive, approving invitations, resolving sync conflicts and starting or stopping virtual machines now work only from the main Hippius window, not from the menu bar or capture windows.
 
 ### Changed
 
@@ -290,6 +301,7 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 
 ### Fixed
 
+- GIFs in chat now load when a VPN or proxy app is running in fake-IP mode.
 - **Screen recordings with system audio on Windows 11 no longer crash at startup.**
 - **Shared drives synced to your computer now show who added each file.** In a locally synced shared drive, the Added by column and File details now show the teammate (or You / Owner) who uploaded each synced file instead of leaving it blank or attributing everything to the owner. Folders still show a dash.
 - Files you delete or move leave the list right away, and come back with a message if it fails.
@@ -625,6 +637,8 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
   including the 30-day deletion notice) or Upgrade (full plan, files stay).
   Right-click upload items are disabled the same way. Backend write checks
   remain the last line of defence.
+- Setting an unlock password no longer stops drives from opening on this computer.
+- A recovery phrase pasted with extra spaces, line breaks or capital letters now works everywhere it is used.
 
 ### Added
 

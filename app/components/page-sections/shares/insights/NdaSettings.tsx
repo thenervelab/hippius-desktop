@@ -14,6 +14,7 @@ import { actionErrorLine } from "./insightsView";
 import { ndaAcceptsQueryKey } from "./queryKeys";
 import { useUnlockCount } from "./useUnlockCount";
 import { DriveLockedLine, useDriveLocked } from "./DriveUnlock";
+import { QUIET_BUTTON, SAVE_TO_LIST_LABEL, SavedNdaPicker, SavedNdasManager, useSavedNdas } from "./SavedNdas";
 
 export const NDA_LABEL = "Ask to accept an NDA";
 export const NDA_DESCRIPTION = "Viewers accept your text before it opens.";
@@ -80,6 +81,11 @@ export type LinkNdaStore = ReturnType<typeof useLinkNda>;
  * the setting a host already read (the rule cards' summary); without one it
  * reads its own. `onDirtyChange` says whether the text box holds changes
  * that are not saved, so a host can ask before leaving.
+ *
+ * While the text box is open, the owner's saved NDAs (`useSavedNdas`, kept
+ * in the account so every device reads one list) can fill it, and its text
+ * can be saved to that list; the picker also leads to renaming and deleting
+ * them. A link always keeps its own copy of the text.
  */
 export default function NdaSettings({
   shareToken,
@@ -110,13 +116,25 @@ export default function NdaSettings({
   const [writing, setWriting] = useState(false);
   const [draft, setDraft] = useState("");
   const [textError, setTextError] = useState<string | null>(null);
+  // The saved NDA the box was filled from, so saving to the list updates it.
+  const [fromSaved, setFromSaved] = useState<{ id: string; title: string } | null>(null);
+  const [managing, setManaging] = useState(false);
+  const [savingToList, setSavingToList] = useState(false);
   const driveLocked = useDriveLocked();
+  // Read only while the text box can be edited.
+  const boxOpen =
+    nda?.offered === true && nda.editable && (nda.on || writing) && (writing || nda.text !== null);
+  const savedNdas = useSavedNdas(boxOpen);
 
   // The box follows the text as stored, after each read and save.
   useEffect(() => {
     setDraft(nda?.text ?? "");
   }, [nda]);
-  useEffect(() => setWriting(false), [shareToken]);
+  useEffect(() => {
+    setWriting(false);
+    setFromSaved(null);
+    setManaging(false);
+  }, [shareToken]);
 
   const saved = nda?.text ?? null;
   // Written in the box and not saved yet (the Save button shows).
@@ -150,6 +168,7 @@ export default function NdaSettings({
       }
       setAsking(false);
       setDraft("");
+      setFromSaved(null);
       setWriting(true);
       return;
     }
@@ -190,6 +209,15 @@ export default function NdaSettings({
   };
 
   const editable = on && nda.editable && (writing || saved !== null);
+  const canSaveToList = savedNdas.usable && draft.trim() !== "";
+
+  const saveToList = async () => {
+    if (savingToList) return;
+    setSavingToList(true);
+    const entry = await savedNdas.save(draft, fromSaved?.id ?? null, fromSaved?.title ?? null);
+    if (entry) setFromSaved({ id: entry.id, title: entry.title });
+    setSavingToList(false);
+  };
 
   return (
     <div className={cn("flex flex-col", !list && "mt-3")} data-testid="nda-settings">
@@ -217,6 +245,22 @@ export default function NdaSettings({
         ))}
         {editable && (
           <div className="flex flex-col gap-2.5">
+            {managing ? (
+              <SavedNdasManager store={savedNdas} onDone={() => setManaging(false)} />
+            ) : (
+              savedNdas.ndas.length > 0 && (
+                <SavedNdaPicker
+                  ndas={savedNdas.ndas}
+                  disabled={busy}
+                  onChoose={(n) => {
+                    setDraft(n.text);
+                    setFromSaved({ id: n.id, title: n.title });
+                    setTextError(null);
+                  }}
+                  onManage={() => setManaging(true)}
+                />
+              )
+            )}
             <textarea
               aria-label="NDA text"
               value={draft}
@@ -233,17 +277,33 @@ export default function NdaSettings({
                 {textError}
               </p>
             )}
-            {dirty && (
-              <Button
-                type="button"
-                variant="primary"
-                size="auto"
-                disabled={busy}
-                onClick={() => void save()}
-                className="h-[34px] self-end rounded-[8px] px-4 text-[13px] font-medium"
-              >
-                Save
-              </Button>
+            {(dirty || canSaveToList) && (
+              <div className="flex items-center justify-between gap-3">
+                {canSaveToList ? (
+                  <button
+                    type="button"
+                    className={QUIET_BUTTON}
+                    disabled={busy || savingToList}
+                    onClick={() => void saveToList()}
+                  >
+                    {SAVE_TO_LIST_LABEL}
+                  </button>
+                ) : (
+                  <span />
+                )}
+                {dirty && (
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="auto"
+                    disabled={busy}
+                    onClick={() => void save()}
+                    className="h-[34px] rounded-[8px] px-4 text-[13px] font-medium"
+                  >
+                    Save
+                  </Button>
+                )}
+              </div>
             )}
           </div>
         )}

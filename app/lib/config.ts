@@ -1,5 +1,7 @@
+import { DRIVE_REFERRAL_LINK_PREFIX } from "@/app/lib/driveOrigin";
+
 export const REFERRAL_CODE_CONFIG = {
-  link: "https://console.hippius.com/login?referral_code=",
+  link: DRIVE_REFERRAL_LINK_PREFIX,
 } as const;
 
 /**

@@ -26,6 +26,9 @@ export function errorMessage(e: unknown): string {
  * errors just spams the console / the Next.js dev "Issues" overlay with
  * non-failures. Use this to skip logging the expected case while still
  * surfacing genuine errors (DB, schema, real backend faults).
+ *
+ * A session the server refused is NOT this: Rust reports it as its own
+ * `kind: "SessionRejected"`, so every `kind: "Auth"` stays quiet here.
  */
 export function isExpectedNoSessionError(e: unknown): boolean {
   if (e == null) return true;
@@ -42,4 +45,49 @@ export function isExpectedNoSessionError(e: unknown): boolean {
     msg.includes("no wallet") ||
     msg.includes("no session")
   );
+}
+
+/**
+ * Error kinds whose Rust `message` is written as user-facing copy
+ * (`AppError::SessionRejected`, `AppError::KeychainUnavailable` in
+ * `src-tauri/src/error.rs`), so a screen can show it as is.
+ */
+const USER_COPY_KINDS: ReadonlySet<string> = new Set([
+  "SessionRejected",
+  "KeychainUnavailable",
+]);
+
+/** Copy for any other failed load: no cause the user can act on. */
+export const GENERIC_LOAD_FAILURE =
+  "Couldn't load this right now. Try again later.";
+
+/**
+ * True when the error names something the user can fix (sign in again,
+ * unlock the keychain) and its Rust `message` says how. By `kind` only.
+ */
+export function hasUserFacingCopy(e: unknown): boolean {
+  if (!e || typeof e !== "object") return false;
+  const kind = (e as { kind?: unknown }).kind;
+  return (
+    typeof kind === "string" &&
+    USER_COPY_KINDS.has(kind) &&
+    errorMessage(e).trim() !== ""
+  );
+}
+
+/**
+ * The sentence an indexer-backed screen shows under its "Couldn't load …"
+ * heading. Chosen by the structured `kind` only, never by message text.
+ */
+export function loadFailureCopy(e: unknown): string {
+  return hasUserFacingCopy(e) ? errorMessage(e).trim() : GENERIC_LOAD_FAILURE;
+}
+
+/**
+ * Should a failed query render an error state? A boot-gap no-session
+ * rejection (e.g. "No active account set" mid account switch) is not a
+ * failure: the screen keeps its neutral state and the next fetch succeeds.
+ */
+export function isLoadError(isError: boolean, e: unknown): boolean {
+  return isError && !isExpectedNoSessionError(e);
 }

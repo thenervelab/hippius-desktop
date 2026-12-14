@@ -265,7 +265,9 @@ async fn fetch_s3_credentials(client: &reqwest::Client, pool: &SqlitePool, accou
         .await?
         .ok_or_else(|| crate::error::AppError::Other("No API token available — log in first".into()))?;
 
-    let api_base = std::env::var("HIPPIUS_API_BASE_URL").unwrap_or_else(|_| "https://api.hippius.com/api".to_string());
+    // Gated like every `HIPPIUS_API_BASE_URL` read (`crate::api::endpoint`):
+    // this request carries the user's API token.
+    let api_base = crate::api::endpoint::base_url_from_env("HIPPIUS_API_BASE_URL", "https://api.hippius.com/api");
     let url = format!("{}/objectstore/master-tokens/", api_base.trim_end_matches('/'));
 
     #[derive(Serialize)]

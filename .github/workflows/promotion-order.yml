@@ -30,7 +30,7 @@ permissions:
 
 jobs:
   check-promotion-order:
-    runs-on: ubuntu-latest
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNS_ON_LINUX || 'ubuntu-latest' }}
     # The label exception is handled INSIDE the step, deliberately, rather than
     # with a job-level `if:`. This is meant to be a REQUIRED check, and a job
     # skipped by `if:` reports a "skipped" conclusion — which required-check

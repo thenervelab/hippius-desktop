@@ -796,7 +796,7 @@ fn mint_args(folder_hash: &str) -> MintInvite<'_> {
 }
 // ── Link-secret invites (thenervelab/hcfs#686) ─────────────────────────────
 
-const CONSOLE: &str = "https://console.hippius.com";
+const DRIVE: &str = "https://drive.hippius.com";
 
 /// Every link-envelope PUT and invite DELETE the mock sees, in order:
 /// `(call, path invite id, raw query, body)`.
@@ -848,7 +848,7 @@ fn finish_at<'a>(base: &'a str, owner: Option<&'a str>) -> InviteLinkFinish<'a> 
         bearer: BEARER,
         folder_hash: WIRE_HASH,
         owner,
-        console_base: CONSOLE,
+        drive_base: DRIVE,
     }
 }
 
@@ -883,10 +883,7 @@ async fn a_link_secret_invite_stores_its_envelope_and_links_with_the_secret() {
 
     let secret =
         hcfs_client::client::invite_link::derive_invite_link_secret(&entropy, &hcfs_client::client::invite_link::invite_id_for_token("tok_mock_1"));
-    assert_eq!(
-        url,
-        hcfs_client::client::invite_link::build_invite_link_url(CONSOLE, "tok_mock_1", &secret)
-    );
+    assert_eq!(url, hcfs_client::client::invite_link::build_invite_link_url(DRIVE, "tok_mock_1", &secret));
     assert!(!url.contains("#k="));
     assert!(!url.contains(&base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(entropy)));
 
@@ -1035,7 +1032,7 @@ async fn without_the_entropy_the_link_stays_legacy() {
 
     assert_eq!(
         url,
-        hcfs_client::client::invite_link::build_legacy_invite_url(CONSOLE, "tok_legacy", &file_key)
+        hcfs_client::client::invite_link::build_legacy_invite_url(DRIVE, "tok_legacy", &file_key)
     );
     assert!(calls.lock().unwrap().is_empty(), "a legacy mint sends no envelope");
 }

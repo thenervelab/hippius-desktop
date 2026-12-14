@@ -13,20 +13,39 @@ import {
   emptyRemoteFromLink,
   showEmptyRemote,
 } from "@/app/lib/emptyRemote/notificationLink";
+import { DRIVE_BILLING_URL, DRIVE_TOP_UP_URL } from "@/app/lib/driveOrigin";
 
-// Centralized object containing all application links
+// Centralized object containing all application links. Billing lives in the
+// Drive web app, whose Billing page holds the plans too.
 export const APP_LINKS: any = {
-  BILLING: "https://console.hippius.com/dashboard/billing",
-  CREDITS: "https://console.hippius.com/dashboard/billing?addCredits=true",
-  PLANS: "https://console.hippius.com/dashboard/storage/drive/plans",
+  BILLING: DRIVE_BILLING_URL,
+  CREDITS: DRIVE_TOP_UP_URL,
+  PLANS: DRIVE_BILLING_URL,
   // Add more links as needed
 };
+
+/** Whether the app may open `url` as one of its own links: https only. */
+export function isAppLinkAllowed(url: unknown): url is string {
+  if (typeof url !== "string") return false;
+  try {
+    return new URL(url).protocol === "https:";
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Opens a URL using Tauri's opener plugin
  * @param url The URL to open
  */
 export const openAppLink = async (url: string): Promise<void> => {
+  // A link the app itself opens is always https: a plain-http one could be
+  // read or rewritten on the way (the opener plugin allows http for links
+  // in the user's own documents, which this helper never opens).
+  if (!isAppLinkAllowed(url)) {
+    console.error("Refused to open a non-https app link:", url);
+    return;
+  }
   try {
     await openUrl(url);
   } catch (error) {

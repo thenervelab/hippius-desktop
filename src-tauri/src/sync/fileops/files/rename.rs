@@ -72,15 +72,28 @@ pub(super) fn validate_new_name(new_name: &str) -> Result<&str> {
 }
 
 /// Whether an existing destination entry is actually the same directory entry
-/// as the source (a case-only rename on a case-insensitive filesystem), without
-/// following symlinks.
+/// as the source (a case-only or normalization-only rename on a case- or
+/// normalization-insensitive filesystem), without following symlinks — both
+/// metadata values must come from `symlink_metadata`.
+///
+/// Directories: the same device and inode is enough. A directory cannot have
+/// a second hard link under another name, so a matching inode means the
+/// destination path resolves to the source itself. This covers APFS, where
+/// NFC "café" and NFD "cafe\u{301}" name the same folder but are not equal
+/// under `to_lowercase`, and where a directory's `nlink` counts its
+/// subdirectories, so the single-link test below does not apply.
+///
+/// Files: a hard link shares the inode under a different name, so the inode
+/// match only counts when there is a single link or the names differ by case.
 fn is_same_dir_entry(entry_meta: &std::fs::Metadata, dest_meta: &std::fs::Metadata, old_basename: &str, new_name: &str) -> bool {
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
-        entry_meta.dev() == dest_meta.dev()
-            && entry_meta.ino() == dest_meta.ino()
-            && (entry_meta.nlink() == 1 || old_basename.to_lowercase() == new_name.to_lowercase())
+        let same_inode = entry_meta.dev() == dest_meta.dev() && entry_meta.ino() == dest_meta.ino();
+        if entry_meta.is_dir() && dest_meta.is_dir() {
+            return same_inode;
+        }
+        same_inode && (entry_meta.nlink() == 1 || old_basename.to_lowercase() == new_name.to_lowercase())
     }
     #[cfg(not(unix))]
     {
@@ -679,6 +692,72 @@ mod tests {
         assert!(!is_same_dir_entry(&linked_a, &linked_b, "a.txt", "b.txt"));
         // Hard-linked file, case-only rename: still the same entry.
         assert!(is_same_dir_entry(&linked_a, &linked_a, "a.txt", "A.txt"));
+    }
+
+    /// Two paths to one directory ("dir/." and "dir") share dev/ino and are
+    /// the same entry even though the names do not match case-insensitively;
+    /// two different directories are not. This is the check that lets a
+    /// normalization-only folder rename through on APFS, exercised here on any
+    /// Unix filesystem.
+    #[cfg(unix)]
+    #[test]
+    fn is_same_dir_entry_matches_directories_by_inode() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("caf\u{e9}");
+        std::fs::create_dir(&dir).unwrap();
+        std::fs::create_dir(dir.join("sub")).unwrap();
+        let other = tmp.path().join("other");
+        std::fs::create_dir(&other).unwrap();
+
+        let dir_meta = std::fs::symlink_metadata(&dir).unwrap();
+        let dot_meta = std::fs::symlink_metadata(dir.join(".")).unwrap();
+        // The subdirectory raises the parent's link count above one, so the
+        // file rule (single link or case-only) alone would refuse this pair.
+        assert!(is_same_dir_entry(&dir_meta, &dot_meta, "caf\u{e9}", "cafe\u{301}"));
+
+        let other_meta = std::fs::symlink_metadata(&other).unwrap();
+        assert!(!is_same_dir_entry(&dir_meta, &other_meta, "caf\u{e9}", "other"));
+    }
+
+    /// A folder renamed between its NFC and NFD spellings is allowed. On a
+    /// normalization-insensitive filesystem (APFS on macOS) the "existing"
+    /// destination is the folder itself; on one that stores both spellings as
+    /// distinct names (ext4, tmpfs) the destination does not exist yet, so
+    /// only the outcome is asserted there.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn rename_entry_inner_allows_normalization_only_folder_rename() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let nfc = "caf\u{e9}";
+        let nfd = "cafe\u{301}";
+        std::fs::create_dir(root.join(nfc)).unwrap();
+        std::fs::create_dir(root.join(nfc).join("sub")).unwrap();
+        std::fs::write(root.join(nfc).join("a.txt"), b"a").unwrap();
+        let fs_normalizes = std::fs::symlink_metadata(root.join(nfd)).is_ok();
+
+        let new_rel = rename_entry_inner(root, nfc, nfd, None).await.unwrap();
+        assert_eq!(new_rel, nfd);
+        assert!(root.join(nfd).join("a.txt").exists());
+        if fs_normalizes {
+            // Still exactly one folder in the root.
+            assert_eq!(std::fs::read_dir(root).unwrap().count(), 1);
+        }
+    }
+
+    /// Renaming onto a different, existing directory is still refused.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn rename_entry_inner_rejects_existing_directory_destination() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        std::fs::create_dir(root.join("a")).unwrap();
+        std::fs::create_dir(root.join("b")).unwrap();
+
+        let err = rename_entry_inner(root, "a", "b", None).await.unwrap_err();
+        assert!(matches!(err, crate::error::AppError::Validation(_)), "got: {err:?}");
+        assert!(root.join("a").is_dir());
+        assert!(root.join("b").is_dir());
     }
 
     #[tokio::test]

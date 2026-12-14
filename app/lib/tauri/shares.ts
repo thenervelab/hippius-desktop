@@ -105,6 +105,8 @@ export interface ServerCapabilities {
   share_watermark_switch?: boolean;
   /** NDA accepts carry the signer's sealed name. Read by Rust only; listed so the type matches the wire. */
   share_nda_signer_names?: boolean;
+  /** Sealed account blobs, where saved NDAs are kept. Read by Rust only; listed so the type matches the wire. */
+  account_blobs?: boolean;
   /** Links per person. Read by Rust only; listed so the type matches the wire. */
   share_recipient_links?: boolean;
   /** Insights grouped by person. Read by Rust only; listed so the type matches the wire. */

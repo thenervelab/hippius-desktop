@@ -66,8 +66,8 @@
 //! `relative_path` when that does, so a writer who seals a misleading path
 //! cannot place a file outside what the server recorded.
 //!
-//! Joining a folder stays in the console: the desktop opens the console's
-//! invite URL. Syncing a granted folder to disk is out of scope; holders
+//! Joining a folder happens on the web: the desktop opens the invite URL in
+//! the Drive web app. Syncing a granted folder to disk is out of scope; holders
 //! browse it remotely, rooted at the grant.
 
 use crate::error::{AppError, NotReadyKind, Result};
