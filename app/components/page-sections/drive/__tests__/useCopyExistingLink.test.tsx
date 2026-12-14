@@ -42,7 +42,7 @@ const linkRow = (over: Partial<ShareSummary> = {}): ShareSummary =>
     mimeType: "image/png",
     createdAt: "2026-10-30T10:00:00Z",
     expiresAt: null,
-    shareUrl: "https://console.hippius.com/s/tok#k=KEY",
+    shareUrl: "https://drive.hippius.com/s/tok#k=KEY",
     isPrivate: false,
     folderLabel: "Captures",
     relativePath: SHOT.name,
@@ -96,7 +96,7 @@ describe("the Copy link menu item", () => {
     const [item] = hook.result.current(SHOT, SHOT.name);
     expect(item.itemTitle).toBe("Copy link");
     act(() => item.onItemClick?.());
-    await waitFor(() => expect(writeText).toHaveBeenCalledWith("https://console.hippius.com/s/tok#k=KEY"));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith("https://drive.hippius.com/s/tok#k=KEY"));
     expect(toast.success).toHaveBeenCalledWith("Link copied", undefined);
     expect(mintCalls()).toEqual([]);
   });

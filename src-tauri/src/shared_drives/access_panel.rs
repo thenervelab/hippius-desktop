@@ -725,7 +725,7 @@ mod tests {
         assert!(fold_access_panel("5Me", "5Owner", None, listing(), closed(), true, now()).links_locked);
         assert!(!fold_access_panel("5Me", "5Owner", None, listing(), closed(), false, now()).links_locked);
         let mut open = closed();
-        open[0].invite_url = Some("https://console.hippius.com/invite/t#k=x".into());
+        open[0].invite_url = Some("https://drive.hippius.com/invite/t#k=x".into());
         assert!(!fold_access_panel("5Me", "5Owner", None, listing(), open, true, now()).links_locked);
     }
 
@@ -733,7 +733,7 @@ mod tests {
     #[test]
     fn access_panel_wire_keys_are_pinned() {
         let mut live = invite("live", serde_json::json!({"minted_by_name": "Me"}));
-        live.invite_url = Some("https://console.hippius.com/invite/t#k=x".into());
+        live.invite_url = Some("https://drive.hippius.com/invite/t#k=x".into());
         let invites = vec![
             live,
             invite(
@@ -774,7 +774,7 @@ mod tests {
             vec![
                 {
                     let mut l = invite("live", serde_json::json!({"minted_by_name": "Me"}));
-                    l.invite_url = Some("https://console.hippius.com/invite/t#k=x".into());
+                    l.invite_url = Some("https://drive.hippius.com/invite/t#k=x".into());
                     l
                 },
                 invite("mail", serde_json::json!({"email_status": "awaiting_seal", "recipient_email": "a@b.c"})),
@@ -788,7 +788,7 @@ mod tests {
                 "inviteId": "live", "role": "writer", "mintedBy": "5Me", "mintedByName": "Me", "mintedByYou": true,
                 "useCount": 12, "maxUses": 50, "singleUse": false, "usagePercent": 24, "status": "active",
                 "expiresAt": "2026-09-29T12:00:00Z", "neverExpires": false, "expiresInSecs": 432_000,
-                "inviteUrl": "https://console.hippius.com/invite/t#k=x", "linkAvailable": true,
+                "inviteUrl": "https://drive.hippius.com/invite/t#k=x", "linkAvailable": true,
             })
         );
         let pending = serde_json::to_value(&drive.pending_invites[0]).expect("serialize");

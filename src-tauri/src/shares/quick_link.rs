@@ -23,7 +23,7 @@ use crate::error::{AppError, Result};
 use crate::shares::SqliteShareKeystore;
 use crate::shares::capabilities::ServerCapabilities;
 use crate::shares::client::build_account_client;
-use crate::shares::commands::{ShareChoice, ShareLink, console_base_url};
+use crate::shares::commands::{ShareChoice, ShareLink, drive_base_url};
 use crate::shares::insights::{LinkSettings, LinkSettingsDefault, OfferedSwitches};
 use crate::shares::origin::{self, ShareOrigin};
 use crate::shares::preview::is_capture_name;
@@ -235,7 +235,7 @@ async fn existing_links(state: &AppState, account_id: &str, folder_label: &str, 
         .get_many(&matching)
         .map_err(|e| AppError::Hcfs(format!("keystore lookup: {e}")))?;
     super::owner_wrap::sync_file_wraps(state, account_id, &keystore, &mut keys, &matching).await;
-    let console_base = console_base_url();
+    let drive_base = drive_base_url();
     Ok(summaries
         .iter()
         .filter(|s| matching.contains(&s.share_token.as_str()))
@@ -246,7 +246,7 @@ async fn existing_links(state: &AppState, account_id: &str, folder_label: &str, 
                 created_at: s.created_at,
                 expires_at: s.expires_at,
                 // `Err` only for a folder-link secret, which no file token holds.
-                url: secret.and_then(|secret| build_share_url_for(&console_base, &s.share_token, secret).ok()),
+                url: secret.and_then(|secret| build_share_url_for(&drive_base, &s.share_token, secret).ok()),
                 is_private: secret.is_some_and(ShareSecret::is_private),
             }
         })

@@ -200,7 +200,8 @@ fn to_recoverable(namespaces: Vec<ServerOwnedNamespace>) -> Vec<RecoverableAccou
 ///   (the endpoint 404s).
 #[tauri::command]
 pub async fn list_recoverable_accounts(state: tauri::State<'_, AppState>, mnemonic: String) -> Result<Vec<RecoverableAccount>> {
-    let mnemonic = Zeroizing::new(mnemonic);
+    // Typed phrase: canonical sentence first (`auth::mnemonic::canonical_phrase`).
+    let mnemonic = crate::auth::mnemonic::canonical_phrase(&Zeroizing::new(mnemonic))?;
     // Both keys sign the login challenge that mints the bearer (the sr25519
     // one proves the recovery address to the API).
     let (keypair, recovery_ss58, eth_signer, eth_address) = derive_keys(&mnemonic).map_err(AppError::Crypto)?;
@@ -415,7 +416,9 @@ pub async fn recover_account_files(
     // Clear any stale cancel request from a prior run before we start.
     state.recovery_cancel.store(false, Ordering::SeqCst);
 
-    let mnemonic = Zeroizing::new(mnemonic);
+    // Typed phrase: canonical sentence first, so spacing or capitals do not
+    // fail the derive below (`auth::mnemonic::canonical_phrase`).
+    let mnemonic = crate::auth::mnemonic::canonical_phrase(&Zeroizing::new(mnemonic))?;
     let (keypair, recovery_ss58, eth_signer, eth_address) = derive_keys(&mnemonic).map_err(AppError::Crypto)?;
 
     let (token, _user, _username, _is_new, _expiry) =

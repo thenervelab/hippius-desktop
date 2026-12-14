@@ -5,7 +5,7 @@ const REFUSED_COPY = "Sign-in couldn't be completed. Please try again later.";
 
 describe("walletLoginErrorText", () => {
   it("shows the Rust verification message from an AppError", () => {
-    const message = `${WALLET_VERIFICATION_REQUIRED}: update Hippius, or sign in at console.hippius.com.`;
+    const message = `${WALLET_VERIFICATION_REQUIRED}: update Hippius, or sign in at drive.hippius.com.`;
     expect(walletLoginErrorText({ kind: "Other", message })).toBe(message);
   });
 

@@ -21,6 +21,7 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 
 ### Changed
 
+- **Links now open in Hippius Drive on the web (drive.hippius.com) instead of the console.** That covers new share links and shared drive invites, signing in with Google, GitHub or Apple, Billing and Top up, and referral links. Links you already sent still work.
 - **You hear that a shared drive is full before you invite someone, not after.** When a drive already has as many people as your plan allows, the Share dialog says so ("8 of 8 people, plus you") and offers to upgrade, and it won't send an invite that could not get anyone in. The Subscription Plans page now shows how many people you can share a drive with on each plan (Plus 3, Max 8, Scale 20), and marks Plus as the most popular.
 - The unlock password strength bar now has four steps, Too short, Weak, Almost there and Strong, so you can see how far you are from Strong. It no longer shows a "bits" number.
 - Storage and billing screens now tell you when your data couldn't be loaded, instead of showing zero.
@@ -46,6 +47,7 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 - The sign-in screen now shows what Hippius Drive does, in livelier slides: a network that keeps your files when part of it goes offline, files locked on your computer before they leave it, and screen recordings you can send as a link.
 - **A recording's link is copied the moment you stop recording.** You can paste it in chat straight away while the recording finishes uploading, and the chat shows its preview picture right away; the card shows how far the upload has got, and if the upload fails the card and the notification tell you the copied link won't open, and the card offers Retry. Long recordings also upload faster.
 - **Word, PowerPoint and web page previews work better.** Word previews show which page you are on and fit the window, numbered lists, drawings and slide pictures show correctly, links open in your browser from a Links button, and Escape and the arrow keys keep working after you click inside a preview.
+- **Signing in with Google, GitHub or Apple only finishes the sign-in you started.** Hippius Drive accepts the browser's answer only for a sign-in it opened in the last ten minutes, and if that sign-in is for a different account from the one on this computer, it asks "Sign in as ...?" before switching.
 
 ### Removed
 
@@ -127,6 +129,7 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 - **New folder links no longer contain the key to your whole drive.** Once Hippius turns this on, a folder link holds a key of its own, so a link that was forwarded or leaked stops working for good when you revoke it, unless someone had already opened it. Older folder links are marked "Old link" in Shared Links, and Reshare swaps one for a new link to the same folder (with a new password if it had one) and turns the old one off.
 - **New file links no longer contain the file's key.** A file link made from the app holds a key of its own, and Hippius hands over the file's key only to someone who opens the link, so a link that was forwarded or leaked stops working for good once you revoke it, unless someone had already opened it. Copy link, chat previews, comments and viewer emails work as before for links made on this computer.
 - **"Mentioned you" only shows when a comment really mentions you.** A comment can no longer claim to mention you without your name in its text, and drive and link details are checked before Hippius sends them.
+- **Only the main window can create links or invite people.** Creating or changing share links, inviting people to a drive, approving invitations, resolving sync conflicts and starting or stopping virtual machines now work only from the main Hippius window, not from the menu bar or capture windows.
 
 ### Changed
 
@@ -634,6 +637,8 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
   including the 30-day deletion notice) or Upgrade (full plan, files stay).
   Right-click upload items are disabled the same way. Backend write checks
   remain the last line of defence.
+- Setting an unlock password no longer stops drives from opening on this computer.
+- A recovery phrase pasted with extra spaces, line breaks or capital letters now works everywhere it is used.
 
 ### Added
 

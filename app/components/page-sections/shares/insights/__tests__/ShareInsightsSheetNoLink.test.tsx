@@ -82,7 +82,7 @@ function link(token: string, extra: Partial<ShareSummary> = {}): ShareSummary {
     mimeType: "video/mp4",
     createdAt: "2026-10-28T16:05:00Z",
     expiresAt: null,
-    shareUrl: `https://console.hippius.com/s/${token}`,
+    shareUrl: `https://drive.hippius.com/s/${token}`,
     isPrivate: false,
     folderLabel: "Hippius Captures",
     relativePath: NAME,
@@ -159,7 +159,7 @@ describe("the Insights panel for a capture with no link", () => {
   it("Create link makes the link through Rust, then shows that link's Insights", async () => {
     let listing: ShareSummary[] = [];
     answer(() => listing, {
-      create_capture_link: { shareToken: "fresh", shareUrl: "https://console.hippius.com/s/fresh", copied: true },
+      create_capture_link: { shareToken: "fresh", shareUrl: "https://drive.hippius.com/s/fresh", copied: true },
     });
     const store = renderSheet({ ...TARGET, capture: { label: "Hippius Captures", relativePath: NAME, fileId: "abc" } });
     const button = await screen.findByRole("button", { name: CREATE_LINK });
@@ -206,7 +206,7 @@ describe("the Insights panel for a capture with no link", () => {
     expect(await screen.findByRole("button", { name: CREATE_LINK })).toBeEnabled();
 
     await act(async () => {
-      finish({ shareToken: "rec-link", shareUrl: "https://console.hippius.com/s/rec-link", copied: true });
+      finish({ shareToken: "rec-link", shareUrl: "https://drive.hippius.com/s/rec-link", copied: true });
     });
     await waitFor(() => expect(toastSuccess).toHaveBeenCalled());
     expect(store.get(insightsSheetAtom)).toEqual(other);
@@ -218,7 +218,7 @@ describe("the Insights panel for a capture with no link", () => {
     answer(() => [], {
       create_capture_link: {
         shareToken: "fresh",
-        shareUrl: "https://console.hippius.com/s/fresh",
+        shareUrl: "https://drive.hippius.com/s/fresh",
         copied: true,
         switchesNotSent: true,
       },
@@ -248,7 +248,7 @@ describe("the Insights panel for a capture with no link", () => {
     answer(() => [], {
       create_capture_link: {
         shareToken: "had",
-        shareUrl: "https://console.hippius.com/s/had",
+        shareUrl: "https://drive.hippius.com/s/had",
         copied: true,
         switchesNotSent: false,
         reused: true,
@@ -347,7 +347,7 @@ describe("the Insights panel for any other file with no link", () => {
     let listing: ShareSummary[] = [];
     answer(() => listing, {
       insights_panel_link_default: { offered: ALL, on: ALL, switchesInPlan: true, isCapture: false },
-      create_capture_link: { shareToken: "pdf", shareUrl: "https://console.hippius.com/s/pdf", copied: true },
+      create_capture_link: { shareToken: "pdf", shareUrl: "https://drive.hippius.com/s/pdf", copied: true },
     });
     const store = renderSheet(PDF_TARGET);
     const button = await screen.findByRole("button", { name: CREATE_LINK });

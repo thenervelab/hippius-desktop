@@ -243,13 +243,13 @@ pub struct AddSharedDriveResult {
 
 // ─── Pure helpers (unit-tested) ────────────────────────────────────────────
 
-/// Assemble the invite URL: `{console}/invite/{token}#k={base64url no-pad
+/// Assemble the invite URL: `{drive}/invite/{token}#k={base64url no-pad
 /// entropy}`. The fragment never reaches the server (browsers do not send
-/// fragments), so the key rides the link without the console ever seeing it —
+/// fragments), so the key rides the link without the web app ever seeing it,
 /// the share-link `#k=` pattern.
-fn build_invite_url(console_base: &str, invite_token: &str, entropy: &[u8; 32]) -> String {
+fn build_invite_url(drive_base: &str, invite_token: &str, entropy: &[u8; 32]) -> String {
     let fragment = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(entropy);
-    format!("{}/invite/{}#k={}", console_base.trim_end_matches('/'), invite_token, fragment)
+    format!("{}/invite/{}#k={}", drive_base.trim_end_matches('/'), invite_token, fragment)
 }
 
 /// Rebuild a listed invite's link from its opened token.
@@ -260,14 +260,14 @@ fn build_invite_url(console_base: &str, invite_token: &str, entropy: &[u8; 32]) 
 /// grant holder) it cannot be rebuilt, and `#k=` would hand out the very key
 /// the row keeps off the URL, so it is `None`. Any other row gets `#k=` under
 /// the key its token was sealed with, as before.
-fn rebuilt_invite_url(console_base: &str, token: &str, sealed_with: &[u8; 32], link_secret_row: bool, entropy: Option<&[u8; 32]>) -> Option<String> {
+fn rebuilt_invite_url(drive_base: &str, token: &str, sealed_with: &[u8; 32], link_secret_row: bool, entropy: Option<&[u8; 32]>) -> Option<String> {
     if !link_secret_row {
-        return Some(build_invite_url(console_base, token, sealed_with));
+        return Some(build_invite_url(drive_base, token, sealed_with));
     }
     let entropy = entropy?;
     let invite_id = hcfs_client::client::invite_link::invite_id_for_token(token);
     let secret = hcfs_client::client::invite_link::derive_invite_link_secret(entropy, &invite_id);
-    Some(hcfs_client::client::invite_link::build_invite_link_url(console_base, token, &secret))
+    Some(hcfs_client::client::invite_link::build_invite_link_url(drive_base, token, &secret))
 }
 
 /// Whether a listed invite is a live legacy `#k=` link that a Replace could
@@ -1448,7 +1448,7 @@ async fn mint_invite_link(
             bearer: &ctx.bearer,
             folder_hash: &identity.wire_folder_hash,
             owner: member_owner(&identity),
-            console_base: &crate::shares::commands::console_base_url(),
+            drive_base: &crate::shares::commands::drive_base_url(),
         },
         &minted,
         InviteLinkKey {
@@ -1475,7 +1475,7 @@ async fn mint_invite_link(
 }
 
 /// Where a freshly minted invite's link is finished: the server routes and
-/// the console base its URL points at.
+/// the Drive web app its URL points at.
 pub struct InviteLinkFinish<'a> {
     /// The resolved HCFS base URL.
     pub base_url: &'a str,
@@ -1485,8 +1485,8 @@ pub struct InviteLinkFinish<'a> {
     pub folder_hash: &'a str,
     /// Set by a MANAGER minting for a drive they do not own.
     pub owner: Option<&'a str>,
-    /// The console the link points at.
-    pub console_base: &'a str,
+    /// The Drive web app the link points at.
+    pub drive_base: &'a str,
 }
 
 /// The keys a freshly minted invite's link can carry.
@@ -1513,7 +1513,7 @@ pub struct InviteLinkKey<'a> {
 /// Without the entropy the link is `#k=`, as every desktop minted before.
 pub async fn finish_invite_link(http: &reqwest::Client, at: InviteLinkFinish<'_>, minted: &MintedInvite, key: InviteLinkKey<'_>) -> Result<String> {
     let Some(entropy) = key.entropy else {
-        return Ok(build_invite_url(at.console_base, &minted.token, key.fragment_key));
+        return Ok(build_invite_url(at.drive_base, &minted.token, key.fragment_key));
     };
     // A folder invite's fragment key is its derived file key; the envelope
     // API types it as one. A whole-drive invite's is the entropy, never a key.
@@ -1524,7 +1524,7 @@ pub async fn finish_invite_link(http: &reqwest::Client, at: InviteLinkFinish<'_>
     };
     match store_invite_link(http, &at, minted, entropy, target).await {
         Ok(secret) => Ok(hcfs_client::client::invite_link::build_invite_link_url(
-            at.console_base,
+            at.drive_base,
             &minted.token,
             &secret,
         )),
@@ -2317,10 +2317,10 @@ async fn open_invite_links(
         (None, None)
     };
 
-    let console_base = crate::shares::commands::console_base_url();
+    let drive_base = crate::shares::commands::drive_base_url();
     let mut key_unavailable = false;
     for invite in invites.iter_mut() {
-        key_unavailable |= open_listed_invite(invite, &console_base, entropy.as_deref(), file_key.as_deref());
+        key_unavailable |= open_listed_invite(invite, &drive_base, entropy.as_deref(), file_key.as_deref());
         invite.replaceable = envelopes && entropy.is_some() && invite_replaceable(invite);
         // Never leave ciphertext on the FE wire.
         invite.sealed_token = None;
@@ -2336,7 +2336,7 @@ async fn open_invite_links(
 /// A link-secret row needs the drive entropy. A folder grant holder never
 /// has it, so its envelope rows show no link field at all rather than an
 /// Unlock that would leave them exactly as locked.
-fn open_listed_invite(invite: &mut DriveInviteInfo, console_base: &str, entropy: Option<&[u8; 32]>, file_key: Option<&[u8; 32]>) -> bool {
+fn open_listed_invite(invite: &mut DriveInviteInfo, drive_base: &str, entropy: Option<&[u8; 32]>, file_key: Option<&[u8; 32]>) -> bool {
     let sealed = invite.sealed_token.as_deref().filter(|s| !s.is_empty());
     let link_secret_row = invite.link_format.as_deref() == Some("envelope");
     invite.link_available = sealed.is_some() && invite.valid;
@@ -2349,7 +2349,7 @@ fn open_listed_invite(invite: &mut DriveInviteInfo, console_base: &str, entropy:
         }
         (Some(sealed), Some(key)) => {
             if let Some(token) = super::invite_token::open_invite_token(key, &invite.invite_id, sealed) {
-                invite.invite_url = rebuilt_invite_url(console_base, &token, key, link_secret_row, entropy);
+                invite.invite_url = rebuilt_invite_url(drive_base, &token, key, link_secret_row, entropy);
             }
             false
         }
@@ -4686,24 +4686,24 @@ mod tests {
         let file_key = [0x22u8; 32];
         let token = "tok_abc";
 
-        let url = rebuilt_invite_url("https://console.hippius.com", token, &file_key, true, Some(&entropy)).expect("rebuilt");
+        let url = rebuilt_invite_url("https://drive.hippius.com", token, &file_key, true, Some(&entropy)).expect("rebuilt");
         let secret =
             hcfs_client::client::invite_link::derive_invite_link_secret(&entropy, &hcfs_client::client::invite_link::invite_id_for_token(token));
         assert_eq!(
             url,
-            hcfs_client::client::invite_link::build_invite_link_url("https://console.hippius.com", token, &secret)
+            hcfs_client::client::invite_link::build_invite_link_url("https://drive.hippius.com", token, &secret)
         );
         assert!(is_link_secret_invite_url(&url));
         let key_b64 = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(file_key);
         assert!(!url.contains(&key_b64), "the key its token was sealed with stays off the URL");
 
         assert_eq!(
-            rebuilt_invite_url("https://console.hippius.com", token, &file_key, true, None),
+            rebuilt_invite_url("https://drive.hippius.com", token, &file_key, true, None),
             None,
             "without the entropy a link-secret row cannot be rebuilt, and #k= would leak the key"
         );
-        let legacy = rebuilt_invite_url("https://console.hippius.com", token, &file_key, false, Some(&entropy)).expect("legacy");
-        assert_eq!(legacy, build_invite_url("https://console.hippius.com", token, &file_key));
+        let legacy = rebuilt_invite_url("https://drive.hippius.com", token, &file_key, false, Some(&entropy)).expect("legacy");
+        assert_eq!(legacy, build_invite_url("https://drive.hippius.com", token, &file_key));
         assert!(!is_link_secret_invite_url(&legacy));
     }
 
@@ -4721,7 +4721,7 @@ mod tests {
         };
 
         let mut row = folder_row("envelope");
-        let needs_unlock = open_listed_invite(&mut row, "https://console.hippius.com", None, Some(&file_key));
+        let needs_unlock = open_listed_invite(&mut row, "https://drive.hippius.com", None, Some(&file_key));
         assert!(!needs_unlock, "unlocking leaves a grant holder without the entropy; never ask");
         assert!(!row.link_available, "no locked field that can never open");
         assert_eq!(row.invite_url, None, "and never a #k= link carrying the file key");
@@ -4729,7 +4729,7 @@ mod tests {
         let mut row = folder_row("envelope");
         assert!(!open_listed_invite(
             &mut row,
-            "https://console.hippius.com",
+            "https://drive.hippius.com",
             Some(&entropy),
             Some(&file_key)
         ));
@@ -4739,15 +4739,12 @@ mod tests {
         );
 
         let mut row = folder_row("legacy");
-        assert!(!open_listed_invite(&mut row, "https://console.hippius.com", None, Some(&file_key)));
-        assert_eq!(
-            row.invite_url,
-            Some(build_invite_url("https://console.hippius.com", "tok_abc", &file_key))
-        );
+        assert!(!open_listed_invite(&mut row, "https://drive.hippius.com", None, Some(&file_key)));
+        assert_eq!(row.invite_url, Some(build_invite_url("https://drive.hippius.com", "tok_abc", &file_key)));
 
         let mut row = folder_row("envelope");
         assert!(
-            open_listed_invite(&mut row, "https://console.hippius.com", None, None),
+            open_listed_invite(&mut row, "https://drive.hippius.com", None, None),
             "a locked session still asks"
         );
         assert!(row.link_available);
