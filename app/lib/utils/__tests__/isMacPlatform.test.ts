@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fileManagerLabel, isLinuxPlatform, isMacPlatform } from "../isMacPlatform";
+import { fileManagerLabel, isLinuxPlatform, isMacPlatform, revealMenuLabel } from "../isMacPlatform";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -44,6 +44,23 @@ describe("fileManagerLabel", () => {
     stubNavigator("Linux x86_64", "Mozilla/5.0 (X11; Linux x86_64)");
     expect(isLinuxPlatform()).toBe(true);
     expect(fileManagerLabel()).toBe("file manager");
+  });
+});
+
+describe("revealMenuLabel", () => {
+  it("is Reveal in Finder on macOS", () => {
+    stubNavigator("MacIntel", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)");
+    expect(revealMenuLabel()).toBe("Reveal in Finder");
+  });
+
+  it("is Show in Explorer on Windows", () => {
+    stubNavigator("Win32", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
+    expect(revealMenuLabel()).toBe("Show in Explorer");
+  });
+
+  it("is Show in folder on Linux", () => {
+    stubNavigator("Linux x86_64", "Mozilla/5.0 (X11; Linux x86_64)");
+    expect(revealMenuLabel()).toBe("Show in folder");
   });
 });
 

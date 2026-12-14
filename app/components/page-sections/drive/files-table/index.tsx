@@ -33,7 +33,6 @@ import {
   FolderOpen,
   MonitorDown,
   Pencil,
-  PenLine,
   FolderInput,
   Users,
 } from "lucide-react";
@@ -41,6 +40,7 @@ import { useAtomValue, useSetAtom } from "jotai";
 import {
   shareDialogAtom,
   shareDriveModalAtom,
+  driveTrashEnabledAtom,
   folderShareFeatureEnabledAtom,
   memberFolderSharesEnabledAtom,
   shareFeatureEnabledAtom,
@@ -52,7 +52,6 @@ import {
   RENAME_DISABLED_TOOLTIP,
 } from "@/app/lib/utils/renameGating";
 import { isCloudOnlyRow } from "@/app/lib/utils/cloudOnly";
-import { arionContentHash, fileTrackerUrl } from "@/lib/utils/arionContentHash";
 import {
   canShareFolder,
   offersShareAction,
@@ -81,7 +80,16 @@ import { FolderRowsSkeleton } from "./FilesTableSkeleton";
 import { useLoadMoreSentinel } from "@/app/lib/hooks/use-load-more-sentinel";
 import SelectionActionBar from "../SelectionActionBar";
 import { SelectionColumn, SelectionHeaderColumn } from "../SelectionColumn";
+import {
+  FILE_TABLE_CELL_CLASS,
+  FILE_TABLE_HEADER_CELL_CLASS,
+  FILE_TABLE_META_TEXT_CLASS,
+  FILE_TABLE_ROW_CLASS,
+  FILE_TABLE_ROW_SELECTED_CLASS,
+  SELECTION_COLUMN_WIDTH_PX,
+} from "./fileTableStyles";
 import TableActionMenu, {
+  menuGroups,
   type ActionItem,
 } from "@/app/components/ui/alt-table/TableActionMenu";
 import {
@@ -109,14 +117,13 @@ import { MOVE_DISABLED_TOOLTIP } from "@/app/lib/utils/renameGating";
 import { FolderSymlink } from "lucide-react";
 import { rowLabels, useStars } from "@/app/lib/starred/useStars";
 import { canStar } from "@/app/lib/starred/starState";
-import { starMenuItem, withStarItem } from "@/app/lib/starred/starMenu";
+import { starMenuItem } from "@/app/lib/starred/starMenu";
 import { useFolderAggregateSelection } from "@/app/lib/hooks/use-folder-aggregate-selection";
 import useDeleteFile from "@/app/lib/hooks/use-delete-file";
-import { TrashRequestRunner, useDeleteMenuAction, type DeleteMode } from "@/app/lib/trash/deleteMode";
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { offersDeleteOnRow, useDeleteMenuAction, type DeleteMode } from "@/app/lib/trash/deleteMode";
 import { revealFile } from "@/lib/utils/revealFile";
 import { saveFileToDesktop } from "@/lib/utils/saveFileToDesktop";
-import { fileManagerLabel } from "@/lib/utils/isMacPlatform";
+import { revealMenuLabel } from "@/lib/utils/isMacPlatform";
 import { tauriErrorMessage } from "@/lib/utils/dispatchTauriError";
 import { macosNameCmp } from "@/lib/utils/fileSort";
 import ExpandedFolderRows from "./ExpandedFolderRows";
@@ -129,9 +136,8 @@ import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
 import { failedRowMenuItem } from "./failedRowMenu";
 import { resolveRowRelativePath } from "@/app/lib/utils/rowRelativePath";
-import { offersImageEditor } from "@/app/lib/capture/editor/driveEntry";
 import { useCaptureAvailability } from "@/app/lib/capture/useCaptureAvailability";
-import { openFileInEditor } from "@/app/lib/tauri/captureEditor";
+import { editImageItems } from "../fileMenuItems";
 import { entryKey } from "../highlightEntry";
 import { useFileInsightsItem } from "../useCaptureInsightsItem";
 import { useCopyLinkItem } from "../useCopyExistingLink";
@@ -158,11 +164,6 @@ const getDeletionItemKey = (
   }
   return `file:${file.label ?? ""}::${name}`;
 };
-
-// Fixed pixel width for the selection (checkbox) column. The other columns
-// remain percentage-based; under `table-layout: fixed` the browser reserves
-// these 40px for the checkbox and distributes the remainder proportionally.
-const SELECTION_COLUMN_WIDTH_PX = 40;
 
 // Default widths when NOT in selection mode (no selection column)
 const DEFAULT_COLUMN_WIDTHS_NO_SELECTION = {
@@ -461,13 +462,13 @@ const DriveFileRow = memo(function DriveFileRow({
         rowHover={!isDeleting}
         transparent
         className={cn(
-          "border-b-0 odd:bg-grey-light-200 even:bg-grey-light-400 hover:bg-grey-light-300 dark:odd:bg-black-500 dark:even:bg-black-primary-bg dark:hover:bg-black-300",
+          FILE_TABLE_ROW_CLASS,
           rowState === "pending" && "animate-pulse",
           rowState === "error" && "bg-red-200/20",
           isDeleting && "opacity-50 cursor-not-allowed pointer-events-none",
           isSelectionMode && canSelectRow && "cursor-pointer",
           // A Cmd/Shift selection highlights the same way, without the mode.
-          isSelectedRow && canSelectRow && "bg-primary-60/10",
+          isSelectedRow && canSelectRow && FILE_TABLE_ROW_SELECTED_CLASS,
           isSelectionMode &&
             !isSelectedRow &&
             canSelectRow &&
@@ -529,7 +530,7 @@ const DriveFileRow = memo(function DriveFileRow({
                 // it) reads as first-class data; the metadata columns
                 // (size/date/type) override back to `text-xs` to stay
                 // visually secondary.
-                "px-2 py-[5px] border-x-0 border-r last:border-r-0 border-grey-dark-100 text-grey-dark-800 text-sm dark:border-black-300",
+                FILE_TABLE_CELL_CLASS,
                 cell.column.id === "actions" && "p-0",
                 cell.column.id === "name" && "p-0 relative",
                 cell.column.id === "arionHash" && "p-0",
@@ -713,6 +714,7 @@ const FilesTable: FC<FilesTableProps> = memo(
     // hcfs-server advertises `shares: true`. The atom is populated once
     // per session by `useServerCapabilities` (mounted in SyncEventLogger).
     const shareEnabled = useAtomValue(shareFeatureEnabledAtom);
+    const trashEnabled = useAtomValue(driveTrashEnabledAtom);
     const folderSharesEnabled = useAtomValue(folderShareFeatureEnabledAtom);
     // "Share folder" is live: always behind the folder-roles flag, else once
     // the server advertises folder grants.
@@ -859,7 +861,6 @@ const FilesTable: FC<FilesTableProps> = memo(
     const {
       isSelectionMode,
       selectedFiles,
-      enterSelectionModeAndSelectFile,
       toggleFileSelection,
       toggleFolderSelection,
       removeFileFromSelection,
@@ -983,32 +984,25 @@ const FilesTable: FC<FilesTableProps> = memo(
       [setSelectedFile],
     );
 
-    // Delete in the row menu: Move to Trash runs at once (Undo in its
-    // toast); Delete, and Delete forever, select the row for the bar's
-    // confirmation as before.
-    const { run: runDeleteMenu, label: deleteMenuLabel } = useDeleteMenuAction();
+    // Delete in the row menu, whatever its label: opens the checkboxes with
+    // this row ticked, and the selection bar deletes (`useDeleteMenuAction`).
+    const { run: runDeleteMenu, labelFor: deleteMenuLabelFor } = useDeleteMenuAction();
     const handleDeleteFile = useCallback(
-      (file: FormattedUserFile) => {
+      (file: FormattedUserFile, parentSubFolderPath?: string) => {
+        const parentPath = parentSubFolderPath ?? normalizedSubfolderPath;
         // Don't allow re-entering delete flow for a row that's already
         // mid-deletion — the action menu shouldn't get here anyway
         // because it disables the item, but guard defensively.
-        if (isItemDeleting(file, normalizedSubfolderPath)) return;
+        if (isItemDeleting(file, parentPath)) return;
         // Annotate the row with its parent path so the selection
-        // context can build a unique key for folders sharing a name.
-        const annotated = {
+        // context can build a unique key for folders sharing a name. A
+        // row in an expanded subtree passes its own folder.
+        runDeleteMenu({
           ...file,
-          parentRelativePath: file.isFolder
-            ? normalizedSubfolderPath
-            : file.parentRelativePath,
-        };
-        runDeleteMenu(annotated, () => enterSelectionModeAndSelectFile(annotated));
+          parentRelativePath: file.isFolder ? parentPath : file.parentRelativePath,
+        });
       },
-      [
-        enterSelectionModeAndSelectFile,
-        isItemDeleting,
-        normalizedSubfolderPath,
-        runDeleteMenu,
-      ],
+      [isItemDeleting, normalizedSubfolderPath, runDeleteMenu],
     );
 
     // Handle file deletion with captured files from confirmation dialog
@@ -1066,11 +1060,6 @@ const FilesTable: FC<FilesTableProps> = memo(
       [deleteFiles, addDeletingItems, removeDeletingItems],
     );
 
-    // Move to Trash from a menu or the viewer, without the selection bar.
-    const runTrashRequest = useCallback(
-      (files: FormattedUserFile[]) => handleDeleteSelectedFiles(files, undefined, "trash"),
-      [handleDeleteSelectedFiles],
-    );
 
     const createTableItems = useCallback(
       (
@@ -1110,8 +1099,8 @@ const FilesTable: FC<FilesTableProps> = memo(
           parentSubFolderPath ?? normalizedSubfolderPath,
         );
 
-        // Star / Unstar goes right after Download (after Open where there
-        // is no Download), resolved against the folder the row lives in.
+        // Star / Unstar leads the organize group (with Rename and Move),
+        // resolved against the folder the row lives in.
         const starBase = parentSubFolderPath ?? normalizedSubfolderPath;
         const starItem = canStar(file, starBase)
           ? starMenuItem(
@@ -1156,369 +1145,347 @@ const FilesTable: FC<FilesTableProps> = memo(
         // the drive's sync root, so every other item would act on the whole
         // drive folder.
         if (file.isDriveRoot) {
-          return withStarItem([...expandItems, ...openItems], starItem);
+          return menuGroups([...expandItems, ...openItems], starItem ? [starItem] : []);
         }
 
-        return withStarItem([
-          ...expandItems,
-          ...openItems,
-          // Cloud-only FOLDER rows have no zip-export source (the pack walks
-          // the local sync root) — per-file downloads still work via
-          // download_remote_file, so only the folder case hides.
-          ...(isCloudOnlyRow(file) && file.isFolder
-            ? []
-            : [
-                {
-                  icon: <Download className="size-4" />,
-                  itemTitle: "Download",
-                  onItemClick: () => handleDownload(file),
-                  disabled: itemDeleting,
-                },
-              ]),
-          // A refused file offers Dismiss, an undecryptable one nothing: the
-          // action follows the saved failure's kind (`failedRowAction`).
-          ...(() => {
-            if (file.isFolder || file.syncStatus !== "failed" || !file.label) {
-              return [];
-            }
-            const item = failedRowMenuItem({
-              label: file.label,
-              relativePath: resolveRelativePath(
-                parentSubFolderPath ?? normalizedSubfolderPath,
-                file.actualFileName || file.name,
-              ),
-              queryClient,
-              polkadotAddress,
+        // Short groups with a divider between them, in the order every file
+        // menu uses (`fileMenuItems.tsx`); a group with nothing in it leaves
+        // no divider.
+        return menuGroups(
+          [
+            ...expandItems,
+            ...openItems,
+            ...(!file.isFolder && isPreviewableFileName(file.name) && canPreview
+              ? [
+                  {
+                    icon: <Icons.Eye className="size-4" />,
+                    itemTitle: "View",
+                    onItemClick: () =>
+                      handleSetSelectedFile(file, previewSiblings),
+                    disabled: itemDeleting,
+                  },
+                ]
+              : []),
+            // The screenshot editor, for a PNG or JPEG in an own drive synced
+            // here (Rust checks again and opens it over this page).
+            ...editImageItems(file, {
+              enabled: imageEditorEnabled,
+              memberDrive: isMemberDriveLabel(file.label, memberDriveLabels),
+              basePath: parentSubFolderPath ?? normalizedSubfolderPath,
               disabled: itemDeleting,
-            });
-            return item ? [item] : [];
-          })(),
-          ...(!file.isFolder && isPreviewableFileName(file.name) && canPreview
-            ? [
-                {
-                  icon: <Icons.Eye className="size-4" />,
-                  itemTitle: "View",
-                  onItemClick: () =>
-                    handleSetSelectedFile(file, previewSiblings),
-                  disabled: itemDeleting,
-                },
-              ]
-            : []),
-          // The screenshot editor, for a PNG or JPEG in an own drive synced
-          // here (Rust checks again and opens it over this page).
-          ...(offersImageEditor({
-            name: file.name,
-            isFolder: Boolean(file.isFolder),
-            label: file.label,
-            cloudOnly: isCloudOnlyRow(file),
-            serverFileId: file.fileId,
-            memberDrive: isMemberDriveLabel(file.label, memberDriveLabels),
-          }, imageEditorEnabled)
-            ? [
-                {
-                  icon: <PenLine className="size-4" />,
-                  itemTitle: "Edit image",
-                  onItemClick: () => {
-                    if (!file.label) return;
-                    openFileInEditor(
-                      file.label,
-                      resolveRelativePath(
-                        parentSubFolderPath ?? normalizedSubfolderPath,
-                        file.actualFileName || file.name,
-                      ),
-                      // A picture only on the server is edited by its id.
-                      { fileId: file.fileId, arionHash: file.arionCid },
-                    ).catch((error) => toast.error(tauriErrorMessage(error)));
+            }),
+          ],
+          [
+            // Copy link: the link the row already has, directly above Share
+            // via link (which makes a new one). Nothing for a row with no link.
+            ...copyLinkItem(
+              file,
+              linkPathFor(file, parentSubFolderPath ?? normalizedSubfolderPath),
+            ),
+            // Share via link: same gating as the right-click context menu in
+            // `app/components/ui/context-menu/index.tsx`. A FILE must be fully
+            // uploaded so the recipient's anonymous fetch succeeds. A FOLDER
+            // mints a live browsable link server-side, so it is shown but
+            // disabled until the server confirms the `folder_shares` capability
+            // (`canShareFolder`), visible-but-disabled, like Rename, so the
+            // capability is discoverable rather than silently absent.
+            // A FOLDER on a drive shared with this account is not offered at
+            // all: only its owner can mint a folder link (`offersShareAction`).
+            ...((file.isFolder || file.syncStatus === "synced") &&
+            shareEnabled &&
+            offersShareAction(file, memberDriveLabels, {
+              memberFolderShares,
+              writableMemberDriveLabels,
+            })
+              ? [
+                  {
+                    icon: <Link2 className="size-4" />,
+                    itemTitle: "Share via link",
+                    onItemClick: () => {
+                      if (file.isFolder && !canShareFolder(file, folderSharesEnabled)) {
+                        return;
+                      }
+                      // `parentSubFolderPath` is the expanded subtree's own path;
+                      // falling back to the page's path would resolve a nested
+                      // folder against the drive root and share a DIFFERENT
+                      // folder. Same expression as the delete and retry items.
+                      setShareModalFile(
+                        shareTargetFor(
+                          file,
+                          parentSubFolderPath ?? normalizedSubfolderPath,
+                        ),
+                      );
+                    },
+                    disabled:
+                      itemDeleting ||
+                      (file.isFolder && !canShareFolder(file, folderSharesEnabled)),
+                    tooltip:
+                      !itemDeleting &&
+                      file.isFolder &&
+                      !canShareFolder(file, folderSharesEnabled)
+                        ? FOLDER_SHARE_DISABLED_TOOLTIP
+                        : undefined,
                   },
-                  disabled: itemDeleting,
-                },
-              ]
-            : []),
-
-          // Nothing on disk to reveal for a cloud-only row — hiding beats
-          // showing an action that can only error into a toast.
-          ...(isCloudOnlyRow(file)
-            ? []
-            : [
-                {
-                  icon: <FolderOpen className="size-4" />,
-                  itemTitle: `Reveal in ${fileManagerLabel()}`,
-                  onItemClick: async () => {
-                    try {
-                      await revealFile({
-                        sourcePath: file.source,
-                        label: file.label,
-                        accountId: polkadotAddress ?? undefined,
-                        fileName: file.actualFileName || file.name,
-                      });
-                    } catch (error) {
-                      console.error("Failed to reveal file in file manager:", error);
-                      toast.error(tauriErrorMessage(error));
-                    }
-                  },
-                  disabled: itemDeleting,
-                },
-                // A copy of a file on this computer, next to Reveal; folders
-                // are left out (a capture or a document is what people drop
-                // on the Desktop).
-                ...(file.isFolder
-                  ? []
-                  : [
-                      {
-                        icon: <MonitorDown className="size-4" />,
-                        itemTitle: "Save to Desktop",
-                        onItemClick: async () => {
-                          try {
-                            toast.success(
-                              await saveFileToDesktop({
-                                sourcePath: file.source,
-                                label: file.label,
-                                accountId: polkadotAddress ?? undefined,
-                                fileName: file.actualFileName || file.name,
-                              }),
-                            );
-                          } catch (error) {
-                            toast.error(tauriErrorMessage(error));
-                          }
-                        },
-                        disabled: itemDeleting,
-                      },
-                    ]),
-              ]),
-          {
-            icon: <Icons.InfoCircle className="size-4" />,
-            itemTitle: `${file?.isFolder ? "Folder" : "File"} Details`,
-            onItemClick: () => localHandleShowFileDetails(file),
-            disabled: itemDeleting,
-          },
-          ...(() => {
-            const contentHash = arionContentHash(file);
-            if (!contentHash) return [];
-            return [
-              {
-                icon: <Icons.SendSquare2 className="size-4" />,
-                itemTitle: "View on Explorer",
-                onItemClick: async () => {
-                  try {
-                    await openUrl(fileTrackerUrl(contentHash));
-                  } catch (error) {
-                    console.error("Failed to open Explorer:", error);
-                  }
-                },
-                disabled: itemDeleting,
-              },
-            ];
-          })(),
-          // Copy link: the link the row already has, directly above Share
-          // via link (which makes a new one). Nothing for a row with no link.
-          ...copyLinkItem(
-            file,
-            linkPathFor(file, parentSubFolderPath ?? normalizedSubfolderPath),
-          ),
-          // Share via link — same gating as the right-click context menu in
-          // `app/components/ui/context-menu/index.tsx`. A FILE must be fully
-          // uploaded so the recipient's anonymous fetch succeeds. A FOLDER
-          // mints a live browsable link server-side, so it is shown but
-          // disabled until the server confirms the `folder_shares` capability
-          // (`canShareFolder`) — visible-but-disabled, like Rename, so the
-          // capability is discoverable rather than silently absent.
-          // A FOLDER on a drive shared with this account is not offered at
-          // all: only its owner can mint a folder link (`offersShareAction`).
-          ...((file.isFolder || file.syncStatus === "synced") &&
-          shareEnabled &&
-          offersShareAction(file, memberDriveLabels, {
-            memberFolderShares,
-            writableMemberDriveLabels,
-          })
-            ? [
-                {
-                  icon: <Link2 className="size-4" />,
-                  itemTitle: "Share via link",
-                  onItemClick: () => {
-                    if (file.isFolder && !canShareFolder(file, folderSharesEnabled)) {
-                      return;
-                    }
-                    // `parentSubFolderPath` is the expanded subtree's own path;
-                    // falling back to the page's path would resolve a nested
-                    // folder against the drive root and share a DIFFERENT
-                    // folder. Same expression as the delete and retry items.
-                    setShareModalFile(
-                      shareTargetFor(
+                ]
+              : []),
+            // View insights for any file, after Share via link.
+            ...fileInsightsItem(
+              file,
+              shareTargetFor(file, parentSubFolderPath ?? normalizedSubfolderPath).relativePath,
+            ),
+            ...(SHARED_DRIVES_ENABLED &&
+            file.isFolder &&
+            (!isMemberDriveLabel(file.label, memberDriveLabels) ||
+              Boolean(file.label && manageableLabels?.has(file.label)))
+              ? [
+                  {
+                    icon: <FolderInput className="size-4" />,
+                    itemTitle: "Share folder",
+                    onItemClick: () => {
+                      if (
+                        !canShareFolderGrant(
+                          file,
+                          folderGrantsEnabled,
+                          memberDriveLabels,
+                          manageableLabels,
+                        )
+                      ) {
+                        return;
+                      }
+                      if (!file.label) return;
+                      const pathPrefix = folderGrantPathPrefix(
                         file,
-                        parentSubFolderPath ?? normalizedSubfolderPath,
+                        parentSubFolderPath ?? normalizedSubfolderPath ?? "",
+                      );
+                      if (!pathPrefix) return;
+                      setInviteDialogTarget({
+                        label: file.label,
+                        folderName: file.name,
+                        pathPrefix,
+                      });
+                    },
+                    disabled:
+                      itemDeleting ||
+                      !canShareFolderGrant(
+                        file,
+                        folderGrantsEnabled,
+                        memberDriveLabels,
+                        manageableLabels,
                       ),
-                    );
-                  },
-                  disabled:
-                    itemDeleting ||
-                    (file.isFolder && !canShareFolder(file, folderSharesEnabled)),
-                  tooltip:
-                    !itemDeleting &&
-                    file.isFolder &&
-                    !canShareFolder(file, folderSharesEnabled)
-                      ? FOLDER_SHARE_DISABLED_TOOLTIP
-                      : undefined,
-                },
-              ]
-            : []),
-          // View insights for any file, after Share via link.
-          ...fileInsightsItem(
-            file,
-            shareTargetFor(file, parentSubFolderPath ?? normalizedSubfolderPath).relativePath,
-          ),
-          ...(SHARED_DRIVES_ENABLED &&
-          file.isFolder &&
-          (!isMemberDriveLabel(file.label, memberDriveLabels) ||
-            Boolean(file.label && manageableLabels?.has(file.label)))
-            ? [
-                {
-                  icon: <FolderInput className="size-4" />,
-                  itemTitle: "Share folder",
-                  onItemClick: () => {
-                    if (
+                    tooltip:
+                      !itemDeleting &&
                       !canShareFolderGrant(
                         file,
                         folderGrantsEnabled,
                         memberDriveLabels,
                         manageableLabels,
                       )
-                    ) {
-                      return;
-                    }
-                    if (!file.label) return;
-                    const pathPrefix = folderGrantPathPrefix(
-                      file,
-                      parentSubFolderPath ?? normalizedSubfolderPath ?? "",
-                    );
-                    if (!pathPrefix) return;
-                    setInviteDialogTarget({
-                      label: file.label,
+                        ? FOLDER_GRANT_DISABLED_TOOLTIP
+                        : undefined,
+                  },
+                ]
+              : []),
+            // "Manage access" on a folder shared on its own: the same panel its
+            // row mark opens, scoped to the folder. Only where the mark is.
+            ...(() => {
+              if (!SHARED_DRIVES_ENABLED || !file.isFolder || !file.label) return [];
+              const pathPrefix = folderSharingKey(
+                folderGrantPathPrefix(
+                  file,
+                  parentSubFolderPath ?? normalizedSubfolderPath ?? "",
+                ),
+              );
+              if (file.label !== listingDriveLabel || !sharedFolders.has(pathPrefix)) {
+                return [];
+              }
+              const label = file.label;
+              return [
+                {
+                  icon: <Users className="size-4" />,
+                  itemTitle: "Manage access",
+                  onItemClick: () =>
+                    setManageAccessTarget({
+                      label,
                       folderName: file.name,
                       pathPrefix,
-                    });
-                  },
-                  disabled:
-                    itemDeleting ||
-                    !canShareFolderGrant(
-                      file,
-                      folderGrantsEnabled,
-                      memberDriveLabels,
-                      manageableLabels,
-                    ),
-                  tooltip:
-                    !itemDeleting &&
-                    !canShareFolderGrant(
-                      file,
-                      folderGrantsEnabled,
-                      memberDriveLabels,
-                      manageableLabels,
-                    )
-                      ? FOLDER_GRANT_DISABLED_TOOLTIP
-                      : undefined,
+                    }),
+                  disabled: itemDeleting,
                 },
-              ]
-            : []),
-          // "Manage access" on a folder shared on its own: the same panel its
-          // row mark opens, scoped to the folder. Only where the mark is.
-          ...(() => {
-            if (!SHARED_DRIVES_ENABLED || !file.isFolder || !file.label) return [];
-            const pathPrefix = folderSharingKey(
-              folderGrantPathPrefix(
-                file,
-                parentSubFolderPath ?? normalizedSubfolderPath ?? "",
-              ),
-            );
-            if (file.label !== listingDriveLabel || !sharedFolders.has(pathPrefix)) {
-              return [];
-            }
-            const label = file.label;
-            return [
-              {
-                icon: <Users className="size-4" />,
-                itemTitle: "Manage access",
-                onItemClick: () =>
-                  setManageAccessTarget({
-                    label,
-                    folderName: file.name,
-                    pathPrefix,
-                  }),
+              ];
+            })(),
+          ],
+          [
+            ...(starItem ? [starItem] : []),
+            // Rename shares the delete-style gating plus the local-presence
+            // gate in `canRenameFile`. Absent where this account's role in
+            // somebody else's drive cannot write (`offersWriteAction`).
+            ...(offersWriteAction(file, memberDriveLabels, writableMemberDriveLabels)
+              ? [
+                  {
+                    icon: <Pencil className="size-4" />,
+                    itemTitle: "Rename",
+                    disabled: itemDeleting || !canRenameFile(file),
+                    tooltip:
+                      !itemDeleting && !canRenameFile(file)
+                        ? RENAME_DISABLED_TOOLTIP
+                        : undefined,
+                    onItemClick: () => {
+                      if (!itemDeleting && canRenameFile(file)) {
+                        setRenameModalFile(file);
+                      }
+                    },
+                  },
+                ]
+              : []),
+            // Move to…: the Rename gates, offered only inside a drive folder.
+            ...(driveMove?.offersMove(file)
+              ? [
+                  {
+                    icon: <FolderSymlink className="size-4" />,
+                    itemTitle: "Move to\u2026",
+                    disabled: itemDeleting || !driveMove.canMove(file),
+                    tooltip:
+                      !itemDeleting && !driveMove.canMove(file)
+                        ? MOVE_DISABLED_TOOLTIP
+                        : undefined,
+                    onItemClick: () => {
+                      if (!itemDeleting && driveMove.canMove(file)) {
+                        driveMove.openMoveDialog(
+                          [file],
+                          parentSubFolderPath ?? normalizedSubfolderPath,
+                        );
+                      }
+                    },
+                  },
+                ]
+              : []),
+          ],
+          [
+            // Cloud-only FOLDER rows have no zip-export source (the pack walks
+            // the local sync root); per-file downloads still work via
+            // download_remote_file, so only the folder case hides.
+            ...(isCloudOnlyRow(file) && file.isFolder
+              ? []
+              : [
+                  {
+                    icon: <Download className="size-4" />,
+                    itemTitle: "Download",
+                    onItemClick: () => handleDownload(file),
+                    disabled: itemDeleting,
+                  },
+                ]),
+            // Save to Desktop: a copy of a file on this computer, next to
+            // Download (folders are left out: a capture or a document is what
+            // people drop on the Desktop). Reveal opens its folder. Neither is
+            // offered for a cloud-only row, which has nothing on disk.
+            ...(isCloudOnlyRow(file) || file.isFolder
+              ? []
+              : [
+                  {
+                    icon: <MonitorDown className="size-4" />,
+                    itemTitle: "Save to Desktop",
+                    onItemClick: async () => {
+                      try {
+                        toast.success(
+                          await saveFileToDesktop({
+                            sourcePath: file.source,
+                            label: file.label,
+                            accountId: polkadotAddress ?? undefined,
+                            fileName: file.actualFileName || file.name,
+                          }),
+                        );
+                      } catch (error) {
+                        toast.error(tauriErrorMessage(error));
+                      }
+                    },
+                    disabled: itemDeleting,
+                  },
+                ]),
+            ...(isCloudOnlyRow(file)
+              ? []
+              : [
+                  {
+                    icon: <FolderOpen className="size-4" />,
+                    itemTitle: revealMenuLabel(),
+                    onItemClick: async () => {
+                      try {
+                        await revealFile({
+                          sourcePath: file.source,
+                          label: file.label,
+                          accountId: polkadotAddress ?? undefined,
+                          fileName: file.actualFileName || file.name,
+                        });
+                      } catch (error) {
+                        console.error("Failed to reveal file in file manager:", error);
+                        toast.error(tauriErrorMessage(error));
+                      }
+                    },
+                    disabled: itemDeleting,
+                  },
+                ]),
+          ],
+          [
+            // A refused file offers Dismiss, an undecryptable one nothing: the
+            // action follows the saved failure's kind (`failedRowAction`).
+            ...(() => {
+              if (file.isFolder || file.syncStatus !== "failed" || !file.label) {
+                return [];
+              }
+              const item = failedRowMenuItem({
+                label: file.label,
+                relativePath: resolveRelativePath(
+                  parentSubFolderPath ?? normalizedSubfolderPath,
+                  file.actualFileName || file.name,
+                ),
+                queryClient,
+                polkadotAddress,
                 disabled: itemDeleting,
-              },
-            ];
-          })(),
-          // Rename shares the delete-style gating plus the local-presence
-          // gate in `canRenameFile`. Absent where this account's role in
-          // somebody else's drive cannot write (`offersWriteAction`).
-          ...(offersWriteAction(file, memberDriveLabels, writableMemberDriveLabels)
-            ? [
-                {
-                  icon: <Pencil className="size-4" />,
-                  itemTitle: "Rename",
-                  disabled: itemDeleting || !canRenameFile(file),
-                  tooltip:
-                    !itemDeleting && !canRenameFile(file)
-                      ? RENAME_DISABLED_TOOLTIP
-                      : undefined,
-                  onItemClick: () => {
-                    if (!itemDeleting && canRenameFile(file)) {
-                      setRenameModalFile(file);
-                    }
+              });
+              return item ? [item] : [];
+            })(),
+            {
+              icon: <Icons.InfoCircle className="size-4" />,
+              itemTitle: `${file?.isFolder ? "Folder" : "File"} Details`,
+              onItemClick: () => localHandleShowFileDetails(file),
+              disabled: itemDeleting,
+            },
+          ],
+          [
+            // Delete is gated by both sync state (unassigned files are
+            // mid-upload) and live deletion state (already in flight). A
+            // cloud-only row has it only while the server has Trash (Rust
+            // trashes it on Hippius) and where this account can write;
+            // `offersDeleteOnRow` decides.
+            ...(!offersDeleteOnRow(
+              file,
+              trashEnabled,
+              offersWriteAction(file, memberDriveLabels, writableMemberDriveLabels),
+            )
+              ? []
+              : [
+                  {
+                    icon: <Icons.Trash className="size-4" />,
+                    itemTitle: !file.isAssigned
+                      ? "Delete (Syncing in progress...)"
+                      : itemDeleting
+                        ? "Deleting..."
+                        : deleteMenuLabelFor(file),
+                    disabled: !file.isAssigned || itemDeleting,
+                    tooltip: !file.isAssigned
+                      ? "This file is currently being synced and cannot be deleted yet. Please wait for the sync to complete."
+                      : itemDeleting
+                        ? "This item is already being deleted."
+                        : undefined,
+                    onItemClick: () => {
+                      if (file.isAssigned && !itemDeleting) {
+                        handleDeleteFile(file, parentSubFolderPath);
+                      }
+                    },
+                    variant: "destructive" as const,
                   },
-                },
-              ]
-            : []),
-          // Move to…: the Rename gates, offered only inside a drive folder.
-          ...(driveMove?.offersMove(file)
-            ? [
-                {
-                  icon: <FolderSymlink className="size-4" />,
-                  itemTitle: "Move to\u2026",
-                  disabled: itemDeleting || !driveMove.canMove(file),
-                  tooltip:
-                    !itemDeleting && !driveMove.canMove(file)
-                      ? MOVE_DISABLED_TOOLTIP
-                      : undefined,
-                  onItemClick: () => {
-                    if (!itemDeleting && driveMove.canMove(file)) {
-                      driveMove.openMoveDialog(
-                        [file],
-                        parentSubFolderPath ?? normalizedSubfolderPath,
-                      );
-                    }
-                  },
-                },
-              ]
-            : []),
-          // Delete is gated by both sync state (unassigned files are
-          // mid-upload) and live deletion state (already in flight).
-          // Cloud-only rows hide it entirely — the delete pipeline removes
-          // the LOCAL copy and lets sync propagate, which a server-only row
-          // has no path through.
-          ...(isCloudOnlyRow(file)
-            ? []
-            : [
-                {
-                  icon: <Icons.Trash className="size-4" />,
-                  itemTitle: !file.isAssigned
-                    ? "Delete (Syncing in progress...)"
-                    : itemDeleting
-                      ? "Deleting..."
-                      : deleteMenuLabel,
-                  disabled: !file.isAssigned || itemDeleting,
-                  tooltip: !file.isAssigned
-                    ? "This file is currently being synced and cannot be deleted yet. Please wait for the sync to complete."
-                    : itemDeleting
-                      ? "This item is already being deleted."
-                      : undefined,
-                  onItemClick: () => {
-                    if (file.isAssigned && !itemDeleting) {
-                      handleDeleteFile(file);
-                    }
-                  },
-                  variant: "destructive" as const,
-                },
-              ]),
-        ], starItem);
+                ]),
+          ],
+        );
       },
       [
         isRowStarred,
@@ -1527,7 +1494,8 @@ const FilesTable: FC<FilesTableProps> = memo(
         handleSetSelectedFile,
         localHandleShowFileDetails,
         handleDeleteFile,
-        deleteMenuLabel,
+        deleteMenuLabelFor,
+        trashEnabled,
         getParam,
         drivePagePath,
         driveRoute,
@@ -1773,7 +1741,7 @@ const FilesTable: FC<FilesTableProps> = memo(
             const empty = isKnownEmptyFolder(cell.row.original);
             if ((value === undefined || value === 0) && !empty) return "Unknown";
             return (
-              <div className="text-grey-dark-800 text-xs font-medium truncate tracking-[-0.24px]">
+              <div className={FILE_TABLE_META_TEXT_CLASS}>
                 {formatBytesFromBigInt(BigInt(value ?? 0))}
               </div>
             );
@@ -1812,7 +1780,7 @@ const FilesTable: FC<FilesTableProps> = memo(
               const value = getValue();
               return (
                 <div className="flex flex-col">
-                  <div className="text-grey-dark-800 text-xs font-medium truncate tracking-[-0.24px]">
+                  <div className={FILE_TABLE_META_TEXT_CLASS}>
                     {value}
                   </div>
                 </div>
@@ -2173,7 +2141,7 @@ const FilesTable: FC<FilesTableProps> = memo(
                       : undefined
                   }
                   className={cn(
-                    "h-8 px-2 py-2 border-x-0 border-r last:border-r-0 border-grey-dark-100 text-grey-dark-600 dark:bg-black-600 dark:border-black-300 dark:hover:bg-black-400",
+                    FILE_TABLE_HEADER_CELL_CLASS,
                     // When the chevron slot is reserved in body rows, indent
                     // the "Name" header by the same amount (slot 20px + gap 8px)
                     // so the label visually lines up with the file names below.
@@ -2530,10 +2498,7 @@ const FilesTable: FC<FilesTableProps> = memo(
             </TableModule.Table>
           </TableModule.TableWrapper>
           {/* Sentinel element for infinite scroll */}
-          <div
-            ref={sentinelRef}
-            className={cn("h-1 -mt-1", isSelectionMode && "mb-20")}
-          />
+          <div ref={sentinelRef} className="h-1 -mt-1" />
         </div>
 
         {/* Selection action bar positioned above pagination */}
@@ -2544,7 +2509,6 @@ const FilesTable: FC<FilesTableProps> = memo(
             basePath={normalizedSubfolderPath}
           />
         )}
-        <TrashRequestRunner onTrash={runTrashRequest} />
 
         {dialogComponent}
       </div>

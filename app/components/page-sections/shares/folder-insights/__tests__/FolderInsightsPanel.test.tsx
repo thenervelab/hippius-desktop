@@ -124,8 +124,18 @@ function answer(insights: FolderInsights, extra: Record<string, (args: Record<st
     if (extra[cmd]) return extra[cmd](args);
     if (cmd === "folder_share_get_insights") return insights;
     if (cmd === "folder_share_insights_csv_name") return "Board room activity 2026-11-18.csv";
+    // A server without folder gates or NDAs, unless a test says otherwise.
+    if (cmd === "share_get_gate") return { offered: false, on: false, allowCount: 0, blockCount: 0, lists: null, inPlan: null };
+    if (cmd === "share_get_nda") return { offered: false, on: false, text: null, editable: false, inPlan: null };
+    if (cmd === "share_nda_accepts") return { offered: false, hasText: false, text: null, accepts: [], nextAfter: null };
     return undefined;
   });
+}
+
+/** Opens Link settings from the header's gear and returns the view. */
+async function openSettings() {
+  fireEvent.click(await screen.findByRole("button", { name: "Link settings" }));
+  return screen.findByRole("region", { name: "Link settings" });
 }
 
 function renderPanel(target: FolderInsightsTarget = TARGET) {
@@ -216,7 +226,10 @@ describe("FolderInsightsPanel", () => {
     });
     renderPanel();
     await screen.findAllByTestId("folder-insights-file");
-    const toggle = within(screen.getByTestId("folder-insights-switch")).getByRole("switch", { name: "Insights" });
+    // The switch is in Link settings, not under the header.
+    expect(screen.queryByTestId("folder-insights-switch")).toBeNull();
+    const settings = await openSettings();
+    const toggle = within(within(settings).getByTestId("folder-insights-switch")).getByRole("switch", { name: "Insights" });
     expect(toggle).toHaveAttribute("aria-checked", "true");
     fireEvent.click(toggle);
     await waitFor(() => expect(toggle).toHaveAttribute("aria-checked", "false"));
@@ -263,6 +276,115 @@ describe("FolderInsightsPanel", () => {
     await screen.findAllByTestId("folder-insights-file");
     act(() => store.set(insightsSheetAtom, { shareToken: "t", fileName: "x.png" }));
     expect(store.get(folderInsightsAtom)).toBeNull();
+  });
+
+  it("asks for an email on the folder link by its hash, where Rust offers it", async () => {
+    const off = { offered: true, on: false, allowCount: 0, blockCount: 0, lists: null, inPlan: true };
+    answer(PAID, {
+      share_get_gate: () => off,
+      share_set_gate: () => ({ ...off, on: true, lists: { allow: [], block: [] } }),
+    });
+    renderPanel();
+    await screen.findAllByTestId("folder-insights-file");
+    const settings = await openSettings();
+    const row = await within(settings).findByTestId("rule-gate");
+    expect(invokeMock).toHaveBeenCalledWith("share_get_gate", { shareToken: HASH, kind: "folder" });
+    expect(invokeMock).toHaveBeenCalledWith("share_get_nda", { shareToken: HASH, kind: "folder" });
+    expect(within(settings).getByTestId("rule-allowList")).toBeInTheDocument();
+    expect(within(settings).queryByTestId("rule-nda")).toBeNull();
+
+    // A short rule: its switch is in its row.
+    const ask = within(row).getByRole("switch", { name: "Ask for email" });
+    fireEvent.click(ask);
+    await waitFor(() =>
+      expect(invokeMock).toHaveBeenCalledWith("share_set_gate", { shareToken: HASH, allow: "", block: "", kind: "folder" }),
+    );
+    await waitFor(() => expect(ask).toHaveAttribute("aria-checked", "true"));
+
+    // The Allow list opens a level further in, in place of the switch.
+    fireEvent.click(within(within(settings).getByTestId("rule-allowList")).getByRole("button"));
+    expect(await within(settings).findByRole("heading", { name: "Allow list" })).toBeInTheDocument();
+    expect(within(settings).queryByTestId("folder-insights-switch")).toBeNull();
+    fireEvent.click(within(settings).getByRole("button", { name: "Back to Link settings" }));
+    expect(await within(settings).findByTestId("folder-insights-switch")).toBeInTheDocument();
+
+    // Back to the numbers, which were there all along.
+    fireEvent.click(within(settings).getByRole("button", { name: "Back to Insights" }));
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Link settings" })).toBeNull());
+    expect(screen.getByTestId("folder-insights-summary")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Link settings" })).toHaveFocus());
+  });
+
+  it("has no rules for a revoked link", async () => {
+    answer(PAID, { share_get_gate: () => ({ offered: true, on: false, allowCount: 0, blockCount: 0, lists: null, inPlan: true }) });
+    renderPanel({ ...TARGET, revoked: true });
+    await screen.findAllByTestId("folder-insights-file");
+    expect(screen.queryByRole("button", { name: "Link settings" })).toBeNull();
+    expect(screen.queryByTestId("folder-link-rules")).toBeNull();
+    expect(invokeMock).not.toHaveBeenCalledWith("share_get_gate", expect.anything());
+  });
+
+  // While its folder is in Drive Trash the server keeps the link off; the
+  // panel says so as Shared Links does, and only when the listing said so.
+  it("marks a link paused by Trash, and says why", async () => {
+    answer(PAID);
+    renderPanel({ ...TARGET, paused: true, held: true });
+    const badge = await screen.findByTestId("folder-link-paused");
+    expect(badge).toHaveTextContent("Paused");
+    expect(badge).toHaveAttribute("title", "Off until you revoke it: its folder left Trash another way");
+  });
+
+  it("shows no Paused badge on a link the server did not pause", async () => {
+    answer(PAID);
+    renderPanel();
+    await screen.findAllByTestId("folder-insights-file");
+    expect(screen.queryByTestId("folder-link-paused")).toBeNull();
+  });
+
+  it("shows no Paused badge on a revoked link", async () => {
+    answer(PAID);
+    renderPanel({ ...TARGET, revoked: true, paused: true });
+    await screen.findAllByTestId("folder-insights-file");
+    expect(screen.queryByTestId("folder-link-paused")).toBeNull();
+  });
+
+  it("lists who accepted the folder link's NDA, by typed name, else the People tab's label", async () => {
+    answer(PAID, {
+      share_get_nda: () => ({ offered: true, on: true, text: "Keep it quiet.", editable: true, inPlan: true }),
+      share_nda_accepts: () => ({
+        offered: true,
+        hasText: true,
+        text: "Keep it quiet.",
+        accepts: [
+          { id: 1, viewerId: "q1w2e3", email: null, signerName: null, acceptedAt: "2026-11-05T10:00:00Z", earlier: false },
+          { id: 2, viewerId: "zz", email: null, signerName: "Dana Reyes", acceptedAt: "2026-11-06T10:00:00Z", earlier: false },
+        ],
+        nextAfter: null,
+      }),
+      share_nda_accepts_csv_name: () => "Board room NDA accepts 2026-11-18.csv",
+    });
+    renderPanel();
+    const settings = await openSettings();
+    expect(within(await within(settings).findByTestId("rule-nda")).getByText("On")).toBeInTheDocument();
+    fireEvent.click(within(settings).getByRole("button", { name: "Back to Insights" }));
+    fireEvent.click(await screen.findByRole("tab", { name: /NDA/ }));
+    expect(invokeMock).toHaveBeenCalledWith("share_nda_accepts", { shareToken: HASH, after: 0, kind: "folder" });
+    const rows = await screen.findAllByTestId("nda-accept");
+    expect(rows[0]).toHaveTextContent("Dana Reyes");
+    expect(rows[1]).toHaveTextContent("Viewer q1w2");
+    expect(screen.getByTestId("nda-current-text")).toHaveTextContent("Keep it quiet.");
+
+    saveMock.mockResolvedValueOnce("/Users/me/Desktop/accepts.csv");
+    fireEvent.click(screen.getByRole("button", { name: "Export" }));
+    await waitFor(() =>
+      expect(invokeMock).toHaveBeenCalledWith("share_export_nda_accepts_csv", {
+        shareToken: HASH,
+        fileName: "Board room",
+        destination: "/Users/me/Desktop/accepts.csv",
+        viewerNames: { q1w2e3: "Viewer q1w2" },
+        kind: "folder",
+      }),
+    );
   });
 
   it("words the header's line from the link", () => {

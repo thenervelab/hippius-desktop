@@ -1,6 +1,7 @@
-// Right-click "View insights": every file in every drive (never a folder),
-// right after Share via link, once the server has Insights. It opens the
-// Insights panel on the file's newest link, or on "Create link" without one.
+// Right-click "View insights": a file with a link (never a folder), right
+// after Share via link, once the server has Insights. It opens the Insights
+// panel on the file's newest link. A file with no link has no insights, so
+// the item is left out rather than opening an empty panel.
 import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
@@ -86,8 +87,14 @@ beforeEach(() => {
   listing.rows.clear();
 });
 
+const LINKS = [
+  { shareToken: "old", createdAt: "2026-10-01T10:00:00Z" },
+  { shareToken: "new", createdAt: "2026-11-01T10:00:00Z" },
+];
+
 describe("right-click View insights", () => {
-  it("is offered for any file, right after Share via link", () => {
+  it("is offered for a file with a link, right after Share via link", () => {
+    listing.rows.set("My Drive/Work/report.pdf", LINKS);
     open(PDF);
     const labels = itemLabels();
     const share = labels.indexOf("Share via link");
@@ -95,39 +102,38 @@ describe("right-click View insights", () => {
     expect(labels[share + 1]).toBe("View insights");
   });
 
-  it("opens the panel on Create link for a file with no link, and closes the menu", () => {
+  it("is left out for a file with no link", () => {
+    open(PDF);
+    expect(screen.getByText("Share via link")).toBeInTheDocument();
+    expect(screen.queryByText("View insights")).toBeNull();
+  });
+
+  it("opens the file's newest link, and closes the menu", () => {
+    listing.rows.set("My Drive/Work/report.pdf", LINKS);
     const { store, onClose } = open(PDF);
     fireEvent.click(screen.getByText("View insights"));
     expect(store.get(insightsSheetAtom)).toMatchObject({
-      shareToken: null,
+      shareToken: "new",
       fileName: "Work/report.pdf",
       capture: { label: "My Drive", relativePath: "Work/report.pdf", size: 1200 },
     });
     expect(onClose).toHaveBeenCalled();
   });
 
-  it("opens the file's newest link when it has one", () => {
-    listing.rows.set("My Drive/Work/report.pdf", [
-      { shareToken: "old", createdAt: "2026-10-01T10:00:00Z" },
-      { shareToken: "new", createdAt: "2026-11-01T10:00:00Z" },
-    ]);
-    const { store } = open(PDF);
-    fireEvent.click(screen.getByText("View insights"));
-    expect(store.get(insightsSheetAtom)?.shareToken).toBe("new");
-  });
-
-  it("is offered for a file that has not finished uploading, where Share via link is not", () => {
+  it("is offered for a file with a link that has not finished uploading, where Share via link is not", () => {
+    listing.rows.set("My Drive/Work/report.pdf", LINKS);
     open({ ...PDF, syncStatus: "uploading" } as FormattedUserFile);
     expect(screen.queryByText("Share via link")).toBeNull();
     expect(screen.getByText("View insights")).toBeInTheDocument();
   });
 
-  it("is not offered for a folder or on a server without Insights", () => {
+  it("is not offered for a folder", () => {
     open({ ...PDF, isFolder: true, name: "Work", actualFileName: "Work" } as FormattedUserFile);
     expect(screen.queryByText("View insights")).toBeNull();
   });
 
   it("is not offered on a server without Insights", () => {
+    listing.rows.set("My Drive/Work/report.pdf", LINKS);
     open(PDF, { shares: true });
     expect(screen.queryByText("View insights")).toBeNull();
   });

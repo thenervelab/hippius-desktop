@@ -4,7 +4,7 @@ import { renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useInvokeQuery } from "@/app/lib/hooks/api/useInvokeQuery";
 
-// Shared mock + a mutable wallet-state holder, both hoisted so the vi.mock
+// Shared mock + a mutable auth-state holder, both hoisted so the vi.mock
 // factories (which run before imports) can close over them.
 const h = await vi.hoisted(async () => {
   const { makeTauriMock } = await import("@/app/lib/test-utils/tauriMock");
@@ -12,7 +12,6 @@ const h = await vi.hoisted(async () => {
     tauri: makeTauriMock(),
     state: {
       polkadotAddress: null as string | null,
-      activeWallet: null as { address: string } | null,
     },
   };
 });
@@ -22,9 +21,6 @@ const h = await vi.hoisted(async () => {
 vi.mock("@tauri-apps/api/core", () => h.tauri.core);
 vi.mock("@/app/lib/wallet-auth-context", () => ({
   useWalletAuth: () => ({ polkadotAddress: h.state.polkadotAddress }),
-}));
-vi.mock("@/app/contexts/LocalWalletContext", () => ({
-  useLocalWallet: () => ({ activeWallet: h.state.activeWallet }),
 }));
 
 const { tauri, state } = h;
@@ -43,7 +39,6 @@ function makeWrapper() {
 beforeEach(() => {
   tauri.reset();
   state.polkadotAddress = null;
-  state.activeWallet = null;
 });
 
 describe("useInvokeQuery", () => {
@@ -70,64 +65,25 @@ describe("useInvokeQuery", () => {
     expect(tauri.core.invoke).toHaveBeenCalledWith("get_x", { accountId: "5auth" });
   });
 
-  it("uses the active wallet address when addressSource is activeWallet", async () => {
-    state.polkadotAddress = "5auth";
-    state.activeWallet = { address: "5active" };
-    tauri.onInvoke("get_x", () => ({ ok: true }));
-    const { result } = renderHook(
-      () =>
-        useInvokeQuery({
-          command: "get_x",
-          queryKey: (addr) => ["x", addr],
-          addressSource: "activeWallet",
-        }),
-      { wrapper: makeWrapper() }
-    );
-
-    await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(tauri.core.invoke).toHaveBeenCalledWith("get_x", { accountId: "5active" });
-  });
-
-  it("falls back to the auth address while the local wallet is still hydrating", async () => {
-    state.polkadotAddress = "5auth";
-    state.activeWallet = null; // not hydrated yet
-    tauri.onInvoke("get_x", () => ({}));
-    const { result } = renderHook(
-      () =>
-        useInvokeQuery({
-          command: "get_x",
-          queryKey: (addr) => ["x", addr],
-          addressSource: "activeWallet",
-        }),
-      { wrapper: makeWrapper() }
-    );
-
-    await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(tauri.core.invoke).toHaveBeenCalledWith("get_x", { accountId: "5auth" });
-  });
-
-  it("refetches under the new address when the active wallet switches", async () => {
-    state.polkadotAddress = "5auth";
-    state.activeWallet = { address: "5walletA" };
+  it("refetches under the new address when the signed-in account changes", async () => {
+    state.polkadotAddress = "5accountA";
     tauri.onInvoke("get_x", (args) => ({ who: (args as { accountId: string }).accountId }));
     const { result, rerender } = renderHook(
       () =>
         useInvokeQuery({
           command: "get_x",
-          queryKey: (addr) => ["x", addr], // address in the key → cache scoped per wallet
-          addressSource: "activeWallet",
+          queryKey: (addr) => ["x", addr], // address in the key: cache scoped per account
         }),
       { wrapper: makeWrapper() }
     );
 
-    await waitFor(() => expect(result.current.data).toEqual({ who: "5walletA" }));
+    await waitFor(() => expect(result.current.data).toEqual({ who: "5accountA" }));
 
-    // User picks a different wallet in the header.
-    state.activeWallet = { address: "5walletB" };
+    state.polkadotAddress = "5accountB";
     rerender();
 
-    await waitFor(() => expect(result.current.data).toEqual({ who: "5walletB" }));
-    expect(tauri.core.invoke).toHaveBeenCalledWith("get_x", { accountId: "5walletB" });
+    await waitFor(() => expect(result.current.data).toEqual({ who: "5accountB" }));
+    expect(tauri.core.invoke).toHaveBeenCalledWith("get_x", { accountId: "5accountB" });
   });
 
   it("stays disabled when the params builder returns null", async () => {

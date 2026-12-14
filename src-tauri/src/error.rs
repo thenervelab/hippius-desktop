@@ -27,8 +27,8 @@ pub enum AppError {
     #[error("JSON error: {0}")]
     Json(#[from] serde_json::Error),
 
-    /// Archive (de)compression failures, e.g. reading/writing a wallet
-    /// backup `.zip`. A typed `#[from]` wrapper (not folded into `Io` or
+    /// Archive (de)compression failures, e.g. writing a folder export
+    /// `.zip`. A typed `#[from]` wrapper (not folded into `Io` or
     /// `Other`) so `ZipError`'s `source()` chain survives `?` and the FE
     /// gets a stable `kind: "Zip"` instead of an opaque string.
     #[error("ZIP archive error: {0}")]
@@ -66,6 +66,29 @@ pub enum AppError {
 
     #[error("Authentication error: {0}")]
     Auth(String),
+
+    /// The client declined to sign the server's sign-in challenge because it
+    /// is not in the expected format. A kind of its own
+    /// (`kind: "ChallengeRefused"`) with the plain user copy as its message:
+    /// `Auth` would prefix it with "Authentication error: " on every surface
+    /// that shows the message raw (the recovery dialog), and the frontend
+    /// treats `Auth` as the harmless not-signed-in case.
+    #[error("{}", crate::auth::service::CHALLENGE_REFUSED_USER_MESSAGE)]
+    ChallengeRefused,
+
+    /// The signed-in session's API token was refused by a Hippius service
+    /// (indexer HTTP 401) or is missing for the active session. Its own kind
+    /// (`kind: "SessionRejected"`) because the frontend treats every `Auth` as
+    /// a quiet boot-gap precondition, whereas this one must reach the user.
+    /// The Display text is the user-facing copy.
+    #[error("Your session has expired. Sign in again to load this.")]
+    SessionRejected,
+
+    /// The OS keychain holding the session token could not be read (locked or
+    /// unavailable). Retryable and not a session failure, so it never sends
+    /// the user to sign in again. The Display text is the user-facing copy.
+    #[error("Your system keychain is locked. Unlock it and try again.")]
+    KeychainUnavailable,
 
     #[error("{0}")]
     NotReady(NotReadyKind),
@@ -154,16 +177,10 @@ pub enum NotReadyKind {
     /// effectively unreachable from the UI, but it stays a precise
     /// machine-readable signal for any early-startup path that reaches `pool()`.
     DatabaseNotReady,
-    /// Too many failed wallet-password attempts; the per-wallet rate
-    /// limiter is in lockout. `message` carries the human-readable
-    /// retry-after text ("Try again in N minute(s)/second(s)") produced
-    /// by `wallet::rate_limit`. Structured (rather than `Other`) so the
-    /// FE can tell a lockout apart from a genuinely wrong password —
-    /// before this variant, a locked-out user typing the CORRECT
-    /// password was told it was incorrect and kept retrying blind.
-    /// NOTE: `blockchain::helpers::get_signer_and_address` deliberately
-    /// does NOT use this — on the scripted signing path, lockouts stay
-    /// indistinguishable from wrong passwords (`SigningKeyUnavailable`).
+    /// Too many attempts in a short time; the caller is in a lockout.
+    /// `message` carries the human-readable retry-after text ("Try again
+    /// in N minute(s)/second(s)"). Structured (rather than `Other`) so the
+    /// FE can tell a lockout apart from a genuine failure.
     RateLimited { message: String },
     /// A VM connection over the VPN was requested before the mesh peer was
     /// connected. Raised by `vpn::commands::vpn_open_vm_connection` (mapped from
@@ -238,6 +255,12 @@ pub enum NotReadyKind {
     /// The server refused to MAIL a folder invite (`400` "folder invites
     /// cannot be mailed yet; mint a link instead"). The link works.
     FolderEmailInvitesUnavailable,
+    /// The shared drive already holds as many people as its owner's plan
+    /// allows (`shared_drives::capacity`), so an invite that would bring
+    /// someone new is refused BEFORE it is sent: the server would only turn
+    /// the person away when they try to join. The FE shows the "This drive
+    /// is full" warning, with the plan's number from `ShareAccess.capacity`.
+    DriveFull,
     /// A mass-delete restore or removal named a side nothing is held on any
     /// more (a cycle cleared it). The FE refreshes the holds.
     MassDeleteNothingHeld,
@@ -300,6 +323,7 @@ impl NotReadyKind {
             Self::FolderInvitesUnavailable => "FOLDER_INVITES_UNAVAILABLE",
             Self::FolderEditorInvitesUnavailable => "FOLDER_EDITOR_INVITES_UNAVAILABLE",
             Self::FolderEmailInvitesUnavailable => "FOLDER_EMAIL_INVITES_UNAVAILABLE",
+            Self::DriveFull => "DRIVE_FULL",
             Self::MassDeleteNothingHeld => "MASS_DELETE_NOTHING_HELD",
             Self::MassDeleteHoldChanged { .. } => "MASS_DELETE_HOLD_CHANGED",
             Self::MassDeleteRestoreInProgress => "MASS_DELETE_RESTORE_IN_PROGRESS",
@@ -377,6 +401,9 @@ impl std::fmt::Display for NotReadyKind {
                     f,
                     "Email invites for a single folder are coming soon. For now, copy the invite link and send it yourself."
                 )
+            }
+            Self::DriveFull => {
+                write!(f, "This drive is full. Remove someone, or upgrade the plan, to add more people.")
             }
             Self::ScreenRecordingPermission => {
                 write!(f, "Hippius Drive needs permission to record your screen before it can take a capture.")
@@ -459,7 +486,9 @@ impl AppError {
             // default `Hippius=info` filter drops, so a failed sign-in left
             // NOTHING in the log file to diagnose from.
             Self::Auth(msg) => is_boot_gap_auth(msg),
-            Self::Db(_)
+            Self::SessionRejected
+            | Self::KeychainUnavailable
+            | Self::Db(_)
             | Self::Io(_)
             | Self::Http(_)
             | Self::Json(_)
@@ -468,6 +497,7 @@ impl AppError {
             | Self::Hcfs(_)
             | Self::Crypto(_)
             | Self::Api { .. }
+            | Self::ChallengeRefused
             | Self::Progress(_)
             | Self::Lock(_)
             | Self::Intent(_)
@@ -590,6 +620,9 @@ impl Serialize for AppError {
             Self::WrongUnlockPassword => "WrongUnlockPassword",
             Self::NotFound(_) => "NotFound",
             Self::Auth(_) => "Auth",
+            Self::ChallengeRefused => "ChallengeRefused",
+            Self::SessionRejected => "SessionRejected",
+            Self::KeychainUnavailable => "KeychainUnavailable",
             Self::NotReady(_) => "NotReady",
             Self::Progress(_) => "Progress",
             Self::Lock(_) => "Lock",
@@ -729,6 +762,19 @@ mod tests {
 
         let other = serde_json::to_value(AppError::NotReady(NotReadyKind::MassDeleteNothingHeld)).expect("serialize");
         assert!(other.get("held").is_none(), "only the changed-hold subkind carries a count");
+    }
+
+    /// The frontend picks the indexer screens' copy by these kinds; they must
+    /// not collapse into `Auth`, which it treats as a quiet boot gap.
+    #[test]
+    fn session_rejected_and_keychain_unavailable_have_their_own_kinds() {
+        let rejected = serde_json::to_value(AppError::SessionRejected).expect("serialize");
+        assert_eq!(rejected["kind"], "SessionRejected");
+        assert_eq!(rejected["message"], "Your session has expired. Sign in again to load this.");
+
+        let keychain = serde_json::to_value(AppError::KeychainUnavailable).expect("serialize");
+        assert_eq!(keychain["kind"], "KeychainUnavailable");
+        assert_eq!(keychain["message"], "Your system keychain is locked. Unlock it and try again.");
     }
 
     #[test]
@@ -903,6 +949,7 @@ mod tests {
                 NotReadyKind::FolderInvitesUnavailable => "FOLDER_INVITES_UNAVAILABLE",
                 NotReadyKind::FolderEditorInvitesUnavailable => "FOLDER_EDITOR_INVITES_UNAVAILABLE",
                 NotReadyKind::FolderEmailInvitesUnavailable => "FOLDER_EMAIL_INVITES_UNAVAILABLE",
+                NotReadyKind::DriveFull => "DRIVE_FULL",
                 NotReadyKind::MassDeleteNothingHeld => "MASS_DELETE_NOTHING_HELD",
                 NotReadyKind::MassDeleteHoldChanged { .. } => "MASS_DELETE_HOLD_CHANGED",
                 NotReadyKind::MassDeleteRestoreInProgress => "MASS_DELETE_RESTORE_IN_PROGRESS",
@@ -943,6 +990,7 @@ mod tests {
             NotReadyKind::FolderInvitesUnavailable,
             NotReadyKind::FolderEditorInvitesUnavailable,
             NotReadyKind::FolderEmailInvitesUnavailable,
+            NotReadyKind::DriveFull,
             NotReadyKind::MassDeleteNothingHeld,
             NotReadyKind::MassDeleteHoldChanged { held: 7 },
             NotReadyKind::MassDeleteRestoreInProgress,
@@ -1059,6 +1107,9 @@ mod tests {
             AppError::WrongUnlockPassword,
             AppError::NotFound("wallet 1 not found".into()),
             AppError::Auth("unauth".into()),
+            AppError::ChallengeRefused,
+            AppError::SessionRejected,
+            AppError::KeychainUnavailable,
             AppError::NotReady(NotReadyKind::ConfigMissing),
             AppError::Progress("tracker".into()),
             AppError::Lock("poisoned".into()),
@@ -1078,6 +1129,9 @@ mod tests {
             "WrongUnlockPassword",
             "NotFound",
             "Auth",
+            "ChallengeRefused",
+            "SessionRejected",
+            "KeychainUnavailable",
             "NotReady",
             "Progress",
             "Lock",

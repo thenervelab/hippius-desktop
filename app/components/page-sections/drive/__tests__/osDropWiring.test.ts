@@ -41,7 +41,6 @@ describe("one handler for files dropped from the OS", () => {
       "../upload-files-flow/FileDropzone.tsx",
       "../FolderUploadDialog.tsx",
       "../../settings/AddLocalFolderDialog.tsx",
-      "../../wallet/local-wallet/ImportWalletScreen.tsx",
     ]) {
       expect(read(file), file).toContain("useClaimOsDrops(");
     }

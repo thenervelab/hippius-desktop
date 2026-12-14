@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { useEffect, type ReactNode } from "react";
@@ -64,7 +64,7 @@ const CONTEXT: EditorContext = {
 const OUTCOME = { title: "Saved a copy", message: "Saved as \"x (edited).png\" next to the original.", fileName: "x (edited).png", offerLink: true };
 
 const calls = (cmd: string) => tauri.core.invoke.mock.calls.filter(([c]) => c === cmd);
-let onClose: ReturnType<typeof vi.fn>;
+let onClose: Mock;
 
 function withContext(change: Partial<EditorContext>) {
   tauri.onInvoke("capture_editor_context", () => ({ ...CONTEXT, ...change }));

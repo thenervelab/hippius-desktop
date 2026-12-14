@@ -1,7 +1,7 @@
 //! The files page: `get_user_files`, recursive search, and the shared filter
 //! cascade. Owns `UserFileEntry`, `FileFilterCriteria`, and per-label stats.
 
-use super::listing::list_sync_folder;
+use super::listing::list_sync_folder_for_account;
 use super::pathops::{ensure_within, is_engine_hidden_name, is_internal_hidden_name, rel_has_engine_hidden_component};
 use super::synced_state::synced_paths_and_excludes_for_label;
 use crate::error::Result;
@@ -151,8 +151,10 @@ pub struct UserFileEntry {
     #[serde(default)]
     pub deleted: bool,
     /// SS58 of whoever uploaded this revision, when the server attributes it.
-    /// Present on `/search_files` / `/browse` hits; absent for local disk-walk
-    /// rows and for files that predate attribution. Matches `FormattedUserFile.uploadedBy`.
+    /// Present on `/search_files` / `/browse` hits and on locally synced shared
+    /// drives (enriched via `sync::attribution`); absent for solo private drives,
+    /// folders, pending files, and rows that predate attribution. Matches
+    /// `FormattedUserFile.uploadedBy`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub uploaded_by: Option<String>,
     /// Display name beside `uploaded_by` (hcfs #455). Absent when unknown.
@@ -251,11 +253,12 @@ pub async fn get_user_files(
         .iter()
         .filter(|sp| !sp.path.is_empty())
         .map(|sp| {
-            let state = state.clone();
+            let state = state.inner();
+            let account_id = account_id.clone();
             let path = sp.path.clone();
             let label = sp.label.clone();
             async move {
-                match list_sync_folder(state, path, None, Some(label.clone())).await {
+                match list_sync_folder_for_account(state, Some(&account_id), path, None, Some(label.clone())).await {
                     Ok(entries) => (label, entries),
                     Err(err) => {
                         tracing::warn!(label = %label, error = %err, "Failed to list sync folder");
@@ -345,9 +348,9 @@ pub async fn get_user_files(
                 label: label.clone(),
                 file_count: if entry.is_folder { Some(entry.file_count) } else { None },
                 deleted: false,
-                uploaded_by: None,
-                uploaded_by_name: None,
-                uploaded_by_email: None,
+                uploaded_by: entry.uploaded_by.clone(),
+                uploaded_by_name: entry.uploaded_by_name.clone(),
+                uploaded_by_email: entry.uploaded_by_email.clone(),
                 favorite: None,
             });
         }
@@ -670,6 +673,10 @@ pub async fn search_user_files_recursive(
     }
 
     apply_file_filters(&mut out, &filters);
+
+    // Enrich matched files on shared drives with server-side uploader
+    // attribution (cached O(level) per distinct parent folder, bounded).
+    crate::sync::attribution::enrich_user_file_entries(&state, &account_id, &label, &mut out).await;
 
     // Newest-first by upload/charge timestamp — mirrors `get_user_files`'s
     // default ordering so the UI sees the same shape across both paths.

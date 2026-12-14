@@ -24,6 +24,13 @@ import { useInfiniteScroll } from "@/lib/hooks/use-infinite-scroll";
 import { useNestedFolderListing } from "@/app/lib/hooks/use-nested-folder-listing";
 import { expandedFolderPath, resolveFolderExpansion } from "./folderExpansion";
 import { FILES_MUTATED_EVENT } from "@/app/lib/utils/fileMutationEvents";
+import { useAtomValue } from "jotai";
+import {
+  pendingRemovalsAtom,
+  useRemovalClock,
+  withoutPendingRemovals,
+} from "@/app/lib/drive/pendingRemovals";
+import { driveRelativePathFor } from "@/app/lib/utils/driveRelativePath";
 import { useFileSelection } from "@/app/contexts/FileSelectionContext";
 import { useFolderAggregateSelection } from "@/app/lib/hooks/use-folder-aggregate-selection";
 import TableActionMenu, {
@@ -40,6 +47,7 @@ import type { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
 import { preserveClosestScrollPosition } from "./preserveClosestScrollPosition";
 import MoveTr from "../move/MoveTr";
 import MoveDropTr from "../move/MoveDropTr";
+import { FILE_TABLE_ROW_CLASS, FILE_TABLE_ROW_SELECTED_CLASS } from "./fileTableStyles";
 
 const TIME_BEFORE_ERR = 30 * 60 * 1000;
 const MAX_INLINE_DEPTH = 8;
@@ -300,10 +308,25 @@ const ExpandedFolderRows: React.FC<ExpandedFolderRowsProps> = ({
     MIN_SKELETON_DURATION_MS,
   );
 
+  // A row deleted or moved from inside an open folder leaves at once, as
+  // on the level above (`pendingRemovals`).
+  const pendingRemovals = useAtomValue(pendingRemovalsAtom);
+  const removalNow = useRemovalClock(pendingRemovals);
+  const shownRows = useMemo(
+    () =>
+      withoutPendingRemovals(
+        data,
+        pendingRemovals,
+        (f) => ({ label: f.label, path: driveRelativePathFor(f, folderRelativePath) }),
+        removalNow,
+      ),
+    [data, pendingRemovals, removalNow, folderRelativePath],
+  );
+
   const sortedChildRows = useMemo(() => {
-    if (!sortBy) return data;
+    if (!sortBy) return shownRows;
     const direction = sortDir === "asc" ? 1 : -1;
-    return [...data].sort((a, b) => {
+    return [...shownRows].sort((a, b) => {
       if (a.isFolder !== b.isFolder) return a.isFolder ? -1 : 1;
       if (sortBy === "name") {
         return (a.name || "").localeCompare(b.name || "") * direction;
@@ -313,7 +336,7 @@ const ExpandedFolderRows: React.FC<ExpandedFolderRowsProps> = ({
       }
       return (a.createdAt - b.createdAt) * direction;
     });
-  }, [data, sortBy, sortDir]);
+  }, [shownRows, sortBy, sortDir]);
 
   const { visibleData, hasMore, loadMore } = useInfiniteScroll(
     sortedChildRows,
@@ -584,13 +607,13 @@ const ExpandedFolderRows: React.FC<ExpandedFolderRowsProps> = ({
                   : undefined
               }
               className={cn(
-                "border-b-0 odd:bg-grey-light-200 even:bg-grey-light-400 hover:bg-grey-light-300 dark:odd:bg-black-500 dark:even:bg-black-primary-bg dark:hover:bg-black-300",
+                FILE_TABLE_ROW_CLASS,
                 rowState === "pending" && "animate-pulse",
                 rowState === "error" && "bg-red-200/20",
                 isDeleting &&
                   "opacity-50 cursor-not-allowed pointer-events-none",
                 isSelectionMode && canSelect && "cursor-pointer",
-                isSelected && canSelect && "bg-primary-60/10",
+                isSelected && canSelect && FILE_TABLE_ROW_SELECTED_CLASS,
                 isSelectionMode &&
                   !isSelected &&
                   canSelect &&

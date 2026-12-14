@@ -11,7 +11,7 @@ const tauri = await vi.hoisted(async () => {
 vi.mock("@tauri-apps/api/core", () => tauri.core);
 vi.mock("@tauri-apps/api/event", () => tauri.event);
 vi.mock("@/app/lib/wallet-auth-context", () => ({ useWalletAuth: () => ({ polkadotAddress: "5Alice" }) }));
-// The global header reads staking and plan state; it has its own tests.
+// The global header reads plan state; it has its own tests.
 vi.mock("@/components/ui/page-header", () => ({
   default: ({ title, subtitle, actions }: { title: string; subtitle?: string; actions?: React.ReactNode }) => (
     <header data-testid="page-header">
@@ -57,6 +57,7 @@ const nav = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: nav.push, replace: vi.fn() }) }));
 
 import CapturesView from "../CapturesView";
+import { dashboardPageHeaderAtom } from "@/components/dashboard-title-wrapper/dashboardAtoms";
 import { captureDialogAtom } from "@/app/lib/capture/captureFlow";
 import type { CaptureDriveStatus } from "@/app/lib/tauri/capture";
 
@@ -95,6 +96,14 @@ describe("the Captures page", () => {
     expect(await screen.findByTestId("captures-loading")).toBeInTheDocument();
     await act(async () => answer(READY));
     expect(await screen.findByTestId("drive")).toBeInTheDocument();
+  });
+
+  // The top bar names the page, as on every other page. Captures never set
+  // it, so the bar kept the default "Welcome to Hippius Drive".
+  it("names the page in the top bar", () => {
+    tauri.onInvoke("capture_drive_status", () => new Promise(() => undefined));
+    const store = renderView();
+    expect(store.get(dashboardPageHeaderAtom).mainText).toBe("Captures");
   });
 
   // The captures drive is a drive: Drive's own container, pinned to it and

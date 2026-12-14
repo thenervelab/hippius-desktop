@@ -15,6 +15,7 @@ vi.mock("sonner", () => ({ toast }));
 vi.mock("@/app/lib/featureFlags", () => ({
   SHARED_DRIVES_ENABLED: true,
   FOLDER_ROLES_ENABLED: true,
+  SCREEN_CAPTURE_ENABLED: false,
 }));
 vi.mock("@/app/lib/wallet-auth-context", () => ({
   useWalletAuth: () => ({ polkadotAddress: "5Me" }),

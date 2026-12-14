@@ -886,11 +886,50 @@ and NFD, never scanned), matched by label + `preview::same_drive_path` (NFC,
 `\` → `/`, leading `/` dropped, absolute paths ending in `relPath`, never
 trimmed). A row whose upload is still encrypting reads `Encrypt`, so both
 actions count. The card waits for its own upload, never for the rest of the
-sync: a `syncing` card with a public link whose file the engine has not
-started on (no row yet, or `SyncRow::Queued`, a `Pending` row behind other
-files) is marked uploaded at once (`link_finishes_card`), because minting the
-link uploads the capture's own encrypted copy. A file the engine is uploading
-right now (`Working`) shows that upload's progress instead. `PreviewCard.settled` (uploaded and the
+sync: a `syncing` card with a public link is marked uploaded at once
+(`link_finishes_card`) whether the engine has not started on the file (no row
+yet, or `SyncRow::Queued`, a `Pending` row behind other files) or is uploading
+it right now (`Working`), because minting the link uploads the capture's own
+encrypted copy, and the drive copy's progress on the card reads as a second
+upload of the same file. That copy goes on in the sync queue, where a failure
+is reported like any sync failure; only a `Failed` row still fails the card,
+and a card without a public link follows the drive upload, its only copy.
+**The same rule holds for a direct upload** (a drive not synced here):
+`link_finishes_card(card, DriveCopy::Direct)` is an `uploading` card with a
+public link, and `deliver_and_announce` asks it after `link_first` and before
+`deliver::place` (`finish_card_by_link_while_direct`, where `deliver::local_root`
+is `None`), so the card is `uploaded` and settled while the drive copy uploads
+in the upload list; otherwise the card drew the direct upload's percent from
+0 again beside "Public link copied". The drive copy cannot reuse the link's
+ciphertext (a file link would hand out the drive key; per-file keys are the
+real fix), so the second upload stays. Such a card carries
+`drive_copy_pending` until `announce_placed` or `announce_failed`, and
+`temp_copy_done_with` is false meanwhile, so a card closed by its countdown,
+Show in folder (the remote folder, where the file shows as uploading) or a
+new capture keeps the temp file; a failed drive copy fails the card with
+Retry, or with the card gone writes its marker and notifies, as any failed
+capture upload; a success after the card closed posts no "Link copied"
+notification (the card said it). **The card shows only the link's upload**:
+while a recording's link is made it carries `linkInfo` (`LINK_COPY_INFO`,
+"Your link has its own encrypted copy. A backup also goes to your Drive,
+so the recording shows in Captures."), drawn as an info button after the
+status line (`aria-label` "About this upload", the card's own tooltip via
+`data-card-tip`, never a native `title`); none for a screenshot, whose link
+is up at once. **The drive copy reads as a backup where the app words the
+row**: `deliver::place(.., backup)` (a link is out) makes the direct
+upload's batch `UploadBatch::capture_backup`, whose rows carry
+`RemoteUploadProgress.note` (`BACKUP_UPLOADING` / `BACKUP_DONE` /
+`BACKUP_FAILED`, the failure also as the row's `error`; `stamped`), which
+the sync widget shows in the size's place and the folder's "Uploading
+here" strip before the name (`rowText`); every other upload has no note.
+The synced path's rows are the hcfs-client engine's snapshot, which has no
+per-row label the app sets, so they still read as an ordinary sync upload.
+Pinned by
+`preview::tests::a_direct_upload_card_is_finished_by_its_link_not_restarted_by_the_drive_copy`,
+`preview::tests::a_recordings_link_being_made_explains_its_own_copy_and_the_backup`,
+`commands::tests::closing_a_card_its_link_finished_keeps_the_file_its_drive_copy_reads`,
+`remote_upload::tests::a_captures_drive_copy_reads_as_a_backup_and_nothing_else_does`,
+`previewPage.test.tsx` and `SyncStatusDialog.test.tsx`. `PreviewCard.settled` (uploaded and the
 link neither `Creating` nor `Failed`) is what the card's auto-hide waits for, so
 it never slides away before it can say the link was copied, and a card whose
 link failed stays up with Create link. `deliver::mint` tries a link three
@@ -958,14 +997,20 @@ finished file) delivers what the recorder saved when it holds a fragment
 folder. Pinned by `capture_wiring::a_capture_the_app_quits_on_is_offered_again`
 and `a_recording_whose_stop_fails_is_salvaged_not_discarded`. On success there is NO
 system notification (the card says it); a failure notifies as well. Show in
-folder emits `capture_show_in_folder`; a capture in the captures drive
-(`capturesDrive`: the destination's folder is the root) goes to
-`capturesRoute(label, remote, fileName)`, the Captures page, whose pinned
-container takes the same `openLabel` / `openFile` params; an older one in a
-folder goes to `driveFolderRoute(label, remote, folder, fileName)` → the Drive
-page steps into the folder with the row's own `generateFolderUrl`, then
-points the file out (see "Show in folder points
-the file out" below). Retry re-runs `deliver_and_announce` on the kept file, to
+folder emits `capture_show_in_folder`; a capture where captures go now
+(`capturesDrive`, Rust's `captures_page_folder` against `capture_drive_status`:
+that drive, inside its captures folder, not kept locally) goes to
+`capturesRoute(label, remote, fileName, subfolder)`, the Captures page, with
+`subfolder` relative to its root, whose pinned container takes the same
+`openLabel` / `openSubfolder` / `openFile` params; one from an earlier
+captures location goes to `driveFolderRoute(label, remote, folder, fileName)`
+→ the Drive page steps into the folder with the row's own `generateFolderUrl`,
+then points the file out (see "Show in folder points
+the file out" below). On a page rooted at a folder (`PinnedDrive.folder`) the
+request's subfolder is joined onto that folder (`openSubfolderInDrive`,
+`highlightRequestFromUrl`'s `root`) and the page jumps straight there
+(`pinnedOpenFolder`) instead of stepping in from the drive's root, which it
+never shows. Retry re-runs `deliver_and_announce` on the kept file, to
 the card's own `destination` (not whatever the capture drive is now).
 `DriveContainer` handles each open request once (`shouldOpenFromUrl`, keyed on
 the params, not the mount: the page stays mounted across clicks) and waits
@@ -1154,8 +1199,10 @@ pages keep the "an event beats a late first read" rule; the pill compares
 `seq`.
 
 **Sync queue Show in folder:** each row's folder button fires
-`requestOpenDriveFolder(driveFolderRoute(label, remote, parentOf(path),
-baseNameOf(path)))` (a window event, so the widget needs no router);
+`requestOpenDriveFolder(syncQueueFolderRoute(...))` (a window event, so the
+widget needs no router): a capture opens the Captures page, also when
+captures live in a folder inside another drive, never a My Drive path (see
+`.claude/rules/sync-widget.md`);
 `TrayNavigationListener` navigates and `folderUrlForPath` opens a multi-level
 path.
 
@@ -1822,7 +1869,7 @@ the folder list's toolbar (`DriveOnboarding`, `size="compact"`, 26px), the
 in-drive toolbar (`DriveHeader`, every drive, a Viewer's shared drive included:
 a capture is filed in the capture drive, not the open one) and Overview's Recent Files toolbar
 (`DriveHeader`'s recent layout, just before Folder and File; never in the
-shared home `PageHeader`, which Billing, Wallet, Referrals and Plans use too). Labels show at `@[52rem]` of the app's scroll
+shared home `PageHeader`, which Billing, Referrals and Plans use too). Labels show at `@[52rem]` of the app's scroll
 `@container`; below it the buttons are an icon and the chevron, named by
 `aria-label` + `title`.
 Record's state comes from ONE helper, `recordAvailability`

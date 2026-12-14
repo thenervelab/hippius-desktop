@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from "vitest";
 import { renderHook, act, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { Provider, createStore } from "jotai";
@@ -213,6 +213,29 @@ describe("useSyncEvents — debounced sync_files_completed_changed dispatch", ()
     expect(completedDispatchCount()).toBe(1);
   });
 
+  // Background uploader-attribution fetches for locally synced shared drives
+  // run off the listing hot path so slow/offline networks never stall local
+  // file lists; when new or changed attribution lands in the cache, the
+  // backend emits `hcfs_attribution_updated` so mounted listings re-read it.
+  it("refreshes listings when background uploader attribution updates", async () => {
+    renderHookWithStore();
+    await waitFor(() => {
+      expect(listenHandlers.has("hcfs_attribution_updated")).toBe(true);
+    });
+
+    vi.useFakeTimers();
+
+    act(() => {
+      listenHandlers.get("hcfs_attribution_updated")!({
+        payload: { label: "team-drive" },
+      });
+    });
+    expect(completedDispatchCount()).toBe(0);
+
+    act(() => { vi.advanceTimersByTime(DEBOUNCE_MS); });
+    expect(completedDispatchCount()).toBe(1);
+  });
+
   // Pins the refetch-storm fix: during a long multi-file sync, per-file
   // completion events drip in every second or so. Each used to trigger its
   // own file-list refetch (expensive list_user_files + full table
@@ -365,7 +388,7 @@ describe("useSyncEvents — auth relogin toast (PR #102 follow-up)", () => {
     });
 
     const { toast } = await import("sonner");
-    const errorSpy = toast.error as unknown as ReturnType<typeof vi.fn>;
+    const errorSpy = toast.error as unknown as Mock;
     errorSpy.mockClear();
 
     const relogin = listenHandlers.get("hcfs_auth_relogin_required")!;

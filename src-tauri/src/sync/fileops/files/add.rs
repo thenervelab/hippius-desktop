@@ -162,6 +162,56 @@ async fn add_file_internal(canonical_parent: &Path, file_path: &str, overwrite: 
     Ok(name)
 }
 
+/// Validate a drive-relative subfolder path and ensure every existing ancestor
+/// stays within `sync_root` before creating any missing subdirectories.
+async fn resolve_safe_subfolder(sync_root: &Path, sub: &str) -> Result<PathBuf> {
+    use std::path::Component;
+
+    let rel = Path::new(sub);
+    if rel.is_absolute() {
+        return Err(crate::error::AppError::Validation("Subfolder path must be relative".into()));
+    }
+    let mut clean_parts = Vec::new();
+    for component in rel.components() {
+        match component {
+            Component::Normal(part) => clean_parts.push(part),
+            Component::CurDir => {}
+            Component::ParentDir | Component::RootDir | Component::Prefix(_) => {
+                return Err(crate::error::AppError::Validation("Subfolder path contains traversal component".into()));
+            }
+        }
+    }
+
+    let canonical_root = tokio::fs::canonicalize(sync_root).await?;
+    let mut probe = sync_root.to_path_buf();
+    for part in &clean_parts {
+        probe.push(part);
+        if tokio::fs::symlink_metadata(&probe).await.is_ok() {
+            let canonical_probe = tokio::fs::canonicalize(&probe)
+                .await
+                .map_err(|_| crate::error::AppError::Validation("Subfolder escapes sync folder".into()))?;
+            if !canonical_probe.starts_with(&canonical_root) {
+                return Err(crate::error::AppError::Validation("Subfolder escapes sync folder".into()));
+            }
+        } else {
+            break;
+        }
+    }
+
+    let mut target = sync_root.to_path_buf();
+    for part in clean_parts {
+        target.push(part);
+    }
+    if !tokio::fs::try_exists(&target).await.unwrap_or(false) {
+        create_dir_all_spawn(target.clone()).await?;
+    }
+    let canonical_target = tokio::fs::canonicalize(&target).await?;
+    if !canonical_target.starts_with(&canonical_root) {
+        return Err(crate::error::AppError::Validation("Subfolder escapes sync folder".into()));
+    }
+    Ok(target)
+}
+
 /// Add file to sync folder (Drive auto-syncs)
 #[tauri::command]
 pub async fn add_file(
@@ -185,6 +235,9 @@ pub async fn add_file(
     // its native message. Don't `?`-bail here: a missing-file diagnostic
     // is clearer than "insufficient credits because we couldn't size it".
     let account_id = state.current_account_id()?;
+    let pool = state.pool()?;
+    let owner = crate::auth::account_key::account_key(&account_id);
+    super::resolve::require_registered_sync_path(pool, &owner, &sync_path).await?;
     // A stat failure falls back to bytes=0, which collapses the byte-priced
     // credit gate to the legacy `> 0` floor (intentional — see above). Log it
     // so the under-pricing is observable instead of silent; the server 402
@@ -213,7 +266,6 @@ pub async fn add_file(
     // drive A no longer suppresses drive B's preparing widget. If
     // the row is gone (race with a drive removal) `label_opt` is
     // `None` and every banner write becomes a no-op for this IPC.
-    let pool = state.pool()?;
     let label_opt = crate::sync::paths::label_for_sync_path(pool, &account_id, &sync_path)
         .await
         .ok()
@@ -288,6 +340,9 @@ pub async fn add_folder(
     // which under-charges rather than over-charging the user — the
     // server's 402 path is still the last line of defense.
     let account_id = state.current_account_id()?;
+    let pool = state.pool()?;
+    let owner = crate::auth::account_key::account_key(&account_id);
+    super::resolve::require_registered_sync_path(pool, &owner, &sync_path).await?;
     // One walk of the source tree for BOTH the credit-gate byte total and the
     // banner file count (previously two separate full traversals). The byte
     // total is a best-effort lower bound on permission-denied subdirs, which
@@ -308,7 +363,6 @@ pub async fn add_folder(
     // Resolve `sync_path` → drive label so the banner state can be
     // scoped per-label (Task 4.1). Banner writes degrade to no-op
     // when the row is absent (drive removed mid-IPC race).
-    let pool = state.pool()?;
     let label_opt = crate::sync::paths::label_for_sync_path(pool, &account_id, &sync_path)
         .await
         .ok()
@@ -380,22 +434,7 @@ async fn add_folder_with_app_inner(sync_path: &str, folder_path: &str, subfolder
     // Resolve target directory (with optional subfolder)
     let sync_root = Path::new(sync_path);
     let target_dir = if let Some(sub) = subfolder {
-        // Reject traversal components before creating directories
-        if sub.contains("..") {
-            return Err(crate::error::AppError::Validation("Subfolder path contains traversal component".into()));
-        }
-        let t = sync_root.join(sub);
-        if !tokio::fs::try_exists(&t).await.unwrap_or(false) {
-            create_dir_all_spawn(t.clone()).await?;
-        }
-        // Verify resolved path is within sync root (async canonicalize so
-        // we don't block the tokio worker thread on `realpath`).
-        let canonical_root = tokio::fs::canonicalize(sync_root).await?;
-        let canonical_target = tokio::fs::canonicalize(&t).await?;
-        if !canonical_target.starts_with(&canonical_root) {
-            return Err(crate::error::AppError::Validation("Subfolder escapes sync folder".into()));
-        }
-        t
+        resolve_safe_subfolder(sync_root, sub).await?
     } else {
         sync_root.to_path_buf()
     };
@@ -731,10 +770,6 @@ pub struct AddFilesResult {
 /// would silently use the wrong threshold if the FE classified
 /// incorrectly.
 #[tauri::command]
-#[expect(
-    clippy::too_many_lines,
-    reason = "Linear early-return flow with per-step banner reset (Task 4.1); splitting into helpers would either re-route the banner reset through trait/closure plumbing or fragment the canonicalize-then-validate sequence."
-)]
 pub async fn add_files(
     app: AppHandle,
     state: tauri::State<'_, crate::app_state::AppState>,
@@ -758,6 +793,9 @@ pub async fn add_files(
     // empty `file_paths` yields count 0, which skips `begin` so an empty IPC
     // doesn't raise a banner nothing will clear.
     let account_id = state.current_account_id()?;
+    let pool = state.pool()?;
+    let owner = crate::auth::account_key::account_key(&account_id);
+    super::resolve::require_registered_sync_path(pool, &owner, &sync_path).await?;
     let action = if for_folder {
         crate::billing::eligibility::InsufficientCreditsAction::FolderUpload
     } else {
@@ -771,7 +809,6 @@ pub async fn add_files(
     // so the per-label state (Task 4.1) can route every `begin`/`reset`
     // for this IPC to the right drive. Banner writes degrade to no-op
     // when the row is absent.
-    let pool = state.pool()?;
     let label_opt = crate::sync::paths::label_for_sync_path(pool, &account_id, &sync_path)
         .await
         .ok()
@@ -799,38 +836,13 @@ pub async fn add_files(
     // This replaces the path-join logic that was previously in TypeScript.
     // Async canonicalize so a slow filesystem doesn't block the tokio worker.
     let target_path = if let Some(ref sub) = subfolder {
-        // Reject traversal components
-        if sub.contains("..") {
-            reset_banner(&app, &state);
-            return Err(crate::error::AppError::Validation("Subfolder path contains traversal component".into()));
-        }
-        let target = Path::new(&sync_path).join(sub);
-        if !tokio::fs::try_exists(&target).await.unwrap_or(false)
-            && let Err(e) = create_dir_all_spawn(target.clone()).await
-        {
-            reset_banner(&app, &state);
-            return Err(e);
-        }
-        // Verify resolved path stays within sync root.
-        let canonical_root = match tokio::fs::canonicalize(Path::new(&sync_path)).await {
-            Ok(p) => p,
+        match resolve_safe_subfolder(Path::new(&sync_path), sub).await {
+            Ok(target) => target.to_string_lossy().to_string(),
             Err(e) => {
                 reset_banner(&app, &state);
-                return Err(crate::error::AppError::Io(e));
+                return Err(e);
             }
-        };
-        let canonical_target = match tokio::fs::canonicalize(&target).await {
-            Ok(p) => p,
-            Err(e) => {
-                reset_banner(&app, &state);
-                return Err(crate::error::AppError::Io(e));
-            }
-        };
-        if !canonical_target.starts_with(&canonical_root) {
-            reset_banner(&app, &state);
-            return Err(crate::error::AppError::Validation("Subfolder escapes sync folder".into()));
         }
-        target.to_string_lossy().to_string()
     } else {
         sync_path.clone()
     };
@@ -1476,5 +1488,43 @@ mod tests {
             .expect_err("must reject sync root as source");
         let msg = err.to_string();
         assert!(msg.contains("Cannot add the sync folder"), "unexpected error message: {msg}");
+    }
+
+    #[tokio::test]
+    async fn resolve_safe_subfolder_rejects_absolute_and_traversal_before_creating_dirs() {
+        let outer = tempfile::tempdir().unwrap();
+        let sync_dir = outer.path().join("sync");
+        tokio::fs::create_dir(&sync_dir).await.unwrap();
+        let outside_dir = outer.path().join("outside_created");
+
+        let abs = outside_dir.to_string_lossy().to_string();
+        for bad in [abs.as_str(), "../outside_created", "a/../../outside_created"] {
+            let err = resolve_safe_subfolder(&sync_dir, bad).await.expect_err("must reject");
+            assert!(matches!(err, crate::error::AppError::Validation(_)), "bad={bad:?} got {err:?}");
+            assert!(!outside_dir.exists(), "must not create directory outside sync root for {bad:?}");
+        }
+
+        let ok = resolve_safe_subfolder(&sync_dir, "nested/child").await.expect("valid subfolder");
+        assert!(ok.is_dir());
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn resolve_safe_subfolder_rejects_symlink_ancestor_before_creating_dirs() {
+        let outer = tempfile::tempdir().unwrap();
+        let sync_dir = outer.path().join("sync");
+        let outside = outer.path().join("outside");
+        tokio::fs::create_dir(&sync_dir).await.unwrap();
+        tokio::fs::create_dir(&outside).await.unwrap();
+        std::os::unix::fs::symlink(&outside, sync_dir.join("escape")).unwrap();
+
+        let err = resolve_safe_subfolder(&sync_dir, "escape/child")
+            .await
+            .expect_err("must reject escaping symlink ancestor");
+        assert!(matches!(err, crate::error::AppError::Validation(_)), "got {err:?}");
+        assert!(
+            !outside.join("child").exists(),
+            "must not create child directory through an escaping symlink ancestor"
+        );
     }
 }

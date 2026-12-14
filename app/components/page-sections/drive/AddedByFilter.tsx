@@ -25,7 +25,6 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { Check, ChevronDown } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { SHARED_DRIVES_ENABLED } from "@/app/lib/featureFlags";
@@ -38,6 +37,12 @@ import {
   UPLOADED_BY_UNRECORDED,
 } from "@/app/lib/shared-drives/uploaderFilter";
 import MiddleTruncate from "@/components/ui/MiddleTruncate";
+import {
+  FILTER_PILL_CONTENT,
+  FILTER_PILL_TRIGGER,
+  FilterPillChevron,
+  FilterPillItem,
+} from "@/components/ui/filter-pill";
 import {
   listDriveMembers,
   type DriveTarget,
@@ -144,28 +149,6 @@ export function buildUploaderOptions({
   return rows;
 }
 
-const FILTER_PILL_TRIGGER = cn(
-  "group inline-flex h-8 items-center gap-2 whitespace-nowrap",
-  "rounded-[7px] border px-[8px] pr-[10px]",
-  "bg-[#fefefe] border-[#e0e0e0]",
-  "shadow-[0px_5px_2.3px_0px_rgba(0,0,0,0.03),0px_1px_1.9px_0px_rgba(0,0,0,0.14),0px_0px_1px_0px_rgba(0,0,0,0.16)]",
-  "text-[12px] font-medium font-mono uppercase tracking-[-0.24px] leading-[20px]",
-  "text-black-700 transition-colors hover:bg-grey-light-700",
-  "dark:bg-[rgba(255,255,255,0.02)] dark:border-black-300 dark:text-grey-light-100",
-  "dark:shadow-[0px_0px_0px_1px_rgba(0,0,0,1)] dark:hover:bg-black-500",
-);
-
-const FILTER_PILL_CONTENT = cn(
-  "z-50 mt-1 max-h-[400px] min-w-[180px] overflow-y-auto rounded-lg border border-grey-dark-100 bg-white px-2 py-1 shadow-menu",
-  "dark:border-black-300 dark:bg-black-primary-bg dark:shadow-[0px_0px_0px_1px_black]",
-);
-
-const FILTER_PILL_ITEM = cn(
-  "group/item flex w-full cursor-pointer items-center gap-2 rounded p-2 text-xs font-medium text-grey-40 outline-none transition-colors",
-  "hover:bg-grey-80 dark:text-grey-dark-800 dark:hover:bg-black-300/40 dark:hover:text-grey-light-100",
-  "dark:focus:bg-black-300/40 dark:focus:text-grey-light-100",
-);
-
 export default function AddedByFilter({
   options,
   value,
@@ -190,30 +173,17 @@ export default function AddedByFilter({
           className={cn(FILTER_PILL_TRIGGER, "min-w-[132px] max-w-[220px]")}
         >
           <span className="truncate leading-5">{label}</span>
-          <ChevronDown className="size-[14px] shrink-0 text-grey-40 transition-transform duration-200 group-data-[state=open]:rotate-180 dark:text-grey-dark-700" />
+          <FilterPillChevron />
         </button>
       </DropdownMenu.Trigger>
       <DropdownMenu.Content align="start" className={FILTER_PILL_CONTENT}>
-        <DropdownMenu.Item
-          className={FILTER_PILL_ITEM}
-          onSelect={() => onChange(undefined)}
-        >
-          <span className="flex size-4 items-center justify-center">
-            {value === undefined ? <Check className="size-3.5" /> : null}
-          </span>
+        <FilterPillItem checked={value === undefined} onSelect={() => onChange(undefined)}>
           <span className="flex-1 truncate">Anyone</span>
-        </DropdownMenu.Item>
+        </FilterPillItem>
         {options.map((o) => (
-          <DropdownMenu.Item
-            key={o.ss58}
-            className={FILTER_PILL_ITEM}
-            onSelect={() => onChange(o.ss58)}
-          >
-            <span className="flex size-4 items-center justify-center">
-              {value === o.ss58 ? <Check className="size-3.5" /> : null}
-            </span>
+          <FilterPillItem key={o.ss58} checked={value === o.ss58} onSelect={() => onChange(o.ss58)}>
             <UploaderOptionLabel option={o} />
-          </DropdownMenu.Item>
+          </FilterPillItem>
         ))}
       </DropdownMenu.Content>
     </DropdownMenu.Root>

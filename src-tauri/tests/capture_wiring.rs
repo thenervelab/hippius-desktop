@@ -155,6 +155,51 @@ fn delivery_reuses_the_existing_upload_and_share_paths() {
     }
 }
 
+/// The recordings kept in the chosen folder while its drive could not be
+/// added are declared when a drive over it starts, before it is registered
+/// and can sync: the captures drive made of the folder, a drive the user
+/// adds over it later, and one whose first start failed and the next launch
+/// starts again all start through `initialize_sync_inner`. A folder found
+/// inside a drive that already existed is declared by `add_drive` itself.
+/// Either way, once the captures drive is set, they count for the free
+/// plan's gate before the server lists them. `setup::tests` covers which
+/// files; this pins the calls.
+#[test]
+fn captures_kept_in_the_chosen_folder_are_declared_when_its_drive_is_added() {
+    let lifecycle = read("src/sync/drive/lifecycle.rs");
+    let init = fn_body(&lifecycle, "pub(crate) async fn initialize_sync_inner(");
+    let declared = init
+        .find("declare_kept_in_starting_drive(")
+        .expect("a starting drive declares the captures kept in it");
+    let config_ready = init.find("prepare_config_dir(").expect("the config folder is prepared");
+    let registered = init.find("register_drive(").expect("the drive is registered");
+    assert!(
+        config_ready < declared && declared < registered,
+        "declared into its config folder before it can sync"
+    );
+    let guard = init[..declared].rfind("if !is_member").expect("never on a member drive");
+    assert!(init[guard..declared].lines().count() <= 2, "the member guard is the declaration's own");
+
+    let setup = read("src/capture/setup.rs");
+    let add = fn_body(&setup, "async fn add_drive(");
+    let pending = add.find("was_pending").expect("only a folder that was pending counts");
+    let added = add.find("add_local_sync_folder(").expect("a new drive is added");
+    assert_eq!(add.matches("measure_kept(").count(), 1, "measured only inside an existing drive");
+    assert_eq!(add.matches("declare_kept(").count(), 1, "declared only inside an existing drive");
+    let measured = add.find("measure_kept(").unwrap();
+    assert!(pending < measured && measured < added, "the existing drive's branch, decided first");
+    assert_eq!(add.matches("note_kept(").count(), 2, "both ways in count them");
+    assert!(added < add.rfind("note_kept(").unwrap(), "counted once the new drive is the destination");
+
+    // A keep that was still moving while the drive was added.
+    let commands = read("src/capture/commands.rs");
+    let keep = fn_body(&commands, "async fn keep_here(");
+    assert!(keep.contains("declare_kept_since_added("), "a keep that lands after the add is declared");
+    let since = fn_body(&setup, "pub async fn declare_kept_since_added(");
+    let locked = since.find("ENSURE_LOCK.lock()").expect("waits for the add");
+    assert!(locked < since.find("destination::load(").unwrap(), "reads the destination after the add");
+}
+
 /// Both ways a capture reaches a drive tell the server what it is, so a Free
 /// plan's recordings are counted and held to their length (#1133): a synced
 /// drive through hcfs's declaration, made after the move picks the name and
@@ -331,7 +376,7 @@ fn the_limit_dialog_uses_rusts_words() {
 fn a_delivered_recording_is_placed_as_usual_and_counted() {
     let src = read("src/capture/commands.rs");
     let body = fn_body(&src, "async fn deliver_and_announce(");
-    assert!(body.contains("super::deliver::place(&state, app.clone(), &account_id, &destination, path).await?"));
+    assert!(body.contains("super::deliver::place(&state, app.clone(), &account_id, &destination, path, backup).await?"));
     for gone in ["place_unless_held", "Delivery::Held", "hold_and_announce", "recording_gate("] {
         assert!(!src.contains(gone), "nothing holds a recording after the fact ({gone})");
     }
@@ -428,6 +473,36 @@ fn the_link_is_made_from_the_capture_before_it_is_placed() {
     assert!(facts.contains("same_drive_path("), "the row is matched by its path in the drive");
     let follow = fn_body(&src, "fn spawn_sync_follow(");
     assert!(follow.contains("link_finishes_card("), "only its own folder");
+    // A direct upload is finished by its public link too, after the link's
+    // upload and before the drive copy starts, never after it landed.
+    let deliver_fn = fn_body(&src, "async fn deliver_and_announce(");
+    let linked = deliver_fn.find("link_first(").expect("the link comes first");
+    let finished = deliver_fn
+        .find("finish_card_by_link_while_direct(")
+        .expect("a direct upload's card is finished by its link");
+    let placing = deliver_fn.find("deliver::place(").expect("then the drive copy");
+    assert!(linked < finished && finished < placing);
+    assert!(deliver_fn.contains("deliver::local_root("), "only where the drive is not synced here");
+    assert!(
+        deliver_fn.contains("!shown && !finished_by_link"),
+        "no second \"Link copied\" once the drive copy lands"
+    );
+    let finish = fn_body(&src, "fn finish_card_by_link_while_direct(");
+    assert!(finish.contains("finished_by_link_while_direct("), "the rule lives in preview.rs");
+    // The temp file the direct upload reads outlives the finished card.
+    let preview = read("src/capture/preview.rs");
+    assert!(fn_body(&preview, "pub fn temp_copy_done_with(").contains("!self.drive_copy_pending"));
+    assert!(fn_body(&src, "fn announce_placed(").contains("drive_copy_pending = false"));
+    assert!(fn_body(&src, "fn announce_failed(").contains("drive_copy_pending = false"));
+    assert!(
+        fn_body(&deliver, "pub async fn place(").contains("local_root("),
+        "one answer for where it goes"
+    );
+    // With a link out, the direct upload is worded as the capture's backup.
+    assert!(deliver_fn.contains("path, backup)"), "the drive copy is the backup when a link is out");
+    assert!(fn_body(&deliver, "pub async fn place(").contains("backup,"));
+    let remote = read("src/sync/fileops/remote_upload.rs");
+    assert!(remote.contains("UploadBatch::capture_backup(app)"));
 }
 
 /// On a server that says "still uploading" to whoever opens a link still

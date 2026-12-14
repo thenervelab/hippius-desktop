@@ -2,6 +2,7 @@
 
 import { FC, type ReactNode } from "react";
 
+import DashboardTitleWrapper from "@/components/dashboard-title-wrapper";
 import FeatureDisabledRedirect from "@/components/FeatureDisabledRedirect";
 import SharedDrivesView from "@/components/page-sections/shared-drives/SharedDrivesView";
 import SharedDriveOpenView from "@/components/page-sections/shared-drives/SharedDriveOpenView";
@@ -13,10 +14,12 @@ import { SHARED_DRIVES_DOCS_URL } from "@/components/page-sections/shared-drives
 import { useUrlParams } from "@/app/utils/hooks/useUrlParams";
 import { useOsDropTarget } from "@/app/lib/drive/useOsDropTarget";
 
+const SHARED_DRIVES_TITLE = "Shared Drives";
+
 const renderHeader = (actions?: ReactNode) => (
   <PageHeader
     hideStats={true}
-    title="Shared Drives"
+    title={SHARED_DRIVES_TITLE}
     subtitle="Drives you've shared, and drives other people invited you into."
     className="!shadow-none"
     actions={actions}
@@ -51,26 +54,30 @@ const SharedDrivesPage: FC = () => {
       ? { destination: { kind: "choose" }, name: "Drive" }
       : null,
   );
+  // The top bar names the page, with a drive open too, as on My Drive and
+  // Starred; without it the bar kept the default "Welcome to Hippius Drive".
   return (
-    <FeatureDisabledRedirect enabled={SHARED_DRIVES_ENABLED}>
-      {driveOpen && <SharedDriveOpenView header={renderHeader()} />}
-      {/* The list stays mounted, hidden, while a drive is open, so coming
-          back to it keeps the tab and page it was left on (and does not
-          load from scratch). `contents` keeps the wrapper out of the
-          layout when it shows. Hidden by attribute AND class: `contents`
-          is a utility, which beats the `[hidden]` base rule. */}
-      <div
-        data-testid="shared-drives-list"
-        hidden={driveOpen}
-        className={driveOpen ? "hidden" : "contents"}
-      >
-        <SharedDrivesView
-          // The header is drawn by the view so "Share a drive" can sit on its
-          // right, beside the title, and open the view's own picker.
-          renderHeader={renderHeader}
-        />
-      </div>
-    </FeatureDisabledRedirect>
+    <DashboardTitleWrapper mainText={SHARED_DRIVES_TITLE}>
+      <FeatureDisabledRedirect enabled={SHARED_DRIVES_ENABLED}>
+        {driveOpen && <SharedDriveOpenView header={renderHeader()} />}
+        {/* The list stays mounted, hidden, while a drive is open, so coming
+            back to it keeps the tab and page it was left on (and does not
+            load from scratch). `contents` keeps the wrapper out of the
+            layout when it shows. Hidden by attribute AND class: `contents`
+            is a utility, which beats the `[hidden]` base rule. */}
+        <div
+          data-testid="shared-drives-list"
+          hidden={driveOpen}
+          className={driveOpen ? "hidden" : "contents"}
+        >
+          <SharedDrivesView
+            // The header is drawn by the view so "Share a drive" can sit on its
+            // right, beside the title, and open the view's own picker.
+            renderHeader={renderHeader}
+          />
+        </div>
+      </FeatureDisabledRedirect>
+    </DashboardTitleWrapper>
   );
 };
 

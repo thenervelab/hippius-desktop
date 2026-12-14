@@ -1,0 +1,23 @@
+{
+  "about": "Saved NDA lists sealed by the web console's sealSavedNdas (src/lib/files/share/nda/nda-library.ts, format in SAVED-NDAS.md), each with a fixed nonce except random_blob, which is sealed as the console writes it. key = BLAKE3 derive_key(kdf_context, BIP-39 seed(mnemonic)[0..32]); AAD = \"<kdf_context>:<ss58>\". Desktop must derive the same key, seal each list to these exact bytes and open every blob, so a list saved in either app opens in the other.",
+  "kdf_context": "hippius.console.saved-ndas.v1",
+  "mnemonic": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
+  "ss58": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
+  "key_hex": "79f90c9f7948e606865bcfde5d2de4251a73580e4521b40171d40ff405a519f9",
+  "vectors": [
+    {
+      "name": "two entries",
+      "nonce_hex": "0102030405060708090a0b0c0d0e0f101112131415161718",
+      "json": "{\"version\":1,\"ndas\":[{\"id\":\"3f9c0a6e1b2d4c5e6f708192\",\"title\":\"Mutual NDA\",\"text\":\"Mutual non-disclosure agreement\\n\\nDate: {date}\\nRecipient: {viewer_email}\\nFile: {file_name}\\n\\n1. Keep it private.\",\"updatedAt\":\"2026-11-20T10:42:03.000Z\"},{\"id\":\"a1b2c3d4e5f60718293a4b5c\",\"title\":\"Investors (\\\"Q4\\\")\",\"text\":\"Accord de confidentialité.\\tNe pas partager.\\n秘密保持契約\",\"updatedAt\":\"2026-11-19T08:00:00.000Z\"}]}",
+      "blob": "AQECAwQFBgcICQoLDA0ODxAREhMUFRYXGM5zyrJwsX9wJTex/tuCJK2+li4e+DqsPgukcx5F8kKHiRgeEUFMGPzQ0j7kNBcW5WeMJIxHKwlPC5pi9o3prrkpAZSIUNvTMrnLHkEEPX3ErVQZn4jx0VT0kkpe5XLR4tJaC8t9NVeYOCaIaRzYVRpvFgF2bqA3Xari1YuOlmavWbFMSeaVW/A+R+TbkwTIdnQAuC/BwW2n9zizqb8fFdduW06gKkPv2fioG+cNWwvgj4rVfcQ8+VXfFpxVhFv7dDp02grmA9fEaX1DK4U4ZucyxX+oz0JlrutQaUYqz+8oRguXbtRfwVaVyEBzckXXv4W8f1RrOWCqV7zQ7V6dlnnOoPzuD9MIfqFR+ZC8BBdFcyOFeui1k8+W5L+NSRhqFgA1FfR1KfGfgT6uVDXGTFWg0uT+6cB9EYbt3/gaCNpPX+mIBVimYnvsLMJeCnWk8QxiGxKsBO0WcwzI1ZWNLAhxoQgEj8XtuHB07eBQzGPHPbeux19IfAkaObO3h6tjMMcu+Z0EPhQ2WxmJArSXv+pkKLtdGuviinzKmMyzpLW5E7asCKxBKfVCaX/C3VvXpCtDOg=="
+    },
+    {
+      "name": "empty list",
+      "nonce_hex": "6465666768696a6b6c6d6e6f707172737475767778797a7b",
+      "json": "{\"version\":1,\"ndas\":[]}",
+      "blob": "AWRlZmdoaWprbG1ub3BxcnN0dXZ3eHl6e7Q12wnlCgqcRUyoFeDLGW37crQXw44u75o6F5dwPwja1JAW5gAK6g=="
+    }
+  ],
+  "random_blob": "AeHW1Yct2oyIKo7/yGTECUxjr86Z8lEodnm73ct/hEI7U+fB9+B1yxBtPVnCsy3cqD8ynEVwroladhNY8K2sFxtIG14BGE4mLXKo8o0/XrxvOUWLps+9tZrmAeHOhdoAGIvnMyffy9M3wVYhNsi76qwnatLU4Mp6o0zUUEX+ENix4pMIjdqiKFwltIv13T8k0TNgD8cYar5NoComHwXsWtUn1MgQAbSXvrITzfAzcGAhBPaegs7oBS4mJh1H01jDkPHZs18qmM6HhkECSm8lZOArhpbsMVEJm/v4Gh6+Yw3LL0QHSa58UlEKS08+oAR77u6zvl10iv6Oax6TqpFDqq4EJHoZwclrx7yT5hLs131tMSwlWEbsP9C8jfRDWU88hDShrUiNoP0wWBjYU8lPbVPuJ0TBFqcudwKvkB6WhgFExQ6T1dmQtuz34VP31+4prcjNXtJtJDZnvFHXKuklghKO9gGrcGJZ9Ty/gQ8hTqcPadRrwpSNuOZfh24Nq5Yu2dn4Gr3bSQ/LQ8KBG4P6Ix3X8foaSdC0NnUjwKFugZGkRJnoqgnmJEWh4W/pVybjBE4D4u0GWSeMw/XDP0GWcaFkuBIWSlEUs06IvA==",
+  "random_json": "{\"version\":1,\"ndas\":[{\"id\":\"3f9c0a6e1b2d4c5e6f708192\",\"title\":\"Mutual NDA\",\"text\":\"Mutual non-disclosure agreement\\n\\nDate: {date}\\nRecipient: {viewer_email}\\nFile: {file_name}\\n\\n1. Keep it private.\",\"updatedAt\":\"2026-11-20T10:42:03.000Z\"},{\"id\":\"a1b2c3d4e5f60718293a4b5c\",\"title\":\"Investors (\\\"Q4\\\")\",\"text\":\"Accord de confidentialité.\\tNe pas partager.\\n秘密保持契約\",\"updatedAt\":\"2026-11-19T08:00:00.000Z\"}]}"
+}

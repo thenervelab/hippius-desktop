@@ -101,6 +101,12 @@ export interface ShareInsights {
    * `null` inside for a block with no readable page count.
    */
   pages?: Gated<InsightsPages | null> | null;
+  /**
+   * Rust's sentence for viewers' names and emails that could not be opened
+   * on this computer (the Drive is locked, or the link's key is not here).
+   * Absent when they opened or none needed to.
+   */
+  identitiesUnreadable?: string | null;
 }
 
 export interface ShareComment {
@@ -188,7 +194,20 @@ export interface NotificationPreferences {
   firstViews: boolean;
   comments: boolean;
   digest: Digest;
+  /**
+   * The newer emails. Each is present only while the server sends that
+   * email (Rust leaves it out otherwise), and is sent back only when present.
+   */
+  returnVisits?: boolean;
+  ndaAccepts?: boolean;
+  gateRefusals?: boolean;
 }
+
+/**
+ * Which visit emails the owner gets about one file link: every visit, the
+ * first visit only (the server's default), or none at all.
+ */
+export type VisitEmails = "every" | "first" | "off";
 
 export function getShareInsights(shareToken: string): Promise<ShareInsights> {
   return invoke<ShareInsights>("share_get_insights", { shareToken });
@@ -196,10 +215,6 @@ export function getShareInsights(shareToken: string): Promise<ShareInsights> {
 
 export function listShareComments(shareToken: string): Promise<ShareComments> {
   return invoke<ShareComments>("share_list_comments", { shareToken });
-}
-
-export function deleteShareComment(shareToken: string, commentId: string): Promise<void> {
-  return invoke<void>("share_delete_comment", { shareToken, commentId });
 }
 
 /**
@@ -229,14 +244,6 @@ export function getLinkSettings(shareToken: string): Promise<LinkSettingsDefault
 /** A change to a link's switches: only the ones flipped. */
 export type LinkSettingsChange = Partial<LinkSettings> & { download?: boolean; watermark?: boolean };
 
-/**
- * Flip some of a link's switches. Only the switches in `change` are sent, so
- * a change made from a screen that is a moment out of date can never put
- * back a switch it did not touch.
- */
-export function setLinkSettings(shareToken: string, change: LinkSettingsChange): Promise<void> {
-  return invoke<void>("share_set_link_settings", { shareToken, change });
-}
 
 /** The switches that differ between `before` and `next`, as a change to send. */
 export function switchChange(before: LinkSettings, next: LinkSettings): LinkSettingsChange {
@@ -290,8 +297,12 @@ export function getNotificationPreferences(): Promise<NotificationPreferences> {
   return invoke<NotificationPreferences>("share_get_notification_preferences");
 }
 
-export function setNotificationPreferences(preferences: NotificationPreferences): Promise<void> {
-  return invoke<void>("share_set_notification_preferences", { preferences });
+/**
+ * A file link's own email setting; `null` when the server has none for it
+ * (Rust's `share_get_link_visit_emails`), and then nothing is shown.
+ */
+export function getLinkVisitEmails(shareToken: string): Promise<VisitEmails | null> {
+  return invoke<VisitEmails | null>("share_get_link_visit_emails", { shareToken });
 }
 
 /**

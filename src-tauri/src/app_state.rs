@@ -219,6 +219,11 @@ pub struct AppState {
     /// removal), wholesale on `SyncReset` and logout. See
     /// `crate::sync::listing_cache`.
     pub remote_listing_cache: std::sync::Arc<crate::sync::listing_cache::RemoteListingCache>,
+    /// Per-level uploader attribution cache for locally synced shared drives
+    /// (populated from `/browse`, zero traffic for solo private drives).
+    /// Invalidated per label on `SyncCompleted` / `SyncStopped` and wiped on
+    /// `SyncReset` / logout. See `crate::sync::attribution`.
+    pub uploader_attribution: std::sync::Arc<crate::sync::attribution::UploaderAttributionCache>,
     /// Cancel flags of the moves between drives running now, by the id the
     /// webview gave each. See `crate::sync::drive_move`.
     pub drive_moves: crate::sync::drive_move::DriveMoveJobs,
@@ -345,12 +350,6 @@ pub struct AppState {
     /// the owner is signed in. Started by the frontend, stopped on sign-out.
     /// See `crate::shared_drives::auto_seal`.
     pub invite_auto_seal: crate::shared_drives::auto_seal::AutoSealState,
-    /// Per-wallet rate limiter for password operations. See
-    /// `crate::wallet::rate_limit` for the policy. Process-local — no
-    /// persistence across app restarts (intentional: against a
-    /// stolen-DB attacker this layer adds nothing; its job is to clamp
-    /// online IPC abuse during a single session).
-    pub wallet_rate_limit: Arc<crate::wallet::rate_limit::RateLimitState>,
     /// App-scoped NetBird VPN for VM connections. Embeds a userspace mesh peer
     /// (no OS TUN / root / separate binary) used only for opt-in connections to
     /// Hippius VMs — never for the app's regular traffic. The default engine is
@@ -449,6 +448,7 @@ impl AppState {
             folder_entity_sync: std::sync::Arc::new(crate::sync::folder_entries_reconcile::PerLabelThrottle::new()),
             remote_media_semaphore: std::sync::Arc::new(tokio::sync::Semaphore::new(3)),
             remote_listing_cache: std::sync::Arc::default(),
+            uploader_attribution: std::sync::Arc::default(),
             drive_moves: crate::sync::drive_move::DriveMoveJobs::default(),
             trash_holds: crate::sync::trash::TrashHolds::default(),
             device_registration: crate::devices::registration::RegistrationLoops::default(),
@@ -485,7 +485,6 @@ impl AppState {
             recovery_lock: tokio::sync::Mutex::new(()),
             share_active_list_cache: Mutex::new(HashMap::new()),
             invite_auto_seal: crate::shared_drives::auto_seal::AutoSealState::default(),
-            wallet_rate_limit: Arc::new(crate::wallet::rate_limit::RateLimitState::new()),
             vpn: Arc::new(crate::vpn::VpnState::new(crate::vpn::engine::default_engine())),
             #[cfg(any(unix, windows))]
             finder_bridge: OnceLock::new(),

@@ -2,10 +2,9 @@
 import { createRequire } from "module";
 const require = createRequire(import.meta.url);
 const { version } = require("./package.json");
-import type { Configuration as WebpackConfiguration } from "webpack";
+import type { NextConfig } from "next";
 
-/** @type {import('next').NextConfig} */
-const nextConfig = {
+const nextConfig: NextConfig = {
   // Static export configuration for Tauri
   output: "export",
   distDir: "out",
@@ -51,10 +50,9 @@ const nextConfig = {
 
   // Empty basePath for static export
   basePath: "",
-  webpack: (
-    config: WebpackConfiguration,
-    { isServer }: { isServer: boolean }
-  ) => {
+  // Next passes its own bundled webpack in the context, so the config needs no
+  // separate webpack package.
+  webpack: (config, { isServer, webpack }) => {
     if (!isServer) {
       config.resolve = config.resolve || {};
       config.resolve.fallback = {
@@ -64,9 +62,15 @@ const nextConfig = {
         crypto: false,
       };
     }
+    // unzipper (under exceljs) only loads the AWS SDK inside its S3 reader,
+    // which the app never calls; resolve it to an empty module instead.
+    config.resolve = config.resolve || {};
+    config.resolve.alias = {
+      ...(config.resolve.alias || {}),
+      "@aws-sdk/client-s3": false,
+    };
     // Rewrite node: scheme imports to bare specifiers so fallbacks apply
     config.plugins = config.plugins || [];
-    const webpack = require("webpack");
     config.plugins.push(
       new webpack.NormalModuleReplacementPlugin(/^node:/, (resource: { request: string }) => {
         resource.request = resource.request.replace(/^node:/, "");

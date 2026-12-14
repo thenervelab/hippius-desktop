@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from "vitest";
 import { renderHook, act } from "@testing-library/react";
 import type { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
 import { useDriveHighlight } from "../useDriveHighlight";
@@ -54,7 +54,7 @@ function setup(over: Partial<Props> = {}) {
   return { ...calls, locate: base.locate, setPage: base.setPage, hook, base };
 }
 
-let scrollSpy: ReturnType<typeof vi.fn>;
+let scrollSpy: Mock;
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame", "Date"] });

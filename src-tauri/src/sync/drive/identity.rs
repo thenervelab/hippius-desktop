@@ -200,7 +200,7 @@ pub fn shared_drive_browse_identity(label: &str) -> Option<DriveIdentity> {
     }
     let rest = label.strip_prefix(SHARED_BROWSE_PREFIX)?;
     let (owner, hash) = rest.split_once(SHARED_BROWSE_SEPARATOR)?;
-    if owner.is_empty() || hash.is_empty() {
+    if !crate::utils::url_segment::is_segment(owner) || !crate::utils::url_segment::is_segment(hash) {
         return None;
     }
     Some(DriveIdentity {
@@ -226,7 +226,8 @@ pub fn folder_grant_browse(label: &str) -> Option<(DriveIdentity, String)> {
     let rest = label.strip_prefix(GRANT_BROWSE_PREFIX)?;
     let mut parts = rest.split(SHARED_BROWSE_SEPARATOR);
     let (owner, hash, root_hex) = (parts.next()?, parts.next()?, parts.next()?);
-    if parts.next().is_some() || owner.is_empty() || hash.is_empty() || root_hex.is_empty() {
+    if parts.next().is_some() || !crate::utils::url_segment::is_segment(owner) || !crate::utils::url_segment::is_segment(hash) || root_hex.is_empty()
+    {
         return None;
     }
     let root = String::from_utf8(hex::decode(root_hex).ok()?).ok()?;

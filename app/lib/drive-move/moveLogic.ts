@@ -107,6 +107,33 @@ export function movedMessage(movedCount: number, destinationName: string): strin
   return `Moved ${movedCount} items to ${destinationName}`;
 }
 
+/** "Moving "name"…" or "Moving 3 items…", shown the moment a move starts. */
+export function movingMessage(items: readonly Pick<MoveItem, "name">[], driveName?: string): string {
+  const what = items.length === 1 ? `"${items[0].name}"` : `${items.length} items`;
+  return driveName ? `Moving ${what} to ${driveName}…` : `Moving ${what}…`;
+}
+
+/** The title of a move that failed as a whole: "Couldn't move "name"". */
+export function couldNotMoveTitle(items: readonly Pick<MoveItem, "name">[]): string {
+  return items.length === 1 ? `Couldn't move "${items[0].name}"` : `Couldn't move ${items.length} items`;
+}
+
+/**
+ * Pure: which items a move took out of the folder they were in (`moved`)
+ * and which are still there (every other outcome, and any item the answer
+ * left out).
+ */
+export function splitMoveResults<T extends Pick<MoveItem, "path">>(
+  items: readonly T[],
+  results: readonly Pick<MoveItemResult, "path" | "status">[],
+): { moved: T[]; stayed: T[] } {
+  const movedPaths = new Set(results.filter((r) => r.status === "moved").map((r) => normalizePath(r.path)));
+  return {
+    moved: items.filter((i) => movedPaths.has(normalizePath(i.path))),
+    stayed: items.filter((i) => !movedPaths.has(normalizePath(i.path))),
+  };
+}
+
 /** "2 items couldn't be moved: <first reason>", or `null`. */
 export function failedMessage(results: readonly MoveItemResult[]): string | null {
   const failed = results.filter((r) => r.status === "failed");

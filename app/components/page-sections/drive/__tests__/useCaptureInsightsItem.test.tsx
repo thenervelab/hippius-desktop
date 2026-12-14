@@ -68,33 +68,19 @@ describe("useFileInsightsItem", () => {
     });
   });
 
-  it("offers View insights for every screenshot and recording, with a link or not", () => {
+  it("offers nothing for a file with no link, which has no insights yet", () => {
     const recording = { ...FILE, name: "Recording.mp4", actualFileName: "Recording.mp4" };
-    const { item, store } = setup("/captures");
-    const items = item(recording, "Recording.mp4");
-    expect(items.map((i) => i.itemTitle)).toEqual([VIEW_INSIGHTS_LABEL]);
-    items[0].onItemClick?.();
-    // No link yet: the sheet opens on its "Create link" step.
-    expect(store.get(insightsSheetAtom)).toMatchObject({
-      shareToken: null,
-      capture: { label: "Captures", relativePath: "Recording.mp4", fileId: null },
-    });
-    expect(setup("/captures").item({ ...FILE, name: "Other.png", actualFileName: "Other.png" }, "Other.png")).toHaveLength(1);
-  });
-
-  it("offers View insights for every other file, in every drive, opening the Create link step", () => {
+    expect(setup("/captures").item(recording, "Recording.mp4")).toEqual([]);
     const pdf = { ...FILE, name: "notes.pdf", actualFileName: "Docs/notes.pdf", label: "Work", size: 42 } as FormattedUserFile;
     for (const route of ["/files", "/captures", "/shared-drives", "/"]) {
-      expect(setup(route).item(pdf, "Docs/notes.pdf").map((i) => i.itemTitle)).toEqual([VIEW_INSIGHTS_LABEL]);
+      expect(setup(route).item(pdf, "Docs/notes.pdf")).toEqual([]);
     }
-    const { item, store } = setup("/files");
-    item(pdf, "Docs/notes.pdf")[0].onItemClick?.();
-    expect(store.get(insightsSheetAtom)).toEqual({
-      shareToken: null,
-      fileName: "Docs/notes.pdf",
-      file: pdf,
-      capture: { label: "Work", relativePath: "Docs/notes.pdf", fileId: null, size: 42 },
-    });
+  });
+
+  it("offers View insights for a file with a link in every drive view", () => {
+    for (const route of ["/files", "/captures", "/shared-drives", "/"]) {
+      expect(setup(route).item(FILE, "Screenshot.png").map((i) => i.itemTitle)).toEqual([VIEW_INSIGHTS_LABEL]);
+    }
   });
 
   it("opens a file's newest link off the Captures page too", () => {

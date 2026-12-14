@@ -4,6 +4,7 @@
 use super::dir_stats::dir_stats_recursive;
 use super::pathops::{ensure_within, is_engine_hidden_name, is_internal_hidden_name, rel_has_engine_hidden_component};
 use super::refused_rows::RefusedRows;
+use super::resolve::require_registered_sync_path;
 use super::synced_state::{shared_sync_state_for_label, synced_paths_and_excludes_for_label};
 use crate::auth::account_key::account_key;
 use crate::error::Result;
@@ -103,17 +104,31 @@ pub async fn list_sync_folder(
     subfolder: Option<String>,
     label: Option<String>,
 ) -> Result<Vec<FileEntry>> {
-    list_sync_folder_inner(&state, sync_path, subfolder, label).await
+    // `ensure_within` only keeps `subfolder` below `sync_path`; the base itself
+    // comes from the webview, so it must be one of this account's drive roots
+    // or the command lists any directory on the machine (as `export_file` was
+    // closed against).
+    let account_id = state.current_account_id()?;
+    require_registered_sync_path(state.pool()?, &account_key(&account_id), &sync_path).await?;
+    list_sync_folder_for_account(&state, Some(&account_id), sync_path, subfolder, label).await
 }
 
-async fn list_sync_folder_inner(
+/// Inner listing used by `list_sync_folder` and `get_user_files`. Enriches
+/// synced non-folder entries with server-side uploader attribution when the
+/// drive is shared (no-op for solo drives and offline sessions).
+pub(super) async fn list_sync_folder_for_account(
     state: &crate::app_state::AppState,
+    account_id: Option<&str>,
     sync_path: String,
     subfolder: Option<String>,
     label: Option<String>,
 ) -> Result<Vec<FileEntry>> {
     let view = DriveView::load(state, label.as_deref()).await;
-    list_sync_folder_inner_with(state, sync_path, subfolder, label, &view).await
+    let mut entries = list_sync_folder_inner_with(state, sync_path, subfolder.clone(), label.clone(), &view).await?;
+    if let (Some(acct), Some(l)) = (account_id, label.as_deref()) {
+        crate::sync::attribution::enrich_file_entries(state, acct, l, subfolder.as_deref(), &mut entries).await;
+    }
+    Ok(entries)
 }
 
 fn disk_row_status<'a>(
@@ -449,6 +464,9 @@ pub async fn list_sync_folder_grouped(
     label: Option<String>,
 ) -> Result<GroupedListing> {
     let account_id = state.require_session_account(&account_id)?;
+    // Same gate as `list_sync_folder`: a drive root of this account, never an
+    // arbitrary directory (each folder row also starts a recursive walk).
+    require_registered_sync_path(state.pool()?, &account_key(&account_id), &sync_path).await?;
     list_sync_folder_grouped_inner(&state, account_id, sync_path, subfolder, label).await
 }
 
@@ -722,6 +740,12 @@ pub async fn list_sync_folder_grouped_inner(
                 folders.push(entry);
             }
         }
+    }
+
+    // 4c. Enrich synced files on shared drives with server-side uploader
+    // attribution (cached O(level) `/browse`, no-op for solo drives or offline).
+    if let Some(l) = label.as_deref() {
+        crate::sync::attribution::enrich_file_entries(state, &account_id, l, subfolder.as_deref(), &mut files).await;
     }
 
     // Sort both lists to match macOS Finder name ordering:

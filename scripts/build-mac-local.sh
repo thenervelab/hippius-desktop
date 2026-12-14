@@ -116,7 +116,7 @@ if ((free_gb < 18)); then
 fi
 
 if [[ ! -f src-tauri/.env ]]; then
-  echo "WARN: src-tauri/.env is missing; 'pnpm setup:env' writes it. Without INDEXER_API_KEY storage figures read as zero." >&2
+  echo "WARN: src-tauri/.env is missing; run 'pnpm setup:env' so Tauri can bundle it." >&2
 fi
 
 version="$(node -p "require('./src-tauri/tauri.conf.json').version")"
@@ -199,7 +199,7 @@ fi
 echo "==> 2/5 Building the app. This takes a while."
 # A stale bundle from an earlier build must not pass for this one.
 run rm -rf "${app}"
-run node scripts/dev-env.mjs --soft
+run node scripts/dev-env.mjs --build
 # `tauri build` runs `pnpm build` (next build) itself. Only the .app: the DMG
 # is made below, once the helper is in. No updater artifacts: they need the
 # release signing key and a local build has no use for them.

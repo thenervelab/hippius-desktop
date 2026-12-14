@@ -1,7 +1,7 @@
 //! Tests for blockchain command helpers.
 //!
 //! These test the serialization and helper logic — not live blockchain queries
-//! (those require a running node). The staking/balance commands are thin
+//! (those require a running node). The chain commands are thin
 //! wrappers around subxt, so the primary value is in type-checking and
 //! ensuring the AUTH_STATE integration works.
 

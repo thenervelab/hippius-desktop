@@ -17,7 +17,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::app_state::AppState;
 use crate::error::{AppError, Result};
-use crate::sync::remote::{download_cloud_file_to, image_thumbnail_path, local_source_path, thumbnail_cache_root, unique_part_path};
+use crate::sync::remote::{
+    download_cloud_file_to, image_thumbnail_path, thumbnail_cache_root, unique_part_path, validate_cache_key, validated_local_source_path,
+};
 
 /// Longest edge of a row picture. The row draws it at 64 x 42, so this is
 /// sharp on a Retina display with room to crop.
@@ -138,14 +140,18 @@ async fn video_thumbnail(
     source: Option<&str>,
     size: Option<u64>,
 ) -> Result<Option<TrayThumbnail>> {
-    let key = if arion_hash.is_empty() { file_id } else { arion_hash };
-    if key.is_empty() {
+    let raw_key = if arion_hash.is_empty() { file_id } else { arion_hash };
+    if raw_key.is_empty() {
         return Ok(None);
     }
+    let key = validate_cache_key(raw_key)?;
     let cache_root = thumbnail_cache_root()?;
     tokio::fs::create_dir_all(&cache_root).await?;
     let cache_name = video_cache_name(key, ROW_MAX_DIM);
     let target = cache_root.join(&cache_name);
+    if target.parent() != Some(cache_root.as_path()) {
+        return Err(AppError::Validation("Invalid thumbnail cache path".into()));
+    }
     let sidecar = sidecar_path(&target);
 
     if matches!(tokio::fs::metadata(&target).await, Ok(meta) if meta.len() > 0) {
@@ -157,7 +163,7 @@ async fn video_thumbnail(
         }));
     }
 
-    let (src, cloud_temp) = if let Some(local) = local_source_path(source).await {
+    let (src, cloud_temp) = if let Some(local) = validated_local_source_path(state, source).await {
         (local, None)
     } else if cloud_video_allowed(size) && !file_id.is_empty() && !label.is_empty() {
         let tmp = unique_part_path(&cache_root, &cache_name);

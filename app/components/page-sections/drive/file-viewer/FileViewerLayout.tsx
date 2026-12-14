@@ -1,6 +1,6 @@
 "use client";
 
-import { useDeleteMenuAction } from "@/app/lib/trash/deleteMode";
+import { offersDeleteOnRow, useDeleteMenuAction } from "@/app/lib/trash/deleteMode";
 import React, {
   ReactNode,
   useEffect,
@@ -15,9 +15,9 @@ import { toast } from "sonner";
 import { offersImageEditor } from "@/app/lib/capture/editor/driveEntry";
 import { useCaptureAvailability } from "@/app/lib/capture/useCaptureAvailability";
 import { openFileInEditor } from "@/app/lib/tauri/captureEditor";
-import { useMemberDriveLabels } from "@/app/lib/hooks/useSharedDriveRoles";
+import { useMemberDriveLabels, useWritableMemberDriveLabels } from "@/app/lib/hooks/useSharedDriveRoles";
 import { isCloudOnlyRow } from "@/app/lib/utils/cloudOnly";
-import { isMemberDriveLabel } from "@/app/lib/utils/folderShareGating";
+import { isMemberDriveLabel, offersWriteAction } from "@/app/lib/utils/folderShareGating";
 import { tauriErrorMessage } from "@/lib/utils/dispatchTauriError";
 
 import { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
@@ -33,11 +33,11 @@ import {
   getViewableFiles,
 } from "@/app/lib/utils/mediaNavigation";
 import {
+  driveTrashEnabledAtom,
   shareFeatureEnabledAtom,
   shareModalFileAtom,
 } from "@/app/lib/global-atoms/sharesAtoms";
 import { canShareFile, shareTargetFor } from "@/app/lib/utils/folderShareGating";
-import { useFileSelection } from "@/app/contexts/FileSelectionContext";
 
 import FileViewerThumbnailStrip from "./FileViewerThumbnailStrip";
 import FileViewerTitle from "./FileViewerTitle";
@@ -145,8 +145,9 @@ const FileViewerLayout: React.FC<FileViewerLayoutProps> = ({
   const { polkadotAddress } = useWalletAuth();
   const shareEnabled = useAtomValue(shareFeatureEnabledAtom);
   const setShareModalFile = useSetAtom(shareModalFileAtom);
-  const { enterSelectionModeAndSelectFile } = useFileSelection();
   const memberDriveLabels = useMemberDriveLabels();
+  const writableMemberDriveLabels = useWritableMemberDriveLabels();
+  const trashEnabled = useAtomValue(driveTrashEnabledAtom);
   // The screenshot editor is offered where capture is.
   const imageEditorEnabled = useCaptureAvailability() === "available";
 
@@ -257,11 +258,10 @@ const FileViewerLayout: React.FC<FileViewerLayoutProps> = ({
     if (onDelete) {
       onDelete(file);
     } else {
-      // Move to Trash runs at once; Delete and Delete forever select the
-      // row for the bar's confirmation.
-      deleteMenu.run(file, () => enterSelectionModeAndSelectFile(file));
+      // Ticks the file in the drive view behind; its selection bar deletes.
+      deleteMenu.run(file);
     }
-  }, [onDelete, enterSelectionModeAndSelectFile, file, onClose, deleteMenu]);
+  }, [onDelete, file, onClose, deleteMenu]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -387,10 +387,15 @@ const FileViewerLayout: React.FC<FileViewerLayoutProps> = ({
                   >
                     <Download className="size-[17px]" strokeWidth={1.8} />
                   </ActionButton>
-                  {file.isAssigned && (
+                  {file.isAssigned &&
+                    offersDeleteOnRow(
+                      file,
+                      trashEnabled,
+                      offersWriteAction(file, memberDriveLabels, writableMemberDriveLabels),
+                    ) && (
                     <ActionButton
                       onClick={handleDelete}
-                      ariaLabel={deleteMenu.mode === "legacy" ? "Delete file" : deleteMenu.label}
+                      ariaLabel={deleteMenu.modeFor(file) === "legacy" ? "Delete file" : deleteMenu.labelFor(file)}
                     >
                       <Trash2 className="size-[17px]" strokeWidth={1.8} />
                     </ActionButton>

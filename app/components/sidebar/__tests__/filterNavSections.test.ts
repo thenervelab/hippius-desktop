@@ -3,7 +3,6 @@ import { filterNavSections, navSections } from "../NavData";
 import type { NavSection } from "../NavData";
 import { settingsNavItems } from "../SettingsSidebar";
 import {
-  WALLET_FEATURE_ENABLED,
   REFERRALS_FEATURE_ENABLED,
   SCREEN_CAPTURE_ENABLED,
 } from "@/app/lib/featureFlags";
@@ -17,7 +16,6 @@ const sections: NavSection[] = [
     label: "ACCOUNT",
     items: [
       { label: "Billing", path: "/billing", icon: null },
-      { label: "Wallet", path: "/wallet", icon: null, featureFlag: "wallet" },
       { label: "Shares", path: "/shares", icon: null, featureFlag: "shares" },
       {
         label: "Referrals",
@@ -31,59 +29,40 @@ const sections: NavSection[] = [
     key: "only-gated",
     label: "ONLY-GATED",
     items: [
-      { label: "Wallet2", path: "/wallet", icon: null, featureFlag: "wallet" },
+      { label: "Shares2", path: "/shares", icon: null, featureFlag: "shares" },
     ],
   },
 ];
 
 describe("filterNavSections", () => {
-  it("hides wallet entries when the wallet gate is off", () => {
-    const out = filterNavSections(sections, {
-      shareEnabled: true,
-      walletEnabled: false,
-      referralsEnabled: true,
-    });
-    expect(out.flatMap((s) => s.items.map((i) => i.label))).toEqual([
-      "Billing",
-      "Shares",
-      "Referrals",
-    ]);
-  });
-
   it("hides referrals entries when the referrals gate is off", () => {
     const out = filterNavSections(sections, {
       shareEnabled: true,
-      walletEnabled: true,
       referralsEnabled: false,
     });
     expect(out.flatMap((s) => s.items.map((i) => i.label))).toEqual([
       "Billing",
-      "Wallet",
       "Shares",
-      "Wallet2",
+      "Shares2",
     ]);
   });
 
   it("drops a section whose items are all gated out (no orphan heading)", () => {
     const out = filterNavSections(sections, {
-      shareEnabled: true,
-      walletEnabled: false,
+      shareEnabled: false,
       referralsEnabled: false,
     });
     expect(out.map((s) => s.label)).toEqual(["ACCOUNT"]);
   });
 
-  it("respects the shares server capability independently of wallet", () => {
+  it("respects the shares server capability", () => {
     const out = filterNavSections(sections, {
       shareEnabled: false,
-      walletEnabled: true,
       referralsEnabled: true,
     });
     expect(out.flatMap((s) => s.items.map((i) => i.label))).toEqual([
       "Billing",
-      "Wallet",
       "Referrals",
-      "Wallet2",
     ]);
   });
 
@@ -99,15 +78,14 @@ describe("filterNavSections", () => {
     expect(labels({ shareEnabled: true, chatEnabled: true })).toContain("Chat");
   });
 
-  it("routes the Chat entry to /chat, in Account after Wallet", () => {
+  it("routes the Chat entry to /chat, in Account after Plans & Billing", () => {
     const account = filterNavSections(navSections, {
       shareEnabled: true,
       chatEnabled: true,
-      walletEnabled: true,
     }).find((s) => s.key === "account");
     const rows = account?.items.map((i) => `${i.label} ${i.path}`) ?? [];
     expect(rows).toContain("Chat /chat");
-    expect(rows.indexOf("Chat /chat")).toBe(rows.indexOf("Wallet /wallet") + 1);
+    expect(rows.indexOf("Chat /chat")).toBe(rows.indexOf("Plans & Billing /billing") + 1);
   });
 
   // Captures is a view of Drive: it sits in Drive (after Shared Drives, as
@@ -174,14 +152,28 @@ describe("filterNavSections", () => {
   });
 
   // Pins the WIRING (not today's flag values, which are release decisions):
-  // the real nav data must derive Wallet and Referrals visibility from the
-  // build-time flags, so flipping a flag in featureFlags.ts is guaranteed
-  // to reach the sidebar.
-  it("wires Wallet and Referrals visibility to the feature flags", () => {
+  // the real nav data must derive Referrals visibility from the build-time
+  // flag, so flipping it in featureFlags.ts is guaranteed to reach the
+  // sidebar.
+  it("wires Referrals visibility to the feature flag", () => {
     const out = filterNavSections(navSections, { shareEnabled: true });
     const labels = out.flatMap((s) => s.items.map((i) => i.label));
-    expect(labels.includes("Wallet")).toBe(WALLET_FEATURE_ENABLED);
     expect(labels.includes("Referrals")).toBe(REFERRALS_FEATURE_ENABLED);
+  });
+
+  // The Wallet page was removed from the desktop app; neither it nor its
+  // Settings section may come back without a deliberate decision.
+  it("offers no Wallet entry in the sidebar or Settings", () => {
+    const every = filterNavSections(navSections, {
+      shareEnabled: true,
+      chatEnabled: true,
+      referralsEnabled: true,
+      captureEnabled: true,
+      sharedDrivesEnabled: true,
+      trashEnabled: true,
+    }).flatMap((s) => s.items.map((i) => `${i.label} ${i.path}`));
+    expect(every.some((row) => /wallet/i.test(row))).toBe(false);
+    expect(settingsNavItems.map((i) => i.section)).not.toContain("wallets");
   });
 
   // "Confidential Computing" is gone from the product vocabulary. Its group
@@ -209,7 +201,6 @@ describe("filterNavSections", () => {
     const out = filterNavSections(navSections, {
       shareEnabled: true,
       chatEnabled: true,
-      walletEnabled: true,
       referralsEnabled: true,
       captureEnabled: true,
       sharedDrivesEnabled: true,
@@ -217,7 +208,7 @@ describe("filterNavSections", () => {
     expect(out.map((s) => [s.label ?? `(${s.key})`, ...s.items.map((i) => i.label)])).toEqual([
       ["(overview)", "Overview"],
       ["DRIVE", "My Drive", "Shared Drives", "Starred", "Captures"],
-      ["ACCOUNT", "Plans & Billing", "Wallet", "Chat", "Referrals"],
+      ["ACCOUNT", "Plans & Billing", "Chat", "Referrals"],
       ["SUPPORT", "Documentation", "Help & Support"],
     ]);
   });
@@ -254,7 +245,6 @@ describe("filterNavSections", () => {
       "Appearance",
       "Devices",
       "Security",
-      "Wallets",
       "API Token",
       "Updates",
       "VPN Settings",

@@ -1,4 +1,4 @@
-//! Integration tests for notification, contact, preference, and app state
+//! Integration tests for notification, preference, and app state
 //! DB operations.
 //!
 //! Uses an in-memory SQLite database — no Tauri AppHandle needed.
@@ -79,18 +79,6 @@ async fn setup_db() -> SqlitePool {
         .execute(&pool)
         .await
         .unwrap();
-
-    sqlx::query(
-        "CREATE TABLE IF NOT EXISTS address_book (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            name TEXT NOT NULL,
-            wallet_address TEXT NOT NULL,
-            date_added INTEGER DEFAULT (strftime('%s','now') * 1000)
-        )",
-    )
-    .execute(&pool)
-    .await
-    .unwrap();
 
     pool
 }
@@ -818,124 +806,6 @@ async fn above_half_credit_toggle() {
         .await
         .unwrap();
     assert_eq!(val, 1);
-}
-
-// ── Address Book ────────────────────────────────────────────────────────
-
-#[tokio::test]
-async fn add_and_list_contacts() {
-    let pool = setup_db().await;
-
-    sqlx::query("INSERT INTO address_book (name, wallet_address) VALUES (?, ?)")
-        .bind("Alice")
-        .bind("5GrwvaEF...")
-        .execute(&pool)
-        .await
-        .unwrap();
-
-    sqlx::query("INSERT INTO address_book (name, wallet_address) VALUES (?, ?)")
-        .bind("Bob")
-        .bind("5FHneW46...")
-        .execute(&pool)
-        .await
-        .unwrap();
-
-    let (count,) = sqlx::query_as::<_, (i64,)>("SELECT COUNT(*) FROM address_book")
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-
-    assert_eq!(count, 2);
-}
-
-#[tokio::test]
-async fn update_contact_name() {
-    let pool = setup_db().await;
-
-    let result = sqlx::query("INSERT INTO address_book (name, wallet_address) VALUES (?, ?)")
-        .bind("Old Name")
-        .bind("5Grw...")
-        .execute(&pool)
-        .await
-        .unwrap();
-    let id = result.last_insert_rowid();
-
-    sqlx::query("UPDATE address_book SET name = ?, wallet_address = ? WHERE id = ?")
-        .bind("New Name")
-        .bind("5Grw...")
-        .bind(id)
-        .execute(&pool)
-        .await
-        .unwrap();
-
-    let (name,) = sqlx::query_as::<_, (String,)>("SELECT name FROM address_book WHERE id = ?")
-        .bind(id)
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-
-    assert_eq!(name, "New Name");
-}
-
-#[tokio::test]
-async fn delete_contact() {
-    let pool = setup_db().await;
-
-    let result = sqlx::query("INSERT INTO address_book (name, wallet_address) VALUES (?, ?)")
-        .bind("Charlie")
-        .bind("5Cha...")
-        .execute(&pool)
-        .await
-        .unwrap();
-    let id = result.last_insert_rowid();
-
-    sqlx::query("DELETE FROM address_book WHERE id = ?")
-        .bind(id)
-        .execute(&pool)
-        .await
-        .unwrap();
-
-    let (count,) = sqlx::query_as::<_, (i64,)>("SELECT COUNT(*) FROM address_book")
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-
-    assert_eq!(count, 0);
-}
-
-#[tokio::test]
-async fn contacts_sorted_by_name() {
-    let pool = setup_db().await;
-
-    sqlx::query("INSERT INTO address_book (name, wallet_address) VALUES (?, ?)")
-        .bind("Zara")
-        .bind("addr-z")
-        .execute(&pool)
-        .await
-        .unwrap();
-
-    sqlx::query("INSERT INTO address_book (name, wallet_address) VALUES (?, ?)")
-        .bind("Alice")
-        .bind("addr-a")
-        .execute(&pool)
-        .await
-        .unwrap();
-
-    sqlx::query("INSERT INTO address_book (name, wallet_address) VALUES (?, ?)")
-        .bind("Mia")
-        .bind("addr-m")
-        .execute(&pool)
-        .await
-        .unwrap();
-
-    // get_contacts query uses ORDER BY name ASC
-    let rows = sqlx::query_as::<_, (String,)>("SELECT name FROM address_book ORDER BY name ASC")
-        .fetch_all(&pool)
-        .await
-        .unwrap();
-
-    let names: Vec<String> = rows.into_iter().map(|(n,)| n).collect();
-    assert_eq!(names, vec!["Alice", "Mia", "Zara"]);
 }
 
 // ── Isolation ───────────────────────────────────────────────────────────

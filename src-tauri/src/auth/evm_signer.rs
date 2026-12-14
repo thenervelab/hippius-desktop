@@ -1,8 +1,9 @@
 //! The Ethereum (secp256k1) half of a wallet login.
 //!
 //! The Hippius API authenticates a recovery-phrase account with two
-//! signatures over the same challenge: an sr25519 one by the Substrate key
-//! (`service::sign_challenge_sr25519`) and an EIP-191 `personal_sign` one by
+//! signatures over the same challenge (produced together by
+//! `service::sign_validated_challenge`): an sr25519 one by the Substrate key
+//! and an EIP-191 `personal_sign` one by
 //! the Ethereum key derived from the same phrase at `m/44'/60'/0'/0/0`. This
 //! module owns the second. Its outputs are what the server has on record for
 //! every existing account, so the tests below pin them byte for byte: a

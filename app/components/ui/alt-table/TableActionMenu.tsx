@@ -5,6 +5,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
@@ -19,6 +20,46 @@ export interface ActionItem {
   variant?: "default" | "destructive";
   disabled?: boolean;
   tooltip?: string;
+  /**
+   * Draw a divider above this item: it starts a new group. Set by
+   * `menuGroups`; ignored on the first item shown.
+   */
+  separatorBefore?: boolean;
+}
+
+/** The divider between two groups of a menu: a line, never a stop for the keyboard. */
+export const MENU_SEPARATOR_CLASS = "-mx-1.5 my-1.5 h-px bg-grey-80 dark:bg-black-300";
+
+/**
+ * One menu from short groups, in order, with a divider between each pair of
+ * groups that have something in them. An empty group leaves no divider.
+ */
+export function menuGroups(...groups: ActionItem[][]): ActionItem[] {
+  const out: ActionItem[] = [];
+  for (const group of groups) {
+    if (group.length === 0) continue;
+    group.forEach((item, i) => {
+      out.push(i === 0 && out.length > 0 ? { ...item, separatorBefore: true } : item);
+    });
+  }
+  return out;
+}
+
+/**
+ * The items a menu shows: hidden ones dropped, and a group's divider moved
+ * onto its first item still shown, so hiding a group's first item never
+ * merges it into the group above.
+ */
+export function visibleMenuItems(items: ActionItem[]): ActionItem[] {
+  const out: ActionItem[] = [];
+  let divider = false;
+  for (const item of items) {
+    divider = divider || Boolean(item.separatorBefore);
+    if (item.isVisible === false) continue;
+    out.push({ ...item, separatorBefore: divider && out.length > 0 });
+    divider = false;
+  }
+  return out;
 }
 
 interface TableActionMenuProps {
@@ -42,10 +83,7 @@ const TableActionMenu = memo(function TableActionMenu({
   disabled = false,
 }: TableActionMenuProps) {
   // Memoize the filtered items to prevent recreating the array on each render
-  const filteredItems = useMemo(
-    () => items.filter((item) => item.isVisible !== false),
-    [items]
-  );
+  const filteredItems = useMemo(() => visibleMenuItems(items), [items]);
 
   return (
     <DropdownMenu open={open} onOpenChange={onOpenChange}>
@@ -101,21 +139,32 @@ const TableActionMenu = memo(function TableActionMenu({
             </>
           );
 
+          // Radix's separator is role="separator" and never focused, so the
+          // arrow keys move from the last item of one group to the first of
+          // the next.
+          const separator = item.separatorBefore ? (
+            <DropdownMenuSeparator className={MENU_SEPARATOR_CLASS} />
+          ) : null;
+
           if (item.isLink && item.href) {
             return (
-              <Link href={item.href} key={index}>
-                <DropdownMenuItem
-                  className={cn(defaultClassName, item.className)}
-                >
-                  {itemContent}
-                </DropdownMenuItem>
-              </Link>
+              <React.Fragment key={index}>
+                {separator}
+                <Link href={item.href}>
+                  <DropdownMenuItem
+                    className={cn(defaultClassName, item.className)}
+                  >
+                    {itemContent}
+                  </DropdownMenuItem>
+                </Link>
+              </React.Fragment>
             );
           }
 
           return (
+            <React.Fragment key={index}>
+            {separator}
             <DropdownMenuItem
-              key={index}
               onClick={(e) => {
                 if (item.disabled) {
                   e.preventDefault();
@@ -150,6 +199,7 @@ const TableActionMenu = memo(function TableActionMenu({
             >
               {itemContent}
             </DropdownMenuItem>
+            </React.Fragment>
           );
         })}
       </DropdownMenuContent>

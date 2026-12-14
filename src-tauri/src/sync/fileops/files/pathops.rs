@@ -8,8 +8,8 @@
 //! `super::pathops::<helper>`.
 
 use crate::error::Result;
-use std::ffi::OsStr;
-use std::path::{Path, PathBuf};
+use std::ffi::{OsStr, OsString};
+use std::path::{Component, Path, PathBuf};
 
 /// Local mirror of hcfs-client's `drive::exclude::should_skip_path` — the rule
 /// its real `Drive::collect_files` scan applies: skip the `.hippius` config dir
@@ -140,6 +140,73 @@ pub(super) fn is_internal_hidden_name(name: &OsStr) -> bool {
 /// cannot reappear as Pending after the disk walk skipped it (H-063).
 pub(super) fn rel_has_engine_hidden_component(rel: &str) -> bool {
     rel.split('/').any(|part| !part.is_empty() && is_engine_hidden_name(OsStr::new(part)))
+}
+
+/// Why a caller-supplied drive-relative path was rejected before touching disk.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum RelativePathError {
+    /// Empty or `.`-only path referring to the sync root itself.
+    Empty,
+    /// Contains `..`, a root dir (`/`), a Windows path prefix (`C:`, `\\?\`),
+    /// or an embedded NUL byte.
+    Traversal,
+}
+
+/// Split a drive-relative path into `(parent_rel, file_name)` built strictly
+/// from `Component::Normal` segments.
+///
+/// Rejects `Component::ParentDir`, `Component::RootDir`, `Component::Prefix`,
+/// and embedded NUL bytes upfront, and drops `Component::CurDir` / trailing
+/// separators so `"dir_link/"` and `"dir_link/."` normalize to
+/// `("", "dir_link")`. That guarantees `canonical_parent.join(file_name)` has
+/// no trailing `/` or `/.` that OS `lstat`/`symlink_metadata` would follow
+/// into a directory symlink's target.
+pub(super) fn split_safe_relative_path(relative: &str) -> std::result::Result<(PathBuf, OsString), RelativePathError> {
+    if relative.contains('\0') {
+        return Err(RelativePathError::Traversal);
+    }
+    let mut parts: Vec<&OsStr> = Vec::new();
+    for component in Path::new(relative).components() {
+        match component {
+            Component::Normal(part) => parts.push(part),
+            Component::CurDir => {}
+            Component::ParentDir | Component::RootDir | Component::Prefix(_) => {
+                return Err(RelativePathError::Traversal);
+            }
+        }
+    }
+    let Some(file_name) = parts.pop() else {
+        return Err(RelativePathError::Empty);
+    };
+    let mut parent_rel = PathBuf::new();
+    for part in parts {
+        parent_rel.push(part);
+    }
+    Ok((parent_rel, file_name.to_os_string()))
+}
+
+/// Walk existing prefixes of `parent_rel` under `sync_root` asynchronously and
+/// fail with `Validation` if any existing ancestor canonicalizes outside
+/// `canonical_root` (e.g. a symlink pointing outside the drive).
+pub(super) async fn ensure_existing_ancestors_within(sync_root: &Path, canonical_root: &Path, parent_rel: &Path) -> Result<()> {
+    let mut probe = sync_root.to_path_buf();
+    for component in parent_rel.components() {
+        let Component::Normal(part) = component else {
+            return Err(crate::error::AppError::Validation("Path is outside the sync folder".into()));
+        };
+        probe.push(part);
+        if tokio::fs::symlink_metadata(&probe).await.is_ok() {
+            let canonical_probe = tokio::fs::canonicalize(&probe)
+                .await
+                .map_err(|_| crate::error::AppError::Validation("Path is outside the sync folder".into()))?;
+            if !canonical_probe.starts_with(canonical_root) {
+                return Err(crate::error::AppError::Validation("Path is outside the sync folder".into()));
+            }
+        } else {
+            break;
+        }
+    }
+    Ok(())
 }
 
 /// Verify that `child` is contained within `parent` after canonicalization.
@@ -292,5 +359,26 @@ mod tests {
     #[test]
     fn handles_nested_subfolder() {
         assert_eq!(derive_relative_name("/sync", Some("/sync/a/b/c/deep.txt"), "x.txt"), "a/b/c/deep.txt",);
+    }
+
+    #[test]
+    fn split_safe_relative_path_normalizes_and_rejects_traversal() {
+        assert_eq!(split_safe_relative_path("dir_link/"), Ok((PathBuf::new(), OsString::from("dir_link"))));
+        assert_eq!(split_safe_relative_path("dir_link/."), Ok((PathBuf::new(), OsString::from("dir_link"))));
+        assert_eq!(
+            split_safe_relative_path("sub/./dir_link/"),
+            Ok((PathBuf::from("sub"), OsString::from("dir_link")))
+        );
+        assert_eq!(
+            split_safe_relative_path("sub/deep/a.txt"),
+            Ok((PathBuf::from("sub").join("deep"), OsString::from("a.txt")))
+        );
+
+        for empty in ["", ".", "./", "./."] {
+            assert_eq!(split_safe_relative_path(empty), Err(RelativePathError::Empty), "input={empty:?}");
+        }
+        for bad in ["../outside.txt", "sub/..", "a/../../b", "/etc/passwd", "a\0b"] {
+            assert_eq!(split_safe_relative_path(bad), Err(RelativePathError::Traversal), "input={bad:?}");
+        }
     }
 }

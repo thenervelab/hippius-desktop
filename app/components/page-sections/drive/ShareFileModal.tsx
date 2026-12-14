@@ -72,12 +72,12 @@ import { SettingsToggle } from "@/app/components/page-sections/settings/Settings
 import {
   getLinkSettings,
   getLinkSettingsDefault,
-  setLinkSettings,
   switchChange,
   type LinkSettings,
   type LinkSettingsDefault,
   type OfferedSwitches,
 } from "@/app/lib/tauri/shareInsights";
+import { setLinkSettings } from "@/app/lib/tauri/shareLinkWrites";
 import LinkEngagementSwitches from "./LinkEngagementSwitches";
 import { LinkRules, TTL_OPTIONS } from "@/components/page-sections/shares/rules/LinkRules";
 import RecipientLinks from "@/components/page-sections/shares/insights/RecipientLinks";
@@ -1577,8 +1577,12 @@ function DoneBody({
           </div>
         )}
         {/* File links only; Rust offers it only on a server with links per person. */}
-        {engagement && <RecipientLinks shareToken={link.shareToken} />}
-        <FirstViewEmailSwitch viewsCounted={Boolean(switches?.insights)} />
+        {engagement && <RecipientLinks shareToken={link.shareToken} onUpgrade={onUpgrade} />}
+        {/* The link's own email setting is for file links only, like links per person. */}
+        <FirstViewEmailSwitch
+          viewsCounted={Boolean(switches?.insights)}
+          shareToken={engagement ? link.shareToken : undefined}
+        />
           </>
         )}
       </SecureLinkSection>

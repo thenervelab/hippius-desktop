@@ -2,7 +2,8 @@
 
 import React, { useState, useRef } from "react";
 import { AnimatePresence, motion, type Transition } from "framer-motion";
-import { ONBOARDING_SCREENS } from "./onboardingData";
+import { ONBOARDING_SCREENS, visibleScreens } from "./onboardingData";
+import { useOnboardingFacts } from "./useOnboardingFacts";
 import { setOnboardingDone } from "@/app/lib/helpers/onboardingDb";
 import AuthTitleBar from "@/components/auth/AuthTitleBar";
 import OnboardingLeftPanel from "./OnboardingLeftPanel";
@@ -40,24 +41,28 @@ const fadeTransition: Transition = { duration: 0.3, ease: "easeInOut" };
 const Onboarding: React.FC<{
   setOnboardingCompleted: (completed: boolean) => void;
 }> = ({ setOnboardingCompleted }) => {
-  const [currentPanelIndex, setCurrentPanelIndex] = useState(0);
+  const [panelIndex, setCurrentPanelIndex] = useState(0);
   const directionRef = useRef(1); // tracks last navigation direction for animation
+  const facts = useOnboardingFacts();
+  const screens = visibleScreens(ONBOARDING_SCREENS, facts);
+  // Rust's capture answer can only shorten the list; keep the index on it.
+  const currentPanelIndex = Math.min(panelIndex, screens.length - 1);
 
   const isFirstPanel = currentPanelIndex === 0;
-  const isLastPanel = currentPanelIndex === ONBOARDING_SCREENS.length - 1;
-  const currentScreen = ONBOARDING_SCREENS[currentPanelIndex];
+  const isLastPanel = currentPanelIndex === screens.length - 1;
+  const currentScreen = screens[currentPanelIndex];
 
   const handlePrevious = () => {
     if (currentPanelIndex > 0) {
       directionRef.current = -1;
-      setCurrentPanelIndex((i) => i - 1);
+      setCurrentPanelIndex(currentPanelIndex - 1);
     }
   };
 
   const handleNext = async () => {
     if (!isLastPanel) {
       directionRef.current = 1;
-      setCurrentPanelIndex((i) => i + 1);
+      setCurrentPanelIndex(currentPanelIndex + 1);
     } else {
       await handleOnBoardingDone();
     }
@@ -104,7 +109,7 @@ const Onboarding: React.FC<{
           <div className="flex-1 min-h-0 overflow-hidden relative">
             <AnimatePresence custom={directionRef.current} mode="wait">
               <motion.div
-                key={currentPanelIndex}
+                key={currentScreen.id}
                 custom={directionRef.current}
                 variants={slideVariants}
                 initial="enter"
@@ -115,8 +120,9 @@ const Onboarding: React.FC<{
               >
                 <OnboardingLeftPanel
                   screen={currentScreen}
+                  facts={facts}
                   currentPanelIndex={currentPanelIndex}
-                  totalScreens={ONBOARDING_SCREENS.length}
+                  totalScreens={screens.length}
                   isFirstPanel={isFirstPanel}
                   handlePrevious={handlePrevious}
                   handleNext={handleNext}
@@ -131,7 +137,7 @@ const Onboarding: React.FC<{
         <div className="flex-1 relative">
           <AnimatePresence mode="wait">
             <motion.div
-              key={`preview-${currentPanelIndex}`}
+              key={`preview-${currentScreen.id}`}
               variants={fadeVariants}
               initial="enter"
               animate="center"

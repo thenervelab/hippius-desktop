@@ -1,7 +1,7 @@
 /**
  * OAuth Login Buttons
  *
- * Reusable button components for OAuth authentication with Google, Apple, and GitHub.
+ * Reusable button components for OAuth authentication with Apple, Google, and GitHub.
  * Follows DRY principle with a single reusable button component.
  */
 
@@ -29,6 +29,10 @@ const PROVIDER_CONFIG: Record<
     label: string;
   }
 > = {
+  apple: {
+    icon: Icons.Apple,
+    label: "Continue with Apple",
+  },
   google: {
     icon: Icons.Google,
     label: "Continue with Google",
@@ -36,10 +40,6 @@ const PROVIDER_CONFIG: Record<
   github: {
     icon: Icons.Github,
     label: "Continue with GitHub",
-  },
-  apple: {
-    icon: Icons.Apple,
-    label: "Continue with Apple",
   },
 };
 
@@ -201,9 +201,9 @@ export function OAuthButtonsGroup({
     <div
       className={cn("flex flex-col gap-[min(0.5rem,8px)] w-full", className)}
     >
+      <OAuthButton provider="apple" disabled={disabled} />
       <OAuthButton provider="google" disabled={disabled} />
       <OAuthButton provider="github" disabled={disabled} />
-      <OAuthButton provider="apple" disabled={disabled} />
 
       {!hideAccessKey && (
         <AccessKeyButton onClick={onAccessKeyClick} disabled={disabled} />

@@ -28,8 +28,7 @@ vi.mock("@radix-ui/react-tooltip", () => ({
 vi.mock("../BillingSections", () => ({
   default: () => <div data-testid="billing-sections" />,
 }));
-// The header's other cells read chain and plan data, with their own tests.
-vi.mock("@/app/lib/hooks/useStaking", () => ({ useStaking: () => ({ stakingInfo: { bondedHip: "0" } }) }));
+// The header's plan cells read plan data, with their own tests.
 vi.mock("@/components/ui/plan-chip", () => ({ default: () => <div data-testid="plan-chip" /> }));
 vi.mock("@/components/ui/plan-chip/PlanActionButton", () => ({ default: () => null }));
 vi.mock("@/components/ui/plan-chip/usePlanActionView", () => ({ usePlanActionView: () => null }));

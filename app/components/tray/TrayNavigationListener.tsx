@@ -55,7 +55,8 @@ export default function TrayNavigationListener() {
 
     const handleOpenFiles = () => goTo("/files");
     const handleOpenVm = () => goTo("/vm");
-    // "Show in folder" from the sync queue: a `/files?openLabel=…` URL.
+    // "Show in folder" from the sync queue: a `/files?openLabel=…` URL, or
+    // `/captures?openLabel=…` for the captures drive.
     const handleOpenFolder = (e: Event) => {
       const url = (e as CustomEvent<OpenDriveFolderDetail>).detail?.url;
       if (url) push(url);
@@ -79,7 +80,7 @@ export default function TrayNavigationListener() {
       goTo("/chat"),
     );
     // The popover's ⋮ menu: a page by name (never a route or URL from the
-    // other webview), or Top up, which opens the console like every other
+    // other webview), or Top up, which opens Drive's Billing like every other
     // Top up in the app.
     const unlistenPage = listen(TRAY_OPEN_PAGE_EVENT, (event) => {
       const page = parseTrayPagePayload(event.payload);

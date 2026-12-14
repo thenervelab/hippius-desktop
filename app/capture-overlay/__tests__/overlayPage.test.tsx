@@ -1,5 +1,5 @@
 import { StrictMode } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import type { CaptureOverlayContext } from "@/app/lib/tauri/capture";
@@ -65,7 +65,7 @@ const context = (over: Partial<CaptureOverlayContext> = {}): CaptureOverlayConte
   ...over,
 });
 
-let confirm: ReturnType<typeof vi.fn>;
+let confirm: Mock;
 
 function setup(over: Partial<CaptureOverlayContext> = {}, { strict = false } = {}) {
   tauri.onInvoke("capture_overlay_context", () => context(over));

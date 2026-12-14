@@ -4,6 +4,7 @@ import { useEffect, useMemo } from "react";
 import { useSetAtom } from "jotai";
 import { Camera, HardDrive } from "lucide-react";
 
+import DashboardTitleWrapper from "@/components/dashboard-title-wrapper";
 import PageHeader from "@/components/ui/page-header";
 import { Button } from "@/components/ui/button";
 import CaptureButtons from "@/app/components/capture/CaptureButtons";
@@ -30,6 +31,7 @@ const NOTE = cn(
   "border-grey-dark-100 bg-white text-grey-40 dark:border-black-300 dark:bg-black-600 dark:text-grey-dark-600",
 );
 
+export const CAPTURES_TITLE = "Captures";
 const SUBTITLE = "Your screenshots and recordings, in a drive of their own.";
 
 /**
@@ -78,10 +80,12 @@ export default function CapturesView() {
   const freePlan = useFreePlanNotice();
   const recordingsUsed = freePlan ? freeRecordingsUsed(freePlan) : null;
 
+  // The top bar names the page, as on My Drive and Starred; without it the
+  // bar kept the default "Welcome to Hippius Drive".
   return (
-    <>
+    <DashboardTitleWrapper mainText={CAPTURES_TITLE}>
       <PageHeader
-        title="Captures"
+        title={CAPTURES_TITLE}
         subtitle={SUBTITLE}
         hideStats
         className="!shadow-none"
@@ -157,7 +161,7 @@ export default function CapturesView() {
           </div>
         </div>
       )}
-    </>
+    </DashboardTitleWrapper>
   );
 }
 

@@ -39,13 +39,18 @@ export default defineConfig({
         "app/e2e/**",
       ],
       thresholds: {
+        // Re-measured on vitest 4, which changed how v8 coverage is counted
+        // (it remaps through the source AST). The same tests read lower under it (utils branches 87 -> 74.9, hooks branches
+        // 74 -> 52.7, hooks functions 63 -> 53.5, upload-feed 96 -> 93.7/95.9),
+        // so the floors below that moved were reset to about one point under
+        // the new reading. Ratchet up from here as before.
         // Branches: 84 → 87 with the spreadsheet-preview parsers. Their first
         // cut measured 84.x locally but 77.7 in CI, because the suite covering
         // the ExcelJS path was `skipIf`-ed on a sample file that existed on one
         // machine — a floor can only hold if every test that props it up runs
         // everywhere, so that fixture is now generated in-process.
-        "app/lib/utils/**": { statements: 33, branches: 87, functions: 49, lines: 33 },
-        "app/lib/upload-feed/**": { statements: 96, branches: 80, functions: 95, lines: 96 },
+        "app/lib/utils/**": { statements: 33, branches: 73, functions: 49, lines: 33 },
+        "app/lib/upload-feed/**": { statements: 92, branches: 78, functions: 95, lines: 94 },
         "app/lib/tray/**": { statements: 82, branches: 83, functions: 65, lines: 82 },
         // History: 35 → 32 by P1-9 (removing ~1000 lines of dead tray-menu code
         // shrank the covered-line count the old floor was propped up by), then
@@ -53,7 +58,7 @@ export default defineConfig({
         // `useSyncSnapshot` data-projection layer (the `actionableSyncFilesAtom`
         // selector + the seed-vs-live race guard). Floors sit ~1 point under the
         // measured 33.7/75.6/64.2/33.7 — ratchet UP from here, never down.
-        "app/lib/hooks/**": { statements: 33, branches: 74, functions: 63, lines: 33 },
+        "app/lib/hooks/**": { statements: 33, branches: 51, functions: 52, lines: 33 },
       },
     },
   },

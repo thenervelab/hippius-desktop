@@ -76,8 +76,20 @@ fn verdict_label(verdict: PassphraseVerdict) -> &'static str {
     match verdict {
         PassphraseVerdict::TooShort => "Too short",
         PassphraseVerdict::Weak => "Weak",
-        PassphraseVerdict::Ok => "OK",
+        PassphraseVerdict::Ok => "Almost there",
         PassphraseVerdict::Strong => "Strong",
+    }
+}
+
+/// The one hint shown under the meter. Every verdict below Strong says
+/// that only Strong lets the user continue, so a disabled button is never
+/// a mystery.
+fn verdict_hint(verdict: PassphraseVerdict) -> Option<String> {
+    match verdict {
+        PassphraseVerdict::TooShort => Some(format!("Use at least {MIN_PASSPHRASE_LEN} characters. A few unrelated words work well.")),
+        PassphraseVerdict::Weak => Some("Add a few unrelated words. You can continue once it's Strong.".into()),
+        PassphraseVerdict::Ok => Some("Add another word or two. You can continue once it's Strong.".into()),
+        PassphraseVerdict::Strong => None,
     }
 }
 
@@ -92,9 +104,10 @@ fn bits_to_percent(bits: f64) -> u8 {
 /// zero-entropy `TooShort` verdict (never `acceptable_for_submit`) before the
 /// estimator runs. Otherwise entropy is derived from zxcvbn's guess count
 /// (`guesses_log10` converted to bits) and bucketed Weak / Ok / Strong against
-/// `MIN_ENTROPY_BITS`; zxcvbn's own warning and suggestions are surfaced as
-/// user hints. Length is measured in Unicode scalar values
-/// (`chars().count()`), not bytes, so multi-byte characters count once.
+/// `MIN_ENTROPY_BITS`. Each verdict below Strong carries one plain hint that
+/// says what to add and that only Strong lets the user continue. Length is
+/// measured in Unicode scalar values (`chars().count()`), not bytes, so
+/// multi-byte characters count once.
 pub(crate) fn score_passphrase(passphrase: &str) -> PassphraseStrength {
     if passphrase.chars().count() < MIN_PASSPHRASE_LEN {
         let verdict = PassphraseVerdict::TooShort;
@@ -103,9 +116,7 @@ pub(crate) fn score_passphrase(passphrase: &str) -> PassphraseStrength {
             verdict,
             label: verdict_label(verdict).to_string(),
             progress_percent: bits_to_percent(0.0),
-            hints: vec![format!(
-                "Use at least {MIN_PASSPHRASE_LEN} characters. Four or more unrelated words are easier to remember and stronger than a short complicated password."
-            )],
+            hints: verdict_hint(verdict).into_iter().collect(),
             acceptable_for_submit: false,
         };
     }
@@ -121,30 +132,12 @@ pub(crate) fn score_passphrase(passphrase: &str) -> PassphraseStrength {
         PassphraseVerdict::Weak
     };
 
-    let mut hints: Vec<String> = estimate
-        .feedback()
-        .map(|f| {
-            let mut out = Vec::new();
-            if let Some(warning) = f.warning() {
-                out.push(warning.to_string());
-            }
-            for suggestion in f.suggestions() {
-                out.push(suggestion.to_string());
-            }
-            out
-        })
-        .unwrap_or_default();
-
-    if verdict != PassphraseVerdict::Strong && !hints.iter().any(|h| h.to_lowercase().contains("word")) {
-        hints.push("Tip: four unrelated words (e.g. \"correct horse battery staple\") are both strong and memorable.".into());
-    }
-
     PassphraseStrength {
         bits,
         verdict,
         label: verdict_label(verdict).to_string(),
         progress_percent: bits_to_percent(bits),
-        hints,
+        hints: verdict_hint(verdict).into_iter().collect(),
         acceptable_for_submit: bits >= MIN_ENTROPY_BITS,
     }
 }
@@ -449,6 +442,45 @@ mod tests {
         let b = score_passphrase("violet octopus hammer spruce");
         assert!((a.bits - b.bits).abs() < 0.01);
         assert_eq!(a.verdict, b.verdict);
+    }
+
+    #[test]
+    fn passphrase_too_short_hint_names_the_minimum() {
+        let s = score_passphrase("short");
+        assert_eq!(s.label, "Too short");
+        assert_eq!(s.hints, vec!["Use at least 10 characters. A few unrelated words work well.".to_string()]);
+    }
+
+    #[test]
+    fn passphrase_strong_has_no_hint() {
+        let s = score_passphrase("violet octopus hammer spruce");
+        assert_eq!(s.label, "Strong");
+        assert!(s.hints.is_empty(), "a Strong password needs no hint, got {:?}", s.hints);
+    }
+
+    /// Weak and Almost there both say what to add and that only Strong
+    /// lets the user continue, so the disabled button is never a mystery.
+    #[test]
+    fn below_strong_labels_and_hints_say_strong_is_needed() {
+        assert_eq!(verdict_label(PassphraseVerdict::Weak), "Weak");
+        assert_eq!(verdict_label(PassphraseVerdict::Ok), "Almost there");
+        assert_eq!(
+            verdict_hint(PassphraseVerdict::Weak).as_deref(),
+            Some("Add a few unrelated words. You can continue once it's Strong.")
+        );
+        assert_eq!(
+            verdict_hint(PassphraseVerdict::Ok).as_deref(),
+            Some("Add another word or two. You can continue once it's Strong.")
+        );
+        assert_eq!(verdict_hint(PassphraseVerdict::Strong), None);
+    }
+
+    #[test]
+    fn a_weak_passphrase_gets_exactly_the_weak_hint() {
+        let s = score_passphrase("password1234");
+        assert_eq!(s.verdict, PassphraseVerdict::Weak);
+        assert_eq!(s.label, "Weak");
+        assert_eq!(s.hints, vec!["Add a few unrelated words. You can continue once it's Strong.".to_string()]);
     }
 
     // ── Progress bar math ──────────────────────────────────────────────

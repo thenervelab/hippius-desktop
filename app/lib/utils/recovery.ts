@@ -13,10 +13,14 @@ export type PassphraseVerdict = "too_short" | "weak" | "ok" | "strong";
 export interface PassphraseStrength {
   bits: number;
   verdict: PassphraseVerdict;
-  /** Rust-owned user-facing label: "Too short", "Weak", "OK", "Strong". */
+  /** Rust-owned user-facing label: "Too short", "Weak", "Almost there", "Strong". */
   label: string;
-  /** 0–100 meter fill, clamped in Rust. */
+  /**
+   * 0 to 100 fill, clamped in Rust. The meter no longer draws it: the bar
+   * fills one of four segments per verdict instead.
+   */
   progressPercent: number;
+  /** Rust-owned hint for the meter: one entry below Strong, none at Strong. */
   hints: string[];
   /**
    * Authoritative submit gate. UI disables submit on this value; Rust

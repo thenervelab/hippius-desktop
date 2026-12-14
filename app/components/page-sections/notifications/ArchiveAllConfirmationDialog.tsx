@@ -4,7 +4,7 @@ import React from "react";
 import { Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { WalletDialogShell } from "@/components/page-sections/wallet/shared/WalletDesign";
+import { DialogShell } from "@/components/ui/DialogShell";
 
 export interface ArchiveAllConfirmationProps {
   open: boolean;
@@ -13,16 +13,8 @@ export interface ArchiveAllConfirmationProps {
   loading?: boolean;
 }
 
-/* "Delete all notifications" confirmation. Uses the project-wide
- * redesigned dialog shell (`WalletDialogShell`) so it speaks the
- * same visual language as Send / Stake / Withdraw / Bridge
- * confirmation dialogs. The shell is named after wallet because
- * that's where the design landed first; the chrome itself is
- * neutral and we deliberately reuse it cross-section.
- *
- * Footer is hand-rolled (not via `WalletDialogFooter`) so we can
- * surface a destructive primary button — the shared footer only
- * supports the `primary` / `primaryLight` variants. */
+/* "Delete all notifications" confirmation, built on the shared
+ * `DialogShell` with a hand-rolled destructive footer. */
 const ArchiveAllConfirmationDialog: React.FC<ArchiveAllConfirmationProps> = ({
   open,
   onClose,
@@ -30,7 +22,7 @@ const ArchiveAllConfirmationDialog: React.FC<ArchiveAllConfirmationProps> = ({
   loading = false,
 }) => {
   return (
-    <WalletDialogShell
+    <DialogShell
       open={open}
       onClose={onClose}
       title="Delete all notifications?"
@@ -40,9 +32,7 @@ const ArchiveAllConfirmationDialog: React.FC<ArchiveAllConfirmationProps> = ({
       // variant's coral (`bg-[#fc7d73]`) so the whole dialog reads as
       // a single visual unit: the accent ring around the card, the
       // trash badge, and the "Delete All" CTA all share the same
-      // colour token. Previously the border defaulted to the wallet
-      // blue and the badge used the deeper `error-50` red, which
-      // read as three unrelated reds at a glance.
+      // colour token.
       borderClassName="bg-[#fc7d73]"
       iconBgClassName="bg-[#fc7d73]"
       iconTitleGap="mt-4 mb-1"
@@ -75,7 +65,7 @@ const ArchiveAllConfirmationDialog: React.FC<ArchiveAllConfirmationProps> = ({
        *  message; padding the body with the same copy would just look
        *  duplicated. */}
       <div />
-    </WalletDialogShell>
+    </DialogShell>
   );
 };
 

@@ -1,7 +1,7 @@
 // "Copy link" on a file menu copies the link the file already has and never
 // makes one; locked, it unlocks first and copies after.
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, type Mock } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { Provider, createStore } from "jotai";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -42,7 +42,7 @@ const linkRow = (over: Partial<ShareSummary> = {}): ShareSummary =>
     mimeType: "image/png",
     createdAt: "2026-10-30T10:00:00Z",
     expiresAt: null,
-    shareUrl: "https://console.hippius.com/s/tok#k=KEY",
+    shareUrl: "https://drive.hippius.com/s/tok#k=KEY",
     isPrivate: false,
     folderLabel: "Captures",
     relativePath: SHOT.name,
@@ -51,7 +51,7 @@ const linkRow = (over: Partial<ShareSummary> = {}): ShareSummary =>
 
 let listing: ShareSummary[] = [];
 let folderListing: FolderShareSummary[] = [];
-let writeText: ReturnType<typeof vi.fn>;
+let writeText: Mock;
 
 function setup({ locked = false }: { locked?: boolean } = {}) {
   const store = createStore();
@@ -96,7 +96,7 @@ describe("the Copy link menu item", () => {
     const [item] = hook.result.current(SHOT, SHOT.name);
     expect(item.itemTitle).toBe("Copy link");
     act(() => item.onItemClick?.());
-    await waitFor(() => expect(writeText).toHaveBeenCalledWith("https://console.hippius.com/s/tok#k=KEY"));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith("https://drive.hippius.com/s/tok#k=KEY"));
     expect(toast.success).toHaveBeenCalledWith("Link copied", undefined);
     expect(mintCalls()).toEqual([]);
   });

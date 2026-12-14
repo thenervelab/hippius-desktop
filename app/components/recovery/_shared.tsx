@@ -220,18 +220,60 @@ const VERDICT_BARS: Record<string, string> = {
   strong: "bg-success-50",
 };
 
+/**
+ * How many of the meter's four segments each verdict fills. One segment
+ * per verdict, so the bar shows how far the password is from Strong in
+ * steps the user can count, instead of a nearly full bar at 49 bits that
+ * reads as done while the button stays disabled.
+ */
+export const METER_SEGMENTS = 4;
+const VERDICT_SEGMENTS: Record<string, number> = {
+  too_short: 1,
+  weak: 2,
+  ok: 3,
+  strong: 4,
+};
+
+/**
+ * Meter, label and the one Rust-owned hint for the password being typed.
+ * The hint says that only Strong lets the user continue, so a disabled
+ * button is never a mystery. No bits count is shown: the number meant
+ * nothing to most people and, rounded, looked like it met the rule when
+ * it did not. The wrapper and the hint stay mounted even with nothing to
+ * show, so screen readers announce each new hint; both are taken out of
+ * the layout flow while empty so the form keeps its spacing. The bar is
+ * aria-hidden: the label and the live hint already say the same thing.
+ */
 export const StrengthMeter: React.FC<{ strength: PassphraseStrength | null }> = ({ strength }) => {
-  if (!strength) return null;
-  const bar = VERDICT_BARS[strength.verdict] ?? "bg-grey-70";
+  const bar = strength ? VERDICT_BARS[strength.verdict] ?? "bg-grey-70" : "";
+  const filled = strength ? VERDICT_SEGMENTS[strength.verdict] ?? 1 : 0;
+  const hint = strength?.hints[0] ?? "";
   return (
-    <div className="flex flex-col gap-1">
-      <div className="h-1.5 w-full bg-grey-90 rounded-full overflow-hidden">
-        <div className={cn("h-full rounded-full transition-[width]", bar)} style={{ width: `${strength.progressPercent}%` }} />
-      </div>
-      <div className="flex justify-between text-xs text-grey-50">
-        <span>{strength.label}</span>
-        <span>{strength.bits.toFixed(0)} bits</span>
-      </div>
+    <div className={strength ? "flex flex-col gap-1" : "absolute"}>
+      {strength && (
+        <>
+          <div aria-hidden="true" data-testid="strength-meter-bar" className="flex w-full gap-1">
+            {Array.from({ length: METER_SEGMENTS }, (_, i) => (
+              <div
+                key={i}
+                data-filled={i < filled ? "true" : "false"}
+                className={cn(
+                  "h-1.5 flex-1 rounded-full transition-colors",
+                  i < filled ? bar : "bg-grey-90 dark:bg-white/10",
+                )}
+              />
+            ))}
+          </div>
+          <span className="text-xs text-grey-50 dark:text-grey-dark-600">{strength.label}</span>
+        </>
+      )}
+      <p
+        role="status"
+        aria-live="polite"
+        className={hint ? "text-xs text-grey-40 dark:text-grey-dark-600" : "sr-only"}
+      >
+        {hint}
+      </p>
     </div>
   );
 };

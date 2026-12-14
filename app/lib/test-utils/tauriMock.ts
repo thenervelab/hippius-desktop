@@ -1,4 +1,4 @@
-import { vi } from "vitest";
+import { vi, type Mock } from "vitest";
 
 // Shared mock for the Tauri IPC boundary (`@tauri-apps/api/core` +
 // `@tauri-apps/api/event`). Before this helper, ~15 test files hand-rolled the
@@ -34,12 +34,12 @@ type EventHandler = (event: { payload: unknown }) => void;
 
 export interface TauriMock {
   /** Module shape for `vi.mock("@tauri-apps/api/core", () => mock.core)`. */
-  core: { invoke: ReturnType<typeof vi.fn> };
+  core: { invoke: Mock };
   /** Module shape for `vi.mock("@tauri-apps/api/event", () => mock.event)`. */
   event: {
-    listen: ReturnType<typeof vi.fn>;
-    emit: ReturnType<typeof vi.fn>;
-    once: ReturnType<typeof vi.fn>;
+    listen: Mock;
+    emit: Mock;
+    once: Mock;
   };
   /** Route a single command name to a handler (return value resolves `invoke`; throw to reject). */
   onInvoke(command: string, handler: InvokeHandler): void;

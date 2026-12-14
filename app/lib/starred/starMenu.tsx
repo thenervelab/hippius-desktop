@@ -1,6 +1,7 @@
-// The Star / Unstar item every file, folder and drive menu carries, and where
-// it goes: right after Download, or right after Open when there is no
-// Download (a drive, a folder only on the server).
+// The Star / Unstar item every file, folder and drive menu carries. File and
+// folder menus put it first in their organize group (`fileMenuItems.tsx`);
+// the drive lists place it with `withStarItem`: right after Download, or
+// right after Open when there is no Download.
 
 import React from "react";
 import { Star } from "lucide-react";

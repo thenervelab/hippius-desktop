@@ -21,7 +21,6 @@ import FileContextMenu from "@/app/components/ui/context-menu";
 import { useRemoteFileUpload, useRemoteFolderUpload } from "@/app/lib/hooks/useRemoteUploadActions";
 import type { NewFolderTarget } from "@/app/lib/global-atoms/contextMenuAtoms";
 import { formatDisplayName } from "@/lib/utils/fileTypeUtils";
-import { useFileSelection } from "@/app/contexts/FileSelectionContext";
 import NoMatchingResults from "./NoMatchingResults";
 import { useSetAtom } from "jotai";
 import { shareModalFileAtom } from "@/app/lib/global-atoms/sharesAtoms";
@@ -134,7 +133,6 @@ const DriveContent: FC<DriveContentProps> = ({
   const { pinned, emptyState: pinnedEmptyState } = useDriveRoute();
 
   // Use selection context for delete functionality
-  const { enterSelectionModeAndSelectFile } = useFileSelection();
   const deleteMenu = useDeleteMenuAction();
   // Moving within the drive on screen; null outside a drive folder view.
   const driveMove = useDriveMove();
@@ -366,7 +364,6 @@ const DriveContent: FC<DriveContentProps> = ({
       return (
         <>
           <CardView
-            isRecentFiles={isRecentFiles}
             files={displayedData}
             handleFileDownload={handleFileDownload}
             sharedState={sharedState}
@@ -468,9 +465,9 @@ const DriveContent: FC<DriveContentProps> = ({
           file={contextMenu.file}
           onClose={() => setContextMenu(null)}
           onDelete={(file) => {
-            // Move to Trash runs at once; Delete and Delete forever use the
-            // selection bar's confirmation.
-            deleteMenu.run(file, () => enterSelectionModeAndSelectFile(file));
+            // Opens the checkboxes with this row ticked; the selection bar
+            // deletes (`useDeleteMenuAction`).
+            deleteMenu.run(file);
             setContextMenu(null);
           }}
           onFileDownload={handleFileDownload}

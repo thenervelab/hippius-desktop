@@ -1,11 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
-import { join, dirname } from "node:path";
-import { fileURLToPath } from "node:url";
 
 import { ROW_STRIPE, pagerStripeClass } from "../pagerStripe";
-
-const here = dirname(fileURLToPath(import.meta.url));
+import { FILE_TABLE_ROW_CLASS } from "../files-table/fileTableStyles";
 
 describe("pagerStripeClass", () => {
   // The footer is row N+1. Twenty rows end on even, so the footer is odd; a
@@ -36,14 +32,13 @@ describe("pagerStripeClass", () => {
 describe("the bands match the row's own striping", () => {
   // Two copies of these classes is how the footer and the rows drift apart.
   it("uses the same pair the table row declares", () => {
-    const row = readFileSync(join(here, "../files-table/index.tsx"), "utf8");
     for (const cls of [
       "odd:bg-grey-light-200",
       "even:bg-grey-light-400",
       "dark:odd:bg-black-500",
       "dark:even:bg-black-primary-bg",
     ]) {
-      expect(row).toContain(cls);
+      expect(FILE_TABLE_ROW_CLASS.split(" ")).toContain(cls);
     }
     expect(ROW_STRIPE.odd).toBe("bg-grey-light-200 dark:bg-black-500");
     expect(ROW_STRIPE.even).toBe("bg-grey-light-400 dark:bg-black-primary-bg");

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { useAtom, useAtomValue } from "jotai";
+import { useAtomValue } from "jotai";
 import { Button } from "@/components/ui/button/NewButton";
 import { useFileSelection } from "@/app/contexts/FileSelectionContext";
 import { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
@@ -13,14 +13,22 @@ import { MOVE_DISABLED_TOOLTIP } from "@/app/lib/utils/renameGating";
 import DeleteConfirmationDialog from "./DeleteConfirmationDialog";
 import { driveTrashEnabledAtom } from "@/app/lib/global-atoms/sharesAtoms";
 import {
-  deleteForeverPromptAtom,
   deleteLabel,
+  deleteScope,
+  offersDeleteOnRow,
   resolveDeleteMode,
+  rowDriveLabel,
+  useDeleteRules,
   useOptionKeyHeld,
-  useSkipTrash,
   type DeleteMode,
 } from "@/app/lib/trash/deleteMode";
+import { toast } from "sonner";
+import { useMemberDriveLabels, useWritableMemberDriveLabels } from "@/app/lib/hooks/useSharedDriveRoles";
+import { offersWriteAction } from "@/app/lib/utils/folderShareGating";
 import { trashShortcutHint, useTrashShortcuts } from "@/app/lib/hooks/useTrashShortcuts";
+
+/** Rust's sentence for the same refusal (`trash::NOT_YOURS_TO_DELETE`). */
+const NOT_YOURS_TO_DELETE = "Only the drive's owner or a manager can delete items forever.";
 
 interface SelectionActionBarProps {
   /**
@@ -49,16 +57,28 @@ const SelectionActionBar: React.FC<SelectionActionBarProps> = ({
   const starrable = selectedFiles.filter((f) => canStar(f, basePath));
   const selectionStarred = stars.allStarred(starrable, basePath);
   // With Trash on, the button moves to Trash (no confirm, Undo); Option, or
-  // the "Skip Trash" setting, makes it Delete forever, which asks first.
-  // With Trash off it is today's Delete, word for word.
+  // the "Skip Trash" setting, makes it Delete forever, which asks first, but
+  // only in drives this account owns or manages (Rust's rules). With Trash
+  // off it is today's Delete, word for word.
   const trashEnabled = useAtomValue(driveTrashEnabledAtom);
-  const { skipTrash } = useSkipTrash();
+  const { rules } = useDeleteRules();
   const optionHeld = useOptionKeyHeld();
-  const mode = resolveDeleteMode(trashEnabled, skipTrash, optionHeld);
+  const scope = deleteScope(rules?.drives, selectedFiles.map(rowDriveLabel));
+  // With Trash on, the bar deletes only what each row's own menu would: a
+  // row browsed from the server in a drive this account can only view has
+  // no Delete, so a selection holding one offers none either. With Trash off
+  // the button is today's, untouched.
+  const memberDriveLabels = useMemberDriveLabels();
+  const writableMemberDriveLabels = useWritableMemberDriveLabels();
+  const offersDelete =
+    !trashEnabled ||
+    selectedFiles.every((f) =>
+      offersDeleteOnRow(f, trashEnabled, offersWriteAction(f, memberDriveLabels, writableMemberDriveLabels)),
+    );
+  const mode = resolveDeleteMode(trashEnabled, scope.skipsTrash, optionHeld, scope.canDeleteForever);
   // Which confirmation is open: frozen when it opens, so releasing Option
   // while it is up does not change what it asks.
   const [dialogForever, setDialogForever] = useState(false);
-  const [foreverPrompt, setForeverPrompt] = useAtom(deleteForeverPromptAtom);
   // Move sits beside Delete inside a drive folder, under the Rename gates:
   // offered when every item may be written, enabled when every one is
   // settled.
@@ -86,18 +106,10 @@ const SelectionActionBar: React.FC<SelectionActionBarProps> = ({
     onDelete(files, undefined, "trash");
   };
 
-  // A menu's "Delete forever" selected its row and asks for the confirm.
-  useEffect(() => {
-    if (!foreverPrompt || selectedFiles.length === 0) return;
-    setForeverPrompt(false);
-    setDialogForever(true);
-    setShowDeleteDialog(true);
-  }, [foreverPrompt, selectedFiles.length, setForeverPrompt]);
-
   useTrashShortcuts({
-    enabled: trashEnabled && selectedFiles.length > 0 && !showDeleteDialog,
-    onTrash: () => (skipTrash ? openForever() : moveSelectionToTrash()),
-    onForever: openForever,
+    enabled: trashEnabled && offersDelete && selectedFiles.length > 0 && !showDeleteDialog,
+    onTrash: () => (scope.skipsTrash && scope.canDeleteForever ? openForever() : moveSelectionToTrash()),
+    onForever: () => (scope.canDeleteForever ? openForever() : toast.error(NOT_YOURS_TO_DELETE)),
   });
 
   // Cmd/Shift-click selects without the mode, and gets the bar too.
@@ -179,6 +191,7 @@ const SelectionActionBar: React.FC<SelectionActionBarProps> = ({
                 </Button>
               </TableActionMenu>
             )}
+            {offersDelete && (
             <Button
               variant="destructive"
               size="sm"
@@ -200,6 +213,7 @@ const SelectionActionBar: React.FC<SelectionActionBarProps> = ({
                   : deleteLabel(mode)}
               </span>
             </Button>
+            )}
           </div>
         </div>
       </div>
@@ -216,3 +230,15 @@ const SelectionActionBar: React.FC<SelectionActionBarProps> = ({
 };
 
 export default SelectionActionBar;
+
+/**
+ * Room at the foot of the page while the selection bar floats over it, so
+ * the last row can scroll clear of the bar. It goes AFTER the file box,
+ * never inside it: room inside drew an empty band under the last row, which
+ * read as the box running on past the files.
+ */
+export function SelectionBarRoom() {
+  const { isSelectionMode, selectedFiles } = useFileSelection();
+  if (!isSelectionMode && selectedFiles.length === 0) return null;
+  return <div aria-hidden="true" data-selection-bar-room className="h-20" />;
+}

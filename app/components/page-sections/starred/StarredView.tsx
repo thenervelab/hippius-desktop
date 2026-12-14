@@ -29,6 +29,7 @@ import { isDriveOpenInUrl } from "@/components/page-sections/drive/driveTrail";
 import ViewModeToggle, { type ViewMode } from "@/components/page-sections/drive/ViewModeToggle";
 import { DriveRouteContext, type DriveRoute } from "@/components/page-sections/drive/driveRoute";
 import { FileSelectionProvider } from "@/app/contexts/FileSelectionContext";
+import { SelectionBarRoom } from "@/components/page-sections/drive/SelectionActionBar";
 import type { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
 import { useStarredListing, useStars } from "@/app/lib/starred/useStars";
 import { driveStatusesAtom } from "@/app/lib/global-atoms/unpinAtoms";
@@ -217,6 +218,7 @@ function StarredList() {
               </div>
               <div className={INNER_CARD}>{body}</div>
             </div>
+            <SelectionBarRoom />
           </div>
         </FileSelectionProvider>
       </DriveRouteContext.Provider>

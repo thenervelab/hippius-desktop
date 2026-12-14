@@ -243,13 +243,13 @@ pub struct AddSharedDriveResult {
 
 // ─── Pure helpers (unit-tested) ────────────────────────────────────────────
 
-/// Assemble the invite URL: `{console}/invite/{token}#k={base64url no-pad
+/// Assemble the invite URL: `{drive}/invite/{token}#k={base64url no-pad
 /// entropy}`. The fragment never reaches the server (browsers do not send
-/// fragments), so the key rides the link without the console ever seeing it —
+/// fragments), so the key rides the link without the web app ever seeing it,
 /// the share-link `#k=` pattern.
-fn build_invite_url(console_base: &str, invite_token: &str, entropy: &[u8; 32]) -> String {
+fn build_invite_url(drive_base: &str, invite_token: &str, entropy: &[u8; 32]) -> String {
     let fragment = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(entropy);
-    format!("{}/invite/{}#k={}", console_base.trim_end_matches('/'), invite_token, fragment)
+    format!("{}/invite/{}#k={}", drive_base.trim_end_matches('/'), invite_token, fragment)
 }
 
 /// Rebuild a listed invite's link from its opened token.
@@ -260,14 +260,14 @@ fn build_invite_url(console_base: &str, invite_token: &str, entropy: &[u8; 32]) 
 /// grant holder) it cannot be rebuilt, and `#k=` would hand out the very key
 /// the row keeps off the URL, so it is `None`. Any other row gets `#k=` under
 /// the key its token was sealed with, as before.
-fn rebuilt_invite_url(console_base: &str, token: &str, sealed_with: &[u8; 32], link_secret_row: bool, entropy: Option<&[u8; 32]>) -> Option<String> {
+fn rebuilt_invite_url(drive_base: &str, token: &str, sealed_with: &[u8; 32], link_secret_row: bool, entropy: Option<&[u8; 32]>) -> Option<String> {
     if !link_secret_row {
-        return Some(build_invite_url(console_base, token, sealed_with));
+        return Some(build_invite_url(drive_base, token, sealed_with));
     }
     let entropy = entropy?;
     let invite_id = hcfs_client::client::invite_link::invite_id_for_token(token);
     let secret = hcfs_client::client::invite_link::derive_invite_link_secret(entropy, &invite_id);
-    Some(hcfs_client::client::invite_link::build_invite_link_url(console_base, token, &secret))
+    Some(hcfs_client::client::invite_link::build_invite_link_url(drive_base, token, &secret))
 }
 
 /// Whether a listed invite is a live legacy `#k=` link that a Replace could
@@ -1390,6 +1390,10 @@ async fn mint_invite_link(
         }
     };
 
+    // A full drive refuses before the key is read, so it never asks for a
+    // password for an invite that could not bring anyone in.
+    super::capacity::refuse_if_drive_full(state, &ctx, &identity, None).await?;
+
     // Fragment key material. Whole-drive invites carry folder-mnemonic
     // ENTROPY; folder invites carry the DERIVED file key (`seed[..32]`).
     // Mixing them up would hand a grant holder the wrong kind of key.
@@ -1444,7 +1448,7 @@ async fn mint_invite_link(
             bearer: &ctx.bearer,
             folder_hash: &identity.wire_folder_hash,
             owner: member_owner(&identity),
-            console_base: &crate::shares::commands::console_base_url(),
+            drive_base: &crate::shares::commands::drive_base_url(),
         },
         &minted,
         InviteLinkKey {
@@ -1471,7 +1475,7 @@ async fn mint_invite_link(
 }
 
 /// Where a freshly minted invite's link is finished: the server routes and
-/// the console base its URL points at.
+/// the Drive web app its URL points at.
 pub struct InviteLinkFinish<'a> {
     /// The resolved HCFS base URL.
     pub base_url: &'a str,
@@ -1481,8 +1485,8 @@ pub struct InviteLinkFinish<'a> {
     pub folder_hash: &'a str,
     /// Set by a MANAGER minting for a drive they do not own.
     pub owner: Option<&'a str>,
-    /// The console the link points at.
-    pub console_base: &'a str,
+    /// The Drive web app the link points at.
+    pub drive_base: &'a str,
 }
 
 /// The keys a freshly minted invite's link can carry.
@@ -1509,7 +1513,7 @@ pub struct InviteLinkKey<'a> {
 /// Without the entropy the link is `#k=`, as every desktop minted before.
 pub async fn finish_invite_link(http: &reqwest::Client, at: InviteLinkFinish<'_>, minted: &MintedInvite, key: InviteLinkKey<'_>) -> Result<String> {
     let Some(entropy) = key.entropy else {
-        return Ok(build_invite_url(at.console_base, &minted.token, key.fragment_key));
+        return Ok(build_invite_url(at.drive_base, &minted.token, key.fragment_key));
     };
     // A folder invite's fragment key is its derived file key; the envelope
     // API types it as one. A whole-drive invite's is the entropy, never a key.
@@ -1520,7 +1524,7 @@ pub async fn finish_invite_link(http: &reqwest::Client, at: InviteLinkFinish<'_>
     };
     match store_invite_link(http, &at, minted, entropy, target).await {
         Ok(secret) => Ok(hcfs_client::client::invite_link::build_invite_link_url(
-            at.console_base,
+            at.drive_base,
             &minted.token,
             &secret,
         )),
@@ -1627,6 +1631,14 @@ pub struct ShareAccess {
     /// People with whole-drive access, so a folder dialog can say that they
     /// can open the folder too.
     pub drive_member_count: usize,
+    /// Whether the drive has room for one more person
+    /// ([`super::capacity`]). The dialog warns before an invite goes out
+    /// when it is `full`, instead of the invitee finding out on joining.
+    pub capacity: super::capacity::DriveCapacity,
+    /// Everyone already on the drive by address, trimmed and lowercased
+    /// ([`super::capacity::emails_with_access`]). On a full drive the dialog
+    /// keeps Send enabled only for one of these: they take no new place.
+    pub emails_with_access: Vec<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -1739,6 +1751,10 @@ pub(crate) fn fold_share_access(
         folder_holders,
         pending_invites,
         drive_member_count,
+        // Decided by the caller, which knows what the server and the plan
+        // said; unknown (never full) until it does.
+        capacity: super::capacity::DriveCapacity::default(),
+        emails_with_access: Vec::new(),
     }
 }
 
@@ -1767,9 +1783,10 @@ pub async fn list_share_access(
     let http = state.api_client.clone();
     let owner = member_owner(&identity);
 
-    let (listing, invites) = tokio::join!(
+    let (listing, invites, seats) = tokio::join!(
         http_list_members(&http, &ctx.base_url, &ctx.bearer, &identity.wire_folder_hash, owner),
         http_list_invites(&http, &ctx.base_url, &ctx.bearer, &identity.wire_folder_hash, owner),
+        super::capacity::http_drive_seats(&http, &ctx.base_url, &ctx.bearer, &identity.wire_folder_hash, owner),
     );
     let listing = listing?;
     let mut invites = invites.unwrap_or_else(|e| {
@@ -1778,13 +1795,20 @@ pub async fn list_share_access(
     });
     invites.iter_mut().for_each(normalize_invite_fields);
 
-    Ok(fold_share_access(
-        &ctx.account_id,
-        &identity.wire_ss58,
-        folder.as_deref(),
-        listing,
-        invites,
-    ))
+    // How full the drive is, as the server counts it. A Viewer or an Editor
+    // is refused the seats route and adds nobody, so their unknown answer
+    // changes nothing.
+    let seats = seats
+        .inspect_err(|e| debug!(label = %label, error = %e, "Share dialog: drive seats unavailable"))
+        .ok();
+    let capacity = super::capacity::capacity_from_seats(seats.as_ref());
+
+    let emails_with_access = super::capacity::emails_with_access(&listing);
+
+    let mut access = fold_share_access(&ctx.account_id, &identity.wire_ss58, folder.as_deref(), listing, invites);
+    access.capacity = capacity;
+    access.emails_with_access = emails_with_access;
+    Ok(access)
 }
 
 /// Everything the Manage access panel shows for a drive, or for one folder of
@@ -2174,6 +2198,8 @@ pub async fn remove_drive_member(
     )
     .await?;
 
+    state.uploader_attribution.invalidate_owned_sharing();
+
     info!(label = %label, folder_hash = %identity.wire_folder_hash, "Drive member removed");
     Ok(())
 }
@@ -2291,10 +2317,10 @@ async fn open_invite_links(
         (None, None)
     };
 
-    let console_base = crate::shares::commands::console_base_url();
+    let drive_base = crate::shares::commands::drive_base_url();
     let mut key_unavailable = false;
     for invite in invites.iter_mut() {
-        key_unavailable |= open_listed_invite(invite, &console_base, entropy.as_deref(), file_key.as_deref());
+        key_unavailable |= open_listed_invite(invite, &drive_base, entropy.as_deref(), file_key.as_deref());
         invite.replaceable = envelopes && entropy.is_some() && invite_replaceable(invite);
         // Never leave ciphertext on the FE wire.
         invite.sealed_token = None;
@@ -2310,7 +2336,7 @@ async fn open_invite_links(
 /// A link-secret row needs the drive entropy. A folder grant holder never
 /// has it, so its envelope rows show no link field at all rather than an
 /// Unlock that would leave them exactly as locked.
-fn open_listed_invite(invite: &mut DriveInviteInfo, console_base: &str, entropy: Option<&[u8; 32]>, file_key: Option<&[u8; 32]>) -> bool {
+fn open_listed_invite(invite: &mut DriveInviteInfo, drive_base: &str, entropy: Option<&[u8; 32]>, file_key: Option<&[u8; 32]>) -> bool {
     let sealed = invite.sealed_token.as_deref().filter(|s| !s.is_empty());
     let link_secret_row = invite.link_format.as_deref() == Some("envelope");
     invite.link_available = sealed.is_some() && invite.valid;
@@ -2323,7 +2349,7 @@ fn open_listed_invite(invite: &mut DriveInviteInfo, console_base: &str, entropy:
         }
         (Some(sealed), Some(key)) => {
             if let Some(token) = super::invite_token::open_invite_token(key, &invite.invite_id, sealed) {
-                invite.invite_url = rebuilt_invite_url(console_base, &token, key, link_secret_row, entropy);
+                invite.invite_url = rebuilt_invite_url(drive_base, &token, key, link_secret_row, entropy);
             }
             false
         }
@@ -2922,9 +2948,14 @@ pub async fn email_drive_invite(
         None => None,
     };
 
+    // A full drive refuses an address that is not on it yet, before any
+    // unlock: the invite could not bring them in.
+    super::capacity::refuse_if_drive_full(&state, &ctx, &identity, Some(&policy.email)).await?;
+
     // Locked: nothing is sent, and the frontend unlocks and sends again.
     // Checked last before the mint, so a refusal that needs no key (a bad
-    // folder, a server without folder invites) never asks for a password.
+    // folder, a server without folder invites, a full drive) never asks for
+    // a password.
     require_session_key(&state)?;
 
     let minted = http_email_invite(
@@ -3481,18 +3512,30 @@ pub async fn list_owned_drive_sharing(app: tauri::AppHandle, labels: Vec<String>
 
     // One listing for every own drive's member_count. Failure here means we
     // cannot answer counts; invites-only still describe a half we can.
-    let folders_by_hash = match http_list_owner_folders(&http, &ctx.base_url, &ctx.bearer, &ctx.account_id).await {
-        Ok(folders) => folders
-            .into_iter()
-            .map(|f| (f.folder_hash.clone(), f))
-            .collect::<std::collections::HashMap<_, _>>(),
+    let (folders_by_hash, folders_listed) = match http_list_owner_folders(&http, &ctx.base_url, &ctx.bearer, &ctx.account_id).await {
+        Ok(folders) => (
+            folders
+                .into_iter()
+                .map(|f| (f.folder_hash.clone(), f))
+                .collect::<std::collections::HashMap<_, _>>(),
+            true,
+        ),
         Err(e) => {
             warn!(error = %e, "Own folder listing failed; sharing badge falls back to invites-only");
-            std::collections::HashMap::new()
+            (std::collections::HashMap::new(), false)
         }
     };
 
-    let summaries = futures_util::future::join_all(labels.iter().map(|label| {
+    // Track own drives with at least one joined member (`member_count > 0`) for
+    // uploader-attribution enrichment. Matches the cold-start probe in
+    // `sync::attribution` (an unaccepted invite cannot upload files).
+    let shared_hashes: std::collections::HashSet<String> = folders_by_hash
+        .values()
+        .filter(|f| f.member_count > 0)
+        .map(|f| f.folder_hash.clone())
+        .collect();
+
+    let resolved_summaries = futures_util::future::join_all(labels.iter().map(|label| {
         let http = http.clone();
         let ctx = &ctx;
         let folders_by_hash = &folders_by_hash;
@@ -3521,10 +3564,16 @@ pub async fn list_owned_drive_sharing(app: tauri::AppHandle, labels: Vec<String>
             fold_drive_sharing(label, member_count, invites.as_deref())
         }
     }))
-    .await
-    .into_iter()
-    .flatten()
-    .collect::<Vec<_>>();
+    .await;
+
+    let summaries: Vec<_> = resolved_summaries.into_iter().flatten().collect();
+
+    // Feed the complete account-wide set into the local-listing attribution
+    // cache when `http_list_owner_folders` answered, so subsequent local
+    // listings know which own drives are shared without another GET.
+    if folders_listed {
+        state.uploader_attribution.record_owned_shared_hashes(&ctx.account_id, shared_hashes);
+    }
 
     // One line for the set rather than one per drive: this runs for every
     // drive on the account whenever the list refreshes, and a per-drive line
@@ -3671,6 +3720,7 @@ pub(crate) async fn http_list_owner_folders(
     bearer: &str,
     owner_ss58: &str,
 ) -> Result<Vec<hcfs_shared::network::RemoteFolderInfo>> {
+    let owner_ss58 = crate::utils::url_segment::segment(owner_ss58)?;
     let resp = http
         .get(format!("{}/list_folders/{}", base_url.trim_end_matches('/'), owner_ss58))
         .header("Authorization", format!("Bearer {bearer}"))
@@ -4636,24 +4686,24 @@ mod tests {
         let file_key = [0x22u8; 32];
         let token = "tok_abc";
 
-        let url = rebuilt_invite_url("https://console.hippius.com", token, &file_key, true, Some(&entropy)).expect("rebuilt");
+        let url = rebuilt_invite_url("https://drive.hippius.com", token, &file_key, true, Some(&entropy)).expect("rebuilt");
         let secret =
             hcfs_client::client::invite_link::derive_invite_link_secret(&entropy, &hcfs_client::client::invite_link::invite_id_for_token(token));
         assert_eq!(
             url,
-            hcfs_client::client::invite_link::build_invite_link_url("https://console.hippius.com", token, &secret)
+            hcfs_client::client::invite_link::build_invite_link_url("https://drive.hippius.com", token, &secret)
         );
         assert!(is_link_secret_invite_url(&url));
         let key_b64 = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(file_key);
         assert!(!url.contains(&key_b64), "the key its token was sealed with stays off the URL");
 
         assert_eq!(
-            rebuilt_invite_url("https://console.hippius.com", token, &file_key, true, None),
+            rebuilt_invite_url("https://drive.hippius.com", token, &file_key, true, None),
             None,
             "without the entropy a link-secret row cannot be rebuilt, and #k= would leak the key"
         );
-        let legacy = rebuilt_invite_url("https://console.hippius.com", token, &file_key, false, Some(&entropy)).expect("legacy");
-        assert_eq!(legacy, build_invite_url("https://console.hippius.com", token, &file_key));
+        let legacy = rebuilt_invite_url("https://drive.hippius.com", token, &file_key, false, Some(&entropy)).expect("legacy");
+        assert_eq!(legacy, build_invite_url("https://drive.hippius.com", token, &file_key));
         assert!(!is_link_secret_invite_url(&legacy));
     }
 
@@ -4671,7 +4721,7 @@ mod tests {
         };
 
         let mut row = folder_row("envelope");
-        let needs_unlock = open_listed_invite(&mut row, "https://console.hippius.com", None, Some(&file_key));
+        let needs_unlock = open_listed_invite(&mut row, "https://drive.hippius.com", None, Some(&file_key));
         assert!(!needs_unlock, "unlocking leaves a grant holder without the entropy; never ask");
         assert!(!row.link_available, "no locked field that can never open");
         assert_eq!(row.invite_url, None, "and never a #k= link carrying the file key");
@@ -4679,7 +4729,7 @@ mod tests {
         let mut row = folder_row("envelope");
         assert!(!open_listed_invite(
             &mut row,
-            "https://console.hippius.com",
+            "https://drive.hippius.com",
             Some(&entropy),
             Some(&file_key)
         ));
@@ -4689,15 +4739,12 @@ mod tests {
         );
 
         let mut row = folder_row("legacy");
-        assert!(!open_listed_invite(&mut row, "https://console.hippius.com", None, Some(&file_key)));
-        assert_eq!(
-            row.invite_url,
-            Some(build_invite_url("https://console.hippius.com", "tok_abc", &file_key))
-        );
+        assert!(!open_listed_invite(&mut row, "https://drive.hippius.com", None, Some(&file_key)));
+        assert_eq!(row.invite_url, Some(build_invite_url("https://drive.hippius.com", "tok_abc", &file_key)));
 
         let mut row = folder_row("envelope");
         assert!(
-            open_listed_invite(&mut row, "https://console.hippius.com", None, None),
+            open_listed_invite(&mut row, "https://drive.hippius.com", None, None),
             "a locked session still asks"
         );
         assert!(row.link_available);
@@ -5095,6 +5142,9 @@ mod tests {
                 }],
                 "pendingInvites": [],
                 "driveMemberCount": 2,
+                // Unknown until `list_share_access` sets it: never full.
+                "capacity": { "memberLimit": null, "people": 0, "full": false },
+                "emailsWithAccess": [],
             })
         );
         let drive = fold_share_access("5Owner", "5Owner", None, access_listing(), Vec::new());

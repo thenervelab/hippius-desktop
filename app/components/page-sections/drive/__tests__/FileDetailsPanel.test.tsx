@@ -12,6 +12,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import FileDetailsPanel from "../FileDetailsPanel";
 import { fileDetailsPanelAtom } from "@/app/lib/global-atoms/fileDetailsAtoms";
 import type { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
+import { arionContentHash, fileTrackerUrl } from "@/lib/utils/arionContentHash";
 
 const HEX =
   "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
@@ -131,6 +132,18 @@ describe("FileDetailsPanel Arion hash", () => {
     expect(openUrl).toHaveBeenCalledWith(
       `https://hipstats.com/file-tracker/${HEX}`,
     );
+  });
+
+  // The file menus no longer carry "View on Explorer": this link under the
+  // hash is where it lives, so it must open the very page the menu did.
+  it("is where the menus' explorer link went: the same page for the same file", async () => {
+    const file = makeFile();
+    renderPanel(file);
+
+    fireEvent.click(screen.getByRole("button", { name: /view on file tracker/i }));
+    const hash = arionContentHash(file);
+    expect(hash).toBe(HEX);
+    expect(openUrl).toHaveBeenCalledWith(fileTrackerUrl(hash!));
   });
 
   it("says not yet synced when the content hash is missing, even if a path id is present", () => {

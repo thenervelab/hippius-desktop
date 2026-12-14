@@ -88,7 +88,7 @@ struct FreeCreditsPage {
 /// or duplicated across a page boundary. Harmless here: the series collapses to
 /// one reading per day, so losing one intra-day row of many changes nothing.
 async fn fetch_all_rows(state: &crate::app_state::AppState, account_id: &str) -> Result<Vec<FreeCreditRow>, AppError> {
-    let indexer = IndexerClient::from_env(state.api_client.clone())?;
+    let indexer = IndexerClient::for_session(state, state.api_client.clone()).await?;
     let limit_str = PAGE_LIMIT.to_string();
     let mut all = Vec::new();
 
@@ -251,14 +251,9 @@ fn render_points(dates: &[NaiveDate], by_day: &BTreeMap<NaiveDate, (f64, &str)>,
 /// Available-credit balance time series for the home page's Available Credits
 /// chart.
 ///
-/// The frontend-supplied `account_id` is validated against the session rather
-/// than trusted. The sibling indexer chart commands are exempted from that rule
-/// (`tests/account_authority_guard.rs`'s `BROAD_ALLOWLIST`) on the grounds that
-/// the FE hands them the header-selected `activeWallet`, but that does not apply
-/// here: `useCreditBalanceChart` leaves `addressSource` at its `"auth"` default,
-/// so the only address it ever sends IS the session account. The guard is
-/// therefore free, and it stops a crafted IPC call from reading another
-/// account's balance history.
+/// Bound to [`crate::app_state::SessionAccount`] so the IPC extractor verifies
+/// the supplied address against the active session before any indexer query
+/// runs.
 ///
 /// # Errors
 /// [`AppError::Auth`] if `account_id` is not the active session account;
@@ -266,10 +261,9 @@ fn render_points(dates: &[NaiveDate], by_day: &BTreeMap<NaiveDate, (f64, &str)>,
 #[tauri::command]
 pub async fn get_credit_balance_chart(
     state: tauri::State<'_, crate::app_state::AppState>,
-    account_id: String,
+    account_id: crate::app_state::SessionAccount,
     range: String,
 ) -> Result<Vec<ChartPoint>, AppError> {
-    let account_id = state.require_session_account(&account_id)?;
     let rows = fetch_all_rows(&state, &account_id).await?;
     Ok(build_balance_chart(&rows, &range))
 }

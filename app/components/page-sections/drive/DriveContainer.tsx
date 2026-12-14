@@ -8,7 +8,12 @@ import React, {
   useCallback,
   useRef,
 } from "react";
-import { errorMessage } from "@/lib/utils/errorUtils";
+import { errorMessage, isLoadError } from "@/lib/utils/errorUtils";
+import {
+  DriveIndexerBanner,
+  pickIndexerBannerError,
+  STATS_UNAVAILABLE,
+} from "./driveIndexerStatus";
 import { useRouter, useSearchParams } from "next/navigation";
 import useUserFiles, {
   FormattedUserFile,
@@ -97,6 +102,12 @@ import {
 } from "@/lib/utils/userPreferencesDb";
 import { useInfiniteScroll } from "@/lib/hooks/use-infinite-scroll";
 import { FILES_MUTATED_EVENT } from "@/app/lib/utils/fileMutationEvents";
+import {
+  pendingRemovalsAtom,
+  useRemovalClock,
+  withoutPendingRemovals,
+} from "@/app/lib/drive/pendingRemovals";
+import { driveRelativePathFor } from "@/app/lib/utils/driveRelativePath";
 import { useWalletAuth } from "@/app/lib/wallet-auth-context";
 import { useInvokeQuery } from "@/app/lib/hooks/api/useInvokeQuery";
 import { useStorageOverview } from "@/app/lib/hooks/api/useStorageOverview";
@@ -108,6 +119,7 @@ import {
   driveStatusesAtom,
 } from "@/app/lib/global-atoms/unpinAtoms";
 import { FileSelectionProvider } from "@/app/contexts/FileSelectionContext";
+import { SelectionBarRoom } from "./SelectionActionBar";
 import { SyncConnectivityAlert } from "@/components/ui/SyncConnectivityAlert";
 import { HcfsSetupDialog } from "../settings/HcfsSetupDialog";
 import { MnemonicBackupDialog } from "../settings/MnemonicBackupDialog";
@@ -117,7 +129,7 @@ import { cn } from "@/app/lib/utils";
 import UploadingHereStrip from "./UploadingHereStrip";
 import { resolvePendingFolder, shouldOpenFromUrl, type PendingFolder } from "./openFolderPath";
 import { invoke } from "@tauri-apps/api/core";
-import { HIGHLIGHT_OPEN_LIMIT_MS, type HighlightRequest } from "./highlightEntry";
+import { highlightRequestFromUrl, type HighlightRequest } from "./highlightEntry";
 import { useDriveHighlight } from "./useDriveHighlight";
 import { useDriveRoute } from "./driveRoute";
 import { DROP_READ_ONLY, resolveDriveDropDestination } from "@/app/lib/drive/osDrop";
@@ -127,7 +139,9 @@ import {
   driveTrail,
   initialDriveView,
   isInsidePinnedFolder,
+  openSubfolderInDrive,
   pinnedFolderHref,
+  pinnedOpenFolder,
   trailFromPinnedFolder,
   urlAfterOpen,
   type TrailTarget,
@@ -164,9 +178,16 @@ const DriveContainer: FC<{ isRecentFiles?: boolean }> = ({
 
   // Indexer-based drive stats (same source as Home page for consistency).
   // Single round-trip returns size + count from the same snapshot.
-  const { data: driveStats } = useDriveStorageStats();
+  const {
+    data: driveStats,
+    isError: isDriveStatsError,
+    error: driveStatsError,
+  } = useDriveStorageStats();
   const remoteStorageStats = driveStats;
   const remoteFileCount = driveStats?.fileCount;
+  // A boot-gap "no session yet" rejection keeps the plain zero fallback; only
+  // a real failure blanks the header stats.
+  const driveStatsFailed = isLoadError(isDriveStatsError, driveStatsError);
 
   // Regular files hook
   const {
@@ -335,7 +356,12 @@ const DriveContainer: FC<{ isRecentFiles?: boolean }> = ({
   // proactive UI gate for access-key / no-plan and at-or-over capacity:
   // `/can_upload` fail-opens and is polled with 0 bytes, so it alone
   // left Folder/File/Sync looking live on a no-plan account.
-  const { data: storageOverview } = useStorageOverview();
+  const { data: storageOverview, error: storageOverviewError } =
+    useStorageOverview();
+  const indexerBannerError = pickIndexerBannerError(
+    driveStatsError,
+    storageOverviewError,
+  );
   // This account's OWN plan has no room. Says nothing about a drive shared
   // with it, which its owner pays for: see `isStorageFull` below.
   const ownStorageFull = isUploadBlocked(
@@ -962,10 +988,22 @@ const DriveContainer: FC<{ isRecentFiles?: boolean }> = ({
   // is counted and sliced here.
   const browsePagedOnServer = browsePagingActive && isRemoteView;
 
+  // Rows a delete or a move took away leave the list at once, before the
+  // listing is read again (`pendingRemovals`); a failure brings them back.
+  const pendingRemovals = useAtomValue(pendingRemovalsAtom);
+  const removalNow = useRemovalClock(pendingRemovals);
+  const removalFolder = isNested ? urlSubFolderPath || "" : "";
   const statusFilteredData = useMemo(() => {
-    if (!filterState.excludedOnly) return filteredData;
-    return filteredData.filter((file) => isExcludedSyncStatus(file.syncStatus));
-  }, [filteredData, filterState.excludedOnly]);
+    const shown = filterState.excludedOnly
+      ? filteredData.filter((file) => isExcludedSyncStatus(file.syncStatus))
+      : filteredData;
+    return withoutPendingRemovals(
+      shown,
+      pendingRemovals,
+      (file) => ({ label: file.label, path: driveRelativePathFor(file, removalFolder) }),
+      removalNow,
+    );
+  }, [filteredData, filterState.excludedOnly, pendingRemovals, removalNow, removalFolder]);
 
   // How big the level is. A server-paged remote level reports its own size;
   // every other view holds all of its rows, so the list IS the count.
@@ -1286,12 +1324,17 @@ const DriveContainer: FC<{ isRecentFiles?: boolean }> = ({
       return formatBytes(remoteStorageStats.totalBytes, 2);
     }
 
+    if (driveStatsFailed) {
+      return STATS_UNAVAILABLE;
+    }
+
     return "0 B";
   }, [
     isRecentFiles,
     activeSyncFolderLabel,
     regularFilesData?.labelStats,
     remoteStorageStats,
+    driveStatsFailed,
   ]);
 
   // Handle search input change
@@ -1703,19 +1746,15 @@ const DriveContainer: FC<{ isRecentFiles?: boolean }> = ({
     });
     openedFromUrlRef.current = decision.key;
     if (!decision.open || !urlOpenLabel) return;
-    pendingSubfolderRef.current = urlOpenSubfolder ? { path: urlOpenSubfolder, missedOn: null } : null;
+    // From the drive's root: a page rooted at a folder (Captures in a folder
+    // of another drive) names its subfolders from that folder.
+    const openPath = openSubfolderInDrive(pinned, urlOpenSubfolder);
+    pendingSubfolderRef.current = openPath ? { path: openPath, missedOn: null } : null;
     // Pointed out once its folder is listed (`useDriveHighlight`). A folder
     // that never opens drops it after HIGHLIGHT_OPEN_LIMIT_MS, so it cannot
     // fire later when the user browses there on their own.
     setHighlightRequest(
-      urlOpenFile
-        ? {
-            label: urlOpenLabel,
-            folder: urlOpenSubfolder || "",
-            name: urlOpenFile,
-            until: Date.now() + HIGHLIGHT_OPEN_LIMIT_MS,
-          }
-        : null,
+      highlightRequestFromUrl({ label: urlOpenLabel, subfolder: urlOpenSubfolder, file: urlOpenFile }, Date.now(), pinned?.folder),
     );
     if (urlOpenRemote) {
       // A shared drive's browse label is not a name: show the one it came with.
@@ -1755,6 +1794,7 @@ const DriveContainer: FC<{ isRecentFiles?: boolean }> = ({
   }, [
     driveRoute,
     parent,
+    pinned,
     urlOpenLabel,
     urlOpenRemote,
     urlOpenName,
@@ -1774,10 +1814,12 @@ const DriveContainer: FC<{ isRecentFiles?: boolean }> = ({
   useEffect(() => {
     const wanted = pendingSubfolderRef.current;
     if (!wanted || isNested || isOnLocalView || isLoading) return;
+    // A page rooted at a folder jumps straight there (below).
+    if (pinnedOpenFolder(pinned, wanted.path)) return;
     const next = resolvePendingFolder(wanted, allData, getParam, basePath);
     pendingSubfolderRef.current = next.pending;
     if (next.url) router.push(next.url);
-  }, [allData, isNested, isOnLocalView, isLoading, router, getParam, basePath]);
+  }, [allData, isNested, isOnLocalView, isLoading, router, getParam, basePath, pinned]);
 
   // A page rooted at a folder inside a drive (captures kept in a folder of
   // another drive) lists that folder and what is under it, never the rest of
@@ -1789,10 +1831,25 @@ const DriveContainer: FC<{ isRecentFiles?: boolean }> = ({
     [basePath, pinned, drivePathsByLabel],
   );
   useEffect(() => {
-    if (!pinnedFolderUrl || isRecentFiles) return;
+    if (!pinnedFolderUrl || isRecentFiles || !pinned) return;
+    // "Show in folder" into the pinned folder or a folder under it: go
+    // there, built the way the root's own URL is, and point the file out
+    // once it is listed. The page never shows the drive's root to step in
+    // from, so the open is not left to the stepping above.
+    const wanted = pinnedOpenFolder(pinned, pendingSubfolderRef.current?.path);
+    if (wanted) {
+      pendingSubfolderRef.current = null;
+      const url = pinnedFolderHref(basePath, { ...pinned, folder: wanted }, drivePathsByLabel[pinned.label]);
+      if (url) {
+        router.replace(url);
+        return;
+      }
+    }
     if (isInsidePinnedFolder(pinned, isNested, urlSubFolderPath)) return;
     router.replace(pinnedFolderUrl);
-  }, [pinnedFolderUrl, isRecentFiles, pinned, isNested, urlSubFolderPath, router]);
+    // `highlightRequest`: a new "Show in folder" while the page is already
+    // inside its folder changes nothing else this effect reads.
+  }, [pinnedFolderUrl, isRecentFiles, pinned, isNested, urlSubFolderPath, router, basePath, drivePathsByLabel, highlightRequest]);
 
   // Build the breadcrumb path that lives in the drive header. Empty when
   // the user is on the Local cards view (DriveOnboarding); otherwise the
@@ -2079,8 +2136,17 @@ const DriveContainer: FC<{ isRecentFiles?: boolean }> = ({
       return remoteFileCount;
     }
 
+    if (driveStatsFailed) {
+      return STATS_UNAVAILABLE;
+    }
+
     return 0;
-  }, [activeSyncFolderLabel, remoteFileCount, regularFilesData?.labelStats]);
+  }, [
+    activeSyncFolderLabel,
+    remoteFileCount,
+    regularFilesData?.labelStats,
+    driveStatsFailed,
+  ]);
 
   // Handle file drop events
   useEffect(() => {
@@ -2417,6 +2483,8 @@ const DriveContainer: FC<{ isRecentFiles?: boolean }> = ({
             variant={isRecentFiles ? "compact" : "banner"}
           />
 
+          <DriveIndexerBanner error={indexerBannerError} />
+
           {(() => {
             // Drive content node — used both as a sibling (recent files) and
             // as children of DriveHeader (drive view, so it lives inside the
@@ -2659,6 +2727,7 @@ const DriveContainer: FC<{ isRecentFiles?: boolean }> = ({
             // both, so a breadcrumb crumb takes a drop like a folder row.
             return <DriveMoveProvider target={moveTarget}>{driveHeader}</DriveMoveProvider>;
           })()}
+          <SelectionBarRoom />
         </div>
       </FileSelectionProvider>
     );

@@ -12,7 +12,6 @@ import { BILLING_ROUTE } from "@/app/lib/routes";
 // without icons (the filter never touches them).
 const items = [
   { section: "sync", label: "Sync & Storage" },
-  { section: "wallets", label: "Wallets" },
   { section: "security", label: "Security" },
   { section: "vpn", label: "VPN Settings" },
   { section: "customize-rpc", label: "Customize RPC" },
@@ -21,42 +20,17 @@ const items = [
 const labels = (out: typeof items) => out.map((i) => i.section);
 
 describe("filterSettingsNavItems", () => {
-  it("hides wallets when the wallet gate is off", () => {
-    const out = filterSettingsNavItems(items, {
-      vpnEnabled: true,
-      walletEnabled: false,
-      apiTokenEnabled: true,
-    });
-    expect(labels(out)).toEqual(["sync", "security", "vpn", "customize-rpc"]);
-  });
-
   it("hides vpn when the vpn gate is off", () => {
     const out = filterSettingsNavItems(items, {
       vpnEnabled: false,
-      walletEnabled: true,
-      apiTokenEnabled: true,
-    });
-    expect(labels(out)).toEqual([
-      "sync",
-      "wallets",
-      "security",
-      "customize-rpc",
-    ]);
-  });
-
-  it("hides both gated entries when both flags are off, preserving order", () => {
-    const out = filterSettingsNavItems(items, {
-      vpnEnabled: false,
-      walletEnabled: false,
       apiTokenEnabled: true,
     });
     expect(labels(out)).toEqual(["sync", "security", "customize-rpc"]);
   });
 
-  it("keeps every entry when both flags are on", () => {
+  it("keeps every entry when the flags are on", () => {
     const out = filterSettingsNavItems(items, {
       vpnEnabled: true,
-      walletEnabled: true,
       apiTokenEnabled: true,
     });
     expect(out).toEqual(items);
@@ -66,7 +40,7 @@ describe("filterSettingsNavItems", () => {
 /**
  * The API token is a full-access credential for calling the Hippius API
  * directly — something done from scripts and the console, not from the
- * desktop app. Hidden here rather than deleted, same as wallet and VPN.
+ * desktop app. Hidden here rather than deleted, same as VPN.
  */
 describe("the API token entry", () => {
   const items = [{ section: "api-key" }, { section: "security" }];
@@ -74,7 +48,6 @@ describe("the API token entry", () => {
   it("is dropped when the feature is off", () => {
     const out = filterSettingsNavItems(items, {
       vpnEnabled: true,
-      walletEnabled: true,
       apiTokenEnabled: false,
     });
     expect(out.map((i) => i.section)).toEqual(["security"]);
@@ -83,7 +56,6 @@ describe("the API token entry", () => {
   it("is kept when the feature is on", () => {
     const out = filterSettingsNavItems(items, {
       vpnEnabled: true,
-      walletEnabled: true,
       apiTokenEnabled: true,
     });
     expect(out.map((i) => i.section)).toEqual(["api-key", "security"]);
@@ -98,19 +70,24 @@ describe("the API token entry", () => {
  * consulted the flag.
  */
 describe("resolveSettingsSection", () => {
-  const allOn = { vpnEnabled: true, walletEnabled: true, apiTokenEnabled: true };
-  const allOff = { vpnEnabled: false, walletEnabled: false, apiTokenEnabled: false };
+  const allOn = { vpnEnabled: true, apiTokenEnabled: true };
+  const allOff = { vpnEnabled: false, apiTokenEnabled: false };
 
   it("falls back to the default when a section is gated off", () => {
-    for (const section of ["api-key", "vpn", "wallets"]) {
+    for (const section of ["api-key", "vpn"]) {
       expect(resolveSettingsSection(section, allOff)).toBe(DEFAULT_SETTINGS_SECTION);
     }
   });
 
   it("honours a gated section when its feature is on", () => {
-    for (const section of ["api-key", "vpn", "wallets"]) {
+    for (const section of ["api-key", "vpn"]) {
       expect(resolveSettingsSection(section, allOn)).toBe(section);
     }
+  });
+
+  // The Wallets section is gone: an old link must not open an empty page.
+  it("sends the removed wallets section to the default", () => {
+    expect(resolveSettingsSection("wallets", allOn)).toBe(DEFAULT_SETTINGS_SECTION);
   });
 
   // Ungated sections are none of this resolver's business.
@@ -133,7 +110,7 @@ describe("resolveSettingsSection", () => {
  */
 describe("the Screenshots & Recording entry", () => {
   const items = [{ section: "sync" }, { section: CAPTURE_SETTINGS_SECTION }, { section: "security" }];
-  const base = { vpnEnabled: true, walletEnabled: true, apiTokenEnabled: true };
+  const base = { vpnEnabled: true, apiTokenEnabled: true };
 
   it("is shown only when capture is on and works here", () => {
     expect(filterSettingsNavItems(items, { ...base, captureEnabled: true }).map((i) => i.section)).toEqual([

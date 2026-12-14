@@ -37,7 +37,8 @@ const CARD_THUMB_MAX_DIM = 256;
 interface FileCardProps {
   file: FormattedUserFile;
   state: "success" | "pending" | "error";
-  onClick: () => void;
+  /** The card's click; Cmd/Ctrl and Shift on it select (see `CardView`). */
+  onClick: (e: React.MouseEvent) => void;
   actionMenu: React.ReactNode;
 }
 
@@ -264,14 +265,17 @@ const FileCard: React.FC<FileCardProps> = ({
         state === "error" && "bg-red-200/20 border-red-300",
         // Selection mode styles
         isSelectionMode && file.isAssigned && "cursor-pointer hover:scale-[1.02]",
-        isSelectionMode && file.isAssigned && isFileSelected(file) && "border-2 border-primary-50 bg-primary-90/10 shadow-lg",
         isSelectionMode && file.isAssigned && !isFileSelected(file) && "border-grey-dark-100 dark:border-black-300 hover:border-primary-50",
         // Disabled file styles
         isSelectionMode && !file.isAssigned && "opacity-50 cursor-not-allowed bg-grey-95 border-grey-90",
         // Normal mode styles
-        !isSelectionMode && "border-grey-dark-100 dark:border-black-300 cursor-pointer"
+        !isSelectionMode && "border-grey-dark-100 dark:border-black-300 cursor-pointer",
+        // Selected, in Select mode or by Cmd/Shift-click outside it. Last,
+        // and with its own `dark:` pair, so it wins over the normal border
+        // and fill in both themes.
+        file.isAssigned && isFileSelected(file) && "border-2 border-primary-50 bg-primary-90/10 shadow-lg dark:border-primary-50 dark:bg-primary-50/15"
       )}
-      onClick={() => {
+      onClick={(e) => {
         if (isSelectionMode) {
           // In selection mode, clicking anywhere should toggle selection only if file can be deleted
           if (file.isAssigned) {
@@ -279,7 +283,7 @@ const FileCard: React.FC<FileCardProps> = ({
           }
         } else {
           // Normal mode behavior
-          onClick();
+          onClick(e);
         }
       }}
     >

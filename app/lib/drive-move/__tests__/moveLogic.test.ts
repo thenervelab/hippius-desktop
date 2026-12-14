@@ -135,3 +135,31 @@ describe("shouldShowMoveHint", () => {
     expect(shouldShowMoveHint([{ isFolder: true }, { isFolder: false }], true)).toBe(false);
   });
 });
+
+describe("move feedback words", () => {
+  it("says Moving at once, into a drive when it is another one", async () => {
+    const { movingMessage } = await import("../moveLogic");
+    expect(movingMessage([file("Docs/a.txt")])).toBe('Moving "a.txt"…');
+    expect(movingMessage([file("a"), file("b")])).toBe("Moving 2 items…");
+    expect(movingMessage([file("a.txt")], "Team")).toBe('Moving "a.txt" to Team…');
+  });
+
+  it("names what could not be moved", async () => {
+    const { couldNotMoveTitle } = await import("../moveLogic");
+    expect(couldNotMoveTitle([file("a.txt")])).toBe('Couldn\'t move "a.txt"');
+    expect(couldNotMoveTitle([file("a"), file("b"), file("c")])).toBe("Couldn't move 3 items");
+  });
+
+  it("splits the items into the ones that moved and the ones still there", async () => {
+    const { splitMoveResults } = await import("../moveLogic");
+    const items = [file("Docs/a.txt"), file("Docs/b.txt"), file("Docs/c.txt")];
+    const result = (path: string, status: MoveItemResult["status"]) => ({ path, status });
+    const { moved, stayed } = splitMoveResults(items, [
+      result("Docs/a.txt", "moved"),
+      result("/Docs/b.txt", "failed"),
+      // c.txt has no answer at all: it is still where it was.
+    ]);
+    expect(moved.map((i) => i.path)).toEqual(["Docs/a.txt"]);
+    expect(stayed.map((i) => i.path)).toEqual(["Docs/b.txt", "Docs/c.txt"]);
+  });
+});

@@ -2,7 +2,7 @@
 /**
  * Main Login Form Component
  *
- * Displays OAuth login options (Google, Apple, GitHub) and Access Key option.
+ * Displays OAuth login options (Apple, Google, GitHub) and Access Key option.
  * Handles switching between OAuth flow and traditional access key authentication.
  */
 
@@ -37,8 +37,8 @@ export function LoginForm({
   // builds the macOS deep-link routing to `hippiusapp://` usually points at the
   // installed .app, not the dev binary, so we can't test OAuth end-to-end
   // without a full DMG rebuild. This panel short-circuits that: paste the
-  // callback URL the browser produced (copy it from the Network tab or the
-  // console's "Deep link URL" log on console.hippius.com/auth/callback),
+  // callback URL the browser produced (copy it from the Network tab on the
+  // Drive web app's drive.hippius.com/auth/callback, which never logs it),
   // hit "Inject", and the app routes through exactly the same Rust logic a
   // real deep link would trigger.
   //

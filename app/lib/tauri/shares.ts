@@ -67,6 +67,10 @@ export interface ServerCapabilities {
   share_comments?: boolean;
   /** Emails about views and comments on links. Absent on older servers. */
   share_notifications?: boolean;
+  /** The visit emails: a link's own email setting and the Return visits email. Absent on older servers. */
+  share_link_notifications?: boolean;
+  /** The NDA accepted and refused viewer emails. Absent on older servers. */
+  share_event_notifications?: boolean;
   /** Per-link view and comment counts on the share listing (hcfs #805). Absent on older servers. */
   share_listing_counts?: boolean;
   /** When the owner last looked at a link's Insights (hcfs #805). Absent on older servers. */
@@ -101,6 +105,8 @@ export interface ServerCapabilities {
   share_watermark_switch?: boolean;
   /** NDA accepts carry the signer's sealed name. Read by Rust only; listed so the type matches the wire. */
   share_nda_signer_names?: boolean;
+  /** Sealed account blobs, where saved NDAs are kept. Read by Rust only; listed so the type matches the wire. */
+  account_blobs?: boolean;
   /** Links per person. Read by Rust only; listed so the type matches the wire. */
   share_recipient_links?: boolean;
   /** Insights grouped by person. Read by Rust only; listed so the type matches the wire. */
@@ -548,6 +554,14 @@ export interface FolderShareSummary {
    * envelopes.
    */
   reshareOffered: boolean;
+  /**
+   * The link is off while its folder is in Drive Trash; a restore in place
+   * turns it back on. Read by Rust from the server's listing; `false` (or
+   * absent) when the server does not say, and on a revoked row.
+   */
+  paused?: boolean;
+  /** Off until the owner revokes it: its folder left Trash another way. Implies `paused`. */
+  held?: boolean;
 }
 
 /**
