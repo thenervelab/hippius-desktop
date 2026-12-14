@@ -776,7 +776,7 @@ impl AppState {
     /// helper.
     pub fn set_active_account(&self, account_id: &str, capabilities: crate::auth::state::AuthCapabilities) -> Result<(), crate::error::AppError> {
         let mut auth = self.auth.lock()?;
-        auth.substrate_address = Some(account_id.to_string());
+        auth.set_active_address(account_id);
         auth.capabilities = capabilities;
         Ok(())
     }

@@ -452,7 +452,7 @@ fn rehydrate_or_restored(state: &crate::app_state::AppState, addr: &str, auth_ty
             match state.auth.lock() {
                 Ok(mut auth) => {
                     auth.capabilities = AuthCapabilities::OAuthOnly;
-                    auth.substrate_address = Some(addr.to_string());
+                    auth.set_active_address(addr);
                     auth.mnemonic = Some(mnemonic);
                     info!("OAuth session restored from OS keychain — capability = OAuthOnly, mnemonic cached");
                     return RehydrateOutcome::AlreadyWritten;

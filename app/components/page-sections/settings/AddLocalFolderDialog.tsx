@@ -14,6 +14,7 @@ import { useWalletAuth } from "@/app/lib/wallet-auth-context";
 import {
   getHcfsConfig,
   saveHcfsConfig,
+  hcfsSetupFailureMessage,
 } from "@/app/lib/utils/hcfsConfigUtils";
 import { HcfsSetupDialog } from "./HcfsSetupDialog";
 import { useSetAtom } from "jotai";
@@ -262,7 +263,7 @@ export const AddLocalFolderDialog: React.FC<AddLocalFolderDialogProps> = ({
       await doAdd();
     } catch (err) {
       console.error("Failed to save HCFS config:", err);
-      toast.error("Sync setup failed. Please try again.");
+      toast.error(hcfsSetupFailureMessage(err));
     }
   };
 

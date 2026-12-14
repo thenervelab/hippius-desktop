@@ -32,6 +32,7 @@ import { fetchSyncFoldersWithStats } from "@/app/lib/tauri/syncFolders";
 import {
   getHcfsConfig,
   saveHcfsConfig,
+  hcfsSetupFailureMessage,
 } from "@/app/lib/utils/hcfsConfigUtils";
 import { HcfsSetupDialog } from "@/components/page-sections/settings/HcfsSetupDialog";
 import { Button } from "@/components/ui/button";
@@ -501,7 +502,7 @@ const DriveOnboarding: React.FC<DriveOnboardingProps> = ({
       setPendingAction(null);
     } catch (err) {
       console.error("Failed to save HCFS config:", err);
-      toast.error("Sync setup failed. Please try again.");
+      toast.error(hcfsSetupFailureMessage(err));
     }
   };
 

@@ -43,6 +43,9 @@ pub async fn auth_logout_internal(state: &crate::app_state::AppState, account_id
         auth.substrate_address = None;
         auth.eth_address = None;
         auth.mnemonic = None;
+        // A drive password held until the master existed goes with the
+        // session: nothing was written, and the next setup asks again.
+        auth.pending_drive_password = None;
     }
 
     // Reset the recovery gate so an OAuth account's `Pending` gate can't leak
@@ -83,9 +86,13 @@ pub(crate) async fn seal_drive_password_before_sign_out(state: &crate::app_state
             return;
         }
     };
+    // A drive password held in memory until the master existed is written
+    // (encrypted) by the resolution below when the master is reachable;
+    // otherwise `auth_logout_internal` drops it unwritten.
+    let held = state.auth.lock().is_ok_and(|a| a.pending_drive_password_for(account_id).is_some());
     match crate::crypto::store::has_plaintext_drive_password(pool, account_id).await {
-        Ok(false) => return,
-        Ok(true) => {}
+        Ok(false) if !held => return,
+        Ok(_) => {}
         Err(e) => {
             warn!("could not check the drive password before sign-out: {e}");
             return;

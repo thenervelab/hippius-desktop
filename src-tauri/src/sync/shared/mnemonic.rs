@@ -400,13 +400,26 @@ pub(crate) fn ensure_derived_mnemonic(folder_dir: &Path, master_path: &Path, pas
 /// Returns [`zeroize::Zeroizing<String>`] to ensure the mnemonic is wiped from
 /// memory when the caller drops it.
 ///
-/// Stages 2-4 can only succeed on a plaintext drive-password row; each one
-/// that does seals that row and caches the master for the session
-/// ([`adopt_master_from_plaintext_row`]), so the next call is a Stage 1 hit.
+/// Stages 2-4 can only succeed with the drive password in plaintext: a
+/// password held in memory until the master existed, or a plaintext row
+/// from an older build. Each one that does seals that row and caches the
+/// master for the session ([`adopt_master_from_plaintext_row`]), so the next
+/// call is a Stage 1 hit.
+///
+/// Every success also writes a drive password held in memory, encrypted
+/// ([`flush_pending_drive_password`]), so the row exists before any caller
+/// (`load_sync_config` in sync init) reads it.
 ///
 /// Takes `&AppState` to access both the DB pool and the live drive registry
 /// without relying on global state.
 pub async fn get_mnemonic_for_account(app_state: &crate::app_state::AppState, account_id: &str) -> Result<zeroize::Zeroizing<String>> {
+    let master = resolve_master(app_state, account_id).await?;
+    flush_pending_drive_password(app_state, account_id, &master).await;
+    Ok(master)
+}
+
+/// The five stages of [`get_mnemonic_for_account`].
+async fn resolve_master(app_state: &crate::app_state::AppState, account_id: &str) -> Result<zeroize::Zeroizing<String>> {
     // Stage 1: in-memory cache populated by login_with_mnemonic or
     // ensure_sync_mnemonic (OAuth). Gated on the active account so a
     // stale cache from a previous account never leaks.
@@ -419,7 +432,7 @@ pub async fn get_mnemonic_for_account(app_state: &crate::app_state::AppState, ac
     // Stage 2: master mnemonic on disk.
     let master_path = master_mnemonic_path(account_id)?;
     if master_path.exists()
-        && let Ok(drive_password) = get_drive_password(pool, account_id, None).await
+        && let Some(drive_password) = plaintext_drive_password(app_state, pool, account_id).await
     {
         // Stringify both sides before the await below: the upstream error type
         // is not `Send`, and a match scrutinee lives across its arms.
@@ -442,7 +455,7 @@ pub async fn get_mnemonic_for_account(app_state: &crate::app_state::AppState, ac
     warn!("Master mnemonic not found at {:?}, falling back to per-folder mnemonic", master_path);
     let first_drive = app_state.sync.drive_managers().await.into_iter().next();
     if let Some((label, arc)) = first_drive
-        && let Ok(drive_password) = get_drive_password(pool, account_id, None).await
+        && let Some(drive_password) = plaintext_drive_password(app_state, pool, account_id).await
     {
         // Released before the seal below so the drive lock is not held across
         // a database write.
@@ -469,7 +482,7 @@ pub async fn get_mnemonic_for_account(app_state: &crate::app_state::AppState, ac
         .await?;
 
     if let Some((path, lbl)) = result
-        && let Ok(drive_password) = get_drive_password(pool, account_id, None).await
+        && let Some(drive_password) = plaintext_drive_password(app_state, pool, account_id).await
     {
         let folder_dir = config_dir_for_folder(account_id, &lbl)?;
         let manager = DriveManager::new(PathBuf::from(&path), folder_dir);
@@ -530,6 +543,110 @@ async fn adopt_master_from_plaintext_row(
     master
 }
 
+/// The drive password in plaintext for Stages 2-4 of
+/// [`get_mnemonic_for_account`]: the one held in memory until the master
+/// existed (newest, so it wins), else a plaintext row from an older build.
+/// `None` when the row is encrypted (then the master is needed to read it).
+async fn plaintext_drive_password(
+    app_state: &crate::app_state::AppState,
+    pool: &sqlx::SqlitePool,
+    account_id: &str,
+) -> Option<zeroize::Zeroizing<String>> {
+    let held = app_state.auth.lock().ok().and_then(|a| a.pending_drive_password_for(account_id));
+    match held {
+        Some(p) => Some(p.password),
+        None => get_drive_password(pool, account_id, None).await.ok(),
+    }
+}
+
+/// Write the drive password held in memory for `account_id` (see
+/// `AuthInfo::pending_drive_password`), encrypted under `master`, then forget
+/// it. Called wherever the master comes into hand: every
+/// [`get_mnemonic_for_account`] success and the `ensure_sync_mnemonic` mint.
+///
+/// Like [`seal_plaintext_drive_password`], it first makes sure
+/// `master_enc_mnemonic.json` holds `master` under that password (writing
+/// the file when there is none), so the encrypted row never depends on a
+/// master kept only in memory. When the file holds something else the
+/// password stays held, and nothing is written.
+///
+/// An encrypted row that appeared in the meantime (the recovery password
+/// written by signup, unlock or rotation) wins: the held copy is dropped
+/// unwritten ([`crate::sync::config::save_hcfs_config_if_unset`]).
+///
+/// Best-effort: failures are logged and the copy stays held for the next
+/// resolution to retry.
+pub(crate) async fn flush_pending_drive_password(app_state: &crate::app_state::AppState, account_id: &str, master: &str) {
+    let held = match app_state.auth.lock() {
+        Ok(auth) => auth.pending_drive_password_for(account_id),
+        Err(e) => {
+            warn!("could not read the held drive password: {e}");
+            return;
+        }
+    };
+    let Some(held) = held else { return };
+    let Ok(pool) = app_state.pool() else { return };
+    // Skip the key check when an encrypted row already won.
+    match has_existing_encrypted_row(pool, account_id).await {
+        Ok(true) => {
+            forget_held(app_state, account_id, &held.password);
+            return;
+        }
+        Ok(false) => {}
+        Err(e) => {
+            warn!(error = %e, "could not check the stored drive password; keeping the new one until the next try");
+            return;
+        }
+    }
+    match master_file_holds_master(account_id, &held.password, master).await {
+        Ok(true) => {}
+        Ok(false) => {
+            warn!("drive password not saved yet: the saved key on this computer does not open to the session's master with it");
+            return;
+        }
+        Err(e) => {
+            warn!(error = %e, "drive password not saved yet: could not save the key on this computer first");
+            return;
+        }
+    }
+    match crate::sync::config::save_hcfs_config_if_unset(pool, account_id, &held.server_url, &held.password, master).await {
+        Ok(_) => forget_held(app_state, account_id, &held.password),
+        Err(e) => warn!(error = %e, "could not save the drive password; keeping it until the next try"),
+    }
+}
+
+fn forget_held(app_state: &crate::app_state::AppState, account_id: &str, password: &str) {
+    if let Ok(mut auth) = app_state.auth.lock() {
+        auth.forget_pending_drive_password(account_id, Some(password));
+    }
+}
+
+async fn has_existing_encrypted_row(pool: &sqlx::SqlitePool, account_id: &str) -> Result<bool> {
+    let row: Option<(i32,)> = sqlx::query_as("SELECT COALESCE(encryption_version, 0) FROM hcfs_config WHERE owner = ?")
+        .bind(account_key(account_id))
+        .fetch_optional(pool)
+        .await?;
+    Ok(row.is_some_and(|(v,)| v > 0))
+}
+
+/// Open this account's `master_enc_mnemonic.json` with `password`, if it
+/// exists and the password opens it. PBKDF2, so off the executor.
+pub(crate) async fn open_saved_master_with(account_id: &str, password: &str) -> Option<zeroize::Zeroizing<String>> {
+    let path = master_mnemonic_path(account_id).ok()?;
+    let password = zeroize::Zeroizing::new(password.to_string());
+    tokio::task::spawn_blocking(move || {
+        if !path.exists() {
+            return None;
+        }
+        hcfs_client::auth::recover_mnemonic(&path, &password)
+            .ok()
+            .map(|m| zeroize::Zeroizing::new(m.to_string()))
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
 /// Stage 1 of [`get_mnemonic_for_account`]: the active account's cached
 /// master, if any.
 fn cached_master(app_state: &crate::app_state::AppState, account_id: &str) -> Result<Option<zeroize::Zeroizing<String>>> {
@@ -562,7 +679,14 @@ pub(crate) async fn seal_plaintext_drive_password(pool: &sqlx::SqlitePool, accou
             return;
         }
     }
-    match master_file_holds_master(pool, account_id, master).await {
+    let password = match get_drive_password(pool, account_id, None).await {
+        Ok(p) => p,
+        Err(e) => {
+            warn!(error = %e, "could not read the stored drive password; will retry when the master is next available");
+            return;
+        }
+    };
+    match master_file_holds_master(account_id, &password, master).await {
         Ok(true) => {}
         Ok(false) => {
             warn!("drive password left unencrypted: the saved key on this computer does not open to the session's master with it");
@@ -578,14 +702,15 @@ pub(crate) async fn seal_plaintext_drive_password(pool: &sqlx::SqlitePool, accou
     }
 }
 
-/// Does `master_enc_mnemonic.json` hold `master` under the account's
-/// plaintext drive password? Writes it there when the file does not exist
-/// (the first-setup mint, and devices from before the master file), the same
-/// write `auto_init_sync` makes. An existing file is never overwritten.
-/// PBKDF2 either way, so it runs off the executor; it is reached only while a
-/// plaintext row exists, so once per account.
-async fn master_file_holds_master(pool: &sqlx::SqlitePool, account_id: &str, master: &str) -> Result<bool> {
-    let password = get_drive_password(pool, account_id, None).await?;
+/// Does `master_enc_mnemonic.json` hold `master` under `password` (the
+/// account's drive password, in plaintext)? Writes it there when the file
+/// does not exist (the first-setup mint, and devices from before the master
+/// file), the same write `auto_init_sync` makes. An existing file is never
+/// overwritten. PBKDF2 either way, so it runs off the executor; it is
+/// reached only while a plaintext password is waiting to be encrypted, so
+/// once per account.
+async fn master_file_holds_master(account_id: &str, password: &str, master: &str) -> Result<bool> {
+    let password = zeroize::Zeroizing::new(password.to_string());
     let path = master_mnemonic_path(account_id)?;
     let master = zeroize::Zeroizing::new(master.to_string());
     tokio::task::spawn_blocking(move || -> Result<bool> {
@@ -765,13 +890,16 @@ pub async fn ensure_sync_mnemonic(state: tauri::State<'_, crate::app_state::AppS
     state.auth.lock()?.cache_session_mnemonic(&account_id, (*generated).clone());
 
     // `has_existing_mnemonic_state` lets a mint through only when no
-    // encrypted row exists, so a plaintext row saved before there was any
-    // master (first drive setup on an OAuth account) may still be here. The
+    // encrypted row exists, so a plaintext row an older build saved before
+    // there was any master may still be here. The
     // new master is the account's master from now on: seal the row under it
     // so it does not stay plaintext. The seal first saves the new master to
     // `master_enc_mnemonic.json` under that password, so a quit before sync
     // init writes it cannot leave the row sealed under a master kept nowhere.
     seal_plaintext_drive_password(state.pool()?, &account_id, &generated).await;
+    // The same for a drive password held in memory because there was no
+    // master when it was chosen: it is written now, encrypted, and forgotten.
+    flush_pending_drive_password(&state, &account_id, &generated).await;
 
     // Same rationale as the fast-recovery branch above — the FE
     // races `ensure_sync_mnemonic` with `initSync`, so emit

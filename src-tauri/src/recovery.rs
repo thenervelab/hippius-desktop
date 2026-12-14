@@ -1069,7 +1069,7 @@ async fn validate_master_against_existing_folders(pool: &SqlitePool, account_id:
 /// `derive_folder_mnemonic(master, label)`.
 async fn align_drive_password(pool: &SqlitePool, account_id: &str, server_url: &str, master: &str, new_password: &str) -> Result<()> {
     crate::sync::mnemonic::reencrypt_all_folder_mnemonics(pool, account_id, master, new_password).await?;
-    crate::sync::config::save_hcfs_config_internal(pool, account_id, server_url, new_password, Some(master)).await?;
+    crate::sync::config::save_hcfs_config_internal(pool, account_id, server_url, new_password, master).await?;
     Ok(())
 }
 
@@ -2329,7 +2329,7 @@ mod tests {
         let (pool, master) = setup_folder_failure("alpha", "beta", account).await;
 
         // Pre-seed the DB password under the OLD value.
-        crate::sync::config::save_hcfs_config_internal(&pool, account, "https://example.invalid", "old canonical password", Some(&master))
+        crate::sync::config::save_hcfs_config_internal(&pool, account, "https://example.invalid", "old canonical password", &master)
             .await
             .unwrap();
 
@@ -2384,7 +2384,7 @@ mod tests {
             .await
             .expect("seed sync_paths");
         // Seal an encrypted (version=1) drive password under the real master.
-        crate::sync::config::save_hcfs_config_internal(&pool, account, "https://example.invalid", "drive pw", Some(VALIDATION_MASTER))
+        crate::sync::config::save_hcfs_config_internal(&pool, account, "https://example.invalid", "drive pw", VALIDATION_MASTER)
             .await
             .expect("seal encrypted drive password");
 
@@ -2419,7 +2419,7 @@ mod tests {
         let account = "5TestValidateNoFoldersRow";
         let pool = setup_validation_pool().await;
         // No sync_paths rows at all; only the encrypted drive-password row.
-        crate::sync::config::save_hcfs_config_internal(&pool, account, "https://example.invalid", DRIVE_PW, Some(VALIDATION_MASTER))
+        crate::sync::config::save_hcfs_config_internal(&pool, account, "https://example.invalid", DRIVE_PW, VALIDATION_MASTER)
             .await
             .expect("seal encrypted drive password");
 
@@ -2576,7 +2576,7 @@ mod tests {
     async fn probe_drive_password_confirms_matching_master_and_refuses_wrong() {
         let account = "5TestProbeDrivePw";
         let pool = setup_validation_pool().await;
-        crate::sync::config::save_hcfs_config_internal(&pool, account, "", DRIVE_PW, Some(VALIDATION_MASTER))
+        crate::sync::config::save_hcfs_config_internal(&pool, account, "", DRIVE_PW, VALIDATION_MASTER)
             .await
             .expect("encrypt drive_password");
 
@@ -3017,7 +3017,7 @@ mod tests {
         hcfs_client::auth::save_encrypted_mnemonic(&master_path, file_master, LOCAL_PW).unwrap();
 
         let pool = local_unlock_pool().await;
-        crate::sync::config::save_hcfs_config_internal(&pool, LOCAL_ACCOUNT, "", LOCAL_PW, Some(LOCAL_MASTER))
+        crate::sync::config::save_hcfs_config_internal(&pool, LOCAL_ACCOUNT, "", LOCAL_PW, LOCAL_MASTER)
             .await
             .unwrap();
         sqlx::query("INSERT INTO sync_paths (owner, path, type, label, timestamp) VALUES (?, '/tmp/local-unlock-docs', 'private', 'docs', 0)")
