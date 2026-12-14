@@ -124,11 +124,17 @@ pub async fn save_hcfs_config(
     store_drive_password(&state, &account_id, &server_url, Zeroizing::new(drive_password), None).await
 }
 
+/// A save refused because this computer's saved key does not open with the
+/// password typed.
+pub(crate) const DRIVE_PASSWORD_MUST_OPEN_SAVED_KEY: &str =
+    "Enter the password you already use to unlock Hippius on this computer. Nothing was changed.";
+
 /// Store a drive password the user chose, encrypted under the account's
 /// master. It is never written unencrypted:
 ///
 /// - With a master (`supplied_master`, else whatever this session can
-///   resolve): written encrypted.
+///   resolve): written encrypted, once this computer's saved key opens with
+///   the password (saved under it when there is none; refused otherwise).
 /// - The account has a master on this computer that this session cannot
 ///   open (the saved key or an encrypted row exists): the saved key is tried
 ///   with the typed password, and when that opens it the master is cached and
@@ -160,6 +166,15 @@ pub(crate) async fn store_drive_password(
             let Some(m) = crate::sync::mnemonic::open_saved_master_with(account_id, &password).await else {
                 return Err(crate::error::AppError::NotReady(crate::error::NotReadyKind::MasterMnemonicUnrecoverable));
             };
+            // The file sitting in this account's directory does not make its
+            // seed this account's master: it must agree with the encrypted
+            // row and the folder seals (Unlock's folder guard) before it is
+            // cached or the row rewritten under it. A refusal leaves Unlock
+            // as the way forward.
+            if let Err(e) = crate::recovery::guard_local_master(pool, account_id, &m).await {
+                tracing::warn!(error = %e, "drive password not saved: the saved key on this computer did not pass the account check");
+                return Err(crate::error::AppError::NotReady(crate::error::NotReadyKind::MasterMnemonicUnrecoverable));
+            }
             state.auth.lock()?.cache_session_mnemonic(account_id, (*m).clone());
             m
         }
@@ -170,6 +185,15 @@ pub(crate) async fn store_drive_password(
             return Ok(());
         }
     };
+    // The saved key on this computer must open with the password the row
+    // will hold, or the next sign-in (which leaves only the row and the file)
+    // could not open it with that password. Writes the file when there is
+    // none; refuses a password the existing file does not open to this
+    // master. A caller-supplied master is exempt: `setup_and_init_sync`
+    // writes the file under the new password itself.
+    if supplied_master.is_none() && !crate::sync::mnemonic::master_file_holds_master(account_id, &password, &master).await? {
+        return Err(crate::error::AppError::Validation(DRIVE_PASSWORD_MUST_OPEN_SAVED_KEY.into()));
+    }
     save_hcfs_config_internal(pool, account_id, server_url, &password, &master).await?;
     // The row now holds the password; a copy held from an earlier save
     // before the master existed is superseded.
@@ -208,8 +232,16 @@ pub(crate) async fn get_hcfs_config_internal(pool: &SqlitePool, account_id: &str
 #[tauri::command]
 pub async fn get_hcfs_config(state: tauri::State<'_, crate::app_state::AppState>, account_id: String) -> Result<HcfsConfigResult> {
     let account_id = state.require_session_account(&account_id)?;
-    let stored = get_hcfs_config_internal(state.pool()?, &account_id).await?;
-    let pending = state.auth.lock()?.pending_drive_password_for(&account_id);
+    session_hcfs_config(&state, &account_id).await
+}
+
+/// [`get_hcfs_config_internal`] as this session sees it: a drive password
+/// held in memory until the master exists counts as set. Every "has the user
+/// chosen a drive password?" question goes through here (the IPC, capture
+/// setup, the migration flow), so none of them asks again for one just given.
+pub(crate) async fn session_hcfs_config(state: &crate::app_state::AppState, account_id: &str) -> Result<HcfsConfigResult> {
+    let stored = get_hcfs_config_internal(state.pool()?, account_id).await?;
+    let pending = state.auth.lock()?.pending_drive_password_for(account_id);
     Ok(with_pending(stored, pending.as_ref()))
 }
 
@@ -672,6 +704,101 @@ mod tests {
             get_drive_password(&pool, SAVE_ACCOUNT, Some(SAVE_MASTER)).await.unwrap().as_str(),
             "drive pw"
         );
+        // With no saved key on this computer it is saved under the password
+        // first, so the row never depends on a master kept only in memory.
+        let path = crate::sync::mnemonic::master_mnemonic_path(SAVE_ACCOUNT).unwrap();
+        assert_eq!(hcfs_client::auth::recover_mnemonic(&path, "drive pw").unwrap().to_string(), SAVE_MASTER);
+    }
+
+    /// The master is in hand but this computer's saved key opens with a
+    /// different password: writing the new one to the row would leave the
+    /// next sign-in (row encrypted, key cached nowhere) unable to open the
+    /// key with the password just chosen. Refused, nothing written.
+    #[tokio::test]
+    #[expect(clippy::await_holding_lock, reason = "HOME_LOCK on a current-thread runtime; see test_helpers.rs")]
+    async fn a_password_the_saved_key_does_not_open_with_is_refused() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let _home = crate::test_helpers::set_test_home(tmp.path());
+        let (app, pool) = save_app().await;
+        save_master_file("unlock pw", SAVE_MASTER);
+        app_state(&app)
+            .auth
+            .lock()
+            .unwrap()
+            .cache_session_mnemonic(SAVE_ACCOUNT, SAVE_MASTER.into());
+
+        let err = save_hcfs_config(app.state(), SAVE_ACCOUNT.into(), String::new(), "new pw".into())
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(&err, crate::error::AppError::Validation(m) if m == DRIVE_PASSWORD_MUST_OPEN_SAVED_KEY),
+            "got {err:?}"
+        );
+        assert_eq!(row(&pool).await, None);
+
+        // The password the saved key opens with is accepted.
+        save_hcfs_config(app.state(), SAVE_ACCOUNT.into(), String::new(), "unlock pw".into())
+            .await
+            .unwrap();
+        assert_eq!(
+            get_drive_password(&pool, SAVE_ACCOUNT, Some(SAVE_MASTER)).await.unwrap().as_str(),
+            "unlock pw"
+        );
+    }
+
+    /// A password held in memory is newer than a plaintext row from an older
+    /// build: minting the master writes the held one, and the old one does
+    /// not win by being encrypted first.
+    #[tokio::test]
+    #[expect(clippy::await_holding_lock, reason = "HOME_LOCK on a current-thread runtime; see test_helpers.rs")]
+    async fn a_held_password_wins_over_an_older_plaintext_row_at_the_mint() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let _home = crate::test_helpers::set_test_home(tmp.path());
+        let (app, pool) = save_app().await;
+        sqlx::query("INSERT INTO hcfs_config (owner, server_url, drive_password, encryption_version) VALUES (?, '', 'old pw', 0)")
+            .bind(account_key(SAVE_ACCOUNT))
+            .execute(&pool)
+            .await
+            .unwrap();
+        save_hcfs_config(app.state(), SAVE_ACCOUNT.into(), String::new(), "new pw".into())
+            .await
+            .unwrap();
+        assert_eq!(held(&app).as_deref(), Some("new pw"));
+
+        crate::sync::mnemonic::ensure_sync_mnemonic(app.state(), SAVE_ACCOUNT.into())
+            .await
+            .expect("mints the first master");
+        let master = app_state(&app).auth.lock().unwrap().mnemonic.clone().unwrap();
+
+        assert_eq!(get_drive_password(&pool, SAVE_ACCOUNT, Some(&master)).await.unwrap().as_str(), "new pw");
+        let path = crate::sync::mnemonic::master_mnemonic_path(SAVE_ACCOUNT).unwrap();
+        assert_eq!(hcfs_client::auth::recover_mnemonic(&path, "new pw").unwrap().to_string(), *master);
+        assert_eq!(held(&app), None);
+    }
+
+    /// A held password counts as chosen for every "has the user set a drive
+    /// password?" question, not only the setup dialogs' IPC.
+    #[tokio::test]
+    #[expect(clippy::await_holding_lock, reason = "HOME_LOCK on a current-thread runtime; see test_helpers.rs")]
+    async fn a_held_password_counts_as_set_for_the_migration_flow() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let _home = crate::test_helpers::set_test_home(tmp.path());
+        let (app, _pool) = save_app().await;
+        let before = crate::sync::migration::start_migration_flow(app.state(), SAVE_ACCOUNT.into())
+            .await
+            .unwrap();
+        assert_eq!(before.next_step, "setup");
+
+        save_hcfs_config(app.state(), SAVE_ACCOUNT.into(), String::new(), "drive pw".into())
+            .await
+            .unwrap();
+        let after = crate::sync::migration::start_migration_flow(app.state(), SAVE_ACCOUNT.into())
+            .await
+            .unwrap();
+        assert_eq!(
+            after.next_step, "progress",
+            "the setup dialog must not come back for a password just chosen"
+        );
     }
 
     fn app_state(app: &tauri::App<tauri::test::MockRuntime>) -> tauri::State<'_, crate::app_state::AppState> {
@@ -843,6 +970,38 @@ mod tests {
             app_state(&app).auth.lock().unwrap().mnemonic.as_deref().map(String::as_str),
             Some(SAVE_MASTER)
         );
+    }
+
+    /// The saved key opens with the typed password but holds a different
+    /// seed from the one the encrypted row was written under (a stale file):
+    /// that seed is not this account's master, so it is neither cached nor
+    /// used to rewrite the row, and the save is refused toward Unlock.
+    #[tokio::test]
+    #[expect(clippy::await_holding_lock, reason = "HOME_LOCK on a current-thread runtime; see test_helpers.rs")]
+    async fn a_saved_key_that_disagrees_with_the_encrypted_row_is_not_adopted() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let _home = crate::test_helpers::set_test_home(tmp.path());
+        let (app, pool) = save_app().await;
+        save_hcfs_config_internal(&pool, SAVE_ACCOUNT, "", "real pw", SAVE_MASTER).await.unwrap();
+        save_master_file("typed pw", OTHER_MASTER);
+        let before = row(&pool).await;
+
+        let err = save_hcfs_config(app.state(), SAVE_ACCOUNT.into(), String::new(), "typed pw".into())
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(
+                err,
+                crate::error::AppError::NotReady(crate::error::NotReadyKind::MasterMnemonicUnrecoverable)
+            ),
+            "got {err:?}"
+        );
+        assert_eq!(row(&pool).await, before, "the row under the real master is untouched");
+        assert_eq!(
+            get_drive_password(&pool, SAVE_ACCOUNT, Some(SAVE_MASTER)).await.unwrap().as_str(),
+            "real pw"
+        );
+        assert!(app_state(&app).auth.lock().unwrap().mnemonic.is_none(), "the stale seed is not cached");
     }
 
     /// An encrypted row written after the in-memory save (the recovery

@@ -643,6 +643,18 @@ async fn unlock_with_local_password_inner(state: &crate::app_state::AppState, ac
     Ok(())
 }
 
+/// The folder guard [`unlock_with_local_password`] runs, for a seed opened
+/// from this computer's `master_enc_mnemonic.json` by any other path that goes
+/// on to cache it or write under it (`sync::config::store_drive_password`):
+/// refuses a seed that does not open the encrypted drive-password row or
+/// derive this account's own folder seals, so a stale file never replaces
+/// the evidence of the real master. Local only, no network, and writes
+/// nothing; with no such evidence it passes, as the file is then the only
+/// candidate there is.
+pub(crate) async fn guard_local_master(pool: &SqlitePool, account_id: &str, master: &str) -> Result<()> {
+    validate_master_against_existing_folders(pool, account_id, master, GuardFlow::LocalUnlock).await
+}
+
 /// Open `master_enc_mnemonic.json` with `password` (PBKDF2, off the executor).
 ///
 /// A wrong password changes nothing on disk. hcfs-client re-seals a legacy

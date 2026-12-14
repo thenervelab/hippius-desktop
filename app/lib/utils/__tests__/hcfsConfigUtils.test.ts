@@ -7,6 +7,7 @@ vi.mock("@tauri-apps/api/core", () => ({
 
 import {
   HCFS_SETUP_FAILED,
+  HCFS_SETUP_LOCKED,
   hcfsSetupFailureMessage,
   saveHcfsConfig,
 } from "../hcfsConfigUtils";
@@ -31,7 +32,9 @@ describe("saveHcfsConfig", () => {
     invokeMock.mockRejectedValue(LOCKED);
     await expect(saveHcfsConfig("5Acct", "", "pw")).rejects.toBe(LOCKED);
     expect(appStore.get(syncRequiresReauthAtom)).toBe(true);
-    expect(hcfsSetupFailureMessage(LOCKED)).toBe(LOCKED.message);
+    // Points at Unlock, never Rust's shared "sign in again" line.
+    expect(hcfsSetupFailureMessage(LOCKED)).toBe(HCFS_SETUP_LOCKED);
+    expect(hcfsSetupFailureMessage(LOCKED)).not.toMatch(/sign in again/i);
   });
 
   it("leaves the banner alone for any other failure", async () => {
@@ -40,6 +43,18 @@ describe("saveHcfsConfig", () => {
     await expect(saveHcfsConfig("5Acct", "", "pw")).rejects.toBe(other);
     expect(appStore.get(syncRequiresReauthAtom)).toBe(false);
     expect(hcfsSetupFailureMessage(other)).toBe(HCFS_SETUP_FAILED);
+  });
+
+  it("shows Rust's own sentence for a refused password, without the banner", async () => {
+    const refused = {
+      kind: "Validation",
+      message:
+        "Enter the password you already use to unlock Hippius on this computer. Nothing was changed.",
+    };
+    invokeMock.mockRejectedValue(refused);
+    await expect(saveHcfsConfig("5Acct", "", "pw")).rejects.toBe(refused);
+    expect(appStore.get(syncRequiresReauthAtom)).toBe(false);
+    expect(hcfsSetupFailureMessage(refused)).toBe(refused.message);
   });
 
   it("does not raise the banner on success", async () => {

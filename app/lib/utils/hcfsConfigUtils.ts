@@ -3,6 +3,7 @@ import { appStore } from "@/app/lib/store/jotaiStore";
 import { syncRequiresReauthAtom } from "@/app/lib/global-atoms/unpinAtoms";
 import {
   isMasterMnemonicUnrecoverable,
+  isValidationError,
   tauriErrorDetail,
 } from "@/app/lib/utils/dispatchTauriError";
 
@@ -18,6 +19,8 @@ export interface InitSyncResult {
 }
 
 export const HCFS_SETUP_FAILED = "Sync setup failed. Please try again.";
+export const HCFS_SETUP_LOCKED =
+  "Your drive password wasn't saved because this computer is locked. Unlock it, then try again.";
 
 /**
  * Save the drive password the user chose. Rust never stores it unencrypted:
@@ -46,12 +49,18 @@ export async function saveHcfsConfig(
 }
 
 /**
- * Toast copy for a failed `saveHcfsConfig`: Rust's own words when the key
- * is locked (the banner carries the unlock button), the generic line
- * otherwise.
+ * Toast copy for a failed `saveHcfsConfig`. A locked key gets its own line
+ * pointing at Unlock (the banner raised above carries the button): Rust's
+ * message for that error kind is shared with sync, chat and migration and
+ * says to sign in again, which is not the way forward for a save. A
+ * `Validation` refusal is already worded by Rust for the user (a password
+ * this computer's saved key does not open with) and is shown as is.
  */
 export function hcfsSetupFailureMessage(err: unknown): string {
   if (isMasterMnemonicUnrecoverable(err)) {
+    return HCFS_SETUP_LOCKED;
+  }
+  if (isValidationError(err)) {
     return tauriErrorDetail(err) || HCFS_SETUP_FAILED;
   }
   return HCFS_SETUP_FAILED;

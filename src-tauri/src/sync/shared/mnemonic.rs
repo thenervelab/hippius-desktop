@@ -539,6 +539,10 @@ async fn adopt_master_from_plaintext_row(
         Ok(mut auth) => auth.cache_session_mnemonic(account_id, (*master).clone()),
         Err(e) => warn!("could not cache the resolved master for the session: {e}"),
     }
+    // A password held in memory is newer than a plaintext row: write it
+    // first, or sealing the row would leave an encrypted row that wins over
+    // it and the held password would be dropped unwritten.
+    flush_pending_drive_password(app_state, account_id, &master).await;
     seal_plaintext_drive_password(pool, account_id, &master).await;
     master
 }
@@ -709,7 +713,7 @@ pub(crate) async fn seal_plaintext_drive_password(pool: &sqlx::SqlitePool, accou
 /// overwritten. PBKDF2 either way, so it runs off the executor; it is
 /// reached only while a plaintext password is waiting to be encrypted, so
 /// once per account.
-async fn master_file_holds_master(account_id: &str, password: &str, master: &str) -> Result<bool> {
+pub(crate) async fn master_file_holds_master(account_id: &str, password: &str, master: &str) -> Result<bool> {
     let password = zeroize::Zeroizing::new(password.to_string());
     let path = master_mnemonic_path(account_id)?;
     let master = zeroize::Zeroizing::new(master.to_string());
@@ -896,10 +900,11 @@ pub async fn ensure_sync_mnemonic(state: tauri::State<'_, crate::app_state::AppS
     // so it does not stay plaintext. The seal first saves the new master to
     // `master_enc_mnemonic.json` under that password, so a quit before sync
     // init writes it cannot leave the row sealed under a master kept nowhere.
-    seal_plaintext_drive_password(state.pool()?, &account_id, &generated).await;
-    // The same for a drive password held in memory because there was no
-    // master when it was chosen: it is written now, encrypted, and forgotten.
+    // A drive password held in memory because there was no master when it
+    // was chosen is written first, encrypted, and forgotten: it is newer than
+    // any plaintext row, which then has nothing left to seal.
     flush_pending_drive_password(&state, &account_id, &generated).await;
+    seal_plaintext_drive_password(state.pool()?, &account_id, &generated).await;
 
     // Same rationale as the fast-recovery branch above — the FE
     // races `ensure_sync_mnemonic` with `initSync`, so emit

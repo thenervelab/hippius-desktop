@@ -90,17 +90,20 @@ pub(crate) async fn seal_drive_password_before_sign_out(state: &crate::app_state
     // (encrypted) by the resolution below when the master is reachable;
     // otherwise `auth_logout_internal` drops it unwritten.
     let held = state.auth.lock().is_ok_and(|a| a.pending_drive_password_for(account_id).is_some());
-    match crate::crypto::store::has_plaintext_drive_password(pool, account_id).await {
+    let plaintext_on_disk = match crate::crypto::store::has_plaintext_drive_password(pool, account_id).await {
         Ok(false) if !held => return,
-        Ok(_) => {}
+        Ok(on_disk) => on_disk,
         Err(e) => {
             warn!("could not check the drive password before sign-out: {e}");
             return;
         }
-    }
+    };
     match crate::sync::mnemonic::get_mnemonic_for_account(state, account_id).await {
         Ok(master) => crate::sync::mnemonic::seal_plaintext_drive_password(pool, account_id, &master).await,
-        Err(e) => warn!("drive password left unencrypted at sign-out: the master is not available ({e})"),
+        // Only a row from an older build is ever on disk unencrypted; a held
+        // password was never written and goes with the session.
+        Err(e) if plaintext_on_disk => warn!("drive password left unencrypted at sign-out: the master is not available ({e})"),
+        Err(e) => info!("drive password chosen this session not saved: the master is not available ({e})"),
     }
 }
 
