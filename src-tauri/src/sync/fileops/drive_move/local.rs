@@ -38,19 +38,52 @@ use crate::sync::migrate::folder_entries_materialize::safe_join_under_root;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+/// Whether `rel` is a drive-relative path of plain `/`-separated names: not
+/// empty, no leading `/`, no empty, `.` or `..` segment, no NUL.
+///
+/// Deliberately looser than `normalize_drive_path` (which also refuses `\`
+/// and an `X:` start in a path the person typed): those are legal in a
+/// macOS or Linux file name, and on Windows [`safe_join_under_root`] refuses
+/// the components they would form.
+pub(crate) fn is_plain_plan_path(rel: &str) -> bool {
+    !rel.is_empty() && !rel.contains('\0') && rel.split('/').all(|seg| !seg.is_empty() && seg != "." && seg != "..")
+}
+
 /// `root` joined with a drive-relative plan path, or `None` when the path
-/// is empty or has any segment that is not a plain name (`..`, `.`, an
-/// empty segment, an absolute root or drive prefix).
+/// is not [plain](is_plain_plan_path), has an absolute root or drive
+/// prefix, or runs through a folder below `root` that is a symlink (or a
+/// Windows junction).
 ///
 /// [`safe_join_under_root`] checks components, and `Path::components`
 /// silently folds `a//b` and `a/./b` into `a/b`, so the raw segments are
 /// checked first: the server never names a path that way, and a path it
-/// did not mean is not one to act on.
+/// did not mean is not one to act on. The link check is because the path
+/// text alone says nothing about where a linked folder leads: reading,
+/// writing or removing through one would act outside the drive.
 pub(crate) fn join_plan_path(root: &Path, rel: &str) -> Option<PathBuf> {
-    if rel.split('/').any(|seg| seg.is_empty() || seg == "." || seg == "..") {
+    if !is_plain_plan_path(rel) {
         return None;
     }
-    safe_join_under_root(root, rel)
+    let joined = safe_join_under_root(root, rel)?;
+    (!runs_through_a_link(root, &joined)).then_some(joined)
+}
+
+/// Whether any existing entry between `root` (exclusive) and `path`
+/// (inclusive) is a symlink. `root` itself may sit under a linked folder
+/// (`/tmp` on macOS); that is the drive's own location, not a detour.
+/// Entries that do not exist yet are created as real folders later.
+fn runs_through_a_link(root: &Path, path: &Path) -> bool {
+    let Ok(below) = path.strip_prefix(root) else { return true };
+    let mut at = root.to_path_buf();
+    for component in below.components() {
+        at.push(component);
+        match at.symlink_metadata() {
+            Ok(meta) if meta.file_type().is_symlink() => return true,
+            Ok(_) => {}
+            Err(_) => return false,
+        }
+    }
+    false
 }
 
 /// What a file looked like when its bytes were read for the copy. A file
@@ -94,7 +127,8 @@ pub struct PlacementReport {
     /// Files left for the engines (changed since read, or a taken path).
     pub left: usize,
     /// Files and folders whose path would leave its drive's folder (`..`,
-    /// an absolute path, an empty segment): nothing was done for them.
+    /// an absolute path, an empty segment, a linked folder on the way):
+    /// nothing was done for them.
     pub refused: usize,
 }
 
@@ -388,6 +422,63 @@ mod tests {
         assert!(src.join("ok.txt").exists());
         assert!(!dst.join("landed.txt").exists());
         assert_eq!(std::fs::read_dir(&dst).unwrap().count(), 0);
+    }
+
+    /// A folder inside a drive that is a link to somewhere else: nothing is
+    /// written, read or removed through it, on either side of the move.
+    #[cfg(unix)]
+    #[test]
+    fn a_linked_folder_inside_a_drive_is_never_followed() {
+        let outer = tempfile::tempdir().unwrap();
+        let src = outer.path().join("src");
+        let dst = outer.path().join("dst");
+        let elsewhere = outer.path().join("elsewhere");
+        for dir in [&src, &dst, &elsewhere] {
+            std::fs::create_dir_all(dir).unwrap();
+        }
+        std::os::unix::fs::symlink(&elsewhere, dst.join("Albums")).unwrap();
+        std::os::unix::fs::symlink(&elsewhere, src.join("Linked")).unwrap();
+        let outside = write(&elsewhere, "a.txt", "outside");
+        let in_drive = write(&src, "Trip/b.txt", "b");
+        let scratch = tempfile::tempdir().unwrap();
+        let downloaded = scratch.path().join("plain");
+        std::fs::write(&downloaded, "copy").unwrap();
+
+        let files = [
+            // Destination under the linked folder: not placed, source kept.
+            LocalFile {
+                source: Some(("Trip/b.txt".into(), in_drive)),
+                downloaded: None,
+                dest_rel: "Albums/Trip/b.txt".into(),
+            },
+            LocalFile {
+                source: None,
+                downloaded: Some(downloaded),
+                dest_rel: "Albums/c.txt".into(),
+            },
+            // Source under the linked folder: never removed.
+            LocalFile {
+                source: Some(("Linked/a.txt".into(), outside)),
+                downloaded: None,
+                dest_rel: "a.txt".into(),
+            },
+        ];
+        let report = place_after_commit(Some(&src), Some(&dst), &files, &["Linked".into()]);
+
+        assert_eq!(report.refused, 4);
+        assert_eq!((report.placed, report.removed), (0, 0));
+        assert_eq!(std::fs::read_to_string(elsewhere.join("a.txt")).unwrap(), "outside");
+        assert!(!elsewhere.join("Trip").exists());
+        assert!(!elsewhere.join("c.txt").exists());
+        assert!(src.join("Trip/b.txt").exists());
+        assert!(!dst.join("a.txt").exists());
+        assert!(join_plan_path(&src, "Linked").is_none());
+        assert_eq!(join_plan_path(&src, "Trip/b.txt"), Some(src.join("Trip/b.txt")));
+        assert_eq!(
+            join_plan_path(&dst, "New/x.txt"),
+            Some(dst.join("New/x.txt")),
+            "a folder not made yet is fine"
+        );
     }
 
     #[test]

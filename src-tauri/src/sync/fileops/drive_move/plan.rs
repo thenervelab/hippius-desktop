@@ -247,11 +247,11 @@ fn unusable(source: &ItemSource) -> Option<&'static str> {
 
 /// Whether every file row of a folder listing names a plain drive-relative
 /// path (no `..`, `.`, empty segment or leading `/`), as it must to become a
-/// path on disk after the commit.
+/// path on disk after the commit. Not `normalize_drive_path`: a `\` in a
+/// synced file's name is legal on macOS and Linux and must not stop its
+/// folder from moving.
 fn listing_is_placeable(tree: &RemoteFolderTree) -> bool {
-    tree.files
-        .iter()
-        .all(|entry| normalize_drive_path(&entry.path).is_ok_and(|p| !p.is_empty() && p == entry.path))
+    tree.files.iter().all(|entry| super::local::is_plain_plan_path(&entry.path))
 }
 
 /// The name a listed entry is known by in its folder, lowercased.
@@ -430,6 +430,26 @@ mod tests {
         assert_eq!(plan.settled[0].1.status, MoveStatus::Failed);
         assert!(plan.copies.is_empty());
         assert!(plan.folders.is_empty());
+    }
+
+    #[test]
+    fn a_backslash_in_a_synced_file_name_does_not_stop_its_folder_moving() {
+        // Legal in a macOS or Linux file name, so a synced folder can hold it.
+        let tree = RemoteFolderTree {
+            directory_paths: vec!["Trip".into()],
+            files: vec![entry("Trip/a\\b.txt", 1), entry("Trip/C:notes.txt", 2)],
+        };
+        let plan = plan_move(
+            &[item("Trip", true, ClashChoice::Ask)],
+            &[ItemSource::Folder(tree)],
+            "",
+            "",
+            "Albums",
+            &HashMap::new(),
+        );
+        assert!(plan.settled.is_empty(), "{:?}", plan.settled);
+        assert_eq!(plan.copies.len(), 2);
+        assert_eq!(plan.folders.len(), 1);
     }
 
     #[test]
