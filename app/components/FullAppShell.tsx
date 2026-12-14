@@ -57,8 +57,11 @@ function ThemedToaster() {
  * do not download or parse polkadot, react-query or framer-motion.
  */
 export default function FullAppShell({ children }: { children: React.ReactNode }) {
-  // A reload skips the old page's cleanup: drop whatever capture protection
-  // its reveal surfaces left on, before anything new can ask for it.
+  // A reload skips the old page's cleanup: the first call from this page load
+  // drops whatever capture protection the old page left on. This reset makes
+  // sure that call happens even when nothing on the new page reveals a
+  // secret. It removes only its own holder, so a reveal surface whose effect
+  // ran first (child effects run before this one) stays protected.
   useEffect(() => {
     void resetMainWindowCaptureProtection();
   }, []);

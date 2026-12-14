@@ -8,8 +8,6 @@ import { invoke } from "@tauri-apps/api/core";
  * holder, and the window stays protected while any holder wants it.
  */
 
-const COMMAND = "set_main_window_capture_protected";
-
 interface CaptureProtectionStatus {
   protected: boolean;
   supported: boolean;
@@ -36,11 +34,16 @@ let reportedUnsupported = false;
 function send(holder: string, protect: boolean): Promise<void> {
   const call = queue.then(async () => {
     try {
-      const status = await invoke<CaptureProtectionStatus>(COMMAND, {
-        page: PAGE_ID,
-        holder,
-        protected: protect,
-      });
+      // A string literal, so the IPC contract test sees this call: a renamed
+      // command would otherwise only show up as a warning at runtime.
+      const status = await invoke<CaptureProtectionStatus>(
+        "set_main_window_capture_protected",
+        {
+          page: PAGE_ID,
+          holder,
+          protected: protect,
+        }
+      );
       if (protect && status && !status.supported && !reportedUnsupported) {
         reportedUnsupported = true;
         console.info(
