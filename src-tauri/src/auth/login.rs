@@ -76,7 +76,14 @@ pub async fn login_with_mnemonic(
     logout_time_minutes: Option<i64>,
 ) -> Result<LoginResult, AppError> {
     info!("Login initiated via mnemonic");
-    let mnemonic = Zeroizing::new(mnemonic);
+    // Canonicalise once, before anything is derived, cached or stored: a
+    // phrase pasted with extra spaces, line breaks or capitals must land on
+    // the same sentence everywhere it is used (`auth::mnemonic::canonical_phrase`).
+    // Refusal stays `Other`, the kind this command always returned for a bad phrase.
+    let mnemonic = crate::auth::mnemonic::canonical_phrase(&Zeroizing::new(mnemonic)).map_err(|e| match e {
+        AppError::Crypto(msg) => AppError::Other(msg),
+        other => other,
+    })?;
 
     // Run the challenge-response BEFORE writing AuthInfo, so a failed
     // login leaves the previous session intact.
@@ -181,7 +188,8 @@ pub async fn login_with_mnemonic(
 #[tauri::command]
 pub fn validate_mnemonic(mnemonic: String) -> bool {
     let mnemonic = zeroize::Zeroizing::new(mnemonic);
-    bip39::Mnemonic::parse_in_normalized(bip39::Language::English, &mnemonic).is_ok()
+    // Same rule as `login_with_mnemonic`, so a phrase this accepts logs in.
+    crate::auth::mnemonic::canonical_phrase(&mnemonic).is_ok()
 }
 
 /// Generates a new 12-word BIP-39 mnemonic.
@@ -206,6 +214,14 @@ mod tests {
             validate_mnemonic(VALID_MNEMONIC.to_string()),
             "Expected a valid 12-word BIP-39 mnemonic to be accepted"
         );
+    }
+
+    /// Spacing and capitals do not make a valid phrase invalid, so what this
+    /// accepts is what `login_with_mnemonic` logs in with.
+    #[test]
+    fn validate_mnemonic_accepts_messy_spacing_and_case() {
+        assert!(validate_mnemonic(format!("  {}\n", VALID_MNEMONIC.replace(' ', "  "))));
+        assert!(validate_mnemonic(VALID_MNEMONIC.to_uppercase()));
     }
 
     #[test]
