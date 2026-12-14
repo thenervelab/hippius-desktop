@@ -32,9 +32,11 @@ pub const PAYMENT_HOSTS: &[&str] = &["checkout.stripe.com", "billing.stripe.com"
 /// Parse `raw` and return it if it is an `https` link to a [`PAYMENT_HOSTS`]
 /// host on the default port with no userinfo. Host comparison is
 /// case-insensitive (the parser lowercases it) and ignores one trailing dot
-/// (the fully-qualified spelling of the same host).
+/// (the fully-qualified spelling of the same host). The returned URL always
+/// carries the plain host: a browser treats `checkout.stripe.com.` as a
+/// different origin, on which Stripe's own page does not load.
 pub fn checked_payment_url(raw: &str) -> Result<reqwest::Url, AppError> {
-    let Ok(url) = reqwest::Url::parse(raw.trim()) else {
+    let Ok(mut url) = reqwest::Url::parse(raw.trim()) else {
         warn!(reason = "unparseable", "Refused a payment link from the billing API");
         return Err(AppError::UntrustedPaymentLink);
     };
@@ -53,7 +55,15 @@ pub fn checked_payment_url(raw: &str) -> Result<reqwest::Url, AppError> {
         None
     };
     match reason {
-        None => Ok(url),
+        None => {
+            if host.ends_with('.') {
+                let plain = host.trim_end_matches('.').to_string();
+                if url.set_host(Some(&plain)).is_err() {
+                    return Err(AppError::UntrustedPaymentLink);
+                }
+            }
+            Ok(url)
+        }
         Some(reason) => {
             // Scheme and host only: the path and query of a checkout link
             // name the payment session.
@@ -116,7 +126,7 @@ mod tests {
             "  https://checkout.stripe.com/c/pay/cs_1  ",
         ] {
             let url = checked_payment_url(raw).unwrap_or_else(|e| panic!("{raw} refused: {e:?}"));
-            assert!(url.as_str().starts_with("https://checkout.stripe.com"), "{raw} -> {url}");
+            assert_eq!(url.as_str(), "https://checkout.stripe.com/c/pay/cs_1", "{raw}");
         }
     }
 
@@ -164,7 +174,7 @@ mod tests {
     fn a_forwarded_response_carries_the_checked_link() {
         let mut body = json!({ "intent_id": "i1", "checkout_url": "https://Checkout.Stripe.com./c/pay/cs_1" });
         check_payment_link_field(&mut body, "checkout_url").unwrap();
-        assert_eq!(body["checkout_url"], "https://checkout.stripe.com./c/pay/cs_1");
+        assert_eq!(body["checkout_url"], "https://checkout.stripe.com/c/pay/cs_1");
         assert_eq!(body["intent_id"], "i1");
     }
 
