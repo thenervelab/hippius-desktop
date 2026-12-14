@@ -451,7 +451,12 @@ fn restore_identity_check_routes_through_verified_derive() {
     // guard, not a hand-rolled compare, or the H-3/H-4 phantom-identity
     // class can reappear through a second, subtly-different copy.
     let src = source("src/auth/session_restore.rs");
-    let body = slice_between(&src, "fn load_keychain_identity(", "\n}\n");
+    let load = slice_between(&src, "fn load_keychain_identity(", "\n}\n");
+    assert!(
+        load.contains("identity_from_stored("),
+        "load_keychain_identity must decide a found phrase through identity_from_stored"
+    );
+    let body = slice_between(&src, "fn identity_from_stored(", "\n}\n");
     assert!(
         body.contains("derive_verified_keys("),
         "load_keychain_identity must decide identity via derive_verified_keys (audit H-3/H-4)"
