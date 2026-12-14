@@ -61,6 +61,42 @@ pub async fn auth_logout_internal(state: &crate::app_state::AppState, account_id
     Ok(())
 }
 
+/// Encrypt this account's drive-password row if it is still plaintext
+/// (`encryption_version = 0`), using the master this session can still
+/// resolve.
+///
+/// Sign-out deletes the session's copy of the master (`AuthInfo` and the OS
+/// keychain), but a plaintext drive password next to `master_enc_mnemonic.json`
+/// would still open it from disk with nobody signed in. So this runs BEFORE
+/// [`auth_logout_internal`]: afterwards the master is no longer reachable to
+/// seal with. Resolution goes through `get_mnemonic_for_account`, whose disk
+/// fallbacks seal the row themselves; the explicit seal after it covers the
+/// session-cache hit.
+///
+/// Best-effort: every failure is a `warn!` and sign-out continues. When no
+/// master can be resolved at all, the row stays as it was.
+pub(crate) async fn seal_drive_password_before_sign_out(state: &crate::app_state::AppState, account_id: &str) {
+    let pool = match state.pool() {
+        Ok(pool) => pool,
+        Err(e) => {
+            warn!("pool unavailable; drive password not checked before sign-out: {e}");
+            return;
+        }
+    };
+    match crate::crypto::store::has_plaintext_drive_password(pool, account_id).await {
+        Ok(false) => return,
+        Ok(true) => {}
+        Err(e) => {
+            warn!("could not check the drive password before sign-out: {e}");
+            return;
+        }
+    }
+    match crate::sync::mnemonic::get_mnemonic_for_account(state, account_id).await {
+        Ok(master) => crate::sync::mnemonic::seal_plaintext_drive_password(pool, account_id, &master).await,
+        Err(e) => warn!("drive password left unencrypted at sign-out: the master is not available ({e})"),
+    }
+}
+
 /// Full logout: stops sync, clears auth state, clears sync progress.
 ///
 /// Bundles sync teardown, auth-state clearing, and progress cleanup into one
@@ -111,6 +147,9 @@ pub async fn logout_full(app: tauri::AppHandle, account_id: String) -> Result<()
     //    The post-logout cleanups below are best-effort and only run once the
     //    session is genuinely cleared.
     let state = app.state::<crate::app_state::AppState>();
+    // 1d. Seal a plaintext drive password while the master is still in hand —
+    //     MUST precede step 2, which drops it. Best-effort, never blocks.
+    seal_drive_password_before_sign_out(&state, &account_id).await;
     auth_logout_internal(&state, &account_id).await?;
 
     // 2b. Stop the viewer's video stream and forget its tokens, so no URL
@@ -157,4 +196,119 @@ pub async fn logout_full(app: tauri::AppHandle, account_id: String) -> Result<()
     crate::chat::notify::clear_unread_badge(&app);
 
     Ok(())
+}
+
+#[cfg(test)]
+#[expect(
+    clippy::await_holding_lock,
+    reason = "Tests hold HOME_LOCK across awaits to serialise $HOME overrides. #[tokio::test] runs on a current-thread runtime so awaits don't contend on this lock — see test_helpers.rs."
+)]
+mod tests {
+    use super::*;
+    use crate::app_state::AppState;
+    use crate::auth::account_key::account_key;
+    use crate::error::NotReadyKind;
+    use sqlx::SqlitePool;
+
+    const ACCOUNT: &str = "5SignOutSealsThePlaintextDrivePassword000000000";
+    const MASTER: &str = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+    const LEGACY_PW: &str = "legacy plaintext drive password";
+
+    /// A signed-in device from an older build: production schema, a plaintext
+    /// drive-password row, and the master sealed under that password on disk.
+    /// Keychains are disabled so sign-out never touches the developer's own.
+    async fn legacy_signed_in_device(home: &std::path::Path) -> (AppState, SqlitePool) {
+        // SAFETY: test-only, process-global flags set to a constant value —
+        // the same pattern as `auth_session_repo::tests::setup_db`.
+        unsafe {
+            std::env::set_var("HIPPIUS_DISABLE_TOKEN_KEYCHAIN", "1");
+            std::env::set_var("HIPPIUS_DISABLE_MNEMONIC_KEYCHAIN", "1");
+        }
+        let master_path = crate::sync::mnemonic::master_mnemonic_path(ACCOUNT).unwrap();
+        assert!(master_path.starts_with(home));
+        std::fs::create_dir_all(master_path.parent().unwrap()).unwrap();
+        hcfs_client::auth::save_encrypted_mnemonic(&master_path, MASTER, LEGACY_PW).unwrap();
+
+        let pool = SqlitePool::connect("sqlite::memory:").await.unwrap();
+        crate::utils::schema::ensure_table_schema(&pool).await.unwrap();
+        sqlx::query("INSERT INTO hcfs_config (owner, server_url, drive_password, encryption_version) VALUES (?, '', ?, 0)")
+            .bind(account_key(ACCOUNT))
+            .bind(LEGACY_PW)
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        let state = AppState::new();
+        state.set_pool(pool.clone());
+        state
+            .set_active_account(ACCOUNT, crate::auth::state::AuthCapabilities::OAuthOnly)
+            .unwrap();
+        (state, pool)
+    }
+
+    async fn version_of(pool: &SqlitePool) -> i32 {
+        sqlx::query_as::<_, (i32,)>("SELECT encryption_version FROM hcfs_config WHERE owner = ?")
+            .bind(account_key(ACCOUNT))
+            .fetch_one(pool)
+            .await
+            .unwrap()
+            .0
+    }
+
+    async fn assert_master_not_rebuildable(state: &AppState) {
+        let after = crate::sync::mnemonic::get_mnemonic_for_account(state, ACCOUNT).await;
+        assert!(
+            matches!(after, Err(AppError::NotReady(NotReadyKind::MasterMnemonicUnrecoverable))),
+            "after sign-out the master must not open from disk alone"
+        );
+    }
+
+    /// The session holds the master (Stage 1): sign-out seals the row before
+    /// it drops the master, and afterwards nothing on disk opens it.
+    #[tokio::test]
+    async fn sign_out_seals_a_plaintext_row_with_the_session_master() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let _home = crate::test_helpers::set_test_home(tmp.path());
+        let (state, pool) = legacy_signed_in_device(tmp.path()).await;
+        state.auth.lock().unwrap().cache_session_mnemonic(ACCOUNT, MASTER.to_string());
+
+        seal_drive_password_before_sign_out(&state, ACCOUNT).await;
+        auth_logout_internal(&state, ACCOUNT).await.unwrap();
+
+        assert_eq!(version_of(&pool).await, 2);
+        assert_master_not_rebuildable(&state).await;
+        // Signing back in with the master still reads the same password.
+        let pw = crate::sync::config::get_drive_password(&pool, ACCOUNT, Some(MASTER)).await.unwrap();
+        assert_eq!(pw.as_str(), LEGACY_PW);
+    }
+
+    /// No master cached (a keychain-less OAuth restore): sign-out opens it
+    /// from the plaintext row one last time and seals the row.
+    #[tokio::test]
+    async fn sign_out_seals_a_plaintext_row_with_nothing_cached() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let _home = crate::test_helpers::set_test_home(tmp.path());
+        let (state, pool) = legacy_signed_in_device(tmp.path()).await;
+
+        seal_drive_password_before_sign_out(&state, ACCOUNT).await;
+        auth_logout_internal(&state, ACCOUNT).await.unwrap();
+
+        assert_eq!(version_of(&pool).await, 2);
+        assert_master_not_rebuildable(&state).await;
+    }
+
+    /// Nothing to seal with (the master file is gone): sign-out still
+    /// completes and the row is left as it was.
+    #[tokio::test]
+    async fn sign_out_is_not_blocked_when_no_master_is_available() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let _home = crate::test_helpers::set_test_home(tmp.path());
+        let (state, pool) = legacy_signed_in_device(tmp.path()).await;
+        std::fs::remove_file(crate::sync::mnemonic::master_mnemonic_path(ACCOUNT).unwrap()).unwrap();
+
+        seal_drive_password_before_sign_out(&state, ACCOUNT).await;
+        auth_logout_internal(&state, ACCOUNT).await.unwrap();
+
+        assert_eq!(version_of(&pool).await, 0);
+    }
 }

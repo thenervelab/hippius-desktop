@@ -526,3 +526,17 @@ fn auth_logout_clears_persisted_credentials_before_in_memory_auth() {
         "persisted credentials must be cleared before AuthInfo is wiped"
     );
 }
+
+#[test]
+fn logout_seals_the_drive_password_before_dropping_the_master() {
+    // Sealing needs the master; `auth_logout_internal` drops the session's
+    // copy of it. Run in the other order, a plaintext drive password survives
+    // sign-out and still opens the master from disk.
+    let src = strip_rust_comments(&source("src/auth/logout.rs"));
+    let body = slice_between(&src, "pub async fn logout_full", "\n}\n");
+    let seal = body
+        .find("seal_drive_password_before_sign_out(")
+        .expect("logout_full must seal a plaintext drive password");
+    let clear = body.find("auth_logout_internal(").expect("logout_full must clear auth state");
+    assert!(seal < clear, "the seal must run before auth_logout_internal drops the master");
+}

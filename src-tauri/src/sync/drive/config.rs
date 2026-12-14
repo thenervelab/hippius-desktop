@@ -122,18 +122,8 @@ pub async fn save_hcfs_config(
     let db = state.pool()?;
     let owner = account_key(&account_id);
 
-    let (stored_password, enc_version) = {
-        let guard = state.auth.lock()?;
-        match guard.mnemonic.as_deref() {
-            Some(m) => {
-                let key = store::drive_password_key(m, &account_id)?;
-                // encryption_version = 2: AEAD with the account id bound as AAD (audit R-33).
-                let encrypted = store::encrypt_with_aad(&key, &drive_password, account_id.as_bytes())?;
-                (encrypted, 2i32)
-            }
-            None => (drive_password, 0i32),
-        }
-    };
+    let master = master_for_sealing(&state, &account_id).await;
+    let (stored_password, enc_version) = seal_for_storage(&account_id, &drive_password, master.as_deref().map(String::as_str))?;
 
     sqlx::query(
         r"
@@ -240,6 +230,46 @@ pub(crate) async fn get_drive_password(pool: &SqlitePool, account_id: &str, mnem
     }
 }
 
+/// The account's master, if this session can produce it, for sealing a
+/// drive password about to be saved.
+///
+/// Resolved through [`crate::sync::mnemonic::get_mnemonic_for_account`] (the
+/// session cache first, then the on-disk fallbacks, which seal a plaintext
+/// row they open and cache the master). `None` only when there genuinely is
+/// no master yet — first drive setup on an OAuth account before
+/// `ensure_sync_mnemonic` has minted or recovered one — or this device
+/// cannot open it without the unlock password.
+pub(crate) async fn master_for_sealing(state: &crate::app_state::AppState, account_id: &str) -> Option<Zeroizing<String>> {
+    crate::sync::mnemonic::get_mnemonic_for_account(state, account_id)
+        .await
+        .ok()
+        .filter(|m| !m.is_empty())
+}
+
+/// Encode `drive_password` for the `hcfs_config` row: `(value, encryption_version)`.
+///
+/// With the master: version 2, AEAD under the master-derived key with the
+/// account id bound as AAD (audit R-33). Without it: version 0, plaintext.
+///
+/// The plaintext fallback remains because a drive password can be saved
+/// before the account has any master to seal it with (first drive setup on
+/// an OAuth account, before `ensure_sync_mnemonic` mints or recovers one),
+/// and refusing to save would block that setup. It does not stay plaintext:
+/// every point the master later comes into hand seals it
+/// (`crypto::store::migrate_if_needed` from `ensure_sync_mnemonic`,
+/// `get_mnemonic_for_account`'s disk fallbacks, login, restore, unlock-password
+/// changes, and sign-out).
+fn seal_for_storage(account_id: &str, drive_password: &str, master: Option<&str>) -> Result<(String, i32)> {
+    match master {
+        Some(m) => {
+            let key = store::drive_password_key(m, account_id)?;
+            let encrypted = store::encrypt_with_aad(&key, drive_password, account_id.as_bytes())?;
+            Ok((encrypted, 2))
+        }
+        None => Ok((drive_password.to_string(), 0)),
+    }
+}
+
 /// Read the sync path for a specific label from the database.
 pub(crate) async fn get_sync_path_for_label(pool: &SqlitePool, account_id: &str, label: &str) -> Result<String> {
     let db = pool;
@@ -310,7 +340,9 @@ pub(crate) async fn load_sync_config(pool: &SqlitePool, account_id: &str, label:
 /// Internal version of save_hcfs_config (no tauri::State wrapper).
 ///
 /// When `mnemonic` is provided, the drive password is encrypted before storing.
-/// Falls back to plaintext storage (encryption_version=0) when unavailable.
+/// Falls back to plaintext storage (encryption_version=0) when unavailable —
+/// see [`seal_for_storage`]. A caller holding `AppState` should pass
+/// [`master_for_sealing`]'s answer rather than only what its own caller sent.
 pub(crate) async fn save_hcfs_config_internal(
     pool: &sqlx::SqlitePool,
     account_id: &str,
@@ -323,15 +355,7 @@ pub(crate) async fn save_hcfs_config_internal(
     validate_server_url(server_url)?;
     let owner = account_key(account_id);
 
-    let (stored_password, enc_version) = match mnemonic {
-        Some(m) => {
-            let key = store::drive_password_key(m, account_id)?;
-            // encryption_version = 2: AEAD with the account id bound as AAD (audit R-33).
-            let encrypted = store::encrypt_with_aad(&key, drive_password, account_id.as_bytes())?;
-            (encrypted, 2i32)
-        }
-        None => (drive_password.to_string(), 0i32),
-    };
+    let (stored_password, enc_version) = seal_for_storage(account_id, drive_password, mnemonic)?;
 
     sqlx::query(
         r"
@@ -520,5 +544,101 @@ mod tests {
             health_probe_url("https://arion.hippius.com/"),
             Some("https://arion.hippius.com//health".to_string())
         );
+    }
+
+    // ── saving the drive password seals it whenever a master exists ──
+
+    const SAVE_ACCOUNT: &str = "5SaveHcfsConfigSealsTheDrivePassword00000000000";
+    const SAVE_MASTER: &str = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+
+    /// Production schema, an active session for `SAVE_ACCOUNT`, managed by a
+    /// mock app so the IPC commands can be called as Tauri calls them.
+    async fn save_app() -> (tauri::App<tauri::test::MockRuntime>, SqlitePool) {
+        use tauri::Manager;
+        let pool = SqlitePool::connect("sqlite::memory:").await.unwrap();
+        crate::utils::schema::ensure_table_schema(&pool).await.unwrap();
+        let state = crate::app_state::AppState::new();
+        state.set_pool(pool.clone());
+        state
+            .set_active_account(SAVE_ACCOUNT, crate::auth::state::AuthCapabilities::OAuthOnly)
+            .unwrap();
+        let app = tauri::test::mock_app();
+        app.manage(state);
+        (app, pool)
+    }
+
+    async fn saved_row(pool: &SqlitePool) -> (String, i32) {
+        sqlx::query_as("SELECT drive_password, encryption_version FROM hcfs_config WHERE owner = ?")
+            .bind(account_key(SAVE_ACCOUNT))
+            .fetch_one(pool)
+            .await
+            .unwrap()
+    }
+
+    #[test]
+    fn seal_for_storage_encrypts_with_a_master_and_only_falls_back_without_one() {
+        let (sealed, v) = seal_for_storage(SAVE_ACCOUNT, "pw", Some(SAVE_MASTER)).unwrap();
+        assert_eq!(v, 2);
+        let key = store::drive_password_key(SAVE_MASTER, SAVE_ACCOUNT).unwrap();
+        assert_eq!(&*store::decrypt_with_aad(&key, &sealed, SAVE_ACCOUNT.as_bytes()).unwrap(), "pw");
+
+        assert_eq!(seal_for_storage(SAVE_ACCOUNT, "pw", None).unwrap(), ("pw".to_string(), 0));
+    }
+
+    #[tokio::test]
+    #[expect(clippy::await_holding_lock, reason = "HOME_LOCK on a current-thread runtime; see test_helpers.rs")]
+    async fn save_hcfs_config_seals_with_the_session_master() {
+        use tauri::Manager;
+        let tmp = tempfile::TempDir::new().unwrap();
+        let _home = crate::test_helpers::set_test_home(tmp.path());
+        let (app, pool) = save_app().await;
+        app.state::<crate::app_state::AppState>()
+            .auth
+            .lock()
+            .unwrap()
+            .cache_session_mnemonic(SAVE_ACCOUNT, SAVE_MASTER.to_string());
+
+        save_hcfs_config(app.state(), SAVE_ACCOUNT.into(), String::new(), "drive pw".into())
+            .await
+            .unwrap();
+
+        let (stored, version) = saved_row(&pool).await;
+        assert_eq!(version, 2);
+        assert_ne!(stored, "drive pw");
+        assert_eq!(
+            get_drive_password(&pool, SAVE_ACCOUNT, Some(SAVE_MASTER)).await.unwrap().as_str(),
+            "drive pw"
+        );
+    }
+
+    /// First drive setup before the account has any master: the only case
+    /// still written in plaintext, and minting the master seals it.
+    #[tokio::test]
+    #[expect(clippy::await_holding_lock, reason = "HOME_LOCK on a current-thread runtime; see test_helpers.rs")]
+    async fn a_plaintext_save_without_a_master_is_sealed_once_one_is_minted() {
+        use tauri::Manager;
+        let tmp = tempfile::TempDir::new().unwrap();
+        let _home = crate::test_helpers::set_test_home(tmp.path());
+        let (app, pool) = save_app().await;
+
+        save_hcfs_config(app.state(), SAVE_ACCOUNT.into(), String::new(), "drive pw".into())
+            .await
+            .unwrap();
+        assert_eq!(saved_row(&pool).await, ("drive pw".to_string(), 0), "no master yet: plaintext fallback");
+
+        crate::sync::mnemonic::ensure_sync_mnemonic(app.state(), SAVE_ACCOUNT.into())
+            .await
+            .expect("mints the first master");
+
+        let master = app
+            .state::<crate::app_state::AppState>()
+            .auth
+            .lock()
+            .unwrap()
+            .mnemonic
+            .clone()
+            .expect("the minted master is cached");
+        assert_eq!(saved_row(&pool).await.1, 2, "the plaintext row must be sealed under the new master");
+        assert_eq!(get_drive_password(&pool, SAVE_ACCOUNT, Some(&master)).await.unwrap().as_str(), "drive pw");
     }
 }

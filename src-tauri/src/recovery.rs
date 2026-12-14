@@ -162,7 +162,9 @@ fn has_local_mnemonic(account_id: &str) -> bool {
 /// 2. `hcfs_config.drive_password` is plaintext (`encryption_version = 0`).
 ///    In that state, `get_drive_password(..., None)` succeeds and Stage 2 of
 ///    `sync::mnemonic::get_mnemonic_for_account` opens the master file on its
-///    own.
+///    own. That state is transient: Stage 2 seals the row as it opens the
+///    master, and sign-out seals it too, so after either this returns false
+///    and the device takes the normal Unlock route.
 ///
 /// Returns false for the canonical OAuth-returning-device state: no cached
 /// mnemonic + drive_password encrypted under the mnemonic-derived key. In
@@ -1494,6 +1496,11 @@ async fn apply_local_unlock_wrap(
     new_password: &str,
     wake: Option<&tauri::AppHandle>,
 ) -> Result<RecoveryRotationResult> {
+    // The master is proven or session-held on every path here. A successful
+    // `align_drive_password` rewrites the row encrypted anyway; this covers
+    // the paths where it never runs or fails (sidecar retry pending), so a
+    // plaintext row from an older build does not outlive this moment.
+    crate::sync::mnemonic::seal_plaintext_drive_password(pool, account_id, mnemonic).await;
     match install_recovered_mnemonic(account_id, mnemonic, new_password).await {
         Ok(()) => {
             let align_pending = if let Err(align_err) = align_drive_password(pool, account_id, &ctx.base_url, mnemonic, new_password).await {

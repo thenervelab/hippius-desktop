@@ -115,8 +115,15 @@ pub async fn setup_and_init_sync(
     )
     .await?;
 
-    // 1. Save HCFS config
-    save_hcfs_config_internal(pool, &account_id, &server_url, &password, mnemonic.as_deref()).await?;
+    // 1. Save HCFS config. Without a caller-supplied mnemonic, seal with the
+    //    session's master when it has one, so the row is not written in
+    //    plaintext; only an account with no master yet falls back to that.
+    let session_master = match mnemonic {
+        Some(_) => None,
+        None => crate::sync::config::master_for_sealing(&state, &account_id).await,
+    };
+    let seal_with = mnemonic.as_deref().or(session_master.as_deref().map(String::as_str));
+    save_hcfs_config_internal(pool, &account_id, &server_url, &password, seal_with).await?;
 
     // 2. Persist master mnemonic (if available and config has a password now)
     if let Some(ref m) = mnemonic

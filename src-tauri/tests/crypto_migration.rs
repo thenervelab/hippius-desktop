@@ -69,7 +69,7 @@ async fn migrate_encrypts_plaintext_rows() {
 
     assert_eq!(rows.len(), 2);
     for (ciphertext, ver) in &rows {
-        assert_eq!(*ver, 1, "encryption_version should be 1");
+        assert_eq!(*ver, 2, "encryption_version should be 2 (AEAD with the account id as AAD)");
         assert_ne!(ciphertext, pw1, "drive password should be encrypted, not plaintext");
         assert_ne!(ciphertext, pw2, "drive password should be encrypted, not plaintext");
     }
@@ -94,7 +94,7 @@ async fn migrate_round_trips_correctly() {
         .expect("read ciphertext");
 
     let key = tauri_project_lib::crypto::store::drive_password_key(TEST_MNEMONIC, TEST_ACCOUNT_ID).expect("derive key");
-    let decrypted = tauri_project_lib::crypto::store::decrypt(&key, &ciphertext).expect("decrypt");
+    let decrypted = tauri_project_lib::crypto::store::decrypt_with_aad(&key, &ciphertext, TEST_ACCOUNT_ID.as_bytes()).expect("decrypt");
     assert_eq!(&*decrypted, original);
 }
 
@@ -115,7 +115,7 @@ async fn migrate_is_idempotent() {
         .await
         .expect("read after first");
 
-    // Second migration — the row is already version 1, so it must be a no-op.
+    // Second migration — the row is already encrypted, so it must be a no-op.
     tauri_project_lib::crypto::store::migrate_if_needed(&pool, TEST_MNEMONIC, TEST_ACCOUNT_ID)
         .await
         .expect("second migrate");
@@ -128,7 +128,7 @@ async fn migrate_is_idempotent() {
     assert_eq!(after_first, after_second, "second migration must not re-encrypt");
 
     let key = tauri_project_lib::crypto::store::drive_password_key(TEST_MNEMONIC, TEST_ACCOUNT_ID).expect("derive key");
-    let decrypted = tauri_project_lib::crypto::store::decrypt(&key, &after_second).expect("decrypt");
+    let decrypted = tauri_project_lib::crypto::store::decrypt_with_aad(&key, &after_second, TEST_ACCOUNT_ID.as_bytes()).expect("decrypt");
     assert_eq!(&*decrypted, original);
 }
 
@@ -151,7 +151,7 @@ async fn decrypt_with_wrong_mnemonic_fails() {
     // A different mnemonic derives a different key, so AEAD decryption must fail.
     let wrong_mnemonic = "legal winner thank year wave sausage worth useful legal winner thank yellow";
     let wrong_key = tauri_project_lib::crypto::store::drive_password_key(wrong_mnemonic, TEST_ACCOUNT_ID).expect("derive wrong key");
-    let result = tauri_project_lib::crypto::store::decrypt(&wrong_key, &ciphertext);
+    let result = tauri_project_lib::crypto::store::decrypt_with_aad(&wrong_key, &ciphertext, TEST_ACCOUNT_ID.as_bytes());
     assert!(result.is_err(), "decryption with the wrong key must fail");
 }
 
@@ -171,8 +171,8 @@ async fn migrate_skips_empty_values() {
         .await
         .expect("migrate");
 
-    // Exactly one row (the real password) was encrypted to version 1.
-    let (migrated_count,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM hcfs_config WHERE encryption_version = 1")
+    // Exactly one row (the real password) was encrypted to version 2.
+    let (migrated_count,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM hcfs_config WHERE encryption_version = 2")
         .fetch_one(&pool)
         .await
         .expect("count migrated");
@@ -218,13 +218,13 @@ async fn migrate_leaves_other_accounts_rows_untouched() {
         .await
         .expect("migrate A");
 
-    // A's row is encrypted at version 1.
+    // A's row is encrypted at version 2.
     let (a_pw, a_ver): (String, i32) = sqlx::query_as("SELECT drive_password, encryption_version FROM hcfs_config WHERE owner = ?")
         .bind(&owner_a)
         .fetch_one(&pool)
         .await
         .expect("read A");
-    assert_eq!(a_ver, 1, "the restoring account's row must be migrated");
+    assert_eq!(a_ver, 2, "the restoring account's row must be migrated");
     assert_ne!(a_pw, pw_a, "the restoring account's password must be encrypted");
 
     // B's row is completely untouched: still plaintext, still version 0.
@@ -248,6 +248,30 @@ async fn migrate_leaves_other_accounts_rows_untouched() {
         .await
         .expect("read B ciphertext");
     let b_key = tauri_project_lib::crypto::store::drive_password_key(b_mnemonic, ACCOUNT_B_ID).expect("derive B key");
-    let b_decrypted = tauri_project_lib::crypto::store::decrypt(&b_key, &b_ciphertext).expect("decrypt B");
+    let b_decrypted = tauri_project_lib::crypto::store::decrypt_with_aad(&b_key, &b_ciphertext, ACCOUNT_B_ID.as_bytes()).expect("decrypt B");
     assert_eq!(&*b_decrypted, pw_b, "B must round-trip under its own key");
+}
+
+/// `has_plaintext_drive_password` is how sign-out decides whether it has to
+/// resolve the master at all, so it must agree with what the migration
+/// would actually seal: this account's non-blank version-0 rows only.
+#[tokio::test]
+async fn plaintext_probe_agrees_with_the_migration() {
+    use tauri_project_lib::crypto::store::{has_plaintext_drive_password, migrate_if_needed};
+    const ACCOUNT_B_ID: &str = "5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty";
+    let pool = setup_db().await;
+
+    insert_plaintext(&pool, &account_key(TEST_ACCOUNT_ID), "   ").await;
+    insert_plaintext(&pool, &account_key(ACCOUNT_B_ID), "B's password").await;
+    assert!(
+        !has_plaintext_drive_password(&pool, TEST_ACCOUNT_ID).await.unwrap(),
+        "blank values and other accounts' rows are nothing to seal"
+    );
+
+    insert_plaintext(&pool, &account_key(TEST_ACCOUNT_ID), "A's password").await;
+    assert!(has_plaintext_drive_password(&pool, TEST_ACCOUNT_ID).await.unwrap());
+
+    migrate_if_needed(&pool, TEST_MNEMONIC, TEST_ACCOUNT_ID).await.expect("migrate");
+    assert!(!has_plaintext_drive_password(&pool, TEST_ACCOUNT_ID).await.unwrap());
+    assert!(has_plaintext_drive_password(&pool, ACCOUNT_B_ID).await.unwrap(), "B is untouched");
 }

@@ -152,3 +152,15 @@ fn seal_and_upload_probes_for_an_existing_blob_immediately_before_the_post() {
     assert_propagates(body, "decide_seal_upload(", "seal_and_upload_mnemonic's probe decision");
     assert_propagates(body, "validate_master_against_existing_folders(", "seal_and_upload_mnemonic's guard");
 }
+
+/// An unlock-password change holds the proven master, but its row rewrite
+/// (`align_drive_password`) can fail or never run; the seal must come first
+/// so a plaintext drive password does not outlive the master being in hand.
+#[test]
+fn unlock_password_change_seals_a_plaintext_drive_password_first() {
+    let src = source("src/recovery.rs");
+    let body = without_comments(slice_between(&src, "async fn apply_local_unlock_wrap", "\nasync fn "));
+    let seal = position(&body, "seal_plaintext_drive_password(", "apply_local_unlock_wrap must seal");
+    let install = position(&body, "install_recovered_mnemonic(", "apply_local_unlock_wrap must install");
+    assert!(seal < install, "the seal must run before the local rewrite that can fail");
+}

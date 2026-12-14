@@ -188,9 +188,19 @@ pub fn decrypt_with_aad(key: &[u8; 32], encoded: &str, aad: &[u8]) -> Result<Zer
 ///
 /// Scans `hcfs_config` for the current account's rows where
 /// `encryption_version = 0`, encrypts the `drive_password` in a single
-/// transaction, and sets `encryption_version = 1`. Safe to call repeatedly —
-/// rows already at version 1 are skipped, and the key derivation is performed
+/// transaction, and sets `encryption_version = 2` — the same AEAD with the
+/// account id bound as AAD that `sync::config::save_hcfs_config` writes, so a
+/// migrated row is indistinguishable from a freshly saved one. (Version 1,
+/// AEAD without AAD, is still read by `get_drive_password` for rows earlier
+/// builds migrated; nothing writes it any more.) Safe to call repeatedly —
+/// rows already encrypted are skipped, and the key derivation is performed
 /// only when there is at least one row to migrate.
+///
+/// `mnemonic` MUST be `account_id`'s master: the row is sealed under a key
+/// derived from it, and a wrong one locks the account out of its own drive
+/// password. Every caller passes a master it already trusts for that account
+/// (a verified login, the session cache, or a master the plaintext row itself
+/// just opened).
 ///
 /// NOTE: this migrates ONLY `hcfs_config.drive_password`. (The dead
 /// `sub_accounts` table — which once prompted a caveat here — was removed in
@@ -232,13 +242,14 @@ pub async fn migrate_if_needed(pool: &SqlitePool, mnemonic: &str, account_id: &s
             if plaintext.trim().is_empty() {
                 continue;
             }
-            let ciphertext = encrypt(&drive_key, plaintext)?;
+            let ciphertext = encrypt_with_aad(&drive_key, plaintext, account_id.as_bytes())?;
             // `owner` re-asserted on the UPDATE as defense-in-depth, so a future
             // change to the SELECT above can't silently widen the write across
-            // accounts.
+            // accounts. `encryption_version = 0` is re-asserted so a row a
+            // concurrent save already encrypted is never double-wrapped.
             sqlx::query(
-                "UPDATE hcfs_config SET drive_password = ?, encryption_version = 1 \
-                 WHERE id = ? AND owner = ?",
+                "UPDATE hcfs_config SET drive_password = ?, encryption_version = 2 \
+                 WHERE id = ? AND owner = ? AND encryption_version = 0",
             )
             .bind(&ciphertext)
             .bind(id)
@@ -255,6 +266,29 @@ pub async fn migrate_if_needed(pool: &SqlitePool, mnemonic: &str, account_id: &s
     }
 
     Ok(())
+}
+
+/// Does this account still hold a non-empty plaintext (`encryption_version =
+/// 0`) drive password — the row [`migrate_if_needed`] would seal?
+///
+/// Same owner scope and the same row filter as the migration's own scan, so
+/// the two can never disagree about whether there is anything to do. Lets a
+/// caller that would have to resolve the master to migrate (sign-out) skip
+/// that work when nothing is plaintext.
+///
+/// # Errors
+/// Returns the database error if the query fails.
+pub async fn has_plaintext_drive_password(pool: &SqlitePool, account_id: &str) -> Result<bool, crate::error::AppError> {
+    let owner = crate::auth::account_key::account_key(account_id);
+    let rows: Vec<(String,)> = sqlx::query_as(
+        "SELECT drive_password FROM hcfs_config \
+         WHERE owner = ? AND encryption_version = 0 AND drive_password != ''",
+    )
+    .bind(&owner)
+    .fetch_all(pool)
+    .await?;
+    // The migration skips whitespace-only values in Rust, not SQL; mirror it.
+    Ok(rows.iter().any(|(pw,)| !pw.trim().is_empty()))
 }
 
 #[cfg(test)]
