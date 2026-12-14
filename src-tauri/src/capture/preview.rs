@@ -151,12 +151,15 @@ pub fn public_link_note(expires_at: Option<&str>, now: DateTime<Utc>) -> String 
     if secs == 0 {
         return "This link has expired.".to_string();
     }
-    // Rounded up, so a 30-day link read a moment after it was made still
-    // says 30 days, and a 24-hour one 24 hours.
-    let (count, unit) = if secs >= DAY {
-        (secs.div_ceil(DAY), "day")
+    // Rounded to the nearest unit, never up: `expires_at` is the server's
+    // clock, so a local clock a second behind must not turn a 30-day link
+    // into "31 days". Days only from 36 hours, so a 24-hour link (or a week
+    // link with a day left) counts in hours rather than rounding to 1 or 2
+    // days.
+    let (count, unit) = if secs >= DAYS_FROM {
+        ((secs + DAY / 2) / DAY, "day")
     } else {
-        (secs.div_ceil(HOUR), "hour")
+        (((secs + HOUR / 2) / HOUR).max(1), "hour")
     };
     let plural = if count == 1 { "" } else { "s" };
     format!("{WHO} Expires in {count} {unit}{plural}.")
@@ -164,6 +167,8 @@ pub fn public_link_note(expires_at: Option<&str>, now: DateTime<Utc>) -> String 
 
 const HOUR: u64 = 3600;
 const DAY: u64 = 24 * HOUR;
+/// From how much time left [`public_link_note`] counts in days.
+const DAYS_FROM: u64 = 36 * HOUR;
 
 /// [`LinkState::note`] while a link that is out still uploads: the upload
 /// runs in this app, so quitting it leaves a link that never opens.
@@ -876,6 +881,21 @@ mod tests {
         assert_eq!(
             public_link_note(Some(&at(chrono::Duration::minutes(30))), now),
             "Anyone with the link can view. Expires in 1 hour."
+        );
+        // A local clock a moment behind the server's never adds a day or an
+        // hour, and a week link with a day left counts in hours.
+        let late = |d: chrono::Duration| at(d + chrono::Duration::seconds(2));
+        assert_eq!(
+            public_link_note(Some(&late(chrono::Duration::days(30))), now),
+            "Anyone with the link can view. Expires in 30 days."
+        );
+        assert_eq!(
+            public_link_note(Some(&late(chrono::Duration::hours(24))), now),
+            "Anyone with the link can view. Expires in 24 hours."
+        );
+        assert_eq!(
+            public_link_note(Some(&at(chrono::Duration::hours(25))), now),
+            "Anyone with the link can view. Expires in 25 hours."
         );
         assert_eq!(public_link_note(None, now), PUBLIC_LINK_NOTE);
         assert_eq!(public_link_note(Some(&at(-chrono::Duration::minutes(1))), now), "This link has expired.");

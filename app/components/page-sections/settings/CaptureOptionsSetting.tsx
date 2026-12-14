@@ -12,7 +12,7 @@ import { getCaptureOptions, setCaptureOptions, type CaptureOptions } from "@/app
 import type { ShareTtl } from "@/app/lib/tauri/shares";
 import { errorMessage } from "@/app/lib/utils/errorUtils";
 import { SettingsToggle } from "./SettingsToggle";
-import { SettingRow } from "./SettingRow";
+import { SettingGroup, SettingRow } from "./SettingRow";
 import { shareInsightsEnabledAtom } from "@/app/lib/global-atoms/sharesAtoms";
 import { getSwitchesInPlan } from "@/app/lib/tauri/shareInsights";
 import { BILLING_ROUTE } from "@/app/lib/routes";
@@ -158,6 +158,49 @@ export function DesktopCopyOptions({ choices, recording }: { choices: CaptureCho
   );
 }
 
+/**
+ * "Links expire after": how long capture links and quick links (the tray's
+ * Copy link, Insights' Create link) last. Older backends send no default and
+ * take no choice: no row then.
+ */
+function LinkExpiryRow({ choices }: { choices: CaptureChoices }) {
+  const { options, change } = choices;
+  if (!options?.defaultLinkExpiry) return null;
+  return (
+    <SettingRow
+      wide
+      icon={<CalendarClock className={ICON} strokeWidth={2} />}
+      title="Links expire after"
+      description={linkExpiryDescription(options.defaultLinkExpiry)}
+      control={
+        <SegmentedControl
+          ariaLabel="Links expire after"
+          options={LINK_EXPIRY_OPTIONS}
+          value={shownLinkExpiry(options)}
+          onChange={(linkExpiry) => void change({ linkExpiry })}
+          fullWidth
+          showActiveIndicator={false}
+        />
+      }
+    />
+  );
+}
+
+/**
+ * The same choice where this computer has no Screenshots & Recording section
+ * (capture not offered here): the tray's Copy link and Insights' Create link
+ * still make links, so their lifetime must still be choosable.
+ */
+export function LinkExpirySetting() {
+  const choices = useCaptureChoices();
+  if (!choices.options?.defaultLinkExpiry) return null;
+  return (
+    <SettingGroup label="Sharing">
+      <LinkExpiryRow choices={choices} />
+    </SettingGroup>
+  );
+}
+
 /** Sharing: the link made after a capture, what it opens, and what it shows. */
 export function SharingOptions({ choices }: { choices: CaptureChoices }) {
   const { options, change } = choices;
@@ -212,25 +255,7 @@ export function SharingOptions({ choices }: { choices: CaptureChoices }) {
         />
       )}
 
-      {/* Older backends send no default and take no choice: no row then. */}
-      {options.defaultLinkExpiry && (
-        <SettingRow
-          wide
-          icon={<CalendarClock className={ICON} strokeWidth={2} />}
-          title="Links expire after"
-          description={linkExpiryDescription(options.defaultLinkExpiry)}
-          control={
-            <SegmentedControl
-              ariaLabel="Links expire after"
-              options={LINK_EXPIRY_OPTIONS}
-              value={shownLinkExpiry(options)}
-              onChange={(linkExpiry) => void change({ linkExpiry })}
-              fullWidth
-              showActiveIndicator={false}
-            />
-          }
-        />
-      )}
+      <LinkExpiryRow choices={choices} />
 
       {/* Always shown: besides the links made after a capture, it is where
           the share dialog's preview switch starts for a capture. */}
