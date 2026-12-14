@@ -43,6 +43,30 @@ fn logout_full_signs_out_of_chat_and_locks_share_keys_after_auth_clear() {
         let at = body.find(call).unwrap_or_else(|| panic!("logout_full must call {call}"));
         assert!(at > auth_clear, "{call} must run after the session is cleared");
     }
+    // The key is dropped before anything that can wait on the keyring or the
+    // network, so a stalled chat sign-out never leaves the keys unlocked.
+    let forget = body
+        .find("crate::shares::keystore::forget_seal_key(&state, &account_id)")
+        .expect("forgets");
+    let chat = body.find("remove_chat_session(&account_id).await").expect("chat");
+    assert!(forget < chat, "the share keys are locked before the chat sign-out");
+}
+
+/// `logout_full` seals the account's plaintext share keys BEFORE the session
+/// is cleared: the phrase that seals them is gone afterwards, so a later call
+/// would leave them readable after sign-out.
+#[test]
+fn logout_full_seals_plaintext_share_keys_before_auth_clear() {
+    let start = LOGOUT_RS.find("pub async fn logout_full").expect("logout_full exists");
+    let end = start + LOGOUT_RS[start..].find("\n}\n").expect("logout_full ends");
+    let body = &LOGOUT_RS[start..end];
+    let auth_clear = body
+        .find("auth_logout_internal(&state, &account_id).await?;")
+        .expect("logout_full clears auth");
+    let seal = body
+        .find("crate::shares::keystore::seal_plaintext_rows_before_sign_out(&state, &account_id).await")
+        .expect("logout_full must seal plaintext share keys");
+    assert!(seal < auth_clear, "the share keys must be sealed while the phrase is still in memory");
 }
 
 /// Signing out never deletes share keys: several accounts may take turns on

@@ -101,6 +101,12 @@ pub async fn logout_full(app: tauri::AppHandle, account_id: String) -> Result<()
         warn!("vpn disconnect during logout failed: {e}");
     }
 
+    // 1d. Seal this account's share keys still stored in plaintext (from an
+    //     older install) while its phrase is in memory: step 2 removes it,
+    //     and nothing could seal them after. Best effort (F-32).
+    let state = app.state::<crate::app_state::AppState>();
+    crate::shares::keystore::seal_plaintext_rows_before_sign_out(&state, &account_id).await;
+
     // 2. Clear auth state. PROPAGATE a failure here instead of swallowing it:
     //    `auth_logout_internal` clears the persisted `auth_session` row BEFORE
     //    wiping in-memory `AuthInfo`, so on failure it returns Err with the
@@ -110,8 +116,16 @@ pub async fn logout_full(app: tauri::AppHandle, account_id: String) -> Result<()
     //    the next boot. A `warn!`-and-continue here would defeat that guarantee.
     //    The post-logout cleanups below are best-effort and only run once the
     //    session is genuinely cleared.
-    let state = app.state::<crate::app_state::AppState>();
     auth_logout_internal(&state, &account_id).await?;
+
+    // 2a. Lock this account's share keys: drop its cached sealing key, at
+    //     once, before any step below that can wait on the keyring or the
+    //     network. The rows stay on this computer (several accounts may take
+    //     turns here, and each keeps its keys), sealed under a key derived
+    //     from the recovery phrase step 2 removed, so they open again only
+    //     when this account signs back in (F-32). Removing them is a
+    //     separate, explicit action: `remove_account_share_keys_and_sign_out`.
+    crate::shares::keystore::forget_seal_key(&state, &account_id);
 
     // 2b. Stop the viewer's video stream and forget its tokens, so no URL
     //     minted for this account plays after it signed out.
@@ -172,14 +186,6 @@ pub async fn logout_full(app: tauri::AppHandle, account_id: String) -> Result<()
             Err(e) => warn!(error = %e, "chat: no HTTP client to revoke tokens on logout"),
         }
     }
-
-    // 7. Lock this account's share keys: drop its cached sealing key. The
-    //    rows stay on this computer (several accounts may take turns here,
-    //    and each keeps its keys), sealed under a key derived from the
-    //    recovery phrase step 2 removed, so they open again only when this
-    //    account signs back in (F-32). Removing them is a separate, explicit
-    //    action: `remove_account_share_keys_and_sign_out`.
-    crate::shares::keystore::forget_seal_key(&state, &account_id);
 
     Ok(())
 }

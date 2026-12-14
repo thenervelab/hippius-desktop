@@ -98,6 +98,20 @@ pub const FILE_LINKS_UNREADABLE: &str = "Couldn't check whether this file alread
 pub const LINK_NOT_ON_THIS_DEVICE: &str =
     "This file already has a link made on another device, and it can't be copied here. Use Share via link to make a new one.";
 
+/// The file already has a live link whose key this computer holds sealed,
+/// but the Drive is locked (the account's recovery phrase is not loaded), so
+/// its address cannot be rebuilt yet. Unlocking is the way on, never a
+/// second link (F-32).
+pub const LINK_LOCKED_HERE: &str = "This file already has a link. Unlock your Drive in Hippius to copy it.";
+
+/// The refusal for a file whose live link has no address here: locked when
+/// the keystore was opened without the account's key (the sealed key may
+/// well be here), else a link made elsewhere.
+#[must_use]
+pub fn keyless_link_refusal(keystore_unlocked: bool) -> &'static str {
+    if keystore_unlocked { LINK_NOT_ON_THIS_DEVICE } else { LINK_LOCKED_HERE }
+}
+
 /// What to do about a file's links before a quick link is handed out.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Reuse<'a> {
@@ -204,8 +218,15 @@ pub fn failure_copy(e: &AppError) -> String {
 /// The file's links that the server still lists ([`link_belongs_to_file`]),
 /// with their addresses rebuilt where this device holds (or can recover from
 /// the owner wrap) the key. `size` is the file's size when the caller knows
-/// it. A listing failure is an error, and callers make nothing on it.
-async fn existing_links(state: &AppState, account_id: &str, folder_label: &str, relative_path: &str, size: Option<u64>) -> Result<Vec<ExistingLink>> {
+/// it. A listing failure is an error, and callers make nothing on it. The
+/// `bool` is whether the keystore was read with the account's key.
+async fn existing_links(
+    state: &AppState,
+    account_id: &str,
+    folder_label: &str,
+    relative_path: &str,
+    size: Option<u64>,
+) -> Result<(Vec<ExistingLink>, bool)> {
     let pool = state.pool()?;
     let client = build_account_client(pool, account_id).await?;
     let summaries = client.list_shares().await.map_err(|e| AppError::Hcfs(format!("list_shares: {e}")))?;
@@ -227,7 +248,7 @@ async fn existing_links(state: &AppState, account_id: &str, folder_label: &str, 
         .map(|s| s.share_token.as_str())
         .collect();
     if matching.is_empty() {
-        return Ok(Vec::new());
+        return Ok((Vec::new(), true));
     }
     let keystore = super::keystore::keystore_for_reading(state, account_id).await?;
     let mut keys = keystore
@@ -235,7 +256,7 @@ async fn existing_links(state: &AppState, account_id: &str, folder_label: &str, 
         .map_err(|e| AppError::Hcfs(format!("keystore lookup: {e}")))?;
     super::owner_wrap::sync_file_wraps(state, account_id, &keystore, &mut keys, &matching).await;
     let drive_base = drive_base_url();
-    Ok(summaries
+    let links = summaries
         .iter()
         .filter(|s| matching.contains(&s.share_token.as_str()))
         .map(|s| {
@@ -249,7 +270,8 @@ async fn existing_links(state: &AppState, account_id: &str, folder_label: &str, 
                 is_private: secret.is_some_and(ShareSecret::is_private),
             }
         })
-        .collect())
+        .collect();
+    Ok((links, keystore.is_unlocked()))
 }
 
 /// Mint a public, never-expiring link through the Share dialog's funnels.
@@ -311,8 +333,8 @@ pub async fn copy_file_share_link(
     let file_id = file_id.map(|id| id.trim().to_owned()).filter(|id| !id.is_empty());
     let account_id = state.current_account_id()?;
 
-    let existing = match existing_links(&state, &account_id, &folder_label, &relative_path, size).await {
-        Ok(links) => links,
+    let (existing, unlocked) = match existing_links(&state, &account_id, &folder_label, &relative_path, size).await {
+        Ok(found) => found,
         Err(e) => {
             warn!(error = %e, "could not look for an existing link; making none");
             return Ok(QuickLinkOutcome::Failed {
@@ -325,7 +347,7 @@ pub async fn copy_file_share_link(
         Reuse::NotOnThisDevice => {
             info!("quick link: the file's link was made elsewhere and has no key here; making none");
             return Ok(QuickLinkOutcome::Failed {
-                message: LINK_NOT_ON_THIS_DEVICE.into(),
+                message: keyless_link_refusal(unlocked).into(),
             });
         }
         Reuse::Mint => match mint(&state, &account_id, &folder_label, &relative_path, file_id.as_deref()).await {
@@ -506,8 +528,8 @@ pub async fn create_capture_link(
     let file_id = file_id.map(|id| id.trim().to_owned()).filter(|id| !id.is_empty());
     let account_id = state.current_account_id()?;
 
-    let existing = match existing_links(&state, &account_id, &folder_label, &relative_path, size).await {
-        Ok(links) => links,
+    let (existing, unlocked) = match existing_links(&state, &account_id, &folder_label, &relative_path, size).await {
+        Ok(found) => found,
         Err(e) => {
             warn!(error = %e, "capture link: could not look for an existing link; making none");
             return Err(AppError::Validation(LINKS_UNREADABLE.into()));
@@ -520,7 +542,7 @@ pub async fn create_capture_link(
                 return Ok(reused_capture_link(&app, found, url));
             }
         }
-        Reuse::NotOnThisDevice => return Err(AppError::Validation(LINK_NOT_ON_THIS_DEVICE.into())),
+        Reuse::NotOnThisDevice => return Err(AppError::Validation(keyless_link_refusal(unlocked).into())),
         Reuse::Mint => {}
     }
 
@@ -564,6 +586,20 @@ pub async fn create_capture_link(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A live link with no address here is "locked, unlock to copy" while
+    /// the keystore was read without the account's key (its sealed key may
+    /// be right here), and "made elsewhere" only with the key in hand. Both
+    /// quick actions word it through the one rule.
+    #[test]
+    fn a_keyless_link_on_a_locked_drive_says_unlock_not_made_elsewhere() {
+        assert_eq!(keyless_link_refusal(false), LINK_LOCKED_HERE);
+        assert_eq!(keyless_link_refusal(true), LINK_NOT_ON_THIS_DEVICE);
+        assert!(!LINK_LOCKED_HERE.contains("another device"));
+        let source = include_str!("quick_link.rs");
+        let callers = source.matches(concat!("keyless_link_refusal", "(unlocked)")).count();
+        assert_eq!(callers, 2, "the tray's Copy link and Insights' Create link both use it");
+    }
 
     fn link(age_hours: i64, expires_in_hours: Option<i64>, url: Option<&str>, is_private: bool) -> ExistingLink {
         let now = Utc::now();

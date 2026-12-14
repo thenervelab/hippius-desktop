@@ -231,20 +231,26 @@ impl SqliteShareKeystore {
 /// the unlock prompt), or a poisoned lock. Never a panic.
 pub async fn seal_key_for(state: &AppState, account_id: &str) -> Result<ShareSealKey, AppError> {
     let owner = crate::auth::account_key::account_key(account_id);
-    let session_phrase: Option<Zeroizing<String>> = {
+    let (signed_in, session_phrase): (bool, Option<Zeroizing<String>>) = {
         let auth = state.auth.lock()?;
-        (auth.substrate_address.as_deref() == Some(account_id))
-            .then(|| auth.mnemonic.clone())
-            .flatten()
+        let signed_in = auth.substrate_address.as_deref() == Some(account_id);
+        (signed_in, signed_in.then(|| auth.mnemonic.clone()).flatten())
     };
+    // The key the cache held for a phrase since replaced: rows it sealed are
+    // moved to the new key below, so none is stranded under a phrase this
+    // account no longer uses.
+    let mut replaced: Option<ShareSealKey> = None;
     {
         let mut keys = state.share_seal_keys.lock()?;
         if let Some(key) = keys.get(&owner).cloned() {
             match session_phrase.as_deref() {
                 Some(phrase) if !key.derived_from(phrase) => {
-                    keys.remove(&owner);
+                    replaced = keys.remove(&owner);
                 }
-                _ => return Ok(key),
+                // Only for the signed-in account: a key left cached for
+                // another one is never handed out.
+                _ if signed_in => return Ok(key),
+                _ => {}
             }
         }
     }
@@ -252,6 +258,13 @@ pub async fn seal_key_for(state: &AppState, account_id: &str) -> Result<ShareSea
     let mnemonic = crate::sync::mnemonic::get_mnemonic_for_account(state, account_id).await?;
     let key = ShareSealKey::derive(&mnemonic, account_id)?;
     drop(mnemonic);
+    if let Some(old) = replaced {
+        match reseal_rows(state.pool()?, &owner, &old, &key).await {
+            Ok(0) => {}
+            Ok(n) => tracing::info!(rows = n, "moved this account's share keys to its current recovery phrase"),
+            Err(e) => warn!(error = %e, "could not move share keys to the current recovery phrase"),
+        }
+    }
     match seal_plaintext_rows(state.pool()?, account_id, &key).await {
         Ok(0) => {}
         Ok(n) => tracing::info!(rows = n, "sealed this account's share keys"),
@@ -286,21 +299,89 @@ pub async fn keystore_for(state: &AppState, account_id: &str) -> Result<SqliteSh
 /// # Errors
 ///
 /// Only when there is no database pool yet.
+///
+/// A locked answer is remembered for [`LOCKED_RECHECK`] while no session
+/// phrase appears, so a listing or a per-link loop on a locked Drive does not
+/// repeat the mnemonic lookup (and its logged fallback) for every call. A
+/// phrase arriving (an unlock or a sign-in) is seen at once.
 pub async fn keystore_for_reading(state: &AppState, account_id: &str) -> Result<SqliteShareKeystore, AppError> {
     let pool = state.pool()?.clone();
+    let owner = crate::auth::account_key::account_key(account_id);
+    let has_key_in_memory = state.share_seal_keys.lock().is_ok_and(|keys| keys.contains_key(&owner))
+        || state
+            .auth
+            .lock()
+            .is_ok_and(|auth| auth.substrate_address.as_deref() == Some(account_id) && auth.mnemonic.is_some());
+    let recently_locked = state
+        .share_seal_locked_at
+        .lock()
+        .is_ok_and(|at| at.get(&owner).is_some_and(|t| t.elapsed() < LOCKED_RECHECK));
+    if !has_key_in_memory && recently_locked {
+        return Ok(SqliteShareKeystore::locked(pool, account_id));
+    }
     Ok(match seal_key_for(state, account_id).await {
-        Ok(seal) => SqliteShareKeystore::for_account(pool, account_id, seal),
+        Ok(seal) => {
+            if let Ok(mut at) = state.share_seal_locked_at.lock() {
+                at.remove(&owner);
+            }
+            SqliteShareKeystore::for_account(pool, account_id, seal)
+        }
         Err(e) => {
             tracing::debug!(error = %e, "share keystore opened without its key");
+            if let Ok(mut at) = state.share_seal_locked_at.lock() {
+                at.insert(owner, std::time::Instant::now());
+            }
             SqliteShareKeystore::locked(pool, account_id)
         }
     })
+}
+
+/// How long [`keystore_for_reading`] trusts a locked answer before looking
+/// for the account's phrase again (it may become readable on disk).
+pub const LOCKED_RECHECK: std::time::Duration = std::time::Duration::from_mins(1);
+
+/// Seal `account_id`'s plaintext rows while its key is still in hand: called
+/// by sign-out before the session phrase is cleared. Rows from an older
+/// install are otherwise sealed only when a keystore is opened, so an
+/// account that signed in and out without opening one would leave them
+/// readable after sign-out.
+///
+/// Only the key already in memory is used (the cached key, or one derived
+/// from the session phrase): never a disk lookup, which could be slow or
+/// prompt. Without either (a locked Drive) the rows stay as they are, since
+/// nothing here can seal them. Best effort; a failure is logged.
+pub async fn seal_plaintext_rows_before_sign_out(state: &AppState, account_id: &str) {
+    let owner = crate::auth::account_key::account_key(account_id);
+    let key_in_memory = state.share_seal_keys.lock().is_ok_and(|keys| keys.contains_key(&owner))
+        || state
+            .auth
+            .lock()
+            .is_ok_and(|auth| auth.substrate_address.as_deref() == Some(account_id) && auth.mnemonic.is_some());
+    if !key_in_memory {
+        return;
+    }
+    // `seal_key_for` seals the plaintext rows when it derives the key; with a
+    // cached key it does not, so seal here either way (idempotent).
+    match seal_key_for(state, account_id).await {
+        Ok(seal) => match state.pool() {
+            Ok(pool) => {
+                if let Err(e) = seal_plaintext_rows(pool, account_id, &seal).await {
+                    warn!(error = %e, "could not seal this account's share keys before sign-out");
+                }
+            }
+            Err(e) => warn!(error = %e, "no database to seal share keys before sign-out"),
+        },
+        Err(e) => warn!(error = %e, "no key to seal this account's share keys before sign-out"),
+    }
 }
 
 /// Forget `account_id`'s cached sealing key. Called by sign-out: the rows
 /// stay, and open again once the account signs back in.
 pub fn forget_seal_key(state: &AppState, account_id: &str) {
     let owner = crate::auth::account_key::account_key(account_id);
+    if let Ok(mut at) = state.share_seal_locked_at.lock() {
+        at.remove(&owner);
+    }
     match state.share_seal_keys.lock() {
         Ok(mut keys) => {
             keys.remove(&owner);
@@ -380,6 +461,65 @@ async fn seal_plaintext_in(conn: &mut SqliteConnection, owner: &str, seal: &Shar
             .rows_affected();
     }
     Ok(sealed)
+}
+
+/// Re-seal `owner`'s rows that open under `old` to `new`, in both tables, in
+/// one transaction: the account's phrase was replaced in this session, and
+/// what the old one sealed must open under the key every later sign-in
+/// derives. A row that does not open under `old` is left exactly as it is.
+///
+/// # Errors
+///
+/// A database failure; nothing is changed then.
+async fn reseal_rows(pool: &SqlitePool, owner: &str, old: &ShareSealKey, new: &ShareSealKey) -> Result<u64, ShareError> {
+    if owner.is_empty() {
+        return Ok(0);
+    }
+    let mut tx = pool.begin().await.map_err(map_db)?;
+    let mut moved = 0;
+    let rows: Vec<(String, String, Vec<u8>)> =
+        sqlx::query_as("SELECT share_token, secret_kind, share_key FROM share_keystore WHERE owner = ? AND sealed = 1")
+            .bind(owner)
+            .fetch_all(&mut *tx)
+            .await
+            .map_err(map_db)?;
+    for (token, kind, bytes) in rows {
+        let aad = row_aad(TABLE_KEYSTORE, owner, &token, &kind);
+        let Some(plain) = old.open(&aad, &bytes) else {
+            continue;
+        };
+        let resealed = new.seal(&aad, &plain)?;
+        moved += sqlx::query("UPDATE share_keystore SET share_key = ? WHERE share_token = ? AND owner = ? AND sealed = 1")
+            .bind(&resealed)
+            .bind(&token)
+            .bind(owner)
+            .execute(&mut *tx)
+            .await
+            .map_err(map_db)?
+            .rows_affected();
+    }
+    let kept: Vec<(String, Vec<u8>)> = sqlx::query_as("SELECT share_token, share_key FROM share_file_link_key WHERE owner = ? AND sealed = 1")
+        .bind(owner)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(map_db)?;
+    for (token, bytes) in kept {
+        let aad = row_aad(TABLE_KEPT, owner, &token, KIND_KEPT_SHARE_KEY);
+        let Some(plain) = old.open(&aad, &bytes) else {
+            continue;
+        };
+        let resealed = new.seal(&aad, &plain)?;
+        moved += sqlx::query("UPDATE share_file_link_key SET share_key = ? WHERE share_token = ? AND owner = ? AND sealed = 1")
+            .bind(&resealed)
+            .bind(&token)
+            .bind(owner)
+            .execute(&mut *tx)
+            .await
+            .map_err(map_db)?
+            .rows_affected();
+    }
+    tx.commit().await.map_err(map_db)?;
+    Ok(moved)
 }
 
 /// The join key between a stored token and the server's listings: blake3
@@ -1843,7 +1983,11 @@ mod tests {
             .set_active_account(TEST_ACCOUNT, crate::auth::state::AuthCapabilities::default())
             .expect("account");
         state.auth.lock().expect("auth").mnemonic = Some(Zeroizing::new(GENERATED.to_string()));
-        keystore_for(&state, TEST_ACCOUNT).await.expect("first key, cached");
+        keystore_for(&state, TEST_ACCOUNT)
+            .await
+            .expect("first key, cached")
+            .put("before", &ShareSecret::Public([4u8; 32]))
+            .expect("put under the first phrase");
 
         state.auth.lock().expect("auth").mnemonic = Some(Zeroizing::new(RECOVERED.to_string()));
         keystore_for(&state, TEST_ACCOUNT)
@@ -1856,6 +2000,114 @@ mod tests {
         assert_eq!(
             next_sign_in.get("tok").expect("opens under the phrase now in use"),
             Some(ShareSecret::Public([5u8; 32]))
+        );
+        assert_eq!(
+            next_sign_in.get("before").expect("a key sealed before the change is moved, not stranded"),
+            Some(ShareSecret::Public([4u8; 32]))
+        );
+    }
+
+    /// An older install's plaintext rows are sealed at sign-out even when no
+    /// keystore was opened during the session, and a locked session (no
+    /// phrase, no cached key) leaves them exactly as they were.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    #[expect(
+        clippy::await_holding_lock,
+        reason = "HOME_LOCK held so no master seal is found on disk; see test_helpers"
+    )]
+    async fn sign_out_seals_plaintext_rows_left_from_an_older_install() {
+        const PHRASE: &str = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+        let home = TempDir::new().expect("home");
+        let _home = crate::test_helpers::set_test_home(home.path());
+        let (_dir, pool) = fresh_pool().await;
+        let owner = crate::auth::account_key::account_key(TEST_ACCOUNT);
+        sqlx::query("INSERT INTO share_keystore (share_token, owner, secret_kind, share_key, sealed) VALUES ('old', ?, 'public', ?, 0)")
+            .bind(&owner)
+            .bind(vec![7u8; 32])
+            .execute(&pool)
+            .await
+            .expect("plaintext row");
+        let sealed_flag = || async {
+            sqlx::query_scalar::<_, bool>("SELECT sealed FROM share_keystore WHERE share_token = 'old'")
+                .fetch_one(&pool)
+                .await
+                .expect("row")
+        };
+        let state = AppState::new();
+        state.set_pool(pool.clone());
+        state
+            .set_active_account(TEST_ACCOUNT, crate::auth::state::AuthCapabilities::default())
+            .expect("account");
+
+        seal_plaintext_rows_before_sign_out(&state, TEST_ACCOUNT).await;
+        assert!(!sealed_flag().await, "a locked session cannot seal and leaves the row alone");
+
+        state.auth.lock().expect("auth").mnemonic = Some(Zeroizing::new(PHRASE.to_string()));
+        seal_plaintext_rows_before_sign_out(&state, TEST_ACCOUNT).await;
+        assert!(sealed_flag().await, "sealed while the phrase was still in memory");
+        let next_sign_in = SqliteShareKeystore::for_account(pool, TEST_ACCOUNT, ShareSealKey::derive(PHRASE, TEST_ACCOUNT).expect("key"));
+        assert_eq!(next_sign_in.get("old").expect("opens"), Some(ShareSecret::Public([7u8; 32])));
+    }
+
+    /// While the Drive stays locked, a read-only open remembers it, so the
+    /// next ones skip the mnemonic lookup; the phrase arriving unlocks at once.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    #[expect(
+        clippy::await_holding_lock,
+        reason = "HOME_LOCK held so no master seal is found on disk; see test_helpers"
+    )]
+    async fn a_locked_drive_is_looked_up_once_not_on_every_read() {
+        const PHRASE: &str = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+        let home = TempDir::new().expect("home");
+        let _home = crate::test_helpers::set_test_home(home.path());
+        let (_dir, pool) = fresh_pool().await;
+        let state = AppState::new();
+        state.set_pool(pool);
+        state
+            .set_active_account(TEST_ACCOUNT, crate::auth::state::AuthCapabilities::default())
+            .expect("account");
+        let owner = crate::auth::account_key::account_key(TEST_ACCOUNT);
+        let remembered = || state.share_seal_locked_at.lock().expect("locked").contains_key(&owner);
+
+        assert!(!keystore_for_reading(&state, TEST_ACCOUNT).await.expect("open").is_unlocked());
+        assert!(remembered(), "the locked answer is remembered");
+        assert!(!keystore_for_reading(&state, TEST_ACCOUNT).await.expect("open").is_unlocked());
+
+        state.auth.lock().expect("auth").mnemonic = Some(Zeroizing::new(PHRASE.to_string()));
+        assert!(
+            keystore_for_reading(&state, TEST_ACCOUNT).await.expect("open").is_unlocked(),
+            "an unlock is seen at once"
+        );
+        assert!(!remembered());
+    }
+
+    /// A key left cached for an account that is no longer the signed-in one
+    /// (a sign-in over another without a sign-out) is never handed out.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    #[expect(
+        clippy::await_holding_lock,
+        reason = "HOME_LOCK held so no master seal is found on disk; see test_helpers"
+    )]
+    async fn a_cached_key_is_handed_out_only_to_the_signed_in_account() {
+        const PHRASE: &str = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+        let home = TempDir::new().expect("home");
+        let _home = crate::test_helpers::set_test_home(home.path());
+        let (_dir, pool) = fresh_pool().await;
+        let state = AppState::new();
+        state.set_pool(pool);
+        state
+            .set_active_account(TEST_ACCOUNT, crate::auth::state::AuthCapabilities::default())
+            .expect("account");
+        state.auth.lock().expect("auth").mnemonic = Some(Zeroizing::new(PHRASE.to_string()));
+        seal_key_for(&state, TEST_ACCOUNT).await.expect("cached");
+
+        state
+            .set_active_account(OTHER_ACCOUNT, crate::auth::state::AuthCapabilities::default())
+            .expect("another account");
+        state.auth.lock().expect("auth").mnemonic = None;
+        assert!(
+            seal_key_for(&state, TEST_ACCOUNT).await.is_err(),
+            "the first account's cached key is not handed out while another is signed in"
         );
     }
 

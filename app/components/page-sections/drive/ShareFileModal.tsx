@@ -93,6 +93,7 @@ import { sharesPageHref } from "@/app/lib/utils/sharesPageLink";
 import { ExistingLinkBody, ExistingLinkSkeleton } from "./ExistingLinkBody";
 import { useExistingLinks } from "./useExistingLinks";
 import { useCopyExistingLink } from "./useCopyExistingLink";
+import { useUnlockFlow } from "@/app/lib/hooks/useUnlockFlow";
 import { captureLinkSource } from "./useCaptureInsightsItem";
 
 /**
@@ -161,6 +162,9 @@ function withoutPasswordComments(offered: OfferedSwitches, isPassword: boolean):
 }
 
 /** Under the finished link's switches when one asked for did not turn on. */
+/** Said when a new link is refused because the Drive is locked here. */
+export const UNLOCK_TO_SHARE_MESSAGE = "Unlock your Drive to create links on this computer, then share again.";
+
 export const SWITCHES_NOT_ON = "Some of the settings you chose couldn't be turned on. Check them below and try again.";
 
 /** What the chooser's switches were drawn from: carried into the done view. */
@@ -214,6 +218,7 @@ export default function ShareFileModal() {
   const [createAnother, setCreateAnother] = useState(false);
   const { linkFor, isLoadingFor } = useExistingLinks();
   const copyExistingLink = useCopyExistingLink();
+  const { unlock } = useUnlockFlow();
   const existingLink = target ? linkFor(target.file, target.relativePath) : null;
   const existingLinkLoading = target ? isLoadingFor(target.file) : false;
   const insightsEnabled = useAtomValue(shareInsightsEnabledAtom);
@@ -337,10 +342,20 @@ export default function ShareFileModal() {
         setInsufficient("sharing");
         return;
       }
+      // A locked Drive makes no new link (its key could not be kept sealed
+      // here). Unlocking is the way on, never "sign in again" or a retry
+      // that cannot work: the unlock opens its own dialog, so this one
+      // steps aside.
+      if (isNotReady(err, "MASTER_MNEMONIC_UNRECOVERABLE")) {
+        setTarget(null);
+        toast(UNLOCK_TO_SHARE_MESSAGE);
+        void unlock();
+        return;
+      }
       setState({ kind: "error", message: errorMessage(err) });
     }
     },
-    [target, folderLabel, setTarget, setInsufficient],
+    [target, folderLabel, setTarget, setInsufficient, unlock],
   );
 
   // Confirm a Finder share once the user picks visibility in the chooser: mint
@@ -385,10 +400,16 @@ export default function ShareFileModal() {
           setInsufficient("sharing");
           return;
         }
+        if (isNotReady(err, "MASTER_MNEMONIC_UNRECOVERABLE")) {
+          setFinderShare(null);
+          toast(UNLOCK_TO_SHARE_MESSAGE);
+          void unlock();
+          return;
+        }
         setState({ kind: "error", message: errorMessage(err) });
       }
     },
-    [finderShare, setFinderShare, setInsufficient],
+    [finderShare, setFinderShare, setInsufficient, unlock],
   );
 
   // One confirm handler for both entry points — the chooser does not care which

@@ -17,7 +17,7 @@ import type { ReactNode } from "react";
 import { Channel } from "@tauri-apps/api/core";
 import { toast } from "sonner";
 
-import ShareFileModal, { PASSWORD_NO_COMMENTS, SWITCHES_NOT_ON } from "../ShareFileModal";
+import ShareFileModal, { PASSWORD_NO_COMMENTS, SWITCHES_NOT_ON, UNLOCK_TO_SHARE_MESSAGE } from "../ShareFileModal";
 import { FIRST_VIEW_EMAIL, LINK_EMAILS_NEED_SIGN_IN, SECURE_LINK } from "../SecureLinkSection";
 import { DOWNLOAD_SWITCH } from "../LinkEngagementSwitches";
 import { GATE_LABEL } from "@/components/page-sections/shares/insights/EmailGateSettings";
@@ -93,8 +93,12 @@ vi.mock("@tauri-apps/plugin-opener", () => ({
 }));
 // `sonner.toast.*` is a fire-and-forget side effect for status feedback;
 // stubbing it keeps the test environment quiet.
-vi.mock("sonner", () => ({
-  toast: { success: vi.fn(), error: vi.fn() },
+const toastMock = vi.hoisted(() => Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }));
+vi.mock("sonner", () => ({ toast: toastMock }));
+// The app's unlock (the recovery dialog or the seed-phrase sign-in).
+const unlockMock = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
+vi.mock("@/app/lib/hooks/useUnlockFlow", () => ({
+  useUnlockFlow: () => ({ unlock: unlockMock, busy: false, isOAuth: true }),
 }));
 // Whether the item already has a live link (`useExistingLinks`): none, and
 // known, unless a test says so, so the create flow is what opens.
@@ -349,6 +353,24 @@ describe("ShareFileModal", () => {
     expect(screen.getByText(/create_share: server unhappy/)).toBeInTheDocument();
     // "Try again" is the documented retry affordance.
     expect(screen.getByRole("button", { name: /try again/i })).toBeInTheDocument();
+  });
+
+  // A locked Drive makes no new link: the dialog steps aside for the
+  // unlock instead of telling the user to sign in again or retry.
+  it("opens the unlock when a new link is refused because the Drive is locked", async () => {
+    unlockMock.mockClear();
+    invokeMock.mockRejectedValueOnce({
+      kind: "NotReady",
+      subkind: "MASTER_MNEMONIC_UNRECOVERABLE",
+      message: "This computer can't open your files. Log out and sign in again to continue.",
+    });
+    render(withProvider(<ShareFileModal />, { name: "doc.pdf", actualFileName: "doc.pdf", label: "Drive" }));
+    confirmChooser();
+
+    await waitFor(() => expect(unlockMock).toHaveBeenCalledTimes(1));
+    expect(toastMock).toHaveBeenCalledWith(UNLOCK_TO_SHARE_MESSAGE);
+    expect(screen.queryByText(/sign in again/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /try again/i })).not.toBeInTheDocument();
   });
 
   it("retries from the error state when 'Try again' is clicked", async () => {
