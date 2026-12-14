@@ -226,7 +226,8 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       # Write only allowlisted optional config variables (HIPPIUS_INDEXER_URL,
-      # HIPPIUS_CONSOLE_BASE_URL) into src-tauri/.env for bundling.
+      # HIPPIUS_DRIVE_BASE_URL, or its older name HIPPIUS_CONSOLE_BASE_URL)
+      # into src-tauri/.env for bundling.
       - name: Create src-tauri/.env
         shell: bash
         env:
@@ -338,7 +339,7 @@ jobs:
           # Compile-time channel (release_channel.rs). Staging reports itself
           # as staging, which is what disables its update checks — it has no
           # manifest — and what lets it honour runtime endpoint overrides
-          # (HIPPIUS_CONSOLE_BASE_URL, HIPPIUS_INDEXER_URL, HIPPIUS_API_BASE_URL).
+          # (HIPPIUS_DRIVE_BASE_URL, HIPPIUS_INDEXER_URL, HIPPIUS_API_BASE_URL).
           HIPPIUS_RELEASE_CHANNEL: staging
         with:
           tagName: v__VERSION__-staging
@@ -562,7 +563,7 @@ jobs:
           # Compile-time channel (release_channel.rs). Staging reports itself
           # as staging, which is what disables its update checks — it has no
           # manifest — and what lets it honour runtime endpoint overrides
-          # (HIPPIUS_CONSOLE_BASE_URL, HIPPIUS_INDEXER_URL, HIPPIUS_API_BASE_URL).
+          # (HIPPIUS_DRIVE_BASE_URL, HIPPIUS_INDEXER_URL, HIPPIUS_API_BASE_URL).
           HIPPIUS_RELEASE_CHANNEL: staging
         with:
           tagName: v__VERSION__-staging
@@ -699,7 +700,7 @@ jobs:
           # Compile-time channel (release_channel.rs). Staging reports itself
           # as staging, which is what disables its update checks — it has no
           # manifest — and what lets it honour runtime endpoint overrides
-          # (HIPPIUS_CONSOLE_BASE_URL, HIPPIUS_INDEXER_URL, HIPPIUS_API_BASE_URL).
+          # (HIPPIUS_DRIVE_BASE_URL, HIPPIUS_INDEXER_URL, HIPPIUS_API_BASE_URL).
           HIPPIUS_RELEASE_CHANNEL: staging
         with:
           tagName: v__VERSION__-staging

@@ -496,19 +496,44 @@ fn oauth_mirror_consume_stays_inside_the_state_lock() {
     let body = slice_between(&src, "pub async fn complete_oauth_flow", "#[cfg(test)]");
     let lock_at = body.find(".lock().await").expect("completion must acquire the pkce_states lock");
     let load_at = body.find("load_pending_states(").expect("completion must reload the mirror");
-    let delete_at = body.find("delete_pending_state(").expect("strict path must delete its mirror row");
-    let clear_at = body.find("clear_pending_states(").expect("fallback path must drain the mirror");
+    let match_at = body.find("take_matching_flow(").expect("completion must match the callback's state");
+    let delete_at = body.find("delete_pending_state(").expect("a matched flow must delete its mirror row");
     let after_block = body
-        .find("let (token, user_id")
+        .find("exchange_code(")
         .expect("marker for the end of the consume block — update this pin if restructured");
     assert!(lock_at < load_at && load_at < after_block, "mirror load must happen inside the lock");
     assert!(
-        lock_at < delete_at && delete_at < after_block,
-        "strict-path mirror delete must happen inside the lock"
+        load_at < match_at && match_at < after_block,
+        "the state match must see the reloaded mirror"
     );
     assert!(
-        lock_at < clear_at && clear_at < after_block,
-        "fallback mirror drain must happen inside the lock"
+        lock_at < delete_at && delete_at < after_block,
+        "mirror delete must happen inside the lock"
+    );
+}
+
+#[test]
+fn oauth_completion_has_no_path_without_a_matching_state() {
+    // A callback is accepted only when its `state` matches a sign-in this
+    // app started. The state-less fallback (take the newest pending flow)
+    // and the direct grant (a token in the deep link, no server exchange)
+    // must not come back.
+    let src = strip_rust_comments(&source("src/auth/oauth.rs"));
+    let body = slice_between(&src, "pub async fn complete_oauth_flow", "#[cfg(test)]");
+    for gone in [
+        "consume_fallback_flow",
+        "clear_pending_states",
+        "params.substrate_address",
+        "params.username",
+    ] {
+        assert!(!body.contains(gone), "complete_oauth_flow must not use {gone}");
+    }
+    let code_at = body.find("callback_code(&params)").expect("the token/code check must run");
+    let match_at = body.find("take_matching_flow(").expect("the state check must run");
+    let exchange_at = body.find("exchange_code(").expect("the code must be exchanged with the server");
+    assert!(
+        code_at < match_at && match_at < exchange_at,
+        "a callback is refused before it can consume a flow, and matched before its code is exchanged"
     );
 }
 

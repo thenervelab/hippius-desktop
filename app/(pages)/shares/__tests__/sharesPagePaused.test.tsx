@@ -36,7 +36,7 @@ function folderRow(over: Partial<FolderShareSummary>): FolderShareSummary {
     revokedAt: null,
     resolvable: true,
     shareToken: "folder-tok",
-    shareUrl: "https://console.hippius.com/share/folder/folder-tok#k=x",
+    shareUrl: "https://drive.hippius.com/share/folder/folder-tok#k=x",
     isPrivate: true,
     source: "drive",
     linkFormat: "legacy",

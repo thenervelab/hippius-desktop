@@ -183,7 +183,7 @@ function link(over: Partial<AccessPanelLink> = {}): AccessPanelLink {
     expiresAt: "2026-09-29T12:00:00Z",
     neverExpires: false,
     expiresInSecs: 5 * DAY,
-    inviteUrl: "https://console.hippius.com/invite/tok_abcdefgh#k=SECRETKEY",
+    inviteUrl: "https://drive.hippius.com/invite/tok_abcdefgh#k=SECRETKEY",
     linkAvailable: true,
     ...over,
   };
@@ -437,7 +437,7 @@ describe("an owner's drive", () => {
     expect(bar).toHaveAttribute("aria-valuenow", "24");
     expect(bar).toHaveClass("h-1");
     // The field sits under the bar and cuts a long address short; never the key.
-    const address = links.getByText(/^console\.hippius\.com\/invite\/tok_abcd/);
+    const address = links.getByText(/^drive\.hippius\.com\/invite\/tok_abcd/);
     expect(address).toHaveClass("truncate");
     expect(bar.compareDocumentPosition(address) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(links.queryByText(/SECRETKEY/)).not.toBeInTheDocument();
@@ -858,7 +858,7 @@ function bigPanel(
       mintedByYou: a % 2 === 0,
       useCount: a % 50,
       usagePercent: Math.round(((a % 50) / 50) * 100),
-      inviteUrl: locked ? undefined : `https://console.hippius.com/invite/tok${a}abcdefgh#k=SECRETKEY`,
+      inviteUrl: locked ? undefined : `https://drive.hippius.com/invite/tok${a}abcdefgh#k=SECRETKEY`,
     }),
   );
   const endedStatuses = ["revoked", "expired", "used_up"] as const;
@@ -969,7 +969,7 @@ describe("a big drive", () => {
     const links = within(group(/^Links/));
     expect(links.getAllByRole("button", { name: "Revoke" })).toHaveLength(10);
     expect(links.getAllByRole("button", { name: "Copy invite link" })).toHaveLength(10);
-    expect(links.getAllByText(/^console\.hippius\.com\/invite\//)).toHaveLength(10);
+    expect(links.getAllByText(/^drive\.hippius\.com\/invite\//)).toHaveLength(10);
     expect(links.queryByText(/SECRETKEY/)).not.toBeInTheDocument();
     expect(links.getByRole("button", { name: "Show all 45 links" })).toBeInTheDocument();
     fireEvent.click(links.getAllByRole("button", { name: "Copy invite link" })[0]);
@@ -981,7 +981,7 @@ describe("a big drive", () => {
     renderPanel();
     fireEvent.click(await screen.findByRole("button", { name: "Show all 45 links" }));
     const list = within(fullList("Links"));
-    expect(list.getAllByText(/^console\.hippius\.com\/invite\//).length).toBeGreaterThan(0);
+    expect(list.getAllByText(/^drive\.hippius\.com\/invite\//).length).toBeGreaterThan(0);
     expect(list.queryByText(/SECRETKEY/)).not.toBeInTheDocument();
     expect(list.getAllByRole("button", { name: "Copy invite link" }).length).toBeGreaterThan(0);
     expect(list.queryByRole("button", { name: "Copy link" })).not.toBeInTheDocument();
@@ -992,7 +992,7 @@ describe("a big drive", () => {
     renderPanel();
     const links = within(await waitFor(() => group(/^Links/)));
     expect(links.getAllByRole("button", { name: "Copy invite link" })).toHaveLength(7);
-    expect(links.getAllByText(/^console\.hippius\.com\/invite\//)).toHaveLength(7);
+    expect(links.getAllByText(/^drive\.hippius\.com\/invite\//)).toHaveLength(7);
     expect(links.getAllByRole("button", { name: "Revoke" })).toHaveLength(7);
     expect(links.queryByRole("button", { name: /^Show all \d+ links$/ })).not.toBeInTheDocument();
   });
@@ -1332,7 +1332,7 @@ describe("one dialog at a time", () => {
 describe("old invite links (hcfs #686)", () => {
   const replaced = (oldInviteRevoked: boolean) => ({
     link: {
-      inviteUrl: "https://console.hippius.com/invite/tok_new#i=SECRET",
+      inviteUrl: "https://drive.hippius.com/invite/tok_new#i=SECRET",
       inviteId: "l2",
       role: "writer",
       expiresInSecs: 5 * DAY,
@@ -1357,7 +1357,7 @@ describe("old invite links (hcfs #686)", () => {
     await waitFor(() =>
       expect(toast.success).toHaveBeenCalledWith("Made a safer link and copied it. The old link no longer works."),
     );
-    expect(navigator.clipboard.writeText).toHaveBeenCalledWith("https://console.hippius.com/invite/tok_new#i=SECRET");
+    expect(navigator.clipboard.writeText).toHaveBeenCalledWith("https://drive.hippius.com/invite/tok_new#i=SECRET");
     expect(listAccessPanelMock.mock.calls.length).toBeGreaterThan(1);
   });
 
