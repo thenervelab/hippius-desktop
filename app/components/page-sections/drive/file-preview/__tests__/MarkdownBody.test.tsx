@@ -19,6 +19,8 @@ describe("MarkdownBody images", () => {
     ["protocol-relative", "//tracker.example/pixel.png"],
     ["javascript", "javascript:alert(1)"],
     ["relative path", "./pixel.png"],
+    ["upper-case https", "HTTPS://tracker.example/pixel.png"],
+    ["angle-bracket https", "<https://tracker.example/pixel.png>"],
   ])("renders no <img> for a %s src and shows the alt text", (_, src) => {
     const container = renderMd(`before ![a pixel](${src}) after`);
     expect(container.querySelector("img")).toBeNull();
@@ -46,6 +48,13 @@ describe("MarkdownBody images", () => {
     expect(img).not.toBeNull();
     expect(img?.getAttribute("src")).toBe(PNG);
     expect(img?.getAttribute("alt")).toBe("dot");
+  });
+
+  it("renders an inline picture whose scheme is written in capitals", () => {
+    // URL schemes are case-insensitive, so the browser loads this one inline.
+    const upper = PNG.replace("data:image/png", "DATA:IMAGE/PNG");
+    const img = renderMd(`![dot](${upper})`).querySelector("img");
+    expect(img?.getAttribute("src")).toBe(upper);
   });
 
   it("does not treat a data: URL of another type as a picture", () => {
