@@ -173,17 +173,58 @@ pub async fn logout_full(app: tauri::AppHandle, account_id: String) -> Result<()
         }
     }
 
-    // 7. Delete this account's share keys, so nobody signing in next on this
-    //    machine can rebuild or read its share links (F-32).
-    match state.pool() {
-        Ok(pool) => {
-            if let Err(e) = crate::shares::keystore::forget_account(pool, &account_id).await {
-                warn!("share keystore cleanup during logout failed: {e}");
-            }
-        }
-        Err(e) => warn!("pool unavailable during logout share keystore cleanup: {e}"),
-    }
+    // 7. Lock this account's share keys: drop its cached sealing key. The
+    //    rows stay on this computer (several accounts may take turns here,
+    //    and each keeps its keys), sealed under a key derived from the
+    //    recovery phrase step 2 removed, so they open again only when this
+    //    account signs back in (F-32). Removing them is a separate, explicit
+    //    action: `remove_account_share_keys_and_sign_out`.
+    crate::shares::keystore::forget_seal_key(&state, &account_id);
 
+    Ok(())
+}
+
+/// Sign out, then delete this account's saved share keys from this computer:
+/// the explicit "remove" a person chooses, never something sign-out does on
+/// its own. Runs [`logout_full`] first, so a failed sign-out (the session is
+/// still live) deletes nothing; then deletes only this account's rows in
+/// both share-key tables, never another account's and never an unowned one.
+/// Main window only.
+///
+/// The links themselves keep working for whoever has them; this computer
+/// just can no longer show their full addresses unless the server can
+/// rebuild them (an owner wrap).
+#[tauri::command]
+pub async fn remove_account_share_keys_and_sign_out(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, crate::app_state::AppState>,
+    account_id: String,
+) -> Result<(), AppError> {
+    // Unlike `logout_full`, this deletes data, so only the signed-in account
+    // may name itself: a stale or forged id deletes nothing.
+    let account_id = state.require_session_account(&account_id)?;
+    let pool = state.pool()?.clone();
+    remove_share_keys_after_sign_out(&pool, &account_id, logout_full(app, account_id.clone())).await
+}
+
+/// The order [`remove_account_share_keys_and_sign_out`] holds: `sign_out`
+/// first, and the account's share keys deleted only once it succeeded.
+///
+/// # Errors
+///
+/// The sign-out's error (nothing deleted), or a database failure deleting
+/// the keys (the account is signed out by then).
+pub async fn remove_share_keys_after_sign_out(
+    pool: &sqlx::SqlitePool,
+    account_id: &str,
+    sign_out: impl std::future::Future<Output = Result<(), AppError>>,
+) -> Result<(), AppError> {
+    if account_id.is_empty() {
+        return Err(AppError::Validation("No account is signed in.".into()));
+    }
+    sign_out.await?;
+    let removed = crate::shares::keystore::remove_account_share_keys(pool, account_id).await?;
+    info!(rows = removed, "removed this account's share keys from this computer");
     Ok(())
 }
 

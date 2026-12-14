@@ -27,7 +27,6 @@ use serde::Deserialize;
 use tracing::debug;
 use zeroize::Zeroizing;
 
-use super::SqliteShareKeystore;
 use super::comment_crypto::CommentKey;
 use super::folder_insights::OwnerApi;
 use super::insights::{KeyUnavailable, REQUEST_TIMEOUT, read_ok, transport};
@@ -185,8 +184,9 @@ pub(crate) async fn folder_comment_key_for(state: &AppState, account_id: &str, t
             return Err(KeyUnavailable::Unreachable);
         }
     };
-    let pool = state.pool().map_err(|_| KeyUnavailable::NotOnDevice)?;
-    let keystore = SqliteShareKeystore::for_account(pool.clone(), account_id);
+    let keystore = super::keystore::keystore_for_reading(state, account_id)
+        .await
+        .map_err(|_| KeyUnavailable::NotOnDevice)?;
     let mut secrets: HashMap<String, (String, ShareSecret)> = super::commands::folder_share_secrets_by_hash(&keystore).unwrap_or_default();
     if !secrets.contains_key(token_hash) {
         super::owner_wrap::sync_folder_wraps(state, account_id, &keystore, &mut secrets, &[token_hash.to_string()]).await;

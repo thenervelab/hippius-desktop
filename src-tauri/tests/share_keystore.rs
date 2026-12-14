@@ -21,8 +21,11 @@ use hcfs_client::client::share::{ShareKeystore, ShareSecret};
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
 use std::str::FromStr;
 use tauri_project_lib::shares::SqliteShareKeystore;
+use tauri_project_lib::shares::keystore::ShareSealKey;
 use tauri_project_lib::utils::schema::ensure_table_schema;
 use tempfile::TempDir;
+
+const MNEMONIC: &str = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
 
 async fn fresh_pool() -> (TempDir, sqlx::SqlitePool) {
     let dir = TempDir::new().expect("tempdir");
@@ -43,7 +46,9 @@ async fn fresh_pool() -> (TempDir, sqlx::SqlitePool) {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn share_keystore_round_trip_via_public_api() {
     let (_dir, pool) = fresh_pool().await;
-    let ks = SqliteShareKeystore::for_account(pool, "5KeystoreTestAcct");
+    let account = "5KeystoreTestAcct";
+    let seal = ShareSealKey::derive(MNEMONIC, account).expect("seal key");
+    let ks = SqliteShareKeystore::for_account(pool, account, seal);
 
     let token = "tok-integration";
     let secret = ShareSecret::Public([9u8; 32]);
@@ -58,4 +63,45 @@ async fn share_keystore_round_trip_via_public_api() {
     // hcfs-client `revoke_share` retry would hit if it tried to
     // forget a token we already cleaned up.
     ks.forget(token).expect("forget-twice");
+}
+
+async fn tokens(pool: &sqlx::SqlitePool) -> Vec<String> {
+    let mut all: Vec<String> = sqlx::query_scalar("SELECT share_token FROM share_keystore")
+        .fetch_all(pool)
+        .await
+        .expect("tokens");
+    all.sort();
+    all
+}
+
+/// "Log out and remove share keys": a sign-out that fails deletes nothing;
+/// one that succeeds is followed by deleting this account's keys only.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn removing_share_keys_signs_out_first_and_removes_only_that_account() {
+    use tauri_project_lib::auth::logout::remove_share_keys_after_sign_out;
+    use tauri_project_lib::error::AppError;
+
+    let (_dir, pool) = fresh_pool().await;
+    let (alice, bob) = ("5AliceRemovesHerKeys", "5BobKeepsHisKeys");
+    let seal = |account: &str| ShareSealKey::derive(MNEMONIC, account).expect("seal key");
+    SqliteShareKeystore::for_account(pool.clone(), alice, seal(alice))
+        .put("alice-tok", &ShareSecret::Public([1u8; 32]))
+        .expect("put");
+    SqliteShareKeystore::for_account(pool.clone(), bob, seal(bob))
+        .put("bob-tok", &ShareSecret::Public([2u8; 32]))
+        .expect("put");
+
+    let failed = remove_share_keys_after_sign_out(&pool, alice, async { Err(AppError::Auth("could not clear the session".into())) }).await;
+    assert!(matches!(failed, Err(AppError::Auth(_))), "the sign-out's error comes back");
+    assert_eq!(tokens(&pool).await, vec!["alice-tok", "bob-tok"], "a failed sign-out deletes nothing");
+
+    let mut signed_out = false;
+    remove_share_keys_after_sign_out(&pool, alice, async {
+        signed_out = true;
+        Ok(())
+    })
+    .await
+    .expect("removed");
+    assert!(signed_out);
+    assert_eq!(tokens(&pool).await, vec!["bob-tok"], "only this account's keys go");
 }

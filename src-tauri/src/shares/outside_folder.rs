@@ -104,7 +104,7 @@ pub async fn share_outside_folder(state: &AppState, account_id: &str, request: O
 
     let pool = state.pool()?;
     let client = before_open(cancel, build_account_client(pool, account_id)).await?;
-    let keystore = SqliteShareKeystore::for_account(pool.clone(), account_id);
+    let keystore = super::keystore::keystore_for(state, account_id).await?;
     let drive_base = drive_base_url();
     let options = UploadFolderShareOptions {
         display_name: &display_name,

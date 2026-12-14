@@ -27,6 +27,7 @@ import { Monitor, Moon, Sun } from "lucide-react";
 import { useAppTheme } from "@/app/lib/theme-context";
 import { THEME_OPTIONS, type ThemePreference } from "@/app/lib/theme";
 import { resolveAccountIdentity } from "./accountIdentity";
+import { RemoveShareKeysDialog } from "./RemoveShareKeysDialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -127,7 +128,8 @@ const ProfileCard: React.FC<ProfileCardProps> = ({
   collapsed = false,
   centered = false,
 }) => {
-  const { oauthSession, polkadotAddress, logout } = useWalletAuth();
+  const { oauthSession, polkadotAddress, logout, completeSignOut } = useWalletAuth();
+  const [removeKeysOpen, setRemoveKeysOpen] = useState(false);
   // The lane this build came from, read once. It is compiled into the binary,
   // so it cannot change while the app runs — a switch installs a different
   // build and restarts.
@@ -320,6 +322,7 @@ const ProfileCard: React.FC<ProfileCardProps> = ({
   );
 
   return (
+    <>
     <DropdownMenu>
       <div
         className={cn(
@@ -538,8 +541,29 @@ const ProfileCard: React.FC<ProfileCardProps> = ({
           <Logout className="size-4 shrink-0" />
           <span>Log out</span>
         </DropdownMenuItem>
+
+        {/* Secondary: plain Log out keeps this account's share link keys
+            here (locked until it signs back in); this one also removes them,
+            after a confirmation that says what goes. */}
+        <DropdownMenuItem
+          onSelect={() => setRemoveKeysOpen(true)}
+          className={cn(menuItemClass, "text-[12px]")}
+        >
+          <span className="size-4 shrink-0" aria-hidden />
+          <span>Log out and remove share keys…</span>
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
+    <RemoveShareKeysDialog
+      open={removeKeysOpen}
+      accountId={polkadotAddress}
+      onClose={() => setRemoveKeysOpen(false)}
+      onSignedOut={() => {
+        setRemoveKeysOpen(false);
+        completeSignOut();
+      }}
+    />
+    </>
   );
 };
 

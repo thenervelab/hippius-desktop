@@ -62,6 +62,12 @@ interface WalletContextType {
     logoutTimeInMinutes?: number
   ) => Promise<boolean>;
   logout: (redirectPath?: string) => Promise<void>;
+  /**
+   * The webview's half of a sign-out Rust has already done (for example
+   * `remove_account_share_keys_and_sign_out`): clear the local session and
+   * go to the login screen. Never calls `logout_full` again.
+   */
+  completeSignOut: () => void;
   resetHippiusDesktop: () => Promise<void>;
 }
 
@@ -593,6 +599,11 @@ export function WalletAuthProvider({
     }
   };
 
+  const completeSignOut = useCallback(() => {
+    clearLogoutTimer();
+    clearLocalSession("/login");
+  }, [clearLogoutTimer, clearLocalSession]);
+
   // Full reset: clear session + wallet storage
   const resetHippiusDesktop = async () => {
     await clearHippiusDesktopDB();
@@ -614,6 +625,7 @@ export function WalletAuthProvider({
         setOAuthSession,
         setSession,
         logout,
+        completeSignOut,
         resetHippiusDesktop,
       }}
     >

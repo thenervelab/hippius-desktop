@@ -20,7 +20,6 @@
 use crate::app_state::AppState;
 use crate::auth::account_key::account_key;
 use crate::error::{AppError, Result};
-use crate::shares::SqliteShareKeystore;
 use crate::shares::capabilities::ServerCapabilities;
 use crate::shares::client::build_account_client;
 use crate::shares::commands::{ShareChoice, ShareLink, drive_base_url};
@@ -230,7 +229,7 @@ async fn existing_links(state: &AppState, account_id: &str, folder_label: &str, 
     if matching.is_empty() {
         return Ok(Vec::new());
     }
-    let keystore = SqliteShareKeystore::for_account(pool.clone(), account_id);
+    let keystore = super::keystore::keystore_for_reading(state, account_id).await?;
     let mut keys = keystore
         .get_many(&matching)
         .map_err(|e| AppError::Hcfs(format!("keystore lookup: {e}")))?;

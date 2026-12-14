@@ -1567,7 +1567,9 @@ pub(super) async fn share_key_for(state: &AppState, account_id: &str, token: &st
     let Ok(pool) = state.pool() else {
         return Err(KeyUnavailable::NotOnDevice);
     };
-    let keystore = SqliteShareKeystore::for_account(pool.clone(), account_id);
+    let Ok(keystore) = super::keystore::keystore_for_reading(state, account_id).await else {
+        return Err(KeyUnavailable::NotOnDevice);
+    };
     let mut keys: HashMap<String, ShareSecret> = HashMap::new();
     if let Ok(Some(secret)) = keystore.get(token) {
         keys.insert(token.to_string(), secret);
@@ -1578,7 +1580,7 @@ pub(super) async fn share_key_for(state: &AppState, account_id: &str, token: &st
     }
     match keys.remove(token) {
         Some(ShareSecret::Public(share_key)) => Ok(Zeroizing::new(share_key)),
-        Some(ShareSecret::FileLink(link_secret)) => file_link_share_key(state, pool, account_id, token, &link_secret).await,
+        Some(ShareSecret::FileLink(link_secret)) => file_link_share_key(state, pool, &keystore, account_id, token, &link_secret).await,
         Some(ShareSecret::Private(_) | ShareSecret::FileLinkPrivate(_)) => Err(KeyUnavailable::Password),
         // A folder link's secret is not a file link's key and opens no
         // comments; a file token never holds one, so this is a stray row.
@@ -1592,11 +1594,12 @@ pub(super) async fn share_key_for(state: &AppState, account_id: &str, token: &st
 async fn file_link_share_key(
     state: &AppState,
     pool: &sqlx::SqlitePool,
+    keystore: &SqliteShareKeystore,
     account_id: &str,
     token: &str,
     link_secret: &[u8; 32],
 ) -> std::result::Result<Zeroizing<[u8; 32]>, KeyUnavailable> {
-    let keys = super::file_link_key::FileLinkKeys::for_account(pool.clone(), account_id);
+    let keys = super::file_link_key::FileLinkKeys::for_keystore(keystore);
     // A kept key needs no client: building one reads the bearer, which a
     // local decrypt does not need.
     if let Ok(Some(kept)) = keys.get(token).await {

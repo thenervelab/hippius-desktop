@@ -24,7 +24,7 @@ Deeper detail for individual subsystems lives in the sibling rules files: `sync-
 
   `tests/drive_quota_enforcement.rs` covers the gate end to end against a mocked hcfs-server + Drive API + indexer, including the case that shipped: Drive API says no plan, indexer says 60 GiB, server says yes → allowed. The credit-era `eligibility_enforcement.rs` cannot: its mock serves no `/can_upload`, so every Drive action there falls open by design.
 - **`api/`** — HTTP clients: `client.rs` (generic Hippius API client), `indexer.rs`.
-- **`crypto/`** — Encryption at rest: `store.rs` (HKDF-SHA256 key derivation, ChaCha20-Poly1305 AEAD, `migrate_if_needed` for transparent plaintext→encrypted migration of sub-account seed phrases).
+- **`crypto/`** — Encryption at rest: `store.rs` (HKDF-SHA256 key derivation, ChaCha20-Poly1305 AEAD, `migrate_if_needed` for transparent plaintext→encrypted migration of sub-account seed phrases; `seal_bytes_with_aad` / `open_bytes_with_aad` for the share keystore's per-account sealing, `INFO_SHARE_KEYSTORE`). Secrets in `hippius.db` are sealed under a key from the account's recovery phrase, never trusted to the file itself.
 - **Removed Wallet tables stay on disk**: `local_wallets` (password-encrypted wallet phrases), `address_book` and `bridge_transactions` in `~/.hippius/hippius.db` are no longer created, migrated or read, and must never be dropped or rewritten: they hold users' keys from the removed Wallet page. `existing_wallet_tables_are_left_untouched` in `utils/schema.rs` pins it.
 - **`shares/`**, **`shared_drives/`** — Encrypted share links and cross-account member drives. See `shares-and-shared-drives.md`.
 - **`recovery.rs`**, **`recovery_proof.rs`**, **`recovery_binding.rs`** — See `auth-recovery.md`.
@@ -47,7 +47,7 @@ Deeper detail for individual subsystems lives in the sibling rules files: `sync-
 
 ## Global state
 
-Centralized in `AppState` (`app_state.rs`), registered via `app.manage(AppState::new())` at startup. Command handlers access it via `tauri::State<'_, AppState>`, background tasks via `app.state::<AppState>()`. The DB pool uses `OnceLock` within AppState. **No module-level `static` variables remain.**
+Centralized in `AppState` (`app_state.rs`), registered via `app.manage(AppState::new())` at startup. Command handlers access it via `tauri::State<'_, AppState>`, background tasks via `app.state::<AppState>()`. The DB pool uses `OnceLock` within AppState. Per-account derived keys (`share_seal_keys`) are cached there, zeroized, and dropped by `logout_full` for that account. **No module-level `static` variables remain.**
 
 ## SQLite
 
