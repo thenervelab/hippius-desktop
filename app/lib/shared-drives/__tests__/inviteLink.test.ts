@@ -6,7 +6,15 @@ describe("truncateInviteUrl", () => {
   it("strips the #k= fragment and truncates the token", () => {
     expect(
       truncateInviteUrl(
-        "https://console.hippius.com/invite/Zm9vYmFyLXRva2VuLXRoaXJ0eS10d28#k=secret",
+        "https://drive.hippius.com/invite/Zm9vYmFyLXRva2VuLXRoaXJ0eS10d28#k=secret",
+      ),
+    ).toBe("https://drive.hippius.com/invite/Zm9vYmFy…");
+  });
+
+  it("shows an invite minted at the console before the same way", () => {
+    expect(
+      truncateInviteUrl(
+        "https://console.hippius.com/invite/Zm9vYmFyLXRva2VuLXRoaXJ0eS10d28#i=secret",
       ),
     ).toBe("https://console.hippius.com/invite/Zm9vYmFy…");
   });

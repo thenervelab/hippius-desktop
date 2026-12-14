@@ -889,16 +889,18 @@ mod tests {
     #[test]
     fn the_owners_open_marks_the_query_and_keeps_the_key() {
         assert_eq!(
-            owner_view_url("https://console.hippius.com/share/tok#k=AbC-_9"),
-            "https://console.hippius.com/share/tok?owner=1#k=AbC-_9"
+            owner_view_url("https://drive.hippius.com/share/tok#k=AbC-_9"),
+            "https://drive.hippius.com/share/tok?owner=1#k=AbC-_9"
         );
+        // A link minted at the console before links moved to Drive opens the
+        // same way.
         assert_eq!(
             owner_view_url("https://console.hippius.com/share/tok?lang=en#p=salt.key"),
             "https://console.hippius.com/share/tok?lang=en&owner=1#p=salt.key"
         );
         assert_eq!(
-            owner_view_url("https://console.hippius.com/share/tok"),
-            "https://console.hippius.com/share/tok?owner=1"
+            owner_view_url("https://drive.hippius.com/share/tok"),
+            "https://drive.hippius.com/share/tok?owner=1"
         );
         assert_eq!(owner_view_url("https://x/share/tok?#k=1"), "https://x/share/tok?owner=1#k=1");
         // A `?` inside the fragment is the key's, not a query.

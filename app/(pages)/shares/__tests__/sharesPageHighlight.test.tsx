@@ -32,7 +32,7 @@ function share(token: string, filename: string): ShareSummary {
     mimeType: "text/plain",
     createdAt: "2026-10-01T10:00:00Z",
     expiresAt: null,
-    shareUrl: `https://console.hippius.com/share/${token}#k=x`,
+    shareUrl: `https://drive.hippius.com/share/${token}#k=x`,
     isPrivate: false,
   } as ShareSummary;
 }
