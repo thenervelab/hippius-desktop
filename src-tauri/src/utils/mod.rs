@@ -13,6 +13,7 @@ pub mod preferences;
 pub mod reveal;
 pub mod schema;
 pub mod support;
+pub mod ticket_attachment;
 pub mod tray_menu;
 pub mod url_segment;
 pub mod zip_entry;
