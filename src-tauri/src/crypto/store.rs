@@ -186,11 +186,10 @@ pub fn decrypt_with_aad(key: &[u8; 32], encoded: &str, aad: &[u8]) -> Result<Zer
 
 /// Encrypts this account's plaintext drive passwords.
 ///
-/// Scans `hcfs_config` for the current account's rows where
-/// `encryption_version = 0`, encrypts the `drive_password` in a single
-/// transaction, and sets `encryption_version = 1`. Safe to call repeatedly —
-/// rows already at version 1 are skipped, and the key derivation is performed
-/// only when there is at least one row to migrate.
+/// Moves this account's plaintext (`0`) and pre-AAD (`1`) drive passwords
+/// to version `2` in one transaction. Safe to call repeatedly: rows already
+/// at version 2 are skipped, and the key derivation is performed only when
+/// there is at least one row to migrate.
 ///
 /// Every row it touches ends at `encryption_version = 2`, the current
 /// format: [`encrypt_with_aad`] with the account id as associated data, so a
@@ -254,14 +253,16 @@ pub async fn migrate_if_needed(pool: &SqlitePool, mnemonic: &str, account_id: &s
             let ciphertext = encrypt_with_aad(&drive_key, &plaintext, account_id.as_bytes())?;
             // `owner` re-asserted on the UPDATE as defense-in-depth, so a future
             // change to the SELECT above can't silently widen the write across
-            // accounts.
+            // accounts. The version read above is re-asserted too, so a row a
+            // concurrent save already rewrote is never wrapped a second time.
             sqlx::query(
                 "UPDATE hcfs_config SET drive_password = ?, encryption_version = 2 \
-                 WHERE id = ? AND owner = ?",
+                 WHERE id = ? AND owner = ? AND encryption_version = ?",
             )
             .bind(&ciphertext)
             .bind(id)
             .bind(&owner)
+            .bind(version)
             .execute(&mut *tx)
             .await?;
         }
