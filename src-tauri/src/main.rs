@@ -772,6 +772,8 @@ fn main() {
             // OAuth
             start_oauth_flow,
             complete_oauth_flow,
+            auth::oauth::confirm_oauth_sign_in,
+            auth::oauth::cancel_oauth_sign_in,
             parse_oauth_deep_link,
             // Authentication & crypto
             login_with_mnemonic,

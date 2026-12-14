@@ -30,10 +30,12 @@ Every path that RE-authenticates an existing account from a stored mnemonic — 
 ## OAuth
 
 - **Completion probe is bounded**: `complete_oauth_flow` runs its post-persistence hcfs-server recovery probe through `session_restore.rs::probe_recovery_state_bounded` (10s, best-effort; `None` parks the recovery gate `Pending`). An unbounded fatal probe failed/hung login after auth had already succeeded.
-- **State-less callback fallback**: the console doesn't yet forward the CSRF `state` for desktop deep links, so `complete_oauth_flow`'s fallback (`consume_fallback_flow`) consumes the NEWEST pending flow and drains the rest — the old exactly-one rule rejected every callback for the 5-min TTL after a double-started login. Remove once console forwards `state` (its callback page already does for mobile).
-- **Restart-safe flows**: pending CSRF states use wall-clock ms TTL (5 min) and are mirrored to the `oauth_pending_states` table — `start_oauth_flow` persists, `complete_oauth_flow` reloads non-expired rows into the in-memory map (in-memory wins on collision) so an auto-update restart or crash mid-login no longer strands the browser callback. The mirror follows every consume (strict match deletes one row, the state-less fallback drains all); all persistence is best-effort.
+- **Strict `state`, no fallback**: `complete_oauth_flow` accepts a callback only when its `state` equals a pending flow (`take_matching_flow`: constant-time compare, single use, expired purged first); a missing or unknown `state` takes nothing and is refused with `SIGN_IN_MISMATCH`. Sign-in returns through the channel's Drive `/auth/callback` (`ReleaseChannel::drive_origin`, compile-time, no override), which forwards `state` and refuses a desktop callback without one, so no state-less path is needed. Pinned by `oauth_completion_has_no_path_without_a_matching_state`.
+- **Restart-safe flows**: pending states use a wall-clock TTL (`PKCE_STATE_TTL_MS`, 10 min) and are mirrored, with their PKCE verifier, to the `oauth_pending_states` table: `start_oauth_flow` persists, `complete_oauth_flow` reloads non-expired rows into the in-memory map (in-memory wins on collision) so an auto-update restart or crash mid-login no longer strands the browser callback. A matched flow deletes its row inside the lock; all persistence is best-effort.
 - **No half-logins**: `complete_oauth_flow` errors when the callback yields no `substrate_address` instead of returning an unpersistable success the FE would treat as authenticated.
-- **Direct-grant deprecation probe**: `complete_oauth_flow`'s `params.token` branch (a bearer token delivered in the deep link — the RFC 6750 §2.3 shape) logs a `warn!` on entry. hippius-console sends only `code`, so the branch should be reachable only via the env-gated dev injector; if a release passes without the warning firing, the branch can be deleted outright.
+- **No direct grant**: a callback carrying a bearer `token` is refused (`callback_code`), and `parse_oauth_deep_link` forwards only `code`, `state`, `error`, `error_description`; the account always comes from the `/api/auth/exchange/` response.
+- **PKCE**: each flow has a verifier; the S256 `code_challenge` rides on `/get-token/` in the authorize URL and the exchange sends the verifier. The API does not check either yet, and older clients sent the provider name in `code_verifier`, so `exchange_code` retries a 400 once with the provider name and logs when that is what worked. Delete the retry once the API verifies PKCE.
+- **Account switch asks first**: when the exchanged account differs from the active one or the one `auth_session_repo::latest_account` would restore, `complete_oauth_flow` returns `confirmAccount` and holds the session in `OAuthState::pending_confirm` (5 min, single use) until `confirm_oauth_sign_in` / `cancel_oauth_sign_in`; the callback page shows `SignInConfirmDialog`.
 
 ## Device registration on sign-in
 
@@ -45,7 +47,7 @@ Inbound `hippiusapp://` URLs are logged only via `oauth.rs::deep_link_public_par
 
 **The deep-link listener is GLOBAL**: `app/components/auth/DeepLinkListener.tsx`, mounted once in `AppShell`'s full-app branch. When it lived inside `LoginForm`, a callback arriving on any other route (the `/auth/callback` error screen of a failed attempt, the splash, home) was silently dropped.
 
-**The dedup marker expires**: `DEEP_LINK_DEDUP_TTL_MS` (10 min, past the backend's 5-min state TTL). It used to latch forever, making a re-clicked "Open Hippius" button a permanent silent no-op.
+**The dedup marker expires**: `DEEP_LINK_DEDUP_TTL_MS` (10 min, the same as the backend's state TTL). It used to latch forever, making a re-clicked "Open Hippius" button a permanent silent no-op.
 
 The session-expired toast id is the exported `AUTH_RELOGIN_TOAST_ID` (`useSyncEvents.ts`), dismissed by every login success path in `wallet-auth-context`.
 
