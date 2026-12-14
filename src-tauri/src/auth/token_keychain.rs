@@ -67,8 +67,11 @@ const SERVICE: &str = "com.hippius.desktop.token";
 /// pollute developer state.
 const DISABLE_ENV_VAR: &str = "HIPPIUS_DISABLE_TOKEN_KEYCHAIN";
 
+/// Ignored on beta and production builds (see
+/// `release_channel::honors_dev_switches`), so a bundled `.env` line cannot
+/// move this secret out of the keychain there.
 fn keychain_disabled() -> bool {
-    std::env::var_os(DISABLE_ENV_VAR).is_some_and(|v| !v.is_empty())
+    crate::release_channel::this_build_honors_dev_switches() && std::env::var_os(DISABLE_ENV_VAR).is_some_and(|v| !v.is_empty())
 }
 
 /// What this process has observed about the keychain entry for a given

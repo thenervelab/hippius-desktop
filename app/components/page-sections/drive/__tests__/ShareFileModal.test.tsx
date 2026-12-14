@@ -213,7 +213,7 @@ describe("ShareFileModal", () => {
   it("starts a second share on the chooser, not the previous share's link", async () => {
     invokeMock.mockResolvedValue({
       shareToken: "tok-first",
-      shareUrl: "https://console.hippius.com/share/tok-first#k=FIRST",
+      shareUrl: "https://drive.hippius.com/share/tok-first#k=FIRST",
       expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
     });
 
@@ -262,7 +262,7 @@ describe("ShareFileModal", () => {
   it("shows running state then transitions to done with the share URL", async () => {
     invokeMock.mockResolvedValueOnce({
       shareToken: "tok-abc",
-      shareUrl: "https://console.hippius.com/share/tok-abc#k=KEY",
+      shareUrl: "https://drive.hippius.com/share/tok-abc#k=KEY",
       expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
     });
 
@@ -278,7 +278,7 @@ describe("ShareFileModal", () => {
     expect(screen.getByText(/encrypting and uploading/i)).toBeInTheDocument();
 
     // Then the URL surfaces in the read-only textarea.
-    const textarea = await screen.findByDisplayValue(/console\.hippius\.com\/share\/tok-abc#k=KEY/);
+    const textarea = await screen.findByDisplayValue(/drive\.hippius\.com\/share\/tok-abc#k=KEY/);
     expect(textarea).toBeInTheDocument();
     // The third arg is the progress `Channel`; assert the file coordinates
     // without pinning the channel instance.
@@ -356,7 +356,7 @@ describe("ShareFileModal", () => {
       .mockRejectedValueOnce("network down")
       .mockResolvedValueOnce({
         shareToken: "tok-xyz",
-        shareUrl: "https://console.hippius.com/share/tok-xyz#k=KEY2",
+        shareUrl: "https://drive.hippius.com/share/tok-xyz#k=KEY2",
         expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
       });
 
@@ -370,7 +370,7 @@ describe("ShareFileModal", () => {
     fireEvent.click(screen.getByRole("button", { name: /try again/i }));
 
     // Second call succeeds; URL appears.
-    await screen.findByDisplayValue(/console\.hippius\.com\/share\/tok-xyz#k=KEY2/);
+    await screen.findByDisplayValue(/drive\.hippius\.com\/share\/tok-xyz#k=KEY2/);
     expect(invokeMock).toHaveBeenCalledTimes(2);
   });
 
@@ -462,7 +462,7 @@ describe("ShareFileModal", () => {
     const { writeText } = installClipboard();
     invokeMock.mockResolvedValueOnce({
       shareToken: "finder-tok",
-      shareUrl: "https://console.hippius.com/share/finder-tok#k=FK",
+      shareUrl: "https://drive.hippius.com/share/finder-tok#k=FK",
       expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
     });
 
@@ -487,7 +487,7 @@ describe("ShareFileModal", () => {
     expect(screen.queryByText(/send this password separately/i)).not.toBeInTheDocument();
     // Auto-copy runs for the minted link.
     await waitFor(() => {
-      expect(writeText).toHaveBeenCalledWith("https://console.hippius.com/share/finder-tok#k=FK");
+      expect(writeText).toHaveBeenCalledWith("https://drive.hippius.com/share/finder-tok#k=FK");
     });
   });
 
@@ -502,7 +502,7 @@ describe("ShareFileModal", () => {
       if (cmd === "hcfs_finder_confirm_share") {
         return Promise.resolve({
           shareToken: "priv-tok",
-          shareUrl: "https://console.hippius.com/share/priv-tok#p=BLOB",
+          shareUrl: "https://drive.hippius.com/share/priv-tok#p=BLOB",
           expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
           password: "s3cretPASSWORD123abc",
         });
@@ -539,7 +539,7 @@ describe("ShareFileModal", () => {
       if (cmd === "hcfs_finder_confirm_share") {
         return Promise.resolve({
           shareToken: "custom-tok",
-          shareUrl: "https://console.hippius.com/share/custom-tok#p=B",
+          shareUrl: "https://drive.hippius.com/share/custom-tok#p=B",
           expiresAt: null,
           password: "my own strong password",
         });
@@ -584,7 +584,7 @@ describe("ShareFileModal", () => {
     installClipboard();
     invokeMock.mockResolvedValueOnce({
       shareToken: "never-tok",
-      shareUrl: "https://console.hippius.com/share/never-tok#k=K",
+      shareUrl: "https://drive.hippius.com/share/never-tok#k=K",
       expiresAt: null,
     });
 
@@ -830,7 +830,7 @@ describe("ShareFileModal", () => {
       await act(async () => {
         settle().resolve({
           shareToken: "tok-a",
-          shareUrl: "https://console.hippius.com/share/tok-a#k=A",
+          shareUrl: "https://drive.hippius.com/share/tok-a#k=A",
           expiresAt: null,
         });
       });
@@ -853,7 +853,7 @@ describe("ShareFileModal", () => {
     invokeMock
       .mockResolvedValueOnce({
         shareToken: "tok-rev",
-        shareUrl: "https://console.hippius.com/share/tok-rev#k=K",
+        shareUrl: "https://drive.hippius.com/share/tok-rev#k=K",
         expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
       })
       .mockResolvedValueOnce(undefined); // revoke_share returns void
@@ -878,7 +878,7 @@ describe("ShareFileModal", () => {
     installClipboard();
     invokeMock.mockResolvedValueOnce({
       shareToken: "tok-remote",
-      shareUrl: "https://console.hippius.com/share/tok-remote#k=K",
+      shareUrl: "https://drive.hippius.com/share/tok-remote#k=K",
       expiresAt: null,
     });
 
@@ -912,7 +912,7 @@ describe("ShareFileModal", () => {
 
     const FOLDER_LINK = {
       shareToken: "tok-folder",
-      shareUrl: "https://console.hippius.com/share/tok-folder#k=K",
+      shareUrl: "https://drive.hippius.com/share/tok-folder#k=K",
       expiresAt: null,
     };
 
@@ -1017,7 +1017,7 @@ describe("ShareFileModal chat previews", () => {
   };
   const LINK = {
     shareToken: "tok-shot",
-    shareUrl: "https://console.hippius.com/share/tok-shot#k=KEY",
+    shareUrl: "https://drive.hippius.com/share/tok-shot#k=KEY",
     expiresAt: null,
   };
 
@@ -1162,7 +1162,7 @@ describe("ShareFileModal link switches", () => {
   };
   const LINK = {
     shareToken: "tok-rec",
-    shareUrl: "https://console.hippius.com/share/tok-rec#k=KEY",
+    shareUrl: "https://drive.hippius.com/share/tok-rec#k=KEY",
     expiresAt: null,
   };
   const ALL_ON = { insights: true, comments: true, reactions: true };
@@ -1425,7 +1425,7 @@ describe("ShareFileModal on a file that already has a link", () => {
   const FILE = { name: "Screenshot 2026-10-30 at 11.58.27.png", actualFileName: "Screenshot 2026-10-30 at 11.58.27.png", label: "Captures" };
   const READY = {
     state: "ready",
-    url: "https://console.hippius.com/s/tok#k=KEY",
+    url: "https://drive.hippius.com/s/tok#k=KEY",
     needsPassword: false,
     isPrivate: false,
     createdAt: "2026-10-30T10:00:00Z",
@@ -1448,7 +1448,7 @@ describe("ShareFileModal on a file that already has a link", () => {
     render(withProvider(<ShareFileModal />, FILE));
     expect(screen.getByText("This file already has a link")).toBeInTheDocument();
     // Masked until asked for, like the Insights panel.
-    expect(screen.getByTestId("existing-link-text")).toHaveTextContent("console.hippius.com/");
+    expect(screen.getByTestId("existing-link-text")).toHaveTextContent("drive.hippius.com/");
     expect(screen.getByTestId("existing-link-text")).not.toHaveTextContent("KEY");
     expect(screen.getByTestId("existing-link-facts")).toHaveTextContent("Never expires");
     expect(screen.getByTestId("existing-link-facts")).toHaveTextContent("No password");
@@ -1477,7 +1477,7 @@ describe("ShareFileModal on a file that already has a link", () => {
   it("offers Unlock to copy link while Hippius is locked", () => {
     existing.link = { ...READY, state: "locked", url: null, isPrivate: null };
     render(withProvider(<ShareFileModal />, FILE));
-    expect(screen.getByTestId("existing-link-text")).not.toHaveTextContent("console");
+    expect(screen.getByTestId("existing-link-text")).not.toHaveTextContent("drive.hippius.com");
     fireEvent.click(screen.getByRole("button", { name: "Unlock to copy link" }));
     expect(copyExisting).toHaveBeenCalled();
   });
@@ -1493,7 +1493,7 @@ describe("ShareFileModal on a file that already has a link", () => {
     existing.link = READY;
     invokeMock.mockResolvedValueOnce({
       shareToken: "tok-2",
-      shareUrl: "https://console.hippius.com/share/tok-2#k=TWO",
+      shareUrl: "https://drive.hippius.com/share/tok-2#k=TWO",
       expiresAt: null,
     });
     render(withProvider(<ShareFileModal />, FILE));
@@ -1521,7 +1521,7 @@ describe("ShareFileModal secure link section", () => {
   const DOC = { name: "Pitch.pdf", actualFileName: "Pitch.pdf", label: "Drive" };
   const LINK = {
     shareToken: "tok-doc",
-    shareUrl: "https://console.hippius.com/share/tok-doc#k=KEY",
+    shareUrl: "https://drive.hippius.com/share/tok-doc#k=KEY",
     expiresAt: "2099-01-02T00:00:00Z",
   };
   const INSIGHTS_ONLY = { insights: true, comments: false, reactions: false };

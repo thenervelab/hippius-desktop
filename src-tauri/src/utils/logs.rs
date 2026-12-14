@@ -596,6 +596,13 @@ mod tests {
                 "INFO link https://console.hippius.com/share/folder/AbCd12efGh34ijKl56",
                 "/share/folder/[REDACTED_TOKEN]",
             ),
+            // Links mint at the Drive web app now; the console ones above are
+            // links made before.
+            ("INFO link https://drive.hippius.com/share/AbCd12efGh34ijKl56", "/share/[REDACTED_TOKEN]"),
+            (
+                "INFO link https://drive.hippicode.com/share/folder/AbCd12efGh34ijKl56",
+                "/share/folder/[REDACTED_TOKEN]",
+            ),
         ] {
             let out = redact_log_line(line);
             assert!(!out.contains("AbCd12"), "share token leaked: {out}");
@@ -611,6 +618,7 @@ mod tests {
             // Link-secret links (hcfs#665 folders, #1253 files).
             "INFO copied https://console.hippius.com/share/tok#s=SecretKeyMaterial123",
             "INFO copied https://console.hippius.com/share/folder/tok#sp=SaltAndWrappedKey456",
+            "INFO copied https://drive.hippius.com/share/tok#k=SecretKeyMaterial123",
         ] {
             let out = redact_log_line(line);
             assert!(
