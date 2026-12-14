@@ -732,6 +732,34 @@ pub(crate) async fn master_file_holds_master(account_id: &str, password: &str, m
     .map_err(|e| crate::error::AppError::Other(format!("master key save task failed: {e}")))?
 }
 
+/// Re-save `master_enc_mnemonic.json` as `master` under `password`, but only
+/// when `master` derives `account_id` itself (a mnemonic-login master, so
+/// the login proves it). Returns whether it wrote.
+///
+/// For a drive password chosen while the saved key opens with a password the
+/// user may no longer remember: the master in hand is proven, so the saved
+/// key is brought under the new password instead of refusing the save. A
+/// master that does not derive the account (OAuth) proves nothing about the
+/// file, so it is never written over it. PBKDF2, so off the executor.
+pub(crate) async fn reseal_master_file_if_proven(account_id: &str, password: &str, master: &str) -> Result<bool> {
+    if !candidate_is_account_master(master, account_id) {
+        return Ok(false);
+    }
+    let path = master_mnemonic_path(account_id)?;
+    let password = zeroize::Zeroizing::new(password.to_string());
+    let master = zeroize::Zeroizing::new(master.to_string());
+    tokio::task::spawn_blocking(move || -> Result<bool> {
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        hcfs_client::auth::save_encrypted_mnemonic(&path, &master, &password)
+            .map_err(|e| crate::error::AppError::Hcfs(format!("could not save the master key: {e}")))?;
+        Ok(true)
+    })
+    .await
+    .map_err(|e| crate::error::AppError::Other(format!("master key save task failed: {e}")))?
+}
+
 /// Post-condition for the Stage 3/4 drive-export fallbacks: does `candidate`
 /// actually derive to `account_id`'s SS58 address?
 ///

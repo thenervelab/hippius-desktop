@@ -190,8 +190,14 @@ pub(crate) async fn store_drive_password(
     // could not open it with that password. Writes the file when there is
     // none; refuses a password the existing file does not open to this
     // master. A caller-supplied master is exempt: `setup_and_init_sync`
-    // writes the file under the new password itself.
-    if supplied_master.is_none() && !crate::sync::mnemonic::master_file_holds_master(account_id, &password, &master).await? {
+    // writes the file under the new password itself. A master the login
+    // proves (it derives the account) re-saves the file under the new
+    // password instead: refusing would leave a user who forgot the old one
+    // unable to set up sync at all.
+    if supplied_master.is_none()
+        && !crate::sync::mnemonic::master_file_holds_master(account_id, &password, &master).await?
+        && !crate::sync::mnemonic::reseal_master_file_if_proven(account_id, &password, &master).await?
+    {
         return Err(crate::error::AppError::Validation(DRIVE_PASSWORD_MUST_OPEN_SAVED_KEY.into()));
     }
     save_hcfs_config_internal(pool, account_id, server_url, &password, &master).await?;
@@ -708,6 +714,40 @@ mod tests {
         // first, so the row never depends on a master kept only in memory.
         let path = crate::sync::mnemonic::master_mnemonic_path(SAVE_ACCOUNT).unwrap();
         assert_eq!(hcfs_client::auth::recover_mnemonic(&path, "drive pw").unwrap().to_string(), SAVE_MASTER);
+    }
+
+    /// A mnemonic-login master proves itself (it derives the account), so a
+    /// saved key under a password the user no longer has is re-saved under
+    /// the new one instead of refusing every save: otherwise sync could never
+    /// be set up on this computer again.
+    #[tokio::test]
+    #[expect(clippy::await_holding_lock, reason = "HOME_LOCK on a current-thread runtime; see test_helpers.rs")]
+    async fn a_login_proven_master_reseals_a_saved_key_under_a_forgotten_password() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let _home = crate::test_helpers::set_test_home(tmp.path());
+        let (_pair, account, _eth, _eth_addr) = crate::auth::service::derive_keys(SAVE_MASTER).unwrap();
+        let pool = SqlitePool::connect("sqlite::memory:").await.unwrap();
+        crate::utils::schema::ensure_table_schema(&pool).await.unwrap();
+        let state = crate::app_state::AppState::new();
+        state.set_pool(pool.clone());
+        state
+            .set_active_account(&account, crate::auth::state::AuthCapabilities::OAuthOnly)
+            .unwrap();
+        state.auth.lock().unwrap().cache_session_mnemonic(&account, SAVE_MASTER.into());
+        let path = crate::sync::mnemonic::master_mnemonic_path(&account).unwrap();
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        hcfs_client::auth::save_encrypted_mnemonic(&path, SAVE_MASTER, "forgotten pw").unwrap();
+
+        store_drive_password(&state, &account, "", Zeroizing::new("new pw".into()), None)
+            .await
+            .expect("a proven master is never refused");
+
+        assert_eq!(
+            hcfs_client::auth::recover_mnemonic(&path, "new pw").unwrap().to_string(),
+            SAVE_MASTER,
+            "the saved key now opens with the new password"
+        );
+        assert_eq!(get_drive_password(&pool, &account, Some(SAVE_MASTER)).await.unwrap().as_str(), "new pw");
     }
 
     /// The master is in hand but this computer's saved key opens with a
