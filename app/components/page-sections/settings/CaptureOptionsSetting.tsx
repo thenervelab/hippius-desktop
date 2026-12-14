@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { BarChart3, ExternalLink, Image as ImageIcon, Link2, MonitorDown, Timer, Video, Volume2 } from "lucide-react";
+import { BarChart3, CalendarClock, ExternalLink, Image as ImageIcon, Link2, MonitorDown, Timer, Video, Volume2 } from "lucide-react";
 import { useAtomValue } from "jotai";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -9,9 +9,10 @@ import { toast } from "sonner";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { RECORD_COUNTDOWN_OPTIONS } from "@/app/capture-overlay/barText";
 import { getCaptureOptions, setCaptureOptions, type CaptureOptions } from "@/app/lib/tauri/capture";
+import type { ShareTtl } from "@/app/lib/tauri/shares";
 import { errorMessage } from "@/app/lib/utils/errorUtils";
 import { SettingsToggle } from "./SettingsToggle";
-import { SettingRow } from "./SettingRow";
+import { SettingGroup, SettingRow } from "./SettingRow";
 import { shareInsightsEnabledAtom } from "@/app/lib/global-atoms/sharesAtoms";
 import { getSwitchesInPlan } from "@/app/lib/tauri/shareInsights";
 import { BILLING_ROUTE } from "@/app/lib/routes";
@@ -27,9 +28,34 @@ type Choices = Pick<
   | "systemAudio"
   | "desktopCopy"
   | "desktopCopyRecordings"
+  | "linkExpiry"
+  | "defaultLinkExpiry"
 >;
 
 const COUNTDOWN_OPTIONS = RECORD_COUNTDOWN_OPTIONS.map((t) => ({ value: String(t.secs), label: t.label }));
+
+/** The lifetimes a capture or quick link can be given, in the share dialog's order. */
+export const LINK_EXPIRY_OPTIONS: { value: ShareTtl; label: string }[] = [
+  { value: "24h", label: "24 hours" },
+  { value: "7d", label: "7 days" },
+  { value: "30d", label: "30 days" },
+  { value: "never", label: "Never" },
+];
+
+/**
+ * The lifetime shown as selected: the saved choice, else the one Rust gives a
+ * link with no choice made. Presentation only: Rust decides what a link gets.
+ */
+export function shownLinkExpiry(options: Pick<CaptureOptions, "linkExpiry" | "defaultLinkExpiry">): ShareTtl | null {
+  return options.linkExpiry ?? options.defaultLinkExpiry ?? null;
+}
+
+/** The expiry row's line, naming Rust's default so "Never" reads as a choice. */
+export function linkExpiryDescription(defaultTtl: ShareTtl | undefined): string {
+  const label = LINK_EXPIRY_OPTIONS.find((o) => o.value === defaultTtl)?.label.toLowerCase();
+  const base = "For links made after a capture and with Copy link.";
+  return label ? `${base} Unless you choose, links expire after ${label}.` : base;
+}
 
 const TRACK_TITLE = "Track views, comments and reactions";
 /**
@@ -132,6 +158,49 @@ export function DesktopCopyOptions({ choices, recording }: { choices: CaptureCho
   );
 }
 
+/**
+ * "Links expire after": how long capture links and quick links (the tray's
+ * Copy link, Insights' Create link) last. Older backends send no default and
+ * take no choice: no row then.
+ */
+function LinkExpiryRow({ choices }: { choices: CaptureChoices }) {
+  const { options, change } = choices;
+  if (!options?.defaultLinkExpiry) return null;
+  return (
+    <SettingRow
+      wide
+      icon={<CalendarClock className={ICON} strokeWidth={2} />}
+      title="Links expire after"
+      description={linkExpiryDescription(options.defaultLinkExpiry)}
+      control={
+        <SegmentedControl
+          ariaLabel="Links expire after"
+          options={LINK_EXPIRY_OPTIONS}
+          value={shownLinkExpiry(options)}
+          onChange={(linkExpiry) => void change({ linkExpiry })}
+          fullWidth
+          showActiveIndicator={false}
+        />
+      }
+    />
+  );
+}
+
+/**
+ * The same choice where this computer has no Screenshots & Recording section
+ * (capture not offered here): the tray's Copy link and Insights' Create link
+ * still make links, so their lifetime must still be choosable.
+ */
+export function LinkExpirySetting() {
+  const choices = useCaptureChoices();
+  if (!choices.options?.defaultLinkExpiry) return null;
+  return (
+    <SettingGroup label="Sharing">
+      <LinkExpiryRow choices={choices} />
+    </SettingGroup>
+  );
+}
+
 /** Sharing: the link made after a capture, what it opens, and what it shows. */
 export function SharingOptions({ choices }: { choices: CaptureChoices }) {
   const { options, change } = choices;
@@ -185,6 +254,8 @@ export function SharingOptions({ choices }: { choices: CaptureChoices }) {
           }
         />
       )}
+
+      <LinkExpiryRow choices={choices} />
 
       {/* Always shown: besides the links made after a capture, it is where
           the share dialog's preview switch starts for a capture. */}
