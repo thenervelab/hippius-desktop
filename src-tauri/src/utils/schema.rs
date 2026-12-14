@@ -618,18 +618,30 @@ async fn ensure_auth_session(conn: &mut SqliteConnection) -> Result<(), sqlx::Er
     // browser tab is open) doesn't strand the callback: the in-memory
     // `OAuthState` map is rebuilt from these rows on the next
     // `complete_oauth_flow` (audit M-2). Rows carry a wall-clock
-    // timestamp and expire via the same 5-minute TTL as the in-memory
-    // entries. No secrets: the `state` value is a single-use random
-    // nonce, useless without an in-flight browser session.
+    // timestamp and expire via the same TTL as the in-memory entries
+    // (`oauth::PKCE_STATE_TTL_MS`). `state` is a single-use random value;
+    // `code_verifier` is the flow's PKCE verifier, worth nothing without
+    // the matching one-time code and gone with the row.
     sqlx::query(
         "CREATE TABLE IF NOT EXISTS oauth_pending_states (
             state TEXT PRIMARY KEY,
             provider TEXT NOT NULL,
-            created_at_ms INTEGER NOT NULL
+            created_at_ms INTEGER NOT NULL,
+            code_verifier TEXT
         )",
     )
     .execute(&mut *conn)
     .await?;
+
+    // Migration: the PKCE verifier. Nullable, because a row written by an
+    // earlier build has none; `complete_oauth_flow` handles that flow the
+    // way it always did.
+    if !table_columns(&mut *conn, "oauth_pending_states").await?.contains("code_verifier") {
+        info!("Adding code_verifier column to oauth_pending_states");
+        sqlx::query("ALTER TABLE oauth_pending_states ADD COLUMN code_verifier TEXT")
+            .execute(&mut *conn)
+            .await?;
+    }
     Ok(())
 }
 
@@ -1378,6 +1390,34 @@ mod tests {
             missing.is_empty() && extra.is_empty(),
             "Schema drift detected.\n  Missing (expected but not created): {missing:?}\n  Extra (created but not expected): {extra:?}\n  If a table was intentionally added/removed, update EXPECTED_TABLES."
         );
+    }
+
+    /// A sign-in started by an earlier build left its row in the pre-PKCE
+    /// shape; the upgrade must add the verifier column and keep the row, or
+    /// that sign-in would have nothing to complete against.
+    #[tokio::test]
+    async fn pending_sign_ins_gain_a_verifier_column_and_keep_their_rows() {
+        let pool = temp_pool().await;
+        sqlx::query("CREATE TABLE oauth_pending_states (state TEXT PRIMARY KEY, provider TEXT NOT NULL, created_at_ms INTEGER NOT NULL)")
+            .execute(&pool)
+            .await
+            .expect("pre-PKCE table");
+        sqlx::query("INSERT INTO oauth_pending_states (state, provider, created_at_ms) VALUES ('s', 'google', 1)")
+            .execute(&pool)
+            .await
+            .expect("pre-PKCE row");
+
+        ensure_table_schema(&pool).await.expect("schema");
+
+        let cols = table_columns(&pool, "oauth_pending_states").await.expect("cols");
+        assert!(cols.contains("code_verifier"), "the verifier column must be added: {cols:?}");
+        let (provider, verifier): (String, Option<String>) =
+            sqlx::query_as("SELECT provider, code_verifier FROM oauth_pending_states WHERE state = 's'")
+                .fetch_one(&pool)
+                .await
+                .expect("row kept");
+        assert_eq!(provider, "google");
+        assert_eq!(verifier, None);
     }
 
     /// Calling [`ensure_table_schema`] twice must be a no-op on the second

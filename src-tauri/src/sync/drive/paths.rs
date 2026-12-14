@@ -310,16 +310,17 @@ pub async fn set_sync_path(
         params.path,
         params.is_public
     );
-    // `set_sync_path` is a Tauri command that fires after the user has
-    // already authenticated; login flows are the only writers to
-    // `AuthInfo`. No need to touch active account state here.
+    // The row is written under the SESSION account, never the one the webview
+    // names: a write for another account on this device would plant a drive
+    // root (and an asset-protocol scope) in a profile it does not own.
+    let account_id = state.require_session_account(&params.account_id)?;
     let pool = state.pool()?;
     let path_type = if params.is_public { "public" } else { "private" };
     // The command always targets an explicit label (or the default drive), so
     // it upserts via `Exact`; only the multi-drive add path needs `Allocate`.
     set_sync_path_internal(
         pool,
-        &params.account_id,
+        &account_id,
         &params.path,
         params.is_public,
         LabelMode::Exact(params.label.as_deref().unwrap_or("default")),
@@ -333,64 +334,27 @@ pub async fn set_sync_path(
 }
 
 /// Fetch a single sync path by type for the given account.
+///
+/// A pure read. Ownerless rows from before multi-account are adopted by
+/// [`adopt_legacy_sync_paths`] when the account signs in, never here: a read
+/// that writes lets any caller of it re-own rows.
 pub async fn get_sync_path_internal(pool: &SqlitePool, is_public: bool, owner: &str) -> Result<SyncPathResult> {
     let path_type = if is_public { "public" } else { "private" };
-    {
-        let row = sqlx::query("SELECT path, label, is_paused FROM sync_paths WHERE owner = ? AND type = ? LIMIT 1")
-            .bind(owner)
-            .bind(path_type)
-            .fetch_optional(pool)
-            .await
-            .map_err(crate::error::AppError::Db)?;
-
-        if let Some(row) = row {
-            let paused_int: i32 = row.try_get("is_paused").unwrap_or(0);
-            return Ok(SyncPathResult {
-                path: row.get("path"),
-                is_public,
-                label: row.try_get("label").unwrap_or_else(|_| "default".to_string()),
-                is_paused: paused_int != 0,
-            });
-        }
-    }
-
-    // Legacy fallback: try migrating an ownerless row
-    let legacy_row = sqlx::query("SELECT id, path FROM sync_paths WHERE owner = '' AND type = ? LIMIT 1")
+    let row = sqlx::query("SELECT path, label, is_paused FROM sync_paths WHERE owner = ? AND type = ? LIMIT 1")
+        .bind(owner)
         .bind(path_type)
         .fetch_optional(pool)
         .await
         .map_err(crate::error::AppError::Db)?;
 
-    if let Some(legacy) = legacy_row {
-        let has_scoped = sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM sync_paths WHERE owner = ? AND owner != ''")
-            .bind(owner)
-            .fetch_one(pool)
-            .await
-            .unwrap_or(1);
-
-        if has_scoped == 0 {
-            let legacy_id: i64 = legacy.get("id");
-            let legacy_path: String = legacy.get("path");
-            let timestamp = Utc::now().timestamp();
-
-            if let Err(e) = sqlx::query("UPDATE sync_paths SET owner = ?, timestamp = ? WHERE id = ?")
-                .bind(owner)
-                .bind(timestamp)
-                .bind(legacy_id)
-                .execute(pool)
-                .await
-            {
-                warn!("Failed to migrate legacy sync path: {e}");
-            } else {
-                info!("Migrated legacy {path_type} sync path for owner {owner}");
-                return Ok(SyncPathResult {
-                    path: legacy_path,
-                    is_public,
-                    label: "default".to_string(),
-                    is_paused: false,
-                });
-            }
-        }
+    if let Some(row) = row {
+        let paused_int: i32 = row.try_get("is_paused").unwrap_or(0);
+        return Ok(SyncPathResult {
+            path: row.get("path"),
+            is_public,
+            label: row.try_get("label").unwrap_or_else(|_| "default".to_string()),
+            is_paused: paused_int != 0,
+        });
     }
 
     // "Not configured yet" is a NotFound (the requested sync path doesn't
@@ -400,10 +364,50 @@ pub async fn get_sync_path_internal(pool: &SqlitePool, is_public: bool, owner: &
     Err(crate::error::AppError::NotFound(format!("{path_type} sync path not set yet")))
 }
 
-/// Fetch a single sync path via IPC.
+/// Give `owner` the ownerless sync-path rows left from before sync paths were
+/// per account, one per type, but only when `owner` has no rows of its own
+/// yet (a device's first account after the upgrade). Called once per sign-in
+/// from `auto_init_sync`, after its session check. Idempotent: the update
+/// only takes a row that is still ownerless.
+pub(crate) async fn adopt_legacy_sync_paths(pool: &SqlitePool, owner: &str) -> Result<()> {
+    if owner.is_empty() {
+        return Ok(());
+    }
+    let has_own: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM sync_paths WHERE owner = ?")
+        .bind(owner)
+        .fetch_one(pool)
+        .await
+        .map_err(crate::error::AppError::Db)?;
+    if has_own > 0 {
+        return Ok(());
+    }
+    for path_type in ["private", "public"] {
+        let legacy_id: Option<i64> = sqlx::query_scalar("SELECT id FROM sync_paths WHERE owner = '' AND type = ? LIMIT 1")
+            .bind(path_type)
+            .fetch_optional(pool)
+            .await
+            .map_err(crate::error::AppError::Db)?;
+        let Some(legacy_id) = legacy_id else { continue };
+        sqlx::query("UPDATE sync_paths SET owner = ?, timestamp = ? WHERE id = ? AND owner = ''")
+            .bind(owner)
+            .bind(Utc::now().timestamp())
+            .bind(legacy_id)
+            .execute(pool)
+            .await
+            .map_err(crate::error::AppError::Db)?;
+        info!("Adopted legacy {path_type} sync path for owner {owner}");
+    }
+    Ok(())
+}
+
+/// Fetch a single sync path via IPC, for the session account only.
+///
+/// No `account_id` (or an empty one, which some callers send before the
+/// address loads) means the session account; any other account is refused,
+/// so no window can read another account's drive roots.
 #[tauri::command]
 pub async fn get_sync_path(state: tauri::State<'_, crate::app_state::AppState>, params: GetSyncPathParams) -> Result<SyncPathResult> {
-    let Some(account_id) = params.account_id.or_else(|| state.current_account_id().ok()) else {
+    let Ok(current) = state.current_account_id() else {
         return Ok(SyncPathResult {
             path: String::new(),
             is_public: params.is_public,
@@ -411,8 +415,10 @@ pub async fn get_sync_path(state: tauri::State<'_, crate::app_state::AppState>, 
             is_paused: false,
         });
     };
-    let owner = account_key(&account_id);
-    get_sync_path_internal(state.pool()?, params.is_public, &owner).await
+    if let Some(requested) = params.account_id.as_deref().filter(|a| !a.is_empty()) {
+        state.require_session_account(requested)?;
+    }
+    get_sync_path_internal(state.pool()?, params.is_public, &account_key(&current)).await
 }
 
 /// Pure helper: pick the first non-conflicting label by appending a numeric
@@ -1099,6 +1105,137 @@ mod tests {
             }
         }
         &src[body_start..=body_end]
+    }
+
+    async fn sync_paths_db() -> SqlitePool {
+        let pool = SqlitePool::connect("sqlite::memory:").await.expect("open in-memory db");
+        sqlx::query(
+            "CREATE TABLE sync_paths (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                owner TEXT NOT NULL,
+                path TEXT NOT NULL,
+                type TEXT NOT NULL,
+                label TEXT NOT NULL DEFAULT 'default',
+                is_paused INTEGER NOT NULL DEFAULT 0,
+                timestamp INTEGER NOT NULL DEFAULT 0,
+                owner_ss58 TEXT,
+                wire_folder_hash TEXT
+            )",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        pool
+    }
+
+    async fn insert_row(pool: &SqlitePool, owner: &str, path: &str, path_type: &str) {
+        sqlx::query("INSERT INTO sync_paths (owner, path, type) VALUES (?, ?, ?)")
+            .bind(owner)
+            .bind(path)
+            .bind(path_type)
+            .execute(pool)
+            .await
+            .unwrap();
+    }
+
+    async fn owner_of(pool: &SqlitePool, path: &str) -> String {
+        sqlx::query_scalar("SELECT owner FROM sync_paths WHERE path = ?")
+            .bind(path)
+            .fetch_one(pool)
+            .await
+            .unwrap()
+    }
+
+    /// Reading a sync path never writes: the ownerless row is left for the
+    /// sign-in adoption, so a read for any account cannot re-own it.
+    #[tokio::test]
+    async fn reading_a_sync_path_does_not_adopt_a_legacy_row() {
+        let pool = sync_paths_db().await;
+        insert_row(&pool, "", "/legacy/private", "private").await;
+        let err = get_sync_path_internal(&pool, false, "owner-a").await.unwrap_err();
+        assert!(matches!(err, crate::error::AppError::NotFound(_)), "{err:?}");
+        assert_eq!(owner_of(&pool, "/legacy/private").await, "");
+    }
+
+    #[tokio::test]
+    async fn the_first_account_adopts_legacy_rows_of_both_types() {
+        let pool = sync_paths_db().await;
+        insert_row(&pool, "", "/legacy/private", "private").await;
+        insert_row(&pool, "", "/legacy/public", "public").await;
+        adopt_legacy_sync_paths(&pool, "owner-a").await.unwrap();
+        assert_eq!(owner_of(&pool, "/legacy/private").await, "owner-a");
+        assert_eq!(owner_of(&pool, "/legacy/public").await, "owner-a");
+        assert_eq!(get_sync_path_internal(&pool, false, "owner-a").await.unwrap().path, "/legacy/private");
+        // Idempotent, and a later account finds nothing left to take.
+        adopt_legacy_sync_paths(&pool, "owner-a").await.unwrap();
+        adopt_legacy_sync_paths(&pool, "owner-b").await.unwrap();
+        assert_eq!(owner_of(&pool, "/legacy/private").await, "owner-a");
+    }
+
+    #[tokio::test]
+    async fn an_account_with_its_own_drives_adopts_nothing() {
+        let pool = sync_paths_db().await;
+        insert_row(&pool, "owner-a", "/mine", "private").await;
+        insert_row(&pool, "", "/legacy/private", "private").await;
+        adopt_legacy_sync_paths(&pool, "owner-a").await.unwrap();
+        assert_eq!(owner_of(&pool, "/legacy/private").await, "");
+        // The empty owner never adopts the rows it already "has".
+        adopt_legacy_sync_paths(&pool, "").await.unwrap();
+        assert_eq!(owner_of(&pool, "/legacy/private").await, "");
+    }
+
+    /// The path commands act for the session account only: `set_sync_path`
+    /// writes under the checked account, never the webview's raw value, and
+    /// `get_sync_path` refuses another account. Source pins because both take
+    /// `tauri::State`, which a unit test cannot build.
+    #[test]
+    fn the_path_commands_act_for_the_session_account_only() {
+        let src = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/sync/drive/paths.rs")).expect("read paths.rs");
+        let set = fn_body(&src, "pub async fn set_sync_path(");
+        assert!(
+            set.contains("require_session_account(&params.account_id)"),
+            "set_sync_path must check the account"
+        );
+        assert!(
+            !set.contains("&params.account_id,"),
+            "set_sync_path must not write under the unchecked account"
+        );
+        let get = fn_body(&src, "pub async fn get_sync_path(");
+        assert!(
+            get.contains("require_session_account(requested)"),
+            "get_sync_path must refuse another account"
+        );
+        assert!(
+            get.contains("account_key(&current)"),
+            "get_sync_path must read the session account's rows"
+        );
+        let read = fn_body(&src, "pub async fn get_sync_path_internal(");
+        assert!(!read.contains("UPDATE"), "reading a sync path must not write");
+        let lifecycle = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/sync/drive/lifecycle.rs")).expect("read lifecycle.rs");
+        let init = fn_body(&lifecycle, "pub async fn auto_init_sync(");
+        let check = init.find("require_session_account").expect("auto_init_sync checks the account");
+        let adopt = init.find("adopt_legacy_sync_paths").expect("auto_init_sync adopts legacy rows");
+        let inner = init.find("auto_init_sync_inner(").expect("auto_init_sync runs the init loop");
+        assert!(
+            check < adopt && adopt < inner,
+            "adopt after the session check and before the init loop reads the rows"
+        );
+    }
+
+    /// Both listing commands take their base directory from the webview, so
+    /// each must refuse one that is not a drive root of this account before
+    /// reading the disk.
+    #[test]
+    fn the_listing_commands_list_only_registered_drive_roots() {
+        let src = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/sync/fileops/files/listing.rs")).expect("read listing.rs");
+        for sig in ["pub async fn list_sync_folder(", "pub async fn list_sync_folder_grouped("] {
+            let body = fn_body(&src, sig);
+            let gate = body
+                .find("require_registered_sync_path(")
+                .unwrap_or_else(|| panic!("{sig} must gate sync_path"));
+            let list = body.find("list_sync_folder_").expect("lists after the gate");
+            assert!(gate < list, "{sig} must check sync_path before listing");
+        }
     }
 
     // remove_sync_path MUST delegate teardown to remove_drive_for_account
