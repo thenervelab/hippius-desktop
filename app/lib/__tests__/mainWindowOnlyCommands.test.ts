@@ -59,9 +59,21 @@ function windowAllowList(route: string): Set<string> {
 
 const EXTENSIONS = ["", ".ts", ".tsx", ".js", "/index.ts", "/index.tsx", "/index.js"];
 
+// tsconfig.json "paths": the longest prefix wins, as in TypeScript.
+const ALIASES: [string, string][] = [
+  ["@/lib/hooks/", "app/lib/hooks/"],
+  ["@/components/", "app/components/"],
+  ["@/services/", "app/lib/services/"],
+  ["@/config/", "app/config/"],
+  ["@/data/", "app/data/"],
+  ["@/lib/", "app/lib/"],
+  ["@/", ""],
+];
+
 function resolveImport(from: string, spec: string): string | null {
   let base: string;
-  if (spec.startsWith("@/")) base = join(ROOT, spec.slice(2));
+  const alias = ALIASES.find(([prefix]) => spec.startsWith(prefix));
+  if (alias) base = join(ROOT, alias[1] + spec.slice(alias[0].length));
   else if (spec.startsWith(".")) base = resolve(dirname(from), spec);
   else return null;
   for (const ext of EXTENSIONS) {
