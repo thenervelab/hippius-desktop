@@ -395,9 +395,15 @@ const LocalUnlockBranch: React.FC<{ onDone: () => void }> = ({ onDone }) => {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [showForgot, setShowForgot] = useState(false);
+  // A forgotten password leaves the recovery seed as the only way back in
+  // (Rust proves it before anything is replaced), so the dialog keeps it.
+  const [showPhraseRestore, setShowPhraseRestore] = useState(false);
+  const forgotId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const setSyncRequiresReauth = useSetAtom(syncRequiresReauthAtom);
-  const { polkadotAddress } = useWalletAuth();
+  const { polkadotAddress, authType } = useWalletAuth();
+  const seedWords = seedWordsFor(authType);
 
   const canSubmit = !submitting && password.length > 0 && !!polkadotAddress;
 
@@ -439,48 +445,91 @@ const LocalUnlockBranch: React.FC<{ onDone: () => void }> = ({ onDone }) => {
       open
       onClose={() => {}}
       preventClose
-      title="Unlock Your Account"
-      icon={<Icons.LockClosed className="size-5 text-white" />}
+      title={showPhraseRestore ? "Restore Access" : "Unlock Your Account"}
+      icon={
+        showPhraseRestore ? (
+          <Icons.Key className="size-5 text-white" />
+        ) : (
+          <Icons.LockClosed className="size-5 text-white" />
+        )
+      }
       maxWidth="max-w-[680px]"
     >
-      <p className="mb-5 text-center text-sm text-[#7D7D7D] dark:text-grey-dark-600">
-        Enter the password you use to unlock Hippius on this computer.
-      </p>
-      <div className="flex flex-col gap-4">
-        <PasswordField
-          label="Password"
-          value={password}
-          onChange={(v) => {
-            setPassword(v);
-            setError(null);
-          }}
-          errorMessage={error ?? undefined}
-          onSubmit={handleSubmit}
-          placeholder="Enter your password"
-          autoComplete="current-password"
-          inputRef={inputRef}
-          autoFocus
-          readOnly={submitting}
+      {showPhraseRestore ? (
+        <PhraseRestoreForm
+          seedWords={seedWords}
+          onDone={onDone}
+          onBack={() => setShowPhraseRestore(false)}
         />
-        <Button
-          variant="primary"
-          size="auto"
-          onClick={handleSubmit}
-          disabled={!canSubmit}
-          loading={submitting}
-          className={PRIMARY_BUTTON_CLASS}
-        >
-          {submitting ? "Unlocking…" : "Unlock"}
-        </Button>
-        <button
-          type="button"
-          onClick={handleCancel}
-          disabled={submitting}
-          className="self-center text-sm font-medium text-primary-50 underline hover:no-underline dark:text-primary-brand-dark"
-        >
-          Cancel
-        </button>
-      </div>
+      ) : (
+        <>
+          <p className="mb-5 text-center text-sm text-[#7D7D7D] dark:text-grey-dark-600">
+            Enter the password you use to unlock Hippius on this computer.
+          </p>
+          <div className="flex flex-col gap-4">
+            <PasswordField
+              label="Password"
+              value={password}
+              onChange={(v) => {
+                setPassword(v);
+                setError(null);
+              }}
+              errorMessage={error ?? undefined}
+              onSubmit={handleSubmit}
+              placeholder="Enter your password"
+              autoComplete="current-password"
+              inputRef={inputRef}
+              autoFocus
+              readOnly={submitting}
+            />
+            <button
+              type="button"
+              aria-expanded={showForgot}
+              aria-controls={forgotId}
+              className="self-start text-xs text-grey-50 underline hover:text-grey-30 dark:text-grey-dark-600 dark:hover:text-grey-dark-500"
+              onClick={() => setShowForgot((v) => !v)}
+            >
+              Forgot your password?
+            </button>
+            {showForgot && (
+              <div
+                id={forgotId}
+                className="flex flex-col gap-2 rounded-lg border border-primary-80 bg-primary-95 p-3 dark:border-primary-80/40 dark:bg-primary-50/10"
+              >
+                <p className="text-xs text-primary-40 dark:text-grey-dark-600">
+                  We never see this password, so we can&apos;t reset it. If you
+                  have your recovery seed, you can use it to set a new one.
+                </p>
+                <button
+                  type="button"
+                  className={LINK_BUTTON_CLASS}
+                  onClick={() => setShowPhraseRestore(true)}
+                >
+                  Use your recovery seed
+                </button>
+              </div>
+            )}
+            <Button
+              variant="primary"
+              size="auto"
+              onClick={handleSubmit}
+              disabled={!canSubmit}
+              loading={submitting}
+              className={PRIMARY_BUTTON_CLASS}
+            >
+              {submitting ? "Unlocking…" : "Unlock"}
+            </Button>
+            <button
+              type="button"
+              onClick={handleCancel}
+              disabled={submitting}
+              className="self-center text-sm font-medium text-primary-50 underline hover:no-underline dark:text-primary-brand-dark"
+            >
+              Cancel
+            </button>
+          </div>
+        </>
+      )}
     </FramedDialog>
   );
 };

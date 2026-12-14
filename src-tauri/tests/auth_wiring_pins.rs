@@ -540,3 +540,24 @@ fn logout_seals_the_drive_password_before_dropping_the_master() {
     let clear = body.find("auth_logout_internal(").expect("logout_full must clear auth state");
     assert!(seal < clear, "the seal must run before auth_logout_internal drops the master");
 }
+
+#[test]
+fn a_master_opened_from_a_plaintext_row_is_cached_before_the_row_is_sealed() {
+    // Once the row is sealed, Stages 2-4 of `get_mnemonic_for_account` can no
+    // longer open the master; a resolution running at the same time must find
+    // it in the cache instead (re-checked before Stage 5), or a healthy device
+    // reports the master as unrecoverable.
+    let src = strip_rust_comments(&source("src/sync/shared/mnemonic.rs"));
+    let adopt = slice_between(&src, "async fn adopt_master_from_plaintext_row", "\n}\n");
+    let cache = adopt.find("cache_session_mnemonic(").expect("adopt must cache the master");
+    let seal = adopt.find("seal_plaintext_drive_password(").expect("adopt must seal the row");
+    assert!(cache < seal, "the master must be cached before the row is sealed");
+
+    let resolve = slice_between(&src, "pub async fn get_mnemonic_for_account", "\n}\n");
+    let last_stage = resolve.rfind("candidate_is_account_master").expect("Stage 4");
+    let recheck = resolve[last_stage..]
+        .find("cached_master(")
+        .expect("the cache must be re-checked after Stage 4");
+    let unrecoverable = resolve[last_stage..].find("MasterMnemonicUnrecoverable").expect("Stage 5");
+    assert!(recheck < unrecoverable, "re-check the cache before reporting the master unrecoverable");
+}

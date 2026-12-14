@@ -640,5 +640,12 @@ mod tests {
             .expect("the minted master is cached");
         assert_ne!(saved_row(&pool).await.1, 0, "the plaintext row must be sealed under the new master");
         assert_eq!(get_drive_password(&pool, SAVE_ACCOUNT, Some(&master)).await.unwrap().as_str(), "drive pw");
+        // The new master is on disk before the row depends on it: a quit
+        // right after the mint still leaves it openable with the password.
+        let master_path = crate::sync::mnemonic::master_mnemonic_path(SAVE_ACCOUNT).unwrap();
+        let saved = hcfs_client::auth::recover_mnemonic(&master_path, "drive pw")
+            .expect("the minted master is saved under the drive password")
+            .to_string();
+        assert_eq!(saved, *master);
     }
 }

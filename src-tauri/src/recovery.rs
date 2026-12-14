@@ -884,10 +884,11 @@ enum MasterMismatch {
 }
 
 /// The local file opened, but its seed is not the one this account's files
-/// on this computer use. There is no "forgot password" route from that
-/// branch, so the copy does not point at one.
+/// on this computer use. The recovery seed (the dialog's "Forgot your
+/// password?" route) is the way back from there.
 const LOCAL_UNLOCK_MASTER_MISMATCH: &str = "This password opens a different seed than the one your files on this computer were encrypted \
-                                            with. Nothing was changed on this computer. Contact support.";
+                                            with. Nothing was changed on this computer. Choose \"Forgot your password?\" and enter your \
+                                            recovery seed, or contact support.";
 
 const UNLOCK_MASTER_MISMATCH: &str = "This unlock password opens a different seed than the one your files on this computer were \
                                       encrypted with. Nothing was changed on this computer. Choose \"Forgot your password?\" and enter \

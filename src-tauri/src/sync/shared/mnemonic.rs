@@ -410,13 +410,8 @@ pub async fn get_mnemonic_for_account(app_state: &crate::app_state::AppState, ac
     // Stage 1: in-memory cache populated by login_with_mnemonic or
     // ensure_sync_mnemonic (OAuth). Gated on the active account so a
     // stale cache from a previous account never leaks.
-    {
-        let auth = app_state.auth.lock()?;
-        if auth.substrate_address.as_deref() == Some(account_id)
-            && let Some(ref cached) = auth.mnemonic
-        {
-            return Ok(zeroize::Zeroizing::new(cached.to_string()));
-        }
+    if let Some(cached) = cached_master(app_state, account_id)? {
+        return Ok(cached);
     }
 
     let pool = app_state.pool()?;
@@ -486,6 +481,12 @@ pub async fn get_mnemonic_for_account(app_state: &crate::app_state::AppState, ac
         }
     }
 
+    // A concurrent resolution may have sealed the row while this one ran
+    // Stages 2-4; it cached the master first, so look there once more.
+    if let Some(cached) = cached_master(app_state, account_id)? {
+        return Ok(cached);
+    }
+
     // Stage 5: nothing recoverable. Frontend dispatches on this kind to
     // prompt the user to log in again with their seed phrase.
     Err(crate::error::AppError::NotReady(crate::error::NotReadyKind::MasterMnemonicUnrecoverable))
@@ -510,6 +511,10 @@ pub async fn get_mnemonic_for_account(app_state: &crate::app_state::AppState, ac
 ///
 /// Best-effort: a failed seal is logged and the master is still returned, so
 /// a running sync is never interrupted by it; the next resolution retries.
+///
+/// The cache is written BEFORE the seal: a concurrent resolution that finds
+/// the row already sealed then finds the master in the cache (Stage 5
+/// re-checks it), instead of failing on a healthy device.
 async fn adopt_master_from_plaintext_row(
     app_state: &crate::app_state::AppState,
     pool: &sqlx::SqlitePool,
@@ -517,25 +522,85 @@ async fn adopt_master_from_plaintext_row(
     master: String,
 ) -> zeroize::Zeroizing<String> {
     let master = zeroize::Zeroizing::new(master);
-    seal_plaintext_drive_password(pool, account_id, &master).await;
     match app_state.auth.lock() {
         Ok(mut auth) => auth.cache_session_mnemonic(account_id, (*master).clone()),
         Err(e) => warn!("could not cache the resolved master for the session: {e}"),
     }
+    seal_plaintext_drive_password(pool, account_id, &master).await;
     master
+}
+
+/// Stage 1 of [`get_mnemonic_for_account`]: the active account's cached
+/// master, if any.
+fn cached_master(app_state: &crate::app_state::AppState, account_id: &str) -> Result<Option<zeroize::Zeroizing<String>>> {
+    let auth = app_state.auth.lock()?;
+    Ok(match auth.mnemonic {
+        Some(ref cached) if auth.substrate_address.as_deref() == Some(account_id) => Some(zeroize::Zeroizing::new(cached.to_string())),
+        _ => None,
+    })
 }
 
 /// Seal this account's plaintext drive-password row (if any) under `master`.
 ///
-/// Thin best-effort wrapper over [`crate::crypto::store::migrate_if_needed`]
-/// (owner-scoped, idempotent, derives a key only when a row needs it) for the
-/// call sites where the master has just come into hand. Never fails the
-/// caller: the plaintext row is still usable, and the next point the master is
-/// in hand retries.
+/// Best-effort wrapper over [`crate::crypto::store::migrate_if_needed`]
+/// (owner-scoped, idempotent) for the call sites where the master has just
+/// come into hand. Never fails the caller: the plaintext row is still usable,
+/// and the next point the master is in hand retries.
+///
+/// Once sealed, the row opens only with the master, so the master must
+/// outlive this session first: [`master_file_holds_master`] makes sure
+/// `master_enc_mnemonic.json` holds it under the drive password (writing the
+/// file when there is none), so the user can still open it after a restart or
+/// sign-out by typing that password. When the file holds something else, the
+/// row is left as it is rather than sealed under a master nothing else keeps.
 pub(crate) async fn seal_plaintext_drive_password(pool: &sqlx::SqlitePool, account_id: &str, master: &str) {
+    match crate::crypto::store::has_plaintext_drive_password(pool, account_id).await {
+        Ok(true) => {}
+        Ok(false) => return,
+        Err(e) => {
+            warn!(error = %e, "could not check the stored drive password; will retry when the master is next available");
+            return;
+        }
+    }
+    match master_file_holds_master(pool, account_id, master).await {
+        Ok(true) => {}
+        Ok(false) => {
+            warn!("drive password left unencrypted: the saved key on this computer does not open to the session's master with it");
+            return;
+        }
+        Err(e) => {
+            warn!(error = %e, "drive password left unencrypted: could not save the key on this computer first");
+            return;
+        }
+    }
     if let Err(e) = crate::crypto::store::migrate_if_needed(pool, master, account_id).await {
         warn!(error = %e, "could not encrypt the stored drive password; will retry when the master is next available");
     }
+}
+
+/// Does `master_enc_mnemonic.json` hold `master` under the account's
+/// plaintext drive password? Writes it there when the file does not exist
+/// (the first-setup mint, and devices from before the master file), the same
+/// write `auto_init_sync` makes. An existing file is never overwritten.
+/// PBKDF2 either way, so it runs off the executor; it is reached only while a
+/// plaintext row exists, so once per account.
+async fn master_file_holds_master(pool: &sqlx::SqlitePool, account_id: &str, master: &str) -> Result<bool> {
+    let password = get_drive_password(pool, account_id, None).await?;
+    let path = master_mnemonic_path(account_id)?;
+    let master = zeroize::Zeroizing::new(master.to_string());
+    tokio::task::spawn_blocking(move || -> Result<bool> {
+        if path.exists() {
+            return Ok(hcfs_client::auth::recover_mnemonic(&path, &password).is_ok_and(|opened| opened.to_string() == *master));
+        }
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        hcfs_client::auth::save_encrypted_mnemonic(&path, &master, &password)
+            .map_err(|e| crate::error::AppError::Hcfs(format!("could not save the master key: {e}")))?;
+        Ok(true)
+    })
+    .await
+    .map_err(|e| crate::error::AppError::Other(format!("master key save task failed: {e}")))?
 }
 
 /// Post-condition for the Stage 3/4 drive-export fallbacks: does `candidate`
@@ -703,7 +768,9 @@ pub async fn ensure_sync_mnemonic(state: tauri::State<'_, crate::app_state::AppS
     // encrypted row exists, so a plaintext row saved before there was any
     // master (first drive setup on an OAuth account) may still be here. The
     // new master is the account's master from now on: seal the row under it
-    // so it does not stay plaintext.
+    // so it does not stay plaintext. The seal first saves the new master to
+    // `master_enc_mnemonic.json` under that password, so a quit before sync
+    // init writes it cannot leave the row sealed under a master kept nowhere.
     seal_plaintext_drive_password(state.pool()?, &account_id, &generated).await;
 
     // Same rationale as the fast-recovery branch above — the FE
@@ -1900,6 +1967,8 @@ mod tests {
 
     #[tokio::test]
     async fn seal_helper_is_owner_scoped_and_idempotent() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let _home = crate::test_helpers::set_test_home(tmp.path());
         let pool = make_hcfs_pool().await;
         insert_plaintext_row(&pool, SEAL_ACCOUNT, LEGACY_DRIVE_PW).await;
         insert_plaintext_row(&pool, SEAL_OTHER_ACCOUNT, "other").await;
@@ -1911,5 +1980,43 @@ mod tests {
         assert_ne!(sealed.1, 0, "the row must be encrypted");
         assert_eq!(row_of(&pool, SEAL_ACCOUNT).await, sealed, "a second seal must not re-wrap the row");
         assert_eq!(row_of(&pool, SEAL_OTHER_ACCOUNT).await, ("other".to_string(), 0));
+    }
+
+    /// No master file yet (a pre-master-file device, or the first-setup
+    /// mint): the seal saves the master under the drive password first, so
+    /// the sealed row never depends on a master kept only in memory.
+    #[tokio::test]
+    async fn sealing_without_a_master_file_saves_the_master_first() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let _home = crate::test_helpers::set_test_home(tmp.path());
+        let pool = make_hcfs_pool().await;
+        insert_plaintext_row(&pool, SEAL_ACCOUNT, LEGACY_DRIVE_PW).await;
+        let master_path = master_mnemonic_path(SEAL_ACCOUNT).unwrap();
+        assert!(!master_path.exists());
+
+        seal_plaintext_drive_password(&pool, SEAL_ACCOUNT, TEST_MASTER).await;
+
+        assert_ne!(row_of(&pool, SEAL_ACCOUNT).await.1, 0, "the row must be encrypted");
+        let saved = hcfs_client::auth::recover_mnemonic(&master_path, LEGACY_DRIVE_PW)
+            .expect("the master is saved under the drive password")
+            .to_string();
+        assert_eq!(saved, TEST_MASTER);
+    }
+
+    /// The master file on this computer holds a different seed: sealing the
+    /// row under the session's master would leave nothing that keeps it, so
+    /// the row and the file are both left as they were.
+    #[tokio::test]
+    async fn a_master_file_holding_another_seed_blocks_the_seal() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let _home = crate::test_helpers::set_test_home(tmp.path());
+        let pool = legacy_device(tmp.path()).await;
+        let master_path = master_mnemonic_path(SEAL_ACCOUNT).unwrap();
+        let file_before = std::fs::read(&master_path).unwrap();
+
+        seal_plaintext_drive_password(&pool, SEAL_ACCOUNT, OTHER_MASTER).await;
+
+        assert_eq!(row_of(&pool, SEAL_ACCOUNT).await, (LEGACY_DRIVE_PW.to_string(), 0));
+        assert_eq!(std::fs::read(&master_path).unwrap(), file_before, "the saved key is never overwritten");
     }
 }

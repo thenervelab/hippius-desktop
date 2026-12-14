@@ -311,4 +311,26 @@ mod tests {
 
         assert_eq!(version_of(&pool).await, 0);
     }
+
+    /// The session holds the master but this computer has no master file
+    /// (a device from before it existed): sign-out saves the master under
+    /// the drive password before sealing, so signing back in can open it.
+    #[tokio::test]
+    async fn sign_out_without_a_master_file_keeps_the_master_openable() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let _home = crate::test_helpers::set_test_home(tmp.path());
+        let (state, pool) = legacy_signed_in_device(tmp.path()).await;
+        let master_path = crate::sync::mnemonic::master_mnemonic_path(ACCOUNT).unwrap();
+        std::fs::remove_file(&master_path).unwrap();
+        state.auth.lock().unwrap().cache_session_mnemonic(ACCOUNT, MASTER.to_string());
+
+        seal_drive_password_before_sign_out(&state, ACCOUNT).await;
+        auth_logout_internal(&state, ACCOUNT).await.unwrap();
+
+        assert_ne!(version_of(&pool).await, 0, "the row must be encrypted");
+        let saved = hcfs_client::auth::recover_mnemonic(&master_path, LEGACY_PW)
+            .expect("the master is saved under the drive password")
+            .to_string();
+        assert_eq!(saved, MASTER);
+    }
 }

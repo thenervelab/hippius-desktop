@@ -82,7 +82,19 @@ describe("AccountRecoveryDialog — unlock with this computer's saved key", () =
     expect(
       screen.getByText("Enter the password you use to unlock Hippius on this computer.")
     ).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /forgot your password/i })).not.toBeInTheDocument();
+  });
+
+  it("keeps the recovery seed as a way in when the password is forgotten", async () => {
+    recoveryMocks.restoreWithMnemonic.mockResolvedValue({ alignPending: false });
+    const store = renderDialog(true);
+
+    fireEvent.click(screen.getByRole("button", { name: /forgot your password/i }));
+    fireEvent.click(screen.getByRole("button", { name: /use your recovery seed/i }));
+
+    expect(screen.getByText("Restore Access")).toBeInTheDocument();
+    expect(screen.getByPlaceholderText("Enter or paste your 12-word recovery seed")).toBeInTheDocument();
+    expect(recoveryMocks.unlockWithLocalPassword).not.toHaveBeenCalled();
+    expect(store.get(activeRecoveryCheckAtom)).toEqual(localCheck);
   });
 
   it("sends the session account and the typed password, then closes and clears the banner", async () => {
