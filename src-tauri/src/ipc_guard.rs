@@ -153,6 +153,26 @@ pub const MAIN_WINDOW_ONLY: &[&str] = &[
     "vpn_disconnect",
     "vpn_open_vm_connection",
     "vpn_close_vm_connection",
+    // Quieter changes nobody but the main window makes: what a drive syncs
+    // or skips, stars, saved NDA texts, migration and chain-subscription
+    // control, the chat session, and the referral write.
+    "add_exclude_pattern",
+    "remove_exclude_pattern",
+    "sp_exclude_file",
+    "sp_skip_file",
+    "set_star",
+    "set_stars",
+    "saved_ndas_list",
+    "saved_ndas_save",
+    "saved_ndas_remove",
+    "saved_ndas_rename",
+    "start_migration_flow",
+    "start_server_migration",
+    "start_block_subscription",
+    "stop_block_subscription",
+    "ensure_billing_auth",
+    "chat_clear_session",
+    "generate_referral_link",
     // Exports, saves, file writes/reads and anything that widens what the app
     // reads or where it talks to.
     "export_file",
@@ -344,6 +364,14 @@ mod tests {
                 "sync_with_conflict_resolutions",
                 "create_vm",
                 "vpn_connect",
+                "add_exclude_pattern",
+                "sp_skip_file",
+                "set_stars",
+                "saved_ndas_save",
+                "start_server_migration",
+                "stop_block_subscription",
+                "chat_clear_session",
+                "generate_referral_link",
             ] {
                 assert!(!allowed(command, window), "{window} must not call {command}");
             }
