@@ -12,6 +12,7 @@ import {
   validateRecoveryPassword,
 } from "@/app/lib/utils/recovery";
 import { cn } from "@/lib/utils";
+import { useMainWindowCaptureProtection } from "@/app/lib/hooks/useMainWindowCaptureProtection";
 
 /** Documentation URL explaining unlock-password and encryption flow. */
 export const UNLOCK_PASSWORD_DOCS_URL =
@@ -78,6 +79,8 @@ export const PasswordField: React.FC<{
   readOnly,
 }) => {
   const [visible, setVisible] = useState(false);
+  // A shown password stays out of screenshots and screen sharing.
+  useMainWindowCaptureProtection(visible);
   const [capsLock, setCapsLock] = useState(false);
   const id = useId();
   const errorId = `${id}-error`;
@@ -171,6 +174,9 @@ export const MnemonicField: React.FC<{
   const isInvalid = Boolean(errorMessage);
   const id = useId();
   const errorId = `${id}-error`;
+  // The phrase is typed in clear text, so the window stays out of
+  // screenshots and screen sharing while the field holds any of it.
+  useMainWindowCaptureProtection(value.length > 0);
 
   return (
     <div className="flex flex-col gap-1">
