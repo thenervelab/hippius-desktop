@@ -187,7 +187,7 @@ async fn lookup_file(
                 return Err(());
             }
         };
-        if let Some(hit) = page.files.into_iter().find(|hit| hit.file.path_hash == hash) {
+        if let Some(hit) = page.files.into_iter().find(|hit| hit.file.path_hash.as_bytes() == &hash) {
             return Ok(Some(Located {
                 path_hash: hash,
                 revision_id: hit.file.revision_id,
@@ -248,11 +248,11 @@ pub async fn locate_files(client: &hcfs_client::client::HcfsClient, ss58: &str, 
             .await
             .map_err(|e| AppError::Hcfs(format!("Could not read the drive's current state: {e}")))?;
         for file in &page.files {
-            if let Some(&(i, form)) = wanted.get(&file.path_hash)
+            if let Some(&(i, form)) = wanted.get(file.path_hash.as_bytes())
                 && missing.remove(&i)
             {
                 found[i] = Some(Located {
-                    path_hash: file.path_hash,
+                    path_hash: *file.path_hash.as_bytes(),
                     revision_id: file.revision_id,
                     form,
                 });
@@ -398,7 +398,7 @@ async fn list_destination(client: &hcfs_client::client::HcfsClient, identity: &D
             .or(file.file_name.clone());
         if let Some(name) = name.filter(|n| !n.is_empty()) {
             listed.entry(name).or_insert(Listed::File {
-                path_hash: file.path_hash,
+                path_hash: *file.path_hash.as_bytes(),
                 revision_id: file.revision_id,
             });
         }
@@ -530,8 +530,8 @@ async fn move_files(
         ready.push((
             i,
             SingleRename {
-                old_path_hash,
-                new_path_hash: form.path_hash(&file.new_wire),
+                old_path_hash: hcfs_shared::path_hash::PathHash::from_bytes(old_path_hash),
+                new_path_hash: hcfs_shared::path_hash::PathHash::from_bytes(form.path_hash(&file.new_wire)),
                 new_encrypted_path,
                 new_file_name: Some(basename_of(&file.new_wire).to_string()),
                 new_relative_path: Some(file.new_wire.clone()),
@@ -560,7 +560,7 @@ async fn move_files(
             Ok(result) => {
                 let refused = refused_renames(&result);
                 for (i, rename) in batch {
-                    if let Some(reason) = refused.get(&rename.old_path_hash) {
+                    if let Some(reason) = refused.get(rename.old_path_hash.as_bytes()) {
                         outcomes[*i] = Err(reason.clone());
                     }
                 }
