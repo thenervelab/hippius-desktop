@@ -636,6 +636,8 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
   including the 30-day deletion notice) or Upgrade (full plan, files stay).
   Right-click upload items are disabled the same way. Backend write checks
   remain the last line of defence.
+- Setting an unlock password no longer stops drives from opening on this computer.
+- A recovery phrase pasted with extra spaces, line breaks or capital letters now works everywhere it is used.
 
 ### Added
 
