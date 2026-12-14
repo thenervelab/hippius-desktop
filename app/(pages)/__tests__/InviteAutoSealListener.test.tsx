@@ -1,5 +1,5 @@
 // Coverage for `InviteAutoSealListener`: Rust delivers emailed invitation
-// keys on its own and reports each one with `shared-drive:invite-key-delivered`.
+// keys on its own and reports each one on the channel the listener hands it.
 // This is the only place the owner learns it happened, and the only thing that
 // moves an open list's row from "Opened" to "Approved", so a broken map here is
 // a delivery nobody sees.
@@ -16,14 +16,6 @@ import {
   driveInvitesVersionAtom,
   inviteKeyDeliveredVersionAtom,
 } from "@/app/lib/global-atoms/sharesAtoms";
-
-const listenHandlers = new Map<string, (event: { payload: unknown }) => void>();
-vi.mock("@tauri-apps/api/event", () => ({
-  listen: vi.fn((event: string, handler: (e: { payload: unknown }) => void) => {
-    listenHandlers.set(event, handler);
-    return Promise.resolve(() => listenHandlers.delete(event));
-  }),
-}));
 
 const toastSuccess = vi.fn();
 vi.mock("sonner", () => ({ toast: { success: (...a: unknown[]) => toastSuccess(...a) } }));
@@ -49,8 +41,6 @@ vi.mock("@/app/lib/tauri/sharedDrives", async (importOriginal) => {
   };
 });
 
-const EVENT = "shared-drive:invite-key-delivered";
-
 function renderListener() {
   const store = createStore();
   const queryClient = new QueryClient();
@@ -67,7 +57,6 @@ function renderListener() {
 
 describe("InviteAutoSealListener", () => {
   beforeEach(() => {
-    listenHandlers.clear();
     vi.clearAllMocks();
     flags.sharedDrives = true;
     flags.folderRoles = false;
@@ -76,8 +65,7 @@ describe("InviteAutoSealListener", () => {
   it("starts delivery with the folder flag and stops it on unmount", async () => {
     flags.folderRoles = true;
     const { unmount } = renderListener();
-    await waitFor(() => expect(listenHandlers.has(EVENT)).toBe(true));
-    expect(startMock).toHaveBeenCalledWith(true);
+    await waitFor(() => expect(startMock).toHaveBeenCalledWith(true, expect.any(Function)));
     unmount();
     expect(stopMock).toHaveBeenCalledTimes(1);
   });
@@ -87,21 +75,30 @@ describe("InviteAutoSealListener", () => {
     renderListener();
     await new Promise((r) => setTimeout(r, 0));
     expect(startMock).not.toHaveBeenCalled();
-    expect(listenHandlers.has(EVENT)).toBe(false);
   });
 
   it("toasts the delivery and refreshes every list that shows the invitation", async () => {
     const { store, invalidate } = renderListener();
-    await waitFor(() => expect(listenHandlers.has(EVENT)).toBe(true));
+    await waitFor(() => expect(startMock).toHaveBeenCalled());
+    const onDelivered = startMock.mock.calls[0][1] as (d: unknown) => void;
 
-    listenHandlers.get(EVENT)!({
-      payload: { label: "Team", folderHash: "fh", inviteId: "i1", recipientEmail: "ada@example.com" },
-    });
+    onDelivered({ label: "Team", folderHash: "fh", inviteId: "i1", recipientEmail: "ada@example.com" });
 
     expect(toastSuccess).toHaveBeenCalledWith("ada@example.com can join Team.");
     expect(store.get(inviteKeyDeliveredVersionAtom)).toBe(1);
     expect(store.get(driveInvitesVersionAtom)).toBe(1);
     expect(invalidate).toHaveBeenCalled();
+  });
+
+  it("ignores a delivery that lands after unmount", async () => {
+    const { unmount } = renderListener();
+    await waitFor(() => expect(startMock).toHaveBeenCalled());
+    const onDelivered = startMock.mock.calls[0][1] as (d: unknown) => void;
+    unmount();
+
+    onDelivered({ label: "Team", folderHash: "fh", inviteId: "i1", recipientEmail: "ada@example.com" });
+
+    expect(toastSuccess).not.toHaveBeenCalled();
   });
 
   it("says Someone when the address is hidden", () => {

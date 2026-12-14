@@ -13,7 +13,7 @@
 // generally, so relying on generic error handling would swallow it without
 // the surface reacting.
 
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 import type { DriveRole } from "@/app/lib/shared-drives/roles";
 import { isNotReady } from "@/app/lib/utils/dispatchTauriError";
 
@@ -884,12 +884,10 @@ export async function ownInviteKey(): Promise<OwnInviteKey> {
 }
 
 /**
- * Emitted by Rust each time it delivers an emailed invitation's key on its
- * own (`shared_drives::auto_seal`), so the owner never had to press Approve.
+ * Sent by Rust, over the channel {@link startInviteAutoSeal} hands it, each
+ * time it delivers an emailed invitation's key on its own
+ * (`shared_drives::auto_seal`), so the owner never had to press Approve.
  */
-export const INVITE_KEY_DELIVERED_EVENT = "shared-drive:invite-key-delivered";
-
-/** Payload of {@link INVITE_KEY_DELIVERED_EVENT}. */
 export interface InviteKeyDelivered {
   /** The drive's label, which is its name. */
   label: string;
@@ -907,8 +905,15 @@ export interface InviteKeyDelivered {
  * prompts, plan gate, cadence); `folderInvites` is whether folder
  * collaboration is on, the flag that shows a folder invitation's Approve.
  */
-export async function startInviteAutoSeal(folderInvites: boolean): Promise<void> {
-  await invoke("start_invite_auto_seal", { folderInvites });
+export async function startInviteAutoSeal(
+  folderInvites: boolean,
+  onDelivered: (delivered: InviteKeyDelivered) => void,
+): Promise<void> {
+  // A channel, not an app event: an event also reaches every other window
+  // that listens for it, and a delivery names the recipient's address.
+  const channel = new Channel<InviteKeyDelivered>();
+  channel.onmessage = onDelivered;
+  await invoke("start_invite_auto_seal", { folderInvites, onDelivered: channel });
 }
 
 /** Stop the background delivery. Sign-out stops it in Rust as well. */

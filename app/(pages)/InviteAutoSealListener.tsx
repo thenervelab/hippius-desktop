@@ -11,12 +11,10 @@ import {
 } from "@/app/lib/global-atoms/sharesAtoms";
 import { invalidateOwnedDriveSharing } from "@/app/lib/hooks/useOwnedDriveSharing";
 import {
-  INVITE_KEY_DELIVERED_EVENT,
   startInviteAutoSeal,
   stopInviteAutoSeal,
   type InviteKeyDelivered,
 } from "@/app/lib/tauri/sharedDrives";
-import { registerTauriListeners } from "@/lib/utils/tauriListeners";
 
 /** "ada@example.com can join Team.", or "Someone can join Team." */
 export function inviteKeyDeliveredMessage(delivered: InviteKeyDelivered): string {
@@ -41,23 +39,21 @@ export default function InviteAutoSealListener() {
 
   useEffect(() => {
     if (!SHARED_DRIVES_ENABLED) return;
-    void startInviteAutoSeal(FOLDER_ROLES_ENABLED).catch((err: unknown) => {
+    // Deliveries arrive on a channel only this window holds (Rust refuses
+    // the start from any other window), since each names the recipient.
+    let live = true;
+    const onDelivered = (delivered: InviteKeyDelivered) => {
+      if (!live) return;
+      toast.success(inviteKeyDeliveredMessage(delivered));
+      bumpDelivered((n) => n + 1);
+      bumpInvites((n) => n + 1);
+      void invalidateOwnedDriveSharing(queryClient);
+    };
+    void startInviteAutoSeal(FOLDER_ROLES_ENABLED, onDelivered).catch((err: unknown) => {
       console.warn("[InviteAutoSeal] could not start", err);
     });
-    const { cleanup } = registerTauriListeners([
-      [
-        INVITE_KEY_DELIVERED_EVENT,
-        (event) => {
-          const delivered = event.payload as InviteKeyDelivered;
-          toast.success(inviteKeyDeliveredMessage(delivered));
-          bumpDelivered((n) => n + 1);
-          bumpInvites((n) => n + 1);
-          void invalidateOwnedDriveSharing(queryClient);
-        },
-      ],
-    ]);
     return () => {
-      cleanup();
+      live = false;
       void stopInviteAutoSeal().catch(() => undefined);
     };
   }, [queryClient, bumpInvites, bumpDelivered]);

@@ -359,12 +359,12 @@ sha3 = "0.10"
 # writes it). `SyncEvent::SyncCompleted` is now non-exhaustive and carries
 # `files_trashed_remotely`.
 #
-# DRAFT PIN, DO NOT MERGE AS IS: now at 48f1418d, the head of hcfs PR #1609
-# (feat/signed-invite-keys, not merged yet). It adds
-# `hcfs_crypto::invite_key_binding` and `invite_key::sign_invite_key_binding`
-# (K-1 signed invite keys) and the optional `key_signature` / `key_signer`
-# wire fields. Re-pin all three crates to #1609's MERGE commit on hcfs main
-# before this PR merges.
+# Now at 48f1418d, a commit of hcfs PR #1609 (K-1 signed invite keys), which
+# hcfs merged with a merge commit, so the rev is in hcfs main's history and
+# stays fetchable. It adds `hcfs_crypto::invite_key_binding`,
+# `invite_key::sign_invite_key_binding` and the optional `key_signature` /
+# `key_signer` wire fields. The merged #1609 keeps that wire format and the
+# shared vectors unchanged; moving past this rev is an ordinary hcfs bump.
 #
 # Bumping this rev is the only way a hcfs change reaches the desktop, so it
 # stays exact and is guarded by the wire-contract pins in tests/hcfs_contract.rs.

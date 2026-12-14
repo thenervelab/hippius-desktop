@@ -585,7 +585,9 @@ or `awaiting_seal`, 3 min otherwise or when unavailable, errors back off 30 s do
 5 min. Started by `InviteAutoSealListener` (protected layout, behind
 `SHARED_DRIVES_ENABLED`), stopped by `logout_full` and on unmount, ends itself when the
 session account changes. `email_drive_invite` nudges it in Rust; Manage access nudges on
-open. Each delivery emits `shared-drive:invite-key-delivered`; the listener toasts
+open. Each delivery is sent on a `Channel` the main window hands `start_invite_auto_seal`
+(refused from any other window), never as an app event: an event also reaches every other
+webview's untargeted `listen()`, and the payload names the recipient (F-23). The listener toasts
 "{email} can join {drive}." ("Someone" when the address is hidden), bumps
 `driveInvitesVersionAtom` and `inviteKeyDeliveredVersionAtom` (the Share dialog reloads
 on it) and invalidates the sharing badges. The row copy is "Opened · they join while the

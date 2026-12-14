@@ -228,14 +228,9 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
   sections above and below the people list. It remembers the tab you used
   last, and Manage access's Invite and New link open the matching tab.
 
-- **People you invite by email can join even after you close the app.** If
-  they already have a Hippius account, they can join as soon as they open the
-  invitation, without waiting for you or a Manager to be online.
 - **Sending an email invite asks you to unlock first when the app is locked**,
   the same way creating a link does, and sends once you have. Cancel and
-  nothing is sent; the address stays typed. If an invite could not be made
-  ready for them straight away, the app says they may need approving when
-  they open it.
+  nothing is sent; the address stays typed.
 
 - **Share a single folder in every release.** Folder sharing is no longer
   held to internal builds: share one folder as Viewer or Editor by link or

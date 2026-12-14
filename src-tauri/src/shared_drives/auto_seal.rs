@@ -53,13 +53,11 @@ use serde::Serialize;
 use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use tauri::{Emitter, Manager};
+use tauri::Manager;
+use tauri::ipc::Channel;
 use tracing::{debug, info, warn};
 
-/// Emitted once per key this task delivers, to the main window only.
-pub const INVITE_KEY_DELIVERED_EVENT: &str = "shared-drive:invite-key-delivered";
-
-/// The only webview that shows the delivery toast.
+/// The only webview that may start this task and hear its deliveries.
 const MAIN_WINDOW_LABEL: &str = "main";
 
 /// Cadence while some drive it owns or manages has an emailed invitation in
@@ -227,7 +225,7 @@ impl InviteKeyPublishMemo {
     }
 }
 
-/// The Tauri event payload for one delivered key. The recipient's address is
+/// The channel message for one delivered key. The recipient's address is
 /// already normalized (a placeholder `@hippius.local` address is absent), so
 /// the toast says "Someone" instead.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -242,13 +240,24 @@ pub struct InviteKeyDelivered {
     pub path_prefix: Option<String>,
 }
 
-/// Tells the main window a key was delivered. Sent to that window alone,
-/// never broadcast: the payload carries the recipient's email address, which
-/// the tray panel and capture windows have no use for.
-fn report_delivered<R: tauri::Runtime>(app: &tauri::AppHandle<R>, payload: &InviteKeyDelivered) {
-    if let Err(e) = app.emit_to(MAIN_WINDOW_LABEL, INVITE_KEY_DELIVERED_EVENT, payload) {
-        warn!(error = %e, "Could not report a delivered invite key");
+impl InviteKeyDelivered {
+    /// The notice for one delivery. The folder is the one the key was sealed
+    /// for (`row`, from this device's minted record), never the server's
+    /// spelling of it.
+    fn for_delivery(drive: &SealTarget, invite: &DriveInviteInfo, row: &ApprovableInvite) -> Self {
+        Self {
+            label: drive.name.clone(),
+            folder_hash: drive.identity.wire_folder_hash.clone(),
+            invite_id: invite.invite_id.clone(),
+            recipient_email: invite.recipient_email.clone(),
+            path_prefix: row.path_prefix.clone(),
+        }
     }
+}
+
+/// Whether a webview may start the task, and so receive its deliveries.
+fn may_receive_deliveries(webview_label: &str) -> bool {
+    webview_label == MAIN_WINDOW_LABEL
 }
 
 /// The one running task, if any.
@@ -270,6 +279,12 @@ pub struct AutoSealState {
     /// invitation to different requesters
     /// ([`super::invite_trust::record_delivery`]).
     pub(crate) seal_lock: tokio::sync::Mutex<()>,
+    /// Where deliveries are reported (F-23): a channel the main window handed
+    /// [`start_invite_auto_seal`], not an app event, because an event also
+    /// reaches every other webview's untargeted `listen()` and the payload
+    /// names the recipient's email address. Kept across [`Self::stop`]: the
+    /// stopped task sends nothing, and the next start replaces it.
+    notices: std::sync::Mutex<Option<Channel<InviteKeyDelivered>>>,
 }
 
 impl AutoSealState {
@@ -301,6 +316,24 @@ impl AutoSealState {
     pub fn nudge(&self) {
         self.nudge.notify_one();
     }
+
+    /// Report deliveries on `channel` from now on.
+    fn set_notices(&self, channel: Channel<InviteKeyDelivered>) {
+        if let Ok(mut notices) = self.notices.lock() {
+            *notices = Some(channel);
+        }
+    }
+
+    /// Tell the main window a key was delivered, on its channel alone.
+    fn report_delivered(&self, payload: &InviteKeyDelivered) {
+        let channel = self.notices.lock().ok().and_then(|notices| notices.clone());
+        let Some(channel) = channel else {
+            return;
+        };
+        if let Err(e) = channel.send(payload.clone()) {
+            warn!(error = %e, "Could not report a delivered invite key");
+        }
+    }
 }
 
 /// Start delivering emailed invitation keys for the signed-in account.
@@ -308,12 +341,25 @@ impl AutoSealState {
 /// Idempotent: a task already running for this account with the same flags
 /// is nudged instead of restarted. `folder_invites` is the frontend's
 /// `FOLDER_ROLES_ENABLED`; the frontend only calls this at all behind
-/// `SHARED_DRIVES_ENABLED`.
+/// `SHARED_DRIVES_ENABLED`. Deliveries are reported on `on_delivered`, which
+/// only the main window may hand over: each one names the recipient.
 #[tauri::command]
-pub async fn start_invite_auto_seal(app: tauri::AppHandle, folder_invites: bool) -> Result<()> {
+pub async fn start_invite_auto_seal(
+    app: tauri::AppHandle,
+    webview: tauri::Webview,
+    folder_invites: bool,
+    on_delivered: Channel<InviteKeyDelivered>,
+) -> Result<()> {
+    if !may_receive_deliveries(webview.label()) {
+        return Err(AppError::Validation(
+            "start_invite_auto_seal can only be used from the main window".into(),
+        ));
+    }
     let state = app.state::<AppState>();
     let account_id = state.current_account_id()?;
     let auto = &state.invite_auto_seal;
+    // A reloaded main window hands a new channel; the old one is dead.
+    auto.set_notices(on_delivered);
     let mut running = auto.running.lock().await;
     if let Some(current) = running.as_ref()
         && current.account_id == account_id
@@ -390,7 +436,7 @@ async fn run(app: tauri::AppHandle, account_id: String, folder_invites: bool, nu
             return;
         }
         publish_invite_key(&state, &account_id).await;
-        let outcome = pass(&app, &state, &account_id, folder_invites, &mut memory, &mut plan).await;
+        let outcome = pass(&state, &account_id, folder_invites, &mut memory, &mut plan).await;
         failures = if outcome == PassOutcome::Failed { failures.saturating_add(1) } else { 0 };
         let delay = next_delay(outcome, failures);
         tokio::select! {
@@ -653,14 +699,7 @@ async fn managed_drives(pool: &sqlx::SqlitePool, http: &reqwest::Client, ctx: &c
 }
 
 /// One pass over the drives this account owns or manages.
-async fn pass(
-    app: &tauri::AppHandle,
-    state: &AppState,
-    account_id: &str,
-    folder_invites: bool,
-    memory: &mut AttemptMemory,
-    plan: &mut PlanGate,
-) -> PassOutcome {
+async fn pass(state: &AppState, account_id: &str, folder_invites: bool, memory: &mut AttemptMemory, plan: &mut PlanGate) -> PassOutcome {
     if !has_session_key(state) {
         return PassOutcome::Unavailable;
     }
@@ -733,7 +772,7 @@ async fn pass(
             continue;
         }
 
-        match seal_drive(app, state, &http, &ctx, account_id, &target, due, memory).await {
+        match seal_drive(state, &http, &ctx, account_id, &target, due, memory).await {
             DriveSeal::Done { failed } => tally.failed |= failed,
             DriveSeal::Retry => tally.failed = true,
             DriveSeal::Stop => return PassOutcome::Unavailable,
@@ -809,7 +848,6 @@ async fn delivery_for<'a>(
 /// Resolve one drive's keys and seal its due rows, reporting each delivery.
 #[allow(clippy::too_many_arguments)] // one drive's worth of context, all borrowed
 async fn seal_drive(
-    app: &tauri::AppHandle,
     state: &AppState,
     http: &reqwest::Client,
     ctx: &commands::ApiCtx,
@@ -889,14 +927,9 @@ async fn seal_drive(
         match result {
             Ok(SealKeyPut::Sealed) => {
                 info!(label = %drive.label, invite_id = %invite.invite_id, "Emailed invite key delivered");
-                let payload = InviteKeyDelivered {
-                    label: drive.name.clone(),
-                    folder_hash: drive.identity.wire_folder_hash.clone(),
-                    invite_id: invite.invite_id.clone(),
-                    recipient_email: invite.recipient_email.clone(),
-                    path_prefix: invite.path_prefix.clone(),
-                };
-                report_delivered(app, &payload);
+                state
+                    .invite_auto_seal
+                    .report_delivered(&InviteKeyDelivered::for_delivery(drive, invite, &row));
             }
             Ok(SealKeyPut::AlreadySealed) => {
                 debug!(invite_id = %invite.invite_id, "Emailed invite was already approved");
@@ -1207,32 +1240,37 @@ mod tests {
             json,
             serde_json::json!({"label":"Team","folderHash":"fh","inviteId":"i","pathPrefix":"A"})
         );
-        assert_eq!(INVITE_KEY_DELIVERED_EVENT, "shared-drive:invite-key-delivered");
     }
 
-    /// The delivery event names the recipient's email address, so only the
-    /// main window may receive it; another webview (tray panel, capture
-    /// windows) listening for the same name hears nothing.
+    /// A delivery names the recipient's email address, so it goes only to
+    /// the channel the main window handed over: no app event is emitted that
+    /// another webview's untargeted listener could hear, and no other window
+    /// may hand a channel over.
     #[test]
-    fn delivered_event_reaches_only_the_main_window() {
+    fn deliveries_reach_only_the_main_windows_channel() {
         use std::sync::Mutex;
         use tauri::Listener;
 
         let app = tauri::test::mock_app();
-        let main = tauri::WebviewWindowBuilder::new(&app, MAIN_WINDOW_LABEL, tauri::WebviewUrl::default())
-            .build()
-            .expect("main window");
-        let tray = tauri::WebviewWindowBuilder::new(&app, "tray-panel", tauri::WebviewUrl::default())
-            .build()
-            .expect("tray window");
-        let heard: Arc<Mutex<Vec<(&str, String)>>> = Arc::default();
-        for (label, window) in [("main", &main), ("tray-panel", &tray)] {
-            let heard = Arc::clone(&heard);
-            window.listen(INVITE_KEY_DELIVERED_EVENT, move |event| {
-                heard.lock().expect("heard").push((label, event.payload().to_string()));
+        let heard_any: Arc<Mutex<u32>> = Arc::default();
+        {
+            let heard_any = Arc::clone(&heard_any);
+            app.listen_any("shared-drive:invite-key-delivered", move |_| {
+                *heard_any.lock().expect("heard") += 1;
             });
         }
+        let on_channel: Arc<Mutex<Vec<String>>> = Arc::default();
+        let channel = {
+            let on_channel = Arc::clone(&on_channel);
+            Channel::new(move |body| {
+                if let tauri::ipc::InvokeResponseBody::Json(json) = body {
+                    on_channel.lock().expect("channel").push(json);
+                }
+                Ok(())
+            })
+        };
 
+        let auto = AutoSealState::default();
         let payload = InviteKeyDelivered {
             label: "Team".into(),
             folder_hash: "fh".into(),
@@ -1240,12 +1278,54 @@ mod tests {
             recipient_email: Some("ada@example.com".into()),
             path_prefix: None,
         };
-        report_delivered(app.handle(), &payload);
+        // Before any start there is nowhere to report, and nothing is broadcast.
+        auto.report_delivered(&payload);
+        assert!(on_channel.lock().expect("channel").is_empty());
 
-        let heard = heard.lock().expect("heard");
-        assert_eq!(heard.len(), 1, "exactly one webview hears it: {heard:?}");
-        assert_eq!(heard[0].0, "main");
-        assert!(heard[0].1.contains("ada@example.com"));
+        auto.set_notices(channel);
+        auto.report_delivered(&payload);
+        let sent = on_channel.lock().expect("channel");
+        assert_eq!(sent.len(), 1);
+        assert!(sent[0].contains("ada@example.com"));
+        assert_eq!(*heard_any.lock().expect("heard"), 0, "nothing went out as an app event");
+
+        assert!(may_receive_deliveries("main"));
+        for other in ["tray-panel", "capture", "", "Main"] {
+            assert!(!may_receive_deliveries(other), "{other}");
+        }
+    }
+
+    /// The notice names the folder the key was sealed for (this device's
+    /// record), not the server's spelling of it.
+    #[test]
+    fn a_delivery_notice_names_the_folder_it_was_sealed_for() {
+        let drive = SealTarget {
+            label: "local".into(),
+            name: "Team".into(),
+            identity: crate::sync::identity::DriveIdentity {
+                wire_ss58: "owner".into(),
+                wire_folder_hash: "fh".into(),
+                is_member: false,
+            },
+        };
+        let mut invite = row("i", Some("awaiting_seal"), Some("PUB"));
+        invite.path_prefix = Some("/Clients/".into());
+        invite.recipient_email = Some("ada@example.com".into());
+        let sealed = ApprovableInvite {
+            requester_pubkey: "PUB".into(),
+            path_prefix: Some("Clients".into()),
+        };
+        let notice = InviteKeyDelivered::for_delivery(&drive, &invite, &sealed);
+        assert_eq!(
+            notice,
+            InviteKeyDelivered {
+                label: "Team".into(),
+                folder_hash: "fh".into(),
+                invite_id: "i".into(),
+                recipient_email: Some("ada@example.com".into()),
+                path_prefix: Some("Clients".into()),
+            }
+        );
     }
 
     // =========================================================================
