@@ -36,7 +36,7 @@ function folderRow(over: Partial<FolderShareSummary>): FolderShareSummary {
     revokedAt: null,
     resolvable: true,
     shareToken: "folder-tok",
-    shareUrl: "https://console.hippius.com/share/folder/folder-tok#k=x",
+    shareUrl: "https://drive.hippius.com/share/folder/folder-tok#k=x",
     isPrivate: true,
     source: "drive",
     linkFormat: "legacy",
@@ -100,7 +100,7 @@ describe("/shares reshare of a link that carries the drive key", () => {
     reshareFolderLink.mockResolvedValue({
       link: {
         shareToken: "new-tok",
-        shareUrl: "https://console.hippius.com/share/folder/new-tok#sp=y",
+        shareUrl: "https://drive.hippius.com/share/folder/new-tok#sp=y",
         expiresAt: null,
         password: "fresh-password-1",
       },
@@ -114,7 +114,7 @@ describe("/shares reshare of a link that carries the drive key", () => {
 
     await waitFor(() => expect(reshareFolderLink).toHaveBeenCalledWith("folder-tok"));
     expect(await screen.findByText("New link ready")).toBeInTheDocument();
-    expect(screen.getByLabelText("New link")).toHaveValue("https://console.hippius.com/share/folder/new-tok#sp=y");
+    expect(screen.getByLabelText("New link")).toHaveValue("https://drive.hippius.com/share/folder/new-tok#sp=y");
     expect(screen.getByLabelText("New password")).toHaveValue("fresh-password-1");
     expect(screen.getByText(/The old link no longer works/)).toBeInTheDocument();
   });
@@ -122,7 +122,7 @@ describe("/shares reshare of a link that carries the drive key", () => {
   it("says when the old link could not be turned off", async () => {
     listFolderShares.mockResolvedValue([folderRow({ isPrivate: false })]);
     reshareFolderLink.mockResolvedValue({
-      link: { shareToken: "new-tok", shareUrl: "https://console.hippius.com/share/folder/new-tok#s=z", expiresAt: null },
+      link: { shareToken: "new-tok", shareUrl: "https://drive.hippius.com/share/folder/new-tok#s=z", expiresAt: null },
       oldLinkRevoked: false,
     });
     renderPage();

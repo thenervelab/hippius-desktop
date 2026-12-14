@@ -377,7 +377,7 @@ pub(crate) fn verify_failure_message(status: reqwest::StatusCode, body: &str) ->
         .ok()
         .and_then(|v| v.get("code").and_then(|c| c.as_str()).map(str::to_owned));
     if status == reqwest::StatusCode::UNAUTHORIZED && code.as_deref() == Some("substrate_signature_required") {
-        return "This wallet must be verified once: update Hippius, or sign in at console.hippius.com with the same recovery phrase, then try again."
+        return "This wallet must be verified once: update Hippius, or sign in at drive.hippius.com with the same recovery phrase, then try again."
             .to_string();
     }
     format!("Authentication failed (HTTP {status}). Please try again.")
@@ -1078,7 +1078,7 @@ mod tests {
         use reqwest::StatusCode;
 
         let required = r#"{"error": "Invalid signature", "code": "substrate_signature_required"}"#;
-        assert!(verify_failure_message(StatusCode::UNAUTHORIZED, required).contains("console.hippius.com"));
+        assert!(verify_failure_message(StatusCode::UNAUTHORIZED, required).contains("drive.hippius.com"));
         let mismatch = r#"{"error": "Invalid signature", "code": "evm_key_mismatch"}"#;
         for (status, body) in [
             (StatusCode::UNAUTHORIZED, mismatch),

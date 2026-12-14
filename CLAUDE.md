@@ -92,13 +92,13 @@ Development and all three release lanes live in the **public** repo `thenervelab
 
 ### `src-tauri/.env`
 
-`src-tauri/.env` is gitignored, bundled as a Tauri resource, and loaded by dotenvy (`main.rs`); it carries only optional overrides (`HIPPIUS_INDEXER_URL`, `HIPPIUS_CONSOLE_BASE_URL`), because the indexer authenticates with the session token (`api/indexer.rs::IndexerClient::for_session`).
+`src-tauri/.env` is gitignored, bundled as a Tauri resource, and loaded by dotenvy (`main.rs`); it carries only optional overrides (`HIPPIUS_INDEXER_URL`, `HIPPIUS_DRIVE_BASE_URL` and its older name `HIPPIUS_CONSOLE_BASE_URL`), because the indexer authenticates with the session token (`api/indexer.rs::IndexerClient::for_session`).
 
 - **Indexer errors are structured kinds**: no session yet → `Auth` (quiet boot gap), 401 or no stored token → `SessionRejected`, locked keychain → `KeychainUnavailable`, 403 and the rest → `Api`; screens pick copy by kind via `errorUtils.loadFailureCopy`.
 - **Overrides are channel-gated** (`api/endpoint.rs`): `HIPPIUS_INDEXER_URL` / `HIPPIUS_API_BASE_URL` apply only on dev and staging, https only (loopback http in debug), trusted Hippius hosts only on non-debug staging, because those clients send the user's token.
 - **`scripts/dev-env.mjs`** creates the file from `.env.example`; with `--build` (`tauri:build`, `build:mac-local`) it strips non-allowlisted keys and prints only known names plus a count. Node, not bash, so `pnpm tauri:dev` runs on Windows without Git Bash.
 - **CI** writes the file from the `TAURI_ENV_FILE` secret through `scripts/write-tauri-env.sh` (the allowlist) in every workflow; pinned by `release_lane_pins.rs` and `scripts/__tests__/devEnv.test.mjs`.
-- **Every channel mints share links at the production console**; the compile-time channel (`src-tauri/src/release_channel.rs`, set by `HIPPIUS_RELEASE_CHANNEL` on the build step) decides which builds honor endpoint overrides — compile-time because an `.env` line can be copied between lanes and a build-step env var cannot.
+- **Links open in the Drive web app** (`ReleaseChannel::drive_origin`: `drive.hippius.com`, `drive.hippicode.com` on staging; the console only for what Drive lacks, such as chat); the compile-time channel (`src-tauri/src/release_channel.rs`, set by `HIPPIUS_RELEASE_CHANNEL` on the build step) decides which builds honor endpoint overrides, compile-time because an `.env` line can be copied between lanes and a build-step env var cannot.
 
 ## Architecture
 

@@ -28,7 +28,7 @@ const row = (over: Partial<FolderShareSummary> = {}): FolderShareSummary => ({
   revokedAt: null,
   resolvable: true,
   shareToken: "tok-1",
-  shareUrl: "https://console.hippius.com/shared-folder/tok-1#k=K",
+  shareUrl: "https://drive.hippius.com/shared-folder/tok-1#k=K",
   isPrivate: false,
   source: "drive",
   linkFormat: "legacy",
