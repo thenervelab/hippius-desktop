@@ -66,8 +66,24 @@ const INVOKED = [
   /\bcommand:\s*["']([a-z_][a-z0-9_]*)["']/g,
 ];
 
-/** Command name -> the files in the window's code that call it. */
-function commandsReachableFrom(entry: string): Map<string, string[]> {
+// An invoke whose command is not a string literal: a const table
+// (`ACTION_TO_COMMAND[action]`), a ternary, a template. INVOKED cannot read
+// those, so a guarded command behind one would pass the walk unseen.
+const DYNAMIC_INVOKE = /\b(?:invokeWithTimeout|invoke)\s*(?:<[^>]*>)?\s*\(\s*(?!["'])[^)\s]/g;
+
+/**
+ * The generic wrappers, which forward a command their callers name. Callers
+ * pass it as `command: "lit"` or as the first argument, which INVOKED reads
+ * at the call site, so the forwarding line itself needs no name.
+ */
+const FORWARDING_WRAPPERS = new Set([
+  "app/lib/utils/invokeWithTimeout.ts",
+  "app/lib/hooks/api/useInvokeMutation.ts",
+  "app/lib/hooks/api/useInvokeQuery.ts",
+]);
+
+/** Every file a window's code loads, following real imports. */
+function filesReachableFrom(entry: string): Set<string> {
   const seen = new Set<string>();
   const stack = [join(ROOT, entry)];
   while (stack.length > 0) {
@@ -80,8 +96,13 @@ function commandsReachableFrom(entry: string): Map<string, string[]> {
       if (next && !next.includes("__tests__")) stack.push(next);
     }
   }
+  return seen;
+}
+
+/** Command name -> the files in the window's code that call it. */
+function commandsReachableFrom(entry: string): Map<string, string[]> {
   const commands = new Map<string, string[]>();
-  for (const file of seen) {
+  for (const file of filesReachableFrom(entry)) {
     const src = stripComments(readFileSync(file, "utf8"));
     for (const re of INVOKED) {
       for (const m of src.matchAll(re)) {
@@ -109,6 +130,31 @@ describe("main-window-only commands", () => {
       .filter((command) => reachable.has(command))
       .map((command) => `${command} (${reachable.get(command)!.join(", ")})`);
     expect(refused, `${route} would be refused`).toEqual([]);
+  });
+
+  it.each(OTHER_WINDOW_ROUTES)("the %s window names every command it invokes", (route) => {
+    // The walk above can only refuse what it can read. A window whose code
+    // picks a command at runtime could reach a guarded one with nothing
+    // failing here, so it must name each command as a literal.
+    const unnamed: string[] = [];
+    for (const file of filesReachableFrom(join("app", route, "page.tsx"))) {
+      const path = relative(ROOT, file);
+      if (FORWARDING_WRAPPERS.has(path)) continue;
+      for (const m of stripComments(readFileSync(file, "utf8")).matchAll(DYNAMIC_INVOKE)) {
+        unnamed.push(`${path}: ${m[0]}`);
+      }
+    }
+    expect(unnamed, `${route} invokes a command it does not name`).toEqual([]);
+  });
+
+  it("sees a command picked at runtime", () => {
+    // The main window does pick some at runtime (a failed file's Retry or
+    // Dismiss), so this proves the pattern would catch one in a small window.
+    const failed = stripComments(
+      readFileSync(join(ROOT, "app", "components", "page-sections", "drive", "FailedFilesModal.tsx"), "utf8"),
+    );
+    expect([...failed.matchAll(DYNAMIC_INVOKE)].length).toBeGreaterThan(0);
+    expect([...'invoke("get_tray_menu_data")'.matchAll(DYNAMIC_INVOKE)]).toEqual([]);
   });
 
   it("the theme provider every window mounts calls none of them", () => {
