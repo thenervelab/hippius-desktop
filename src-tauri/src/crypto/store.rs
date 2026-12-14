@@ -188,19 +188,9 @@ pub fn decrypt_with_aad(key: &[u8; 32], encoded: &str, aad: &[u8]) -> Result<Zer
 ///
 /// Scans `hcfs_config` for the current account's rows where
 /// `encryption_version = 0`, encrypts the `drive_password` in a single
-/// transaction, and sets `encryption_version = 2` — the same AEAD with the
-/// account id bound as AAD that `sync::config::save_hcfs_config` writes, so a
-/// migrated row is indistinguishable from a freshly saved one. (Version 1,
-/// AEAD without AAD, is still read by `get_drive_password` for rows earlier
-/// builds migrated; nothing writes it any more.) Safe to call repeatedly —
-/// rows already encrypted are skipped, and the key derivation is performed
+/// transaction, and sets `encryption_version = 1`. Safe to call repeatedly —
+/// rows already at version 1 are skipped, and the key derivation is performed
 /// only when there is at least one row to migrate.
-///
-/// `mnemonic` MUST be `account_id`'s master: the row is sealed under a key
-/// derived from it, and a wrong one locks the account out of its own drive
-/// password. Every caller passes a master it already trusts for that account
-/// (a verified login, the session cache, or a master the plaintext row itself
-/// just opened).
 ///
 /// NOTE: this migrates ONLY `hcfs_config.drive_password`. (The dead
 /// `sub_accounts` table — which once prompted a caveat here — was removed in
@@ -242,13 +232,13 @@ pub async fn migrate_if_needed(pool: &SqlitePool, mnemonic: &str, account_id: &s
             if plaintext.trim().is_empty() {
                 continue;
             }
-            let ciphertext = encrypt_with_aad(&drive_key, plaintext, account_id.as_bytes())?;
+            let ciphertext = encrypt(&drive_key, plaintext)?;
             // `owner` re-asserted on the UPDATE as defense-in-depth, so a future
             // change to the SELECT above can't silently widen the write across
-            // accounts. `encryption_version = 0` is re-asserted so a row a
-            // concurrent save already encrypted is never double-wrapped.
+            // accounts. The version read above is re-asserted too, so a row a
+            // concurrent save already encrypted is never wrapped a second time.
             sqlx::query(
-                "UPDATE hcfs_config SET drive_password = ?, encryption_version = 2 \
+                "UPDATE hcfs_config SET drive_password = ?, encryption_version = 1 \
                  WHERE id = ? AND owner = ? AND encryption_version = 0",
             )
             .bind(&ciphertext)
@@ -380,5 +370,53 @@ mod tests {
         assert_ne!(c1, c2, "random nonce should make ciphertext unique");
         assert_eq!(&*decrypt(&key, &c1).unwrap(), "same input");
         assert_eq!(&*decrypt(&key, &c2).unwrap(), "same input");
+    }
+
+    /// `has_plaintext_drive_password` is how sign-out decides whether it has
+    /// to resolve the master at all, so it must agree with what the migration
+    /// would actually seal: this account's non-blank version-0 rows only.
+    /// Asserts only "still plaintext or not", never which version the
+    /// migration writes.
+    #[tokio::test]
+    async fn plaintext_probe_agrees_with_the_migration() {
+        const OTHER_ACCOUNT: &str = "5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty";
+        let pool = SqlitePool::connect("sqlite::memory:").await.unwrap();
+        // The columns the migration reads; `owner` is not UNIQUE here so one
+        // account can hold a blank row next to a real one.
+        sqlx::query(
+            "CREATE TABLE hcfs_config (id INTEGER PRIMARY KEY AUTOINCREMENT, owner TEXT NOT NULL DEFAULT '', \
+             drive_password TEXT NOT NULL DEFAULT '', encryption_version INTEGER NOT NULL DEFAULT 0)",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        let insert = |account: &'static str, pw: &'static str| {
+            let pool = pool.clone();
+            async move {
+                sqlx::query("INSERT INTO hcfs_config (owner, drive_password, encryption_version) VALUES (?, ?, 0)")
+                    .bind(crate::auth::account_key::account_key(account))
+                    .bind(pw)
+                    .execute(&pool)
+                    .await
+                    .unwrap();
+            }
+        };
+
+        insert(TEST_ACCOUNT, "   ").await;
+        insert(OTHER_ACCOUNT, "the other account's password").await;
+        assert!(
+            !has_plaintext_drive_password(&pool, TEST_ACCOUNT).await.unwrap(),
+            "blank values and other accounts' rows are nothing to seal"
+        );
+
+        insert(TEST_ACCOUNT, "this account's password").await;
+        assert!(has_plaintext_drive_password(&pool, TEST_ACCOUNT).await.unwrap());
+
+        migrate_if_needed(&pool, TEST_MNEMONIC, TEST_ACCOUNT).await.unwrap();
+        assert!(!has_plaintext_drive_password(&pool, TEST_ACCOUNT).await.unwrap());
+        assert!(
+            has_plaintext_drive_password(&pool, OTHER_ACCOUNT).await.unwrap(),
+            "the other account's row is untouched"
+        );
     }
 }

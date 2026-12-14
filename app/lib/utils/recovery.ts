@@ -61,6 +61,16 @@ export async function recoverMnemonic(password: string): Promise<void> {
 }
 
 /**
+ * Open this computer's saved key for `accountId` with the password it is
+ * sealed with, for an account whose server holds no copy (`unlock_local`).
+ * Resolves the recovery gate on success. A wrong password rejects with
+ * `kind: "WrongUnlockPassword"`; every refusal carries Rust's own wording.
+ */
+export async function unlockWithLocalPassword(accountId: string, password: string): Promise<void> {
+  await invoke("unlock_with_local_password", { accountId, password });
+}
+
+/**
  * Seal the account's mnemonic under `password` and upload it to
  * hcfs-server. Used by both the OAuth signup dialog (where the
  * mnemonic is minted inside the command) and the existing-user

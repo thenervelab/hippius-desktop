@@ -128,7 +128,7 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 - **New folder links no longer contain the key to your whole drive.** Once Hippius turns this on, a folder link holds a key of its own, so a link that was forwarded or leaked stops working for good when you revoke it, unless someone had already opened it. Older folder links are marked "Old link" in Shared Links, and Reshare swaps one for a new link to the same folder (with a new password if it had one) and turns the old one off.
 - **New file links no longer contain the file's key.** A file link made from the app holds a key of its own, and Hippius hands over the file's key only to someone who opens the link, so a link that was forwarded or leaked stops working for good once you revoke it, unless someone had already opened it. Copy link, chat previews, comments and viewer emails work as before for links made on this computer.
 - **"Mentioned you" only shows when a comment really mentions you.** A comment can no longer claim to mention you without your name in its text, and drive and link details are checked before Hippius sends them.
-- **Your recovery password is never kept unencrypted on this computer, and signing out locks everything that depends on it.**
+- **Your recovery password is never kept unencrypted on this computer, and signing out locks everything that depends on it.** Signing back in asks for that password, even when Hippius holds no copy of your key.
 
 ### Changed
 

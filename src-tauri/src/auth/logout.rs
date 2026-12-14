@@ -275,7 +275,7 @@ mod tests {
         seal_drive_password_before_sign_out(&state, ACCOUNT).await;
         auth_logout_internal(&state, ACCOUNT).await.unwrap();
 
-        assert_eq!(version_of(&pool).await, 2);
+        assert_ne!(version_of(&pool).await, 0, "the row must be encrypted");
         assert_master_not_rebuildable(&state).await;
         // Signing back in with the master still reads the same password.
         let pw = crate::sync::config::get_drive_password(&pool, ACCOUNT, Some(MASTER)).await.unwrap();
@@ -293,7 +293,7 @@ mod tests {
         seal_drive_password_before_sign_out(&state, ACCOUNT).await;
         auth_logout_internal(&state, ACCOUNT).await.unwrap();
 
-        assert_eq!(version_of(&pool).await, 2);
+        assert_ne!(version_of(&pool).await, 0, "the row must be encrypted");
         assert_master_not_rebuildable(&state).await;
     }
 

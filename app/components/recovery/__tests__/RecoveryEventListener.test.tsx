@@ -100,6 +100,26 @@ describe("RecoveryEventListener mount-time self-heal", () => {
     await waitFor(() => expect(store.get(activeRecoveryCheckAtom)).toEqual(check));
   });
 
+  it("oauth session: adopts unlock_local (this computer's saved key, no server copy)", async () => {
+    const check = makeCheck("unlock_local");
+    recoveryMocks.checkRecoveryState.mockResolvedValue(check);
+    const store = renderListener();
+
+    await waitFor(() => expect(store.get(activeRecoveryCheckAtom)).toEqual(check));
+  });
+
+  it("mnemonic session: does NOT adopt unlock_local — their way back is the seed phrase", async () => {
+    authState.authType = "mnemonic";
+    recoveryMocks.checkRecoveryState.mockResolvedValue(makeCheck("unlock_local"));
+    const store = renderListener();
+
+    await waitFor(() => expect(recoveryMocks.checkRecoveryState).toHaveBeenCalled());
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(store.get(activeRecoveryCheckAtom)).toBeNull();
+  });
+
   it("never adopts proceed", async () => {
     recoveryMocks.checkRecoveryState.mockResolvedValue(makeCheck("proceed"));
     const store = renderListener();

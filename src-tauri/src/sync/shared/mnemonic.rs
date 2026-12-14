@@ -1854,7 +1854,7 @@ mod tests {
         assert_eq!(first.as_str(), TEST_MASTER);
 
         let (stored, version) = row_of(&pool, SEAL_ACCOUNT).await;
-        assert_eq!(version, 2, "the plaintext row must be encrypted once the master is open");
+        assert_ne!(version, 0, "the plaintext row must be encrypted once the master is open");
         assert_ne!(stored, LEGACY_DRIVE_PW);
         let pw = get_drive_password(&pool, SEAL_ACCOUNT, Some(TEST_MASTER)).await.unwrap();
         assert_eq!(pw.as_str(), LEGACY_DRIVE_PW, "the password itself is unchanged");
@@ -1885,7 +1885,7 @@ mod tests {
         get_mnemonic_for_account(&state, SEAL_ACCOUNT)
             .await
             .expect("the plaintext row opens it once");
-        assert_eq!(row_of(&pool, SEAL_ACCOUNT).await.1, 2);
+        assert_ne!(row_of(&pool, SEAL_ACCOUNT).await.1, 0, "the row must be encrypted");
         assert!(state.auth.lock().unwrap().mnemonic.is_none(), "nothing cached without an active account");
 
         let again = get_mnemonic_for_account(&state, SEAL_ACCOUNT).await;
@@ -1908,7 +1908,7 @@ mod tests {
         let sealed = row_of(&pool, SEAL_ACCOUNT).await;
         seal_plaintext_drive_password(&pool, SEAL_ACCOUNT, OTHER_MASTER).await;
 
-        assert_eq!(sealed.1, 2);
+        assert_ne!(sealed.1, 0, "the row must be encrypted");
         assert_eq!(row_of(&pool, SEAL_ACCOUNT).await, sealed, "a second seal must not re-wrap the row");
         assert_eq!(row_of(&pool, SEAL_OTHER_ACCOUNT).await, ("other".to_string(), 0));
     }

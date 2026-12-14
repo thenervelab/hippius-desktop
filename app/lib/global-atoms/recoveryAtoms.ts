@@ -1,7 +1,14 @@
 import { atom } from "jotai";
 
 /** Matches the Rust `RecoveryFlow` enum — `snake_case` wire values. */
-export type RecoveryFlow = "signup" | "unlock" | "proceed" | "unknown";
+export type RecoveryFlow =
+  | "signup"
+  | "unlock"
+  // No copy on the server, but this computer's saved key opens with the
+  // user's password (`unlock_with_local_password`).
+  | "unlock_local"
+  | "proceed"
+  | "unknown";
 
 /** Matches the Rust `RecoveryCheck` struct (camelCase on the wire). */
 export interface RecoveryCheck {

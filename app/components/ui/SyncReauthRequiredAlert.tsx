@@ -28,7 +28,8 @@ interface SyncReauthRequiredAlertProps {
  *   the recovery ("unlock") password. The CTA re-runs Rust's
  *   `check_recovery_state` and adopts any non-`proceed` flow into
  *   `activeRecoveryCheckAtom`, which mounts `AccountRecoveryDialog`
- *   (Unlock / retry / signup — Rust decides which). Only when Rust
+ *   (Unlock / this-computer unlock / retry / signup — Rust decides
+ *   which). Only when Rust
  *   answers `proceed` (server definitively has no blob to unlock) does
  *   it fall back to the seed-phrase form, the last remaining path.
  *

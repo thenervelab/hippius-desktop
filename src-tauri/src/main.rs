@@ -95,7 +95,7 @@ use crate::notifications::crud::{
 use crate::notifications::settings::{get_notification_settings, update_notification_settings};
 use crate::recovery::{
     change_recovery_password, check_recovery_state, has_pending_rotation, mark_recovery_skipped, recover_mnemonic, reset_unlock_password,
-    restore_with_mnemonic, resume_recovery_password_rotation, seal_and_upload_mnemonic,
+    restore_with_mnemonic, resume_recovery_password_rotation, seal_and_upload_mnemonic, unlock_with_local_password,
 };
 use crate::recovery_binding::{cancel_account_recovery, list_recoverable_accounts, recover_account_files};
 use crate::sync::cloud_drive::create_cloud_drive;
@@ -692,6 +692,7 @@ fn main() {
             validate_recovery_password,
             check_recovery_state,
             recover_mnemonic,
+            unlock_with_local_password,
             seal_and_upload_mnemonic,
             mark_recovery_skipped,
             change_recovery_password,

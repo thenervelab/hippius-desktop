@@ -874,7 +874,12 @@ mod tests {
     // Every flow that needs the recovery dialog parks the gate.
     #[test]
     fn gate_target_recovery_flows_are_pending() {
-        for flow in [RecoveryFlow::Unlock, RecoveryFlow::Signup, RecoveryFlow::Unknown] {
+        for flow in [
+            RecoveryFlow::Unlock,
+            RecoveryFlow::UnlockLocal,
+            RecoveryFlow::Signup,
+            RecoveryFlow::Unknown,
+        ] {
             let check = check_with(flow);
             assert_eq!(
                 recovery_gate_target(Some(&check)),

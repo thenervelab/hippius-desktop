@@ -32,7 +32,8 @@ export function useUnlockFlow(): { unlock: () => Promise<void>; busy: boolean; i
       return;
     }
     // OAuth: ask Rust which recovery flow applies right now. A blob on
-    // the server → Unlock dialog; probe failure → retry dialog. `proceed`
+    // the server → Unlock dialog; only this computer's saved key →
+    // `unlock_local` dialog; probe failure → retry dialog. `proceed`
     // splits: healthy means the banner is simply stale, and only an
     // unopenable local mnemonic falls back to the seed phrase.
     setBusy(true);
