@@ -25,6 +25,7 @@ export default function RowActionMenu({
   const [open, setOpen] = useState(false);
   return (
     <TableActionMenu
+      fileMenu
       dropdownTitle=""
       items={open ? buildItems() : NO_ITEMS}
       open={open}
