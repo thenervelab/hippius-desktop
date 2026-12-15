@@ -1,6 +1,16 @@
 import { Icons } from "@/components/ui";
-import { Camera, MessagesSquare, Settings2, Share2Icon, Star, Trash2, Users } from "lucide-react";
-import Support from "../ui/icons/Support";
+import {
+  Camera,
+  CreditCard,
+  HardDrive,
+  HelpCircle,
+  MessagesSquare,
+  Settings2,
+  Share2Icon,
+  Star,
+  Trash2,
+  Users,
+} from "lucide-react";
 import {
   REFERRALS_FEATURE_ENABLED,
   SHARED_DRIVES_ENABLED,
@@ -73,7 +83,7 @@ export const navSections: NavSection[] = [
         // "My" only because Shared exists beside it.
         label: "My Drive",
         path: "/files",
-        icon: <Icons.Category className={ICON_CLASS} />,
+        icon: <HardDrive className={ICON_CLASS} strokeWidth={1.5} />,
       },
     ],
   },
@@ -141,7 +151,7 @@ export const navSections: NavSection[] = [
       {
         label: "Storage & Plan",
         path: BILLING_ROUTE,
-        icon: <Icons.CreditCard className={ICON_CLASS} />,
+        icon: <CreditCard className={ICON_CLASS} strokeWidth={1.5} />,
       },
       {
         label: "Referrals",
@@ -158,7 +168,7 @@ export const navSections: NavSection[] = [
       {
         label: "Help",
         path: "/support",
-        icon: <Support className={ICON_CLASS} />,
+        icon: <HelpCircle className={ICON_CLASS} strokeWidth={1.5} />,
       },
       // Last, as in the design. It opens Settings where the account menu does.
       {

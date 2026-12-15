@@ -37,7 +37,10 @@ const TopBarLogoMenu = () => {
           data-tauri-drag-region
           className="flex items-center gap-[8px] px-[4px] py-[5px]"
         >
-          <HippiusFlatLogo className="size-6 shrink-0 text-primary-50 dark:text-primary-60" />
+          {/* A blue tile with the white mark, as in the design. */}
+          <span className="flex size-6 shrink-0 items-center justify-center rounded-[6px] bg-drive-accent text-drive-on-accent">
+            <HippiusFlatLogo aria-hidden className="h-[14px] w-4" />
+          </span>
           <span
             className={cn(
               "flex items-baseline gap-1.5 overflow-hidden whitespace-nowrap transition-all duration-300 ease-in-out",

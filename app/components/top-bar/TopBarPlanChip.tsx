@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useRef } from "react";
 
 import { useStorageOverview } from "@/app/lib/hooks/api/useStorageOverview";
-import { PricingCard } from "@/components/ui/icons";
 import { getPlanActionView } from "@/components/ui/plan-chip/planActionView";
 import {
   getPlanHeading,
@@ -40,7 +39,12 @@ const TopBarPlanChip: React.FC = () => {
       data-testid="topbar-plan-chip"
     >
       <span className="flex items-center gap-2">
-        <PricingCard aria-hidden className="size-4 shrink-0 text-drive-accent" />
+        <span
+          aria-hidden
+          className="grid size-4 shrink-0 place-items-center rounded-full bg-drive-accent-soft"
+        >
+          <span className="size-1.5 rounded-full bg-drive-accent" />
+        </span>
         {planView === "skeleton" ? (
           <span
             className="h-[18px] w-20 animate-pulse rounded bg-drive-skeleton"
