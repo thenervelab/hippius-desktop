@@ -705,3 +705,102 @@ async fn drive_deletion_trips_the_mass_deletion_guard_on_the_member() {
         "revocation must not touch the member's local files"
     );
 }
+
+/// Optional: the member's email address, for the mint half of
+/// [`a_signed_invite_key_is_accepted_and_named_at_mint`]. Without it (or on a
+/// server that cannot send mail) that half is skipped with a warning; the
+/// publish half always runs.
+const MEMBER_EMAIL_ENV: &str = "HCFS_DESKTOP_E2E_MEMBER_EMAIL";
+
+/// K-1, signed invite keys (needs a server with hcfs#1609).
+///
+/// 1. The member publishes its invite key signed the way the desktop signs
+///    it (`hcfs_client::client::invite_key::sign_invite_key_binding`, the
+///    call behind `invite_trust::sign_own_invite_key`), through the
+///    desktop's own `http_put_account_invite_key`. The server checks the
+///    signature with `hcfs_crypto`, so acceptance proves the two agree.
+/// 2. The same signature over a different key is refused: the server does
+///    check what it is sent.
+/// 3. With `HCFS_DESKTOP_E2E_MEMBER_EMAIL` set, the owner mails the member an
+///    invitation and the mint names the key the member published, and the
+///    member's signature over that key verifies with `hcfs_crypto` for the
+///    member's account.
+///
+/// The listing's `key_signature` / `key_signer` appear only after the
+/// recipient claims with the mailed token, which no test can read, so the
+/// row-level check stays hermetic (`tests/shared_drive_invite_journey.rs`).
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "live-lane: needs HCFS_DESKTOP_E2E_SERVER_URL + per-account bearers/ss58s and a running hcfs-server with HCFS_FEATURE_SHARED_DRIVES=1 and hcfs#1609"]
+async fn a_signed_invite_key_is_accepted_and_named_at_mint() {
+    use base64::engine::general_purpose::STANDARD;
+    use tauri_project_lib::shared_drives::commands::{EmailInviteBody, http_email_invite, http_put_account_invite_key};
+    use tauri_project_lib::shared_drives::invite_key::account_invite_public_key;
+
+    let Some(env) = live_env() else {
+        return;
+    };
+    let _home = &*TEST_HOME;
+    let http = reqwest::Client::new();
+
+    // 1. Signed publish.
+    let member_account: [u8; 32] = env.member_ss58.parse::<subxt::utils::AccountId32>().expect("member ss58 decodes").0;
+    let pubkey = account_invite_public_key(MEMBER_MASTER).expect("member invite key");
+    let binding = hcfs_client::client::invite_key::sign_invite_key_binding(MEMBER_MASTER, &member_account).expect("sign");
+    let signature = hcfs_shared::network::InviteKeySignature {
+        signature: STANDARD.encode(binding.signature),
+        signer: subxt::utils::AccountId32(binding.signer).to_string(),
+    };
+    http_put_account_invite_key(&http, &env.server_url, &env.member_bearer, &pubkey, Some(signature.clone()))
+        .await
+        .expect("the server accepts the desktop's signed publish");
+
+    // 2. A signature over another key is refused.
+    let other_key = account_invite_public_key(OWNER_MASTER).expect("other key");
+    assert!(
+        http_put_account_invite_key(&http, &env.server_url, &env.member_bearer, &other_key, Some(signature.clone()))
+            .await
+            .is_err(),
+        "a signature that does not bind this key must be refused"
+    );
+    // Put the real key back for what follows.
+    http_put_account_invite_key(&http, &env.server_url, &env.member_bearer, &pubkey, Some(signature.clone()))
+        .await
+        .expect("republish");
+
+    // 3. The mint names the published key.
+    let Some(email) = std::env::var(MEMBER_EMAIL_ENV).ok().filter(|v| !v.trim().is_empty()) else {
+        tracing::warn!("{MEMBER_EMAIL_ENV} unset: skipping the mint half of the signed invite key journey");
+        return;
+    };
+    let owner = owner_drive_setup(&env, "k1").await;
+    let minted = match http_email_invite(
+        &http,
+        &env.server_url,
+        &env.owner_bearer,
+        &EmailInviteBody {
+            folder_hash: &owner.identity.wire_folder_hash,
+            email: &email,
+            role: "writer",
+            expires_in_secs: 24 * 3600,
+            owner_ss58: None,
+            path_prefix: None,
+        },
+    )
+    .await
+    {
+        Ok(minted) => minted,
+        Err(tauri_project_lib::error::AppError::NotReady(tauri_project_lib::error::NotReadyKind::EmailInvitesUnavailable)) => {
+            tracing::warn!("this server sends no mail: skipping the mint half of the signed invite key journey");
+            return;
+        }
+        Err(e) => panic!("email mint failed: {e:?}"),
+    };
+    assert_eq!(
+        minted.recipient_key.as_deref(),
+        Some(pubkey.as_str()),
+        "the mint names the key the member published"
+    );
+    let key: [u8; 32] = STANDARD.decode(&pubkey).expect("b64").try_into().expect("32 bytes");
+    hcfs_crypto::invite_key_binding::verify_key_binding(&member_account, &key, &binding.signer, &binding.signature)
+        .expect("the member's signature binds the named key to the member's account");
+}

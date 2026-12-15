@@ -656,6 +656,7 @@ fn main() {
             crate::shared_drives::auto_seal::start_invite_auto_seal,
             crate::shared_drives::auto_seal::stop_invite_auto_seal,
             crate::shared_drives::auto_seal::nudge_invite_auto_seal,
+            crate::shared_drives::auto_seal::own_invite_key_identity,
             crate::shared_drives::commands::list_owned_drive_sharing,
             crate::shared_drives::commands::list_owned_folder_sharing,
             crate::shared_drives::commands::list_shared_drive_stats,

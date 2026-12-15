@@ -9,6 +9,7 @@
 import type {
   AccessPanel,
   AccessPanelHolder,
+  AccessPanelInvite,
   AccessPanelLink,
   AccessPanelLinkStatus,
   AccessPanelMember,
@@ -92,12 +93,21 @@ export function pendingStage(status: string | undefined): string {
 }
 
 /**
- * The pill's hover text: an opened invitation is approved by the app on its
- * own while the owner is signed in, with Approve as the fallback.
+ * The pill's hover text for an opened invitation, from what Rust decided for
+ * the row (`sealState`, `approval`). Only a row Rust delivers on its own
+ * (`joins-automatically`) says they join while the app is open; any other
+ * opened row shows Rust's warning, else its stage ("needs your approval",
+ * "can't be approved"). Nothing for a row that is not opened, or one Rust
+ * sent no approval for.
  */
-export function pendingStageHint(status: string | undefined): string | undefined {
-  if (status === "awaiting_seal") return "They join while the app is open. Approve if they are still waiting.";
-  return undefined;
+export function pendingStageHint(
+  invite: Pick<AccessPanelInvite, "emailStatus" | "sealState" | "approval">,
+): string | undefined {
+  if (invite.emailStatus !== "awaiting_seal" || !invite.approval) return undefined;
+  if (invite.sealState === "joins-automatically") {
+    return "They join while the app is open. Approve if they are still waiting.";
+  }
+  return invite.approval.note ?? invite.approval.stage;
 }
 
 /** "7 days left", "Expired", or null for an unreadable expiry. */

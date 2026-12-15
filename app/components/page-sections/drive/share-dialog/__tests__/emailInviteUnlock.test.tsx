@@ -1,15 +1,13 @@
 // Sending an emailed invite from a locked app: Rust refuses before anything
 // is sent, the app's own unlock comes up, and the send follows a successful
-// unlock. A cancelled unlock sends nothing and keeps the address. After a
-// send whose key could not be sealed to the recipient at once, an info toast
-// says they may need approving.
+// unlock. A cancelled unlock sends nothing and keeps the address.
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act, configure, render, screen, waitFor, fireEvent } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { Provider, createStore } from "jotai";
 
-import { InvitePeopleSection, MAY_NEED_APPROVING } from "../InvitePeopleSection";
+import { InvitePeopleSection } from "../InvitePeopleSection";
 import { activeRecoveryCheckAtom, type RecoveryCheck } from "@/app/lib/global-atoms/recoveryAtoms";
 
 // Under a loaded parallel run the default one second is not always enough.
@@ -90,7 +88,7 @@ beforeEach(() => {
 
 describe("sending an emailed invite from a locked app", () => {
   it("unlocks first, then sends the same invite once", async () => {
-    emailDriveInviteMock.mockRejectedValueOnce(LOCKED).mockResolvedValueOnce({ inviteId: "i1", presealed: true });
+    emailDriveInviteMock.mockRejectedValueOnce(LOCKED).mockResolvedValueOnce({ inviteId: "i1" });
     const { onSent } = renderSection();
 
     await typeAndSend("ada@example.com");
@@ -119,7 +117,7 @@ describe("sending an emailed invite from a locked app", () => {
     let refuse: (e: unknown) => void = () => {};
     emailDriveInviteMock
       .mockImplementationOnce(() => new Promise((_, reject) => { refuse = reject; }))
-      .mockResolvedValueOnce({ inviteId: "i1", presealed: true });
+      .mockResolvedValueOnce({ inviteId: "i1" });
     const { onSent } = renderSection();
 
     await typeAndSend("ada@example.com");
@@ -175,7 +173,7 @@ describe("sending an emailed invite from a locked app", () => {
   });
 
   it("sends at once, with no unlock, when the app is unlocked", async () => {
-    emailDriveInviteMock.mockResolvedValue({ inviteId: "i1", presealed: true });
+    emailDriveInviteMock.mockResolvedValue({ inviteId: "i1" });
     renderSection();
 
     await typeAndSend("ada@example.com");
@@ -187,19 +185,8 @@ describe("sending an emailed invite from a locked app", () => {
 });
 
 describe("after the send", () => {
-  it("says they may need approving when the key could not be sealed to them", async () => {
-    emailDriveInviteMock.mockResolvedValue({ inviteId: "i1", presealed: false });
-    renderSection();
-
-    await typeAndSend("ada@example.com");
-
-    expect(await screen.findByText("Invite sent to ada@example.com")).toBeInTheDocument();
-    expect(toast.info).toHaveBeenCalledWith(MAY_NEED_APPROVING);
-    expect(MAY_NEED_APPROVING).toBe("They may need approving when they open it.");
-  });
-
   it("says nothing more when the key went up sealed", async () => {
-    emailDriveInviteMock.mockResolvedValue({ inviteId: "i1", presealed: true });
+    emailDriveInviteMock.mockResolvedValue({ inviteId: "i1" });
     renderSection();
 
     await typeAndSend("ada@example.com");

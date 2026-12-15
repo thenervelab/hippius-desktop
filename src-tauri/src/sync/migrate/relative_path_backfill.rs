@@ -233,7 +233,7 @@ async fn snapshot_path_index(state: &AppState, label: &str) -> Option<std::colle
         }
         manager.load_sync_state().await.ok()?
     };
-    Some(state_snapshot.path_index)
+    Some(state_snapshot.path_index.into_iter().map(|(id, path)| (*id.as_bytes(), path)).collect())
 }
 
 /// Convert the raw `FileId → PathBuf` map into the wire format hcfs-client
@@ -263,7 +263,7 @@ fn path_index_to_entries(path_index: &std::collections::HashMap<[u8; 32], PathBu
                 // per-segment normalisation and a single allocation cheaper.
                 let normalized: String = s.nfc().collect();
                 out.push(RegisterRelativePathEntry {
-                    path_hash: *path_hash,
+                    path_hash: hcfs_shared::path_hash::PathHash::from_bytes(*path_hash),
                     relative_path: normalized,
                 });
             }
@@ -553,7 +553,7 @@ mod tests {
     fn chunking_respects_max_batch_size() {
         let entries: Vec<RegisterRelativePathEntry> = (0..501u32)
             .map(|i| RegisterRelativePathEntry {
-                path_hash: [i as u8; 32],
+                path_hash: hcfs_shared::path_hash::PathHash::from_bytes([i as u8; 32]),
                 relative_path: format!("file_{i}.txt"),
             })
             .collect();
@@ -575,7 +575,7 @@ mod tests {
     fn chunking_produces_two_full_chunks_at_exact_double() {
         let entries: Vec<RegisterRelativePathEntry> = (0..1000u32)
             .map(|i| RegisterRelativePathEntry {
-                path_hash: [0u8; 32],
+                path_hash: hcfs_shared::path_hash::PathHash::from_bytes([0u8; 32]),
                 relative_path: format!("file_{i}"),
             })
             .collect();

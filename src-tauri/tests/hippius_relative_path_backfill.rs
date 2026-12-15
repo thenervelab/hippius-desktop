@@ -260,7 +260,7 @@ fn fixture_entries(count: usize) -> Vec<RegisterRelativePathEntry> {
     (0..count)
         .map(|i| RegisterRelativePathEntry {
             #[expect(clippy::cast_possible_truncation, reason = "i is bounded by `count` which is small in tests")]
-            path_hash: [i as u8; 32],
+            path_hash: hcfs_shared::path_hash::PathHash::from_bytes([i as u8; 32]),
             relative_path: format!("nested/folder_{i}/file_{i}.txt"),
         })
         .collect()

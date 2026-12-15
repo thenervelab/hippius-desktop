@@ -14,7 +14,7 @@ name: e2e-live
 # What it needs (repository secrets — the lane cannot work without them):
 #   shared_drives: HCFS_DESKTOP_E2E_SERVER_URL, HCFS_DESKTOP_E2E_BEARER_OWNER,
 #                  HCFS_DESKTOP_E2E_BEARER_MEMBER, HCFS_DESKTOP_E2E_OWNER_SS58,
-#                  HCFS_DESKTOP_E2E_MEMBER_SS58
+#                  HCFS_DESKTOP_E2E_MEMBER_SS58 (optional: HCFS_DESKTOP_E2E_MEMBER_EMAIL)
 #   folder_shares: HCFS_DESKTOP_E2E_SERVER_URL, HCFS_DESKTOP_E2E_BEARER,
 #                  HCFS_DESKTOP_E2E_SS58
 #   folder_entries: HCFS_DESKTOP_E2E_SERVER_URL, HCFS_DESKTOP_E2E_ADMIN_BEARER
@@ -180,7 +180,7 @@ jobs:
       # a green job that asserted nothing, the exact failure this lane exists to
       # prevent. Asserting a non-zero executed count catches that directly.
       #
-      # Expected counts as of this commit: shared_drives 2, folder_shares 4,
+      # Expected counts as of this commit: shared_drives 3, folder_shares 4,
       # folder_entries 2.
       # The guard is `>= 1`, not equality, so it would still pass if someone
       # dropped `#[ignore]` from one test of three and the rest stopped running
@@ -199,6 +199,10 @@ jobs:
           HCFS_DESKTOP_E2E_BEARER_MEMBER: ${{ secrets.HCFS_DESKTOP_E2E_BEARER_MEMBER }}
           HCFS_DESKTOP_E2E_OWNER_SS58: ${{ secrets.HCFS_DESKTOP_E2E_OWNER_SS58 }}
           HCFS_DESKTOP_E2E_MEMBER_SS58: ${{ secrets.HCFS_DESKTOP_E2E_MEMBER_SS58 }}
+          # Optional: with it, the signed invite key journey also checks the
+          # email mint names the member's published key; without it that
+          # half is skipped with a warning.
+          HCFS_DESKTOP_E2E_MEMBER_EMAIL: ${{ secrets.HCFS_DESKTOP_E2E_MEMBER_EMAIL }}
         run: |
           set -euo pipefail
           out=$(mktemp)

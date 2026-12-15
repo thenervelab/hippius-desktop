@@ -180,13 +180,17 @@ async fn restore_route(State(m): State<Mock>, body: axum::Json<serde_json::Value
         for entry in &rename.renames {
             let (path, _) = files
                 .iter()
-                .find(|(_, h)| *h == entry.old_path_hash)
+                .find(|(_, h)| h == entry.old_path_hash.as_bytes())
                 .cloned()
                 .expect("a file of the item");
             let new_path = path.replacen("Trip", &rename.new_path, 1);
-            assert_eq!(entry.new_path_hash, hcfs_crypto::compute_path_hash(&new_path), "a hash of the new path");
+            assert_eq!(
+                entry.new_path_hash.as_bytes(),
+                &hcfs_crypto::compute_path_hash(&new_path),
+                "a hash of the new path"
+            );
         }
-        files.retain(|(_, h)| !rename.renames.iter().any(|r| r.old_path_hash == *h));
+        files.retain(|(_, h)| !rename.renames.iter().any(|r| r.old_path_hash.as_bytes() == h));
         let more = !files.is_empty();
         return ok(serde_json::json!({
             "files_restored": rename.renames.len(), "entries_restored": 0, "skipped": [],
@@ -686,7 +690,7 @@ async fn a_file_listed_with_its_id_is_found_without_listing_its_folder() {
     let OnServer::File(entry) = &found else {
         panic!("{found:?}");
     };
-    assert_eq!(entry.path_hash, [0xa1; 32]);
+    assert_eq!(entry.path_hash.as_bytes(), &[0xa1; 32]);
     assert_eq!(
         *mock.browse_calls.lock().unwrap(),
         0,
@@ -716,7 +720,7 @@ async fn a_lookup_that_does_not_name_the_row_falls_back_to_the_listing() {
         let OnServer::File(entry) = &found else {
             panic!("{found:?}");
         };
-        assert_eq!(entry.path_hash, [0xa1; 32], "the row's file, never the one the id named");
+        assert_eq!(entry.path_hash.as_bytes(), &[0xa1; 32], "the row's file, never the one the id named");
         assert!(*mock.browse_calls.lock().unwrap() > 0, "the listing decided");
     }
 

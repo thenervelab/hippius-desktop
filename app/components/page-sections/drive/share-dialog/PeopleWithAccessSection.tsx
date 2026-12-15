@@ -33,6 +33,7 @@ import {
   type DriveTarget,
   type ShareAccessHolder,
   type ShareAccessMember,
+  type ShownRequesterKey,
 } from "@/app/lib/tauri/sharedDrives";
 import {
   DRIVE_ROLES,
@@ -239,7 +240,7 @@ export function PeopleWithAccessSection({
             onCancel={() => void run(i.inviteId, who, "removing", () => revokeDriveInvite(label, i.inviteId, target))}
             onApprove={
               canAddAccess
-                ? () => void run(i.inviteId, who, "saving", () => approveEmailInvite(label, i.inviteId, target))
+                ? (shown) => void run(i.inviteId, who, "saving", () => approveEmailInvite(label, i.inviteId, target, shown))
                 : undefined
             }
           />
@@ -598,18 +599,32 @@ export function PendingRow({
   invite: DriveInviteInfo;
   busy?: Busy;
   onCancel: () => void;
-  /** Omitted when this account may not add people (a plan without sharing). */
-  onApprove?: () => void;
+  /**
+   * Omitted when this account may not add people (a plan without sharing).
+   * Called with the requester and key fingerprint this row showed, which
+   * Rust requires the row to still carry, and whether it was "Approve anyway".
+   */
+  onApprove?: (shown: ShownRequesterKey) => void;
   /**
    * The line under the address, in place of the dialog's stage and expiry
    * words (the Manage access panel draws a stage pill and a folder tag).
    */
   meta?: React.ReactNode;
 }) {
-  const { asking, ask, cancel, done, rowRef } = useRowConfirm<"cancel">(invite.inviteId);
+  const { asking, ask, cancel, done, rowRef } = useRowConfirm<"cancel" | "approve-anyway">(invite.inviteId);
   // Approval is the one step a mailed invitation needs from this side: the
-  // recipient opened it, and approving seals the drive key to them.
+  // recipient opened it, and approving seals the drive key to them. Rust
+  // decides whether Approve is offered, whether it goes through "Approve
+  // anyway" and what the row says (`approval`); this only draws it.
   const needsApproval = invite.emailStatus === "awaiting_seal";
+  const approval = needsApproval ? invite.approval : undefined;
+  const requester = invite.requesterSs58 ?? undefined;
+  const fingerprint = invite.requesterKeyFingerprint ?? undefined;
+  // Approve always names what was shown back to Rust.
+  const canApprove = !!approval?.approvable && !!requester && !!fingerprint;
+  const approve = (approveAnyway: boolean) =>
+    requester && fingerprint ? onApprove?.({ requesterSs58: requester, fingerprint, approveAnyway }) : undefined;
+  const warn = !!approval?.needsAcknowledgement;
   const address = invite.recipientEmail ?? "Address no longer on file";
   const icon = (
     <span
@@ -620,7 +635,7 @@ export function PendingRow({
     </span>
   );
 
-  if (asking) {
+  if (asking === "cancel") {
     return (
       <RowConfirm
         leading={icon}
@@ -631,6 +646,23 @@ export function PendingRow({
         onConfirm={() => {
           done();
           onCancel();
+        }}
+        onCancel={cancel}
+      />
+    );
+  }
+
+  if (asking === "approve-anyway") {
+    return (
+      <RowConfirm
+        leading={icon}
+        title={<MiddleTruncate text={address} className={ADDRESS_TEXT} />}
+        question="Approve anyway?"
+        detail={approval?.acknowledgeDetail}
+        confirmLabel="Approve anyway"
+        onConfirm={() => {
+          done();
+          approve(true);
         }}
         onCancel={cancel}
       />
@@ -659,6 +691,7 @@ export function PendingRow({
             <span className="@sm:hidden"> · {driveRoleLabel(parseDriveRole(invite.role))}</span>
           </p>
         )}
+        {needsApproval ? <RequesterKey invite={invite} /> : null}
       </div>
       {meta !== undefined ? null : (
         <span className={cn(ROLE_TEXT, "hidden @sm:inline")}>{driveRoleLabel(parseDriveRole(invite.role))}</span>
@@ -667,8 +700,15 @@ export function PendingRow({
         <BusyLabel busy={busy} />
       ) : (
         <div className="ml-auto flex shrink-0 items-center gap-2">
-          {needsApproval && onApprove ? (
-            <Button type="button" variant="primary" size="auto" onClick={onApprove} className={SMALL_BUTTON}>
+          {canApprove && onApprove ? (
+            <Button
+              type="button"
+              variant="primary"
+              size="auto"
+              onClick={() => (warn ? ask("approve-anyway") : approve(false))}
+              className={SMALL_BUTTON}
+              {...(warn ? ROW_TRIGGER : {})}
+            >
               Approve
             </Button>
           ) : null}
@@ -685,6 +725,35 @@ export function PendingRow({
           </Button>
         </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * Who Approve would deliver to: the requester's FULL address and the key
+ * fingerprint, to check with them, then Rust's warning line: the key is not
+ * confirmed or changed, or why this row can't be approved.
+ */
+function RequesterKey({ invite }: { invite: DriveInviteInfo }) {
+  const note = invite.approval?.note;
+  if (!invite.requesterSs58 && !note) return null;
+  return (
+    <div className="mt-0.5 space-y-0.5 text-xs text-grey-50 dark:text-grey-dark-600">
+      {invite.requesterSs58 ? (
+        <p className="break-all font-mono" data-testid="requester-account">
+          {invite.requesterSs58}
+        </p>
+      ) : null}
+      {invite.requesterKeyFingerprint ? (
+        <p className="font-mono" data-testid="requester-key-fingerprint">
+          Key {invite.requesterKeyFingerprint}
+        </p>
+      ) : null}
+      {note ? (
+        <p className="text-warning-50 dark:text-warning-50" data-testid="approval-note">
+          {note}
+        </p>
+      ) : null}
     </div>
   );
 }

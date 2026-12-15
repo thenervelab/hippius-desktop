@@ -223,6 +223,10 @@ const full = () =>
         createdAt: "t",
         recipientEmail: "mia@example.com",
         emailStatus: "awaiting_seal",
+        requesterSs58: "5EPCUjPxiHAcNooYipQFWr9NmmXJKpNG5RhcntXwbtUySrgH",
+        requesterKeyFingerprint: "1a2b 3c4d 5e6f 7a8b",
+        sealState: "joins-automatically",
+        approval: { approvable: true, needsAcknowledgement: false, stage: "Opened · they join while the app is open" },
         expiresInSecs: 7 * DAY - 5,
       },
     ],
@@ -616,7 +620,28 @@ describe("changes are pessimistic", () => {
     );
     expect(pending.getByText("Viewer · 7 days left")).toBeInTheDocument();
     fireEvent.click(pending.getByRole("button", { name: "Approve" }));
-    await waitFor(() => expect(approveMock).toHaveBeenCalledWith("team-docs", "p1", undefined));
+    await waitFor(() => expect(approveMock).toHaveBeenCalledWith("team-docs", "p1", undefined, {
+        requesterSs58: "5EPCUjPxiHAcNooYipQFWr9NmmXJKpNG5RhcntXwbtUySrgH",
+        fingerprint: "1a2b 3c4d 5e6f 7a8b",
+        approveAnyway: false,
+      }),);
+  });
+
+  it("never says an invitation that needs approval joins on its own", async () => {
+    listAccessPanelMock.mockResolvedValue(
+      panel({
+        pendingInvites: [
+          {
+            ...full().pendingInvites[0],
+            sealState: "needs-approval",
+            approval: { approvable: true, needsAcknowledgement: false, stage: "Opened · needs your approval" },
+          },
+        ],
+      }),
+    );
+    renderPanel();
+    const pending = within(await waitFor(() => group(/^Pending invites/)));
+    expect(pending.getByText("Opened")).toHaveAttribute("title", "Opened · needs your approval");
   });
 
   it("cancels an invitation", async () => {
@@ -1381,5 +1406,90 @@ describe("old invite links (hcfs #686)", () => {
     expect(links.getByRole("button", { name: "Revoke" })).toBeInTheDocument();
     expect(links.queryByText("Old invite link")).toBeNull();
     expect(links.queryByRole("button", { name: "Replace with a safer link" })).toBeNull();
+  });
+});
+
+// Manage access with opened invitations Rust reports differently (the one
+// that joins on its own is pinned above, "offers Approve only on...").
+// The pill's hover text and the Approve offered come from the row's
+// `approval` (and its `sealState`), never from the panel's own reading of
+// the key; approving the changed one goes through Approve anyway and the
+// panel then shows what Rust lists next.
+describe("opened invitations in Manage access", () => {
+  const REQ = "5EPCUjPxiHAcNooYipQFWr9NmmXJKpNG5RhcntXwbtUySrgH";
+  const opened = (id: string, email: string, over: Partial<AccessPanel["pendingInvites"][number]>) => ({
+    ...full().pendingInvites[0],
+    inviteId: id,
+    recipientEmail: email,
+    requesterSs58: REQ,
+    ...over,
+  });
+  // Three rows: the group shows three before "Show all".
+  const rows = () => [
+    opened("b", "web@example.com", {
+      sealState: "needs-approval",
+      approval: { approvable: true, needsAcknowledgement: false, stage: "Opened · needs your approval" },
+    }),
+    opened("c", "changed@example.com", {
+      requesterKeyFingerprint: "9f8e 7d6c 5b4a 3928",
+      sealState: "key-changed",
+      approval: {
+        approvable: true,
+        needsAcknowledgement: true,
+        stage: "Opened · needs your approval",
+        note: "Key changed: this isn't the account or key this invitation was delivered to or trusted for before.",
+        acknowledgeDetail: `Only continue if they confirm their account is ${REQ} and their key is 9f8e 7d6c 5b4a 3928.`,
+      },
+    }),
+    opened("d", "moved@example.com", {
+      sealState: "scope-mismatch",
+      approval: {
+        approvable: false,
+        needsAcknowledgement: false,
+        stage: "Opened · can't be approved",
+        note: "Listed for a different drive or folder than it was sent for. Cancel it and invite them again.",
+      },
+    }),
+  ];
+  /** The row holding `email`, found from its address. */
+  const rowWith = (email: string) => {
+    let el: HTMLElement | null = screen.getByText(email);
+    while (el && !within(el).queryByRole("button", { name: `Cancel invite to ${email}` })) el = el.parentElement;
+    return within(el!);
+  };
+
+  it("says what each row needs on hover and approves the changed key only through Approve anyway", async () => {
+    listAccessPanelMock.mockResolvedValue(panel({ pendingInvites: rows() }));
+    renderPanel();
+    await waitFor(() => group(/^Pending invites/));
+
+    expect(rowWith("web@example.com").getByText("Opened")).toHaveAttribute("title", "Opened · needs your approval");
+    expect(rowWith("changed@example.com").getByText("Opened")).toHaveAttribute(
+      "title",
+      "Key changed: this isn't the account or key this invitation was delivered to or trusted for before.",
+    );
+    expect(rowWith("moved@example.com").getByText("Opened")).toHaveAttribute(
+      "title",
+      "Listed for a different drive or folder than it was sent for. Cancel it and invite them again.",
+    );
+    expect(rowWith("moved@example.com").queryByRole("button", { name: "Approve" })).toBeNull();
+
+    // The changed key: Approve asks first; the answer sends what was shown.
+    approveMock.mockResolvedValue({ status: "sealed" });
+    listAccessPanelMock.mockResolvedValue(
+      panel({ pendingInvites: rows().filter((r) => r.inviteId !== "c") }),
+    );
+    fireEvent.click(rowWith("changed@example.com").getByRole("button", { name: "Approve" }));
+    expect(approveMock).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole("button", { name: "Approve anyway" }));
+    await waitFor(() =>
+      expect(approveMock).toHaveBeenCalledWith("team-docs", "c", undefined, {
+        requesterSs58: REQ,
+        fingerprint: "9f8e 7d6c 5b4a 3928",
+        approveAnyway: true,
+      }),
+    );
+    await waitFor(() => expect(screen.queryByText("changed@example.com")).not.toBeInTheDocument());
+    expect(screen.getByText("web@example.com")).toBeInTheDocument();
   });
 });

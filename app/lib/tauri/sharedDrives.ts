@@ -13,7 +13,7 @@
 // generally, so relying on generic error handling would swallow it without
 // the surface reacting.
 
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 import type { DriveRole } from "@/app/lib/shared-drives/roles";
 import { isNotReady } from "@/app/lib/utils/dispatchTauriError";
 
@@ -521,9 +521,59 @@ export interface DriveInviteInfo {
   emailStatus?: EmailInviteStatus;
   /** The account that claimed a mailed invitation, once it was opened. */
   requesterSs58?: string;
+  /**
+   * Where an `awaiting_seal` row stands for this device, decided in Rust
+   * (`shared_drives::invite_trust`). Absent on other rows.
+   */
+  sealState?: InviteSealState;
+  /**
+   * What the row's Approve offers and says, decided in Rust
+   * (`invite_trust::approval_view`). Present on every `awaiting_seal` row;
+   * the panel draws it and never works it out.
+   */
+  approval?: InviteApproval;
+  /**
+   * Fingerprint of the key Approve would seal to (`"1a2b 3c4d 5e6f 7a8b"`),
+   * shown next to the requester's full address so it can be checked with
+   * them. The console shows the same string for the same key.
+   */
+  requesterKeyFingerprint?: string;
 }
 
 export type EmailInviteStatus = "sent" | "awaiting_seal" | "sealed";
+
+/**
+ * `joins-automatically`: this device sent it and delivers it on its own.
+ * `needs-approval`: a checked key; Approve is one click.
+ * `key-changed`: not the key or account this device trusted or delivered
+ * to before.
+ * `waiting-for-key`: the key is not signed.
+ * `scope-mismatch`: listed for another drive or folder than it was sent
+ * for; never approved.
+ * `unknown`: this computer could not check the key just now.
+ * What each one offers comes on the row's `approval`.
+ */
+export type InviteSealState =
+  | "joins-automatically"
+  | "needs-approval"
+  | "key-changed"
+  | "waiting-for-key"
+  | "scope-mismatch"
+  | "unknown";
+
+/** An opened invitation's Approve, as Rust decided it. */
+export interface InviteApproval {
+  /** Approve is offered. */
+  approvable: boolean;
+  /** Approve asks "Approve anyway?" first. */
+  needsAcknowledgement: boolean;
+  /** The row's stage words, e.g. "Opened · needs your approval". */
+  stage: string;
+  /** A warning under the requester's key, or why it can't be approved. */
+  note?: string;
+  /** The "Approve anyway?" step's detail. */
+  acknowledgeDetail?: string;
+}
 
 /** The live invites for an OWN drive. */
 export async function listDriveInvites(
@@ -737,11 +787,6 @@ export function isSharedDrivesNotEntitled(error: unknown): boolean {
 /** What `email_drive_invite` answers. */
 export interface EmailInviteResult {
   inviteId: string;
-  /**
-   * The drive key (or the folder's key) was sealed to the recipient right
-   * after the mint, so they can join with nobody online.
-   */
-  presealed: boolean;
 }
 
 /**
@@ -758,10 +803,9 @@ export function isSessionLocked(error: unknown): boolean {
  *
  * Viewer or Editor only (a Manager invite has to be a link), single use,
  * between one hour and thirty days; Rust refuses anything else by name.
- * Returns the new invite's id (the token exists only in the mail) and
- * whether the key went up sealed to the recipient right away
- * (`presealed`); when it did not, they may need approving when they open
- * it. A locked session is refused before anything is sent
+ * Returns the new invite's id (the token exists only in the mail). The key
+ * reaches the recipient once they open it, from this app while it runs, or
+ * through Approve. A locked session is refused before anything is sent
  * ({@link isSessionLocked}): unlock, then send again.
  */
 export async function emailDriveInvite(
@@ -809,28 +853,59 @@ export async function emailInvitesAvailable(
 
 /**
  * Approve a mailed invitation that is `awaiting_seal`: Rust re-reads the row,
- * seals the drive key to the recipient's published key and posts it.
+ * checks the recipient's key itself, seals the drive key to it and posts it.
  * `already_sealed` means somebody approved it first.
+ *
+ * `shown` is the requester address and key fingerprint the user saw on the
+ * row, sent with every Approve: Rust seals only if the row it re-reads still
+ * carries exactly those, so a key swapped in after display is refused.
+ * `approveAnyway` is the explicit step for a row whose `sealState` needs it.
  */
 export async function approveEmailInvite(
   label: string,
   inviteId: string,
-  target?: DriveTarget,
+  target: DriveTarget | undefined,
+  shown: ShownRequesterKey,
 ): Promise<{ status: "sealed" | "already_sealed" }> {
   return invoke<{ status: "sealed" | "already_sealed" }>("approve_email_invite", {
     label,
     inviteId,
+    shownRequester: shown.requesterSs58,
+    shownFingerprint: shown.fingerprint,
+    approveAnyway: shown.approveAnyway,
     ...targetArgs(target),
   });
 }
 
-/**
- * Emitted by Rust each time it delivers an emailed invitation's key on its
- * own (`shared_drives::auto_seal`), so the owner never had to press Approve.
- */
-export const INVITE_KEY_DELIVERED_EVENT = "shared-drive:invite-key-delivered";
+/** What the user saw on a row when they chose Approve (K-1). */
+export interface ShownRequesterKey {
+  requesterSs58: string;
+  fingerprint: string;
+  /** The "Approve anyway" step was confirmed. */
+  approveAnyway: boolean;
+}
 
-/** Payload of {@link INVITE_KEY_DELIVERED_EVENT}. */
+/** This account's own invite key, for Settings. */
+export interface OwnInviteKey {
+  /** The full account address. */
+  account: string;
+  /** Fingerprint of the published invite key; absent while locked. */
+  fingerprint?: string;
+}
+
+/**
+ * This account's address and invite-key fingerprint: what someone approving
+ * an invitation to this account sees, to check with them.
+ */
+export async function ownInviteKey(): Promise<OwnInviteKey> {
+  return invoke<OwnInviteKey>("own_invite_key_identity");
+}
+
+/**
+ * Sent by Rust, over the channel {@link startInviteAutoSeal} hands it, each
+ * time it delivers an emailed invitation's key on its own
+ * (`shared_drives::auto_seal`), so the owner never had to press Approve.
+ */
 export interface InviteKeyDelivered {
   /** The drive's label, which is its name. */
   label: string;
@@ -848,8 +923,15 @@ export interface InviteKeyDelivered {
  * prompts, plan gate, cadence); `folderInvites` is whether folder
  * collaboration is on, the flag that shows a folder invitation's Approve.
  */
-export async function startInviteAutoSeal(folderInvites: boolean): Promise<void> {
-  await invoke("start_invite_auto_seal", { folderInvites });
+export async function startInviteAutoSeal(
+  folderInvites: boolean,
+  onDelivered: (delivered: InviteKeyDelivered) => void,
+): Promise<void> {
+  // A channel, not an app event: an event also reaches every other window
+  // that listens for it, and a delivery names the recipient's address.
+  const channel = new Channel<InviteKeyDelivered>();
+  channel.onmessage = onDelivered;
+  await invoke("start_invite_auto_seal", { folderInvites, onDelivered: channel });
 }
 
 /** Stop the background delivery. Sign-out stops it in Rust as well. */

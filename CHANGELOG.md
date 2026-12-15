@@ -118,6 +118,7 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 
 ### Security
 
+- **Drive invitations sent by email only go to the person who opened them.** Hippius now checks that the key it hands a drive to was signed by the invited person's own app, and only delivers on its own the invitations sent from this computer. Anything else waits for you to approve it, showing their full account address and a key fingerprint to check with them first. Settings > Security shows your own, so others can check yours.
 - **Developer tools are disabled in released builds.** The built-in web inspector can no longer be opened in shipped versions of Hippius.
 - **A damaged Word, Excel or PowerPoint file can no longer freeze Hippius.** Previews now check these files before opening them, and one that is broken or built to overload the viewer shows a Download button instead.
 - **Markdown previews no longer load pictures from the internet.** Pictures stored inside the file still show; any other picture appears as its description instead.
@@ -240,14 +241,9 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
   sections above and below the people list. It remembers the tab you used
   last, and Manage access's Invite and New link open the matching tab.
 
-- **People you invite by email can join even after you close the app.** If
-  they already have a Hippius account, they can join as soon as they open the
-  invitation, without waiting for you or a Manager to be online.
 - **Sending an email invite asks you to unlock first when the app is locked**,
   the same way creating a link does, and sends once you have. Cancel and
-  nothing is sent; the address stays typed. If an invite could not be made
-  ready for them straight away, the app says they may need approving when
-  they open it.
+  nothing is sent; the address stays typed.
 
 - **Share a single folder in every release.** Folder sharing is no longer
   held to internal builds: share one folder as Viewer or Editor by link or

@@ -251,7 +251,7 @@ mod tests {
                 chunk_size: 4_194_304,
                 ciphertext_size: 10_485_792,
             },
-            source_path_hash: [7; 32],
+            source_path_hash: hcfs_shared::path_hash::PathHash::from_bytes([7; 32]),
             expected_revision_id: RevisionId::from_bytes([9; 32]),
         };
         let json = serde_json::to_value(&request).unwrap();
@@ -292,7 +292,7 @@ mod tests {
         let hcfs_shared::network::NetworkResponse::Success(commit) = commit else {
             panic!("success")
         };
-        assert_eq!(commit.files[0].dest_path_hash, [3; 32]);
+        assert_eq!(commit.files[0].dest_path_hash, hcfs_shared::path_hash::PathHash::from_bytes([3; 32]));
         assert_eq!(commit.revoked.folder_grants[0].path_prefix, "Projects/Q3");
         assert_eq!(commit.revoked.backups_removed, vec!["b1".to_string()]);
 
