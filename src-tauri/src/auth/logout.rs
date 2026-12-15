@@ -236,7 +236,7 @@ pub struct ListedShares {
 
 /// Ask the server for this account's file and folder shares, only when an
 /// unowned key is here to match against; bounded, never an error.
-async fn own_shares_for_removal(pool: &sqlx::SqlitePool, account_id: &str) -> ListedShares {
+pub async fn own_shares_for_removal(pool: &sqlx::SqlitePool, account_id: &str) -> ListedShares {
     match crate::shares::keystore::has_unowned_share_keys(pool).await {
         Ok(false) => {
             return ListedShares {

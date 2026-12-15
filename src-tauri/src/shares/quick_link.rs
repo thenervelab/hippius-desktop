@@ -221,7 +221,7 @@ pub fn failure_copy(e: &AppError) -> String {
 /// the owner wrap) the key. `size` is the file's size when the caller knows
 /// it. A listing failure is an error, and callers make nothing on it. The
 /// `bool` is whether the keystore was read with the account's key.
-async fn existing_links(
+pub async fn existing_links(
     state: &AppState,
     account_id: &str,
     folder_label: &str,

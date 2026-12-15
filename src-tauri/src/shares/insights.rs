@@ -1563,7 +1563,7 @@ pub(super) async fn comment_key_for(state: &AppState, account_id: &str, token: &
 /// The share key of file link `token`: from this device's keystore, or the
 /// one its owner wrap brings back. A recipient link is made over it, and the
 /// comment key comes from it.
-pub(super) async fn share_key_for(state: &AppState, account_id: &str, token: &str) -> std::result::Result<Zeroizing<[u8; 32]>, KeyUnavailable> {
+pub async fn share_key_for(state: &AppState, account_id: &str, token: &str) -> std::result::Result<Zeroizing<[u8; 32]>, KeyUnavailable> {
     let Ok(pool) = state.pool() else {
         return Err(KeyUnavailable::NotOnDevice);
     };

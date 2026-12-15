@@ -706,7 +706,7 @@ const PREVIEW_NEEDS_UNLOCK: &str = "Unlock your Drive in Hippius to make a previ
 /// Whether `share_token`'s stored secret lets its preview be turned on, read
 /// with this account's key: a locked Drive refuses with the unlock sentence
 /// ([`preview_lock_refusal`]), not as if the link had a password.
-async fn preview_key_allows(state: &AppState, account_id: &str, share_token: &str) -> Result<()> {
+pub async fn preview_key_allows(state: &AppState, account_id: &str, share_token: &str) -> Result<()> {
     let keystore = super::keystore::keystore_for(state, account_id).await.map_err(preview_lock_refusal)?;
     preview_allowed_for(keystore.get(share_token))
 }
@@ -764,7 +764,7 @@ pub async fn hcfs_share_preview_default(
 /// macOS-only: the Finder dispatcher is its sole caller, so leaving it un-gated
 /// would be dead code on the Linux CI job.
 #[cfg(any(unix, windows))]
-pub(crate) async fn share_synced_file(
+pub async fn share_synced_file(
     state: &AppState,
     account_id: &str,
     folder_label: &str,
