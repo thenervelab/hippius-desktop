@@ -2,33 +2,30 @@
 
 import { Button } from "@/components/ui";
 import { Input } from "@/components/ui/input";
-import { SegmentedControl } from "@/components/ui/SegmentedControl";
-import { Select } from "@/components/ui/select/Select";
-import { cn } from "@/lib/utils";
-import { TTL_OPTIONS } from "@/components/page-sections/shares/rules/LinkRules";
-import type { ShareChoice, ShareTtl, ShareVisibility } from "@/app/lib/tauri/shares";
+import ToggleSwitch from "@/components/ui/ToggleSwitch";
+import type { ShareChoice } from "@/app/lib/tauri/shares";
 import { formatBytes } from "@/app/lib/utils/formatBytes";
 import LinkEngagementSwitches from "../LinkEngagementSwitches";
 import { FirstViewEmailSwitch, SecureLinkSection } from "../SecureLinkSection";
 import ChatPreviewSwitch from "./ChatPreviewSwitch";
 import {
-  ACCESS_PRIVATE,
-  ACCESS_PUBLIC,
   CANCEL,
   CREATE_LINK,
   FOLDER_COPY_NOTICE,
   FOLDER_LIVE_NOTICE,
-  LINK_EXPIRES,
   MEASURING,
   PASSWORD,
   PASSWORD_NO_COMMENTS,
+  PASSWORD_NOTE,
   passwordTooShortNote,
-  PRIVATE_ACCESS_NOTE,
-  publicAccessNote,
   RECENTLY_MODIFIED,
   REFUSAL_WAY_BACK,
-  SHARE_ACCESS,
+  REQUIRE_PASSWORD,
 } from "./copy";
+import DialogFooter from "./DialogFooter";
+import { NewLinkExpiryRow } from "./ExpiryRow";
+import ItemLine from "./ItemLine";
+import SettingRow from "./SettingRow";
 import { withoutPasswordComments, type FolderKind, type PreviewSubject, type SwitchSource } from "./shareFlow";
 import { PASSWORD_MIN_LEN, useShareChoice } from "./useShareChoice";
 
@@ -44,11 +41,12 @@ import { PASSWORD_MIN_LEN, useShareChoice } from "./useShareChoice";
  */
 const RECENTLY_MODIFIED_SECS = 60;
 
+const NOTE = "text-body-04 text-drive-text-muted";
+
 /**
  * The pre-mint picker, shared by the in-app and Finder entry points. The user
- * chooses how long the link lives and whether it needs a password; the parent
- * then runs the mint. Reuses the shared `SegmentedControl` and `Button` so it
- * reads as first-class app UI (matches the done/error bodies).
+ * chooses how long the link lives, whether it needs a password and which of
+ * its switches start on; the parent then runs the mint.
  */
 export default function ChoosingBody({
   filename,
@@ -99,170 +97,99 @@ export default function ChoosingBody({
     confirm,
   } = useShareChoice({ previewSubject, onConfirm });
 
+  const isPrivate = visibility === "private";
+
   return (
-    <div className="font-geist">
-      <div className="mb-6 flex flex-col gap-1.5">
-        <SecureLinkSection>
-          <SegmentedControl<ShareVisibility>
-            ariaLabel={SHARE_ACCESS}
-            fullWidth
-            showActiveIndicator={false}
-            value={visibility}
-            onChange={onVisibilityChange}
-            options={[
-              { label: ACCESS_PUBLIC, value: "public" },
-              { label: ACCESS_PRIVATE, value: "private" },
-            ]}
-          />
-          <p className="text-xs text-grey-50 dark:text-grey-dark-600">
-            {visibility === "public"
-              ? publicAccessNote(folderKind)
-              : PRIVATE_ACCESS_NOTE}
-          </p>
-
-          {visibility === "private" && (
-            <div className="mt-2 flex flex-col gap-1">
-              <label
-                htmlFor="share-password"
-                className="text-xs font-medium text-grey-30 dark:text-grey-dark-700"
-              >
-                {PASSWORD}
-              </label>
-              <Input
-                id="share-password"
-                type="text"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                spellCheck={false}
-                autoComplete="off"
-                className="font-mono text-sm"
-              />
-              {passwordTooShort && (
-                <p className="text-xs text-red-500">
-                  {passwordTooShortNote(PASSWORD_MIN_LEN)}
-                </p>
-              )}
-            </div>
-          )}
-
-          <div className="mt-3 flex flex-col gap-1">
-            {/* The Radix trigger is named via `ariaLabel` (no labelable element
-                to point `htmlFor` at), so this is a purely visual caption. */}
-            <span className="text-xs font-medium text-grey-30 dark:text-grey-dark-700">
-              {LINK_EXPIRES}
-            </span>
-            <Select
-              ariaLabel={LINK_EXPIRES}
-              value={ttl}
-              onValueChange={(value) => setTtl(value as ShareTtl)}
-              options={TTL_OPTIONS.map(({ label, value }) => ({ label, value }))}
-            />
-          </div>
-
-          {/* No first-view email without counted views: shown only while
-              Insights is on for this link. */}
-          <FirstViewEmailSwitch viewsCounted={Boolean(switchesOffered?.insights) && engagement.insights} />
-        </SecureLinkSection>
-
-        {/* A hairline keeps the switches below out of the section above. */}
-        {(previewShown || switchesOffered) && (
-          <div aria-hidden className="mt-4 h-px bg-grey-80 dark:bg-[#333]" />
+    <>
+      <div className="flex flex-col gap-1">
+        <ItemLine
+          name={filename}
+          detail={sizeBytes !== null ? formatBytes(sizeBytes) : sizePending ? MEASURING : null}
+        />
+        {refusal !== null && (
+          <>
+            <p role="alert" className="text-body-04 text-drive-danger">
+              {refusal}
+            </p>
+            {/* Confirm stays disabled, and this chooser never re-measures:
+                the way back is a fresh click once the folder is fixed. */}
+            <p className={NOTE}>{REFUSAL_WAY_BACK}</p>
+          </>
         )}
+        {modifiedSecsAgo !== null && modifiedSecsAgo < RECENTLY_MODIFIED_SECS && (
+          <p className={NOTE}>{RECENTLY_MODIFIED}</p>
+        )}
+      </div>
 
-        {previewShown && (
-          <ChatPreviewSwitch checked={chatPreview} onChange={setChatPreview} />
+      <SecureLinkSection>
+        <NewLinkExpiryRow value={ttl} onChange={setTtl} />
+
+        <SettingRow label={REQUIRE_PASSWORD}>
+          <ToggleSwitch
+            ariaLabel={REQUIRE_PASSWORD}
+            checked={isPrivate}
+            onChange={(on) => onVisibilityChange(on ? "private" : "public")}
+          />
+        </SettingRow>
+        {isPrivate && (
+          <div className="flex flex-col gap-1 pb-2">
+            {/* Not masked on purpose: the sender reads it off the screen and
+                passes it on. */}
+            <Input
+              id="share-password"
+              aria-label={PASSWORD}
+              type="text"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              spellCheck={false}
+              autoComplete="off"
+              fieldSize="compact"
+              className="font-mono"
+              error={passwordTooShort ? passwordTooShortNote(PASSWORD_MIN_LEN) : undefined}
+            />
+            {!passwordTooShort && <p className={NOTE}>{PASSWORD_NOTE}</p>}
+          </div>
         )}
 
         {switchesOffered && (
           <>
             <LinkEngagementSwitches
-              offered={withoutPasswordComments(switchesOffered, visibility === "private")}
+              offered={withoutPasswordComments(switchesOffered, isPrivate)}
               value={engagement}
               switchesInPlan={switchesInPlan}
               onChange={setEngagement}
               onUpgrade={onUpgrade}
             />
-            {visibility === "private" && switchesOffered.comments && (
-              <p className="mt-1.5 text-xs text-grey-50 dark:text-grey-dark-600">{PASSWORD_NO_COMMENTS}</p>
+            {isPrivate && switchesOffered.comments && (
+              <p className={`${NOTE} pt-1`}>{PASSWORD_NO_COMMENTS}</p>
             )}
           </>
         )}
 
-        <p
-          className="mt-3 break-all text-sm text-grey-20 dark:text-grey-dark-800"
-          title={filename}
-        >
-          {filename}
-          {sizeBytes !== null && (
-            <span className="ml-2 whitespace-nowrap text-grey-40 dark:text-grey-dark-600">
-              {formatBytes(sizeBytes)}
-            </span>
-          )}
-          {sizeBytes === null && sizePending && (
-            <span className="ml-2 whitespace-nowrap text-grey-40 dark:text-grey-dark-600">
-              {MEASURING}
-            </span>
-          )}
-        </p>
+        {/* No first-view email without counted views: shown only while
+            Insights is on for this link. */}
+        <FirstViewEmailSwitch viewsCounted={Boolean(switchesOffered?.insights) && engagement.insights} />
 
-        {refusal !== null && (
-          <>
-            <p role="alert" className="mt-2 text-xs text-red-500">
-              {refusal}
-            </p>
-            {/* Confirm stays disabled, and this chooser never re-measures:
-                the way back is a fresh click once the folder is fixed. */}
-            <p className="mt-1 text-xs text-grey-40 dark:text-grey-dark-600">
-              {REFUSAL_WAY_BACK}
-            </p>
-          </>
-        )}
+        {previewShown && <ChatPreviewSwitch checked={chatPreview} onChange={setChatPreview} />}
+      </SecureLinkSection>
 
-        {modifiedSecsAgo !== null &&
-          modifiedSecsAgo < RECENTLY_MODIFIED_SECS && (
-            <p className="mt-1 text-xs text-grey-40 dark:text-grey-dark-600">
-              {RECENTLY_MODIFIED}
-            </p>
-          )}
+      {folderKind === "live" && <p className={NOTE}>{FOLDER_LIVE_NOTICE}</p>}
+      {folderKind === "copy" && <p className={NOTE}>{FOLDER_COPY_NOTICE}</p>}
 
-        {folderKind === "live" && <FolderNotice>{FOLDER_LIVE_NOTICE}</FolderNotice>}
-        {folderKind === "copy" && <FolderNotice>{FOLDER_COPY_NOTICE}</FolderNotice>}
-      </div>
-
-      <div className="flex flex-col gap-3">
+      <DialogFooter>
+        <Button type="button" variant="secondary" size="xs" onClick={onCancel}>
+          {CANCEL}
+        </Button>
         <Button
           type="button"
           variant="primary"
-          size="auto"
+          size="xs"
           disabled={passwordTooShort || refusal !== null}
           onClick={confirm}
-          className={cn(
-            "h-[52px] w-full rounded-[6px] border text-base font-normal tracking-[-0.36px]",
-            "border-[#3167DD] bg-[#3167DD] text-white",
-            "hover:bg-[#2454c4] hover:border-[#2454c4]",
-            "dark:hover:bg-[#2a5ad0] dark:hover:border-[#2a5ad0]",
-          )}
         >
           {CREATE_LINK}
         </Button>
-        <Button
-          type="button"
-          variant="defaultStable"
-          size="auto"
-          onClick={onCancel}
-          className="h-[52px] w-full rounded-[6px] text-base font-normal tracking-[-0.36px]"
-        >
-          {CANCEL}
-        </Button>
-      </div>
-    </div>
-  );
-}
-
-function FolderNotice({ children }: { children: string }) {
-  return (
-    <p className="mt-3 text-xs text-grey-50 dark:text-grey-dark-600">
-      {children}
-    </p>
+      </DialogFooter>
+    </>
   );
 }

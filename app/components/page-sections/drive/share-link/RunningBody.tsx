@@ -2,7 +2,9 @@
 
 import { Button } from "@/components/ui";
 import type { ShareProgress } from "@/app/lib/tauri/shares";
-import { CANCEL, LARGE_FILES_NOTE, runningLabel } from "./copy";
+import { CANCEL, runningLabel } from "./copy";
+import DialogFooter from "./DialogFooter";
+import ItemLine from "./ItemLine";
 
 export default function RunningBody({
   filename,
@@ -16,55 +18,33 @@ export default function RunningBody({
   const pct = sharePercent(progress);
 
   return (
-    <div className="font-geist">
-      <div className="mb-6 flex flex-col gap-3">
-        <div className="flex items-baseline justify-between gap-2">
-          <p className="text-sm font-medium text-grey-20 dark:text-grey-dark-800">
-            {runningLabel(progress?.phase)}
-          </p>
-          {pct !== null && (
-            <span className="font-mono text-sm font-medium tabular-nums text-primary-50">
-              {pct}%
-            </span>
-          )}
+    <>
+      <ItemLine name={filename} />
+      <div className="flex flex-col gap-3 py-2">
+        <div className="flex items-baseline justify-between gap-2 text-body-03 text-drive-text-muted">
+          <p>{runningLabel(progress?.phase)}</p>
+          {pct !== null && <span className="tabular-nums text-drive-text">{pct}%</span>}
         </div>
-
         <ShareProgressBar pct={pct} />
-
-        <p
-          className="break-all text-sm text-grey-20 dark:text-grey-dark-800"
-          title={filename}
-        >
-          {filename}
-        </p>
-        <p className="text-xs text-grey-50 dark:text-grey-dark-600">
-          {LARGE_FILES_NOTE}
-        </p>
       </div>
-
-      <Button
-        type="button"
-        variant="defaultStable"
-        size="auto"
-        onClick={onCancel}
-        className="h-[52px] w-full rounded-[6px] text-base font-normal tracking-[-0.36px]"
-      >
-        {CANCEL}
-      </Button>
-    </div>
+      <DialogFooter>
+        <Button type="button" variant="secondary" size="xs" onClick={onCancel}>
+          {CANCEL}
+        </Button>
+      </DialogFooter>
+    </>
   );
 }
 
 /**
- * Share progress bar. Determinate when `pct` is a number (the future
- * backend-reported percentage); a sweeping indeterminate placeholder
- * otherwise. The two modes share the same track so wiring real progress
- * later needs no layout change.
+ * Share progress bar. Determinate when `pct` is a number (the percentage the
+ * backend reported); a sweeping indeterminate placeholder otherwise. The two
+ * modes share the same track, so the first report moves nothing.
  */
 function ShareProgressBar({ pct }: { pct: number | null }) {
   return (
     <div
-      className="relative h-2 w-full overflow-hidden rounded-full bg-blue-500/10"
+      className="relative h-1 w-full overflow-hidden rounded bg-drive-row-active"
       role="progressbar"
       aria-valuemin={0}
       aria-valuemax={100}
@@ -72,11 +52,11 @@ function ShareProgressBar({ pct }: { pct: number | null }) {
     >
       {pct !== null ? (
         <div
-          className="h-full rounded-full bg-gradient-to-r from-blue-500 to-blue-600 transition-[width] duration-300"
+          className="h-full rounded bg-drive-accent transition-[width] duration-300"
           style={{ width: `${pct}%` }}
         />
       ) : (
-        <div className="absolute inset-y-0 left-0 w-1/3 rounded-full bg-gradient-to-r from-blue-500 to-blue-600 animate-indeterminate-sweep" />
+        <div className="absolute inset-y-0 left-0 w-1/3 rounded bg-drive-accent animate-indeterminate-sweep" />
       )}
     </div>
   );
