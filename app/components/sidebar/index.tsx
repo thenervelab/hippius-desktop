@@ -16,6 +16,7 @@ import SidebarNewButton from "./SidebarNewButton";
 import { GoldenHippoSidebarCard } from "@/components/golden-hippo/GoldenHippoBanner";
 import { useGoldenHippo } from "@/components/golden-hippo/GoldenHippoProvider";
 import { sidebarShowsGiftCard } from "@/components/golden-hippo/giftPlacement";
+import SidebarStorageCard from "./SidebarStorageCard";
 
 /**
  * The main sidebar: search, the nav sections, the gift card and the footer.
@@ -124,6 +125,8 @@ const Sidebar: React.FC = () => {
                 </div>
               ) : null}
             </div>
+
+          <SidebarStorageCard collapsed={collapsed} />
 
           <SidebarFooter collapsed={collapsed} />
         </div>
