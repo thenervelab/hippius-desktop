@@ -21,6 +21,8 @@ export interface NavItemData {
   /** Drawn instead of `icon` while this is the page you are on (Starred's filled star). */
   activeIcon?: React.ReactNode;
   isActive?: boolean;
+  /** Other routes that keep this item selected (Shared stays on for the links page). */
+  alsoActiveOn?: string[];
   comingSoon?: boolean;
   subMenuItems?: SubMenuItemData[];
   // When true, `path` is a full external URL opened in the user's system
@@ -68,7 +70,7 @@ export const navSections: NavSection[] = [
         isActive: true,
       },
       {
-        // "My" only because Shared Drives exists beside it.
+        // "My" only because Shared exists beside it.
         label: "My Drive",
         path: "/files",
         icon: <Icons.Category className={ICON_CLASS} />,
@@ -85,8 +87,9 @@ export const navSections: NavSection[] = [
       // with this account and the ones it shared, in one place. Its own row
       // for the same reason Captures is one.
       {
-        label: "Shared Drives",
+        label: "Shared",
         path: "/shared-drives",
+        alsoActiveOn: ["/shares"],
         icon: <Users className={ICON_CLASS} strokeWidth={1.5} />,
         featureFlag: "sharedDrives",
       },
@@ -136,18 +139,9 @@ export const navSections: NavSection[] = [
       // offered twice; Settings redirects an old `?section=billing` here and
       // /drive-plans still resolves for deep links.
       {
-        label: "Plans & Billing",
+        label: "Storage & Plan",
         path: BILLING_ROUTE,
         icon: <Icons.CreditCard className={ICON_CLASS} />,
-      },
-      // In Account, as in the console, with the parts of the account that
-      // are about other people. Untitled under DRIVE it read as a fourth
-      // Drive row.
-      {
-        label: "Chat",
-        path: "/chat",
-        icon: <MessagesSquare className={ICON_CLASS} strokeWidth={1.5} />,
-        featureFlag: "chat",
       },
       {
         label: "Referrals",
@@ -162,13 +156,7 @@ export const navSections: NavSection[] = [
     label: "SUPPORT",
     items: [
       {
-        label: "Documentation",
-        path: "https://docs.hippius.com/",
-        icon: <Icons.DocumentNormal className={ICON_CLASS} />,
-        external: true,
-      },
-      {
-        label: "Help & Support",
+        label: "Help",
         path: "/support",
         icon: <Support className={ICON_CLASS} />,
       },
@@ -177,6 +165,20 @@ export const navSections: NavSection[] = [
         label: "Settings",
         path: "/settings?section=sync",
         icon: <Settings2 className={ICON_CLASS} strokeWidth={1.5} />,
+      },
+    ],
+  },
+  {
+    // Apps that sit beside Drive. Virtual Machines joins this group when
+    // VM_FEATURE_ENABLED flips on (the /vm routes redirect until then).
+    key: "apps",
+    label: "APPS",
+    items: [
+      {
+        label: "Chat",
+        path: "/chat",
+        icon: <MessagesSquare className={ICON_CLASS} strokeWidth={1.5} />,
+        featureFlag: "chat",
       },
     ],
   },

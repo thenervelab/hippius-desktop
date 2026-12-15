@@ -86,8 +86,9 @@ const Sidebar: React.FC = () => {
                         !hasActiveChild &&
                         (item.path === "/"
                           ? pathname === item.path
-                          : pathname === item.path ||
-                            pathname.startsWith(item.path + "/"));
+                          : [item.path, ...(item.alsoActiveOn ?? [])].some(
+                              (p) => pathname === p || pathname.startsWith(p + "/"),
+                            ));
 
                       return (
                         <NavItem
