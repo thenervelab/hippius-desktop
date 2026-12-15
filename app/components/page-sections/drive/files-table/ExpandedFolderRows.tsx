@@ -68,7 +68,7 @@ const BASE_CHILD_INDENT_PX = 8;
 const DEPTH_INDENT_PX = 28;
 
 // Cell classes mirror the parent <TableModule.Td> override applied in
-// files-table/index.tsx so vertical borders, padding, font weight, and
+// DriveFileRow.tsx so vertical borders, padding, font weight, and
 // text colour all match the parent header across both themes.
 const BASE_CELL_CLASS =
   "font-medium px-2 py-[5px] border-r last:border-r-0 border-grey-dark-100 text-grey-dark-800 text-xs dark:border-black-300 overflow-hidden";
