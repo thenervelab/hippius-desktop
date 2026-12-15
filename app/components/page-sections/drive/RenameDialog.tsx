@@ -124,7 +124,7 @@ export default function RenameDialog() {
         }}
         spellCheck={false}
         autoComplete="off"
-        aria-label={isFolder ? "Folder name" : "File name"}
+        aria-label="New name"
         error={validationError && newName.length > 0 ? validationError : undefined}
       />
       {!validationError && extensionChanges ? (
