@@ -9,7 +9,8 @@ import { driveTrashEnabledAtom, shareFeatureEnabledAtom } from "@/app/lib/global
 import { chatEnabledAtom } from "@/app/lib/global-atoms/chatAtoms";
 import { useCaptureAvailability } from "@/app/lib/capture/useCaptureAvailability";
 import { InView } from "react-intersection-observer";
-import { useMemo } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import cn from "@/app/lib/utils/cn";
 import SidebarFooter from "./SidebarFooter";
 import SidebarNewButton from "./SidebarNewButton";
 import { GoldenHippoSidebarCard } from "@/components/golden-hippo/GoldenHippoBanner";
@@ -26,7 +27,33 @@ import SidebarStorageCard from "./SidebarStorageCard";
  * auto-collapse on narrow windows, and swaps this for the Settings sidebar
  * while a Settings page is open.
  */
+/**
+ * Whether the nav list has more below the fold, so the sidebar can say so
+ * with a line under it (the list scrolls on a short window and there is no
+ * scrollbar to show it).
+ */
+function useMoreBelow() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [moreBelow, setMoreBelow] = useState(false);
+  const update = useCallback(() => {
+    const el = ref.current;
+    if (!el) return;
+    setMoreBelow(el.scrollHeight - el.scrollTop - el.clientHeight > 4);
+  }, []);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    for (const child of Array.from(el.children)) observer.observe(child);
+    return () => observer.disconnect();
+  }, [update]);
+  return { ref, moreBelow, onScroll: update };
+}
+
 const Sidebar: React.FC = () => {
+  const navScroll = useMoreBelow();
   const pathname = usePathname();
   const collapsed = useAtomValue(sidebarCollapsedAtom);
 
@@ -56,7 +83,15 @@ const Sidebar: React.FC = () => {
               <SidebarNewButton collapsed={collapsed} />
             </div>
 
-            <div className="flex flex-col flex-1 min-h-0 overflow-y-auto px-3 pt-0.5 pb-2 overflow-x-hidden">
+            <div
+              ref={navScroll.ref}
+              onScroll={navScroll.onScroll}
+              data-more-below={navScroll.moreBelow || undefined}
+              className={cn(
+                "flex flex-col flex-1 min-h-0 overflow-y-auto px-3 pt-0.5 pb-2 overflow-x-hidden border-b border-transparent transition-colors",
+                navScroll.moreBelow && "border-drive-border",
+              )}
+            >
               {visibleSections.map((section) => (
                 <div
                   key={section.key}
