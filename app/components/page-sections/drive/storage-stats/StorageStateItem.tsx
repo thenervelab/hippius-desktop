@@ -21,15 +21,11 @@ const StorageStateItem: FC<StorageStateItemProps> = ({
         className,
       )}
     >
-      {/* Match console StorageStateItem + Drive secondary labels: grey-50 is
-          #4f4f4f and unreadable on dark without an explicit dark: grey. */}
-      <div className="flex items-center text-[#1F50BD] dark:text-primary-brand-dark">
-        {icon}
-      </div>
-      <span className="font-sans text-[10px] font-medium leading-none tracking-[-0.2px] text-grey-50 dark:text-[#c4c4c4]">
+      <div className="flex items-center text-drive-accent-link">{icon}</div>
+      <span className="text-[10px] font-medium leading-none tracking-[-0.2px] text-drive-text-nav">
         {label}
       </span>
-      <span className="font-sans text-[10px] font-medium leading-none tracking-[-0.2px] text-black-900 dark:text-grey-light-100">
+      <span className="text-[10px] font-medium leading-none tracking-[-0.2px] text-drive-text">
         {value}
       </span>
     </div>

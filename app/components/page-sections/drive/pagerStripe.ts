@@ -7,8 +7,8 @@
  * the row in `files-table/fileTableStyles.ts`.
  */
 export const ROW_STRIPE = {
-  odd: "bg-grey-light-200 dark:bg-black-500",
-  even: "bg-grey-light-400 dark:bg-black-primary-bg",
+  odd: "bg-drive-overlay",
+  even: "bg-drive-canvas",
 } as const;
 
 /**

@@ -6,10 +6,11 @@ import { cn } from "@/lib/utils";
 import { preserveClosestScrollPosition } from "./preserveClosestScrollPosition";
 
 /**
- * Inline chevron slot rendered at the start of every Name cell.
+ * Inline rail slot rendered at the start of every Name cell.
  *
  * Width is fixed (20px) so folders and files always align icon-to-icon
- * regardless of whether the row is expandable. Three states:
+ * regardless of whether the row is expandable, and so the checkbox that takes
+ * the slot while selecting (`RailCheckbox`) moves nothing. Three states:
  * - Folder + interactive: clickable chevron button
  * - Folder + non-interactive (e.g. Recent Files): static chevron icon
  * - File: empty spacer of the same width
@@ -41,7 +42,7 @@ export const NameCellExpander = ({
 
   if (!interactive) {
     return (
-      <div className="flex size-5 shrink-0 items-center justify-center text-grey-60 dark:text-grey-dark-700">
+      <div className="flex size-5 shrink-0 items-center justify-center text-drive-text-subtle">
         {icon}
       </div>
     );
@@ -59,8 +60,7 @@ export const NameCellExpander = ({
       }}
       className={cn(
         "folder-expander-area flex size-5 shrink-0 items-center justify-center rounded",
-        "text-grey-60 transition-colors hover:text-grey-20",
-        "dark:text-grey-dark-700 dark:hover:text-grey-dark-200",
+        "text-drive-text-subtle transition-colors hover:text-drive-text",
       )}
       aria-label={expanded ? "Collapse folder" : "Expand folder"}
     >
@@ -68,3 +68,11 @@ export const NameCellExpander = ({
     </button>
   );
 };
+
+/**
+ * The same slot holding a row's checkbox while selecting, in the chevron's
+ * place. A folder can still be opened in place from its menu.
+ */
+export const RailCheckbox = ({ children }: { children: React.ReactNode }) => (
+  <div className="checkbox-container flex size-5 shrink-0 items-center justify-center">{children}</div>
+);
