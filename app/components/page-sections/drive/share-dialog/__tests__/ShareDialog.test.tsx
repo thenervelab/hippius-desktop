@@ -120,7 +120,14 @@ const FINGERPRINT = "1a2b 3c4d 5e6f 7a8b";
 function mailed(id: string, email: string, status: DriveInviteInfo["emailStatus"]): DriveInviteInfo {
   return {
     // An opened invitation names who opened it and their key.
-    ...(status === "awaiting_seal" ? { requesterSs58: REQUESTER, requesterKeyFingerprint: FINGERPRINT } : {}),
+    ...(status === "awaiting_seal"
+      ? {
+          requesterSs58: REQUESTER,
+          requesterKeyFingerprint: FINGERPRINT,
+          sealState: "joins-automatically" as const,
+          approval: { approvable: true, needsAcknowledgement: false, stage: "Opened · they join while the app is open" },
+        }
+      : {}),
     inviteId: id,
     role: "reader",
     mintedBy: ME,
@@ -1322,6 +1329,7 @@ describe("People with access", () => {
             requesterSs58: REQUESTER,
             requesterKeyFingerprint: "1a2b 3c4d 5e6f 7a8b",
             sealState: "needs-approval",
+            approval: { approvable: true, needsAcknowledgement: false, stage: "Opened · needs your approval" },
           },
         ],
       }),
@@ -1336,9 +1344,10 @@ describe("People with access", () => {
   });
 
   it.each([
-    ["waiting-for-key", "Key not confirmed"],
-    ["key-changed", "Key changed"],
-  ] as const)("asks for Approve anyway on a %s row, naming the account and key", async (sealState, note) => {
+    ["waiting-for-key", "Key not confirmed: their app hasn't signed this key."],
+    ["key-changed", "Key changed: this isn't the account or key."],
+    ["unknown", "Key not checked: this computer couldn't check it just now."],
+  ] as const)("asks for Approve anyway on a %s row, in Rust's words", async (sealState, note) => {
     listShareAccessMock.mockResolvedValue(
       access({
         pendingInvites: [
@@ -1347,13 +1356,20 @@ describe("People with access", () => {
             requesterSs58: REQUESTER,
             requesterKeyFingerprint: "1a2b 3c4d 5e6f 7a8b",
             sealState,
+            approval: {
+              approvable: true,
+              needsAcknowledgement: true,
+              stage: "Opened · needs your approval",
+              note,
+              acknowledgeDetail: `Why. Only continue if they confirm their account is ${REQUESTER} and their key is 1a2b 3c4d 5e6f 7a8b.`,
+            },
           },
         ],
       }),
     );
     approveEmailInviteMock.mockResolvedValue({ status: "sealed" });
     renderDialog();
-    expect(await screen.findByText(new RegExp(`^${note}`))).toBeInTheDocument();
+    expect(await screen.findByTestId("approval-note")).toHaveTextContent(note);
     fireEvent.click(screen.getByRole("button", { name: "Approve" }));
     // Nothing is sealed on the first click.
     expect(approveEmailInviteMock).not.toHaveBeenCalled();
@@ -1365,10 +1381,36 @@ describe("People with access", () => {
     );
   });
 
-  it("offers no Approve on an opened row with no address or key to show", async () => {
+  it("says why an opened row with no address or key to show can't be approved", async () => {
+    const why = "Their account or key isn't available to check, so this can't be approved. Cancel it and invite them again.";
     listShareAccessMock.mockResolvedValue(
       access({
-        pendingInvites: [{ ...mailed("i2", "opened@example.com", "awaiting_seal"), requesterKeyFingerprint: undefined }],
+        pendingInvites: [
+          {
+            ...mailed("i2", "opened@example.com", "awaiting_seal"),
+            requesterSs58: undefined,
+            requesterKeyFingerprint: undefined,
+            approval: { approvable: false, needsAcknowledgement: false, stage: "Opened · can't be approved", note: why },
+          },
+        ],
+      }),
+    );
+    renderDialog();
+    await screen.findByText("opened@example.com");
+    expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
+    expect(screen.getByTestId("approval-note")).toHaveTextContent(why);
+    expect(screen.getByText(/^Opened · can't be approved/)).toBeInTheDocument();
+  });
+
+  it("offers no Approve when Rust says the row is not approvable, whatever it shows", async () => {
+    listShareAccessMock.mockResolvedValue(
+      access({
+        pendingInvites: [
+          {
+            ...mailed("i2", "opened@example.com", "awaiting_seal"),
+            approval: { approvable: false, needsAcknowledgement: false, stage: "Opened · can't be approved", note: "Nope." },
+          },
+        ],
       }),
     );
     renderDialog();
@@ -1384,6 +1426,12 @@ describe("People with access", () => {
             ...mailed("i2", "opened@example.com", "awaiting_seal"),
             requesterSs58: REQUESTER,
             sealState: "scope-mismatch",
+            approval: {
+              approvable: false,
+              needsAcknowledgement: false,
+              stage: "Opened · can't be approved",
+              note: "Listed for a different drive or folder than it was sent for. Cancel it and invite them again.",
+            },
           },
         ],
       }),

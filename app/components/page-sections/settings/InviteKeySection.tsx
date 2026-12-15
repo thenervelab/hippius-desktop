@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 import { ownInviteKey, type OwnInviteKey } from "@/app/lib/tauri/sharedDrives";
+import { useUnlockCount } from "@/app/components/page-sections/shares/insights/useUnlockCount";
 import { SettingsCard } from "./SettingsCard";
 
 /**
@@ -10,10 +11,12 @@ import { SettingsCard } from "./SettingsCard";
  * publishes. Whoever approves a drive invitation to this account sees the
  * same two, and asks the recipient to confirm them before "Approve anyway".
  * The fingerprint is absent while the app is locked (the key is derived from
- * the recovery phrase, which is not in memory then).
+ * the recovery phrase, which is not in memory then), and read again when
+ * the app unlocks, so the card fills in without leaving Settings.
  */
 export default function InviteKeySection() {
   const [key, setKey] = useState<OwnInviteKey | null>(null);
+  const unlocks = useUnlockCount();
 
   useEffect(() => {
     let alive = true;
@@ -29,7 +32,7 @@ export default function InviteKeySection() {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [unlocks]);
 
   if (!key) return null;
   return (

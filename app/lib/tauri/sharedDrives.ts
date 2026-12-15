@@ -527,6 +527,12 @@ export interface DriveInviteInfo {
    */
   sealState?: InviteSealState;
   /**
+   * What the row's Approve offers and says, decided in Rust
+   * (`invite_trust::approval_view`). Present on every `awaiting_seal` row;
+   * the panel draws it and never works it out.
+   */
+  approval?: InviteApproval;
+  /**
    * Fingerprint of the key Approve would seal to (`"1a2b 3c4d 5e6f 7a8b"`),
    * shown next to the requester's full address so it can be checked with
    * them. The console shows the same string for the same key.
@@ -540,21 +546,33 @@ export type EmailInviteStatus = "sent" | "awaiting_seal" | "sealed";
  * `joins-automatically`: this device sent it and delivers it on its own.
  * `needs-approval`: a checked key; Approve is one click.
  * `key-changed`: not the key or account this device trusted or delivered
- * to before; Approve needs "Approve anyway".
- * `waiting-for-key`: the key is not signed; Approve needs "Approve anyway".
+ * to before.
+ * `waiting-for-key`: the key is not signed.
  * `scope-mismatch`: listed for another drive or folder than it was sent
  * for; never approved.
+ * `unknown`: this computer could not check the key just now.
+ * What each one offers comes on the row's `approval`.
  */
 export type InviteSealState =
   | "joins-automatically"
   | "needs-approval"
   | "key-changed"
   | "waiting-for-key"
-  | "scope-mismatch";
+  | "scope-mismatch"
+  | "unknown";
 
-/** States whose Approve needs an explicit "Approve anyway" step. */
-export function approveNeedsAcknowledgement(state: InviteSealState | undefined): boolean {
-  return state === "key-changed" || state === "waiting-for-key";
+/** An opened invitation's Approve, as Rust decided it. */
+export interface InviteApproval {
+  /** Approve is offered. */
+  approvable: boolean;
+  /** Approve asks "Approve anyway?" first. */
+  needsAcknowledgement: boolean;
+  /** The row's stage words, e.g. "Opened · needs your approval". */
+  stage: string;
+  /** A warning under the requester's key, or why it can't be approved. */
+  note?: string;
+  /** The "Approve anyway?" step's detail. */
+  acknowledgeDetail?: string;
 }
 
 /** The live invites for an OWN drive. */

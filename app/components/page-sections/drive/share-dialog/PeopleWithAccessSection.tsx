@@ -25,7 +25,6 @@ import AccountLabel from "../AccountLabel";
 import { cn } from "@/lib/utils";
 import {
   approveEmailInvite,
-  approveNeedsAcknowledgement,
   changeDriveMemberRole,
   isSharedDrivesNotEntitled,
   removeDriveMember,
@@ -615,17 +614,17 @@ export function PendingRow({
   const { asking, ask, cancel, done, rowRef } = useRowConfirm<"cancel" | "approve-anyway">(invite.inviteId);
   // Approval is the one step a mailed invitation needs from this side: the
   // recipient opened it, and approving seals the drive key to them. Rust
-  // decides how far the key is trusted (`sealState`); a row listed for
-  // another drive or folder than it was sent for is never approved.
+  // decides whether Approve is offered, whether it goes through "Approve
+  // anyway" and what the row says (`approval`); this only draws it.
   const needsApproval = invite.emailStatus === "awaiting_seal";
+  const approval = needsApproval ? invite.approval : undefined;
   const requester = invite.requesterSs58 ?? undefined;
   const fingerprint = invite.requesterKeyFingerprint ?? undefined;
-  // Approve always names what was shown; a row without an address and a
-  // key fingerprint to show cannot be approved.
-  const canApprove = needsApproval && invite.sealState !== "scope-mismatch" && !!requester && !!fingerprint;
+  // Approve always names what was shown back to Rust.
+  const canApprove = !!approval?.approvable && !!requester && !!fingerprint;
   const approve = (approveAnyway: boolean) =>
     requester && fingerprint ? onApprove?.({ requesterSs58: requester, fingerprint, approveAnyway }) : undefined;
-  const warn = needsApproval && approveNeedsAcknowledgement(invite.sealState);
+  const warn = !!approval?.needsAcknowledgement;
   const address = invite.recipientEmail ?? "Address no longer on file";
   const icon = (
     <span
@@ -659,7 +658,7 @@ export function PendingRow({
         leading={icon}
         title={<MiddleTruncate text={address} className={ADDRESS_TEXT} />}
         question="Approve anyway?"
-        detail={approveAnywayDetail(invite)}
+        detail={approval?.acknowledgeDetail}
         confirmLabel="Approve anyway"
         onConfirm={() => {
           done();
@@ -732,50 +731,31 @@ export function PendingRow({
 
 /**
  * Who Approve would deliver to: the requester's FULL address and the key
- * fingerprint, to check with them. A warning line when Rust did not confirm
- * the key, or it changed.
+ * fingerprint, to check with them, then Rust's warning line: the key is not
+ * confirmed or changed, or why this row can't be approved.
  */
 function RequesterKey({ invite }: { invite: DriveInviteInfo }) {
-  if (!invite.requesterSs58) return null;
+  const note = invite.approval?.note;
+  if (!invite.requesterSs58 && !note) return null;
   return (
     <div className="mt-0.5 space-y-0.5 text-xs text-grey-50 dark:text-grey-dark-600">
-      <p className="break-all font-mono" data-testid="requester-account">
-        {invite.requesterSs58}
-      </p>
+      {invite.requesterSs58 ? (
+        <p className="break-all font-mono" data-testid="requester-account">
+          {invite.requesterSs58}
+        </p>
+      ) : null}
       {invite.requesterKeyFingerprint ? (
         <p className="font-mono" data-testid="requester-key-fingerprint">
           Key {invite.requesterKeyFingerprint}
         </p>
       ) : null}
-      {sealStateNote(invite.sealState) ? (
-        <p className="text-warning-50 dark:text-warning-50">{sealStateNote(invite.sealState)}</p>
+      {note ? (
+        <p className="text-warning-50 dark:text-warning-50" data-testid="approval-note">
+          {note}
+        </p>
       ) : null}
     </div>
   );
-}
-
-/** The warning a row carries, or null when its key is fine. */
-export function sealStateNote(state: DriveInviteInfo["sealState"]): string | null {
-  switch (state) {
-    case "key-changed":
-      return "Key changed: this isn't the account or key this invitation was delivered to or trusted for before.";
-    case "waiting-for-key":
-      return "Key not confirmed: their app hasn't signed this key.";
-    case "scope-mismatch":
-      return "Listed for a different drive or folder than it was sent for. Cancel it and invite them again.";
-    default:
-      return null;
-  }
-}
-
-/** The "Approve anyway" step's detail: what to check with the recipient. */
-export function approveAnywayDetail(invite: DriveInviteInfo): string {
-  const why =
-    invite.sealState === "key-changed"
-      ? "This is a different account or key than before."
-      : "Their key isn't confirmed by their app.";
-  const fp = invite.requesterKeyFingerprint ?? "unknown";
-  return `${why} Only continue if they confirm their account is ${invite.requesterSs58 ?? "unknown"} and their key is ${fp}.`;
 }
 
 /** Rows shaped like the real ones, so the list does not jump when it lands. */

@@ -580,8 +580,10 @@ plan gate `fetch_can_share_drives` for OWN drives only (same inputs and rule as
 `get_storage_overview`, cached 10 min, re-read on a nudge; a managed drive follows its
 owner's plan, which only the server knows); one attempt per `(invite_id, pubkey)`, forgotten on
 stale or transient failure; folder rows only when the FE passes `FOLDER_ROLES_ENABLED`.
-Cadence (`next_delay`, pure): 15 s while any owned or managed drive has an emailed invitation `sent`
-or `awaiting_seal`, 3 min otherwise or when unavailable, errors back off 30 s doubling to
+Cadence (`next_delay`, pure): 15 s only while some owned or managed drive has an emailed invitation
+this device could still deliver on its own (`keeps_cadence_fast`: `sent` and minted here, or
+`awaiting_seal` and due this pass); a row left for Approve waits on a person and never holds the
+fast cadence; 3 min otherwise or when unavailable, errors back off 30 s doubling to
 5 min. Started by `InviteAutoSealListener` (protected layout, behind
 `SHARED_DRIVES_ENABLED`), stopped by `logout_full` and on unmount, ends itself when the
 session account changes. `email_drive_invite` nudges it in Rust; Manage access nudges on
@@ -590,9 +592,11 @@ open. Each delivery is sent on a `Channel` the main window hands `start_invite_a
 webview's untargeted `listen()`, and the payload names the recipient (F-23). The listener toasts
 "{email} can join {drive}." ("Someone" when the address is hidden), bumps
 `driveInvitesVersionAtom` and `inviteKeyDeliveredVersionAtom` (the Share dialog reloads
-on it) and invalidates the sharing badges. The row copy is "Opened · they join while the
-app is open" (panel pill "Opened") only for a row it will deliver; any other opened row reads
-"Opened · needs your approval". Pinned by the
+on it) and invalidates the sharing badges. Every `awaiting_seal` row carries Rust's `approval`
+(`invite_trust::approval_view`: `approvable`, `needsAcknowledgement`, `stage`, `note`,
+`acknowledgeDetail`; a store that cannot be read is `SealState::Unknown`, which needs "Approve
+anyway"), and the FE only draws it: a row with no Approve always has a `note` saying why
+(`approval_wire_keys_are_pinned`). Pinned by the
 `auto_seal` unit tests and `automatic_delivery_uses_the_approve_path_and_the_manager_gate`.
 
 **The Manage access panel is one list, from one Rust fold** (`ShareDrivePanel.tsx` +

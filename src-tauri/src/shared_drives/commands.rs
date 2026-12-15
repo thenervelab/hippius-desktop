@@ -776,6 +776,11 @@ pub struct DriveInviteInfo {
     /// [`super::invite_trust::annotate_seal_states`]; absent on other rows.
     #[serde(default, skip_deserializing, skip_serializing_if = "Option::is_none")]
     pub seal_state: Option<super::invite_trust::SealState>,
+    /// What the row's Approve offers and says
+    /// ([`super::invite_trust::approval_view`]): set with `seal_state`, so
+    /// the panel draws it and never decides it.
+    #[serde(default, skip_deserializing, skip_serializing_if = "Option::is_none")]
+    pub approval: Option<super::invite_trust::InviteApproval>,
     /// Fingerprint of `requester_pubkey` for people to compare
     /// ([`super::invite_trust::invite_key_fingerprint`]): Approve shows it
     /// next to the requester's full address.
@@ -4334,6 +4339,7 @@ mod tests {
             key_signature: None,
             key_signer: None,
             seal_state: None,
+            approval: None,
             requester_key_fingerprint: None,
         }
     }

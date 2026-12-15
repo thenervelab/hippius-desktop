@@ -60,8 +60,8 @@ use tracing::{debug, info, warn};
 /// The only webview that may start this task and hear its deliveries.
 const MAIN_WINDOW_LABEL: &str = "main";
 
-/// Cadence while some drive it owns or manages has an emailed invitation in
-/// flight.
+/// Cadence while some drive it owns or manages has an emailed invitation
+/// this device could still deliver on its own ([`keeps_cadence_fast`]).
 pub(crate) const ACTIVE_INTERVAL: Duration = Duration::from_secs(15);
 /// Cadence with nothing in flight, or when delivery is not possible now
 /// (locked session, plan without sharing, server without the feature).
@@ -75,8 +75,9 @@ const PLAN_TTL: Duration = Duration::from_mins(10);
 /// What one pass found, which decides when the next one runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum PassOutcome {
-    /// Some drive it owns or manages has an emailed invitation that is `sent` or
-    /// `awaiting_seal`: its recipient may publish a key any moment.
+    /// Some drive it owns or manages has an emailed invitation this device
+    /// could still deliver on its own ([`keeps_cadence_fast`]): minted here
+    /// and not opened yet, or opened and due now.
     Active,
     /// Nothing in flight.
     Quiet,
@@ -124,12 +125,28 @@ pub(crate) fn auto_sealable(invite: &DriveInviteInfo, folder_invites: bool) -> O
     })
 }
 
-/// Whether a drive has an emailed invitation still on its way to a key:
-/// `sent` (the recipient may open it any moment) or `awaiting_seal`.
-pub(crate) fn has_open_email_invite(invites: &[DriveInviteInfo]) -> bool {
-    invites
-        .iter()
-        .any(|i| i.valid && !i.revoked && matches!(i.email_status.as_deref(), Some("sent" | "awaiting_seal")))
+/// Whether one emailed invitation keeps the task on the fast cadence: only
+/// one this device could still deliver on its own.
+///
+/// - `sent`: only when this device minted it (`minted_here`); one sent from
+///   the console or another device can only ever wait for Approve once it
+///   is opened, so polling fast for it buys nothing.
+/// - `awaiting_seal`: only when it is `due` this pass (it passed
+///   [`delivery_for`] and was not already tried). A row left for Approve
+///   waits on a person, not on this task, and would otherwise hold the
+///   15-second cadence across every drive until approved or expired.
+///
+/// Anything else (sealed, dead, a link) never does. Pure, so the cadence
+/// rule is tested apart from the network.
+pub(crate) fn keeps_cadence_fast(invite: &DriveInviteInfo, minted_here: bool, due: bool) -> bool {
+    if !invite.valid || invite.revoked {
+        return false;
+    }
+    match invite.email_status.as_deref() {
+        Some("sent") => minted_here,
+        Some("awaiting_seal") => due,
+        _ => false,
+    }
 }
 
 /// What to do with an attempt once its seal came back.
@@ -753,17 +770,20 @@ async fn pass(state: &AppState, account_id: &str, folder_invites: bool, memory: 
         for invite in &mut invites {
             commands::normalize_invite_fields(invite);
         }
-        tally.active |= has_open_email_invite(&invites);
-
         let drive = super::invite_trust::DriveRef::new(&target.identity.wire_ss58, &target.identity.wire_folder_hash);
         let mut due = Vec::new();
         for invite in &invites {
+            if invite.valid && !invite.revoked && invite.email_status.as_deref() == Some("sent") {
+                tally.active |= keeps_cadence_fast(invite, minted_here(pool, account_id, invite).await, false);
+                continue;
+            }
             if let Some(row) = auto_sealable(invite, folder_invites) {
                 tally.waiting.insert((invite.invite_id.clone(), row.requester_pubkey.clone()));
                 if memory.contains(&invite.invite_id, &row.requester_pubkey) {
                     continue;
                 }
                 if let Some(due_row) = delivery_for(pool, account_id, &drive, invite, row).await {
+                    tally.active |= keeps_cadence_fast(invite, true, true);
                     due.push(due_row);
                 }
             }
@@ -783,6 +803,19 @@ async fn pass(state: &AppState, account_id: &str, folder_invites: bool, memory: 
         memory.retain_waiting(&tally.waiting);
     }
     tally.outcome()
+}
+
+/// Whether this device minted `invite` and still holds its record. A store
+/// that cannot be read answers no: nothing would be delivered from it.
+async fn minted_here(pool: &sqlx::SqlitePool, account_id: &str, invite: &DriveInviteInfo) -> bool {
+    use super::invite_trust as trust;
+    match trust::minted_invite(pool, account_id, &invite.invite_id, trust::now_ms()).await {
+        Ok(minted) => minted.is_some(),
+        Err(e) => {
+            debug!(invite_id = %invite.invite_id, error = %e, "Could not read the minted invites");
+            false
+        }
+    }
 }
 
 /// A row this device delivers on its own, and what the delivery records.
@@ -1000,16 +1033,30 @@ mod tests {
         assert_eq!(due.path_prefix.as_deref(), Some("Clients/ACME"), "the folder rule needs the prefix");
     }
 
+    /// Only a row this device could still deliver on its own keeps the
+    /// 15-second cadence; one left for Approve waits at the slower one.
     #[test]
-    fn sent_and_awaiting_rows_keep_the_fast_cadence() {
-        assert!(has_open_email_invite(&[row("a", Some("sent"), None)]));
-        assert!(has_open_email_invite(&[row("a", Some("awaiting_seal"), Some("P"))]));
-        assert!(!has_open_email_invite(&[row("a", Some("sealed"), Some("P"))]));
-        assert!(!has_open_email_invite(&[row("a", None, None)]));
-        let mut dead = row("a", Some("sent"), None);
+    fn only_rows_auto_seal_could_deliver_keep_the_fast_cadence() {
+        let sent = row("a", Some("sent"), None);
+        assert!(keeps_cadence_fast(&sent, true, false), "minted here, not opened yet");
+        assert!(
+            !keeps_cadence_fast(&sent, false, false),
+            "sent from elsewhere: only Approve can deliver it"
+        );
+
+        let opened = row("b", Some("awaiting_seal"), Some("P"));
+        assert!(keeps_cadence_fast(&opened, true, true), "due this pass");
+        assert!(!keeps_cadence_fast(&opened, true, false), "left for Approve, or already tried");
+        assert!(!keeps_cadence_fast(&opened, false, false), "sent from elsewhere and opened");
+
+        assert!(!keeps_cadence_fast(&row("c", Some("sealed"), Some("P")), true, true));
+        assert!(!keeps_cadence_fast(&row("d", None, None), true, true));
+        let mut dead = row("e", Some("awaiting_seal"), Some("P"));
         dead.valid = false;
-        assert!(!has_open_email_invite(&[dead]));
-        assert!(!has_open_email_invite(&[]));
+        assert!(!keeps_cadence_fast(&dead, true, true));
+        let mut revoked = row("f", Some("sent"), None);
+        revoked.revoked = true;
+        assert!(!keeps_cadence_fast(&revoked, true, false));
     }
 
     #[test]

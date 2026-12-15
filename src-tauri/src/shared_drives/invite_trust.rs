@@ -223,12 +223,100 @@ pub enum SealState {
     /// Listed for another drive or folder than this device minted it for.
     /// Never sealed, Approve included: that could widen a folder invitation.
     ScopeMismatch,
+    /// This device's record could not be read, so nothing about the key is
+    /// known here. Approve needs "approve anyway"; Approve itself reads the
+    /// record again and decides on what it finds.
+    Unknown,
 }
 
 impl SealState {
     /// States whose Approve needs an explicit "approve anyway".
     pub(crate) fn needs_acknowledgement(self) -> bool {
-        matches!(self, Self::KeyChanged | Self::WaitingForKey)
+        matches!(self, Self::KeyChanged | Self::WaitingForKey | Self::Unknown)
+    }
+}
+
+/// What an opened emailed invitation's row offers, decided here so the
+/// panel only draws it: whether Approve is shown, whether it goes through
+/// "Approve anyway", the row's stage words and any warning line. Present on
+/// every `awaiting_seal` row ([`annotate_seal_states`]), so the panel always
+/// has either a working Approve or a line saying why there is none.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InviteApproval {
+    /// Approve is offered.
+    pub approvable: bool,
+    /// Approve asks "Approve anyway?" first and sends `approve_anyway`.
+    pub needs_acknowledgement: bool,
+    /// The row's stage, e.g. "Opened · needs your approval".
+    pub stage: &'static str,
+    /// A warning under the requester's key, when there is one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub note: Option<&'static str>,
+    /// The "Approve anyway?" step's detail: why, and what to check with the
+    /// recipient. Present exactly when `needs_acknowledgement` is.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub acknowledge_detail: Option<String>,
+}
+
+pub(crate) const STAGE_JOINS_AUTOMATICALLY: &str = "Opened · they join while the app is open";
+pub(crate) const STAGE_NEEDS_APPROVAL: &str = "Opened · needs your approval";
+pub(crate) const STAGE_CANNOT_APPROVE: &str = "Opened · can't be approved";
+pub(crate) const NOTE_KEY_CHANGED: &str = "Key changed: this isn't the account or key this invitation was delivered to or trusted for before.";
+pub(crate) const NOTE_WAITING_FOR_KEY: &str = "Key not confirmed: their app hasn't signed this key.";
+pub(crate) const NOTE_SCOPE_MISMATCH: &str = "Listed for a different drive or folder than it was sent for. Cancel it and invite them again.";
+pub(crate) const NOTE_UNKNOWN: &str = "Key not checked: this computer couldn't check it just now.";
+pub(crate) const NOTE_NO_KEY_TO_SHOW: &str =
+    "Their account or key isn't available to check, so this can't be approved. Cancel it and invite them again.";
+
+/// The row's [`InviteApproval`] for a seal state. `requester` and
+/// `fingerprint` are what the row shows; Approve always sends both back and
+/// Rust seals only if the row still carries them, so a row missing either
+/// cannot be approved. Pure, so the table is tested.
+pub(crate) fn approval_view(state: SealState, requester: Option<&str>, fingerprint: Option<&str>) -> InviteApproval {
+    let shown = match (requester, fingerprint) {
+        (Some(r), Some(f)) if !r.trim().is_empty() && !f.trim().is_empty() => Some((r, f)),
+        _ => None,
+    };
+    let refused = |note: &'static str| InviteApproval {
+        approvable: false,
+        needs_acknowledgement: false,
+        stage: STAGE_CANNOT_APPROVE,
+        note: Some(note),
+        acknowledge_detail: None,
+    };
+    let (stage, note, why) = match state {
+        // Never approved, whatever the row shows.
+        SealState::ScopeMismatch => return refused(NOTE_SCOPE_MISMATCH),
+        SealState::JoinsAutomatically => (STAGE_JOINS_AUTOMATICALLY, None, None),
+        SealState::NeedsApproval => (STAGE_NEEDS_APPROVAL, None, None),
+        SealState::KeyChanged => (
+            STAGE_NEEDS_APPROVAL,
+            Some(NOTE_KEY_CHANGED),
+            Some("This is a different account or key than before."),
+        ),
+        SealState::WaitingForKey => (
+            STAGE_NEEDS_APPROVAL,
+            Some(NOTE_WAITING_FOR_KEY),
+            Some("Their key isn't confirmed by their app."),
+        ),
+        SealState::Unknown => (
+            STAGE_NEEDS_APPROVAL,
+            Some(NOTE_UNKNOWN),
+            Some("Their key couldn't be checked on this computer."),
+        ),
+    };
+    let Some((requester, fingerprint)) = shown else {
+        return refused(NOTE_NO_KEY_TO_SHOW);
+    };
+    debug_assert_eq!(why.is_some(), state.needs_acknowledgement());
+    InviteApproval {
+        approvable: true,
+        needs_acknowledgement: why.is_some(),
+        stage,
+        note,
+        acknowledge_detail: why
+            .map(|why| format!("{why} Only continue if they confirm their account is {requester} and their key is {fingerprint}.")),
     }
 }
 
@@ -676,19 +764,29 @@ pub(crate) async fn plan_for_row(pool: &SqlitePool, session: &str, drive: &Drive
     ))
 }
 
-/// Put each waiting row's seal state and key fingerprint on it, for the
-/// panel's Approve. A store that cannot be read leaves the state off; the
-/// Approve itself re-checks everything.
+/// Put each waiting row's seal state, key fingerprint and [`InviteApproval`]
+/// on it, for the panel's Approve. Every `awaiting_seal` row gets a definite
+/// state: a store that cannot be read is [`SealState::Unknown`], which needs
+/// "approve anyway"; the Approve itself re-checks everything.
 pub(crate) async fn annotate_seal_states(pool: &SqlitePool, session: &str, drive: &DriveRef, invites: &mut [DriveInviteInfo]) {
     for invite in invites.iter_mut() {
         if invite.email_status.as_deref() != Some("awaiting_seal") {
             continue;
         }
         invite.requester_key_fingerprint = invite.requester_pubkey.as_deref().and_then(invite_key_fingerprint);
-        match plan_for_row(pool, session, drive, invite).await {
-            Ok(plan) => invite.seal_state = Some(plan.state),
-            Err(e) => tracing::warn!(invite_id = %invite.invite_id, error = %e, "Could not read the invite trust store"),
-        }
+        let state = match plan_for_row(pool, session, drive, invite).await {
+            Ok(plan) => plan.state,
+            Err(e) => {
+                tracing::warn!(invite_id = %invite.invite_id, error = %e, "Could not read the invite trust store");
+                SealState::Unknown
+            }
+        };
+        invite.seal_state = Some(state);
+        invite.approval = Some(approval_view(
+            state,
+            invite.requester_ss58.as_deref(),
+            invite.requester_key_fingerprint.as_deref(),
+        ));
     }
 }
 
@@ -1355,5 +1453,102 @@ mod tests {
             record_delivery(&pool, &lock, "me", "inv", Some(&b), None, false, false, 1),
         );
         assert_ne!(ra.expect("a"), rb.expect("b"), "exactly one of them binds");
+    }
+
+    // =========================================================================
+    // What a row offers
+    // =========================================================================
+
+    const ACCOUNT: &str = "5EPCUjPxiHAcNooYipQFWr9NmmXJKpNG5RhcntXwbtUySrgH";
+    const FP: &str = "1a2b 3c4d 5e6f 7a8b";
+
+    /// Every `awaiting_seal` row gets either a working Approve or a line
+    /// saying why there is none; "Approve anyway" follows the state.
+    #[test]
+    fn every_state_offers_a_usable_approve_or_says_why_not() {
+        for (state, stage, ack) in [
+            (SealState::JoinsAutomatically, STAGE_JOINS_AUTOMATICALLY, false),
+            (SealState::NeedsApproval, STAGE_NEEDS_APPROVAL, false),
+            (SealState::KeyChanged, STAGE_NEEDS_APPROVAL, true),
+            (SealState::WaitingForKey, STAGE_NEEDS_APPROVAL, true),
+            (SealState::Unknown, STAGE_NEEDS_APPROVAL, true),
+        ] {
+            let view = approval_view(state, Some(ACCOUNT), Some(FP));
+            assert!(view.approvable, "{state:?}");
+            assert_eq!(view.stage, stage, "{state:?}");
+            assert_eq!(view.needs_acknowledgement, ack, "{state:?}");
+            assert_eq!(
+                view.needs_acknowledgement,
+                state.needs_acknowledgement(),
+                "one rule with Approve's own gate"
+            );
+            assert_eq!(view.note.is_some(), ack, "{state:?}: a warning exactly when Approve anyway is asked");
+            match &view.acknowledge_detail {
+                Some(detail) => assert!(detail.contains(ACCOUNT) && detail.contains(FP), "{detail}"),
+                None => assert!(!ack, "{state:?}"),
+            }
+            // Missing either half of what Approve must send back: no Approve, and a reason.
+            for (r, f) in [(None, Some(FP)), (Some(ACCOUNT), None), (Some(ACCOUNT), Some("  "))] {
+                let view = approval_view(state, r, f);
+                assert!(!view.approvable, "{state:?}");
+                assert_eq!(view.stage, STAGE_CANNOT_APPROVE);
+                assert_eq!(view.note, Some(NOTE_NO_KEY_TO_SHOW));
+            }
+        }
+        let view = approval_view(SealState::ScopeMismatch, Some(ACCOUNT), Some(FP));
+        assert!(!view.approvable && !view.needs_acknowledgement);
+        assert_eq!(view.note, Some(NOTE_SCOPE_MISMATCH));
+        assert_eq!(view.stage, STAGE_CANNOT_APPROVE);
+    }
+
+    /// A store that cannot be read still gives the row a definite state, one
+    /// whose Approve goes through "Approve anyway" (which Approve requires
+    /// when it finds a state that needs it).
+    #[tokio::test]
+    async fn an_unreadable_store_still_gives_every_waiting_row_a_state() {
+        let broken = sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .expect("pool"); // no tables: every read fails
+        let mut rows = vec![row_for("delegated", None)];
+        annotate_seal_states(&broken, "me", &drive(), &mut rows).await;
+        assert_eq!(rows[0].seal_state, Some(SealState::Unknown));
+        let approval = rows[0].approval.as_ref().expect("approval");
+        assert!(approval.approvable && approval.needs_acknowledgement, "{approval:?}");
+        assert!(rows[0].requester_key_fingerprint.is_some());
+    }
+
+    /// A waiting row with no requester: Rust says why it can't be approved.
+    #[tokio::test]
+    async fn a_waiting_row_with_no_requester_says_why_it_cannot_be_approved() {
+        let pool = pool().await;
+        let mut row = row_for("delegated", None);
+        row.requester_ss58 = None;
+        let mut rows = vec![row];
+        annotate_seal_states(&pool, "me", &drive(), &mut rows).await;
+        let approval = rows[0].approval.as_ref().expect("approval");
+        assert!(!approval.approvable);
+        assert_eq!(approval.note, Some(NOTE_NO_KEY_TO_SHOW));
+    }
+
+    /// The row fields the share dialog and Manage access draw from. A
+    /// rename here leaves the panel with no Approve and no reason.
+    #[test]
+    fn approval_wire_keys_are_pinned() {
+        let mut row = row_for("delegated", None);
+        row.seal_state = Some(SealState::Unknown);
+        row.approval = Some(approval_view(SealState::Unknown, Some(ACCOUNT), Some(FP)));
+        let v = serde_json::to_value(&row).expect("serialize");
+        assert_eq!(v["sealState"], "unknown");
+        let a = v["approval"].as_object().expect("approval object");
+        let mut keys: Vec<&str> = a.keys().map(String::as_str).collect();
+        keys.sort_unstable();
+        assert_eq!(keys, ["acknowledgeDetail", "approvable", "needsAcknowledgement", "note", "stage"]);
+        assert_eq!(a["approvable"], true);
+        assert_eq!(a["needsAcknowledgement"], true);
+        assert_eq!(a["stage"], STAGE_NEEDS_APPROVAL);
+        let quiet = serde_json::to_value(approval_view(SealState::NeedsApproval, Some(ACCOUNT), Some(FP))).expect("serialize");
+        assert!(quiet.get("note").is_none() && quiet.get("acknowledgeDetail").is_none(), "{quiet}");
     }
 }

@@ -132,20 +132,16 @@ describe("pending invite rows", () => {
     expect(expiresInLabel("not a date", now)).toBeNull();
   });
 
-  it("names the stage, and approval when it is needed", () => {
+  it("names the stage, taking an opened row's stage from Rust", () => {
     expect(pendingInviteMeta({ emailStatus: "sent", expiresAt: "2026-10-01T11:59:55Z" }, now)).toBe(
       "Invite sent · expires in 7 days",
     );
-    expect(pendingInviteMeta({ emailStatus: "awaiting_seal", expiresAt: "x" }, now)).toBe("Opened · they join while the app is open");
-    expect(
-      pendingInviteMeta({ emailStatus: "awaiting_seal", expiresAt: "x", sealState: "joins-automatically" }, now),
-    ).toBe("Opened · they join while the app is open");
-    // K-1: a row the app will not deliver on its own says it needs approving.
-    for (const sealState of ["needs-approval", "key-changed", "waiting-for-key", "scope-mismatch"]) {
-      expect(pendingInviteMeta({ emailStatus: "awaiting_seal", expiresAt: "x", sealState }, now)).toBe(
-        "Opened · needs your approval",
-      );
+    expect(pendingInviteMeta({ emailStatus: "sealed", expiresAt: "x" }, now)).toBe("Approved, not joined yet");
+    for (const stage of ["Opened · they join while the app is open", "Opened · needs your approval", "Opened · can't be approved"]) {
+      expect(pendingInviteMeta({ emailStatus: "awaiting_seal", expiresAt: "x", approval: { stage } }, now)).toBe(stage);
     }
+    // Without Rust's word it promises nothing either way.
+    expect(pendingInviteMeta({ emailStatus: "awaiting_seal", expiresAt: "x" }, now)).toBe("Opened");
   });
 });
 

@@ -225,6 +225,7 @@ const full = () =>
         emailStatus: "awaiting_seal",
         requesterSs58: "5EPCUjPxiHAcNooYipQFWr9NmmXJKpNG5RhcntXwbtUySrgH",
         requesterKeyFingerprint: "1a2b 3c4d 5e6f 7a8b",
+        approval: { approvable: true, needsAcknowledgement: false, stage: "Opened · they join while the app is open" },
         expiresInSecs: 7 * DAY - 5,
       },
     ],
