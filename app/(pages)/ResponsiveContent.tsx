@@ -30,7 +30,7 @@ export default function ResponsiveContent({
     // The margin that clears the sidebar, and the collapse animation, belong
     // to the shell's MainColumn around this, so the top bar moves with it.
     <div className="flex min-h-0 w-full flex-1 overflow-hidden">
-      <main className="flex w-full flex-col h-[calc(100%-0.25rem)] overflow-hidden bg-grey-light-200 rounded-[11px] dark:bg-black-900 mr-1 mb-1">
+      <main className="flex h-full w-full flex-col overflow-hidden">
         {/* System alerts — sticky so they stay visible while scrolling */}
         <div className="sticky top-0 z-30 px-4">
           <OfflineBanner />
