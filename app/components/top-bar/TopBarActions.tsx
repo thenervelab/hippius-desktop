@@ -44,7 +44,9 @@ const TopBarActions = () => {
       <NewMenu align="end">
         <NewButton />
       </NewMenu>
-      <div className="hidden min-[1180px]:block">
+      {/* A written-out media query: the theme's `screens` has raw and max
+          entries, and with those Tailwind generates no `min-[...]` variants. */}
+      <div className="hidden [@media(min-width:1180px)]:block">
         <TopBarPlanChip />
       </div>
       {/* VPN is hidden behind a feature flag (code kept). See featureFlags.ts. */}

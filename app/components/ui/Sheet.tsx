@@ -32,7 +32,7 @@ const BACKDROPS = {
   frost:
     "animate-fade-in-0.2 bg-[var(--drive-sheet-backdrop)] backdrop-blur-[5.75px] dark:backdrop-blur-[11.5px]",
   /** A light dim: Insights. */
-  dim: "bg-black/20 backdrop-blur-[2px] dark:bg-black/50",
+  dim: "bg-[#000]/20 backdrop-blur-[2px] dark:bg-[#000]/50",
 } as const;
 
 /** The backdrop and the sheet on the z-index scale (`--z-*` in globals.css). */
@@ -64,7 +64,6 @@ export interface SheetResize {
   min: number;
   max: number;
   /** A new width; `commit` once the drag or the key press is done. */
-  // eslint-disable-next-line no-unused-vars -- callback parameter documents the contract.
   onWidthChange: (width: number, commit?: boolean) => void;
   /** A double click: back to the usual width. */
   onReset: () => void;
@@ -74,7 +73,6 @@ export interface SheetResize {
 
 export interface SheetProps {
   open: boolean;
-  // eslint-disable-next-line no-unused-vars -- callback parameter documents the contract.
   onOpenChange: (open: boolean) => void;
   /**
    * The sheet's name for assistive tech; not drawn. Leave it out when the

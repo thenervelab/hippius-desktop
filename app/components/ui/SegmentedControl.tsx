@@ -26,7 +26,6 @@ interface SegmentedControlProps<T extends string> {
    * existing callers compile; it no longer draws anything.
    */
   showActiveIndicator?: boolean;
-  // eslint-disable-next-line no-unused-vars -- callback parameter documents the contract.
   onChange: (value: T) => void;
   options: readonly SegmentedControlOption<T>[];
   value: T | null;

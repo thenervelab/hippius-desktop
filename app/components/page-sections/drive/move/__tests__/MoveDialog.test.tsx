@@ -91,11 +91,13 @@ describe("MoveDialog new folder", () => {
 
   it("gives New folder its own colours in both themes", () => {
     // A transparent ghost button took its colour from the card, which in
-    // dark mode left New folder near-invisible.
+    // dark mode left New folder near-invisible. It now has the accent fill
+    // and text, whose Drive tokens switch with the theme.
     renderDialog();
     const newFolder = screen.getByRole("button", { name: "New folder" });
-    expect(newFolder.className).toMatch(/(^|\s)text-primary-50(\s|$)/);
-    expect(newFolder.className).toMatch(/dark:text-primary-brand-dark/);
+    expect(newFolder.className).toMatch(/(^|\s)bg-drive-accent-soft(\s|$)/);
+    expect(newFolder.className).toMatch(/(^|\s)text-drive-accent-link(\s|$)/);
+    expect(newFolder.className).not.toMatch(/(^|\s)bg-transparent(\s|$)/);
   });
 
   it("switches the footer to Cancel and Create folder while naming", () => {

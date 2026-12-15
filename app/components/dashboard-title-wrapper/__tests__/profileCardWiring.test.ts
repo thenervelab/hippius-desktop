@@ -55,7 +55,7 @@ describe("the account card matches the console", () => {
   // clipping parent, and took the chevron off the right edge with it.
   it("lets the identity row shrink so the chevron survives", () => {
     expect(card).toMatch(/flex w-full min-w-0 items-center gap-1\.5/);
-    expect(card).toMatch(/ChevronDown[\s\S]*?shrink-0/);
+    expect(card).toMatch(/<ChevronsUpDown[\s\S]*?shrink-0/);
   });
 
   // A `truncate` over the whole string cut the END, which is where the

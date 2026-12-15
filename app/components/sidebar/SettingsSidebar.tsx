@@ -7,7 +7,6 @@ import cn from "@/app/lib/utils/cn";
 import { Icons } from "@/components/ui";
 import { Camera, ChevronLeft, MonitorSmartphone, SunMoon } from "lucide-react";
 import SidebarFooter from "./SidebarFooter";
-import SidebarSearch from "./SidebarSearch";
 import CustomTooltip2 from "@/components/ui/CustomTooltip2";
 import {
   VPN_FEATURE_ENABLED,
@@ -94,11 +93,6 @@ const SettingsSidebar: React.FC = () => {
       className="flex min-h-0 flex-1 flex-col overflow-hidden bg-transparent"
     >
       <div className="flex flex-col flex-1 min-h-0 overflow-y-auto px-3 pt-0 pb-2 overflow-x-hidden">
-        {/* Sidebar search — mirrors the main sidebar so the Cmd/Ctrl+F
-            shortcut keeps working when the user is on the settings
-            surface. */}
-        <SidebarSearch collapsed={collapsed} />
-
         {/* Go Back */}
         <div className="flex flex-col w-full mt-[10px]">
           <CustomTooltip2

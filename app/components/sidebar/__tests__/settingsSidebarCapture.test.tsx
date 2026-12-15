@@ -15,8 +15,8 @@ vi.mock("@/app/lib/featureFlags", async (importOriginal) => ({
     return flags.capture;
   },
 }));
-// The search pill and the footer have their own tests and their own IPC.
-vi.mock("../SidebarSearch", () => ({ default: () => null }));
+vi.mock("../SidebarSearch", () => ({ default: () => <div data-testid="search" /> }));
+// The footer has its own tests and its own IPC.
 vi.mock("../SidebarFooter", () => ({ default: () => null }));
 
 import SettingsSidebar from "../SettingsSidebar";
@@ -42,6 +42,13 @@ beforeEach(() => {
   nav.replace.mockClear();
   nav.section = "sync";
   flags.capture = true;
+});
+
+// Search lives in the top bar, which stays up on Settings. Each mounted copy
+// listens for Cmd+F, so a second one here opened two search palettes.
+it("the settings sidebar mounts no search of its own", () => {
+  renderSidebar(true);
+  expect(screen.queryByTestId("search")).not.toBeInTheDocument();
 });
 
 describe("the settings sidebar's Screenshots & Recording tab", () => {
