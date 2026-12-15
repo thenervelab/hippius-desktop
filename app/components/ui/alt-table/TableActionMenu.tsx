@@ -6,8 +6,14 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
+  MENU_GROUP_LABEL_CLASS,
+  MENU_ITEM_DESTRUCTIVE_CLASS,
 } from "@/components/ui/dropdown-menu";
+import { nestFileMenu } from "@/app/components/page-sections/drive/fileMenuNesting";
 
 export interface ActionItem {
   icon: React.ReactNode;
@@ -25,10 +31,15 @@ export interface ActionItem {
    * `menuGroups`; ignored on the first item shown.
    */
   separatorBefore?: boolean;
+  /**
+   * Makes this item a submenu: it opens these items beside the menu and has
+   * no action of its own. Built by `nestFileMenu`.
+   */
+  children?: ActionItem[];
 }
 
 /** The divider between two groups of a menu: a line, never a stop for the keyboard. */
-export const MENU_SEPARATOR_CLASS = "-mx-1.5 my-1.5 h-px bg-grey-80 dark:bg-black-300";
+export const MENU_SEPARATOR_CLASS = "-mx-1.5 my-1.5 h-px bg-drive-border";
 
 /**
  * One menu from short groups, in order, with a divider between each pair of
@@ -62,6 +73,69 @@ export function visibleMenuItems(items: ActionItem[]): ActionItem[] {
   return out;
 }
 
+/**
+ * One row of the menu. Disabled items keep their normal colours (dimmed by
+ * the primitive) and lose only the interactive affordances.
+ */
+function renderItem(item: ActionItem, onOpenChange?: (open: boolean) => void) {
+  const itemContent = (
+    <>
+      {item.icon}
+      <span className="line-clamp-1 flex-1 truncate">{item.itemTitle}</span>
+    </>
+  );
+  const className = cn(
+    item.variant === "destructive" && MENU_ITEM_DESTRUCTIVE_CLASS,
+    item.disabled && "pointer-events-none cursor-not-allowed opacity-50",
+    item.className,
+  );
+
+  if (item.isLink && item.href) {
+    return (
+      <Link href={item.href}>
+        <DropdownMenuItem className={className}>{itemContent}</DropdownMenuItem>
+      </Link>
+    );
+  }
+
+  return (
+    <DropdownMenuItem
+      onClick={(e) => {
+        if (item.disabled) {
+          e.preventDefault();
+          e.stopPropagation();
+          // Force close the menu for disabled items
+          onOpenChange?.(false);
+          return false;
+        }
+        // Choosing a menu item is never also a click on whatever the menu
+        // sits inside.
+        //
+        // The menu content is portalled, but React bubbles synthetic events
+        // through the REACT tree rather than the DOM one, so without this
+        // the click reached the row that owns the trigger. On the folder
+        // list that row opens the drive, so every action appeared to "just
+        // open the folder": Pause ran, and the navigation immediately
+        // replaced the dialog it had opened.
+        e.stopPropagation();
+        item.onItemClick?.(e);
+      }}
+      onMouseDown={(e) => {
+        if (item.disabled) {
+          e.preventDefault();
+          e.stopPropagation();
+          return false;
+        }
+      }}
+      className={className}
+      disabled={item.disabled}
+      title={item.tooltip}
+    >
+      {itemContent}
+    </DropdownMenuItem>
+  );
+}
+
 interface TableActionMenuProps {
   dropdownTitle: string;
   items: ActionItem[];
@@ -70,6 +144,11 @@ interface TableActionMenuProps {
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   disabled?: boolean;
+  /**
+   * A file or folder row's menu: regrouped into the design's order, with
+   * Share and Save as submenus (`nestFileMenu`). Every item stays in it.
+   */
+  fileMenu?: boolean;
 }
 
 // Use memo to prevent unnecessary re-renders
@@ -81,9 +160,13 @@ const TableActionMenu = memo(function TableActionMenu({
   open,
   onOpenChange,
   disabled = false,
+  fileMenu = false,
 }: TableActionMenuProps) {
   // Memoize the filtered items to prevent recreating the array on each render
-  const filteredItems = useMemo(() => visibleMenuItems(items), [items]);
+  const filteredItems = useMemo(() => {
+    const visible = visibleMenuItems(items);
+    return fileMenu ? nestFileMenu(visible) : visible;
+  }, [items, fileMenu]);
 
   return (
     <DropdownMenu open={open} onOpenChange={onOpenChange}>
@@ -94,51 +177,14 @@ const TableActionMenu = memo(function TableActionMenu({
       >
         {children}
       </DropdownMenuTrigger>
-      <DropdownMenuContent
-        align="end"
-        className="rounded-lg overflow-hidden p-1.5 min-w-[12.5rem]
-         bg-white dark:bg-black-500
-         border border-grey-80 dark:border-black-300
-         shadow-[0px_12px_32px_8px_rgba(51,51,51,0.1)] dark:shadow-[0px_12px_32px_8px_rgba(0,0,0,0.3)]"
-      >
+      <DropdownMenuContent align="end">
         {/* Dropdown title */}
         {dropdownTitle && (
-          <div className="text-xs font-medium !text-grey-40 dark:!text-grey-dark-700 px-2 pt-1 pb-2 uppercase tracking-wide">
-            {dropdownTitle}
-          </div>
+          <div className={cn(MENU_GROUP_LABEL_CLASS, "pt-1")}>{dropdownTitle}</div>
         )}
 
         {/* Menu items */}
         {filteredItems.map((item, index) => {
-          // Disabled items keep the active variant's text/icon color so they
-          // remain legible (just dimmed via opacity), and lose only the
-          // interactive affordances — hover, cursor, pointer events.
-          const variantTextClass =
-            item.variant === "destructive"
-              ? "!text-error-60 dark:!text-error-70"
-              : "!text-[#52525C] dark:!text-grey-dark-200";
-          const variantHoverClass =
-            item.variant === "destructive"
-              ? "hover:!text-error-70 hover:bg-error-100/40 dark:hover:!text-error-60 dark:hover:bg-error-70/10"
-              : "hover:!text-grey-10 hover:bg-grey-90 dark:hover:!text-grey-light-100 dark:hover:bg-white/5";
-
-          const defaultClassName = cn(
-            "flex items-center gap-2.5 px-1.5 py-1.5 rounded-md",
-            variantTextClass,
-            item.disabled
-              ? "opacity-50 cursor-not-allowed pointer-events-none"
-              : cn("cursor-pointer", variantHoverClass)
-          );
-
-          const itemContent = (
-            <>
-              {item.icon}
-              <span className="font-geist text-[14px] font-medium leading-4 tracking-[-0.4px] line-clamp-1 flex-[1_0_0] overflow-hidden text-ellipsis">
-                {item.itemTitle}
-              </span>
-            </>
-          );
-
           // Radix's separator is role="separator" and never focused, so the
           // arrow keys move from the last item of one group to the first of
           // the next.
@@ -146,59 +192,34 @@ const TableActionMenu = memo(function TableActionMenu({
             <DropdownMenuSeparator className={MENU_SEPARATOR_CLASS} />
           ) : null;
 
-          if (item.isLink && item.href) {
+          if (item.children && item.children.length > 0) {
             return (
               <React.Fragment key={index}>
                 {separator}
-                <Link href={item.href}>
-                  <DropdownMenuItem
-                    className={cn(defaultClassName, item.className)}
+                <DropdownMenuSub>
+                  <DropdownMenuSubTrigger
+                    disabled={item.disabled}
+                    className={cn(item.className)}
                   >
-                    {itemContent}
-                  </DropdownMenuItem>
-                </Link>
+                    {item.icon}
+                    <span className="line-clamp-1 flex-1 truncate">{item.itemTitle}</span>
+                  </DropdownMenuSubTrigger>
+                  <DropdownMenuSubContent>
+                    {item.children.map((child, childIndex) => (
+                      <React.Fragment key={childIndex}>
+                        {renderItem(child, onOpenChange)}
+                      </React.Fragment>
+                    ))}
+                  </DropdownMenuSubContent>
+                </DropdownMenuSub>
               </React.Fragment>
             );
           }
 
           return (
             <React.Fragment key={index}>
-            {separator}
-            <DropdownMenuItem
-              onClick={(e) => {
-                if (item.disabled) {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  // Force close the menu for disabled items
-                  onOpenChange?.(false);
-                  return false;
-                }
-                // Choosing a menu item is never also a click on whatever
-                // the menu sits inside.
-                //
-                // The menu content is portalled, but React bubbles
-                // synthetic events through the REACT tree rather than the
-                // DOM one — so without this the click reached the row
-                // that owns the trigger. On the folder list that row
-                // opens the drive, so every action appeared to "just open
-                // the folder": Pause ran, and the navigation immediately
-                // replaced the dialog it had opened.
-                e.stopPropagation();
-                item.onItemClick?.(e);
-              }}
-              onMouseDown={(e) => {
-                if (item.disabled) {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  return false;
-                }
-              }}
-              className={cn(defaultClassName, item.className)}
-              disabled={item.disabled}
-              title={item.tooltip}
-            >
-              {itemContent}
-            </DropdownMenuItem>
+              {separator}
+              {renderItem(item, onOpenChange)}
             </React.Fragment>
           );
         })}
