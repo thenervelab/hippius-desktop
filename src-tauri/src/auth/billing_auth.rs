@@ -319,8 +319,11 @@ mod tests {
 
     #[tokio::test]
     async fn a_refused_billing_challenge_sends_no_verify_and_is_not_retried() {
-        // NUL bytes, as a raw Substrate payload would carry.
-        let (base, challenges, verifies) = mock_api("Please sign this message\0\0\0\0 to verify your ownership: 1234").await;
+        // NUL bytes, as a raw Substrate payload would carry. The message ends with
+        // the issued challenge, so only the character check can refuse it.
+        let (base, challenges, verifies) =
+            mock_api("Please sign this message\0\0\0\0 to verify your ownership: fccb3705abd3f828a2741fd4655fabaf130158c998d7b7166b78e9043f31ec9c")
+                .await;
 
         let Err(err) = run(&base).await else {
             panic!("a refused challenge must fail billing auth");

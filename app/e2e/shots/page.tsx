@@ -1,7 +1,14 @@
 "use client";
 
-// Screenshot harness (never committed): mounts real components with a
-// mocked Tauri bridge so before/after pictures can be taken.
+/**
+ * Screenshot harness: mounts real components with a mocked Tauri bridge so
+ * before/after pictures can be taken.
+ *
+ * Like `app/e2e/sync-widget`, it mounts ONLY when `NEXT_PUBLIC_E2E === "1"`
+ * (the env the e2e build sets). A normal production export renders an inert
+ * placeholder and installs no `window.__shots` hook, so the route is not a
+ * production control surface.
+ */
 import React, { useEffect, useState } from "react";
 import { Provider, createStore } from "jotai";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -14,6 +21,8 @@ import NameCell from "@/components/page-sections/drive/files-table/NameCell";
 import { DriveRouteContext } from "@/components/page-sections/drive/driveRoute";
 import { useSharedFiles } from "@/app/lib/hooks/useSharedFiles";
 import CaptureOptionsSetting from "@/components/page-sections/settings/CaptureOptionsSetting";
+
+const E2E_ENABLED = process.env.NEXT_PUBLIC_E2E === "1";
 
 /** Keeps the share listing loaded, as Shared Links and the Captures rows do in the app. */
 function ListingObserver() {
@@ -34,6 +43,7 @@ declare global {
 
 function Bridge() {
   useEffect(() => {
+    if (!E2E_ENABLED) return;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     store.set(serverCapabilitiesAtom, (window.__CAPS ?? { shares: true, share_insights: true, share_comments: true }) as any);
     window.__shots = {
@@ -96,6 +106,17 @@ function Rows() {
 }
 
 export default function ShotsPage() {
+  if (!E2E_ENABLED) {
+    return (
+      <div data-testid="e2e-disabled" style={{ padding: 24 }}>
+        E2E harness disabled (build with NEXT_PUBLIC_E2E=1).
+      </div>
+    );
+  }
+  return <ShotsHarness />;
+}
+
+function ShotsHarness() {
   const [scene, setScene] = useState<string | null>(null);
   useEffect(() => setScene(window.__SCENE ?? "insights"), []);
   if (!scene) return null;

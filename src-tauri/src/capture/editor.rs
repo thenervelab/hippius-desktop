@@ -1049,14 +1049,16 @@ pub async fn capture_editor_save(state: tauri::State<'_, AppState>, app: AppHand
                 card.thumbnail.clone_from(&thumbnail);
             }
             match &new_link {
-                Some((url, token, copied)) => {
+                Some((url, token, expires_at, copied)) => {
                     card.share_url = Some(url.clone());
                     card.share_token = Some(token.clone());
+                    card.link_expires_at.clone_from(expires_at);
                     card.link = LinkState::Public { copied: *copied };
                 }
                 None if matches!(link, LinkResult::NotMade { old_revoked: true }) => {
                     card.share_url = None;
                     card.share_token = None;
+                    card.link_expires_at = None;
                     card.link = LinkState::Revoked;
                 }
                 None => {}
@@ -1420,7 +1422,7 @@ async fn replace_link(
     account_id: &str,
     source: &super::deliver::LinkSource,
     old_token: Option<&str>,
-) -> (LinkResult, Option<(String, String, bool)>) {
+) -> (LinkResult, Option<(String, String, Option<String>, bool)>) {
     let minted = super::deliver::mint(state, account_id, source, None).await;
     let old_revoked = match old_token {
         Some(token) => match crate::shares::commands::hcfs_revoke_share(state.clone(), token.to_string()).await {
@@ -1440,7 +1442,7 @@ async fn replace_link(
             super::deliver::spawn_link_settings(app, state, account_id, &link.share_token).await;
             (
                 LinkResult::Replaced { copied, old_revoked },
-                Some((link.share_url, link.share_token, copied)),
+                Some((link.share_url, link.share_token, link.expires_at, copied)),
             )
         }
         Err(_) => (LinkResult::NotMade { old_revoked }, None),

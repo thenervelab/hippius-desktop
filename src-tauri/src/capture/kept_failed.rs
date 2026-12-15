@@ -285,6 +285,7 @@ pub fn card(id: u64, file: &Path, kept: KeptFailed, remote: bool) -> Option<Prev
             notice: None,
             share_url: None,
             share_token: None,
+            link_expires_at: None,
             file_path: file.to_path_buf(),
             placed_path: None,
             destination: kept.destination,

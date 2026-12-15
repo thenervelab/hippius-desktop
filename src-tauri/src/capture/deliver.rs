@@ -229,6 +229,9 @@ pub fn declare_placed(root: &Path, config_dir: &Path, placed: &Path, capture: hc
 pub struct Minted {
     pub share_url: Option<String>,
     pub share_token: Option<String>,
+    /// When the link stops opening (RFC 3339), `None` for a link that lasts
+    /// until revoked; the card words it ([`super::preview::public_link_note`]).
+    pub expires_at: Option<String>,
     /// Why there is no link, in Rust's words, when there is none.
     pub link_error: Option<String>,
 }
@@ -252,6 +255,7 @@ pub async fn link_from_file(state: &AppState, account_id: &str, file: &Path, pro
         Ok(link) => Minted {
             share_url: Some(link.share_url),
             share_token: Some(link.share_token),
+            expires_at: link.expires_at,
             link_error: None,
         },
         Err(message) => Minted {
@@ -335,8 +339,9 @@ pub enum LinkSource {
     External(std::path::PathBuf),
 }
 
-/// Mint the capture's public, never-expiring link through the existing share
-/// paths. The error is Rust's sentence for the card.
+/// Mint the capture's public link through the existing share paths, lasting
+/// Settings' "Links expire after" choice (`quick_link::chosen_link_ttl`, 30
+/// days unless the user chose otherwise). The error is Rust's sentence for the card.
 ///
 /// # Errors
 ///
@@ -407,15 +412,14 @@ pub async fn mint_reporting_link(
     on_link: Option<OnLink>,
 ) -> std::result::Result<crate::shares::commands::ShareLink, String> {
     use crate::shares::commands::ShareChoice;
-    use hcfs_client::client::share::ShareTtl;
     use std::sync::atomic::{AtomicBool, Ordering};
     let reported = std::sync::Arc::new(AtomicBool::new(false));
+    let ttl = crate::shares::quick_link::chosen_link_ttl(state).await;
     let mut attempt = 0;
     loop {
         let minted = match source {
             LinkSource::Synced { label, rel_path } => {
-                crate::shares::commands::share_synced_file(state, account_id, label, rel_path, ShareTtl::Never, ShareChoice::Public, progress.clone())
-                    .await
+                crate::shares::commands::share_synced_file(state, account_id, label, rel_path, ttl, ShareChoice::Public, progress.clone()).await
             }
             LinkSource::External(path) => {
                 let report = on_link.clone().map(|on_link| {
@@ -433,7 +437,7 @@ pub async fn mint_reporting_link(
                     state,
                     account_id,
                     path,
-                    ShareTtl::Never,
+                    ttl,
                     ShareChoice::Public,
                     progress.clone(),
                     report,

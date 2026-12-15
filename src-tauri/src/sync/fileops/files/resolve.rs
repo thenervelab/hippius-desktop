@@ -13,8 +13,8 @@ use std::path::Path;
 ///
 /// Without this, `ensure_within` is bypassed by pointing `sync_path` at `/`
 /// (or any ancestor of the target) so `/etc/passwd` looks contained. Shared
-/// by [`export_file`] and [`super::export_zip::export_folder_zip`] so the
-/// two export IPCs cannot drift.
+/// by [`export_file`], [`super::export_zip::export_folder_zip`],
+/// `allow_asset_scope` and both listing commands so none of them can drift.
 pub(super) async fn require_registered_sync_path(pool: &sqlx::SqlitePool, owner: &str, sync_path: &str) -> Result<()> {
     let registered: Option<(i64,)> = sqlx::query_as("SELECT 1 FROM sync_paths WHERE owner = ? AND path = ? LIMIT 1")
         .bind(owner)
