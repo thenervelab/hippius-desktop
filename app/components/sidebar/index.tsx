@@ -1,72 +1,32 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import cn from "@/app/lib/utils/cn";
 import NavItem from "./NavItem";
 import { navSections, filterNavSections } from "./NavData";
-import { useAtom, useAtomValue } from "jotai";
+import { useAtomValue } from "jotai";
 import { sidebarCollapsedAtom } from "@/app/components/sidebar/sideBarAtoms";
 import { driveTrashEnabledAtom, shareFeatureEnabledAtom } from "@/app/lib/global-atoms/sharesAtoms";
 import { chatEnabledAtom } from "@/app/lib/global-atoms/chatAtoms";
 import { useCaptureAvailability } from "@/app/lib/capture/useCaptureAvailability";
 import { InView } from "react-intersection-observer";
-import { useEffect, useMemo, useRef } from "react";
+import { useMemo } from "react";
 import SidebarSearch from "./SidebarSearch";
 import SidebarFooter from "./SidebarFooter";
-import { BELOW_TITLEBAR_TOP_54 } from "@/app/lib/utils/platformChrome";
 import { GoldenHippoSidebarCard } from "@/components/golden-hippo/GoldenHippoBanner";
 import { useGoldenHippo } from "@/components/golden-hippo/GoldenHippoProvider";
 import { sidebarShowsGiftCard } from "@/components/golden-hippo/giftPlacement";
 
-const AUTO_COLLAPSE_WIDTH = 1100;
-
 /**
- * Effective viewport width for the auto-collapse decision.
+ * The main sidebar: search, the nav sections, the gift card and the footer.
  *
- * Zoom uses the native webview page zoom, which reflows the layout viewport, so
- * `window.innerWidth` ALREADY reports the zoomed-in (narrower) / zoomed-out
- * (wider) width — no manual division by the zoom factor. Dividing here (the old
- * root-font-size behaviour) double-counted the zoom and collapsed the rail far
- * too early when zoomed in.
+ * It fills the shell's sidebar slot (`components/shell/SidebarSlot`), which
+ * owns the column's position, width, the title band above it and the
+ * auto-collapse on narrow windows, and swaps this for the Settings sidebar
+ * while a Settings page is open.
  */
-function getEffectiveWidth(): number {
-  return window.innerWidth;
-}
-
 const Sidebar: React.FC = () => {
   const pathname = usePathname();
-  const [collapsed, setCollapsed] = useAtom(sidebarCollapsedAtom);
-  const autoCollapsedRef = useRef(false);
-  const collapsedRef = useRef(collapsed);
-  collapsedRef.current = collapsed;
-
-  useEffect(() => {
-    let wasNarrow = getEffectiveWidth() < AUTO_COLLAPSE_WIDTH;
-
-    const handleChange = () => {
-      const isNarrow = getEffectiveWidth() < AUTO_COLLAPSE_WIDTH;
-      if (isNarrow && !wasNarrow && !collapsedRef.current) {
-        setCollapsed(true);
-        autoCollapsedRef.current = true;
-      } else if (!isNarrow && wasNarrow && autoCollapsedRef.current) {
-        setCollapsed(false);
-        autoCollapsedRef.current = false;
-      }
-      wasNarrow = isNarrow;
-    };
-
-    if (wasNarrow && !collapsedRef.current) {
-      setCollapsed(true);
-      autoCollapsedRef.current = true;
-    }
-
-    window.addEventListener("resize", handleChange);
-    window.addEventListener("zoom-changed", handleChange);
-    return () => {
-      window.removeEventListener("resize", handleChange);
-      window.removeEventListener("zoom-changed", handleChange);
-    };
-  }, [setCollapsed]);
+  const collapsed = useAtomValue(sidebarCollapsedAtom);
 
   const giftCardShown = !!useGoldenHippo()?.entry && sidebarShowsGiftCard(collapsed, pathname);
 
@@ -83,25 +43,12 @@ const Sidebar: React.FC = () => {
     [shareEnabled, chatEnabled, captureEnabled, trashEnabled],
   );
 
-  if (pathname.startsWith("/settings")) return null;
-
   return (
     <InView triggerOnce>
       {({ ref, inView }) => (
         <div
           ref={ref}
-          className={cn(
-            // Animate ONLY width (not `transition-all`, which also tracks
-            // colour/transform/etc.). `transform-gpu` promotes this fixed,
-            // transparent overlay onto its own compositor layer so the page
-            // content behind it is not repainted on every frame of the width
-            // slide — the main source of the collapse/expand jank.
-            "fixed left-0 bottom-0 bg-transparent  flex flex-col overflow-hidden transition-[width] duration-300 ease-in-out z-50 transform-gpu",
-            // Tracks the top bar's zoom-compensated band height so the rail
-            // never rises into the macOS traffic lights when zoomed out.
-            BELOW_TITLEBAR_TOP_54,
-            collapsed ? "w-[3.8125rem]" : "w-[16.4375rem]",
-          )}
+          className="flex min-h-0 flex-1 flex-col overflow-hidden bg-transparent"
         >
             <div className="flex flex-col flex-1 min-h-0 overflow-y-auto px-3 pt-0.5 pb-2 overflow-x-hidden">
               <SidebarSearch collapsed={collapsed} />

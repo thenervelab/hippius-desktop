@@ -36,3 +36,14 @@ export const TITLEBAR_BAND_H_44 =
 /** Top offset for sidebars pinned below the 54px title band — same formula. */
 export const BELOW_TITLEBAR_TOP_54 =
   "top-[max(54px,calc(54px*var(--zoom-inverse,1)))]";
+
+/**
+ * Left padding for the top bar while the sidebar is collapsed on macOS.
+ *
+ * The collapsed rail (3.8125rem) is narrower than the traffic lights'
+ * clearance, so the lights reach over the top bar and its first control
+ * must start past them: the same 80 physical px as `TITLEBAR_CLEARANCE_MAC`,
+ * less the rail's width, and never less than the top bar's own 12px.
+ */
+export const TOPBAR_CLEARANCE_MAC_COLLAPSED =
+  "pl-[max(12px,calc(80px*var(--zoom-inverse,1)_-_3.8125rem))]";
