@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 
-// Default widths when NOT in selection mode (no selection column)
-const DEFAULT_COLUMN_WIDTHS_NO_SELECTION = {
+const DEFAULT_COLUMN_WIDTHS = {
   name: 58,
   size: 12,
   date_uploaded: 15,
@@ -22,7 +21,6 @@ const DEFAULT_COLUMN_WIDTHS_WITH_UPLOADER = {
 };
 
 const MIN_COLUMN_WIDTHS = {
-  selection: 10,
   name: 23,
   size: 10,
   added_by: 14,
@@ -37,11 +35,12 @@ const normalizeBaseColumnWidths = (
 ) => {
   const defaults = showUploadedBy
     ? DEFAULT_COLUMN_WIDTHS_WITH_UPLOADER
-    : DEFAULT_COLUMN_WIDTHS_NO_SELECTION;
+    : DEFAULT_COLUMN_WIDTHS;
   const merged = {
     ...defaults,
     ...value,
   };
+  // An older build stored the checkbox column it added while selecting.
   delete (merged as Record<string, number | undefined>).selection;
   // Drop the legacy `folder` column from stored widths so users who already
   // had the column persisted in localStorage don't keep its slice after it's
@@ -70,14 +69,13 @@ const normalizeBaseColumnWidths = (
   ) as Record<string, number>;
 };
 
-// Store the "base" column widths (without selection column) to preserve user preferences
 const getStoredBaseColumnWidths = (
   isRecentFiles: boolean,
   showUploadedBy: boolean,
-) => {
+): Record<string, number> => {
   const defaults = showUploadedBy
     ? DEFAULT_COLUMN_WIDTHS_WITH_UPLOADER
-    : DEFAULT_COLUMN_WIDTHS_NO_SELECTION;
+    : DEFAULT_COLUMN_WIDTHS;
   if (typeof window === "undefined") return { ...defaults };
   try {
     // v3: wider Added by default (was 14% in v2 — too narrow for ss58).
@@ -98,62 +96,25 @@ const saveBaseColumnWidths = (
 ) => {
   if (typeof window === "undefined") return;
   try {
-    // Remove selection column before saving as base widths
-    const baseWidths = { ...columnWidths };
-    delete baseWidths.selection;
-
     const key = `filesTable_baseColumnWidths_v3_${isRecentFiles ? "recent" : "main"}`;
-    localStorage.setItem(key, JSON.stringify(baseWidths));
+    localStorage.setItem(key, JSON.stringify(columnWidths));
   } catch {}
 };
 
-// Convert base widths to selection mode or normal mode
-const convertBaseWidthsToMode = (
-  baseWidths: Record<string, number>,
-  isSelectionMode: boolean,
-) => {
-  if (!isSelectionMode) {
-    return baseWidths;
-  }
-
-  // Convert to selection mode - scale down to make room for selection column
-  const selectionColumnWidth = 5;
-  const availableWidthForOthers = 100 - selectionColumnWidth;
-  const currentTotal = Object.values(baseWidths).reduce(
-    (sum, width) => sum + width,
-    0,
-  );
-  const scaleFactor = availableWidthForOthers / currentTotal;
-
-  const selectionModeWidths: Record<string, number> = {};
-  Object.keys(baseWidths).forEach((key) => {
-    selectionModeWidths[key] = baseWidths[key] * scaleFactor;
-  });
-  selectionModeWidths.selection = selectionColumnWidth;
-
-  return selectionModeWidths;
-};
-
 /**
- * The table's column widths in percent: remembered per view, dragged by the
- * header edges, and rescaled when the checkbox column comes and goes.
+ * The table's column widths in percent: remembered per view and dragged by
+ * the header edges.
  */
 export function useColumnWidths({
   isRecentFiles,
   showUploadedBy,
-  isSelectionMode,
 }: {
   isRecentFiles: boolean;
   showUploadedBy: boolean;
-  isSelectionMode: boolean;
 }) {
-  const [columnWidths, setColumnWidths] = useState(() => {
-    const baseWidths = getStoredBaseColumnWidths(
-      isRecentFiles,
-      showUploadedBy,
-    );
-    return convertBaseWidthsToMode(baseWidths, isSelectionMode);
-  });
+  const [columnWidths, setColumnWidths] = useState(() =>
+    getStoredBaseColumnWidths(isRecentFiles, showUploadedBy),
+  );
 
   const [isResizing, setIsResizing] = useState(false);
   const [resizeData, setResizeData] = useState<{
@@ -167,13 +128,7 @@ export function useColumnWidths({
 
   // Load base widths when file context or Added by visibility changes
   useEffect(() => {
-    const baseWidths = getStoredBaseColumnWidths(
-      isRecentFiles,
-      showUploadedBy,
-    );
-    const newWidths = convertBaseWidthsToMode(baseWidths, isSelectionMode);
-    setColumnWidths(newWidths);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    setColumnWidths(getStoredBaseColumnWidths(isRecentFiles, showUploadedBy));
   }, [isRecentFiles, showUploadedBy]);
 
   useEffect(() => {
@@ -183,47 +138,13 @@ export function useColumnWidths({
     return () => clearTimeout(timeoutId);
   }, [columnWidths, isRecentFiles]);
 
-  // Handle smooth transition when entering/exiting selection mode
-  const [prevSelectionMode, setPrevSelectionMode] = useState(isSelectionMode);
-
-  useEffect(() => {
-    if (prevSelectionMode !== isSelectionMode) {
-      setPrevSelectionMode(isSelectionMode);
-
-      setColumnWidths((prevWidths: Record<string, number>) => {
-        // Get the base widths (without selection column) from current widths
-        const baseWidths = { ...prevWidths };
-        delete baseWidths.selection;
-
-        // If we have selection column currently, convert back to base proportions
-        if (prevWidths.selection) {
-          const currentTotal = Object.values(baseWidths).reduce(
-            (sum, width) => sum + width,
-            0,
-          );
-          const scaleFactor = 100 / currentTotal;
-          Object.keys(baseWidths).forEach((key) => {
-            baseWidths[key] = baseWidths[key] * scaleFactor;
-          });
-        }
-
-        // Convert base widths to the new mode
-        return convertBaseWidthsToMode(baseWidths, isSelectionMode);
-      });
-    }
-  }, [isSelectionMode, prevSelectionMode]);
-
   const handleResizeStart = useCallback(
     (columnId: string, startX: number) => {
       const columnIds = Object.keys(columnWidths);
       const currentIndex = columnIds.indexOf(columnId);
       const nextColumnId = columnIds[currentIndex + 1];
 
-      if (
-        nextColumnId &&
-        columnId !== "actions" &&
-        columnId !== "selection"
-      ) {
+      if (nextColumnId && columnId !== "actions") {
         setIsResizing(true);
         setResizeData({
           columnId,

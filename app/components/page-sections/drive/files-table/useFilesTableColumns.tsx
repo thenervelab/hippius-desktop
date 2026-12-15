@@ -1,6 +1,6 @@
 import React, { useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
-import { createColumnHelper } from "@tanstack/react-table";
+import { createColumnHelper, type Row } from "@tanstack/react-table";
 import { MoreVertical } from "lucide-react";
 
 import { PreviewTrigger } from "@/app/components/page-sections/drive/file-preview";
@@ -20,10 +20,10 @@ import {
 } from "@/lib/utils/getTileTypeFromExtension";
 import { omitsBilledSize } from "@/lib/utils/syncStatusDisplay";
 
-import { SelectionColumn, SelectionHeaderColumn } from "../SelectionColumn";
+import { SelectionColumn } from "../SelectionColumn";
 import { FILE_TABLE_META_TEXT_CLASS } from "./fileTableStyles";
 import { canExpandFolderRow } from "./folderExpansion";
-import { NameCellExpander } from "./FolderRail";
+import { NameCellExpander, RailCheckbox } from "./FolderRail";
 import NameCell from "./NameCell";
 import RowActionMenu from "./RowActionMenu";
 import UploaderCell from "./UploaderCell";
@@ -38,7 +38,7 @@ export interface FilesTableCellCtx {
   drivePaths: Record<string, string>;
   enableFolderExpander: boolean;
   toggleFolderExpanded: (folderKey: string) => void;
-  hasAnyFolder: boolean;
+  normalizedSubfolderPath: string;
   handleSetSelectedFile: (file: FormattedUserFile, previewSiblings?: FormattedUserFile[]) => void;
   createTableItems: (
     file: FormattedUserFile,
@@ -82,44 +82,26 @@ export function useFilesTableColumns({
   cellCtxRef.current = cellCtx;
 
   // Stable columns: `isSelectionMode` / `showUploadedBy` change STRUCTURE
-  // (add/remove selection or Added by) — rare explicit context switches
-  // where a one-off cell remount is fine.
+  // (the rail's checkbox, the Added by column): rare explicit context
+  // switches where a one-off cell remount is fine.
   return useMemo(() => {
-    const selectionColumn = !isSelectionMode
-      ? []
-      : [
-          columnHelper.display({
-            id: "selection",
-            header: () => {
-              return (
-                <div className="flex justify-center items-center h-full">
-                  <SelectionHeaderColumn files={cellCtxRef.current.files} />
-                </div>
-              );
-            },
-            cell: ({ row }) => (
-              <div className="flex justify-center items-center h-full px-2">
-                <SelectionColumn row={row} />
-              </div>
-            ),
-          }),
-        ];
     // Mirrors the row layout used by ExpandedFolderRows so top-level
-    // and nested rows align icon-to-icon: a fixed-width chevron slot
-    // (folders get an interactive button, files get an empty spacer)
-    // followed by the existing NameCell or dialog-trigger content.
+    // and nested rows align icon-to-icon: a fixed-width rail slot (a
+    // folder's chevron, a file's empty spacer, or the checkbox while
+    // selecting) followed by the existing NameCell or dialog-trigger content.
     // Runs at cell render time, so reading the ref here is always fresh.
     const renderNameCellWithExpander = (
-      file: FormattedUserFile,
+      row: Row<FormattedUserFile>,
       children: React.ReactNode,
     ) => {
+      const file = row.original;
       const {
         getFolderKey,
         expandedFolders,
         drivePaths,
         enableFolderExpander,
         toggleFolderExpanded,
-        hasAnyFolder,
+        normalizedSubfolderPath,
       } = cellCtxRef.current;
       const folderKey = file.isFolder ? getFolderKey(file) : "";
       const isExpanded = file.isFolder
@@ -134,7 +116,19 @@ export function useFilesTableColumns({
       });
       return (
         <div className="flex items-center min-w-0 gap-2 py-[5px] pl-2 pr-2">
-          {hasAnyFolder ? (
+          {isSelectionMode ? (
+            <RailCheckbox>
+              {/* A folder is selected by its path, as the row's own click and
+                  its menu select it. */}
+              <SelectionColumn
+                row={
+                  file.isFolder
+                    ? { original: { ...file, parentRelativePath: normalizedSubfolderPath } }
+                    : row
+                }
+              />
+            </RailCheckbox>
+          ) : (
             <NameCellExpander
               expanded={isExpanded}
               interactive={canExpand}
@@ -143,7 +137,7 @@ export function useFilesTableColumns({
                 canExpand ? () => toggleFolderExpanded(folderKey) : undefined
               }
             />
-          ) : null}
+          )}
           <div className="min-w-0 flex-1">{children}</div>
         </div>
       );
@@ -182,7 +176,6 @@ export function useFilesTableColumns({
           }),
         ];
     return [
-      ...selectionColumn,
       columnHelper.accessor("name", {
         header: "Name",
         enableSorting: true,
@@ -231,7 +224,7 @@ export function useFilesTableColumns({
             );
           }
 
-          return renderNameCellWithExpander(file, content);
+          return renderNameCellWithExpander(info.row, content);
         },
       }),
       columnHelper.accessor("size", {
