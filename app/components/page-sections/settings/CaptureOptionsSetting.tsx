@@ -72,7 +72,8 @@ export const TRACK_LOCKED_DESCRIPTION =
 /** The capture options as read from Rust, and the one way to change them. */
 export interface CaptureChoices {
   options: Choices | null;
-  change: (patch: Partial<Choices>) => Promise<void>;
+  /** Saves only `patch`; the default lifetime is Rust's and never sent. */
+  change: (patch: Partial<Omit<Choices, "defaultLinkExpiry">>) => Promise<void>;
 }
 
 /**
@@ -85,8 +86,8 @@ export interface CaptureChoices {
  * allows; this only reads and writes them. Read once for the whole tab, so
  * the groups below share one copy.
  *
- * Each change reads the options fresh before writing them back, so a choice
- * made on the bar meanwhile (a microphone, the camera) is not overwritten.
+ * Each change sends only what it changes; Rust keeps the rest as stored, so
+ * a choice made on the bar meanwhile (a microphone, the camera) is kept.
  */
 export function useCaptureChoices(): CaptureChoices {
   const [options, setOptions] = useState<Choices | null>(null);
@@ -101,12 +102,11 @@ export function useCaptureChoices(): CaptureChoices {
     };
   }, []);
 
-  const change = async (patch: Partial<Choices>) => {
+  const change = async (patch: Partial<Omit<Choices, "defaultLinkExpiry">>) => {
     const before = options;
     if (before) setOptions({ ...before, ...patch });
     try {
-      const fresh = await getCaptureOptions();
-      setOptions(await setCaptureOptions({ ...fresh, ...patch }));
+      setOptions(await setCaptureOptions(patch));
     } catch (e) {
       setOptions(before);
       toast.error(errorMessage(e));

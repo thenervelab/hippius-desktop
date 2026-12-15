@@ -646,6 +646,7 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
   remain the last line of defence.
 - Setting an unlock password no longer stops drives from opening on this computer.
 - A recovery phrase pasted with extra spaces, line breaks or capital letters now works everywhere it is used.
+- Changing a capture option in the capture bar no longer undoes a link lifetime, or any other choice, you just set in Settings.
 
 ### Added
 

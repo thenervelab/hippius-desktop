@@ -3,6 +3,7 @@ import {
   instantHint,
   barGroups,
   barHint,
+  changedOptions,
   chooseLabel,
   confirmLabel,
   isDeviceInUse,
@@ -176,6 +177,24 @@ describe("the recording sources", () => {
     expect(pickCamera({ ...OPTIONS, cameraDevice: "cam1" }, "default")).toMatchObject({ camera: true, cameraDevice: null });
     expect(pickMicrophone(OPTIONS, "BuiltIn")).toMatchObject({ microphone: true, microphoneDevice: "BuiltIn" });
     expect(pickMicrophone({ ...OPTIONS, microphone: true }, null)).toMatchObject({ microphone: false });
+  });
+});
+
+describe("what a bar save sends", () => {
+  it("is only what the control changed, so a stale copy of the rest is never written", () => {
+    const stale = { ...OPTIONS, linkExpiry: null, defaultLinkExpiry: "30d" as const };
+    expect(changedOptions(stale, { ...stale, timerSecs: 5 })).toEqual({ timerSecs: 5 });
+    expect(changedOptions(stale, toggleScreen(stale))).toEqual({ screen: false, camera: true });
+    expect(changedOptions(stale, pickMicrophone(stale, "default"))).toEqual({ microphone: true });
+    expect(changedOptions({ ...stale, microphoneDevice: "usb" }, pickMicrophone({ ...stale, microphoneDevice: "usb" }, "default"))).toEqual({
+      microphone: true,
+      microphoneDevice: null,
+    });
+    expect(changedOptions(stale, stale)).toEqual({});
+  });
+
+  it("never sends Rust's own fields", () => {
+    expect(changedOptions(OPTIONS, { ...OPTIONS, lastKind: "screenshot", lastMode: "area", defaultLinkExpiry: "7d" })).toEqual({});
   });
 });
 

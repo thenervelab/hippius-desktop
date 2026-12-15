@@ -67,8 +67,9 @@ pub const CAMERA_STATE_EVENT: &str = "capture_camera_state";
 pub const CAMERAS_EVENT: &str = "capture_cameras";
 /// The system's microphones changed while the bar is up (`device_watch`).
 pub const MICROPHONES_EVENT: &str = "capture_microphones";
-/// The saved options changed from outside the bar (the camera's own size
-/// strip or its ×); the bar replaces its copy (`bar::CaptureOptions`).
+/// The saved options changed (the camera's own size strip or its ×, the
+/// pill's device menus, a save from the bar or Settings); the bar replaces
+/// its copy (`bar::CaptureOptions`).
 pub const OPTIONS_EVENT: &str = "capture_options_changed";
 /// More pictures for the share picker (`share::ShareArt`). Sent to the
 /// overlay that hosts the picker only: they are pictures of every window.
@@ -1255,7 +1256,7 @@ pub async fn capture_start(
         return Err(AppError::NotReady(NotReadyKind::ScreenRecordingPermission));
     }
 
-    let mut options = bar::load_options(pool).await?.for_system(camera_only_supported());
+    let options = bar::load_options(pool).await?.for_system(camera_only_supported());
     let surfaces = super::support::surfaces();
     let choice = super::instant::start_choice(
         &surfaces,
@@ -1279,12 +1280,10 @@ pub async fn capture_start(
     }
     state.capture.instant.store(choice.instant, Ordering::SeqCst);
     warm_recording_count(&app, recording_ok);
-    if choice.remember {
-        options.last_kind = kind;
-        options.last_mode = mode;
-        if let Err(e) = bar::save_options(pool, options.clone()).await {
-            tracing::warn!(error = %e, "capture bar: last mode not remembered");
-        }
+    if choice.remember
+        && let Err(e) = bar::remember_mode(pool, kind, mode).await
+    {
+        tracing::warn!(error = %e, "capture bar: last mode not remembered");
     }
     let areas = bar::load_areas(pool).await.unwrap_or_default();
 
@@ -2745,12 +2744,7 @@ pub async fn capture_set_mode(state: tauri::State<'_, AppState>, app: AppHandle,
     // opens where the user left it next time.
     if super::instant::remembers_mode_switch(state.capture.instant.load(Ordering::SeqCst)) {
         let pool = state.pool()?;
-        let options = CaptureOptions {
-            last_kind: kind,
-            last_mode: mode,
-            ..bar::load_options(pool).await?
-        };
-        bar::save_options(pool, options).await?;
+        bar::remember_mode(pool, kind, mode).await?;
     }
     // The pill is only for recordings; a hidden one left from a switch to a
     // screenshot would come back on the wrong display later.
@@ -2889,22 +2883,23 @@ pub struct SavedOptions {
     pub camera_filmed: bool,
 }
 
-/// Save the bar's Options menu and sources panel.
+/// Save a change from the bar's Options menu and sources panel, or from
+/// Settings.
 ///
-/// `last_kind` / `last_mode` are the session's (set by `capture_start` and
-/// `capture_set_mode`); the bar's copy may predate a mode switch, so its
-/// values are ignored rather than written back.
+/// `options` holds only the fields the caller changed
+/// ([`bar::CaptureOptionsPatch`]); the rest stay as stored, so one page's
+/// stale copy never undoes what the other saved (a link lifetime set in
+/// Settings while the bar is open). `last_kind` / `last_mode` are the
+/// session's (set by `capture_start` and `capture_set_mode`) and never
+/// taken from the page.
 #[tauri::command]
-pub async fn capture_set_options(state: tauri::State<'_, AppState>, app: AppHandle, options: CaptureOptions) -> Result<SavedOptions> {
+pub async fn capture_set_options(state: tauri::State<'_, AppState>, app: AppHandle, options: bar::CaptureOptionsPatch) -> Result<SavedOptions> {
     let pool = state.pool()?;
-    let stored = bar::load_options(pool).await?;
-    let options = CaptureOptions {
-        last_kind: stored.last_kind,
-        last_mode: stored.last_mode,
-        ..options
-    }
-    .for_system(camera_only_supported());
-    bar::save_options(pool, options.clone()).await?;
+    let camera_only = camera_only_supported();
+    let options = bar::update_options(pool, |stored| Ok(options.apply(stored).for_system(camera_only))).await?;
+    // The other page's copy (the bar while Settings saves, or the reverse)
+    // follows what was stored.
+    let _ = app.emit(OPTIONS_EVENT, options.clone());
     // Turning the camera on shows it at once, so it can be placed first.
     sync_camera(&app).await;
     let (kind, mode) = match state.capture.current() {
@@ -7649,10 +7644,12 @@ fn watch_devices(app: &AppHandle) {
 pub async fn capture_camera_set_size(app: AppHandle, size: CameraSize) -> Result<CameraSize> {
     let state = app.state::<AppState>();
     let pool = state.pool()?;
-    let mut options = bar::load_options(pool).await?;
-    let previous = options.camera_size;
-    options.camera_size = size;
-    bar::save_options(pool, options.clone()).await?;
+    let mut previous = size;
+    let options = bar::update_options(pool, |o| {
+        previous = o.camera_size;
+        Ok(CaptureOptions { camera_size: size, ..o })
+    })
+    .await?;
     // The bar holds a copy of the options and saves it whole on its next
     // change; it must not write the old size back.
     let _ = app.emit(OPTIONS_EVENT, options.clone().normalized());
@@ -7790,13 +7787,15 @@ pub async fn capture_microphone_switch(app: AppHandle, device: Option<String>) -
     let now = change_microphone(&app, super::live_controls::MicrophoneAction::Switch(device.clone())).await?;
     let state = app.state::<AppState>();
     if let Ok(pool) = state.pool()
-        && let Ok(mut options) = bar::load_options(pool).await
-        && options.microphone_device != device
+        && let Ok(options) = bar::update_options(pool, |o| {
+            Ok(CaptureOptions {
+                microphone_device: device,
+                ..o
+            })
+        })
+        .await
     {
-        options.microphone_device = device;
-        if bar::save_options(pool, options.clone()).await.is_ok() {
-            let _ = app.emit(OPTIONS_EVENT, options.normalized());
-        }
+        let _ = app.emit(OPTIONS_EVENT, options);
     }
     Ok(now)
 }
@@ -7818,12 +7817,8 @@ pub async fn capture_camera_switch(app: AppHandle, device: Option<String>) -> Re
     .map_err(|line| AppError::Validation(line.into()))?;
     let device = device.filter(|d| !d.trim().is_empty());
     let pool = state.pool()?;
-    let mut options = bar::load_options(pool).await?;
-    if options.camera_device != device {
-        options.camera_device = device;
-        bar::save_options(pool, options.clone()).await?;
-        let _ = app.emit(OPTIONS_EVENT, options.normalized());
-    }
+    let options = bar::update_options(pool, |o| Ok(CaptureOptions { camera_device: device, ..o })).await?;
+    let _ = app.emit(OPTIONS_EVENT, options);
     sync_camera(&app).await;
     Ok(())
 }
@@ -8005,13 +8000,14 @@ pub async fn capture_camera_dismiss(app: AppHandle) -> Result<()> {
     match state.capture.current() {
         CapturePhase::Selecting { .. } => {
             let pool = state.pool()?;
-            let options = bar::load_options(pool).await?;
-            if !options.screen {
-                return Err(AppError::Validation("Camera only records the camera; turn the screen on first.".into()));
-            }
-            let options = CaptureOptions { camera: false, ..options };
-            bar::save_options(pool, options.clone()).await?;
-            let _ = app.emit(OPTIONS_EVENT, options.normalized());
+            let options = bar::update_options(pool, |o| {
+                if !o.screen {
+                    return Err(AppError::Validation("Camera only records the camera; turn the screen on first.".into()));
+                }
+                Ok(CaptureOptions { camera: false, ..o })
+            })
+            .await?;
+            let _ = app.emit(OPTIONS_EVENT, options);
         }
         CapturePhase::Recording { .. } | CapturePhase::Paused { .. } => {
             if *lock(&state.capture.recording_camera) != Some(CameraShape::Bubble) {

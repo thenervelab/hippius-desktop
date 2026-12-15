@@ -535,8 +535,9 @@ describe("skipping the countdown", () => {
 });
 
 describe("the Options menu", () => {
-  const saved = (options: CaptureOverlayContext["options"], countdownSecs: number) => ({
-    options,
+  // Rust merges the bar's change into what is stored (`CaptureOptionsPatch`).
+  const saved = (options: Partial<CaptureOverlayContext["options"]>, countdownSecs: number) => ({
+    options: { ...context().options, ...options },
     countdownSecs,
     cameraFilmed: true,
   });
@@ -629,6 +630,23 @@ describe("the Options menu", () => {
       }),
     );
     await waitFor(() => expect(screen.queryByTestId("chat-preview-note")).toBeNull());
+  });
+
+  // A link lifetime (or any option only Settings shows) saved while the bar
+  // was open must not be written back from the bar's older copy.
+  it("sends only the option it changed, never its copy of the rest", async () => {
+    tauri.onInvoke("capture_set_options", (args) => saved((args as { options: CaptureOverlayContext["options"] }).options, 0));
+    setup();
+    fireEvent.click(await screen.findByRole("button", { name: /Options/ }));
+    fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: "Show a preview in chats" }));
+    await waitFor(() =>
+      expect(tauri.core.invoke).toHaveBeenCalledWith("capture_set_options", { options: { chatPreview: false } }),
+    );
+    // The next change, made from the copy Rust sent back, is sent alone too.
+    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "Copy a share link after capture" }));
+    await waitFor(() =>
+      expect(tauri.core.invoke).toHaveBeenCalledWith("capture_set_options", { options: { copyLink: false } }),
+    );
   });
 
   it("turns copying a share link after capture on and off", async () => {

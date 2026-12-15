@@ -518,10 +518,19 @@ already drops every Hippius window by pid (`targets::is_pickable`), so the
 overlay, bar, pill, card and camera can never be picked.
 The countdown (`CaptureOptions::countdown_secs`: the screenshot timer 0/5/10,
 `record_countdown_secs` 0/3/5 for recordings, both normalised in Rust) runs in
-the overlay BEFORE it confirms. `capture_set_options` returns `SavedOptions
-{ options, countdownSecs, cameraFilmed }` and IGNORES the bar's
-`lastKind/lastMode` (the session's are kept; a stale bar copy flipped the next
-shortcut's mode). The last area per display is Rust's
+the overlay BEFORE it confirms. `capture_set_options` takes a
+`CaptureOptionsPatch` (only the fields the caller changed; `null` clears a
+nullable one), merges it into the stored row through `bar::update_options`
+(one lock for every read-change-write of the row, internal writers too),
+emits `capture_options_changed`, and returns `SavedOptions { options,
+countdownSecs, cameraFilmed }`. The bar sends `changedOptions(itsCopy,
+next)` and Settings its own change, never a whole copy: either page's copy
+goes stale when the other saves, and a whole write undid a link lifetime set
+in Settings. `lastKind/lastMode` are never the page's (a stale bar copy
+flipped the next shortcut's mode). Pinned by
+`bar::tests::a_bar_save_from_a_stale_copy_keeps_what_settings_saved`,
+`concurrent_saves_keep_each_others_change`, `barText.test.ts` and
+`overlayPage.test.tsx`. The last area per display is Rust's
 (`capture_last_areas_v1`, `bar::fit_area`), seeded as `pending` at start. The
 window-mode refusal is `ConfirmError::NeedsWindowClick`; the bar shows Rust's
 message. `capture_refresh_windows(displayId)` re-lists windows for live hover:
@@ -1886,8 +1895,8 @@ Settings › Screenshots & Recording (section `capture`, after Sync & Storage,
 shown where `useCaptureAvailability` is `available`, kept while `unknown`) holds every
 capture setting: `CaptureShortcutSetting` per kind, the captures folder,
 `EditedImageSetting`, and `CaptureOptionsSetting` (copy link, open link,
-recording countdown, system audio, read fresh through `capture_get_options`
-before each `capture_set_options`, once for the tab by `useCaptureChoices`). Layout:
+recording countdown, system audio, read once for the tab by
+`useCaptureChoices`, each change sent alone to `capture_set_options`). Layout:
 four labelled groups (`SettingGroup` = `SettingsCard` + hairline rows,
 `SettingRow` = icon chip, title, one line, control at the right edge), in
 order Shortcuts (Record's row first), Saving (captures folder with "Show in

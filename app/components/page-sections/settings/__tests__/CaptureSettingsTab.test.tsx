@@ -92,8 +92,9 @@ function setup({
   tauri.onInvoke("capture_drive_status", () => ({ state: "needsSetup", suggested: { path: "/x", place: "Documents" }, waiting: 0 }));
   tauri.onInvoke("capture_editor_save_preference", () => "ask");
   tauri.onInvoke("capture_get_options", () => stored);
+  // Rust merges the change into what is stored (`CaptureOptionsPatch`).
   tauri.onInvoke("capture_set_options", (args) => {
-    stored = { ...(args as { options: CaptureOptions }).options };
+    stored = { ...stored, ...(args as { options: Partial<CaptureOptions> }).options };
     return { options: stored, countdownSecs: 3, cameraFilmed: true };
   });
   const store = createStore();
@@ -242,20 +243,24 @@ describe("the recording shortcut", () => {
 });
 
 describe("the capture bar's options, here as well", () => {
-  it("turns copying a share link off through Rust's own options, keeping the rest", async () => {
+  it("turns copying a share link off through Rust's own options, sending only that change", async () => {
     stored = { ...OPTIONS, microphoneDevice: "usb-mic" };
     setup();
     fireEvent.click(await screen.findByRole("switch", { name: "Copy a share link after capture" }));
     await waitFor(() =>
       expect(tauri.core.invoke).toHaveBeenCalledWith("capture_set_options", {
-        options: { ...OPTIONS, microphoneDevice: "usb-mic", copyLink: false },
+        options: { copyLink: false },
       }),
     );
+    // Nothing is read back to be written whole: a choice the bar makes
+    // meanwhile is Rust's to keep.
+    expect(vi.mocked(tauri.core.invoke).mock.calls.filter(([c]) => c === "capture_get_options")).toHaveLength(1);
+    expect(stored.microphoneDevice).toBe("usb-mic");
     // Opening the link means nothing without one.
     await waitFor(() => expect(screen.queryByRole("switch", { name: "Open the link in your browser" })).toBeNull());
   });
 
-  it("turns showing a preview in chats off and on, saved with the rest of the options", async () => {
+  it("turns showing a preview in chats off and on", async () => {
     setup();
     const preview = await screen.findByRole("switch", { name: "Show a preview in chats" });
     expect(preview).toHaveAttribute("aria-checked", "true");
@@ -263,7 +268,7 @@ describe("the capture bar's options, here as well", () => {
     fireEvent.click(preview);
     await waitFor(() =>
       expect(tauri.core.invoke).toHaveBeenCalledWith("capture_set_options", {
-        options: { ...OPTIONS, chatPreview: false },
+        options: { chatPreview: false },
       }),
     );
     await waitFor(() => expect(stored.chatPreview).toBe(false));
@@ -279,7 +284,7 @@ describe("the capture bar's options, here as well", () => {
     fireEvent.click(track);
     await waitFor(() =>
       expect(tauri.core.invoke).toHaveBeenCalledWith("capture_set_options", {
-        options: { ...OPTIONS, linkInsights: false },
+        options: { linkInsights: false },
       }),
     );
     await waitFor(() => expect(stored.linkInsights).toBe(false));
@@ -349,7 +354,7 @@ describe("the capture bar's options, here as well", () => {
     fireEvent.click(desktop);
     await waitFor(() =>
       expect(tauri.core.invoke).toHaveBeenCalledWith("capture_set_options", {
-        options: { ...OPTIONS, desktopCopy: true },
+        options: { desktopCopy: true },
       }),
     );
     const recordings = await screen.findByRole("switch", { name: "Save a copy of recordings to the Desktop" });
@@ -390,7 +395,7 @@ describe("how long capture and quick links last", () => {
     expect(screen.getByText(/Unless you choose, links expire after 30 days\./)).toBeInTheDocument();
   });
 
-  it("shows a saved Never as chosen, and saves a new choice with the rest of the options", async () => {
+  it("shows a saved Never as chosen, and saves only the new choice", async () => {
     stored = { ...OPTIONS, linkExpiry: "never", defaultLinkExpiry: "30d" };
     setup();
     await screen.findByRole("group", { name: "Links expire after" });
@@ -399,7 +404,7 @@ describe("how long capture and quick links last", () => {
     fireEvent.click(pressed("7 days"));
     await waitFor(() =>
       expect(tauri.core.invoke).toHaveBeenCalledWith("capture_set_options", {
-        options: { ...OPTIONS, linkExpiry: "7d", defaultLinkExpiry: "30d" },
+        options: { linkExpiry: "7d" },
       }),
     );
     await waitFor(() => expect(pressed("7 days")).toHaveAttribute("aria-pressed", "true"));

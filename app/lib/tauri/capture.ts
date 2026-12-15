@@ -630,14 +630,23 @@ export function getCaptureOptions(): Promise<CaptureOptions> {
   return invoke("capture_get_options");
 }
 
-/** Save the bar's options; resolves to what Rust stored. See `saveCaptureOptions` for the countdown too. */
-export function setCaptureOptions(options: CaptureOptions): Promise<CaptureOptions> {
-  return saveCaptureOptions(options).then((saved) => saved.options);
+/**
+ * A save: only the options the caller changed. Rust keeps every field left
+ * out as stored, so a page's stale copy never undoes what another page
+ * saved meanwhile (`bar::CaptureOptionsPatch`). `null` clears a nullable
+ * field (default device, no link lifetime chosen). The kind, mode and
+ * default lifetime are Rust's and are not sent.
+ */
+export type CaptureOptionsPatch = Partial<Omit<CaptureOptions, "lastKind" | "lastMode" | "defaultLinkExpiry">>;
+
+/** Save a change; resolves to what Rust stored. See `saveCaptureOptions` for the countdown too. */
+export function setCaptureOptions(patch: CaptureOptionsPatch): Promise<CaptureOptions> {
+  return saveCaptureOptions(patch).then((saved) => saved.options);
 }
 
-/** Save the bar's options; resolves to what Rust stored plus what the bar shows next. */
-export function saveCaptureOptions(options: CaptureOptions): Promise<CaptureSavedOptions> {
-  return invoke("capture_set_options", { options });
+/** Save a change; resolves to what Rust stored plus what the bar shows next. */
+export function saveCaptureOptions(patch: CaptureOptionsPatch): Promise<CaptureSavedOptions> {
+  return invoke("capture_set_options", { options: patch });
 }
 
 export function getCapturePreview(): Promise<CapturePreviewCard | null> {
