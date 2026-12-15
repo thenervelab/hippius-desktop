@@ -551,6 +551,20 @@ pub(crate) async fn sync_file_wraps(
         }
     };
 
+    // The server just listed these as this account's own links, so a row from
+    // before the `owner` column holding one is this account's: claim it, and
+    // read the ones the caller still lacks, before any wrap is opened (a wrap
+    // could not be stored over a row nobody owns yet).
+    let missing: Vec<&str> = tokens.iter().copied().filter(|token| !key_map.contains_key(*token)).collect();
+    if !missing.is_empty() {
+        keystore
+            .claim_listed(&super::keystore::hashes_of(rows.iter().map(|row| row.share_token.as_str())))
+            .await;
+        if let Ok(found) = keystore.get_many(&missing) {
+            key_map.extend(found);
+        }
+    }
+
     let listed: HashSet<&str> = tokens.iter().copied().collect();
     let mut unwrapped: Vec<String> = Vec::new();
     for row in rows {

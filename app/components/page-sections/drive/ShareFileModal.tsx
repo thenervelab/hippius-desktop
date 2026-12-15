@@ -161,10 +161,10 @@ function withoutPasswordComments(offered: OfferedSwitches, isPassword: boolean):
   return isPassword ? { ...offered, comments: false } : offered;
 }
 
-/** Under the finished link's switches when one asked for did not turn on. */
 /** Said when a new link is refused because the Drive is locked here. */
 export const UNLOCK_TO_SHARE_MESSAGE = "Unlock your Drive to create links on this computer, then share again.";
 
+/** Under the finished link's switches when one asked for did not turn on. */
 export const SWITCHES_NOT_ON = "Some of the settings you chose couldn't be turned on. Check them below and try again.";
 
 /** What the chooser's switches were drawn from: carried into the done view. */

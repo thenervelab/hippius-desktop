@@ -178,8 +178,10 @@ fn both_quick_actions_share_one_reuse_decision_and_never_mint_blind() {
     let copy = fn_body(&quick, "pub async fn copy_file_share_link(");
     assert!(copy.contains("FILE_LINKS_UNREADABLE"), "a failed lookup makes nothing");
     let existing = fn_body(&quick, "async fn existing_links(");
+    assert!(existing.contains("links_from_listing("), "the listing is matched below");
+    let matched = fn_body(&quick, "async fn links_from_listing(");
     assert!(
-        existing.contains("link_belongs_to_file("),
+        matched.contains("link_belongs_to_file("),
         "links are matched by the Captures page's rule, links made elsewhere included"
     );
 }

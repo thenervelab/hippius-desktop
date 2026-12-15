@@ -231,6 +231,21 @@ async fn existing_links(
     let pool = state.pool()?;
     let client = build_account_client(pool, account_id).await?;
     let summaries = client.list_shares().await.map_err(|e| AppError::Hcfs(format!("list_shares: {e}")))?;
+    links_from_listing(state, account_id, &summaries, folder_label, relative_path, size).await
+}
+
+/// [`existing_links`] over a listing already fetched: the links of
+/// `summaries` that belong to the file, with their URLs where this computer
+/// holds the key.
+async fn links_from_listing(
+    state: &AppState,
+    account_id: &str,
+    summaries: &[hcfs_client::client::share::ShareSummary],
+    folder_label: &str,
+    relative_path: &str,
+    size: Option<u64>,
+) -> Result<(Vec<ExistingLink>, bool)> {
+    let pool = state.pool()?;
     let tokens: Vec<&str> = summaries.iter().map(|s| s.share_token.as_str()).collect();
     let owner = account_key(account_id);
     let origins = origin::fetch_for_tokens(pool, &owner, &tokens).await?;
@@ -252,6 +267,10 @@ async fn existing_links(
         return Ok((Vec::new(), true));
     }
     let keystore = super::keystore::keystore_for_reading(state, account_id).await?;
+    // The server lists these as this account's own links, so a key saved
+    // before keys had owners is claimed here too, not only once the Shares
+    // page has been opened: else its link would read as made elsewhere.
+    keystore.claim_listed(&super::keystore::hashes_of(tokens.iter().copied())).await;
     let mut keys = keystore
         .get_many(&matching)
         .map_err(|e| AppError::Hcfs(format!("keystore lookup: {e}")))?;
@@ -1024,5 +1043,72 @@ mod tests {
             assert!(src.contains("chosen_link_ttl(state).await"), "{name} must read the chosen lifetime");
             assert!(!src.contains("ShareTtl::"), "{name} must not hard-code a lifetime");
         }
+    }
+
+    /// A key saved before keys had owners (`owner = ''`), for a link with no
+    /// `share_origin` row, is claimed from the tray's own listing: its link
+    /// is reused, not called "made on another device" until the Shares page
+    /// has been opened. A row the listing does not name stays unowned.
+    #[expect(
+        clippy::await_holding_lock,
+        reason = "HOME_LOCK held so no master seal is found on disk; see test_helpers"
+    )]
+    // Multi-threaded: the keystore reads through `block_in_place`.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn an_unowned_key_is_claimed_from_the_listing_and_its_link_reused() {
+        const ACCOUNT: &str = "5QuickLinkLegacyOwner";
+        const PHRASE: &str = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+        let home = tempfile::TempDir::new().expect("home");
+        let _home = crate::test_helpers::set_test_home(home.path());
+        let opts = sqlx::sqlite::SqliteConnectOptions::new()
+            .filename(home.path().join("q.db"))
+            .create_if_missing(true);
+        let pool = sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect_with(opts)
+            .await
+            .expect("pool");
+        crate::utils::schema::ensure_table_schema(&pool).await.expect("schema");
+        for token in ["legacy-tok", "unlisted-tok"] {
+            sqlx::query("INSERT INTO share_keystore (share_token, owner, secret_kind, share_key, sealed) VALUES (?, '', 'public', ?, 0)")
+                .bind(token)
+                .bind(vec![7u8; 32])
+                .execute(&pool)
+                .await
+                .expect("unowned row");
+        }
+        let state = AppState::new();
+        state.set_pool(pool.clone());
+        state
+            .set_active_account(ACCOUNT, crate::auth::state::AuthCapabilities::default())
+            .expect("account");
+        state.auth.lock().expect("auth").mnemonic = Some(zeroize::Zeroizing::new(PHRASE.to_string()));
+
+        let listed = hcfs_client::client::share::ShareSummary {
+            share_token: "legacy-tok".into(),
+            filename: "report.pdf".into(),
+            plaintext_size: 42,
+            ciphertext_size: 80,
+            mime_type: "application/pdf".into(),
+            created_at: Utc::now() - Duration::hours(1),
+            expires_at: None,
+            owner_wrap: None,
+        };
+        let (links, unlocked) = links_from_listing(&state, ACCOUNT, &[listed], "Docs", "/reports/report.pdf", Some(42))
+            .await
+            .expect("links");
+        assert!(unlocked);
+        assert_eq!(links.len(), 1);
+        assert!(
+            links[0].url.as_deref().is_some_and(|url| url.contains("legacy-tok")),
+            "the claimed key rebuilds the link: {:?}",
+            links[0].url
+        );
+        assert!(matches!(decide_reuse(&links, Utc::now()), Reuse::Link(_)), "reused, not made elsewhere");
+        let unlisted_owner: String = sqlx::query_scalar("SELECT owner FROM share_keystore WHERE share_token = 'unlisted-tok'")
+            .fetch_one(&pool)
+            .await
+            .expect("row");
+        assert_eq!(unlisted_owner, "", "a row the listing does not name stays unowned");
     }
 }

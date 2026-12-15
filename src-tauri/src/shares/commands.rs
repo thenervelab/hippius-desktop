@@ -677,10 +677,7 @@ pub async fn hcfs_set_share_preview(app: tauri::AppHandle, state: tauri::State<'
         return super::preview::remove(&state, &account_id, &share_token).await;
     }
     let pool = state.pool()?;
-    // With this account's key: a locked Drive refuses with the unlock
-    // prompt (`NotReady`), not as if the link had a password.
-    let keystore = super::keystore::keystore_for(&state, &account_id).await?;
-    preview_allowed_for(keystore.get(&share_token))?;
+    preview_key_allows(&state, &account_id, &share_token).await?;
     let owner = account_key(&account_id);
     let origin_row = origin::fetch_for_tokens(pool, &owner, &[share_token.as_str()])
         .await?
@@ -704,6 +701,26 @@ pub async fn hcfs_set_share_preview(app: tauri::AppHandle, state: tauri::State<'
 const PREVIEW_NEEDS_LOCAL_FILE: &str = "A preview can only be made when the file is on this computer.";
 const PREVIEW_PASSWORD_LINK: &str = "Links with a password can't show a preview in chats.";
 const PREVIEW_KEY_NOT_HERE: &str = "This link's key can't be read on this computer, so a preview can't be made here.";
+const PREVIEW_NEEDS_UNLOCK: &str = "Unlock your Drive in Hippius to make a preview on this computer.";
+
+/// Whether `share_token`'s stored secret lets its preview be turned on, read
+/// with this account's key: a locked Drive refuses with the unlock sentence
+/// ([`preview_lock_refusal`]), not as if the link had a password.
+async fn preview_key_allows(state: &AppState, account_id: &str, share_token: &str) -> Result<()> {
+    let keystore = super::keystore::keystore_for(state, account_id).await.map_err(preview_lock_refusal)?;
+    preview_allowed_for(keystore.get(share_token))
+}
+
+/// A preview refused because the Drive is locked here says to unlock, as a
+/// sentence the dialog shows as is; the generic `NotReady` copy would say to
+/// sign in again, which does not help. Any other failure is passed on.
+fn preview_lock_refusal(e: AppError) -> AppError {
+    if matches!(e, AppError::NotReady(crate::error::NotReadyKind::MasterMnemonicUnrecoverable)) {
+        AppError::Validation(PREVIEW_NEEDS_UNLOCK.into())
+    } else {
+        e
+    }
+}
 
 /// Whether the stored secret lets `hcfs_set_share_preview` turn a preview
 /// on: only a password link is refused as one; a secret that is missing or
@@ -3434,5 +3451,38 @@ mod tests {
         assert_eq!(refused(Ok(Some(ShareSecret::Private(vec![1u8; 89])))), PREVIEW_PASSWORD_LINK);
         assert_eq!(refused(Err(ShareError::Keystore("does not open".into()))), PREVIEW_KEY_NOT_HERE);
         assert_eq!(refused(Ok(None)), PREVIEW_KEY_NOT_HERE);
+    }
+
+    /// Turning a preview on while the Drive is locked here says to unlock,
+    /// in Rust's words, never the generic "sign in again".
+    #[expect(
+        clippy::await_holding_lock,
+        reason = "HOME_LOCK held so no master seal is found on disk; see test_helpers"
+    )]
+    // Multi-threaded: the keystore reads through `block_in_place`.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_preview_on_a_locked_drive_says_to_unlock() {
+        let home = tempfile::TempDir::new().expect("home");
+        let _home = crate::test_helpers::set_test_home(home.path());
+        let opts = sqlx::sqlite::SqliteConnectOptions::new()
+            .filename(home.path().join("p.db"))
+            .create_if_missing(true);
+        let pool = sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect_with(opts)
+            .await
+            .expect("pool");
+        crate::utils::schema::ensure_table_schema(&pool).await.expect("schema");
+        let state = AppState::new();
+        state.set_pool(pool);
+        state
+            .set_active_account("5PreviewLockedOwner", crate::auth::state::AuthCapabilities::default())
+            .expect("account");
+        match super::preview_key_allows(&state, "5PreviewLockedOwner", "abcdefghijabcdefghijab").await {
+            Err(AppError::Validation(m)) => assert_eq!(m, super::PREVIEW_NEEDS_UNLOCK),
+            other => panic!("expected the unlock sentence, got {other:?}"),
+        }
+        let other = super::preview_lock_refusal(AppError::Other("x".into()));
+        assert!(matches!(other, AppError::Other(_)), "any other failure is passed on");
     }
 }

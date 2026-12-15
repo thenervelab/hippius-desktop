@@ -193,9 +193,11 @@ pub async fn logout_full(app: tauri::AppHandle, account_id: String) -> Result<()
 /// Sign out, then delete this account's saved share keys from this computer:
 /// the explicit "remove" a person chooses, never something sign-out does on
 /// its own. Runs [`logout_full`] first, so a failed sign-out (the session is
-/// still live) deletes nothing; then deletes only this account's rows in
-/// both share-key tables, never another account's and never an unowned one.
-/// Main window only.
+/// still live) deletes nothing; then deletes this account's rows in both
+/// share-key tables, plus the unowned rows (saved before keys had owners)
+/// whose share the server listed as this account's, asked before signing
+/// out. Never another account's row, and never an unowned row the server did
+/// not list. Main window only.
 ///
 /// The links themselves keep working for whoever has them; this computer
 /// just can no longer show their full addresses unless the server can

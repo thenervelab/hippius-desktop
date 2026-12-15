@@ -24,8 +24,12 @@
 //! **A row that cannot be opened is never deleted, replaced or pruned by
 //! automatic code** — not by `forget`, not by `put`, not by any listing.
 //! Reads skip it (the listing shows no URL for it) or report it as an error,
-//! never as absent. Only the explicit [`remove_account_share_keys`] deletes
-//! an account's rows, and never another account's or an unowned one.
+//! never as absent. The one exception: `forget` on a handle opened without
+//! the key (a locked Drive) deletes this account's own row, because every
+//! forget follows this account revoking that link on the server. A key that
+//! does not open a row never deletes it. Beyond that, only the explicit
+//! [`remove_account_share_keys`] deletes: an account's rows, plus the
+//! unowned rows whose share the server lists as that account's.
 //!
 //! Rows from before sealing (`sealed = 0`) are sealed the first time their
 //! owner's key is available, in one transaction ([`seal_plaintext_rows`]),
@@ -238,14 +242,16 @@ pub async fn seal_key_for(state: &AppState, account_id: &str) -> Result<ShareSea
     };
     // The key the cache held for a phrase since replaced: rows it sealed are
     // moved to the new key below, so none is stranded under a phrase this
-    // account no longer uses.
+    // account no longer uses. It stays cached until that move has landed:
+    // it may be the only key that opens those rows, so a failed lookup or
+    // move leaves it in place and the next call tries again.
     let mut replaced: Option<ShareSealKey> = None;
     {
-        let mut keys = state.share_seal_keys.lock()?;
+        let keys = state.share_seal_keys.lock()?;
         if let Some(key) = keys.get(&owner).cloned() {
             match session_phrase.as_deref() {
                 Some(phrase) if !key.derived_from(phrase) => {
-                    replaced = keys.remove(&owner);
+                    replaced = Some(key);
                 }
                 // Only for the signed-in account: a key left cached for
                 // another one is never handed out.
@@ -258,11 +264,15 @@ pub async fn seal_key_for(state: &AppState, account_id: &str) -> Result<ShareSea
     let mnemonic = crate::sync::mnemonic::get_mnemonic_for_account(state, account_id).await?;
     let key = ShareSealKey::derive(&mnemonic, account_id)?;
     drop(mnemonic);
-    if let Some(old) = replaced {
-        match reseal_rows(state.pool()?, &owner, &old, &key).await {
+    let mut moved = true;
+    if let Some(old) = &replaced {
+        match reseal_rows(state.pool()?, &owner, old, &key).await {
             Ok(0) => {}
             Ok(n) => tracing::info!(rows = n, "moved this account's share keys to its current recovery phrase"),
-            Err(e) => warn!(error = %e, "could not move share keys to the current recovery phrase"),
+            Err(e) => {
+                warn!(error = %e, "could not move share keys to the current recovery phrase; retried on the next use");
+                moved = false;
+            }
         }
     }
     match seal_plaintext_rows(state.pool()?, account_id, &key).await {
@@ -273,8 +283,12 @@ pub async fn seal_key_for(state: &AppState, account_id: &str) -> Result<ShareSea
     // Checked under the cache lock: `logout_full` clears the session before
     // it drops the cached key under this same lock, so either this insert
     // lands first and is dropped, or it sees the cleared session and skips.
+    // Until the move lands the old key stays the cached one, so the next call
+    // sees the phrase changed and moves the rows again; the new key is still
+    // returned, and what it seals does not open under the old one, so a later
+    // move leaves it as it is.
     let mut keys = state.share_seal_keys.lock()?;
-    if state.auth.lock()?.substrate_address.as_deref() == Some(account_id) {
+    if moved && state.auth.lock()?.substrate_address.as_deref() == Some(account_id) {
         keys.insert(owner, key.clone());
     }
     Ok(key)
@@ -711,8 +725,22 @@ fn decode_secret(kind: &str, bytes: Vec<u8>) -> Result<ShareSecret, ShareError> 
     }
 }
 
+/// Whether a handle may delete `owner`'s sealed row whose bytes are
+/// `opens` under its key: always when the key opens it; never under a key
+/// that does not (another phrase, or damage: it may be the only copy); and
+/// without a key (a locked Drive) only the account's own row, which only
+/// `forget` reaches, after this account revoked the link on the server or
+/// abandoned its own unfinished one. A row of another account or of none
+/// (`owner = ''`) is never reached by a handle's queries at all.
+fn may_delete_sealed(owner: &str, seal: Option<&ShareSealKey>, opens: impl FnOnce(&ShareSealKey) -> bool) -> bool {
+    match seal {
+        Some(seal) => opens(seal),
+        None => !owner.is_empty(),
+    }
+}
+
 /// Delete `owner`'s kept `#s=` share key for `token`, unless it is sealed
-/// under a key this account does not have here: that row is kept.
+/// under a key that does not open it ([`may_delete_sealed`]): that row is kept.
 async fn delete_kept_key(conn: &mut SqliteConnection, owner: &str, token: &str, seal: Option<&ShareSealKey>) -> Result<(), ShareError> {
     let row: Option<(Vec<u8>, bool)> = sqlx::query_as("SELECT share_key, sealed FROM share_file_link_key WHERE share_token = ? AND owner = ?")
         .bind(token)
@@ -724,9 +752,9 @@ async fn delete_kept_key(conn: &mut SqliteConnection, owner: &str, token: &str, 
         return Ok(());
     };
     if sealed
-        && seal
-            .and_then(|seal| seal.open(&row_aad(TABLE_KEPT, owner, token, KIND_KEPT_SHARE_KEY), &bytes))
-            .is_none()
+        && !may_delete_sealed(owner, seal, |seal| {
+            seal.open(&row_aad(TABLE_KEPT, owner, token, KIND_KEPT_SHARE_KEY), &bytes).is_some()
+        })
     {
         warn!("a kept share key that does not open here was left in place");
         return Ok(());
@@ -821,8 +849,12 @@ impl ShareKeystore for SqliteShareKeystore {
     }
 
     /// Forget `token`'s secret and kept share key. A row sealed under a key
-    /// this account does not have here is left in place (and reported as
-    /// done): forgetting is never a way to lose a key that cannot be read.
+    /// that does not open it is left in place (and reported as done):
+    /// forgetting is never a way to lose a key another phrase may still read.
+    /// Without a key (a locked Drive) this account's own row is deleted: every
+    /// caller forgets only after this account revoked the link on the server
+    /// (or abandoned its own unfinished mint), so the key has no use left, and
+    /// keeping it would leave a dead link's key on disk for good.
     fn forget(&self, token: &str) -> Result<(), ShareError> {
         let this = self.clone();
         let token = token.to_owned();
@@ -836,7 +868,11 @@ impl ShareKeystore for SqliteShareKeystore {
                     .await
                     .map_err(map_db)?;
             if let Some((kind, bytes, sealed)) = row {
-                if sealed && this.open_sealed(&this.aad(&token, &kind), &bytes).is_none() {
+                if sealed
+                    && !may_delete_sealed(&this.owner, this.seal.as_ref(), |seal| {
+                        seal.open(&this.aad(&token, &kind), &bytes).is_some()
+                    })
+                {
                     warn!("a share key that does not open here was not forgotten");
                     return Ok(());
                 }
@@ -949,7 +985,10 @@ impl SqliteShareKeystore {
                 Err(_) => unreadable += 1,
             }
         }
-        if unreadable > 0 {
+        // Locked, every sealed row is skipped and that is expected (the
+        // unlock brings them back); a per-link loop would otherwise log this
+        // once per call. Only a key that fails to open a row is worth a warn.
+        if unreadable > 0 && self.seal.is_some() {
             warn!(rows = unreadable, "share keys that do not open here were skipped");
         }
         if plaintext_seen {
@@ -1747,7 +1786,9 @@ mod tests {
     /// The hard rule: a row that does not open here survives every automatic
     /// path that forgets or replaces rows, through a wrong key and through a
     /// keystore opened without the key (a locked Drive), and reads skip it
-    /// rather than call it absent.
+    /// rather than call it absent. The one exception is `forget` on a locked
+    /// handle, and only for this account's own row: see
+    /// `a_locked_forget_removes_only_this_accounts_own_row`.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn an_unreadable_row_survives_every_automatic_forget_and_replace() {
         let (_dir, pool) = fresh_pool().await;
@@ -1763,16 +1804,78 @@ mod tests {
             assert!(handle.get("tok").is_err(), "{label}: an unreadable row is an error, not None");
             assert!(handle.get_many(&["tok"]).expect("get_many").is_empty(), "{label}: listings skip it");
             assert!(handle.all_entries().expect("all").is_empty(), "{label}: scans skip it");
-            handle.forget("tok").expect("forget reports done");
             assert!(handle.put("tok", &ShareSecret::FileLink([9u8; 32])).is_err(), "{label}: never replaced");
             // Keeping is a no-op (wrong key) or a refusal (locked), never a write.
             let _ = FileLinkKeys::for_keystore(&handle).keep("tok", &[1u8; 32], &[7u8; 32]).await;
             assert_eq!(raw_row(&pool, "tok").await, before, "{label}: the row is untouched");
             assert_eq!(row_count(&pool, "share_file_link_key").await, 1, "{label}: its kept key too");
         }
+        // A key that does not open the row never forgets it: another phrase
+        // may still read it.
+        wrong_key(pool.clone(), TEST_ACCOUNT).forget("tok").expect("forget reports done");
+        assert_eq!(raw_row(&pool, "tok").await, before, "wrong key: the row is untouched");
+        assert_eq!(row_count(&pool, "share_file_link_key").await, 1, "wrong key: its kept key too");
         // The right key still reads both.
         assert_eq!(alice.get("tok").expect("get"), Some(ShareSecret::FileLink([1u8; 32])));
         assert_eq!(kept(pool, TEST_ACCOUNT).get("tok").await.expect("kept"), Some([2u8; 32]));
+    }
+
+    /// Revoking a link while the Drive is locked removes this account's own
+    /// sealed key for it (the link is gone on the server, the key has no use
+    /// left) and its kept share key, and reaches no other account's row and
+    /// no unowned one.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_locked_forget_removes_only_this_accounts_own_row() {
+        let (_dir, pool) = fresh_pool().await;
+        ks(pool.clone(), TEST_ACCOUNT)
+            .put("mine", &ShareSecret::FileLink([1u8; 32]))
+            .expect("put");
+        kept(pool.clone(), TEST_ACCOUNT).keep("mine", &[1u8; 32], &[2u8; 32]).await.expect("keep");
+        ks(pool.clone(), OTHER_ACCOUNT)
+            .put("theirs", &ShareSecret::Public([3u8; 32]))
+            .expect("put");
+        sqlx::query("INSERT INTO share_keystore (share_token, owner, secret_kind, share_key, sealed) VALUES ('legacy', '', 'public', ?, 0)")
+            .bind(vec![4u8; 32])
+            .execute(&pool)
+            .await
+            .expect("unowned row");
+        let theirs = raw_row(&pool, "theirs").await;
+        let legacy = raw_row(&pool, "legacy").await;
+
+        let locked = SqliteShareKeystore::locked(pool.clone(), TEST_ACCOUNT);
+        for token in ["theirs", "legacy"] {
+            locked.forget(token).expect("forget reports done");
+        }
+        assert_eq!(raw_row(&pool, "theirs").await, theirs, "another account's row is untouched");
+        assert_eq!(raw_row(&pool, "legacy").await, legacy, "an unowned row is untouched");
+
+        locked.forget("mine").expect("forget");
+        assert_eq!(
+            ks(pool.clone(), TEST_ACCOUNT).get("mine").expect("get"),
+            None,
+            "this account's own revoked key is gone"
+        );
+        assert_eq!(row_count(&pool, "share_file_link_key").await, 0, "and its kept share key");
+        assert_eq!(row_count(&pool, "share_keystore").await, 2, "nothing else was removed");
+    }
+
+    /// A scan on a locked Drive skips its sealed rows without a warning (a
+    /// per-link loop would log one per call); a key that fails to open a row
+    /// still warns.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_locked_scan_skips_sealed_rows_quietly() {
+        let (_dir, pool) = fresh_pool().await;
+        ks(pool.clone(), TEST_ACCOUNT).put("tok", &ShareSecret::Public([1u8; 32])).expect("put");
+        let logs = crate::test_helpers::capture_logs();
+        assert!(
+            SqliteShareKeystore::locked(pool.clone(), TEST_ACCOUNT)
+                .all_entries()
+                .expect("scan")
+                .is_empty()
+        );
+        assert!(!logs.text().contains("do not open here"), "locked: {}", logs.text());
+        assert!(wrong_key(pool, TEST_ACCOUNT).all_entries().expect("scan").is_empty());
+        assert!(logs.text().contains("do not open here"), "a wrong key still warns");
     }
 
     /// A kept `#s=` share key that does not open here survives its keystore
@@ -2083,6 +2186,72 @@ mod tests {
         assert_eq!(
             next_sign_in.get("before").expect("a key sealed before the change is moved, not stranded"),
             Some(ShareSecret::Public([4u8; 32]))
+        );
+    }
+
+    /// A move to the replaced phrase's key that fails keeps the old key, so
+    /// what it sealed still opens and is moved by the next call that succeeds.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    #[expect(
+        clippy::await_holding_lock,
+        reason = "HOME_LOCK held so no master seal is found on disk; see test_helpers"
+    )]
+    async fn a_failed_move_to_the_new_phrase_keeps_the_old_key_and_retries() {
+        const GENERATED: &str = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+        const RECOVERED: &str = "legal winner thank year wave sausage worth useful legal winner thank yellow";
+        let home = TempDir::new().expect("home");
+        let _home = crate::test_helpers::set_test_home(home.path());
+        let (_dir, pool) = fresh_pool().await;
+        let state = AppState::new();
+        state.set_pool(pool.clone());
+        state
+            .set_active_account(TEST_ACCOUNT, crate::auth::state::AuthCapabilities::default())
+            .expect("account");
+        state.auth.lock().expect("auth").mnemonic = Some(Zeroizing::new(GENERATED.to_string()));
+        keystore_for(&state, TEST_ACCOUNT)
+            .await
+            .expect("first key, cached")
+            .put("before", &ShareSecret::Public([4u8; 32]))
+            .expect("put under the first phrase");
+        let under =
+            |phrase: &str| SqliteShareKeystore::for_account(pool.clone(), TEST_ACCOUNT, ShareSealKey::derive(phrase, TEST_ACCOUNT).expect("key"));
+
+        // Every write to the keystore table fails, so the move cannot land.
+        sqlx::query("CREATE TRIGGER refuse_moves BEFORE UPDATE ON share_keystore BEGIN SELECT RAISE(ABORT, 'refused'); END")
+            .execute(&pool)
+            .await
+            .expect("trigger");
+        state.auth.lock().expect("auth").mnemonic = Some(Zeroizing::new(RECOVERED.to_string()));
+        seal_key_for(&state, TEST_ACCOUNT).await.expect("the new key is still handed out");
+        assert_eq!(
+            under(GENERATED).get("before").expect("still opens under the old key"),
+            Some(ShareSecret::Public([4u8; 32]))
+        );
+        let owner = crate::auth::account_key::account_key(TEST_ACCOUNT);
+        assert!(
+            state
+                .share_seal_keys
+                .lock()
+                .expect("keys")
+                .get(&owner)
+                .is_some_and(|k| k.derived_from(GENERATED)),
+            "the old key stays cached until its rows are moved"
+        );
+
+        sqlx::query("DROP TRIGGER refuse_moves").execute(&pool).await.expect("drop trigger");
+        seal_key_for(&state, TEST_ACCOUNT).await.expect("retry");
+        assert_eq!(
+            under(RECOVERED).get("before").expect("moved on the retry"),
+            Some(ShareSecret::Public([4u8; 32]))
+        );
+        assert!(
+            state
+                .share_seal_keys
+                .lock()
+                .expect("keys")
+                .get(&owner)
+                .is_some_and(|k| k.derived_from(RECOVERED)),
+            "the new key is cached once the move landed"
         );
     }
 

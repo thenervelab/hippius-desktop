@@ -3577,8 +3577,13 @@ fn no_password_share_sends_a_chat_preview() {
     assert!(confirm.contains("preview::allowed(&choice, chat_preview.unwrap_or(false))"));
     let set = fn_body(&shares, "pub async fn hcfs_set_share_preview(");
     assert!(
-        set.contains("preview_allowed_for(keystore.get(&share_token))"),
+        set.contains("preview_key_allows(&state, &account_id, &share_token)"),
         "turning it back on checks the stored secret"
+    );
+    let check = fn_body(&shares, "async fn preview_key_allows(");
+    assert!(
+        check.contains("preview_allowed_for(keystore.get(share_token))"),
+        "through the password rule below"
     );
     let allowed = fn_body(&shares, "fn preview_allowed_for(");
     assert!(
