@@ -56,9 +56,7 @@ use crate::auth::logout::logout_full;
 use crate::auth::oauth::{complete_oauth_flow, parse_oauth_deep_link, start_oauth_flow};
 use crate::auth::session_restore::{is_token_valid, restore_session};
 use crate::auth::ssh_keys::{create_ssh_key, delete_ssh_key, list_ssh_keys};
-use crate::billing::charts::{
-    calculate_storage_capacity, calculate_storage_cost, format_balance_chart, format_credits_chart, transform_marketplace_credits,
-};
+use crate::billing::charts::{calculate_storage_capacity, calculate_storage_cost, format_balance_chart, format_credits_chart};
 use crate::billing::credit_balance::get_credit_balance_chart;
 use crate::billing::credits::{check_sync_eligibility, get_user_credits};
 use crate::billing::drive_credits::{get_drive_credits_chart, get_drive_credits_total};
@@ -211,7 +209,10 @@ fn init_logging() -> Option<tracing_appender::non_blocking::WorkerGuard> {
                 .build(&log_dir)
             {
                 Ok(appender) => {
-                    let (non_blocking, guard) = tracing_appender::non_blocking(appender);
+                    // Every line is scrubbed before it reaches the file, and the
+                    // files are kept 0600: see `utils::logs::RedactingWriter`.
+                    let writer = crate::utils::logs::RedactingWriter::new(appender, log_dir.clone());
+                    let (non_blocking, guard) = tracing_appender::non_blocking(writer);
                     // `with_ansi(false)`: files are read as plain text (and shipped to
                     // support), so colour escape codes would be noise.
                     let layer = fmt::layer().with_ansi(false).with_target(true).with_writer(non_blocking);
@@ -768,11 +769,14 @@ fn main() {
             create_support_ticket,
             update_support_ticket,
             upload_ticket_attachment,
+            crate::utils::ticket_attachment::pick_ticket_attachment,
             attach_logs_to_ticket,
             post_ticket_message,
             // OAuth
             start_oauth_flow,
             complete_oauth_flow,
+            auth::oauth::confirm_oauth_sign_in,
+            auth::oauth::cancel_oauth_sign_in,
             parse_oauth_deep_link,
             // Authentication & crypto
             login_with_mnemonic,
@@ -799,6 +803,7 @@ fn main() {
             hide_tray_panel,
             // Screen capture
             crate::capture::commands::capture_start,
+            crate::capture::main_window_protection::set_main_window_capture_protected,
             crate::capture::commands::capture_overlay_context,
             crate::capture::commands::capture_overlay_backdrop,
             crate::capture::commands::capture_select,
@@ -937,7 +942,6 @@ fn main() {
             // Chart data formatting
             format_credits_chart,
             format_balance_chart,
-            transform_marketplace_credits,
             calculate_storage_cost,
             calculate_storage_capacity,
         ]));

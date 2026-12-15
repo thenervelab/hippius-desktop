@@ -109,26 +109,36 @@ pub async fn get_referral_links(
     Ok(links)
 }
 
-/// Generate (server-side) a referral code for `address`.
+/// Generate (server-side) a referral code for the signed-in account.
 ///
 /// The write counterpart to [`get_referral_links`]: it POSTs to the Hippius API
 /// from Rust instead of a renderer `fetch`, so the referral action goes through
-/// the IPC boundary like every other domain call (audit M-17). Mirrors the read
-/// side by taking the address explicitly.
+/// the IPC boundary like every other domain call (audit M-17). Unlike the read
+/// side it never takes an address from the webview: the `account_id` is checked
+/// against the session ([`SessionAccount`](crate::app_state::SessionAccount)),
+/// and the request carries that account's token, so a write can only ever be
+/// made for the account that is signed in.
 ///
 /// # Errors
 ///
 /// [`crate::error::AppError::Api`] if the server rejects the request;
 /// [`crate::error::AppError::Other`] on a transport failure.
 #[tauri::command]
-pub async fn generate_referral_link(state: tauri::State<'_, crate::app_state::AppState>, address: String) -> Result<(), crate::error::AppError> {
+pub async fn generate_referral_link(
+    state: tauri::State<'_, crate::app_state::AppState>,
+    account_id: crate::app_state::SessionAccount,
+) -> Result<(), crate::error::AppError> {
+    let token = crate::api::client::get_auth_token_for_account(state.pool()?, &account_id)
+        .await
+        .map_err(|e| crate::error::AppError::Auth(format!("Auth token error: {e}")))?;
     let base = crate::auth::service::base_url();
     let resp = state
         .api_client
         .post(format!("{base}/api/referrals/generate"))
         .header("Content-Type", "application/json")
         .header("Accept", "application/json")
-        .json(&serde_json::json!({ "address": address }))
+        .header("Authorization", format!("Token {token}"))
+        .json(&serde_json::json!({ "address": account_id.as_str() }))
         .send()
         .await
         .map_err(|e| crate::error::AppError::Other(format!("Referral request failed: {e}")))?;
@@ -143,6 +153,28 @@ pub async fn generate_referral_link(state: tauri::State<'_, crate::app_state::Ap
 #[cfg(test)]
 mod tests {
     use super::{REFERRAL_KEY_PREFIX_LEN, extract_referral_code_bytes};
+
+    /// The referral write is made only for the signed-in account and with its
+    /// token: the address is the session-checked `account_id`, never a string
+    /// from the webview. Source pin, as the command needs `tauri::State`.
+    #[test]
+    fn the_referral_write_is_for_the_session_account_with_its_token() {
+        let src = include_str!("queries.rs");
+        let start = src.find("pub async fn generate_referral_link(").expect("command present");
+        let body = &src[start..start + src[start..].find("\n}\n").expect("command ends")];
+        let args = &body[..body.find(") ->").expect("signature")];
+        assert!(args.contains("account_id: crate::app_state::SessionAccount"), "{args}");
+        assert!(!args.contains("address"), "no address from the webview: {args}");
+        assert!(body.contains(".header(\"Authorization\""), "the request carries the account's token");
+        assert!(body.contains("account_id.as_str()"), "the address sent is the session account");
+        // The page must send the argument under the name `SessionAccount`
+        // reads, or every click fails at the IPC boundary with nothing in CI.
+        let page = include_str!("../../../app/components/page-sections/referrals/index.tsx");
+        assert!(
+            page.contains(r#"invoke("generate_referral_link", { accountId: polkadotAddress })"#),
+            "the referrals page must send accountId"
+        );
+    }
 
     /// Pins the on-chain storage-key layout assumption. If the
     /// `credits.referral_codes` map ever changes its hasher (e.g. from

@@ -47,6 +47,7 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 - The sign-in screen now shows what Hippius Drive does, in livelier slides: a network that keeps your files when part of it goes offline, files locked on your computer before they leave it, and screen recordings you can send as a link.
 - **A recording's link is copied the moment you stop recording.** You can paste it in chat straight away while the recording finishes uploading, and the chat shows its preview picture right away; the card shows how far the upload has got, and if the upload fails the card and the notification tell you the copied link won't open, and the card offers Retry. Long recordings also upload faster.
 - **Word, PowerPoint and web page previews work better.** Word previews show which page you are on and fit the window, numbered lists, drawings and slide pictures show correctly, links open in your browser from a Links button, and Escape and the arrow keys keep working after you click inside a preview.
+- **Signing in with Google, GitHub or Apple only finishes the sign-in you started.** Hippius Drive accepts the browser's answer only for a sign-in it opened in the last ten minutes, and if that sign-in is for a different account from the one on this computer, it asks "Sign in as ...?" before switching.
 
 ### Removed
 
@@ -119,15 +120,22 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 
 - **Developer tools are disabled in released builds.** The built-in web inspector can no longer be opened in shipped versions of Hippius.
 - **A damaged Word, Excel or PowerPoint file can no longer freeze Hippius.** Previews now check these files before opening them, and one that is broken or built to overload the viewer shows a Download button instead.
+- **Markdown previews no longer load pictures from the internet.** Pictures stored inside the file still show; any other picture appears as its description instead.
 - **Signing in with your recovery phrase uses an updated signing library that fixes a timing weakness.**
 - **Signing in with your recovery phrase only signs a real Hippius sign-in request.** If the server sends anything unexpected, Hippius refuses to sign it and says plainly that sign-in couldn't be completed, instead of saying your recovery phrase is wrong.
 - **Signing in with your recovery phrase now proves the whole wallet is yours.** Hippius checks this so nobody else can claim your wallet's account, and will soon require it, so update before then to keep signing in from the app.
+- **Your recovery phrase and shown passwords stay out of screenshots and screen sharing.** On macOS and Windows, while your recovery phrase or a password you chose to show is on screen, the Hippius window is hidden from screenshots, recordings and screen sharing, and shows again once you hide it.
 - **Share link addresses stay out of error messages and support logs.** When Insights or a chat preview can't reach Hippius, the message no longer shows the link's address, and logs you attach to a support ticket hide share links and their keys.
+- **Hippius's log files no longer hold secrets or personal details.** Keys, tokens, recovery phrases, addresses and file names are removed as each line is written, not only when logs are sent to support, and the log files can be read only by your own user account.
 - **New invite links no longer contain the key to your drive.** Once Hippius turns this on, a drive or folder invite link holds a key of its own, and Hippius hands over the drive's key only to someone signed in who can still join, so a leaked invite link is useless after it is revoked or used up. Older invite links are marked "Old invite link" in Manage access, and Replace swaps one for a new link with the same access and turns the old one off.
 - **Hippius's main window can only reach the files you choose.** It can no longer read other files in your home folder or open any file on your computer; files you pick or drop, and files in your synced folders, work as before.
+- **Adding a symbolic link to a file now asks for the file it points to.** Hippius no longer copies or counts the file such a link leads to, and moving between drives only ever changes files inside the drives involved.
 - **New folder links no longer contain the key to your whole drive.** Once Hippius turns this on, a folder link holds a key of its own, so a link that was forwarded or leaked stops working for good when you revoke it, unless someone had already opened it. Older folder links are marked "Old link" in Shared Links, and Reshare swaps one for a new link to the same folder (with a new password if it had one) and turns the old one off.
+- **A support ticket can only carry a file you picked.** Attachments come only from the file picker, and a file over 20 MB is turned down when you pick it, with the reason, instead of failing after you send.
 - **New file links no longer contain the file's key.** A file link made from the app holds a key of its own, and Hippius hands over the file's key only to someone who opens the link, so a link that was forwarded or leaked stops working for good once you revoke it, unless someone had already opened it. Copy link, chat previews, comments and viewer emails work as before for links made on this computer.
+- **New screenshot, recording and Copy link links now expire after 30 days.** You can choose a different time, or Never, in Settings (under Screenshots & Recording, or Sync & Storage where screen capture is not available).
 - **"Mentioned you" only shows when a comment really mentions you.** A comment can no longer claim to mention you without your name in its text, and drive and link details are checked before Hippius sends them.
+- **Only the main window can create links or invite people.** Creating or changing share links, inviting people to a drive, approving invitations, resolving sync conflicts and starting or stopping virtual machines now work only from the main Hippius window. The menu bar's Copy link still makes a link for the file you pick.
 - **Your recovery password is never kept unencrypted on this computer, and signing out locks everything that depends on it.** Signing back in asks for that password, even when Hippius holds no copy of your key.
 
 ### Changed
@@ -327,6 +335,7 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 - **Clearer link rules.** The Watermark card says "Date, and email when known", the first-open email switch says it covers every link, and a password link's NDA card says why it can't have one.
 - **Beta updates show their release notes.** The update dialog on the beta channel now lists what changed, instead of only "Beta Build".
 - **Hippius uses less memory when it is left running for days, most of all on Windows.** Windows kept a little memory for every update the app's windows received and never gave it back. The app now sends its windows far fewer of those, and refreshes a window that has been hidden or minimized for a couple of hours to give the rest back.
+- **On Windows, a Hippius window left open on screen no longer grows for days.** After six hours with no clicks or typing it refreshes itself to give its memory back, whether it sits behind your other windows or in front of a locked screen. It waits while you have a dialog open or unsent text in a box.
 - **A person's link made from a link with an NDA now asks them to accept it.** Hippius adds your NDA to each new person's link as it is made, so the link opens for them once they accept. If that cannot be done, the link says so and offers Try again instead of sending a link that would not open. Adding people on a free plan now says links per person come with paid Drive plans.
 - **A move between drives that stopped half way no longer holds space for a day.** If Hippius closed while moving files to another drive, it now cancels that unfinished move the next time you sign in, so the destination's space comes back at once.
 - **Folders that hold only empty folders can move to another drive.** Before, Hippius refused them.
@@ -636,6 +645,8 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
   including the 30-day deletion notice) or Upgrade (full plan, files stay).
   Right-click upload items are disabled the same way. Backend write checks
   remain the last line of defence.
+- Setting an unlock password no longer stops drives from opening on this computer.
+- A recovery phrase pasted with extra spaces, line breaks or capital letters now works everywhere it is used.
 
 ### Added
 

@@ -373,3 +373,41 @@ describe("the capture bar's options, here as well", () => {
     expect(screen.queryByRole("switch", { name: "Save a copy of recordings to the Desktop" })).toBeNull();
   });
 });
+
+// F-31: capture and quick links expire after Rust's default (30 days) unless
+// the user chose otherwise; "Never" stays a choice.
+describe("how long capture and quick links last", () => {
+  const pressed = (name: string) =>
+    within(screen.getByRole("group", { name: "Links expire after" })).getByRole("button", { name });
+
+  it("shows Rust's default as selected when nothing was chosen, and says it", async () => {
+    stored = { ...OPTIONS, linkExpiry: null, defaultLinkExpiry: "30d" };
+    setup();
+    await screen.findByRole("group", { name: "Links expire after" });
+    expect(within(screen.getByRole("region", { name: "Sharing" })).getByRole("group", { name: "Links expire after" })).toBeInTheDocument();
+    expect(pressed("30 days")).toHaveAttribute("aria-pressed", "true");
+    expect(pressed("Never")).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByText(/Unless you choose, links expire after 30 days\./)).toBeInTheDocument();
+  });
+
+  it("shows a saved Never as chosen, and saves a new choice with the rest of the options", async () => {
+    stored = { ...OPTIONS, linkExpiry: "never", defaultLinkExpiry: "30d" };
+    setup();
+    await screen.findByRole("group", { name: "Links expire after" });
+    expect(pressed("Never")).toHaveAttribute("aria-pressed", "true");
+    expect(pressed("30 days")).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(pressed("7 days"));
+    await waitFor(() =>
+      expect(tauri.core.invoke).toHaveBeenCalledWith("capture_set_options", {
+        options: { ...OPTIONS, linkExpiry: "7d", defaultLinkExpiry: "30d" },
+      }),
+    );
+    await waitFor(() => expect(pressed("7 days")).toHaveAttribute("aria-pressed", "true"));
+  });
+
+  it("offers no row to a backend that names no default", async () => {
+    setup();
+    await screen.findByRole("switch", { name: "Copy a share link after capture" });
+    expect(screen.queryByRole("group", { name: "Links expire after" })).toBeNull();
+  });
+});
