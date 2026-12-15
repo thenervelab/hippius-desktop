@@ -7,6 +7,7 @@ import {
 import DashboardTitleWrapper from "@/components/dashboard-title-wrapper";
 import PageHeader from "./PageHeader";
 import StorageOverviewCard from "./storage-overview";
+import RecentStrip from "./RecentStrip";
 import NoStoragePlanBanner from "./NoStoragePlanBanner";
 import OverQuotaBanner from "./OverQuotaBanner";
 import Drive from "@/app/components/page-sections/drive/DriveContainer";
@@ -42,10 +43,11 @@ const Home: React.FC = () => {
             <NoStoragePlanBanner className="mb-3" />
             <OverQuotaBanner className="mb-3" />
 
-            {/* The storage card and what is in it, in one card: the usage
-                bars are the breakdown by file type or upload source. */}
-            <div className="mb-3 grid w-full grid-cols-1 gap-3.5">
+            {/* The storage card (with its usage bars) beside the latest
+                uploads, split as the design splits the row. */}
+            <div className="mb-3 grid w-full grid-cols-1 gap-3.5 @4xl:grid-cols-[minmax(0,508fr)_minmax(0,699fr)]">
               <StorageOverviewCard />
+              <RecentStrip />
             </div>
 
             {/* `pb-10` mirrors the drive page's bottom gap: the recent-files
