@@ -7,7 +7,7 @@ import {
 import DashboardTitleWrapper from "@/components/dashboard-title-wrapper";
 import PageHeader from "./PageHeader";
 import StorageOverviewCard from "./storage-overview";
-import DriveBreakdownCard from "./breakdown/DriveBreakdownCard";
+import RecentStrip from "./RecentStrip";
 import NoStoragePlanBanner from "./NoStoragePlanBanner";
 import OverQuotaBanner from "./OverQuotaBanner";
 import Drive from "@/app/components/page-sections/drive/DriveContainer";
@@ -34,7 +34,7 @@ const Home: React.FC = () => {
               with the room to show them properly. Capture sits in the
               Recent Files toolbar beside Folder and File, as it does in a
               drive's toolbar, not up here on its own. */}
-          <PageHeader showPlanCard={false} />
+          <PageHeader title="My Drive" showPlanCard={false} />
           <div className="mt-3">
             {/* Above the pair, not inside either one: it is about both
                 of them, and it is the only thing on the page worth
@@ -43,37 +43,11 @@ const Home: React.FC = () => {
             <NoStoragePlanBanner className="mb-3" />
             <OverQuotaBanner className="mb-3" />
 
-            {/* One card, not two. The Plan card beside this one restated the
-                plan name and the allowance the storage card was already
-                showing, from the same get_storage_overview fetch, so the
-                pair said one thing twice and only its button was new. That
-                button now sits in this card, next to the reading it acts on.
-
-                Still capped, and ONLY here: the banner above and Recent
-                Files below stay full-bleed, which is the page's intended
-                shape. This card is the exception because its content does
-                not grow with the window, where the files table genuinely
-                uses every pixel it is given for filenames. A page-wide cap
-                was tried and reverted for exactly that reason. */}
-            {/* Two cards: how full the drive is, and what is in it. The
-                breakdown holds both of its views behind a tab rather than
-                taking a card each, which is what kept this row at two.
-
-                Three cards was tried and read badly: each sat a third wide,
-                and below the three-across breakpoint they stacked into a
-                column of near-identical bar charts, the same shape twice.
-                Two cards at half the row is the width each actually has
-                content for, and it is the shape the console uses.
-
-                Full bleed, like Recent Files below it. The row used to be
-                capped, from when a single card sat here and stretched into
-                an empty banner past about 700px. Split in half, each card
-                is half of whatever the window gives, so the cap was holding
-                the row narrower than the page for a reason that no longer
-                applied. */}
-            <div className="mb-3 grid w-full grid-cols-1 gap-3 @4xl:grid-cols-2">
+            {/* The storage card (with its usage bars) beside the latest
+                uploads, split as the design splits the row. */}
+            <div className="mb-3 grid w-full grid-cols-1 gap-3.5 @4xl:grid-cols-[minmax(0,508fr)_minmax(0,699fr)]">
               <StorageOverviewCard />
-              <DriveBreakdownCard />
+              <RecentStrip />
             </div>
 
             {/* `pb-10` mirrors the drive page's bottom gap: the recent-files
