@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useAtomValue } from "jotai";
-import { HippiusBrandMark } from "@/components/ui/HippiusBrandMark";
+import { HippiusFlatLogo } from "@/components/ui/icons";
 import { sidebarCollapsedAtom } from "@/components/sidebar/sideBarAtoms";
 import cn from "@/app/lib/utils/cn";
 import { TITLEBAR_BAND_H_54, titlebarClearanceClass } from "@/app/lib/utils/platformChrome";
@@ -37,15 +37,22 @@ const TopBarLogoMenu = () => {
           data-tauri-drag-region
           className="flex items-center gap-[8px] px-[4px] py-[5px]"
         >
-          <HippiusBrandMark
-            logoClassName="shrink-0"
-            textClassName={cn(
-              "overflow-hidden whitespace-nowrap transition-all duration-300 ease-in-out",
+          <HippiusFlatLogo className="size-6 shrink-0 text-primary-50 dark:text-primary-60" />
+          <span
+            className={cn(
+              "flex items-baseline gap-1.5 overflow-hidden whitespace-nowrap transition-all duration-300 ease-in-out",
               collapsed
                 ? "max-w-0 opacity-0 -ml-[8px]"
                 : "max-w-[160px] opacity-100",
             )}
-          />
+          >
+            <span className="text-[15.65px] font-medium leading-5 text-drive-text">
+              Hippius
+            </span>
+            <span className="font-mono text-[12.17px] font-medium uppercase leading-4 text-drive-wordmark">
+              Drive
+            </span>
+          </span>
         </div>
       ) : null}
     </div>

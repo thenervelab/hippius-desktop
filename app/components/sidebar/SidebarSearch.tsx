@@ -13,6 +13,12 @@ import DeleteFileConfirmDialog from "@/app/components/page-sections/drive/Delete
 
 interface SidebarSearchProps {
   collapsed?: boolean;
+  /**
+   * `topbar` draws the 248x36 "Search Files" field of the top bar; `sidebar`
+   * (the default) keeps the field that sat in the sidebar. Either way this is
+   * the one mount of the palette, the preview and the Cmd/Ctrl+F shortcut.
+   */
+  variant?: "sidebar" | "topbar";
 }
 
 // The sidebar field is now a trigger: clicking it (or ⌘/Ctrl+F) opens a
@@ -20,7 +26,10 @@ interface SidebarSearchProps {
 // anchored dropdown. The palette owns the query, the cross-drive search, and
 // the "last uploads" empty state; this component only owns the trigger chrome
 // and the preview dialogs a selected file opens into.
-const SidebarSearch: React.FC<SidebarSearchProps> = ({ collapsed = false }) => {
+const SidebarSearch: React.FC<SidebarSearchProps> = ({
+  collapsed = false,
+  variant = "sidebar",
+}) => {
   const [searchOpen, setSearchOpen] = useState(false);
   const [selectedFile, setSelectedFile] = useState<FormattedUserFile | null>(
     null,
@@ -92,7 +101,26 @@ const SidebarSearch: React.FC<SidebarSearchProps> = ({ collapsed = false }) => {
 
   return (
     <>
-      {collapsed ? (
+      {variant === "topbar" ? (
+        <button
+          type="button"
+          aria-label="Search Files"
+          aria-haspopup="dialog"
+          onClick={() => setSearchOpen(true)}
+          className={cn(
+            "flex h-9 w-[248px] min-w-[150px] shrink items-center gap-2 rounded-lg border border-drive-border bg-drive-muted px-2.5 py-[7px] text-left",
+            "transition-colors hover:bg-drive-row-active focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-drive-border-strong",
+          )}
+        >
+          <span className="flex size-[18px] flex-shrink-0 items-center justify-center text-drive-text/30">
+            <Icons.Search className="size-[18px]" />
+          </span>
+          <span className="min-w-0 flex-1 truncate text-[16px] font-medium leading-[22px] tracking-[-0.32px] text-drive-text/30">
+            Search Files
+          </span>
+          <SearchShortcutHint />
+        </button>
+      ) : collapsed ? (
         <button
           type="button"
           aria-label="Search Files"

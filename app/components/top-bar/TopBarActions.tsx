@@ -1,12 +1,52 @@
 "use client";
 
+import { forwardRef } from "react";
+
 import VPNMenu from "@/components/dashboard-title-wrapper/vpn-menu";
 import NotificationMenu from "@/components/dashboard-title-wrapper/notifications-menu";
+import SidebarSearch from "@/components/sidebar/SidebarSearch";
+import NewMenu from "@/components/new-menu/NewMenu";
 import { VPN_FEATURE_ENABLED } from "@/app/lib/featureFlags";
+import { cn } from "@/app/lib/utils";
+import TopBarPlanChip from "./TopBarPlanChip";
 
+// forwardRef and prop spreading so Radix's `Trigger asChild` can hand this
+// button its ref, aria state and handlers.
+const NewButton = forwardRef<
+  HTMLButtonElement,
+  React.ButtonHTMLAttributes<HTMLButtonElement>
+>(({ className, ...props }, ref) => (
+  <button
+    ref={ref}
+    type="button"
+    className={cn(
+      "flex h-9 w-[120px] shrink-0 items-center justify-center gap-1.5 rounded-lg border border-drive-accent bg-drive-accent text-[16px] font-normal leading-[22px] tracking-[-0.32px] text-drive-on-accent transition-opacity",
+      "hover:opacity-90 data-[state=open]:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent focus-visible:ring-offset-2",
+      className,
+    )}
+    {...props}
+  >
+    <span aria-hidden>+</span>
+    New
+  </button>
+));
+NewButton.displayName = "NewButton";
+
+/**
+ * The top bar's page-wide actions, left to right: search, "+ New", the plan,
+ * the bell (and the VPN menu while its flag is on). The plan chip steps
+ * aside on narrow windows; the sidebar's storage card still carries the plan.
+ */
 const TopBarActions = () => {
   return (
-    <div className="flex items-center gap-[13px]">
+    <div className="flex items-center gap-3" data-tauri-drag-region>
+      <SidebarSearch variant="topbar" />
+      <NewMenu align="end">
+        <NewButton />
+      </NewMenu>
+      <div className="hidden min-[1180px]:block">
+        <TopBarPlanChip />
+      </div>
       {/* VPN is hidden behind a feature flag (code kept). See featureFlags.ts. */}
       {VPN_FEATURE_ENABLED && <VPNMenu className="" />}
       <NotificationMenu className="" />
