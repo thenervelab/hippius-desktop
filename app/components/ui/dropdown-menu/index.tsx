@@ -55,7 +55,7 @@ const DropdownMenuSubTrigger = React.forwardRef<
     ref={ref}
     className={cn(
       MENU_ITEM_CLASS,
-      "data-[state=open]:bg-drive-row-active",
+      "data-[state=open]:bg-drive-method-hover",
       inset && "pl-8",
       className,
     )}

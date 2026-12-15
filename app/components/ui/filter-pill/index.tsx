@@ -25,7 +25,7 @@ export const FILTER_PILL_CONTENT = cn(
 
 export const FILTER_PILL_ITEM = cn(
   "group/item flex w-full cursor-pointer items-center gap-2 rounded p-2 text-body-04 text-drive-text-menu outline-none transition-colors",
-  "hover:bg-drive-row-active focus:bg-drive-row-active",
+  "hover:bg-drive-method-hover focus:bg-drive-method-hover",
 );
 
 /** The pill's chevron, turned while the menu is open. */

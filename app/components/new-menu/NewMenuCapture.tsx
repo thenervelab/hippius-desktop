@@ -23,7 +23,7 @@ import { getCaptureShortcut } from "@/app/lib/tauri/capture";
 import { cn } from "@/app/lib/utils";
 
 const ITEM_CLASS =
-  "flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2 text-[14px] font-medium leading-[18px] tracking-[-0.28px] text-drive-text-menu outline-none transition-colors hover:bg-drive-row-active focus:bg-drive-row-active";
+  "flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2 text-[14px] font-medium leading-[18px] tracking-[-0.28px] text-drive-text-menu outline-none transition-colors hover:bg-drive-method-hover focus:bg-drive-method-hover";
 
 /**
  * The CAPTURE group of the sidebar's New menu: Record screen and Take

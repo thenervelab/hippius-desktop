@@ -122,7 +122,8 @@ export default function SidebarSlot() {
         // Animate ONLY width. `transform-gpu` promotes this fixed,
         // transparent column onto its own compositor layer so the page
         // behind it is not repainted on every frame of the slide.
-        "fixed inset-y-0 left-0 z-50 flex flex-col overflow-hidden bg-transparent transition-[width] duration-300 ease-in-out transform-gpu",
+        // On the chrome layer: over the page, under every dialog's backdrop.
+        "fixed inset-y-0 left-0 z-chrome flex flex-col overflow-hidden bg-transparent transition-[width] duration-300 ease-in-out transform-gpu",
         collapsed ? "w-[3.8125rem]" : "w-[16.4375rem]",
       )}
     >

@@ -39,7 +39,9 @@ interface UsageBarsProps {
 }
 
 const BAR = "h-full min-w-px flex-1";
-const ROW = "flex h-[61px] items-center gap-[3px] lg:gap-[6.5px]";
+/** Between any two bars, of one kind or of two. */
+const GAP = "gap-[var(--usage-gap)]";
+const ROW = cn("flex h-[61px] items-center [--usage-gap:3px] lg:[--usage-gap:6.5px]", GAP);
 
 /**
  * A row of thin bars split between the kinds of file in proportion to how
@@ -103,8 +105,13 @@ const UsageBars: FC<UsageBarsProps> = ({
                       <button
                         type="button"
                         aria-label={`${bucket.label.toLowerCase()}: ${countLabel(bucket.count)}`}
-                        className="flex h-full items-center gap-[3px] rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent lg:gap-[6.5px]"
-                        style={{ flex: bars[index] }}
+                        className={cn(
+                          "flex h-full items-center rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent",
+                          GAP,
+                        )}
+                        // Room for its own gaps first, then a share per bar,
+                        // so every bar in the row is the same width.
+                        style={{ flex: `${bars[index]} 1 calc(${bars[index] - 1} * var(--usage-gap))` }}
                         onMouseEnter={() => setHovered(bucket.key)}
                         onFocus={() => setHovered(bucket.key)}
                         onBlur={() => setHovered(null)}

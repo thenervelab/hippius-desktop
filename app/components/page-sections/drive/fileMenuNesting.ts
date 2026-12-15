@@ -25,7 +25,7 @@
 import type { ActionItem } from "@/app/components/ui/alt-table/TableActionMenu";
 
 import { createElement } from "react";
-import { Download, Share2 } from "lucide-react";
+import { Save, Share2 } from "lucide-react";
 
 type Bucket = "view" | "open" | "share" | "rename" | "star" | "move" | "save" | "extra" | "details" | "delete";
 
@@ -76,7 +76,7 @@ export function nestFileMenu(items: ActionItem[]): ActionItem[] {
     ...get("rename"),
     ...get("star"),
     ...get("move"),
-    ...submenu("Save", createElement(Download, { className: "size-4" }), get("save")),
+    ...submenu("Save", createElement(Save, { className: "size-4" }), get("save")),
     ...get("extra"),
     ...get("details"),
   ];

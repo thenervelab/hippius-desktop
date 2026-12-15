@@ -25,7 +25,7 @@ const NO_DRIVE_TO_UPLOAD_TO =
   "Set up a sync folder in Settings → Sync & Storage before uploading.";
 
 const ITEM_CLASS =
-  "flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2 text-[14px] font-medium leading-[18px] tracking-[-0.28px] text-drive-text-menu outline-none transition-colors hover:bg-drive-row-active focus:bg-drive-row-active";
+  "flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2 text-[14px] font-medium leading-[18px] tracking-[-0.28px] text-drive-text-menu outline-none transition-colors hover:bg-drive-method-hover focus:bg-drive-method-hover";
 
 /**
  * The "+ New" menu: a new folder, or an upload of files or of a folder.

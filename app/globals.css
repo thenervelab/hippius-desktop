@@ -841,6 +841,10 @@ body.body-scroll-locked {
 
 [data-sonner-toast] [data-content] {
   flex: 1 !important;
+}
+
+/* Room for the close button, on a toast that has one. */
+[data-sonner-toast]:has([data-close-button]) [data-content] {
   padding-right: 2rem !important;
 }
 
