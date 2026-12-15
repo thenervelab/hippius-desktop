@@ -166,11 +166,11 @@ const NoEntriesFound = ({
   return (
     <div
       className={cn(
-        "w-full  flex justify-center transition-all duration-200 overflow-hidden bg-grey-light-600 dark:bg-black-primary-bg p-8 sm:p-14 2xl:p-20 ",
+        "w-full  flex justify-center transition-all duration-200 overflow-hidden bg-drive-muted p-8 sm:p-14 2xl:p-20 ",
         fillHeight ? "items-stretch" : "items-center",
-        isDragging && "bg-gray-50/50 dark:bg-gray-900/50",
+        isDragging && onFileDrop && "bg-drive-accent/5",
         cardView &&
-          "border border-grey-dark-100 rounded-lg dark:border-black-300 ",
+          "rounded-lg border border-drive-border shadow-bevel",
         className,
       )}
       onDrop={onFileDrop ? handleDrop : undefined}
@@ -184,7 +184,7 @@ const NoEntriesFound = ({
         {/* Header */}
         <div
           className={cn(
-            "bg-white px-3 sm:px-5 py-4 dark:bg-[#161616]",
+            "bg-drive-surface px-3 sm:px-5 py-4",
             hasFooter ? "rounded-t-[12px]" : "rounded-[12px]",
           )}
         >
@@ -209,7 +209,7 @@ const NoEntriesFound = ({
                 <div className="flex items-start gap-5 w-full">
                   <h3
                     id={titleId}
-                    className="flex-1 text-[18px] font-medium leading-6 tracking-[-0.54px] text-[#171717] dark:text-white"
+                    className="flex-1 text-[18px] font-medium leading-6 tracking-[-0.54px] text-drive-text"
                   >
                     {title}
                   </h3>
@@ -218,13 +218,13 @@ const NoEntriesFound = ({
                       type="button"
                       onClick={onClose}
                       aria-label="Dismiss"
-                      className="shrink-0 flex items-center justify-center rounded-full p-[2px] text-[#171717] dark:text-white opacity-70 hover:opacity-100 transition-opacity"
+                      className="shrink-0 flex items-center justify-center rounded-full p-[2px] text-drive-text opacity-70 hover:opacity-100 transition-opacity"
                     >
                       <X className="size-5" />
                     </button>
                   )}
                 </div>
-                <p className="text-[16px] font-medium leading-6 tracking-[-0.48px] text-[#52525c] dark:text-white dark:opacity-50">
+                <p className="text-[16px] font-medium leading-6 tracking-[-0.48px] text-drive-text-account dark:text-drive-text-subtle">
                   {isDragging ? dragDescription : description}
                 </p>
               </div>
@@ -234,7 +234,7 @@ const NoEntriesFound = ({
 
         {/* Footer */}
         {hasFooter && (
-          <div className="bg-white border-t border-[#ebebeb] px-3 sm:px-5 py-[14px] rounded-b-[12px] dark:bg-[#161616] dark:border-[#313131]">
+          <div className="bg-drive-surface border-t border-drive-border px-3 sm:px-5 py-[14px] rounded-b-[12px]">
             {hasButtons && (
               <div className="flex gap-4 items-center justify-end">
                 {secondaryButtonText && (
@@ -254,8 +254,7 @@ const NoEntriesFound = ({
                     className={cn(
                       "flex-1 h-9 rounded-[10px] gap-1 px-3 py-2",
                       "text-[14px] font-medium tracking-[-0.28px]",
-                      "!bg-white !text-[#5c5c5c] border border-[#ebebeb] shadow-[0px_1px_2px_0px_rgba(10,13,20,0.03)] hover:!bg-grey-light-700",
-                      "dark:!bg-[rgba(255,255,255,0.03)] dark:!text-white dark:border-[#313131] dark:hover:!bg-[#2c2c2c]",
+                      "!bg-drive-surface !text-drive-text-muted border border-drive-border shadow-bevel hover:!bg-drive-method-hover",
                     )}
                   >
                     {isSecondaryLoading ? (
@@ -275,7 +274,7 @@ const NoEntriesFound = ({
                         <TooltipTrigger asChild>
                           <button
                             disabled
-                            className="flex-1 h-9 rounded-[10px] flex items-center justify-center gap-1.5 bg-grey-90 border border-grey-80 text-grey-50 cursor-not-allowed text-sm font-medium"
+                            className="flex-1 h-9 rounded-[10px] flex items-center justify-center gap-1.5 bg-drive-muted border border-drive-border text-drive-text-muted cursor-not-allowed text-sm font-medium"
                           >
                             <Upload className="size-4" />
                             <span>{buttonText}</span>
