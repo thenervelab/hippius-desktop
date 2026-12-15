@@ -4,26 +4,21 @@
 
 import type { SharePhase } from "@/app/lib/tauri/shares";
 
-import type { FolderKind } from "./shareFlow";
-
-export const DIALOG_TITLE = "Share via link";
+export function dialogTitle(isFolder: boolean): string {
+  return isFolder ? "Share folder link" : "Share link";
+}
 
 // ---- Choosing
 
-export const SHARE_ACCESS = "Share access";
-export const ACCESS_PUBLIC = "Anyone with the link";
-export const ACCESS_PRIVATE = "Password protected";
-export const PASSWORD = "Password";
+export const EXPIRES = "Expires";
+/** The expiry control's accessible name. */
 export const LINK_EXPIRES = "Link expires";
+export const REQUIRE_PASSWORD = "Require a password";
+export const PASSWORD = "Password";
+export const PASSWORD_NOTE = "Send this separately. It can't be recovered or changed later.";
 export const CREATE_LINK = "Create share link";
 export const CANCEL = "Cancel";
 export const MEASURING = "Measuring…";
-
-export function publicAccessNote(folderKind: FolderKind | null): string {
-  return `Anyone with the link can view and download this ${folderKind !== null ? "folder" : "file"}.`;
-}
-export const PRIVATE_ACCESS_NOTE =
-  "The link can't be opened without this password. Send it separately. It can't be recovered or changed later.";
 
 export function passwordTooShortNote(minLength: number): string {
   return `Use at least ${minLength} characters.`;
@@ -42,7 +37,7 @@ export const PASSWORD_NO_COMMENTS = "Comments aren't offered for a password link
 export const REFUSAL_WAY_BACK =
   "Once that is fixed, right-click the folder in Finder and choose Share with Hippius again.";
 export const RECENTLY_MODIFIED =
-  "Modified moments ago — if it is still downloading, wait for it to finish before sharing.";
+  "Modified moments ago. If it is still downloading, wait for it to finish before sharing.";
 
 /**
  * What the user is agreeing to when they share a folder: a LIVE link. The
@@ -51,7 +46,7 @@ export const RECENTLY_MODIFIED =
  * web app's notice; the sender must not believe the link is frozen).
  */
 export const FOLDER_LIVE_NOTICE =
-  "Recipients can browse the folder and download files; the link always shows the current contents.";
+  "Recipients can browse the folder and download files. The link always shows the current contents.";
 
 /**
  * What the user agrees to when they share a folder from outside their
@@ -65,7 +60,6 @@ export const FOLDER_COPY_NOTICE =
 // ---- Running
 
 export const CREATING_LINK = "Creating share link…";
-export const LARGE_FILES_NOTE = "Large files can take a while to encrypt and upload.";
 
 /** Phase-aware status line; the indeterminate copy doubles as the v1 placeholder. */
 export function runningLabel(phase: SharePhase | undefined): string {
@@ -97,6 +91,13 @@ export function shareReplaced(name: string): string {
 /** Under the finished link's switches when one asked for did not turn on. */
 export const SWITCHES_NOT_ON = "Some of the settings you chose couldn't be turned on. Check them below and try again.";
 
+/** The expiry line and its date picker, once the link exists. */
+export const endsOn = (day: string) => `Ends ${day}`;
+export const PICK_DATE = "Pick a date";
+export const ENDS_ON = "Ends on";
+
+/** The link field's accessible name. */
+export const SHARE_LINK = "Share link";
 export const COPY_LINK = "Copy link";
 export const COPY_PASSWORD = "Copy password";
 export const COPIED = "Copied!";

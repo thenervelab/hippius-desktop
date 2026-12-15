@@ -1,8 +1,9 @@
 "use client";
 
-import { SettingsToggle } from "@/app/components/page-sections/settings/SettingsToggle";
+import ToggleSwitch from "@/components/ui/ToggleSwitch";
 
 import { CHAT_PREVIEW, CHAT_PREVIEW_NOTE } from "./copy";
+import SettingRow from "./SettingRow";
 
 /**
  * "Show a preview in chats": with it on, chat apps show a picture of the
@@ -20,21 +21,11 @@ export default function ChatPreviewSwitch({
   onChange: (next: boolean) => void;
 }) {
   return (
-    <div className="mt-3 flex flex-col gap-1">
-      <div className="flex items-center justify-between gap-3">
-        <span className="text-xs font-medium text-grey-30 dark:text-grey-dark-700">
-          {CHAT_PREVIEW}
-        </span>
-        <SettingsToggle
-          ariaLabel={CHAT_PREVIEW}
-          checked={checked}
-          disabled={disabled}
-          onCheckedChange={onChange}
-        />
-      </div>
-      <p className="text-xs text-grey-50 dark:text-grey-dark-600">
-        {CHAT_PREVIEW_NOTE}
-      </p>
+    <div className="flex flex-col">
+      <SettingRow label={CHAT_PREVIEW}>
+        <ToggleSwitch ariaLabel={CHAT_PREVIEW} checked={checked} disabled={disabled} onChange={onChange} />
+      </SettingRow>
+      <p className="-mt-1 pb-1 text-body-04 text-drive-text-subtle">{CHAT_PREVIEW_NOTE}</p>
     </div>
   );
 }

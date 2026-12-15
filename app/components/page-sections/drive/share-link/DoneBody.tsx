@@ -1,10 +1,10 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState } from "react";
-import { Check } from "lucide-react";
+import { useState } from "react";
+import { ExternalLink } from "lucide-react";
 
 import { Button, Icons } from "@/components/ui";
-import { cn } from "@/lib/utils";
+import IconButton from "@/components/ui/IconButton";
 import { LinkRules } from "@/components/page-sections/shares/rules/LinkRules";
 import RecipientLinks from "@/components/page-sections/shares/insights/RecipientLinks";
 import type { ShareLink } from "@/app/lib/tauri/shares";
@@ -12,7 +12,6 @@ import LinkEngagementSwitches from "../LinkEngagementSwitches";
 import { FirstViewEmailSwitch, SecureLinkSection } from "../SecureLinkSection";
 import ChatPreviewSwitch from "./ChatPreviewSwitch";
 import {
-  COPIED,
   COPY_LINK,
   COPY_PASSWORD,
   DONE,
@@ -20,10 +19,22 @@ import {
   PASSWORD,
   REVOKE,
   SEND_PASSWORD_SEPARATELY,
+  SHARE_LINK,
 } from "./copy";
+import DialogFooter from "./DialogFooter";
+import { FinishedLinkExpiryRow } from "./ExpiryRow";
+import LinkField, { CopyButton } from "./LinkField";
 import { withoutPasswordComments, type Engagement, type ExpiryEdit } from "./shareFlow";
 import { useFinishedLink } from "./useFinishedLink";
 
+/** A read-only value in a `LinkField`: an input, so a click selects it all. */
+const FIELD_VALUE = "min-w-0 flex-1 truncate bg-transparent text-body-03 text-drive-text outline-none";
+
+/**
+ * The link just made: the link to copy or open, its password (shown here and
+ * never again), its expiry and switches, its rules and links per person, and
+ * Revoke beside Done.
+ */
 export default function DoneBody({
   link,
   fileName,
@@ -79,99 +90,99 @@ export default function DoneBody({
   } = useFinishedLink({ link, password, chatPreview, engagement, expiry, onCopy });
   // A rule's editor is open in place of the rest of the dialog.
   const [rulePushed, setRulePushed] = useState(false);
-  const urlRef = useRef<HTMLTextAreaElement>(null);
-  useLayoutEffect(() => {
-    const el = urlRef.current;
-    if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${el.scrollHeight}px`;
-  }, [link.shareUrl]);
 
-  // The URL is rendered inside a textarea (not a div) so that:
-  //   (1) `findByDisplayValue` keeps working in the test suite, and
-  //   (2) users can select-all + Cmd-C on a long URL on browsers
-  //       where the inline copy button isn't reachable.
   return (
-    <div className="font-geist">
+    <>
       {!rulePushed && (
-        <>
-      <div
-        className={cn(
-          "mb-6 flex items-start gap-2 rounded-[8px] border p-3",
-          "border-grey-80 bg-white",
-          "dark:border-[#494949] dark:bg-[#1f1f1f]",
-        )}
-      >
-        <textarea
-          ref={urlRef}
-          readOnly
-          value={link.shareUrl}
-          onFocus={(e) => e.currentTarget.select()}
-          rows={1}
-          className={cn(
-            "flex-1 resize-none overflow-hidden break-all bg-transparent font-mono text-xs outline-none",
-            "text-grey-10 dark:text-grey-dark-800",
-          )}
-        />
-        <button
-          type="button"
-          onClick={copyLink}
-          title={copied ? COPIED : COPY_LINK}
-          aria-label={COPY_LINK}
-          className={cn(
-            "shrink-0 rounded-md border px-1.5 py-1 transition-colors",
-            copied
-              ? "border-success-90 bg-success-100 text-success-50 dark:border-success-50/60 dark:bg-success-50/10 dark:text-success-50"
-              : cn(
-                  "border-grey-80 bg-grey-90 text-grey-10 hover:bg-grey-80",
-                  "dark:border-[#494949] dark:bg-[#2c2c2c] dark:text-white dark:hover:bg-[#363636]",
-                ),
-          )}
+        <LinkField
+          actions={
+            <>
+              <IconButton label={OPEN_IN_BROWSER} showTitle size="xs" onClick={() => void onOpen()}>
+                <ExternalLink />
+              </IconButton>
+              <CopyButton label={COPY_LINK} copied={copied} onCopy={() => void copyLink()} />
+            </>
+          }
         >
-          {copied ? (
-            <Check className="size-4" />
-          ) : (
-            <Icons.Copy className="size-4" />
-          )}
-        </button>
-      </div>
-
-      {chatPreview && !password && (
-        <div className="-mt-3 mb-6">
-          <ChatPreviewSwitch
-            checked={previewOn}
-            disabled={previewSaving}
-            onChange={(next) => void changePreview(next)}
+          <input
+            readOnly
+            aria-label={SHARE_LINK}
+            value={link.shareUrl}
+            onFocus={(e) => e.currentTarget.select()}
+            className={FIELD_VALUE}
           />
-        </div>
+        </LinkField>
       )}
 
-      {engagement && switches && (
-        <div className="-mt-3 mb-6">
-          <LinkEngagementSwitches
-            offered={withoutPasswordComments(engagement.offered, Boolean(password))}
-            value={switches}
-            disabled={switchesSaving}
-            switchesInPlan={engagement.switchesInPlan}
-            onChange={(next) => void changeSwitches(next)}
-            onUpgrade={onUpgrade}
-          />
-          {switchesNote && (
-            <p role="status" className="mt-2 text-xs leading-[1.45] text-error-50 dark:text-error-70">
-              {switchesNote}
-            </p>
-          )}
-        </div>
-      )}
+      <SecureLinkSection>
+        {!rulePushed && (
+          <>
+            {password && (
+              <div className="flex flex-col gap-1.5 pb-2">
+                <p className="text-body-03 text-drive-text-menu">{PASSWORD}</p>
+                <LinkField
+                  actions={
+                    <CopyButton
+                      label={COPY_PASSWORD}
+                      copied={copiedPassword}
+                      onCopy={() => void copyPassword()}
+                    />
+                  }
+                >
+                  <input
+                    readOnly
+                    aria-label={PASSWORD}
+                    value={password}
+                    onFocus={(e) => e.currentTarget.select()}
+                    className={`${FIELD_VALUE} font-mono`}
+                  />
+                </LinkField>
+                <p className="text-body-04 text-drive-text-muted">{SEND_PASSWORD_SEPARATELY}</p>
+              </div>
+            )}
 
-        </>
-      )}
+            <FinishedLinkExpiryRow
+              ttl={ttl}
+              expiresAt={expiresAt}
+              saving={expirySaving}
+              onChange={expiry.by ? (next) => void changeExpiry(next) : undefined}
+              onDate={expiry.by === "file" ? (day) => void changeExpiryDate(day) : undefined}
+            />
 
-      <SecureLinkSection className="mb-6">
-        {/* The link's rules as cards; a card's editor opens in place of the
-            dialog's other rows, with a back arrow. Gate and NDA are file
-            links only (Rust leaves the NDA out on a password link). */}
+            {engagement && switches && (
+              <>
+                <LinkEngagementSwitches
+                  offered={withoutPasswordComments(engagement.offered, Boolean(password))}
+                  value={switches}
+                  disabled={switchesSaving}
+                  switchesInPlan={engagement.switchesInPlan}
+                  onChange={(next) => void changeSwitches(next)}
+                  onUpgrade={onUpgrade}
+                />
+                {switchesNote && (
+                  <p role="status" className="pt-1 text-body-04 text-drive-danger">
+                    {switchesNote}
+                  </p>
+                )}
+              </>
+            )}
+
+            {chatPreview && !password && (
+              <ChatPreviewSwitch
+                checked={previewOn}
+                disabled={previewSaving}
+                onChange={(next) => void changePreview(next)}
+              />
+            )}
+          </>
+        )}
+
+        {/* The link's other rules as cards; a card's editor opens in place of
+            the dialog's other rows, with a back arrow. Gate and NDA are file
+            links only (Rust leaves the NDA out on a password link). The
+            expiry has its own row above, so it gets no card here. */}
         <LinkRules
+          className={rulePushed ? undefined : "mt-2"}
           shareToken={engagement ? link.shareToken : null}
           fileName={fileName}
           download={engagement ? download : null}
@@ -182,121 +193,42 @@ export default function DoneBody({
           watermarkRefused={watermarkRefused}
           savingSwitches={switchesSaving}
           switchesInPlan={engagement?.switchesInPlan ?? null}
-          expiresAt={expiresAt}
-          expiry={
-            expiry.by
-              ? {
-                  ttl,
-                  saving: expirySaving,
-                  onChange: (next) => void changeExpiry(next),
-                  onDate: expiry.by === "file" ? (day) => void changeExpiryDate(day) : undefined,
-                }
-              : null
-          }
-          passwordOn={Boolean(password)}
+          expiresAt={undefined}
+          passwordOn={engagement ? Boolean(password) : null}
           onUpgrade={onUpgrade}
           onPushedChange={setRulePushed}
         />
+
         {!rulePushed && (
           <>
-        {password && (
-          <div className="mt-3">
-            <p className="mb-1.5 text-xs font-medium text-grey-30 dark:text-grey-dark-700">
-              {PASSWORD}
-            </p>
-            <div
-              className={cn(
-                "flex items-center gap-2 rounded-[8px] border p-3",
-                "border-grey-80 bg-white",
-                "dark:border-[#494949] dark:bg-[#1f1f1f]",
-              )}
-            >
-              <input
-                readOnly
-                value={password}
-                onFocus={(e) => e.currentTarget.select()}
-                className={cn(
-                  "flex-1 bg-transparent font-mono text-xs outline-none",
-                  "text-grey-10 dark:text-grey-dark-800",
-                )}
-              />
-              <button
-                type="button"
-                onClick={copyPassword}
-                title={copiedPassword ? COPIED : COPY_PASSWORD}
-                aria-label={COPY_PASSWORD}
-                className={cn(
-                  "shrink-0 rounded-md border px-1.5 py-1 transition-colors",
-                  copiedPassword
-                    ? "border-success-90 bg-success-100 text-success-50 dark:border-success-50/60 dark:bg-success-50/10 dark:text-success-50"
-                    : cn(
-                        "border-grey-80 bg-grey-90 text-grey-10 hover:bg-grey-80",
-                        "dark:border-[#494949] dark:bg-[#2c2c2c] dark:text-white dark:hover:bg-[#363636]",
-                      ),
-                )}
-              >
-                {copiedPassword ? (
-                  <Check className="size-4" />
-                ) : (
-                  <Icons.Copy className="size-4" />
-                )}
-              </button>
-            </div>
-            <p className="mt-1.5 text-xs text-grey-50 dark:text-grey-dark-600">
-              {SEND_PASSWORD_SEPARATELY}
-            </p>
-          </div>
-        )}
-        {/* File links only; Rust offers it only on a server with links per person. */}
-        {engagement && <RecipientLinks shareToken={link.shareToken} onUpgrade={onUpgrade} />}
-        {/* The link's own email setting is for file links only, like links per person. */}
-        <FirstViewEmailSwitch
-          viewsCounted={Boolean(switches?.insights)}
-          shareToken={engagement ? link.shareToken : undefined}
-        />
+            {/* File links only; Rust offers it only on a server with links per person. */}
+            {engagement && <RecipientLinks shareToken={link.shareToken} onUpgrade={onUpgrade} />}
+            {/* The link's own email setting is for file links only, like links per person. */}
+            <FirstViewEmailSwitch
+              viewsCounted={Boolean(switches?.insights)}
+              shareToken={engagement ? link.shareToken : undefined}
+            />
           </>
         )}
       </SecureLinkSection>
 
       {!rulePushed && (
-
-      <div className="flex flex-col gap-3">
-        <Button
-          type="button"
-          variant="primary"
-          size="auto"
-          onClick={onOpen}
-          className={cn(
-            "h-[52px] w-full rounded-[6px] border text-base font-normal tracking-[-0.36px]",
-            "border-[#3167DD] bg-[#3167DD] text-white",
-            "hover:bg-[#2454c4] hover:border-[#2454c4]",
-            "dark:hover:bg-[#2a5ad0] dark:hover:border-[#2a5ad0]",
-          )}
-        >
-          {OPEN_IN_BROWSER}
-        </Button>
-        <Button
-          type="button"
-          variant="defaultStable"
-          size="auto"
-          onClick={onClose}
-          className="h-[52px] w-full rounded-[6px] text-base font-normal tracking-[-0.36px]"
-        >
-          {DONE}
-        </Button>
-        <button
-          type="button"
-          onClick={onRevoke}
-          className={cn(
-            "mx-auto mt-1 flex items-center gap-1.5 text-xs font-medium transition-colors",
-            "text-error-70 hover:text-error-60",
-          )}
-        >
-          <Icons.Trash className="size-3.5" />
-          {REVOKE}
-        </button>
-      </div>
+        <DialogFooter>
+          <Button
+            type="button"
+            variant="destructiveSoft"
+            size="xs"
+            className="mr-auto"
+            onClick={() => void onRevoke()}
+          >
+            <Icons.Trash className="size-3.5" aria-hidden />
+            {REVOKE}
+          </Button>
+          <Button type="button" variant="primary" size="xs" className="min-w-[89px]" onClick={onClose}>
+            {DONE}
+          </Button>
+        </DialogFooter>
       )}
-    </div>
+    </>
   );
 }

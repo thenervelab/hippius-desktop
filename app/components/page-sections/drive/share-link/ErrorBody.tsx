@@ -3,8 +3,9 @@
 import { AlertCircle } from "lucide-react";
 
 import { Button } from "@/components/ui";
-import { cn } from "@/lib/utils";
 import { CLOSE, CREATE_FAILED, TRY_AGAIN } from "./copy";
+import DialogFooter from "./DialogFooter";
+import ItemLine from "./ItemLine";
 
 export default function ErrorBody({
   message,
@@ -22,54 +23,25 @@ export default function ErrorBody({
   onClose: () => void;
 }) {
   return (
-    <div className="font-geist">
-      <div className="mb-6 flex items-start gap-2 rounded-md border border-error-90 bg-error-100/40 px-3 py-2.5 dark:border-error-30/60 dark:bg-error-30/10">
-        <AlertCircle className="mt-0.5 size-4 shrink-0 text-error-70" />
+    <>
+      {filename && <ItemLine name={filename} />}
+      <div className="flex items-start gap-2 rounded-lg border border-drive-danger/30 bg-drive-danger-soft p-3">
+        <AlertCircle aria-hidden className="mt-0.5 size-4 shrink-0 text-drive-danger" />
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-medium text-error-70">
-            {CREATE_FAILED}
-          </p>
-          {filename && (
-            <p
-              className="mt-1 break-all text-sm text-grey-20 dark:text-grey-dark-800"
-              title={filename}
-            >
-              {filename}
-            </p>
-          )}
-          <p className="mt-1 break-words text-xs text-grey-50 dark:text-grey-dark-600">
-            {message}
-          </p>
+          <p className="text-body-03 text-drive-danger">{CREATE_FAILED}</p>
+          <p className="mt-0.5 break-words text-body-04 text-drive-text-body">{message}</p>
         </div>
       </div>
-
-      <div className="flex flex-col gap-3">
+      <DialogFooter>
+        <Button type="button" variant="secondary" size="xs" onClick={onClose}>
+          {CLOSE}
+        </Button>
         {onRetry && (
-          <Button
-            type="button"
-            variant="primary"
-            size="auto"
-            onClick={onRetry}
-            className={cn(
-              "h-[52px] w-full rounded-[6px] border text-base font-normal tracking-[-0.36px]",
-              "border-[#3167DD] bg-[#3167DD] text-white",
-              "hover:bg-[#2454c4] hover:border-[#2454c4]",
-              "dark:hover:bg-[#2a5ad0] dark:hover:border-[#2a5ad0]",
-            )}
-          >
+          <Button type="button" variant="primary" size="xs" onClick={onRetry}>
             {TRY_AGAIN}
           </Button>
         )}
-        <Button
-          type="button"
-          variant="defaultStable"
-          size="auto"
-          onClick={onClose}
-          className="h-[52px] w-full rounded-[6px] text-base font-normal tracking-[-0.36px]"
-        >
-          {CLOSE}
-        </Button>
-      </div>
-    </div>
+      </DialogFooter>
+    </>
   );
 }

@@ -16,11 +16,10 @@
 
 "use client";
 
-import { Icons } from "@/components/ui";
-import { FramedDialog } from "@/components/ui/FramedDialog";
+import Dialog from "@/components/ui/Dialog";
 import { ExistingLinkBody, ExistingLinkSkeleton } from "./ExistingLinkBody";
 import ChoosingBody from "./share-link/ChoosingBody";
-import { DIALOG_TITLE } from "./share-link/copy";
+import { dialogTitle } from "./share-link/copy";
 import DoneBody from "./share-link/DoneBody";
 import ErrorBody from "./share-link/ErrorBody";
 import MintingBody from "./share-link/MintingBody";
@@ -36,12 +35,14 @@ export default function ShareFileModal() {
   const { state, choosing, existing, filename, source, close } = flow;
 
   return (
-    <FramedDialog
+    <Dialog
+      header="band"
+      size="panel"
       open
       onClose={close}
-      title={DIALOG_TITLE}
-      icon={<Icons.Link className="size-4 text-white" />}
-      maxWidth="max-w-[585px]"
+      title={dialogTitle(source.folderKind !== null)}
+      // Every other step draws the name itself.
+      srDescription={state.kind === "done" ? filename : undefined}
     >
       {choosing === "checking" && <ExistingLinkSkeleton />}
 
@@ -98,6 +99,6 @@ export default function ShareFileModal() {
           onClose={close}
         />
       )}
-    </FramedDialog>
+    </Dialog>
   );
 }
