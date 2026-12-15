@@ -1,7 +1,6 @@
 "use client";
 
 import { FC, ReactNode, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
 import { Button, Icons, RefreshButton, SearchInput } from "@/components/ui";
 import { ArrowUpToLine } from "@/components/ui/icons";
 import { cn } from "@/lib/utils";
@@ -9,6 +8,7 @@ import AddButton, { type AddButtonRef } from "./AddFileButton";
 import StorageStateList from "./storage-stats";
 import { ActiveFilter } from "@/lib/utils/fileFilterUtils";
 import FilterChips from "./filter-chips";
+import FilesPanel from "./FilesPanel";
 import FolderUploadDialog from "./FolderUploadDialog";
 import FolderToFolderUploadDialog from "./FolderToFolderUploadDialog";
 import DriveSharingHeaderMark from "./DriveSharingHeaderMark";
@@ -17,6 +17,7 @@ import SyncFolderBreadcrumb, {
   BreadcrumbSegment,
 } from "./SyncFolderBreadcrumb";
 import { useFilesNavigation } from "@/lib/hooks/useFilesNavigation";
+import { useTriggerSync } from "@/app/lib/hooks/useTriggerSync";
 
 import useNavigationLoader from "@/app/lib/hooks/useNavigationLoader";
 import StartSyncingButton from "@/app/components/StartSyncingButton";
@@ -43,8 +44,6 @@ import RemoteNewFolderButton from "./RemoteNewFolderButton";
 import RemoteFolderUploadButton from "./RemoteFolderUploadButton";
 import CaptureButtons from "@/app/components/capture/CaptureButtons";
 import ViewModeToggle from "./ViewModeToggle";
-
-
 
 interface DriveHeaderProps {
   isRecentFiles?: boolean;
@@ -110,9 +109,7 @@ interface DriveHeaderProps {
    *  folder is dropped onto the files table and the dialog is opened
    *  with that folder already selected. */
   folderUploadInitialPath?: string;
-  // Breadcrumb props — rendered as the first line of the drive (non-recent) header.
-  // The breadcrumb lives inside DriveHeader so line 1 (breadcrumb + action buttons)
-  // and line 2 (filter pills + stats/search/view-mode) can share one flex column.
+  // Breadcrumb props: the line above the files panel, with the actions.
   breadcrumbSegments?: BreadcrumbSegment[];
   onBreadcrumbLocalClick?: () => void;
   /** No "Drive" root crumb: the page is pinned to one drive (Captures). */
@@ -154,9 +151,7 @@ interface DriveHeaderProps {
   onDownloadFolder?: () => void;
   /** Disable the download button while a download is in flight. */
   isDownloadingFolder?: boolean;
-  // File content (DriveContent). For the drive (non-recent) layout this is
-  // rendered INSIDE the inner white card so the card border wraps both the
-  // filter row and the file list — matches Figma node 4045:116493.
+  /** The files themselves, drawn inside the panel. */
   children?: ReactNode;
 }
 
@@ -224,6 +219,7 @@ const DriveHeader: FC<DriveHeaderProps> = ({
   const hasConfiguredDrives = useAtomValue(hasConfiguredDrivesAtom);
   const shareEnabled = useAtomValue(shareFeatureEnabledAtom);
   const { requireUploadRoom } = useCreditCheck();
+  const triggerSync = useTriggerSync();
 
   const { navigateToFilesView } = useFilesNavigation();
   const { push } = useNavigationLoader();
@@ -232,6 +228,10 @@ const DriveHeader: FC<DriveHeaderProps> = ({
     navigateToFilesView();
     push("/files");
   };
+
+  // On the Drive page the trail is the page's title. A page with a title of
+  // its own (Captures, Shared Drives, Starred) keeps it as a small line.
+  const trailIsPageTitle = !hideBreadcrumbRoot && !breadcrumbRootLabel;
 
   // One decision for both upload buttons — see `resolveUploadAction`.
   const uploadAction = resolveUploadAction({
@@ -416,12 +416,10 @@ const DriveHeader: FC<DriveHeaderProps> = ({
   const refreshButton = (
     <RefreshButton
       refetching={isRefetching || isFetching}
-      className="size-7 rounded-[6px]"
+      className="size-8 border-drive-chip-border bg-drive-raised hover:bg-drive-row-active dark:border-drive-chip-border dark:bg-drive-raised dark:hover:bg-drive-row-active"
       iconClassName="size-4"
       onClick={() => {
-        invoke("trigger_sync_now").catch((err: unknown) =>
-          console.warn("[DriveHeader] trigger_sync_now failed:", err),
-        );
+        triggerSync();
         refetchUserFiles();
       }}
     />
@@ -432,64 +430,52 @@ const DriveHeader: FC<DriveHeaderProps> = ({
   return (
     <>
       {isRecentFiles ? (
-        // Recent Files layout — a plain padded row. The card chrome (border,
-        // radius, clip) is owned by the outer wrapper in DriveContainer's
-        // recent branch, exactly like the drive page's outer grey card; a
-        // border here previously left open-ended rounded stubs hanging over
-        // the card grid (the header had rounded corners but no bottom edge).
-        <div className="flex justify-between items-center w-full gap-6 flex-wrap pt-2 pb-5 px-2.5">
-          <h2 className="text-lg font-medium text-grey-10 dark:text-grey-light-100">
-            Recent Files
-          </h2>
-          <div className="flex items-center gap-3 flex-wrap">
-            {refreshButton}
-            {viewModeToggle}
-            <Button
-              variant="defaultStable"
-              size="auto"
-              onClick={handleViewAllFiles}
-              className={SECONDARY_PILL_CLASSES}
-            >
-              View All Files
-              <Icons.ArrowRight className="size-[0.875rem]" />
-            </Button>
-            {/* Beside Folder and File, as in a drive's own toolbar. The
-                capture goes to the capture drive, not a drive on screen. */}
-            <CaptureButtons />
-            {actionButtons}
-          </div>
-        </div>
-      ) : (
-        // Drive (non-recent) layout — matches Figma node 4045:116493.
-        // Structure: outer grey card → top row (breadcrumb + buttons) → inner
-        // white card containing the filter row (border-b), filter chips, and
-        // the file content (passed in as children).
-        <div
-          className={cn(
-            "w-full flex flex-col items-stretch mb-2.5 overflow-hidden",
-            "bg-grey-light-300 border border-grey-dark-100 rounded-[8px]",
-            "shadow-[0px_1px_1.1px_0px_rgba(0,0,0,0.04)]",
-            "dark:bg-black-primary-bg dark:border-black-300",
-            "dark:shadow-[0px_1px_1.1px_0px_rgba(0,0,0,0.4)]",
-          )}
+        <FilesPanel
+          title="Recent Files"
+          controls={
+            <>
+              {refreshButton}
+              {viewModeToggle}
+              <Button
+                variant="defaultStable"
+                size="auto"
+                onClick={handleViewAllFiles}
+                className={SECONDARY_PILL_CLASSES}
+              >
+                View All Files
+                <Icons.ArrowRight className="size-[0.875rem]" />
+              </Button>
+              {/* Beside Folder and File, as in a drive's own toolbar. The
+                  capture goes to the capture drive, not a drive on screen. */}
+              <CaptureButtons />
+              {actionButtons}
+            </>
+          }
         >
-          {/* Line 1 — Breadcrumb (left) | Refresh + Upload Folder + Upload File + … (right).
-              Lives inside the outer grey card's top section (px-2.5 py-2 per Figma).
-              The default mt-6/mb-5 from SyncFolderBreadcrumb is overridden so the
-              row stays compact and vertically aligned with the buttons. */}
-          {/* Right-aligned, and NOT via `justify-between`. That rule pushes
+          {children}
+        </FilesPanel>
+      ) : (
+        <>
+          {/* Where this is, and what can be added to it.
+              Right-aligned, and NOT via `justify-between`. That rule pushes
               the two groups apart on a shared line but leaves the actions at
               the START of a wrapped one, so the toolbar moved depending on
               how deep the folder was. `ml-auto` on the actions group is a
               property of the group itself, so it holds the right edge on
               whichever line it lands on. */}
-          <div className="flex items-center gap-x-4 gap-y-2 flex-wrap min-w-0 w-full px-2.5 py-2">
+          <div
+            className={cn(
+              "flex w-full min-w-0 flex-wrap items-center gap-x-4 gap-y-2",
+              trailIsPageTitle ? "pb-5 pt-3" : "pb-3",
+            )}
+          >
             <div className="flex min-w-0 flex-wrap items-center gap-2">
               <SyncFolderBreadcrumb
                 segments={breadcrumbSegments}
                 onLocalClick={onBreadcrumbLocalClick ?? (() => {})}
                 hideRoot={hideBreadcrumbRoot}
                 rootLabel={breadcrumbRootLabel}
+                asPageTitle={trailIsPageTitle}
                 className="mt-0 mb-0"
               />
               <DriveSharingHeaderMark
@@ -507,8 +493,7 @@ const DriveHeader: FC<DriveHeaderProps> = ({
                 />
               ) : null}
             </div>
-            <div className="flex items-center gap-3 flex-wrap ml-auto">
-              {refreshButton}
+            <div className="ml-auto flex flex-wrap items-center gap-3">
               {/* Not gated on the open drive's role: a capture is filed in
                   the capture drive the user chose, not the one on screen. */}
               <CaptureButtons />
@@ -516,26 +501,21 @@ const DriveHeader: FC<DriveHeaderProps> = ({
             </div>
           </div>
 
-          {/* Inner white card — wraps the filter row, chips, and file content.
-              Only the top edge needs its own border (acts as the horizontal
-              divider between the breadcrumb row and the filter row). The
-              left/right/bottom borders are intentionally omitted: the outer
-              grey card already paints those sides, and stacking a second 1px
-              border right next to it produced a visible doubled line. */}
-          <div
-            className={cn(
-              "w-full flex flex-col",
-              "bg-white border-t border-grey-dark-100 rounded-[8px]",
-              "dark:bg-black-primary-bg dark:border-black-300",
-            )}
-          >
-            {/* Filter / stats section — shares one container with a bottom
-                border that separates it from the file content below. Stacks
-                vertically so the active filter chips sit BELOW the pills row
-                but ABOVE the border (per Figma + UX request). */}
-            <div className="w-full flex flex-col gap-3 p-3 border-b border-grey-dark-100 dark:border-black-300">
-              {/* Line 2 — Filter pills (left) | stats + search + view-mode (right). */}
-              <div className="flex items-center justify-between w-full gap-3 flex-wrap">
+          <FilesPanel
+            title="Files"
+            className="mb-2.5"
+            controls={
+              <>
+                {/* Stats are hidden inside a nested folder: the totals
+                    relate to the active sync drive as a whole, which is
+                    a confusing reference once the user has dived in. */}
+                {!isNested && (
+                  <StorageStateList
+                    storageUsed={formattedStorageSize}
+                    storageLabel={storageLabel}
+                    numberOfFiles={allFilteredDataLength ?? 0}
+                  />
+                )}
                 <FilterPills
                   selectedFileExtension={selectedFileExtension}
                   selectedDateRange={selectedDateRange}
@@ -550,43 +530,28 @@ const DriveHeader: FC<DriveHeaderProps> = ({
                   selectedUploadedBy={selectedUploadedBy}
                   onUploadedByChange={onUploadedByChange}
                 />
-                <div className="flex items-center gap-3 shrink-0">
-                  {/* Stats are hidden inside a nested folder — the totals
-                      relate to the active sync drive as a whole, which is
-                      a confusing reference once the user has dived in. */}
-                  {!isNested && (
-                    <StorageStateList
-                      storageUsed={formattedStorageSize}
-                      storageLabel={storageLabel}
-                      numberOfFiles={allFilteredDataLength ?? 0}
-                    />
-                  )}
-                  <SearchInput
-                    value={searchTerm}
-                    onChange={handleSearchChange}
-                    placeholder="Search file"
-                  />
-                  {viewModeToggle}
-                </div>
-              </div>
-
-              {/* Line 3 — Active filter chips. Inside the same bordered
-                  container as the pills row, above the bottom border. */}
-              {activeFilters.length > 0 && (
+                <SearchInput
+                  value={searchTerm}
+                  onChange={handleSearchChange}
+                  placeholder="Search file"
+                  className="w-[180px]"
+                />
+                {refreshButton}
+                {viewModeToggle}
+              </>
+            }
+            chips={
+              activeFilters.length > 0 ? (
                 <FilterChips
                   filters={activeFilters}
                   onRemoveFilter={handleRemoveFilter}
                 />
-              )}
-            </div>
-
-            {/* File content (DriveContent) — sits inside the inner white card so
-                the card border wraps the list/grid along with the filter row.
-                Rendered flush (no horizontal padding) so the table reaches the
-                inner card's edges, matching Figma node 4045:131491. */}
+              ) : null
+            }
+          >
             {children}
-          </div>
-        </div>
+          </FilesPanel>
+        </>
       )}
 
       {/* Folder Upload Dialog. In nested mode the Upload Folder button
