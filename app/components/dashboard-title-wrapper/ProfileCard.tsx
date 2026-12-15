@@ -11,7 +11,6 @@ import { Icons } from "../ui";
 import BoxSimple from "../ui/icons/BoxSimple";
 import MiddleTruncate from "../ui/MiddleTruncate";
 import {
-  ChevronDown,
   Setting,
   Logout,
   TrendUp,
@@ -23,7 +22,7 @@ import {
   Apple,
   WalletMinimal,
 } from "@/components/ui/icons";
-import { Monitor, Moon, Sun } from "lucide-react";
+import { ChevronsUpDown, Monitor, Moon, Sun } from "lucide-react";
 import { useAppTheme } from "@/app/lib/theme-context";
 import { THEME_OPTIONS, type ThemePreference } from "@/app/lib/theme";
 import { resolveAccountIdentity } from "./accountIdentity";
@@ -265,10 +264,9 @@ const ProfileCard: React.FC<ProfileCardProps> = ({
     </span>
   );
 
-  // Shared avatar + address + block-number block. The chevron, when present,
-  // sits on the address line itself so it aligns with the address rather than
-  // floating in the vertical centre of the two-line card.
-  const renderIdentity = (withChevron: boolean) => (
+  // Shared name + account-number block. The up/down chevron sits beside it,
+  // centred on the row (Figma), not on the name line.
+  const renderIdentity = () => (
     // relative: paint above the trigger's hover layer (see avatarNode).
     // overflow-hidden: the trigger itself must stay overflow-visible (it
     // would clip the hover layer), so text clipping lives here instead.
@@ -288,9 +286,6 @@ const ProfileCard: React.FC<ProfileCardProps> = ({
           text={identity.primary}
           className="text-sm font-medium font-inter leading-none text-zinc-800 dark:text-grey-light-600 tracking-[-0.4px] text-left"
         />
-        {withChevron && (
-          <ChevronDown className="size-[12px] shrink-0 text-black-700/60 dark:text-grey-light-300/60 transition-transform duration-200 group-data-[state=open]:rotate-180" />
-        )}
       </span>
       {/* The address, under the sign-in identity — the console's layout.
           It used to carry the chain's block height, which said nothing
@@ -374,14 +369,21 @@ const ProfileCard: React.FC<ProfileCardProps> = ({
               <span
                 aria-hidden
                 className={cn(
-                  "absolute -inset-x-[10px] inset-y-0 rounded-[6px] transition-colors duration-200",
+                  "absolute -inset-x-[10px] inset-y-0 rounded-lg transition-colors duration-200",
                   "group-hover:bg-white/30 group-focus-visible:bg-white/30 group-data-[state=open]:bg-white/30",
                   "dark:group-hover:bg-white/10 dark:group-focus-visible:bg-white/10 dark:group-data-[state=open]:bg-white/10",
                 )}
               />
             )}
             {avatarNode}
-            {!collapsed && renderIdentity(true)}
+            {!collapsed && renderIdentity()}
+            {!collapsed && (
+              <ChevronsUpDown
+                aria-hidden
+                className="relative size-4 shrink-0 text-drive-text-stat"
+                strokeWidth={1.5}
+              />
+            )}
           </button>
         </DropdownMenuTrigger>
       </div>
