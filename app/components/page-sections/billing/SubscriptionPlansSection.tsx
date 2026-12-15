@@ -19,6 +19,7 @@ import { useWalletAuth } from "@/lib/wallet-auth-context";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { cn } from "@/lib/utils";
 import PlanRenewalNotice from "@/components/ui/plan-chip/PlanRenewalNotice";
+import { userFacingErrorOr } from "@/lib/utils/errorUtils";
 
 interface StorageCapacityInfo {
   storageGb: number;
@@ -95,8 +96,15 @@ export default function SubscriptionPlansSection() {
           toast.error("Failed to open checkout. Please try again.");
         }
       }
-    } catch {
-      toast.error("Failed to subscribe to plan. Please try again.");
+    } catch (error) {
+      // A refused checkout link (or a rejected session) carries Rust's own
+      // sentence saying why; anything else keeps the generic one.
+      toast.error(
+        userFacingErrorOr(
+          error,
+          "Failed to subscribe to plan. Please try again.",
+        ),
+      );
     } finally {
       setIsSubscribing(false);
       setSelectedPlanId(null);

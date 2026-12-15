@@ -640,6 +640,7 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
   remain the last line of defence.
 - Setting an unlock password no longer stops drives from opening on this computer.
 - A recovery phrase pasted with extra spaces, line breaks or capital letters now works everywhere it is used.
+- Plan and cancellation screens now say why a payment page wasn't opened, instead of a general error.
 
 ### Added
 
