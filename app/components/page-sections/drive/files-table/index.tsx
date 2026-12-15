@@ -600,23 +600,15 @@ const FilesTable: FC<FilesTableProps> = memo(
       <div className="flex flex-col gap-y-8 relative">
         <div className="w-full relative">
           <TableModule.TableWrapper
-            className={cn(
-              "duration-300 delay-300 bg-white border-grey-dark-100 rounded-[8px] dark:bg-black-600 dark:border-black-300",
-              // Drive (non-recent) view: table sits flush inside the inner
-              // white card from DriveHeader, so its own rounded corners and
-              // outer border would compete visually with the card. Strip both.
-              // Recent Files keeps the standalone card look.
-              !isRecentFiles && "rounded-none border-0 bg-transparent",
-            )}
+            // Flush inside the files panel, which draws the border and corners.
+            className="rounded-none border-0 bg-transparent"
           >
             <TableModule.Table
               className="w-full table-fixed border-collapse"
               style={{ borderSpacing: 0 }}
             >
               {tableColgroup}
-              <TableModule.THead
-                className={cn(!isRecentFiles ? "!bg-transparent" : "")}
-              >
+              <TableModule.THead className="!bg-transparent">
                 {headerRows}
               </TableModule.THead>
               <TableModule.TBody>

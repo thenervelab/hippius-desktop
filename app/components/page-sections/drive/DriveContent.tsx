@@ -382,11 +382,7 @@ const DriveContent: FC<DriveContentProps> = ({
         className={cn(
           "w-full relative select-none",
           viewMode === "card" && filteredData.length > 0 && "px-2.5",
-          viewMode === "card" &&
-            filteredData.length > 0 &&
-            !isRecentFiles &&
-            "mt-[11px]",
-          isRecentFiles && "-mt-3",
+          viewMode === "card" && filteredData.length > 0 && "mt-[11px]",
         )}
       >
         {!isRecentFiles && !isLoading && <MoveHint rows={filteredData} />}

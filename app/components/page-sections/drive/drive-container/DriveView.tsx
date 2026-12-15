@@ -164,9 +164,7 @@ export default function DriveView({
     regularFilesData?.files.filter((f) => f.type?.toLowerCase() === "private")
       .length || 0;
 
-  // Drive content node — used both as a sibling (recent files) and
-  // as children of DriveHeader (drive view, so it lives inside the
-  // inner white card per Figma).
+  // The files themselves, drawn inside the panel DriveHeader lays out.
   const driveContent = (
     <DriveContent
       isRecentFiles={isRecentFiles}
@@ -340,20 +338,18 @@ export default function DriveView({
       isDownloadingFolder={isDownloadingFolder}
     >
       {!isRecentFiles && (
-        <>
-          <div className="empty:hidden px-3 pt-3 sm:px-4">
-            <UploadingHereStrip
-              label={
-                remoteUploadLabel ??
-                (isOnLocalView ? null : activeSyncFolderLabel)
-              }
-              subPath={isNested ? (urlSubFolderPath ?? "") : ""}
-            />
-          </div>
-          {driveContent}
-          {browsePager}
-        </>
+        <div className="empty:hidden px-3 pt-3 sm:px-4">
+          <UploadingHereStrip
+            label={
+              remoteUploadLabel ??
+              (isOnLocalView ? null : activeSyncFolderLabel)
+            }
+            subPath={isNested ? (urlSubFolderPath ?? "") : ""}
+          />
+        </div>
       )}
+      {driveContent}
+      {isRecentFiles ? null : browsePager}
     </DriveHeader>
   );
 
@@ -377,30 +373,10 @@ export default function DriveView({
         <DriveIndexerBanner error={indexerBannerError} />
 
         {isRecentFiles ? (
-          // Recent Files card — the OUTER wrapper owns the full card
-          // chrome (border + radius + clip), mirroring the drive page's
-          // outer grey card. Previously the wrapper painted only bg +
-          // shadow with square corners while the header inside rounded
-          // its own corners: the wrapper's light corners peeked out
-          // behind the header, and the header's bottom radius dangled
-          // over the card grid. DriveContent sits as a sibling of
-          // DriveHeader inside this one closed card.
-          <div
-            className={cn(
-              "overflow-hidden rounded-[8px]",
-              "bg-grey-light-300 border border-grey-dark-100",
-              "shadow-[0px_1px_1.1px_0px_rgba(0,0,0,0.04)]",
-              "dark:bg-black-primary-bg dark:border-black-300",
-              "dark:shadow-[0px_1px_1.1px_0px_rgba(0,0,0,0.4)]",
-            )}
-          >
-            {driveHeader}
-            {driveContent}
-          </div>
+          driveHeader
         ) : (
-          // Drive view — DriveHeader owns the nested card structure and
-          // hosts DriveContent as its children. The move provider wraps
-          // both, so a breadcrumb crumb takes a drop like a folder row.
+          // The move provider wraps the header and the files, so a breadcrumb
+          // crumb takes a drop like a folder row.
           <DriveMoveProvider target={moveTarget}>{driveHeader}</DriveMoveProvider>
         )}
         <SelectionBarRoom />
