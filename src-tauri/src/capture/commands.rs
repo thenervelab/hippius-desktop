@@ -2892,7 +2892,7 @@ pub struct SavedOptions {
 impl SavedOptions {
     /// What the bar shows next for `stored`, for the capture being chosen
     /// now (or the last kind and mode when none is).
-    fn of(app: &AppHandle, stored: bar::Stored) -> Self {
+    fn of<R: tauri::Runtime>(app: &AppHandle<R>, stored: bar::Stored) -> Self {
         let options = stored.options;
         let (kind, mode) = match app.state::<AppState>().capture.current() {
             CapturePhase::Selecting { kind, mode } => (kind, mode),
@@ -2909,7 +2909,7 @@ impl SavedOptions {
 
 /// Save a change to the options and tell every page ([`OPTIONS_EVENT`])
 /// while the save still holds the lock.
-async fn store_options<F>(app: &AppHandle, pool: &sqlx::SqlitePool, change: F) -> Result<SavedOptions>
+async fn store_options<R: tauri::Runtime, F>(app: &AppHandle<R>, pool: &sqlx::SqlitePool, change: F) -> Result<SavedOptions>
 where
     F: FnOnce(CaptureOptions) -> Result<CaptureOptions>,
 {
@@ -2932,14 +2932,22 @@ where
 /// taken from the page.
 #[tauri::command]
 pub async fn capture_set_options(state: tauri::State<'_, AppState>, app: AppHandle, options: bar::CaptureOptionsPatch) -> Result<SavedOptions> {
+    let saved = save_options_patch(&app, state.inner(), options).await?;
+    // Turning the camera on shows it at once, so it can be placed first.
+    sync_camera(&app).await;
+    Ok(saved)
+}
+
+/// The save half of [`capture_set_options`]: merge `patch` into what is
+/// stored and announce it. Generic over the runtime so
+/// `tests/capture_options_journey.rs` runs it under tauri's mock runtime;
+/// the command adds only the camera window's update.
+pub async fn save_options_patch<R: tauri::Runtime>(app: &AppHandle<R>, state: &AppState, patch: bar::CaptureOptionsPatch) -> Result<SavedOptions> {
     let pool = state.pool()?;
     let camera_only = camera_only_supported();
     // The event keeps the other page's copy (Settings while the bar saves,
     // or the reverse) on what was stored, countdown and camera included.
-    let saved = store_options(&app, pool, |stored| Ok(options.apply(stored).for_system(camera_only))).await?;
-    // Turning the camera on shows it at once, so it can be placed first.
-    sync_camera(&app).await;
-    Ok(saved)
+    store_options(app, pool, |stored| Ok(patch.apply(stored).for_system(camera_only))).await
 }
 
 #[cfg(any(target_os = "macos", windows, target_os = "linux"))]
