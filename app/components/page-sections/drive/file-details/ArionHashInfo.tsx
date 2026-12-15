@@ -120,7 +120,7 @@ const ArionHashInfo: React.FC<{ inParts: boolean }> = ({ inParts }) => {
           if (!refocusing.current) show();
         }}
         onBlur={onBlur}
-        className="flex size-[14px] items-center justify-center rounded-full border border-black-900/40 text-[9px] font-semibold leading-none text-black-900/50 hover:border-[#3167dd] hover:text-[#3167dd] focus-visible:border-[#3167dd] focus-visible:text-[#3167dd] focus-visible:outline-none dark:border-white/40 dark:text-white/50 dark:hover:border-[#618ce8] dark:hover:text-[#618ce8]"
+        className="flex size-[14px] items-center justify-center rounded-full border border-drive-text-subtle text-[9px] font-semibold leading-none text-drive-text-muted hover:border-drive-accent hover:text-drive-accent focus-visible:border-drive-accent focus-visible:text-drive-accent focus-visible:outline-none"
       >
         i
       </button>
@@ -131,7 +131,7 @@ const ArionHashInfo: React.FC<{ inParts: boolean }> = ({ inParts }) => {
           aria-label="How your file is stored"
           onMouseEnter={show}
           onMouseLeave={closeSoon}
-          className="absolute left-2 right-2 top-[34px] z-20 flex flex-col gap-2 rounded-[10px] border border-grey-80 bg-white px-3 py-[10px] text-[12px] font-medium normal-case leading-4 tracking-[-0.24px] text-grey-40 shadow-lg dark:border-black-300 dark:bg-black-600 dark:text-grey-dark-600"
+          className="absolute left-2 right-2 top-[38px] z-20 flex flex-col gap-2 rounded-lg border border-drive-border bg-drive-overlay px-3 py-2.5 text-body-04 normal-case text-drive-text-muted shadow-overlay"
         >
           {inParts ? (
             <>
