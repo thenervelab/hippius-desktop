@@ -37,7 +37,7 @@ const InfoTooltip = ({
           type="button"
           aria-label={ariaLabel}
           className={cn(
-            "inline-flex h-7 w-7 items-center justify-center rounded-full border border-drive-border bg-drive-surface text-drive-text-account transition-colors hover:bg-drive-hover hover:text-drive-text-primary dark:border-drive-border-strong",
+            "inline-flex h-7 w-7 items-center justify-center rounded-full border border-drive-border bg-drive-surface text-drive-text-account transition-colors hover:bg-drive-method-hover hover:text-drive-text dark:border-drive-border-strong",
             className,
           )}
         >
