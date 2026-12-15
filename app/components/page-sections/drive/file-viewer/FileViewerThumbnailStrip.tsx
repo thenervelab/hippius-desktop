@@ -286,13 +286,13 @@ const StripThumbnail = React.memo(function StripThumbnail({
       aria-current={isActive ? "true" : undefined}
       style={{ width, height: THUMB_HEIGHT }}
       className={cn(
-        "relative shrink-0 overflow-hidden rounded-[9px]",
+        "relative shrink-0 overflow-hidden rounded-[8px]",
         "transition-opacity duration-150",
-        isActive ? "opacity-100" : "opacity-40 hover:opacity-100",
-        // Active ring for stronger affordance — Figma shows the current thumb at
-        // full opacity with no ring, but a subtle ring is needed for
-        // accessibility when neighbour thumbs are near opacity-100.
-        isActive && "ring-1 ring-primary-50 ring-offset-1 ring-offset-transparent",
+        "outline-none focus-visible:ring-2 focus-visible:ring-white",
+        isActive ? "opacity-100" : "opacity-60 hover:opacity-100",
+        // The current file at full opacity with a light outline: the
+        // neighbours are dimmed, but on the dark scrim that alone is subtle.
+        isActive && "ring-2 ring-white",
       )}
     >
       {isImage && thumb.url && thumb.url !== failedUrl ? (
@@ -310,11 +310,10 @@ const StripThumbnail = React.memo(function StripThumbnail({
         <div
           className={cn(
             "absolute inset-0 flex items-center justify-center",
-            "bg-grey-light-300 border-t border-grey-dark-100",
-            "dark:bg-black-600 dark:border-black-300",
+            "border border-drive-border bg-drive-overlay",
           )}
         >
-          <Icon className={cn("size-[28px]", iconColor)} />
+          <Icon aria-hidden className={cn("size-[28px]", iconColor)} />
         </div>
       )}
     </button>

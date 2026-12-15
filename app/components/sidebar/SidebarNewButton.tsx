@@ -8,11 +8,11 @@ import { cn } from "@/app/lib/utils";
 
 /**
  * The sidebar's "+ New" (Figma: a 12px pill, text at 70%, a 20px chevron).
- * It opens the same menu as the top bar's. On the collapsed rail it is the
- * plus alone.
+ * It opens the full menu (Create, Upload, Capture); the top bar's is the
+ * compact one. On the collapsed rail it is the plus alone.
  */
 const SidebarNewButton: React.FC<{ collapsed: boolean }> = ({ collapsed }) => (
-  <NewMenu>
+  <NewMenu variant="full">
     <NewButtonTrigger collapsed={collapsed} />
   </NewMenu>
 );

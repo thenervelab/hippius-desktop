@@ -16,6 +16,7 @@ import FolderInsightsPanel from "../components/page-sections/shares/folder-insig
 import ShareDialog from "../components/page-sections/drive/share-dialog/ShareDialog";
 import GoldenHippoBanner from "@/components/golden-hippo/GoldenHippoBanner";
 import { sidebarShowsGiftCard } from "@/components/golden-hippo/giftPlacement";
+import SyncFilesHandler from "./SyncFilesHandler";
 
 export default function ResponsiveContent({
   children,
@@ -65,6 +66,7 @@ export default function ResponsiveContent({
             {children}
           </div>
         </div>
+        <SyncFilesHandler />
       </main>
       {/* The side panels share one slot: opening one closes the others
           (`global-atoms/sidePanelAtoms`). */}
