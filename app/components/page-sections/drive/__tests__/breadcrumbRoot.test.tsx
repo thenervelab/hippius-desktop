@@ -50,18 +50,18 @@ describe("breadcrumb root", () => {
   // A drive opened from the Shared Drives page: the trail starts there, and
   // the root crumb and Back from the drive's root both go back there.
   describe("opened from Shared Drives", () => {
-    it('reads "Shared Drives" and goes back to it', () => {
+    it('reads "Shared" and goes back to it', () => {
       const onLocalClick = vi.fn();
       render(
         <SyncFolderBreadcrumb
           onLocalClick={onLocalClick}
           segments={[{ label: "Design team" }]}
-          rootLabel="Shared Drives"
+          rootLabel="Shared"
         />,
       );
       expect(screen.queryByRole("button", { name: "Drive" })).not.toBeInTheDocument();
-      screen.getByRole("button", { name: "Shared Drives" }).click();
-      screen.getByRole("button", { name: "Back to Shared Drives" }).click();
+      screen.getByRole("button", { name: "Shared" }).click();
+      screen.getByRole("button", { name: "Back to Shared" }).click();
       expect(onLocalClick).toHaveBeenCalledTimes(2);
     });
 
@@ -71,7 +71,7 @@ describe("breadcrumb root", () => {
       render(
         <SyncFolderBreadcrumb
           onLocalClick={vi.fn()}
-          rootLabel="Shared Drives"
+          rootLabel="Shared"
           segments={[
             { label: "Design team", onClick: toDrive },
             { label: "Clients", onClick: toClients },
@@ -95,7 +95,7 @@ describe("breadcrumb root", () => {
       render(
         <SyncFolderBreadcrumb
           onLocalClick={vi.fn()}
-          rootLabel="Shared Drives"
+          rootLabel="Shared"
           segments={[{ label: long, title: long, onClick: vi.fn() }, { label: long, title: long }]}
         />,
       );

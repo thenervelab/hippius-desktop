@@ -32,6 +32,7 @@ vi.mock("../../useExistingLinks", () => ({
 vi.mock("../../useCopyExistingLink", () => ({ useCopyExistingLink: () => vi.fn() }));
 
 import FileViewerLayout from "../FileViewerLayout";
+import { chooseFromMoreMenu, openMoreMenu } from "./moreMenu";
 
 const remoteFile = {
   name: "report.pdf",
@@ -70,13 +71,18 @@ beforeEach(() => {
 describe("the viewer's Delete on a file browsed from the server", () => {
   it("moves it to Trash while the server has Trash", () => {
     show(true);
-    expect(screen.getByRole("button", { name: "Move to Trash" })).toBeInTheDocument();
+    const items = openMoreMenu();
+    // The destructive one is last, under a line of its own.
+    expect(items[items.length - 1]).toBe("Move to Trash");
+    expect(screen.getAllByRole("separator")).toHaveLength(1);
   });
 
   it("is not offered with Trash off", () => {
     show(false);
-    expect(screen.queryByRole("button", { name: "Delete file" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Move to Trash" })).not.toBeInTheDocument();
+    const items = openMoreMenu();
+    expect(items).toContain("Rename");
+    expect(items).not.toContain("Delete file");
+    expect(items).not.toContain("Move to Trash");
   });
 });
 
@@ -87,9 +93,23 @@ describe("the viewer's Move to Trash", () => {
   it("selects the file for the selection bar and moves nothing", () => {
     const onClose = vi.fn();
     show(true, onClose);
-    fireEvent.click(screen.getByRole("button", { name: "Move to Trash" }));
+    chooseFromMoreMenu("Move to Trash");
     expect(onClose).toHaveBeenCalled();
     expect(selectFile).toHaveBeenCalledWith(remoteFile);
     expect(vi.mocked(invoke).mock.calls.map(([cmd]) => cmd)).not.toContain("move_to_trash");
+  });
+});
+
+describe("the viewer's keys while More is open", () => {
+  it("closes the menu on Escape, not the viewer", () => {
+    const onClose = vi.fn();
+    show(true, onClose);
+    openMoreMenu();
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(onClose).toHaveBeenCalled();
   });
 });

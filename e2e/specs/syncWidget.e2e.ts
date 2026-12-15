@@ -8,7 +8,7 @@
  * against the production renderer/CSS/layout — the gap an E2E layer fills:
  *   1. mid-transfer: ring shows a percent AND a NON-ZERO "transferred/total"
  *      (the "0B / 16%" screenshot can't reproduce);
- *   2. completion: ring reaches 100% and the card reads "Complete".
+ *   2. completion: the title says the file was uploaded and the pill "Complete".
  *
  * The frames are minimal inline `SyncSnapshot`-shaped objects (kept here so the
  * spec is self-contained and needs no `@/`-alias resolution under WDIO). The
@@ -131,16 +131,20 @@ describe("sync widget (macOS WKWebView smoke)", () => {
 
     // The card must NOT show the intent-overlay "0B" at 16% — it shows the
     // byte-granular transferred figure. ~41.6MB of 260.07MB.
+    // It is in the footer of the open panel.
+    await browser.$('[data-testid="sync-status-toggle"]').click();
     const card = browser.$('[data-testid="e2e-sync-host"]');
     await expect(card).not.toHaveText("0B/260.07MB", { containing: true });
     await expect(card).toHaveText("41.6MB/260.07MB", { containing: true });
   });
 
-  it("reaches 100% and reads Complete on completion", async () => {
+  it("reads Complete on completion", async () => {
     await pushFrame(completed);
 
     const card = browser.$('[data-testid="e2e-sync-host"]');
-    await expect(card).toHaveText("Complete", { containing: true });
-    await expect(browser.$('[data-testid="overall-progress-label"]')).toHaveText("100%");
+    await expect(card).toHaveText("Uploaded 1 file", { containing: true });
+    // Collapsed again, the header carries the state as a pill.
+    await browser.$('[data-testid="sync-status-toggle"]').click();
+    await expect(browser.$('[data-testid="overall-progress-label"]')).toHaveText("Complete");
   });
 });

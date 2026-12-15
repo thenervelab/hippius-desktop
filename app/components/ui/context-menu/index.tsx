@@ -139,7 +139,9 @@ function SubmenuRow({
         className={cn(className, open && "bg-drive-row-active")}
         onClick={(e) => {
           e.stopPropagation();
-          setOpen((value) => !value);
+          // Never closes it: the pointer that clicks has already opened it
+          // by hovering, so a toggle would shut the card under the click.
+          setOpen(true);
         }}
         onKeyDown={(e) => {
           if (e.key === (flipLeft ? "ArrowLeft" : "ArrowRight")) setOpen(true);

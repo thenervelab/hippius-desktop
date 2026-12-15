@@ -1,5 +1,7 @@
+import type React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { createStore, Provider } from "jotai";
+import { act, fireEvent, render as renderUi, screen } from "@testing-library/react";
 import "@testing-library/jest-dom";
 
 import type { StorageOverview } from "@/app/lib/hooks/api/useStorageOverview";
@@ -18,9 +20,19 @@ vi.mock("@/app/lib/hooks/api/useStorageOverview", () => ({
   useStorageOverview: () => query,
 }));
 
-import SidebarStorageCard from "../SidebarStorageCard";
+import SidebarStorageCard, { SHORT_WINDOW_HEIGHT } from "../SidebarStorageCard";
+
+// A store per test: the fold is kept in one shared atom.
+const render = (ui: React.ReactElement) => renderUi(<Provider store={createStore()}>{ui}</Provider>);
+
+function setWindowHeight(height: number) {
+  Object.defineProperty(window, "innerHeight", { value: height, configurable: true });
+  window.dispatchEvent(new Event("resize"));
+}
 
 beforeEach(() => {
+  localStorage.clear();
+  setWindowHeight(SHORT_WINDOW_HEIGHT);
   query.data = overviewFixture();
   query.isLoading = false;
   query.isError = false;
@@ -83,5 +95,40 @@ describe("SidebarStorageCard", () => {
   it("is not drawn on the collapsed rail", () => {
     render(<SidebarStorageCard collapsed />);
     expect(screen.queryByRole("region", { name: "Storage" })).not.toBeInTheDocument();
+  });
+});
+
+// At 1280x800 the whole card pushed Help and Settings out of the sidebar.
+describe("SidebarStorageCard folded to one line", () => {
+  const fold = () => screen.getByRole("button", { name: /storage details$/ });
+
+  it("starts folded in a short window, with the figures on one line", () => {
+    setWindowHeight(SHORT_WINDOW_HEIGHT - 1);
+    render(<SidebarStorageCard collapsed={false} />);
+    expect(fold()).toHaveAttribute("aria-expanded", "false");
+    expect(card()).toHaveTextContent(/^2\.4 GB of 10 GB$/);
+    expect(screen.queryByRole("link")).toBeNull();
+  });
+
+  it("follows the window's height until the person has chosen", () => {
+    render(<SidebarStorageCard collapsed={false} />);
+    expect(fold()).toHaveAttribute("aria-expanded", "true");
+    act(() => setWindowHeight(SHORT_WINDOW_HEIGHT - 1));
+    expect(fold()).toHaveAttribute("aria-expanded", "false");
+
+    fireEvent.click(fold());
+    expect(fold()).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("link", { name: /Manage plan/ })).toBeInTheDocument();
+    act(() => setWindowHeight(SHORT_WINDOW_HEIGHT - 100));
+    expect(fold()).toHaveAttribute("aria-expanded", "true");
+    expect(localStorage.getItem("sidebar-storage-card-collapsed")).toBe("false");
+  });
+
+  it("still says it could not load while folded", () => {
+    setWindowHeight(SHORT_WINDOW_HEIGHT - 1);
+    query.data = undefined;
+    query.isError = true;
+    render(<SidebarStorageCard collapsed={false} />);
+    expect(card()).toHaveTextContent("Couldn\u2019t load storage");
   });
 });

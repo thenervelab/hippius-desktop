@@ -130,7 +130,7 @@ const EXPECTED: [string, string[], string[]][] = [
 ];
 
 describe.each([
-  ["files table rows", "app/components/page-sections/drive/files-table/index.tsx", "returnmenuGroups([...expandItems,"],
+  ["files table rows", "app/components/page-sections/drive/files-table/useRowMenu.tsx", "returnmenuGroups([...expandItems,"],
   ["cards", "app/components/page-sections/drive/card-view/index.tsx", "menuGroups([...(file.isFolder&&folderUrl"],
 ])("the %s menu", (_name, path, marker) => {
   const groups = menuGroupsOf(path, marker);

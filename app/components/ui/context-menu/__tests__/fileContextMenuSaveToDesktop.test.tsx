@@ -79,7 +79,8 @@ describe("right-click Save to Desktop", () => {
   it("copies the file through Rust and says where it went", async () => {
     invoke.mockResolvedValue("Saved to your Desktop as Screenshot 2026-11-02 at 10.00.00.png.");
     const onClose = open(shot);
-    fireEvent.click(await screen.findByText("Save to Desktop"));
+    fireEvent.click(await screen.findByRole("button", { name: "Save" }));
+    fireEvent.click(screen.getByText("Save to Desktop"));
     await waitFor(() =>
       expect(toast.success).toHaveBeenCalledWith("Saved to your Desktop as Screenshot 2026-11-02 at 10.00.00.png."),
     );

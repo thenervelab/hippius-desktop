@@ -186,7 +186,7 @@ const EnhancedFileSizeSelector: React.FC<EnhancedFileSizeSelectorProps> = ({
         onOpenChange={setIsCustomDialogOpen}
       >
         <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 bg-black/50 z-50" />
+          <Dialog.Overlay className="fixed inset-0 bg-[#000]/50 z-50" />
           <Dialog.Content className="fixed top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 bg-white rounded-lg p-6 shadow-lg z-50 min-w-[25rem] dark:bg-black-primary-bg dark:border dark:border-black-300">
             <Dialog.Title className="text-lg font-semibold text-grey-10 mb-4 dark:text-white">
               Filter Custom Size

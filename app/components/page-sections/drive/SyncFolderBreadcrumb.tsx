@@ -43,7 +43,7 @@ interface SyncFolderBreadcrumbProps {
   hideRoot?: boolean;
   /**
    * The root crumb's words when the drive was opened from another page
-   * (`DriveRoute.parent`, "Shared Drives"). Defaults to "Drive", the Drive
+   * (`DriveRoute.parent`, "Shared"). Defaults to "Drive", the Drive
    * page's folder list.
    */
   rootLabel?: string;

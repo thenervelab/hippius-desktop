@@ -218,9 +218,9 @@ describe("resolveSmoothedEta (F-4 ETA jitter)", () => {
 // isn't reachable without bespoke tooltip-mock surgery; this guard is the robust
 // substitute, same pattern as the F-8 chart guard.)
 describe("SyncStatusDialog routes the ETA through resolveSmoothedEta (F-4 wiring)", () => {
-  it("the dialog effect EMA-smooths the ETA rather than rendering the raw value", () => {
+  it("the progress hook EMA-smooths the ETA rather than rendering the raw value", () => {
     const src = readFileSync(
-      join(dirname(fileURLToPath(import.meta.url)), "..", "SyncStatusDialog.tsx"),
+      join(dirname(fileURLToPath(import.meta.url)), "..", "useSyncStatusProgress.ts"),
       "utf8",
     );
     expect(src).toContain("resolveSmoothedEta(");

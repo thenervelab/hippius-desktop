@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, act } from "@testing-library/react";
+import { render, act, within } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { Provider, createStore, type WritableAtom } from "jotai";
 import SyncStatusHandler from "../SyncStatusHandler";
@@ -296,62 +296,83 @@ describe("SyncStatusHandler – user actions", () => {
     invokeCalls.length = 0;
   });
 
-  it("minimizes (not dismisses) the widget when the user clicks ✕", () => {
-    // The ✕ now collapses the widget into its compact ring instead of telling
-    // Rust to hide it. It must NOT call sp_dismiss_sync_widget, and the widget
-    // must stay rendered — just in minimized form.
-    const store = createTestStore([[snapshotAtom, visibleSnapshot()]]);
-
-    const { queryByTestId } = render(
-      <Provider store={store}><SyncStatusHandler /></Provider>,
+  // Both hosts, as the app mounts them: the panel at the bottom right of the
+  // page and the ring in the sidebar. They share one flag, so exactly one of
+  // them is on screen.
+  function renderBothHosts(store: ReturnType<typeof createTestStore>) {
+    const { getByTestId } = render(
+      <Provider store={store}>
+        <div data-testid="page"><SyncStatusHandler /></div>
+        <div data-testid="sidebar"><SyncStatusHandler host="sidebar" /></div>
+      </Provider>,
     );
-    expect(queryByTestId("sync-widget")?.dataset.minimized).toBe("false");
+    const shown = (host: "page" | "sidebar") =>
+      within(getByTestId(host)).queryByTestId("sync-widget");
+    return {
+      expectPanel: () => {
+        expect(shown("page")?.dataset.minimized).toBe("false");
+        expect(shown("sidebar")).toBeNull();
+      },
+      expectRing: () => {
+        expect(shown("page")).toBeNull();
+        expect(shown("sidebar")?.dataset.minimized).toBe("true");
+      },
+    };
+  }
+
+  it("swaps the panel for the sidebar's ring (no dismiss) when the user clicks ✕", () => {
+    // The ✕ must NOT call sp_dismiss_sync_widget: the status stays reachable,
+    // as the ring above the account row.
+    const store = createTestStore([[snapshotAtom, visibleSnapshot()]]);
+    const { expectPanel, expectRing } = renderBothHosts(store);
+    expectPanel();
 
     act(() => { mockOnClose(); });
 
-    const widget = queryByTestId("sync-widget");
-    expect(widget).toBeInTheDocument();
-    expect(widget?.dataset.minimized).toBe("true");
+    expectRing();
     expect(invokeCalls).not.toContainEqual({
       cmd: "sp_dismiss_sync_widget",
       args: undefined,
     });
   });
 
-  it("restores the full widget when the user clicks the minimized ring", () => {
+  it("brings the panel back when the user clicks the ring", () => {
     const store = createTestStore([[snapshotAtom, visibleSnapshot()]]);
-
-    const { queryByTestId } = render(
-      <Provider store={store}><SyncStatusHandler /></Provider>,
-    );
+    const { expectPanel, expectRing } = renderBothHosts(store);
 
     act(() => { mockOnClose(); });
-    expect(queryByTestId("sync-widget")?.dataset.minimized).toBe("true");
+    expectRing();
 
     act(() => { mockOnExpand(); });
-    expect(queryByTestId("sync-widget")?.dataset.minimized).toBe("false");
+    expectPanel();
   });
 
-  it("re-opens the full widget when a new sync session starts", () => {
-    // A prior minimize must not permanently shrink every future sync: when
-    // Rust publishes a snapshot with a new startedAt, the widget pops back to
-    // full (mirrors the old dismiss→reappear behavior).
+  it("brings the panel back when a new sync session starts", () => {
+    // Closing it once must not shrink every future sync: a snapshot with a
+    // new startedAt opens the panel again.
     const store = createTestStore([
       [snapshotAtom, visibleSnapshot({ startedAt: 1000 })],
     ]);
-
-    const { queryByTestId } = render(
-      <Provider store={store}><SyncStatusHandler /></Provider>,
-    );
+    const { expectPanel, expectRing } = renderBothHosts(store);
 
     act(() => { mockOnClose(); });
-    expect(queryByTestId("sync-widget")?.dataset.minimized).toBe("true");
+    expectRing();
 
     act(() => {
       store.set(snapshotAtom, visibleSnapshot({ startedAt: 2000, widgetState: "active" }));
     });
 
-    expect(queryByTestId("sync-widget")?.dataset.minimized).toBe("false");
+    expectPanel();
+  });
+
+  it("dismisses once on hcfs_sync_stopped with both hosts mounted", async () => {
+    const store = createTestStore([[snapshotAtom, visibleSnapshot()]]);
+    renderBothHosts(store);
+    await act(async () => { await Promise.resolve(); });
+
+    act(() => { listenHandlers.get("hcfs_sync_stopped")!({ payload: null }); });
+
+    expect(invokeCalls.filter((call) => call.cmd === "sp_dismiss_sync_widget")).toHaveLength(1);
   });
 
   it("invokes sp_dismiss_sync_widget on hcfs_sync_stopped event", async () => {

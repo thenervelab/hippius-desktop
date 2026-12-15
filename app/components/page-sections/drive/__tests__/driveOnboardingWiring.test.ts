@@ -3,13 +3,15 @@ import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { driveContainerSource } from "./driveContainerSource";
+
 const here = dirname(fileURLToPath(import.meta.url));
 const read = (rel: string) =>
   readFileSync(join(here, rel), "utf8")
     .replace(/\/\*[\s\S]*?\*\//g, "")
     .replace(/^\s*\/\/.*$/gm, "");
 
-const container = read("../DriveContainer.tsx");
+const container = driveContainerSource();
 const onboarding = read("../DriveOnboarding.tsx");
 
 /**
@@ -152,8 +154,6 @@ describe("Sync a Folder is offered only where drives are chosen", () => {
  * place, so the same item behaved two ways.
  */
 describe("Sync a Folder opens the picker, not Settings", () => {
-  const container = read("../DriveContainer.tsx");
-
   it("opens the dialog from the menu handler", () => {
     const handler = container.slice(
       container.indexOf("const handleContextAddSyncFolder"),

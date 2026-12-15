@@ -38,12 +38,12 @@ beforeEach(() => {
 describe("the Shared Drives page's top bar", () => {
   it("names the page on the list", () => {
     const store = renderPage({});
-    expect(store.get(dashboardPageHeaderAtom).mainText).toBe("Shared Drives");
+    expect(store.get(dashboardPageHeaderAtom).mainText).toBe("Shared");
   });
 
   // An open drive is still this page: the trail and Back lead to the list.
   it("still names the page with a drive open", () => {
     const store = renderPage({ openLabel: "team-drive" });
-    expect(store.get(dashboardPageHeaderAtom).mainText).toBe("Shared Drives");
+    expect(store.get(dashboardPageHeaderAtom).mainText).toBe("Shared");
   });
 });

@@ -83,11 +83,16 @@ export default function NameClashDialog({
             <span className="break-all text-drive-text">{request?.destinationName}</span>
           </p>
           {remaining > 1 && (
-            <label className="flex cursor-pointer items-center gap-2 text-body-03 text-drive-text">
+            // Our checkbox is not a form control, so a label alone would leave
+            // a click on the words doing nothing. The box handles its own.
+            <label
+              className="flex cursor-pointer items-center gap-2 text-body-03 text-drive-text"
+              onClick={() => setForAll((value) => !value)}
+            >
               <Checkbox
                 checked={forAll}
                 onChange={() => setForAll((value) => !value)}
-                ariaLabel="Do this for all"
+                ariaLabel={`Do this for all ${remaining}`}
                 size="md"
               />
               Do this for all {remaining}

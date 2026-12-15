@@ -34,6 +34,13 @@ describe("redesign classes that must reach the stylesheet", () => {
     expect(css).toMatch(/background-color:\s*rgb\(0 0 0 \/ 0\.5\)/);
   });
 
+  it("puts a video on black, and shades its play mark on a card", async () => {
+    const player = await compile("components/page-sections/drive/file-preview/VideoPreviewBody.tsx");
+    expect(player).toMatch(/background-color:\s*rgb\(0 0 0 \/ var\(--tw-bg-opacity/);
+    const card = await compile("components/page-sections/drive/card-view/FileCard.tsx");
+    expect(card).toMatch(/background-color:\s*rgb\(0 0 0 \/ 0\.3\)/);
+  });
+
   it("keeps the collapsed macOS top bar clear of the window buttons", async () => {
     const css = await compile("lib/utils/platformChrome.ts");
     expect(css).toMatch(/padding-left:\s*max\(12px,\s*calc\(80px \* var\(--zoom-inverse,\s*1\) - 3\.8125rem\)\)/);
