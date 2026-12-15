@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { deleteLabel, offersDeleteOnRow, useDeleteMode } from "@/app/lib/trash/deleteMode";
 import { createPortal } from "react-dom";
-import { Copy, Download, Link2, Trash2, FolderOpen, MonitorDown, Pencil, FolderInput, FolderSymlink } from "lucide-react";
+import { ChevronRight, Copy, Download, Link2, Share2, Trash2, FolderOpen, MonitorDown, Pencil, FolderInput, FolderSymlink } from "lucide-react";
 import { Icons } from "@/components/ui";
 import { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
 import { isPreviewableFileName } from "@/app/lib/utils/filePreviewType";
@@ -41,6 +41,12 @@ import { generateFolderUrl } from "@/app/utils/folderUrlUtils";
 import { pageFolderHref, useDriveRoute } from "@/app/components/page-sections/drive/driveRoute";
 import { Folder } from "@/components/ui/icons";
 import cn from "@/app/lib/utils/cn";
+import {
+  MENU_ITEM_CLASS,
+  MENU_ITEM_DESTRUCTIVE_CLASS,
+  MENU_SEPARATOR_CLASS,
+  MENU_SURFACE_CLASS,
+} from "@/components/ui/dropdown-menu";
 import {
   shareDialogAtom,
   driveTrashEnabledAtom,
@@ -99,6 +105,66 @@ interface ContextMenuProps {
    * folder at the drive root.
    */
   basePath?: string | null;
+}
+
+/**
+ * A row that opens a second card of rows beside the menu (Share, Save).
+ * Opens on hover, on a click and on the arrow keys; the card sits to the
+ * right, or to the left when the menu is too near the window's edge.
+ */
+function SubmenuRow({
+  label,
+  icon,
+  flipLeft,
+  className,
+  children,
+}: {
+  label: string;
+  icon: React.ReactNode;
+  flipLeft: boolean;
+  className: string;
+  children: React.ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div
+      className="relative"
+      onMouseEnter={() => setOpen(true)}
+      onMouseLeave={() => setOpen(false)}
+    >
+      <button
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        className={cn(className, open && "bg-drive-row-active")}
+        onClick={(e) => {
+          e.stopPropagation();
+          setOpen((value) => !value);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === (flipLeft ? "ArrowLeft" : "ArrowRight")) setOpen(true);
+          if (e.key === (flipLeft ? "ArrowRight" : "ArrowLeft")) setOpen(false);
+        }}
+      >
+        {icon}
+        <span className="flex-1 truncate text-left">{label}</span>
+        <ChevronRight className="ml-auto" aria-hidden />
+      </button>
+      {open && (
+        <div
+          role="menu"
+          aria-label={label}
+          className={cn(
+            "absolute top-0 flex flex-col gap-0.5",
+            MENU_SURFACE_CLASS,
+            flipLeft ? "right-full" : "left-full",
+          )}
+        >
+          {children}
+        </div>
+      )}
+    </div>
+  );
 }
 
 export default function FileContextMenu({
@@ -172,9 +238,11 @@ export default function FileContextMenu({
 
   // Calculate position to ensure menu stays within viewport
   const menuStyle = {
-    top: `${Math.min(y, window.innerHeight - 250)}px`,
-    left: `${Math.min(x, window.innerWidth - 200)}px`
+    top: `${Math.min(y, window.innerHeight - 330)}px`,
+    left: `${Math.min(x, window.innerWidth - 230)}px`
   };
+  // The Share and Save cards open to the right unless there is no room.
+  const flipLeft = Number.parseFloat(menuStyle.left) + 2 * 232 > window.innerWidth;
 
 
   const handleShowFileDetails = () => {
@@ -226,7 +294,10 @@ export default function FileContextMenu({
   const insightsItems = fileInsightsItem(file, shareTargetFor(file, basePath).relativePath, onClose);
 
   // No line under each item: the lines are between groups.
-  const menuItemClass = "flex items-center gap-2 p-2 text-xs font-medium !text-grey-30 hover:!text-grey-40 hover:bg-grey-90 cursor-pointer dark:!text-grey-dark-200 dark:hover:!text-grey-light-100 dark:hover:bg-white/5";
+  const menuItemClass = cn(
+    MENU_ITEM_CLASS,
+    "w-full text-left hover:bg-drive-method-hover disabled:cursor-not-allowed disabled:opacity-50",
+  );
 
   // Short groups with a divider between them, in the order every file menu
   // uses (`fileMenuItems.tsx`). A group with nothing in it leaves no divider.
@@ -246,12 +317,6 @@ export default function FileContextMenu({
   });
 
   const openGroup: Entry[] = [
-    file.isFolder && (
-      <Link key="open" href={folderUrl} prefetch={false} className={menuItemClass}>
-        <Folder className="size-4" />
-        <span>Open</span>
-      </Link>
-    ),
     !wholeDrive && !file.isFolder && isPreviewableFileName(file.name) && onSelectFile && (
       <button
         key="view"
@@ -264,6 +329,12 @@ export default function FileContextMenu({
         <Icons.Eye className="size-4" />
         <span>View</span>
       </button>
+    ),
+    file.isFolder && (
+      <Link key="open" href={folderUrl} prefetch={false} className={menuItemClass}>
+        <Folder className="size-4" />
+        <span>Open</span>
+      </Link>
     ),
     ...(wholeDrive ? [] : editImage).map((item) => (
       <button key="edit-image" className={menuItemClass} onClick={(e) => item.onItemClick?.(e)}>
@@ -317,10 +388,7 @@ export default function FileContextMenu({
           // with no disabled variant, so without this the row looks fully
           // enabled and the first click is a dead one. Mirrors the Rename
           // and Delete rows below.
-          className={cn(menuItemClass, {
-            "opacity-60 cursor-not-allowed":
-              file.isFolder && !canShareFolder(file, folderSharesEnabled),
-          })}
+          className={menuItemClass}
           disabled={file.isFolder && !canShareFolder(file, folderSharesEnabled)}
           title={
             file.isFolder && !canShareFolder(file, folderSharesEnabled)
@@ -385,7 +453,7 @@ export default function FileContextMenu({
       && !isMemberDriveLabel(file.label, memberDriveLabels) && (
         <button
           key="share-folder-off"
-          className={cn(menuItemClass, "opacity-60 cursor-not-allowed")}
+          className={menuItemClass}
           disabled
           title={FOLDER_GRANT_DISABLED_TOOLTIP}
         >
@@ -397,20 +465,6 @@ export default function FileContextMenu({
 
   const starred = canStar(file, basePath) ? stars.isStarred(file, basePath) : null;
   const organizeGroup: Entry[] = [
-    starred !== null && (
-      <button
-        key="star"
-        className={menuItemClass}
-        onClick={() => {
-          void stars.toggleRow(file, basePath);
-          onClose();
-        }}
-      >
-        <StarMenuIcon starred={starred} />
-        <span>{starMenuLabel(starred)}</span>
-      </button>
-    ),
-
     !wholeDrive && onRename && offersWriteAction(file, memberDriveLabels, writableMemberDriveLabels) && (
       <button
         key="rename"
@@ -418,9 +472,7 @@ export default function FileContextMenu({
         // from ever being a hover target, making the `title` tooltip
         // unreachable. The `disabled` attribute + onClick guard
         // already block activation.
-        className={cn(menuItemClass, {
-          "opacity-60 cursor-not-allowed": !canRenameFile(file),
-        })}
+        className={menuItemClass}
         disabled={!canRenameFile(file)}
         title={!canRenameFile(file) ? RENAME_DISABLED_TOOLTIP : undefined}
         onClick={() => {
@@ -435,12 +487,24 @@ export default function FileContextMenu({
       </button>
     ),
 
+    starred !== null && (
+      <button
+        key="star"
+        className={menuItemClass}
+        onClick={() => {
+          void stars.toggleRow(file, basePath);
+          onClose();
+        }}
+      >
+        <StarMenuIcon starred={starred} />
+        <span>{starMenuLabel(starred)}</span>
+      </button>
+    ),
+
     !wholeDrive && onMove && driveMove?.offersMove(file) && (
       <button
         key="move"
-        className={cn(menuItemClass, {
-          "opacity-60 cursor-not-allowed": !driveMove.canMove(file),
-        })}
+        className={menuItemClass}
         disabled={!driveMove.canMove(file)}
         title={!driveMove.canMove(file) ? MOVE_DISABLED_TOOLTIP : undefined}
         onClick={() => {
@@ -509,10 +573,10 @@ export default function FileContextMenu({
         key="delete"
         // Same rationale as the Rename row: `pointer-events-none` made
         // the disabled-state `title` tooltip unreachable.
-        className={cn("flex items-center gap-2 p-2 text-xs font-medium hover:bg-grey-90 dark:hover:bg-error-70/10", {
-          "hover:!text-error-70 !text-error-60 cursor-pointer dark:!text-error-70 dark:hover:!text-error-60": file.isAssigned,
-          "opacity-60 cursor-not-allowed !text-grey-30 dark:!text-grey-dark-200": !file.isAssigned
-        })}
+        className={cn(
+          menuItemClass,
+          file.isAssigned && cn(MENU_ITEM_DESTRUCTIVE_CLASS, "hover:bg-drive-danger-soft"),
+        )}
         disabled={!file.isAssigned}
         title={!file.isAssigned ? "This file is currently being synced and cannot be deleted yet. Please wait for the sync to complete." : deleteMode === "legacy" ? "Delete this file" : deleteLabel(deleteMode)}
         onClick={() => {
@@ -528,23 +592,42 @@ export default function FileContextMenu({
     ),
   ];
 
-  const groups = [openGroup, shareGroup, organizeGroup, localGroup, infoGroup, deleteGroup]
+  // The design's order: View first, then Share and Save as submenus around
+  // Rename, Star and Move to, then Details, and Move to Trash alone below a
+  // line. A submenu with a single row in it is not made.
+  const submenu = (label: string, icon: React.ReactNode, entries: Entry[]): Entry[] => {
+    const rows = present(entries);
+    if (rows.length <= 1) return rows;
+    return [
+      <SubmenuRow key={`sub-${label}`} label={label} icon={icon} flipLeft={flipLeft} className={menuItemClass}>
+        {rows}
+      </SubmenuRow>,
+    ];
+  };
+  const middleGroup: Entry[] = [
+    ...submenu("Share", <Share2 className="size-4" />, shareGroup),
+    ...organizeGroup,
+    ...submenu("Save", <Download className="size-4" />, localGroup),
+    ...infoGroup,
+  ];
+
+  const groups = [openGroup, middleGroup, deleteGroup]
     .map(present)
     .filter((group) => group.length > 0);
 
   return createPortal(
     <div
-      className="fixed z-50"
+      className="fixed z-float"
       style={menuStyle}
       onClick={(e) => e.stopPropagation()}
     >
-      <div className="bg-white border border-grey-80 shadow-[0px_12px_32px_8px_rgba(51,51,51,0.1)] rounded-lg overflow-hidden p-0 min-w-[9.375rem] dark:bg-black-500 dark:border-black-300 dark:shadow-[0px_12px_32px_8px_rgba(0,0,0,0.3)]">
-        <div className="flex flex-col">
+      <div role="menu" className={cn(MENU_SURFACE_CLASS, "overflow-visible")}>
+        <div className="flex flex-col gap-0.5">
           {groups.map((group, i) => (
             <React.Fragment key={i}>
               {/* A line between groups: role="separator" for a screen
                   reader, and never a stop for Tab. */}
-              {i > 0 && <div role="separator" className="h-px bg-grey-80 dark:bg-black-300" />}
+              {i > 0 && <div role="separator" className={cn(MENU_SEPARATOR_CLASS, "-mx-1.5")} />}
               {group}
             </React.Fragment>
           ))}

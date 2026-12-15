@@ -263,6 +263,7 @@ const CardView: FC<CardViewProps> = ({
                     }}
                     actionMenu={
                       <TableActionMenu
+                        fileMenu
                         dropdownTitle=""
                         dropDownMenuTriggerClass="size-5 text-grey-60 flex items-center"
                         open={openMenuIndex === index}
