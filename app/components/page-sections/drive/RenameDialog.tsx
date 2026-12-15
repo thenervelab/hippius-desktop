@@ -2,9 +2,10 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { useAtom } from "jotai";
-import { Pencil } from "lucide-react";
 
-import ConfirmationDialog from "@/app/components/ConfirmationDialog";
+import Dialog from "@/components/ui/Dialog";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 import { renameModalFileAtom } from "@/app/lib/global-atoms/renameAtoms";
 import useRenameFile from "@/app/lib/hooks/use-rename-file";
 import {
@@ -85,48 +86,52 @@ export default function RenameDialog() {
   };
 
   return (
-    <ConfirmationDialog
+    <Dialog
+      header="band"
+      size="panel"
       open={open}
       onClose={close}
-      onBack={close}
-      onConfirm={confirm}
-      heading={isFolder ? "Rename Folder" : "Rename File"}
-      text={
+      title="Rename"
+      // The name is focused and selected up to its extension above.
+      onOpenAutoFocus={(event) => event.preventDefault()}
+      footer={
         <>
-          Enter a new name for{" "}
-          <span className="break-all font-semibold">{currentBasename}</span>
+          <Button type="button" variant="secondary" size="xs" onClick={close}>
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            variant="primary"
+            size="xs"
+            onClick={confirm}
+            disabled={!canConfirm}
+          >
+            Save
+          </Button>
         </>
       }
-      button="Rename"
-      icon={<Pencil className="size-[18px] text-white" strokeWidth={2.5} />}
-      disableButton={!canConfirm}
     >
-      <div className="mb-6">
-        <input
-          ref={inputRef}
-          value={newName}
-          onChange={(e) => setNewName(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              confirm();
-            }
-          }}
-          spellCheck={false}
-          autoComplete="off"
-          aria-label="New name"
-          className="h-11 w-full rounded-lg border border-grey-80 bg-white px-3 text-sm font-medium text-grey-10 outline-none transition-colors focus:border-primary-50 disabled:opacity-60 dark:border-[#494949] dark:bg-[#1f1f1f] dark:text-white"
-        />
-        {validationError && newName.length > 0 ? (
-          <p className="mt-2 text-xs font-medium text-error-50 dark:text-[#fc7d73]">
-            {validationError}
-          </p>
-        ) : extensionChanges ? (
-          <p className="mt-2 text-xs font-medium text-grey-50 dark:text-grey-dark-600">
-            Changing the extension may make this file open in a different app.
-          </p>
-        ) : null}
-      </div>
-    </ConfirmationDialog>
+      <Input
+        ref={inputRef}
+        fieldSize="compact"
+        value={newName}
+        onChange={(e) => setNewName(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            confirm();
+          }
+        }}
+        spellCheck={false}
+        autoComplete="off"
+        aria-label="New name"
+        error={validationError && newName.length > 0 ? validationError : undefined}
+      />
+      {!validationError && extensionChanges ? (
+        <p className="text-body-04 text-drive-text-muted">
+          Changing the extension may make this file open in a different app.
+        </p>
+      ) : null}
+    </Dialog>
   );
 }

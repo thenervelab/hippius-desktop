@@ -2,15 +2,18 @@
 
 import { useState, type ReactNode } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
-import { FolderPlus, FolderUp, Upload } from "lucide-react";
+import { FolderPlus, FolderUp, Lock, Upload } from "lucide-react";
 import { toast } from "sonner";
 
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import NewMenuCapture from "./NewMenuCapture";
 import FolderUploadDialog from "@/components/page-sections/drive/FolderUploadDialog";
 import { newFolderTargetAtom } from "@/app/lib/global-atoms/contextMenuAtoms";
 import { hasConfiguredDrivesAtom } from "@/app/lib/global-atoms/unpinAtoms";
@@ -32,16 +35,23 @@ const ITEM_CLASS =
  * mounted upload host (`requestUploadDialog`), and Upload folder runs the
  * same checks as the Drive page's button before opening `FolderUploadDialog`.
  *
+ * `variant="full"` (the sidebar's) groups the same items under CREATE and
+ * UPLOAD, adds CAPTURE where this platform can capture, and ends on the
+ * note that files are encrypted on this device. The default `compact` menu
+ * (the top bar's) is the three items alone.
+ *
  * `children` is the button that opens it. Shared by the sidebar's and the
  * top bar's "+ New".
  */
 export default function NewMenu({
   children,
   align = "start",
+  variant = "compact",
   contentClassName,
 }: {
   children: ReactNode;
   align?: "start" | "center" | "end";
+  variant?: "compact" | "full";
   contentClassName?: string;
 }) {
   const setNewFolderTarget = useSetAtom(newFolderTargetAtom);
@@ -66,10 +76,12 @@ export default function NewMenu({
           align={align}
           sideOffset={6}
           className={cn(
-            "w-[220px] rounded-xl border-drive-border bg-drive-overlay p-1.5 shadow-popover",
+            variant === "full" ? "w-[288px]" : "w-[220px]",
+            "rounded-xl border-drive-border bg-drive-overlay p-1.5 shadow-popover",
             contentClassName,
           )}
         >
+          {variant === "full" && <DropdownMenuLabel>Create</DropdownMenuLabel>}
           <DropdownMenuItem
             className={ITEM_CLASS}
             onSelect={() => setNewFolderTarget({ kind: "local" })}
@@ -77,6 +89,12 @@ export default function NewMenu({
             <FolderPlus aria-hidden className="size-4 shrink-0" strokeWidth={1.5} />
             New folder
           </DropdownMenuItem>
+          {variant === "full" && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuLabel>Upload</DropdownMenuLabel>
+            </>
+          )}
           <DropdownMenuItem className={ITEM_CLASS} onSelect={() => requestUploadDialog()}>
             <Upload aria-hidden className="size-4 shrink-0" strokeWidth={1.5} />
             Upload files
@@ -85,6 +103,16 @@ export default function NewMenu({
             <FolderUp aria-hidden className="size-4 shrink-0" strokeWidth={1.5} />
             Upload folder
           </DropdownMenuItem>
+          {variant === "full" && (
+            <>
+              <NewMenuCapture />
+              <DropdownMenuSeparator />
+              <p className="flex items-center gap-1.5 px-2.5 pb-1 pt-1.5 font-mono text-mono-group uppercase text-drive-text-subtle">
+                <Lock aria-hidden className="size-3 shrink-0" strokeWidth={1.5} />
+                Encrypted on your device before upload
+              </p>
+            </>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
 

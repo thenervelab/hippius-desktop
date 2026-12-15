@@ -5,7 +5,6 @@ import ResponsiveContent from "./ResponsiveContent";
 import OnBoardingGuard from "./OnBoardingGuard";
 import SyncEventLogger from "./SyncEventLogger";
 import ConflictEventListener from "./ConflictEventListener";
-import SyncFilesHandler from "./SyncFilesHandler";
 import MigrationChecker from "./MigrationChecker";
 import InsufficientCreditsDialog from "@/components/page-sections/drive/InsufficientCreditsDialog";
 import FailedFilesListener from "./FailedFilesListener";
@@ -77,7 +76,6 @@ export default function ProtectedLayout({
             left, and the main column (top bar over the page) beside it.
             A route swaps the sidebar with `useRouteSidebar`. */}
         <div className="flex h-screen w-full overflow-hidden bg-cover bg-center bg-no-repeat bg-fixed bg-[url('/logged-in-app-background.png')] dark:bg-[url('/logged-in-app-background-dark.png')]">
-          <SyncFilesHandler />
           <SidebarSlot />
           <MainColumn>
             <TopBar />
