@@ -38,6 +38,8 @@ export default function ShareFileModal() {
     <Dialog
       header="band"
       size="panel"
+      // A Finder click can open this while another dialog is up.
+      layer="top"
       open
       onClose={close}
       title={dialogTitle(source.folderKind !== null)}
