@@ -10,7 +10,6 @@ import CardViewSkeleton from "./card-view/CardViewSkeleton";
 import CardView from "./card-view";
 import FilesNoEntriesFound from "./files-table/FilesNoEntriesFound";
 import DriveEmptyStatePlans from "@/components/page-sections/drive-plans/DriveEmptyStatePlans";
-import UploadStatusWidget from "./UploadStatusWidget";
 import { ActiveFilter } from "@/lib/utils/fileFilterUtils";
 import ConfirmationDialog from "@/app/components/ConfirmationDialog";
 import { Trash2 } from "lucide-react";
@@ -371,6 +370,8 @@ const DriveContent: FC<DriveContentProps> = ({
             loadMore={loadMore}
             isLoadingMore={isLoadingMore}
             currentSubfolderPath={currentSubfolderPath}
+            driveOwnerSs58={driveOwnerSs58}
+            driveOwnerName={driveOwnerName}
           />
         </>
       );
@@ -382,11 +383,7 @@ const DriveContent: FC<DriveContentProps> = ({
         className={cn(
           "w-full relative select-none",
           viewMode === "card" && filteredData.length > 0 && "px-2.5",
-          viewMode === "card" &&
-            filteredData.length > 0 &&
-            !isRecentFiles &&
-            "mt-[11px]",
-          isRecentFiles && "-mt-3",
+          viewMode === "card" && filteredData.length > 0 && "mt-[11px]",
         )}
       >
         {!isRecentFiles && !isLoading && <MoveHint rows={filteredData} />}
@@ -508,8 +505,6 @@ const DriveContent: FC<DriveContentProps> = ({
         allFiles={viewerFiles}
         onNavigate={handleViewerNavigate}
       />
-
-      <UploadStatusWidget />
     </>
   );
 };

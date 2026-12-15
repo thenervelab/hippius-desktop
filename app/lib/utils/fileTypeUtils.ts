@@ -51,26 +51,26 @@ export const getFileIcon = (fileType: FileTypes | undefined, isFolder: boolean):
     color: string;
 } => {
     if (isFolder) {
-        return { icon: Folder2, color: "text-primary-40" };
+        return { icon: Folder2, color: "text-drive-type-folder" };
     }
 
     switch (fileType) {
         case "video":
-            return { icon: Video, color: "text-[#ea4335]" };
+            return { icon: Video, color: "text-drive-type-video" };
         case "audio":
             return { icon: Note, color: "text-[#9b59b6]" };
         case "ec":
-            return { icon: EC, color: "text-primary-40" };
+            return { icon: EC, color: "text-drive-type-folder" };
         case "document":
             return { icon: File, color: "text-primary-70 fill-primary-60" };
         case "PDF":
-            return { icon: PDF, color: "text-[#ea4335]" };
+            return { icon: PDF, color: "text-drive-type-pdf" };
         case "PPT":
-            return { icon: Presentation, color: "text-[#fbbc04]" };
+            return { icon: Presentation, color: "text-drive-type-ppt" };
         case "XLS":
-            return { icon: Sheet, color: "text-[#34a853]" };
+            return { icon: Sheet, color: "text-drive-type-xls" };
         case "code":
-            return { icon: Terminal, color: "text-[#4285F4]" };
+            return { icon: Terminal, color: "text-drive-type-code" };
         case "svg":
             // SVG icon paints with `fill="currentColor"`, so the text color is
             // the icon color. Plain `text-black` is invisible on dark surfaces
@@ -78,17 +78,17 @@ export const getFileIcon = (fileType: FileTypes | undefined, isFolder: boolean):
             // dark-mode variant so the icon stays legible in both themes.
             return { icon: SVG, color: "text-black dark:text-white" };
         case "doc":
-            return { icon: Document, color: "text-[#4285F4]" };
+            return { icon: Document, color: "text-drive-type-doc" };
         case "image":
-            return { icon: Image, color: "text-[#ea4335]" };
+            return { icon: Image, color: "text-drive-type-image" };
         case "archive":
             return { icon: Zip, color: "text-[#f39c12]" };
         case "disk_image":
             return { icon: File, color: "text-primary-70 fill-primary-60" };
         case "markdown":
-            return { icon: DocumentText, color: "text-[#4285F4]" };
+            return { icon: DocumentText, color: "text-drive-type-doc" };
         case "sql":
-            return { icon: Terminal, color: "text-[#4285F4]" };
+            return { icon: Terminal, color: "text-drive-type-sql" };
         default:
             return { icon: File, color: "text-primary-70 fill-primary-60" };
     }
