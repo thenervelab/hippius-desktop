@@ -7,6 +7,7 @@ import FeatureDisabledRedirect from "@/components/FeatureDisabledRedirect";
 import SharedDrivesView from "@/components/page-sections/shared-drives/SharedDrivesView";
 import SharedDriveOpenView from "@/components/page-sections/shared-drives/SharedDriveOpenView";
 import { isDriveOpenInUrl } from "@/components/page-sections/drive/driveTrail";
+import SharedSectionTabs from "@/components/page-sections/shared-drives/SharedSectionTabs";
 import PageHeader from "@/components/ui/page-header";
 import InfoTooltip from "@/components/ui/info-tooltip";
 import { SHARED_DRIVES_ENABLED } from "@/app/lib/featureFlags";
@@ -70,6 +71,7 @@ const SharedDrivesPage: FC = () => {
           hidden={driveOpen}
           className={driveOpen ? "hidden" : "contents"}
         >
+          <SharedSectionTabs current="drives" className="px-3 pt-2" />
           <SharedDrivesView
             // The header is drawn by the view so "Share a drive" can sit on its
             // right, beside the title, and open the view's own picker.
