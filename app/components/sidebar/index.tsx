@@ -60,7 +60,7 @@ const Sidebar: React.FC = () => {
                 >
                   {!collapsed && section.label && (
                     <div className="flex items-center justify-start px-2.5 py-1.5">
-                      <span className="text-[10px] font-medium tracking-[-0.2px] text-[rgba(0,0,0,0.4)] dark:text-white/40 uppercase whitespace-nowrap overflow-hidden text-ellipsis">
+                      <span className="font-mono text-[10px] font-medium leading-3 tracking-[-0.2px] text-drive-text-label uppercase whitespace-nowrap overflow-hidden text-ellipsis">
                         {section.label}
                       </span>
                     </div>

@@ -80,18 +80,19 @@ const NavItem: React.FC<NavItemProps> = ({
       reveal={inView}
       parentClassName="block"
       className={cn(
-        "flex items-center gap-2 p-[10px] w-full overflow-hidden transition-colors duration-200",
+        // Figma: the page you are on is a 12px pill (p 10, gap 8); the rest
+        // are quieter 32px rows (px 8, py 6, gap 10).
+        "flex items-center w-full overflow-hidden transition-colors duration-200",
         active
-          ? "bg-white/60 dark:bg-white/20 rounded-[12px]"
-          : "rounded-[6px] hover:bg-white/30 dark:hover:bg-white/10",
+          ? "gap-2 rounded-xl bg-white/60 p-[10px] dark:bg-white/20"
+          : "min-h-8 gap-2.5 rounded-lg px-2 py-1.5 hover:bg-white/30 dark:hover:bg-white/10",
+        collapsed && "justify-center",
       )}
     >
       <span
         className={cn(
           "size-[18px] flex-shrink-0 flex items-center justify-center",
-          active
-            ? "text-primary-50 dark:text-primary-brand-dark"
-            : "text-[#606060] dark:text-grey-dark-600",
+          active ? "text-drive-accent" : "text-drive-icon",
           comingSoon && "opacity-40",
         )}
       >
@@ -102,9 +103,7 @@ const NavItem: React.FC<NavItemProps> = ({
           <span
             className={cn(
               "text-[14px] font-medium leading-5 tracking-[-0.28px] whitespace-nowrap overflow-hidden text-ellipsis transition-opacity duration-300",
-              active
-                ? "text-[#0a0a0a] dark:text-grey-light-100"
-                : "text-[#606060] dark:text-grey-dark-600",
+              active ? "text-drive-text" : "text-drive-text-nav",
               comingSoon && "text-gray-400",
             )}
           >
@@ -115,7 +114,7 @@ const NavItem: React.FC<NavItemProps> = ({
           {external && (
             <ArrowUpRight
               aria-hidden
-              className="ml-1 size-3.5 flex-shrink-0 text-[#606060] opacity-60 dark:text-grey-dark-600"
+              className="ml-1 size-3.5 flex-shrink-0 text-drive-text-nav opacity-60"
               strokeWidth={2}
             />
           )}
@@ -127,10 +126,10 @@ const NavItem: React.FC<NavItemProps> = ({
           )}
 
           {hasSubMenu && (
-            <span className="ml-auto size-5 flex-shrink-0 flex items-center justify-center rounded-md bg-[#0000000A] dark:bg-white/10">
+            <span className="ml-auto size-5 flex-shrink-0 flex items-center justify-center rounded-md bg-drive-text/[0.04]">
               <ChevronDown
                 className={cn(
-                  "size-3 text-black transition-transform duration-200 dark:text-grey-dark-600",
+                  "size-3 text-drive-text transition-transform duration-200",
                   !submenuOpen && "-rotate-90",
                 )}
                 strokeWidth={2}
@@ -194,7 +193,7 @@ const NavItem: React.FC<NavItemProps> = ({
                   return (
                     <span
                       key={sub.path + sub.label}
-                      className="relative flex items-center gap-2 p-[10px] pt-4 rounded-[6px] cursor-default text-[#b0b0b0] dark:text-[#6e6e6e]"
+                      className="relative flex items-center gap-2.5 px-2 py-1.5 pt-4 rounded-lg cursor-default text-drive-text-label"
                     >
                       {sub.icon && (
                         <span className="size-[18px] flex-shrink-0 flex items-center justify-center text-current">
@@ -216,19 +215,17 @@ const NavItem: React.FC<NavItemProps> = ({
                     key={sub.path + sub.label}
                     href={sub.path}
                     className={cn(
-                      "flex items-center gap-2 p-[10px] transition-colors duration-200",
+                      "flex items-center transition-colors duration-200",
                       subActive
-                        ? "bg-white/60 dark:bg-white/20 text-[#0a0a0a] dark:text-grey-light-100 rounded-[12px]"
-                        : "rounded-[6px] text-[#606060] dark:text-grey-dark-600 hover:bg-white/30 dark:hover:bg-white/10",
+                        ? "gap-2 rounded-xl bg-white/60 p-[10px] text-drive-text dark:bg-white/20"
+                        : "min-h-8 gap-2.5 rounded-lg px-2 py-1.5 text-drive-text-nav hover:bg-white/30 dark:hover:bg-white/10",
                     )}
                   >
                     {sub.icon && (
                       <span
                         className={cn(
                           "size-[18px] flex-shrink-0 flex items-center justify-center",
-                          subActive
-                            ? "text-primary-50 dark:text-primary-brand-dark"
-                            : "text-[#606060] dark:text-grey-dark-600",
+                          subActive ? "text-drive-accent" : "text-drive-icon",
                         )}
                       >
                         {sub.icon}

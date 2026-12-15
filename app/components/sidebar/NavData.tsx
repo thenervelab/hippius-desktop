@@ -1,5 +1,5 @@
 import { Icons } from "@/components/ui";
-import { Camera, MessagesSquare, Share2Icon, Star, Trash2, Users } from "lucide-react";
+import { Camera, MessagesSquare, Settings2, Share2Icon, Star, Trash2, Users } from "lucide-react";
 import Support from "../ui/icons/Support";
 import {
   REFERRALS_FEATURE_ENABLED,
@@ -56,7 +56,10 @@ const ICON_CLASS = "size-[18px]";
 // sidebar and the console's, with the same names (#1081 in hippius-console).
 export const navSections: NavSection[] = [
   {
-    key: "overview",
+    // The groups follow the desktop design: Essentials, Files, Account,
+    // Support. Overview and My Drive are the two places everyone starts.
+    key: "essentials",
+    label: "ESSENTIALS",
     items: [
       {
         label: "Overview",
@@ -64,20 +67,20 @@ export const navSections: NavSection[] = [
         icon: <Icons.Home className={ICON_CLASS} />,
         isActive: true,
       },
-    ],
-  },
-  {
-    // A section title, not a collapsible menu: a Drive submenu would turn
-    // Drive into a toggle. The product name, as on the website.
-    key: "drive",
-    label: "DRIVE",
-    items: [
       {
         // "My" only because Shared Drives exists beside it.
         label: "My Drive",
         path: "/files",
         icon: <Icons.Category className={ICON_CLASS} />,
       },
+    ],
+  },
+  {
+    // A section title, not a collapsible menu: a Drive submenu would turn
+    // Drive into a toggle.
+    key: "files",
+    label: "FILES",
+    items: [
       // Right under My Drive, as the console orders them: the drives shared
       // with this account and the ones it shared, in one place. Its own row
       // for the same reason Captures is one.
@@ -168,6 +171,12 @@ export const navSections: NavSection[] = [
         label: "Help & Support",
         path: "/support",
         icon: <Support className={ICON_CLASS} />,
+      },
+      // Last, as in the design. It opens Settings where the account menu does.
+      {
+        label: "Settings",
+        path: "/settings?section=sync",
+        icon: <Settings2 className={ICON_CLASS} strokeWidth={1.5} />,
       },
     ],
   },
