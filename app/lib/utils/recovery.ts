@@ -150,3 +150,17 @@ export async function resumeRecoveryPasswordRotation(password: string): Promise<
 export async function hasPendingRotation(): Promise<boolean> {
   return invoke<boolean>("has_pending_rotation");
 }
+
+/**
+ * Rust's answer to "should signing out warn first?" (`sign_out_check`).
+ * The decision and its words are Rust's; the frontend only shows them.
+ */
+export interface SignOutCheck {
+  backupRecommended: boolean;
+  title: string | null;
+  message: string | null;
+}
+
+export async function signOutCheck(accountId: string): Promise<SignOutCheck> {
+  return invoke<SignOutCheck>("sign_out_check", { accountId });
+}

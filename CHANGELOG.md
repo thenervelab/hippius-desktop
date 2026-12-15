@@ -137,6 +137,7 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 - **"Mentioned you" only shows when a comment really mentions you.** A comment can no longer claim to mention you without your name in its text, and drive and link details are checked before Hippius sends them.
 - **Only the main window can create links or invite people.** Creating or changing share links, inviting people to a drive, approving invitations, resolving sync conflicts and starting or stopping virtual machines now work only from the main Hippius window. The menu bar's Copy link still makes a link for the file you pick.
 - **Your recovery password is never kept unencrypted on this computer, and signing out locks everything that depends on it.** Signing back in asks for that password, even when Hippius holds no copy of your key.
+- **Logging out warns you first when it could lock you out.** If your key is saved only on this computer, Hippius offers to back up your recovery phrase before you log out.
 
 ### Changed
 

@@ -527,7 +527,9 @@ async fn resolve_master(app_state: &crate::app_state::AppState, account_id: &str
 ///
 /// The cache is written BEFORE the seal: a concurrent resolution that finds
 /// the row already sealed then finds the master in the cache (Stage 5
-/// re-checks it), instead of failing on a healthy device.
+/// re-checks it), instead of failing on a healthy device. The OS keychain
+/// gets a copy too ([`adopt_session_master`]): once the row is sealed it is
+/// what opens the master at the next launch without a password.
 async fn adopt_master_from_plaintext_row(
     app_state: &crate::app_state::AppState,
     pool: &sqlx::SqlitePool,
@@ -535,16 +537,47 @@ async fn adopt_master_from_plaintext_row(
     master: String,
 ) -> zeroize::Zeroizing<String> {
     let master = zeroize::Zeroizing::new(master);
-    match app_state.auth.lock() {
-        Ok(mut auth) => auth.cache_session_mnemonic(account_id, (*master).clone()),
-        Err(e) => warn!("could not cache the resolved master for the session: {e}"),
-    }
+    adopt_session_master(app_state, account_id, &master).await;
     // A password held in memory is newer than a plaintext row: write it
     // first, or sealing the row would leave an encrypted row that wins over
     // it and the held password would be dropped unwritten.
     flush_pending_drive_password(app_state, account_id, &master).await;
     seal_plaintext_drive_password(pool, account_id, &master).await;
     master
+}
+
+/// Make `master` this session's master for `account_id`: cache it, and, for
+/// the active account only, keep a copy in the OS keychain.
+///
+/// For a master that came into hand without the user (opened through a
+/// plaintext drive-password row, or minted for a first setup). Those paths go
+/// on to seal the row under it, after which nothing on disk opens the master
+/// without the password; the keychain copy is what lets the next launch
+/// start sync without asking, as it does after every unlock
+/// (`recovery::cache_mnemonic_in_keychain`). Best-effort: a keychain failure
+/// is logged there, and the dev switch that disables the keychain is
+/// honoured there. Never written with nobody signed in, so a sign-out (which
+/// deletes the keychain copy) is not undone by a later disk read.
+async fn adopt_session_master(app_state: &crate::app_state::AppState, account_id: &str, master: &str) {
+    let active = match app_state.auth.lock() {
+        Ok(mut auth) => {
+            auth.cache_session_mnemonic(account_id, master.to_string());
+            auth.substrate_address.as_deref() == Some(account_id)
+        }
+        Err(e) => {
+            warn!("could not cache the resolved master for the session: {e}");
+            false
+        }
+    };
+    if !active {
+        return;
+    }
+    // The OS keychain can block (a macOS access prompt), so off the executor.
+    let account = account_id.to_string();
+    let master = zeroize::Zeroizing::new(master.to_string());
+    if let Err(e) = tokio::task::spawn_blocking(move || crate::recovery::cache_mnemonic_in_keychain(&account, &master)).await {
+        warn!("keychain write task failed: {e}");
+    }
 }
 
 /// The drive password in plaintext for Stages 2-4 of
@@ -919,7 +952,10 @@ pub async fn ensure_sync_mnemonic(state: tauri::State<'_, crate::app_state::AppS
     // `master_enc_mnemonic.json` yet. The helper is gated on the active
     // substrate_address so a stale cache from a previous account never
     // leaks across logins.
-    state.auth.lock()?.cache_session_mnemonic(&account_id, (*generated).clone());
+    // Kept in the OS keychain as well: the seal below can leave nothing on
+    // disk that opens it without the password, and the keychain copy is what
+    // the next launch starts from.
+    adopt_session_master(&state, &account_id, &generated).await;
 
     // `has_existing_mnemonic_state` lets a mint through only when no
     // encrypted row exists, so a plaintext row an older build saved before
@@ -2179,5 +2215,88 @@ mod tests {
 
         assert_eq!(row_of(&pool, SEAL_ACCOUNT).await, (LEGACY_DRIVE_PW.to_string(), 0));
         assert_eq!(std::fs::read(&master_path).unwrap(), file_before, "the saved key is never overwritten");
+    }
+
+    /// A master file an older build wrote with the phrase as typed (extra
+    /// spaces) still counts as holding the session's canonical master:
+    /// opening the file parses the phrase, which yields the canonical
+    /// sentence, so the seal is not skipped over spacing.
+    #[tokio::test]
+    async fn a_master_file_saved_with_odd_spacing_still_holds_the_master() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let _home = crate::test_helpers::set_test_home(tmp.path());
+        let master_path = master_mnemonic_path(SEAL_ACCOUNT).unwrap();
+        std::fs::create_dir_all(master_path.parent().unwrap()).unwrap();
+        let spaced = format!("  {}  ", TEST_MASTER.replace(' ', "   "));
+        hcfs_client::auth::save_encrypted_mnemonic(&master_path, &spaced, LEGACY_DRIVE_PW).unwrap();
+
+        assert!(master_file_holds_master(SEAL_ACCOUNT, LEGACY_DRIVE_PW, TEST_MASTER).await.unwrap());
+    }
+
+    // ── a master adopted without the user is kept in the OS keychain ──
+
+    const KEYCHAIN_ACCOUNT: &str = "5KeychainMirrorAfterPlaintextRowSeal00000000000";
+    const KEYCHAIN_NOBODY_ACCOUNT: &str = "5KeychainMirrorWithNobodySignedIn000000000000";
+
+    /// `legacy_device` for another account id, so the keychain record this
+    /// test reads is its own.
+    async fn legacy_device_for(account: &str) -> SqlitePool {
+        let master_path = master_mnemonic_path(account).unwrap();
+        std::fs::create_dir_all(master_path.parent().unwrap()).unwrap();
+        hcfs_client::auth::save_encrypted_mnemonic(&master_path, TEST_MASTER, LEGACY_DRIVE_PW).unwrap();
+        let pool = make_hcfs_pool().await;
+        sqlx::query("CREATE TABLE sync_paths (owner TEXT NOT NULL, path TEXT NOT NULL, label TEXT NOT NULL)")
+            .execute(&pool)
+            .await
+            .unwrap();
+        insert_plaintext_row(&pool, account, LEGACY_DRIVE_PW).await;
+        pool
+    }
+
+    /// An older install opens its master through the plaintext row and seals
+    /// the row. The master goes to the OS keychain too, so the next launch
+    /// (which restores the session from the keychain) still opens it without
+    /// a password; without that copy the sealed row would leave sync stopped
+    /// until the password was typed.
+    #[tokio::test]
+    async fn a_master_opened_through_the_plaintext_row_survives_a_restart() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let _home = crate::test_helpers::set_test_home(tmp.path());
+        crate::recovery::keychain_mirror::forget(KEYCHAIN_ACCOUNT);
+        let pool = legacy_device_for(KEYCHAIN_ACCOUNT).await;
+        let state = state_with(pool.clone(), Some(KEYCHAIN_ACCOUNT));
+
+        get_mnemonic_for_account(&state, KEYCHAIN_ACCOUNT)
+            .await
+            .expect("stage 2 opens the master");
+        assert_ne!(row_of(&pool, KEYCHAIN_ACCOUNT).await.1, 0, "the row is sealed");
+
+        let kept = crate::recovery::keychain_mirror::last(KEYCHAIN_ACCOUNT).expect("the master must be handed to the OS keychain");
+        assert_eq!(kept.as_str(), TEST_MASTER);
+
+        // Next launch: a fresh process state, the session restored from the
+        // keychain the way `session_restore` does for an OAuth account.
+        let restarted = state_with(pool.clone(), Some(KEYCHAIN_ACCOUNT));
+        restarted.auth.lock().unwrap().cache_session_mnemonic(KEYCHAIN_ACCOUNT, kept.to_string());
+        let master = get_mnemonic_for_account(&restarted, KEYCHAIN_ACCOUNT)
+            .await
+            .expect("the master opens without a password after a restart");
+        assert_eq!(master.as_str(), TEST_MASTER);
+        let pw = get_drive_password(&pool, KEYCHAIN_ACCOUNT, Some(&master)).await.unwrap();
+        assert_eq!(pw.as_str(), LEGACY_DRIVE_PW, "sync init can read the sealed row");
+    }
+
+    /// With nobody signed in the keychain is left alone: a sign-out deleted
+    /// that copy, and a disk read must not bring it back.
+    #[tokio::test]
+    async fn with_nobody_signed_in_nothing_goes_to_the_keychain() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let _home = crate::test_helpers::set_test_home(tmp.path());
+        crate::recovery::keychain_mirror::forget(KEYCHAIN_NOBODY_ACCOUNT);
+        let pool = legacy_device_for(KEYCHAIN_NOBODY_ACCOUNT).await;
+        let state = state_with(pool, None);
+
+        get_mnemonic_for_account(&state, KEYCHAIN_NOBODY_ACCOUNT).await.expect("opens once");
+        assert!(crate::recovery::keychain_mirror::last(KEYCHAIN_NOBODY_ACCOUNT).is_none());
     }
 }

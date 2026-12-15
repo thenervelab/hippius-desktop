@@ -27,6 +27,7 @@ import { Monitor, Moon, Sun } from "lucide-react";
 import { useAppTheme } from "@/app/lib/theme-context";
 import { THEME_OPTIONS, type ThemePreference } from "@/app/lib/theme";
 import { resolveAccountIdentity } from "./accountIdentity";
+import { useGuardedSignOut } from "./SignOutBackupDialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -38,7 +39,10 @@ import {
   updateStore,
 } from "@/app/components/updater/updateStore";
 import { openChannelDialog } from "@/app/components/updater/releaseChannelStore";
-import { currentReleaseChannel, type ReleaseChannel } from "@/lib/tauri/updates";
+import {
+  currentReleaseChannel,
+  type ReleaseChannel,
+} from "@/lib/tauri/updates";
 
 const Avatar = dynamic(() => import("boring-avatars"), { ssr: false });
 
@@ -246,8 +250,14 @@ const ProfileCard: React.FC<ProfileCardProps> = ({
     router.push("/settings?section=sync");
   };
 
+  // Rust decides whether signing out needs a phrase backup first; the
+  // warning never blocks the sign-out.
+  const { requestSignOut, dialogs: signOutDialogs } = useGuardedSignOut(
+    polkadotAddress || displayAddress,
+    logout,
+  );
   const handleSignOut = () => {
-    void logout();
+    void requestSignOut();
   };
 
   if (!displayAddress) return null;
@@ -320,226 +330,237 @@ const ProfileCard: React.FC<ProfileCardProps> = ({
   );
 
   return (
-    <DropdownMenu>
-      <div
-        className={cn(
-          // No overflow-hidden: it would clip the hover pill's bleed flat.
-          // Text clipping is handled inside renderIdentity instead.
-          "flex items-center gap-1.5 w-full h-11",
-          // Center the avatar in the collapsed rail. Without this it's
-          // left-aligned and the px-0 button (30px) sits flush-left, looking
-          // clipped against the rail edge at high zoom.
-          (centered || collapsed) && "justify-center",
-        )}
-      >
-        {/* The entire identity card is the trigger: clicking anywhere on it
+    <>
+      <DropdownMenu>
+        <div
+          className={cn(
+            // No overflow-hidden: it would clip the hover pill's bleed flat.
+            // Text clipping is handled inside renderIdentity instead.
+            "flex items-center gap-1.5 w-full h-11",
+            // Center the avatar in the collapsed rail. Without this it's
+            // left-aligned and the px-0 button (30px) sits flush-left, looking
+            // clipped against the rail edge at high zoom.
+            (centered || collapsed) && "justify-center",
+          )}
+        >
+          {/* The entire identity card is the trigger: clicking anywhere on it
             opens the menu. Copy is no longer bound to this click. */}
-        <DropdownMenuTrigger asChild>
-          <button
-            type="button"
-            aria-label="Open account menu"
-            className={cn(
-              // No focus ring (Radix returns focus here on close; a ring
-              // showed the browser/brand blue as a clipped bar).
-              "group flex items-center outline-none",
-              // Collapsed: a fixed 36px circle around the 30px avatar — the
-              // hover surface is a concentric halo painted by the button
-              // itself. rem-sized like the rail, so it scales 1:1 at every
-              // zoom level.
-              // Expanded: the button is a LAYOUT-ONLY box — no padding,
-              // margin, or background, so the avatar/address can never drift
-              // out of alignment with the footer. The glassy hover pill is the
-              // absolutely-positioned layer below, decoupled from layout.
-              // self-stretch fills the 44px row so :hover covers the whole
-              // row height, not just the 30px content band.
-              collapsed
-                ? cn(
-                    "size-9 shrink-0 justify-center rounded-full transition-colors duration-200",
-                    "hover:bg-white/30 focus-visible:bg-white/30 data-[state=open]:bg-white/30",
-                    "dark:hover:bg-white/10 dark:focus-visible:bg-white/10 dark:data-[state=open]:bg-white/10",
-                  )
-                : "relative flex-1 self-stretch gap-1.5 min-w-0",
-            )}
-          >
-            {!collapsed && (
-              // Glass pill matching the nav links' surface (NavItem:
-              // hover:bg-white/30 dark:hover:bg-white/10), spanning the full
-              // 44px row and 10px past the content on both sides (the links'
-              // p-[10px] inset) — within the footer's px-6 gutters. Out of
-              // flow, so the row's gap and metrics ignore it. It deliberately
-              // KEEPS pointer events: as a child of the trigger, hovering or
-              // clicking the pill's bleed makes the button itself :hover /
-              // receive the click, so the whole visual pill is interactive —
-              // exactly like the links' padded box.
-              <span
-                aria-hidden
-                className={cn(
-                  "absolute -inset-x-[10px] inset-y-0 rounded-[6px] transition-colors duration-200",
-                  "group-hover:bg-white/30 group-focus-visible:bg-white/30 group-data-[state=open]:bg-white/30",
-                  "dark:group-hover:bg-white/10 dark:group-focus-visible:bg-white/10 dark:group-data-[state=open]:bg-white/10",
-                )}
-              />
-            )}
-            {avatarNode}
-            {!collapsed && renderIdentity(true)}
-          </button>
-        </DropdownMenuTrigger>
-      </div>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              aria-label="Open account menu"
+              className={cn(
+                // No focus ring (Radix returns focus here on close; a ring
+                // showed the browser/brand blue as a clipped bar).
+                "group flex items-center outline-none",
+                // Collapsed: a fixed 36px circle around the 30px avatar — the
+                // hover surface is a concentric halo painted by the button
+                // itself. rem-sized like the rail, so it scales 1:1 at every
+                // zoom level.
+                // Expanded: the button is a LAYOUT-ONLY box — no padding,
+                // margin, or background, so the avatar/address can never drift
+                // out of alignment with the footer. The glassy hover pill is the
+                // absolutely-positioned layer below, decoupled from layout.
+                // self-stretch fills the 44px row so :hover covers the whole
+                // row height, not just the 30px content band.
+                collapsed
+                  ? cn(
+                      "size-9 shrink-0 justify-center rounded-full transition-colors duration-200",
+                      "hover:bg-white/30 focus-visible:bg-white/30 data-[state=open]:bg-white/30",
+                      "dark:hover:bg-white/10 dark:focus-visible:bg-white/10 dark:data-[state=open]:bg-white/10",
+                    )
+                  : "relative flex-1 self-stretch gap-1.5 min-w-0",
+              )}
+            >
+              {!collapsed && (
+                // Glass pill matching the nav links' surface (NavItem:
+                // hover:bg-white/30 dark:hover:bg-white/10), spanning the full
+                // 44px row and 10px past the content on both sides (the links'
+                // p-[10px] inset) — within the footer's px-6 gutters. Out of
+                // flow, so the row's gap and metrics ignore it. It deliberately
+                // KEEPS pointer events: as a child of the trigger, hovering or
+                // clicking the pill's bleed makes the button itself :hover /
+                // receive the click, so the whole visual pill is interactive —
+                // exactly like the links' padded box.
+                <span
+                  aria-hidden
+                  className={cn(
+                    "absolute -inset-x-[10px] inset-y-0 rounded-[6px] transition-colors duration-200",
+                    "group-hover:bg-white/30 group-focus-visible:bg-white/30 group-data-[state=open]:bg-white/30",
+                    "dark:group-hover:bg-white/10 dark:group-focus-visible:bg-white/10 dark:group-data-[state=open]:bg-white/10",
+                  )}
+                />
+              )}
+              {avatarNode}
+              {!collapsed && renderIdentity(true)}
+            </button>
+          </DropdownMenuTrigger>
+        </div>
 
-      <DropdownMenuContent
-        align="start"
-        side="top"
-        sideOffset={8}
-        className={cn(
-          "w-[200px] rounded-[8px] border border-grey-dark-100 bg-white p-1 z-[1100]",
-          // Match the menu to the trigger row (avatar + address + block +
-          // chevron) via Radix's measured trigger width. Collapsed, the trigger
-          // is just the avatar, so fall back to a fixed width that fits the items.
-          // A minimum rather than the trigger's width: the header's name +
-          // provider badge and the address row are both wider than the
-          // collapsed rail, and matching the trigger clipped them.
-          collapsed
-            ? "w-[248px]"
-            : "min-w-[248px] w-[max(248px,var(--radix-dropdown-menu-trigger-width))]",
-          "shadow-[0_4px_24px_0_rgba(0,0,0,0.08)]",
-          "dark:border-[#313131] dark:bg-[#161616]",
-        )}
-      >
-        {/* Who the account belongs to. Only for an account that HAS a
+        <DropdownMenuContent
+          align="start"
+          side="top"
+          sideOffset={8}
+          className={cn(
+            "w-[200px] rounded-[8px] border border-grey-dark-100 bg-white p-1 z-[1100]",
+            // Match the menu to the trigger row (avatar + address + block +
+            // chevron) via Radix's measured trigger width. Collapsed, the trigger
+            // is just the avatar, so fall back to a fixed width that fits the items.
+            // A minimum rather than the trigger's width: the header's name +
+            // provider badge and the address row are both wider than the
+            // collapsed rail, and matching the trigger clipped them.
+            collapsed
+              ? "w-[248px]"
+              : "min-w-[248px] w-[max(248px,var(--radix-dropdown-menu-trigger-width))]",
+            "shadow-[0_4px_24px_0_rgba(0,0,0,0.08)]",
+            "dark:border-[#313131] dark:bg-[#161616]",
+          )}
+        >
+          {/* Who the account belongs to. Only for an account that HAS a
             sign-in identity — a mnemonic account would show its address
             twice, once here and once on the row below. */}
-        {identity.isOAuthAccount && (
-          <>
-            <div className="flex items-center gap-2 px-3 pb-2 pt-2">
-              <span className="flex shrink-0 overflow-hidden rounded-full">
-                <Avatar
-                  colors={["#D3DFF8", "#183E91", "#3167DE", "#A6F4C5"]}
-                  name={displayAddress}
-                  size={32}
-                  variant="pixel"
-                />
-              </span>
-              <span className="flex min-w-0 flex-1 flex-col">
-                <span className="flex items-center gap-2">
-                  <MiddleTruncate
-                    text={identity.menuName}
-                    className="flex-1 font-geist text-[13px] font-medium leading-[1.2] tracking-[-0.28px] text-grey-10 dark:text-white"
+          {identity.isOAuthAccount && (
+            <>
+              <div className="flex items-center gap-2 px-3 pb-2 pt-2">
+                <span className="flex shrink-0 overflow-hidden rounded-full">
+                  <Avatar
+                    colors={["#D3DFF8", "#183E91", "#3167DE", "#A6F4C5"]}
+                    name={displayAddress}
+                    size={32}
+                    variant="pixel"
                   />
-                  {identity.providerLabel && (
-                    <span className="flex shrink-0 items-center gap-1 rounded-full border border-[#e3e3e3] bg-[#f5f5f5] px-1.5 py-0.5 dark:border-[#313131] dark:bg-[#222222]">
-                      {/* GitHub and Apple are monochrome marks drawn in
+                </span>
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="flex items-center gap-2">
+                    <MiddleTruncate
+                      text={identity.menuName}
+                      className="flex-1 font-geist text-[13px] font-medium leading-[1.2] tracking-[-0.28px] text-grey-10 dark:text-white"
+                    />
+                    {identity.providerLabel && (
+                      <span className="flex shrink-0 items-center gap-1 rounded-full border border-[#e3e3e3] bg-[#f5f5f5] px-1.5 py-0.5 dark:border-[#313131] dark:bg-[#222222]">
+                        {/* GitHub and Apple are monochrome marks drawn in
                           currentColor, so they need a colour to stand out
                           on the badge; Google is multicolour and ignores
                           it. */}
-                      {ProviderIcon && (
-                        <ProviderIcon className="size-3 shrink-0 text-grey-10 dark:text-white" />
-                      )}
-                      <span className="font-geist text-[10px] font-medium leading-none text-[#52525c] dark:text-[#a3a3a3]">
-                        {identity.providerLabel}
+                        {ProviderIcon && (
+                          <ProviderIcon className="size-3 shrink-0 text-grey-10 dark:text-white" />
+                        )}
+                        <span className="font-geist text-[10px] font-medium leading-none text-[#52525c] dark:text-[#a3a3a3]">
+                          {identity.providerLabel}
+                        </span>
                       </span>
-                    </span>
+                    )}
+                  </span>
+                  {identity.menuEmail && (
+                    <MiddleTruncate
+                      text={identity.menuEmail}
+                      kind="email"
+                      className="mt-0.5 font-geist text-[11px] font-medium leading-4 tracking-[-0.2px] text-[#52525c] dark:text-[#a3a3a3]"
+                    />
                   )}
                 </span>
-                {identity.menuEmail && (
-                  <MiddleTruncate
-                    text={identity.menuEmail}
-                    kind="email"
-                    className="mt-0.5 font-geist text-[11px] font-medium leading-4 tracking-[-0.2px] text-[#52525c] dark:text-[#a3a3a3]"
-                  />
-                )}
-              </span>
-            </div>
-            <div className="mx-1 mb-1 h-px bg-[#e3e3e3] dark:bg-[#313131]" />
-          </>
-        )}
+              </div>
+              <div className="mx-1 mb-1 h-px bg-[#e3e3e3] dark:bg-[#313131]" />
+            </>
+          )}
 
-        <ThemeMenuRow />
-        <div className="mx-1 my-1 h-px bg-[#e3e3e3] dark:bg-[#313131]" />
+          <ThemeMenuRow />
+          <div className="mx-1 my-1 h-px bg-[#e3e3e3] dark:bg-[#313131]" />
 
-        {/* The address IS the row: wallet mark → address → copy/check.
+          {/* The address IS the row: wallet mark → address → copy/check.
             Clicking anywhere on it copies the full SS58, and the handler
             preventDefaults so the menu stays open for the crossfade. It
             replaces the old "Copy address" label, which named the action
             without ever showing what would be copied. */}
-        <DropdownMenuItem
-          onSelect={handleCopyAddress}
-          aria-label={`Copy ${truncatedAddress} wallet address`}
-          className={menuItemClass}
-        >
-          <WalletMinimal className="size-4 shrink-0" />
-          {copied ? (
-            <span className="min-w-0 flex-1 truncate text-left font-geist">Copied!</span>
-          ) : (
-            <MiddleTruncate
-              text={identity.address}
-              kind="address"
-              // The item's aria-label already names the address.
-              srText={false}
-              className="flex-1 text-left font-geist"
-            />
-          )}
-          <span className="relative size-4 shrink-0">
-            <Copy
-              className={cn(
-                "absolute inset-0 size-4 transition-all duration-200 ease-out",
-                copied ? "scale-50 opacity-0" : "scale-100 opacity-100",
-              )}
-            />
-            <Check
-              className={cn(
-                "absolute inset-0 size-4 text-emerald-500 dark:text-emerald-400 transition-all duration-200 ease-out",
-                copied ? "scale-100 opacity-100" : "scale-50 opacity-0",
-              )}
-            />
-          </span>
-        </DropdownMenuItem>
-
-        <DropdownMenuItem
-          onSelect={() => void openHipstatsAccount()}
-          className={menuItemClass}
-        >
-          <Icons.Send className="size-4 shrink-0" />
-          <span>View on Hipstats</span>
-        </DropdownMenuItem>
-
-        <DropdownMenuItem onSelect={handleOpenUpdate} className={menuItemClass}>
-          <TrendUp className="size-4 shrink-0" />
-          <span>Update App</span>
-        </DropdownMenuItem>
-
-        {/* Hidden on the internal lane, which cannot switch: it publishes no
-            manifest, so there is nothing to install in either direction. */}
-        {channel !== null && channel !== "staging" && (
           <DropdownMenuItem
-            onSelect={handleExploreBeta}
+            onSelect={handleCopyAddress}
+            aria-label={`Copy ${truncatedAddress} wallet address`}
             className={menuItemClass}
           >
-            <Star className="size-4 shrink-0" />
-            {/* Label names what the item DOES, so it never claims to join a
-                channel the user is already on. */}
-            <span>{channel === "beta" ? "Leave Beta" : "Explore Beta"}</span>
+            <WalletMinimal className="size-4 shrink-0" />
+            {copied ? (
+              <span className="min-w-0 flex-1 truncate text-left font-geist">
+                Copied!
+              </span>
+            ) : (
+              <MiddleTruncate
+                text={identity.address}
+                kind="address"
+                // The item's aria-label already names the address.
+                srText={false}
+                className="flex-1 text-left font-geist"
+              />
+            )}
+            <span className="relative size-4 shrink-0">
+              <Copy
+                className={cn(
+                  "absolute inset-0 size-4 transition-all duration-200 ease-out",
+                  copied ? "scale-50 opacity-0" : "scale-100 opacity-100",
+                )}
+              />
+              <Check
+                className={cn(
+                  "absolute inset-0 size-4 text-emerald-500 dark:text-emerald-400 transition-all duration-200 ease-out",
+                  copied ? "scale-100 opacity-100" : "scale-50 opacity-0",
+                )}
+              />
+            </span>
           </DropdownMenuItem>
-        )}
 
-        <DropdownMenuItem onSelect={handleOpenSettings} className={menuItemClass}>
-          <Setting className="size-4 shrink-0" />
-          <span>Settings</span>
-        </DropdownMenuItem>
+          <DropdownMenuItem
+            onSelect={() => void openHipstatsAccount()}
+            className={menuItemClass}
+          >
+            <Icons.Send className="size-4 shrink-0" />
+            <span>View on Hipstats</span>
+          </DropdownMenuItem>
 
-        <DropdownMenuItem
-          onSelect={handleSignOut}
-          className={cn(
-            "h-8 rounded-[8px] px-3 py-1.5 gap-2 cursor-pointer",
-            "text-[14px] font-medium leading-4 tracking-[-0.4px]",
-            "!text-[#fc7d73] data-[highlighted]:!text-[#fc7d73] data-[highlighted]:!bg-[#e9e9e9]",
-            "dark:data-[highlighted]:!bg-[#2c2c2c]",
+          <DropdownMenuItem
+            onSelect={handleOpenUpdate}
+            className={menuItemClass}
+          >
+            <TrendUp className="size-4 shrink-0" />
+            <span>Update App</span>
+          </DropdownMenuItem>
+
+          {/* Hidden on the internal lane, which cannot switch: it publishes no
+            manifest, so there is nothing to install in either direction. */}
+          {channel !== null && channel !== "staging" && (
+            <DropdownMenuItem
+              onSelect={handleExploreBeta}
+              className={menuItemClass}
+            >
+              <Star className="size-4 shrink-0" />
+              {/* Label names what the item DOES, so it never claims to join a
+                channel the user is already on. */}
+              <span>{channel === "beta" ? "Leave Beta" : "Explore Beta"}</span>
+            </DropdownMenuItem>
           )}
-        >
-          <Logout className="size-4 shrink-0" />
-          <span>Log out</span>
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+
+          <DropdownMenuItem
+            onSelect={handleOpenSettings}
+            className={menuItemClass}
+          >
+            <Setting className="size-4 shrink-0" />
+            <span>Settings</span>
+          </DropdownMenuItem>
+
+          <DropdownMenuItem
+            onSelect={handleSignOut}
+            className={cn(
+              "h-8 rounded-[8px] px-3 py-1.5 gap-2 cursor-pointer",
+              "text-[14px] font-medium leading-4 tracking-[-0.4px]",
+              "!text-[#fc7d73] data-[highlighted]:!text-[#fc7d73] data-[highlighted]:!bg-[#e9e9e9]",
+              "dark:data-[highlighted]:!bg-[#2c2c2c]",
+            )}
+          >
+            <Logout className="size-4 shrink-0" />
+            <span>Log out</span>
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {signOutDialogs}
+    </>
   );
 };
 

@@ -137,8 +137,11 @@ pub(crate) const DRIVE_PASSWORD_MUST_OPEN_SAVED_KEY: &str =
 ///   the password (saved under it when there is none; refused otherwise).
 /// - The account has a master on this computer that this session cannot
 ///   open (the saved key or an encrypted row exists): the saved key is tried
-///   with the typed password, and when that opens it the master is cached and
-///   the password written encrypted. Otherwise it is refused with
+///   with the typed password. When that opens it, the seed is proven and
+///   installed exactly as `unlock_with_local_password` does
+///   ([`crate::recovery::adopt_local_master`]) and the password written
+///   encrypted. When the key does not open, or its seed does not prove, it
+///   is refused with
 ///   `NotReady(MasterMnemonicUnrecoverable)`, which the frontend answers by
 ///   offering to unlock; nothing is written.
 /// - No master exists yet (first drive setup on an OAuth account, before
@@ -163,19 +166,29 @@ pub(crate) async fn store_drive_password(
     let master = match master {
         Some(m) => m,
         None if crate::sync::mnemonic::has_existing_mnemonic_state(pool, account_id).await? => {
+            // Serialized with the recovery commands: this is an unlock.
+            let _recovery_guard = state.recovery_lock.lock().await;
             let Some(m) = crate::sync::mnemonic::open_saved_master_with(account_id, &password).await else {
                 return Err(crate::error::AppError::NotReady(crate::error::NotReadyKind::MasterMnemonicUnrecoverable));
             };
-            // The file sitting in this account's directory does not make its
-            // seed this account's master: it must agree with the encrypted
-            // row and the folder seals (Unlock's folder guard) before it is
-            // cached or the row rewritten under it. A refusal leaves Unlock
-            // as the way forward.
-            if let Err(e) = crate::recovery::guard_local_master(pool, account_id, &m).await {
-                tracing::warn!(error = %e, "drive password not saved: the saved key on this computer did not pass the account check");
-                return Err(crate::error::AppError::NotReady(crate::error::NotReadyKind::MasterMnemonicUnrecoverable));
+            // The password typed opens this computer's saved key, so this is
+            // the same unlock `unlock_with_local_password` performs, and it
+            // runs the same code: the seed must be proven this account's
+            // before it is cached or anything is written under it, and a
+            // proven one resolves the recovery gate and is kept in the OS
+            // keychain for the next launch. Nothing is written on a refusal.
+            // A seed the proof refuses is answered like a locked key: the
+            // banner's Unlock dialog is where that refusal is worded for the
+            // user, with its way forward. A failed check (no connection)
+            // keeps its own error so the save can be retried.
+            match crate::recovery::adopt_local_master(state, account_id, &m, &password).await {
+                Ok(()) => {}
+                Err(crate::error::AppError::Validation(reason)) => {
+                    tracing::warn!(%reason, "drive password not saved: the saved key on this computer did not pass the account check");
+                    return Err(crate::error::AppError::NotReady(crate::error::NotReadyKind::MasterMnemonicUnrecoverable));
+                }
+                Err(e) => return Err(e),
             }
-            state.auth.lock()?.cache_session_mnemonic(account_id, (*m).clone());
             m
         }
         None => {
@@ -988,28 +1001,90 @@ mod tests {
     }
 
     /// The saved key on this computer opens with the typed password (a
-    /// device whose database lost the row): that is the master, so the
-    /// password is written encrypted under it.
+    /// device whose database lost the row) and its seed proves to be this
+    /// account's: it is installed as an unlock would install it (gate
+    /// resolved, kept in the OS keychain), and the password written
+    /// encrypted under it.
     #[tokio::test]
     #[expect(clippy::await_holding_lock, reason = "HOME_LOCK on a current-thread runtime; see test_helpers.rs")]
-    async fn a_password_that_opens_the_saved_key_is_written_encrypted() {
+    async fn a_password_that_opens_a_proven_saved_key_is_written_encrypted() {
         let tmp = tempfile::TempDir::new().unwrap();
         let _home = crate::test_helpers::set_test_home(tmp.path());
-        let (app, pool) = save_app().await;
+        disable_keychains();
+        let (_pair, account, _eth, _eth_addr) = crate::auth::service::derive_keys(SAVE_MASTER).unwrap();
+        let (state, pool) = locked_state(&account).await;
+        let path = crate::sync::mnemonic::master_mnemonic_path(&account).unwrap();
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        hcfs_client::auth::save_encrypted_mnemonic(&path, SAVE_MASTER, "real pw").unwrap();
+        crate::recovery::keychain_mirror::forget(&account);
+
+        store_drive_password(&state, &account, "", Zeroizing::new("real pw".into()), None)
+            .await
+            .expect("a proven saved key is adopted");
+
+        assert_eq!(get_drive_password(&pool, &account, Some(SAVE_MASTER)).await.unwrap().as_str(), "real pw");
+        assert_eq!(state.auth.lock().unwrap().mnemonic.as_deref().map(String::as_str), Some(SAVE_MASTER));
+        assert_eq!(
+            state.recovery_state(),
+            crate::recovery::RecoveryGateState::Resolved,
+            "the unlock resolves the gate"
+        );
+        assert_eq!(
+            crate::recovery::keychain_mirror::last(&account).as_deref().map(String::as_str),
+            Some(SAVE_MASTER),
+            "kept for the next launch"
+        );
+    }
+
+    /// The saved key opens with the typed password, but nothing on this
+    /// computer or the server can show its seed is this account's (no row,
+    /// no folder seals, and the seed does not derive the account). The
+    /// unlock refuses that, so the save does too: nothing cached, written or
+    /// resolved.
+    #[tokio::test]
+    #[expect(clippy::await_holding_lock, reason = "HOME_LOCK on a current-thread runtime; see test_helpers.rs")]
+    async fn a_saved_key_the_unlock_would_refuse_is_not_adopted_by_a_save() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let _home = crate::test_helpers::set_test_home(tmp.path());
+        disable_keychains();
+        let (state, pool) = locked_state(SAVE_ACCOUNT).await;
         save_master_file("real pw", SAVE_MASTER);
 
-        save_hcfs_config(app.state(), SAVE_ACCOUNT.into(), String::new(), "real pw".into())
-            .await
+        let unlock = crate::recovery::unlock_with_local_password_inner(&state, SAVE_ACCOUNT, "real pw").await;
+        assert!(unlock.is_err(), "the unlock refuses an unproven saved key");
+
+        let save = store_drive_password(&state, SAVE_ACCOUNT, "", Zeroizing::new("real pw".into()), None).await;
+        assert!(save.is_err(), "so the save refuses it too");
+        assert_eq!(row(&pool).await, None, "nothing written");
+        assert!(state.auth.lock().unwrap().mnemonic.is_none(), "nothing cached");
+        assert_eq!(
+            state.recovery_state(),
+            crate::recovery::RecoveryGateState::Pending,
+            "the gate stays parked"
+        );
+    }
+
+    fn disable_keychains() {
+        // SAFETY: test-only process-global flags set to a constant value, the
+        // same pattern as `auth::logout::tests`.
+        unsafe {
+            std::env::set_var("HIPPIUS_DISABLE_TOKEN_KEYCHAIN", "1");
+            std::env::set_var("HIPPIUS_DISABLE_MNEMONIC_KEYCHAIN", "1");
+        }
+    }
+
+    /// `account` signed in with nothing cached and the recovery gate parked,
+    /// as boot leaves a locked computer.
+    async fn locked_state(account: &str) -> (crate::app_state::AppState, SqlitePool) {
+        let pool = SqlitePool::connect("sqlite::memory:").await.unwrap();
+        crate::utils::schema::ensure_table_schema(&pool).await.unwrap();
+        let state = crate::app_state::AppState::new();
+        state.set_pool(pool.clone());
+        state
+            .set_active_account(account, crate::auth::state::AuthCapabilities::OAuthOnly)
             .unwrap();
-        assert_eq!(saved_row(&pool).await.1, 2);
-        assert_eq!(
-            get_drive_password(&pool, SAVE_ACCOUNT, Some(SAVE_MASTER)).await.unwrap().as_str(),
-            "real pw"
-        );
-        assert_eq!(
-            app_state(&app).auth.lock().unwrap().mnemonic.as_deref().map(String::as_str),
-            Some(SAVE_MASTER)
-        );
+        state.set_recovery_state(crate::recovery::RecoveryGateState::Pending);
+        (state, pool)
     }
 
     /// The saved key opens with the typed password but holds a different

@@ -6,9 +6,7 @@ use tracing::{debug, error, info, warn};
 
 use crate::auth::tokens::get_api_token;
 use crate::error::Result;
-use crate::sync::config::{
-    build_hcfs_config, get_drive_password, get_hcfs_config_internal, get_sync_path_for_label, health_probe_url, load_sync_config,
-};
+use crate::sync::config::{build_hcfs_config, get_drive_password, get_sync_path_for_label, health_probe_url, load_sync_config};
 use crate::sync::device::get_device_name_internal;
 use crate::sync::folders::{get_all_sync_paths_internal, sanitize_label};
 use crate::sync::identity::{DriveIdentity, lookup_drive_identity};
@@ -2360,8 +2358,12 @@ async fn auto_init_sync_inner(
         crate::sync::files::allow_asset_directory(&app, &sp.path);
     }
 
-    // 5. Check HCFS config
-    let config = get_hcfs_config_internal(pool, &account_id).await?;
+    // 5. Check HCFS config, as this session sees it: a drive password held
+    //    in memory until the master exists counts as chosen. The master is
+    //    resolved in step 7, which writes that password encrypted before
+    //    any drive reads it; the stored row alone would end this run as
+    //    "not set up" for a password the user has just given.
+    let config = crate::sync::config::session_hcfs_config(state, &account_id).await?;
     if !config.has_password {
         return Ok(AutoInitResult {
             any_initialized: false,

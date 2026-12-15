@@ -579,7 +579,7 @@ fn a_master_opened_from_a_plaintext_row_is_cached_before_the_row_is_sealed() {
     // reports the master as unrecoverable.
     let src = strip_rust_comments(&source("src/sync/shared/mnemonic.rs"));
     let adopt = slice_between(&src, "async fn adopt_master_from_plaintext_row", "\n}\n");
-    let cache = adopt.find("cache_session_mnemonic(").expect("adopt must cache the master");
+    let cache = adopt.find("adopt_session_master(").expect("adopt must cache the master");
     let seal = adopt.find("seal_plaintext_drive_password(").expect("adopt must seal the row");
     assert!(cache < seal, "the master must be cached before the row is sealed");
 
@@ -630,6 +630,53 @@ fn the_drive_password_is_never_written_unencrypted() {
             );
         }
     }
+}
+
+#[test]
+fn a_master_adopted_without_the_user_is_kept_in_the_keychain() {
+    // Once the row is sealed only the keychain copy opens the master at the
+    // next launch without a password. Both adoptions that end in a seal (the
+    // plaintext-row open and the first-setup mint) must go through the
+    // helper that writes it; `recovery::cache_mnemonic_in_keychain` honours
+    // the keychain-disable switch and never fails the caller.
+    let src = strip_rust_comments(&source("src/sync/shared/mnemonic.rs"));
+    let helper = slice_between(&src, "async fn adopt_session_master(", "\n}\n");
+    assert!(helper.contains("cache_mnemonic_in_keychain("), "the helper must write the keychain");
+    let mint = slice_between(&src, "pub async fn ensure_sync_mnemonic(", "\n}\n");
+    let generated = mint.find("generate_mnemonic_internal(").expect("mint");
+    let kept = mint[generated..]
+        .find("adopt_session_master(")
+        .expect("the minted master must be kept in the keychain");
+    let seal = mint[generated..].find("seal_plaintext_drive_password(").expect("mint seals");
+    assert!(kept < seal, "keep the minted master before the row is sealed under it");
+}
+
+#[test]
+fn auto_init_asks_whether_a_drive_password_was_chosen_through_the_session() {
+    // A password held in memory until the master exists is written by the
+    // master resolution later in the same run; reading the stored row alone
+    // ended that run as "not set up".
+    let src = strip_rust_comments(&source("src/sync/drive/lifecycle.rs"));
+    let body = slice_between(&src, "async fn auto_init_sync_inner(", "\n}\n");
+    assert!(
+        body.contains("session_hcfs_config("),
+        "auto_init_sync must read the session's view of the config"
+    );
+    assert!(!body.contains("get_hcfs_config_internal("), "the stored row alone misses a held password");
+}
+
+#[test]
+fn sign_out_check_is_registered_main_window_only_and_bounded() {
+    let main = source("src/main.rs");
+    assert!(main.contains("sign_out_check,"), "sign_out_check must be registered");
+    let guard = source("src/ipc_guard.rs");
+    let list = slice_between(&guard, "pub const MAIN_WINDOW_ONLY", "];");
+    assert!(list.contains("\"sign_out_check\""), "sign_out_check must be main-window only");
+    let src = strip_rust_comments(&source("src/auth/logout.rs"));
+    let body = slice_between(&src, "pub async fn sign_out_check(", "\n}\n");
+    let probe = body.find("server_blob_presence(").expect("the server is asked");
+    assert!(body[..probe].contains("tokio::time::timeout("), "the server probe must be bounded");
+    assert!(body.contains("require_session_account("), "the check is for the signed-in account only");
 }
 
 fn walk(dir: &str) -> Vec<String> {

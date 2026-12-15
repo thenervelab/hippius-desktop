@@ -107,6 +107,109 @@ pub(crate) async fn seal_drive_password_before_sign_out(state: &crate::app_state
     }
 }
 
+/// Heading of the warning shown before signing out an account whose master
+/// exists only on this computer.
+pub(crate) const SIGN_OUT_BACKUP_TITLE: &str = "Before you log out, back up your recovery phrase";
+/// Body of that warning.
+pub(crate) const SIGN_OUT_BACKUP_MESSAGE: &str = "The key that opens your files is saved only on this computer. After you log out, you'll need your \
+                                                  drive password or your recovery phrase to open them again. Back up your recovery phrase now so \
+                                                  you always have a way back in.";
+
+/// How long [`sign_out_check`] waits for the server before treating its
+/// answer as unknown (which warns). Sign-out must never hang on it.
+const SIGN_OUT_PROBE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// What the frontend shows before signing out: a warning (with Rust's
+/// words) or nothing.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SignOutCheck {
+    /// Offer a recovery-phrase backup before signing out.
+    pub backup_recommended: bool,
+    pub title: Option<String>,
+    pub message: Option<String>,
+}
+
+impl SignOutCheck {
+    fn from_decision(warn: bool) -> Self {
+        if warn {
+            Self {
+                backup_recommended: true,
+                title: Some(SIGN_OUT_BACKUP_TITLE.into()),
+                message: Some(SIGN_OUT_BACKUP_MESSAGE.into()),
+            }
+        } else {
+            Self {
+                backup_recommended: false,
+                title: None,
+                message: None,
+            }
+        }
+    }
+}
+
+/// Should sign-out warn first?
+///
+/// Only an account signed in without its phrase (OAuth) can be locked out by
+/// signing out: a phrase login already holds the way back. It needs a master
+/// on this computer (cached, saved, or still openable through a plaintext
+/// drive password) for there to be anything to lose, and the server must not
+/// hold a sealed copy, which would be the way back. An unknown server answer
+/// warns: a needless warning costs a click, a missing one can cost the files.
+fn decide_sign_out_warning(is_oauth: bool, has_local_master: bool, server_blob: Option<bool>) -> bool {
+    is_oauth && has_local_master && server_blob != Some(true)
+}
+
+/// The two local inputs of [`decide_sign_out_warning`] for `account_id`.
+async fn sign_out_local_facts(state: &crate::app_state::AppState, account_id: &str) -> (bool, bool) {
+    let (is_oauth, cached) = match state.auth.lock() {
+        Ok(auth) => {
+            let active = auth.substrate_address.as_deref() == Some(account_id);
+            (
+                active && auth.capabilities == crate::auth::state::AuthCapabilities::OAuthOnly,
+                active && auth.mnemonic.is_some(),
+            )
+        }
+        Err(_) => (false, false),
+    };
+    if !is_oauth {
+        return (false, cached);
+    }
+    let saved = crate::sync::mnemonic::master_mnemonic_path(account_id).is_ok_and(|p| p.exists());
+    let plaintext_row = match state.pool() {
+        Ok(pool) => crate::crypto::store::has_plaintext_drive_password(pool, account_id)
+            .await
+            .unwrap_or(false),
+        Err(_) => false,
+    };
+    (is_oauth, cached || saved || plaintext_row)
+}
+
+/// Before signing out: does this account need a recovery-phrase backup
+/// first? Decided here, worded here; the frontend only shows the dialog
+/// ("Back up recovery phrase" / "Log out anyway") and never blocks sign-out.
+/// The server is asked (bounded) only when the local facts already call for
+/// a warning.
+#[tauri::command]
+pub async fn sign_out_check(state: tauri::State<'_, crate::app_state::AppState>, account_id: String) -> Result<SignOutCheck, AppError> {
+    let account_id = state.require_session_account(&account_id)?;
+    let (is_oauth, has_local_master) = sign_out_local_facts(&state, &account_id).await;
+    if !decide_sign_out_warning(is_oauth, has_local_master, None) {
+        return Ok(SignOutCheck::from_decision(false));
+    }
+    let server_blob = tokio::time::timeout(SIGN_OUT_PROBE_TIMEOUT, crate::recovery::server_blob_presence(&state))
+        .await
+        .unwrap_or_else(|_| {
+            warn!("sign-out check: the server did not answer in time; warning to be safe");
+            None
+        });
+    Ok(SignOutCheck::from_decision(decide_sign_out_warning(
+        is_oauth,
+        has_local_master,
+        server_blob,
+    )))
+}
+
 /// Full logout: stops sync, clears auth state, clears sync progress.
 ///
 /// Bundles sync teardown, auth-state clearing, and progress cleanup into one
@@ -342,5 +445,75 @@ mod tests {
             .expect("the master is saved under the drive password")
             .to_string();
         assert_eq!(saved, MASTER);
+    }
+
+    // ── the warning before sign-out ──
+
+    #[test]
+    fn sign_out_warns_only_when_the_way_back_is_at_risk() {
+        // (oauth, local master, server blob) -> warn
+        let table = [
+            ((true, true, Some(false)), true),
+            ((true, true, None), true),
+            ((true, true, Some(true)), false),
+            ((true, false, Some(false)), false),
+            ((true, false, None), false),
+            ((false, true, Some(false)), false),
+            ((false, true, None), false),
+            ((false, false, None), false),
+        ];
+        for ((oauth, local, blob), want) in table {
+            assert_eq!(
+                decide_sign_out_warning(oauth, local, blob),
+                want,
+                "oauth={oauth} local={local} blob={blob:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_warning_carries_rusts_words_and_nothing_else_does() {
+        let warn = SignOutCheck::from_decision(true);
+        assert!(warn.backup_recommended);
+        assert_eq!(warn.title.as_deref(), Some(SIGN_OUT_BACKUP_TITLE));
+        assert_eq!(warn.message.as_deref(), Some(SIGN_OUT_BACKUP_MESSAGE));
+        assert_eq!(
+            SignOutCheck::from_decision(false),
+            SignOutCheck {
+                backup_recommended: false,
+                title: None,
+                message: None
+            }
+        );
+        let wire = serde_json::to_value(&warn).unwrap();
+        assert_eq!(wire["backupRecommended"], true, "camelCase on the wire");
+        assert!(wire.get("title").is_some() && wire.get("message").is_some());
+    }
+
+    /// An OAuth account whose master is on this computer (here a plaintext
+    /// drive password and the saved key, an older install) has something to
+    /// lose; a phrase login does not; an OAuth account with no master yet
+    /// has nothing to lose.
+    #[tokio::test]
+    async fn sign_out_local_facts_find_a_master_only_this_computer_holds() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let _home = crate::test_helpers::set_test_home(tmp.path());
+        let (state, pool) = legacy_signed_in_device(tmp.path()).await;
+        assert_eq!(sign_out_local_facts(&state, ACCOUNT).await, (true, true));
+
+        // A phrase login holds its own way back.
+        state.auth.lock().unwrap().capabilities = crate::auth::state::AuthCapabilities::Full;
+        assert!(!sign_out_local_facts(&state, ACCOUNT).await.0);
+
+        // OAuth with no master anywhere: nothing to lose.
+        let other = "5SignOutCheckAccountWithNoMasterYet000000000000";
+        let fresh = AppState::new();
+        fresh.set_pool(pool.clone());
+        fresh.set_active_account(other, crate::auth::state::AuthCapabilities::OAuthOnly).unwrap();
+        assert_eq!(sign_out_local_facts(&fresh, other).await, (true, false));
+
+        // Only a master cached for the session still counts.
+        fresh.auth.lock().unwrap().cache_session_mnemonic(other, MASTER.into());
+        assert_eq!(sign_out_local_facts(&fresh, other).await, (true, true));
     }
 }

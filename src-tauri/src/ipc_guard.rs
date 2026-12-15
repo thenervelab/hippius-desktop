@@ -217,6 +217,7 @@ pub const MAIN_WINDOW_ONLY: &[&str] = &[
     "install_update",
     "set_main_window_capture_protected",
     "unlock_with_local_password",
+    "sign_out_check",
 ];
 
 /// Commands whose names look sensitive to [`looks_sensitive`] but that any
