@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { deleteLabel, offersDeleteOnRow, useDeleteMode } from "@/app/lib/trash/deleteMode";
 import { createPortal } from "react-dom";
-import { ChevronRight, Copy, Download, Link2, Share2, Trash2, FolderOpen, MonitorDown, Pencil, FolderInput, FolderSymlink } from "lucide-react";
+import { ChevronRight, Copy, Download, Link2, Save, Share2, Trash2, FolderOpen, MonitorDown, Pencil, FolderInput, FolderSymlink } from "lucide-react";
 import { Icons } from "@/components/ui";
 import { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
 import { isPreviewableFileName } from "@/app/lib/utils/filePreviewType";
@@ -136,10 +136,12 @@ function SubmenuRow({
         type="button"
         aria-haspopup="menu"
         aria-expanded={open}
-        className={cn(className, open && "bg-drive-row-active")}
+        className={cn(className, open && "bg-drive-method-hover")}
         onClick={(e) => {
           e.stopPropagation();
-          setOpen((value) => !value);
+          // Never closes it: the pointer that clicks has already opened it
+          // by hovering, so a toggle would shut the card under the click.
+          setOpen(true);
         }}
         onKeyDown={(e) => {
           if (e.key === (flipLeft ? "ArrowLeft" : "ArrowRight")) setOpen(true);
@@ -607,7 +609,7 @@ export default function FileContextMenu({
   const middleGroup: Entry[] = [
     ...submenu("Share", <Share2 className="size-4" />, shareGroup),
     ...organizeGroup,
-    ...submenu("Save", <Download className="size-4" />, localGroup),
+    ...submenu("Save", <Save className="size-4" />, localGroup),
     ...infoGroup,
   ];
 

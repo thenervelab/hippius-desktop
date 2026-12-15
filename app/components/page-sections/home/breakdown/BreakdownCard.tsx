@@ -107,12 +107,17 @@ export function allocateBars(
     cursor += 1;
     spent += 1;
   }
-  // Over-spent, which happens when there are more non-empty slices than
-  // bars: every one floored up to 1 and that already exceeds the budget.
-  // The smallest shares go dark rather than the row overflowing, because a
-  // bar row that wraps to a second line stops reading as one chart. Taking
-  // from the largest cannot fix this: with every slice at 1 there is
-  // nothing to take without erasing a slice anyway.
+  // Over-spent by the slices floored up to 1. The largest give those bars
+  // back while they have one to spare.
+  while (spent > totalBars) {
+    const largest = base.indexOf(Math.max(...base));
+    if (base[largest] <= 1) break;
+    base[largest] -= 1;
+    spent -= 1;
+  }
+  // Still over: more non-empty slices than bars, every one at 1. The
+  // smallest shares go dark rather than the row overflowing, because a bar
+  // row that wraps to a second line stops reading as one chart.
   if (spent > totalBars) {
     const smallestFirst = [...order].sort((a, b) => exact[a] - exact[b]);
     for (const i of smallestFirst) {

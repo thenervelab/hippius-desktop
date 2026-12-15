@@ -125,7 +125,7 @@ const SettingsSidebar: React.FC = () => {
         <div className="flex flex-col gap-y-1.5 w-full pt-[10px]">
           {!collapsed && (
             <div className="flex items-center py-1.5 justify-start px-2.5">
-              <span className="text-[10px] font-medium tracking-[-0.2px] text-black/40 dark:text-white/40 uppercase">
+              <span className="text-[10px] font-medium tracking-[-0.2px] text-[#000]/40 dark:text-white/40 uppercase">
                 SETTINGS
               </span>
             </div>

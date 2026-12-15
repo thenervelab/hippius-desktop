@@ -7,7 +7,7 @@ import Dialog from "@/components/ui/Dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Search } from "@/components/ui/icons";
-import { Folder } from "@/components/ui/icons";
+import { Folder2 as Folder } from "@/components/ui/icons";
 import {
   DropdownMenu,
   DropdownMenuContent,

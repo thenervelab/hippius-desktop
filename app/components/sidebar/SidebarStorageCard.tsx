@@ -91,9 +91,13 @@ const SidebarStorageCard: React.FC<{ collapsed: boolean }> = ({ collapsed }) => 
             <span className="flex size-6 shrink-0 items-center justify-center rounded bg-drive-accent text-drive-on-accent">
               <ChartColumn aria-hidden className="size-[14px]" strokeWidth={1.5} />
             </span>
-            {folded && planView !== "skeleton" && !isError ? (
+            {folded && planView !== "skeleton" ? (
               <span className="truncate text-[14px] font-medium leading-5 tracking-[-0.28px] text-drive-text">
-                {used?.kind === "pending" ? usedLabel : `${usedLabel} of ${capacityLabel}`}
+                {isError
+                  ? "Couldn\u2019t load storage"
+                  : used?.kind === "pending"
+                    ? usedLabel
+                    : `${usedLabel} of ${capacityLabel}`}
               </span>
             ) : null}
           </span>

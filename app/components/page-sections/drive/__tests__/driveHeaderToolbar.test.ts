@@ -16,7 +16,7 @@ const header = readFileSync(
  * characters away, and a window wide enough to miss by caught that one's
  * classes instead.
  */
-const ROW_START = header.indexOf('className="flex items-center gap-x-4');
+const ROW_START = header.indexOf('"flex w-full min-w-0 flex-wrap items-center gap-x-4');
 // `{actionButtons}` appears in the recent-files layout too, and earlier in
 // the file, so the end of this row is searched from the row's own start.
 const toolbarRow = header.slice(

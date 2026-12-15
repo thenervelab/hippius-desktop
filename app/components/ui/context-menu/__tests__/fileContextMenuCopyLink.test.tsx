@@ -93,6 +93,7 @@ describe("right-click Copy link", () => {
   it("sits directly above Share via link and copies the existing link", () => {
     lookups.linkFor.mockReturnValue(LINK);
     const onClose = open(FILE, "Shots");
+    fireEvent.click(screen.getByRole("button", { name: "Share" }));
     const labels = screen.getAllByRole("button").map((b) => b.textContent);
     expect(labels.indexOf("Copy link")).toBe(labels.indexOf("Share via link") - 1);
     // Looked up under the path the row's link icon uses.
@@ -105,6 +106,7 @@ describe("right-click Copy link", () => {
   it("reads Unlock to copy link while the key waits on an unlock", () => {
     lookups.linkFor.mockReturnValue({ ...LINK, state: "locked", url: null });
     open(FILE);
+    fireEvent.click(screen.getByRole("button", { name: "Share" }));
     expect(screen.getByText("Unlock to copy link")).toBeInTheDocument();
   });
 
@@ -113,6 +115,7 @@ describe("right-click Copy link", () => {
     const folder = { name: "Trips", actualFileName: "Trips", label: "Drive", isFolder: true } as FormattedUserFile;
     open(folder, "Work");
     expect(lookups.linkFor).toHaveBeenCalledWith(folder, "Work/Trips");
+    fireEvent.click(screen.getByRole("button", { name: "Share" }));
     expect(screen.getByText("Copy link")).toBeInTheDocument();
   });
 });

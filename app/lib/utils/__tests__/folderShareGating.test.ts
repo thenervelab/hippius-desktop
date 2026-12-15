@@ -250,7 +250,7 @@ describe("isMemberDriveLabel", () => {
  */
 describe("every surface that offers Share via link consults the gate", () => {
   const SURFACES = [
-    "app/components/page-sections/drive/files-table/index.tsx",
+    "app/components/page-sections/drive/files-table/useRowMenu.tsx",
     "app/components/page-sections/drive/card-view/index.tsx",
     "app/components/ui/context-menu/index.tsx",
   ];

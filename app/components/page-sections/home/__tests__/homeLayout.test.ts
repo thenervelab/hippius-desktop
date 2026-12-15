@@ -13,9 +13,9 @@ const page = readFileSync(join(here, "../index.tsx"), "utf8")
  * below it both run the full width of the page column.
  *
  * The row was capped when a single card sat in it and stretched into an
- * empty banner past about 700px. Split into two halves, each card is half
- * of whatever the window gives, so the cap was holding the row narrower
- * than the page for a reason that had stopped applying.
+ * empty banner past about 700px. Split between two cards, each takes its
+ * share of whatever the window gives, so the cap was holding the row
+ * narrower than the page for a reason that had stopped applying.
  *
  * A page-wide cap on the WRAPPER is still wrong, and always was: it narrows
  * the Files list too, and that table spends real width on names.
@@ -27,15 +27,15 @@ describe("the home page's width", () => {
     expect(caps).toHaveLength(0);
   });
 
-  // Half each, so the row fills the page rather than leaving a margin the
-  // files table below it does not have.
+  // Shares of the whole row (the design's 508 to 699), so it fills the page
+  // rather than leaving a margin the files table below it does not have.
   it("splits the card row in two", () => {
     const row = page.slice(
       page.lastIndexOf("<div", page.indexOf("<StorageOverviewCard")),
       page.indexOf("<StorageOverviewCard"),
     );
     expect(row).toMatch(/w-full/);
-    expect(row).toMatch(/@4xl:grid-cols-2/);
+    expect(row).toContain("@4xl:grid-cols-[minmax(0,508fr)_minmax(0,699fr)]");
   });
 
   it("stacks the pair before it splits them", () => {
@@ -43,7 +43,7 @@ describe("the home page's width", () => {
       page.lastIndexOf("<div", page.indexOf("<StorageOverviewCard")),
       page.indexOf("<StorageOverviewCard"),
     );
-    expect(row).toMatch(/grid-cols-1[\s\S]{0,60}@4xl:grid-cols-2/);
+    expect(row).toMatch(/grid-cols-1[\s\S]{0,60}@4xl:grid-cols-\[/);
   });
 
   it("does not cap the whole page column", () => {
@@ -63,31 +63,29 @@ describe("the home page's width", () => {
 });
 
 /**
- * The two Overview cards sit side by side, so their headers must line up.
- * A mismatch is most visible exactly there, at the top of the row.
+ * The two Overview cards sit side by side: the grid stretches them to one
+ * height, so they only read as a pair if neither opts out and both have the
+ * same frame.
  */
-describe("the Overview cards' headers", () => {
+describe("the Overview's two cards", () => {
   const read = (rel: string) =>
     readFileSync(join(here, rel), "utf8")
       .replace(/\/\*[\s\S]*?\*\//g, "")
       .replace(/^\s*\/\/.*$/gm, "");
 
   const storage = read("../storage-overview/index.tsx");
-  const breakdown = read("../breakdown/BreakdownCard.tsx");
+  const recent = read("../RecentStrip.tsx");
 
-  const headerHeight = (src: string) =>
-    src.match(/min-h-\[(\d+)px\]/)?.[1] ?? null;
-
-  it("agree on one height", () => {
-    expect(headerHeight(storage)).not.toBeNull();
-    expect(headerHeight(storage)).toBe(headerHeight(breakdown));
+  it.each([["storage", storage], ["recent", recent]])("gives the %s card the shared frame", (_name, card) => {
+    expect(card).toMatch(/"[^"]*flex-col[^"]* rounded-lg border border-drive-border [^"]*shadow-bevel"/);
+    expect(card).not.toMatch(/self-start|items-start w-full/);
   });
 
-  // The action moved out of the body, where it shared a row with the figure
-  // and the bar and forced that row to reflow at narrow widths.
-  it("puts the storage card's plan action in its header", () => {
-    const header = storage.slice(0, storage.indexOf("Drive storage") + 1 || 4000);
-    expect(storage).toMatch(/min-h-\[52px\][\s\S]{0,1400}Manage/);
-    expect(header.length).toBeGreaterThan(0);
+  // The action sits on the figure's own line, which wraps when it has to.
+  it("keeps the storage card's plan action beside the figure", () => {
+    const row = storage.slice(storage.indexOf('data-testid="storage-usage-row"'), storage.indexOf("<UsageBars"));
+    expect(row).toContain("flex-wrap");
+    expect(row).toContain("Manage");
+    expect(row).toContain("Upgrade");
   });
 });

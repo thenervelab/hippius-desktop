@@ -19,15 +19,6 @@ import { sidebarShowsGiftCard } from "@/components/golden-hippo/giftPlacement";
 import SidebarStorageCard from "./SidebarStorageCard";
 
 /**
- * The main sidebar: "+ New", the nav sections, the gift card, the storage
- * card and the footer. Search is in the top bar.
- *
- * It fills the shell's sidebar slot (`components/shell/SidebarSlot`), which
- * owns the column's position, width, the title band above it and the
- * auto-collapse on narrow windows, and swaps this for the Settings sidebar
- * while a Settings page is open.
- */
-/**
  * Whether the nav list has more below the fold, so the sidebar can say so
  * with a line under it (the list scrolls on a short window and there is no
  * scrollbar to show it).
@@ -52,6 +43,15 @@ function useMoreBelow() {
   return { ref, moreBelow, onScroll: update };
 }
 
+/**
+ * The main sidebar: "+ New", the nav sections, the gift card, the storage
+ * card and the footer. Search is in the top bar.
+ *
+ * It fills the shell's sidebar slot (`components/shell/SidebarSlot`), which
+ * owns the column's position, width, the title band above it and the
+ * auto-collapse on narrow windows, and swaps this for the Settings sidebar
+ * while a Settings page is open.
+ */
 const Sidebar: React.FC = () => {
   const navScroll = useMoreBelow();
   const pathname = usePathname();

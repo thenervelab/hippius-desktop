@@ -34,6 +34,30 @@ describe("redesign classes that must reach the stylesheet", () => {
     expect(css).toMatch(/background-color:\s*rgb\(0 0 0 \/ 0\.5\)/);
   });
 
+  it("puts a video on black, and shades its play mark on a card", async () => {
+    const player = await compile("components/page-sections/drive/file-preview/VideoPreviewBody.tsx");
+    expect(player).toMatch(/background-color:\s*rgb\(0 0 0 \/ var\(--tw-bg-opacity/);
+    const card = await compile("components/page-sections/drive/card-view/FileCard.tsx");
+    expect(card).toMatch(/background-color:\s*rgb\(0 0 0 \/ 0\.3\)/);
+  });
+
+  it("carries the page's colour past the window while the sidebar opens, in both themes", async () => {
+    const css = await compile("components/shell/MainColumn.tsx");
+    expect(css).toMatch(/12\.625rem 0 0 0 (var\(--tw-shadow-color|rgb\(var\(--grey-light-200\))/);
+    expect(css).toMatch(/12\.625rem 0 0 0 (var\(--tw-shadow-color|rgb\(var\(--black-900\))/);
+  });
+
+  it("keeps the sidebar under a dialog's backdrop", async () => {
+    const z = (css: string, name: string) => css.match(new RegExp(`\\.z-${name} \\{[^}]*z-index: (\\S+)`))?.[1].replace(";", "");
+    const sidebar = z(await compile("components/shell/SidebarSlot.tsx"), "chrome");
+    const backdrop = z(await compile("components/ui/Dialog.tsx"), "backdrop");
+    expect(sidebar).toBeTruthy();
+    const globals = readFileSync(path.resolve(__dirname, "../../globals.css"), "utf8");
+    const value = (token: string) => Number(globals.match(new RegExp(`--z-${token}:\\s*(\\d+)`))![1]);
+    expect(backdrop).toBeTruthy();
+    expect(value("chrome")).toBeLessThanOrEqual(value("backdrop"));
+  });
+
   it("keeps the collapsed macOS top bar clear of the window buttons", async () => {
     const css = await compile("lib/utils/platformChrome.ts");
     expect(css).toMatch(/padding-left:\s*max\(12px,\s*calc\(80px \* var\(--zoom-inverse,\s*1\) - 3\.8125rem\)\)/);

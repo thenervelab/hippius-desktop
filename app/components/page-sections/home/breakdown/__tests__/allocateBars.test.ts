@@ -43,6 +43,16 @@ describe("allocateBars", () => {
     expect(sum(bars)).toBe(35);
   });
 
+  // Two tiny kinds beside two big ones: flooring both up to a bar spends one
+  // too many, and it is the biggest that gives it back, not the smallest.
+  it("keeps every tiny category visible when several are floored up", () => {
+    const counts = [13456, 2222, 76, 102];
+    const bars = allocateBars(counts.map((c, i) => slice(`s${i}`, c)), 36);
+    expect(sum(bars)).toBe(36);
+    expect(bars[2]).toBe(1);
+    expect(bars[3]).toBe(1);
+  });
+
   it("gives an empty category no bars at all", () => {
     const bars = allocateBars([slice("a", 10), slice("b", 0), slice("c", 10)]);
     expect(bars[1]).toBe(0);

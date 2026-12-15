@@ -73,7 +73,7 @@ describe("the Drive header shows the plan card, not a standing plans button", ()
 
 describe("DriveContainer publishes which view is on screen", () => {
   const container = readCode(
-    "../../../page-sections/drive/DriveContainer.tsx",
+    "../../../page-sections/drive/drive-container/useDriveRouteState.ts",
   );
 
   // The page cannot see `isOnLocalView` — it is useState in the container —

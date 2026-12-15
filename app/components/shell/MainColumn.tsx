@@ -89,6 +89,10 @@ export default function MainColumn({ children }: { children: React.ReactNode }) 
         // One flat panel, flush to the window edge, with the top bar on it
         // (the design); the page below has no card of its own.
         "flex min-h-0 min-w-0 flex-1 flex-col bg-grey-light-200 transition-transform duration-300 ease-in-out dark:bg-black-900",
+        // While the sidebar opens the column starts too far left, which bared
+        // the wallpaper at the window's right edge. Its colour carries on past
+        // that edge by as much as it moves (16.4375 - 3.8125rem).
+        "shadow-[12.625rem_0_0_0_rgb(var(--grey-light-200))] dark:shadow-[12.625rem_0_0_0_rgb(var(--black-900))]",
         collapsed ? "ml-[3.8125rem]" : "ml-[16.4375rem]",
       )}
     >

@@ -132,6 +132,15 @@ const StorageOverviewCard: React.FC<{ className?: string }> = ({
     [breakdown, types.data, sources.data],
   );
 
+  // In every state but the skeleton: after a failed load it is the way back.
+  const refreshButton = (
+    <RefreshButton
+      onClick={handleRefresh}
+      refetching={isRefreshing}
+      ariaLabel="Refresh storage"
+    />
+  );
+
   return (
     <div
       className={cn(
@@ -157,11 +166,14 @@ const StorageOverviewCard: React.FC<{ className?: string }> = ({
         {view === "error" && (
           // A failed fetch must NOT read as a real "0 B of 0 B" (the same
           // rule as the old credits card, audit M-16).
-          <div role="alert" className="flex flex-col items-start gap-1">
-            <p className="text-body-02 text-drive-text">Couldn&apos;t load storage</p>
-            <p className="text-body-04 text-drive-text-muted">
-              {loadFailureCopy(error)}
-            </p>
+          <div className="flex items-start justify-between gap-3">
+            <div role="alert" className="flex min-w-0 flex-col items-start gap-1">
+              <p className="text-body-02 text-drive-text">Couldn&apos;t load storage</p>
+              <p className="text-body-04 text-drive-text-muted">
+                {loadFailureCopy(error)}
+              </p>
+            </div>
+            {refreshButton}
           </div>
         )}
 
@@ -176,15 +188,12 @@ const StorageOverviewCard: React.FC<{ className?: string }> = ({
                 {NO_PLAN_DESCRIPTION}
               </p>
             </div>
-            <Button
-              asLink
-              href={BILLING_ROUTE}
-              variant="accent"
-              size="mini"
-              className="shrink-0"
-            >
-              Get Storage
-            </Button>
+            <div className="flex shrink-0 items-center gap-2">
+              {refreshButton}
+              <Button asLink href={BILLING_ROUTE} variant="accent" size="mini">
+                Get Storage
+              </Button>
+            </div>
           </div>
         )}
 
@@ -223,11 +232,7 @@ const StorageOverviewCard: React.FC<{ className?: string }> = ({
                   value={breakdown}
                   onChange={setBreakdown}
                 />
-                <RefreshButton
-                  onClick={handleRefresh}
-                  refetching={isRefreshing}
-                  ariaLabel="Refresh storage"
-                />
+                {refreshButton}
                 {planView === "plan" || planView === "free" ? (
                   <Button
                     asLink

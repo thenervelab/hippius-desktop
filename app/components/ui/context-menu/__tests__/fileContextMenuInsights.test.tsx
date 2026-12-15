@@ -96,6 +96,7 @@ describe("right-click View insights", () => {
   it("is offered for a file with a link, right after Share via link", () => {
     listing.rows.set("My Drive/Work/report.pdf", LINKS);
     open(PDF);
+    fireEvent.click(screen.getByRole("button", { name: "Share" }));
     const labels = itemLabels();
     const share = labels.indexOf("Share via link");
     expect(share).toBeGreaterThanOrEqual(0);
@@ -111,6 +112,7 @@ describe("right-click View insights", () => {
   it("opens the file's newest link, and closes the menu", () => {
     listing.rows.set("My Drive/Work/report.pdf", LINKS);
     const { store, onClose } = open(PDF);
+    fireEvent.click(screen.getByRole("button", { name: "Share" }));
     fireEvent.click(screen.getByText("View insights"));
     expect(store.get(insightsSheetAtom)).toMatchObject({
       shareToken: "new",

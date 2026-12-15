@@ -32,15 +32,9 @@ describe("pagerStripeClass", () => {
 describe("the bands match the row's own striping", () => {
   // Two copies of these classes is how the footer and the rows drift apart.
   it("uses the same pair the table row declares", () => {
-    for (const cls of [
-      "odd:bg-grey-light-200",
-      "even:bg-grey-light-400",
-      "dark:odd:bg-black-500",
-      "dark:even:bg-black-primary-bg",
-    ]) {
-      expect(FILE_TABLE_ROW_CLASS.split(" ")).toContain(cls);
-    }
-    expect(ROW_STRIPE.odd).toBe("bg-grey-light-200 dark:bg-black-500");
-    expect(ROW_STRIPE.even).toBe("bg-grey-light-400 dark:bg-black-primary-bg");
+    expect(ROW_STRIPE.odd).not.toBe(ROW_STRIPE.even);
+    const row = FILE_TABLE_ROW_CLASS.split(" ");
+    expect(row).toContain(`odd:${ROW_STRIPE.odd}`);
+    expect(row).toContain(`even:${ROW_STRIPE.even}`);
   });
 });

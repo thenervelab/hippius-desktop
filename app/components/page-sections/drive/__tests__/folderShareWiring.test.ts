@@ -24,7 +24,7 @@ function densified(relativePath: string): string {
 describe("folder share path wiring", () => {
   it("resolves the files-table share item against the expanded subtree's path", () => {
     const source = densified(
-      "app/components/page-sections/drive/files-table/index.tsx",
+      "app/components/page-sections/drive/files-table/useRowMenu.tsx",
     );
 
     expect(

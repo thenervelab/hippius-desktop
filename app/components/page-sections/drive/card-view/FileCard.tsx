@@ -360,8 +360,8 @@ const FileCard: React.FC<FileCardProps> = ({
               }}
             />
             {fileType === "video" && (
-              <div className="absolute inset-0 flex items-center justify-center bg-black/30 transition-colors group-hover:bg-black/40">
-                <div className="flex size-8 items-center justify-center rounded-full bg-black/40">
+              <div className="absolute inset-0 flex items-center justify-center bg-[#000]/30 transition-colors group-hover:bg-[#000]/40">
+                <div className="flex size-8 items-center justify-center rounded-full bg-[#000]/40">
                   <Play className="size-4 fill-white text-white" />
                 </div>
               </div>

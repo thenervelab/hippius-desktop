@@ -19,7 +19,7 @@ import { fileDetailsPanelAtom } from "@/app/lib/global-atoms/fileDetailsAtoms";
 import { SHARED_DRIVES_ROUTE } from "@/app/lib/routes";
 
 /** The breadcrumb's first crumb, and the page Back from a drive's root returns to. */
-export const SHARED_DRIVES_ROOT_LABEL = "Shared Drives";
+export const SHARED_DRIVES_ROOT_LABEL = "Shared";
 
 export const SHARED_DRIVES_DRIVE_ROUTE: DriveRoute = {
   basePath: SHARED_DRIVES_ROUTE,

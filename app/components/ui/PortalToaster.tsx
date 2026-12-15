@@ -22,9 +22,12 @@ const TOAST_CLASS_NAMES: NonNullable<ToasterProps["toastOptions"]>["classNames"]
     // to the full row with a rule as strong as these.
     "data-[styled=true]:!left-0 data-[styled=true]:!right-0 data-[styled=true]:!mx-auto",
     "data-[styled=true]:!w-fit data-[styled=true]:max-w-full",
-    "data-[styled=true]:gap-3 data-[styled=true]:rounded-panel data-[styled=true]:px-4 data-[styled=true]:py-3",
-    "data-[styled=true]:border data-[styled=true]:border-drive-toast-border",
-    "data-[styled=true]:bg-drive-toast data-[styled=true]:text-drive-toast-text data-[styled=true]:shadow-overlay",
+    // `!` on the look too: Sonner adds its stylesheet to the page after ours,
+    // with rules just as strong, so without it the pill came out white, with
+    // a white description on it.
+    "data-[styled=true]:!gap-3 data-[styled=true]:!rounded-panel data-[styled=true]:!px-4 data-[styled=true]:!py-3",
+    "data-[styled=true]:!border data-[styled=true]:!border-drive-toast-border",
+    "data-[styled=true]:!bg-drive-toast data-[styled=true]:!text-drive-toast-text data-[styled=true]:!shadow-overlay",
   ].join(" "),
   // The pill stays the same. A success icon is the text's white, as the
   // design draws "Moved to Trash"; a problem shows in its icon's colour.

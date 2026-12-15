@@ -114,7 +114,7 @@ interface DriveHeaderProps {
   onBreadcrumbLocalClick?: () => void;
   /** No "Drive" root crumb: the page is pinned to one drive (Captures). */
   hideBreadcrumbRoot?: boolean;
-  /** The root crumb's words when the drive was opened from another page ("Shared Drives"). */
+  /** The root crumb's words when the drive was opened from another page ("Shared"). */
   breadcrumbRootLabel?: string;
   /**
    * The drive currently open, by local label. Drives the header's shared

@@ -1,8 +1,8 @@
-// The viewer's top bar offers Copy link for a file that already has a live
+// The viewer's More menu offers Copy link for a file that already has a live
 // link, by the menus' own lookup, and nothing for one without.
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { Provider, createStore } from "jotai";
 import type { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
@@ -26,6 +26,7 @@ const copy = vi.hoisted(() => vi.fn());
 vi.mock("../../useCopyExistingLink", () => ({ useCopyExistingLink: () => copy }));
 
 import FileViewerLayout from "../FileViewerLayout";
+import { chooseFromMoreMenu, openMoreMenu } from "./moreMenu";
 
 const FILE = {
   name: "Shot.png",
@@ -54,19 +55,21 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
-describe("the viewer's Copy link button", () => {
+describe("the viewer's Copy link item", () => {
   it("is not offered for a file with no link", () => {
     lookups.linkFor.mockReturnValue(null);
     show();
-    expect(screen.queryByRole("button", { name: "Copy link" })).toBeNull();
     expect(screen.getByRole("button", { name: "Share file" })).toBeInTheDocument();
+    const items = openMoreMenu();
+    expect(items).toContain("Rename");
+    expect(items).not.toContain("Copy link");
   });
 
   it("copies the file's link and keeps the viewer open", () => {
     const link = { state: "ready", url: "https://x/s/t#k=K" };
     lookups.linkFor.mockReturnValue(link);
     const onClose = show();
-    fireEvent.click(screen.getByRole("button", { name: "Copy link" }));
+    chooseFromMoreMenu("Copy link");
     expect(lookups.linkFor).toHaveBeenCalledWith(FILE, "Captures/Shot.png");
     expect(copy).toHaveBeenCalledWith(link, { file: FILE, relativePath: "Captures/Shot.png" });
     expect(onClose).not.toHaveBeenCalled();
@@ -75,7 +78,7 @@ describe("the viewer's Copy link button", () => {
   it("closes the viewer before an unlock, which opens over the page", () => {
     lookups.linkFor.mockReturnValue({ state: "locked", url: null });
     const onClose = show();
-    fireEvent.click(screen.getByRole("button", { name: "Unlock to copy link" }));
+    chooseFromMoreMenu("Unlock to copy link");
     expect(onClose).toHaveBeenCalled();
     expect(copy).toHaveBeenCalled();
   });

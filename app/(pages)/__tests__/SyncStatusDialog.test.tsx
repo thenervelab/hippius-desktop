@@ -478,6 +478,12 @@ describe("SyncStatusDialog", () => {
     expect(screen.getByTestId("overall-progress-label")).toHaveTextContent("80%");
   });
 
+  /** Opens the panel and returns its footer, where the bytes, speed and phase are. */
+  function openPanel(): HTMLElement {
+    fireEvent.click(screen.getByTestId("sync-status-toggle"));
+    return screen.getByTestId("sync-status-footer");
+  }
+
   function compactSummaryTexts(container: HTMLElement): string[] {
     return Array.from(container.querySelectorAll("span")).map(
       (element) => element.textContent ?? "",
@@ -512,11 +518,11 @@ describe("SyncStatusDialog", () => {
       intentActive: true,
     });
 
-    const { container } = renderWithJotai(
+    renderWithJotai(
       <SyncStatusDialog snapshot={snapshot} open={true} />,
     );
 
-    const summaryTexts = compactSummaryTexts(container);
+    const summaryTexts = compactSummaryTexts(openPanel());
     expect(summaryTexts).toContain("2.5MB/7.5MB");
     expect(summaryTexts).not.toContain("5GB/10GB");
   });
@@ -541,11 +547,11 @@ describe("SyncStatusDialog", () => {
       intentActive: true,
     });
 
-    const { container } = renderWithJotai(
+    renderWithJotai(
       <SyncStatusDialog snapshot={snapshot} open={true} />,
     );
 
-    const summaryTexts = compactSummaryTexts(container);
+    const summaryTexts = compactSummaryTexts(openPanel());
     // The intent overlay's "0B" must NOT be what we render.
     expect(summaryTexts).not.toContain("0B/260.07MB");
     // The transferred figure tracks the byte-granular counter (~41.6MB).
@@ -570,11 +576,11 @@ describe("SyncStatusDialog", () => {
     const snapshot = makeSnapshot(files);
     expect(snapshot.intentActive).toBeUndefined();
 
-    const { container } = renderWithJotai(
+    renderWithJotai(
       <SyncStatusDialog snapshot={snapshot} open={true} />,
     );
 
-    const summaryTexts = compactSummaryTexts(container);
+    const summaryTexts = compactSummaryTexts(openPanel());
     expect(summaryTexts).toContain("2.5MB/7.5MB");
   });
 
@@ -594,11 +600,11 @@ describe("SyncStatusDialog", () => {
     ];
     const snapshot = makeSnapshot(files);
 
-    const { container } = renderWithJotai(
+    renderWithJotai(
       <SyncStatusDialog snapshot={snapshot} open={true} />,
     );
 
-    const summaryTexts = compactSummaryTexts(container);
+    const summaryTexts = compactSummaryTexts(openPanel());
     expect(summaryTexts).toContain("2.5MB/5MB");
     expect(summaryTexts).toContain("Encrypting");
   });
@@ -618,11 +624,11 @@ describe("SyncStatusDialog", () => {
     ];
     const snapshot = makeSnapshot(files);
 
-    const { container } = renderWithJotai(
+    renderWithJotai(
       <SyncStatusDialog snapshot={snapshot} open={true} />,
     );
 
-    const summaryTexts = compactSummaryTexts(container);
+    const summaryTexts = compactSummaryTexts(openPanel());
     expect(summaryTexts).toContain("5MB/5MB");
     expect(summaryTexts).toContain("Decrypting");
   });
@@ -641,11 +647,11 @@ describe("SyncStatusDialog", () => {
     ];
     const snapshot = makeSnapshot(files);
 
-    const { container } = renderWithJotai(
+    renderWithJotai(
       <SyncStatusDialog snapshot={snapshot} open={true} />,
     );
 
-    const summaryTexts = compactSummaryTexts(container);
+    const summaryTexts = compactSummaryTexts(openPanel());
     expect(summaryTexts).toContain("0B/5MB");
   });
 
@@ -701,7 +707,7 @@ describe("SyncStatusDialog", () => {
 
     // Two transferring frames 1s apart → a measured ~1MB/s rate.
     nowSpy.mockReturnValue(1_000);
-    const { container, rerender } = render(view(1_000_000, "inProgress"));
+    const { rerender } = render(view(1_000_000, "inProgress"));
     nowSpy.mockReturnValue(2_000);
     rerender(view(2_000_000, "inProgress"));
 
@@ -710,7 +716,7 @@ describe("SyncStatusDialog", () => {
     nowSpy.mockReturnValue(3_000);
     rerender(view(3_000_000, "encrypting"));
 
-    const summaryTexts = compactSummaryTexts(container);
+    const summaryTexts = compactSummaryTexts(openPanel());
     expect(summaryTexts.some((t) => t.endsWith("/s"))).toBe(true);
     expect(summaryTexts).not.toContain("Encrypting");
 

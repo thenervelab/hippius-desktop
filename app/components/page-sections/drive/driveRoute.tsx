@@ -22,7 +22,7 @@ export interface PinnedDrive {
  * folder list: the Shared Drives page.
  */
 export interface DriveRouteParent {
-  /** The breadcrumb's first crumb, e.g. "Shared Drives". */
+  /** The breadcrumb's first crumb, e.g. "Shared". */
   label: string;
   /** Where that crumb, and Back from the drive's root, go. */
   href: string;
@@ -34,7 +34,7 @@ export interface DriveRouteParent {
  * (the Captures page), where folder links stay on that page, "up" from the
  * drive's root goes nowhere, and the drive's empty root may say something of
  * its own. The Shared Drives page hosts it too, for the drive a row opened
- * (`parent`): the trail starts at "Shared Drives" and leads back there.
+ * (`parent`): the trail starts at "Shared" and leads back there.
  */
 export interface DriveRoute {
   basePath: string;

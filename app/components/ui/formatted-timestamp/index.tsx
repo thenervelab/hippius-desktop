@@ -30,7 +30,7 @@ const FormattedTimestamp: React.FC<FormattedTimestampProps> = ({
 
     return (
         <div className={cn("text-left text-base font-medium text-grey-60 self-start", className)}>
-            <div>{formattedDate}</div>
+            <div className="truncate">{formattedDate}</div>
         </div>
     );
 };

@@ -114,9 +114,9 @@ const RecentStrip: FC<{ className?: string }> = ({ className }) => {
         Recent
       </h3>
 
-      <div className="flex-1 overflow-hidden rounded-t-lg border-t border-drive-border bg-drive-surface px-4 py-4">
+      <div className="flex-1 overflow-hidden rounded-t-lg border-t border-drive-border bg-drive-surface py-4">
         {isLoading ? (
-          <div aria-hidden className="flex gap-[9px] overflow-hidden">
+          <div aria-hidden className="flex gap-[9px] overflow-hidden px-4">
             {Array.from({ length: RECENT_LIMIT }).map((_, i) => (
               <div
                 key={i}
@@ -128,15 +128,15 @@ const RecentStrip: FC<{ className?: string }> = ({ className }) => {
             ))}
           </div>
         ) : isError ? (
-          <p role="alert" className="text-body-04 text-drive-text-muted">
+          <p role="alert" className="px-4 text-body-04 text-drive-text-muted">
             Couldn&apos;t load recent uploads.
           </p>
         ) : files.length === 0 ? (
-          <p className="text-body-03 text-drive-text-muted">
+          <p className="px-4 text-body-03 text-drive-text-muted">
             Nothing uploaded yet
           </p>
         ) : (
-          <ul className="flex gap-[9px] overflow-x-auto pb-1">
+          <ul className="flex gap-[9px] overflow-x-auto px-4 pb-1">
             {files.map((file) => (
               <RecentTile
                 key={`${file.arionHash}:${file.fileId ?? file.name}`}

@@ -201,7 +201,7 @@ const VideoPreviewBody: React.FC<{
       <div
         className={cn(
           "relative w-full flex-1 min-h-0 min-w-0 flex flex-col rounded-[8px] overflow-hidden",
-          "bg-black text-white",
+          "bg-[#000] text-white",
           "shadow-[0_14px_31px_rgba(0,0,0,0.06),0_56px_56px_rgba(0,0,0,0.05)]",
           "animate-scale-in-95-0.4",
         )}
@@ -224,7 +224,7 @@ const VideoPreviewBody: React.FC<{
             {hlsUrl && !started ? (
               // The first segment is being converted; the player's own
               // spinner would say nothing about why it takes a moment.
-              <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black">
+              <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-[#000]">
                 <PreviewLoading title="Preparing preview…" />
               </div>
             ) : null}
