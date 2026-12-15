@@ -12,7 +12,7 @@ interface FilesTableSkeletonProps {
   showUploadedBy?: boolean;
 }
 
-// Mirrors `DEFAULT_COLUMN_WIDTHS_*` in files-table/index.tsx so
+// Mirrors `DEFAULT_COLUMN_WIDTHS_*` in useColumnWidths.ts so
 // the skeleton sits at the same column widths as the real table — when the
 // data loads the columns don't shift.
 const COLUMN_WIDTHS: Record<string, number> = {
@@ -55,7 +55,7 @@ const SKELETON_BAR_CLASS =
 
 /**
  * Table-shaped skeleton rendered while the real FilesTable data is loading.
- * Mirrors the visible header labels and column widths of files-table/index.tsx
+ * Mirrors the visible header labels and column widths of useFilesTableColumns.tsx
  * so there is no visual jump when the real rows replace the placeholders.
  */
 const FilesTableSkeleton: React.FC<FilesTableSkeletonProps> = ({
