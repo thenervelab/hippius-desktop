@@ -365,6 +365,13 @@ pub const LOCKED_RECHECK: std::time::Duration = std::time::Duration::from_mins(1
 /// prompt. Without either (a locked Drive) the rows stay as they are, since
 /// nothing here can seal them. Best effort; a failure is logged.
 pub async fn seal_plaintext_rows_before_sign_out(state: &AppState, account_id: &str) {
+    seal_plaintext_rows_within(state, account_id, SIGN_OUT_MOVE_BUDGET).await;
+}
+
+/// [`seal_plaintext_rows_before_sign_out`] with its time limit: sign-out
+/// never waits longer than `budget` on the database here. A timeout drops the
+/// transaction, which rolls it back, and the rows stay as they were.
+async fn seal_plaintext_rows_within(state: &AppState, account_id: &str, budget: std::time::Duration) {
     let owner = crate::auth::account_key::account_key(account_id);
     let key_in_memory = state.share_seal_keys.lock().is_ok_and(|keys| keys.contains_key(&owner))
         || state
@@ -374,22 +381,28 @@ pub async fn seal_plaintext_rows_before_sign_out(state: &AppState, account_id: &
     if !key_in_memory {
         return;
     }
-    // `seal_key_for` seals the plaintext rows when it derives the key; with a
-    // cached key it does not, so seal here either way (idempotent).
-    match seal_key_for(state, account_id).await {
-        Ok(seal) => match state.pool() {
-            Ok(pool) => {
-                if let Err(e) = seal_plaintext_rows(pool, account_id, &seal).await {
-                    warn!(error = %e, "could not seal this account's share keys before sign-out");
+    let seal_now = async {
+        // `seal_key_for` seals the plaintext rows when it derives the key;
+        // with a cached key it does not, so seal here either way (idempotent).
+        match seal_key_for(state, account_id).await {
+            Ok(seal) => match state.pool() {
+                Ok(pool) => {
+                    if let Err(e) = seal_plaintext_rows(pool, account_id, &seal).await {
+                        warn!(error = %e, "could not seal this account's share keys before sign-out");
+                    }
                 }
-            }
-            Err(e) => warn!(error = %e, "no database to seal share keys before sign-out"),
-        },
-        Err(e) => warn!(error = %e, "no key to seal this account's share keys before sign-out"),
+                Err(e) => warn!(error = %e, "no database to seal share keys before sign-out"),
+            },
+            Err(e) => warn!(error = %e, "no key to seal this account's share keys before sign-out"),
+        }
+    };
+    if tokio::time::timeout(budget, seal_now).await.is_err() {
+        warn!("sealing this account's share keys timed out before sign-out");
     }
 }
 
-/// How long sign-out waits for [`finish_share_key_move_before_sign_out`].
+/// How long sign-out waits for [`finish_share_key_move_before_sign_out`] and
+/// for [`seal_plaintext_rows_before_sign_out`], each.
 pub const SIGN_OUT_MOVE_BUDGET: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// Finish a move of share keys to the account's current phrase that is still
@@ -2439,6 +2452,49 @@ mod tests {
         forget_seal_key(&state, TEST_ACCOUNT);
         assert!(state.share_seal_keys.lock().expect("keys").is_empty(), "the key is still dropped");
         assert_eq!(raw_row(&pool, "before").await, row, "and the row is kept, never deleted");
+    }
+
+    /// A database that never answers does not hold sign-out up at the
+    /// sealing step either; the plaintext row is left as it was.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    #[expect(
+        clippy::await_holding_lock,
+        reason = "HOME_LOCK held so no master seal is found on disk; see test_helpers"
+    )]
+    async fn sealing_at_sign_out_gives_up_within_its_budget() {
+        const PHRASE: &str = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+        let home = TempDir::new().expect("home");
+        let _home = crate::test_helpers::set_test_home(home.path());
+        let (_dir, pool) = fresh_pool().await;
+        let owner = crate::auth::account_key::account_key(TEST_ACCOUNT);
+        sqlx::query("INSERT INTO share_keystore (share_token, owner, secret_kind, share_key, sealed) VALUES ('old', ?, 'public', ?, 0)")
+            .bind(&owner)
+            .bind(vec![7u8; 32])
+            .execute(&pool)
+            .await
+            .expect("plaintext row");
+        let state = AppState::new();
+        state.set_pool(pool.clone());
+        state
+            .set_active_account(TEST_ACCOUNT, crate::auth::state::AuthCapabilities::default())
+            .expect("account");
+        state.auth.lock().expect("auth").mnemonic = Some(Zeroizing::new(PHRASE.to_string()));
+
+        // The pool's only connection is held: every query waits forever.
+        let held = pool.acquire().await.expect("connection");
+        tokio::time::timeout(
+            std::time::Duration::from_secs(5),
+            seal_plaintext_rows_within(&state, TEST_ACCOUNT, std::time::Duration::from_millis(200)),
+        )
+        .await
+        .expect("sign-out's sealing step gives up within its budget");
+        drop(held);
+
+        let sealed: bool = sqlx::query_scalar("SELECT sealed FROM share_keystore WHERE share_token = 'old'")
+            .fetch_one(&pool)
+            .await
+            .expect("row");
+        assert!(!sealed, "a timed-out seal leaves the row as it was");
     }
 
     /// An older install's plaintext rows are sealed at sign-out even when no
