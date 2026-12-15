@@ -82,6 +82,16 @@ export interface DialogProps {
    */
   raised?: boolean;
   /**
+   * The layer the dialog and its backdrop sit on. `dialog` (the default) is
+   * the modal layer; `top` is `z-raised-top`, above FramedDialog and
+   * ConfirmDialog (60/61), for a dialog that can be opened from outside the
+   * page while another is already open (Share link, from the Finder). It
+   * stays under the file viewer, sheets, selects, toasts and tooltips. A
+   * ConfirmDialog opened from a `top` dialog would sit under it, so give that
+   * dialog a layer prop too before adding one.
+   */
+  layer?: "dialog" | "top";
+  /**
    * Where the focus goes back to on close, when the dialog opens later than
    * the click that asked for it (after the unlock dialog, say), so the
    * focus at its opening says nothing about what opened it. Read at open
@@ -117,6 +127,7 @@ export default function Dialog({
   onOpenAutoFocus,
   onEscapeKeyDown,
   raised = false,
+  layer = "dialog",
   focusReturn,
 }: DialogProps) {
   const contentRef = useRef<HTMLDivElement>(null);
@@ -149,12 +160,18 @@ export default function Dialog({
     <RadixDialog.Root open={open} onOpenChange={(next) => !next && onClose()}>
       <RadixDialog.Portal>
         <RadixDialog.Overlay
-          className={cn("fixed inset-0 bg-drive-backdrop backdrop-blur-drive", raised ? "z-dialog" : "z-backdrop")}
+          className={cn(
+            "fixed inset-0 bg-drive-backdrop backdrop-blur-drive",
+            layer === "top" ? "z-raised-top" : raised ? "z-dialog" : "z-backdrop",
+          )}
         />
         <RadixDialog.Content
           ref={contentRef}
           data-app-dialog=""
-          className="fixed left-0 right-0 top-0 z-dialog flex h-[100dvh] flex-col p-4 focus:outline-none sm:p-6"
+          className={cn(
+            "fixed left-0 right-0 top-0 flex h-[100dvh] flex-col p-4 focus:outline-none sm:p-6",
+            layer === "top" ? "z-raised-top" : "z-dialog",
+          )}
           onClick={onClose}
           onOpenAutoFocus={(event) => {
             returnFocusTo.current = focusReturn ?? focusReturnTarget();
