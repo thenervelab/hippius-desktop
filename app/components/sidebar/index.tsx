@@ -10,7 +10,6 @@ import { chatEnabledAtom } from "@/app/lib/global-atoms/chatAtoms";
 import { useCaptureAvailability } from "@/app/lib/capture/useCaptureAvailability";
 import { InView } from "react-intersection-observer";
 import { useMemo } from "react";
-import SidebarSearch from "./SidebarSearch";
 import SidebarFooter from "./SidebarFooter";
 import SidebarNewButton from "./SidebarNewButton";
 import { GoldenHippoSidebarCard } from "@/components/golden-hippo/GoldenHippoBanner";
@@ -57,8 +56,6 @@ const Sidebar: React.FC = () => {
             </div>
 
             <div className="flex flex-col flex-1 min-h-0 overflow-y-auto px-3 pt-0.5 pb-2 overflow-x-hidden">
-              <SidebarSearch collapsed={collapsed} />
-
               {visibleSections.map((section) => (
                 <div
                   key={section.key}

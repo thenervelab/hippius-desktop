@@ -8,11 +8,11 @@ import { cn } from "@/app/lib/utils";
 const SidebarToggleMark = ({ collapsed }: { collapsed: boolean }) => (
   <span
     aria-hidden="true"
-    className="flex w-[22px] shrink-0 overflow-hidden rounded-[4px] border-[1.2px] border-[#797979] p-[2px] dark:border-grey-light-100 dark:opacity-30"
+    className="flex w-[22px] shrink-0 overflow-hidden rounded-[4px] border-[1.2px] border-drive-icon p-[2px]"
   >
     <span
       className={cn(
-        "h-3 w-[8px] rounded-[2px] bg-[#797979] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] dark:bg-grey-light-100",
+        "h-3 w-[8px] rounded-[2px] bg-drive-icon transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]",
         collapsed ? "translate-x-[8px]" : "translate-x-0",
       )}
     />
@@ -37,14 +37,14 @@ const TopBarTitle = () => {
       }}
       aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
       className={cn(
-        "animate-fade-in-from-b-0.3 group flex items-center gap-2 rounded-[10px] py-1 pl-1.5 pr-2 opacity-0 transition-colors hover:bg-white/30 dark:hover:bg-white/10",
+        "animate-fade-in-from-b-0.3 group flex items-center gap-2 rounded-[9px] py-1 pl-1 pr-3 opacity-0 transition-colors hover:bg-white/30 dark:hover:bg-white/10",
       )}
     >
       <SidebarToggleMark collapsed={collapsed} />
       <span
         className={cn(
           "text-[18px] font-medium leading-normal",
-          "text-black-900 dark:text-white truncate",
+          "text-drive-text truncate",
         )}
       >
         {header.mainText}
