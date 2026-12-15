@@ -1,18 +1,22 @@
 import React, { useState, useEffect, useRef } from "react";
-import Image from "next/image";
 import { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
 import { getFilePartsFromFileName } from "@/lib/utils/getFilePartsFromFileName";
 import { cn } from "@/lib/utils";
-import { FileTypeIcon } from "@/components/ui";
+import Checkbox from "@/components/ui/Checkbox";
+import { SkeletonBlock } from "@/components/ui/SkeletonLoader";
+import { TABLE_ROW_SELECTED_CLASSNAME } from "@/components/ui/table/Tr";
+import dynamic from "next/dynamic";
+import { accountDisplayName } from "@/app/lib/shared-drives/accountLabel";
+import { uploaderKind } from "@/app/lib/shared-drives/uploaderFilter";
+import { useWalletAuth } from "@/app/lib/wallet-auth-context";
 import { getFileTypeFromExtension } from "@/lib/utils/getTileTypeFromExtension";
 // import { Graphsheet } from "@/components/ui";
-import { Loader2, Play } from "lucide-react";
+import { Play } from "lucide-react";
 import Link from "next/link";
 import {
   formatDisplayName,
   getFileIcon,
 } from "@/lib/utils/fileTypeUtils";
-import { Folder2 } from "@/components/ui/icons";
 import SharedLinkBadge from "@/components/page-sections/drive/SharedLinkBadge";
 import CaptureInsightsButton from "@/components/page-sections/drive/CaptureInsightsButton";
 import FolderSharingMark from "@/components/page-sections/drive/FolderSharingMark";
@@ -27,12 +31,27 @@ import { useInView } from "@/app/lib/hooks/useInView";
 import { buildFolderPath } from '@/app/utils/folderPathUtils';
 import { useFileSelection } from '@/app/contexts/FileSelectionContext';
 import { useRouter } from "next/navigation";
-import * as Checkbox from "@radix-ui/react-checkbox";
-import { Check } from "lucide-react";
 import { entryKey } from "../highlightEntry";
 import { pageFolderHref, useDriveRoute } from "../driveRoute";
 /** Card thumbnail resolution — shared by the resolve and the evict-on-error. */
 const CARD_THUMB_MAX_DIM = 256;
+
+const BoringAvatar = dynamic(() => import("boring-avatars"), { ssr: false });
+/** The identicon palette the account avatar uses elsewhere. */
+const AVATAR_COLORS = ["#D3DFF8", "#183E91", "#3167DE", "#A6F4C5"];
+
+/** "Nov 13", with the year once it is not this one. Seconds or ms. */
+export function cardDate(createdAt: number | undefined): string | null {
+  if (!createdAt) return null;
+  const date = new Date(createdAt < 4_102_444_800 ? createdAt * 1000 : createdAt);
+  if (Number.isNaN(date.getTime()) || date.getFullYear() < 2000) return null;
+  const sameYear = date.getFullYear() === new Date().getFullYear();
+  return date.toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+    ...(sameYear ? {} : { year: "numeric" }),
+  });
+}
 
 interface FileCardProps {
   file: FormattedUserFile;
@@ -40,6 +59,8 @@ interface FileCardProps {
   /** The card's click; Cmd/Ctrl and Shift on it select (see `CardView`). */
   onClick: (e: React.MouseEvent) => void;
   actionMenu: React.ReactNode;
+  /** The card sits in a drive shared with this account: an unrecorded uploader is not "You" there. */
+  memberDrive?: boolean;
 }
 
 const FileCard: React.FC<FileCardProps> = ({
@@ -47,7 +68,9 @@ const FileCard: React.FC<FileCardProps> = ({
   state,
   onClick,
   actionMenu,
+  memberDrive = false,
 }) => {
+  const { polkadotAddress } = useWalletAuth();
   // A folder opens on the page this grid is on (Drive, or Captures); a page
   // whose rows come from many drives (Starred) says where.
   const driveRoute = useDriveRoute();
@@ -250,30 +273,47 @@ const FileCard: React.FC<FileCardProps> = ({
     ? !!imageThumb.error || (displayUrl !== null && displayUrl === failedImageUrl)
     : thumbnailError;
 
+  const date = cardDate(file.createdAt);
+  const kind = uploaderKind(file, { sessionSs58: polkadotAddress ?? undefined });
+  // Whoever last wrote the file is whoever uploaded it. Nothing recorded in
+  // a drive of your own is yours; in somebody else's drive it is unknown.
+  const author =
+    kind === "you" || (kind === "unknown" && !memberDrive && polkadotAddress)
+      ? { label: "You", seed: polkadotAddress ?? "" }
+      : kind === "member" && file.uploadedBy
+        ? { label: accountDisplayName(file.uploadedBy, file.uploadedByName), seed: file.uploadedBy }
+        : null;
+
+  const selected = file.isAssigned && isFileSelected(file);
+  const nameClass = "line-clamp-2 break-words text-center text-body-03 text-drive-text-body";
+  const checkbox = isSelectionMode ? (
+    <Checkbox
+      checked={isFileSelected(file)}
+      onChange={() => toggleFileSelection(file)}
+      disabled={!file.isAssigned}
+      ariaLabel={`Select ${displayName}`}
+      size="md"
+      className="absolute left-1.5 top-1.5 z-10"
+    />
+  ) : null;
+
   return (
     <div
       ref={cardRef}
       // "Show in folder" finds the card by this (`highlightEntry.ts`).
       data-drive-entry={entryKey(file)}
+      data-selected={selected ? "true" : undefined}
       className={cn(
-        "w-full relative border rounded-[5px] overflow-hidden h-[220px] flex flex-col transition-all duration-200",
-        // Folder containers use a subtle grey/dark background; files stay white/black-500.
-        file.isFolder
-          ? "bg-grey-light-300 dark:bg-black-primary-bg"
-          : "bg-white dark:bg-black-500",
+        "group relative flex w-full flex-col items-center gap-5 rounded-[10px] p-2 transition-colors",
+        "hover:bg-drive-muted/60",
         state === "pending" && "animate-pulse",
-        state === "error" && "bg-red-200/20 border-red-300",
-        // Selection mode styles
-        isSelectionMode && file.isAssigned && "cursor-pointer hover:scale-[1.02]",
-        isSelectionMode && file.isAssigned && !isFileSelected(file) && "border-grey-dark-100 dark:border-black-300 hover:border-primary-50",
-        // Disabled file styles
-        isSelectionMode && !file.isAssigned && "opacity-50 cursor-not-allowed bg-grey-95 border-grey-90",
-        // Normal mode styles
-        !isSelectionMode && "border-grey-dark-100 dark:border-black-300 cursor-pointer",
-        // Selected, in Select mode or by Cmd/Shift-click outside it. Last,
-        // and with its own `dark:` pair, so it wins over the normal border
-        // and fill in both themes.
-        file.isAssigned && isFileSelected(file) && "border-2 border-primary-50 bg-primary-90/10 shadow-lg dark:border-primary-50 dark:bg-primary-50/15"
+        state === "error" && "bg-drive-danger-soft",
+        isSelectionMode && file.isAssigned && "cursor-pointer",
+        isSelectionMode && !file.isAssigned && "cursor-not-allowed opacity-50",
+        !isSelectionMode && "cursor-pointer",
+        // Selected, in Select mode or by Cmd/Shift-click outside it.
+        selected && TABLE_ROW_SELECTED_CLASSNAME,
+        selected && "ring-1 ring-inset ring-drive-accent/40",
       )}
       onClick={(e) => {
         if (isSelectionMode) {
@@ -287,119 +327,15 @@ const FileCard: React.FC<FileCardProps> = ({
         }
       }}
     >
-      <div className="px-2 pt-2 pb-1 flex items-center justify-between relative gap-1 h-9 w-full shrink-0">
-        {file.isFolder ? (
-          <div className="flex items-center min-w-0 flex-1">
-            {/* Selection checkbox - inline with filename */}
-            {isSelectionMode && (
-              <Checkbox.Root
-                className="h-4 w-4 rounded border border-grey-70 flex items-center justify-center bg-white data-[state=checked]:bg-primary-50 data-[state=checked]:border-primary-50 transition-colors mr-2 flex-shrink-0"
-                checked={isFileSelected(file)}
-                onCheckedChange={() => toggleFileSelection(file)}
-                onClick={(e) => e.stopPropagation()}
-              >
-                <Checkbox.Indicator>
-                  <Check className="h-3 w-3 text-white" />
-                </Checkbox.Indicator>
-              </Checkbox.Root>
-            )}
-            <Icon className={cn("size-5 mr-1 flex-shrink-0", color)} />
-            {isSelectionMode ? (
-              <span
-                className={cn(
-                  "text-sm text-grey-20 dark:text-grey-light-100 hover:text-primary-40 transition truncate cursor-pointer"
-                )}
-              >
-                {displayName}
-              </span>
-            ) : (
-              <Link href={pageHref ?? `${basePath}?folderCid=${file.arionHash}&folderName=${encodeURIComponent(file.name)}&folderActualName=${encodeURIComponent(file.actualFileName ?? "")}&mainFolderCid=${encodeURIComponent(newMainFolderHash)}&mainFolderActualName=${encodeURIComponent(newMainFolder)}&subFolderPath=${encodeURIComponent(newSubFolderPath)}&folderSource=${file.source}&mainReqHash=${file.mainReqHash}`} draggable={false}>
-                <span
-                  className={cn(
-                    "text-sm text-grey-20 dark:text-grey-light-100 hover:text-primary-40 transition truncate"
-                  )}
-                >
-                  {displayName}
-                </span>
-              </Link>
-            )}
-            <SharedLinkBadge
-              label={file.label}
-              actualName={file.actualFileName}
-              isFolder
-              // Same drive-relative resolution the card's share menu item
-              // mints with (`shareTargetFor(file, currentSubfolderPath)`);
-              // `subFolderPath` is the same URL param that prop carries.
-              folderRelativePath={folderShareRelativePath(file, subFolderPath)}
-              onManageShare={(ids) => router.push(sharesPageHref(ids))}
-              className="ml-1.5"
-            />
-            {/* Shared on its own. Compact: the card's name strip is narrow. */}
-            <FolderSharingMark
-              label={file.label}
-              folderPath={folderShareRelativePath(file, subFolderPath)}
-              folderName={file.name}
-              compact
-              className="ml-1.5"
-            />
-            <StarMark file={file} basePath={subFolderPath} className="ml-1.5" />
-          </div>
-        ) : (
-          <div className="flex items-center min-w-0 flex-1">
-            {/* Selection checkbox - inline with filename */}
-            {isSelectionMode && (
-              <Checkbox.Root
-                className="h-4 w-4 rounded border border-grey-70 flex items-center justify-center bg-white data-[state=checked]:bg-primary-50 data-[state=checked]:border-primary-50 transition-colors mr-2 flex-shrink-0"
-                checked={isFileSelected(file)}
-                onCheckedChange={() => toggleFileSelection(file)}
-                onClick={(e) => e.stopPropagation()}
-              >
-                <Checkbox.Indicator>
-                  <Check className="h-3 w-3 text-white" />
-                </Checkbox.Indicator>
-              </Checkbox.Root>
-            )}
-            <Icon className={cn("size-5 mr-1 flex-shrink-0", color)} />
-            <span className="text-sm text-grey-20 dark:text-grey-light-100 truncate">{displayName}</span>
-            {/* Both look the file's links up by its drive-relative path, as
-                its menu does: a card inside a folder carries only its own
-                name in `actualFileName`. */}
-            <SharedLinkBadge
-              label={file.label}
-              actualName={fileRelativePath}
-              onManageShare={(ids) => router.push(sharesPageHref(ids))}
-              fileSize={file.size}
-              className="ml-1.5"
-            />
-            <StarMark file={file} basePath={subFolderPath} className="ml-1.5" />
-            {/* Captures page only: opens the link's Insights. */}
-            <CaptureInsightsButton
-              label={file.label}
-              actualName={fileRelativePath}
-              fileName={file.actualFileName || file.name}
-              file={file}
-              className="ml-1"
-            />
-          </div>
-        )}
-        <div className="flex-shrink-0 ml-1">{actionMenu}</div>
-      </div>
-
-      <div
-        className={cn(
-          "flex flex-1 min-h-0 items-center justify-center relative border-t border-grey-dark-100 dark:border-black-300 cursor-pointer overflow-hidden",
-          file.isFolder
-            ? "bg-grey-light-300 dark:bg-black-primary-bg"
-            : "bg-white dark:bg-black-500"
-        )}
-      >
+      <div className="relative flex h-[86px] w-full items-center justify-center">
         {shouldLoadThumbnail && displayUrl && !displayFailed ? (
-          <div className="relative w-full h-full">
-            <Image
+          <div className="relative flex h-full max-w-full overflow-hidden rounded-[8px] border border-drive-border bg-drive-overlay">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
               src={displayUrl}
               alt={fileName}
-              fill
-              className="object-cover"
+              draggable={false}
+              className="h-full w-auto max-w-full object-contain"
               onError={() => {
                 if (isImageType) {
                   evictResolvedThumbnailUrl(file, CARD_THUMB_MAX_DIM);
@@ -410,44 +346,117 @@ const FileCard: React.FC<FileCardProps> = ({
               }}
             />
             {fileType === "video" && (
-              <div className="absolute inset-0 flex items-center justify-center bg-black/50 hover:bg-black/60 transition-colors">
-                <div className="flex items-center justify-center rounded-full bg-black/50 p-2">
-                  <Play className="size-4 text-white fill-white" />
+              <div className="absolute inset-0 flex items-center justify-center bg-black/30 transition-colors group-hover:bg-black/40">
+                <div className="flex size-8 items-center justify-center rounded-full bg-black/40">
+                  <Play className="size-4 fill-white text-white" />
                 </div>
               </div>
             )}
           </div>
+        ) : shouldLoadThumbnail && displayLoading ? (
+          <SkeletonBlock className="h-full w-[140px] max-w-full rounded-[8px]" />
         ) : (
-          <div className="flex flex-col items-center justify-center p-4 h-full w-full">
-            {shouldLoadThumbnail && displayLoading ? (
-              <div className="flex flex-col items-center justify-center space-y-2">
-                <Loader2 className="h-8 w-8 animate-spin text-primary-50" />
-                <span className="text-xs text-gray-500">
-                  Loading preview...
-                </span>
-              </div>
-            ) : (
-              <div className="flex flex-col items-center justify-center h-full w-full">
-                <div className="flex items-center sm:justify-center h-[3.5rem] w-[3.5rem] relative">
-                  {file.isFolder ? (
-                    <Folder2 className="size-10 text-primary-50" />
-                  ) : (
-                    <div className="flex items-center justify-center size-9 bg-primary-50 rounded-[0.5rem] relative">
-                      <FileTypeIcon
-                        fileType={fileType ?? undefined}
-                        file={file}
-                        size="md"
-                        className="text-grey-100"
-                      />
-                    </div>
-                  )}
+          <div className="relative flex h-full w-[140px] max-w-full items-center justify-center overflow-hidden rounded-[8px] border border-drive-border bg-drive-overlay">
+            {file.isFolder ? (
+              <>
+                <div className="absolute inset-0 bg-[radial-gradient(circle,_var(--drive-border)_1px,transparent_1.2px)] [background-size:16px_16px]" />
+                <div className="relative flex size-10 items-center justify-center rounded-[10px] bg-drive-accent shadow-raised">
+                  <Icon aria-hidden className="size-6 text-drive-on-accent" />
                 </div>
-              </div>
+              </>
+            ) : (
+              <Icon aria-hidden className={cn("relative size-10", color)} />
             )}
           </div>
         )}
+        {checkbox}
+        <div
+          className={cn(
+            "absolute right-1 top-1 z-10 transition-opacity",
+            "opacity-0 group-hover:opacity-100 focus-within:opacity-100 has-[[data-state=open]]:opacity-100",
+          )}
+          onClick={(e) => e.stopPropagation()}
+        >
+          {actionMenu}
+        </div>
       </div>
-    </div >
+
+      <div className="flex w-full min-w-0 flex-col items-center gap-1">
+        {file.isFolder && !isSelectionMode ? (
+          <Link
+            href={pageHref ?? `${basePath}?folderCid=${file.arionHash}&folderName=${encodeURIComponent(file.name)}&folderActualName=${encodeURIComponent(file.actualFileName ?? "")}&mainFolderCid=${encodeURIComponent(newMainFolderHash)}&mainFolderActualName=${encodeURIComponent(newMainFolder)}&subFolderPath=${encodeURIComponent(newSubFolderPath)}&folderSource=${file.source}&mainReqHash=${file.mainReqHash}`}
+            draggable={false}
+            title={displayName}
+            className={cn(nameClass, "w-full")}
+          >
+            {displayName}
+          </Link>
+        ) : (
+          <span title={displayName} className={cn(nameClass, "w-full")}>
+            {displayName}
+          </span>
+        )}
+        {(author || date) && (
+          <p className="flex max-w-full items-center justify-center gap-1 whitespace-nowrap text-[10px] font-medium leading-5 tracking-[-0.2px]">
+            {author ? (
+              <>
+                <span aria-hidden className="size-[14px] shrink-0 overflow-hidden rounded-full">
+                  <BoringAvatar colors={AVATAR_COLORS} name={author.seed} size={14} variant="pixel" square />
+                </span>
+                <span className="min-w-0 truncate text-drive-text-body">{author.label} modified</span>
+              </>
+            ) : null}
+            {author && date ? <span aria-hidden className="size-0.5 shrink-0 rounded-full bg-drive-text-subtle" /> : null}
+            {date ? <span className="shrink-0 text-drive-text-body/50">{date}</span> : null}
+          </p>
+        )}
+        {/* Link, sharing and star marks, and a capture's Insights: each
+            renders nothing when it does not apply. */}
+        <div className="flex max-w-full flex-wrap items-center justify-center gap-1.5 empty:hidden">
+          {file.isFolder ? (
+            <>
+              <SharedLinkBadge
+                label={file.label}
+                actualName={file.actualFileName}
+                isFolder
+                // Same drive-relative resolution the card's share menu item
+                // mints with (`shareTargetFor(file, currentSubfolderPath)`);
+                // `subFolderPath` is the same URL param that prop carries.
+                folderRelativePath={folderShareRelativePath(file, subFolderPath)}
+                onManageShare={(ids) => router.push(sharesPageHref(ids))}
+              />
+              {/* Shared on its own. Compact: the card is narrow. */}
+              <FolderSharingMark
+                label={file.label}
+                folderPath={folderShareRelativePath(file, subFolderPath)}
+                folderName={file.name}
+                compact
+              />
+            </>
+          ) : (
+            <>
+              {/* Both look the file's links up by its drive-relative path, as
+                  its menu does: a card inside a folder carries only its own
+                  name in `actualFileName`. */}
+              <SharedLinkBadge
+                label={file.label}
+                actualName={fileRelativePath}
+                onManageShare={(ids) => router.push(sharesPageHref(ids))}
+                fileSize={file.size}
+              />
+              {/* Captures page only: opens the link's Insights. */}
+              <CaptureInsightsButton
+                label={file.label}
+                actualName={fileRelativePath}
+                fileName={file.actualFileName || file.name}
+                file={file}
+              />
+            </>
+          )}
+          <StarMark file={file} basePath={subFolderPath} />
+        </div>
+      </div>
+    </div>
   );
 };
 
