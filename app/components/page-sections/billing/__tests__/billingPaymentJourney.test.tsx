@@ -184,3 +184,56 @@ describe("Cancel Subscription", () => {
     expect(openUrl).not.toHaveBeenCalled();
   });
 });
+
+// The follow-up kinds: each reaches both screens in Rust's own sentence when
+// it is written for the user, and as the screen's own sentence when not.
+const RUST_SENTENCE = [
+  ["no page came back", ipc.missingLink],
+  ["the session expired", ipc.sessionRejected],
+  ["the keychain is locked", ipc.keychainLocked],
+] as const;
+const SCREEN_SENTENCE = [
+  ["the API refused the request (403)", ipc.forbidden],
+  ["the server failed (5xx)", ipc.serverError],
+] as const;
+
+describe("Subscribe, follow-up failures", () => {
+  it.each(RUST_SENTENCE)("says so in Rust's words when %s", async (_why, err) => {
+    paymentCommandAnswers("create_subscription", { err });
+    await subscribe();
+
+    expect(await screen.findByText(err.message)).toBeInTheDocument();
+    expect(openUrl).not.toHaveBeenCalled();
+    expect(await screen.findByRole("button", { name: "Subscribe" })).toBeEnabled();
+  });
+
+  it.each(SCREEN_SENTENCE)("shows its own sentence when %s", async (_why, err) => {
+    paymentCommandAnswers("create_subscription", { err });
+    await subscribe();
+
+    expect(
+      await screen.findByText("Failed to subscribe to plan. Please try again."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/API error/)).toBeNull();
+  });
+});
+
+describe("Cancel Subscription, follow-up failures", () => {
+  it.each(RUST_SENTENCE)("says so in Rust's words when %s", async (_why, err) => {
+    paymentCommandAnswers("get_customer_portal_url", { err });
+    await confirmCancel();
+
+    expect(await screen.findByText(err.message)).toBeInTheDocument();
+    expect(openUrl).not.toHaveBeenCalled();
+  });
+
+  it.each(SCREEN_SENTENCE)("shows its own sentence when %s", async (_why, err) => {
+    paymentCommandAnswers("get_customer_portal_url", { err });
+    await confirmCancel();
+
+    expect(
+      await screen.findByText("Failed to open subscription management portal"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/API error/)).toBeNull();
+  });
+});

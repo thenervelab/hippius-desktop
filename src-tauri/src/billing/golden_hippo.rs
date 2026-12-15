@@ -68,7 +68,13 @@ fn client(state: &tauri::State<'_, AppState>) -> Result<ApiClient, AppError> {
 /// This account's campaign state.
 #[tauri::command]
 pub async fn golden_hippo_state(state: tauri::State<'_, AppState>, account_id: SessionAccount) -> Result<GoldenHippoReply, AppError> {
-    reply_from(client(&state)?.get::<Value>(STATE, &account_id).await)
+    golden_hippo_state_with(&client(&state)?, &account_id).await
+}
+
+/// [`golden_hippo_state`] against a given client, so the reply a refusal
+/// becomes is testable against a mock API without a Tauri runtime.
+pub async fn golden_hippo_state_with(client: &ApiClient, account_id: &SessionAccount) -> Result<GoldenHippoReply, AppError> {
+    reply_from(client.get::<Value>(STATE, account_id).await)
 }
 
 /// Opens this round's gift and answers the new state. Safe to repeat.

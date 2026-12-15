@@ -86,11 +86,19 @@ pub async fn subscribe_drive_plan(
     plan: String,
     period: Option<String>,
 ) -> Result<Value, AppError> {
+    subscribe_drive_plan_with(&client(&state)?, &account_id, plan, period).await
+}
+
+/// [`subscribe_drive_plan`] against a given client, so a refusal's path to
+/// the screen is testable against a mock API without a Tauri runtime.
+pub async fn subscribe_drive_plan_with(
+    client: &ApiClient,
+    account_id: &SessionAccount,
+    plan: String,
+    period: Option<String>,
+) -> Result<Value, AppError> {
     let body = json!({ "plan": plan, "period": period.unwrap_or_else(|| "monthly".into()) });
-    client(&state)?
-        .post::<Value, _>(SUBSCRIPTION, &body, &account_id)
-        .await
-        .map_err(plan_write_error)
+    client.post::<Value, _>(SUBSCRIPTION, &body, account_id).await.map_err(plan_write_error)
 }
 
 /// Upgrade or downgrade an existing plan. Refused if usage exceeds the target.
@@ -101,18 +109,30 @@ pub async fn change_drive_plan(
     plan: String,
     period: Option<String>,
 ) -> Result<Value, AppError> {
+    change_drive_plan_with(&client(&state)?, &account_id, plan, period).await
+}
+
+/// [`change_drive_plan`] against a given client (see [`subscribe_drive_plan_with`]).
+pub async fn change_drive_plan_with(
+    client: &ApiClient,
+    account_id: &SessionAccount,
+    plan: String,
+    period: Option<String>,
+) -> Result<Value, AppError> {
     let body = json!({ "plan": plan, "period": period.unwrap_or_else(|| "monthly".into()) });
-    client(&state)?
-        .patch::<Value, _>(SUBSCRIPTION, &body, &account_id)
-        .await
-        .map_err(plan_write_error)
+    client.patch::<Value, _>(SUBSCRIPTION, &body, account_id).await.map_err(plan_write_error)
 }
 
 /// Cancel, returning the account to the free plan. Store-billed plans are
 /// refused with a 409 and have to be cancelled where they were bought.
 #[tauri::command]
 pub async fn cancel_drive_subscription(state: tauri::State<'_, AppState>, account_id: SessionAccount) -> Result<(), AppError> {
-    client(&state)?.delete(SUBSCRIPTION, &account_id).await.map_err(plan_write_error)
+    cancel_drive_subscription_with(&client(&state)?, &account_id).await
+}
+
+/// [`cancel_drive_subscription`] against a given client (see [`subscribe_drive_plan_with`]).
+pub async fn cancel_drive_subscription_with(client: &ApiClient, account_id: &SessionAccount) -> Result<(), AppError> {
+    client.delete(SUBSCRIPTION, account_id).await.map_err(plan_write_error)
 }
 
 /// Pay a plan by card. The API answers with a Stripe Checkout URL; the plan
