@@ -7,7 +7,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { ChevronDown, ChevronRight, MoreVertical } from "lucide-react";
+import { MoreVertical } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { FormattedTimestamp } from "@/app/components/ui";
 import { cn } from "@/lib/utils";
@@ -37,6 +37,7 @@ import TableActionMenu, {
   type ActionItem,
 } from "@/app/components/ui/alt-table/TableActionMenu";
 import FileCheckbox from "./FileCheckbox";
+import { NameCellExpander, RailCheckbox } from "./FolderRail";
 import NameCell from "./NameCell";
 import UploaderCell from "./UploaderCell";
 import { PreviewTrigger } from "@/app/components/page-sections/drive/file-preview";
@@ -367,7 +368,6 @@ const ExpandedFolderRows: React.FC<ExpandedFolderRowsProps> = ({
   }, [folderRelativePath]);
 
   const columnCount = orderedColumnIds.length;
-  const hasSelectionColumn = orderedColumnIds.includes("selection");
 
   // Match the console tree layout: start from the same left padding as
   // the parent name cell, then add one chevron-slot step per nested
@@ -394,17 +394,6 @@ const ExpandedFolderRows: React.FC<ExpandedFolderRowsProps> = ({
     [depth, onOpenFolder, folderRelativePath],
   );
 
-  const renderLeadingRailCells = (key: string) => (
-    <>
-      {hasSelectionColumn ? (
-        <td
-          key={`${key}-selection`}
-          className={cn(BASE_CELL_CLASS, "px-0 py-0 text-center")}
-        />
-      ) : null}
-    </>
-  );
-
   // Single-row placeholder states (listing unavailable / folder empty).
   // The message goes in the NAME cell — indented to this folder's child
   // depth (so it lines up with where contents would render) — and the
@@ -414,12 +403,9 @@ const ExpandedFolderRows: React.FC<ExpandedFolderRowsProps> = ({
   // the separators disappear for the placeholder row. The w-5 spacer mirrors
   // the child row's chevron slot so the text aligns with sibling names.
   const renderMessageRow = (key: string, message: string) => {
-    // Trailing cells = all columns minus the selection rail minus the name
-    // cell, matching the size/date/type/actions a normal child row renders.
-    const trailingCellCount = Math.max(
-      columnCount - (hasSelectionColumn ? 1 : 0) - 1,
-      0,
-    );
+    // Trailing cells = all columns minus the name cell, matching the
+    // size/date/type/actions a normal child row renders.
+    const trailingCellCount = Math.max(columnCount - 1, 0);
     // A drop target for this folder, like every other row under it.
     return (
       <MoveDropTr
@@ -434,7 +420,6 @@ const ExpandedFolderRows: React.FC<ExpandedFolderRowsProps> = ({
           "border-b-0 odd:bg-grey-light-200 even:bg-grey-light-400 dark:odd:bg-black-500 dark:even:bg-black-primary-bg",
         )}
       >
-        {renderLeadingRailCells(key)}
         <td className={cn(BASE_CELL_CLASS, "p-0 relative")}>
           <div
             className="flex items-center min-w-0 gap-2 py-[5px] pr-2 text-grey-60"
@@ -584,7 +569,14 @@ const ExpandedFolderRows: React.FC<ExpandedFolderRowsProps> = ({
           childFile,
           fileType,
           true,
-          undefined,
+          // The checkbox has the chevron's place while selecting, so the menu
+          // opens the folder in place instead.
+          isSelectionMode && isChildFolder
+            ? {
+                expanded: isSubfolderExpanded,
+                onToggle: () => handleToggleSubfolder(childFile, childRelativePath),
+              }
+            : undefined,
           folderRelativePath,
           sortedChildRows,
         );
@@ -667,55 +659,29 @@ const ExpandedFolderRows: React.FC<ExpandedFolderRowsProps> = ({
                 }
               }}
             >
-              {hasSelectionColumn ? (
-                <td
-                  className={cn(BASE_CELL_CLASS, "px-2 py-[5px] text-center")}
-                >
-                  <div className="flex justify-center checkbox-container">
-                    <FileCheckbox
-                      selected={isSelected}
-                      onChange={handleToggleChild}
-                      disabled={!canSelect}
-                    />
-                  </div>
-                </td>
-              ) : null}
               <td className={cn(BASE_CELL_CLASS, "p-0 relative")}>
                 <div
                   className="flex items-center min-w-0 gap-2 py-[5px] pr-2"
                   style={depthIndentStyle}
                 >
-                  <div className="flex w-5 shrink-0 items-center justify-center">
-                    {isChildFolder ? (
-                      <button
-                        type="button"
-                        onClick={(event) => {
-                          event.preventDefault();
-                          event.stopPropagation();
-                          preserveClosestScrollPosition(
-                            event.currentTarget,
-                            () =>
-                              handleToggleSubfolder(
-                                childFile,
-                                childRelativePath,
-                              ),
-                          );
-                        }}
-                        className="folder-expander-area flex size-5 items-center justify-center rounded text-grey-60 transition-colors hover:text-grey-20 dark:text-grey-dark-700 dark:hover:text-grey-dark-200"
-                        aria-label={
-                          isSubfolderExpanded
-                            ? "Collapse folder"
-                            : "Expand folder"
-                        }
-                      >
-                        {isSubfolderExpanded ? (
-                          <ChevronDown className="size-3.5" />
-                        ) : (
-                          <ChevronRight className="size-3.5" />
-                        )}
-                      </button>
-                    ) : null}
-                  </div>
+                  {isSelectionMode ? (
+                    <RailCheckbox>
+                      <FileCheckbox
+                        selected={isSelected}
+                        onChange={handleToggleChild}
+                        disabled={!canSelect}
+                      />
+                    </RailCheckbox>
+                  ) : (
+                    <NameCellExpander
+                      expanded={isSubfolderExpanded}
+                      interactive
+                      isFolder={isChildFolder}
+                      onToggle={() =>
+                        handleToggleSubfolder(childFile, childRelativePath)
+                      }
+                    />
+                  )}
                   <div className="min-w-0 flex-1">{nameContent}</div>
                 </div>
               </td>

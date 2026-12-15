@@ -30,13 +30,12 @@ import { cn } from "@/lib/utils";
 
 import { pageFolderHref, useDriveRoute } from "../driveRoute";
 import SelectionActionBar from "../SelectionActionBar";
+import { SelectionHeaderColumn } from "../SelectionColumn";
 import DriveFileRow, { type DriveRowCtx } from "./DriveFileRow";
 import { FolderRowsSkeleton } from "./FilesTableSkeleton";
-import {
-  FILE_TABLE_HEADER_CELL_CLASS,
-  SELECTION_COLUMN_WIDTH_PX,
-} from "./fileTableStyles";
+import { FILE_TABLE_HEADER_CELL_CLASS } from "./fileTableStyles";
 import { canExpandFolderRow } from "./folderExpansion";
+import { RailCheckbox } from "./FolderRail";
 import { useColumnWidths } from "./useColumnWidths";
 import { useEnrichedFiles } from "./useEnrichedFiles";
 import { useExpandedFolders } from "./useExpandedFolders";
@@ -148,15 +147,6 @@ const FilesTable: FC<FilesTableProps> = memo(
 
     const enableFolderExpander = !isRecentFiles;
     const enrichedAllFiles = useEnrichedFiles(allFiles);
-
-    // Reserve the leading chevron slot only when the visible rows include
-    // at least one folder; pure-file views (or empty sync folders) skip
-    // the slot so file names sit flush against the cell edge and the
-    // "Name" header lines up with them.
-    const hasAnyFolder = useMemo(
-      () => enrichedAllFiles.some((file) => file.isFolder),
-      [enrichedAllFiles],
-    );
 
     // Sentinel ref for infinite scroll — enter-transition-gated (see the hook).
     const sentinelRef = useRef<HTMLDivElement>(null);
@@ -276,7 +266,7 @@ const FilesTable: FC<FilesTableProps> = memo(
         drivePaths,
         enableFolderExpander,
         toggleFolderExpanded,
-        hasAnyFolder,
+        normalizedSubfolderPath,
         handleSetSelectedFile,
         createTableItems,
         sessionSs58: polkadotAddress ?? undefined,
@@ -288,7 +278,6 @@ const FilesTable: FC<FilesTableProps> = memo(
     const { columnWidths, justResized, handleResizeStart } = useColumnWidths({
       isRecentFiles,
       showUploadedBy,
-      isSelectionMode,
     });
 
     const sortingRef = useRef(sorting);
@@ -383,6 +372,15 @@ const FilesTable: FC<FilesTableProps> = memo(
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [table, enrichedAllFiles, sorting, files.length, windowStart]);
 
+    // Select all takes a folder by its path, as its own row does.
+    const selectableFiles = useMemo(
+      () =>
+        files.map((file) =>
+          file.isFolder ? { ...file, parentRelativePath: normalizedSubfolderPath } : file,
+        ),
+      [files, normalizedSubfolderPath],
+    );
+
     const headerRows = useMemo(
       () =>
         table.getHeaderGroups().map((headerGroup) => (
@@ -391,39 +389,33 @@ const FilesTable: FC<FilesTableProps> = memo(
             draggable={false}
             className="border-b-grey-dark-100"
           >
-            {headerGroup.headers.map((header) => {
-              const isSelectionHeader = header.id === "selection";
-              return (
-                <TableModule.Th
-                  key={header.id}
-                  header={header}
-                  align={isSelectionHeader ? "center" : "left"}
-                  columnWidth={
-                    isSelectionHeader ? undefined : columnWidths[header.id]
-                  }
-                  onResizeStart={handleResizeStart}
-                  preventSort={justResized}
-                  disableUppercase
-                  disableResize={isSelectionHeader}
-                  style={
-                    isSelectionHeader
-                      ? {
-                          width: SELECTION_COLUMN_WIDTH_PX,
-                          minWidth: SELECTION_COLUMN_WIDTH_PX,
-                          maxWidth: SELECTION_COLUMN_WIDTH_PX,
-                        }
-                      : undefined
-                  }
-                  className={cn(
-                    FILE_TABLE_HEADER_CELL_CLASS,
-                    // When the chevron slot is reserved in body rows, indent
-                    // the "Name" header by the same amount (slot 20px + gap 8px)
-                    // so the label visually lines up with the file names below.
-                    header.id === "name" && hasAnyFolder && "pl-9",
-                  )}
-                />
-              );
-            })}
+            {headerGroup.headers.map((header) => (
+              <TableModule.Th
+                key={header.id}
+                header={header}
+                align="left"
+                columnWidth={columnWidths[header.id]}
+                onResizeStart={handleResizeStart}
+                preventSort={justResized}
+                disableUppercase
+                // Select all, in the rail above the rows' checkboxes.
+                leading={
+                  header.id === "name" && isSelectionMode ? (
+                    <span className="absolute left-2 top-1/2 -translate-y-1/2">
+                      <RailCheckbox>
+                        <SelectionHeaderColumn files={selectableFiles} />
+                      </RailCheckbox>
+                    </span>
+                  ) : null
+                }
+                className={cn(
+                  FILE_TABLE_HEADER_CELL_CLASS,
+                  // Past the rail the rows keep at the start of the name cell
+                  // (slot 20px + gap 8px), so the label lines up with them.
+                  header.id === "name" && "pl-9",
+                )}
+              />
+            ))}
           </TableModule.Tr>
         )),
       [
@@ -432,7 +424,8 @@ const FilesTable: FC<FilesTableProps> = memo(
         handleResizeStart,
         justResized,
         sorting,
-        hasAnyFolder,
+        isSelectionMode,
+        selectableFiles,
       ],
     );
 
@@ -444,7 +437,6 @@ const FilesTable: FC<FilesTableProps> = memo(
     // up exactly regardless of nesting depth or resize state.
     const orderedColumnIds = useMemo(() => {
       const baseOrder = [
-        "selection",
         "name",
         "size",
         "added_by",
@@ -461,12 +453,7 @@ const FilesTable: FC<FilesTableProps> = memo(
           {orderedColumnIds.map((id) => (
             <col
               key={id}
-              style={{
-                width:
-                  id === "selection"
-                    ? `${SELECTION_COLUMN_WIDTH_PX}px`
-                    : `${columnWidths[id]}%`,
-              }}
+              style={{ width: `${columnWidths[id]}%` }}
             />
           ))}
         </colgroup>
@@ -570,7 +557,6 @@ const FilesTable: FC<FilesTableProps> = memo(
               canSelectRow={canSelectRow}
               isSelectionMode={isSelectionMode}
               columnWidths={columnWidths}
-              hasAnyFolder={hasAnyFolder}
               normalizedSubfolderPath={normalizedSubfolderPath}
               ctxRef={rowCtxRef}
             />
@@ -585,7 +571,6 @@ const FilesTable: FC<FilesTableProps> = memo(
         drivePaths,
         enableFolderExpander,
         normalizedSubfolderPath,
-        hasAnyFolder,
         cascadeAncestorChain,
         isVisuallySelected,
         isItemDeleting,
@@ -621,7 +606,7 @@ const FilesTable: FC<FilesTableProps> = memo(
                   <FolderRowsSkeleton
                     rows={3}
                     orderedColumnIds={orderedColumnIds}
-                    nameIndentPx={hasAnyFolder ? 36 : 8}
+                    nameIndentPx={36}
                   />
                 )}
               </TableModule.TBody>

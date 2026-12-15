@@ -180,7 +180,6 @@ export const FolderRowsSkeleton: React.FC<{
   renderRow?: (row: { key: string; className: string; children: React.ReactNode }) => React.ReactNode;
 }> = ({ rows = 3, orderedColumnIds, nameIndentPx, renderRow = defaultRow }) => {
   const skeletonByColumn: Record<string, string> = {
-    selection: "16px",
     name: "60%",
     size: "55%",
     added_by: "55%",
@@ -199,14 +198,12 @@ export const FolderRowsSkeleton: React.FC<{
           children: orderedColumnIds.map((columnId) => {
             const isName = columnId === "name";
             const isActions = columnId === "actions";
-            const isSelection = columnId === "selection";
             return (
               <td
                 key={`folder-skeleton-${rowIndex}-${columnId}`}
                 className={cn(
                   "px-2 py-[10px] h-9 border-x-0 border-r last:border-r-0 border-grey-dark-100 dark:border-black-300",
                   isActions && "text-center px-0",
-                  isSelection && "px-0 text-center",
                   isName && "p-0",
                 )}
               >
@@ -227,7 +224,7 @@ export const FolderRowsSkeleton: React.FC<{
                     width={skeletonByColumn[columnId] ?? "60%"}
                     className={cn(
                       SKELETON_BAR_CLASS,
-                      (isActions || isSelection) && "mx-auto",
+                      isActions && "mx-auto",
                     )}
                   />
                 )}

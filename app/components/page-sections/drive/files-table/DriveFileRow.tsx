@@ -12,7 +12,6 @@ import {
   FILE_TABLE_CELL_CLASS,
   FILE_TABLE_ROW_CLASS,
   FILE_TABLE_ROW_SELECTED_CLASS,
-  SELECTION_COLUMN_WIDTH_PX,
 } from "./fileTableStyles";
 import { preserveClosestScrollPosition } from "./preserveClosestScrollPosition";
 
@@ -63,7 +62,6 @@ interface DriveFileRowProps {
   canSelectRow: boolean;
   isSelectionMode: boolean;
   columnWidths: Record<string, number>;
-  hasAnyFolder: boolean;
   normalizedSubfolderPath: string;
   ctxRef: React.MutableRefObject<DriveRowCtx>;
 }
@@ -95,7 +93,6 @@ const driveFileRowPropsEqual = (
     prev.canSelectRow === next.canSelectRow &&
     prev.isSelectionMode === next.isSelectionMode &&
     prev.columnWidths === next.columnWidths &&
-    prev.hasAnyFolder === next.hasAnyFolder &&
     prev.normalizedSubfolderPath === next.normalizedSubfolderPath
   );
 };
@@ -207,37 +204,23 @@ const DriveFileRow = memo(function DriveFileRow({
           }
         }}
       >
-        {row.getVisibleCells().map((cell) => {
-          const isSelectionCell = cell.column.id === "selection";
-          return (
-            <TableModule.Td
-              className={cn(
-                // Cell base is `text-sm` so the file NAME (which inherits
-                // it) reads as first-class data; the metadata columns
-                // (size/date/type) override back to `text-xs` to stay
-                // visually secondary.
-                FILE_TABLE_CELL_CLASS,
-                cell.column.id === "actions" && "p-0",
-                cell.column.id === "name" && "p-0 relative",
-                cell.column.id === "arionHash" && "p-0",
-              )}
-              key={cell.id}
-              cell={cell}
-              columnWidth={
-                isSelectionCell ? undefined : columnWidths[cell.column.id]
-              }
-              style={
-                isSelectionCell
-                  ? {
-                      width: SELECTION_COLUMN_WIDTH_PX,
-                      minWidth: SELECTION_COLUMN_WIDTH_PX,
-                      maxWidth: SELECTION_COLUMN_WIDTH_PX,
-                    }
-                  : undefined
-              }
-            />
-          );
-        })}
+        {row.getVisibleCells().map((cell) => (
+          <TableModule.Td
+            className={cn(
+              // Cell base is `text-sm` so the file NAME (which inherits
+              // it) reads as first-class data; the metadata columns
+              // (size/date/type) override back to `text-xs` to stay
+              // visually secondary.
+              FILE_TABLE_CELL_CLASS,
+              cell.column.id === "actions" && "p-0",
+              cell.column.id === "name" && "p-0 relative",
+              cell.column.id === "arionHash" && "p-0",
+            )}
+            key={cell.id}
+            cell={cell}
+            columnWidth={columnWidths[cell.column.id]}
+          />
+        ))}
       </TableModule.Tr>
 
       {rowData.isFolder && isExpanded && canInlineExpand && (
