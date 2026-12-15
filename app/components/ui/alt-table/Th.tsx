@@ -31,6 +31,11 @@ export interface ThProps<TData, TValue>
    * appears once the column is sorted and rotates 180° for ascending.
    */
   sortIcon?: "double" | "rotating";
+  /**
+   * Drawn before the label and outside its sort button, for a control of its
+   * own (Select all). A click on it does not sort.
+   */
+  leading?: React.ReactNode;
 }
 
 export function Th<TData, TValue>(props: ThProps<TData, TValue>) {
@@ -46,6 +51,7 @@ export function Th<TData, TValue>(props: ThProps<TData, TValue>) {
     disableResize,
     disableUppercase,
     sortIcon = "double",
+    leading,
     ...rest
   } = props;
 
@@ -98,6 +104,11 @@ export function Th<TData, TValue>(props: ThProps<TData, TValue>) {
           align === "right" && "justify-end",
         )}
       >
+        {leading ? (
+          <span className="contents" onClick={(event) => event.stopPropagation()}>
+            {leading}
+          </span>
+        ) : null}
         {canSort ? (
           <button
             className={cn(

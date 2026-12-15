@@ -2,7 +2,7 @@ import React, { FC, useState, useCallback, memo, useRef } from "react";
 import { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
 import { FileCardSkeleton } from "./CardViewSkeleton";
 import { useLoadMoreSentinel } from "@/app/lib/hooks/use-load-more-sentinel";
-import { Button } from "@/components/ui/button";
+import IconButton from "@/components/ui/IconButton";
 import { MoreVertical, Download, FolderOpen, FolderSymlink, Link2, MonitorDown, Pencil } from "lucide-react";
 import { useAtomValue } from "jotai";
 import {
@@ -86,6 +86,10 @@ interface CardViewProps {
    * resolve a folder row's share path — its name alone is only the basename.
    */
   currentSubfolderPath?: string | null;
+  /** The drive's owner, who a file with no recorded uploader is put down to. */
+  driveOwnerSs58?: string;
+  /** The drive owner's display name when known. */
+  driveOwnerName?: string;
 }
 
 const CardView: FC<CardViewProps> = ({
@@ -96,6 +100,8 @@ const CardView: FC<CardViewProps> = ({
   loadMore,
   isLoadingMore = false,
   currentSubfolderPath,
+  driveOwnerSs58,
+  driveOwnerName,
 }) => {
   // Sentinel ref for infinite scroll — enter-transition-gated (see the hook).
   const sentinelRef = useRef<HTMLDivElement>(null);
@@ -208,7 +214,7 @@ const CardView: FC<CardViewProps> = ({
           empty space was never a target. */}
       <div className="w-full relative">
         <div className="duration-300 delay-300">
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-4">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(224px,1fr))] gap-x-2 gap-y-6 p-4">
             {files.map((file, index) => {
               let cardState: "success" | "pending" | "error" = "success";
               if (file.tempData) {
@@ -244,6 +250,9 @@ const CardView: FC<CardViewProps> = ({
                   <FileCard
                     file={file}
                     state={cardState}
+                    memberDrive={isMemberDriveLabel(file.label, memberDriveLabels)}
+                    driveOwnerSs58={driveOwnerSs58}
+                    driveOwnerName={driveOwnerName}
                     onClick={(e) => {
                       // Don't handle card clicks if dropdown menu is open
                       if (openMenuIndex === index) {
@@ -265,7 +274,7 @@ const CardView: FC<CardViewProps> = ({
                       <TableActionMenu
                         fileMenu
                         dropdownTitle=""
-                        dropDownMenuTriggerClass="size-5 text-grey-60 flex items-center"
+                        dropDownMenuTriggerClass="flex items-center"
                         open={openMenuIndex === index}
                         onOpenChange={(open) =>
                           setOpenMenuIndex(open ? index : null)
@@ -579,13 +588,13 @@ const CardView: FC<CardViewProps> = ({
                             ],
                           )}
                       >
-                        <Button
-                          variant="ghost"
-                          size="auto"
-                          className="text-grey-70 focus:outline-none focus:ring-0 focus:ring-transparent active:ring-0 focus-visible:ring-0 focus-visible:ring-offset-0"
+                        <IconButton
+                          label={file.isFolder ? "Folder options" : "File options"}
+                          variant="secondary"
+                          size="xs"
                         >
-                          <MoreVertical className="size-4" />
-                        </Button>
+                          <MoreVertical />
+                        </IconButton>
                       </TableActionMenu>
                     }
                   />

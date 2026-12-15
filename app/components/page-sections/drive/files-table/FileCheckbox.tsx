@@ -25,7 +25,7 @@ const FileCheckbox: React.FC<FileCheckboxProps> = ({
     return (
         <Checkbox.Root
             ref={checkboxRef}
-            className="h-4 w-4 rounded border border-grey-70 flex items-center justify-center bg-grey-90 data-[state=checked]:bg-primary-50 data-[state=checked]:border-primary-50 data-[state=indeterminate]:bg-primary-50 data-[state=indeterminate]:border-primary-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed dark:border-black-300 dark:bg-black-500 dark:data-[state=checked]:bg-primary-50 dark:data-[state=checked]:border-primary-50 dark:data-[state=indeterminate]:bg-primary-50 dark:data-[state=indeterminate]:border-primary-50"
+            className="flex size-4 items-center justify-center rounded border border-drive-border-strong bg-drive-surface transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent/40 disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:border-drive-accent data-[state=indeterminate]:border-drive-accent data-[state=checked]:bg-drive-accent data-[state=indeterminate]:bg-drive-accent"
             checked={state}
             aria-label={ariaLabel}
             onCheckedChange={() => {
@@ -35,9 +35,9 @@ const FileCheckbox: React.FC<FileCheckboxProps> = ({
         >
             <Checkbox.Indicator>
                 {state === "indeterminate" ? (
-                    <Minus className="h-3.5 w-3.5 text-white" />
+                    <Minus className="size-3.5 text-drive-on-accent" />
                 ) : (
-                    <Check className="h-3.5 w-3.5 text-white" />
+                    <Check className="size-3.5 text-drive-on-accent" />
                 )}
             </Checkbox.Indicator>
         </Checkbox.Root>

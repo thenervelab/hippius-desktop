@@ -485,7 +485,7 @@ function DocumentFrame({ document: rendered }: { document: RenderedDocument }) {
             );
           })}
           {rendered.truncated ? (
-            <p className="text-center text-xs text-grey-50 dark:text-grey-light-300">
+            <p className="text-center text-xs text-white/60">
               First {MAX_PREVIEW_PAGES} pages only.
             </p>
           ) : null}

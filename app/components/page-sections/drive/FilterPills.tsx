@@ -5,6 +5,7 @@ import FileExtensionSelector from "./filter-dialog-content/FileExtensionSelector
 import DateRangeSelector from "./filter-dialog-content/DateRangeSelector";
 import EnhancedFileSizeSelector from "./filter-dialog-content/EnhancedFileSizeSelector";
 import AddedByFilter, { type UploaderOption } from "./AddedByFilter";
+import { FILTER_PILL_TRIGGER } from "@/components/ui/filter-pill";
 import { cn } from "@/app/lib/utils";
 import type { FileExtension } from "@/app/lib/utils/fileTypeMapper";
 import type { DateRange } from "@/app/lib/types/dateRange";
@@ -50,7 +51,7 @@ const FilterPills: React.FC<FilterPillsProps> = ({
   className = "",
 }) => {
   return (
-    <div className={cn("flex items-center gap-2 flex-wrap h-8", className)}>
+    <div className={cn("flex min-h-8 flex-wrap items-center gap-3", className)}>
       <FileExtensionSelector
         selectedExtension={selectedFileExtension}
         onExtensionSelect={onFileExtensionChange}
@@ -80,10 +81,9 @@ const FilterPills: React.FC<FilterPillsProps> = ({
           aria-pressed={excludedOnly}
           onClick={() => onExcludedOnlyChange(!excludedOnly)}
           className={cn(
-            "h-8 px-3 rounded-[7px] border font-mono text-[12px] font-medium uppercase tracking-[-0.24px]",
-            excludedOnly
-              ? "bg-grey-light-700 border-grey-dark-100 text-black-600 dark:bg-black-300 dark:border-black-300 dark:text-white"
-              : "bg-[#fefefe] border-[#e0e0e0] text-black-600 dark:bg-black-primary-bg dark:border-black-300 dark:text-grey-light-200",
+            FILTER_PILL_TRIGGER,
+            "px-2.5",
+            excludedOnly && "bg-drive-nav-active hover:bg-drive-nav-active",
           )}
         >
           Excluded
