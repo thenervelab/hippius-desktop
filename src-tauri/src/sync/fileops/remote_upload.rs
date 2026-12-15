@@ -115,16 +115,16 @@ fn stamped(capture_backup: bool, row: RemoteUploadProgress) -> RemoteUploadProgr
 /// batch exactly then. The frontend cannot derive that boundary itself: a
 /// small file can finish before the next file's first event arrives,
 /// which looks identical to a fresh upload starting.
-pub(crate) struct UploadBatch {
-    app: tauri::AppHandle,
+pub(crate) struct UploadBatch<R: tauri::Runtime = tauri::Wry> {
+    app: tauri::AppHandle<R>,
     id: u64,
     /// A capture's drive copy whose link is already out: its rows say
     /// "Backing up to Drive" ([`stamped`]).
     capture_backup: bool,
 }
 
-impl UploadBatch {
-    pub(crate) fn new(app: tauri::AppHandle) -> Self {
+impl<R: tauri::Runtime> UploadBatch<R> {
+    pub(crate) fn new(app: tauri::AppHandle<R>) -> Self {
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
         Self {
             app,
@@ -135,7 +135,7 @@ impl UploadBatch {
 
     /// The batch for a capture's copy saved into the drive after its link
     /// made the capture's own copy: every row is worded as a backup.
-    pub(crate) fn capture_backup(app: tauri::AppHandle) -> Self {
+    pub(crate) fn capture_backup(app: tauri::AppHandle<R>) -> Self {
         Self {
             capture_backup: true,
             ..Self::new(app)
@@ -220,8 +220,8 @@ fn encrypt_to_temp(source: &Path, dest: &Path, key: &FileKey) -> Result<String> 
 /// [`PROGRESS_EMIT_INTERVAL`] is all a bar can show; the terminal states
 /// are emitted separately and unthrottled, so a row always settles even
 /// if its last transfer frame was dropped.
-fn transfer_progress(
-    app: tauri::AppHandle,
+fn transfer_progress<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
     batch_id: u64,
     capture_backup: bool,
     relative_path: &str,
@@ -585,11 +585,11 @@ pub async fn upload_to_remote_folder(
 ) -> Result<()> {
     let mnemonic = crate::sync::fileops::remote::session_mnemonic(state)?;
     let keys = crate::sync::fileops::remote::drive_key_material_for_label(state, account_id, label, &mnemonic, identity).await?;
-    upload_to_remote_folder_with_progress(pool, account_id, label, parent_path, source, identity, &keys, None, None).await
+    upload_to_remote_folder_with_progress(pool, account_id, label, parent_path, source, identity, &keys, None::<&UploadBatch>, None).await
 }
 
 #[allow(clippy::too_many_arguments)] // one file's worth of context, not a call site's
-pub(crate) async fn upload_to_remote_folder_with_progress(
+pub(crate) async fn upload_to_remote_folder_with_progress<R: tauri::Runtime>(
     pool: &SqlitePool,
     account_id: &str,
     label: &str,
@@ -602,7 +602,7 @@ pub(crate) async fn upload_to_remote_folder_with_progress(
     // seconds each, so a fifty-file upload spent over a minute re-deriving
     // the same key.
     keys: &crate::sync::fileops::remote::DriveKeyMaterial,
-    batch: Option<&UploadBatch>,
+    batch: Option<&UploadBatch<R>>,
     capture: Option<hcfs_shared::network::Capture>,
 ) -> Result<()> {
     let file_name = source
@@ -738,9 +738,9 @@ pub(crate) async fn upload_to_remote_folder_with_progress(
 /// file rather than as a single error.
 #[tauri::command]
 #[allow(clippy::too_many_arguments)] // the IPC payload's shape, not a call site's
-pub async fn upload_files_to_remote_folder(
+pub async fn upload_files_to_remote_folder<R: tauri::Runtime>(
     state: tauri::State<'_, AppState>,
-    app: tauri::AppHandle,
+    app: tauri::AppHandle<R>,
     account_id: String,
     label: String,
     parent_path: Option<String>,
@@ -775,9 +775,9 @@ pub async fn upload_files_to_remote_folder(
 /// the drive after its link made the capture's own copy, and words its rows
 /// as a backup ([`UploadBatch::capture_backup`]).
 #[allow(clippy::too_many_arguments)] // the IPC payload's shape, passed through
-pub(crate) async fn upload_files_to_remote_folder_inner(
+pub(crate) async fn upload_files_to_remote_folder_inner<R: tauri::Runtime>(
     state: &AppState,
-    app: tauri::AppHandle,
+    app: tauri::AppHandle<R>,
     account_id: &str,
     label: &str,
     parent_path: Option<String>,
@@ -967,9 +967,9 @@ fn too_deep(root: &Path, folder_name: &str, dir: &Path) -> AppError {
 /// files are independent and one failure must not discard the rest.
 #[tauri::command]
 #[allow(clippy::too_many_arguments)] // the IPC payload's shape, not a call site's
-pub async fn upload_folder_to_remote_folder(
+pub async fn upload_folder_to_remote_folder<R: tauri::Runtime>(
     state: tauri::State<'_, AppState>,
-    app: tauri::AppHandle,
+    app: tauri::AppHandle<R>,
     account_id: String,
     label: String,
     parent_path: Option<String>,
@@ -1349,12 +1349,16 @@ mod tests {
     #[test]
     fn both_remote_upload_commands_refuse_picked_links_first() {
         let src = include_str!("remote_upload.rs");
-        let files = &src[src.find("pub(crate) async fn upload_files_to_remote_folder_inner(").expect("files")..];
+        let files = &src[src
+            .find("pub(crate) async fn upload_files_to_remote_folder_inner<R: tauri::Runtime>(")
+            .expect("files")..];
         assert!(
             files.find("screen_picked_files(").expect("files screened") < files.find("metadata(p)").expect("sizing"),
             "files are screened before they are sized"
         );
-        let folder = &src[src.find("pub async fn upload_folder_to_remote_folder(").expect("folder")..];
+        let folder = &src[src
+            .find("pub async fn upload_folder_to_remote_folder<R: tauri::Runtime>(")
+            .expect("folder")..];
         assert!(
             folder.find("check_picked_folder(root)").expect("folder checked") < folder.find("plan_folder_upload(").expect("walk"),
             "the folder is checked before it is walked"

@@ -280,10 +280,14 @@ async fn resolve_safe_subfolder(sync_root: &Path, sub: &str) -> Result<PathBuf> 
 }
 
 /// Add file to sync folder (Drive auto-syncs)
+///
+/// The three add commands are generic over the runtime only so
+/// `tests/picked_links_journey.rs` can run them, body and all, under
+/// tauri's mock runtime; the app registers them for `Wry` as before.
 #[tauri::command]
-pub async fn add_file(
+pub async fn add_file<R: tauri::Runtime>(
     state: tauri::State<'_, crate::app_state::AppState>,
-    app: tauri::AppHandle,
+    app: tauri::AppHandle<R>,
     sync_path: String,
     file_path: String,
     overwrite: Option<bool>,
@@ -387,8 +391,8 @@ pub struct AddFolderResult {
 
 /// Add folder to sync folder
 #[tauri::command]
-pub async fn add_folder(
-    app: AppHandle,
+pub async fn add_folder<R: tauri::Runtime>(
+    app: AppHandle<R>,
     state: tauri::State<'_, crate::app_state::AppState>,
     sync_path: String,
     folder_path: String,
@@ -847,8 +851,8 @@ pub struct AddFilesResult {
 /// would silently use the wrong threshold if the FE classified
 /// incorrectly.
 #[tauri::command]
-pub async fn add_files(
-    app: AppHandle,
+pub async fn add_files<R: tauri::Runtime>(
+    app: AppHandle<R>,
     state: tauri::State<'_, crate::app_state::AppState>,
     sync_path: String,
     file_paths: Vec<String>,
@@ -903,7 +907,7 @@ pub async fn add_files(
     // returning so the banner doesn't sit until the watchdog timeout.
     // Unconditional reset is correct here because the IPC failed
     // before any sync cycle could run.
-    let reset_banner = |app: &AppHandle, state: &crate::app_state::AppState| {
+    let reset_banner = |app: &AppHandle<R>, state: &crate::app_state::AppState| {
         if let Some(label) = label_opt.as_deref() {
             state.upload_processing.reset(app, label);
         }
@@ -1119,7 +1123,11 @@ mod tests {
     #[test]
     fn every_add_path_invalidates_listing_dir_stats() {
         let src = include_str!("add.rs");
-        for sig in ["pub async fn add_file(", "pub async fn add_folder(", "pub async fn add_files("] {
+        for sig in [
+            "pub async fn add_file<R: tauri::Runtime>(",
+            "pub async fn add_folder<R: tauri::Runtime>(",
+            "pub async fn add_files<R: tauri::Runtime>(",
+        ] {
             assert!(
                 fn_body(src, sig).contains("invalidate_dir_stats_for_change"),
                 "`{sig}` must drop the listing dir-stats cache after a copy"
@@ -1131,7 +1139,7 @@ mod tests {
         // upload to the watcher, so a body that ran on into `add_folder`
         // would carry that function's `trigger_sync`.
         assert!(
-            !fn_body(src, "pub async fn add_file(").contains("trigger_sync"),
+            !fn_body(src, "pub async fn add_file<R: tauri::Runtime>(").contains("trigger_sync"),
             "fn_body over-ran `add_file` — the wiring assertions above prove nothing"
         );
     }
@@ -1533,7 +1541,7 @@ mod tests {
     #[test]
     fn add_folder_refuses_a_link_before_sizing_it() {
         let src = include_str!("add.rs");
-        let body = fn_body(src, "pub async fn add_folder(");
+        let body = fn_body(src, "pub async fn add_folder<R: tauri::Runtime>(");
         let refuse = body.find("refuse_picked_link(").expect("add_folder refuses a picked link");
         let walk = body.find("walk_regular_files_stats(").expect("add_folder sizes the folder");
         assert!(refuse < walk, "the link check must run before the sizing walk");
