@@ -1,6 +1,7 @@
 "use client";
 import React, { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { useRouter } from "next/navigation";
 
 import { useWalletAuth } from "@/lib/wallet-auth-context";
@@ -502,6 +503,14 @@ const ProfileCard: React.FC<ProfileCardProps> = ({
         >
           <Icons.Send className="size-4 shrink-0" />
           <span>View on Hipstats</span>
+        </DropdownMenuItem>
+
+        <DropdownMenuItem
+          onSelect={() => void openUrl("https://docs.hippius.com/")}
+          className={menuItemClass}
+        >
+          <Icons.DocumentNormal className="size-4 shrink-0" />
+          <span>Documentation</span>
         </DropdownMenuItem>
 
         <DropdownMenuItem onSelect={handleOpenUpdate} className={menuItemClass}>
