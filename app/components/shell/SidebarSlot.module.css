@@ -1,0 +1,49 @@
+/*
+ * The sidebar slot's swap: the sidebar on its way out fades away while the
+ * next one fades in and moves a few pixels into place. Plain keyframes
+ * rather than Tailwind classes so the swap does not depend on an animation
+ * plugin. Keep the durations in step with SIDEBAR_SWAP_MS in
+ * SidebarSlot.tsx, which removes the leaving layer.
+ */
+
+@keyframes slot-enter {
+  from {
+    opacity: 0;
+    transform: translateX(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes slot-leave {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+.enter {
+  /* backwards, not both: a transform left on the layer after the animation
+     would make it the containing block of every fixed element inside. */
+  animation: slot-enter 200ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.leave {
+  animation: slot-leave 160ms ease-in forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .enter {
+    animation: none;
+  }
+
+  /* No fade: the leaving sidebar is gone at once, not drawn over the new one. */
+  .leave {
+    animation: none;
+    opacity: 0;
+  }
+}

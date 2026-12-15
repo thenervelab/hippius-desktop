@@ -1,0 +1,96 @@
+"use client";
+
+import { useEffect, useLayoutEffect, useRef } from "react";
+import { useAtomValue } from "jotai";
+import cn from "@/app/lib/utils/cn";
+import { sidebarCollapsedAtom } from "@/components/sidebar/sideBarAtoms";
+
+/**
+ * Distance the column's left margin changes between the expanded and collapsed
+ * sidebar (`16.4375rem − 3.8125rem`). The shift is a fixed constant, so the
+ * collapse/expand motion can be played as a GPU `transform` (see below) without
+ * measuring anything at runtime.
+ */
+export const COLLAPSE_SHIFT_REM = 12.625;
+
+/**
+ * `useLayoutEffect` on the server is a no-op that React warns about. The app is a
+ * static export (client components are still prerendered in Node at build time),
+ * so guard it. The FLIP below MUST run before paint, hence layout-effect not
+ * effect.
+ */
+const useIsomorphicLayoutEffect =
+  typeof window !== "undefined" ? useLayoutEffect : useEffect;
+
+/**
+ * The app shell's right-hand column: the top bar over the page and its side
+ * panels, beside the fixed sidebar slot (`SidebarSlot`). It owns the margin
+ * that clears the slot, so the top bar and the page move together when the
+ * sidebar collapses.
+ */
+export default function MainColumn({ children }: { children: React.ReactNode }) {
+  const collapsed = useAtomValue(sidebarCollapsedAtom);
+  const columnRef = useRef<HTMLDivElement>(null);
+  const prevCollapsed = useRef(collapsed);
+
+  // Collapse/expand animation — FLIP, not a `margin-left` transition.
+  //
+  // The column's usable width changes with the sidebar, so animating
+  // `margin-left` reflows this entire subtree (and re-runs every `@container`
+  // query inside it) on EVERY frame of the 300ms. Instead the new margin (the
+  // final layout) is applied synchronously this render; we then INVERT it with
+  // a composited `translateX` so it visually starts where it was, and PLAY to
+  // identity. The whole motion is a single GPU transform: zero per-frame
+  // reflow, and the container width changes exactly once (at rest) instead of
+  // every frame.
+  //
+  // The sidebar slot keeps animating its width (a small, layer-promoted
+  // subtree), and shares this curve/duration, so the slot's right edge and the
+  // column's left edge stay locked together throughout.
+  useIsomorphicLayoutEffect(() => {
+    if (prevCollapsed.current === collapsed) return;
+    prevCollapsed.current = collapsed;
+
+    const el = columnRef.current;
+    if (!el) return;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+
+    // collapsed → margin shrank, content moves left → start shifted right (+).
+    // expanded  → margin grew,  content moves right → start shifted left  (−).
+    const invertRem = collapsed ? COLLAPSE_SHIFT_REM : -COLLAPSE_SHIFT_REM;
+
+    el.style.transition = "none";
+    el.style.transform = `translateX(${invertRem}rem)`;
+    el.style.willChange = "transform";
+    // Force the inverted start position to commit before re-enabling the
+    // transition, otherwise the browser coalesces both writes and nothing moves.
+    void el.offsetWidth;
+    el.style.transition = "";
+    el.style.transform = "";
+
+    const clear = () => {
+      el.style.willChange = "";
+      el.removeEventListener("transitionend", clear);
+    };
+    el.addEventListener("transitionend", clear);
+    return () => {
+      el.removeEventListener("transitionend", clear);
+      el.style.willChange = "";
+    };
+  }, [collapsed]);
+
+  return (
+    <div
+      ref={columnRef}
+      className={cn(
+        // The margin SNAPS to its final value each toggle (no transition on
+        // it); the visible motion is the FLIP transform above, which is all
+        // this element transitions.
+        "flex min-h-0 min-w-0 flex-1 flex-col transition-transform duration-300 ease-in-out",
+        collapsed ? "ml-[3.8125rem]" : "ml-[16.4375rem]",
+      )}
+    >
+      {children}
+    </div>
+  );
+}

@@ -16,7 +16,6 @@ import {
 } from "@/app/lib/featureFlags";
 import { captureSupportedAtom } from "@/app/lib/capture/captureFlow";
 import { CAPTURE_SETTINGS_SECTION, filterSettingsNavItems } from "./settingsNavGating";
-import { BELOW_TITLEBAR_TOP_54 } from "@/app/lib/utils/platformChrome";
 
 const ICON_CLASS = "size-[18px]";
 
@@ -90,13 +89,9 @@ const SettingsSidebar: React.FC = () => {
 
   return (
     <div
-      className={cn(
-        "fixed left-0 bottom-0 bg-transparent flex flex-col overflow-hidden transition-all duration-300 ease-in-out z-50",
-        // Tracks the top bar's zoom-compensated band height so the rail never
-        // rises into the macOS traffic lights when zoomed out.
-        BELOW_TITLEBAR_TOP_54,
-        collapsed ? "w-[3.8125rem]" : "w-[16.4375rem]",
-      )}
+      // Fills the shell's sidebar slot, which owns the column's position,
+      // width and the title band above it (`components/shell/SidebarSlot`).
+      className="flex min-h-0 flex-1 flex-col overflow-hidden bg-transparent"
     >
       <div className="flex flex-col flex-1 min-h-0 overflow-y-auto px-3 pt-0 pb-2 overflow-x-hidden">
         {/* Sidebar search — mirrors the main sidebar so the Cmd/Ctrl+F

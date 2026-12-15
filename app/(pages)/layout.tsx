@@ -1,4 +1,5 @@
-import Sidebar from "@/components/sidebar";
+import SidebarSlot from "@/components/shell/SidebarSlot";
+import MainColumn from "@/components/shell/MainColumn";
 import TopBar from "@/components/top-bar";
 import ResponsiveContent from "./ResponsiveContent";
 import OnBoardingGuard from "./OnBoardingGuard";
@@ -71,13 +72,17 @@ export default function ProtectedLayout({
             children while GOLDEN_HIPPO_ENABLED is off. */}
         <GoldenHippoProvider autoOpen>
         <GoldenHippoUploadListener />
-        <div className="flex flex-col min-h-screen w-full bg-cover bg-center bg-no-repeat bg-fixed bg-[url('/logged-in-app-background.png')] dark:bg-[url('/logged-in-app-background-dark.png')]">
-          <TopBar />
-          <div className="flex flex-1 min-h-0 w-full">
-            <SyncFilesHandler />
-            <Sidebar />
+        {/* The app shell: the sidebar slot (title band with the traffic
+            lights and the brand, over the route's sidebar) fixed on the
+            left, and the main column (top bar over the page) beside it.
+            A route swaps the sidebar with `useRouteSidebar`. */}
+        <div className="flex h-screen w-full overflow-hidden bg-cover bg-center bg-no-repeat bg-fixed bg-[url('/logged-in-app-background.png')] dark:bg-[url('/logged-in-app-background-dark.png')]">
+          <SyncFilesHandler />
+          <SidebarSlot />
+          <MainColumn>
+            <TopBar />
             <ResponsiveContent>{children}</ResponsiveContent>
-          </div>
+          </MainColumn>
         </div>
         </GoldenHippoProvider>
       </ChatHost>
