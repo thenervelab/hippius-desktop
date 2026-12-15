@@ -86,7 +86,9 @@ export default function MainColumn({ children }: { children: React.ReactNode }) 
         // The margin SNAPS to its final value each toggle (no transition on
         // it); the visible motion is the FLIP transform above, which is all
         // this element transitions.
-        "flex min-h-0 min-w-0 flex-1 flex-col transition-transform duration-300 ease-in-out",
+        // One flat panel, flush to the window edge, with the top bar on it
+        // (the design); the page below has no card of its own.
+        "flex min-h-0 min-w-0 flex-1 flex-col bg-grey-light-200 transition-transform duration-300 ease-in-out dark:bg-black-900",
         collapsed ? "ml-[3.8125rem]" : "ml-[16.4375rem]",
       )}
     >
