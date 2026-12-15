@@ -1604,7 +1604,18 @@ pub async fn list_drive_members(
     folder_hash: Option<String>,
 ) -> Result<Vec<DriveMemberInfo>> {
     let state = app.state::<AppState>();
-    let ctx = api_ctx(&state).await?;
+    list_drive_members_inner(&state, label, owner_ss58, folder_hash).await
+}
+
+/// [`list_drive_members`]'s body, on an [`AppState`]: `pub` for the journey
+/// tests.
+pub async fn list_drive_members_inner(
+    state: &AppState,
+    label: String,
+    owner_ss58: Option<String>,
+    folder_hash: Option<String>,
+) -> Result<Vec<DriveMemberInfo>> {
+    let ctx = api_ctx(state).await?;
     let identity = resolve_access_target(state.pool()?, &ctx.account_id, &label, owner_ss58, folder_hash).await?;
 
     let resp = http_list_members(
@@ -2411,7 +2422,18 @@ pub async fn list_drive_invites(
     folder_hash: Option<String>,
 ) -> Result<Vec<DriveInviteInfo>> {
     let state = app.state::<AppState>();
-    let ctx = api_ctx(&state).await?;
+    list_drive_invites_inner(&state, label, owner_ss58, folder_hash).await
+}
+
+/// [`list_drive_invites`]'s body, on an [`AppState`]: `pub` for the journey
+/// tests, which read each row's `approval` exactly as the panel receives it.
+pub async fn list_drive_invites_inner(
+    state: &AppState,
+    label: String,
+    owner_ss58: Option<String>,
+    folder_hash: Option<String>,
+) -> Result<Vec<DriveInviteInfo>> {
+    let ctx = api_ctx(state).await?;
     let identity = resolve_managed_target(state.pool()?, &ctx.account_id, &label, owner_ss58, folder_hash).await?;
 
     let mut invites = http_list_invites(
@@ -2423,7 +2445,7 @@ pub async fn list_drive_invites(
     )
     .await?;
 
-    open_invite_links(&state, &ctx.account_id, &label, &identity, &mut invites).await;
+    open_invite_links(state, &ctx.account_id, &label, &identity, &mut invites).await;
     super::invite_trust::annotate_seal_states(
         state.pool()?,
         &ctx.account_id,
@@ -2915,9 +2937,26 @@ pub async fn email_drive_invite(
     folder_hash: Option<String>,
     path_prefix: Option<String>,
 ) -> Result<EmailInviteResult> {
-    let policy = resolve_email_invite(&email, role, expires_in_secs, path_prefix.is_some())?;
     let state = app.state::<AppState>();
-    let ctx = api_ctx(&state).await?;
+    email_drive_invite_inner(&state, label, email, role, expires_in_secs, owner_ss58, folder_hash, path_prefix).await
+}
+
+/// [`email_drive_invite`]'s body, on an [`AppState`]: `pub` so the journey
+/// tests (`tests/shared_drive_invite_journey.rs`) send through the real
+/// command against a mock server.
+#[allow(clippy::too_many_arguments)] // the command's IPC surface, passed through
+pub async fn email_drive_invite_inner(
+    state: &AppState,
+    label: String,
+    email: String,
+    role: Option<String>,
+    expires_in_secs: Option<u64>,
+    owner_ss58: Option<String>,
+    folder_hash: Option<String>,
+    path_prefix: Option<String>,
+) -> Result<EmailInviteResult> {
+    let policy = resolve_email_invite(&email, role, expires_in_secs, path_prefix.is_some())?;
+    let ctx = api_ctx(state).await?;
     let identity = resolve_managed_target(state.pool()?, &ctx.account_id, &label, owner_ss58, folder_hash).await?;
 
     // A folder email invite (`folder_roles`, assumption 3). The server
@@ -2929,7 +2968,7 @@ pub async fn email_drive_invite(
         Some(raw) => {
             let relative = crate::sync::identity::rooted_path(&label, &raw);
             let prefix = super::folder_grant_path::folder_grant_path_prefix(&relative)?;
-            let caps = crate::shares::capabilities::fetch_capabilities(&state, &ctx.account_id).await?;
+            let caps = crate::shares::capabilities::fetch_capabilities(state, &ctx.account_id).await?;
             super::folder_roles::require_server_knows_folder_invites(&caps)?;
             Some(prefix)
         }
@@ -2938,13 +2977,13 @@ pub async fn email_drive_invite(
 
     // A full drive refuses an address that is not on it yet, before any
     // unlock: the invite could not bring them in.
-    super::capacity::refuse_if_drive_full(&state, &ctx, &identity, Some(&policy.email)).await?;
+    super::capacity::refuse_if_drive_full(state, &ctx, &identity, Some(&policy.email)).await?;
 
     // Locked: nothing is sent, and the frontend unlocks and sends again.
     // Checked last before the mint, so a refusal that needs no key (a bad
     // folder, a server without folder invites, a full drive) never asks for
     // a password.
-    require_session_key(&state)?;
+    require_session_key(state)?;
 
     let minted = http_email_invite(
         &state.api_client.clone(),
@@ -3200,7 +3239,33 @@ pub async fn approve_email_invite(
     approve_anyway: Option<bool>,
 ) -> Result<ApproveInviteResult> {
     let state = app.state::<AppState>();
-    let ctx = api_ctx(&state).await?;
+    approve_email_invite_inner(
+        &state,
+        label,
+        invite_id,
+        owner_ss58,
+        folder_hash,
+        shown_requester,
+        shown_fingerprint,
+        approve_anyway,
+    )
+    .await
+}
+
+/// [`approve_email_invite`]'s body, on an [`AppState`]: `pub` so the journey
+/// tests approve through every check the command makes.
+#[allow(clippy::too_many_arguments)] // the command's IPC surface, passed through
+pub async fn approve_email_invite_inner(
+    state: &AppState,
+    label: String,
+    invite_id: String,
+    owner_ss58: Option<String>,
+    folder_hash: Option<String>,
+    shown_requester: Option<String>,
+    shown_fingerprint: Option<String>,
+    approve_anyway: Option<bool>,
+) -> Result<ApproveInviteResult> {
+    let ctx = api_ctx(state).await?;
     let pool = state.pool()?;
     let identity = resolve_managed_target(pool, &ctx.account_id, &label, owner_ss58, folder_hash).await?;
     let http = state.api_client.clone();
@@ -3210,8 +3275,8 @@ pub async fn approve_email_invite(
     // Through the one funnel the link mint uses: never this account's master.
     let keys = {
         let _recovery_guard = state.recovery_lock.lock().await;
-        let mnemonic = crate::sync::remote::session_mnemonic(&state)?;
-        invite_seal_keys(&state, &ctx.account_id, &label, &mnemonic, &identity).await?
+        let mnemonic = crate::sync::remote::session_mnemonic(state)?;
+        invite_seal_keys(state, &ctx.account_id, &label, &mnemonic, &identity).await?
     };
 
     let invites = http_list_invites(&http, &ctx.base_url, &ctx.bearer, &identity.wire_folder_hash, owner).await?;
@@ -3710,7 +3775,19 @@ pub async fn revoke_drive_invite(
     folder_hash: Option<String>,
 ) -> Result<()> {
     let state = app.state::<AppState>();
-    let ctx = api_ctx(&state).await?;
+    revoke_drive_invite_inner(&state, label, invite_id, owner_ss58, folder_hash).await
+}
+
+/// [`revoke_drive_invite`]'s body, on an [`AppState`]: `pub` for the journey
+/// tests.
+pub async fn revoke_drive_invite_inner(
+    state: &AppState,
+    label: String,
+    invite_id: String,
+    owner_ss58: Option<String>,
+    folder_hash: Option<String>,
+) -> Result<()> {
+    let ctx = api_ctx(state).await?;
     let identity = resolve_managed_target(state.pool()?, &ctx.account_id, &label, owner_ss58, folder_hash).await?;
 
     http_revoke_invite(
@@ -3736,8 +3813,13 @@ pub async fn revoke_drive_invite(
 /// [`add_shared_drive`].
 #[tauri::command]
 pub async fn list_my_drive_memberships(app: tauri::AppHandle) -> Result<Vec<DriveMembershipInfo>> {
-    let state = app.state::<AppState>();
-    let ctx = api_ctx(&state).await?;
+    list_my_drive_memberships_inner(&app.state::<AppState>()).await
+}
+
+/// [`list_my_drive_memberships`]'s body, on an [`AppState`]: `pub` for the
+/// journey tests.
+pub async fn list_my_drive_memberships_inner(state: &AppState) -> Result<Vec<DriveMembershipInfo>> {
+    let ctx = api_ctx(state).await?;
     let pool = state.pool()?;
 
     let resp = http_list_memberships(&state.api_client.clone(), &ctx.base_url, &ctx.bearer).await?;
@@ -5677,7 +5759,7 @@ mod tests {
     #[test]
     fn approve_does_not_seal_a_key_that_changed_during_the_put() {
         let src = include_str!("commands.rs");
-        let start = src.find("pub async fn approve_email_invite(").expect("approve");
+        let start = src.find("pub async fn approve_email_invite_inner(").expect("approve");
         let body = &src[start..start + src[start..].find("\n}\n").expect("end")];
         assert_eq!(body.matches("http_list_invites(").count(), 1, "the invite is read once");
         assert!(body.contains("SealKeyPut::Stale => {"), "a stale key is handled");

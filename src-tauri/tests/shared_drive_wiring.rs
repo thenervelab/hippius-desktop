@@ -201,11 +201,11 @@ fn management_commands_route_through_the_manager_gate() {
         "async fn mint_invite_link(",
         "pub async fn remove_drive_member(",
         "pub async fn change_drive_member_role(",
-        "pub async fn list_drive_invites(",
-        "pub async fn revoke_drive_invite(",
-        "pub async fn email_drive_invite(",
+        "pub async fn list_drive_invites_inner(",
+        "pub async fn revoke_drive_invite_inner(",
+        "pub async fn email_drive_invite_inner(",
         "pub async fn email_invites_available(",
-        "pub async fn approve_email_invite(",
+        "pub async fn approve_email_invite_inner(",
         "pub async fn replace_folder_grants(",
     ] {
         let body = fn_body(&src, command);
@@ -219,7 +219,7 @@ fn management_commands_route_through_the_manager_gate() {
         );
     }
     for command in [
-        "pub async fn list_drive_members(",
+        "pub async fn list_drive_members_inner(",
         "pub async fn list_share_access(",
         "pub async fn list_access_panel(",
         "pub async fn list_drive_folder_grants(",
@@ -236,15 +236,15 @@ fn management_commands_route_through_the_manager_gate() {
     assert!(folder_sharing.contains("resolve_own_drive("), "the folder sharing marks stay owner-only");
     for command in [
         "async fn mint_invite_link(",
-        "pub async fn list_drive_members(",
+        "pub async fn list_drive_members_inner(",
         "pub async fn list_share_access(",
         "pub async fn list_access_panel(",
         "pub async fn list_owned_drive_sharing(",
         "pub async fn list_owned_folder_sharing(",
-        "pub async fn approve_email_invite(",
+        "pub async fn approve_email_invite_inner(",
         "pub async fn remove_drive_member(",
         "pub async fn change_drive_member_role(",
-        "pub async fn revoke_drive_invite(",
+        "pub async fn revoke_drive_invite_inner(",
     ] {
         assert!(
             !fn_body(&src, command).contains("resolve_drive_identity_or_own("),
@@ -277,7 +277,7 @@ fn manager_invites_stay_within_the_server_caps() {
     let email = fn_body(&src, "pub fn resolve_email_invite(");
     assert!(email.contains("MANAGER_INVITE_MAX_SECS"), "a mailed Manager invite is clamped to a day");
     assert!(email.contains("resolve_folder_role("), "a folder invite is Viewer or Editor only");
-    let send = fn_body(&src, "pub async fn email_drive_invite(");
+    let send = fn_body(&src, "pub async fn email_drive_invite_inner(");
     assert!(
         send.contains("resolve_email_invite(&email, role, expires_in_secs, path_prefix.is_some())"),
         "the folder check keys on the folder actually sent"
@@ -329,7 +329,7 @@ fn a_folder_invite_can_never_go_out_as_a_drive_invite() {
         "a server that would ignore the folder is never sent one"
     );
     // The same for a MAILED folder invite, which has no echo to check.
-    let email = fn_body(&src, "pub async fn email_drive_invite(");
+    let email = fn_body(&src, "pub async fn email_drive_invite_inner(");
     assert!(email.contains("require_server_knows_folder_invites"));
 }
 
@@ -369,7 +369,7 @@ fn list_drive_invites_opens_sealed_tokens() {
     assert!(helper.contains("sealed_token = None"), "no ciphertext reaches the FE");
     // Both listings that show a link go through it: the Links rows and the
     // access panel.
-    for command in ["pub async fn list_drive_invites(", "pub async fn list_access_panel("] {
+    for command in ["pub async fn list_drive_invites_inner(", "pub async fn list_access_panel("] {
         let body = fn_body(&src, command);
         assert!(body.contains("open_invite_links("), "{command} must open sealed links");
     }
@@ -634,16 +634,16 @@ fn every_management_command_passes_the_delegated_owner() {
     let src = shared_drive_commands_src();
 
     for sig in [
-        "pub async fn list_drive_members",
-        "pub async fn list_drive_invites",
+        "pub async fn list_drive_members_inner(",
+        "pub async fn list_drive_invites_inner(",
         "pub async fn list_access_panel",
-        "pub async fn revoke_drive_invite",
+        "pub async fn revoke_drive_invite_inner(",
         "pub async fn change_drive_member_role",
         "pub async fn remove_drive_member",
         "async fn mint_invite_link(",
-        "pub async fn email_drive_invite",
+        "pub async fn email_drive_invite_inner(",
         "pub async fn email_invites_available",
-        "pub async fn approve_email_invite",
+        "pub async fn approve_email_invite_inner(",
         "pub async fn replace_folder_grants",
         "pub async fn list_drive_folder_grants",
         "pub async fn list_share_access",
@@ -814,7 +814,7 @@ fn the_folder_key_is_derived_once_per_upload_not_per_file() {
 #[test]
 fn approve_email_invite_seals_the_drives_key() {
     let src = shared_drive_commands_src();
-    let body = fn_body(&src, "pub async fn approve_email_invite(");
+    let body = fn_body(&src, "pub async fn approve_email_invite_inner(");
     assert!(body.contains("invite_seal_keys("), "approve resolves keys through the shared helper");
     assert!(body.contains("seal_invite_row("), "approve seals through the shared helper");
     assert!(
@@ -845,7 +845,7 @@ fn approve_email_invite_seals_the_drives_key() {
 #[test]
 fn an_email_invite_needs_the_key_before_it_is_sent_and_is_recorded_not_presealed() {
     let src = shared_drive_commands_src();
-    let body = fn_body(&src, "pub async fn email_drive_invite(");
+    let body = fn_body(&src, "pub async fn email_drive_invite_inner(");
     let locked = body.find("require_session_key(").expect("the send checks the key is loaded");
     let mint = body.find("http_email_invite(").expect("then mints");
     assert!(locked < mint, "a locked app is refused before anything is sent");
@@ -861,7 +861,7 @@ fn an_email_invite_needs_the_key_before_it_is_sent_and_is_recorded_not_presealed
 #[test]
 fn approve_checks_the_key_and_records_before_it_seals() {
     let src = shared_drive_commands_src();
-    let body = fn_body(&src, "pub async fn approve_email_invite(");
+    let body = fn_body(&src, "pub async fn approve_email_invite_inner(");
     let plan = body.find("invite_trust::plan_for_row(").expect("the key is checked");
     let gate = body.find("approve_acknowledged(").expect("approve anyway is gated");
     let record = body.find("invite_trust::record_delivery(").expect("the delivery is recorded");
@@ -884,6 +884,7 @@ fn automatic_delivery_uses_the_approve_path_and_the_manager_gate() {
     let pass = [
         fn_body(&src, "async fn own_plan_allows("),
         fn_body(&src, "async fn pass("),
+        fn_body(&src, "pub async fn run_once("),
         fn_body(&src, "async fn managed_drives("),
         fn_body(&src, "pub(crate) fn seal_targets("),
         fn_body(&src, "async fn seal_drive("),
@@ -953,12 +954,12 @@ fn every_invite_sender_refuses_a_full_drive_before_the_key() {
     let key = mint.find("session_mnemonic(").expect("the link mint reads the key");
     assert!(full < key, "the room check comes before the key");
 
-    let email = fn_body(&src, "pub async fn email_drive_invite(");
+    let email = fn_body(&src, "pub async fn email_drive_invite_inner(");
     let full = email.find("refuse_if_drive_full(").expect("the email invite checks for room");
     let key = email.find("require_session_key(").expect("the email invite needs the key");
     assert!(full < key, "the room check comes before the unlock");
     assert!(
-        email.contains("refuse_if_drive_full(&state, &ctx, &identity, Some("),
+        email.contains("refuse_if_drive_full(state, &ctx, &identity, Some("),
         "an email names its address"
     );
 }

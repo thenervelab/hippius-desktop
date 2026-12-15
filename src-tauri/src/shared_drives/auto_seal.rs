@@ -62,10 +62,10 @@ const MAIN_WINDOW_LABEL: &str = "main";
 
 /// Cadence while some drive it owns or manages has an emailed invitation
 /// this device could still deliver on its own ([`keeps_cadence_fast`]).
-pub(crate) const ACTIVE_INTERVAL: Duration = Duration::from_secs(15);
+pub const ACTIVE_INTERVAL: Duration = Duration::from_secs(15);
 /// Cadence with nothing in flight, or when delivery is not possible now
 /// (locked session, plan without sharing, server without the feature).
-pub(crate) const QUIET_INTERVAL: Duration = Duration::from_mins(3);
+pub const QUIET_INTERVAL: Duration = Duration::from_mins(3);
 /// Ceiling for the error backoff.
 pub(crate) const MAX_BACKOFF: Duration = Duration::from_mins(5);
 /// How long a plan answer is trusted before it is read again. A nudge
@@ -443,27 +443,51 @@ pub async fn own_invite_key_identity(app: tauri::AppHandle) -> Result<OwnInviteK
 /// nudge cuts short. Ends when the session account is no longer the one it
 /// started for.
 async fn run(app: tauri::AppHandle, account_id: String, folder_invites: bool, nudge: Arc<tokio::sync::Notify>) {
-    let mut memory = AttemptMemory::default();
-    let mut plan = PlanGate::default();
-    let mut failures: u32 = 0;
+    let mut passes = DeliveryPasses::default();
     loop {
         let state = app.state::<AppState>();
         if !session_is(&state, &account_id) {
             debug!("Email invite delivery ended: the session account changed");
             return;
         }
-        publish_invite_key(&state, &account_id).await;
-        let outcome = pass(&state, &account_id, folder_invites, &mut memory, &mut plan).await;
-        failures = if outcome == PassOutcome::Failed { failures.saturating_add(1) } else { 0 };
-        let delay = next_delay(outcome, failures);
+        let delay = passes.run_once(&state, &account_id, folder_invites).await;
         tokio::select! {
             () = tokio::time::sleep(delay) => {}
-            () = nudge.notified() => {
-                // Something changed on purpose (an invite sent, the panel
-                // opened, maybe a plan upgrade): read the plan again too.
-                plan.forget();
-            }
+            () = nudge.notified() => passes.nudged(),
         }
+    }
+}
+
+/// What the delivery task carries from one pass to the next: the attempts
+/// already made, the plan answer and the failure streak. [`run`] drives it
+/// on a timer; it is `pub` so the journey tests
+/// (`tests/shared_drive_invite_journey.rs`) run the very same passes one at a
+/// time against a mock server.
+#[derive(Default)]
+pub struct DeliveryPasses {
+    memory: AttemptMemory,
+    plan: PlanGate,
+    failures: u32,
+}
+
+impl DeliveryPasses {
+    /// Publish this account's invite key if it is due, run one pass, and
+    /// answer how long to wait before the next one.
+    pub async fn run_once(&mut self, state: &AppState, account_id: &str, folder_invites: bool) -> Duration {
+        publish_invite_key(state, account_id).await;
+        let outcome = pass(state, account_id, folder_invites, &mut self.memory, &mut self.plan).await;
+        self.failures = if outcome == PassOutcome::Failed {
+            self.failures.saturating_add(1)
+        } else {
+            0
+        };
+        next_delay(outcome, self.failures)
+    }
+
+    /// Something changed on purpose (an invite sent, the panel opened, maybe
+    /// a plan upgrade): read the plan again on the next pass.
+    pub fn nudged(&mut self) {
+        self.plan.forget();
     }
 }
 

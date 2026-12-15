@@ -1807,3 +1807,98 @@ describe("People with access lines up on the right", () => {
     expect(remove.className).not.toMatch(/(^|\s)border(\s|$)|rounded/);
   });
 });
+
+// One sitting with two opened invitations, as Rust describes them: one a
+// checked key sent from elsewhere (one click), one whose key changed after
+// it was delivered ("Approve anyway"). Every step is drawn from the row's
+// `approval` and the list Rust sends back after each change.
+describe("approving opened invitations, step by step", () => {
+  const CHANGED_FP = "9f8e 7d6c 5b4a 3928";
+  const KEY_CHANGED_NOTE = "Key changed: this isn't the account or key this invitation was delivered to or trusted for before.";
+  const DETAIL = `This is a different account or key than before. Only continue if they confirm their account is ${REQUESTER} and their key is ${CHANGED_FP}.`;
+  const REFUSED =
+    "This person's key changed since you last looked. Refresh the list, check their address and key with them, and approve again.";
+
+  const checked = (): DriveInviteInfo => ({
+    ...mailed("web1", "ada@example.com", "awaiting_seal"),
+    sealState: "needs-approval",
+    approval: { approvable: true, needsAcknowledgement: false, stage: "Opened · needs your approval" },
+  });
+  const changed = (): DriveInviteInfo => ({
+    ...mailed("inv2", "bo@example.com", "awaiting_seal"),
+    requesterKeyFingerprint: CHANGED_FP,
+    sealState: "key-changed",
+    approval: {
+      approvable: true,
+      needsAcknowledgement: true,
+      stage: "Opened · needs your approval",
+      note: KEY_CHANGED_NOTE,
+      acknowledgeDetail: DETAIL,
+    },
+  });
+  const rowOf = (email: string) => screen.getByText(email).closest("[aria-busy], div[tabindex='-1']") as HTMLElement;
+
+  it("approves the checked key in one click and the changed one only through Approve anyway", async () => {
+    listShareAccessMock.mockResolvedValue(access({ pendingInvites: [checked(), changed()] }));
+    renderDialog();
+
+    // Both rows show who would receive the key, from Rust.
+    await screen.findByText("ada@example.com");
+    expect(screen.getAllByTestId("requester-account").map((n) => n.textContent)).toEqual([REQUESTER, REQUESTER]);
+    expect(screen.getAllByTestId("requester-key-fingerprint").map((n) => n.textContent)).toEqual([
+      `Key ${FINGERPRINT}`,
+      `Key ${CHANGED_FP}`,
+    ]);
+    expect(screen.getAllByText(/^Opened · needs your approval/)).toHaveLength(2);
+    expect(screen.getByTestId("approval-note")).toHaveTextContent(KEY_CHANGED_NOTE);
+
+    // 1. The checked key: one click, then the list Rust sends back.
+    approveEmailInviteMock.mockResolvedValueOnce({ status: "sealed" });
+    listShareAccessMock.mockResolvedValue(
+      access({ pendingInvites: [mailed("web1", "ada@example.com", "sealed"), changed()] }),
+    );
+    fireEvent.click(within(rowOf("ada@example.com")).getByRole("button", { name: "Approve" }));
+    await waitFor(() =>
+      expect(approveEmailInviteMock).toHaveBeenCalledWith("team-docs", "web1", undefined, {
+        requesterSs58: REQUESTER,
+        fingerprint: FINGERPRINT,
+        approveAnyway: false,
+      }),
+    );
+    expect(await screen.findByText("Approved, not joined yet · expires in 7 days")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Approve" })).toHaveLength(1);
+
+    // 2. The changed key: Approve asks first, in Rust's words, and seals
+    // nothing until the answer.
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    expect(await screen.findByText("Approve anyway?")).toBeInTheDocument();
+    expect(screen.getByText(DETAIL)).toBeInTheDocument();
+    expect(approveEmailInviteMock).toHaveBeenCalledTimes(1);
+
+    // Rust refuses (the key moved again since the list was read): the row
+    // stays, with the reason under it.
+    approveEmailInviteMock.mockRejectedValueOnce({ kind: "Validation", message: REFUSED });
+    fireEvent.click(screen.getByRole("button", { name: "Approve anyway" }));
+    expect(await screen.findByText(new RegExp(REFUSED.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")))).toBeInTheDocument();
+    expect(approveEmailInviteMock).toHaveBeenLastCalledWith("team-docs", "inv2", undefined, {
+      requesterSs58: REQUESTER,
+      fingerprint: CHANGED_FP,
+      approveAnyway: true,
+    });
+    expect(screen.getByRole("button", { name: "Approve" })).toBeInTheDocument();
+
+    // Asked again, Rust seals it, and nothing is left to approve.
+    approveEmailInviteMock.mockResolvedValueOnce({ status: "sealed" });
+    listShareAccessMock.mockResolvedValue(
+      access({
+        pendingInvites: [mailed("web1", "ada@example.com", "sealed"), mailed("inv2", "bo@example.com", "sealed")],
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Approve anyway" }));
+    await waitFor(() => expect(screen.getAllByText("Approved, not joined yet · expires in 7 days")).toHaveLength(2));
+    expect(approveEmailInviteMock).toHaveBeenCalledTimes(3);
+    expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
+    expect(screen.queryByTestId("approval-note")).not.toBeInTheDocument();
+  });
+});
