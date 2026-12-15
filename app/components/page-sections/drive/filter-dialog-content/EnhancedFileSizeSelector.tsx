@@ -7,18 +7,13 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { Icons } from "@/components/ui";
 import { Check, X } from "lucide-react";
 import { FileSizeSelector } from "./FileSizeSelector";
+import {
+  FILTER_PILL_CONTENT,
+  FILTER_PILL_ITEM,
+  FILTER_PILL_TRIGGER,
+  FilterPillChevron,
+} from "@/components/ui/filter-pill";
 import { cn } from "@/lib/utils";
-
-const FILTER_PILL_TRIGGER_CLASSES = cn(
-  "group inline-flex h-8 items-center gap-2 whitespace-nowrap",
-  "rounded-[7px] border px-[8px] pr-[10px]",
-  "bg-[#fefefe] border-[#e0e0e0]",
-  "shadow-[0px_5px_2.3px_0px_rgba(0,0,0,0.03),0px_1px_1.9px_0px_rgba(0,0,0,0.14),0px_0px_1px_0px_rgba(0,0,0,0.16)]",
-  "text-[12px] font-medium font-mono uppercase tracking-[-0.24px] leading-[20px]",
-  "text-black-700 transition-colors hover:bg-grey-light-700",
-  "dark:bg-[rgba(255,255,255,0.02)] dark:border-black-300 dark:text-white",
-  "dark:shadow-[0px_0px_0px_1px_rgba(0,0,0,1)] dark:hover:bg-black-500",
-);
 
 // Predefined file size options in bytes
 // Using different approach: min/max ranges instead of single values
@@ -121,42 +116,38 @@ const EnhancedFileSizeSelector: React.FC<EnhancedFileSizeSelectorProps> = ({
     <>
       <DropdownMenu.Root>
         <DropdownMenu.Trigger asChild>
-          <button className={FILTER_PILL_TRIGGER_CLASSES}>
-            <div className="text-black-700 dark:text-white">
-              {getDisplayText()}
-            </div>
-            <Icons.ChevronDown className="size-4 text-black-700 transition-transform duration-200 group-data-[state=open]:rotate-180 dark:text-white" />
+          <button type="button" className={FILTER_PILL_TRIGGER}>
+            <span className="leading-5">{getDisplayText()}</span>
+            <FilterPillChevron />
           </button>
         </DropdownMenu.Trigger>
         <DropdownMenu.Portal>
           <DropdownMenu.Content
             sideOffset={4}
             align="start"
-            className="mt-1 bg-white border border-grey-80 rounded-lg px-2 py-1 shadow-menu min-w-[13.75rem] z-50 dark:bg-black-primary-bg dark:border-black-300"
+            className={cn(FILTER_PILL_CONTENT, "min-w-[13.75rem]")}
           >
             {selectedSizes.length > 0 && (
               <>
                 <DropdownMenu.Item
-                  className="flex items-center gap-2 p-2 hover:bg-grey-80 cursor-pointer rounded text-grey-40 text-xs font-medium outline-none w-full dark:hover:bg-[#2a171b]"
+                  className={cn(FILTER_PILL_ITEM, "text-drive-danger")}
                   onSelect={(e) => {
                     e.preventDefault();
                     onSizesSelect?.([]);
                   }}
                 >
                   <div className="h-4 w-4 flex items-center justify-center">
-                    <X className="h-3.5 w-3.5 text-red-500 dark:text-[#ff8b8b]" />
+                    <X className="h-3.5 w-3.5" />
                   </div>
-                  <span className="font-medium text-xs text-red-600 dark:text-[#ff8b8b]">
-                    Clear All Sizes
-                  </span>
+                  <span>Clear All Sizes</span>
                 </DropdownMenu.Item>
-                <div className="border-t border-grey-90 my-1 dark:border-black-300" />
+                <div className="my-1 border-t border-drive-border" />
               </>
             )}
             {fileSizeOptions.map((option) => (
               <DropdownMenu.Item
                 key={option.value}
-                className="group flex items-center gap-2 p-2 hover:bg-grey-80 cursor-pointer rounded text-grey-40 text-xs font-medium outline-none w-full dark:hover:bg-black-300/40"
+                className={FILTER_PILL_ITEM}
                 onSelect={(e) => {
                   e.preventDefault();
                   handleSizeToggle(option.value);
@@ -164,24 +155,22 @@ const EnhancedFileSizeSelector: React.FC<EnhancedFileSizeSelectorProps> = ({
               >
                 {option.value !== -1 ? (
                   <Checkbox.Root
-                    className="h-4 w-4 rounded border border-grey-70 flex items-center justify-center bg-grey-90 data-[state=checked]:bg-primary-50 data-[state=checked]:border-primary-50 transition-colors dark:border-black-300 dark:bg-black-500"
+                    className="flex size-4 items-center justify-center rounded border border-drive-border-strong bg-drive-surface transition-colors data-[state=checked]:border-drive-accent data-[state=checked]:bg-drive-accent"
                     checked={selectedSizes.includes(option.value)}
                     onCheckedChange={() => handleSizeToggle(option.value)}
                   >
                     <Checkbox.Indicator>
-                      <Check className="size-4 text-white" />
+                      <Check className="size-4 text-drive-on-accent" />
                     </Checkbox.Indicator>
                   </Checkbox.Root>
                 ) : (
                   <div className="h-5 w-5 flex items-center justify-center">
-                    <Icons.Setting className="size-5 text-primary-50" />
+                    <Icons.Setting className="size-5 text-drive-accent-link" />
                   </div>
                 )}
                 <div className="flex flex-col flex-1">
-                  <span className="font-medium text-xs text-grey-40 dark:text-grey-light-100 dark:group-hover:text-white">
-                    {option.label}
-                  </span>
-                  <span className="text-[11px] text-grey-50 dark:text-grey-dark-700">
+                  <span>{option.label}</span>
+                  <span className="text-[11px] text-drive-text-subtle">
                     {option.description}
                   </span>
                 </div>

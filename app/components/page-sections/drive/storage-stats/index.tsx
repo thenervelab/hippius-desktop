@@ -29,7 +29,7 @@ const StorageStateList: FC<StorageStateListProps> = ({
       />
       <span
         aria-hidden
-        className="size-[2.5px] rounded-full bg-primary-50 shrink-0"
+        className="size-[2.5px] rounded-full bg-drive-accent-link shrink-0"
       />
       <StorageStateItem
         icon={<Folders className="size-[14px]" strokeWidth={1.5} />}
