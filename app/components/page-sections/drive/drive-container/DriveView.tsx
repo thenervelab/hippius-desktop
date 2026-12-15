@@ -11,7 +11,7 @@ import DriveHeader from "../DriveHeader";
 import { DriveIndexerBanner } from "../driveIndexerStatus";
 import DriveMoveProvider from "../move/DriveMoveProvider";
 import { pagerStripeClass } from "../pagerStripe";
-import { SelectionBarRoom } from "../SelectionActionBar";
+import { SelectionToolbarProvider } from "../SelectionToolbarSlot";
 import UploadingHereStrip from "../UploadingHereStrip";
 import type { BrowsedDrive } from "./useBrowsedDrive";
 import type { DriveActions } from "./useDriveActions";
@@ -372,14 +372,15 @@ export default function DriveView({
 
         <DriveIndexerBanner error={indexerBannerError} />
 
-        {isRecentFiles ? (
-          driveHeader
-        ) : (
-          // The move provider wraps the header and the files, so a breadcrumb
-          // crumb takes a drop like a folder row.
-          <DriveMoveProvider target={moveTarget}>{driveHeader}</DriveMoveProvider>
-        )}
-        <SelectionBarRoom />
+        <SelectionToolbarProvider>
+          {isRecentFiles ? (
+            driveHeader
+          ) : (
+            // The move provider wraps the header and the files, so a breadcrumb
+            // crumb takes a drop like a folder row.
+            <DriveMoveProvider target={moveTarget}>{driveHeader}</DriveMoveProvider>
+          )}
+        </SelectionToolbarProvider>
       </div>
     </FileSelectionProvider>
   );

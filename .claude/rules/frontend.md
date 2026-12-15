@@ -122,6 +122,8 @@ The row's three-dots menu (`files-table`), the card's menu (`card-view`) and the
 
 `app/components/page-sections/drive/files-table/ExpandedFolderRows.tsx` handles inline expand/collapse in the files table, using `useNestedFolderListing`, `AnimatedTableAccordion`, and `useInfiniteScroll`.
 
+**Selecting rows moves nothing.** The selection's actions (`SelectionActionBar`, mounted by the table and the cards) are portalled over the files toolbar's own line through `SelectionToolbarSlot.tsx`; the controls under them only go `invisible`, so the line keeps its height, wrapped or not. Never draw them as a bar of their own inside the panel or reserve room for one. On a page that mounts no `SelectionToolbarProvider` (Starred) they still float, with `SelectionBarRoom` under the files.
+
 ### The browsed level pages; the search result that replaces it does not
 
 `useNestedFolderListing` takes an optional `page` / `pageSize`. **Supplied**, the level is paged: a remote level asks the server for that window (`offset = (page - 1) * size`) and reports its `total_count` so the pager knows the last page without walking to it, while a local level (which arrives whole) is sliced in the client, which is why the page is in the request key for remote only, and a local page change costs no round-trip. **Omitted**, the hook behaves exactly as before, one small remote page plus scroll-driven `loadMore` appends; that default is what leaves `ExpandedFolderRows` (inline subtrees, no room for a pager) untouched. `loadMore` goes inert while paged, or a sentinel would append page 2 under page 1 and desync the pager from what is rendered.
