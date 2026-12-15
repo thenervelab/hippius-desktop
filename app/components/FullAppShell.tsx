@@ -1,7 +1,7 @@
 "use client";
 
 import { Suspense, useEffect } from "react";
-import { Toaster } from "sonner";
+import { PortalToaster } from "@/app/components/ui/PortalToaster";
 import NextTopLoader from "nextjs-toploader";
 import Providers from "@/components/providers";
 import { AppThemeProvider, useAppTheme } from "@/app/lib/theme-context";
@@ -23,31 +23,15 @@ import { resetMainWindowCaptureProtection } from "@/app/lib/hooks/useMainWindowC
 /**
  * Toaster that follows the user's resolved theme rather than the OS
  * (`theme="system"` reads prefers-color-scheme directly, which diverges
- * when the user forces Light/Dark in settings). The Tailwind `dark:`
- * classNames below already track the `.dark` class; passing the resolved
- * theme keeps sonner's own data-theme defaults (borders, close button)
- * in agreement. Must render inside the Jotai provider tree.
+ * when the user forces Light/Dark in settings). The toast's own look is the
+ * `drive-toast` tokens in `PortalToaster`; passing the resolved theme keeps
+ * sonner's own data-theme defaults (close button) in agreement. Must render
+ * inside the Jotai provider tree.
  */
 function ThemedToaster() {
   const { resolvedTheme } = useAppTheme();
 
-  return (
-    <Toaster
-      position="top-center"
-      theme={resolvedTheme}
-      className="toaster-auth-aware"
-      toastOptions={{
-        style: { fontFamily: "var(--font-geist-sans)" },
-        classNames: {
-          toast:
-            "border-[#e3e3e3] bg-white text-[#0a0a0a] dark:border-[#494949] dark:bg-[#1e1e1e] dark:text-white",
-          title: "text-[#0a0a0a] dark:text-white",
-          description: "text-[#6c6c6c] dark:text-[#a0a0a0]",
-          icon: "text-[#0a0a0a] dark:text-white",
-        },
-      }}
-    />
-  );
+  return <PortalToaster theme={resolvedTheme} />;
 }
 
 /**
@@ -88,9 +72,6 @@ export default function FullAppShell({ children }: { children: React.ReactNode }
                   </Suspense>
                 </SplashWrapper>
 
-                {/* Toast styling mirrors hippius-web's SonnerToaster setup:
-                 *  explicit dark-mode classNames so the toast doesn't stay
-                 *  light-themed when the app is in dark mode. */}
                 <ThemedToaster />
               </NavigationLoaderProvider>
             </PreAuthProvider>
