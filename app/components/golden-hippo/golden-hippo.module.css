@@ -114,9 +114,13 @@
 
 /* ---------- The small panel ---------- */
 
+/* Layers are fixed numbers (61, the backdrop 60): globals.css now defines
+   --z-dialog as 50 for the redesign's dialogs, which would put this panel
+   under the app chrome it used to cover. */
+
 .panel {
   position: fixed;
-  z-index: var(--z-dialog, 61);
+  z-index: 61;
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%);
@@ -247,7 +251,7 @@
   position: fixed;
   inset: 0;
   /* One layer under the dialog, whichever of the two the portal adds last. */
-  z-index: calc(var(--z-dialog, 61) - 1);
+  z-index: 60;
   background: rgba(0, 0, 0, 0.4);
   -webkit-backdrop-filter: blur(5.75px);
   backdrop-filter: blur(5.75px);
@@ -596,7 +600,7 @@
   --gh-muted: #52525b;
   position: fixed;
   inset: 0;
-  z-index: var(--z-dialog, 61);
+  z-index: 61;
   overflow: hidden;
   outline: none;
   background: var(--gh-bg) radial-gradient(var(--gh-dot) 1px, transparent 1.3px) 0 0 / 30px 30px;
