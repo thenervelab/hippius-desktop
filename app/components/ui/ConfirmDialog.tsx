@@ -1,12 +1,12 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { AlertTriangle, ArrowLeft, Info } from "lucide-react";
+import { ArrowLeft, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { CardButton, Graphsheet, Icons } from ".";
 import { Button } from "@/components/ui/button";
-import FramedDialog from "@/components/ui/FramedDialog";
+import { focusReturnTarget, returnFocus } from "@/lib/utils/focus-return";
 import DialogContainer from "./DialogContainer";
 import { CloseCircle, HippiusLogo } from "./icons";
 
@@ -95,6 +95,9 @@ const AlertModeDialog: React.FC<AlertModeProps> = ({
 }) => {
   const [confirming, setConfirming] = useState(false);
   const busy = isLoading || confirming;
+  const cancelRef = useRef<HTMLButtonElement | HTMLAnchorElement>(null);
+  // What opened the confirm, to give the focus back to on close.
+  const returnFocusTo = useRef<HTMLElement | null>(null);
 
   const handleConfirm = async () => {
     if (confirmDisabled) return;
@@ -107,60 +110,80 @@ const AlertModeDialog: React.FC<AlertModeProps> = ({
     }
   };
 
-  // Per-variant accent (icon badge + frame) + the matching confirm Button.
-  // `danger` uses the destructive (#fc7d73) coral so the frame + icon badge
-  // read as one with the app-wide Exclude/Delete action (e.g. FailedFilesModal)
-  // rather than the brighter error-50 red.
-  const variantStyles = {
-    danger: { accent: "bg-[#fc7d73]", confirmVariant: "destructive" as const, Icon: AlertTriangle },
-    warning: { accent: "bg-warning-50", confirmVariant: "primary" as const, Icon: AlertTriangle },
-    // A choice, not a hazard: the brand frame and an info mark, never the
-    // warning triangle.
-    info: { accent: "bg-primary-50", confirmVariant: "primary" as const, Icon: Info },
-  };
-  const styles = variantStyles[variant];
+  // The confirm's answer: solid red for a hazard, the accent for the rest.
+  const confirmVariant = variant === "danger" ? "destructiveSolid" : "primary";
 
-  // Render on the shared FramedDialog (decoration grid + centered icon badge +
-  // title + close button) so this confirm matches every other dialog and gets
-  // light/dark theming for free. The X / Escape / click-outside all cancel.
+  // Drive's confirm card: the question with a close button, the consequence
+  // in grey under it, Cancel beside the answer. Escape, the close button and
+  // a click on the page behind all cancel; none of them while busy. Cancel
+  // takes focus when it opens, so a stray Return keeps what was about to be
+  // changed. It sits at the FramedDialog's layers (60 / 61): confirms are
+  // asked from inside other dialogs and the file viewer.
   return (
-    <FramedDialog
+    <Dialog.Root
       open={open}
-      onClose={() => onOpenChange(false)}
-      title={title}
-      icon={<styles.Icon className="size-5 text-white" />}
-      iconBgClassName={styles.accent}
-      borderClassName={styles.accent}
-      maxWidth="max-w-[560px]"
-      cardClassName="bg-white dark:bg-[#161616]"
+      onOpenChange={(next) => {
+        if (!next && !busy) onOpenChange(false);
+      }}
     >
-      <div className="mb-6 text-center text-sm font-medium leading-relaxed text-grey-50 dark:text-grey-dark-700">
-        {description}
-      </div>
-
-      <div className="flex gap-3">
-        <Button
-          variant="defaultStable"
-          className="h-[52px] flex-1 border border-[#e3e3e3] !bg-transparent text-grey-10 hover:!bg-grey-90 dark:border-[#494949] dark:!bg-transparent dark:text-white dark:hover:!bg-[#2c2c2c]"
-          onClick={() => onOpenChange(false)}
-          disabled={busy}
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-[60] bg-drive-backdrop backdrop-blur-drive" />
+        <Dialog.Content
+          className="fixed left-1/2 top-1/2 z-[61] w-[calc(100vw-32px)] max-w-[440px] -translate-x-1/2 -translate-y-1/2 focus:outline-none"
+          onOpenAutoFocus={(event) => {
+            returnFocusTo.current = focusReturnTarget();
+            event.preventDefault();
+            cancelRef.current?.focus();
+          }}
+          onCloseAutoFocus={(event) => returnFocus(returnFocusTo.current, event)}
         >
-          {cancelText}
-        </Button>
-        <Button
-          variant={styles.confirmVariant}
-          className={cn(
-            "h-[52px] flex-1",
-            styles.confirmVariant === "destructive" && "text-white",
-          )}
-          onClick={handleConfirm}
-          loading={busy}
-          disabled={busy || confirmDisabled}
-        >
-          {confirmText}
-        </Button>
-      </div>
-    </FramedDialog>
+          <div className="w-full rounded-panel border border-drive-border bg-drive-overlay p-3 shadow-overlay">
+            <div className="flex items-start gap-4">
+              <Dialog.Title className="min-w-0 flex-1 break-words text-[18px] font-medium leading-[22px] tracking-[-0.36px] text-drive-text">
+                {title}
+              </Dialog.Title>
+              <Dialog.Close
+                aria-label="Close"
+                disabled={busy}
+                className="-my-1 -mr-1 flex size-7 shrink-0 items-center justify-center rounded-md text-drive-text transition-colors hover:bg-drive-row-active focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent/40 disabled:opacity-50"
+              >
+                <X className="size-5" strokeWidth={1.5} />
+              </Dialog.Close>
+            </div>
+            {/* A div: a description may hold a block of its own. */}
+            <Dialog.Description asChild>
+              <div className="mt-3 text-body-03 text-drive-text-muted">
+                {description}
+              </div>
+            </Dialog.Description>
+            <div className="mt-6 flex items-center justify-end gap-2.5">
+              <Button
+                ref={cancelRef}
+                type="button"
+                variant="plain"
+                size="compact"
+                className="max-sm:flex-1"
+                onClick={() => onOpenChange(false)}
+                disabled={busy}
+              >
+                {cancelText}
+              </Button>
+              <Button
+                type="button"
+                variant={confirmVariant}
+                size="compact"
+                className="max-sm:flex-1"
+                onClick={handleConfirm}
+                loading={busy}
+                disabled={busy || confirmDisabled}
+              >
+                {confirmText}
+              </Button>
+            </div>
+          </div>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 };
 

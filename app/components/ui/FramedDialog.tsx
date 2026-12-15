@@ -4,8 +4,26 @@ import React, { type ReactNode, useEffect, useId, useRef } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { focusReturnTarget, returnFocus } from "@/lib/utils/focus-return";
 import { BackgroundContainer } from "@/components/ui/BackgroundContainer";
 import { Decoration } from "@/components/ui/icons";
+
+/**
+ * Width tokens, one per dialog purpose (the same four as Drive web): the
+ * content box width paired with the shell cap, which are coupled because the
+ * frame adds padding around the content. A `size` sets both, so `maxWidth`
+ * and a width in `contentClassName` are unnecessary.
+ *
+ * - `sm` short questions, `md` forms, `lg` pickers and lists, `xl` tabbed settings.
+ */
+export const FRAMED_DIALOG_SIZES = {
+  sm: { content: "sm:w-[405px]", shell: "max-w-[480px]" },
+  md: { content: "sm:w-[441px]", shell: "max-w-[560px]" },
+  lg: { content: "sm:w-[520px]", shell: "max-w-[600px]" },
+  xl: { content: "sm:w-[640px]", shell: "max-w-[720px]" },
+} as const;
+
+export type FramedDialogSize = keyof typeof FRAMED_DIALOG_SIZES;
 
 export interface FramedDialogProps {
   open: boolean;
@@ -21,6 +39,26 @@ export interface FramedDialogProps {
    * lists and forms (the Share dialog).
    */
   headerLayout?: "centered" | "leading";
+  /**
+   * Drive web's name for `headerLayout`: `center` is `centered`, `start` is
+   * `leading`. `headerLayout` wins when both are given.
+   */
+  header?: "center" | "start";
+  /**
+   * Width token (see `FRAMED_DIALOG_SIZES`). When given, `maxWidth` is
+   * ignored.
+   */
+  size?: FramedDialogSize;
+  /**
+   * Let the BODY do the scrolling instead of the dialog: the card becomes a
+   * flex column, so a body pane marked `min-h-0 flex-auto` absorbs the
+   * height squeeze and scrolls on its own while the header stays put.
+   */
+  fitBody?: boolean;
+  /** Radix focus override for dialogs with their own first focus. */
+  onOpenAutoFocus?: React.ComponentPropsWithoutRef<
+    typeof Dialog.Content
+  >["onOpenAutoFocus"];
   /** One muted line under a `leading` title. */
   subtitle?: ReactNode;
   /** A thumbnail or icon left of a `leading` title (the Insights sheet's capture). */
@@ -68,12 +106,16 @@ export function FramedDialog({
   contentClassName,
   cardClassName,
   titleClassName,
-  maxWidth = "max-w-[560px]",
+  maxWidth: maxWidthProp = "max-w-[560px]",
   borderClassName,
   iconBgClassName = "bg-[#3167dd]",
   stepIndicator,
   preventClose = false,
-  headerLayout = "centered",
+  headerLayout: headerLayoutProp,
+  header,
+  size,
+  fitBody = false,
+  onOpenAutoFocus,
   subtitle,
   leadingVisual,
   describedBy,
@@ -81,6 +123,12 @@ export function FramedDialog({
 }: FramedDialogProps) {
   const contentRef = useRef<HTMLDivElement>(null);
   const bodyId = useId();
+  // What opened the dialog, to give the focus back to on close.
+  const returnFocusTo = useRef<HTMLElement | null>(null);
+  const token = size ? FRAMED_DIALOG_SIZES[size] : null;
+  const maxWidth = token?.shell ?? maxWidthProp;
+  const headerLayout =
+    headerLayoutProp ?? (header === "start" ? "leading" : "centered");
 
   useEffect(() => {
     if (!open) return;
@@ -122,6 +170,11 @@ export function FramedDialog({
           className="fixed top-0 left-0 right-0 h-screen z-[61] flex items-center justify-center p-3 sm:p-6"
           onClick={preventClose ? undefined : onClose}
           onEscapeKeyDown={preventClose ? (e) => e.preventDefault() : onEscapeKeyDown}
+          onOpenAutoFocus={(event) => {
+            returnFocusTo.current = focusReturnTarget();
+            onOpenAutoFocus?.(event);
+          }}
+          onCloseAutoFocus={(event) => returnFocus(returnFocusTo.current, event)}
           onPointerDownOutside={
             preventClose ? (e) => e.preventDefault() : undefined
           }
@@ -171,6 +224,8 @@ export function FramedDialog({
                 className={cn(
                   "mx-auto w-full max-h-[85vh] overflow-y-auto px-4 pb-5 pt-4",
                   "sm:max-h-[calc(100vh-200px)] sm:px-5",
+                  fitBody && "flex flex-col",
+                  token?.content,
                   contentClassName,
                 )}
               >
@@ -238,7 +293,12 @@ export function FramedDialog({
                 )}
 
                 {/* Body */}
-                <div id={bodyId}>{children}</div>
+                <div
+                  id={bodyId}
+                  className={fitBody ? "flex min-h-0 flex-auto flex-col" : undefined}
+                >
+                  {children}
+                </div>
               </div>
             </div>
           </BackgroundContainer>
