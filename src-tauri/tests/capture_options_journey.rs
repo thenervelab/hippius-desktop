@@ -309,6 +309,11 @@ async fn a_capture_link_lasts_what_settings_chose() {
         .execute(&pool)
         .await
         .unwrap();
+    // An unlocked session, as in the app: the account's share keys are
+    // sealed under its recovery phrase, so a locked session cannot mint.
+    app.state().auth.lock().unwrap().mnemonic = Some(zeroize::Zeroizing::new(
+        "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about".to_string(),
+    ));
     let shot = dir.path().join("Screenshot 2026-12-15.png");
     std::fs::write(&shot, b"not really a png").unwrap();
     let mint = || async {
