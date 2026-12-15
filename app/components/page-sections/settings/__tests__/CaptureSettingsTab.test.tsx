@@ -69,6 +69,7 @@ const MAC: CaptureSurfaces = {
 type Kind = "screenshot" | "record";
 let shortcuts: Record<Kind, string | null>;
 let stored: CaptureOptions;
+let seq = 0;
 
 function setup({
   recording = true,
@@ -92,10 +93,11 @@ function setup({
   tauri.onInvoke("capture_drive_status", () => ({ state: "needsSetup", suggested: { path: "/x", place: "Documents" }, waiting: 0 }));
   tauri.onInvoke("capture_editor_save_preference", () => "ask");
   tauri.onInvoke("capture_get_options", () => stored);
-  // Rust merges the change into what is stored (`CaptureOptionsPatch`).
+  // Rust merges the change into what is stored (`CaptureOptionsPatch`)
+  // and numbers every save.
   tauri.onInvoke("capture_set_options", (args) => {
     stored = { ...stored, ...(args as { options: Partial<CaptureOptions> }).options };
-    return { options: stored, countdownSecs: 3, cameraFilmed: true };
+    return { options: stored, countdownSecs: 3, cameraFilmed: true, seq: ++seq };
   });
   const store = createStore();
   store.set(captureSupportedAtom, true);
@@ -243,6 +245,48 @@ describe("the recording shortcut", () => {
 });
 
 describe("the capture bar's options, here as well", () => {
+  // Two quick changes whose replies come back in the other order: the
+  // screen keeps the newer save, not the reply that arrived last.
+  it("keeps the newest save when replies arrive out of order", async () => {
+    stored = { ...OPTIONS };
+    setup();
+    const replies: (() => void)[] = [];
+    tauri.onInvoke(
+      "capture_set_options",
+      (args) =>
+        new Promise((resolve) => {
+          stored = { ...stored, ...(args as { options: Partial<CaptureOptions> }).options };
+          const reply = { options: stored, countdownSecs: 3, cameraFilmed: true, seq: ++seq };
+          replies.push(() => resolve(reply));
+        }),
+    );
+    fireEvent.click(await screen.findByRole("switch", { name: "Copy a share link after capture" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Show a preview in chats" }));
+    await waitFor(() => expect(replies).toHaveLength(2));
+    await act(async () => replies[1]());
+    await act(async () => replies[0]());
+    expect(screen.getByRole("switch", { name: "Copy a share link after capture" })).toHaveAttribute("aria-checked", "false");
+    expect(screen.getByRole("switch", { name: "Show a preview in chats" })).toHaveAttribute("aria-checked", "false");
+  });
+
+  it("follows a change saved from the capture bar", async () => {
+    stored = { ...OPTIONS };
+    setup();
+    const copy = await screen.findByRole("switch", { name: "Copy a share link after capture" });
+    expect(copy).toHaveAttribute("aria-checked", "true");
+    await act(() =>
+      tauri.emitEvent("capture_options_changed", {
+        options: { ...OPTIONS, copyLink: false },
+        countdownSecs: 3,
+        cameraFilmed: true,
+        seq: ++seq,
+      }),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("switch", { name: "Copy a share link after capture" })).toHaveAttribute("aria-checked", "false"),
+    );
+  });
+
   it("turns copying a share link off through Rust's own options, sending only that change", async () => {
     stored = { ...OPTIONS, microphoneDevice: "usb-mic" };
     setup();

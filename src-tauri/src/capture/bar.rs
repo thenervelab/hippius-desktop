@@ -271,17 +271,42 @@ pub async fn save_options(pool: &SqlitePool, options: CaptureOptions) -> Result<
 /// earlier one's change.
 static OPTIONS_WRITE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
+/// Counts the saves made through [`update_and_announce`], under
+/// [`OPTIONS_WRITE`], so a page told about two saves (by a command's reply
+/// and by `capture_options_changed`, which can arrive in any order) keeps
+/// the newer.
+static OPTIONS_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// What one save stored, and its place among every save of this run.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Stored {
+    pub options: CaptureOptions,
+    pub seq: u64,
+}
+
 /// Change the stored options with `change` and save the result, as one step
-/// against every other [`update_options`]. Returns what was saved. An error
-/// from `change` saves nothing.
+/// against every other save. `announce` runs on what was stored BEFORE the
+/// lock is let go, so announcements go out in the order the saves were
+/// stored; its answer is returned. An error from `change` saves nothing and
+/// announces nothing.
+pub async fn update_and_announce<F, A, R>(pool: &SqlitePool, change: F, announce: A) -> Result<R>
+where
+    F: FnOnce(CaptureOptions) -> Result<CaptureOptions>,
+    A: FnOnce(Stored) -> R,
+{
+    let _write = OPTIONS_WRITE.lock().await;
+    let options = change(load_options(pool).await?)?.normalized();
+    save_options(pool, options.clone()).await?;
+    let seq = OPTIONS_SEQ.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+    Ok(announce(Stored { options, seq }))
+}
+
+/// [`update_and_announce`] with nothing to announce; returns what was saved.
 pub async fn update_options<F>(pool: &SqlitePool, change: F) -> Result<CaptureOptions>
 where
     F: FnOnce(CaptureOptions) -> Result<CaptureOptions>,
 {
-    let _write = OPTIONS_WRITE.lock().await;
-    let next = change(load_options(pool).await?)?.normalized();
-    save_options(pool, next.clone()).await?;
-    Ok(next)
+    update_and_announce(pool, change, |stored| stored.options).await
 }
 
 /// Remember `kind` / `mode` as what the bar opens on next, and nothing else:
@@ -1031,6 +1056,45 @@ mod tests {
         assert_eq!(next.microphone_device, None);
         assert_eq!(next.camera_device, None);
         assert_eq!(next.link_expiry, None);
+    }
+
+    /// What a save announces goes out before the next save can store, so
+    /// the announcements are in the order of the saves, and each carries a
+    /// larger number than the one before.
+    #[tokio::test]
+    async fn a_save_is_announced_before_the_next_one_stores() {
+        let pool = sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .expect("pool");
+        crate::utils::schema::ensure_table_schema(&pool).await.expect("schema");
+
+        let first = update_and_announce(
+            &pool,
+            |o| Ok(CaptureOptions { timer_secs: 5, ..o }),
+            |stored| {
+                assert!(OPTIONS_WRITE.try_lock().is_err(), "announced while the save still holds the lock");
+                stored
+            },
+        )
+        .await
+        .unwrap();
+        let second = update_and_announce(&pool, |o| Ok(CaptureOptions { timer_secs: 10, ..o }), |stored| stored)
+            .await
+            .unwrap();
+        assert!(second.seq > first.seq);
+        assert_eq!(second.options.timer_secs, 10);
+
+        // A refused change stores and announces nothing.
+        let refused = update_and_announce(
+            &pool,
+            |_| Err(crate::error::AppError::Validation("no".into())),
+            |_| unreachable!("nothing to announce"),
+        )
+        .await;
+        assert!(refused.is_err());
+        assert_eq!(load_options(&pool).await.unwrap().timer_secs, 10);
     }
 
     /// Two saves at once each keep the other's change: the read-change-write

@@ -535,11 +535,36 @@ describe("skipping the countdown", () => {
 });
 
 describe("the Options menu", () => {
-  // Rust merges the bar's change into what is stored (`CaptureOptionsPatch`).
+  // Rust merges the bar's change into what is stored (`CaptureOptionsPatch`)
+  // and numbers every save.
+  let seq = 0;
   const saved = (options: Partial<CaptureOverlayContext["options"]>, countdownSecs: number) => ({
     options: { ...context().options, ...options },
     countdownSecs,
     cameraFilmed: true,
+    seq: ++seq,
+  });
+
+  // Settings changed the recording countdown while the bar was open: the
+  // bar shows it AND counts it (Rust's countdown comes with the event).
+  it("follows a save made elsewhere, countdown included", async () => {
+    setup({ kind: "recording", countdownSecs: 3 });
+    fireEvent.click(await screen.findByRole("button", { name: /Options/ }));
+    await screen.findByRole("menuitemradio", { name: "3 seconds" });
+    await act(() =>
+      tauri.emitEvent("capture_options_changed", { ...saved({ recordCountdownSecs: 5 }, 5), seq: 1000 }),
+    );
+    await waitFor(() => expect(screen.getByRole("menuitemradio", { name: "5 seconds" })).toHaveAttribute("aria-checked", "true"));
+    // An older save arriving late is not shown over it.
+    await act(() => tauri.emitEvent("capture_options_changed", { ...saved({ recordCountdownSecs: 0 }, 0), seq: 999 }));
+    expect(screen.getByRole("menuitemradio", { name: "5 seconds" })).toHaveAttribute("aria-checked", "true");
+    fireEvent.keyDown(window, { key: "Escape" });
+    vi.useFakeTimers();
+    fireEvent.keyDown(window, { key: "Enter" });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(screen.getByText("Recording in 5")).toBeInTheDocument();
   });
 
   it("offers a recording countdown, and the overlay counts what Rust says", async () => {
@@ -942,9 +967,10 @@ describe("the camera and microphone menus", () => {
 
   it("records from the microphone picked: its system id is what is saved", async () => {
     tauri.onInvoke("capture_set_options", (args) => ({
-      options: (args as { options: CaptureOverlayContext["options"] }).options,
+      options: { ...context().options, ...(args as { options: Partial<CaptureOverlayContext["options"]> }).options },
       countdownSecs: 3,
       cameraFilmed: true,
+      seq: 1,
     }));
     setup(recording);
     tauri.onInvoke("capture_microphones", () => [BUILT_IN, PHONE_MIC]);
