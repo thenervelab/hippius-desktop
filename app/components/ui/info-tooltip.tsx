@@ -37,7 +37,7 @@ const InfoTooltip = ({
           type="button"
           aria-label={ariaLabel}
           className={cn(
-            "inline-flex h-7 w-7 items-center justify-center rounded-full border border-grey-80 bg-white text-grey-50 transition-colors hover:bg-grey-90 hover:text-primary-50 dark:border-black-300 dark:bg-black-primary-bg dark:text-grey-dark-400 dark:hover:bg-black-300 dark:hover:text-white",
+            "inline-flex h-7 w-7 items-center justify-center rounded-full border border-drive-border bg-drive-surface text-drive-text-account transition-colors hover:bg-drive-hover hover:text-drive-text-primary dark:border-drive-border-strong",
             className,
           )}
         >
@@ -52,7 +52,7 @@ const InfoTooltip = ({
           avoidCollisions
           collisionPadding={8}
           className={cn(
-            "z-[9999] max-w-[260px] rounded-[8px] border border-grey-dark-100 bg-white px-3 py-[10px] text-[12px] font-medium leading-4 tracking-[-0.24px] text-[#52525c] shadow-[0px_4px_24px_0px_rgba(0,0,0,0.08)] dark:border-[#494949] dark:bg-[#2c2c2c] dark:text-[#a3a3a3] dark:shadow-black/25",
+            "z-[9999] max-w-[260px] rounded-lg border border-drive-border bg-drive-surface px-3 py-2 text-body-04 text-drive-text-account shadow-popover dark:border-drive-border-strong dark:bg-drive-raised",
             contentClassName,
           )}
         >
@@ -69,7 +69,7 @@ const InfoTooltip = ({
               </button>
             </>
           )}
-          <Tooltip.Arrow className="fill-white dark:fill-[#2c2c2c]" />
+          <Tooltip.Arrow className="fill-drive-surface dark:fill-drive-raised" />
         </Tooltip.Content>
       </Tooltip.Portal>
     </Tooltip.Root>
