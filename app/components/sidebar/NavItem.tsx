@@ -92,7 +92,7 @@ const NavItem: React.FC<NavItemProps> = ({
       <span
         className={cn(
           "size-[18px] flex-shrink-0 flex items-center justify-center",
-          active ? "text-drive-accent" : "text-drive-icon",
+          active ? "text-drive-accent-link" : "text-drive-icon",
           comingSoon && "opacity-40",
         )}
       >
@@ -225,7 +225,7 @@ const NavItem: React.FC<NavItemProps> = ({
                       <span
                         className={cn(
                           "size-[18px] flex-shrink-0 flex items-center justify-center",
-                          subActive ? "text-drive-accent" : "text-drive-icon",
+                          subActive ? "text-drive-accent-link" : "text-drive-icon",
                         )}
                       >
                         {sub.icon}

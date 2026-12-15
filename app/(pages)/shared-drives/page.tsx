@@ -15,7 +15,8 @@ import { SHARED_DRIVES_DOCS_URL } from "@/components/page-sections/shared-drives
 import { useUrlParams } from "@/app/utils/hooks/useUrlParams";
 import { useOsDropTarget } from "@/app/lib/drive/useOsDropTarget";
 
-const SHARED_DRIVES_TITLE = "Shared Drives";
+// The section name, as the sidebar says it.
+const SHARED_DRIVES_TITLE = "Shared";
 
 const renderHeader = (actions?: ReactNode) => (
   <PageHeader
