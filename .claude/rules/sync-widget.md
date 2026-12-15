@@ -1,7 +1,8 @@
 ---
 paths:
   - "app/(pages)/Sync*"
-  - "app/(pages)/syncStatusDialogLogic.ts"
+  - "app/(pages)/syncStatus*"
+  - "app/(pages)/useS*"
   - "app/lib/hooks/useSync*"
   - "app/lib/hooks/useFileLiveProgress.ts"
   - "app/lib/upload-feed/**"
@@ -14,6 +15,10 @@ paths:
 ---
 
 # Sync widget and upload feed (frontend)
+
+## Where the parts are
+
+`SyncStatusHandler` (the host: visibility, minimized state) renders `SyncStatusDialog` (works out the state from the snapshot), which renders `SyncStatusHeader`, `SyncStatusList` of `SyncStatusRow`, and `SyncStatusTooltip`, or `SyncStatusMini`. What is measured across snapshots (smoothed percent, speed, time left, retry countdown) is `useSyncStatusProgress`; the wording is `syncStatusText.ts`; a row's folder button is `useShowQueuedFileInFolder`.
 
 ## Anti-flicker
 
