@@ -1,6 +1,134 @@
 import type { Config } from "tailwindcss";
 import containerQueries from "@tailwindcss/container-queries";
 
+import animate from "./tailwind-animate";
+import { Z_LAYERS } from "./app/lib/z-layers";
+
+/**
+ * A colour read from a CSS variable that holds a whole colour (hex or rgba),
+ * so it can be used as-is in `var(--x)` and still takes Tailwind's opacity
+ * modifiers (`bg-drive-accent/10`): color-mix scales its alpha.
+ */
+const cssVar = (name: string) =>
+  `color-mix(in srgb, var(--${name}) calc(<alpha-value> * 100%), transparent)`;
+
+/**
+ * The Drive design tokens defined in app/globals.css (documented there),
+ * ported from the Drive web app: `bg-drive-surface`, `text-drive-text-muted`,
+ * `border-drive-border`, ...
+ */
+const DRIVE_COLOR_TOKENS = [
+  "shell",
+  "canvas",
+  "surface",
+  "overlay",
+  "raised",
+  "muted",
+  "skeleton",
+  "row-active",
+  "row-unread",
+  "nav-active",
+  "signin-band",
+  "method",
+  "method-hover",
+  "backdrop",
+  "border",
+  "border-strong",
+  "chip-border",
+  "bevel",
+  "text",
+  "text-body",
+  "text-muted",
+  "text-subtle",
+  "text-menu",
+  "text-account",
+  "text-stat",
+  "text-nav",
+  "text-label",
+  "icon",
+  "accent",
+  "accent-link",
+  "accent-soft",
+  "on-accent",
+  "wordmark",
+  "danger",
+  "danger-soft",
+  "danger-solid",
+  "danger-fill",
+  "success",
+  "on-success",
+  "warning",
+  "banner-warning-bg",
+  "banner-warning-border",
+  "banner-warning-text",
+  "banner-success-bg",
+  "banner-success-border",
+  "banner-success-text",
+  "banner-danger-bg",
+  "banner-danger-border",
+  "banner-danger-text",
+  "banner-info-bg",
+  "banner-info-border",
+  "banner-info-text",
+  "star",
+  "toast",
+  "toast-text",
+  "toast-action",
+  "toast-border",
+  "type-folder",
+  "type-video",
+  "type-image",
+  "type-code",
+  "type-sql",
+  "type-svg",
+  "type-xls",
+  "type-pdf",
+  "type-ppt",
+  "type-doc",
+  "usage-images",
+  "usage-videos",
+  "usage-docs",
+  "usage-others",
+  "usage-desktop",
+  "usage-web",
+  "usage-mobile",
+  "chart-bar",
+  "chart-active",
+  "chart-tooltip",
+  "sheet-border",
+  "insights-surface",
+  "insights-border",
+  "resize-handle",
+  "resize-grip",
+  "resize-grip-border",
+] as const;
+
+const driveColors = Object.fromEntries(
+  DRIVE_COLOR_TOKENS.map((token) => [token, cssVar(`drive-${token}`)]),
+);
+
+/** The z-index scale in app/globals.css (`--z-*`): `z-dialog`, `z-sheet`, ... */
+const zLayers = Object.fromEntries(
+  Z_LAYERS.map((layer) => [layer, `var(--z-${layer})`]),
+);
+
+/**
+ * Figma type styles: Geist, weight 500, tracking -2% of the size. The title
+ * keeps 0 tracking: the desktop Figma's "Title/01/Medium" sets none, where
+ * Drive web uses -2% here too.
+ */
+const driveFontSizes = {
+  title: ["24px", { lineHeight: "32px", letterSpacing: "0px", fontWeight: "500" }],
+  "body-02": ["16px", { lineHeight: "22px", letterSpacing: "-0.32px", fontWeight: "500" }],
+  "body-03": ["14px", { lineHeight: "20px", letterSpacing: "-0.28px", fontWeight: "500" }],
+  "body-04": ["12px", { lineHeight: "18px", letterSpacing: "-0.24px", fontWeight: "500" }],
+  cell: ["12px", { lineHeight: "20px", letterSpacing: "-0.24px", fontWeight: "600" }],
+  // Geist Mono uppercase labels; pair with `font-mono uppercase`.
+  "mono-label": ["12px", { lineHeight: "20px", letterSpacing: "-0.24px", fontWeight: "500" }],
+  "mono-stat": ["11px", { lineHeight: "16px", letterSpacing: "-0.22px", fontWeight: "500" }],
+  "mono-group": ["10px", { lineHeight: "12px", letterSpacing: "-0.2px", fontWeight: "500" }],
+} satisfies NonNullable<NonNullable<Config["theme"]>["fontSize"]>;
+
 export default {
   // Class-driven dark mode: `dark:` variants apply under the `.dark` class
   // that AppThemeProvider (app/lib/theme-context.tsx) toggles on <html>
@@ -29,6 +157,19 @@ export default {
         "nav-max": "1600px",
       },
       boxShadow: {
+        // Drive redesign shadows; values switch with the theme (globals.css).
+        bevel: "var(--drive-shadow-bevel)",
+        "inset-bevel": "var(--drive-shadow-inset-bevel)",
+        raised: "var(--drive-shadow-raised)",
+        // The raised control with its white bevel under it (secondary buttons).
+        "raised-bevel": "var(--drive-shadow-raised), var(--drive-shadow-bevel)",
+        // A sunken tile: a bevel under it and one inside its top edge.
+        "bevel-both": "var(--drive-shadow-bevel), var(--drive-shadow-inset-bevel)",
+        button: "var(--drive-shadow-button)",
+        overlay: "var(--drive-shadow-overlay)",
+        popover: "var(--drive-shadow-popover)",
+        "popover-strong": "var(--drive-shadow-popover-strong)",
+        confirm: "var(--drive-shadow-confirm)",
         card: "0px 12px 36px 0px rgba(0, 0, 0, 0.14)",
         "root-nav": "0px 12px 36px 0px rgba(0, 0, 0, 0.14)",
         tooltip: "0px 12px 36px 0px rgba(0, 0, 0, 0.14)",
@@ -58,13 +199,34 @@ export default {
         "white-cloud-gradient-sm":
           "radial-gradient(70% 70% at 50% 50%, rgba(255, 255, 255, 0) 0%, #FFFFFF 100%)",
       },
+      // next/font sets --font-geist-sans and --font-geist-mono on <body>
+      // (app/layout.tsx). `font-geist` and `font-geist-mono` are the names
+      // the Drive web primitives use.
       fontFamily: {
         inter: "var(--font-inter)",
-        sans: "var(--font-geist-sans)",
-        mono: "var(--font-geist-mono)",
+        sans: ["var(--font-geist-sans)", "ui-sans-serif", "system-ui", "sans-serif"],
+        mono: ["var(--font-geist-mono)", "ui-monospace", "SFMono-Regular", "Menlo", "monospace"],
         digital: "digitalFonts",
+        geist: ["var(--font-geist-sans)", "ui-sans-serif", "system-ui", "sans-serif"],
+        "geist-mono": ["var(--font-geist-mono)", "ui-monospace", "monospace"],
+      },
+      fontSize: driveFontSizes,
+      letterSpacing: {
+        geist: "-0.02em",
+      },
+      backdropBlur: {
+        drive: "5.75px",
+      },
+      borderRadius: {
+        // Drive redesign radii (rounded-md 6 and rounded-lg 8 are Tailwind's own).
+        chip: "7px",
+        field: "10px",
+        panel: "12px",
+        card: "16px",
       },
       colors: {
+        // Drive redesign tokens (list and meaning in app/globals.css).
+        drive: driveColors,
         "table-header": "#FAFAFA",
         success: {
           100: "rgb(var(--success-100) / <alpha-value>)",
@@ -168,6 +330,7 @@ export default {
         3: "3",
         4: "4",
         5: "5",
+        ...zLayers,
       },
       keyframes: {
         ["spin-fast"]: {
@@ -464,5 +627,5 @@ export default {
       },
     },
   },
-  plugins: [containerQueries],
+  plugins: [containerQueries, animate],
 } satisfies Config;
