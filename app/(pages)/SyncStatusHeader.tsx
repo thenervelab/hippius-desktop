@@ -1,99 +1,76 @@
 import React from "react";
-import { ChevronDown, ChevronUp } from "lucide-react";
+import { ChevronDown, X } from "lucide-react";
 
-import * as Icons from "@/components/ui/icons";
+import IconButton from "@/components/ui/IconButton";
 import { cn } from "@/lib/utils";
 
-import SyncQueueOverallProgress from "./SyncQueueOverallProgress";
-import type { StatusTone } from "./syncStatusText";
-
 interface SyncStatusHeaderProps {
+  title: string;
+  /** The overall state, shown here while the files are hidden. */
+  status: React.ReactNode;
   canExpand: boolean;
-  isExpanded: boolean;
+  isOpen: boolean;
   onToggle: () => void;
   onClose?: () => void;
-  /** Overall percent, null while it is not known yet. */
-  percentage: number | null;
-  tone: StatusTone;
-  tooltipContent: React.ReactNode;
-  /** The bytes, or what the preparing scan has found. */
-  detailsStart: React.ReactNode;
-  /** The speed or the state's word. */
-  detailsEnd: React.ReactNode;
 }
 
-/** The widget's always-visible part: title, overall progress, expand and close. */
+/** The panel's 46px bar, which is all there is of it while collapsed. */
 const SyncStatusHeader: React.FC<SyncStatusHeaderProps> = ({
+  title,
+  status,
   canExpand,
-  isExpanded,
+  isOpen,
   onToggle,
   onClose,
-  percentage,
-  tone,
-  tooltipContent,
-  detailsStart,
-  detailsEnd,
 }) => {
   return (
-    <div className="flex items-start gap-[6px] p-[10px]">
-      <div
-        role={canExpand ? "button" : undefined}
-        tabIndex={canExpand ? 0 : undefined}
-        onClick={onToggle}
-        onKeyDown={(event) => {
-          if (!canExpand) return;
-          if (event.key === "Enter" || event.key === " ") {
-            event.preventDefault();
-            onToggle();
-          }
-        }}
-        data-testid="sync-status-toggle"
-        className={cn(
-          "min-w-0 flex-1 text-left outline-none",
-          canExpand ? "cursor-pointer" : "cursor-default",
+    // The whole bar toggles for the pointer; the chevron is the same control
+    // for the keyboard and screen readers.
+    <div
+      onClick={canExpand ? onToggle : undefined}
+      className={cn(
+        "flex shrink-0 items-center gap-4 px-4 py-3 shadow-inset-bevel",
+        canExpand && "cursor-pointer",
+        isOpen && "border-b border-drive-border",
+      )}
+    >
+      <h2 className="min-w-0 flex-1 truncate text-body-02 text-drive-text">
+        {title}
+      </h2>
+
+      <div className="flex shrink-0 items-center gap-3">
+        {!isOpen && status}
+
+        {canExpand && (
+          <IconButton
+            label={isOpen ? "Hide files" : "Show files"}
+            size="xs"
+            aria-expanded={isOpen}
+            data-testid="sync-status-toggle"
+            onClick={(event) => {
+              event.stopPropagation();
+              onToggle();
+            }}
+            className="-m-1 text-drive-text-stat [&>svg]:size-5"
+          >
+            <ChevronDown strokeWidth={1.5} className={cn(!isOpen && "rotate-180")} />
+          </IconButton>
         )}
-      >
-        <div className="flex items-center gap-[6px]">
-          <span className="flex-1 truncate text-[14px] font-medium leading-none tracking-[-0.4px] text-[#27272a] dark:text-white font-inter">
-            Sync Queue
-          </span>
 
-          {canExpand &&
-            (isExpanded ? (
-              <ChevronDown className="size-4 stroke-[1.5px] shrink-0 text-[#71717B] dark:text-white" />
-            ) : (
-              <ChevronUp className="size-4 stroke-[1.5px] shrink-0 text-[#71717B] dark:text-white" />
-            ))}
-          {onClose && (
-            <button
-              type="button"
-              aria-label="Close sync status"
-              onClick={(event) => {
-                event.preventDefault();
-                event.stopPropagation();
-                onClose();
-              }}
-              data-role="close-button"
-              className="mt-[1px] inline-flex size-4 shrink-0 items-center justify-center rounded-full text-[#71717B] transition-colors hover:text-black dark:text-white dark:hover:text-white"
-            >
-              <Icons.Close className="size-3 pointer-events-none" />
-            </button>
-          )}
-        </div>
-
-        <div className="mt-1 flex items-center justify-between gap-[6px]">
-          <SyncQueueOverallProgress
-            percentage={percentage}
-            label={percentage === null ? undefined : `${percentage}%`}
-            tone={tone}
-            indeterminate={percentage === null}
-            tooltipContent={tooltipContent}
-            detailsStart={detailsStart}
-            detailsEnd={detailsEnd}
-            detailsSize="sm"
-            className="w-full"
-          />
-        </div>
+        {onClose && (
+          <IconButton
+            label="Close sync status"
+            size="xs"
+            data-role="close-button"
+            onClick={(event) => {
+              event.stopPropagation();
+              onClose();
+            }}
+            className="-m-1 text-drive-text-stat [&>svg]:size-5"
+          >
+            <X strokeWidth={1.5} />
+          </IconButton>
+        )}
       </div>
     </div>
   );
