@@ -2,8 +2,7 @@ import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useUserFiles } from "@/app/lib/hooks/use-user-files";
 import { useWalletAuth } from "@/lib/wallet-auth-context";
-import { useSetAtom, useAtomValue } from "jotai";
-import { uploadProgressAtom } from "@/app/components/page-sections/drive/atoms/query-atoms";
+import { useAtomValue } from "jotai";
 import { queryClientAtom } from "jotai-tanstack-query";
 import { DRIVE_STORAGE_STATS_QUERY_KEY } from "@/app/lib/hooks/api/useDriveStorageStats";
 import { toast } from "sonner";
@@ -39,7 +38,6 @@ export type UploadOptions = {
 
 export function useFilesUpload(handlers: UploadFilesHandlers) {
   const { onSuccess, onError } = handlers;
-  const setProgress = useSetAtom(uploadProgressAtom);
   const { refetch: refetchUserFiles } = useUserFiles();
   const { polkadotAddress } = useWalletAuth();
   const queryClient = useAtomValue(queryClientAtom);
@@ -100,7 +98,6 @@ export function useFilesUpload(handlers: UploadFilesHandlers) {
     });
 
     setRequestState("uploading");
-    setProgress(0);
 
     try {
       // NOTE: there used to be TS-side credit checks here that read from a
@@ -147,11 +144,9 @@ export function useFilesUpload(handlers: UploadFilesHandlers) {
 
       // finish up
       setRequestState("idle");
-      setProgress(0);
       onSuccess?.();
     } catch (err) {
       setRequestState("idle");
-      setProgress(0);
       onError?.(err);
 
       const errorText =

@@ -10,7 +10,6 @@ import CardViewSkeleton from "./card-view/CardViewSkeleton";
 import CardView from "./card-view";
 import FilesNoEntriesFound from "./files-table/FilesNoEntriesFound";
 import DriveEmptyStatePlans from "@/components/page-sections/drive-plans/DriveEmptyStatePlans";
-import UploadStatusWidget from "./UploadStatusWidget";
 import { ActiveFilter } from "@/lib/utils/fileFilterUtils";
 import ConfirmationDialog from "@/app/components/ConfirmationDialog";
 import { Trash2 } from "lucide-react";
@@ -504,8 +503,6 @@ const DriveContent: FC<DriveContentProps> = ({
         allFiles={viewerFiles}
         onNavigate={handleViewerNavigate}
       />
-
-      <UploadStatusWidget />
     </>
   );
 };
