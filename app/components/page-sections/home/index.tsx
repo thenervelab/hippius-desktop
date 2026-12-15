@@ -10,7 +10,7 @@ import StorageOverviewCard from "./storage-overview";
 import RecentStrip from "./RecentStrip";
 import NoStoragePlanBanner from "./NoStoragePlanBanner";
 import OverQuotaBanner from "./OverQuotaBanner";
-import Drive from "@/app/components/page-sections/drive/DriveContainer";
+import OverviewFiles from "./OverviewFiles";
 
 const Home: React.FC = () => {
   const setActiveSubMenuItem = useSetAtom(activeSubMenuItemAtom);
@@ -31,9 +31,8 @@ const Home: React.FC = () => {
         <div className="px-3">
           {/* No plan card up here: the Storage and Plan cards immediately
               below already carry the plan, the usage and Manage/Upgrade,
-              with the room to show them properly. Capture sits in the
-              Recent Files toolbar beside Folder and File, as it does in a
-              drive's toolbar, not up here on its own. */}
+              with the room to show them properly. Uploads, New folder and
+              Capture are in the New menus beside and above this page. */}
           <PageHeader title="My Drive" showPlanCard={false} />
           <div className="mt-3">
             {/* Above the pair, not inside either one: it is about both
@@ -50,14 +49,11 @@ const Home: React.FC = () => {
               <RecentStrip />
             </div>
 
-            {/* `pb-10` mirrors the drive page's bottom gap: the recent-files
-                card is the last block in the page scroll, so without it the
-                card sits flush against the bottom edge when fully scrolled.
-                It belongs here (the recent-files card's own wrapper in the
-                page scroll) rather than inside DriveContainer, whose
-                isRecentFiles branch intentionally skips its `pb-10`. */}
-            <div id="recent-files" className="pb-10">
-              <Drive isRecentFiles />
+            {/* `pb-10` mirrors the drive page's bottom gap: the files panel
+                is the last block in the page scroll, so without it the panel
+                sits flush against the bottom edge when fully scrolled. */}
+            <div id="files" className="pb-10">
+              <OverviewFiles />
             </div>
           </div>
         </div>

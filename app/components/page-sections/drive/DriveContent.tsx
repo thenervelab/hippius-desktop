@@ -40,6 +40,8 @@ import { useDeleteMenuAction } from "@/app/lib/trash/deleteMode";
 
 interface DriveContentProps {
   isRecentFiles?: boolean;
+  /** The rows are the account's drives (Overview), not what is in one. */
+  listsDrives?: boolean;
   isLoading: boolean;
   filteredData: Array<FormattedUserFile & { timestamp?: Date | null }>;
   displayedData: Array<FormattedUserFile & { timestamp?: Date | null }>;
@@ -90,6 +92,7 @@ interface DriveContentProps {
 
 const DriveContent: FC<DriveContentProps> = ({
   isRecentFiles = false,
+  listsDrives = false,
   isLoading,
   filteredData,
   displayedData,
@@ -245,12 +248,13 @@ const DriveContent: FC<DriveContentProps> = ({
         : canUpload
           ? onAddFolder
           : undefined,
-      // Only where drives are chosen — the drive list and Recent Files.
+      // Only where drives are chosen: the drive list, Overview's list of
+      // drives and Recent Files.
       // Inside a drive, local or remote, "Sync a Folder" answers a
       // question the user is no longer asking, and registering a NEW sync
       // folder from inside another one reads as doing something to the
       // folder they are looking at.
-      onSyncFolder: isRecentFiles ? onAddSyncFolder : undefined,
+      onSyncFolder: isRecentFiles || listsDrives ? onAddSyncFolder : undefined,
       uploadsBlocked: isStorageFull,
       newFolderTarget,
     }),
@@ -262,6 +266,7 @@ const DriveContent: FC<DriveContentProps> = ({
       onUploadFile,
       onAddFolder,
       isRecentFiles,
+      listsDrives,
       onAddSyncFolder,
       newFolderTarget,
       isStorageFull,
