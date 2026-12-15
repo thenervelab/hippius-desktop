@@ -35,12 +35,13 @@ export const SearchInput: React.FC<SearchInputProps> = ({
     >
       <div
         className={cn(
-          "flex items-center w-full h-full rounded-[40px]",
-          "bg-grey-light-700 dark:bg-black-400",
-          "border-[0.951px] border-grey-dark-100 dark:border-black-300",
-          "shadow-[inset_0px_0.773px_0px_0px_rgba(255,255,255,0.06)]",
-          "transition-colors hover:border-grey-dark-200 dark:hover:border-black-200",
-          "focus-within:ring-1 focus-within:ring-[#1111111f] dark:focus-within:ring-white/10",
+          // The Drive web search field's look (src/components/ui/
+          // SearchInput.tsx) at this field's own size.
+          "flex items-center w-full h-full rounded-full",
+          "bg-drive-muted dark:bg-drive-surface",
+          "border border-drive-border shadow-inset-bevel",
+          "transition-colors hover:border-drive-border-strong",
+          "focus-within:border-drive-accent",
           disabled && "opacity-70 cursor-not-allowed",
         )}
         onClick={() => {
@@ -49,7 +50,7 @@ export const SearchInput: React.FC<SearchInputProps> = ({
         }}
       >
         <span className="flex items-center pl-[8px] pointer-events-none">
-          <Icons.Search className="size-[14px] text-black-900/30 dark:text-grey-dark-800" />
+          <Icons.Search className="size-[14px] text-drive-text-subtle" />
         </span>
         <input
           ref={inputRef}
@@ -63,8 +64,7 @@ export const SearchInput: React.FC<SearchInputProps> = ({
             "min-w-0 flex-1 h-full bg-transparent",
             "pl-[6px] pr-[8px] py-[4px]",
             "font-sans font-medium text-[12px] leading-none tracking-[-0.12px]",
-            "text-black-900 dark:text-grey-light-100",
-            "placeholder:text-black-900/30 dark:placeholder:text-grey-dark-800",
+            "text-drive-text placeholder:text-drive-text-subtle",
             "outline-none",
           )}
         />
@@ -80,20 +80,18 @@ export const SearchInput: React.FC<SearchInputProps> = ({
             }}
             className={cn(
               "mr-[6px] flex items-center justify-center size-[20px] rounded-full",
-              "text-black-900/30 transition-colors hover:text-black-900/60",
-              "dark:text-grey-dark-800 dark:hover:text-grey-light-100",
+              "border border-drive-border bg-drive-surface text-drive-icon transition-colors hover:text-drive-text dark:bg-drive-raised",
             )}
           >
-            <Icons.Close className="size-3.5" />
+            <Icons.Close className="size-3" />
           </button>
         )}
         {!hasValue && (
           <span
             className={cn(
               "mr-[6px] flex items-center justify-center size-[20px] rounded-full",
-              "bg-white border border-[#ededed] text-black-600",
+              "border border-drive-border bg-drive-surface text-drive-text-body dark:bg-drive-raised",
               "text-[10.5px] leading-[12px] font-medium",
-              "dark:bg-[#515151] dark:border-transparent dark:text-grey-light-100",
             )}
           >
             /
