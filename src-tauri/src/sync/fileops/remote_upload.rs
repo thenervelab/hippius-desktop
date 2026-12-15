@@ -799,6 +799,11 @@ pub(crate) async fn upload_files_to_remote_folder_inner(
     // caller's own allowance instead.
     let identity = crate::sync::fileops::remote::upload_target_identity(pool, &account_id, &label, owner_ss58, folder_hash).await?;
 
+    // A picked link is refused (F-24), never followed out of what was
+    // picked: it is reported as that file's failure and nothing else about
+    // it is read, sized or uploaded.
+    let (file_paths, mut failures) = screen_picked_files(file_paths).await;
+    let file_paths = file_paths.as_slice();
     let total_bytes: u64 = file_paths.iter().filter_map(|p| std::fs::metadata(p).ok()).map(|m| m.len()).sum();
     crate::billing::eligibility::require_eligible_for_drive(
         state,
@@ -847,7 +852,6 @@ pub(crate) async fn upload_files_to_remote_folder_inner(
         });
     }
 
-    let mut failures = Vec::new();
     for path in file_paths {
         let source = std::path::Path::new(path);
         let sent = upload_to_remote_folder_with_progress(pool, &account_id, &label, &parent, source, &identity, &keys, Some(&batch), capture).await;
@@ -975,9 +979,7 @@ pub async fn upload_folder_to_remote_folder(
 ) -> Result<Vec<RemoteUploadFailure>> {
     let account_id = state.require_session_account(&account_id)?;
     let root = std::path::Path::new(&folder_path);
-    if !root.is_dir() {
-        return Err(AppError::Validation("That is not a folder.".into()));
-    }
+    check_picked_folder(root).await?;
 
     // Relative to what the user is looking at; a folder grant is browsed
     // rooted at its folder, so the grant goes in front (`rooted_path`).
@@ -1072,6 +1074,39 @@ pub struct RemoteUploadFailure {
     /// it by kind (a capture's card). Not sent to the UI.
     #[serde(skip)]
     pub cause: AppError,
+}
+
+/// Split the picked files into those to upload and a failure for each one
+/// that is a symbolic link (or Windows junction): the same refusal and
+/// wording as adding to a drive synced here (`refuse_picked_link`, F-24).
+async fn screen_picked_files(file_paths: &[String]) -> (Vec<String>, Vec<RemoteUploadFailure>) {
+    let mut allowed = Vec::with_capacity(file_paths.len());
+    let mut refused = Vec::new();
+    for path in file_paths {
+        match crate::sync::fileops::files::refuse_picked_link(std::path::Path::new(path)).await {
+            Ok(()) => allowed.push(path.clone()),
+            Err(e) => refused.push(RemoteUploadFailure {
+                name: std::path::Path::new(path)
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or(path)
+                    .to_string(),
+                error: failure_text(&e),
+                cause: e,
+            }),
+        }
+    }
+    (allowed, refused)
+}
+
+/// The picked folder of a folder upload: refused when it is a link (F-24),
+/// before anything under it is listed or sized, then required to be a folder.
+async fn check_picked_folder(root: &std::path::Path) -> Result<()> {
+    crate::sync::fileops::files::refuse_picked_link(root).await?;
+    if !root.is_dir() {
+        return Err(AppError::Validation("That is not a folder.".into()));
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -1270,6 +1305,60 @@ mod tests {
         let planned = plan_folder_upload(&root, "").expect("plan");
         assert_eq!(planned.len(), 1);
         assert_eq!(planned[0].source.file_name().unwrap(), "a.jpg");
+    }
+
+    /// A picked folder link is refused before its target is listed, with
+    /// the same wording as adding it to a drive synced here (F-24).
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_picked_folder_link_is_refused_for_a_remote_upload() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let target = dir.path().join("Elsewhere");
+        std::fs::create_dir_all(&target).expect("dir");
+        std::fs::write(target.join("secret.txt"), b"s").expect("file");
+        let link = dir.path().join("Photos");
+        std::os::unix::fs::symlink(&target, &link).expect("folder link");
+
+        let err = check_picked_folder(&link).await.expect_err("a folder link is refused");
+        assert!(matches!(err, AppError::Validation(ref m) if m.contains("Photos")), "{err:?}");
+        for spelled in [format!("{}/", link.display()), format!("{}/.", link.display())] {
+            assert!(check_picked_folder(std::path::Path::new(&spelled)).await.is_err(), "{spelled}");
+        }
+        check_picked_folder(&target).await.expect("a real folder is allowed");
+    }
+
+    /// A picked file link becomes that file's failure; the other files go on.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_picked_file_link_is_reported_and_the_rest_upload() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let real = dir.path().join("a.jpg");
+        std::fs::write(&real, b"a").expect("file");
+        let link = dir.path().join("link.jpg");
+        std::os::unix::fs::symlink(&real, &link).expect("file link");
+        let picked = vec![real.display().to_string(), link.display().to_string()];
+
+        let (allowed, refused) = screen_picked_files(&picked).await;
+        assert_eq!(allowed, vec![real.display().to_string()]);
+        assert_eq!(refused.len(), 1);
+        assert_eq!(refused[0].name, "link.jpg");
+        assert!(matches!(refused[0].cause, AppError::Validation(_)));
+    }
+
+    /// Both upload commands run the check before reading anything.
+    #[test]
+    fn both_remote_upload_commands_refuse_picked_links_first() {
+        let src = include_str!("remote_upload.rs");
+        let files = &src[src.find("pub(crate) async fn upload_files_to_remote_folder_inner(").expect("files")..];
+        assert!(
+            files.find("screen_picked_files(").expect("files screened") < files.find("metadata(p)").expect("sizing"),
+            "files are screened before they are sized"
+        );
+        let folder = &src[src.find("pub async fn upload_folder_to_remote_folder(").expect("folder")..];
+        assert!(
+            folder.find("check_picked_folder(root)").expect("folder checked") < folder.find("plan_folder_upload(").expect("walk"),
+            "the folder is checked before it is walked"
+        );
     }
 
     /// A wide folder is not a deep one: more subfolders than the depth cap,

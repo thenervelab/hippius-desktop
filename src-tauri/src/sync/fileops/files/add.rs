@@ -141,7 +141,7 @@ fn link_probe_path(path: &Path) -> PathBuf {
 /// The wording follows the link's target: a folder link says "folder", a file
 /// or dangling link says "file". `symlink_metadata` does not follow the link;
 /// a stat failure is left for the copy to report in its own words.
-async fn refuse_picked_link(source: &Path) -> Result<()> {
+pub(in crate::sync) async fn refuse_picked_link(source: &Path) -> Result<()> {
     match tokio::fs::symlink_metadata(link_probe_path(source)).await {
         Ok(meta) if meta.file_type().is_symlink() => {
             let name = source
