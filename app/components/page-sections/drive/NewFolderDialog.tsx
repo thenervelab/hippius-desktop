@@ -1,18 +1,16 @@
 "use client";
 
-import { sharedDriveTargetArgs } from "@/app/lib/shared-drives/sharedDriveLabel";
 import React, { useEffect, useRef, useState } from "react";
 import { useAtom } from "jotai";
-import { invoke } from "@tauri-apps/api/core";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { FolderPlus } from "lucide-react";
 
-import { FramedDialog } from "@/components/ui/FramedDialog";
+import Dialog from "@/components/ui/Dialog";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import SyncFolderSelect from "@/components/ui/SyncFolderSelect";
 import { useWalletAuth } from "@/app/lib/wallet-auth-context";
+import { useCreateFolder } from "@/app/lib/hooks/useCreateFolder";
 import { errorMessage } from "@/app/lib/utils/errorUtils";
 import { notifyFilesMutated } from "@/app/lib/utils/fileMutationEvents";
 import {
@@ -43,6 +41,7 @@ const NewFolderDialog: React.FC = () => {
   const [target, setTarget] = useAtom(newFolderTargetAtom);
   const { polkadotAddress } = useWalletAuth();
   const queryClient = useQueryClient();
+  const createFolder = useCreateFolder();
   const [name, setName] = useState("");
   const [picked, setPicked] = useState<NewFolderTarget | null>(null);
   const [busy, setBusy] = useState(false);
@@ -74,16 +73,7 @@ const NewFolderDialog: React.FC = () => {
     inFlight.current = true;
     setBusy(true);
     try {
-      await invoke(
-        destination.kind === "remote" ? "create_remote_folder" : "create_sync_folder",
-        {
-          accountId: polkadotAddress,
-          label: destination.label ?? null,
-          parentPath: destination.parentPath ?? null,
-          name: trimmed,
-          ...sharedDriveTargetArgs(destination.label),
-        },
-      );
+      await createFolder({ accountId: polkadotAddress, destination, name: trimmed });
       toast.success(`Created "${trimmed}"`);
       setTarget(null);
       // Wakes the cached lists AND the nested folder listings, which only
@@ -107,70 +97,67 @@ const NewFolderDialog: React.FC = () => {
     : destination?.label;
 
   return (
-    <FramedDialog
+    <Dialog
+      header="band"
+      size="panel"
       open={open}
       onClose={close}
-      title="New Folder"
-      icon={<FolderPlus className="size-4 text-white" />}
-    >
-      <div className="flex flex-col gap-5">
-        {needsDrive && (
-          <SyncFolderSelect
-            label="Drive"
-            includeRemote
-            value={picked?.label ?? null}
-            onChange={(label, _path, remote) =>
-              setPicked({ kind: remote ? "remote" : "local", label })
-            }
-          />
-        )}
-
-        <div className="flex flex-col gap-1.5">
-          <label
-            htmlFor="new-folder-name"
-            className="text-sm font-medium text-grey-50 dark:text-grey-dark-700"
-          >
-            Folder name
-          </label>
-          <Input
-            id="new-folder-name"
-            autoFocus
-            value={name}
-            placeholder="Untitled folder"
-            onChange={(e) => setName(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") void create();
-            }}
-          />
-          {whereLabel && (
-            <p className="text-xs font-medium text-grey-50 dark:text-grey-dark-600">
-              Created in <span className="font-semibold">{whereLabel}</span>
-            </p>
-          )}
-        </div>
-
-        <div className="flex gap-3">
+      title="New folder"
+      footer={
+        <>
           <Button
-            variant="defaultStable"
-            size="auto"
+            type="button"
+            variant="secondary"
+            size="xs"
             onClick={close}
-            className="h-[44px] flex-1 rounded-[6px] text-sm font-medium"
+            disabled={busy}
           >
             Cancel
           </Button>
           <Button
+            type="button"
             variant="primary"
-            size="auto"
+            size="xs"
             loading={busy}
             disabled={!canCreate}
             onClick={() => void create()}
-            className="h-[44px] flex-1 rounded-[6px] text-sm font-medium"
           >
             Create
           </Button>
-        </div>
-      </div>
-    </FramedDialog>
+        </>
+      }
+    >
+      {needsDrive && (
+        <SyncFolderSelect
+          label="Drive"
+          includeRemote
+          value={picked?.label ?? null}
+          onChange={(label, _path, remote) =>
+            setPicked({ kind: remote ? "remote" : "local", label })
+          }
+        />
+      )}
+
+      <Input
+        id="new-folder-name"
+        fieldSize="compact"
+        autoFocus
+        value={name}
+        placeholder="Untitled folder"
+        aria-label="Folder name"
+        autoComplete="off"
+        spellCheck={false}
+        onChange={(e) => setName(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") void create();
+        }}
+      />
+      {whereLabel && (
+        <p className="text-body-04 text-drive-text-muted">
+          Created in <span className="font-medium">{whereLabel}</span>
+        </p>
+      )}
+    </Dialog>
   );
 };
 

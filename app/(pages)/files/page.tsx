@@ -47,39 +47,35 @@ const FilesPage: FC = () => {
   }, [setFileDetails]);
   return (
     <>
-      <PageHeader
-        hideStats={true}
-        infoTooltip={
-          <InfoTooltip
-            ariaLabel="Drive information"
-            align="start"
-            contentClassName="max-w-[280px]"
-            learnMoreUrl={DRIVE_DOCS_URL}
-          >
-            Every folder you sync from this computer shows up here. Files are
-            encrypted on your device before they upload, so only your unlock
-            password can open them.
-          </InfoTooltip>
-        }
-        title="Your Files"
-        className="!shadow-none"
-        subtitle="All uploaded files are private and securely encrypted."
-        actions={
-          // The same plan card the Overview header shows, rather than the
-          // standing plans button that used to sit here: an account already
-          // on a plan was being sold one, and neither the plan nor how full
-          // it is was stated anywhere on this page.
-          //
-          // It goes in `actions`, not the header's own stats card, because
-          // that card is xl-only and this page hides it, and because
-          // `actions` renders at every width and in the cards view.
-          //
-          // Only on the folder list: see `showPlanCard`.
+      {/* Inside a drive the trail is the title, so the page's own header
+          stands only over the folder list. */}
+      {showPlanCard ? (
+        <PageHeader
+          hideStats={true}
+          infoTooltip={
+            <InfoTooltip
+              ariaLabel="Drive information"
+              align="start"
+              contentClassName="max-w-[280px]"
+              learnMoreUrl={DRIVE_DOCS_URL}
+            >
+              Every folder you sync from this computer shows up here. Files are
+              encrypted on your device before they upload, so only your unlock
+              password can open them.
+            </InfoTooltip>
+          }
+          title="Your Files"
+          className="!shadow-none"
+          subtitle="All uploaded files are private and securely encrypted."
+          // The same plan card the Overview header shows, rather than a
+          // standing plans button: it says which plan the account is on and
+          // how full it is. It goes in `actions`, not the header's own stats
+          // card, because that card is xl-only and this page hides it.
           // Capture is not here: on the folder list it leads the folders'
           // own toolbar (DriveOnboarding), inside a drive that drive's.
-          showPlanCard ? <PlanSummaryCard /> : null
-        }
-      />
+          actions={<PlanSummaryCard />}
+        />
+      ) : null}
       <Drive />
     </>
   );

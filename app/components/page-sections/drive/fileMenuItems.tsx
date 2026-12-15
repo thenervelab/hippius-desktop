@@ -2,15 +2,20 @@
 // three-dots menu (files table), the card's menu (card view) and the
 // right-click menu (`ui/context-menu`), so the three cannot drift apart.
 //
-// The menu is short groups with a divider between them, always in this
-// order, and a group with nothing in it leaves no divider:
+// The menu follows the design: View first, a line, then Share and Save as
+// submenus around Rename, Star and Move to…, File Details, and Move to Trash
+// alone below a line. The groups behind it, in the order the builders give
+// them, and a group with nothing in it leaves no divider:
 //
 //   1. open      Open, Expand Folder, View, Edit image
 //   2. share     Copy link, Share via link, View insights, Share folder, Manage access
-//   3. organize  Star, Rename, Move to…
+//   3. organize  Rename, Star, Move to…
 //   4. local     Download, Save to Desktop, Reveal in Finder
 //   5. info      Retry sync / Dismiss, File Details
 //   6. delete    Move to Trash (Delete forever), last
+//
+// `nestFileMenu` (`fileMenuNesting.ts`) regroups them into the design's
+// shape: pass `fileMenu` to `TableActionMenu`, or build the right-click menu.
 //
 // An item that cannot apply to a row is left out rather than shown disabled
 // (Edit image off a picture, View insights with no link, Reveal and Save to
@@ -29,6 +34,8 @@ import { openFileInEditor } from "@/app/lib/tauri/captureEditor";
 import { isCloudOnlyRow } from "@/app/lib/utils/cloudOnly";
 import { resolveRowRelativePath } from "@/app/lib/utils/rowRelativePath";
 import { tauriErrorMessage } from "@/lib/utils/dispatchTauriError";
+
+export { nestFileMenu } from "./fileMenuNesting";
 
 export const EDIT_IMAGE_LABEL = "Edit image";
 

@@ -1,7 +1,8 @@
 ---
 paths:
   - "app/(pages)/Sync*"
-  - "app/(pages)/syncStatusDialogLogic.ts"
+  - "app/(pages)/syncStatus*"
+  - "app/(pages)/useS*"
   - "app/lib/hooks/useSync*"
   - "app/lib/hooks/useFileLiveProgress.ts"
   - "app/lib/upload-feed/**"
@@ -15,15 +16,25 @@ paths:
 
 # Sync widget and upload feed (frontend)
 
+## Where the parts are
+
+`SyncStatusHandler` (visibility and the closed state, one per host) renders `SyncStatusDialog` (works out the state from the snapshot), which renders `SyncStatusHeader`, `SyncStatusList` of `SyncStatusRow`, and `SyncStatusFooter`, or `SyncStatusMini`. What is measured across snapshots (smoothed percent, speed, time left, retry countdown) is `useSyncStatusProgress`; the wording is `syncStatusText.ts`; a row's folder button is `useShowQueuedFileInFolder`.
+
+## Where the panel sits
+
+`SyncFilesHandler` is the last child of the page's `<main>` (`ResponsiveContent`), so the panel is at the bottom right of the page and an open side panel pushes it along instead of being covered. It is on `z-chrome`: dialogs, menus and toasts are portalled to the body after it and always cover it. On `/chat` it sits above the message box, whose Send button is in that corner.
+
+Collapsed (how it starts) it is the 46px header: the title ("Uploading 3 files", `getPanelTitle`) and the overall state as a `StatusPill`, whose tooltip carries the counts, bytes, speed and time left. Open, the files are listed and the pill moves to the footer beside those numbers; a sync that has ended has no footer. The overall state is always inside `data-testid="overall-progress-label"`.
+
 ## Anti-flicker
 
 The sync status widget (`SyncStatusDialog` + `SyncStatusHandler`) uses layered guards to prevent visual flicker:
 
 1. **Unconditional finalization emit** — `finalize_session_for_label` in hcfs-client always calls `runner.emit_snapshot(true)` at exit (mirrors `handle_sync_error`), so any session-state cleanup mutations reach the FE immediately and stale per-chunk snapshots are flushed.
 2. **isPreparing suppression** — `SyncStatusHandler` only sets `isPreparing=true` (from `hcfs_sync_started`) when the widget is NOT already visible (tracked via `shouldShowRef`).
-3. **Targeted CSS transitions** — `transition-[width]`, `transition-[border-radius]`, `transition-[padding]`, `transition-[opacity]`, never `transition-all`.
-4. **Single width source** — the outer wrapper div owns the width via inline style.
-5. **Two-state collapsed widths** — `W_COLLAPSED_DONE` and `W_COLLAPSED_ACTIVE`.
+3. **No layout transitions** — the panel opens and collapses in one step; only its entrance animates (a transform), never `transition-all`.
+4. **Single width source** — the panel's own `w-[378px]`, capped by the page's width.
+5. **Tabular figures** — percent, bytes, speed and time left use `tabular-nums`, so ticking numbers do not shift their neighbours.
 6. **Stalled completion fixup** — `fixup_stalled_completion()` in `sync/progress.rs` detects when hcfs-client leaves a session active despite all files being done (the file watcher detecting self-generated writes via `changes_pending`). It overrides `effective_completed`, `effective_in_progress`, `widget_state`, and `status_variant` so the widget shows "Complete" instead of being stuck on "Syncing...".
 7. **Stable file row keys** — file rows are keyed by `file.path` only (not `${file.path}-${index}`) so React moves DOM nodes when `snapshot.files` reorders by priority instead of unmount/remount, which avoids ghost text from `transition-opacity` restarts.
 8. **Preparing marked at `PlanReady`, not `SyncStarted`** — the per-label `PreparingState` override (`sync/preparing.rs`, drives the red "⟳ Preparing sync…" widget/tray state) is marked in `tauri_bridge.rs`'s `PlanReady` arm, gated on a non-empty plan (`uploads + downloads + local_deletes + remote_deletes > 0`) and `!banner_active_for_label`. Marking it at `SyncStarted` (which fires *before* the plan is known) painted the tray/widget red for the entire scan + remote-fetch window of every periodic no-op cycle. Trade-off: a genuine Finder-drop now surfaces the indicator at `PlanReady` (after indexing) rather than at cycle start. The deeper cause of frequent no-op cycles (hcfs-client re-indexing all remote paths every cycle) is engine-side.
@@ -54,23 +65,17 @@ Rust emits `remote_upload_progress` (`events::REMOTE_UPLOAD_PROGRESS`) per file,
 - **Percent is clamped.** hcfs reports CIPHERTEXT bytes, which exceed the plaintext total; a bar past 100% reads as a bug.
 - **A finished row lingers** (`REMOTE_UPLOAD_LINGER_MS`) before being pruned — deleting on completion makes a fast upload flash and vanish, which reads as a glitch rather than as done.
 
-## Collapsed / minimized form
+## Closed: the sidebar's ring
 
-The widget has a compact circular form (`app/(pages)/SyncStatusMini.tsx` — a percentage progress ring) shown _instead of_ hiding it, in two cases: the **sidebar is collapsed** (the narrow rail can't fit the full 239px card), and the user clicked the widget's **✕ icon**.
+The panel's ✕ never calls `sp_dismiss_sync_widget` (which hides the status in Rust). It sets the frontend-only `syncWidgetMinimizedAtom` (`app/lib/store/syncAtoms.ts`): the panel leaves the page and `SidebarFooter`'s `<SyncStatusHandler host="sidebar" />` shows `SyncStatusMini`, a percentage ring above the account row, in both sidebar widths. Clicking the ring clears the atom and the panel is back; so does a **new sync session** (snapshot `startedAt` change), so closing it once does not hide every future sync. Genuine teardown still flows through `sp_dismiss_sync_widget` (the `hcfs_sync_stopped` listener, in the panel's host only).
 
-The ✕ does not call `sp_dismiss_sync_widget` (which fully hides it in Rust) — it sets the frontend-only `syncWidgetMinimizedAtom` (`app/lib/store/syncAtoms.ts`). This is pure UI presentation state, so it lives in the FE, not Rust; genuine teardown still flows through `sp_dismiss_sync_widget` (e.g. the `hcfs_sync_stopped` listener).
+The two hosts share the atom, so exactly one of them is on screen, and both render `SyncStatusDialog`, so the ring reads the same percentage, tone and status text as the panel. The handler returns `null` while there is nothing to show, so no empty flex slot is left in the footer.
 
-`SyncStatusHandler` ORs the sidebar-collapse state (`sidebarCollapsedAtom`) with `syncWidgetMinimizedAtom` into a single `minimized` flag passed to `SyncStatusDialog`; when set, the dialog renders `SyncStatusMini` (driven by the _same_ percentage/tone/status-text it would show in the full card, so they can't disagree). Clicking the ring (`onExpand`) clears `syncWidgetMinimizedAtom` AND uncollapses the sidebar. A **new sync session** (snapshot `startedAt` change) clears the minimized flag, so a prior minimize doesn't permanently shrink every future sync.
-
-The handler renders in **both** sidebar states and owns its own layout margin: the full card bleeds with `-mx-3` so the 239px card fits the padded sidebar, but the **ring gets no `-mx-3`** so its left edge aligns under the profile avatar. The handler returns `null` when there's no sync so no empty flex slot/gap is left behind.
-
-**Collapse/expand animation**: the ring and the full card mount with a grow keyframe (`tailwind.config.ts`: opacity 0→1 + scale 0.8→1, 0.3s) anchored via `origin-bottom-left` in the sidebar / `origin-bottom-right` in the portal — the sidebar host uses `animate-widget-grow-soft-0.3` (the gentler `cubic-bezier(0.4, 0, 0.2, 1)` curve matching the rail's collapse easing) and the portal host uses `animate-widget-grow-0.3`. The `expandOrigin` prop (`"bottom-left" | "bottom-right"`) threads from `SyncStatusHandler` (by `host`) → `SyncStatusDialog` → `SyncStatusMini`. The keyframe lives on a _wrapper_ around the ring (not the button) so its `forwards` fill doesn't pin the button transform and defeat `hover:scale-105`.
-
-`SidebarFooter` mounts the live `<SyncStatusHandler host="sidebar" collapsed={collapsed} />`.
+The ring's grow keyframe lives on a _wrapper_ around it (not the button) so its `forwards` fill doesn't pin the button transform and defeat `hover:scale-105`.
 
 ## Failure copy
 
-The sidebar/tray row renders `FileProgress.error`, which Rust authors in `FileFailureKindPayload::display_reason` (`sync/projection/events.rs`) — never reqwest's Display.
+The panel and tray rows render `FileProgress.error`, which Rust authors in `FileFailureKindPayload::display_reason` (`sync/projection/events.rs`) — never reqwest's Display.
 
 - Transport failures (`Network`, and `Other` messages shaped like `"Network error: error sending request for url (https://…)"`) are remapped to Network. Copy is **"Couldn't reach the server — will retry."** and `is_transient` is true so the row is amber **Retrying** rather than red **Error** (the next cycle resumes from cached chunks; origin/edge resets stringify identically to "no wifi").
 - Session-limit 429 (`ServerError { 429 }`, and `Other` carrying `"Too many active upload sessions"`) is the same shape: **"Too many uploads in progress — will retry."**, `is_transient`, amber. Do **not** say "too many devices" — desktop-only can trip the per-drive cap.
