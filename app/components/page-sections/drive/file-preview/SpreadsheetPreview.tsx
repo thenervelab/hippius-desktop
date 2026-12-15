@@ -79,7 +79,7 @@ export default function SpreadsheetPreview({
         />
       </PreviewCard>
       {activeSheet.truncated ? (
-        <p className="shrink-0 pt-2 text-center text-xs text-grey-50 dark:text-grey-light-300">
+        <p className="shrink-0 pt-2 text-center text-xs text-white/60">
           This sheet is very large — showing the first{" "}
           {MAX_TABLE_ROWS.toLocaleString()} rows and {MAX_TABLE_COLUMNS} columns.
         </p>

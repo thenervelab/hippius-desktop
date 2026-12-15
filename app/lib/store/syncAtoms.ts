@@ -15,20 +15,15 @@ export const pendingConflictsAtom = atom<Map<string, StagedChanges>>(new Map());
 export const lastUpdatedPercentAtom = atom<number | null>(null);
 
 /**
- * UI-only flag: the user collapsed the floating sync widget into its compact
- * circular form by clicking the close (✕) icon. This is pure presentation
- * state (the same category as the widget's expand/collapse of its file list),
- * so it lives in the frontend rather than Rust.
+ * UI-only flag: the user closed the sync status panel with its ✕. This is pure
+ * presentation state (the same category as whether the panel's file list is
+ * open), so it lives in the frontend rather than Rust.
  *
- * `true` → the widget renders {@link SyncStatusMini} (a percentage ring) instead
- * of the full card. Clicking the ring (or a new sync session starting) clears
- * it. It deliberately does NOT call `sp_dismiss_sync_widget`: minimizing keeps
- * the widget reachable, whereas dismissing tells Rust to hide it entirely
- * (still used by the `hcfs_sync_stopped` path).
- *
- * The sidebar's own collapsed state ALSO forces the mini form, but that is
- * driven by `sidebarCollapsedAtom`, not this atom — the two are OR'd together
- * at the render site so either trigger produces the compact view.
+ * `true` → the panel leaves the page and the sidebar shows {@link SyncStatusMini}
+ * (a percentage ring) above the account row. Clicking the ring, or a new sync
+ * session starting, clears it. It deliberately does NOT call
+ * `sp_dismiss_sync_widget`: the status stays reachable, whereas dismissing
+ * tells Rust to hide it entirely (still used by the `hcfs_sync_stopped` path).
  */
 export const syncWidgetMinimizedAtom = atom<boolean>(false);
 
