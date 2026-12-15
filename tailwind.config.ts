@@ -441,10 +441,8 @@ export default {
             transform: "scale(1)",
           },
         },
-        // Sync widget collapse/expand. Paired with `origin-bottom-left`
-        // (sidebar) or `origin-bottom-right` (portal) so the mini ring and the
-        // full card appear to grow out of that corner, mirroring the old
-        // SyncStatusDialog2 expand.
+        // The sync status panel's entrance, out of the page's bottom right
+        // corner (`origin-bottom-right`).
         ["widget-grow"]: {
           "0%": {
             opacity: "0",
@@ -455,14 +453,8 @@ export default {
             transform: "scale(1)",
           },
         },
-        // Sidebar variant of `widget-grow`: a gentler scale (0.96 → 1) used when
-        // the sync widget lives in the sidebar footer. The sidebar rail/content
-        // animate their width/margin with `ease-in-out`, so this keyframe is
-        // paired (below) with the SAME easing + duration. The softer start scale
-        // avoids a second "grow" reading on top of the rail's own width reveal —
-        // together they read as one coordinated collapse/expand instead of the
-        // widget popping on its own expo curve. See SyncStatusDialog /
-        // SyncStatusMini (gated on `expandOrigin === "bottom-left"`).
+        // The gentler one for the ring the sidebar shows while that panel is
+        // closed (SyncStatusMini), paired below with the sidebar's own curve.
         ["widget-grow-soft"]: {
           "0%": {
             opacity: "0",

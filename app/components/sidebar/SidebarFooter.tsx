@@ -26,19 +26,9 @@ const SidebarFooter: React.FC<SidebarFooterProps> = ({ collapsed }) => {
         collapsed ? "px-3" : "px-6",
       )}
     >
-      <div
-        data-sync-widget-sidebar-host="true"
-        className="hidden"
-        aria-hidden="true"
-      />
-
-      {/* Rendered in BOTH sidebar states. Collapsed → the compact circular ring
-          (left-aligned under the avatar) so the widget no longer vanishes;
-          expanded → the full card. The widget owns its own -mx-3 bleed (full
-          card / dev panel only, never the ring), so the ring stays aligned
-          under the avatar and no footer-level margin is needed here.
-          LIVE swap:  */}
-      <SyncStatusHandler host="sidebar" collapsed={collapsed} />
+      {/* The sync status, as a ring that brings the panel back, while the user
+          has the panel closed. Nothing otherwise. */}
+      <SyncStatusHandler host="sidebar" />
 
       <ProfileCard collapsed={collapsed} />
 
