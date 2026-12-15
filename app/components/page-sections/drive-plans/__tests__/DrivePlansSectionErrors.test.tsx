@@ -93,6 +93,10 @@ const MISSING = {
     "The payment page couldn't be started. Try again, or contact support if this keeps happening.",
 };
 const RAW = { kind: "Api", message: "API error (HTTP 502): bad gateway" };
+const REFUSED = {
+  kind: "PlanRefused",
+  message: "Your usage exceeds the target plan.",
+};
 
 function failCommandWith(command: string, error: unknown) {
   invoke.mockImplementation((cmd: string) =>
@@ -161,6 +165,12 @@ describe("DrivePlansSection cancel errors", () => {
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(SESSION.message));
   });
 
+  it("says why the API refused", async () => {
+    failCommandWith("cancel_drive_subscription", REFUSED);
+    confirmCancel();
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(REFUSED.message));
+  });
+
   it("never shows a raw API error", async () => {
     failCommandWith("cancel_drive_subscription", RAW);
     confirmCancel();
@@ -182,6 +192,12 @@ describe("DrivePlansSection plan change errors", () => {
     failCommandWith("change_drive_plan", SESSION);
     upgrade();
     expect(await screen.findByRole("alert")).toHaveTextContent(SESSION.message);
+  });
+
+  it("says why the API refused, as the console does", async () => {
+    failCommandWith("change_drive_plan", REFUSED);
+    upgrade();
+    expect(await screen.findByRole("alert")).toHaveTextContent(REFUSED.message);
   });
 
   it("never shows a raw API error", async () => {

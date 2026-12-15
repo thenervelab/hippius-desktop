@@ -104,6 +104,15 @@ pub enum AppError {
     #[error("The payment page couldn't be started. Try again, or contact support if this keeps happening.")]
     PaymentLinkMissing,
 
+    /// The Drive plans API refused a plan write (subscribe, change, cancel,
+    /// card checkout) with a reason it writes for the user, such as a balance
+    /// that does not cover the plan or files that do not fit a smaller one.
+    /// Carries that reason only (`billing::drive_plans::plan_write_error`
+    /// vets it), never the status line or the raw body, so the screen can show
+    /// it as the console does. Kind `"PlanRefused"`.
+    #[error("{0}")]
+    PlanRefused(String),
+
     #[error("{0}")]
     NotReady(NotReadyKind),
 
@@ -489,7 +498,7 @@ impl AppError {
     /// forces a decision about its logging tier.
     fn is_expected_precondition(&self) -> bool {
         match self {
-            Self::NotReady(_) | Self::Validation(_) | Self::WrongUnlockPassword | Self::NotFound(_) => true,
+            Self::NotReady(_) | Self::Validation(_) | Self::WrongUnlockPassword | Self::NotFound(_) | Self::PlanRefused(_) => true,
             // `Auth` splits. The boot-gap rejection fires several times on
             // every launch before `restore_session` hydrates, and the
             // frontend documents it as such (`isExpectedNoSessionError`) —
@@ -641,6 +650,7 @@ impl Serialize for AppError {
             Self::KeychainUnavailable => "KeychainUnavailable",
             Self::UntrustedPaymentLink => "UntrustedPaymentLink",
             Self::PaymentLinkMissing => "PaymentLinkMissing",
+            Self::PlanRefused(_) => "PlanRefused",
             Self::NotReady(_) => "NotReady",
             Self::Progress(_) => "Progress",
             Self::Lock(_) => "Lock",
@@ -1168,6 +1178,7 @@ mod tests {
             AppError::KeychainUnavailable,
             AppError::UntrustedPaymentLink,
             AppError::PaymentLinkMissing,
+            AppError::PlanRefused("Your balance does not cover this plan.".into()),
             AppError::NotReady(NotReadyKind::ConfigMissing),
             AppError::Progress("tracker".into()),
             AppError::Lock("poisoned".into()),
@@ -1192,6 +1203,7 @@ mod tests {
             "KeychainUnavailable",
             "UntrustedPaymentLink",
             "PaymentLinkMissing",
+            "PlanRefused",
             "NotReady",
             "Progress",
             "Lock",
