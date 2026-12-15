@@ -470,7 +470,11 @@ fn decide_seal_upload(probe: &BlobProbe, origin: SealOrigin) -> Result<()> {
 /// shouldn't happen because the blob is keyed by the bearer-resolved
 /// SS58 on the server side.
 #[tauri::command]
-pub async fn recover_mnemonic(app: tauri::AppHandle, state: tauri::State<'_, crate::app_state::AppState>, password: String) -> Result<()> {
+pub async fn recover_mnemonic<R: PostUnlockSync>(
+    app: tauri::AppHandle<R>,
+    state: tauri::State<'_, crate::app_state::AppState>,
+    password: String,
+) -> Result<()> {
     // Serialize against other recovery/rotation commands (audit R-18).
     let _recovery_guard = state.recovery_lock.lock().await;
     let password = Zeroizing::new(password);
@@ -593,8 +597,8 @@ const LOCAL_KEY_UNREADABLE: &str = "The key saved on this computer for your acco
 /// [`recover_mnemonic`] does. Never uploads a sealed seed: the server blob has
 /// other writers, and offering an upload is a separate, explicit step.
 #[tauri::command]
-pub async fn unlock_with_local_password(
-    app: tauri::AppHandle,
+pub async fn unlock_with_local_password<R: PostUnlockSync>(
+    app: tauri::AppHandle<R>,
     state: tauri::State<'_, crate::app_state::AppState>,
     account_id: String,
     password: String,
@@ -727,7 +731,28 @@ fn local_open_error(detail: &str) -> AppError {
 /// Failures are logged only — per-drive `DriveStatus::Error` events and
 /// the FE's own triggers (drive add, resume, next launch) are the
 /// recovery paths, exactly as for an FE-invoked `auto_init_sync`.
-fn spawn_post_unlock_sync_init(app: tauri::AppHandle, account_id: String) {
+fn spawn_post_unlock_sync_init<R: PostUnlockSync>(app: tauri::AppHandle<R>, account_id: String) {
+    R::start_sync_after_unlock(app, account_id);
+}
+
+/// A runtime the unlock commands can run on: how it starts sync once an
+/// unlock made the master reachable ([`spawn_post_unlock_sync_init`]).
+///
+/// The app runs on Wry, where this is `auto_init_sync`. The unlock
+/// journeys run the same commands on Tauri's mock runtime, where sync init
+/// cannot start; there the request is recorded
+/// (`post_unlock_sync_requests`) so a journey can assert it was made.
+pub trait PostUnlockSync: tauri::Runtime {
+    fn start_sync_after_unlock(app: tauri::AppHandle<Self>, account_id: String);
+}
+
+impl PostUnlockSync for tauri::Wry {
+    fn start_sync_after_unlock(app: tauri::AppHandle<Self>, account_id: String) {
+        spawn_auto_init_after_unlock(app, account_id);
+    }
+}
+
+fn spawn_auto_init_after_unlock(app: tauri::AppHandle, account_id: String) {
     use tauri::Manager as _;
 
     tauri::async_runtime::spawn(async move {
@@ -1120,7 +1145,11 @@ async fn align_drive_password(pool: &SqlitePool, account_id: &str, server_url: &
 /// backup. Requiring the user to also write down the seed phrase to
 /// tick a box is friction without added safety.
 #[tauri::command]
-pub async fn seal_and_upload_mnemonic(app: tauri::AppHandle, state: tauri::State<'_, crate::app_state::AppState>, password: String) -> Result<()> {
+pub async fn seal_and_upload_mnemonic<R: PostUnlockSync>(
+    app: tauri::AppHandle<R>,
+    state: tauri::State<'_, crate::app_state::AppState>,
+    password: String,
+) -> Result<()> {
     // Serialize against other recovery/rotation commands (audit R-18).
     let _recovery_guard = state.recovery_lock.lock().await;
     let password = Zeroizing::new(password);
@@ -1424,7 +1453,7 @@ pub async fn change_recovery_password(
     //    reproduce existing folder mnemonics.
     validate_master_against_existing_folders(pool, &account_id, &mnemonic, GuardFlow::Seal).await?;
 
-    commit_new_unlock_password(state.inner(), pool, &ctx, &account_id, &mnemonic, &new, None).await
+    commit_new_unlock_password(state.inner(), pool, &ctx, &account_id, &mnemonic, &new, None::<&tauri::AppHandle>).await
 }
 
 /// Boot-time finish for [`change_recovery_password`] partial failures.
@@ -1548,8 +1577,8 @@ const PHRASE_UNPROVEN: &str = "We can't check these words yet, because this acco
 const PHRASE_INVALID: &str = "That doesn't look like a valid recovery seed or access key. Check for typos and extra words.";
 
 #[tauri::command]
-pub async fn restore_with_mnemonic(
-    app: tauri::AppHandle,
+pub async fn restore_with_mnemonic<R: PostUnlockSync>(
+    app: tauri::AppHandle<R>,
     state: tauri::State<'_, crate::app_state::AppState>,
     mnemonic: String,
     new_password: String,
@@ -1588,8 +1617,8 @@ pub async fn restore_with_mnemonic(
 /// the proof. If the session cannot open it, the FE switches to
 /// [`restore_with_mnemonic`].
 #[tauri::command]
-pub async fn reset_unlock_password(
-    app: tauri::AppHandle,
+pub async fn reset_unlock_password<R: PostUnlockSync>(
+    app: tauri::AppHandle<R>,
     state: tauri::State<'_, crate::app_state::AppState>,
     new_password: String,
 ) -> Result<RecoveryRotationResult> {
@@ -1816,14 +1845,14 @@ async fn try_decrypt_one_remote_file(
 /// Seal the master under `new_password`, POST the upsert, rewrite local
 /// wraps. `wake` is set for restore/reset so a lockout session starts
 /// sync; rotation passes `None` (session already has the mnemonic).
-async fn commit_new_unlock_password(
+async fn commit_new_unlock_password<R: PostUnlockSync>(
     state: &crate::app_state::AppState,
     pool: &SqlitePool,
     ctx: &HcfsServerCtx,
     account_id: &str,
     mnemonic: &str,
     new_password: &str,
-    wake: Option<&tauri::AppHandle>,
+    wake: Option<&tauri::AppHandle<R>>,
 ) -> Result<RecoveryRotationResult> {
     let mnemonic_k = Zeroizing::new(mnemonic.to_string());
     let new_k = Zeroizing::new(new_password.to_string());
@@ -1837,14 +1866,14 @@ async fn commit_new_unlock_password(
     apply_local_unlock_wrap(state, pool, ctx, account_id, mnemonic, new_password, wake).await
 }
 
-async fn apply_local_unlock_wrap(
+async fn apply_local_unlock_wrap<R: PostUnlockSync>(
     state: &crate::app_state::AppState,
     pool: &SqlitePool,
     ctx: &HcfsServerCtx,
     account_id: &str,
     mnemonic: &str,
     new_password: &str,
-    wake: Option<&tauri::AppHandle>,
+    wake: Option<&tauri::AppHandle<R>>,
 ) -> Result<RecoveryRotationResult> {
     // The master is proven or session-held on every path here. A successful
     // `align_drive_password` rewrites the row encrypted anyway; this covers
@@ -1892,12 +1921,12 @@ async fn apply_local_unlock_wrap(
     }
 }
 
-async fn wake_after_restore(
+async fn wake_after_restore<R: PostUnlockSync>(
     state: &crate::app_state::AppState,
     pool: &SqlitePool,
     account_id: &str,
     mnemonic: &str,
-    wake: Option<&tauri::AppHandle>,
+    wake: Option<&tauri::AppHandle<R>>,
 ) {
     let Some(app) = wake else {
         return;
@@ -1908,12 +1937,12 @@ async fn wake_after_restore(
     spawn_post_unlock_sync_init(app.clone(), account_id.to_string());
 }
 
-async fn local_rewrite_failed(
+async fn local_rewrite_failed<R: PostUnlockSync>(
     state: &crate::app_state::AppState,
     pool: &SqlitePool,
     account_id: &str,
     mnemonic: &str,
-    wake: Option<&tauri::AppHandle>,
+    wake: Option<&tauri::AppHandle<R>>,
     error: AppError,
 ) -> Result<RecoveryRotationResult> {
     warn!(
@@ -2924,11 +2953,11 @@ mod tests {
         let src = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/recovery.rs")).expect("read recovery.rs");
         for func in [
             "pub async fn change_recovery_password(",
-            "pub async fn recover_mnemonic(",
-            "pub async fn seal_and_upload_mnemonic(",
+            "pub async fn recover_mnemonic<",
+            "pub async fn seal_and_upload_mnemonic<",
             "pub async fn resume_recovery_password_rotation(",
-            "pub async fn restore_with_mnemonic(",
-            "pub async fn reset_unlock_password(",
+            "pub async fn restore_with_mnemonic<",
+            "pub async fn reset_unlock_password<",
         ] {
             let sig_idx = src.find(func).unwrap_or_else(|| panic!("{func} present"));
             let body_start = src[sig_idx..].find('{').expect("fn body opens") + sig_idx;
@@ -2965,7 +2994,7 @@ mod tests {
     #[test]
     fn recover_mnemonic_repairs_provider_and_wakes_sync() {
         let src = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/recovery.rs")).expect("read recovery.rs");
-        let sig = "pub async fn recover_mnemonic(";
+        let sig = "pub async fn recover_mnemonic<";
         let sig_idx = src.find(sig).unwrap_or_else(|| panic!("{sig} present"));
         let body_start = src[sig_idx..].find('{').expect("fn body opens") + sig_idx;
         let mut depth = 0usize;
@@ -3008,7 +3037,7 @@ mod tests {
     #[test]
     fn restore_commands_never_mint_a_master() {
         let src = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/recovery.rs")).expect("read recovery.rs");
-        for func in ["pub async fn restore_with_mnemonic(", "pub async fn reset_unlock_password("] {
+        for func in ["pub async fn restore_with_mnemonic<", "pub async fn reset_unlock_password<"] {
             let sig_idx = src.find(func).unwrap_or_else(|| panic!("{func} present"));
             let body_start = src[sig_idx..].find('{').expect("fn body opens") + sig_idx;
             let mut depth = 0usize;
@@ -3034,7 +3063,7 @@ mod tests {
                 "{func} must reseal through the shared commit helper"
             );
         }
-        let sig = "pub async fn restore_with_mnemonic(";
+        let sig = "pub async fn restore_with_mnemonic<";
         let sig_idx = src.find(sig).expect("restore_with_mnemonic present");
         let body_start = src[sig_idx..].find('{').expect("fn body opens") + sig_idx;
         let mut depth = 0usize;
@@ -3676,7 +3705,7 @@ mod tests {
     #[test]
     fn seal_and_upload_moves_the_master_file_for_an_existing_master() {
         let src = include_str!("recovery.rs");
-        let sig = "pub async fn seal_and_upload_mnemonic(";
+        let sig = "pub async fn seal_and_upload_mnemonic<";
         let start = src.find(sig).expect("seal_and_upload_mnemonic present");
         let body = &src[start..start + src[start..].find("\n}\n").expect("fn end")];
         let guard = body.find("guard_master_file_holds(").expect("guard runs");
@@ -3696,7 +3725,7 @@ mod tests {
     #[test]
     fn recovery_phrases_are_canonical_before_use() {
         let src = include_str!("recovery.rs");
-        let sig = "pub async fn restore_with_mnemonic(";
+        let sig = "pub async fn restore_with_mnemonic<";
         let start = src.find(sig).expect("restore present");
         let body = &src[start..start + src[start..].find("\n}\n").expect("fn end")];
         let canon = body.find("canonical_phrase(").expect("typed phrase is canonicalised");
@@ -3718,7 +3747,7 @@ mod tests {
     fn the_sidecar_is_written_before_the_master_file_moves() {
         let src = include_str!("recovery.rs");
         for (sig, write) in [
-            ("async fn apply_local_unlock_wrap(", "install_recovered_mnemonic("),
+            ("async fn apply_local_unlock_wrap<", "install_recovered_mnemonic("),
             ("async fn rewrap_existing_master(", "reseal_master_file("),
         ] {
             let start = src.find(sig).expect("fn present");
@@ -3728,6 +3757,13 @@ mod tests {
             assert!(sidecar < moved, "{sig}: sidecar must precede the master-file rewrite");
         }
     }
+}
+
+/// The folder guard as the journeys check it: every own drive's seal opens,
+/// under the row's password, to the folder key `master` derives.
+#[cfg(test)]
+pub(crate) async fn validate_folders_for_journey(pool: &SqlitePool, account_id: &str, master: &str) -> Result<()> {
+    validate_master_against_existing_folders(pool, account_id, master, GuardFlow::Seal).await
 }
 
 /// Every [`cache_mnemonic_in_keychain`] call in this test process, by
@@ -3758,10 +3794,63 @@ pub(crate) mod keychain_mirror {
     pub(crate) fn forget(account_id: &str) {
         log().lock().unwrap().remove(account_id);
     }
+
+    /// Accounts whose recorded copy stands in for the OS keychain.
+    fn serving() -> &'static Mutex<std::collections::HashSet<String>> {
+        static SERVING: OnceLock<Mutex<std::collections::HashSet<String>>> = OnceLock::new();
+        SERVING.get_or_init(|| Mutex::new(std::collections::HashSet::new()))
+    }
+
+    /// From now on, `account_id`'s recorded copy is what a restart reads
+    /// from the OS keychain (`session_restore`), and sign-out deletes it.
+    /// Opt-in per account, so no other test's restore sees a keychain hit.
+    pub(crate) fn serve_as_keychain(account_id: &str) {
+        serving().lock().unwrap().insert(account_id.to_string());
+    }
+
+    /// The copy a keychain read returns for an opted-in account.
+    pub(crate) fn keychain_read(account_id: &str) -> Option<zeroize::Zeroizing<String>> {
+        if serving().lock().unwrap().contains(account_id) {
+            last(account_id)
+        } else {
+            None
+        }
+    }
+
+    /// Sign-out deleted the keychain entry: an opted-in account's copy goes.
+    pub(crate) fn keychain_delete(account_id: &str) {
+        if serving().lock().unwrap().contains(account_id) {
+            forget(account_id);
+        }
+    }
 }
 
 /// Release builds record nothing.
 #[cfg(not(test))]
 mod keychain_mirror {
     pub(super) fn record(_account_id: &str, _mnemonic: &str) {}
+}
+
+#[cfg(test)]
+impl PostUnlockSync for tauri::test::MockRuntime {
+    fn start_sync_after_unlock(_app: tauri::AppHandle<Self>, account_id: String) {
+        post_unlock_sync_requests::record(&account_id);
+    }
+}
+
+/// Accounts an unlock asked to start sync for, in this test process.
+#[cfg(test)]
+pub(crate) mod post_unlock_sync_requests {
+    use std::sync::Mutex;
+
+    static REQUESTS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+    pub(super) fn record(account_id: &str) {
+        REQUESTS.lock().unwrap().push(account_id.to_string());
+    }
+
+    /// How many times sync init was requested for `account_id`.
+    pub(crate) fn count(account_id: &str) -> usize {
+        REQUESTS.lock().unwrap().iter().filter(|a| *a == account_id).count()
+    }
 }

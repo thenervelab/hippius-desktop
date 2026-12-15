@@ -82,7 +82,7 @@ fn assert_propagates(body: &str, needle: &str, what: &str) {
 #[test]
 fn unlock_path_validates_the_recovered_master_before_installing_it() {
     let src = source("src/recovery.rs");
-    let body = without_comments(slice_between(&src, "pub async fn recover_mnemonic(", "fn spawn_post_unlock_sync_init("));
+    let body = without_comments(slice_between(&src, "pub async fn recover_mnemonic<", "fn spawn_post_unlock_sync_init<"));
     let body = body.as_str();
 
     let guard = position(
@@ -117,7 +117,7 @@ fn seal_and_upload_probes_for_an_existing_blob_immediately_before_the_post() {
     let src = source("src/recovery.rs");
     let body = without_comments(slice_between(
         &src,
-        "pub async fn seal_and_upload_mnemonic(",
+        "pub async fn seal_and_upload_mnemonic<",
         "pub struct RecoveryRotationResult",
     ));
     let body = body.as_str();

@@ -355,13 +355,28 @@ struct ExchangeUser {
 }
 
 /// An account the server vouched for, not yet persisted.
-struct SignedInAccount {
+pub(crate) struct SignedInAccount {
     token: String,
     user_id: i64,
     username: String,
     email: String,
     substrate_address: String,
     provider: String,
+}
+
+#[cfg(test)]
+impl SignedInAccount {
+    /// An OAuth account as the server vouches for it after the code exchange.
+    pub(crate) fn for_test(substrate_address: &str, token: &str) -> Self {
+        Self {
+            token: token.into(),
+            user_id: 7,
+            username: "journey".into(),
+            email: "journey@example.com".into(),
+            substrate_address: substrate_address.into(),
+            provider: "google".into(),
+        }
+    }
 }
 
 /// A [`SignedInAccount`] waiting for the user's "Sign in".
@@ -836,8 +851,10 @@ pub async fn cancel_oauth_sign_in(state: tauri::State<'_, crate::app_state::AppS
 
 /// Persist a sign-in the server vouched for and make it the active
 /// account. Returns the session for the frontend.
-async fn commit_sign_in(
-    app: &tauri::AppHandle,
+///
+/// Generic over the runtime so the sign-in journeys can run it on a mock app.
+pub(crate) async fn commit_sign_in<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
     state: &tauri::State<'_, crate::app_state::AppState>,
     account: SignedInAccount,
 ) -> Result<OAuthSessionResult, AppError> {

@@ -59,6 +59,8 @@ pub async fn auth_logout_internal(state: &crate::app_state::AppState, account_id
     if let Err(e) = crate::auth::keychain::delete_mnemonic(account_id) {
         warn!(error = %e, "Failed to delete OS keychain mnemonic on logout");
     }
+    #[cfg(test)]
+    crate::recovery::keychain_mirror::keychain_delete(account_id);
 
     info!("Logout complete");
     Ok(())
@@ -78,7 +80,7 @@ pub async fn auth_logout_internal(state: &crate::app_state::AppState, account_id
 ///
 /// Best-effort: every failure is a `warn!` and sign-out continues. When no
 /// master can be resolved at all, the row stays as it was.
-pub(crate) async fn seal_drive_password_before_sign_out(state: &crate::app_state::AppState, account_id: &str) {
+pub async fn seal_drive_password_before_sign_out(state: &crate::app_state::AppState, account_id: &str) {
     let pool = match state.pool() {
         Ok(pool) => pool,
         Err(e) => {

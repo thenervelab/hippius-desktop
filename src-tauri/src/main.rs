@@ -22,6 +22,8 @@ pub mod console_access;
 pub mod crypto;
 pub mod devices;
 pub mod diagnostics;
+#[cfg(test)]
+mod drive_password_journeys;
 pub mod error;
 #[cfg(any(unix, windows))]
 pub mod finder_bridge;

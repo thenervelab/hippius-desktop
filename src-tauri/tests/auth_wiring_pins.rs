@@ -621,6 +621,10 @@ fn the_drive_password_is_never_written_unencrypted() {
             continue;
         }
         let file = strip_rust_comments(&source(&entry));
+        // A whole-file test module (`#![cfg(test)]`) has no production part.
+        if file.contains("#![cfg(test)]") {
+            continue;
+        }
         let prod = file.find("#[cfg(test)]").map_or(file.as_str(), |i| &file[..i]);
         for (i, _) in prod.match_indices("INTO hcfs_config") {
             let stmt = &prod[i..prod[i..].find('"').map_or(prod.len(), |e| i + e)];

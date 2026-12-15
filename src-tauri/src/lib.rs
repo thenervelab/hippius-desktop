@@ -47,4 +47,6 @@ pub mod vpn;
 pub mod webview_refresh;
 
 #[cfg(test)]
+mod drive_password_journeys;
+#[cfg(test)]
 mod test_helpers;

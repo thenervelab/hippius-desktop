@@ -15,7 +15,7 @@ use tracing::{info, warn};
 /// The static scope in `tauri.conf.json` only covers `$HOME/.hippius/**` (drive
 /// metadata). User-chosen sync folders live elsewhere, so we expand the scope
 /// at runtime whenever a sync path is configured or loaded.
-pub fn allow_asset_directory(app: &tauri::AppHandle, path: &str) {
+pub fn allow_asset_directory<R: tauri::Runtime>(app: &tauri::AppHandle<R>, path: &str) {
     let dir = Path::new(path);
     if !dir.exists() {
         info!("Skipping asset scope for non-existent path: {}", path);
