@@ -304,7 +304,7 @@ const FileCard: React.FC<FileCardProps> = ({
       data-drive-entry={entryKey(file)}
       data-selected={selected ? "true" : undefined}
       className={cn(
-        "group relative flex w-full flex-col items-center gap-2 rounded-[10px] p-2 transition-colors",
+        "group relative flex w-full flex-col items-center gap-5 rounded-[10px] p-2 transition-colors",
         "hover:bg-drive-muted/60",
         state === "pending" && "animate-pulse",
         state === "error" && "bg-drive-danger-soft",
@@ -327,7 +327,7 @@ const FileCard: React.FC<FileCardProps> = ({
         }
       }}
     >
-      <div className="relative flex h-24 w-full items-center justify-center">
+      <div className="relative flex h-[86px] w-full items-center justify-center">
         {shouldLoadThumbnail && displayUrl && !displayFailed ? (
           <div className="relative flex h-full max-w-full overflow-hidden rounded-[8px] border border-drive-border bg-drive-overlay">
             {/* eslint-disable-next-line @next/next/no-img-element */}

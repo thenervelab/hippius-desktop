@@ -208,7 +208,7 @@ const CardView: FC<CardViewProps> = ({
           empty space was never a target. */}
       <div className="w-full relative">
         <div className="duration-300 delay-300">
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(168px,1fr))] gap-x-2 gap-y-3 p-4">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(224px,1fr))] gap-x-2 gap-y-6 p-4">
             {files.map((file, index) => {
               let cardState: "success" | "pending" | "error" = "success";
               if (file.tempData) {

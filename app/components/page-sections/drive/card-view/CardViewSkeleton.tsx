@@ -17,8 +17,8 @@ interface CardViewSkeletonProps {
  * incoming cards will occupy.
  */
 export const FileCardSkeleton: React.FC = () => (
-  <div className="flex w-full flex-col items-center gap-2 p-2">
-    <SkeletonBlock className="h-24 w-[140px] max-w-full rounded-[8px]" />
+  <div className="flex w-full flex-col items-center gap-5 p-2">
+    <SkeletonBlock className="h-[86px] w-[140px] max-w-full rounded-[8px]" />
     <div className="flex w-full flex-col items-center gap-1.5">
       <SkeletonBlock className="h-3.5 w-4/5 rounded-full" />
       <SkeletonBlock className="h-2.5 w-1/2 rounded-full" />
@@ -42,7 +42,7 @@ const CardViewSkeleton: React.FC<CardViewSkeletonProps> = ({
         isRecentFiles ? "min-h-[12.5rem]" : "min-h-[43.75rem]",
       )}
     >
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(168px,1fr))] gap-x-2 gap-y-3 p-4">
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(224px,1fr))] gap-x-2 gap-y-6 p-4">
         {Array.from({ length: cards }).map((_, index) => (
           <FileCardSkeleton key={`card-skeleton-${index}`} />
         ))}
