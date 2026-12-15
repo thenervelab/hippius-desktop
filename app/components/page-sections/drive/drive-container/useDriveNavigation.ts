@@ -17,7 +17,7 @@ import {
   urlAfterOpen,
 } from "../driveTrail";
 import { highlightRequestFromUrl } from "../highlightEntry";
-import { resolvePendingFolder, shouldOpenFromUrl } from "../openFolderPath";
+import { resolvePendingFolder, rowsOfDrive, shouldOpenFromUrl } from "../openFolderPath";
 import type { DriveListing } from "./useDriveListing";
 import type { DriveRouteState } from "./useDriveRouteState";
 import type { DriveSetup } from "./useDriveSetup";
@@ -66,6 +66,7 @@ export function useDriveNavigation({
     urlOpenSubfolder,
     urlOpenFile,
     isNested,
+    isRemoteRoot,
   } = route;
   const { allData, isLoading } = listing;
   const { setShowPrivateStartSyncingSelector } = setup;
@@ -297,6 +298,13 @@ export function useDriveNavigation({
     setSharedDriveNames,
   ]);
 
+  // The open drive's own rows. Memoized: `resolvePendingFolder` tells one
+  // listing from the next by identity.
+  const openDriveRows = useMemo(
+    () => rowsOfDrive(allData, isRemoteRoot ? null : activeSyncFolderLabel),
+    [allData, isRemoteRoot, activeSyncFolderLabel],
+  );
+
   // Step into the requested folder the way a click on its row does, so the
   // URL is built by the same code and nothing about it is guessed here. A
   // deeper path ("Photos/2024") continues from that row's URL exactly as a
@@ -308,10 +316,10 @@ export function useDriveNavigation({
     if (!wanted || isNested || isOnLocalView || isLoading) return;
     // A page rooted at a folder jumps straight there (below).
     if (pinnedOpenFolder(pinned, wanted.path)) return;
-    const next = resolvePendingFolder(wanted, allData, getParam, basePath);
+    const next = resolvePendingFolder(wanted, openDriveRows, getParam, basePath);
     pendingSubfolderRef.current = next.pending;
     if (next.url) router.push(next.url);
-  }, [allData, isNested, isOnLocalView, isLoading, router, getParam, basePath, pinned, pendingSubfolderRef]);
+  }, [openDriveRows, isNested, isOnLocalView, isLoading, router, getParam, basePath, pinned, pendingSubfolderRef]);
 
   // A page rooted at a folder inside a drive (captures kept in a folder of
   // another drive) lists that folder and what is under it, never the rest of
