@@ -361,11 +361,11 @@ const FileCard: React.FC<FileCardProps> = ({
               <>
                 <div className="absolute inset-0 bg-[radial-gradient(circle,_var(--drive-border)_1px,transparent_1.2px)] [background-size:16px_16px]" />
                 <div className="relative flex size-10 items-center justify-center rounded-[10px] bg-drive-accent shadow-raised">
-                  <Icon aria-hidden className="size-6 text-drive-on-accent" fill="currentColor" />
+                  <Icon aria-hidden className="size-6 text-drive-on-accent" />
                 </div>
               </>
             ) : (
-              <Icon aria-hidden className={cn("relative size-10", color)} fill="currentColor" />
+              <Icon aria-hidden className={cn("relative size-10", color)} />
             )}
           </div>
         )}
