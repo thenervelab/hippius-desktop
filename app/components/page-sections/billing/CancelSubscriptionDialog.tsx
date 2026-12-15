@@ -62,8 +62,8 @@ const CancelSubscriptionDialog: FC<CancelSubscriptionDialogProps> = ({
       }
     } catch (error) {
       console.error("Error getting customer portal:", error);
-      // A refused portal link (or a rejected session) carries Rust's own
-      // sentence saying why; anything else keeps the generic one.
+      // A refused portal link carries Rust's own sentence saying why
+      // (`UntrustedPaymentLink`); anything else keeps the generic one.
       toast.error(
         userFacingErrorOr(
           error,
