@@ -86,6 +86,10 @@ interface CardViewProps {
    * resolve a folder row's share path — its name alone is only the basename.
    */
   currentSubfolderPath?: string | null;
+  /** The drive's owner, who a file with no recorded uploader is put down to. */
+  driveOwnerSs58?: string;
+  /** The drive owner's display name when known. */
+  driveOwnerName?: string;
 }
 
 const CardView: FC<CardViewProps> = ({
@@ -96,6 +100,8 @@ const CardView: FC<CardViewProps> = ({
   loadMore,
   isLoadingMore = false,
   currentSubfolderPath,
+  driveOwnerSs58,
+  driveOwnerName,
 }) => {
   // Sentinel ref for infinite scroll — enter-transition-gated (see the hook).
   const sentinelRef = useRef<HTMLDivElement>(null);
@@ -245,6 +251,8 @@ const CardView: FC<CardViewProps> = ({
                     file={file}
                     state={cardState}
                     memberDrive={isMemberDriveLabel(file.label, memberDriveLabels)}
+                    driveOwnerSs58={driveOwnerSs58}
+                    driveOwnerName={driveOwnerName}
                     onClick={(e) => {
                       // Don't handle card clicks if dropdown menu is open
                       if (openMenuIndex === index) {
