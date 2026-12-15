@@ -104,7 +104,12 @@ pub async fn logout_full(app: tauri::AppHandle, account_id: String) -> Result<()
     // 1d. Seal this account's share keys still stored in plaintext (from an
     //     older install) while its phrase is in memory: step 2 removes it,
     //     and nothing could seal them after. Best effort (F-32).
+    //     First finish a move of share keys to the current recovery phrase
+    //     that failed earlier in the session: the cached key step 2a drops
+    //     may be the only one that opens those rows. Bounded and best
+    //     effort; sign-out goes on either way.
     let state = app.state::<crate::app_state::AppState>();
+    crate::shares::keystore::finish_share_key_move_before_sign_out(&state, &account_id).await;
     crate::shares::keystore::seal_plaintext_rows_before_sign_out(&state, &account_id).await;
 
     // 2. Clear auth state. PROPAGATE a failure here instead of swallowing it:

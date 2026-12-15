@@ -69,6 +69,28 @@ fn logout_full_seals_plaintext_share_keys_before_auth_clear() {
     assert!(seal < auth_clear, "the share keys must be sealed while the phrase is still in memory");
 }
 
+/// `logout_full` finishes a pending move of share keys to the current
+/// recovery phrase before the session is cleared and before the cached key is
+/// dropped: that key may be the only one that opens rows not yet moved, and
+/// after sign-out nothing could move them.
+#[test]
+fn logout_full_finishes_a_pending_share_key_move_before_dropping_the_key() {
+    let start = LOGOUT_RS.find("pub async fn logout_full").expect("logout_full exists");
+    let end = start + LOGOUT_RS[start..].find("\n}\n").expect("logout_full ends");
+    let body = &LOGOUT_RS[start..end];
+    let finish = body
+        .find("crate::shares::keystore::finish_share_key_move_before_sign_out(&state, &account_id).await")
+        .expect("logout_full must finish a pending share key move");
+    let auth_clear = body
+        .find("auth_logout_internal(&state, &account_id).await?;")
+        .expect("logout_full clears auth");
+    let forget = body
+        .find("crate::shares::keystore::forget_seal_key(&state, &account_id)")
+        .expect("logout_full drops the cached key");
+    assert!(finish < auth_clear, "the move needs the session phrase, which the clear removes");
+    assert!(finish < forget, "the move must run before the cached key is dropped");
+}
+
 /// Signing out never deletes share keys: several accounts may take turns on
 /// one computer and each keeps its own (sealed, so locked once signed out).
 /// Removing them is the separate, explicit

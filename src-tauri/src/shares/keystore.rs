@@ -389,8 +389,86 @@ pub async fn seal_plaintext_rows_before_sign_out(state: &AppState, account_id: &
     }
 }
 
+/// How long sign-out waits for [`finish_share_key_move_before_sign_out`].
+pub const SIGN_OUT_MOVE_BUDGET: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// Finish a move of share keys to the account's current phrase that is still
+/// pending, before sign-out drops the cached key: called by `logout_full`
+/// before it clears the session.
+///
+/// A move is pending when the cached key was not derived from the session
+/// phrase in memory: [`seal_key_for`] keeps the old key cached until its rows
+/// have moved, so a cached key that differs from the session phrase's key is
+/// the marker. Once sign-out drops that key nothing can open the rows it
+/// sealed, because the next sign-in loads only the current phrase. So one
+/// more move is tried here, from memory only (no disk lookup), bounded by
+/// [`SIGN_OUT_MOVE_BUDGET`]. Best effort: a failure or a timeout is logged
+/// and sign-out goes on; the rows are left as they were, never deleted.
+pub async fn finish_share_key_move_before_sign_out(state: &AppState, account_id: &str) {
+    finish_share_key_move_within(state, account_id, SIGN_OUT_MOVE_BUDGET).await;
+}
+
+async fn finish_share_key_move_within(state: &AppState, account_id: &str, budget: std::time::Duration) {
+    let owner = crate::auth::account_key::account_key(account_id);
+    let session_phrase: Option<Zeroizing<String>> = match state.auth.lock() {
+        Ok(auth) if auth.substrate_address.as_deref() == Some(account_id) => auth.mnemonic.clone(),
+        Ok(_) => None,
+        Err(e) => {
+            warn!(error = %e, "auth state poisoned; share keys not checked before sign-out");
+            return;
+        }
+    };
+    let Some(phrase) = session_phrase else {
+        return;
+    };
+    let old = match state.share_seal_keys.lock() {
+        Ok(keys) => keys.get(&owner).cloned(),
+        Err(e) => {
+            warn!(error = %e, "share seal key cache poisoned; share keys not checked before sign-out");
+            return;
+        }
+    };
+    let Some(old) = old.filter(|key| !key.derived_from(&phrase)) else {
+        return;
+    };
+    let new = match ShareSealKey::derive(&phrase, account_id) {
+        Ok(key) => key,
+        Err(e) => {
+            warn!(error = %e, "could not move share keys to the current recovery phrase before sign-out");
+            return;
+        }
+    };
+    drop(phrase);
+    let pool = match state.pool() {
+        Ok(pool) => pool,
+        Err(e) => {
+            warn!(error = %e, "no database to move share keys before sign-out");
+            return;
+        }
+    };
+    // A timeout drops the transaction, which rolls it back: nothing half-moved.
+    match tokio::time::timeout(budget, reseal_rows(pool, &owner, &old, &new)).await {
+        Ok(Ok(n)) => {
+            if n > 0 {
+                tracing::info!(rows = n, "moved this account's share keys to its current recovery phrase before sign-out");
+            }
+            // The move landed, so the new key is the one to cache (as
+            // `seal_key_for` would), for as long as the account is signed in.
+            if let Ok(mut keys) = state.share_seal_keys.lock()
+                && state.auth.lock().is_ok_and(|auth| auth.substrate_address.as_deref() == Some(account_id))
+            {
+                keys.insert(owner, new);
+            }
+        }
+        Ok(Err(e)) => warn!(error = %e, "could not move share keys to the current recovery phrase before sign-out"),
+        Err(_) => warn!("moving share keys to the current recovery phrase timed out before sign-out"),
+    }
+}
+
 /// Forget `account_id`'s cached sealing key. Called by sign-out: the rows
-/// stay, and open again once the account signs back in.
+/// stay, and open again once the account signs back in. A pending move to
+/// the current phrase is finished first, by
+/// [`finish_share_key_move_before_sign_out`].
 pub fn forget_seal_key(state: &AppState, account_id: &str) {
     let owner = crate::auth::account_key::account_key(account_id);
     if let Ok(mut at) = state.share_seal_locked_at.lock() {
@@ -2253,6 +2331,114 @@ mod tests {
                 .is_some_and(|k| k.derived_from(RECOVERED)),
             "the new key is cached once the move landed"
         );
+    }
+
+    /// A move to the replaced phrase's key that failed during the session is
+    /// finished at sign-out, before the cached old key is dropped: after the
+    /// next sign-in, which loads only the current phrase, the rows still open.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    #[expect(
+        clippy::await_holding_lock,
+        reason = "HOME_LOCK held so no master seal is found on disk; see test_helpers"
+    )]
+    async fn a_move_still_pending_at_sign_out_is_finished_before_the_key_is_dropped() {
+        const GENERATED: &str = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+        const RECOVERED: &str = "legal winner thank year wave sausage worth useful legal winner thank yellow";
+        let home = TempDir::new().expect("home");
+        let _home = crate::test_helpers::set_test_home(home.path());
+        let (_dir, pool) = fresh_pool().await;
+        let state = AppState::new();
+        state.set_pool(pool.clone());
+        state
+            .set_active_account(TEST_ACCOUNT, crate::auth::state::AuthCapabilities::default())
+            .expect("account");
+        state.auth.lock().expect("auth").mnemonic = Some(Zeroizing::new(GENERATED.to_string()));
+        keystore_for(&state, TEST_ACCOUNT)
+            .await
+            .expect("first key, cached")
+            .put("before", &ShareSecret::Public([4u8; 32]))
+            .expect("put under the first phrase");
+
+        // The move fails during the session, so the old key stays cached.
+        sqlx::query("CREATE TRIGGER refuse_moves BEFORE UPDATE ON share_keystore BEGIN SELECT RAISE(ABORT, 'refused'); END")
+            .execute(&pool)
+            .await
+            .expect("trigger");
+        state.auth.lock().expect("auth").mnemonic = Some(Zeroizing::new(RECOVERED.to_string()));
+        seal_key_for(&state, TEST_ACCOUNT).await.expect("the new key is still handed out");
+        sqlx::query("DROP TRIGGER refuse_moves").execute(&pool).await.expect("drop trigger");
+
+        // Sign-out: finish the move, clear the session, drop the key.
+        finish_share_key_move_before_sign_out(&state, TEST_ACCOUNT).await;
+        {
+            let mut auth = state.auth.lock().expect("auth");
+            auth.substrate_address = None;
+            auth.mnemonic = None;
+        }
+        forget_seal_key(&state, TEST_ACCOUNT);
+        assert!(state.share_seal_keys.lock().expect("keys").is_empty());
+
+        // The next sign-in has only the current phrase.
+        state
+            .set_active_account(TEST_ACCOUNT, crate::auth::state::AuthCapabilities::default())
+            .expect("account");
+        state.auth.lock().expect("auth").mnemonic = Some(Zeroizing::new(RECOVERED.to_string()));
+        assert_eq!(
+            keystore_for(&state, TEST_ACCOUNT)
+                .await
+                .expect("keystore")
+                .get("before")
+                .expect("opens after the next sign-in"),
+            Some(ShareSecret::Public([4u8; 32]))
+        );
+    }
+
+    /// A move that fails again at sign-out, or cannot finish in time, never
+    /// holds sign-out up, and leaves the rows exactly as they were.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    #[expect(
+        clippy::await_holding_lock,
+        reason = "HOME_LOCK held so no master seal is found on disk; see test_helpers"
+    )]
+    async fn a_move_that_fails_at_sign_out_does_not_hold_sign_out_up() {
+        const GENERATED: &str = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+        const RECOVERED: &str = "legal winner thank year wave sausage worth useful legal winner thank yellow";
+        let home = TempDir::new().expect("home");
+        let _home = crate::test_helpers::set_test_home(home.path());
+        let (_dir, pool) = fresh_pool().await;
+        let state = AppState::new();
+        state.set_pool(pool.clone());
+        state
+            .set_active_account(TEST_ACCOUNT, crate::auth::state::AuthCapabilities::default())
+            .expect("account");
+        state.auth.lock().expect("auth").mnemonic = Some(Zeroizing::new(GENERATED.to_string()));
+        keystore_for(&state, TEST_ACCOUNT)
+            .await
+            .expect("first key, cached")
+            .put("before", &ShareSecret::Public([4u8; 32]))
+            .expect("put under the first phrase");
+        let row = raw_row(&pool, "before").await;
+        sqlx::query("CREATE TRIGGER refuse_moves BEFORE UPDATE ON share_keystore BEGIN SELECT RAISE(ABORT, 'refused'); END")
+            .execute(&pool)
+            .await
+            .expect("trigger");
+        state.auth.lock().expect("auth").mnemonic = Some(Zeroizing::new(RECOVERED.to_string()));
+        seal_key_for(&state, TEST_ACCOUNT).await.expect("the new key is still handed out");
+
+        // Refused again at sign-out: logged, and sign-out goes on.
+        finish_share_key_move_before_sign_out(&state, TEST_ACCOUNT).await;
+        assert_eq!(raw_row(&pool, "before").await, row, "a failed move changes nothing");
+
+        // A database that never answers: the move gives up within its budget.
+        let held = pool.acquire().await.expect("connection");
+        let started = std::time::Instant::now();
+        finish_share_key_move_within(&state, TEST_ACCOUNT, std::time::Duration::from_millis(200)).await;
+        assert!(started.elapsed() < std::time::Duration::from_secs(5), "bounded");
+        drop(held);
+
+        forget_seal_key(&state, TEST_ACCOUNT);
+        assert!(state.share_seal_keys.lock().expect("keys").is_empty(), "the key is still dropped");
+        assert_eq!(raw_row(&pool, "before").await, row, "and the row is kept, never deleted");
     }
 
     /// An older install's plaintext rows are sealed at sign-out even when no
