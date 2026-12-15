@@ -123,6 +123,15 @@ fn symlinked_folder_refused_message(name: &str) -> String {
     format!("\"{name}\" is a shortcut to another folder, so it wasn't added. Add the folder it points to instead.")
 }
 
+/// `path` with trailing separators and `.` parts folded away, for an lstat
+/// that must not follow a link. The OS resolves a link spelled `Photos/` or
+/// `Photos/.` before `lstat` sees it, so a link picked that way would read
+/// as a plain folder; `Path::components` drops both, and is also how
+/// `file_name` and the copy name the pick.
+fn link_probe_path(path: &Path) -> PathBuf {
+    path.components().collect()
+}
+
 /// Refuse a picked path that is itself a symlink (or, on Windows, a
 /// junction: std reports both as `is_symlink`). Every add path calls this on
 /// what the person picked, before sizing or copying, so no link is ever
@@ -133,7 +142,7 @@ fn symlinked_folder_refused_message(name: &str) -> String {
 /// or dangling link says "file". `symlink_metadata` does not follow the link;
 /// a stat failure is left for the copy to report in its own words.
 async fn refuse_picked_link(source: &Path) -> Result<()> {
-    match tokio::fs::symlink_metadata(source).await {
+    match tokio::fs::symlink_metadata(link_probe_path(source)).await {
         Ok(meta) if meta.file_type().is_symlink() => {
             let name = source
                 .file_name()
@@ -751,7 +760,7 @@ fn sum_and_count_batch_std(paths: &[String]) -> (u64, u64) {
         // `symlink_metadata`: a picked link, to a file or a folder, is
         // refused by the copy, so it carries no bytes and no banner count,
         // and its target's size never reaches the gate.
-        match std::fs::symlink_metadata(p) {
+        match std::fs::symlink_metadata(link_probe_path(p)) {
             Ok(meta) if meta.file_type().is_symlink() => {}
             Ok(meta) if meta.is_dir() => {
                 let walk = walk_regular_files_stats_std(p);
@@ -1498,6 +1507,24 @@ mod tests {
             (0, 0),
             "the batch gate never sizes the link's target"
         );
+        assert_eq!(std::fs::read_dir(&sync_root).unwrap().count(), 0, "nothing lands in the drive");
+    }
+
+    /// A folder link spelled with a trailing `/` or `/.` is still a link:
+    /// the OS would resolve it before a plain `lstat` saw it.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_folder_link_with_a_trailing_separator_is_still_refused() {
+        let (_tmp, sync_root, link) = folder_link_fixture();
+        for spelled in [format!("{}/", link.display()), format!("{}/.", link.display())] {
+            let err = add_folder_internal(&sync_root, &spelled).await.expect_err("batch copy refuses it");
+            assert!(is_folder_link_refusal(&err, "Photos"), "{spelled}: got {err:?}");
+            let err = add_folder_with_app_inner(sync_root.to_str().unwrap(), &spelled, None)
+                .await
+                .expect_err("add_folder refuses it");
+            assert!(is_folder_link_refusal(&err, "Photos"), "{spelled}: got {err:?}");
+            assert_eq!(sum_and_count_batch_std(std::slice::from_ref(&spelled)), (0, 0), "{spelled}");
+        }
         assert_eq!(std::fs::read_dir(&sync_root).unwrap().count(), 0, "nothing lands in the drive");
     }
 
