@@ -111,14 +111,55 @@ describe("rows", () => {
   it("reads an invitation's stage and the time it has left", () => {
     expect(pendingStage("sent")).toBe("Invite sent");
     expect(pendingStage("awaiting_seal")).toBe("Opened");
-    expect(pendingStageHint("awaiting_seal")).toBe("They join while the app is open. Approve if they are still waiting.");
-    expect(pendingStageHint("sent")).toBeUndefined();
     expect(pendingStage("sealed")).toBe("Approved");
     expect(pendingLeft(7 * DAY - 5)).toBe("7 days left");
     expect(pendingLeft(6 * DAY + 3600)).toBe("7 days left");
     expect(pendingLeft(0)).toBe("Expired");
     expect(pendingLeft(-60)).toBe("Expired");
     expect(pendingLeft(null)).toBeNull();
+  });
+});
+
+describe("an opened invitation's hover text", () => {
+  it("says they join on their own only where Rust delivers the row automatically", () => {
+    expect(
+      pendingStageHint({
+        emailStatus: "awaiting_seal",
+        sealState: "joins-automatically",
+        approval: { approvable: true, needsAcknowledgement: false, stage: "Opened · they join while the app is open" },
+      }),
+    ).toBe("They join while the app is open. Approve if they are still waiting.");
+  });
+
+  it("gives Rust's stage on a row that needs approval, never that they join on their own", () => {
+    const hint = pendingStageHint({
+      emailStatus: "awaiting_seal",
+      sealState: "needs-approval",
+      approval: { approvable: true, needsAcknowledgement: false, stage: "Opened · needs your approval" },
+    });
+    expect(hint).toBe("Opened · needs your approval");
+    expect(hint).not.toMatch(/join while the app is open/);
+  });
+
+  it("gives Rust's warning when the row carries one", () => {
+    expect(
+      pendingStageHint({
+        emailStatus: "awaiting_seal",
+        sealState: "key-changed",
+        approval: {
+          approvable: true,
+          needsAcknowledgement: true,
+          stage: "Opened · needs your approval",
+          note: "Key changed: this isn't the account or key this invitation was delivered to or trusted for before.",
+          acknowledgeDetail: "x",
+        },
+      }),
+    ).toBe("Key changed: this isn't the account or key this invitation was delivered to or trusted for before.");
+  });
+
+  it("says nothing for a row that is not opened, or one with no decision from Rust", () => {
+    expect(pendingStageHint({ emailStatus: "sent" })).toBeUndefined();
+    expect(pendingStageHint({ emailStatus: "awaiting_seal" })).toBeUndefined();
   });
 });
 

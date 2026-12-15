@@ -141,12 +141,13 @@ export function PersonItem({ person, ctx }: { person: PanelPerson; ctx: RowConte
 }
 
 /** How far an emailed invitation has got, as a small pill. */
-function StagePill({ status }: { status?: string }) {
+function StagePill({ invite }: { invite: AccessPanelInvite }) {
+  const status = invite.emailStatus;
   const needsApproval = status === "awaiting_seal";
   const approved = status === "sealed";
   return (
     <span
-      title={pendingStageHint(status)}
+      title={pendingStageHint(invite)}
       className={cn(
         "inline-flex shrink-0 items-center rounded-full px-1.5 text-[11px] font-semibold leading-[18px]",
         needsApproval
@@ -174,7 +175,7 @@ export function PendingItem({ invite, ctx }: { invite: AccessPanelInvite; ctx: R
         onApprove={ctx.canAddAccess ? (shown) => ctx.actions.approve(invite.inviteId, who, shown) : undefined}
         meta={
           <>
-            <StagePill status={invite.emailStatus} />
+            <StagePill invite={invite} />
             {invite.pathPrefix ? <FolderTag>{invite.pathPrefix}</FolderTag> : null}
             <span className="min-w-0 truncate" title={roleLine}>
               {roleLine}

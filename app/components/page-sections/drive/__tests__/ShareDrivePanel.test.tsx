@@ -225,6 +225,7 @@ const full = () =>
         emailStatus: "awaiting_seal",
         requesterSs58: "5EPCUjPxiHAcNooYipQFWr9NmmXJKpNG5RhcntXwbtUySrgH",
         requesterKeyFingerprint: "1a2b 3c4d 5e6f 7a8b",
+        sealState: "joins-automatically",
         approval: { approvable: true, needsAcknowledgement: false, stage: "Opened · they join while the app is open" },
         expiresInSecs: 7 * DAY - 5,
       },
@@ -624,6 +625,23 @@ describe("changes are pessimistic", () => {
         fingerprint: "1a2b 3c4d 5e6f 7a8b",
         approveAnyway: false,
       }),);
+  });
+
+  it("never says an invitation that needs approval joins on its own", async () => {
+    listAccessPanelMock.mockResolvedValue(
+      panel({
+        pendingInvites: [
+          {
+            ...full().pendingInvites[0],
+            sealState: "needs-approval",
+            approval: { approvable: true, needsAcknowledgement: false, stage: "Opened · needs your approval" },
+          },
+        ],
+      }),
+    );
+    renderPanel();
+    const pending = within(await waitFor(() => group(/^Pending invites/)));
+    expect(pending.getByText("Opened")).toHaveAttribute("title", "Opened · needs your approval");
   });
 
   it("cancels an invitation", async () => {

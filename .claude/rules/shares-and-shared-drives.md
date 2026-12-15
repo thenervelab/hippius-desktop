@@ -596,7 +596,7 @@ on it) and invalidates the sharing badges. Every `awaiting_seal` row carries Rus
 (`invite_trust::approval_view`: `approvable`, `needsAcknowledgement`, `stage`, `note`,
 `acknowledgeDetail`; a store that cannot be read is `SealState::Unknown`, which needs "Approve
 anyway"), and the FE only draws it: a row with no Approve always has a `note` saying why
-(`approval_wire_keys_are_pinned`). Pinned by the
+(`approval_wire_keys_are_pinned`). The Manage access pill's hover (`pendingStageHint`) says they join while the app is open only on a `joins-automatically` row, else Rust's `note`, else its `stage` (pinned by `accessPanelView.test.ts`). Pinned by the
 `auto_seal` unit tests and `automatic_delivery_uses_the_approve_path_and_the_manager_gate`.
 
 **The Manage access panel is one list, from one Rust fold** (`ShareDrivePanel.tsx` +
