@@ -723,7 +723,7 @@ const ExpandedFolderRows: React.FC<ExpandedFolderRowsProps> = ({
               </td>
               <td className={cn(BASE_CELL_CLASS, "p-0")}>
                 <div className="flex justify-center items-center">
-                  <TableActionMenu dropdownTitle="" items={actionItems}>
+                  <TableActionMenu fileMenu dropdownTitle="" items={actionItems}>
                     <Button
                       variant="ghost"
                       size="auto"
