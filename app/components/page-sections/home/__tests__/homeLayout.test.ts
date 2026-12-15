@@ -9,7 +9,7 @@ const page = readFileSync(join(here, "../index.tsx"), "utf8")
   .replace(/^\s*\/\/.*$/gm, "");
 
 /**
- * Nothing on the home page is width-capped: the card row and Recent Files
+ * Nothing on the home page is width-capped: the card row and the Files list
  * below it both run the full width of the page column.
  *
  * The row was capped when a single card sat in it and stretched into an
@@ -18,7 +18,7 @@ const page = readFileSync(join(here, "../index.tsx"), "utf8")
  * than the page for a reason that had stopped applying.
  *
  * A page-wide cap on the WRAPPER is still wrong, and always was: it narrows
- * Recent Files too, and that table spends real width on filenames.
+ * the Files list too, and that table spends real width on names.
  */
 describe("the home page's width", () => {
   const caps = page.match(/max-w-\[[^\]]+\]/g) ?? [];
@@ -55,9 +55,10 @@ describe("the home page's width", () => {
     expect(wrapper).not.toContain("mx-auto");
   });
 
-  it("does not cap the recent-files block", () => {
-    const recent = page.slice(page.indexOf('id="recent-files"'));
-    expect(recent).not.toMatch(/max-w-\[/);
+  it("does not cap the files block", () => {
+    const files = page.slice(page.indexOf('id="files"'));
+    expect(files).toContain("<OverviewFiles");
+    expect(files).not.toMatch(/max-w-\[/);
   });
 });
 
