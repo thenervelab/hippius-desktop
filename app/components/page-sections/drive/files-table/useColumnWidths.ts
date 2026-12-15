@@ -1,32 +1,32 @@
 import { useCallback, useEffect, useState } from "react";
 
 const DEFAULT_COLUMN_WIDTHS = {
-  name: 58,
-  size: 12,
+  name: 61,
+  size: 10,
   date_uploaded: 15,
   type: 10,
-  actions: 5,
+  actions: 4,
 };
 
 /** Shared-drive listing: carve room for Added by between Size and Date.
- *  `added_by` ~18% ≈ console's `w-40` (10rem) so You/Owner/names and a
+ *  `added_by` ~17% ≈ console's `w-40` (10rem) so You/Owner/names and a
  *  middle-truncated ss58 aren't cramped; header "Added by" stays fully visible. */
 const DEFAULT_COLUMN_WIDTHS_WITH_UPLOADER = {
-  name: 42,
-  size: 11,
-  added_by: 18,
-  date_uploaded: 14,
+  name: 44,
+  size: 10,
+  added_by: 17,
+  date_uploaded: 15,
   type: 10,
-  actions: 5,
+  actions: 4,
 };
 
 const MIN_COLUMN_WIDTHS = {
   name: 23,
-  size: 10,
+  size: 8,
   added_by: 14,
-  date_uploaded: 14,
-  type: 10,
-  actions: 5,
+  date_uploaded: 12,
+  type: 8,
+  actions: 4,
 };
 
 const normalizeBaseColumnWidths = (
@@ -78,8 +78,8 @@ const getStoredBaseColumnWidths = (
     : DEFAULT_COLUMN_WIDTHS;
   if (typeof window === "undefined") return { ...defaults };
   try {
-    // v3: wider Added by default (was 14% in v2 — too narrow for ss58).
-    const key = `filesTable_baseColumnWidths_v3_${isRecentFiles ? "recent" : "main"}`;
+    // v4: the redesign's defaults, with more room for the name.
+    const key = `filesTable_baseColumnWidths_v4_${isRecentFiles ? "recent" : "main"}`;
     const stored = localStorage.getItem(key);
     if (stored) {
       return normalizeBaseColumnWidths(JSON.parse(stored), showUploadedBy);
@@ -96,7 +96,7 @@ const saveBaseColumnWidths = (
 ) => {
   if (typeof window === "undefined") return;
   try {
-    const key = `filesTable_baseColumnWidths_v3_${isRecentFiles ? "recent" : "main"}`;
+    const key = `filesTable_baseColumnWidths_v4_${isRecentFiles ? "recent" : "main"}`;
     localStorage.setItem(key, JSON.stringify(columnWidths));
   } catch {}
 };

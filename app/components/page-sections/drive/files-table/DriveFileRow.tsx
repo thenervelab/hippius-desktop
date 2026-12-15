@@ -147,15 +147,11 @@ const DriveFileRow = memo(function DriveFileRow({
         className={cn(
           FILE_TABLE_ROW_CLASS,
           rowState === "pending" && "animate-pulse",
-          rowState === "error" && "bg-red-200/20",
+          rowState === "error" && "!bg-drive-danger-soft",
           isDeleting && "opacity-50 cursor-not-allowed pointer-events-none",
           isSelectionMode && canSelectRow && "cursor-pointer",
           // A Cmd/Shift selection highlights the same way, without the mode.
           isSelectedRow && canSelectRow && FILE_TABLE_ROW_SELECTED_CLASS,
-          isSelectionMode &&
-            !isSelectedRow &&
-            canSelectRow &&
-            "hover:bg-primary-60/8",
           isSelectionMode && !canSelectRow && "opacity-50 cursor-not-allowed",
           move.isDragging && "opacity-50",
           rowDropClass(move.dropState, move.groupRole),
@@ -207,10 +203,6 @@ const DriveFileRow = memo(function DriveFileRow({
         {row.getVisibleCells().map((cell) => (
           <TableModule.Td
             className={cn(
-              // Cell base is `text-sm` so the file NAME (which inherits
-              // it) reads as first-class data; the metadata columns
-              // (size/date/type) override back to `text-xs` to stay
-              // visually secondary.
               FILE_TABLE_CELL_CLASS,
               cell.column.id === "actions" && "p-0",
               cell.column.id === "name" && "p-0 relative",

@@ -387,7 +387,7 @@ const FilesTable: FC<FilesTableProps> = memo(
           <TableModule.Tr
             key={headerGroup.id}
             draggable={false}
-            className="border-b-grey-dark-100"
+            className="border-b-drive-border"
           >
             {headerGroup.headers.map((header) => (
               <TableModule.Th
@@ -398,6 +398,8 @@ const FilesTable: FC<FilesTableProps> = memo(
                 onResizeStart={handleResizeStart}
                 preventSort={justResized}
                 disableUppercase
+                sortIcon="rotating"
+                activeSortClassName="text-drive-text"
                 // Select all, in the rail above the rows' checkboxes.
                 leading={
                   header.id === "name" && isSelectionMode ? (
