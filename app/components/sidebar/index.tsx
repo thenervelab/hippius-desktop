@@ -51,11 +51,11 @@ const Sidebar: React.FC = () => {
           ref={ref}
           className="flex min-h-0 flex-1 flex-col overflow-hidden bg-transparent"
         >
-            <div className="shrink-0 px-3 pt-0.5">
+            <div className="shrink-0 px-3 pt-0.5 pb-2">
               <SidebarNewButton collapsed={collapsed} />
             </div>
 
-            <div className="flex flex-col flex-1 min-h-0 overflow-y-auto px-3 pt-2 pb-2 overflow-x-hidden">
+            <div className="flex flex-col flex-1 min-h-0 overflow-y-auto px-3 pt-0.5 pb-2 overflow-x-hidden">
               <SidebarSearch collapsed={collapsed} />
 
               {visibleSections.map((section) => (
