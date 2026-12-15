@@ -135,6 +135,14 @@ describe("userFacingErrorOr", () => {
     expect(userFacingErrorOr(refused, FALLBACK)).toBe(refused.message);
   });
 
+  it("shows Rust's sentence when no payment page came back", () => {
+    const missing = {
+      kind: "PaymentLinkMissing",
+      message: "The payment page couldn't be started. Try again, or contact support if this keeps happening.",
+    };
+    expect(userFacingErrorOr(missing, FALLBACK)).toBe(missing.message);
+  });
+
   it("keeps the caller's fallback for any other kind or a bare string", () => {
     expect(
       userFacingErrorOr({ kind: "Api", message: "API error (HTTP 502)" }, FALLBACK),

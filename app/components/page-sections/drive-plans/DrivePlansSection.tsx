@@ -38,6 +38,7 @@ import DrivePlansGrid from "./DrivePlansGrid";
 import DriveSubscribeDialog from "./DriveSubscribeDialog";
 import type { PaymentRail } from "./PaymentMethodChoice";
 import { BILLING_ROUTE } from "@/app/lib/routes";
+import { userFacingErrorOr } from "@/lib/utils/errorUtils";
 
 /** How long to wait for the on-chain write to show up in the subscription read. */
 const CONFIRM_TIMEOUT_MS = 60_000;
@@ -227,7 +228,9 @@ const DrivePlansSection: FC<{ className?: string }> = ({ className }) => {
           setFlow({
             stage: "error",
             plan,
-            message: err.message || "The plan could not be changed.",
+            // Rust's sentence only for kinds written for the user (an
+            // expired session, say); a raw API error keeps this text.
+            message: userFacingErrorOr(err, "The plan could not be changed."),
           }),
       },
     );
@@ -247,7 +250,9 @@ const DrivePlansSection: FC<{ className?: string }> = ({ className }) => {
           void openUrl(out.checkout_url);
         },
         onError: (err) =>
-          toast.error(err.message || "Could not start the card payment"),
+          toast.error(
+            userFacingErrorOr(err, "Could not start the card payment"),
+          ),
       },
     );
   };
@@ -257,7 +262,9 @@ const DrivePlansSection: FC<{ className?: string }> = ({ className }) => {
       onSuccess: () => setPending({ kind: "cancel", startedAt: Date.now() }),
       onError: (err) => {
         setConfirmCancel(false);
-        toast.error(err.message || "Could not cancel the subscription");
+        toast.error(
+          userFacingErrorOr(err, "Could not cancel the subscription"),
+        );
       },
     });
   };

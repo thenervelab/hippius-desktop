@@ -97,8 +97,10 @@ export default function SubscriptionPlansSection() {
         }
       }
     } catch (error) {
-      // A refused checkout link carries Rust's own sentence saying why
-      // (`UntrustedPaymentLink`); anything else keeps the generic one.
+      // Rust says why in its own sentence when it can (a refused or missing
+      // checkout link, an expired session); anything else keeps the generic
+      // one. Rust never answers without a link, so this catch is the only
+      // way a press that opened nothing ends.
       toast.error(
         userFacingErrorOr(
           error,

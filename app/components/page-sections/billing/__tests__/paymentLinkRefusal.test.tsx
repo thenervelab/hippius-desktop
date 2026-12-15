@@ -3,8 +3,9 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 
 // The plan and cancellation screens open a payment page the billing API
-// names. When Rust refuses that link it says why, and the toast must carry
-// that sentence; any other failure keeps the screen's own generic text.
+// names. When Rust refuses that link, finds none, or the session has expired,
+// it says why, and the toast must carry that sentence; any other failure (a
+// raw API error included) keeps the screen's own generic text.
 
 const { invoke, openUrl, toast } = vi.hoisted(() => ({
   invoke: vi.fn(),
@@ -47,6 +48,15 @@ const REFUSED = {
   message:
     "This payment page could not be verified as Stripe's, so it was not opened. Try again, or contact support if this keeps happening.",
 };
+const MISSING = {
+  kind: "PaymentLinkMissing",
+  message:
+    "The payment page couldn't be started. Try again, or contact support if this keeps happening.",
+};
+const SESSION = {
+  kind: "SessionRejected",
+  message: "Your session has expired. Sign in again to load this.",
+};
 const OTHER = { kind: "Api", message: "API error (HTTP 502): bad gateway" };
 
 /** Route `invoke` so only the payment command fails, with `error`. */
@@ -78,6 +88,19 @@ describe("SubscriptionPlansSection payment-link errors", () => {
     expect(openUrl).not.toHaveBeenCalled();
   });
 
+  it("says why when the API answered without a checkout page", async () => {
+    failPaymentCommandWith("create_subscription", MISSING);
+    subscribe();
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(MISSING.message));
+    expect(openUrl).not.toHaveBeenCalled();
+  });
+
+  it("asks to sign in again when the session has expired", async () => {
+    failPaymentCommandWith("create_subscription", SESSION);
+    subscribe();
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(SESSION.message));
+  });
+
   it("keeps the generic text for any other failure", async () => {
     failPaymentCommandWith("create_subscription", OTHER);
     subscribe();
@@ -100,6 +123,19 @@ describe("CancelSubscriptionDialog payment-link errors", () => {
     confirmCancel();
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(REFUSED.message));
     expect(openUrl).not.toHaveBeenCalled();
+  });
+
+  it("says why when the API answered without a portal page", async () => {
+    failPaymentCommandWith("get_customer_portal_url", MISSING);
+    confirmCancel();
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(MISSING.message));
+    expect(openUrl).not.toHaveBeenCalled();
+  });
+
+  it("asks to sign in again when the session has expired", async () => {
+    failPaymentCommandWith("get_customer_portal_url", SESSION);
+    confirmCancel();
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(SESSION.message));
   });
 
   it("keeps the generic text for any other failure", async () => {

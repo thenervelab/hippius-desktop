@@ -59,10 +59,23 @@ pub fn url_with_params(base: &str, path: &str, params: &[(&str, &str)]) -> Strin
 }
 
 /// Structured error from API calls.
+///
+/// Converting to [`crate::error::AppError`] is where a session problem gets
+/// its own kind: an HTTP 401 and [`ApiError::NoToken`] both become
+/// `SessionRejected` (the indexer's rule, so every screen says "sign in
+/// again" the same way), [`ApiError::KeychainLocked`] becomes
+/// `KeychainUnavailable`. A caller that needs the raw status (a 401 read as
+/// a refusal, say) matches on `Http` before converting.
 #[derive(Debug)]
 pub enum ApiError {
     /// HTTP error with status code and body.
     Http { status: u16, body: String },
+    /// No API token is stored for the session account: signing in again is
+    /// the fix.
+    NoToken,
+    /// The OS keychain holding the token could not be read. Retryable, and
+    /// never a reason to sign in again.
+    KeychainLocked,
     /// Network or serialization error.
     Other(String),
 }
@@ -71,6 +84,8 @@ impl std::fmt::Display for ApiError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             ApiError::Http { status, body } => write!(f, "HTTP {status}: {body}"),
+            ApiError::NoToken => write!(f, "No auth token found — please log in"),
+            ApiError::KeychainLocked => write!(f, "The system keychain is locked"),
             ApiError::Other(msg) => write!(f, "{msg}"),
         }
     }
@@ -105,10 +120,17 @@ pub async fn get_auth_token_for_account(pool: &SqlitePool, account_id: &crate::a
     let row = crate::auth::auth_session_repo::get_token_and_expiry(pool, account_id)
         .await
         .map_err(|e| ApiError::Other(format!("DB error: {e}")))?;
+    token_from_status(row)
+}
 
+/// The token in a session lookup, or why there is none. A locked keychain is
+/// kept apart from a missing token: the token likely still exists, so the
+/// user is asked to unlock, not to sign in again.
+fn token_from_status(row: Option<crate::auth::auth_session_repo::TokenStatus>) -> Result<String, ApiError> {
     match row {
+        Some(status) if status.keychain_unavailable => Err(ApiError::KeychainLocked),
         Some(crate::auth::auth_session_repo::TokenStatus { token: Some(token), .. }) if !token.is_empty() => Ok(token),
-        _ => Err(ApiError::Other("No auth token found — please log in".into())),
+        _ => Err(ApiError::NoToken),
     }
 }
 
@@ -365,6 +387,39 @@ mod tests {
     fn api_error_other_display() {
         let err = ApiError::Other("connection refused".into());
         assert_eq!(format!("{err}"), "connection refused");
+    }
+
+    // -----------------------------------------------------------------------
+    // Session token lookup
+    // -----------------------------------------------------------------------
+
+    fn status(token: Option<&str>, keychain_unavailable: bool) -> Option<crate::auth::auth_session_repo::TokenStatus> {
+        Some(crate::auth::auth_session_repo::TokenStatus {
+            token: token.map(str::to_owned),
+            expiry_ms: None,
+            keychain_unavailable,
+        })
+    }
+
+    #[test]
+    fn a_stored_token_is_returned() {
+        assert_eq!(token_from_status(status(Some("tok"), false)).unwrap(), "tok");
+    }
+
+    /// No session row, no token, or an empty one: signing in again is the
+    /// fix, so all three are `NoToken` (and so `SessionRejected` on screen).
+    #[test]
+    fn a_missing_token_is_no_token() {
+        for row in [None, status(None, false), status(Some(""), false)] {
+            assert!(matches!(token_from_status(row), Err(ApiError::NoToken)));
+        }
+    }
+
+    /// A locked keychain is not a missing token: it must never tell the user
+    /// to sign in again.
+    #[test]
+    fn a_locked_keychain_is_not_a_missing_token() {
+        assert!(matches!(token_from_status(status(None, true)), Err(ApiError::KeychainLocked)));
     }
 
     #[test]
