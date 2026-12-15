@@ -5,6 +5,12 @@ import * as TableModule from "@/components/ui/alt-table";
 import { cn } from "@/lib/utils";
 import Skeleton from "@/components/ui/skeleton";
 
+import {
+  FILE_TABLE_CELL_CLASS,
+  FILE_TABLE_HEADER_CELL_CLASS,
+  FILE_TABLE_STRIPE_CLASS,
+} from "./fileTableStyles";
+
 interface FilesTableSkeletonProps {
   isRecentFiles?: boolean;
   rows?: number;
@@ -16,20 +22,20 @@ interface FilesTableSkeletonProps {
 // the skeleton sits at the same column widths as the real table — when the
 // data loads the columns don't shift.
 const COLUMN_WIDTHS: Record<string, number> = {
-  name: 47,
-  size: 13,
-  date_uploaded: 18,
-  type: 17,
-  actions: 5,
+  name: 61,
+  size: 10,
+  date_uploaded: 15,
+  type: 10,
+  actions: 4,
 };
 
 const COLUMN_WIDTHS_WITH_UPLOADER: Record<string, number> = {
-  name: 42,
-  size: 11,
-  added_by: 18,
-  date_uploaded: 14,
+  name: 44,
+  size: 10,
+  added_by: 17,
+  date_uploaded: 15,
   type: 10,
-  actions: 5,
+  actions: 4,
 };
 
 const BASE_COLUMNS: Array<{
@@ -39,7 +45,7 @@ const BASE_COLUMNS: Array<{
 }> = [
   { id: "name", label: "Name", skeletonWidth: "70%" },
   { id: "size", label: "Size", skeletonWidth: "55%" },
-  { id: "date_uploaded", label: "Date Uploaded", skeletonWidth: "65%" },
+  { id: "date_uploaded", label: "Date Added", skeletonWidth: "65%" },
   { id: "type", label: "File Type", skeletonWidth: "50%" },
   { id: "actions", label: "", skeletonWidth: "20px" },
 ];
@@ -51,7 +57,7 @@ const UPLOADER_COLUMN = {
 };
 
 const SKELETON_BAR_CLASS =
-  "rounded-full bg-grey-80 dark:bg-black-300 animate-pulse";
+  "rounded-full bg-drive-skeleton animate-pulse";
 
 /**
  * Table-shaped skeleton rendered while the real FilesTable data is loading.
@@ -88,10 +94,7 @@ const FilesTableSkeleton: React.FC<FilesTableSkeletonProps> = ({
   >
     <div className="w-full relative">
       <TableModule.TableWrapper
-        className={cn(
-          "duration-300 delay-300 bg-white border-grey-dark-100 rounded-[8px] dark:bg-black-600 dark:border-black-300",
-          !isRecentFiles && "rounded-none border-0 bg-transparent",
-        )}
+        className="rounded-none border-0 bg-transparent"
       >
         <table
           className="w-full table-fixed border-collapse"
@@ -105,21 +108,19 @@ const FilesTableSkeleton: React.FC<FilesTableSkeletonProps> = ({
               />
             ))}
           </colgroup>
-          <thead
-            className={cn(
-              "bg-table-header dark:bg-transparent",
-              !isRecentFiles && "!bg-transparent",
-            )}
-          >
-            <tr className="border-b border-grey-dark-100 dark:border-black-300">
+          <thead>
+            <tr className="border-b border-drive-border">
               {columns.map((col) => (
                 <th
                   key={col.id}
                   className={cn(
-                    "h-8 px-2 py-2 border-x-0 border-r last:border-r-0 border-grey-dark-100 text-grey-dark-600 font-semibold text-xs text-left dark:bg-black-600 dark:border-black-300 dark:text-grey-dark-300",
+                    FILE_TABLE_HEADER_CELL_CLASS,
+                    "text-left hover:bg-transparent",
+                    // Past the rail, as in the real header.
+                    col.id === "name" && "pl-9",
                   )}
                 >
-                  <span className="uppercase">{col.label}</span>
+                  {col.label}
                 </th>
               ))}
             </tr>
@@ -128,13 +129,14 @@ const FilesTableSkeleton: React.FC<FilesTableSkeletonProps> = ({
             {Array.from({ length: rows ?? (isRecentFiles ? 5 : 8) }).map((_, rowIndex) => (
               <tr
                 key={`skeleton-row-${rowIndex}`}
-                className="border-b-0 odd:bg-grey-light-200 even:bg-grey-light-400 dark:odd:bg-black-500 dark:even:bg-black-primary-bg"
+                className={cn("border-b-0", FILE_TABLE_STRIPE_CLASS)}
               >
                 {columns.map((col) => (
                   <td
                     key={`skeleton-cell-${rowIndex}-${col.id}`}
                     className={cn(
-                      "px-2 py-[10px] h-9 border-x-0 border-r last:border-r-0 border-grey-dark-100 dark:border-black-300",
+                      FILE_TABLE_CELL_CLASS,
+                      col.id === "name" && "pl-9",
                       col.id === "actions" && "text-center px-0",
                     )}
                   >
@@ -194,7 +196,7 @@ export const FolderRowsSkeleton: React.FC<{
         renderRow({
           key: `folder-skeleton-row-${rowIndex}`,
           className:
-            "border-b-0 odd:bg-grey-light-200 even:bg-grey-light-400 dark:odd:bg-black-500 dark:even:bg-black-primary-bg",
+            cn("border-b-0", FILE_TABLE_STRIPE_CLASS),
           children: orderedColumnIds.map((columnId) => {
             const isName = columnId === "name";
             const isActions = columnId === "actions";
@@ -202,14 +204,14 @@ export const FolderRowsSkeleton: React.FC<{
               <td
                 key={`folder-skeleton-${rowIndex}-${columnId}`}
                 className={cn(
-                  "px-2 py-[10px] h-9 border-x-0 border-r last:border-r-0 border-grey-dark-100 dark:border-black-300",
+                  FILE_TABLE_CELL_CLASS,
                   isActions && "text-center px-0",
                   isName && "p-0",
                 )}
               >
                 {isName ? (
                   <div
-                    className="flex items-center py-[5px] pr-2"
+                    className="flex min-h-[26px] items-center pr-2"
                     style={{ paddingLeft: `${nameIndentPx}px` }}
                   >
                     <Skeleton

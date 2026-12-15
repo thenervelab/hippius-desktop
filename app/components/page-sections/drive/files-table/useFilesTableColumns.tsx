@@ -115,7 +115,7 @@ export function useFilesTableColumns({
         syncPath: file.label ? drivePaths[file.label] : undefined,
       });
       return (
-        <div className="flex items-center min-w-0 gap-2 py-[5px] pl-2 pr-2">
+        <div className="flex min-h-[26px] min-w-0 items-center gap-2 px-2 py-[3px]">
           {isSelectionMode ? (
             <RailCheckbox>
               {/* A folder is selected by its path, as the row's own click and
@@ -160,7 +160,7 @@ export function useFilesTableColumns({
               // No `truncate` here: the label shortens itself in the middle,
               // and an end ellipsis on top of it drew a second "…".
               return (
-                <div className="text-grey-dark-800 text-xs font-medium min-w-0 overflow-hidden whitespace-nowrap tracking-[-0.24px]">
+                <div className="min-w-0 overflow-hidden whitespace-nowrap text-body-04 text-drive-text-subtle">
                   <UploaderCell
                     uploadedBy={file.uploadedBy}
                     uploadedByName={file.uploadedByName}
@@ -237,7 +237,7 @@ export function useFilesTableColumns({
           if (cell.row.original.tempData) return "...";
           if (omitsBilledSize(status)) {
             return (
-              <div className="truncate text-grey-dark-800 text-xs">—</div>
+              <div className={FILE_TABLE_META_TEXT_CLASS}>—</div>
             );
           }
           // An empty folder is "0 B", as on the web; any other missing size is unknown.
@@ -252,18 +252,18 @@ export function useFilesTableColumns({
       }),
       ...uploaderColumn,
       columnHelper.accessor("createdAt", {
-        header: "Date Uploaded",
+        header: "Date Added",
         enableSorting: true,
         id: "date_uploaded",
         cell: (cell) => {
           const createdAt = cell.row.original.createdAt;
           return createdAt === 0 ? (
-            <div className="truncate text-grey-dark-800 text-xs">—</div>
+            <div className={FILE_TABLE_META_TEXT_CLASS}>—</div>
           ) : (
             <div className="truncate">
               <FormattedTimestamp
                 timestamp={createdAt}
-                className="text-grey-dark-800 text-xs font-medium tracking-[-0.24px]"
+                className="text-body-04 text-drive-text-subtle"
               />
             </div>
           );
@@ -340,7 +340,7 @@ export function useFilesTableColumns({
                 <Button
                   variant="ghost"
                   size="auto"
-                  className="h-6 w-6 p-0 text-grey-70 action-menu-area"
+                  className="action-menu-area size-6 p-0 text-drive-icon"
                 >
                   <MoreVertical className="size-4" />
                 </Button>

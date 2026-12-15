@@ -48,7 +48,12 @@ import type { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
 import { preserveClosestScrollPosition } from "./preserveClosestScrollPosition";
 import MoveTr from "../move/MoveTr";
 import MoveDropTr from "../move/MoveDropTr";
-import { FILE_TABLE_ROW_CLASS, FILE_TABLE_ROW_SELECTED_CLASS } from "./fileTableStyles";
+import {
+  FILE_TABLE_CELL_CLASS,
+  FILE_TABLE_ROW_CLASS,
+  FILE_TABLE_ROW_SELECTED_CLASS,
+  FILE_TABLE_STRIPE_CLASS,
+} from "./fileTableStyles";
 
 const TIME_BEFORE_ERR = 30 * 60 * 1000;
 const MAX_INLINE_DEPTH = 8;
@@ -57,22 +62,19 @@ const MAX_INLINE_DEPTH = 8;
 // bound makes the expand feel intentional. Tweak as needed.
 const MIN_SKELETON_DURATION_MS = 200;
 // Child rows need to align against the parent row's existing name-cell
-// layout: 8px left padding, then a 20px icon, then an 8px gap before
-// the label. That means:
-// - a depth-0 child chevron should start at the same x-position as the
-//   parent icon
+// layout: 8px left padding, a 20px chevron slot, an 8px gap, a 16px icon,
+// then an 8px gap before the label. That means:
+// - a depth-0 child chevron should sit under the parent icon
 // - a depth-0 child file/folder icon should start at the same
 //   x-position as the parent text
-// Each deeper level repeats that same 28px step (20px chevron slot +
-// 8px gap).
+// Each deeper level repeats that same 24px step (16px icon + 8px gap).
 const BASE_CHILD_INDENT_PX = 8;
-const DEPTH_INDENT_PX = 28;
+const DEPTH_INDENT_PX = 24;
 
 // Cell classes mirror the parent <TableModule.Td> override applied in
 // DriveFileRow.tsx so vertical borders, padding, font weight, and
 // text colour all match the parent header across both themes.
-const BASE_CELL_CLASS =
-  "font-medium px-2 py-[5px] border-r last:border-r-0 border-grey-dark-100 text-grey-dark-800 text-xs dark:border-black-300 overflow-hidden";
+const BASE_CELL_CLASS = cn(FILE_TABLE_CELL_CLASS, "overflow-hidden");
 
 const resolveRelativePath = (basePath: string, entryName: string) => {
   const normalizedName = entryName.replace(/^\/+|\/+$/g, "");
@@ -417,12 +419,13 @@ const ExpandedFolderRows: React.FC<ExpandedFolderRowsProps> = ({
           // a fixed colour that breaks the pattern. nth-child counts all
           // flat <tr> siblings in the shared tbody, so this lands on the
           // correct stripe for its position.
-          "border-b-0 odd:bg-grey-light-200 even:bg-grey-light-400 dark:odd:bg-black-500 dark:even:bg-black-primary-bg",
+          "border-b-0",
+          FILE_TABLE_STRIPE_CLASS,
         )}
       >
         <td className={cn(BASE_CELL_CLASS, "p-0 relative")}>
           <div
-            className="flex items-center min-w-0 gap-2 py-[5px] pr-2 text-grey-60"
+            className="flex min-h-[26px] min-w-0 items-center gap-2 py-[3px] pr-2 text-drive-text-subtle"
             style={depthIndentStyle}
           >
             <span className="w-5 shrink-0" aria-hidden />
@@ -601,15 +604,11 @@ const ExpandedFolderRows: React.FC<ExpandedFolderRowsProps> = ({
               className={cn(
                 FILE_TABLE_ROW_CLASS,
                 rowState === "pending" && "animate-pulse",
-                rowState === "error" && "bg-red-200/20",
+                rowState === "error" && "!bg-drive-danger-soft",
                 isDeleting &&
                   "opacity-50 cursor-not-allowed pointer-events-none",
                 isSelectionMode && canSelect && "cursor-pointer",
                 isSelected && canSelect && FILE_TABLE_ROW_SELECTED_CLASS,
-                isSelectionMode &&
-                  !isSelected &&
-                  canSelect &&
-                  "hover:bg-primary-60/8",
                 isSelectionMode &&
                   !canSelect &&
                   "opacity-50 cursor-not-allowed",
@@ -661,7 +660,7 @@ const ExpandedFolderRows: React.FC<ExpandedFolderRowsProps> = ({
             >
               <td className={cn(BASE_CELL_CLASS, "p-0 relative")}>
                 <div
-                  className="flex items-center min-w-0 gap-2 py-[5px] pr-2"
+                  className="flex min-h-[26px] min-w-0 items-center gap-2 py-[3px] pr-2"
                   style={depthIndentStyle}
                 >
                   {isSelectionMode ? (
@@ -713,7 +712,7 @@ const ExpandedFolderRows: React.FC<ExpandedFolderRowsProps> = ({
                 ) : (
                   <FormattedTimestamp
                     timestamp={childFile.createdAt}
-                    className="text-grey-dark-800 text-xs font-medium tracking-[-0.24px]"
+                    className="text-body-04 text-drive-text-subtle"
                   />
                 )}
               </td>
@@ -728,7 +727,7 @@ const ExpandedFolderRows: React.FC<ExpandedFolderRowsProps> = ({
                     <Button
                       variant="ghost"
                       size="auto"
-                      className="h-6 w-6 p-0 text-grey-70 action-menu-area"
+                      className="action-menu-area size-6 p-0 text-drive-icon"
                     >
                       <MoreVertical className="size-4" />
                     </Button>
