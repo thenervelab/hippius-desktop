@@ -185,12 +185,12 @@ const FileStatusBadge: FC<{
       >
         <span
           data-testid={isHidden ? "sync-status-hidden" : "sync-status-excluded"}
-          className={cn(pillBase, "bg-grey-light-700 dark:bg-white/10")}
+          className={cn(pillBase, "bg-drive-muted")}
         >
           <span
             className={cn(
               pillLabel,
-              "text-grey-dark-800 dark:text-grey-dark-500",
+              "text-drive-text-muted",
             )}
           >
             {isHidden ? "Hidden" : "Excluded"}
@@ -418,7 +418,7 @@ const NameCell: FC<NameCellProps> = ({
     <span
       data-testid="name-cell-location"
       title={file.location}
-      className="ml-2 min-w-0 max-w-[45%] shrink truncate text-xs text-grey-50 dark:text-grey-dark-600"
+      className="ml-2 min-w-0 max-w-[45%] shrink truncate text-body-04 text-drive-text-subtle"
     >
       {file.location}
     </span>
@@ -436,11 +436,11 @@ const NameCell: FC<NameCellProps> = ({
           className="cursor-pointer"
         >
           <div className="flex items-center min-w-0">
-            <Icon className={cn("size-5 mr-2 flex-shrink-0", color)} />
+            <Icon className={cn("mr-2 size-4 flex-shrink-0", color)} />
             <MiddleTruncatedName
               name={rawName}
-              className="text-grey-20 dark:text-grey-light-100 transition"
-              textClassName="hover:text-primary-40 hover:underline"
+              className="text-body-04 text-drive-text transition"
+              textClassName="hover:text-drive-accent-link hover:underline"
               suffix={
                 <>
                   {/* A whole drive's row (Starred) has no folder path to
@@ -487,13 +487,13 @@ const NameCell: FC<NameCellProps> = ({
         // `group` comes from the trigger button.
         <div className="flex items-center min-w-0 w-full gap-2">
           <div className="flex items-center min-w-0 flex-1">
-            <Icon className={cn("size-5 mr-2 flex-shrink-0", color)} />
+            <Icon className={cn("mr-2 size-4 flex-shrink-0", color)} />
             <MiddleTruncatedName
               name={rawName}
-              className="text-grey-20 dark:text-grey-light-100"
+              className="text-body-04 text-drive-text"
               textClassName={cn(
                 isPreviewable &&
-                  "group-hover:text-primary-50 group-hover:underline cursor-pointer",
+                  "group-hover:text-drive-accent-link group-hover:underline cursor-pointer",
               )}
               suffix={
                 // Looks the file's links up by its drive-relative path, as
@@ -541,9 +541,9 @@ const NameCell: FC<NameCellProps> = ({
                   className="inline-flex shrink-0 items-center opacity-0 transition-opacity duration-300 group-hover:opacity-100"
                 >
                   {fileType === "video" ? (
-                    <Video className="size-4 text-primary-60" />
+                    <Video className="size-4 text-drive-icon" />
                   ) : (
-                    <Icons.EyeOutline className="size-4 text-primary-60" />
+                    <Icons.EyeOutline className="size-4 text-drive-icon" />
                   )}
                 </span>
               )}

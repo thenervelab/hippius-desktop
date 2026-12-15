@@ -1,17 +1,26 @@
 import React, { useState, useEffect } from "react";
-import { useAtomValue } from "jotai";
+import { createPortal } from "react-dom";
+import { useAtomValue, useSetAtom } from "jotai";
 import { Button } from "@/components/ui/button/NewButton";
 import { useFileSelection } from "@/app/contexts/FileSelectionContext";
 import { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
-import { FolderSymlink, MoreHorizontal, Trash2 } from "lucide-react";
+import { FolderSymlink, Link2, MoreHorizontal, Trash2, X } from "lucide-react";
 import TableActionMenu from "@/components/ui/alt-table/TableActionMenu";
 import { rowLabels, useStars } from "@/app/lib/starred/useStars";
 import { canStar } from "@/app/lib/starred/starState";
-import { starMenuItem } from "@/app/lib/starred/starMenu";
+import { starMenuItem, starMenuLabel, StarMenuIcon } from "@/app/lib/starred/starMenu";
 import { useDriveMove } from "./move/DriveMoveProvider";
 import { MOVE_DISABLED_TOOLTIP } from "@/app/lib/utils/renameGating";
 import DeleteConfirmationDialog from "./DeleteConfirmationDialog";
-import { driveTrashEnabledAtom } from "@/app/lib/global-atoms/sharesAtoms";
+import SelectionToolbar, { SelectionToolbarButton } from "./SelectionToolbar";
+import { useDockSelection } from "./SelectionToolbarSlot";
+import {
+  driveTrashEnabledAtom,
+  folderShareFeatureEnabledAtom,
+  memberFolderSharesEnabledAtom,
+  shareFeatureEnabledAtom,
+  shareModalFileAtom,
+} from "@/app/lib/global-atoms/sharesAtoms";
 import {
   deleteLabel,
   deleteScope,
@@ -24,11 +33,19 @@ import {
 } from "@/app/lib/trash/deleteMode";
 import { toast } from "sonner";
 import { useMemberDriveLabels, useWritableMemberDriveLabels } from "@/app/lib/hooks/useSharedDriveRoles";
-import { offersWriteAction } from "@/app/lib/utils/folderShareGating";
+import {
+  canShareFolder,
+  FOLDER_SHARE_DISABLED_TOOLTIP,
+  offersShareAction,
+  offersWriteAction,
+  shareTargetFor,
+} from "@/app/lib/utils/folderShareGating";
 import { trashShortcutHint, useTrashShortcuts } from "@/app/lib/hooks/useTrashShortcuts";
 
 /** Rust's sentence for the same refusal (`trash::NOT_YOURS_TO_DELETE`). */
 const NOT_YOURS_TO_DELETE = "Only the drive's owner or a manager can delete items forever.";
+/** A link is made for one file or folder at a time. */
+const SHARE_ONE_AT_A_TIME = "Share one item at a time";
 
 interface SelectionActionBarProps {
   /**
@@ -85,6 +102,31 @@ const SelectionActionBar: React.FC<SelectionActionBarProps> = ({
   const driveMove = useDriveMove();
   const offersMove = Boolean(driveMove) && selectedFiles.length > 0 && selectedFiles.every((f) => driveMove?.offersMove(f));
   const canMove = offersMove && selectedFiles.every((f) => driveMove?.canMove(f));
+  // Share via link, under each row menu's own gates: offered when every item
+  // could be shared, enabled for one.
+  const shareEnabled = useAtomValue(shareFeatureEnabledAtom);
+  const folderSharesEnabled = useAtomValue(folderShareFeatureEnabledAtom);
+  const memberFolderShares = useAtomValue(memberFolderSharesEnabledAtom);
+  const setShareModalFile = useSetAtom(shareModalFileAtom);
+  const offersShare =
+    shareEnabled &&
+    selectedFiles.length > 0 &&
+    selectedFiles.every(
+      (f) =>
+        (f.isFolder || f.syncStatus === "synced") &&
+        offersShareAction(f, memberDriveLabels, { memberFolderShares, writableMemberDriveLabels }),
+    );
+  const shareRefusal =
+    selectedFiles.length !== 1
+      ? SHARE_ONE_AT_A_TIME
+      : selectedFiles[0].isFolder && !canShareFolder(selectedFiles[0], folderSharesEnabled)
+        ? FOLDER_SHARE_DISABLED_TOOLTIP
+        : undefined;
+  const shareSelection = () => {
+    if (shareRefusal) return;
+    setShareModalFile(shareTargetFor(selectedFiles[0], basePath));
+  };
+  const toolbar = useDockSelection(isSelectionMode || selectedFiles.length > 0);
 
   // Close dialog when selection is cleared (after successful deletion)
   useEffect(() => {
@@ -137,6 +179,75 @@ const SelectionActionBar: React.FC<SelectionActionBarProps> = ({
     // Don't clear selection when user cancels dialog
   };
 
+  const deleteTitle = mode === "legacy" ? undefined : `${deleteLabel(mode)} (${trashShortcutHint(mode)})`;
+  const deleteText = isDeleting ? (mode === "trash" ? "Moving..." : "Deleting...") : deleteLabel(mode);
+
+  const dialog = (
+    <DeleteConfirmationDialog
+      open={showDeleteDialog}
+      onOpenChange={handleDialogCancel}
+      onConfirm={handleConfirmDelete}
+      isLoading={isDeleting}
+      forever={dialogForever}
+    />
+  );
+
+  if (toolbar) {
+    return (
+      <>
+        {toolbar.host &&
+          createPortal(
+            <SelectionToolbar files={selectedFiles}>
+              <SelectionToolbarButton
+                icon={<X className="size-4" />}
+                label="Clear selection"
+                onClick={clearSelection}
+                disabled={isDeleting}
+              />
+              {offersShare && (
+                <SelectionToolbarButton
+                  icon={<Link2 className="size-4" />}
+                  label="Share via link"
+                  onClick={shareSelection}
+                  disabled={isDeleting || Boolean(shareRefusal)}
+                  title={shareRefusal}
+                />
+              )}
+              {starrable.length > 0 && (
+                <SelectionToolbarButton
+                  icon={<StarMenuIcon starred={selectionStarred} />}
+                  label={starMenuLabel(selectionStarred)}
+                  onClick={() => void stars.toggleRows(starrable, basePath)}
+                  disabled={isDeleting}
+                />
+              )}
+              {offersMove && (
+                <SelectionToolbarButton
+                  icon={<FolderSymlink className="size-4" />}
+                  label="Move"
+                  onClick={() => driveMove?.openMoveDialog(selectedFiles)}
+                  disabled={!canMove || isDeleting}
+                  title={!canMove ? MOVE_DISABLED_TOOLTIP : undefined}
+                />
+              )}
+              {offersDelete && (
+                <SelectionToolbarButton
+                  icon={<Trash2 className="size-4" />}
+                  label={deleteText}
+                  onClick={handleDeleteClick}
+                  disabled={selectedFiles.length === 0 || isDeleting}
+                  title={deleteTitle}
+                />
+              )}
+            </SelectionToolbar>,
+            toolbar.host,
+          )}
+        {dialog}
+      </>
+    );
+  }
+
+  // A page whose toolbar gives the selection no line (Starred).
   return (
     <>
       <div className="fixed bottom-8 left-1/2 transform -translate-x-1/2 z-50 w-full max-w-lg">
@@ -199,18 +310,14 @@ const SelectionActionBar: React.FC<SelectionActionBarProps> = ({
               disabled={selectedFiles.length === 0 || isDeleting}
               className="flex items-center gap-1 whitespace-nowrap hover:!text-error-70 !text-grey-100"
               aria-label={mode === "legacy" ? undefined : deleteLabel(mode)}
-              title={mode === "legacy" ? undefined : `${deleteLabel(mode)} (${trashShortcutHint(mode)})`}
+              title={deleteTitle}
             >
               <Trash2 className="w-4 h-4" />
               {/* "Move to Trash" and "Delete forever" are longer than the
                   narrowest window has room for beside Cancel and Move: there
                   the button is its icon, named by its label and tooltip. */}
               <span className={mode === "legacy" ? undefined : "max-sm:hidden"}>
-                {isDeleting
-                  ? mode === "trash"
-                    ? "Moving..."
-                    : "Deleting..."
-                  : deleteLabel(mode)}
+                {deleteText}
               </span>
             </Button>
             )}
@@ -218,13 +325,7 @@ const SelectionActionBar: React.FC<SelectionActionBarProps> = ({
         </div>
       </div>
 
-      <DeleteConfirmationDialog
-        open={showDeleteDialog}
-        onOpenChange={handleDialogCancel}
-        onConfirm={handleConfirmDelete}
-        isLoading={isDeleting}
-        forever={dialogForever}
-      />
+      {dialog}
     </>
   );
 };
@@ -232,7 +333,7 @@ const SelectionActionBar: React.FC<SelectionActionBarProps> = ({
 export default SelectionActionBar;
 
 /**
- * Room at the foot of the page while the selection bar floats over it, so
+ * Room at the foot of a page whose selection bar floats over it, so
  * the last row can scroll clear of the bar. It goes AFTER the file box,
  * never inside it: room inside drew an empty band under the last row, which
  * read as the box running on past the files.
