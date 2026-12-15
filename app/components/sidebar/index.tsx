@@ -12,6 +12,7 @@ import { InView } from "react-intersection-observer";
 import { useMemo } from "react";
 import SidebarSearch from "./SidebarSearch";
 import SidebarFooter from "./SidebarFooter";
+import SidebarNewButton from "./SidebarNewButton";
 import { GoldenHippoSidebarCard } from "@/components/golden-hippo/GoldenHippoBanner";
 import { useGoldenHippo } from "@/components/golden-hippo/GoldenHippoProvider";
 import { sidebarShowsGiftCard } from "@/components/golden-hippo/giftPlacement";
@@ -50,6 +51,10 @@ const Sidebar: React.FC = () => {
           ref={ref}
           className="flex min-h-0 flex-1 flex-col overflow-hidden bg-transparent"
         >
+            <div className="shrink-0 px-3 pt-0.5 pb-2">
+              <SidebarNewButton collapsed={collapsed} />
+            </div>
+
             <div className="flex flex-col flex-1 min-h-0 overflow-y-auto px-3 pt-0.5 pb-2 overflow-x-hidden">
               <SidebarSearch collapsed={collapsed} />
 
