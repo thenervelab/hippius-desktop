@@ -371,6 +371,8 @@ const DriveContent: FC<DriveContentProps> = ({
             loadMore={loadMore}
             isLoadingMore={isLoadingMore}
             currentSubfolderPath={currentSubfolderPath}
+            driveOwnerSs58={driveOwnerSs58}
+            driveOwnerName={driveOwnerName}
           />
         </>
       );
