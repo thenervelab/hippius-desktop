@@ -97,12 +97,17 @@ fn the_explicit_removal_signs_out_before_it_deletes() {
         .expect("the removal's order lives in one function");
     let body = &LOGOUT_RS[start..];
     let sign_out = body.find("sign_out.await?;").expect("signs out");
-    let delete = body.find("remove_account_share_keys(pool, account_id)").expect("deletes");
+    let delete = body.find("remove_account_share_keys(pool, account_id, &listed.hashes)").expect("deletes");
     assert!(sign_out < delete, "the sign-out must succeed before anything is deleted");
     let command = &LOGOUT_RS[LOGOUT_RS
         .find("pub async fn remove_account_share_keys_and_sign_out")
         .expect("the command exists")..];
     assert!(command.contains("logout_full(app, account_id.clone())"));
+    // The server is asked which older keys are this account's while the
+    // session (and its token) still exists, i.e. before signing out.
+    let listing = command.find("own_shares_for_removal(&pool, &account_id)").expect("lists before removing");
+    let logout = command.find("logout_full(app, account_id.clone())").expect("signs out");
+    assert!(listing < logout, "the listing needs the session, so it runs before the sign-out");
     assert!(MAIN_RS.contains("remove_account_share_keys_and_sign_out,"), "registered in main.rs");
     assert!(
         include_str!("../src/ipc_guard.rs").contains("\"remove_account_share_keys_and_sign_out\""),

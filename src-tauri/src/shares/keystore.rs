@@ -531,7 +531,7 @@ pub fn share_token_hash(token: &str) -> String {
 /// Which unowned tokens the server has confirmed as this account's own:
 /// those whose hash is in `listed_hashes`, the hashes of the shares the
 /// server listed for the signed-in account. Pure; nothing else is claimed.
-pub(crate) fn claimable_tokens(unowned: &[String], listed_hashes: &HashSet<String>) -> Vec<String> {
+pub(crate) fn claimable_tokens<S: std::hash::BuildHasher>(unowned: &[String], listed_hashes: &HashSet<String, S>) -> Vec<String> {
     unowned
         .iter()
         .filter(|token| listed_hashes.contains(&share_token_hash(token)))
@@ -576,14 +576,21 @@ async fn claim_unowned(pool: &SqlitePool, owner: &str, seal: &ShareSealKey, list
     Ok(claimed.len())
 }
 
-/// Delete `account_id`'s share keys from this computer, both tables, and
-/// nothing else: never another account's rows, never an unowned one. Only
-/// the explicit "remove this account's share keys" action calls it.
+/// Delete `account_id`'s share keys from this computer, both tables, plus
+/// the unowned rows (from before the `owner` column) of shares the server
+/// lists as this account's own (`listed_hashes`, by token hash, the same
+/// evidence [`claim_unowned`] takes). Never another account's rows, never an
+/// unowned row the server did not list. Only the explicit "remove this
+/// account's share keys" action calls it.
 ///
 /// # Errors
 ///
 /// A database failure; nothing is deleted then.
-pub async fn remove_account_share_keys(pool: &SqlitePool, account_id: &str) -> Result<u64, sqlx::Error> {
+pub async fn remove_account_share_keys<S: std::hash::BuildHasher>(
+    pool: &SqlitePool,
+    account_id: &str,
+    listed_hashes: &HashSet<String, S>,
+) -> Result<u64, sqlx::Error> {
     let owner = crate::auth::account_key::account_key(account_id);
     if owner.is_empty() {
         return Ok(0);
@@ -597,8 +604,44 @@ pub async fn remove_account_share_keys(pool: &SqlitePool, account_id: &str) -> R
             .await?
             .rows_affected();
     }
+    if !listed_hashes.is_empty() {
+        // A kept `#s=` key can exist without its keystore row, so both
+        // tables' unowned tokens are matched, each on its own.
+        for table in [TABLE_KEPT, TABLE_KEYSTORE] {
+            let unowned: Vec<String> = sqlx::query_scalar(&format!("SELECT share_token FROM {table} WHERE owner = ''"))
+                .fetch_all(&mut *tx)
+                .await?;
+            for token in claimable_tokens(&unowned, listed_hashes) {
+                removed += sqlx::query(&format!("DELETE FROM {table} WHERE share_token = ? AND owner = ''"))
+                    .bind(&token)
+                    .execute(&mut *tx)
+                    .await?
+                    .rows_affected();
+            }
+        }
+    }
     tx.commit().await?;
     Ok(removed)
+}
+
+/// Does this computer still hold share keys from before the `owner` column
+/// (`owner = ''`) in either table? Such a row belongs to whichever account
+/// the server lists its share under, so removing an account's keys has to
+/// ask the server first.
+///
+/// # Errors
+///
+/// A database failure.
+pub async fn has_unowned_share_keys(pool: &SqlitePool) -> Result<bool, sqlx::Error> {
+    for table in [TABLE_KEPT, TABLE_KEYSTORE] {
+        let found: Option<i64> = sqlx::query_scalar(&format!("SELECT 1 FROM {table} WHERE owner = '' LIMIT 1"))
+            .fetch_optional(pool)
+            .await?;
+        if found.is_some() {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// Run `fut` to completion from a sync context that lives inside a
@@ -1887,7 +1930,7 @@ mod tests {
             .await
             .expect("legacy row");
 
-        assert_eq!(remove_account_share_keys(&pool, TEST_ACCOUNT).await.expect("remove"), 3);
+        assert_eq!(remove_account_share_keys(&pool, TEST_ACCOUNT, &HashSet::new()).await.expect("remove"), 3);
 
         let mut left: Vec<String> = sqlx::query_scalar("SELECT share_token FROM share_keystore")
             .fetch_all(&pool)
@@ -1896,6 +1939,42 @@ mod tests {
         left.sort();
         assert_eq!(left, vec!["bob-pub".to_string(), "legacy".to_string()]);
         assert_eq!(row_count(&pool, "share_file_link_key").await, 0);
+    }
+
+    /// Unowned rows from before the `owner` column go too, but only those
+    /// whose share the server listed for this account, in both tables.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn removal_takes_the_unowned_rows_the_server_listed_and_no_others() {
+        let (_dir, pool) = fresh_pool().await;
+        for token in ["legacy-mine", "legacy-other"] {
+            sqlx::query("INSERT INTO share_keystore (share_token, owner, secret_kind, share_key) VALUES (?, '', 'public', ?)")
+                .bind(token)
+                .bind(vec![7u8; 32])
+                .execute(&pool)
+                .await
+                .expect("legacy row");
+        }
+        // A kept key whose keystore row is already gone.
+        sqlx::query("INSERT INTO share_file_link_key (share_token, owner, share_key) VALUES ('legacy-kept-only', '', ?)")
+            .bind(vec![8u8; 32])
+            .execute(&pool)
+            .await
+            .expect("legacy kept row");
+        ks(pool.clone(), OTHER_ACCOUNT)
+            .put("legacy-mine-but-owned-by-bob", &ShareSecret::Public([4u8; 32]))
+            .expect("put");
+        assert!(has_unowned_share_keys(&pool).await.unwrap());
+
+        let listed = hashes_of(["legacy-mine", "legacy-kept-only", "legacy-mine-but-owned-by-bob"]);
+        assert_eq!(remove_account_share_keys(&pool, TEST_ACCOUNT, &listed).await.expect("remove"), 2);
+
+        let left: Vec<String> = sqlx::query_scalar("SELECT share_token FROM share_keystore ORDER BY share_token")
+            .fetch_all(&pool)
+            .await
+            .expect("rows");
+        assert_eq!(left, vec!["legacy-mine-but-owned-by-bob".to_string(), "legacy-other".to_string()]);
+        assert_eq!(row_count(&pool, "share_file_link_key").await, 0);
+        assert!(has_unowned_share_keys(&pool).await.unwrap(), "the unlisted one stays");
     }
 
     /// Several accounts taking turns on one computer: signing out keeps the

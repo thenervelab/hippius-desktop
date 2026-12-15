@@ -210,7 +210,72 @@ pub async fn remove_account_share_keys_and_sign_out(
     // may name itself: a stale or forged id deletes nothing.
     let account_id = state.require_session_account(&account_id)?;
     let pool = state.pool()?.clone();
-    remove_share_keys_after_sign_out(&pool, &account_id, logout_full(app, account_id.clone())).await
+    // Asked before signing out: the listing needs this session's token.
+    let listed = own_shares_for_removal(&pool, &account_id).await;
+    remove_share_keys_after_sign_out(&pool, &account_id, listed, logout_full(app, account_id.clone())).await
+}
+
+/// How long the removal waits for the server to list the account's shares.
+pub const REMOVAL_LISTING_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// The shares the server lists as this account's own, by token hash: the
+/// evidence that an unowned key (saved before keys had an owner) is this
+/// account's. `complete` is false when either listing could not be read.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ListedShares {
+    pub hashes: std::collections::HashSet<String>,
+    pub complete: bool,
+}
+
+/// Ask the server for this account's file and folder shares, only when an
+/// unowned key is here to match against; bounded, never an error.
+async fn own_shares_for_removal(pool: &sqlx::SqlitePool, account_id: &str) -> ListedShares {
+    match crate::shares::keystore::has_unowned_share_keys(pool).await {
+        Ok(false) => {
+            return ListedShares {
+                hashes: std::collections::HashSet::default(),
+                complete: true,
+            };
+        }
+        Ok(true) => {}
+        Err(e) => warn!(error = %e, "could not check for older share keys; asking the server anyway"),
+    }
+    let listing = async {
+        let client = crate::shares::client::build_account_client(pool, account_id).await?;
+        let (files, folders) = tokio::join!(client.list_shares(), client.list_folder_shares());
+        let mut listed = ListedShares {
+            hashes: std::collections::HashSet::default(),
+            complete: true,
+        };
+        match files {
+            Ok(rows) => listed
+                .hashes
+                .extend(crate::shares::keystore::hashes_of(rows.iter().map(|r| r.share_token.as_str()))),
+            Err(e) => {
+                warn!(error = %e, "removing share keys: file shares could not be listed");
+                listed.complete = false;
+            }
+        }
+        match folders {
+            Ok(rows) => listed.hashes.extend(rows.into_iter().map(|r| r.token_hash)),
+            Err(e) => {
+                warn!(error = %e, "removing share keys: folder shares could not be listed");
+                listed.complete = false;
+            }
+        }
+        Ok::<_, AppError>(listed)
+    };
+    match tokio::time::timeout(REMOVAL_LISTING_TIMEOUT, listing).await {
+        Ok(Ok(listed)) => listed,
+        Ok(Err(e)) => {
+            warn!(error = %e, "removing share keys: the server could not be asked which older keys are this account's");
+            ListedShares::default()
+        }
+        Err(_) => {
+            warn!("removing share keys: listing this account's shares timed out");
+            ListedShares::default()
+        }
+    }
 }
 
 /// What [`remove_account_share_keys_and_sign_out`] did once the sign-out
@@ -222,6 +287,11 @@ pub async fn remove_account_share_keys_and_sign_out(
 #[serde(rename_all = "camelCase")]
 pub struct RemovedShareKeys {
     pub keys_removed: bool,
+    /// Keys saved before keys had an owner are still here and the server
+    /// could not be asked whether they are this account's, so some of this
+    /// account's older keys may remain. Signing in online and removing again
+    /// finishes the job.
+    pub older_keys_may_remain: bool,
 }
 
 /// The order [`remove_account_share_keys_and_sign_out`] holds: `sign_out`
@@ -237,20 +307,30 @@ pub struct RemovedShareKeys {
 pub async fn remove_share_keys_after_sign_out(
     pool: &sqlx::SqlitePool,
     account_id: &str,
+    listed: ListedShares,
     sign_out: impl std::future::Future<Output = Result<(), AppError>>,
 ) -> Result<RemovedShareKeys, AppError> {
     if account_id.is_empty() {
         return Err(AppError::Validation("No account is signed in.".into()));
     }
     sign_out.await?;
-    match crate::shares::keystore::remove_account_share_keys(pool, account_id).await {
+    match crate::shares::keystore::remove_account_share_keys(pool, account_id, &listed.hashes).await {
         Ok(removed) => {
             info!(rows = removed, "removed this account's share keys from this computer");
-            Ok(RemovedShareKeys { keys_removed: true })
+            // Only an incomplete listing leaves doubt: a complete one means
+            // any unowned key left is not a share this account has listed.
+            let older_keys_may_remain = !listed.complete && crate::shares::keystore::has_unowned_share_keys(pool).await.unwrap_or(true);
+            Ok(RemovedShareKeys {
+                keys_removed: true,
+                older_keys_may_remain,
+            })
         }
         Err(e) => {
             warn!(error = %e, "signed out, but this account's share keys could not be removed");
-            Ok(RemovedShareKeys { keys_removed: false })
+            Ok(RemovedShareKeys {
+                keys_removed: false,
+                older_keys_may_remain: false,
+            })
         }
     }
 }

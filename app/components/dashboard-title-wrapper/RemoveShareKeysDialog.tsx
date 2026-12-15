@@ -44,8 +44,9 @@ export function RemoveShareKeysDialog({
     setBusy(true);
     setError(null);
     let keysRemoved: boolean;
+    let olderKeysMayRemain: boolean;
     try {
-      ({ keysRemoved } = await removeAccountShareKeysAndSignOut(accountId));
+      ({ keysRemoved, olderKeysMayRemain } = await removeAccountShareKeysAndSignOut(accountId));
     } catch (e) {
       // Rust signed out first and deletes only after: a rejection with
       // nothing signed out keeps the session and every key. Its message is
@@ -60,6 +61,10 @@ export function RemoveShareKeysDialog({
     if (!keysRemoved) {
       toast.error(
         "You're logged out, but this account's share keys couldn't be removed. Sign in and try again."
+      );
+    } else if (olderKeysMayRemain) {
+      toast.warning(
+        "You're logged out and this account's share keys are removed. Some keys saved by an older version of Hippius couldn't be checked with the server and may still be here. Sign in while online and remove them again."
       );
     }
     onSignedOut();
@@ -84,6 +89,10 @@ export function RemoveShareKeysDialog({
           The links keep working for people who have them. This computer
           won&apos;t be able to show those links&apos; full addresses again
           unless the server can rebuild them.
+        </p>
+        <p>
+          Keys saved by an older version of Hippius are checked with the
+          server first, so you need to be online to remove all of them.
         </p>
         <p>Your drives, files and everything else stay as they are.</p>
       </div>

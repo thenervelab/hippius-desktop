@@ -18,7 +18,7 @@
 //! exists.
 
 use hcfs_client::client::share::{ShareKeystore, ShareSecret};
-use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
+use sqlx::sqlite::{SqliteConnectOptions, SqlitePool, SqlitePoolOptions};
 use std::str::FromStr;
 use tauri_project_lib::shares::SqliteShareKeystore;
 use tauri_project_lib::shares::keystore::ShareSealKey;
@@ -74,6 +74,66 @@ async fn tokens(pool: &sqlx::SqlitePool) -> Vec<String> {
     all
 }
 
+/// A listing the server answered in full, naming no share.
+fn complete_listing() -> tauri_project_lib::auth::logout::ListedShares {
+    tauri_project_lib::auth::logout::ListedShares {
+        hashes: std::collections::HashSet::default(),
+        complete: true,
+    }
+}
+
+/// An unowned row (saved before keys had an owner), as an older build left it.
+async fn insert_unowned(pool: &SqlitePool, token: &str) {
+    sqlx::query("INSERT INTO share_keystore (share_token, owner, secret_kind, share_key) VALUES (?, '', 'public', ?)")
+        .bind(token)
+        .bind(vec![9u8; 32])
+        .execute(pool)
+        .await
+        .expect("unowned row");
+}
+
+/// "Log out and remove share keys" also removes older unowned keys the
+/// server lists as this account's; when the server could not be asked, the
+/// result says some may remain, and only then.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn removal_takes_listed_older_keys_and_flags_the_ones_it_could_not_check() {
+    use tauri_project_lib::auth::logout::{ListedShares, remove_share_keys_after_sign_out};
+    use tauri_project_lib::shares::keystore::hashes_of;
+
+    let (_dir, pool) = fresh_pool().await;
+    let alice = "5AliceRemovesHerKeys";
+    insert_unowned(&pool, "older-alice").await;
+    insert_unowned(&pool, "older-unknown").await;
+
+    // Listed in full: Alice's older key goes; the one the server does not
+    // list is not hers, so nothing of hers may remain.
+    let listed = ListedShares {
+        hashes: hashes_of(["older-alice"]),
+        complete: true,
+    };
+    let outcome = remove_share_keys_after_sign_out(&pool, alice, listed, async { Ok(()) })
+        .await
+        .expect("removed");
+    assert!(outcome.keys_removed);
+    assert!(!outcome.older_keys_may_remain);
+    assert_eq!(tokens(&pool).await, vec!["older-unknown"]);
+
+    // Server unreachable: nothing unowned is deleted, and the result says so.
+    let outcome = remove_share_keys_after_sign_out(&pool, alice, ListedShares::default(), async { Ok(()) })
+        .await
+        .expect("removed");
+    assert!(outcome.keys_removed);
+    assert!(outcome.older_keys_may_remain, "an unchecked older key is reported");
+    assert_eq!(tokens(&pool).await, vec!["older-unknown"]);
+
+    // Unreachable again, but nothing unowned is left to doubt.
+    sqlx::query("DELETE FROM share_keystore").execute(&pool).await.expect("clear");
+    let outcome = remove_share_keys_after_sign_out(&pool, alice, ListedShares::default(), async { Ok(()) })
+        .await
+        .expect("removed");
+    assert!(!outcome.older_keys_may_remain);
+}
+
 /// "Log out and remove share keys": a sign-out that fails deletes nothing;
 /// one that succeeds is followed by deleting this account's keys only.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -91,12 +151,15 @@ async fn removing_share_keys_signs_out_first_and_removes_only_that_account() {
         .put("bob-tok", &ShareSecret::Public([2u8; 32]))
         .expect("put");
 
-    let failed = remove_share_keys_after_sign_out(&pool, alice, async { Err(AppError::Auth("could not clear the session".into())) }).await;
+    let failed = remove_share_keys_after_sign_out(&pool, alice, complete_listing(), async {
+        Err(AppError::Auth("could not clear the session".into()))
+    })
+    .await;
     assert!(matches!(failed, Err(AppError::Auth(_))), "the sign-out's error comes back");
     assert_eq!(tokens(&pool).await, vec!["alice-tok", "bob-tok"], "a failed sign-out deletes nothing");
 
     let mut signed_out = false;
-    let outcome = remove_share_keys_after_sign_out(&pool, alice, async {
+    let outcome = remove_share_keys_after_sign_out(&pool, alice, complete_listing(), async {
         signed_out = true;
         Ok(())
     })
@@ -122,7 +185,7 @@ async fn a_failed_delete_after_signing_out_still_reports_the_sign_out() {
     // Make the delete fail: the kept-key table is the first one it touches.
     sqlx::query("DROP TABLE share_file_link_key").execute(&pool).await.expect("drop");
 
-    let outcome = remove_share_keys_after_sign_out(&pool, alice, async { Ok(()) })
+    let outcome = remove_share_keys_after_sign_out(&pool, alice, complete_listing(), async { Ok(()) })
         .await
         .expect("the sign-out succeeded, so this is not an error");
     assert!(!outcome.keys_removed, "says the keys were not removed");
