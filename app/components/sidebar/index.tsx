@@ -2,7 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import NavItem from "./NavItem";
-import { navSections, filterNavSections } from "./NavData";
+import { navSections, filterNavSections, isNavItemActive } from "./NavData";
 import { useAtomValue } from "jotai";
 import { sidebarCollapsedAtom } from "@/app/components/sidebar/sideBarAtoms";
 import { driveTrashEnabledAtom, shareFeatureEnabledAtom } from "@/app/lib/global-atoms/sharesAtoms";
@@ -18,7 +18,8 @@ import { sidebarShowsGiftCard } from "@/components/golden-hippo/giftPlacement";
 import SidebarStorageCard from "./SidebarStorageCard";
 
 /**
- * The main sidebar: search, the nav sections, the gift card and the footer.
+ * The main sidebar: "+ New", the nav sections, the gift card, the storage
+ * card and the footer. Search is in the top bar.
  *
  * It fills the shell's sidebar slot (`components/shell/SidebarSlot`), which
  * owns the column's position, width, the title band above it and the
@@ -71,24 +72,9 @@ const Sidebar: React.FC = () => {
 
                   <div className="flex flex-col w-full gap-y-0.5">
                     {section.items.map((item) => {
-                      // Only the most-specific entry should look active. If
-                      // any sub-item matches the current route, suppress the
-                      // parent's active visual — child-active still drives
-                      // submenu auto-expand inside NavItem.
-                      const hasActiveChild =
-                        item.subMenuItems?.some(
-                          (sub) =>
-                            pathname === sub.path ||
-                            pathname.startsWith(sub.path + "/"),
-                        ) ?? false;
-
-                      const isActive =
-                        !hasActiveChild &&
-                        (item.path === "/"
-                          ? pathname === item.path
-                          : [item.path, ...(item.alsoActiveOn ?? [])].some(
-                              (p) => pathname === p || pathname.startsWith(p + "/"),
-                            ));
+                      // Only the most specific entry looks active; see
+                      // `isNavItemActive` (sub-items, home, alsoActiveOn).
+                      const isActive = isNavItemActive(item, pathname);
 
                       return (
                         <NavItem

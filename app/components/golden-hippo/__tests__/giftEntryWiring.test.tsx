@@ -28,9 +28,12 @@ vi.mock("react-intersection-observer", () => ({
     children({ ref: () => {}, inView: true }),
 }));
 // The sidebar's own parts have their own tests and their own IPC.
-vi.mock("@/app/components/sidebar/SidebarSearch", () => ({ default: () => null }));
 vi.mock("@/app/components/sidebar/SidebarFooter", () => ({ default: () => <div data-testid="sidebar-footer" /> }));
 vi.mock("@/app/components/sidebar/NavItem", () => ({ default: () => null }));
+// The sidebar's "+ New" and storage card have their own tests (and need the
+// wallet and query providers); here they only have to be in their places.
+vi.mock("@/app/components/sidebar/SidebarNewButton", () => ({ default: () => <div data-testid="sidebar-new" /> }));
+vi.mock("@/app/components/sidebar/SidebarStorageCard", () => ({ default: () => <div data-testid="sidebar-storage" /> }));
 vi.mock("@/app/lib/capture/useCaptureAvailability", () => ({ useCaptureAvailability: () => "unavailable" }));
 
 import Sidebar from "@/components/sidebar";

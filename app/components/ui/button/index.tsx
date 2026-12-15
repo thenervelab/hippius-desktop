@@ -176,7 +176,28 @@ const buttonVariants = cva(BUTTON_BASE_CLASSES, {
     } satisfies Record<ButtonSize, string>,
   },
   // A link keeps the size's type but has no box: no height, no padding.
-  compoundVariants: [{ variant: "link", class: "h-auto px-0" }],
+  compoundVariants: [
+    { variant: "link", class: "h-auto px-0" },
+    // The older sizes set no radius, and these variants leave it to the size:
+    // without this, such a button is drawn with square corners.
+    {
+      variant: [
+        "primary",
+        "secondary",
+        "white",
+        "plain",
+        "accent",
+        "ghost",
+        "soft",
+        "destructiveSoft",
+        "destructiveSolid",
+        "inverse",
+        "method",
+      ],
+      size: ["default", "auto", "sm", "icon"],
+      class: "rounded-lg",
+    },
+  ],
   defaultVariants: {
     variant: "default",
     size: "default",

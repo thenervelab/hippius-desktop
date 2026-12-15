@@ -227,3 +227,22 @@ export function filterNavSections(
     }))
     .filter((section) => section.items.length > 0);
 }
+
+/**
+ * Whether a nav item looks selected on `pathname`.
+ *
+ * Only the most specific entry is active: when one of its sub-items matches,
+ * the parent is not (the sub-item still opens its submenu inside NavItem).
+ * Home ("/") matches only itself; any other item matches its own path, the
+ * routes in `alsoActiveOn`, and anything below them.
+ */
+export function isNavItemActive(
+  item: Pick<NavItemData, "path" | "alsoActiveOn" | "subMenuItems">,
+  pathname: string,
+): boolean {
+  const under = (p: string) => pathname === p || pathname.startsWith(p + "/");
+  const hasActiveChild = item.subMenuItems?.some((sub) => under(sub.path)) ?? false;
+  if (hasActiveChild) return false;
+  if (item.path === "/") return pathname === "/";
+  return [item.path, ...(item.alsoActiveOn ?? [])].some(under);
+}

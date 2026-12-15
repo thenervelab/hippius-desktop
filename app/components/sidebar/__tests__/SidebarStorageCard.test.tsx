@@ -1,0 +1,87 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen } from "@testing-library/react";
+import "@testing-library/jest-dom";
+
+import type { StorageOverview } from "@/app/lib/hooks/api/useStorageOverview";
+import { overviewFixture } from "./storageOverviewFixture";
+
+// The sidebar's storage card renders Rust's decision (`get_storage_overview`):
+// used and total as Rust formatted them, the plan, and the one link Rust says
+// the account needs. It never formats bytes or picks an offer itself.
+
+const query = vi.hoisted(() => ({
+  data: undefined as StorageOverview | undefined,
+  isLoading: false,
+  isError: false,
+}));
+vi.mock("@/app/lib/hooks/api/useStorageOverview", () => ({
+  useStorageOverview: () => query,
+}));
+
+import SidebarStorageCard from "../SidebarStorageCard";
+
+beforeEach(() => {
+  query.data = overviewFixture();
+  query.isLoading = false;
+  query.isError = false;
+});
+
+const card = () => screen.getByRole("region", { name: "Storage" });
+
+describe("SidebarStorageCard", () => {
+  it("quotes Rust's used and plan figures and the plan's name", () => {
+    render(<SidebarStorageCard collapsed={false} />);
+    expect(card()).toHaveTextContent("2.4 GB of 10 GB used");
+    expect(card()).toHaveTextContent("Plus plan");
+    expect(screen.getByRole("link", { name: /Manage plan/ })).toHaveAttribute("href", "/billing");
+  });
+
+  it("says Free plan and the free allowance on the free tier", () => {
+    query.data = overviewFixture({ source: "free", plan: null, totalDisplay: "5 GB" });
+    render(<SidebarStorageCard collapsed={false} />);
+    expect(card()).toHaveTextContent("2.4 GB of 5 GB used");
+    expect(card()).toHaveTextContent("Free plan");
+  });
+
+  it("offers Upgrade plan only when Rust says upgrade", () => {
+    query.data = overviewFixture({ planAction: "upgrade" });
+    render(<SidebarStorageCard collapsed={false} />);
+    expect(screen.getByRole("link", { name: /Upgrade plan/ })).toBeInTheDocument();
+    expect(card()).toHaveTextContent("Upgrade for more space.");
+  });
+
+  it("offers Top up when Rust says the balance will not renew the plan", () => {
+    query.data = overviewFixture({ planAction: "top-up-credits" });
+    render(<SidebarStorageCard collapsed={false} />);
+    expect(screen.getByRole("link", { name: /Top up/ })).toBeInTheDocument();
+    expect(card()).not.toHaveTextContent("Upgrade");
+  });
+
+  it("says Updating instead of a confident 0 B while the indexer catches up", () => {
+    query.data = overviewFixture({ usedPending: true, usedBytes: 0, usedDisplay: "0 B" });
+    render(<SidebarStorageCard collapsed={false} />);
+    expect(card()).toHaveTextContent("Updating…");
+    expect(card()).not.toHaveTextContent("0 B");
+  });
+
+  it("says it could not load rather than showing a figure on an error", () => {
+    query.data = undefined;
+    query.isError = true;
+    render(<SidebarStorageCard collapsed={false} />);
+    expect(card()).toHaveTextContent("Couldn't load storage");
+    expect(card()).not.toHaveTextContent("used");
+  });
+
+  it("shows placeholders, not numbers, while the first answer loads", () => {
+    query.data = undefined;
+    query.isLoading = true;
+    render(<SidebarStorageCard collapsed={false} />);
+    expect(card()).not.toHaveTextContent("used");
+    expect(card()).not.toHaveTextContent("plan.");
+  });
+
+  it("is not drawn on the collapsed rail", () => {
+    render(<SidebarStorageCard collapsed />);
+    expect(screen.queryByRole("region", { name: "Storage" })).not.toBeInTheDocument();
+  });
+});

@@ -21,9 +21,12 @@ vi.mock("react-intersection-observer", () => ({
   InView: ({ children }: { children: (v: { ref: () => void; inView: boolean }) => ReactNode }) =>
     children({ ref: () => undefined, inView: true }),
 }));
-// The sidebar's search pill and footer have their own tests and IPC.
-vi.mock("@/app/components/sidebar/SidebarSearch", () => ({ default: () => null }));
+// The sidebar's footer has its own tests and IPC.
 vi.mock("@/app/components/sidebar/SidebarFooter", () => ({ default: () => null }));
+// The sidebar's "+ New" and storage card have their own tests (and need the
+// wallet and query providers); here they only have to be in their places.
+vi.mock("@/app/components/sidebar/SidebarNewButton", () => ({ default: () => <div data-testid="sidebar-new" /> }));
+vi.mock("@/app/components/sidebar/SidebarStorageCard", () => ({ default: () => <div data-testid="sidebar-storage" /> }));
 // The Captures page's content and every settings section but the gate.
 vi.mock("@/components/page-sections/captures/CapturesView", () => ({ default: () => <p>captures view</p> }));
 vi.mock("@/components/page-sections/settings/CaptureSettings", () => ({ default: () => <p>capture settings</p> }));

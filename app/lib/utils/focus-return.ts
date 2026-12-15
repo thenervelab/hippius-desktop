@@ -33,8 +33,19 @@ export function focusReturnTarget(): HTMLElement | null {
 /**
  * For a dialog's `onCloseAutoFocus`: focus `target` if it is still on the
  * page. Otherwise Radix does what it does by default.
+ *
+ * Radix runs this a tick after the dialog's content is gone, so focus is on
+ * the page body unless the page has already put it somewhere on purpose
+ * (the large-delete banner moves it to Restore when its confirmation is
+ * refused). That choice is kept: sending focus back to the opener there
+ * would undo it.
  */
 export function returnFocus(target: HTMLElement | null, event: Event): void {
+  const active = document.activeElement;
+  if (active instanceof HTMLElement && active !== document.body && active.isConnected) {
+    event.preventDefault();
+    return;
+  }
   if (!target?.isConnected) return;
   event.preventDefault();
   target.focus({ preventScroll: true });

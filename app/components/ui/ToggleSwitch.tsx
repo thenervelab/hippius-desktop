@@ -4,7 +4,6 @@ import { cn } from "@/lib/utils";
 
 interface ToggleSwitchProps {
   checked: boolean;
-  // eslint-disable-next-line no-unused-vars
   onChange: (checked: boolean) => void;
   disabled?: boolean;
   /** Accessible name; the visible label lives next to the switch. */

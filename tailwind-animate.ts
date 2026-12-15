@@ -17,6 +17,10 @@ const EXIT_TRANSFORM =
   "translate3d(var(--tw-exit-translate-x, 0), var(--tw-exit-translate-y, 0), 0) scale3d(var(--tw-exit-scale, 1), var(--tw-exit-scale, 1), var(--tw-exit-scale, 1)) rotate(var(--tw-exit-rotate, 0))";
 
 const animate = plugin(({ addUtilities, matchUtilities, theme }) => {
+  // `theme()` is typed as any config value; these three keys are flat maps.
+  const themeMap = (key: "opacity" | "scale" | "translate") =>
+    theme(key) as Record<string, string>;
+
   addUtilities({
     "@keyframes enter": {
       from: { opacity: "var(--tw-enter-opacity, 1)", transform: ENTER_TRANSFORM },
@@ -49,7 +53,7 @@ const animate = plugin(({ addUtilities, matchUtilities, theme }) => {
       "fade-in": (value) => ({ "--tw-enter-opacity": value }),
       "fade-out": (value) => ({ "--tw-exit-opacity": value }),
     },
-    { values: { DEFAULT: "0", ...theme("opacity") } },
+    { values: { DEFAULT: "0", ...themeMap("opacity") } },
   );
 
   matchUtilities(
@@ -57,7 +61,7 @@ const animate = plugin(({ addUtilities, matchUtilities, theme }) => {
       "zoom-in": (value) => ({ "--tw-enter-scale": value }),
       "zoom-out": (value) => ({ "--tw-exit-scale": value }),
     },
-    { values: { DEFAULT: "0", ...theme("scale") } },
+    { values: { DEFAULT: "0", ...themeMap("scale") } },
   );
 
   matchUtilities(
@@ -71,7 +75,7 @@ const animate = plugin(({ addUtilities, matchUtilities, theme }) => {
       "slide-out-to-left": (value) => ({ "--tw-exit-translate-x": `-${value}` }),
       "slide-out-to-right": (value) => ({ "--tw-exit-translate-x": value }),
     },
-    { values: { DEFAULT: "100%", ...theme("translate") } },
+    { values: { DEFAULT: "100%", ...themeMap("translate") } },
   );
 });
 

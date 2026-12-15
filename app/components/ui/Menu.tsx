@@ -15,7 +15,6 @@ import { Loader2 } from "lucide-react";
 import { lastInputWasPointer } from "@/lib/utils/input-modality";
 import { cn } from "@/lib/utils";
 
-/* eslint-disable no-unused-vars */
 /**
  * One entry in a menu, and the one item type every menu in the app uses: the
  * row menu, the selection menu and its bar, the preview menu, "+ New".
