@@ -67,7 +67,7 @@ export interface FolderMenuPlan {
  * which is exactly what the member gating exists to prevent.
  */
 export const LEAVE_UNAVAILABLE_TOOLTIP =
-  "Leaving a shared drive isn't available from this view. Use Settings → Sync & Storage.";
+  "Leaving a shared drive isn't available from this view. Use Settings → Synced folders.";
 
 /** A row is a member drive iff Rust threaded an owner onto it. */
 export function isMemberDrive(folder: Pick<SyncFolder, "ownerSs58">): boolean {

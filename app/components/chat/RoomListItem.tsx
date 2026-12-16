@@ -54,12 +54,12 @@ export default function RoomListItem({
       data-room-id={room.id}
       className={cn(
         "group flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-sm outline-none transition-colors",
-        "focus-visible:ring-2 focus-visible:ring-primary-50 dark:focus-visible:ring-primary-40",
+        "focus-visible:ring-2 focus-visible:ring-drive-accent",
         selected
-          ? "bg-primary-50 text-white dark:bg-primary-50 dark:text-white"
+          ? "bg-drive-accent text-white"
           : cn(
-              "text-grey-40 hover:bg-grey-90 dark:text-grey-dark-500 dark:hover:bg-black-500",
-              unread && "font-semibold text-grey-10 dark:text-grey-light-100",
+              "text-drive-text-subtle hover:bg-drive-raised",
+              unread && "font-semibold text-drive-text",
               room.muted && "opacity-60",
             ),
       )}
@@ -83,8 +83,8 @@ export default function RoomListItem({
           className={cn(
             "ml-auto inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1.5 text-[11px] font-semibold leading-none",
             selected
-              ? "bg-white text-primary-50 dark:bg-white dark:text-primary-50"
-              : "bg-error-50 text-white dark:bg-error-40 dark:text-white",
+              ? "bg-drive-on-accent text-drive-accent"
+              : "bg-drive-danger-solid text-white",
           )}
         >
           {badgeCount > 99 ? "99+" : badgeCount}
@@ -103,7 +103,7 @@ export default function RoomListItem({
             "ml-auto inline-flex size-5 items-center justify-center rounded text-xs leading-none",
             selected
               ? "text-white hover:bg-white/20"
-              : "text-grey-60 hover:bg-grey-80 dark:text-grey-dark-700 dark:hover:bg-black-300",
+              : "text-drive-text-muted hover:bg-drive-border",
           )}
         >
           ⋯

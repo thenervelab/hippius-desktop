@@ -101,7 +101,7 @@ describe("ShareLinkEmailsSetting", () => {
 
     await screen.findByRole("switch", { name: "First views" });
     for (const name of NEWER_ROWS) expect(screen.queryByRole("switch", { name })).toBeNull();
-    expect(screen.getByText("An email when one of your links is opened for the first time.")).toBeInTheDocument();
+    expect(screen.getByText("When a link is opened for the first time.")).toBeInTheDocument();
   });
 
   it("shows Return visits only with share_link_notifications", async () => {
@@ -159,9 +159,11 @@ describe("ShareLinkEmailsSetting", () => {
     expect(screen.getByRole("switch", { name: "NDA accepted" })).toHaveAttribute("aria-checked", "false");
   });
 
-  it("says so when the preferences cannot be read", async () => {
-    invokeMock.mockRejectedValueOnce(new Error("offline"));
+  it("says so when the preferences cannot be read, and reads them again on Try again", async () => {
+    invokeMock.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(PREFS);
     render(<ShareLinkEmailsSetting />);
     expect(await screen.findByText("Couldn't load these settings right now.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("switch", { name: "First views" })).toBeInTheDocument();
   });
 });

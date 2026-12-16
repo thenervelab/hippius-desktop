@@ -36,11 +36,9 @@ function giftAfterRemoteUpload(label: string): void {
 /**
  * Uploading into a folder that is not synced on this computer.
  *
- * Extracted from the two toolbar buttons so the right-click menu can run
- * the SAME action rather than a second copy of it. The menu previously
- * offered neither, because the local upload handlers target a local sync
- * root and a browsed drive has none — so a remote folder's menu had only
- * New Folder in it.
+ * The New menus and the right-click menu both run these, through what
+ * `DriveContent` registers: the local upload handlers target a local sync
+ * root, and a browsed drive has none.
  *
  * Kept as hooks rather than plain functions because both need the wallet
  * address, the insufficient-credits dialog and a busy flag, and a caller
