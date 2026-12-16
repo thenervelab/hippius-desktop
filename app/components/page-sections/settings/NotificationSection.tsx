@@ -17,8 +17,7 @@ import useNotificationSettings, {
   type NotificationSettings as EmailSettings,
 } from "@/lib/hooks/api/useNotificationSettings";
 import { useWalletAuth } from "@/lib/wallet-auth-context";
-import { cn } from "@/lib/utils";
-import { SettingGroup, SettingLoadError, SettingNote, SettingRow, SettingRowsSkeleton } from "./SettingRow";
+import { SettingGroup, SettingLoadError, SettingNote, SettingRow, SettingRowsSkeleton, turnOnFirst } from "./SettingRow";
 import ShareLinkEmailsSetting from "./ShareLinkEmailsSetting";
 import { useInstantSave } from "./useInstantSave";
 
@@ -141,11 +140,12 @@ function EmailGroup() {
             <SettingRow
               key={key}
               sub
-              title={<span className={cn(!shown.email_enabled && "opacity-50")}>{label}</span>}
+              title={label}
+              offReason={shown.email_enabled ? null : turnOnFirst("Email notifications")}
               control={
                 <ToggleSwitch
                   ariaLabel={label}
-                  checked={shown[key]}
+                  checked={shown.email_enabled && shown[key]}
                   disabled={!shown.email_enabled}
                   onChange={(checked) => change({ [key]: checked })}
                 />

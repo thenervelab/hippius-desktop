@@ -24,18 +24,19 @@ export const SETTINGS_PAGE_CLASS = "flex w-full min-w-0 max-w-[1307px] flex-col 
 export const SettingGroup = Panel;
 
 /**
- * A row's box, for a list that draws its own rows (Devices). Its words start
- * under the panel's name, past the icon; a line above each row but the first
- * starts there too.
+ * A row's box, for a list that draws its own rows (Devices). Words start and
+ * controls end on the panel head's own 10px, whatever the control. The rows
+ * are one height, with one line of words or two, and the one under the
+ * pointer is tinted from edge to edge, which ties a far control to its words.
  */
 export const SETTING_ROW_CLASS =
-  "relative flex min-h-[52px] w-full min-w-0 flex-wrap items-center justify-between gap-x-6 gap-y-2 py-2.5 pl-9 pr-2.5 before:absolute before:left-9 before:right-0 before:top-0 before:h-px before:bg-drive-border first:before:hidden";
+  "relative flex min-h-[58px] w-full min-w-0 flex-wrap items-center justify-between gap-x-6 gap-y-2 px-2.5 py-2.5 transition-colors hover:bg-drive-row-unread before:absolute before:inset-x-2.5 before:top-0 before:h-px before:bg-drive-border first:before:hidden";
 
 /**
  * A setting: its name over one line of what it does, and its control at the
  * right edge, where every row's control lines up. A `sub` row belongs to the
  * row above it (it only means something while that one is on) and is indented
- * under it. A control that does not fit drops under the words.
+ * under it, dimmed with the reason while that one is off. A control that does not fit drops under the words.
  *
  * A row whose control is one switch is that switch's label, so a click
  * anywhere on it flips it. Not with something `below`, which holds text to
@@ -48,6 +49,7 @@ export function SettingRow({
   control,
   below,
   sub = false,
+  offReason,
   group = false,
 }: {
   title: ReactNode;
@@ -58,6 +60,12 @@ export function SettingRow({
   /** Under the words: an error, the upgrade prompt, a command to copy. */
   below?: ReactNode;
   sub?: boolean;
+  /**
+   * Why the row cannot be used right now (the setting it belongs to is off).
+   * Said in place of the description, and the words are dimmed; the caller
+   * passes the control disabled.
+   */
+  offReason?: string | null;
   /** Name the row as a group for assistive tech (and tests) by its title. */
   group?: boolean;
 }) {
@@ -73,30 +81,35 @@ export function SettingRow({
       data-setting-row={sub ? "sub" : "top"}
       className={cn(
         SETTING_ROW_CLASS,
-        sub && "pl-14 before:left-14",
-        toggle && !toggle.props.disabled && "cursor-pointer transition-colors hover:bg-drive-row-unread",
+        sub && "pl-[30px] before:left-[30px]",
+        toggle && !toggle.props.disabled && "cursor-pointer",
       )}
     >
       <div className="flex min-w-0 flex-1 basis-[240px] flex-col">
-        <p className="break-words text-body-03 text-drive-text">{title}</p>
-        {description && (
+        <p className={cn("break-words text-body-03", offReason ? "text-drive-text-subtle" : "text-drive-text")}>{title}</p>
+        {(offReason ?? description) && (
           <div id={descriptionId} className="max-w-[640px] text-body-04 text-drive-text-muted">
-            {description}
+            {offReason ?? description}
           </div>
         )}
         {below}
       </div>
       {control && (
-        <div className="flex max-w-full shrink-0 flex-wrap items-center justify-end gap-2">{control}</div>
+        <div className="flex max-w-full shrink-0 flex-wrap items-center justify-end gap-2 [&>[role=switch]]:-mr-px">{control}</div>
       )}
     </Row>
   );
 }
 
+/** Why a `sub` row is off: the setting it belongs to, by name. */
+export function turnOnFirst(setting: string): string {
+  return `Turn on \u201c${setting}\u201d first.`;
+}
+
 /** A quiet line inside a group: a note, an empty list. */
 export function SettingNote({ role, children }: { role?: "status"; children: ReactNode }) {
   return (
-    <p role={role} className="py-4 pl-9 pr-2.5 text-body-03 text-drive-text-muted">
+    <p role={role} className="px-2.5 py-4 text-body-03 text-drive-text-muted">
       {children}
     </p>
   );
