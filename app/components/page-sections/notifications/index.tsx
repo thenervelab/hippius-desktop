@@ -82,17 +82,26 @@ const Notifications = () => {
     }
   }, [tabs, activeTab]);
 
+  // Opening one reads it. If that could not be saved it only stays unread.
+  const readOnOpening = useCallback(
+    (id: number) =>
+      markRead(id)
+        .catch((error) => console.warn("Failed to mark a notification as read:", error))
+        .then(() => refreshUnread()),
+    [markRead, refreshUnread],
+  );
+
   useEffect(() => {
     const raw = searchParams.get("selected");
     if (!raw) return;
     const id = Number(raw);
     if (Number.isNaN(id)) return;
     setSelectedId(id);
-    markRead(id).then(() => { refreshUnread(); });
+    void readOnOpening(id);
     const params = new URLSearchParams(searchParams.toString());
     params.delete("selected");
     window.history.replaceState({}, "", `${window.location.pathname}?${params.toString()}`);
-  }, [searchParams, markRead, refreshUnread]);
+  }, [searchParams, readOnOpening]);
 
   const items: UiNotification[] = notifications.map((n) => ({
     ...n,
@@ -104,10 +113,14 @@ const Notifications = () => {
     .filter((n) => !onlyUnread || n.unread);
 
   const onReadToggle = async (id: number, unread: boolean) => {
-    if (unread) await markUnread(id);
-    else await markRead(id);
-    toast.success(unread ? "Marked as unread" : "Marked as read");
-    refreshUnread();
+    try {
+      await (unread ? markUnread(id) : markRead(id));
+      toast.success(unread ? "Marked as unread" : "Marked as read");
+    } catch (error) {
+      console.error("Failed to change a notification:", error);
+      toast.error(unread ? "Couldn't mark it as unread" : "Couldn't mark it as read");
+    }
+    void refreshUnread();
   };
 
   const onItemClick = (id: number) => {
@@ -115,7 +128,7 @@ const Notifications = () => {
     // user put away ("Decide later", "Keep my files").
     const buttonLink = items.find((n) => n.id === id)?.buttonLink;
     if (!revealHeldDelete(buttonLink)) revealEmptyRemote(buttonLink);
-    markRead(id).then(refreshUnread);
+    void readOnOpening(id);
     setSelectedId(id);
   };
 
@@ -141,9 +154,14 @@ const Notifications = () => {
     : null;
 
   const handleAllRead = async () => {
-    await markAllRead();
-    toast.success("All notifications marked as read");
-    refreshUnread();
+    try {
+      await markAllRead();
+      toast.success("All notifications marked as read");
+    } catch (error) {
+      console.error("Failed to mark all notifications as read:", error);
+      toast.error("Couldn't mark your notifications as read");
+    }
+    void refreshUnread();
   };
 
   const handleArchiveAllConfirm = async () => {
@@ -155,15 +173,13 @@ const Notifications = () => {
       await refreshUnread();
       toast.success("All notifications deleted");
     } catch (error) {
-      console.log("Delete all notifications error:", error);
+      console.error("Failed to delete all notifications:", error);
       toast.error("Failed to delete notifications");
     } finally {
       setIsArchiving(false);
       setIsArchiveDialogOpen(false);
     }
   };
-
-  const handleRefreshNotifications = useCallback(() => { refresh(); }, [refresh]);
 
   return (
     <DashboardTitleWrapper mainText="Notifications">
@@ -231,7 +247,6 @@ const Notifications = () => {
                     selectedNotificationId={selectedId}
                     onSelectNotification={onItemClick}
                     onReadStatusChange={onReadToggle}
-                    onRefresh={handleRefreshNotifications}
                   />
                 </div>
                 <div className="min-w-0 flex-1 overflow-hidden">
