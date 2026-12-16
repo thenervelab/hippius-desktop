@@ -20,6 +20,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import NoEntriesFound from "@/components/ui/NoEntriesFound";
 
 import {
+  SHARED_DRIVES_DOCS_URL,
   SHARE_A_DRIVE_LABEL,
   TRY_AGAIN_LABEL,
   UPGRADE_PLAN_LABEL,
@@ -29,11 +30,11 @@ import {
 import type { SharedDrivesFilter } from "./sharedDrivesState";
 
 export {
+  SHARED_DRIVES_DOCS_URL,
   SHARE_A_DRIVE_EMPTY_LINE,
   SHARE_A_DRIVE_EMPTY_TITLE,
   SHARE_A_DRIVE_LABEL,
 } from "./sharedDrivesCopy";
-export const SHARED_DRIVES_DOCS_URL = "https://docs.hippius.com/use/desktop/shared-drives";
 
 /** Two drives' worth of files side by side over a shared ground. */
 function TeamworkIllustration() {

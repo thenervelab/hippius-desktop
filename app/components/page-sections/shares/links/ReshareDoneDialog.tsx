@@ -1,8 +1,13 @@
-import { Check, Copy as CopyIcon } from "lucide-react";
+"use client";
+
+import { Copy as CopyIcon } from "lucide-react";
 
 import type { ReshareOutcome } from "@/app/lib/tauri/shares";
+import LinkField from "@/components/page-sections/drive/share-link/LinkField";
 import { Button } from "@/components/ui/button";
-import { FramedDialog } from "@/components/ui/FramedDialog";
+import Dialog from "@/components/ui/Dialog";
+
+const FIELD_VALUE = "min-w-0 flex-1 truncate bg-transparent text-body-03 text-drive-text outline-none";
 
 /**
  * The link a reshare made, shown once: a new password is never stored, so
@@ -21,61 +26,55 @@ export default function ReshareDoneDialog({
 }) {
   const link = outcome?.link;
   return (
-    <FramedDialog
+    <Dialog
       open={outcome !== null}
       onClose={onClose}
+      header="band"
+      size="panel"
       title="New link ready"
-      icon={<Check className="size-[18px] text-white" strokeWidth={2.5} />}
-      borderClassName="bg-primary-50"
-      iconBgClassName="bg-primary-50"
-      maxWidth="max-w-[585px]"
-      cardClassName="bg-white dark:bg-[#161616]"
-      contentClassName="sm:w-[405px]"
+      footer={
+        <>
+          <Button type="button" variant="secondary" size="xs" onClick={onClose}>
+            Done
+          </Button>
+          <Button type="button" variant="primary" size="xs" onClick={() => onCopy(link?.shareUrl ?? null)}>
+            <CopyIcon className="size-3.5" aria-hidden />
+            Copy link
+          </Button>
+        </>
+      }
     >
-      <p className="mb-4 text-center text-sm text-grey-20 dark:text-grey-dark-700 font-geist">
+      <p className="text-body-03 text-drive-text-muted">
         {outcome?.oldLinkRevoked
           ? "The old link no longer works. Send this one instead: it opens only this folder's files."
           : "The old link could not be turned off and still works. Revoke it from this page, then send this one."}
       </p>
-      <input
-        readOnly
-        aria-label="New link"
-        value={link?.shareUrl ?? ""}
-        onFocus={(e) => e.currentTarget.select()}
-        className="mb-3 w-full rounded-[8px] border border-grey-80 bg-white p-3 font-mono text-xs dark:border-[#494949] dark:bg-[#1f1f1f]"
-      />
+      <LinkField>
+        <input
+          readOnly
+          aria-label="New link"
+          value={link?.shareUrl ?? ""}
+          onFocus={(e) => e.currentTarget.select()}
+          className={FIELD_VALUE}
+        />
+      </LinkField>
       {link?.password && (
-        <>
-          <p className="mb-1.5 text-xs font-medium text-grey-30 dark:text-grey-dark-700">Password</p>
-          <input
-            readOnly
-            aria-label="New password"
-            value={link.password}
-            onFocus={(e) => e.currentTarget.select()}
-            className="mb-1.5 w-full rounded-[8px] border border-grey-80 bg-white p-3 font-mono text-xs dark:border-[#494949] dark:bg-[#1f1f1f]"
-          />
-          <p className="mb-3 text-xs text-grey-50 dark:text-grey-dark-600">
+        <div className="flex flex-col gap-1.5">
+          <p className="text-body-03 text-drive-text-menu">Password</p>
+          <LinkField>
+            <input
+              readOnly
+              aria-label="New password"
+              value={link.password}
+              onFocus={(e) => e.currentTarget.select()}
+              className={`${FIELD_VALUE} font-mono`}
+            />
+          </LinkField>
+          <p className="text-body-04 text-drive-text-muted">
             This link has a new password. Send it separately: it can&apos;t be shown again.
           </p>
-        </>
+        </div>
       )}
-      <Button
-        variant="primary"
-        size="auto"
-        onClick={() => onCopy(link?.shareUrl ?? null)}
-        className="h-[52px] w-full text-white"
-      >
-        <CopyIcon className="mr-2 size-4" />
-        Copy link
-      </Button>
-      <Button
-        variant="defaultStable"
-        size="auto"
-        onClick={onClose}
-        className="mt-3 h-[52px] w-full rounded-[6px] text-base font-normal tracking-[-0.36px]"
-      >
-        Done
-      </Button>
-    </FramedDialog>
+    </Dialog>
   );
 }

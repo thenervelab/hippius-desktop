@@ -27,7 +27,12 @@ export function useSharedLinks() {
   const shareEnabled = useAtomValue(shareFeatureEnabledAtom);
   const folderSharesEnabled = useAtomValue(folderShareFeatureEnabledAtom);
 
-  const { data, isLoading, error } = useQuery({
+  const {
+    data,
+    isLoading: filesLoading,
+    error: filesError,
+    refetch: refetchFiles,
+  } = useQuery({
     queryKey: [SHARES_QUERY_KEY, polkadotAddress],
     queryFn: () => listShares(),
     enabled: Boolean(polkadotAddress) && shareEnabled,
@@ -39,7 +44,12 @@ export function useSharedLinks() {
   // Gated on the `folder_shares` capability, not just the share flag: the
   // endpoint only exists on new servers, so an old deployment sees no
   // request and the page simply shows no folder rows.
-  const { data: folderData } = useQuery({
+  const {
+    data: folderData,
+    isLoading: foldersLoading,
+    error: foldersError,
+    refetch: refetchFolders,
+  } = useQuery({
     queryKey: [FOLDER_SHARES_QUERY_KEY, polkadotAddress],
     queryFn: () => listFolderShares(),
     enabled: Boolean(polkadotAddress) && shareEnabled && folderSharesEnabled,
@@ -48,7 +58,7 @@ export function useSharedLinks() {
     refetchInterval: LIVE_DATA_REFRESH_MS,
   });
 
-  const { data: historyData } = useQuery({
+  const { data: historyData, refetch: refetchHistory } = useQuery({
     queryKey: [HISTORY_QUERY_KEY, polkadotAddress],
     queryFn: () => listShareHistory(),
     enabled: Boolean(polkadotAddress) && shareEnabled,
@@ -60,7 +70,7 @@ export function useSharedLinks() {
   // Views, comments and each link's Insights switch, read by Rust from the
   // same listings. Only on a server with Insights; the table never waits on it.
   const insightsEnabled = useAtomValue(shareInsightsEnabledAtom);
-  const { data: activity } = useQuery({
+  const { data: activity, refetch: refetchActivity } = useQuery({
     queryKey: [LINK_ACTIVITY_QUERY_KEY, polkadotAddress],
     queryFn: () => getLinkActivity(),
     enabled: Boolean(polkadotAddress) && shareEnabled && insightsEnabled,
@@ -74,5 +84,29 @@ export function useSharedLinks() {
     [data, folderData, activity],
   );
 
-  return { shareEnabled, data, folderData, historyData, mergedRows, isLoading, error };
+  // `refetch` runs a query whatever its `enabled` says, so each is asked
+  // again only where it is read at all.
+  const canRead = Boolean(polkadotAddress) && shareEnabled;
+  const refresh = () => {
+    if (!canRead) return;
+    void refetchFiles();
+    void refetchHistory();
+    if (folderSharesEnabled) void refetchFolders();
+    if (insightsEnabled) void refetchActivity();
+  };
+
+  return {
+    shareEnabled,
+    data,
+    folderData,
+    historyData,
+    mergedRows,
+    // Both kinds, so the page never says there are no links while the folder
+    // ones are still on their way.
+    isLoading: filesLoading || foldersLoading,
+    /** A listing that could not be read; with no rows of its own, its links are missing. */
+    filesError,
+    foldersError,
+    refresh,
+  };
 }
