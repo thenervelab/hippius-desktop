@@ -3,24 +3,20 @@
 import { type FormEvent, useState } from "react";
 import { useAtom, useSetAtom } from "jotai";
 import type { MatrixClient } from "matrix-js-sdk";
-import { ArrowRight, Hash, Lock, Star } from "lucide-react";
+import { Hash, Lock, Star } from "lucide-react";
 import { toast } from "sonner";
 
 import { createChannelCategoryAtom, createChannelOpenAtom, rightPanelAtom, selectedRoomIdAtom } from "@/components/chat/chat-ui-atoms";
 import type { WorkspacesState } from "@/components/chat/hooks/useWorkspaces";
 import {
-  dialogContentClassName,
   dialogControlClassName,
   dialogHintClassName,
   dialogLabelClassName,
-  dialogPrimaryButtonClassName,
-  dialogSecondaryButtonClassName,
-  dialogTitleClassName,
   dialogToggleRowClassName,
 } from "@/components/chat/dialog-styles";
 import ToggleSwitch from "@/components/ui/ToggleSwitch";
 import { Button } from "@/components/ui/button";
-import FramedDialog from "@/components/ui/FramedDialog";
+import Dialog from "@/components/ui/Dialog";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select/Select";
 import { createChannel, slugifyChannelName } from "@/lib/chat/rooms";
@@ -111,26 +107,26 @@ export default function CreateChannelDialog({ client, workspaces }: { client: Ma
   };
 
   return (
-    <FramedDialog
+    <Dialog
       open={open}
       onClose={close}
       title={active ? <span title={active.name}>Create a channel in {active.name}</span> : "Create a channel"}
-      icon={<Hash className="size-[17px] text-white" aria-hidden />}
-      maxWidth="max-w-[600px]"
-      contentClassName={dialogContentClassName}
-      titleClassName={dialogTitleClassName}
+      layer="gate"
+      size="lg"
     >
       {forbidden && active ? (
-        <div className="mt-4 font-geist">
+        <div className="font-geist">
           <p role="status" className="rounded-md border border-drive-border bg-drive-muted/60 px-3 py-2.5 text-sm text-drive-text-muted">
             Only admins and owners can add channels to {active.name}. Ask one of them to create it, or to make you an admin.
           </p>
-          <Button type="button" variant="default" size="default" className="mt-4 w-full" onClick={close}>
-            Close
-          </Button>
+          <div className="mt-4 flex justify-end">
+            <Button type="button" variant="plain" size="compact" onClick={close}>
+              Close
+            </Button>
+          </div>
         </div>
       ) : (
-      <form onSubmit={submit} className="mt-4 flex flex-col gap-4 font-geist">
+      <form onSubmit={submit} className="flex flex-col gap-4 font-geist">
         <div>
           <label htmlFor="chat-new-channel-name" className={dialogLabelClassName}>
             Name
@@ -214,24 +210,16 @@ export default function CreateChannelDialog({ client, workspaces }: { client: Ma
           </div>
         )}
 
-        <div className="space-y-3 pt-1">
-          <Button
-            type="submit"
-            variant="primary"
-            size="auto"
-            className={dialogPrimaryButtonClassName}
-            disabled={!canSubmit}
-            loading={submitting}
-          >
-            <span>Create channel</span>
-            {!submitting ? <ArrowRight className="size-[18px]" strokeWidth={2} aria-hidden /> : null}
-          </Button>
-          <Button type="button" size="auto" onClick={close} disabled={submitting} className={dialogSecondaryButtonClassName}>
+        <div className="flex items-center justify-end gap-2.5">
+          <Button type="button" variant="plain" size="compact" onClick={close} disabled={submitting}>
             Cancel
+          </Button>
+          <Button type="submit" variant="primary" size="compact" disabled={!canSubmit} loading={submitting}>
+            Create channel
           </Button>
         </div>
       </form>
       )}
-    </FramedDialog>
+    </Dialog>
   );
 }

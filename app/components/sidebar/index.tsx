@@ -43,6 +43,42 @@ function useMoreBelow() {
   return { ref, moreBelow, onScroll: update };
 }
 
+/** The room left between the current page's row and the edge of the list. */
+const ROW_CLEARANCE = 8;
+
+/**
+ * Keeps the page you are on in view in the nav list: when the page or the
+ * rows change (Chat appears once its server has answered), and when the list
+ * gets a new height (the window, or the storage card opening under it). A
+ * scroll of one's own is left alone until then.
+ */
+function useCurrentPageInView(
+  list: React.RefObject<HTMLDivElement | null>,
+  pathname: string,
+  rows: unknown,
+) {
+  useEffect(() => {
+    const el = list.current;
+    if (!el) return;
+    let height = el.clientHeight;
+    const show = () => {
+      const row = el.querySelector('[aria-current="page"]')?.getBoundingClientRect();
+      if (!row) return;
+      const box = el.getBoundingClientRect();
+      if (row.bottom > box.bottom - ROW_CLEARANCE) el.scrollTop += row.bottom - box.bottom + ROW_CLEARANCE;
+      else if (row.top < box.top + ROW_CLEARANCE) el.scrollTop -= box.top + ROW_CLEARANCE - row.top;
+    };
+    show();
+    const observer = new ResizeObserver(() => {
+      if (el.clientHeight === height) return;
+      height = el.clientHeight;
+      show();
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [list, pathname, rows]);
+}
+
 /**
  * The main sidebar: "+ New", the nav sections, the gift card, the storage
  * card and the footer. Search is in the top bar.
@@ -71,6 +107,7 @@ const Sidebar: React.FC = () => {
     () => filterNavSections(navSections, { shareEnabled, chatEnabled, captureEnabled, trashEnabled }),
     [shareEnabled, chatEnabled, captureEnabled, trashEnabled],
   );
+  useCurrentPageInView(navScroll.ref, pathname, visibleSections);
 
   return (
     <InView triggerOnce>

@@ -22,7 +22,7 @@ const SearchShortcutHint: FC<{ className?: string }> = ({ className }) => {
   return (
     <span
       className={cn(
-        "flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium text-[#1111114D] dark:text-white/30",
+        "flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium text-drive-text/30",
         className,
       )}
     >

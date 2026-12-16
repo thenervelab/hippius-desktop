@@ -214,6 +214,7 @@ const NavItem: React.FC<NavItemProps> = ({
                   <Link
                     key={sub.path + sub.label}
                     href={sub.path}
+                    aria-current={subActive ? "page" : undefined}
                     className={cn(
                       "flex items-center transition-colors duration-200",
                       subActive
@@ -276,6 +277,7 @@ const NavItem: React.FC<NavItemProps> = ({
   return (
     <Link
       href={href}
+      aria-current={active ? "page" : undefined}
       className={cn("transition-all duration-300 relative group", className)}
       onClick={() => {
         if (pathname !== href) {

@@ -235,14 +235,14 @@ export function useFilesTableColumns({
           const value = cell.getValue();
           const status = cell.row.original.syncStatus;
           if (cell.row.original.tempData) return "...";
-          if (omitsBilledSize(status)) {
+          // An empty folder is "0 B", as on the web; any other missing size is
+          // not known, and shows the dash every unknown fact shows.
+          const unknown = !value && !isKnownEmptyFolder(cell.row.original);
+          if (omitsBilledSize(status) || unknown) {
             return (
               <div className={FILE_TABLE_META_TEXT_CLASS}>—</div>
             );
           }
-          // An empty folder is "0 B", as on the web; any other missing size is unknown.
-          const empty = isKnownEmptyFolder(cell.row.original);
-          if ((value === undefined || value === 0) && !empty) return "Unknown";
           return (
             <div className={FILE_TABLE_META_TEXT_CLASS}>
               {formatBytesFromBigInt(BigInt(value ?? 0))}
