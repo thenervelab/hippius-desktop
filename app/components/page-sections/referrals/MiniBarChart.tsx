@@ -22,8 +22,8 @@ const GAP_RATIO = 2.5;
 const MIN_GAP = 3;
 const MAX_GAP = 8;
 
-const BAR_COLOR = "#1F50BD";
-const BAR_HOVER_COLOR = "#1639A0";
+const BAR_COLOR = "var(--drive-accent)";
+const BAR_HOVER_COLOR = "var(--drive-accent-link)";
 
 export interface ChartDataPoint {
   value: number;
@@ -195,7 +195,7 @@ const MiniBarChart: React.FC<MiniBarChartProps> = ({
         {SKELETON_HEIGHTS.map((h, i) => (
           <div
             key={i}
-            className="flex-1 animate-pulse rounded-full bg-grey-light-700 dark:bg-grey-dark-200"
+            className="flex-1 animate-pulse rounded-full bg-drive-skeleton motion-reduce:animate-none"
             style={{
               height: `${(h / 100) * height}px`,
               animationDelay: `${i * 60}ms`,
@@ -212,7 +212,7 @@ const MiniBarChart: React.FC<MiniBarChartProps> = ({
         className={cn("flex items-center justify-center", className)}
         style={{ height }}
       >
-        <p className="text-[12px] font-medium text-grey-50 dark:text-grey-dark-800">
+        <p className="text-body-04 text-drive-text-muted">
           No data
         </p>
       </div>
@@ -260,7 +260,7 @@ const MiniBarChart: React.FC<MiniBarChartProps> = ({
                   rx={(barWidth + 4) / 2}
                   ry={(barWidth + 4) / 2}
                   fill="none"
-                  stroke="#9BB3F0"
+                  stroke="var(--drive-accent-soft)"
                   strokeWidth={1}
                   style={{ pointerEvents: "none" }}
                 />
@@ -286,25 +286,25 @@ const MiniBarChart: React.FC<MiniBarChartProps> = ({
       {hoveredIndex !== null && data[hoveredIndex] !== undefined && (
         <div
           ref={tooltipRef}
-          className="pointer-events-none absolute z-50 -translate-x-1/2 -translate-y-full rounded-lg bg-white dark:bg-[#2c2c2c] px-3 py-2 text-xs font-medium text-grey-10 dark:text-grey-light-100 shadow-[0px_4px_16px_rgba(0,0,0,0.12)] border border-grey-80 dark:border-[#494949] dark:shadow-lg whitespace-nowrap"
+          className="pointer-events-none absolute z-50 -translate-x-1/2 -translate-y-full rounded-lg border border-drive-border bg-drive-surface px-3 py-2 text-body-04 text-drive-text shadow-popover whitespace-nowrap"
           style={{
             left: hoveredIndex * (barWidth + gap) + barWidth / 2,
             top: yScale(data[hoveredIndex].value) - 10,
           }}
         >
           {/* Date label */}
-          <div className="text-[11px] font-normal text-grey-50 dark:text-[#a3a3a3] mb-0.5">
+          <div className="text-[11px] text-drive-text-muted mb-0.5">
             {data[hoveredIndex].label}
           </div>
           {/* Value */}
-          <div className="text-[13px] font-medium text-grey-10 dark:text-white">
-            <span className="text-grey-50 dark:text-[#a3a3a3] font-normal">
+          <div className="text-body-04 text-drive-text">
+            <span className="text-drive-text-muted">
               {tooltipLabel}:{" "}
             </span>
             <span className="font-semibold">{data[hoveredIndex].value}</span>
           </div>
           {/* Arrow */}
-          <div className="absolute left-1/2 -translate-x-1/2 top-full w-0 h-0 border-l-[5px] border-r-[5px] border-t-[5px] border-l-transparent border-r-transparent border-t-white dark:border-t-[#2c2c2c]" />
+          <div className="absolute left-1/2 -translate-x-1/2 top-full w-0 h-0 border-l-[5px] border-r-[5px] border-t-[5px] border-l-transparent border-r-transparent border-t-drive-border" />
         </div>
       )}
     </div>
