@@ -354,21 +354,12 @@ function Step2Reveal({
 
       {/* Action row */}
       <div className="flex flex-wrap gap-2">
-        <Button
-          variant="secondary"
-          size="xs"
-          onClick={onToggleShow}
-        >
-          {showMnemonic ? (
-            <>
-              <EyeOff className="size-4" /> Hide
-            </>
-          ) : (
-            <>
-              <Eye className="size-4" /> Show
-            </>
-          )}
-        </Button>
+        {/* While they are hidden, the button over the words shows them. */}
+        {showMnemonic && (
+          <Button variant="secondary" size="xs" onClick={onToggleShow}>
+            <EyeOff className="size-4" /> Hide
+          </Button>
+        )}
         <Button
           variant="secondary"
           size="xs"
