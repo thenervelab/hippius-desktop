@@ -16,9 +16,9 @@ interface Fact {
 }
 
 /**
- * A drive's size, file count and date. Each has its own width, so the same
- * fact sits under the same fact from row to row and a list can be read down.
- * A fact nobody knows leaves its place empty.
+ * A drive's size, file count and date, run together with a dot between. A fact
+ * nobody knows is left out with its dot, so the ones that are known never
+ * stand apart with a gap where it would be.
  */
 export function DriveRowFacts({
   size,
@@ -29,33 +29,23 @@ export function DriveRowFacts({
   files?: Fact;
   date?: Fact;
 }) {
-  if (!size && !files && !date) return null;
-  const iconClass = "size-3.5 shrink-0 text-drive-accent-link";
-  const factClass = "flex items-center gap-1 whitespace-nowrap";
+  const facts = [
+    size && { ...size, Icon: Icons.Database },
+    files && { ...files, Icon: Icons.Folders },
+    date && { ...date, Icon: Icons.Clock8 },
+  ].filter((fact) => fact !== undefined);
+  if (facts.length === 0) return null;
   return (
-    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-body-04 tabular-nums text-drive-text-account">
-      <span className={cn(factClass, "min-w-[84px]")} title={size?.title}>
-        {size && (
-          <>
-            <Icons.Database className={iconClass} />
-            {size.text}
-          </>
-        )}
-      </span>
-      <span className={cn(factClass, "min-w-[96px]")} title={files?.title}>
-        {files && (
-          <>
-            <Icons.Folders className={iconClass} />
-            {files.text}
-          </>
-        )}
-      </span>
-      {date && (
-        <span className={factClass} title={date.title}>
-          <Icons.Clock8 className={iconClass} />
-          {date.text}
-        </span>
-      )}
+    <div className="flex min-h-3.5 flex-wrap items-center gap-x-[5.5px] gap-y-1 text-[10px] font-medium leading-none tracking-[-0.2px] text-drive-text-nav">
+      {facts.map(({ Icon, text, title }, i) => (
+        <React.Fragment key={i}>
+          {i > 0 && <span aria-hidden className="size-[2.5px] shrink-0 rounded-full bg-drive-text-faint" />}
+          <span className="flex items-center gap-[2.5px] whitespace-nowrap" title={title}>
+            <Icon aria-hidden className="size-3.5 shrink-0 text-drive-accent-deep" />
+            {text}
+          </span>
+        </React.Fragment>
+      ))}
     </div>
   );
 }
@@ -119,7 +109,7 @@ export default function DriveRow({
       }
       onContextMenu={onContextMenu}
       className={cn(
-        "flex items-start gap-2 py-3 pl-2.5 pr-2 transition-colors",
+        "flex items-start gap-[7px] pb-2.5 pl-[9px] pr-0.5 pt-[11px] transition-colors",
         onOpen && "cursor-pointer hover:bg-drive-row-unread",
         dimmed && "opacity-80",
       )}
@@ -127,11 +117,11 @@ export default function DriveRow({
       <Icons.Folder
         className={cn(
           "mt-px size-[18px] shrink-0",
-          onThisComputer ? "text-drive-accent-link" : "text-drive-text-subtle",
+          onThisComputer ? "text-drive-accent-deep" : "text-drive-text-subtle",
         )}
       />
       <div className="min-w-0 flex-1">
-        <div className="flex min-h-5 flex-wrap items-center gap-x-2 gap-y-1">
+        <div className="flex min-h-[21px] flex-wrap items-center gap-x-2 gap-y-1">
           {onOpen ? (
             // No handler of its own: its click reaches the row's.
             <button
@@ -152,22 +142,26 @@ export default function DriveRow({
           )}
           {marks}
         </div>
-        {facts}
-        {detail && (
-          <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-1 text-body-03 text-drive-text-subtle">
-            {detail}
+        {(facts || detail || notes) && (
+          <div className="mt-2 flex min-w-0 flex-col gap-2 pl-[5px]">
+            {facts}
+            {detail && (
+              <div className="flex min-w-0 flex-wrap items-center gap-x-1 text-[14px] font-medium leading-[18px] tracking-[-0.28px] text-drive-text-faint">
+                {detail}
+              </div>
+            )}
+            {notes}
           </div>
         )}
-        {notes}
       </div>
 
       {(action || menuItems) && (
-        <div className={cn(ROW_ACTION_AREA, "flex shrink-0 cursor-default items-center gap-1")}>
+        <div className={cn(ROW_ACTION_AREA, "flex shrink-0 cursor-default items-center gap-1 self-center")}>
           {action}
           {menuItems && (
             <TableActionMenu dropdownTitle="" items={menuItems}>
               {/* An icon alone: without a name a screen reader says only "button". */}
-              <IconButton label={`Actions for ${name}`}>
+              <IconButton label={`Actions for ${name}`} className="text-drive-text">
                 <Icons.EllipsisVertical className="size-[18px]" />
               </IconButton>
             </TableActionMenu>

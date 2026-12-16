@@ -50,6 +50,7 @@ const DRIVE_COLOR_TOKENS = [
   "icon",
   "accent",
   "accent-link",
+  "accent-deep",
   "accent-soft",
   "on-accent",
   "wordmark",

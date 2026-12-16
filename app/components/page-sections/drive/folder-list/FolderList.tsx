@@ -182,14 +182,15 @@ const FolderList: React.FC<FolderListProps> = ({
           {local.localPath}
         </span>
       ) : undefined,
-      notes: (
-        <>
-          {local?.hostedBy && <HostedRootNote host={local.hostedBy} className="mt-1.5" />}
-          {row.status === "error" && local?.errorMessage && (
-            <p className="mt-1 text-body-04 text-drive-danger">{local.errorMessage}</p>
-          )}
-        </>
-      ),
+      notes:
+        local?.hostedBy || (row.status === "error" && local?.errorMessage) ? (
+          <>
+            {local?.hostedBy && <HostedRootNote host={local.hostedBy} />}
+            {row.status === "error" && local?.errorMessage && (
+              <p className="text-body-04 text-drive-danger">{local.errorMessage}</p>
+            )}
+          </>
+        ) : undefined,
       action:
         onManageAccess && canManageAccess ? (
           <Button variant="secondary" size="mini" onClick={() => onManageAccess(row)}>
@@ -202,7 +203,7 @@ const FolderList: React.FC<FolderListProps> = ({
   const body = (
     <>
       {isLoading ? (
-        <div className="flex flex-col divide-y divide-drive-border">
+        <div className="flex flex-col">
           {/* Five, not three: three left a short stub of a card that read as
               "you have three folders" mid-load and then jumped. Five fills
               the space a typical list occupies, so the swap to real rows is
@@ -221,7 +222,7 @@ const FolderList: React.FC<FolderListProps> = ({
       ) : rows.length === 0 ? (
         <div className="px-3 py-6">{emptyState}</div>
       ) : (
-        <div className="flex flex-col divide-y divide-drive-border">
+        <div className="flex flex-col">
           {visibleRows.map((row) => (
             <DriveRow
               key={`${row.presence}:${row.id}`}
@@ -238,7 +239,7 @@ const FolderList: React.FC<FolderListProps> = ({
           {/* Only once the list outgrows a page: a pager that can only say
               "1 of 1" is a control with nothing to do. */}
           {pageView.showPager && (
-            <div className="px-3 py-3">
+            <div className="border-t border-drive-border px-3 py-2.5">
               <Pagination
                 currentPage={pageView.page}
                 totalPages={pageView.totalPages}
