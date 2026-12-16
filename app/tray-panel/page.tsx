@@ -297,13 +297,23 @@ function Header({
 }) {
   return (
     <header className="flex items-center justify-between gap-3 px-5 pt-5">
-      {/* The bare Hippius mark, no name beside it: the popover is the app's
-          own, and the pill never shrinks, so the balance and the menu stay in
-          view whatever the balance's length. */}
-      <HippiusFlatLogo
-        aria-label="Hippius"
-        className="size-11 shrink-0 text-primary-50 dark:text-primary-60"
-      />
+      {/* The main sidebar's lockup: the blue tile with the white mark, then
+          "Hippius" and "Drive". Only the name may give way (`min-w-0`,
+          `truncate`); the pill never shrinks, so the balance and the menu
+          stay in view whatever the balance's length. */}
+      <div className="flex min-w-0 items-center gap-2">
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-drive-accent text-drive-on-accent">
+          <HippiusFlatLogo aria-hidden className="h-[18px] w-5" />
+        </span>
+        <span className="flex min-w-0 items-baseline gap-1.5 overflow-hidden whitespace-nowrap">
+          <span className="min-w-0 truncate text-[15.65px] font-medium leading-5 text-drive-text">
+            Hippius
+          </span>
+          <span className="shrink-0 font-mono text-[12.17px] font-medium uppercase leading-4 text-drive-wordmark">
+            Drive
+          </span>
+        </span>
+      </div>
 
       {/* Explicit rgba fill, not the `bg-black/[0.06]` opacity-modifier, which
           rendered no box in light mode (same issue fixed on the footer). */}
