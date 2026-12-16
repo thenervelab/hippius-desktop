@@ -10,7 +10,7 @@ interface DetailCardProps {
 }
 
 /**
- * One fact of the details panel: a small bordered card with its label on
+ * One fact of the details dialog: a small bordered card with its label on
  * top and the value under it. Not clipped, so the Arion Hash explanation
  * can open over the value.
  */

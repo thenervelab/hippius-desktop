@@ -1,4 +1,4 @@
-// The right-hand side panels: File Details, Insights and Manage access.
+// The right-hand side panels: Insights, folder Insights and Manage access.
 //
 // They share one slot beside the page (`ui/SidePanel`), so only one is ever
 // open: opening any of them closes the others, rather than stacking two
@@ -7,17 +7,14 @@
 // setting its panel's atom as before.
 
 import { atom, type PrimitiveAtom, type SetStateAction, type WritableAtom } from "jotai";
-import type { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
 import type { InsightsSheetTarget, ShareDriveModalTarget } from "@/app/lib/global-atoms/sharesAtoms";
 import type { FolderInsightsTarget } from "@/components/page-sections/shares/folder-insights/folderInsightsTarget";
 
-const fileDetailsTarget = atom<FormattedUserFile | null>(null);
 const insightsTarget = atom<InsightsSheetTarget | null>(null);
 const shareDriveTarget = atom<ShareDriveModalTarget | null>(null);
 const folderInsightsTarget = atom<FolderInsightsTarget | null>(null);
 
 const PANELS: ReadonlyArray<PrimitiveAtom<unknown>> = [
-  fileDetailsTarget as PrimitiveAtom<unknown>,
   insightsTarget as PrimitiveAtom<unknown>,
   shareDriveTarget as PrimitiveAtom<unknown>,
   folderInsightsTarget as PrimitiveAtom<unknown>,
@@ -40,7 +37,6 @@ function exclusive<T>(own: PrimitiveAtom<T | null>): PanelAtom<T> {
   );
 }
 
-export const fileDetailsPanelTargetAtom = exclusive(fileDetailsTarget);
 export const insightsPanelTargetAtom = exclusive(insightsTarget);
 export const shareDrivePanelTargetAtom = exclusive(shareDriveTarget);
 export const folderInsightsPanelTargetAtom = exclusive(folderInsightsTarget);

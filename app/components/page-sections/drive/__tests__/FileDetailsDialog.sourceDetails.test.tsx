@@ -48,7 +48,7 @@ vi.mock("@/app/lib/hooks/useDriveSharing", () => ({
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
-import FileDetailsPanel from "../FileDetailsPanel";
+import FileDetailsDialog from "../FileDetailsDialog";
 import { fileDetailsPanelAtom } from "@/app/lib/global-atoms/fileDetailsAtoms";
 import { driveStatusesAtom } from "@/app/lib/global-atoms/unpinAtoms";
 import { formatDate } from "@/app/lib/utils/formatters/formatDate";
@@ -94,7 +94,7 @@ function renderPanel(file: FormattedUserFile, driveNames: Record<string, string>
   return render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <Provider store={store}>
-        <FileDetailsPanel />
+        <FileDetailsDialog />
       </Provider>
     </QueryClientProvider>,
   );
@@ -117,7 +117,7 @@ beforeEach(() => {
   tauri.setInvokeFallback(() => new Promise(() => {}));
 });
 
-describe("FileDetailsPanel source details", () => {
+describe("FileDetailsDialog source details", () => {
   it("adds every row Rust answers, in their places", async () => {
     tauri.onInvoke("get_file_source_details", (): FileSourceDetails => ({
       takenAt: TAKEN,
@@ -138,7 +138,7 @@ describe("FileDetailsPanel source details", () => {
       "Date added",
       "Date taken",
       "Date modified",
-      "Size",
+      "File size",
       "Camera",
       "Uploaded from",
       "Drive",
@@ -163,7 +163,7 @@ describe("FileDetailsPanel source details", () => {
       "Type",
       "Date added",
       "Date modified",
-      "Size",
+      "File size",
       "Camera",
       "Drive",
     ]);
@@ -175,7 +175,7 @@ describe("FileDetailsPanel source details", () => {
     renderPanel(makeFile());
 
     expect(screen.getByText("Date added")).toBeInTheDocument();
-    expect(screen.getByText("Size")).toBeInTheDocument();
+    expect(screen.getByText("File size")).toBeInTheDocument();
     fail({ kind: "Other", message: "no" });
     await vi.waitFor(() => expect(sourceCalls()).toHaveLength(1));
     // Let the rejection settle before checking nothing was added.

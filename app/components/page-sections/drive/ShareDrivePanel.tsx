@@ -131,7 +131,7 @@ import {
   type PanelPerson,
 } from "./access-panel/accessPanelView";
 
-/** Wider than File Details' 305: this panel holds lists, not labels. */
+/** Wide enough for the lists this panel holds. */
 const PANEL_WIDTH_PX = 360;
 
 /**
@@ -166,7 +166,7 @@ export default function ShareDrivePanel() {
     </RowConfirmProvider>
   ) : null;
 
-  // Same shell as File Details: inline beside the page on large screens so
+  // The side panels' shell: inline beside the page on large screens so
   // the drive list stays visible beside it -- managing access is something
   // you do WHILE looking at your drives -- and a slide-in sheet below that,
   // where there is no room for both.
