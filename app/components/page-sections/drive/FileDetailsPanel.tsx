@@ -34,7 +34,7 @@ import DetailCard from "./file-details/DetailCard";
 import ArionHashInfo from "./file-details/ArionHashInfo";
 import ArionHashParts, { HASH_LINK, shortHash } from "./file-details/ArionHashParts";
 import { useFileSourceDetails } from "@/app/lib/hooks/useFileSourceDetails";
-import { formatCompactDate } from "@/app/lib/utils/dateUtils";
+import { formatDate } from "@/app/lib/utils/formatters/formatDate";
 
 const PANEL_WIDTH_PX = 305;
 
@@ -43,7 +43,7 @@ const PANEL_WIDTH_PX = 305;
 // `FormattedTimestamp`, which dashes anything before 2000: a scan of a 1995
 // photo is a real Date Taken.
 const SourceDate: React.FC<{ seconds: number }> = ({ seconds }) => (
-  <span>{formatCompactDate(new Date(seconds * 1000))}</span>
+  <span>{formatDate(new Date(seconds * 1000))}</span>
 );
 
 interface PanelBodyProps {
@@ -130,7 +130,7 @@ const PanelBody: React.FC<PanelBodyProps> = ({ file, onClose }) => {
         {file.createdAt === 0 ? (
           "—"
         ) : (
-          <FormattedTimestamp timestamp={file.createdAt} />
+          <FormattedTimestamp timestamp={file.createdAt} className="text-body-03 text-drive-text-muted" />
         )}
       </DetailCard>
 

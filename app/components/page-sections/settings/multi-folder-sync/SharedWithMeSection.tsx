@@ -30,7 +30,7 @@ import FolderRowSkeleton from "./FolderRowSkeleton";
 import AccountLabel from "@/components/page-sections/drive/AccountLabel";
 import { frozenNotice } from "@/app/lib/shared-drives/writeRefusal";
 import { formatBytes } from "@/lib/utils/formatBytes";
-import { formatRowDate } from "@/components/page-sections/drive/folder-list/formatRowDate";
+import { formatDate } from "@/app/lib/utils/formatters/formatDate";
 import DriveListCard from "@/components/page-sections/drive/folder-list/DriveListCard";
 import DriveRow, {
   DriveRowFacts,
@@ -350,9 +350,9 @@ export function SharedWithMeSection({
                 <DriveRowFacts
                   size={{ text: formatBytes(stats.totalBytes) }}
                   files={{ text: fileCountLabel(stats.fileCount) }}
-                  // The wire is SECONDS; the formatter takes ms.
+                  // The wire is seconds.
                   date={
-                    stats.updatedAt > 0 ? { text: formatRowDate(stats.updatedAt * 1000) } : undefined
+                    stats.updatedAt > 0 ? { text: formatDate(new Date(stats.updatedAt * 1000)) } : undefined
                   }
                 />
               )

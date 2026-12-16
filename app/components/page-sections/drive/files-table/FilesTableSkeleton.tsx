@@ -22,18 +22,18 @@ interface FilesTableSkeletonProps {
 // the skeleton sits at the same column widths as the real table — when the
 // data loads the columns don't shift.
 const COLUMN_WIDTHS: Record<string, number> = {
-  name: 61,
+  name: 58,
   size: 10,
-  date_uploaded: 15,
+  date_uploaded: 18,
   type: 10,
   actions: 4,
 };
 
 const COLUMN_WIDTHS_WITH_UPLOADER: Record<string, number> = {
-  name: 44,
+  name: 41,
   size: 10,
   added_by: 17,
-  date_uploaded: 15,
+  date_uploaded: 18,
   type: 10,
   actions: 4,
 };
