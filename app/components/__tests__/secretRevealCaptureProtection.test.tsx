@@ -159,7 +159,7 @@ describe("HcfsSetupDialog", () => {
     const { rerender } = render(<HcfsSetupDialog open {...props} />);
     await settle();
     expect(protectCalls()).toEqual([]);
-    const input = screen.getByPlaceholderText("At least 8 characters");
+    const input = screen.getByPlaceholderText("Enter a strong password");
     fireEvent.click(input.parentElement!.querySelector("button")!);
     await settle();
     expect(protectCalls()).toEqual([true]);

@@ -94,14 +94,14 @@ function OpenHcfsSetupDialog({
     >
       <PasswordField
         label="Password"
-        placeholder="At least 8 characters"
+        placeholder="Enter a strong password"
         value={password}
         onChange={setPassword}
         readOnly={loading}
       />
       <PasswordField
         label="Confirm password"
-        placeholder="The same password again"
+        placeholder="Confirm your password"
         value={confirmPassword}
         onChange={setConfirmPassword}
         onSubmit={handleSubmit}
