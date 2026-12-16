@@ -5,7 +5,7 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { SettingsToggle } from "@/app/components/page-sections/settings/SettingsToggle";
+import ToggleSwitch from "@/components/ui/ToggleSwitch";
 import { SwitchesUpgradeNotice } from "@/components/page-sections/drive/LinkEngagementSwitches";
 import {
   getLinkGate,
@@ -263,11 +263,11 @@ export default function EmailGateSettings({
             // Turning it on seals the lists under the account's key: unlock first, then turn it on.
             <LockedGateToggle disabled={busy} onUnlocked={() => void flip(true)} />
           ) : (
-            <SettingsToggle
+            <ToggleSwitch
               ariaLabel={GATE_LABEL}
               checked={gate.on}
               disabled={busy}
-              onCheckedChange={(on) => void flip(on)}
+              onChange={(on) => void flip(on)}
             />
           )}
         </div>
@@ -350,11 +350,11 @@ export default function EmailGateSettings({
 function LockedGateToggle({ disabled, onUnlocked }: { disabled: boolean; onUnlocked: () => void }) {
   const unlock = useDriveUnlock();
   return (
-    <SettingsToggle
+    <ToggleSwitch
       ariaLabel={GATE_LABEL}
       checked={false}
       disabled={disabled}
-      onCheckedChange={(on) => {
+      onChange={(on) => {
         if (on) unlock(onUnlocked);
       }}
     />

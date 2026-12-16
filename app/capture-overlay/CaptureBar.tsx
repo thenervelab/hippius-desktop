@@ -909,7 +909,7 @@ export default function CaptureBar(props: Props) {
               setMenu(null);
               props.onChoose(shareTabFor(mode));
             }}
-            className={`flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-[13px] ${GLASS_BUTTON}`}
+            className={`flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-[13px] ${GLASS_BUTTON}`}
           >
             <LayoutGrid aria-hidden className="size-3.5" />
             {chooseLabel(mode)}

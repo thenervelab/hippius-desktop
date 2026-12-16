@@ -29,7 +29,7 @@ import { Button } from "@/components/ui/button";
 import { SidePanel } from "@/components/ui/SidePanel";
 import TabList from "@/components/ui/tabs/TabList";
 import TabPanel from "@/components/ui/tabs/TabPanel";
-import { SettingsToggle } from "@/app/components/page-sections/settings/SettingsToggle";
+import ToggleSwitch from "@/components/ui/ToggleSwitch";
 import { cn } from "@/lib/utils";
 import { PAUSED_BADGE, pausedTooltip } from "@/app/lib/utils/folderLinkPause";
 import { BILLING_ROUTE } from "@/app/lib/routes";
@@ -378,11 +378,11 @@ function FolderInsightsSwitch({
           <p className={cn("text-[13px] font-medium", STRONG)}>Insights</p>
           <p className={cn("text-xs", MUTED)}>{plan === "free" ? SWITCH_LINE_FREE : SWITCH_LINE}</p>
         </div>
-        <SettingsToggle
+        <ToggleSwitch
           checked={on}
           ariaLabel="Insights"
           disabled={save.isPending}
-          onCheckedChange={(value) => save.mutate(value)}
+          onChange={(value) => save.mutate(value)}
         />
       </div>
       {needsPlan && (

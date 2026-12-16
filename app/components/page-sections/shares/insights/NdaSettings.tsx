@@ -6,7 +6,7 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { SettingsToggle } from "@/app/components/page-sections/settings/SettingsToggle";
+import ToggleSwitch from "@/components/ui/ToggleSwitch";
 import { SwitchesUpgradeNotice } from "@/components/page-sections/drive/LinkEngagementSwitches";
 import { getLinkNda, isNdaNotInPlan, removeLinkNda, setLinkNda, type LinkNda } from "@/app/lib/tauri/shareNda";
 import type { LinkKind } from "@/app/lib/tauri/shareGate";
@@ -233,7 +233,7 @@ export default function NdaSettings({
             </p>
             <p className="text-xs text-drive-text-muted">{locked ? NDA_LOCKED_DESCRIPTION : NDA_DESCRIPTION}</p>
           </div>
-          <SettingsToggle ariaLabel={NDA_LABEL} checked={on} disabled={busy} onCheckedChange={(v) => void flip(v)} />
+          <ToggleSwitch ariaLabel={NDA_LABEL} checked={on} disabled={busy} onChange={(v) => void flip(v)} />
         </div>
         {nda.on && saved === null && !writing && (driveLocked ? (
           <DriveLockedLine text={NDA_UNLOCK_TO_SEE} />

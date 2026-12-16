@@ -608,7 +608,7 @@ describe("folders shared with me (folder roles)", () => {
     listMyDriveMembershipsMock.mockResolvedValue([
       membership({ displayLabel: "whole-drive", folderHash: "fedcba9876543210" }),
     ]);
-    render(<SharedWithMeSection onOpenDrive={vi.fn()} />);
+    render(<SharedWithMeSection onOpenDrive={vi.fn()} onOpenFolderGrant={vi.fn()} />);
     await screen.findByText("ACME");
     expect(await screen.findByText("whole-drive")).toBeInTheDocument();
     expect(screen.getAllByText("Folder in a drive")).toHaveLength(1);
