@@ -22,6 +22,9 @@ export interface UseDriveScopedSearchOptions {
 export interface UseDriveScopedSearchResult {
   data: FormattedUserFile[];
   isFetching: boolean;
+  /** Why the search could not be run; an empty list is then not "no matches". */
+  error: unknown;
+  refetch: () => void;
 }
 
 /**
@@ -63,7 +66,7 @@ export function useDriveScopedSearch(
     Boolean(label) &&
     (sendableTerm !== null || Boolean(extension) || Boolean(uploadedBy));
 
-  const { data, isFetching } = useQuery({
+  const { data, isFetching, error, refetch } = useQuery({
     // Keyed on the term actually sent: over an extension filter, "a" and
     // "ab" are the same request as no term at all.
     queryKey: [
@@ -97,5 +100,7 @@ export function useDriveScopedSearch(
     // debounced one; report that as fetching so the list does not flash
     // "no results" between keystrokes.
     isFetching: shouldFire && (isFetching || term !== debouncedTerm),
+    error: shouldFire ? error : null,
+    refetch: () => void refetch(),
   };
 }

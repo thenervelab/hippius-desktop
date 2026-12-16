@@ -9,6 +9,7 @@ import FilesTableSkeleton from "./files-table/FilesTableSkeleton";
 import CardViewSkeleton from "./card-view/CardViewSkeleton";
 import CardView from "./card-view";
 import FilesNoEntriesFound from "./files-table/FilesNoEntriesFound";
+import FilesLoadError from "./FilesLoadError";
 import DriveEmptyStatePlans from "@/components/page-sections/drive-plans/DriveEmptyStatePlans";
 import { ActiveFilter } from "@/lib/utils/fileFilterUtils";
 import ConfirmationDialog from "@/app/components/ConfirmationDialog";
@@ -75,6 +76,10 @@ interface DriveContentProps {
   /** The typed term is too short for the server-side search that backs this
    *  view, so the empty list means "not searched", not "no matches". */
   searchTermTooShort?: boolean;
+  /** The open folder, or the search in it, could not be read: an empty list
+   *  then means "not known", and says so. */
+  loadError?: unknown;
+  onRetryLoad?: () => void;
   onSyncPathConfigured?: () => void;
   onUploadFile?: () => void;
   onAddFolder?: () => void;
@@ -117,6 +122,8 @@ const DriveContent: FC<DriveContentProps> = ({
   isStorageFull = false,
   isRemoteView = false,
   searchTermTooShort = false,
+  loadError,
+  onRetryLoad,
   onSyncPathConfigured,
   onUploadFile,
   onAddFolder,
@@ -298,6 +305,10 @@ const DriveContent: FC<DriveContentProps> = ({
           showUploadedBy={showUploadedBy}
         />
       );
+    }
+
+    if (loadError && onRetryLoad && !filteredData.length) {
+      return <FilesLoadError error={loadError} onRetry={onRetryLoad} />;
     }
 
     if (

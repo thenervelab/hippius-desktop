@@ -47,6 +47,9 @@ export interface UseGlobalFileSearchResult {
    *  (includes the debounce window) so the palette shows its skeleton instead
    *  of briefly flashing "no results". */
   isFetching: boolean;
+  /** The search could not be run, so an empty list is not "no matches". */
+  isError: boolean;
+  refetch: () => void;
 }
 
 export function useGlobalFileSearch(
@@ -72,7 +75,7 @@ export function useGlobalFileSearch(
   const term = serverSearchTerm(debouncedTerm);
   const queryEnabled = enabled && !!accountId && term !== null;
 
-  const { data, isFetching } = useQuery({
+  const { data, isFetching, isError, refetch } = useQuery({
     // The trimmed term is part of the key so each distinct query caches
     // separately and a refetch never returns a previous term's results.
     queryKey: [GLOBAL_FILE_SEARCH_QUERY_KEY, accountId, term, limit],
@@ -106,6 +109,8 @@ export function useGlobalFileSearch(
   return {
     data: queryEnabled ? (data ?? []) : [],
     isFetching: isFetching || isDebouncing,
+    isError: queryEnabled && isError,
+    refetch: () => void refetch(),
   };
 }
 
