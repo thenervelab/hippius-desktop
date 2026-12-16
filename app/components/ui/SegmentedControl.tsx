@@ -150,7 +150,7 @@ export function SegmentedControl<T extends string>({
         role="group"
         aria-label={ariaLabel}
         className={cn(
-          "inline-flex shrink-0 items-center rounded-md bg-drive-shell p-[3px] dark:bg-black-primary-bg",
+          "inline-flex shrink-0 items-center rounded-md bg-drive-shell p-[3px] dark:bg-drive-canvas",
           disabled && "opacity-50",
           className,
         )}
@@ -191,7 +191,7 @@ export function SegmentedControl<T extends string>({
         role={tabs ? "tablist" : "group"}
         aria-label={ariaLabel}
         className={cn(
-          "inline-flex h-[30px] shrink-0 items-center gap-[3px] rounded-md bg-drive-shell p-[3px] dark:bg-black-primary-bg",
+          "inline-flex h-[30px] shrink-0 items-center gap-[3px] rounded-md bg-drive-shell p-[3px] dark:bg-drive-canvas",
           disabled && "opacity-60",
           className,
         )}
