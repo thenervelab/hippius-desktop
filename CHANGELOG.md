@@ -308,6 +308,9 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 
 ### Fixed
 
+- **Closing the Share link dialog while a link is being made no longer mixes up links.** The link is never shown or copied under another file's name, and a message tells you which file's link was still created.
+- Revoking a folder link right after making it now works.
+- The copy button in the Share link dialog only says the link is copied once it is.
 - GIFs in chat now load when a VPN or proxy app is running in fake-IP mode.
 - **Screen recordings with system audio on Windows 11 no longer crash at startup.**
 - **Shared drives synced to your computer now show who added each file.** In a locally synced shared drive, the Added by column and File details now show the teammate (or You / Owner) who uploaded each synced file instead of leaving it blank or attributing everything to the owner. Folders still show a dash.

@@ -45,7 +45,7 @@ import {
 const COPIED_MS = 2000;
 const TEXT_ACTION = "text-xs font-medium hover:underline";
 /** The small muted label above a select, as in the other drive dialogs. */
-const FIELD_LABEL = "text-xs font-medium text-grey-50 dark:text-grey-dark-600";
+const FIELD_LABEL = "text-xs font-medium text-drive-text-muted";
 
 export function GeneralAccessSection({
   label,
@@ -232,7 +232,7 @@ export function GeneralAccessSection({
               {running ? "Creating link…" : "Create link"}
             </Button>
           </div>
-          <p className="text-xs text-grey-50 dark:text-grey-dark-600">
+          <p className="text-xs text-drive-text-muted">
             {generalAccessNote({ folder, role, neverExpires: ttlSecs === NEVER_EXPIRES_SECS })}
           </p>
         </>
@@ -297,19 +297,19 @@ function CreatedLink({
   return (
     <>
       <div>
-        <p className="text-sm font-medium text-grey-10 dark:text-white">Anyone with the link</p>
-        <p className="text-xs text-grey-50 dark:text-grey-dark-600">
+        <p className="text-sm font-medium text-drive-text">Anyone with the link</p>
+        <p className="text-xs text-drive-text-muted">
           {linkHint({ folder, neverExpires: link.expiresInSecs >= NEVER_EXPIRES_SECS })}
         </p>
       </div>
       <div
         className={cn(
           "flex min-w-0 items-center gap-2 rounded-[8px] border py-1.5 pl-3 pr-1.5",
-          "border-grey-80 bg-white dark:border-[#494949] dark:bg-[#1f1f1f]",
+          "border-drive-border bg-drive-surface",
         )}
       >
         <p
-          className="min-w-0 flex-1 truncate font-mono text-xs text-grey-10 dark:text-grey-dark-800"
+          className="min-w-0 flex-1 truncate font-mono text-xs text-drive-text"
           title="Invite link (key hidden)"
         >
           {truncateInviteUrl(link.inviteUrl)}
@@ -326,14 +326,14 @@ function CreatedLink({
           {copied ? "Copied" : "Copy"}
         </Button>
       </div>
-      <p className="text-xs text-grey-50 dark:text-grey-dark-600">{describeCreatedLink(link)}</p>
-      {copyFailed ? <p className="text-xs text-error-70">Could not copy the link. Try again.</p> : null}
+      <p className="text-xs text-drive-text-muted">{describeCreatedLink(link)}</p>
+      {copyFailed ? <p className="text-xs text-drive-danger">Could not copy the link. Try again.</p> : null}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
         <button
           type="button"
           onClick={onAnother}
           disabled={busy}
-          className={cn(TEXT_ACTION, "text-primary-50 dark:text-primary-brand-dark")}
+          className={cn(TEXT_ACTION, "text-drive-accent-link")}
         >
           Create another link
         </button>
@@ -341,7 +341,7 @@ function CreatedLink({
           type="button"
           onClick={onRevoke}
           disabled={busy}
-          className={cn(TEXT_ACTION, "text-grey-50 hover:text-error-70 dark:text-grey-dark-600")}
+          className={cn(TEXT_ACTION, "text-drive-text-muted hover:text-drive-danger")}
         >
           {busy ? "Revoking…" : "Revoke"}
         </button>
