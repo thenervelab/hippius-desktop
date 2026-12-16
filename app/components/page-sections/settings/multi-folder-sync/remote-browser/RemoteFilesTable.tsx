@@ -27,7 +27,7 @@ const columnHelper = createColumnHelper<TreeNode>();
 const COLUMNS = [
   { id: "name", label: "Name", width: undefined },
   { id: "size", label: "Size", width: 88 },
-  { id: "date", label: "Date Added", width: 148 },
+  { id: "date", label: "Date Added", width: 168 },
   { id: "type", label: "File Type", width: 104 },
 ] as const;
 

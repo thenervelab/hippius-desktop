@@ -45,7 +45,7 @@ const ArchiveAllConfirmationDialog: React.FC<ArchiveAllConfirmationProps> = ({
             onClick={onConfirm}
             disabled={loading}
           >
-            {loading ? "Deleting…" : "Delete All"}
+            {loading ? "Deleting…" : "Delete all"}
           </Button>
         </>
       }

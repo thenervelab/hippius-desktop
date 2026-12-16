@@ -645,8 +645,7 @@ const DriveOnboarding: React.FC<DriveOnboardingProps> = ({
           rows={folderRows}
           isLoading={isLoading}
           // Ten a page, like Shared Drives: drives shared with you moved
-          // there, so this list no longer makes room for them below it. The
-          // default of eight stays for Settings, where they still sit below.
+          // there, so this list no longer makes room for them below it.
           pageSize={DRIVE_LIST_PAGE_SIZE}
           labelInfo={
             <InfoTooltip
