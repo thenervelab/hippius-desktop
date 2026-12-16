@@ -19,13 +19,14 @@
 
 import React from "react";
 
-import { cn } from "@/lib/utils";
-import { Button } from "@/components/ui/button";
-import { Icons, Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui";
 import { formatBytes } from "@/lib/utils/formatBytes";
-import { RowDot as Dot } from "@/components/page-sections/drive/folder-list/RowDot";
+import DriveRow, {
+  DriveRowFacts,
+  fileCountLabel,
+} from "@/components/page-sections/drive/folder-list/DriveRow";
+import { DriveRowPill } from "@/components/page-sections/drive/folder-list/driveRowMarks";
 import { useFolderGrantStats } from "@/app/lib/hooks/useFolderGrantStats";
-import TableActionMenu from "@/components/ui/alt-table/TableActionMenu";
 import AccountLabel from "@/components/page-sections/drive/AccountLabel";
 import DriveRoleChip from "@/components/page-sections/drive/DriveRoleChip";
 import FolderGrantChip from "@/components/page-sections/drive/FolderGrantChip";
@@ -56,90 +57,49 @@ export default function SharedFolderGrantRow({
   const { isDriveStarred, toggleDrive } = useStars([starLabel]);
 
   return (
-    <div
-      role={onOpen ? "button" : undefined}
-      tabIndex={onOpen ? 0 : undefined}
-      aria-label={onOpen ? `Open ${view.folderName}` : undefined}
-      onClick={
-        onOpen
-          ? (e) => {
-              if ((e.target as HTMLElement).closest(".row-action-area")) return;
-              onOpen();
-            }
-          : undefined
-      }
-      onKeyDown={
-        onOpen
-          ? (e) => {
-              // Only a key pressed ON the row opens it; its Leave button and
-              // menu items answer Enter and Space themselves.
-              if (e.target !== e.currentTarget) return;
-              if (e.key !== "Enter" && e.key !== " ") return;
-              e.preventDefault();
-              onOpen();
-            }
-          : undefined
-      }
-      className={cn(
-        "flex items-center justify-between gap-3 p-3 hover:bg-grey-light-400 dark:hover:bg-white/5",
-        onOpen && "cursor-pointer",
-        grant.frozen && "opacity-80",
-      )}
-    >
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <Icons.Folder className="size-4 flex-shrink-0 text-[#1F50BD]" />
-          <span
-            className="min-w-0 truncate font-geist text-[14px] font-medium text-[#0A0A0A] dark:text-white"
-            title={view.path}
-          >
-            {view.folderName}
-          </span>
+    <DriveRow
+      name={view.folderName}
+      nameTitle={view.path}
+      onThisComputer={false}
+      dimmed={grant.frozen}
+      onOpen={onOpen}
+      marks={
+        <>
           <DriveStarMark label={starLabel} />
           {/* Before the role, as on the console: what the row IS comes
               before what you may do in it. */}
           <FolderGrantChip />
           <DriveRoleChip role={role} />
           {grant.frozen && (
-            <span
-              className="flex-shrink-0 whitespace-nowrap rounded px-1.5 py-0.5 text-[11px] font-medium text-grey-50 dark:text-grey-dark-600"
-              title={frozenNotice(grant.frozenUntil)}
-            >
-              Frozen
-            </span>
+            <DriveRowPill title={frozenNotice(grant.frozenUntil)}>Frozen</DriveRowPill>
           )}
-          <span className="h-4 w-px flex-shrink-0 bg-grey-80 dark:bg-[#3a3a3a]" />
-          {size.kind === "loading" ? (
-            <span role="status" aria-label="Loading folder size" className="inline-flex items-center">
-              <Skeleton width={96} height={12} className="rounded-full" />
-            </span>
-          ) : size.kind === "failed" ? (
-            <span
-              className="flex items-center gap-1 whitespace-nowrap text-xs text-grey-60 dark:text-grey-dark-600"
-              title="Couldn't read this folder's size"
-            >
-              <Icons.Database className="size-3.5 text-[#1F50BD]" />
-              —
-            </span>
-          ) : (
-            <>
-              <span
-                className="flex items-center gap-1 whitespace-nowrap text-xs text-grey-60 dark:text-grey-dark-600"
-                title={size.stats.truncated ? "At least this much: the folder is too large to count in full" : undefined}
-              >
-                <Icons.Database className="size-3.5 text-[#1F50BD]" />
-                {size.stats.truncated ? "≥ " : ""}
-                {formatBytes(size.stats.totalBytes)}
-              </span>
-              <Dot />
-              <span className="flex items-center gap-1 whitespace-nowrap text-xs text-grey-60 dark:text-grey-dark-600">
-                <Icons.Folders className="size-3.5 text-[#1F50BD]" />
-                {size.stats.fileCount} {size.stats.fileCount === 1 ? "file" : "files"}
-              </span>
-            </>
-          )}
-        </div>
-        <div className="ml-6 mt-1 flex min-w-0 flex-wrap items-center gap-x-1 font-geist text-[13px] font-medium text-[#0A0A0A]/40 dark:text-white/40">
+        </>
+      }
+      facts={
+        size.kind === "loading" ? (
+          <div
+            role="status"
+            aria-label="Loading folder size"
+            className="mt-1 flex h-[18px] items-center"
+          >
+            <Skeleton width={96} height={12} className="rounded-full" />
+          </div>
+        ) : size.kind === "failed" ? (
+          <DriveRowFacts size={{ text: "\u2014", title: "Couldn't read this folder's size" }} />
+        ) : (
+          <DriveRowFacts
+            size={{
+              text: `${size.stats.truncated ? "\u2265 " : ""}${formatBytes(size.stats.totalBytes)}`,
+              title: size.stats.truncated
+                ? "At least this much: the folder is too large to count in full"
+                : undefined,
+            }}
+            files={{ text: fileCountLabel(size.stats.fileCount) }}
+          />
+        )
+      }
+      detail={
+        <>
           <span className="shrink-0">Shared by</span>
           <AccountLabel ss58={grant.ownerSs58} name={grant.ownerName} />
           {/* Zero and absent both draw nothing — never fake "0 members"
@@ -152,26 +112,16 @@ export default function SharedFolderGrantRow({
               · {grant.memberCount} {grant.memberCount === 1 ? "member" : "members"}
             </span>
           ) : null}
-        </div>
-      </div>
-
-      <TableActionMenu dropdownTitle="" items={buildFolderGrantActions({
-          onOpen,
-          onLeave,
-          star: {
-            starred: isDriveStarred(starLabel),
-            onToggle: () => void toggleDrive(starLabel, view.folderName),
-          },
-        })}>
-        <Button
-          variant="ghost"
-          size="auto"
-          aria-label={`Actions for ${view.folderName}`}
-          className="row-action-area mt-0.5 h-8 w-8 flex-shrink-0 rounded-md p-0 text-grey-70 transition-colors hover:bg-grey-90 hover:text-grey-30 dark:text-grey-dark-600 dark:hover:bg-white/10 dark:hover:text-white"
-        >
-          <Icons.EllipsisVertical className="size-[18px]" />
-        </Button>
-      </TableActionMenu>
-    </div>
+        </>
+      }
+      menuItems={buildFolderGrantActions({
+        onOpen,
+        onLeave,
+        star: {
+          starred: isDriveStarred(starLabel),
+          onToggle: () => void toggleDrive(starLabel, view.folderName),
+        },
+      })}
+    />
   );
 }
