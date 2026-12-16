@@ -20,7 +20,6 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
 import { Star } from "lucide-react";
 
-import PageHeader from "@/components/ui/page-header";
 import { Button } from "@/components/ui/button";
 import { RefreshButton, SearchInput } from "@/components/ui";
 import DriveContainer from "@/components/page-sections/drive/DriveContainer";
@@ -42,7 +41,6 @@ import { getViewModePreference, saveViewModePreference } from "@/app/lib/utils/u
 import { arrangeStarredItems, starredFolderHref, starredItemRow, starredOpenNames } from "./starredRows";
 
 export const STARRED_TITLE = "Starred";
-export const STARRED_SUBTITLE = "Files, folders and drives you starred";
 export const STARRED_EMPTY_TITLE = "No starred items yet";
 export const STARRED_EMPTY_NOTE = "Star files, folders and drives to find them here.";
 export const STARRED_ERROR = "Couldn't load Starred.";
@@ -68,12 +66,9 @@ function StarredDriveView() {
   const setFileDetails = useSetAtom(fileDetailsPanelAtom);
   useEffect(() => () => setFileDetails(null), [setFileDetails]);
   return (
-    <div className="flex min-w-0 flex-col">
-      <PageHeader hideStats title={STARRED_TITLE} subtitle={STARRED_SUBTITLE} className="!shadow-none" />
-      <DriveRouteContext.Provider value={STARRED_DRIVE_ROUTE}>
-        <DriveContainer />
-      </DriveRouteContext.Provider>
-    </div>
+    <DriveRouteContext.Provider value={STARRED_DRIVE_ROUTE}>
+      <DriveContainer />
+    </DriveRouteContext.Provider>
   );
 }
 
