@@ -7,6 +7,7 @@
 // here are the console's too: change them in both places or neither.
 
 import type { Gated, InsightsPages, InsightsViewer, LinkSettingsDefault, ShareComment } from "@/app/lib/tauri/shareInsights";
+import { formatShortDay } from "@/app/lib/utils/formatters/formatDate";
 
 /** What a viewer or commenter without a chosen name is called. */
 export const ANONYMOUS = "Anonymous viewer";
@@ -290,12 +291,7 @@ export function formatAgo(rfc3339: string, now: number = Date.now()): string {
 export function formatShortDate(rfc3339: string, now: number = Date.now()): string {
   const d = new Date(rfc3339);
   if (Number.isNaN(d.getTime())) return "";
-  const sameYear = d.getFullYear() === new Date(now).getFullYear();
-  return d.toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    ...(sameYear ? {} : { year: "numeric" }),
-  });
+  return formatShortDay(d, now);
 }
 
 /** The header's line: `Shared Oct 20 · 4:12 · link on`, leaving out what is not known. */

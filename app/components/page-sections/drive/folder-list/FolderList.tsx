@@ -23,7 +23,7 @@ import FolderCardContextMenu from "@/app/components/ui/context-menu/FolderCardCo
 import FolderRowSkeleton from "@/components/page-sections/settings/multi-folder-sync/FolderRowSkeleton";
 import HostedRootNote from "@/components/page-sections/settings/multi-folder-sync/HostedRootNote";
 import { formatBytes } from "@/lib/utils/formatBytes";
-import { formatRowDate } from "./formatRowDate";
+import { formatDate } from "@/app/lib/utils/formatters/formatDate";
 
 import { DriveStarMark } from "../StarMark";
 import DriveListCard from "./DriveListCard";
@@ -174,7 +174,7 @@ const FolderList: React.FC<FolderListProps> = ({
         <DriveRowFacts
           size={row.totalBytes ? { text: formatBytes(row.totalBytes) } : undefined}
           files={row.fileCount ? { text: fileCountLabel(row.fileCount) } : undefined}
-          date={row.lastModified > 0 ? { text: formatRowDate(row.lastModified) } : undefined}
+          date={row.lastModified > 0 ? { text: formatDate(new Date(row.lastModified)) } : undefined}
         />
       ),
       detail: local?.localPath ? (

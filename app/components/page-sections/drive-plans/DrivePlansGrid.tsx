@@ -36,7 +36,12 @@ const DrivePlansGrid: FC<{
 }) => (
   <div
     className={cn(
-      "grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(200px,1fr))]",
+      "grid gap-3",
+      // Five plans fill a row of five or split three and two; auto-fit would
+      // leave the last one alone on a second row at a laptop's width.
+      plans.length === 5
+        ? "grid-cols-1 sm:grid-cols-2 [@media(min-width:1100px)]:grid-cols-3 [@media(min-width:1400px)]:grid-cols-5"
+        : "[grid-template-columns:repeat(auto-fit,minmax(200px,1fr))]",
       className,
     )}
   >
