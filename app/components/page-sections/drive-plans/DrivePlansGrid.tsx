@@ -36,7 +36,7 @@ const DrivePlansGrid: FC<{
 }) => (
   <div
     className={cn(
-      "grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(200px,1fr))]",
+      "grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(200px,1fr))]",
       className,
     )}
   >

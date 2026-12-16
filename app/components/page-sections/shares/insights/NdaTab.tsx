@@ -125,7 +125,7 @@ export function NdaTab({
               className={cn(
                 "max-h-40 overflow-y-auto whitespace-pre-wrap break-words rounded-[10px] px-3 py-2 text-[13px] outline-none",
                 RING,
-                "text-grey-20 dark:text-grey-dark-800",
+                "text-drive-text-body",
               )}
             >
               {first.text}
@@ -196,7 +196,7 @@ export function NdaTab({
                       />
                     </td>
                     <td className="hidden py-2.5 pr-2 align-middle @sm:table-cell">
-                      <p className="truncate text-xs text-grey-20 dark:text-grey-dark-800">{formatAcceptedAt(a.acceptedAt)}</p>
+                      <p className="truncate text-xs text-drive-text-body">{formatAcceptedAt(a.acceptedAt)}</p>
                       {a.earlier && <p className={cn("truncate text-xs", MUTED)}>{EARLIER_TEXT}</p>}
                     </td>
                     <td className="py-2.5 text-right align-middle">

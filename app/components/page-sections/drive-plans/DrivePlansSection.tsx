@@ -7,7 +7,6 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { toast } from "sonner";
 
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { CoinsIcon } from "@/components/ui/icons";
 import useDrivePlans from "@/lib/hooks/api/useDrivePlans";
 import {
   useCancelDriveSubscription,
@@ -302,45 +301,39 @@ const DrivePlansSection: FC<{ className?: string }> = ({ className }) => {
 
   return (
     <section
-      className={cn(
-        "flex w-full flex-col overflow-hidden rounded-[8px] border border-grey-dark-100 bg-grey-light-300 shadow-[0px_1px_1.1px_rgba(0,0,0,0.04)] dark:border-black-300 dark:bg-black-primary-bg",
-        className,
-      )}
+      aria-labelledby="drive-plans-title"
+      className={cn("flex w-full flex-col gap-3", className)}
     >
-      <div className="flex items-center gap-1 px-3 py-2.5">
-        <CoinsIcon className="size-4 text-primary-40 dark:text-primary-brand-dark" />
-        <p className="font-mono text-[12px] font-medium uppercase leading-[18px] tracking-[-0.24px] text-primary-40 dark:text-primary-brand-dark">
-          Subscription plans
+      <h2 id="drive-plans-title" className="text-body-02 text-drive-text">
+        Plans
+      </h2>
+      {isPlansLoading || (!plans && isSubLoading) ? (
+        <div
+          aria-label="Loading plans"
+          className="grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(200px,1fr))]"
+        >
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div
+              key={i}
+              className="h-[305px] animate-pulse rounded-panel bg-drive-skeleton motion-reduce:animate-none"
+            />
+          ))}
+        </div>
+      ) : !plans || plans.length === 0 ? (
+        <p className="rounded-panel border border-drive-border bg-drive-surface p-6 text-body-03 text-drive-text-muted">
+          No plans available right now.
         </p>
-      </div>
-      {/* Inner panel: border-t + top corners only — the outer card supplies
-          the other three edges (billing's CreditsWidget pattern). */}
-      <div className="w-full rounded-t-[8px] border-t border-grey-dark-100 bg-white p-3 dark:border-black-300 dark:bg-black-600">
-        {isPlansLoading || (!plans && isSubLoading) ? (
-          <div className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(200px,1fr))]">
-            {Array.from({ length: 4 }).map((_, i) => (
-              <div
-                key={i}
-                className="h-[305px] animate-pulse rounded-[8px] bg-grey-light-300 dark:bg-black-300"
-              />
-            ))}
-          </div>
-        ) : !plans || plans.length === 0 ? (
-          <p className="p-6 text-sm text-grey-50 dark:text-grey-dark-700">
-            No plans available right now.
-          </p>
-        ) : (
-          <DrivePlansGrid
-            plans={visiblePlans}
-            currentCode={code}
-            actionFor={actionFor}
-            disabledReasonFor={disabledReasonFor}
-            busyPlanCode={busyPlanCode}
-            disabled={isWriting || pending !== null}
-            onAction={onAction}
-          />
-        )}
-      </div>
+      ) : (
+        <DrivePlansGrid
+          plans={visiblePlans}
+          currentCode={code}
+          actionFor={actionFor}
+          disabledReasonFor={disabledReasonFor}
+          busyPlanCode={busyPlanCode}
+          disabled={isWriting || pending !== null}
+          onAction={onAction}
+        />
+      )}
 
       <DriveSubscribeDialog
         open={confirm !== null}
