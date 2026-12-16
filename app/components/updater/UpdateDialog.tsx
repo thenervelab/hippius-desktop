@@ -498,7 +498,7 @@ export default function UpdateDialog() {
       case "no-update":
         return { label: "Check Again", onClick: handleRetryCheck };
       case "error":
-        return { label: "Try Again", onClick: handleRetryCheck };
+        return { label: "Try again", onClick: handleRetryCheck };
       default:
         return null;
     }
