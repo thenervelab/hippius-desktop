@@ -32,7 +32,7 @@ export default function ResponsiveContent({
     <div className="flex min-h-0 w-full flex-1 overflow-hidden">
       <main className="flex h-full w-full flex-col overflow-hidden">
         {/* System alerts — sticky so they stay visible while scrolling */}
-        <div className="sticky top-0 z-30 px-4">
+        <div className="sticky top-0 z-30 px-3">
           <OfflineBanner />
           <ConflictsBanner />
           <MassDeleteBanner />
@@ -61,7 +61,7 @@ export default function ResponsiveContent({
                 while the sidebar's gift card is not on screen: one way in
                 at a time. Nothing when the campaign has nothing to say. */}
             {sidebarShowsGiftCard(collapsed, pathname) ? null : (
-              <GoldenHippoBanner className="mx-4 mt-3 shrink-0" />
+              <GoldenHippoBanner className="mx-3 mt-3 shrink-0" />
             )}
             {children}
           </div>

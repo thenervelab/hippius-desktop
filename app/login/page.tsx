@@ -19,11 +19,8 @@ export default function LoginPage() {
 
   // Re-auth mode: an authenticated user whose OS keychain lost the seed phrase
   // arrives here via `/login?reauth=1` (the sync re-auth banner) to re-enter
-  // it. We must NOT bounce them home while they still need to re-cache the
-  // seed — that bounce is exactly what made the banner's CTA a dead end
-  // (audit R-13). Once `login()` re-caches the seed and clears
-  // `syncRequiresReauthAtom`, `reauthMode` flips false and the redirect below
-  // carries them home.
+  // it, so they must not be sent home yet. Once `login()` has the seed and
+  // clears `syncRequiresReauthAtom`, the redirect below takes them there.
   const reauthMode = searchParams.get("reauth") === "1" && needsReauth;
 
   // Redirect to home if already authenticated (unless we're in re-auth mode).

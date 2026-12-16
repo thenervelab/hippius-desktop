@@ -7,7 +7,6 @@ interface NotificationListProps {
   selectedNotificationId: number | null;
   onSelectNotification: (id: number) => void;
   onReadStatusChange: (id: number, isUnread: boolean) => void;
-  onRefresh?: () => void;
 }
 
 const NotificationList: React.FC<NotificationListProps> = ({
@@ -15,7 +14,6 @@ const NotificationList: React.FC<NotificationListProps> = ({
   selectedNotificationId,
   onSelectNotification,
   onReadStatusChange,
-  onRefresh,
 }) => {
   return (
     <div className="flex flex-col overflow-y-auto overflow-x-hidden h-full">
@@ -37,7 +35,6 @@ const NotificationList: React.FC<NotificationListProps> = ({
             selected={notification.id === selectedNotificationId}
             onClick={() => onSelectNotification(notification.id)}
             onReadStatusChange={onReadStatusChange}
-            onRefresh={onRefresh}
           />
         ))}
       </div>

@@ -5,14 +5,8 @@ import type { MassDeleteHolds } from "@/app/lib/massDelete/holds";
 import type { EmptyRemoteDrives } from "@/app/lib/emptyRemote/drives";
 
 // Per-drive pending conflicts detected during auto-sync, keyed by drive label.
-// The multi-drive engine emits conflict-review events per drive (each carries a
-// `label`) and syncs drives concurrently, so a single global StagedChanges let
-// one drive's conflicts overwrite another's, and any drive's completion cleared
-// them all. Keyed by label, each drive's review is independent (upstream F16).
+// Drives sync at the same time, so each one's review is kept apart.
 export const pendingConflictsAtom = atom<Map<string, StagedChanges>>(new Map());
-
-// Tracks whether we've already updated the tray for the current percentage
-export const lastUpdatedPercentAtom = atom<number | null>(null);
 
 // Connectivity health state from periodic backend health checks
 export type ConnectivityStatusType =

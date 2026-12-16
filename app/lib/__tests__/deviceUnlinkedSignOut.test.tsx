@@ -26,7 +26,6 @@ const clearLoginStatusCache = vi.hoisted(() => vi.fn());
 vi.mock("@/app/lib/hooks/useTraySync", () => ({ useTrayInit: vi.fn(), clearLoginStatusCache }));
 vi.mock("@/app/lib/hooks/useHcfsSync", () => ({ tryAutoInitSync: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("@/app/lib/hooks/useSyncEvents", () => ({ AUTH_RELOGIN_TOAST_ID: "auth-relogin" }));
-vi.mock("@/app/lib/helpers/hippiusDesktopDB", () => ({ clearHippiusDesktopDB: vi.fn() }));
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), dismiss: vi.fn() }));
 vi.mock("sonner", () => ({ toast }));
 
