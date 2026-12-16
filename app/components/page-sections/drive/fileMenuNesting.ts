@@ -1,7 +1,7 @@
 // The item menu as the design draws it: a short list with Share and Save as
 // submenus, in a fixed order, with a line only before Move to Trash.
 //
-//   View  (then Open, Expand Folder, Edit image)
+//   View  (then Open, Open folder, Expand Folder, Edit image)
 //   ----
 //   Share >   Copy link, Share via link, View insights, Share folder, Manage access
 //   Rename
@@ -33,7 +33,7 @@ type Bucket = "view" | "open" | "share" | "rename" | "star" | "move" | "select" 
 const titleOf = (item: ActionItem): string => (typeof item.itemTitle === "string" ? item.itemTitle : "");
 
 const SHARE_TITLES = new Set(["Copy link", "Unlock to copy link", "Share via link", "View insights", "Share folder", "Manage access"]);
-const OPEN_TITLES = new Set(["Open", "Expand Folder", "Collapse Folder", "Edit image"]);
+const OPEN_TITLES = new Set(["Open", "Open folder", "Expand Folder", "Collapse Folder", "Edit image"]);
 
 function bucketOf(item: ActionItem): Bucket {
   const title = titleOf(item);

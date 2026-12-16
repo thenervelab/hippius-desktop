@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import { useAtomValue, useSetAtom } from "jotai";
 import type { SortingState } from "@tanstack/react-table";
 
+import { useShowQueuedFileInFolder } from "@/app/(pages)/useShowQueuedFileInFolder";
 import { FileSelectionProvider } from "@/app/contexts/FileSelectionContext";
 import {
   pendingRemovalsAtom,
@@ -20,16 +21,20 @@ import { useStorageOverview } from "@/app/lib/hooks/api/useStorageOverview";
 import usePageContextActions from "@/app/lib/hooks/usePageContextActions";
 import { useRecentFiles, type RecentFilesFilters } from "@/app/lib/hooks/useRecentFiles";
 import { generateActiveFilters } from "@/app/lib/utils/fileFilterUtils";
+import { trimSizeZeros } from "@/app/lib/utils/trimSizeZeros";
 import DriveContent from "@/components/page-sections/drive/DriveContent";
 import FilesPanel from "@/components/page-sections/drive/FilesPanel";
-import FilterPills from "@/components/page-sections/drive/FilterPills";
+import FilesToolbar from "@/components/page-sections/drive/FilesToolbar";
 import FolderUploadDialog from "@/components/page-sections/drive/FolderUploadDialog";
 import { SelectionToolbarProvider } from "@/components/page-sections/drive/SelectionToolbarSlot";
-import ViewModeToggle from "@/components/page-sections/drive/ViewModeToggle";
+import {
+  DRIVE_PAGE_ROUTE,
+  DriveRouteContext,
+  type DriveRoute,
+} from "@/components/page-sections/drive/driveRoute";
 import { useDriveUploadRoom } from "@/components/page-sections/drive/drive-container/useDriveUploadRoom";
 import { useDriveViewMode } from "@/components/page-sections/drive/drive-container/useDriveViewMode";
 import { DriveIndexerBanner } from "@/components/page-sections/drive/driveIndexerStatus";
-import StorageStateList from "@/components/page-sections/drive/storage-stats";
 import { AddLocalFolderDialog } from "@/components/page-sections/settings/AddLocalFolderDialog";
 import { Button } from "@/components/ui/button";
 import { SyncConnectivityAlert } from "@/components/ui/SyncConnectivityAlert";
@@ -37,7 +42,7 @@ import { SyncConnectivityAlert } from "@/components/ui/SyncConnectivityAlert";
 const SKELETON_ROWS = 12;
 
 /**
- * The Overview's Files: the account's latest files, from every drive and every
+ * The Overview's Recent files: the account's latest files, from every drive and every
  * device, in the Drive's own table and cards. The filters and the sort run on
  * the server, over all of them. The drives themselves are on My Drive.
  */
@@ -73,7 +78,7 @@ export default function OverviewFiles() {
   // The whole account's size and file count, whatever the filters.
   const stats = useDriveStorageStats();
   const { data: overview } = useStorageOverview();
-  const totalSize = overview && !overview.usedPending ? overview.usedDisplay : undefined;
+  const totalSize = overview && !overview.usedPending ? trimSizeZeros(overview.usedDisplay) : undefined;
 
   const { isStorageFull, requireUploadRoom, indexerBannerError } = useDriveUploadRoom({
     driveStatsError: stats.error,
@@ -111,9 +116,23 @@ export default function OverviewFiles() {
     setSyncFolderOpen(true);
   }, [isStorageFull, requireUploadRoom]);
 
+  // These rows are away from their folders, so their menu opens it.
+  const showFileInFolder = useShowQueuedFileInFolder();
+  const route = useMemo<DriveRoute>(
+    () => ({
+      ...DRIVE_PAGE_ROUTE,
+      showInFolder: (file) => {
+        if (file.label) showFileInFolder({ label: file.label, path: file.actualFileName || file.name });
+      },
+    }),
+    [showFileInFolder],
+  );
+
   const filtered = activeFilters.length > 0;
+  const isNew =
+    !recent.isLoading && !recent.error && !filtered && rows.length === 0 && !recent.hasMore;
   let body: ReactNode;
-  if (!recent.isLoading && !recent.error && !filtered && rows.length === 0 && !recent.hasMore) {
+  if (isNew) {
     body = <NoFiles hasDrive={Boolean(firstLocalLabel)} onSyncFolder={syncFolder} blocked={isStorageFull} />;
   } else {
     body = (
@@ -146,32 +165,31 @@ export default function OverviewFiles() {
   }
 
   return (
-    <>
+    <DriveRouteContext.Provider value={route}>
       <FileSelectionProvider>
         <SyncConnectivityAlert variant="compact" />
         <DriveIndexerBanner error={indexerBannerError} />
 
         <SelectionToolbarProvider>
           <FilesPanel
-            title="Files"
-            controls={
-              <>
-                <StorageStateList
-                  storageLabel="Total Storage:"
-                  storageUsed={totalSize}
-                  numberOfFiles={stats.data?.fileCount}
-                />
-                <FilterPills
-                  selectedFileExtension={filters.fileExtension}
-                  selectedFileSizes={filters.fileSizes ?? []}
-                  selectedDateRange={filters.dateRange}
-                  onFileExtensionChange={(fileExtension) => change({ fileExtension })}
-                  onFileSizesChange={(fileSizes) => change({ fileSizes })}
-                  onDateRangeChange={(dateRange) => change({ dateRange })}
-                />
-                <ViewModeToggle viewMode={viewMode} setViewMode={handleViewModeChange} />
-              </>
-            }
+            title="Recent files"
+            // Nothing to add up, filter or lay out before the first file.
+            controls={isNew ? undefined : (
+              <FilesToolbar
+                storage={totalSize}
+                fileCount={stats.data?.fileCount.toLocaleString()}
+                filters={{
+                  selectedFileExtension: filters.fileExtension,
+                  selectedFileSizes: filters.fileSizes ?? [],
+                  selectedDateRange: filters.dateRange,
+                  onFileExtensionChange: (fileExtension) => change({ fileExtension }),
+                  onFileSizesChange: (fileSizes) => change({ fileSizes }),
+                  onDateRangeChange: (dateRange) => change({ dateRange }),
+                }}
+                viewMode={viewMode}
+                onViewModeChange={handleViewModeChange}
+              />
+            )}
           >
             {body}
           </FilesPanel>
@@ -192,7 +210,7 @@ export default function OverviewFiles() {
           void recent.refetch();
         }}
       />
-    </>
+    </DriveRouteContext.Provider>
   );
 }
 

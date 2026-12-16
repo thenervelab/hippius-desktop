@@ -24,15 +24,14 @@ const Home: React.FC = () => {
 
             {/* Two cards of one width and one height, over each other when
                 there is no room for both. */}
-            <div className="mb-3 grid w-full grid-cols-1 gap-3.5 @4xl:grid-cols-2">
+            <div className="mb-3 grid w-full grid-cols-1 gap-3.5 @3xl:grid-cols-2">
               <StorageOverviewCard />
               <UploadSources />
             </div>
 
-            {/* `pb-10` mirrors the drive page's bottom gap: the files panel
-                is the last block in the page scroll, so without it the panel
-                sits flush against the bottom edge when fully scrolled. */}
-            <div id="files" className="pb-10">
+            {/* The card ends where the window does, with its rows scrolling
+                inside it; the padding is for a window too short for that. */}
+            <div id="files" className="pb-3">
               <OverviewFiles />
             </div>
           </div>

@@ -4,6 +4,7 @@ import React, { useMemo, useRef } from "react";
 
 import { Button } from "@/components/ui/button";
 import { useStorageOverview } from "@/app/lib/hooks/api/useStorageOverview";
+import { trimSizeZeros } from "@/app/lib/utils/trimSizeZeros";
 import { isLoadError, loadFailureCopy } from "@/app/lib/utils/errorUtils";
 import { nextSkeletonState } from "@/lib/utils/skeletonGate";
 import { cn } from "@/app/lib/utils";
@@ -88,7 +89,7 @@ const StorageOverviewCard: React.FC<{ className?: string }> = ({
         className,
       )}
     >
-      <div className="flex min-h-[186px] w-full flex-1 flex-col justify-between gap-5 px-5 pb-[14px] pt-[18px]">
+      <div className="flex min-h-[186px] w-full flex-1 flex-col justify-between gap-5 px-5 pb-3 pt-4">
         {view === "skeleton" && (
           <>
           <div className="flex items-center justify-between">
@@ -151,10 +152,10 @@ const StorageOverviewCard: React.FC<{ className?: string }> = ({
                 <span className="whitespace-nowrap text-title text-drive-text">
                   {usedDisplay?.kind === "pending"
                     ? "Updating…"
-                    : overview.usedDisplay}
+                    : trimSizeZeros(overview.usedDisplay)}
                 </span>
                 <span className="whitespace-nowrap text-body-03 text-grey-dark-800 dark:text-drive-text-muted">
-                  of {overview.totalDisplay} used
+                  of {trimSizeZeros(overview.totalDisplay)} used
                 </span>
               </div>
               <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
@@ -163,7 +164,7 @@ const StorageOverviewCard: React.FC<{ className?: string }> = ({
                     data-testid="storage-usage-aside"
                     className="whitespace-nowrap text-body-04 text-drive-danger"
                   >
-                    {overview.overDisplay}
+                    {trimSizeZeros(overview.overDisplay)}
                   </span>
                 ) : null}
                 {planView === "plan" || planView === "free" ? (
