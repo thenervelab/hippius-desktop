@@ -143,7 +143,7 @@ export default function DriveRow({
           {marks}
         </div>
         {(facts || detail || notes) && (
-          <div className="mt-2 flex min-w-0 flex-col gap-2 pl-[5px]">
+          <div className="mt-2 flex min-w-0 flex-col gap-2 pl-[5px] empty:hidden">
             {facts}
             {detail && (
               <div className="flex min-w-0 flex-wrap items-center gap-x-1 text-[14px] font-medium leading-[18px] tracking-[-0.28px] text-drive-text-faint">
