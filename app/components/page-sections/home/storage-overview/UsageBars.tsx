@@ -10,7 +10,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 
-import { allocateBars } from "../breakdown/BreakdownCard";
+import { allocateBars } from "./allocateBars";
 
 /** One kind of file on the bar: images, or files from one app. */
 export interface UsageBucket {
@@ -59,14 +59,7 @@ const UsageBars: FC<UsageBarsProps> = ({
 }) => {
   const [hovered, setHovered] = useState<string | null>(null);
   const active = useMemo(() => buckets.filter((b) => b.count > 0), [buckets]);
-  const bars = useMemo(
-    () =>
-      allocateBars(
-        active.map((b) => ({ key: b.key, label: b.label, count: b.count, color: "" })),
-        USAGE_BAR_COUNT,
-      ),
-    [active],
-  );
+  const bars = useMemo(() => allocateBars(active, USAGE_BAR_COUNT), [active]);
 
   if (isError && !isLoading) {
     return (
