@@ -18,7 +18,7 @@ const NotificationMenuList: React.FC<NotificationListProps> = ({
   onClose,
 }) => {
   return (
-    <div className="flex flex-col gap-[4px] p-[4px] w-full">
+    <div className="flex w-full flex-col gap-1 p-1">
       {notifications.map((notification) => (
         <NotificationMenuItem
           key={notification.id}
@@ -28,6 +28,7 @@ const NotificationMenuList: React.FC<NotificationListProps> = ({
           notificationType={notification.type}
           notificationSubType={notification.subType}
           notificationText={notification.title}
+          notificationDescription={notification.description}
           notificationTime={notification.time}
           timestamp={notification.timestamp}
           buttonText={notification.buttonText}
