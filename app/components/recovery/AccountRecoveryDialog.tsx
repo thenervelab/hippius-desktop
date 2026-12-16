@@ -218,7 +218,7 @@ const UnlockBranch: React.FC<{ onDone: () => void }> = ({ onDone }) => {
   const inputRef = useRef<HTMLInputElement>(null);
   const forgotId = useId();
   const setSyncRequiresReauth = useSetAtom(syncRequiresReauthAtom);
-  const { authType } = useWalletAuth();
+  const { authType, logout } = useWalletAuth();
   const router = useRouter();
 
   // Mnemonic users reach this dialog via the mount-time self-heal when
@@ -361,6 +361,13 @@ const UnlockBranch: React.FC<{ onDone: () => void }> = ({ onDone }) => {
           >
             {submitting ? "Unlocking…" : "Unlock"}
           </Button>
+          <button
+            type="button"
+            className={cn(RECOVERY_LINK_CLASS, "self-center")}
+            onClick={() => void logout("/login")}
+          >
+            Use a different account
+          </button>
         </>
       )}
     </Dialog>
@@ -490,6 +497,7 @@ const ProceedBranch: React.FC<{ onDone: () => void }> = ({ onDone }) => {
 const UnknownBranch: React.FC<{ onRetry: () => Promise<void> }> = ({
   onRetry,
 }) => {
+  const { logout } = useWalletAuth();
   const [retrying, setRetrying] = useState(false);
   // A try that reached nothing again leaves this same dialog up, so it says so.
   const [stillNoAnswer, setStillNoAnswer] = useState(false);
@@ -533,6 +541,13 @@ const UnknownBranch: React.FC<{ onRetry: () => Promise<void> }> = ({
       >
         {retrying ? "Retrying..." : "Try again"}
       </Button>
+      <button
+        type="button"
+        className={cn(RECOVERY_LINK_CLASS, "self-center")}
+        onClick={() => void logout("/login")}
+      >
+        Use a different account
+      </button>
       {stillNoAnswer && (
         <p role="status" className="text-center text-body-04 text-drive-text-muted">
           Still no answer. Check your connection, or try again in a minute.

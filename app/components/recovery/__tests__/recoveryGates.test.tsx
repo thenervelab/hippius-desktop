@@ -9,7 +9,8 @@ import "@testing-library/jest-dom";
 import { Provider, createStore } from "jotai";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
-vi.mock("@/app/lib/wallet-auth-context", () => ({ useWalletAuth: () => ({ authType: "oauth" }) }));
+const logout = vi.fn();
+vi.mock("@/app/lib/wallet-auth-context", () => ({ useWalletAuth: () => ({ authType: "oauth", logout }) }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(() => Promise.resolve(null)) }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }));
@@ -67,6 +68,15 @@ function tryToDrop() {
 beforeEach(() => vi.clearAllMocks());
 
 describe("a recovery gate", () => {
+  it.each([["unlock"], ["unknown"]] as const)(
+    "signs out to the sign-in page from the link: %s",
+    (flow) => {
+      openGate(flow);
+      fireEvent.click(screen.getByRole("button", { name: "Use a different account" }));
+      expect(logout).toHaveBeenCalledWith("/login");
+    },
+  );
+
   it.each([
     ["signup", "Protect your account"],
     ["unlock", "Unlock your account"],
