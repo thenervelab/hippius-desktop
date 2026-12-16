@@ -26,7 +26,6 @@ function renderPanel(badge: string, facts: Partial<OnboardingAccountFacts> = {})
       isFirstPanel={false}
       handlePrevious={() => {}}
       handleNext={() => {}}
-      handleOnBoardingDone={() => {}}
     />,
   );
 }
@@ -48,7 +47,6 @@ describe("OnboardingLeftPanel", () => {
   it("says which step this is, and moves with Continue and Back", () => {
     const next = vi.fn();
     const back = vi.fn();
-    const done = vi.fn();
     const panel = (index: number) => (
       <OnboardingLeftPanel
         screen={byBadge("Capture")}
@@ -58,14 +56,12 @@ describe("OnboardingLeftPanel", () => {
         isFirstPanel={index === 0}
         handlePrevious={back}
         handleNext={next}
-        handleOnBoardingDone={done}
       />
     );
     const { rerender } = render(panel(1));
     expect(screen.getByText("Step 2 of 5")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Back" }));
     expect(back).toHaveBeenCalledTimes(1);
-    expect(done).not.toHaveBeenCalled();
 
     // The first step has nothing before it: no Back, and Skip lives top right.
     rerender(panel(0));
