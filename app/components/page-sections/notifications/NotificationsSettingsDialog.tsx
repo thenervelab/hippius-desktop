@@ -89,7 +89,7 @@ const NotificationsSettingsDialog: React.FC<NotificationsSettingsDialogProps> = 
           >
             <Checkbox.Root
               id={item.id}
-              className="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded border border-drive-border-strong bg-drive-surface transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent/40 data-[state=checked]:border-drive-accent data-[state=checked]:bg-drive-accent"
+              className="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded border border-drive-text-subtle/80 bg-drive-surface transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent/40 data-[state=checked]:border-drive-accent data-[state=checked]:bg-drive-accent"
               checked={checkedItems[item.id] ?? false}
               onCheckedChange={() =>
                 setCheckedItems((prev) => ({ ...prev, [item.id]: !prev[item.id] }))
