@@ -59,10 +59,6 @@ const pageSizeStorage = {
  * Rows per page in the drive listing, remembered across navigation and
  * restarts.
  *
- * It used to be `useState` inside `DriveContainer`, so it died the moment the
- * reader left Drive for Overview or Support: they set 50, came back, and were
- * on 20 again with no indication why.
- *
  * The PAGE NUMBER deliberately does not persist. "Which slice of this folder"
  * is about a moment, not a preference, and restoring page 4 of a folder
  * reopened later — or of a different folder entirely — is disorienting where

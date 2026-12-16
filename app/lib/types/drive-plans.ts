@@ -116,8 +116,8 @@ export function planRank(code: string | undefined): number {
 
 /**
  * Upgrade or downgrade, decided by storage first. The rank table is only a
- * tie-breaker: a plan the console has not been taught about (a new code from
- * the API) used to rank below Free and show "Downgrade" on the biggest plan.
+ * tie-breaker: a code the table does not know yet ranks below Free, and must
+ * not turn the biggest plan into a "Downgrade".
  */
 export function isUpgrade(from: DrivePlan | undefined, to: DrivePlan): boolean {
   if (!from) return true;
