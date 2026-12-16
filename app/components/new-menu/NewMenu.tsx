@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { useAtomValue, useSetAtom } from "jotai";
+import { useAtomValue, useSetAtom, useStore } from "jotai";
 import { FolderPlus, FolderUp, Lock, Upload } from "lucide-react";
 import { toast } from "sonner";
 
@@ -15,7 +15,10 @@ import {
 } from "@/components/ui/dropdown-menu";
 import NewMenuCapture from "./NewMenuCapture";
 import FolderUploadDialog from "@/components/page-sections/drive/FolderUploadDialog";
-import { newFolderTargetAtom } from "@/app/lib/global-atoms/contextMenuAtoms";
+import {
+  newFolderTargetAtom,
+  pageContextActionsAtom,
+} from "@/app/lib/global-atoms/contextMenuAtoms";
 import { hasConfiguredDrivesAtom } from "@/app/lib/global-atoms/unpinAtoms";
 import { requestUploadDialog } from "@/app/lib/drive/uploadDialogRequest";
 import { useCreditCheck } from "@/app/lib/hooks/useCreditCheck";
@@ -30,10 +33,12 @@ const ITEM_CLASS =
 /**
  * The "+ New" menu: a new folder, or an upload of files or of a folder.
  *
- * It only opens what the app already has. New folder sets the shared
- * `newFolderTargetAtom` (the dialog asks which drive), Upload files asks the
- * mounted upload host (`requestUploadDialog`), and Upload folder runs the
- * same checks as the Drive page's button before opening `FolderUploadDialog`.
+ * With a folder open, all three go into it: they run what that page
+ * registered in `pageContextActionsAtom`, as the right-click menu does. With
+ * no folder open, or one this account may not add to, they ask which drive:
+ * New folder through the shared dialog (`newFolderTargetAtom`), Upload files
+ * through the mounted upload host (`requestUploadDialog`), and Upload folder
+ * through `FolderUploadDialog`, after its checks.
  *
  * `variant="full"` (the sidebar's) groups the same items under CREATE and
  * UPLOAD, adds CAPTURE where this platform can capture, and ends on the
@@ -55,11 +60,47 @@ export default function NewMenu({
   contentClassName?: string;
 }) {
   const setNewFolderTarget = useSetAtom(newFolderTargetAtom);
+  const store = useStore();
   const hasConfiguredDrives = useAtomValue(hasConfiguredDrivesAtom);
   const { requireUploadRoom } = useCreditCheck();
   const [folderUploadOpen, setFolderUploadOpen] = useState(false);
 
-  const openFolderUpload = async () => {
+  /**
+   * The page's actions for the folder on screen. Read on choosing an item
+   * rather than subscribed to, since a page registers them anew as it draws.
+   */
+  const openFolder = () => {
+    const actions = store.get(pageContextActionsAtom);
+    return actions?.newFolderTarget && !actions.readOnly ? actions : null;
+  };
+
+  const newFolder = () =>
+    setNewFolderTarget(openFolder()?.newFolderTarget ?? { kind: "local" });
+
+  const uploadFiles = () => {
+    const here = openFolder();
+    if (!here?.onUploadFile) {
+      requestUploadDialog();
+      return;
+    }
+    // No room: the page's own action does nothing, so say why instead.
+    if (here.uploadsBlocked) {
+      void requireUploadRoom("file-upload", true, here.newFolderTarget?.label);
+      return;
+    }
+    here.onUploadFile();
+  };
+
+  const uploadFolder = async () => {
+    const here = openFolder();
+    if (here?.onUploadFolder) {
+      if (here.uploadsBlocked) {
+        await requireUploadRoom("folder-upload", true, here.newFolderTarget?.label);
+        return;
+      }
+      here.onUploadFolder();
+      return;
+    }
     if (!(await requireUploadRoom("folder-upload"))) return;
     if (!hasConfiguredDrives) {
       toast.warning(NO_DRIVE_TO_UPLOAD_TO);
@@ -84,7 +125,7 @@ export default function NewMenu({
           {variant === "full" && <DropdownMenuLabel>Create</DropdownMenuLabel>}
           <DropdownMenuItem
             className={ITEM_CLASS}
-            onSelect={() => setNewFolderTarget({ kind: "local" })}
+            onSelect={newFolder}
           >
             <FolderPlus aria-hidden className="size-4 shrink-0" strokeWidth={1.5} />
             New folder
@@ -95,11 +136,11 @@ export default function NewMenu({
               <DropdownMenuLabel>Upload</DropdownMenuLabel>
             </>
           )}
-          <DropdownMenuItem className={ITEM_CLASS} onSelect={() => requestUploadDialog()}>
+          <DropdownMenuItem className={ITEM_CLASS} onSelect={uploadFiles}>
             <Upload aria-hidden className="size-4 shrink-0" strokeWidth={1.5} />
             Upload files
           </DropdownMenuItem>
-          <DropdownMenuItem className={ITEM_CLASS} onSelect={() => void openFolderUpload()}>
+          <DropdownMenuItem className={ITEM_CLASS} onSelect={() => void uploadFolder()}>
             <FolderUp aria-hidden className="size-4 shrink-0" strokeWidth={1.5} />
             Upload folder
           </DropdownMenuItem>
