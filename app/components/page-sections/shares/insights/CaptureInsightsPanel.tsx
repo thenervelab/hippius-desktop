@@ -120,7 +120,7 @@ export function ListingErrorPanel({ target, onClose, onRetry }: { target: Insigh
             title={LISTING_ERROR_TITLE}
             body={LISTING_ERROR_BODY}
             action={
-              <Button variant="defaultStable" size="sm" className="mt-3" onClick={onRetry}>
+              <Button variant="secondary" size="compact" className="mt-3" onClick={onRetry}>
                 Try again
               </Button>
             }
@@ -203,7 +203,7 @@ export function NoLinkPanel({
                 <div className="mt-3 flex flex-col items-start gap-2">
                   <Button
                     variant="primary"
-                    size="sm"
+                    size="compact"
                     className="gap-1.5"
                     disabled={creating}
                     aria-busy={creating || undefined}
@@ -213,7 +213,7 @@ export function NoLinkPanel({
                     {creating ? "Creating link…" : CREATE_LINK}
                   </Button>
                   {error && (
-                    <p role="alert" className="text-xs leading-[1.45] text-error-50 dark:text-error-70">
+                    <p role="alert" className="text-xs leading-[1.45] text-drive-danger">
                       {error}
                     </p>
                   )}

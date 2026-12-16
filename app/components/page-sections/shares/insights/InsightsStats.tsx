@@ -42,10 +42,10 @@ export default function Stats({
     return (
       <section aria-label="Summary" className="shrink-0 px-6 pt-5">
         <div role="alert" className={cn("flex flex-col items-start gap-2 p-3", CARD)}>
-          <p className="text-sm text-grey-20 dark:text-grey-dark-800">
+          <p className="text-sm text-drive-text-body">
             {loadErrorLine("insights", insights.error, online)}
           </p>
-          <Button variant="defaultStable" size="sm" onClick={() => void insights.refetch()}>
+          <Button variant="secondary" size="compact" onClick={() => void insights.refetch()}>
             Try again
           </Button>
         </div>
