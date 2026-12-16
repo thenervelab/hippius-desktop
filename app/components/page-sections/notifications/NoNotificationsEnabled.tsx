@@ -22,7 +22,7 @@ const NoNotificationsEnabled: React.FC<NoNotificationsEnabledProps> = ({
       <p className="mb-4 mt-1 max-w-sm text-body-03 text-drive-text-subtle">
         Choose what you want to hear about.
       </p>
-      <Button variant="secondary" size="sm" className="h-8 gap-1.5 px-3 text-sm" onClick={onOpenSettings}>
+      <Button variant="secondary" size="xs" onClick={onOpenSettings}>
         <Settings className="size-4" aria-hidden />
         Notification settings
       </Button>

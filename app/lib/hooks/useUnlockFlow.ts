@@ -25,7 +25,7 @@ export function useUnlockFlow(): { unlock: () => Promise<void>; busy: boolean; i
 
   const unlock = useCallback(async () => {
     // `?reauth=1` keeps the login page from bouncing an authenticated user
-    // home, so the seed-phrase form is actually reachable (audit R-13).
+    // home, so the seed-phrase form is actually reachable.
     const goToSeedPhraseForm = () => router.push("/login?reauth=1");
     if (!isOAuth) {
       goToSeedPhraseForm();

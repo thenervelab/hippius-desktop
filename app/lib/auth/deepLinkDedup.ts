@@ -1,30 +1,38 @@
+import { invoke } from "@tauri-apps/api/core";
+
+const PROCESSED_LINK_KEY = "last_processed_deep_link";
+const PROCESSED_LINK_TIME_KEY = "last_processed_deep_link_time";
+
+/** What Rust makes of a deep link (`parse_oauth_deep_link`). */
+export interface ParsedDeepLink {
+  isCallback: boolean;
+  /** The in-app route to open. It carries the sign-in code: never log it. */
+  callbackPath: string | null;
+  /** An opaque hash of the link, safe to store. */
+  dedupKey: string | null;
+}
+
+export function parseOAuthDeepLink(url: string): Promise<ParsedDeepLink> {
+  return invoke<ParsedDeepLink>("parse_oauth_deep_link", { url });
+}
+
 /**
  * How long a processed-callback marker stays authoritative.
  *
- * Long enough to absorb every legitimate redelivery of the SAME link
- * (macOS re-sends the launching deep link on each activation of the
- * singleton app, and remounts re-run `getCurrent()`), and comfortably
- * past the backend's 5-minute OAuth-state TTL — so within this window a
- * suppressed duplicate could never have completed anyway. Anything
- * older is stale: the marker used to latch FOREVER, so a user
- * re-clicking the console's "Open Hippius" button after a failed
- * attempt was silently ignored for the life of the install (audit M-4).
+ * Long enough for every redelivery of the SAME link (macOS sends the
+ * launching link again on each activation, and a remount asks for it again)
+ * and past the server's 5-minute sign-in window, so a duplicate skipped within
+ * it could never have completed. Past it the link counts as new, so opening
+ * the app from the browser again after a failed attempt tries again.
  */
 export const DEEP_LINK_DEDUP_TTL_MS = 10 * 60 * 1000;
 
 /**
  * Decide whether an inbound OAuth deep link was already routed.
  *
- * The persisted marker used to be the RAW deep-link URL, which for a
- * direct-grant callback embeds the bearer token — keeping that token in
- * localStorage indefinitely (audit AUDIT_LOGIN_2026-08-06 S-1 /
- * RFC 6750 §2.3). Current builds store the opaque, token-free
- * `dedupKey` that `parse_oauth_deep_link` computes in Rust (SHA-256 of
- * the URL) instead. The raw-URL comparison survives ONLY so a marker
- * written by a pre-fix build still recognizes its own link once after
- * an app update — otherwise the OS's initial-deep-link redelivery would
- * re-fire an old callback into `complete_oauth_flow`, which rejects it
- * (no pending flow) and strands the user on the error screen.
+ * The marker is Rust's `dedupKey`, never the link itself, which can carry
+ * credentials. The comparison with the raw link is for a marker written by an
+ * older build, so the first launch after an update still recognizes it.
  *
  * `storedAtMs` is the marker's write time; a marker older than
  * [`DEEP_LINK_DEDUP_TTL_MS`] (or with no recorded time) no longer
@@ -46,6 +54,23 @@ export function isDeepLinkAlreadyProcessed(
     return false;
   }
   if (dedupKey !== null && stored === dedupKey) return true;
-  // Legacy pre-fix marker: the raw URL itself.
   return stored === url;
+}
+
+/** {@link isDeepLinkAlreadyProcessed} against the marker this computer holds. */
+export function wasDeepLinkProcessed(url: string, dedupKey: string | null): boolean {
+  const storedAt = localStorage.getItem(PROCESSED_LINK_TIME_KEY);
+  return isDeepLinkAlreadyProcessed(
+    localStorage.getItem(PROCESSED_LINK_KEY),
+    storedAt === null ? null : Number(storedAt),
+    Date.now(),
+    url,
+    dedupKey,
+  );
+}
+
+/** Remember that this link is being handled, before opening its route. */
+export function rememberProcessedDeepLink(dedupKey: string | null): void {
+  if (dedupKey) localStorage.setItem(PROCESSED_LINK_KEY, dedupKey);
+  localStorage.setItem(PROCESSED_LINK_TIME_KEY, Date.now().toString());
 }

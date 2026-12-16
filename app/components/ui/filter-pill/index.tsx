@@ -12,6 +12,7 @@ import { Check } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
+import { MENU_ITEM_CLASS, MENU_SURFACE_CLASS } from "@/components/ui/dropdown-menu";
 import { FILTER_CHIP_TRIGGER } from "@/components/ui/filter-chips";
 
 export const FILTER_PILL_TRIGGER = cn(
@@ -19,14 +20,10 @@ export const FILTER_PILL_TRIGGER = cn(
   "justify-start gap-[5px] whitespace-nowrap",
 );
 
-export const FILTER_PILL_CONTENT = cn(
-  "z-50 mt-1 max-h-[400px] min-w-[180px] overflow-y-auto rounded-lg border border-drive-border bg-drive-overlay px-2 py-1 shadow-popover",
-);
+/** The app's one menu look (`ui/dropdown-menu`), with room for a long list to scroll. */
+export const FILTER_PILL_CONTENT = cn("z-float mt-1 max-h-[400px] overflow-y-auto", MENU_SURFACE_CLASS);
 
-export const FILTER_PILL_ITEM = cn(
-  "group/item flex w-full cursor-pointer items-center gap-2 rounded p-2 text-body-04 text-drive-text-menu outline-none transition-colors",
-  "hover:bg-drive-method-hover focus:bg-drive-method-hover",
-);
+export const FILTER_PILL_ITEM = cn("group/item w-full", MENU_ITEM_CLASS);
 
 /** The pill's chevron, turned while the menu is open. */
 export function FilterPillChevron() {

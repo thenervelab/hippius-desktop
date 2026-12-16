@@ -12,7 +12,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
-import { CONTENT_CLASSES, ITEM_CLASSES, SEPARATOR_CLASSES } from "./trayMenuClasses";
+import { CONTENT_CLASSES } from "./trayMenuClasses";
 import type { StorageOverview } from "@/app/lib/hooks/api/useStorageOverview";
 import { formatBalanceUsd } from "@/app/lib/utils/formatBalanceUsd";
 import { isMacPlatform } from "@/app/lib/utils/isMacPlatform";
@@ -141,7 +141,7 @@ export default function TrayHeaderMenu({
       {/* Named by its trigger ("More"), which Radix links. */}
       <DropdownMenuContent align="end" sideOffset={8} className={cn(CONTENT_CLASSES, "w-[17.5rem]")}>
         <DropdownMenuItem
-          className={cn(ITEM_CLASSES, "gap-3 py-2")}
+          className="gap-3"
           aria-label={`Top up. Balance ${balanceText}`}
           onSelect={() => select(() => openMainPage("top-up"))}
         >
@@ -156,7 +156,7 @@ export default function TrayHeaderMenu({
           </span>
         </DropdownMenuItem>
         <DropdownMenuItem
-          className={cn(ITEM_CLASSES, "gap-3 py-2")}
+          className="gap-3"
           aria-label={`Plan: ${planText ?? "loading"}. Open Subscription Plans`}
           onSelect={() => select(() => openMainPage("plans"))}
         >
@@ -172,7 +172,7 @@ export default function TrayHeaderMenu({
           </span>
           <ChevronRight aria-hidden className="size-4 shrink-0 opacity-50" />
         </DropdownMenuItem>
-        <DropdownMenuSeparator className={SEPARATOR_CLASSES} />
+        <DropdownMenuSeparator />
         <Item icon={<AppWindow aria-hidden className="size-4 shrink-0" />} shortcut={trayShortcutLabel("open", mac)} onSelect={() => select(openMainWindow)}>
           {OPEN_HIPPIUS_LABEL}
         </Item>
@@ -191,7 +191,7 @@ export default function TrayHeaderMenu({
         <Item icon={<LifeBuoy aria-hidden className="size-4 shrink-0" />} onSelect={() => select(() => openMainPage("support"))}>
           {HELP_LABEL}
         </Item>
-        <DropdownMenuSeparator className={SEPARATOR_CLASSES} />
+        <DropdownMenuSeparator />
         <Item icon={<Power aria-hidden className="size-4 shrink-0" />} shortcut={trayShortcutLabel("quit", mac)} onSelect={() => select(quitFromTray)}>
           {QUIT_LABEL}
         </Item>
@@ -214,7 +214,6 @@ function Item({
 }) {
   return (
     <DropdownMenuItem
-      className={ITEM_CLASSES}
       aria-keyshortcuts={shortcut ? ariaKeys(shortcut) : undefined}
       onSelect={onSelect}
     >

@@ -18,26 +18,10 @@ import { insightsPanelTargetAtom, shareDrivePanelTargetAtom } from "./sidePanelA
 export const serverCapabilitiesAtom = atom<ServerCapabilities | null>(null);
 
 /**
- * Derived: should the share UI surfaces (context-menu item, "My Shares"
- * page link) render at all?
- *
- * TEMPORARY (2026-05-06): hard-coded to `false` to ship a release
- * without the share-via-link feature. Every share entry point in the
- * app reads this atom, so flipping it here hides the whole surface
- * (sidebar nav, context menu, files header, card/table affordances,
- * `useSharedFiles` query, and the `/shares` page's unavailable state).
- *
- * To re-enable next release, restore the original derivation:
- *
- *   export const shareFeatureEnabledAtom = atom((get) => {
- *     const caps = get(serverCapabilitiesAtom);
- *     return caps?.shares === true;
- *   });
- *
- * The capability fetch in `useServerCapabilities` is intentionally
- * left running — its result is ignored while disabled, but keeping it
- * means the re-enable PR is a single-line revert with no behavioural
- * coupling to untangle.
+ * Whether sharing by link is offered. On for everybody, whatever the server
+ * advertises. Every entry point reads this one atom (menus, files header,
+ * cards and rows, the share listing, the Shared Links page), so turning it
+ * off here hides them all.
  */
 export const shareFeatureEnabledAtom = atom(() => true);
 
@@ -74,7 +58,7 @@ export const folderShareRevokeByHashEnabledAtom = atom((get) => {
 
 /**
  * Whether an Editor or Manager may share a folder by link inside a drive
- * somebody else owns (`capabilities.member_folder_shares`, hcfs #458).
+ * somebody else owns (`capabilities.member_folder_shares`).
  * `null` capabilities collapse to `false`.
  */
 export const memberFolderSharesEnabledAtom = atom((get) => {
@@ -282,7 +266,7 @@ export const finderShareAtom = shareFrom<FinderShareState>(
  *
  * `label` is the local drive label (the IPC key); `folderName` is the
  * user-facing basename shown in the modal header. Only own drives may be
- * set here — the "Share drive…" menu item is hidden for member rows
+ * set here — the "Share drive" menu item is hidden for member rows
  * (`folderMenuGating.ts`), and the backend refuses a member label anyway.
  */
 export type ShareDriveModalTarget = {

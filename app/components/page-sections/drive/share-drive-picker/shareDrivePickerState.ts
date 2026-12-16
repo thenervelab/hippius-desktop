@@ -19,10 +19,21 @@ export function driveSharingMeta(sharing: DriveSharing | undefined): string | nu
   return sharing.totalInviteCount > 0 ? "Shared" : "Not shared";
 }
 
+/** One of this account's drives to choose from. */
+export interface ShareableDrive {
+  /** What every call about the drive takes. Unique, unlike the name. */
+  label: string;
+  name: string;
+  /** Where it is on this computer, when the name alone does not say which. */
+  path?: string;
+  /** Its name also answers to another drive (`FolderRow.sharesItsName`). */
+  sharesItsName?: boolean;
+}
+
 /** The drives a search shows, by name, ignoring case. */
-export function filterDrives(drives: readonly string[], query: string): readonly string[] {
+export function filterDrives(drives: readonly ShareableDrive[], query: string): readonly ShareableDrive[] {
   const q = query.trim().toLowerCase();
-  return q ? drives.filter((d) => d.toLowerCase().includes(q)) : drives;
+  return q ? drives.filter((d) => d.name.toLowerCase().includes(q)) : drives;
 }
 
 /**
@@ -30,7 +41,9 @@ export function filterDrives(drives: readonly string[], query: string): readonly
  * the first drive shown. The common case (one drive) is then a single click,
  * and a pick the search has hidden never gets shared unseen.
  */
-export function selectedDrive(shown: readonly string[], picked: string | null): string | null {
-  if (picked !== null && shown.includes(picked)) return picked;
-  return shown[0] ?? null;
+export function selectedDrive(
+  shown: readonly ShareableDrive[],
+  pickedLabel: string | null,
+): ShareableDrive | null {
+  return shown.find((d) => d.label === pickedLabel) ?? shown[0] ?? null;
 }

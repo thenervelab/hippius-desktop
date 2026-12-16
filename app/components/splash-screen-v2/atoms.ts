@@ -3,43 +3,20 @@ import { PHASE_CONTENT, UPDATE_CHECK_CEILING } from "./SplashContent";
 
 export const phaseAtom = atom<string | null>(null);
 
-export { splashCompleteAtom } from "@/lib/global-atoms/splashAtoms";
-
 // Track if we're in the update check phase (before main phases)
 export const isUpdateCheckPhaseAtom = atom<boolean>(true);
 
-// Track completed phases (phase name -> completion status)
-export const completedPhasesAtom = atom<Set<string>>(new Set<string>());
+/** How far the current phase is, 0 to 100. */
+export const phaseInternalProgressAtom = atom<number>(0);
 
-export const currentPhaseIndexAtom = atom<number>(0);
-
-export const phaseCommandRunningAtom = atom<boolean>(false);
-
-// Track current phase's internal progress (0-100) reported by backend
-// Use writable atom so we can update it from the component
-const _phaseInternalProgressAtom = atom<number>(0);
-export const phaseInternalProgressAtom = atom(
-  (get) => get(_phaseInternalProgressAtom),
-  (get, set, newValue: number) => {
-    // Ensure value is always between 0-100
-    const clampedValue = Math.max(0, Math.min(100, newValue));
-    set(_phaseInternalProgressAtom, clampedValue);
-  }
-);
-
-// Progress percentage based on weighted phases and real-time backend progress
+/** The bar: the update check up to its ceiling, then the main phases by weight. */
 export const progressAtom = atom((get) => {
   const phase = get(phaseAtom);
   const isUpdateCheckPhase = get(isUpdateCheckPhaseAtom);
-  const phaseInternalProgress = get(_phaseInternalProgressAtom);
+  const internal = get(phaseInternalProgressAtom);
 
-  const clampedInternal = Math.max(0, Math.min(100, phaseInternalProgress));
-
-  // During the update-check beat, fill the bar from 0% up to the ceiling
-  // (e.g. 15%) so the user sees real movement instead of a frozen 0%. The
-  // ceiling is reached as the beat's internal progress hits 100.
   if (isUpdateCheckPhase) {
-    return (clampedInternal / 100) * UPDATE_CHECK_CEILING;
+    return (internal / 100) * UPDATE_CHECK_CEILING;
   }
 
   // The main phases occupy the remaining span above the ceiling.
@@ -67,7 +44,7 @@ export const progressAtom = atom((get) => {
   // Add progress within current phase, scaled by the phase's weight.
   const currentPhaseKey = phaseKeys[currentPhaseIndex];
   const currentPhaseWeight = PHASE_CONTENT[currentPhaseKey].weight;
-  const phaseProgress = (clampedInternal / 100) * currentPhaseWeight;
+  const phaseProgress = (internal / 100) * currentPhaseWeight;
 
   // Map the main-phase 0-100 range onto [UPDATE_CHECK_CEILING, 100] so the bar
   // resumes from the ceiling instead of snapping back toward 0.
