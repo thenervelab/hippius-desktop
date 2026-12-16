@@ -18,8 +18,7 @@ const CategoryBadge: React.FC<CategoryBadgeProps> = ({
   return (
     <span
       className={cn(
-        "text-[12px] font-medium leading-[18px] tracking-[-0.24px]",
-        "text-grey-10 dark:text-grey-dark-200",
+        "truncate text-body-04 text-drive-text-muted",
         className
       )}
     >

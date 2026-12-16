@@ -1,61 +1,20 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { BarChart3, CalendarClock, ExternalLink, Image as ImageIcon, Link2, MonitorDown, Timer, Video, Volume2 } from "lucide-react";
 import { useAtomValue } from "jotai";
 import { useRouter } from "next/navigation";
-import { toast } from "sonner";
 
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
+import ToggleSwitch from "@/components/ui/ToggleSwitch";
 import { RECORD_COUNTDOWN_OPTIONS } from "@/app/capture-overlay/barText";
-import { getCaptureOptions, setCaptureOptions, type CaptureOptions } from "@/app/lib/tauri/capture";
-import type { ShareTtl } from "@/app/lib/tauri/shares";
-import { errorMessage } from "@/app/lib/utils/errorUtils";
-import { SettingsToggle } from "./SettingsToggle";
-import { SettingGroup, SettingRow } from "./SettingRow";
+import { SettingRow } from "./SettingRow";
+import { useCaptureChoices, type CaptureChoices } from "./useCaptureChoices";
 import { shareInsightsEnabledAtom } from "@/app/lib/global-atoms/sharesAtoms";
 import { getSwitchesInPlan } from "@/app/lib/tauri/shareInsights";
 import { BILLING_ROUTE } from "@/app/lib/routes";
 import { SwitchesUpgradeNotice } from "@/app/components/page-sections/drive/LinkEngagementSwitches";
 
-type Choices = Pick<
-  CaptureOptions,
-  | "copyLink"
-  | "openLink"
-  | "chatPreview"
-  | "linkInsights"
-  | "recordCountdownSecs"
-  | "systemAudio"
-  | "desktopCopy"
-  | "desktopCopyRecordings"
-  | "linkExpiry"
-  | "defaultLinkExpiry"
->;
-
 const COUNTDOWN_OPTIONS = RECORD_COUNTDOWN_OPTIONS.map((t) => ({ value: String(t.secs), label: t.label }));
-
-/** The lifetimes a capture or quick link can be given, in the share dialog's order. */
-export const LINK_EXPIRY_OPTIONS: { value: ShareTtl; label: string }[] = [
-  { value: "24h", label: "24 hours" },
-  { value: "7d", label: "7 days" },
-  { value: "30d", label: "30 days" },
-  { value: "never", label: "Never" },
-];
-
-/**
- * The lifetime shown as selected: the saved choice, else the one Rust gives a
- * link with no choice made. Presentation only: Rust decides what a link gets.
- */
-export function shownLinkExpiry(options: Pick<CaptureOptions, "linkExpiry" | "defaultLinkExpiry">): ShareTtl | null {
-  return options.linkExpiry ?? options.defaultLinkExpiry ?? null;
-}
-
-/** The expiry row's line, naming Rust's default so "Never" reads as a choice. */
-export function linkExpiryDescription(defaultTtl: ShareTtl | undefined): string {
-  const label = LINK_EXPIRY_OPTIONS.find((o) => o.value === defaultTtl)?.label.toLowerCase();
-  const base = "For links made after a capture and with Copy link.";
-  return label ? `${base} Unless you choose, links expire after ${label}.` : base;
-}
 
 const TRACK_TITLE = "Track views, comments and reactions";
 /**
@@ -64,59 +23,10 @@ const TRACK_TITLE = "Track views, comments and reactions";
  * viewers are not identified.
  */
 const TRACK_DESCRIPTION =
-  "See how many people view a link and for how long, and let them comment and react. You can turn it off for any link.";
+  "See how many people view a link and for how long, and let them comment and react.";
 /** The tracking card's line on the free plan, where Rust gives new links none of the three. */
 export const TRACK_LOCKED_DESCRIPTION =
   "Links to your screenshots and recordings count how many people view them and for how long, and let viewers comment and react. On paid Drive plans.";
-
-/** The capture options as read from Rust, and the one way to change them. */
-export interface CaptureChoices {
-  options: Choices | null;
-  change: (patch: Partial<Choices>) => Promise<void>;
-}
-
-/**
- * The capture bar's own options that carry over from one capture to the
- * next, offered on the Settings tab as well: copying a share link after a
- * capture, opening it, a preview in chats, tracking, a copy on the Desktop,
- * the recording countdown and the computer's sound. Rust keeps them
- * (`capture_get_options` / `capture_set_options`, the same device-wide
- * options the bar's Options menu saves) and snaps every value to what it
- * allows; this only reads and writes them. Read once for the whole tab, so
- * the groups below share one copy.
- *
- * Each change reads the options fresh before writing them back, so a choice
- * made on the bar meanwhile (a microphone, the camera) is not overwritten.
- */
-export function useCaptureChoices(): CaptureChoices {
-  const [options, setOptions] = useState<Choices | null>(null);
-
-  useEffect(() => {
-    let alive = true;
-    getCaptureOptions()
-      .then((o) => alive && setOptions(o))
-      .catch(() => alive && setOptions(null));
-    return () => {
-      alive = false;
-    };
-  }, []);
-
-  const change = async (patch: Partial<Choices>) => {
-    const before = options;
-    if (before) setOptions({ ...before, ...patch });
-    try {
-      const fresh = await getCaptureOptions();
-      setOptions(await setCaptureOptions({ ...fresh, ...patch }));
-    } catch (e) {
-      setOptions(before);
-      toast.error(errorMessage(e));
-    }
-  };
-
-  return { options, change };
-}
-
-const ICON = "size-[18px]";
 
 /**
  * Saving: a copy on the Desktop, with recordings as a choice of its own
@@ -128,28 +38,26 @@ export function DesktopCopyOptions({ choices, recording }: { choices: CaptureCho
   return (
     <>
       <SettingRow
-        icon={<MonitorDown className={ICON} strokeWidth={2} />}
         title="Also save a copy to the Desktop"
-        description="Like the system screenshot tool. The capture in your drive and its link stay the same."
+        description="As well as the one in your drive."
         control={
-          <SettingsToggle
+          <ToggleSwitch
             ariaLabel="Also save a copy to the Desktop"
             checked={options.desktopCopy === true}
-            onCheckedChange={(desktopCopy) => void change({ desktopCopy })}
+            onChange={(desktopCopy) => void change({ desktopCopy })}
           />
         }
       />
       {recording && options.desktopCopy === true && (
         <SettingRow
           sub
-          icon={<Video className={ICON} strokeWidth={2} />}
           title="Include recordings"
           description="Recordings can be large."
           control={
-            <SettingsToggle
+            <ToggleSwitch
               ariaLabel="Save a copy of recordings to the Desktop"
               checked={options.desktopCopyRecordings === true}
-              onCheckedChange={(desktopCopyRecordings) => void change({ desktopCopyRecordings })}
+              onChange={(desktopCopyRecordings) => void change({ desktopCopyRecordings })}
             />
           }
         />
@@ -159,49 +67,10 @@ export function DesktopCopyOptions({ choices, recording }: { choices: CaptureCho
 }
 
 /**
- * "Links expire after": how long capture links and quick links (the tray's
- * Copy link, Insights' Create link) last. Older backends send no default and
- * take no choice: no row then.
+ * Sharing: the link made after a capture, what it opens, and what it shows.
+ * How long links last is in General (`LinkExpirySetting`): the same choice
+ * covers links made without a capture.
  */
-function LinkExpiryRow({ choices }: { choices: CaptureChoices }) {
-  const { options, change } = choices;
-  if (!options?.defaultLinkExpiry) return null;
-  return (
-    <SettingRow
-      wide
-      icon={<CalendarClock className={ICON} strokeWidth={2} />}
-      title="Links expire after"
-      description={linkExpiryDescription(options.defaultLinkExpiry)}
-      control={
-        <SegmentedControl
-          ariaLabel="Links expire after"
-          options={LINK_EXPIRY_OPTIONS}
-          value={shownLinkExpiry(options)}
-          onChange={(linkExpiry) => void change({ linkExpiry })}
-          fullWidth
-          showActiveIndicator={false}
-        />
-      }
-    />
-  );
-}
-
-/**
- * The same choice where this computer has no Screenshots & Recording section
- * (capture not offered here): the tray's Copy link and Insights' Create link
- * still make links, so their lifetime must still be choosable.
- */
-export function LinkExpirySetting() {
-  const choices = useCaptureChoices();
-  if (!choices.options?.defaultLinkExpiry) return null;
-  return (
-    <SettingGroup label="Sharing">
-      <LinkExpiryRow choices={choices} />
-    </SettingGroup>
-  );
-}
-
-/** Sharing: the link made after a capture, what it opens, and what it shows. */
 export function SharingOptions({ choices }: { choices: CaptureChoices }) {
   const { options, change } = choices;
   // Shown once the server has link Insights; until then the choice would
@@ -226,14 +95,13 @@ export function SharingOptions({ choices }: { choices: CaptureChoices }) {
   return (
     <>
       <SettingRow
-        icon={<Link2 className={ICON} strokeWidth={2} />}
         title="Copy a share link after capture"
-        description="Anyone with the link can view. Off, captures are only saved to your drive."
+        description="Anyone with the link can view it."
         control={
-          <SettingsToggle
+          <ToggleSwitch
             ariaLabel="Copy a share link after capture"
             checked={options.copyLink}
-            onCheckedChange={(copyLink) => void change({ copyLink })}
+            onChange={(copyLink) => void change({ copyLink })}
           />
         }
       />
@@ -242,32 +110,28 @@ export function SharingOptions({ choices }: { choices: CaptureChoices }) {
       {options.copyLink && (
         <SettingRow
           sub
-          icon={<ExternalLink className={ICON} strokeWidth={2} />}
           title="Open the link in your browser"
-          description="As soon as it's ready, to check it or paste it."
+          description="As soon as it's ready."
           control={
-            <SettingsToggle
+            <ToggleSwitch
               ariaLabel="Open the link in your browser"
               checked={options.openLink}
-              onCheckedChange={(openLink) => void change({ openLink })}
+              onChange={(openLink) => void change({ openLink })}
             />
           }
         />
       )}
 
-      <LinkExpiryRow choices={choices} />
-
       {/* Always shown: besides the links made after a capture, it is where
           the share dialog's preview switch starts for a capture. */}
       <SettingRow
-        icon={<ImageIcon className={ICON} strokeWidth={2} />}
         title="Show a preview in chats"
         description="A pasted link shows the picture. The preview picture and file name aren't encrypted."
         control={
-          <SettingsToggle
+          <ToggleSwitch
             ariaLabel="Show a preview in chats"
             checked={options.chatPreview}
-            onCheckedChange={(chatPreview) => void change({ chatPreview })}
+            onChange={(chatPreview) => void change({ chatPreview })}
           />
         }
       />
@@ -276,14 +140,13 @@ export function SharingOptions({ choices }: { choices: CaptureChoices }) {
 
       {insightsAvailable && switchesInPlan !== false && (
         <SettingRow
-          icon={<BarChart3 className={ICON} strokeWidth={2} />}
           title={TRACK_TITLE}
           description={TRACK_DESCRIPTION}
           control={
-            <SettingsToggle
+            <ToggleSwitch
               ariaLabel={TRACK_TITLE}
               checked={options.linkInsights}
-              onCheckedChange={(linkInsights) => void change({ linkInsights })}
+              onChange={(linkInsights) => void change({ linkInsights })}
             />
           }
         />
@@ -310,9 +173,6 @@ export function RecordingOptions({
     <>
       {recordCountdown && (
         <SettingRow
-          wide
-          icon={<Timer className={ICON} strokeWidth={2} />}
-          tone="record"
           title="Countdown"
           description="Time to get ready after you press Record."
           control={
@@ -321,23 +181,19 @@ export function RecordingOptions({
               options={COUNTDOWN_OPTIONS}
               value={String(options.recordCountdownSecs)}
               onChange={(secs) => void change({ recordCountdownSecs: Number(secs) })}
-              fullWidth
-              showActiveIndicator={false}
             />
           }
         />
       )}
       {systemAudio && (
         <SettingRow
-          icon={<Volume2 className={ICON} strokeWidth={2} />}
-          tone="record"
           title="Record system audio"
           description="What your computer plays. Use headphones so your voice isn't recorded twice."
           control={
-            <SettingsToggle
+            <ToggleSwitch
               ariaLabel="Record system audio"
               checked={options.systemAudio}
-              onCheckedChange={(on) => void change({ systemAudio: on })}
+              onChange={(on) => void change({ systemAudio: on })}
             />
           }
         />
@@ -362,7 +218,7 @@ export default function CaptureOptionsSetting({
 }) {
   const choices = useCaptureChoices();
   return (
-    <div className="divide-y divide-grey-dark-100 dark:divide-black-300">
+    <div className="divide-y divide-drive-border">
       <SharingOptions choices={choices} />
       <DesktopCopyOptions choices={choices} recording={recording} />
       {recording && <RecordingOptions choices={choices} recordCountdown={recordCountdown} systemAudio={systemAudio} />}
@@ -381,7 +237,6 @@ function LockedTrackingRow() {
   const [asking, setAsking] = useState(false);
   return (
     <SettingRow
-      icon={<BarChart3 className={ICON} strokeWidth={2} />}
       title={TRACK_TITLE}
       description={TRACK_LOCKED_DESCRIPTION}
       below={
@@ -389,7 +244,7 @@ function LockedTrackingRow() {
           {asking && <SwitchesUpgradeNotice onUpgrade={() => router.push(BILLING_ROUTE)} className="mt-3" />}
         </div>
       }
-      control={<SettingsToggle ariaLabel={TRACK_TITLE} checked={false} onCheckedChange={(on) => on && setAsking(true)} />}
+      control={<ToggleSwitch ariaLabel={TRACK_TITLE} checked={false} onChange={(on) => on && setAsking(true)} />}
     />
   );
 }

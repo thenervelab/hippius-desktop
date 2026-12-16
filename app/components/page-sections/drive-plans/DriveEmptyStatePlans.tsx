@@ -37,10 +37,10 @@ const DriveEmptyStatePlans: FC<{ className?: string }> = ({ className }) => {
   return (
     <section className={cn("flex flex-col gap-3", className)}>
       <div className="flex flex-col gap-0.5">
-        <h2 className="text-[16px] font-medium text-black-700 dark:text-white">
+        <h2 className="text-body-02 text-drive-text">
           Pick a storage plan
         </h2>
-        <p className="text-[12px] font-medium text-grey-dark-600">
+        <p className="text-body-04 text-drive-text-muted">
           {entitled
             ? "You are on the Free plan. Pick a larger one for more encrypted storage, and change or cancel it at any time."
             : "You do not have a storage plan yet. Pick one to start uploading encrypted files, and change or cancel it at any time."}

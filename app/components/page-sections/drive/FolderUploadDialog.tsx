@@ -215,7 +215,7 @@ export default function FolderUploadDialog({
     // sync root. Only the local path requires one.
     if (!hasConfiguredDrives && !selectedIsRemote) {
       toast.warning(
-        "Set up a sync folder in Settings → Sync & Storage before uploading.",
+        "Set up a sync folder in Settings → Synced folders before uploading.",
       );
       return;
     }

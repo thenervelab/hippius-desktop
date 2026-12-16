@@ -124,13 +124,13 @@ export default function ChatShell({ client }: { client: MatrixClient }) {
   );
 
   return (
-    <div className="flex h-full min-h-0 w-full flex-1 flex-col bg-white dark:bg-black-primary-bg">
+    <div className="flex h-full min-h-0 w-full flex-1 flex-col bg-drive-surface">
       {offline ? (
         <div
           role="status"
-          className="flex items-center gap-2 border-b border-warning-50/40 bg-warning-50/10 px-4 py-1.5 text-xs text-grey-10 dark:border-warning-50/50 dark:bg-warning-50/20 dark:text-grey-light-100"
+          className="flex items-center gap-2 border-b border-drive-warning/40 bg-drive-warning/10 px-4 py-1.5 text-xs text-drive-text"
         >
-          <WifiOff className="size-3.5 shrink-0 text-warning-50 dark:text-warning-50" aria-hidden />
+          <WifiOff className="size-3.5 shrink-0 text-drive-warning" aria-hidden />
           <span className="flex-1">
             {syncState === SyncState.Reconnecting ? "Reconnecting…" : "You’re offline. Messages will send when the connection is back."}
           </span>
@@ -195,7 +195,7 @@ export default function ChatShell({ client }: { client: MatrixClient }) {
 
         {wide ? (
           rightPanel ? (
-            <aside className="flex w-[360px] shrink-0 flex-col border-l border-grey-80 dark:border-black-300" aria-label="Details">
+            <aside className="flex w-[360px] shrink-0 flex-col border-l border-drive-border" aria-label="Details">
               <RightPanelContent client={client} />
             </aside>
           ) : null

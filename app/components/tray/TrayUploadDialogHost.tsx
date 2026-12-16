@@ -13,7 +13,7 @@ import UploadFileDialog from "@/app/components/page-sections/drive/UploadFileDia
 
 /** Said when there is no drive to upload into yet (the Upload button's words). */
 export const NO_DRIVE_TO_UPLOAD_TO =
-  "Set up a sync folder in Settings → Sync & Storage before uploading.";
+  "Set up a sync folder in Settings → Synced folders before uploading.";
 /** Said when an upload from this dialog is still running. */
 export const UPLOAD_ALREADY_RUNNING =
   "An upload is still running. Try again when it has finished.";

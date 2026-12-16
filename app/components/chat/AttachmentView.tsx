@@ -59,12 +59,12 @@ function ImageAttachment({ client, attachment, senderName }: AttachmentViewProps
         onClick={() => setOpen(true)}
         aria-label={`Open image ${attachment.name}`}
         style={{ width: box.width, height: box.height }}
-        className="mt-1 block overflow-hidden rounded-lg border border-grey-80 bg-grey-90 text-left dark:border-black-500 dark:bg-black-500"
+        className="mt-1 block overflow-hidden rounded-lg border border-drive-border bg-drive-muted text-left"
       >
         {thumb.status === "ready" ? (
           <img src={thumb.url} alt={attachment.name} width={box.width} height={box.height} className="size-full object-cover" />
         ) : thumb.status === "error" ? (
-          <span className="flex size-full items-center justify-center text-xs text-grey-60 dark:text-grey-dark-700">Could not load image</span>
+          <span className="flex size-full items-center justify-center text-xs text-drive-text-muted">Could not load image</span>
         ) : (
           <span className="block size-full animate-pulse" />
         )}
@@ -86,7 +86,7 @@ function ImageAttachment({ client, attachment, senderName }: AttachmentViewProps
 export function GifBadge() {
   return (
     <span
-      className="pointer-events-none absolute bottom-1.5 left-1.5 rounded bg-black-900/70 px-1 py-0.5 text-[10px] font-bold leading-none text-white dark:bg-black-900/70 dark:text-white"
+      className="pointer-events-none absolute bottom-1.5 left-1.5 rounded bg-[#000]/70 px-1 py-0.5 text-[10px] font-bold leading-none text-white"
       aria-hidden
     >
       GIF
@@ -160,13 +160,13 @@ export function GifAttachment({ client, attachment, senderName }: AttachmentView
 
   const failed = full.status === "error" || (hasStillSource && still.status === "error");
   const stillFrame = failed ? (
-    <span className="flex size-full items-center justify-center text-xs text-grey-60 dark:text-grey-dark-700">Could not load GIF</span>
+    <span className="flex size-full items-center justify-center text-xs text-drive-text-muted">Could not load GIF</span>
   ) : hasStillSource && still.status === "ready" ? (
     <img src={still.url} alt={attachment.name} width={box.width} height={box.height} className="size-full object-cover" />
   ) : needsFullForStill && full.status === "ready" ? (
     <StillFrame src={full.url} width={box.width} height={box.height} alt={attachment.name} />
   ) : isVideo && !hasStillSource ? (
-    <span className="flex size-full items-center justify-center text-grey-60 dark:text-grey-dark-700">
+    <span className="flex size-full items-center justify-center text-drive-text-muted">
       <Play className="size-8" aria-hidden />
     </span>
   ) : (
@@ -183,7 +183,7 @@ export function GifAttachment({ client, attachment, senderName }: AttachmentView
         aria-label={playing ? `Open GIF ${attachment.name}` : `Play GIF ${attachment.name}`}
         data-playing={playing ? "true" : "false"}
         style={{ width: box.width, height: box.height }}
-        className="relative mt-1 block overflow-hidden rounded-lg border border-grey-80 bg-grey-90 text-left dark:border-black-500 dark:bg-black-500"
+        className="relative mt-1 block overflow-hidden rounded-lg border border-drive-border bg-drive-muted text-left"
       >
         {playing && full.status === "ready" ? (
           isVideo ? (
@@ -221,13 +221,13 @@ function VideoAttachment({ client, attachment, senderName }: AttachmentViewProps
         onClick={() => setOpen(true)}
         aria-label={`Play video ${attachment.name}`}
         style={{ width: box.width, height: box.height }}
-        className="relative mt-1 block overflow-hidden rounded-lg border border-grey-80 bg-black-900 dark:border-black-500 dark:bg-black-900"
+        className="relative mt-1 block overflow-hidden rounded-lg border border-drive-border bg-[#000]"
       >
         {poster.status === "ready" ? (
           <img src={poster.url} alt="" className="size-full object-cover opacity-80" />
         ) : null}
         <span className="absolute inset-0 flex items-center justify-center">
-          <span className="inline-flex size-12 items-center justify-center rounded-full bg-white/90 text-grey-10 dark:bg-white/90 dark:text-grey-10">
+          <span className="inline-flex size-12 items-center justify-center rounded-full bg-white/90 text-drive-text">
             <Play className="ml-0.5 size-6" aria-hidden />
           </span>
         </span>
@@ -248,12 +248,12 @@ function VideoAttachment({ client, attachment, senderName }: AttachmentViewProps
 function AudioAttachment({ client, attachment }: Omit<AttachmentViewProps, "senderName">) {
   const media = useAttachmentUrl(client, attachment, "full");
   return (
-    <div className="mt-1 flex max-w-md flex-col gap-1 rounded-lg border border-grey-80 bg-grey-light-600 p-2 dark:border-black-500 dark:bg-black-primary-bg">
-      <p className="truncate text-xs text-grey-10 dark:text-grey-light-100">{attachment.name}</p>
+    <div className="mt-1 flex max-w-md flex-col gap-1 rounded-lg border border-drive-border bg-drive-muted p-2">
+      <p className="truncate text-xs text-drive-text">{attachment.name}</p>
       {media.status === "ready" ? (
         <audio src={media.url} controls className="w-full" aria-label={attachment.name} />
       ) : (
-        <div className="h-8 animate-pulse rounded bg-grey-90 dark:bg-black-500" />
+        <div className="h-8 animate-pulse rounded bg-drive-muted" />
       )}
     </div>
   );
@@ -294,13 +294,13 @@ function FileAttachment({ client, attachment }: Omit<AttachmentViewProps, "sende
   const status = media.status === "loading" ? " · preparing…" : media.status === "error" ? " · download failed" : saving ? " · saving…" : "";
 
   return (
-    <div className="mt-1 inline-flex max-w-md items-center gap-3 rounded-lg border border-grey-80 bg-grey-light-600 p-2 pr-3 dark:border-black-500 dark:bg-black-primary-bg">
-      <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-md bg-primary-50/10 text-primary-50 dark:bg-primary-40/20 dark:text-primary-40">
+    <div className="mt-1 inline-flex max-w-md items-center gap-3 rounded-lg border border-drive-border bg-drive-muted p-2 pr-3">
+      <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-md bg-drive-accent/10 text-drive-accent-link">
         <Glyph className="size-5" aria-hidden />
       </span>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium text-grey-10 dark:text-grey-light-100">{attachment.name}</p>
-        <p className="text-xs text-grey-60 dark:text-grey-dark-700">
+        <p className="truncate text-sm font-medium text-drive-text">{attachment.name}</p>
+        <p className="text-xs text-drive-text-muted">
           {attachment.size !== null ? formatFileSize(attachment.size) : attachment.mimetype ?? "File"}
           {status}
         </p>
@@ -310,7 +310,7 @@ function FileAttachment({ client, attachment }: Omit<AttachmentViewProps, "sende
         onClick={() => (ready ? void saveToDisk(media.url) : setWanted(true))}
         disabled={busy}
         aria-label={`Download ${attachment.name}`}
-        className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-grey-60 hover:bg-grey-90 hover:text-grey-10 disabled:opacity-50 dark:text-grey-dark-700 dark:hover:bg-black-500 dark:hover:text-grey-light-100"
+        className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-drive-text-muted hover:bg-drive-row-active hover:text-drive-text disabled:opacity-50"
       >
         <Download className="size-4" aria-hidden />
       </button>

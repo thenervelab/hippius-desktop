@@ -336,19 +336,16 @@ the tab counts and the rows read one answer). `useDriveMemberships` reads the ON
 query (`sharedDriveMembershipsQueryOptions`, also behind the row badges), refetched on mount;
 every leave and join (Manage access, the row menu, Settings, Sync locally) calls
 `refreshSharedWithMe`, which invalidates it and the folder-grant query. A page-private copy of
-the listing kept a drive just left from Manage access on screen, still opening it. Quiet underline tabs (`ui/tabs/UnderlineTabs`,
-the console's: All / Shared with you / Shared by you, count pills, roving tabindex with
-Left/Right/Home/End, short labels "With you" / "By you" below `@2xl` of the scroll area's
-container while the accessible name keeps the full label and count) show once BOTH kinds have
-answered and anything is listed, even with one kind, so an empty tab can say what goes there
+the listing kept a drive just left from Manage access on screen, still opening it. A filter pill (`SharedDrivesFilterMenu`,
+Drive web's: All / Shared with you / Shared by you, a count beside each choice) shows once BOTH kinds have
+answered and anything is listed, even with one kind, so an empty choice can say what goes there
 (`showSharedDrivesTabs`); with nothing either way they hide and the filter reads as All
 (`effectiveSharedDrivesFilter`). A kind that failed has no count pill, and neither does All
 (`sharedDrivesTabCount`): a "0" there would claim nothing is shared. "Total size:" / "File No:" sum the drives the current tab
 shows (`sharedDriveListTotals`: a drive nobody could size is left out, never counted as zero;
 all unknown is a dash; own drives from the drive listing, joined drives from
 `useSharedDriveStats`, folders from `useFolderGrantStatsList`, which shares the rows' cache
-keys); they sit on the right of the tabs row from `@2xl` and on their own line above it
-below that, and show only while the tab has rows (an empty or failed tab has none). One pager (`SHARED_DRIVES_PAGE_SIZE`, which is `DRIVE_LIST_PAGE_SIZE`, 10, the console's;
+keys); they sit beside the filter and show only while the tab has rows (an empty or failed tab has none). One pager (`SHARED_DRIVES_PAGE_SIZE`, which is `DRIVE_LIST_PAGE_SIZE`, 10, the console's;
 the Drive page's `FolderList` pages by the same constant, while Settings keeps the default
 `FOLDER_LIST_PAGE_SIZE`, 8, because "Shared with me" still sits under its list; `FolderList`
 keeps its page state on the clamped page, except while loading) windows the sequence own-then-joined (`sharedDrivesPageSlices`) on
@@ -720,7 +717,7 @@ The share commands log `share_token = %…` tracing fields, and `\btoken\b` can 
 
 ### Frontend
 
-The mint has NO progress channel — `createFolderShare` is one POST, and `ShareFileModal` shows `MintingBody` (a plain spinner) rather than a progress bar that would imply work that isn't happening; the modal's notice states the link is live. The `/shares` page merges file and folder rows newest-first (`mergeActiveShareRows`), folder rows showing "Folder" in the size column (a live share has no fixed size).
+The mint has NO progress channel — `createFolderShare` is one POST, and `ShareFileModal` shows `MintingBody` (a plain spinner) rather than a progress bar that would imply work that isn't happening; the modal's notice states the link is live. An in-app share has no cancel, so closing the dialog leaves it running: `share-link/useShareFlow.ts` ties every result to the session that asked for it, and a link that lands after that session is never shown or copied, only named in a toast that opens Shared Links. Revoke on the finished link uses the folder command for every folder link, live or copy. Pinned by `useShareFlow.test.tsx`. The `/shares` page merges file and folder rows newest-first (`mergeActiveShareRows`), folder rows showing "Folder" in the size column (a live share has no fixed size).
 
 Path resolution is unchanged from the zip era: the share atom carries `ShareModalTarget {file, relativePath}` resolved by the surface that OPENS the modal, never derived inside it — a nested folder row's `actualFileName` is only the BASENAME (the containing path lives in `parentRelativePath`, or in the table's `currentSubfolderPath`), so deriving it in the modal would mint a link for a different folder of the same name at the drive root. `folderShareGating.ts` owns the rule: `shareTargetFor` plus `canShareFolder`/`FOLDER_SHARE_DISABLED_TOOLTIP`; FOUR surfaces open the modal — the files-table 3-dot menu, card view, the right-click `FileContextMenu`, and `FileViewerLayout` — and all four must pass their own base path.
 
