@@ -25,9 +25,7 @@ vi.mock("@/app/lib/utils/isMacPlatform", async (importOriginal) => ({
 const block = vi.hoisted(() => (name: string) => ({ default: () => <p data-testid="block">{name}</p> }));
 vi.mock("@/components/page-sections/settings/AppearanceSettings", () => block("theme"));
 vi.mock("@/components/page-sections/settings/SkipTrashSetting", () => block("trash"));
-vi.mock("@/components/page-sections/settings/CaptureOptionsSetting", () => ({
-  LinkExpirySetting: block("links").default,
-}));
+vi.mock("@/components/page-sections/settings/LinkExpirySetting", () => block("links"));
 vi.mock("@/components/page-sections/settings/FinderExtensionSetting", () => block("finder"));
 vi.mock("@/components/page-sections/settings/DeviceNameSetting", () => block("this computer"));
 vi.mock("@/components/page-sections/settings/NotificationSection", () => block("notifications"));

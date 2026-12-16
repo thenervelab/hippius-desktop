@@ -4,7 +4,7 @@ import { Suspense, useEffect, useRef } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import AppearanceSettings from "@/components/page-sections/settings/AppearanceSettings";
 import CaptureSettings from "@/components/page-sections/settings/CaptureSettings";
-import { LinkExpirySetting } from "@/components/page-sections/settings/CaptureOptionsSetting";
+import LinkExpirySetting from "@/components/page-sections/settings/LinkExpirySetting";
 import ReleaseChannelSettings from "@/components/page-sections/settings/ReleaseChannelSettings";
 import MultiFolderSyncManager from "@/components/page-sections/settings/MultiFolderSyncManager";
 import DeviceNameSetting from "@/components/page-sections/settings/DeviceNameSetting";
@@ -22,6 +22,13 @@ import { Button } from "@/components/ui/button";
 import { VPN_FEATURE_ENABLED, API_TOKEN_FEATURE_ENABLED } from "@/app/lib/featureFlags";
 import { CAPTURE_SETTINGS_SECTION, type SettingsSection } from "@/app/components/sidebar/settingsNavGating";
 import { useSettingsSection } from "@/app/components/sidebar/useSettingsSection";
+import { cn } from "@/lib/utils";
+
+/**
+ * Sections made of `SettingGroup`s, which run their rules across the page
+ * and bring their own padding. The others still bring cards.
+ */
+const RULED_SECTIONS: ReadonlySet<SettingsSection> = new Set<SettingsSection>(["general"]);
 
 /**
  * Each section's heading, the same name as its sidebar entry, with at most
@@ -75,7 +82,7 @@ function SettingsContent() {
 
   return (
     <div ref={rootRef} className="flex w-full min-w-0 flex-col pb-8">
-      <header className="flex flex-col gap-0.5 px-4 pb-3 pt-4">
+      <header className="flex flex-col gap-0.5 p-4">
         <h1 className="text-title text-drive-text">{title}</h1>
         {description && <p className="text-body-03 text-drive-text-muted">{description}</p>}
         {learnMoreUrl && (
@@ -90,7 +97,7 @@ function SettingsContent() {
         )}
       </header>
 
-      <div className="flex w-full flex-col gap-4 px-4">
+      <div className={cn("flex w-full min-w-0 flex-col", !RULED_SECTIONS.has(section) && "gap-4 px-4")}>
         {/* The short everyday choices, the ones people look for first, all on
             the first screen: how the app looks, what Delete does, how long
             links last, Finder, and this computer's name. */}
