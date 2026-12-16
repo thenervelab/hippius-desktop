@@ -41,7 +41,6 @@ import {
   saveCapturePreviewToDesktop,
   showCapturePreviewInFolder,
   upgradeFromCapturePreview,
-  type CapturePreviewCard,
 } from "@/app/lib/tauri/capture";
 import type { RemoteUploadProgress } from "@/app/lib/remote-upload/remoteUploadFeed";
 import { getEngagementFeatures } from "@/app/lib/tauri/shareInsights";
@@ -49,6 +48,7 @@ import type { FileProgress, SyncSnapshot } from "@/app/lib/types/syncSnapshot";
 import { GLASS_BUTTON, GLASS_FOCUS, GLASS_MUTED, GLASS_PANEL, GLASS_PRIMARY } from "@/app/lib/capture/glass";
 import { fileManagerLabel } from "@/app/lib/utils/isMacPlatform";
 import { markedAt } from "@/app/lib/capture/rustHover";
+import { useRustState } from "@/app/lib/capture/useRustState";
 import { useBarTooltip } from "@/app/capture-overlay/BarTooltip";
 import { AUTO_HIDE_MS, DRAG_THRESHOLD_PX, cardView, destinationText, wantsProgress } from "./previewCard";
 import { barOffsetMs, nextCountdown, timeLeft, type Countdown } from "./autoHide";
@@ -148,7 +148,7 @@ const CARD_QUESTION: Record<CardQuestion, { text: string; keep: string; confirm:
  * at the TOP, close button first.
  */
 export default function CapturePreviewPage() {
-  const [card, setCard] = useState<CapturePreviewCard | null>(null);
+  const { value: card } = useRustState(getCapturePreview, "capture_preview_changed");
   const [row, setRow] = useState<RemoteUploadProgress | null>(null);
   // The sync engine's rows, for a capture saved into a synced drive.
   const [syncFiles, setSyncFiles] = useState<FileProgress[]>([]);
@@ -199,20 +199,6 @@ export default function CapturePreviewPage() {
     if (desktopTimer.current !== null) window.clearTimeout(desktopTimer.current);
     desktopTimer.current = null;
     setDesktopNote(null);
-  }, []);
-
-  useEffect(() => {
-    let heard = false;
-    void getCapturePreview()
-      .then((c) => !heard && setCard(c))
-      .catch(() => undefined);
-    const unlisten = onTauriEvent<CapturePreviewCard | null>("capture_preview_changed", (e) => {
-      heard = true;
-      setCard(e.payload);
-    });
-    return () => {
-      unlisten();
-    };
   }, []);
 
   // Progress only while there is an upload to follow: the card is prewarmed

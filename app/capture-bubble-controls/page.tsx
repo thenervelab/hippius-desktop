@@ -6,16 +6,12 @@ import { Pause, Play } from "lucide-react";
 import "@/app/lib/capture/floating-window.css";
 import {
   BUBBLE_CONTROLS_POINTER_EVENT,
-  getCaptureCameraContext,
-  getCaptureState,
   pauseCapture,
   resumeCapture,
   setCaptureCameraSize,
-  type CaptureCameraState,
-  type CapturePhase,
-  type CapturePhaseEvent,
   type CaptureWindowPoint,
 } from "@/app/lib/tauri/capture";
+import { isLive, useCaptureCamera, useCapturePhase } from "@/app/lib/capture/captureState";
 import { markedAt } from "@/app/lib/capture/rustHover";
 import { GLASS_FOCUS } from "@/app/lib/capture/glass";
 import { stepIndex } from "@/app/capture-overlay/keyNav";
@@ -52,17 +48,13 @@ import { SizeGlyph } from "@/app/capture-camera/SizeGlyph";
  * `:hover` never happened here and the line never named anything.
  */
 
-function isLive(phase: CapturePhase): boolean {
-  return phase.phase === "recording" || phase.phase === "paused";
-}
-
 const BUTTON = `grid size-7 place-items-center rounded-full transition-colors ${GLASS_FOCUS}`;
 /** Marks each button with its place in the strip, for the hit test. */
 const TIP_INDEX = "data-tip-index";
 
 export default function CaptureBubbleControlsPage() {
-  const [phase, setPhase] = useState<CapturePhase>({ phase: "idle" });
-  const [camera, setCamera] = useState<CaptureCameraState | null>(null);
+  const phase = useCapturePhase();
+  const camera = useCaptureCamera();
   const [busy, setBusy] = useState(false);
   /** Which button is under the pointer or focus, named above the strip. */
   const [tipAt, setTipAt] = useState<number | null>(null);
@@ -91,36 +83,6 @@ export default function CaptureBubbleControlsPage() {
     const at = el ? Number(el.getAttribute(TIP_INDEX)) : null;
     if (at !== pointedAt) setPointedAt(at);
   });
-
-  useEffect(() => {
-    // Rust numbers every phase: an older one (a first read that answers
-    // after an event) never puts a stale phase back.
-    let seq = -1;
-    const take = (p: CapturePhaseEvent) => {
-      if (typeof p.seq === "number") {
-        if (p.seq <= seq) return;
-        seq = p.seq;
-      }
-      setPhase(p);
-    };
-    let heardCamera = false;
-    void getCaptureState()
-      .then(take)
-      .catch(() => undefined);
-    void getCaptureCameraContext()
-      .then((c) => !heardCamera && setCamera(c))
-      .catch(() => undefined);
-    const unlisteners = [
-      onTauriEvent<CapturePhaseEvent>("capture_state_changed", (e) => take(e.payload)),
-      onTauriEvent<CaptureCameraState>("capture_camera_state", (e) => {
-        heardCamera = true;
-        setCamera(e.payload);
-      }),
-    ];
-    return () => {
-      for (const stop of unlisteners) stop();
-    };
-  }, []);
 
   useEffect(() => {
     if (camera) setLastRound((last) => nextRoundSize(camera.size, last));

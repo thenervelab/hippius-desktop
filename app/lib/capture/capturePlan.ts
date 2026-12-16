@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useState } from "react";
-import { onTauriEvent } from "@/app/lib/utils/tauriListeners";
+import { useCallback } from "react";
 import {
   CAPTURE_PLAN_CHANGED_EVENT,
   getCapturePlanStatus,
   retryCapturePlan,
   type CapturePlanStatus,
 } from "@/app/lib/tauri/capture";
+import { useRustState } from "./useRustState";
 
 /**
  * The capture session's plan read, as Rust reports it
@@ -23,27 +23,10 @@ export function planAllowsCapture(status: CapturePlanStatus): boolean {
 
 /** Follow the plan read for as long as the bar is up; `retry` asks Rust to read it again. */
 export function useCapturePlan(): { status: CapturePlanStatus; retry: () => void } {
-  const [status, setStatus] = useState<CapturePlanStatus>(PLAN_UNKNOWN);
-  useEffect(() => {
-    let live = true;
-    const unlisten = onTauriEvent<CapturePlanStatus>(CAPTURE_PLAN_CHANGED_EVENT, (e) => {
-      if (live) setStatus(e.payload);
-    });
-    getCapturePlanStatus()
-      .then((next) => {
-        if (live) setStatus(next);
-      })
-      .catch(() => undefined);
-    return () => {
-      live = false;
-      unlisten();
-    };
-  }, []);
+  const { value, set, answer } = useRustState(getCapturePlanStatus, CAPTURE_PLAN_CHANGED_EVENT);
   const retry = useCallback(() => {
-    setStatus(PLAN_UNKNOWN);
-    retryCapturePlan()
-      .then(setStatus)
-      .catch(() => undefined);
-  }, []);
-  return { status, retry };
+    set(PLAN_UNKNOWN);
+    void answer(retryCapturePlan()).catch(() => undefined);
+  }, [set, answer]);
+  return { status: value ?? PLAN_UNKNOWN, retry };
 }

@@ -270,6 +270,39 @@ describe("the camera picture", () => {
   });
 });
 
+// Hidden mid-recording, the window stays and only its picture goes, without
+// a pause event: the next picture must not count as playing already.
+describe("a bubble hidden and shown again", () => {
+  beforeEach(() => {
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(() => Promise.resolve());
+    Object.defineProperty(navigator, "mediaDevices", {
+      configurable: true,
+      value: {
+        enumerateDevices: vi.fn(async () => []),
+        getUserMedia: vi.fn(async () => ({ getTracks: () => [], getVideoTracks: () => [] })),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      },
+    });
+  });
+
+  it("shows its placeholder until the new picture's first frame", async () => {
+    const { container } = setup(RECORDING);
+    await waitFor(() => expect(container.querySelector("video")?.srcObject).toBeTruthy());
+    fireEvent(container.querySelector("video")!, new Event("playing"));
+    expect(container.querySelector("video")!.className).toContain("opacity-100");
+
+    await act(() => tauri.emitEvent("capture_camera_state", { ...RECORDING, hidden: true }));
+    expect(container.querySelector("video")).toBeNull();
+    await act(() => tauri.emitEvent("capture_camera_state", RECORDING));
+    const video = container.querySelector("video")!;
+    expect(video.className).toContain("opacity-0");
+    expect(screen.getByTestId("camera-starting")).toBeInTheDocument();
+    fireEvent(video, new Event("playing"));
+    expect(video.className).toContain("opacity-100");
+  });
+});
+
 describe("the camera while it starts or is taken away", () => {
   type Listener = () => void;
   const makeStream = () => {

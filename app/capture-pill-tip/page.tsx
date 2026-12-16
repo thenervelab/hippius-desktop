@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { onTauriEvent } from "@/app/lib/utils/tauriListeners";
+import { useLayoutEffect, useRef } from "react";
 import "@/app/lib/capture/floating-window.css";
-import { PILL_TIP_EVENT, getCapturePillTipNow, type CapturePillTipShown } from "@/app/lib/tauri/capture";
+import { PILL_TIP_EVENT, getCapturePillTipNow } from "@/app/lib/tauri/capture";
+import { hasNewerSeq, useRustState } from "@/app/lib/capture/useRustState";
 import { TIP_BOX, TipLines } from "@/app/capture-overlay/BarTooltip";
 import { placeTooltip } from "@/app/capture-overlay/tooltipPlacement";
 
@@ -25,26 +25,8 @@ import { placeTooltip } from "@/app/capture-overlay/tooltipPlacement";
  * the window), in the bar's glass, so both read as one tooltip.
  */
 export default function CapturePillTipPage() {
-  const [tip, setTip] = useState<CapturePillTipShown["tip"]>(null);
+  const tip = useRustState(getCapturePillTipNow, PILL_TIP_EVENT, hasNewerSeq).value?.tip ?? null;
   const ref = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    // Rust numbers what it sends: a first read that answers after an event
-    // never puts an older tooltip back.
-    let seq = -1;
-    const take = (shown: CapturePillTipShown) => {
-      if (shown.seq < seq) return;
-      seq = shown.seq;
-      setTip(shown.tip);
-    };
-    void getCapturePillTipNow()
-      .then(take)
-      .catch(() => undefined);
-    const unlisten = onTauriEvent<CapturePillTipShown>(PILL_TIP_EVENT, (e) => take(e.payload));
-    return () => {
-      unlisten();
-    };
-  }, []);
 
   // Placed before paint, from the button's box and the tooltip's own size.
   useLayoutEffect(() => {
