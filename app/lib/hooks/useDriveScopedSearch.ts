@@ -91,6 +91,9 @@ export function useDriveScopedSearch(
     // Results must reflect the current query, never a cached earlier one.
     staleTime: 0,
     gcTime: 0,
+    // Asked even offline, so it fails and says so; a paused query would read
+    // as a search that found nothing.
+    networkMode: "always",
     retry: 1,
   });
 

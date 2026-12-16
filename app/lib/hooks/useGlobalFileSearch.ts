@@ -92,6 +92,9 @@ export function useGlobalFileSearch(
     // stale cached one, and they're cheap to re-fetch.
     staleTime: 0,
     gcTime: 0,
+    // Asked even offline, so it fails and says so; a paused query would read
+    // as a search that found nothing.
+    networkMode: "always",
     retry: 1,
     retryDelay: 1000,
   });
