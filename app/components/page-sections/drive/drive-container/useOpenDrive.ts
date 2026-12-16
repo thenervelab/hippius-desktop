@@ -60,7 +60,7 @@ export function useOpenDrive({
   //
   // `undefined` on Recent Files: there is no folder open there, and the
   // menu falls back to the main drive's root.
-  const newFolderTarget = useMemo<NewFolderTarget | undefined>(() => {
+  const openFolderTarget = useMemo<NewFolderTarget | undefined>(() => {
     if (isRecentFiles || isOnLocalView) return undefined;
     const label = isNested ? nestedDrive?.label : (activeRemoteLabel ?? activeSyncFolderLabel);
     if (!label) return undefined;
@@ -68,7 +68,7 @@ export function useOpenDrive({
     return {
       kind: remote ? "remote" : "local",
       label,
-      parentPath: isNested ? (urlSubFolderPath ?? undefined) : undefined,
+      parentPath: isNested ? (urlSubFolderPath || undefined) : undefined,
     };
   }, [
     isRecentFiles,
@@ -178,6 +178,11 @@ export function useOpenDrive({
     sharedDriveNames,
     labelDisplayNames,
   ]);
+
+  const newFolderTarget = useMemo<NewFolderTarget | undefined>(
+    () => openFolderTarget && { ...openFolderTarget, driveName: openDriveName ?? undefined },
+    [openFolderTarget, openDriveName],
+  );
 
   // Where a move starts from: the drive and folder on screen. Only inside a
   // drive; Recent Files and the drive list move nothing. The reason is the

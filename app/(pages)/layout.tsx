@@ -1,5 +1,7 @@
+import { Suspense } from "react";
 import SidebarSlot from "@/components/shell/SidebarSlot";
 import MainColumn from "@/components/shell/MainColumn";
+import SettingsReturnTracker from "@/components/shell/SettingsReturnTracker";
 import TopBar from "@/components/top-bar";
 import ResponsiveContent from "./ResponsiveContent";
 import OnBoardingGuard from "./OnBoardingGuard";
@@ -36,6 +38,10 @@ export default function ProtectedLayout({
       {/* Owns the chat client for the whole signed-in session so
           notifications and the unread badge work off /chat. */}
       <ChatHost>
+        {/* Where Back in Settings goes: the last page that was not Settings. */}
+        <Suspense>
+          <SettingsReturnTracker />
+        </Suspense>
         <SyncEventLogger />
         <ConflictEventListener />
         <FailedFilesListener />

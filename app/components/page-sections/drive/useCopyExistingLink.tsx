@@ -68,7 +68,8 @@ let stopWaiting: (() => void) | null = null;
  * Copy an item's existing link: at once when it is here; after the app is
  * unlocked when Hippius is locked on this computer (the key of a link made
  * elsewhere comes back with the unlock); otherwise a plain sentence saying
- * where it can be copied. Nothing here can make a link.
+ * where it can be copied. Nothing here can make a link. Answers whether the
+ * link was copied by this press (an unlock first means not yet).
  */
 export function useCopyExistingLink() {
   const { unlock } = useUnlockFlow();
@@ -114,14 +115,13 @@ export function useCopyExistingLink() {
   );
 
   return useCallback(
-    (link: ExistingLink, target: LinkTarget) => {
+    async (link: ExistingLink, target: LinkTarget): Promise<boolean> => {
       if (link.state === "ready" && link.url) {
-        void copyLinkToClipboard(link.url, link.needsPassword);
-        return;
+        return copyLinkToClipboard(link.url, link.needsPassword);
       }
       if (link.state === "elsewhere") {
         toast(LINK_ELSEWHERE_MESSAGE);
-        return;
+        return false;
       }
       stopWaiting?.();
       stopWaiting = null;
@@ -145,6 +145,7 @@ export function useCopyExistingLink() {
         });
         stopWaiting = stop;
       });
+      return false;
     },
     [copyAfterUnlock, store, unlock],
   );
@@ -171,7 +172,7 @@ export function useCopyLinkItem() {
             // Not `preventDefault`: Radix would then keep the menu open.
             e?.stopPropagation();
             onSelect?.();
-            copy(link, { file, relativePath });
+            void copy(link, { file, relativePath });
           },
         },
       ];

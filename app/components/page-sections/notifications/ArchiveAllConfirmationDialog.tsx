@@ -1,10 +1,9 @@
 "use client";
 
 import React from "react";
-import { Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { DialogShell } from "@/components/ui/DialogShell";
+import Dialog from "@/components/ui/Dialog";
 
 export interface ArchiveAllConfirmationProps {
   open: boolean;
@@ -13,8 +12,9 @@ export interface ArchiveAllConfirmationProps {
   loading?: boolean;
 }
 
-/* "Delete all notifications" confirmation, built on the shared
- * `DialogShell` with a hand-rolled destructive footer. */
+/* "Delete all notifications" confirmation on the shared Dialog. It stays open
+ * with "Deleting…" until the caller closes it, so it is not a ConfirmDialog,
+ * which closes itself as soon as the answer returns. */
 const ArchiveAllConfirmationDialog: React.FC<ArchiveAllConfirmationProps> = ({
   open,
   onClose,
@@ -22,28 +22,17 @@ const ArchiveAllConfirmationDialog: React.FC<ArchiveAllConfirmationProps> = ({
   loading = false,
 }) => {
   return (
-    <DialogShell
+    <Dialog
       open={open}
       onClose={onClose}
       title="Delete all notifications?"
       description="This will permanently remove all notifications from your history. This action cannot be undone."
-      icon={<Trash2 className="size-4 text-white" />}
-      // Border + icon background pinned to the destructive Button
-      // variant's coral (`bg-[#fc7d73]`) so the whole dialog reads as
-      // a single visual unit: the accent ring around the card, the
-      // trash badge, and the "Delete All" CTA all share the same
-      // colour token.
-      borderClassName="bg-[#fc7d73]"
-      iconBgClassName="bg-[#fc7d73]"
-      iconTitleGap="mt-4 mb-1"
-      titleDescriptionGap="mt-1"
-      maxWidth="max-w-[560px]"
       footer={
-        <div className="flex gap-4">
+        <>
           <Button
             type="button"
-            variant="defaultStable"
-            className="h-[40px] flex-1 rounded-[6px] border border-[#e3e3e3] bg-[#fefefe] px-4 text-[13px] font-medium tracking-[-0.26px] text-[#4f4f4f] dark:border-[#494949] dark:bg-[#2a2a2a] dark:text-white"
+            variant="plain"
+            size="compact"
             onClick={onClose}
             disabled={loading}
           >
@@ -51,21 +40,16 @@ const ArchiveAllConfirmationDialog: React.FC<ArchiveAllConfirmationProps> = ({
           </Button>
           <Button
             type="button"
-            variant="destructive"
-            className="h-[40px] flex-1 rounded-[6px] px-4 text-[14px] font-medium tracking-[-0.28px] text-white"
+            variant="destructiveSolid"
+            size="compact"
             onClick={onConfirm}
             disabled={loading}
           >
             {loading ? "Deleting…" : "Delete All"}
           </Button>
-        </div>
+        </>
       }
-    >
-      {/* No body content — the description on the shell carries the
-       *  message; padding the body with the same copy would just look
-       *  duplicated. */}
-      <div />
-    </DialogShell>
+    />
   );
 };
 
