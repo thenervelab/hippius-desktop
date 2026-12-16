@@ -195,7 +195,7 @@ export function TrashTable({
     <TrashTableFrame>
       <TableModule.THead className="!bg-transparent">
         {table.getHeaderGroups().map((group) => (
-          <TableModule.Tr key={group.id} className="border-b-grey-dark-100 dark:border-b-black-300">
+          <TableModule.Tr key={group.id} className="border-b-drive-border">
             {group.headers.map((header) => (
               <TableModule.Th
                 key={header.id}
@@ -258,7 +258,7 @@ export function TrashTable({
 /** Drive's card around a fixed-layout table with the Trash columns. */
 function TrashTableFrame({ children, ...rest }: { children: React.ReactNode } & React.AriaAttributes) {
   return (
-    <TableModule.TableWrapper className="rounded-[8px] border-grey-dark-100 bg-white dark:border-black-300 dark:bg-black-primary-bg">
+    <TableModule.TableWrapper className="rounded-none border-0 bg-transparent">
       <TableModule.Table aria-label="Trash" className="w-full table-fixed border-collapse" style={{ borderSpacing: 0 }} {...rest}>
         <colgroup>
           {COLUMN_ORDER.map((id) => (
@@ -283,7 +283,7 @@ function TrashNameCell({ row, open, spacer, onToggleOpen }: { row: TrashRow; ope
           onClick={() => onToggleOpen(row)}
           aria-expanded={open}
           aria-label={open ? `Close ${row.name}` : `Open ${row.name}`}
-          className="mr-1 flex size-5 shrink-0 items-center justify-center rounded text-grey-60 transition-colors hover:text-grey-20 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-50 dark:text-grey-dark-700 dark:hover:text-grey-dark-200"
+          className="mr-1 flex size-5 shrink-0 items-center justify-center rounded text-drive-text-subtle transition-colors hover:text-drive-text focus:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent"
         >
           {open ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
         </button>
@@ -291,7 +291,7 @@ function TrashNameCell({ row, open, spacer, onToggleOpen }: { row: TrashRow; ope
         <span aria-hidden data-testid="trash-name-spacer" className="mr-1 size-5 shrink-0" />
       ) : null}
       <Icon className={cn("mr-2 size-5 shrink-0", color)} />
-      <MiddleTruncatedName name={row.name} className="text-grey-20 dark:text-grey-light-100" />
+      <MiddleTruncatedName name={row.name} className="text-drive-text" />
     </div>
   );
 }
@@ -326,7 +326,7 @@ function TrashRowMenu({
   return (
     <div className="flex items-center justify-center">
       <TableActionMenu dropdownTitle="" items={items}>
-        <Button variant="ghost" size="auto" aria-label={`More for ${row.name}`} className="h-6 w-6 p-0 text-grey-70">
+        <Button variant="ghost" size="auto" aria-label={`More for ${row.name}`} className="h-6 w-6 p-0 text-drive-text-subtle">
           <MoreVertical className="size-4" />
         </Button>
       </TableActionMenu>
@@ -348,14 +348,14 @@ export function TrashSkeleton() {
 
 export function StateCard({ title, note, icon = false, action }: { title: string; note?: string; icon?: boolean; action?: React.ReactNode }) {
   return (
-    <div className="flex flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-grey-80 px-4 py-16 text-center dark:border-[#2c2c2c]">
+    <div className="flex flex-col items-center justify-center gap-3 px-4 py-16 text-center">
       {icon && (
-        <span className="flex size-12 items-center justify-center rounded-full bg-grey-90 text-grey-50 dark:bg-white/5 dark:text-grey-dark-600">
-          <Trash2 className="size-5" strokeWidth={1.6} />
+        <span className="flex size-10 items-center justify-center rounded-full bg-drive-accent/10 text-drive-accent-link">
+          <Trash2 className="size-5" strokeWidth={1.6} aria-hidden />
         </span>
       )}
-      <p className="text-base font-medium text-grey-10 dark:text-grey-light-100">{title}</p>
-      {note && <p className="-mt-2 text-sm text-grey-50 dark:text-grey-dark-600">{note}</p>}
+      <p className="text-body-02 text-drive-text">{title}</p>
+      {note && <p className="-mt-2 text-body-03 text-drive-text-subtle">{note}</p>}
       {action}
     </div>
   );

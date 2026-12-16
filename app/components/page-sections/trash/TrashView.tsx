@@ -3,18 +3,19 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { RotateCcw, Trash2 } from "lucide-react";
+import { Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 import DashboardTitleWrapper from "@/components/dashboard-title-wrapper";
-import PageHeader from "@/components/ui/page-header";
+import Link from "next/link";
+import FilesPanel from "@/components/page-sections/drive/FilesPanel";
+import { SelectionToolbarProvider } from "@/components/page-sections/drive/SelectionToolbarSlot";
 import { Button } from "@/components/ui/button";
 import { FilterPillSelect } from "@/components/ui/filter-pill";
 import { SearchInput } from "@/components/ui/search-input";
 import ConfirmationDialog from "@/app/components/ConfirmationDialog";
 import NameClashDialog from "@/components/page-sections/drive/move/NameClashDialog";
 import type { Clash, ClashAnswers } from "@/app/lib/drive-move/runMove";
-import { cn } from "@/lib/utils";
 import { useWalletAuth } from "@/app/lib/wallet-auth-context";
 import { errorMessage } from "@/app/lib/utils/errorUtils";
 import { notifyFilesMutated } from "@/app/lib/utils/fileMutationEvents";
@@ -48,6 +49,7 @@ import {
 } from "@/app/lib/trash/copy";
 import { clashDestinationName, rowKey, trashViewState, visibleTrashRows } from "./trashRows";
 import { NO_DELETE_REASON, StateCard, TrashSkeleton, TrashTable } from "./TrashTable";
+import TrashSelectionToolbar from "./TrashSelectionToolbar";
 
 export { TRASH_QUERY_KEY };
 const ALL_DRIVES = "__all__";
@@ -401,42 +403,36 @@ export default function TrashView() {
     shown: rows.length,
   });
 
-  const header = (
-    <PageHeader
-      hideStats
-      title={TRASH_TITLE}
-      className="!shadow-none"
-      actions={
-        <>
-          <SearchInput
-            value={search}
-            onChange={setSearch}
-            placeholder="Search Trash"
-            className="w-36 sm:w-56"
-          />
-          {drivesWithItems.length > 1 && (
-            <FilterPillSelect
-              ariaLabel="Drive"
-              value={drive}
-              onValueChange={setDrive}
-              options={[
-                { value: ALL_DRIVES, label: "All drives" },
-                ...drivesWithItems.map((d) => ({ value: d.label, label: d.name })),
-              ]}
-            />
-          )}
-          <Button
-            variant="destructive"
-            size="sm"
-            className="h-8 whitespace-nowrap px-3 text-sm text-white"
-            disabled={busy || emptiable.length === 0}
-            onClick={() => setConfirm({ kind: "empty" })}
-          >
-            Empty trash
-          </Button>
-        </>
-      }
-    />
+  const controls = (
+    <>
+      <Link
+        href="/settings?section=general"
+        className="rounded text-body-03 text-drive-accent-link hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent"
+      >
+        Trash settings
+      </Link>
+      <SearchInput value={search} onChange={setSearch} placeholder="Search Trash" className="w-[180px]" />
+      {drivesWithItems.length > 1 && (
+        <FilterPillSelect
+          ariaLabel="Drive"
+          value={drive}
+          onValueChange={setDrive}
+          options={[
+            { value: ALL_DRIVES, label: "All drives" },
+            ...drivesWithItems.map((d) => ({ value: d.label, label: d.name })),
+          ]}
+        />
+      )}
+      <Button
+        variant="destructiveSolid"
+        size="sm"
+        className="h-8 whitespace-nowrap px-3 text-sm"
+        disabled={busy || emptiable.length === 0}
+        onClick={() => setConfirm({ kind: "empty" })}
+      >
+        Empty trash
+      </Button>
+    </>
   );
 
   // The top bar names the page, as on My Drive and Starred; without it the
@@ -444,108 +440,78 @@ export default function TrashView() {
   return (
     <DashboardTitleWrapper mainText={TRASH_TITLE}>
       <div className="flex min-w-0 flex-col">
-        {header}
-        <div className={cn("flex flex-col gap-3 px-4", selectedRows.length > 0 ? "pb-28" : "pb-8")}>
+        <div className="flex w-full flex-col gap-3 px-3 pb-10">
           {listing?.incomplete && (
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-grey-50 dark:text-grey-dark-600">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-body-03 text-drive-text-subtle">
               <span>Some drives&apos; Trash couldn&apos;t be read.</span>
               <button
                 type="button"
                 onClick={() => void query.refetch()}
-                className="rounded font-medium text-primary-50 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-50 dark:text-primary-brand-dark"
+                className="rounded font-medium text-drive-accent-link hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent"
               >
                 Try again
               </button>
             </div>
           )}
 
-          {rows.length > 0 && <p className="text-sm text-grey-50 dark:text-grey-dark-600">{retentionNotice(retention)}</p>}
-
-          {viewState === "loading" ? (
-            <TrashSkeleton />
-          ) : viewState === "error" ? (
-            <StateCard
-              title="Couldn't load Trash"
-              action={
-                <Button variant="raised" size="sm" className="h-8 px-3 text-sm" onClick={() => void query.refetch()}>
-                  Try again
-                </Button>
+          <SelectionToolbarProvider>
+            <FilesPanel
+              title={TRASH_TITLE}
+              controls={controls}
+              chips={
+                rows.length > 0 ? (
+                  <p className="text-body-04 text-drive-text-subtle">{retentionNotice(retention)}</p>
+                ) : null
               }
-            />
-          ) : viewState === "empty" ? (
-            <StateCard icon title="Trash is empty" note={emptyTrashNote(retention)} />
-          ) : viewState === "no-matches" ? (
-            <StateCard
-              title="Nothing in Trash matches"
-              action={
-                <Button variant="raised" size="sm" className="h-8 px-3 text-sm" onClick={() => setSearch("")}>
-                  Clear search
-                </Button>
-              }
-            />
-          ) : (
-            <TrashTable
-              accountId={polkadotAddress ?? ""}
-              expanded={expanded}
-              onToggleExpanded={toggleExpanded}
-              rows={rows}
-              retention={retention}
-              selected={selected}
-              busy={busy}
-              onToggle={toggle}
-              onToggleAll={toggleAll}
-              onSelectRange={selectRange}
-              onRestore={restoreOne}
-              onDeleteForever={askDeleteForeverOne}
-            />
-          )}
-        </div>
-
-        {selectedRows.length > 0 && (
-          <div className="fixed bottom-8 left-1/2 z-50 w-full max-w-lg -translate-x-1/2">
-            <div
-              role="toolbar"
-              aria-label="Selected items"
-              className="flex items-center justify-between gap-2 rounded-full bg-primary-50 px-4 py-2 text-grey-100 shadow-lg"
             >
-              <span className="min-w-0 truncate text-sm font-medium">{selectedRows.length} selected</span>
-              <div className="flex shrink-0 items-center gap-2">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="!text-grey-100 hover:!text-grey-90"
-                  disabled={busy}
-                  onClick={() => setSelected(new Set())}
-                >
-                  Cancel
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="flex items-center gap-1 whitespace-nowrap !text-grey-100 hover:!text-grey-90"
-                  disabled={busy}
-                  onClick={() => void restore(selectedRows)}
-                  aria-label="Restore"
-                >
-                  <RotateCcw className="size-4" />
-                  <span className="max-sm:hidden">Restore</span>
-                </Button>
-                <Button
-                  variant="destructive"
-                  size="sm"
-                  className="flex items-center gap-1 whitespace-nowrap !text-grey-100 hover:!text-error-70"
-                  disabled={busy || selectedRows.some((r) => !r.canDeleteForever)}
-                  title={selectedRows.some((r) => !r.canDeleteForever) ? NO_DELETE_REASON : undefined}
-                  onClick={() => askDeleteForever(selectedRows)}
-                  aria-label={DELETE_FOREVER_BUTTON}
-                >
-                  <Trash2 className="size-4" />
-                  <span className="max-sm:hidden">{DELETE_FOREVER_BUTTON}</span>
-                </Button>
-              </div>
-            </div>
-          </div>
-        )}
+              {viewState === "loading" ? (
+                <TrashSkeleton />
+              ) : viewState === "error" ? (
+                <StateCard
+                  title="Couldn't load Trash"
+                  action={
+                    <Button variant="raised" size="sm" className="h-8 px-3 text-sm" onClick={() => void query.refetch()}>
+                      Try again
+                    </Button>
+                  }
+                />
+              ) : viewState === "empty" ? (
+                <StateCard icon title="Trash is empty" note={emptyTrashNote(retention)} />
+              ) : viewState === "no-matches" ? (
+                <StateCard
+                  title="Nothing in Trash matches"
+                  action={
+                    <Button variant="raised" size="sm" className="h-8 px-3 text-sm" onClick={() => setSearch("")}>
+                      Clear search
+                    </Button>
+                  }
+                />
+              ) : (
+                <TrashTable
+                  accountId={polkadotAddress ?? ""}
+                  expanded={expanded}
+                  onToggleExpanded={toggleExpanded}
+                  rows={rows}
+                  retention={retention}
+                  selected={selected}
+                  busy={busy}
+                  onToggle={toggle}
+                  onToggleAll={toggleAll}
+                  onSelectRange={selectRange}
+                  onRestore={restoreOne}
+                  onDeleteForever={askDeleteForeverOne}
+                />
+              )}
+            </FilesPanel>
+            <TrashSelectionToolbar
+              rows={selectedRows}
+              busy={busy}
+              onClear={() => setSelected(new Set())}
+              onRestore={(targets) => void restore(targets)}
+              onDeleteForever={askDeleteForever}
+            />
+          </SelectionToolbarProvider>
+        </div>
 
         <ConfirmationDialog
           open={confirm !== null}
