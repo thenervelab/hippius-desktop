@@ -90,12 +90,12 @@ Run from a **real installed build**, not `pnpm tauri:dev`: a dev binary is in no
 - [ ] Fresh account: Files page shows the drive onboarding; "Start syncing" configures the first folder.
 - [ ] Fresh device, existing account: onboarding offers to **restore drives that already exist on the server**; restoring one downloads its content.
 - [ ] Adding a drive with **zero credits** is blocked up front with an insufficient-credits message.
-- [ ] **Selective sync**: when adding a drive, the remote folder browser lets you deselect subfolders; deselected ones are not downloaded. Changing the selection later from settings (Sync & Storage) applies without breaking the drive.
+- [ ] **Selective sync**: when adding a drive, the remote folder browser lets you deselect subfolders; deselected ones are not downloaded. Changing the selection later from settings (Synced folders) applies without breaking the drive.
 - [ ] Delete a **remote-only** folder (one listed on the server but not synced here): it disappears from the server list and the console.
 - [ ] "Reveal in Finder/Explorer" on a drive opens its sync root.
 - [ ] Add a **second** sync folder while the first is mid-sync: the app does not freeze, both drives sync.
 - [ ] Add two folders with the same basename: both get distinct labels (`tags`, `tags-2`), neither overwrites the other.
-- [ ] **Pause** a drive (all three surfaces: settings → Sync & Storage 3-dot menu, files-page folder tab menu, tray submenu) — status flips to Paused everywhere at once.
+- [ ] **Pause** a drive (all three surfaces: settings → Synced folders 3-dot menu, files-page folder tab menu, tray submenu) — status flips to Paused everywhere at once.
 - [ ] **Resume** the drive from each surface — status flips to Active, sync catches up.
 - [ ] Paused state survives quit + relaunch, and survives logout + login.
 - [ ] **Remove** a drive: row disappears everywhere, local files on disk are untouched; re-adding the same folder later does NOT delete local files.
@@ -228,14 +228,15 @@ Finder extension **[mac]**:
 
 ## 15. Settings
 
-- [ ] **Sync & Storage**: folder manager lists every drive with status; pause/resume/remove work from here (cross-check §5).
-- [ ] **Appearance**: System / Light / Dark switch applies instantly app-wide (main window **and** tray popover), persists across relaunch, and there is no wrong-theme flash at boot.
+- [ ] **Opening Settings** from the sidebar, the account menu, the tray and Cmd+, (Ctrl+,) lands on General; **Back** returns to the page you came from, also after switching sections.
+- [ ] **Synced folders**: folder manager lists every drive with status; pause/resume/remove work from here (cross-check §5).
+- [ ] **Theme** (General): System / Light / Dark switch applies instantly app-wide (main window **and** tray popover), persists across relaunch, and there is no wrong-theme flash at boot.
 - [ ] **Security**: recovery phrase reveal (with confirmation); **change recovery password** completes, and afterwards login/unlock on a second device works with the new password only. Interrupt the rotation mid-way (quit): boot-time resume completes it.
 - [ ] **Encrypted mnemonic backup**: export via the backup dialog produces a password-protected file; the password is required to use it (spot-check the file is not plaintext).
 - [ ] **Notifications** section toggles behave.
 - [ ] **API key** section: issue/copy/regenerate work; the key works against the API.
-- [ ] **Customize RPC**: setting a custom endpoint takes effect; resetting restores the default.
-- [ ] **Device name**: renaming persists and shows on uploads from this device.
+- [ ] **Network**: setting a custom endpoint takes effect; resetting restores the default.
+- [ ] **Device name** (General, This computer): renaming persists and shows on uploads from this device.
 
 ## 16. Support
 
@@ -247,7 +248,7 @@ Finder extension **[mac]**:
 
 Current expected state (`app/lib/featureFlags.ts`) — update this section when a flag flips:
 
-- [ ] **Wallet** (removed): no sidebar entry, `/wallet` shows the not-found page, `?section=wallets` in Settings opens Sync & Storage.
+- [ ] **Wallet** (removed): no sidebar entry, `/wallet` shows the not-found page, `?section=wallets` in Settings opens General.
 - [ ] **VM** (`VM_FEATURE_ENABLED = false`): sidebar sub-item disabled with "Coming Soon" tag; `/vm`, `/vm/create`, `/vm/instance-details` redirect; no VM item in the tray menu.
 - [ ] **VPN** (`VPN_FEATURE_ENABLED = false`, `VM_VPN_ENABLED = false`): no VPN menu in the top bar, no VPN settings entry/section, no per-VM connect surface.
 - [ ] **Referrals** (`REFERRALS_FEATURE_ENABLED = false`): no sidebar entry, `/referrals` redirects.

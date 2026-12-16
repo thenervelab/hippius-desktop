@@ -17,23 +17,26 @@
 "use client";
 
 import React, { useCallback, useMemo, useState } from "react";
-import { Users } from "lucide-react";
+import { CloudOff, Monitor, Users } from "lucide-react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { toast } from "sonner";
 
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Icons } from "@/components/ui";
-import TableActionMenu from "@/components/ui/alt-table/TableActionMenu";
 import ConfirmationDialog from "@/components/ConfirmationDialog";
 import { buildSharedDriveActions } from "./sharedDriveRowActions";
-import { SettingsCard } from "../SettingsCard";
 import FolderRowSkeleton from "./FolderRowSkeleton";
 import AccountLabel from "@/components/page-sections/drive/AccountLabel";
 import { frozenNotice } from "@/app/lib/shared-drives/writeRefusal";
 import { formatBytes } from "@/lib/utils/formatBytes";
 import { formatRowDate } from "@/components/page-sections/drive/folder-list/formatRowDate";
-import { RowDot as Dot } from "@/components/page-sections/drive/folder-list/RowDot";
+import DriveListCard from "@/components/page-sections/drive/folder-list/DriveListCard";
+import DriveRow, {
+  DriveRowFacts,
+  fileCountLabel,
+} from "@/components/page-sections/drive/folder-list/DriveRow";
+import { DriveRowPill } from "@/components/page-sections/drive/folder-list/driveRowMarks";
 import DriveRoleChip from "@/components/page-sections/drive/DriveRoleChip";
 import {
   sharedDriveStatsKey,
@@ -268,7 +271,7 @@ export function SharedWithMeSection({
 
   if (view === "loading" || view === "empty") {
     return (
-      <SettingsCard label={label} icon={<Users className="size-4" />}>
+      <DriveListCard label={label} icon={<Users className="size-[18px]" />}>
         {view === "empty" ? (
           emptyState
         ) : (
@@ -277,17 +280,15 @@ export function SharedWithMeSection({
             <FolderRowSkeleton />
           </div>
         )}
-      </SettingsCard>
+      </DriveListCard>
     );
   }
 
   const rows = (
     <div
       className={cn(
-        variant === "card"
-          ? "max-h-[420px] overflow-y-auto"
-          : // A line between rows, as the page's own drives have.
-            "[&>*+*]:border-t [&>*+*]:border-grey-dark-100 dark:[&>*+*]:border-black-300",
+        "divide-y divide-drive-border",
+        variant === "card" && "max-h-[420px] overflow-y-auto",
       )}
     >
       {shownMemberships.map((membership) => {
@@ -308,117 +309,58 @@ export function SharedWithMeSection({
         };
         const manage = canManage && onManageAccess ? () => onManageAccess(manageTarget) : undefined;
         const stats = statsByDrive.get(sharedDriveStatsKey(membership));
+        const open = onOpenDrive
+          ? () =>
+              onOpenDrive({
+                ownerSs58: membership.ownerSs58,
+                folderHash: membership.folderHash,
+                displayLabel: membership.displayLabel,
+              })
+          : undefined;
+        const starLabel = makeSharedDriveLabel(membership);
         return (
-          <div
+          <DriveRow
             key={key}
-            role={onOpenDrive ? "button" : undefined}
-            tabIndex={onOpenDrive ? 0 : undefined}
-            // Named, or the row's accessible name is every word it
-            // contains -- including its own "Sync locally" button's.
-            aria-label={onOpenDrive ? `Open ${membership.displayLabel}` : undefined}
-            onClick={
-              onOpenDrive
-                ? (e) => {
-                    // The row's own buttons are not opens.
-                    if ((e.target as HTMLElement).closest(".row-action-area")) return;
-                    onOpenDrive({
-                      ownerSs58: membership.ownerSs58,
-                      folderHash: membership.folderHash,
-                      displayLabel: membership.displayLabel,
-                    });
-                  }
-                : undefined
-            }
-            onKeyDown={
-              onOpenDrive
-                ? (e) => {
-                    // Only a key pressed ON the row opens it. Its buttons
-                    // and menu items (portalled, but still React children,
-                    // so their keys bubble here) answer Enter and Space
-                    // themselves: Manage access and Leave opened the drive.
-                    if (e.target !== e.currentTarget) return;
-                    if (e.key !== "Enter" && e.key !== " ") return;
-                    e.preventDefault();
-                    onOpenDrive({
-                      ownerSs58: membership.ownerSs58,
-                      folderHash: membership.folderHash,
-                      displayLabel: membership.displayLabel,
-                    });
-                  }
-                : undefined
-            }
-            className={cn(
-              "flex items-center justify-between gap-3 p-3 hover:bg-grey-light-400 dark:hover:bg-white/5",
-              onOpenDrive && "cursor-pointer",
-              membership.frozen && "opacity-80",
-            )}
-          >
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2">
-                {/* A folder, drawn like every other drive. The owner's
-                    identicon used to sit here, which made a shared drive
-                    look like a person rather than a place for files --
-                    and the owner is already named on the line below. */}
-                <Icons.Folder className="size-4 flex-shrink-0 text-[#1F50BD]" />
-                <span
-                  className="truncate font-geist text-[14px] font-medium text-[#0A0A0A] dark:text-white"
-                  title={membership.displayLabel}
-                >
-                  {membership.displayLabel}
-                </span>
-                <DriveStarMark label={makeSharedDriveLabel(membership)} />
+            name={membership.displayLabel}
+            onThisComputer={action.kind === "synced"}
+            dimmed={membership.frozen}
+            onOpen={open}
+            marks={
+              <>
+                <DriveStarMark label={starLabel} />
+                {action.kind === "synced" ? (
+                  <DriveRowPill icon={Monitor}>Synced here</DriveRowPill>
+                ) : (
+                  <DriveRowPill icon={CloudOff}>Not synced here</DriveRowPill>
+                )}
                 {/* The console's role chip, ported verbatim: colour
                     carries the same ordering the roles do, so a list can
                     be read for access at a glance. */}
                 <DriveRoleChip role={role} />
                 {membership.frozen && (
-                  <span
-                    className="flex-shrink-0 whitespace-nowrap rounded px-1.5 py-0.5 text-[11px] font-medium text-grey-50 dark:text-grey-dark-600"
-                    title={frozenNotice(membership.frozenUntil)}
-                  >
-                    Frozen
-                  </span>
+                  <DriveRowPill title={frozenNotice(membership.frozenUntil)}>Frozen</DriveRowPill>
                 )}
-                {action.kind === "synced" && (
-                  <span className="flex-shrink-0 whitespace-nowrap text-[11px] font-medium text-[#04c870]">
-                    Synced here
-                  </span>
-                )}
-                {/* A drive whose owner's listing has not come back is
-                    UNKNOWN, not empty. Rendering it as "0 B · 0 files"
-                    claims the drive is empty when nobody successfully
-                    asked -- so an absent entry shows nothing at all. */}
-                {stats && (
-                  <>
-                    <span className="h-4 w-px flex-shrink-0 bg-grey-80 dark:bg-[#3a3a3a]" />
-                    <span className="flex items-center gap-1 whitespace-nowrap text-xs text-grey-60 dark:text-grey-dark-600">
-                      <Icons.Database className="size-3.5 text-[#1F50BD]" />
-                      {formatBytes(stats.totalBytes)}
-                    </span>
-                    <Dot />
-                    <span className="flex items-center gap-1 whitespace-nowrap text-xs text-grey-60 dark:text-grey-dark-600">
-                      <Icons.Folders className="size-3.5 text-[#1F50BD]" />
-                      {stats.fileCount} {stats.fileCount === 1 ? "file" : "files"}
-                    </span>
-                    {stats.updatedAt > 0 && (
-                      <>
-                        <Dot />
-                        <span className="flex items-center gap-1 whitespace-nowrap text-xs text-grey-60 dark:text-grey-dark-600">
-                          <Icons.Clock8 className="size-3.5 text-[#1F50BD]" />
-                          {/* The wire is SECONDS; the formatter takes ms. */}
-                          {formatRowDate(stats.updatedAt * 1000)}
-                        </span>
-                      </>
-                    )}
-                  </>
-                )}
-              </div>
-              <div className="ml-6 mt-1 flex min-w-0 items-center gap-1 font-geist text-[13px] font-medium text-[#0A0A0A]/40 dark:text-white/40">
-                <span className="shrink-0">Shared by</span>
-                <AccountLabel
-                  ss58={membership.ownerSs58}
-                  name={membership.ownerName}
+              </>
+            }
+            // A drive whose owner's listing has not come back is UNKNOWN, not
+            // empty. "0 B · 0 files" would claim the drive is empty when
+            // nobody successfully asked, so an absent entry shows nothing.
+            facts={
+              stats && (
+                <DriveRowFacts
+                  size={{ text: formatBytes(stats.totalBytes) }}
+                  files={{ text: fileCountLabel(stats.fileCount) }}
+                  // The wire is SECONDS; the formatter takes ms.
+                  date={
+                    stats.updatedAt > 0 ? { text: formatRowDate(stats.updatedAt * 1000) } : undefined
+                  }
                 />
+              )
+            }
+            detail={
+              <>
+                <span className="shrink-0">Shared by</span>
+                <AccountLabel ss58={membership.ownerSs58} name={membership.ownerName} />
                 {/* Zero and absent both draw nothing, never fake "0 members"
                     off a missing count (console OwnerCell parity). */}
                 {membership.memberCount ? (
@@ -427,62 +369,34 @@ export function SharedWithMeSection({
                     {membership.memberCount === 1 ? "member" : "members"}
                   </span>
                 ) : null}
-              </div>
-            </div>
-
-            {/* Managing access is a manager's likely next action, so it
-                gets a control of its own rather than a place in the
-                overflow -- the treatment an own shared drive's row has. */}
-            {/* No longer conditional on a local copy: the manage calls
-                address the drive by its wire identity, so a manager can
-                manage one they have never synced here. */}
-            {manage && (
-              <Button
-                variant="ghost"
-                size="auto"
-                onClick={manage}
-                className="row-action-area mt-0.5 h-8 flex-shrink-0 rounded-md border border-primary-50 px-2.5 text-xs font-medium text-primary-50 transition-colors hover:bg-primary-50/10 dark:border-primary-brand-dark dark:text-primary-brand-dark dark:hover:bg-primary-50/15"
-              >
-                Manage access
-              </Button>
-            )}
-
-            <TableActionMenu
-              dropdownTitle=""
-              items={buildSharedDriveActions({
-                membership,
-                role,
-                isSynced: action.kind === "synced",
-                busy: busyKey !== null,
-                onOpen: onOpenDrive
-                  ? () =>
-                      onOpenDrive({
-                        ownerSs58: membership.ownerSs58,
-                        folderHash: membership.folderHash,
-                        displayLabel: membership.displayLabel,
-                      })
-                  : undefined,
-                onSyncLocally: () => void syncLocally(membership),
-                onManageAccess: manage,
-                onLeave: () => setLeaveTarget(membership),
-                star: {
-                  starred: isDriveStarred(makeSharedDriveLabel(membership)),
-                  onToggle: () =>
-                    void toggleDrive(makeSharedDriveLabel(membership), membership.displayLabel),
-                },
-              })}
-            >
-              <Button
-                variant="ghost"
-                size="auto"
-                aria-label={`Actions for ${membership.displayLabel}`}
-                className="row-action-area mt-0.5 h-8 w-8 flex-shrink-0 rounded-md p-0 text-grey-70 transition-colors hover:bg-grey-90 hover:text-grey-30 dark:text-grey-dark-600 dark:hover:bg-white/10 dark:hover:text-white"
-              >
-                <Icons.EllipsisVertical className="size-[18px]" />
-              </Button>
-            </TableActionMenu>
-          </div>
-          );
+              </>
+            }
+            // A manager's likely next action, so it is on the row as well as
+            // in the menu. Not conditional on a local copy: the manage calls
+            // address the drive by its wire identity.
+            action={
+              manage && (
+                <Button variant="secondary" size="mini" onClick={manage}>
+                  Manage access
+                </Button>
+              )
+            }
+            menuItems={buildSharedDriveActions({
+              membership,
+              role,
+              isSynced: action.kind === "synced",
+              busy: busyKey !== null,
+              onOpen: open,
+              onSyncLocally: () => void syncLocally(membership),
+              onManageAccess: manage,
+              onLeave: () => setLeaveTarget(membership),
+              star: {
+                starred: isDriveStarred(starLabel),
+                onToggle: () => void toggleDrive(starLabel, membership.displayLabel),
+              },
+            })}
+          />
+        );
       })}
       {shownGrants.map((grant) => {
         const view = folderGrantRowView(grant);
@@ -560,9 +474,9 @@ export function SharedWithMeSection({
   }
 
   return (
-    <SettingsCard label={label} icon={<Users className="size-4" />}>
+    <DriveListCard label={label} icon={<Users className="size-[18px]" />}>
       {rows}
       {dialogs}
-    </SettingsCard>
+    </DriveListCard>
   );
 }
