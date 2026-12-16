@@ -204,6 +204,11 @@ const DriveHeader: FC<DriveHeaderProps> = ({
   // sidebar's Shared.
   const atPinnedRoot = hideBreadcrumbRoot && breadcrumbSegments.length <= 1;
 
+  // What the panel's search looks through, which tells it from the top bar's
+  // search of every drive. Inside a folder synced here it is that folder and
+  // what is under it; anything else is searched by drive.
+  const searchPlaceholder = isNested && !hideUploads ? "Search this folder" : "Search this drive";
+
   // Whether this view takes uploads through the local dialogs.
   const uploadAction = resolveUploadAction({
     hideUploads,
@@ -352,7 +357,7 @@ const DriveHeader: FC<DriveHeaderProps> = ({
                 <SearchInput
                   value={searchTerm}
                   onChange={handleSearchChange}
-                  placeholder="Search file"
+                  placeholder={searchPlaceholder}
                   className="w-[180px]"
                 />
                 {refreshButton}

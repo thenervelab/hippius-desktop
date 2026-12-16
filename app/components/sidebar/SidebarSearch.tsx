@@ -105,6 +105,7 @@ const SidebarSearch: React.FC<SidebarSearchProps> = ({
         <button
           type="button"
           aria-label="Search Files"
+          title="Search all your drives"
           aria-haspopup="dialog"
           onClick={() => setSearchOpen(true)}
           className={cn(
