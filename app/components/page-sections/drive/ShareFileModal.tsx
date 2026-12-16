@@ -48,7 +48,7 @@ export default function ShareFileModal() {
     >
       {choosing === "checking" && <ExistingLinkSkeleton />}
 
-      {existing && <ExistingLinkBody {...existing} filename={filename} />}
+      {existing && <ExistingLinkBody key={source.sessionKey} {...existing} filename={filename} />}
 
       {choosing === "form" && (
         <ChoosingBody

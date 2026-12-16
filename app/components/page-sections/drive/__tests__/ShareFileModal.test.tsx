@@ -33,6 +33,7 @@ import {
   finderShareAtom,
   shareModalFileAtom,
   type FinderShareState,
+  type ShareModalTarget,
 } from "@/app/lib/global-atoms/sharesAtoms";
 
 // `invoke` is the only side effect the modal performs; mocking it
@@ -785,6 +786,52 @@ describe("ShareFileModal", () => {
     confirmChooser();
 
     expect(await screen.findByText(message)).toBeInTheDocument();
+  });
+
+  it("names the Finder item, and shares it, when its click replaces an in-app share", async () => {
+    invokeMock.mockResolvedValue({
+      shareToken: "tok-b",
+      shareUrl: "https://drive.hippius.com/share/tok-b#k=B",
+      expiresAt: null,
+    });
+    existing.link = {
+      kind: "file",
+      state: "ready",
+      url: "https://drive.hippius.com/share/tok-a#k=A",
+      shareToken: "tok-a",
+      needsPassword: false,
+      isPrivate: false,
+      createdAt: "2026-12-01T10:00:00Z",
+      expiresAt: null,
+      count: 1,
+      manageRowIds: ["file:tok-a"],
+    };
+    try {
+      const store = createStore();
+      const file = { name: "doc.pdf", actualFileName: "doc.pdf", label: "Drive" };
+      store.set(shareModalFileAtom, { file, relativePath: "doc.pdf" } as unknown as ShareModalTarget);
+      render(
+        <Provider store={store}>
+          <ShareFileModal />
+        </Provider>,
+      );
+      expect(screen.getByTestId("existing-link")).toBeInTheDocument();
+
+      act(() => store.set(finderShareAtom, { ...CHOOSING, sizeBytes: 6_765_321 }));
+      expect(screen.queryByTestId("existing-link")).not.toBeInTheDocument();
+      expect(screen.queryByText("doc.pdf")).not.toBeInTheDocument();
+      expect(screen.getByTitle("big-movie.mov")).toBeInTheDocument();
+
+      confirmChooser();
+      await screen.findByDisplayValue(/tok-b/);
+      expect(invokeMock).toHaveBeenCalledWith(
+        "hcfs_finder_confirm_share",
+        expect.objectContaining({ requestId: "req-1" }),
+      );
+      expect(invokeMock).not.toHaveBeenCalledWith("hcfs_create_share", expect.anything());
+    } finally {
+      existing.link = null;
+    }
   });
 
   describe("a Finder click arriving while another share runs", () => {

@@ -309,6 +309,7 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 ### Fixed
 
 - **Closing the Share link dialog while a link is being made no longer mixes up links.** The link is never shown or copied under another file's name, and a message tells you which file's link was still created.
+- **The Share link dialog always names the item being shared.** Choosing Share with Hippius in Finder while the dialog is open on another file, or the other way round, now switches the dialog to the newest one.
 - Revoking a folder link right after making it now works.
 - The copy button in the Share link dialog only says the link is copied once it is.
 - GIFs in chat now load when a VPN or proxy app is running in fake-IP mode.
