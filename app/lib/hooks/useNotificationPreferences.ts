@@ -30,7 +30,7 @@ export function useNotificationPreferences() {
   const savePreferences = useCallback(
     async (prefMap: Record<string, boolean>) => {
       try {
-        await updateAllNotificationPreferences(prefMap);
+        if (!(await updateAllNotificationPreferences(prefMap))) return false;
         await loadPreferences(); // Reload preferences after saving
         return true;
       } catch (error) {
