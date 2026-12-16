@@ -211,3 +211,5 @@ const ButtonCard = React.forwardRef<
 ButtonCard.displayName = "ButtonCard";
 
 export default ButtonCard;
+
+export { ButtonCard, buttonCardVariants };
