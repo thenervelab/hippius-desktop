@@ -511,5 +511,3 @@ export function useThumbnail(
 
   return state;
 }
-
-export default useThumbnail;

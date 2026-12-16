@@ -597,5 +597,3 @@ export function useNestedFolderListing({
     totalCount: remote ? remoteTotalCount : data.length,
   };
 }
-
-export default useNestedFolderListing;

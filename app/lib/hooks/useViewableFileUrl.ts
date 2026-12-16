@@ -160,5 +160,3 @@ export function useViewableFileUrl(
 
   return state;
 }
-
-export default useViewableFileUrl;
