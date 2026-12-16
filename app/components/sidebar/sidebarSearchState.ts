@@ -16,6 +16,7 @@ export type SidebarSearchView =
   | "query-too-short" // something typed, but below the server's minimum
   | "skeleton" // active query, fetching, no results yet
   | "results" // active query, has results to show
+  | "search-failed" // active query, the search could not be run
   | "no-results"; // active query, settled with zero matches
 
 export interface SidebarSearchViewInput {
@@ -29,6 +30,8 @@ export interface SidebarSearchViewInput {
   queryTooShort?: boolean;
   /** True while the search IPC is in flight for the current query. */
   isFetching: boolean;
+  /** True when the search for the current query could not be run. */
+  searchFailed?: boolean;
   /** Number of search results currently available. */
   resultCount: number;
   /** True while the recent-uploads query is loading with nothing cached. */
@@ -51,6 +54,7 @@ export function getSidebarSearchView(
     hasQuery,
     queryTooShort = false,
     isFetching,
+    searchFailed = false,
     resultCount,
     recentLoading,
     recentCount,
@@ -68,5 +72,6 @@ export function getSidebarSearchView(
 
   if (resultCount > 0) return "results";
   if (isFetching) return "skeleton";
+  if (searchFailed) return "search-failed";
   return "no-results";
 }

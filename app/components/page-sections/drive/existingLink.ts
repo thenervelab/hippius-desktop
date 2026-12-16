@@ -15,6 +15,7 @@ import type { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
 import type { FolderShareSummary, ShareSummary } from "@/app/lib/tauri/shares";
 import { newestShare } from "@/app/lib/utils/fileLinks";
 import { folderShareRelativePath } from "@/app/lib/utils/folderShareGating";
+import { formatShortDay } from "@/app/lib/utils/formatters/formatDate";
 import { resolveRowRelativePath } from "@/app/lib/utils/rowRelativePath";
 import { fileShareRowId, folderShareRowId } from "@/app/lib/utils/sharesPageLink";
 import { panelLink } from "@/components/page-sections/shares/insights/panelLinkMedia";
@@ -149,7 +150,7 @@ export function linkFacts(link: ExistingLink, now: Date = new Date()): string[] 
   return facts;
 }
 
-/** "today", "yesterday", or a short date ("3 Oct", with the year when not this one). */
+/** "today", "yesterday", or a short date ("Oct 3", with the year when not this one). */
 function formatDay(rfc3339: string, now: Date): string | null {
   const ms = Date.parse(rfc3339);
   if (Number.isNaN(ms)) return null;
@@ -159,9 +160,5 @@ function formatDay(rfc3339: string, now: Date): string | null {
   if (days === 0) return "today";
   if (days === -1) return "yesterday";
   if (days === 1) return "tomorrow";
-  return date.toLocaleDateString(undefined, {
-    day: "numeric",
-    month: "short",
-    ...(date.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }),
-  });
+  return formatShortDay(date, now);
 }

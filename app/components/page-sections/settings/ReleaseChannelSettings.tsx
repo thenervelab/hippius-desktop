@@ -1,7 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { getVersion } from "@tauri-apps/api/app";
 
+import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import {
   releaseChannelStatus,
@@ -10,6 +12,7 @@ import {
 } from "@/lib/tauri/updates";
 import { channelLabel } from "@/app/components/updater/releaseChannelCopy";
 import { openChannelDialog } from "@/app/components/updater/releaseChannelStore";
+import { updateDialogOpenAtom, updateStore } from "@/app/components/updater/updateStore";
 import { SettingGroup, SettingLoadError, SettingRow } from "./SettingRow";
 
 const CHANNEL_OPTIONS: ReadonlyArray<{ value: ReleaseChannel; label: string }> =
@@ -34,17 +37,23 @@ function channelLine(status: ChannelStatus | null): string {
 }
 
 /**
- * Release-channel picker for the Updates settings section.
+ * Updates: this copy's version with Check for updates, then the release
+ * channel.
  *
- * The control does NOT switch on change: it opens the explainer dialog, which
- * is the only place a switch is confirmed. Two surfaces offering the same
- * action must agree on the warning; letting this one act directly would give a
- * user a one-click path onto unreleased builds that the address menu
- * deliberately gates.
+ * Check for updates opens the update dialog, the one "Update App" in the
+ * account menu opens, which asks Rust and shows the answer. The internal lane
+ * publishes nothing to find, so it has no button.
+ *
+ * The channel control does NOT switch on change: it opens the explainer
+ * dialog, which is the only place a switch is confirmed. Two surfaces offering
+ * the same action must agree on the warning; letting this one act directly
+ * would give a user a one-click path onto unreleased builds that the address
+ * menu deliberately gates.
  */
 export default function ReleaseChannelSettings() {
   const [status, setStatus] = useState<ChannelStatus | null>(null);
   const [failed, setFailed] = useState(false);
+  const [version, setVersion] = useState("");
   const alive = useRef(true);
 
   // Re-read when the section mounts. The running channel is compiled into the
@@ -65,6 +74,16 @@ export default function ReleaseChannelSettings() {
     };
   }, [load]);
 
+  useEffect(() => {
+    let mounted = true;
+    getVersion()
+      .then((v) => mounted && setVersion(v))
+      .catch(() => undefined);
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
   const current = status?.current ?? null;
   // The internal lane publishes no manifest, so there is nothing to install in
   // either direction: the control would be a button that cannot work.
@@ -72,6 +91,21 @@ export default function ReleaseChannelSettings() {
 
   return (
     <SettingGroup label="Updates" hideLabel>
+      <SettingRow
+        title={version ? `Version ${version}` : "Version"}
+        control={
+          current !== "staging" && (
+            <Button
+              type="button"
+              variant="secondary"
+              size="xs"
+              onClick={() => updateStore.set(updateDialogOpenAtom, true)}
+            >
+              Check for updates
+            </Button>
+          )
+        }
+      />
       {failed ? (
         <SettingLoadError onRetry={load}>Couldn&apos;t check this computer&apos;s release channel.</SettingLoadError>
       ) : (

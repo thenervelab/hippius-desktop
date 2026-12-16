@@ -103,4 +103,12 @@ describe("getSidebarSearchView", () => {
       }),
     ).toBe("results");
   });
+
+  // Offline, the palette said "No matching results" for a search never run.
+  it("says a search could not be run, not that nothing matched", () => {
+    const failed = { ...base, hasQuery: true, searchFailed: true };
+    expect(getSidebarSearchView(failed)).toBe("search-failed");
+    expect(getSidebarSearchView({ ...failed, isFetching: true })).toBe("skeleton");
+    expect(getSidebarSearchView({ ...failed, resultCount: 1 })).toBe("results");
+  });
 });

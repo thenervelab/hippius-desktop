@@ -18,8 +18,8 @@ const ROUTES: Record<SharedSectionTab, string> = {
 };
 
 /**
- * The two pages of the Shared section as one switch under the title, so they
- * read as one place. Each opens its own page, so arrowing past one only moves
+ * The two pages of the Shared section as one switch, so they read as one
+ * place. Each opens its own page, so arrowing past one only moves
  * the focus; Enter opens it.
  */
 export default function SharedSectionTabs({

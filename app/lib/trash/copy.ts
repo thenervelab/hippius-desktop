@@ -4,6 +4,8 @@
 // after its retention (`trash_retention_days`, 30 when absent); the app
 // only says when.
 
+import { formatDate } from "@/app/lib/utils/formatters/formatDate";
+
 /** "1 item" / "1,234 items". */
 export function itemCount(count: number): string {
   return `${count.toLocaleString("en-US")} ${count === 1 ? "item" : "items"}`;
@@ -130,13 +132,7 @@ export function deletedForeverIn(days: number | null): string {
 
 /** The full date and time it was moved to Trash, for a tooltip. */
 export function deletedExact(trashedAt: number): string {
-  return new Date(trashedAt * 1000).toLocaleString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
+  return formatDate(new Date(trashedAt * 1000));
 }
 
 /** Where an item was: "My Drive / Legal" style, the drive then its folder. */
