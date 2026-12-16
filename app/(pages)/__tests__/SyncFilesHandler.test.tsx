@@ -10,8 +10,8 @@ import SyncFilesHandler from "../SyncFilesHandler";
 
 describe("where the sync panel sits", () => {
   it.each([
-    ["/files", "bottom-3"],
-    ["/", "bottom-3"],
+    ["/files", "bottom-[13px]"],
+    ["/", "bottom-[13px]"],
     // Chat's message box runs along the bottom, with Send at the right.
     ["/chat", "bottom-28"],
     ["/chat/room-1", "bottom-28"],

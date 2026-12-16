@@ -225,8 +225,8 @@ export function useRowMenu({
                   <ChevronRight className="size-4" />
                 ),
                 itemTitle: folderExpansion.expanded
-                  ? "Collapse Folder"
-                  : "Expand Folder",
+                  ? "Collapse folder"
+                  : "Expand folder",
                 onItemClick: folderExpansion.onToggle,
                 disabled: itemDeleting,
               },
@@ -244,7 +244,16 @@ export function useRowMenu({
                 disabled: itemDeleting,
               },
             ]
-          : [];
+          : !file.isFolder && driveRoute.showInFolder
+            ? [
+                {
+                  icon: <FolderOpen className="size-4" />,
+                  itemTitle: "Open folder",
+                  onItemClick: () => driveRoute.showInFolder?.(file),
+                  disabled: itemDeleting,
+                },
+              ]
+            : [];
 
       // A whole drive's row (Starred): expand, open, star. Its source is
       // the drive's sync root, so every other item would act on the whole
@@ -553,7 +562,7 @@ export function useRowMenu({
           })(),
           {
             icon: <Icons.InfoCircle className="size-4" />,
-            itemTitle: `${file?.isFolder ? "Folder" : "File"} Details`,
+            itemTitle: `${file?.isFolder ? "Folder" : "File"} details`,
             onItemClick: () => localHandleShowFileDetails(file),
             disabled: itemDeleting,
           },

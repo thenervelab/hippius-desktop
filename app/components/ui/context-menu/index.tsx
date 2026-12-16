@@ -235,6 +235,9 @@ export default function FileContextMenu({
   }
   if (file.isFolder) {
     openGroup.push({ itemTitle: "Open", icon: <Folder className="size-4" />, isLink: true, href: folderUrl });
+  } else if (driveRoute.showInFolder) {
+    // A list of files from everywhere (the Overview) goes to where this one is.
+    openGroup.push(item("Open folder", <FolderOpen className="size-4" />, () => driveRoute.showInFolder?.(file)));
   }
   if (!wholeDrive) openGroup.push(...editImage);
 
@@ -359,7 +362,7 @@ export default function FileContextMenu({
     ? []
     : [
         item(
-          `${file.isFolder ? "Folder" : "File"} Details`,
+          `${file.isFolder ? "Folder" : "File"} details`,
           <Icons.InfoCircle className="size-4" />,
           handleShowFileDetails,
         ),

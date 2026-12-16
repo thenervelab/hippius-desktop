@@ -91,7 +91,7 @@ describe("right-click Save to Desktop", () => {
 
   it("is not offered for a folder", async () => {
     open({ ...shot, name: "Trips", actualFileName: "Trips", isFolder: true } as FormattedUserFile);
-    await screen.findByText(/Details/);
+    await screen.findByText(/details/);
     expect(screen.queryByText("Save to Desktop")).toBeNull();
   });
 });
