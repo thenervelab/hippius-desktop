@@ -57,8 +57,8 @@ export function ExistingLinkBody({
 }: {
   link: ExistingLink;
   filename: string;
-  /** Copy the link, or unlock and then copy it. */
-  onCopy: () => void;
+  /** Copy the link, or unlock and then copy it. `true` once it is copied. */
+  onCopy: () => Promise<boolean>;
   /** Open Shared Links at this item's links. */
   onManage: () => void;
   /** Open the link's Insights, when it has them. */
@@ -71,9 +71,8 @@ export function ExistingLinkBody({
   const ready = link.state === "ready" && Boolean(link.url);
   const facts = linkFacts(link);
 
-  const copy = () => {
-    onCopy();
-    if (!ready) return;
+  const copy = async () => {
+    if (!(await onCopy())) return;
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
@@ -102,7 +101,7 @@ export function ExistingLinkBody({
                 >
                   {shown ? <EyeOff /> : <Eye />}
                 </IconButton>
-                <CopyButton label={COPY_LINK} copied={copied} onCopy={copy} />
+                <CopyButton label={COPY_LINK} copied={copied} onCopy={() => void copy()} />
               </>
             ) : null
           }
@@ -164,7 +163,7 @@ export function ExistingLinkBody({
           {CREATE_ANOTHER_LABEL}
         </Button>
         {link.state !== "elsewhere" && (
-          <Button type="button" variant="primary" size="xs" onClick={copy}>
+          <Button type="button" variant="primary" size="xs" onClick={() => void copy()}>
             {copied ? "Copied" : copyLinkLabel(link)}
           </Button>
         )}

@@ -32,12 +32,8 @@ import {
 import { formatDate } from "@/app/lib/utils/formatters/formatDate";
 import { cn } from "@/lib/utils";
 
-/* "Referral History" table.
- *
- * Restyled to mirror BillingnHistoryTable / TransactionHistoryTable:
- * same Th/Td primitives, same #E3E3E3 / #313131 border palette, banded
- * #fbfbfb / #f5f5f5 (light) and #161616 / #1e1e1e (dark) row fills,
- * SkeletonTableRow on load, NoEntriesFound empty state, and the
+/* "Referral History" table: the Th/Td primitives on the Drive web surface tokens,
+ * SkeletonTableRow on load, NoEntriesFound when empty, and the
  * MiniPaginationControl-in-header / full-Pagination-below pair. */
 
 const columnHelper = createColumnHelper<ReferralEvent>();
@@ -96,7 +92,7 @@ const ReferralHistoryTable: React.FC<ReferralHistoryTableProps> = ({
             copyAbleText={info.getValue()}
             title="Copy User ID"
             toastMessage="User ID Copied Successfully!"
-            textColor="text-grey-20 dark:text-grey-dark-200"
+            textColor="text-drive-text-menu"
             isTable
           />
         ),
@@ -108,7 +104,7 @@ const ReferralHistoryTable: React.FC<ReferralHistoryTableProps> = ({
       columnHelper.accessor("reward", {
         header: "CREDIT EARNED",
         cell: (info) => (
-          <span className="font-medium text-grey-20 dark:text-grey-dark-200">
+          <span className="font-medium text-drive-text-menu">
             {info.getValue()}
           </span>
         ),
@@ -124,7 +120,7 @@ const ReferralHistoryTable: React.FC<ReferralHistoryTableProps> = ({
           const parsed = new Date(raw);
           const formatted = !isNaN(parsed.getTime()) ? formatDate(parsed) : raw;
           return (
-            <span className="font-medium text-grey-dark-800 dark:text-grey-dark-800">
+            <span className="font-medium text-drive-text-stat">
               {formatted}
             </span>
           );
@@ -135,9 +131,9 @@ const ReferralHistoryTable: React.FC<ReferralHistoryTableProps> = ({
         header: "INVOICE",
         cell: () => (
           <Button
-            variant="primaryLight"
-            size="auto"
-            className="h-7 px-3 text-[12px] gap-1.5"
+            variant="accent"
+            size="mini"
+            className="gap-1.5"
           >
             <Download className="size-3.5" />
             Download
@@ -160,7 +156,7 @@ const ReferralHistoryTable: React.FC<ReferralHistoryTableProps> = ({
 
   if (isPending) {
     return (
-      <TableWrapper className="border-0 shadow-none bg-transparent dark:bg-transparent dark:border-0 dark:shadow-none rounded-none">
+      <TableWrapper className="border-0 shadow-none bg-transparent rounded-none">
         <div className="overflow-x-auto custom-scrollbar-thin">
           <Table className={MIN_W}>
             <THead>
@@ -168,7 +164,7 @@ const ReferralHistoryTable: React.FC<ReferralHistoryTableProps> = ({
                 {HEADERS.map((h) => (
                   <th
                     key={h}
-                    className="h-[var(--table-row-height,36px)] border-b border-r border-[#E3E3E3] bg-white px-[var(--table-cell-padding-x,10px)] py-0 text-left text-[length:var(--table-header-font-size,10px)] font-semibold uppercase text-grey-dark-600 last:border-r-0 dark:border-[#313131] dark:!bg-[#111111] dark:text-grey-dark-700"
+                    className="h-[var(--table-row-height,36px)] border-b border-drive-border bg-drive-raised px-[var(--table-cell-padding-x,10px)] py-0 text-left text-[length:var(--table-header-font-size,10px)] font-semibold uppercase text-drive-text-subtle"
                   >
                     {h}
                   </th>
@@ -180,8 +176,7 @@ const ReferralHistoryTable: React.FC<ReferralHistoryTableProps> = ({
                 rows={DEFAULT_PAGE_SIZE}
                 columns={HEADERS.length}
                 columnWidths={SKELETON_WIDTHS}
-                rowClassName="odd:bg-[#fbfbfb] even:bg-[#f5f5f5] dark:odd:bg-[#161616] dark:even:bg-[#1e1e1e]"
-                cellClassName="!border-[#E3E3E3] dark:!border-[#313131]"
+                showBorders={false}
               />
             </TBody>
           </Table>
@@ -235,7 +230,7 @@ const ReferralHistoryTable: React.FC<ReferralHistoryTableProps> = ({
         ? createPortal(miniPaginationEl, headerPortalTarget)
         : null}
 
-      <TableWrapper className="border-0 shadow-none bg-transparent dark:bg-transparent dark:border-0 dark:shadow-none rounded-none">
+      <TableWrapper className="border-0 shadow-none bg-transparent rounded-none">
         <div className="overflow-x-auto custom-scrollbar-thin">
           <Table className={MIN_W}>
             <THead>
@@ -245,7 +240,7 @@ const ReferralHistoryTable: React.FC<ReferralHistoryTableProps> = ({
                     <Th
                       key={header.id}
                       header={header}
-                      className="bg-white dark:!bg-[#111111] !border-[#E3E3E3] dark:!border-[#313131]"
+                      className="border-r-0 bg-drive-raised"
                     />
                   ))}
                 </Tr>
@@ -253,17 +248,12 @@ const ReferralHistoryTable: React.FC<ReferralHistoryTableProps> = ({
             </THead>
             <TBody>
               {table.getRowModel().rows.map((row) => (
-                <Tr key={row.id}>
+                <Tr key={row.id} rowHover className="bg-drive-surface">
                   {row.getVisibleCells().map((cell) => (
                     <Td
                       key={cell.id}
                       cell={cell}
-                      className={cn(
-                        "!border-[#E3E3E3] dark:!border-[#313131]",
-                        row.index % 2 === 0
-                          ? "bg-[#fbfbfb] dark:bg-[#161616]"
-                          : "bg-[#f5f5f5] dark:bg-[#1e1e1e]",
-                      )}
+                      className="border-r-0"
                     />
                   ))}
                 </Tr>

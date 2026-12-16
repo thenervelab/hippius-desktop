@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useMemo } from "react";
 import {
   createColumnHelper,
   getCoreRowModel,
@@ -17,26 +17,18 @@ import {
   Td,
   SkeletonTableRow,
 } from "@/components/ui/table";
-import { AlertCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
-import AbstractIconWrapper from "@/components/ui/abstract-icon-wrapper";
 import NoEntriesFound from "@/components/ui/NoEntriesFound";
 import StatusBadge from "./StatusBadge";
 import CategoryBadge from "./CategoryBadge";
 import PriorityBadge from "./PriorityBadge";
 import { SupportTicket } from "@/app/lib/hooks/useSupportTickets";
-import TableActionMenu from "../../ui/alt-table/TableActionMenu";
+import Menu, { type MenuItem } from "@/components/ui/Menu";
+import IconButton from "@/components/ui/IconButton";
+import { Button } from "@/components/ui/button";
 import { Eye, TickSquare, EllipsisVertical } from "../../ui/icons";
-import { Button } from "../../ui/button/NewButton";
 
-const HEADERS = [
-  "TICKET SUBJECT",
-  "STATUS",
-  "CATEGORY",
-  "PRIORITY",
-  "DATE CREATED",
-  "",
-];
+const HEADERS = ["Subject", "Status", "Category", "Priority", "Date created", ""];
 const SKEL_WIDTHS = ["220px", "80px", "140px", "60px", "120px", "20px"];
 const MIN_W = "min-w-[640px] sm:min-w-[820px]";
 
@@ -72,6 +64,8 @@ interface TicketsTableProps {
   onCloseTicket?: (ticket: SupportTicket) => void;
   /** Click handler for the "+ New Ticket" CTA inside the empty state. */
   onCreateTicket?: () => void;
+  /** Reads the tickets again after a failed load. */
+  onRetry?: () => void;
 }
 
 // Skeleton row count while the all-tickets request is in flight. Used
@@ -88,17 +82,12 @@ const TicketsTable: React.FC<TicketsTableProps> = ({
   onViewMessages,
   onCloseTicket,
   onCreateTicket,
+  onRetry,
 }) => {
-  // Tracks which row's 3-dot action menu is open so we can pin the row's
-  // hover/active background while the menu is visible (the menu portals
-  // out of the row, so without this the row "un-hovers" the moment the
-  // user moves the cursor into the menu).
-  const [openMenuRowId, setOpenMenuRowId] = useState<number | null>(null);
-
   const columns = useMemo(
     () => [
       col.accessor("subject", {
-        header: "TICKET SUBJECT",
+        header: "Subject",
         enableSorting: false,
         cell: ({ getValue, row }) => {
           const subject = getValue();
@@ -108,10 +97,7 @@ const TicketsTable: React.FC<TicketsTableProps> = ({
               type="button"
               onClick={() => onViewMessages?.(ticket)}
               title={subject}
-              className={cn(
-                "block w-full truncate text-left text-[12px] font-medium leading-[18px] tracking-[-0.24px]",
-                "text-grey-10 dark:text-grey-dark-200 hover:text-primary-50 dark:hover:text-primary-brand-dark transition-colors",
-              )}
+              className="block w-full truncate rounded-[4px] text-left text-body-03 text-drive-text hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent"
             >
               {subject}
             </button>
@@ -119,7 +105,7 @@ const TicketsTable: React.FC<TicketsTableProps> = ({
         },
       }),
       col.accessor("status", {
-        header: "STATUS",
+        header: "Status",
         enableSorting: true,
         sortingFn: (a, b, colId) => {
           const av = a.getValue(colId) as string;
@@ -132,23 +118,23 @@ const TicketsTable: React.FC<TicketsTableProps> = ({
         cell: (d) => <StatusBadge status={d.getValue()} />,
       }),
       col.accessor("category", {
-        header: "CATEGORY",
+        header: "Category",
         enableSorting: false,
         cell: (d) => <CategoryBadge category={d.getValue()} />,
       }),
       col.display({
         id: "priority",
-        header: "PRIORITY",
+        header: "Priority",
         enableSorting: false,
         cell: ({ row }) => (
           <PriorityBadge priority={row.original.priority || "normal"} />
         ),
       }),
       col.accessor("created_at", {
-        header: "DATE CREATED",
+        header: "Date created",
         enableSorting: true,
         cell: (d) => (
-          <span className="font-medium text-[12px] leading-[18px] tracking-[-0.24px] text-grey-dark-800 dark:text-grey-dark-500">
+          <span className="font-mono text-body-04 text-drive-text-body">
             {formatDate(d.getValue())}
           </span>
         ),
@@ -166,48 +152,38 @@ const TicketsTable: React.FC<TicketsTableProps> = ({
         },
         cell: ({ row }) => {
           const ticket = row.original;
-          const items = [];
+          const items: MenuItem[] = [];
           if (onViewMessages) {
             items.push({
               icon: <Eye className="size-4" />,
-              itemTitle: "View Messages",
-              onItemClick: () => onViewMessages(ticket),
+              label: "View Messages",
+              onSelect: () => onViewMessages(ticket),
             });
           }
           if (onCloseTicket && ticket.status !== "closed") {
             items.push({
               icon: <TickSquare className="size-4" />,
-              itemTitle: "Close Ticket",
-              onItemClick: () => onCloseTicket(ticket),
+              label: "Close Ticket",
+              onSelect: () => onCloseTicket(ticket),
             });
           }
           if (items.length === 0) return null;
-          const isOpen = openMenuRowId === ticket.id;
           return (
             <div className="flex justify-center">
-              <TableActionMenu
-                dropdownTitle=""
-                items={items}
-                open={isOpen}
-                onOpenChange={(next) =>
-                  setOpenMenuRowId(next ? ticket.id : null)
-                }
-              >
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="text-grey-50 hover:text-grey-10 dark:text-grey-dark-600 dark:hover:text-white"
-                  aria-label="Ticket actions"
+              <Menu label="Ticket Options" items={items}>
+                <IconButton
+                  label={`Open actions for ${ticket.subject}`}
+                  size="xs"
                 >
-                  <EllipsisVertical className="size-4" />
-                </Button>
-              </TableActionMenu>
+                  <EllipsisVertical />
+                </IconButton>
+              </Menu>
             </div>
           );
         },
       }),
     ],
-    [onViewMessages, onCloseTicket, openMenuRowId],
+    [onViewMessages, onCloseTicket],
   );
 
   const table = useReactTable({
@@ -220,16 +196,28 @@ const TicketsTable: React.FC<TicketsTableProps> = ({
   // ── Error state ────────────────────────────────────────────────────────
   if (isError) {
     return (
-      <TableWrapper className="border-0 shadow-none bg-transparent dark:bg-transparent dark:border-0 dark:shadow-none rounded-none">
-        <div className="flex h-[21.875rem] w-full items-center justify-center p-6">
-          <div className="flex flex-col items-center opacity-0 animate-fade-in-0.5">
-            <AbstractIconWrapper className="size-10 rounded-2xl bg-grey-40/20 mb-2">
-              <AlertCircle className="absolute size-6 text-red-400" />
-            </AbstractIconWrapper>
-            <span className="text-grey-60 dark:text-grey-dark-600 text-sm font-medium max-w-[16.25rem] text-center">
-              Failed to load support tickets
-            </span>
-          </div>
+      <TableWrapper className="shadow-bevel">
+        <div
+          role="alert"
+          className="flex h-[21.875rem] w-full flex-col items-center justify-center gap-3 p-6 text-center"
+        >
+          <p className="text-body-02 text-drive-text">
+            Couldn&apos;t load your tickets
+          </p>
+          <p className="max-w-[20rem] text-body-03 text-drive-text-muted">
+            Something went wrong while loading your support tickets. Check your
+            connection and try again.
+          </p>
+          {onRetry ? (
+            <Button
+              variant="secondary"
+              size="compact"
+              onClick={onRetry}
+              disabled={isRefreshing}
+            >
+              Try again
+            </Button>
+          ) : null}
         </div>
       </TableWrapper>
     );
@@ -238,7 +226,7 @@ const TicketsTable: React.FC<TicketsTableProps> = ({
   // ── Loading / refreshing state ─────────────────────────────────────────
   if (isLoading || isRefreshing) {
     return (
-      <TableWrapper className="border-0 shadow-none bg-transparent dark:bg-transparent dark:border-0 dark:shadow-none rounded-none">
+      <TableWrapper className="shadow-bevel">
         <div className="overflow-x-auto custom-scrollbar-thin">
           <Table className={MIN_W}>
             <THead>
@@ -246,7 +234,7 @@ const TicketsTable: React.FC<TicketsTableProps> = ({
                 {HEADERS.map((h, i) => (
                   <th
                     key={`${h}-${i}`}
-                    className="h-[var(--table-row-height,36px)] border-b border-r border-[#E3E3E3] bg-white px-[var(--table-cell-padding-x,10px)] py-0 text-left text-[length:var(--table-header-font-size,10px)] font-semibold uppercase text-grey-dark-600 last:border-r-0 dark:border-[#313131] dark:!bg-[#111111] dark:text-grey-dark-700"
+                    className="h-[var(--table-row-height,36px)] border-b border-drive-border bg-drive-raised px-[var(--table-cell-padding-x,10px)] py-0 text-left text-[length:var(--table-header-font-size,10px)] font-semibold uppercase text-drive-text-subtle"
                   >
                     {h}
                   </th>
@@ -258,8 +246,7 @@ const TicketsTable: React.FC<TicketsTableProps> = ({
                 rows={LOADING_SKELETON_ROWS}
                 columns={HEADERS.length}
                 columnWidths={SKEL_WIDTHS}
-                rowClassName="odd:bg-[#fbfbfb] even:bg-[#f5f5f5] dark:odd:bg-[#161616] dark:even:bg-[#1e1e1e]"
-                cellClassName="!border-[#E3E3E3] dark:!border-[#313131]"
+                showBorders={false}
               />
             </TBody>
           </Table>
@@ -277,65 +264,45 @@ const TicketsTable: React.FC<TicketsTableProps> = ({
         buttonText="+ New Ticket"
         onButtonClick={onCreateTicket}
         cardView={false}
-        className="!bg-white dark:!bg-black-600 p-4 sm:p-8"
+        className="p-4 sm:p-8"
       />
     );
   }
 
   // ── Loaded ─────────────────────────────────────────────────────────────
   return (
-    <>
-      <TableWrapper className="border-0 shadow-none bg-transparent dark:bg-transparent dark:border-0 dark:shadow-none rounded-none">
-        <div className="overflow-x-auto custom-scrollbar-thin">
-          <Table className={MIN_W}>
-            <THead>
-              {table.getHeaderGroups().map((hg) => (
-                <Tr key={hg.id}>
-                  {hg.headers.map((h) => (
-                    <Th
-                      key={h.id}
-                      header={h}
-                      className="bg-white dark:!bg-[#111111] !border-[#E3E3E3] dark:!border-[#313131]"
-                    />
-                  ))}
-                </Tr>
-              ))}
-            </THead>
-            <TBody>
-              {table.getRowModel().rows.map((row) => {
-                const isMenuOpen = openMenuRowId === row.original.id;
-                // When the row's menu is open we pin the active bg so it
-                // reads as "currently being acted on". Otherwise we keep
-                // the zebra striping and add a hover variant via the
-                // group/ticket-row name.
-                const rowBgClass = isMenuOpen
-                  ? "bg-[#f1f1f1] dark:bg-black-primary-bg/70"
-                  : row.index % 2 === 0
-                    ? "bg-[#fbfbfb] dark:bg-[#161616]"
-                    : "bg-[#f5f5f5] dark:bg-[#1e1e1e]";
-                return (
-                  <Tr key={row.id} className="group/ticket-row">
-                    {row.getVisibleCells().map((cell) => (
-                      <Td
-                        key={cell.id}
-                        cell={cell}
-                        className={cn(
-                          "transition-colors",
-                          "!border-[#E3E3E3] dark:!border-[#313131]",
-                          rowBgClass,
-                          !isMenuOpen &&
-                            "group-hover/ticket-row:bg-[#f1f1f1] dark:group-hover/ticket-row:bg-black-primary-bg/70",
-                        )}
-                      />
-                    ))}
-                  </Tr>
-                );
-              })}
-            </TBody>
-          </Table>
-        </div>
-      </TableWrapper>
-    </>
+    <TableWrapper className="shadow-bevel">
+      <div className="overflow-x-auto custom-scrollbar-thin">
+        <Table className={MIN_W}>
+          <THead>
+            {table.getHeaderGroups().map((hg) => (
+              <Tr key={hg.id}>
+                {hg.headers.map((h) => (
+                  <Th
+                    key={h.id}
+                    header={h}
+                    className="border-r-0 bg-drive-raised"
+                  />
+                ))}
+              </Tr>
+            ))}
+          </THead>
+          <TBody>
+            {table.getRowModel().rows.map((row) => (
+              <Tr key={row.id} rowHover className="bg-drive-surface">
+                {row.getVisibleCells().map((cell) => (
+                  <Td
+                    key={cell.id}
+                    cell={cell}
+                    className="border-r-0"
+                  />
+                ))}
+              </Tr>
+            ))}
+          </TBody>
+        </Table>
+      </div>
+    </TableWrapper>
   );
 };
 
