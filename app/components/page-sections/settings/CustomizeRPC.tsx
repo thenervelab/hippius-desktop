@@ -39,7 +39,7 @@ export default function CustomizeRPC() {
   };
 
   return (
-    <SettingGroup label="Blockchain" icon={<Network aria-hidden strokeWidth={1.5} />}>
+    <SettingGroup label="Blockchain" icon={<Network />}>
       {failed ? (
         <SettingLoadError onRetry={() => void load()}>Couldn&apos;t load your RPC endpoint.</SettingLoadError>
       ) : current === null ? (

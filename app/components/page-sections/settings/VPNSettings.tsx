@@ -13,7 +13,7 @@ export default function VPNSettings() {
   const { enabled, failed, saving, load, toggle } = useVpnAutoconnect();
 
   return (
-    <SettingGroup label="Connection" icon={<Shield aria-hidden strokeWidth={1.5} />}>
+    <SettingGroup label="Connection" icon={<Shield />}>
       {failed ? (
         <SettingLoadError onRetry={() => void load()}>Couldn&apos;t load your VPN settings.</SettingLoadError>
       ) : enabled === null ? (

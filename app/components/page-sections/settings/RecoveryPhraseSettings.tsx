@@ -114,7 +114,7 @@ const RecoveryPhraseSettings: React.FC = () => {
 
   return (
     <>
-      <SettingGroup label="Encryption" icon={<KeyRound aria-hidden strokeWidth={1.5} />}>
+      <SettingGroup label="Encryption" icon={<KeyRound />}>
         <SettingRow
           title="Recovery seed"
           description="If you lose it, you lose your encrypted files for good. Nobody can recover it for you."

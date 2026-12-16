@@ -4,7 +4,7 @@ import { RotateCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SkeletonBlock } from "@/components/ui/SkeletonLoader";
 import ToggleSwitch from "@/components/ui/ToggleSwitch";
-import DriveListCard from "@/components/page-sections/drive/folder-list/DriveListCard";
+import Panel from "@/components/ui/Panel";
 import { cn } from "@/lib/utils";
 
 /**
@@ -21,24 +21,7 @@ import { cn } from "@/lib/utils";
 export const SETTINGS_PAGE_CLASS = "flex w-full min-w-0 max-w-[1307px] flex-col pb-8";
 
 /** One group of settings: a panel with its icon and name, then its rows. */
-export function SettingGroup({
-  label,
-  icon,
-  children,
-}: {
-  label: string;
-  /** Drawn before the label, 18px. */
-  icon: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <section aria-label={label} className="w-full min-w-0 [&_h2]:leading-5">
-      <DriveListCard label={label} icon={<span className="inline-flex [&_svg]:size-[18px]">{icon}</span>}>
-        {children}
-      </DriveListCard>
-    </section>
-  );
-}
+export const SettingGroup = Panel;
 
 /**
  * A row's box, for a list that draws its own rows (Devices). Its words start

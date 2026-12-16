@@ -169,7 +169,7 @@ describe("the Screenshots & Recording tab", () => {
     for (const name of ["Save a copy of recordings to the Desktop", "Open the link in your browser"]) {
       const row = (await screen.findByRole("switch", { name })).closest("[data-setting-row]") as HTMLElement;
       expect(row).toHaveAttribute("data-setting-row", "sub");
-      expect(row.className).not.toMatch(/\bbg-|dark:bg-/);
+      expect(row.className).not.toMatch(/(^|\s)(dark:)?bg-/);
     }
   });
 

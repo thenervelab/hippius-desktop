@@ -21,7 +21,6 @@ import CustomizeRPC from "@/components/page-sections/settings/CustomizeRPC";
 import NotificationSection from "@/components/page-sections/settings/NotificationSection";
 import { SETTINGS_PAGE_CLASS, SettingGroup } from "@/components/page-sections/settings/SettingRow";
 import { Button } from "@/components/ui/button";
-import PageHeader from "@/components/ui/page-header";
 import { VPN_FEATURE_ENABLED, API_TOKEN_FEATURE_ENABLED } from "@/app/lib/featureFlags";
 import { CAPTURE_SETTINGS_SECTION, type SettingsSection } from "@/app/components/sidebar/settingsNavGating";
 import { useSettingsSection } from "@/app/components/sidebar/useSettingsSection";
@@ -77,18 +76,14 @@ function SettingsContent() {
 
   return (
     <div ref={rootRef} className={SETTINGS_PAGE_CLASS}>
-      <PageHeader
-        hideStats
-        title={title}
-        className="!shadow-none"
-        actions={
-          learnMoreUrl && (
-            <Button variant="link" size="compact" onClick={() => void openUrl(learnMoreUrl)}>
-              Learn more
-            </Button>
-          )
-        }
-      />
+      <header className="flex items-center justify-between gap-3.5 px-3 pb-3">
+        <h1 className="text-title text-drive-text">{title}</h1>
+        {learnMoreUrl && (
+          <Button variant="link" size="compact" onClick={() => void openUrl(learnMoreUrl)}>
+            Learn more
+          </Button>
+        )}
+      </header>
 
       {/* On My Drive's edges: every section is made of the same panels. */}
       <div className="flex w-full min-w-0 flex-col gap-3.5 px-3">
@@ -97,14 +92,14 @@ function SettingsContent() {
             links last, Finder, and this computer's name. */}
         {section === "general" && (
           <>
-            <SettingGroup label="Appearance" icon={<SunMoon aria-hidden strokeWidth={1.5} />}>
+            <SettingGroup label="Appearance" icon={<SunMoon />}>
               <AppearanceSettings />
             </SettingGroup>
-            <SettingGroup label="Files and links" icon={<Link2 aria-hidden strokeWidth={1.5} />}>
+            <SettingGroup label="Files and links" icon={<Link2 />}>
               <SkipTrashSetting />
               <LinkExpirySetting />
             </SettingGroup>
-            <SettingGroup label="This computer" icon={<Laptop aria-hidden strokeWidth={1.5} />}>
+            <SettingGroup label="This computer" icon={<Laptop />}>
               {/* Finder Sync exists only on macOS; the row also hides itself
                   when this build carries no extension (Rust answers
                   `unsupported`), so a dev binary shows nothing here. */}

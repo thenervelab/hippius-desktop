@@ -104,7 +104,7 @@ export default function ShareLinkEmailsSetting() {
   );
 
   return (
-    <SettingGroup label="Emails about your links" icon={<Link2 aria-hidden strokeWidth={1.5} />}>
+    <SettingGroup label="Emails about your links" icon={<Link2 />}>
       {noEmail ? (
         <LinkEmailsNeedSignIn className="py-4 pl-9 pr-2.5 text-body-03" />
       ) : failed ? (

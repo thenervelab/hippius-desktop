@@ -92,7 +92,7 @@ export default function ReleaseChannelSettings() {
   const switchable = current !== null && current !== "staging";
 
   return (
-    <SettingGroup label="App updates" icon={<CloudDownload aria-hidden strokeWidth={1.5} />}>
+    <SettingGroup label="App updates" icon={<CloudDownload />}>
       <SettingRow
         title={version ? `Version ${version}` : "Version"}
         control={

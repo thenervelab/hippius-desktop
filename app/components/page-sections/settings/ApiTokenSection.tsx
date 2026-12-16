@@ -83,7 +83,7 @@ export default function ApiTokenSection() {
   const token = oauthSession?.token || "";
 
   return (
-    <SettingGroup label="Your token" icon={<KeyRound aria-hidden strokeWidth={1.5} />}>
+    <SettingGroup label="Your token" icon={<KeyRound />}>
       {token ? (
         <>
           <TokenRow

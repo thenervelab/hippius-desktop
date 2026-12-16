@@ -75,7 +75,7 @@ function InAppGroup() {
   );
 
   return (
-    <SettingGroup label="In the app" icon={<AppWindow aria-hidden strokeWidth={1.5} />}>
+    <SettingGroup label="In the app" icon={<AppWindow />}>
       {shown ? (
         preferences.map((item) => {
           const title = notificationCategoryLabel(item.label);
@@ -122,7 +122,7 @@ function EmailGroup() {
   const requiresOAuthLogin = oauthSession?.provider === "mnemonic" || !oauthSession?.token;
 
   return (
-    <SettingGroup label="Email" icon={<Mail aria-hidden strokeWidth={1.5} />}>
+    <SettingGroup label="Email" icon={<Mail />}>
       {requiresOAuthLogin ? (
         <SettingNote>Sign in with Apple, Google or GitHub to manage email notifications.</SettingNote>
       ) : shown ? (

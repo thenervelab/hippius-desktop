@@ -184,7 +184,7 @@ export default function DevicesSettings() {
 
   return (
     <>
-      <SettingGroup label="Linked devices" icon={<MonitorSmartphone aria-hidden strokeWidth={1.5} />}>
+      <SettingGroup label="Linked devices" icon={<MonitorSmartphone />}>
         {body}
       </SettingGroup>
 
