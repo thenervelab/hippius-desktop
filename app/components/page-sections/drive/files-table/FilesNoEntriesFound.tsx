@@ -64,7 +64,7 @@ const FilesNoEntriesFound: React.FC<FilesNoEntriesFoundProps> = ({
   if (isRemoteView) {
     return (
       <NoEntriesFound
-        title="This Folder Is Empty"
+        title="This folder is empty"
         description="Files added to this folder from your other devices will appear here."
         className="p-4 sm:p-8 2xl:p-16"
       />
@@ -75,7 +75,7 @@ const FilesNoEntriesFound: React.FC<FilesNoEntriesFoundProps> = ({
     ? isNoPlan
       ? "You don't have a subscription plan"
       : "You've used all the storage in your plan"
-    : "No Entries in Your Storage";
+    : "This folder is empty";
 
   // Match Overview / Drive banners: no-plan carries the 30-day deletion
   // clock; over-quota keeps files and only pauses uploads.
@@ -84,16 +84,16 @@ const FilesNoEntriesFound: React.FC<FilesNoEntriesFoundProps> = ({
       ? `Your account has no storage. Files you have already uploaded are permanently deleted after ${NO_PLAN_RETENTION_DAYS} days without a plan, and nothing new can be uploaded until you subscribe.`
       : "Uploads are paused, your files stay available. Upgrade or free up space."
     : !isSyncPathConfigured
-      ? "You need to select a sync path for your files before uploading."
-      : "You currently do not have any entries uploaded to Hippius. Drop files here or use the button.";
+      ? "Choose a sync folder before uploading."
+      : "Upload files to get started.";
 
   const buttonText = showStorageFullVariant
     ? isNoPlan
       ? "Subscribe"
       : "Upgrade"
     : !isSyncPathConfigured
-      ? "Start Syncing"
-      : "Upload a File";
+      ? "Start syncing"
+      : "Upload files";
 
   return (
     <NoEntriesFound

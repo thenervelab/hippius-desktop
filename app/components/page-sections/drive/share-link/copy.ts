@@ -112,6 +112,9 @@ export const SEND_PASSWORD_SEPARATELY = "Send this password separately. The link
 export const OPEN_IN_BROWSER = "Open in browser";
 export const DONE = "Done";
 export const REVOKE = "Revoke share";
+export const REVOKE_QUESTION = "Revoke this link?";
+export const REVOKE_WARNING = "Anyone with the link will lose access immediately. This can't be undone.";
+export const REVOKE_CONFIRM = "Revoke link";
 
 export const LINK_COPIED = "Link copied to clipboard";
 export const LINK_REVOKED = "Share link revoked";

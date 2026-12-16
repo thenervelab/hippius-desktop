@@ -20,11 +20,12 @@ vi.mock("@/app/lib/helpers/notificationsDb", () => ({
 import { createStore } from "jotai";
 import {
   buildNotificationView,
+  markReadAtom,
   refreshNotificationsAtom,
   notificationsAtom,
   unreadCountAtom,
 } from "../notificationStore";
-import type { NotificationRow } from "@/app/lib/helpers/notificationsDb";
+import { markRead as markReadInDb, type NotificationRow } from "@/app/lib/helpers/notificationsDb";
 
 const row = (over: Partial<NotificationRow> = {}): NotificationRow => ({
   id: 1,
@@ -121,5 +122,30 @@ describe("refreshNotificationsAtom", () => {
     await store.set(refreshNotificationsAtom);
 
     expect(store.get(unreadCountAtom)).toBe(2);
+  });
+});
+
+describe("markReadAtom", () => {
+  it("shows the notification as read before the write finishes", async () => {
+    const store = createStore();
+    store.set(notificationsAtom, buildNotificationView([row({ id: 7, isUnread: true })], ["Files"]).notifications);
+    let finish: () => void = () => undefined;
+    vi.mocked(markReadInDb).mockImplementationOnce(() => new Promise<void>((resolve) => (finish = resolve)));
+    unreadCount.mockResolvedValue(0);
+
+    const pending = store.set(markReadAtom, 7);
+    expect(store.get(notificationsAtom)[0].unread).toBe(false);
+    finish();
+    await pending;
+    expect(store.get(unreadCountAtom)).toBe(0);
+  });
+
+  it("puts it back as unread when the write fails", async () => {
+    const store = createStore();
+    store.set(notificationsAtom, buildNotificationView([row({ id: 7, isUnread: true })], ["Files"]).notifications);
+    vi.mocked(markReadInDb).mockRejectedValueOnce(new Error("no"));
+
+    await expect(store.set(markReadAtom, 7)).rejects.toThrow("no");
+    expect(store.get(notificationsAtom)[0].unread).toBe(true);
   });
 });

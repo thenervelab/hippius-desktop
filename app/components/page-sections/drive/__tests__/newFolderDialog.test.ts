@@ -59,3 +59,9 @@ describe("the New Folder dialog", () => {
     expect(dialog).not.toMatch(/startsWith\(\s*["'`]\.["'`]\s*\)/);
   });
 });
+
+describe("the picked drive keeps its name", () => {
+  it("stores the name the picker reports so Created in says it", () => {
+    expect(dialog).toMatch(/driveName:\s*name \?\? label/);
+  });
+});

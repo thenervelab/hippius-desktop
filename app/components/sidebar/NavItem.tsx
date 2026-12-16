@@ -75,7 +75,7 @@ const NavItem: React.FC<NavItemProps> = ({
         // are quieter 32px rows (px 8, py 6, gap 10).
         "flex items-center w-full overflow-hidden transition-colors duration-200",
         active
-          ? "gap-2 rounded-xl bg-white/60 p-[10px] dark:bg-white/20"
+          ? "min-h-8 gap-2 rounded-xl bg-white/60 px-2.5 py-1.5 dark:bg-white/20"
           : "min-h-8 gap-2.5 rounded-lg px-2 py-1.5 hover:bg-white/30 dark:hover:bg-white/10",
         collapsed && "justify-center",
       )}
@@ -150,6 +150,7 @@ const NavItem: React.FC<NavItemProps> = ({
       <div className={cn("flex flex-col w-full", className)}>
         <button
           type="button"
+          aria-label={collapsed ? label : undefined}
           aria-expanded={collapsed ? undefined : submenuOpen}
           onClick={() => {
             if (collapsed) {
@@ -209,7 +210,7 @@ const NavItem: React.FC<NavItemProps> = ({
                     className={cn(
                       "flex items-center transition-colors duration-200",
                       subActive
-                        ? "gap-2 rounded-xl bg-white/60 p-[10px] text-drive-text dark:bg-white/20"
+                        ? "min-h-8 gap-2 rounded-xl bg-white/60 px-2.5 py-1.5 text-drive-text dark:bg-white/20"
                         : "min-h-8 gap-2.5 rounded-lg px-2 py-1.5 text-drive-text-nav hover:bg-white/30 dark:hover:bg-white/10",
                     )}
                   >
@@ -240,6 +241,7 @@ const NavItem: React.FC<NavItemProps> = ({
     return (
       <button
         type="button"
+        aria-label={collapsed ? label : undefined}
         onClick={() => void openUrl(href)}
         className={cn(
           "transition-all duration-300 relative group w-full text-left",
@@ -254,6 +256,8 @@ const NavItem: React.FC<NavItemProps> = ({
   if (onClick) {
     return (
       <button
+        type="button"
+        aria-label={collapsed ? label : undefined}
         onClick={onClick}
         className={cn(
           "transition-all duration-300 relative group w-full text-left",
@@ -268,6 +272,7 @@ const NavItem: React.FC<NavItemProps> = ({
   return (
     <Link
       href={href}
+      aria-label={collapsed ? label : undefined}
       aria-current={active ? "page" : undefined}
       className={cn("transition-all duration-300 relative group", className)}
       onClick={() => {

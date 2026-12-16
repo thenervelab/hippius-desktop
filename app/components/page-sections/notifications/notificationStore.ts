@@ -138,13 +138,18 @@ export const clearNotificationsAtom = atom(null, (_get, set) => {
 // (the DB count can cover rows outside the 100-row list window, so a local
 // ±1 is only the IPC-failure fallback, not the source of truth).
 export const markReadAtom = atom(null, async (get, set, id: number) => {
-  await markRead(id);
+  // Shown as read at once, as mail does when it opens; put back if the write fails.
+  const before = get(notificationsAtom);
   set(
     notificationsAtom,
-    get(notificationsAtom).map((n) =>
-      n.id === id ? { ...n, unread: false } : n
-    )
+    before.map((n) => (n.id === id ? { ...n, unread: false } : n)),
   );
+  try {
+    await markRead(id);
+  } catch (error) {
+    set(notificationsAtom, before);
+    throw error;
+  }
   set(
     unreadCountAtom,
     await fetchDbUnreadCount().catch(() => Math.max(0, get(unreadCountAtom) - 1)),
