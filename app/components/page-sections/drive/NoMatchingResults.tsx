@@ -1,5 +1,5 @@
 import React from "react";
-import NoEntriesFound from "@/components/ui/NoEntriesFound";
+import PlainState from "./PlainState";
 import { SEARCH_TERM_TOO_SHORT_HINT } from "@/app/lib/utils/searchTerm";
 
 interface NoMatchingResultsProps {
@@ -11,14 +11,7 @@ interface NoMatchingResultsProps {
     entityType?: "file" | "sub-token" | "master-token" | string;
 }
 
-/**
- * Empty state shown above the files table when an active search or
- * filter returns zero rows. Mirrors the web console: same card-style
- * layout as the "no entries yet" state (rendered via the shared
- * `NoEntriesFound` component) instead of the previous standalone
- * graphsheet+icon block. Keeps the two empty states visually
- * consistent so the user only learns one pattern.
- */
+/** The files list when a search or a filter leaves nothing in it. */
 const NoMatchingResults: React.FC<NoMatchingResultsProps> = ({
     searchTerm,
     hasActiveFilters,
@@ -50,23 +43,8 @@ const NoMatchingResults: React.FC<NoMatchingResultsProps> = ({
         return `No ${entityName} found.`;
     })();
 
-    if (searchTermTooShort) {
-        return (
-            <NoEntriesFound
-                title="Keep typing"
-                description={SEARCH_TERM_TOO_SHORT_HINT}
-                className="p-4 sm:p-8 2xl:p-16"
-            />
-        );
-    }
-
-    return (
-        <NoEntriesFound
-            title="No matching results"
-            description={description}
-            className="p-4 sm:p-8 2xl:p-16"
-        />
-    );
+    if (searchTermTooShort) return <PlainState title="Keep typing" note={SEARCH_TERM_TOO_SHORT_HINT} />;
+    return <PlainState title="No matching results" note={description} />;
 };
 
 export default NoMatchingResults;

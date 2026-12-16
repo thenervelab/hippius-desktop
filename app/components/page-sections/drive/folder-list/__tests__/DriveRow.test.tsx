@@ -46,10 +46,18 @@ describe("DriveRow", () => {
     expect(screen.getByText("Work")).toBeInTheDocument();
   });
 
-  it("keeps a fact's place when another is unknown, and draws none for no facts", () => {
-    const { container, rerender } = render(<DriveRowFacts files={{ text: fileCountLabel(1290) }} />);
-    expect(container.firstElementChild?.children).toHaveLength(2);
-    expect(screen.getByText("1,290 files")).toBeInTheDocument();
+  it("runs the facts together, and leaves an unknown one out with its dot", () => {
+    const dots = (root: Element) => root.querySelectorAll("span[aria-hidden]").length;
+    const { container, rerender } = render(
+      <DriveRowFacts size={{ text: "2.4 GB" }} files={{ text: fileCountLabel(1290) }} date={{ text: "Apr 27" }} />,
+    );
+    expect(container).toHaveTextContent("2.4 GB1,290 filesApr 27");
+    expect(dots(container)).toBe(2);
+    rerender(<DriveRowFacts files={{ text: fileCountLabel(1) }} date={{ text: "Apr 27" }} />);
+    expect(container).toHaveTextContent("1 fileApr 27");
+    expect(dots(container)).toBe(1);
+    rerender(<DriveRowFacts files={{ text: fileCountLabel(1290) }} />);
+    expect(dots(container)).toBe(0);
     rerender(<DriveRowFacts />);
     expect(container).toBeEmptyDOMElement();
   });
