@@ -82,7 +82,6 @@ Run from a **real installed build**, not `pnpm tauri:dev`: a dev binary is in no
 
 - [ ] Available credits tile shows the live balance.
 - [ ] Storage usage bars render and match the files actually stored.
-- [ ] Credit usage chart renders (currently drive-scoped — `DRIVE_SCOPED_CREDITS_ENABLED = true`); the info tooltip explains the scope.
 - [ ] Recent files list shows this device's recent sync activity; clicking a row opens/previews it.
 
 ## 5. Drive — sync folders (lifecycle)

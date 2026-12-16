@@ -15,7 +15,6 @@ vi.mock("@/app/lib/featureFlags", async (importOriginal) => ({
 }));
 // The header's navigation and credit hooks reach for the router and the
 // wallet; only the toolbar's capture controls are under test here.
-vi.mock("@/lib/hooks/useFilesNavigation", () => ({ useFilesNavigation: () => ({ navigateToFilesView: vi.fn() }) }));
 vi.mock("@/app/lib/hooks/useNavigationLoader", () => ({ default: () => ({ push: vi.fn() }) }));
 
 // The upload dialogs bring the wallet and the sync config with them.
@@ -82,6 +81,20 @@ describe("the title line of an open drive", () => {
   it("keeps the capture buttons on the Captures page", () => {
     renderHeader({ hideBreadcrumbRoot: true });
     expectBoth();
+  });
+
+  // The top bar already says Captures: the trail starts one folder down.
+  it("leaves the trail out at the root of the Captures page only", () => {
+    const { unmount } = renderHeader({ hideBreadcrumbRoot: true, breadcrumbSegments: [{ label: "Hippius Captures" }] });
+    expect(screen.queryByRole("navigation")).toBeNull();
+    unmount();
+    renderHeader({
+      hideBreadcrumbRoot: true,
+      isNested: true,
+      breadcrumbSegments: [{ label: "Hippius Captures", onClick: noop }, { label: "2026" }],
+    });
+    expect(screen.getByRole("heading", { name: "2026" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Back to Hippius Captures" })).toBeInTheDocument();
   });
 
   it("offers Download folder inside a folder, and Shared links", async () => {

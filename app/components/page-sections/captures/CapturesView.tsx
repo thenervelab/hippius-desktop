@@ -5,7 +5,6 @@ import { useSetAtom } from "jotai";
 import { Camera, HardDrive } from "lucide-react";
 
 import DashboardTitleWrapper from "@/components/dashboard-title-wrapper";
-import PageHeader from "@/components/ui/page-header";
 import { Button } from "@/components/ui/button";
 import Skeleton from "@/components/ui/skeleton";
 import CaptureButtons from "@/app/components/capture/CaptureButtons";
@@ -15,7 +14,6 @@ import { useCaptureDriveStatus } from "@/app/lib/hooks/useCaptureDriveStatus";
 import { captureDialogAtom } from "@/app/lib/capture/captureFlow";
 import { CAPTURES_ROUTE } from "@/app/lib/routes";
 import { fileDetailsPanelAtom } from "@/app/lib/global-atoms/fileDetailsAtoms";
-import { activeSubMenuItemAtom } from "@/app/components/sidebar/sideBarAtoms";
 import { freeRecordingsUsed, useFreePlanNotice } from "@/app/lib/capture/freePlanNotice";
 import { cn } from "@/lib/utils";
 
@@ -44,15 +42,11 @@ export const CAPTURES_TITLE = "Captures";
  */
 export default function CapturesView() {
   const { data: status, isLoading, isError, refetch } = useCaptureDriveStatus();
-  const setActiveSubMenuItem = useSetAtom(activeSubMenuItemAtom);
   const setFileDetails = useSetAtom(fileDetailsPanelAtom);
   const setDialog = useSetAtom(captureDialogAtom);
 
-  useEffect(() => {
-    setActiveSubMenuItem("");
-    // A file's details belong to the page they were opened on.
-    return () => setFileDetails(null);
-  }, [setActiveSubMenuItem, setFileDetails]);
+  // A file's details belong to the page they were opened on.
+  useEffect(() => () => setFileDetails(null), [setFileDetails]);
 
   const label = status?.state === "ready" ? status.label : null;
   const remote = status?.state === "ready" ? status.remote : false;
@@ -75,20 +69,14 @@ export default function CapturesView() {
   const freePlan = useFreePlanNotice();
   const recordingsUsed = freePlan ? freeRecordingsUsed(freePlan) : null;
 
-  // The top bar names the page, as on My Drive and Starred; without it the
-  // bar kept the default "Welcome to Hippius Drive".
+  // The top bar names the page, so it is not written again here. Record and
+  // Screenshot are in the drive's own toolbar, and before the drive exists in
+  // the card that offers to make it.
   return (
     <DashboardTitleWrapper mainText={CAPTURES_TITLE}>
-      <PageHeader
-        title={CAPTURES_TITLE}
-        hideStats
-        className="!shadow-none"
-        // In the drive, Record and Screenshot sit in its own toolbar, as on
-        // every drive; before it exists they are here and in the card.
-        actions={route ? null : <CaptureButtons />}
-      />
+      <h1 className="sr-only">{CAPTURES_TITLE}</h1>
       {recordingsUsed && (
-        <p data-testid="captures-free-recordings" className="px-3 pb-2 text-body-03 text-drive-text-subtle">
+        <p data-testid="captures-free-recordings" className="px-4 pb-1 pt-2 text-body-03 text-drive-text-subtle">
           {recordingsUsed}
         </p>
       )}
@@ -99,7 +87,7 @@ export default function CapturesView() {
           <DriveContainer key={`${route.pinned?.label}:${route.pinned?.remote}:${route.pinned?.folder ?? ""}`} />
         </DriveRouteContext.Provider>
       ) : (
-        <div className="flex flex-col gap-3 px-3 pb-10">
+        <div className="flex flex-col gap-3 px-3 pb-10 pt-2">
           {status?.state === "pending" && (
             <div role="status" className={NOTE}>
               <HardDrive

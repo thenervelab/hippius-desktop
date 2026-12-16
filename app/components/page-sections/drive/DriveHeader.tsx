@@ -1,7 +1,7 @@
 "use client";
 
 import { FC, ReactNode, useState } from "react";
-import { Button, Icons, RefreshButton, SearchInput } from "@/components/ui";
+import { RefreshButton, SearchInput } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import UploadFileHost, { type UploadFileHostRef } from "./UploadFileHost";
 import StorageStateList from "./storage-stats";
@@ -15,22 +15,19 @@ import { FolderSharingHeaderMark } from "./FolderSharingMark";
 import SyncFolderBreadcrumb, {
   BreadcrumbSegment,
 } from "./SyncFolderBreadcrumb";
-import { useFilesNavigation } from "@/lib/hooks/useFilesNavigation";
 import { useTriggerSync } from "@/app/lib/hooks/useTriggerSync";
 
-import useNavigationLoader from "@/app/lib/hooks/useNavigationLoader";
 import StartSyncingButton from "@/app/components/StartSyncingButton";
 import FilterPills from "./FilterPills";
 import type { UploaderOption } from "./AddedByFilter";
 import type { FileExtension } from "@/app/lib/utils/fileTypeMapper";
 import type { DateRange } from "@/app/lib/types/dateRange";
-import { resolveUploadAction, SECONDARY_PILL_CLASSES } from "./uploadActions";
+import { resolveUploadAction } from "./uploadActions";
 import OpenFolderMenu from "./OpenFolderMenu";
 import CaptureButtons from "@/app/components/capture/CaptureButtons";
 import ViewModeToggle from "./ViewModeToggle";
 
 interface DriveHeaderProps {
-  isRecentFiles?: boolean;
   isRefetching?: boolean;
   isFetching?: boolean;
   formattedStorageSize: string;
@@ -46,21 +43,17 @@ interface DriveHeaderProps {
   refetchUserFiles: () => void;
   /** Opens the upload dialog for this view (the New and right-click menus). */
   uploadFileRef: React.RefObject<UploadFileHostRef | null>;
-  privateFileCount?: number;
-  publicFileCount?: number;
   isSyncPathEmpty?: boolean;
   /** No local upload dialog here: a drive that is not synced on this
    *  computer has no local folder to drop files into. Its uploads go straight
    *  to the server from the New and right-click menus (`DriveContent`). */
   hideUploads?: boolean;
   onStartSyncing?: () => void;
-  hasNoSyncPaths?: boolean;
   /** When true, the header "Start Syncing" button is dimmed and its
    *  click is rerouted to the billing plans page — without credits the
    *  sync flow can't succeed anyway, so the button doubles as the
    *  top-up entry point. */
   isStorageFull?: boolean;
-  onNavigateToSettings?: () => void;
   // Filter props — single-select extension + date-range match console UX.
   selectedFileExtension?: FileExtension;
   selectedDateRange?: DateRange;
@@ -130,7 +123,6 @@ interface DriveHeaderProps {
 }
 
 const DriveHeader: FC<DriveHeaderProps> = ({
-  isRecentFiles = false,
   isRefetching = false,
   isFetching = false,
   formattedStorageSize,
@@ -147,9 +139,7 @@ const DriveHeader: FC<DriveHeaderProps> = ({
   isSyncPathEmpty = false,
   hideUploads = false,
   onStartSyncing,
-  hasNoSyncPaths = false,
   isStorageFull = false,
-  onNavigateToSettings,
   // Filter props
   selectedFileExtension,
   selectedDateRange,
@@ -191,40 +181,30 @@ const DriveHeader: FC<DriveHeaderProps> = ({
     onSetFolderUploadOpen ?? setIsFolderUploadOpenLocal;
   const triggerSync = useTriggerSync();
 
-  const { navigateToFilesView } = useFilesNavigation();
-  const { push } = useNavigationLoader();
+  // At the root of a page pinned to one drive (Captures) the top bar already
+  // says where this is: no trail, and no menu, whose one item there is the
+  // sidebar's Shared.
+  const atPinnedRoot = hideBreadcrumbRoot && breadcrumbSegments.length <= 1;
 
-  const handleViewAllFiles = () => {
-    navigateToFilesView();
-    push("/files");
-  };
-
-  // On the Drive page the trail is the page's title. A page with a title of
-  // its own (Captures, Shared Drives, Starred) keeps it as a small line.
-  const trailIsPageTitle = !hideBreadcrumbRoot && !breadcrumbRootLabel;
+  // What the panel's search looks through, which tells it from the top bar's
+  // search of every drive. Inside a folder synced here it is that folder and
+  // what is under it; anything else is searched by drive.
+  const searchPlaceholder = isNested && !hideUploads ? "Search this folder" : "Search this drive";
 
   // Whether this view takes uploads through the local dialogs.
   const uploadAction = resolveUploadAction({
     hideUploads,
     isReadOnlyDrive,
-    isRecentFiles: Boolean(isRecentFiles),
-    hasNoSyncPaths: Boolean(hasNoSyncPaths),
     isSyncPathEmpty: Boolean(isSyncPathEmpty),
   });
 
   // Where the open drive has no folder on this computer yet. Uploads and
   // captures have no button here: both New menus add to the open folder.
-  const startSyncing = (isSyncPathEmpty || (isRecentFiles && hasNoSyncPaths)) && (
+  const startSyncing = isSyncPathEmpty && (
     // Disabled, not a dialog on click, while storage is blocked. Drops still
     // explain via the dialog.
     <StartSyncingButton
-      onClick={
-        isStorageFull
-          ? undefined
-          : isRecentFiles && hasNoSyncPaths
-            ? onNavigateToSettings
-            : onStartSyncing
-      }
+      onClick={isStorageFull ? undefined : onStartSyncing}
       disabled={isStorageFull}
     />
   );
@@ -241,133 +221,115 @@ const DriveHeader: FC<DriveHeaderProps> = ({
     />
   );
 
+  const folderMenu = (
+    <OpenFolderMenu
+      onDownloadFolder={isNested ? onDownloadFolder : undefined}
+      isDownloadingFolder={isDownloadingFolder}
+    />
+  );
+
   const viewModeToggle = <ViewModeToggle viewMode={viewMode} setViewMode={setViewMode} />;
 
   return (
     <>
-      {isRecentFiles ? (
-        <FilesPanel
-          title="Recent Files"
-          controls={
-            <>
-              {refreshButton}
-              {viewModeToggle}
-              <Button
-                variant="defaultStable"
-                size="auto"
-                onClick={handleViewAllFiles}
-                className={SECONDARY_PILL_CLASSES}
-              >
-                View All Files
-                <Icons.ArrowRight className="size-[0.875rem]" />
-              </Button>
-              {startSyncing}
-            </>
-          }
-        >
-          {children}
-        </FilesPanel>
-      ) : (
-        <>
-          {/* Where this is. Anything beside it keeps the right edge with
-              `ml-auto`, not `justify-between`, which would leave it at the
-              START of a wrapped line, so it moved with the folder's depth. */}
-          <div
-            className={cn(
-              "flex w-full min-w-0 flex-wrap items-center gap-x-4 gap-y-2",
-              trailIsPageTitle ? "pb-5 pt-3" : "pb-3",
-            )}
-          >
-            <div className="flex min-w-0 flex-wrap items-center gap-2">
-              <SyncFolderBreadcrumb
-                segments={breadcrumbSegments}
-                onLocalClick={onBreadcrumbLocalClick ?? (() => {})}
-                hideRoot={hideBreadcrumbRoot}
-                rootLabel={breadcrumbRootLabel}
-                asPageTitle={trailIsPageTitle}
-                className="mt-0 mb-0"
-              />
-              <OpenFolderMenu
-                onDownloadFolder={isNested ? onDownloadFolder : undefined}
-                isDownloadingFolder={isDownloadingFolder}
-              />
-              <DriveSharingHeaderMark
-                label={openDriveLabel}
-                displayName={openDriveDisplayName}
-                browsedSharedDrive={browsedSharedDrive}
-              />
-              {/* Inside a folder shared on its own, that folder's mark. The
-                  drive mark above counts whole-drive people only, this one
-                  the folder's, so nobody is counted twice. */}
-              {isNested && !browsedSharedDrive ? (
-                <FolderSharingHeaderMark
-                  label={openDriveLabel}
-                  folderPath={nestedSubfolderPath}
-                />
-              ) : null}
-            </div>
-            {hideBreadcrumbRoot || startSyncing ? (
-              <div className="ml-auto flex flex-wrap items-center gap-3">
-                {/* The Captures page is where captures are taken, so it keeps
-                    its own buttons. */}
-                {hideBreadcrumbRoot && <CaptureButtons />}
-                {startSyncing}
-              </div>
-            ) : null}
+      {/* Where this is. Anything beside it keeps the right edge with
+          `ml-auto`, not `justify-between`, which would leave it at the
+          START of a wrapped line, so it moved with the folder's depth. */}
+      <div
+        className={cn(
+          "flex w-full min-w-0 flex-wrap items-center gap-x-4 gap-y-2",
+          atPinnedRoot ? "pb-3 pt-2" : "pb-5 pt-3",
+        )}
+      >
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          {!atPinnedRoot && (
+            <SyncFolderBreadcrumb
+              segments={breadcrumbSegments}
+              onLocalClick={onBreadcrumbLocalClick ?? (() => {})}
+              hideRoot={hideBreadcrumbRoot}
+              rootLabel={breadcrumbRootLabel}
+              className="mt-0 mb-0"
+            />
+          )}
+          {!atPinnedRoot && folderMenu}
+          <DriveSharingHeaderMark
+            label={openDriveLabel}
+            displayName={openDriveDisplayName}
+            browsedSharedDrive={browsedSharedDrive}
+          />
+          {/* Inside a folder shared on its own, that folder's mark. The
+              drive mark above counts whole-drive people only, this one
+              the folder's, so nobody is counted twice. */}
+          {isNested && !browsedSharedDrive ? (
+            <FolderSharingHeaderMark
+              label={openDriveLabel}
+              folderPath={nestedSubfolderPath}
+            />
+          ) : null}
+        </div>
+        {hideBreadcrumbRoot || startSyncing ? (
+          <div className="ml-auto flex flex-wrap items-center gap-3">
+            {/* The Captures page is where captures are taken, so it keeps
+                its own buttons. */}
+            {hideBreadcrumbRoot && <CaptureButtons />}
+            {/* At the root of Captures the menu sits with those buttons,
+                so no row holds only the menu. */}
+            {atPinnedRoot && isNested && onDownloadFolder && folderMenu}
+            {startSyncing}
           </div>
+        ) : null}
+      </div>
 
-          <FilesPanel
-            title="Files"
-            className="mb-2.5"
-            controls={
-              <>
-                {/* Stats are hidden inside a nested folder: the totals
-                    relate to the active sync drive as a whole, which is
-                    a confusing reference once the user has dived in. */}
-                {!isNested && (
-                  <StorageStateList
-                    storageUsed={formattedStorageSize}
-                    storageLabel={storageLabel}
-                    numberOfFiles={allFilteredDataLength ?? 0}
-                  />
-                )}
-                <FilterPills
-                  selectedFileExtension={selectedFileExtension}
-                  selectedDateRange={selectedDateRange}
-                  selectedFileSizes={selectedFileSizes}
-                  excludedOnly={excludedOnly}
-                  onFileExtensionChange={onFileExtensionChange}
-                  onDateRangeChange={onDateRangeChange}
-                  onFileSizesChange={onFileSizesChange}
-                  onExcludedOnlyChange={onExcludedOnlyChange}
-                  showExcludedFilter={showExcludedFilter}
-                  addedByOptions={addedByOptions}
-                  selectedUploadedBy={selectedUploadedBy}
-                  onUploadedByChange={onUploadedByChange}
-                />
-                <SearchInput
-                  value={searchTerm}
-                  onChange={handleSearchChange}
-                  placeholder="Search file"
-                  className="w-[180px]"
-                />
-                {refreshButton}
-                {viewModeToggle}
-              </>
-            }
-            chips={
-              activeFilters.length > 0 ? (
-                <FilterChips
-                  filters={activeFilters}
-                  onRemoveFilter={handleRemoveFilter}
-                />
-              ) : null
-            }
-          >
-            {children}
-          </FilesPanel>
-        </>
-      )}
+      <FilesPanel
+        title="Files"
+        className="mb-2.5"
+        controls={
+          <>
+            {/* Stats are hidden inside a nested folder: the totals
+                relate to the active sync drive as a whole, which is
+                a confusing reference once the user has dived in. */}
+            {!isNested && (
+              <StorageStateList
+                storageUsed={formattedStorageSize}
+                storageLabel={storageLabel}
+                numberOfFiles={allFilteredDataLength ?? 0}
+              />
+            )}
+            <FilterPills
+              selectedFileExtension={selectedFileExtension}
+              selectedDateRange={selectedDateRange}
+              selectedFileSizes={selectedFileSizes}
+              excludedOnly={excludedOnly}
+              onFileExtensionChange={onFileExtensionChange}
+              onDateRangeChange={onDateRangeChange}
+              onFileSizesChange={onFileSizesChange}
+              onExcludedOnlyChange={onExcludedOnlyChange}
+              showExcludedFilter={showExcludedFilter}
+              addedByOptions={addedByOptions}
+              selectedUploadedBy={selectedUploadedBy}
+              onUploadedByChange={onUploadedByChange}
+            />
+            <SearchInput
+              value={searchTerm}
+              onChange={handleSearchChange}
+              placeholder={searchPlaceholder}
+              className="w-[180px]"
+            />
+            {refreshButton}
+            {viewModeToggle}
+          </>
+        }
+        chips={
+          activeFilters.length > 0 ? (
+            <FilterChips
+              filters={activeFilters}
+              onRemoveFilter={handleRemoveFilter}
+            />
+          ) : null
+        }
+      >
+        {children}
+      </FilesPanel>
 
       {uploadAction === "enabled" && (
         <UploadFileHost

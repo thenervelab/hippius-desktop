@@ -1,6 +1,8 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
+
+import { Button } from '@/components/ui/button';
 
 export default function Error({
     error,
@@ -10,97 +12,85 @@ export default function Error({
     reset: () => void;
 }) {
     useEffect(() => {
-        // Log the error to console with full details
-        console.error('❌ APPLICATION ERROR:', {
+        // Without the address: it can belong to a sign-in.
+        console.error('Application error:', {
             message: error.message,
             stack: error.stack,
             digest: error.digest,
             name: error.name,
             cause: error.cause,
         });
-
-        // Also log to a visible alert for debugging
-        if (typeof window !== 'undefined') {
-            const errorDetails = `
-Error: ${error.message}
-Stack: ${error.stack}
-Digest: ${error.digest || 'N/A'}
-URL: ${window.location.href}
-      `.trim();
-
-            console.log('Full error details:', errorDetails);
-        }
     }, [error]);
 
+    // What "Copy details" puts on the clipboard: the message, the stack and
+    // the digest. Not the address, which a sign-in link could make carry a
+    // token.
+    const details = [
+        `Error: ${error.message}`,
+        error.stack ? `Stack:\n${error.stack}` : null,
+        error.digest ? `Digest: ${error.digest}` : null,
+    ]
+        .filter(Boolean)
+        .join('\n\n');
+
+    const [copied, setCopied] = useState(false);
+    const resetTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    useEffect(
+        () => () => {
+            if (resetTimer.current) clearTimeout(resetTimer.current);
+        },
+        [],
+    );
+
+    const copyDetails = async () => {
+        try {
+            await navigator.clipboard.writeText(details);
+        } catch {
+            return;
+        }
+        setCopied(true);
+        if (resetTimer.current) clearTimeout(resetTimer.current);
+        resetTimer.current = setTimeout(() => setCopied(false), 2000);
+    };
+
     return (
-        <div className="flex items-center justify-center min-h-screen bg-grey-100 p-8">
-            <div className="max-w-2xl w-full space-y-6 bg-white rounded-lg shadow-lg p-8">
-                <div className="space-y-2">
-                    <h2 className="text-2xl font-bold text-error-70">
-                        Application Error
+        <div className="flex min-h-screen items-center justify-center bg-drive-canvas p-8">
+            <div className="flex w-full max-w-md flex-col gap-6 rounded-panel border border-drive-border bg-drive-overlay p-6 shadow-overlay">
+                <div className="flex flex-col gap-1">
+                    <h2 className="text-[18px] font-medium leading-[22px] tracking-[-0.36px] text-drive-text">
+                        Something went wrong
                     </h2>
-                    <p className="text-grey-40">
-                        A client-side exception has occurred
+                    <p className="text-body-03 text-drive-text-muted">
+                        Your files are safe. Try again, or restart Hippius if it keeps happening.
                     </p>
                 </div>
 
-                <div className="bg-grey-95 rounded-lg p-4 space-y-2">
-                    <div className="text-sm">
-                        <span className="font-semibold text-grey-20">Error:</span>
-                        <pre className="mt-2 text-xs text-grey-30 overflow-x-auto whitespace-pre-wrap break-words">
-                            {error.message}
-                        </pre>
-                    </div>
+                <details className="group rounded-lg border border-drive-border bg-drive-muted px-3 py-2">
+                    <summary className="cursor-pointer select-none text-body-03 text-drive-text">
+                        Details
+                    </summary>
+                    <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words font-mono text-body-04 text-drive-text-muted">
+                        {details}
+                    </pre>
+                </details>
 
-                    {error.stack && (
-                        <div className="text-sm">
-                            <span className="font-semibold text-grey-20">Stack Trace:</span>
-                            <pre className="mt-2 text-xs text-grey-30 overflow-x-auto whitespace-pre-wrap break-words max-h-64 overflow-y-auto">
-                                {error.stack}
-                            </pre>
-                        </div>
-                    )}
-
-                    {error.digest && (
-                        <div className="text-sm">
-                            <span className="font-semibold text-grey-20">Digest:</span>
-                            <pre className="mt-2 text-xs text-grey-30">{error.digest}</pre>
-                        </div>
-                    )}
-
-                    {typeof window !== 'undefined' && (
-                        <div className="text-sm">
-                            <span className="font-semibold text-grey-20">Current URL:</span>
-                            <pre className="mt-2 text-xs text-grey-30 overflow-x-auto whitespace-pre-wrap break-words">
-                                {window.location.href}
-                            </pre>
-                        </div>
-                    )}
-                </div>
-
-                <div className="flex gap-4">
-                    <button
+                <div className="flex justify-end gap-2.5">
+                    <Button
+                        type="button"
+                        variant="plain"
+                        size="compact"
+                        onClick={copyDetails}
+                    >
+                        {copied ? 'Copied' : 'Copy details'}
+                    </Button>
+                    <Button
+                        type="button"
+                        variant="primary"
+                        size="compact"
                         onClick={reset}
-                        className="px-4 py-2 bg-primary-50 text-white rounded-lg hover:bg-primary-60 transition-colors"
                     >
-                        Try Again
-                    </button>
-                    <button
-                        onClick={() => window.location.href = '/login'}
-                        className="px-4 py-2 bg-grey-80 text-grey-20 rounded-lg hover:bg-grey-70 transition-colors"
-                    >
-                        Go to Login
-                    </button>
-                </div>
-
-                <div className="text-xs text-grey-50 pt-4 border-t border-grey-90">
-                    <p>💡 <strong>Debugging tips:</strong></p>
-                    <ul className="list-disc list-inside mt-2 space-y-1">
-                        <li>Open DevTools Console (Cmd+Option+I on Mac)</li>
-                        <li>Check for red error messages</li>
-                        <li>Look for failed network requests in the Network tab</li>
-                        <li>Check localStorage and sessionStorage in Application tab</li>
-                    </ul>
+                        Try again
+                    </Button>
                 </div>
             </div>
         </div>

@@ -14,6 +14,7 @@ import { AccessKeyLoginForm } from "./AccessKeyLoginForm";
 import { RecoverAccountDialog } from "./RecoverAccountDialog";
 import { getVersion } from "@tauri-apps/api/app";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useWalletAuth } from "@/app/lib/wallet-auth-context";
 import { AuthCard, AuthLegal } from "./AuthCard";
 import { Button } from "@/components/ui/button";
 
@@ -32,6 +33,7 @@ export function LoginForm({
   const [showRecover, setShowRecover] = useState(false);
   const [version, setVersion] = useState<string>("");
   const router = useRouter();
+  const { isAuthenticated } = useWalletAuth();
 
   // Dev OAuth callback URL injector. In `pnpm tauri:dev` / `pnpm tauri:static`
   // builds the macOS deep-link routing to `hippiusapp://` usually points at the
@@ -85,30 +87,6 @@ export function LoginForm({
     }
   };
 
-  // ✅ Deep link debug state (temporary)
-  // const [dlRaw, setDlRaw] = useState<string | null>(null);
-  // const [dlLogs, setDlLogs] = useState<string[]>([]);
-
-  // const addDlLog = (msg: string) => {
-  //     const t = new Date().toISOString().split("T")[1].slice(0, 12);
-  //     setDlLogs((p) => [...p, `[${t}] ${msg}`]);
-  // };
-
-  // const dlParsed = useMemo(() => {
-  //     if (!dlRaw) return null;
-  //     try {
-  //         const u = new URL(dlRaw);
-  //         return {
-  //             scheme: u.protocol.replace(":", ""),
-  //             host: u.host,
-  //             path: u.pathname,
-  //             params: Object.fromEntries(u.searchParams.entries()),
-  //         };
-  //     } catch {
-  //         return { raw: dlRaw };
-  //     }
-  // }, [dlRaw]);
-
   useEffect(() => {
     getVersion().then((v) => setVersion(v));
   }, []);
@@ -125,6 +103,15 @@ export function LoginForm({
   // this page was NOT mounted (the /auth/callback error screen, the
   // splash, the home page) was silently dropped (audit M-3).
 
+
+  // Still signed in: the form was opened from the app to unlock this computer.
+  // The way back is the app, not the sign-in options, whose callbacks are
+  // ignored while a session is live (DeepLinkListener).
+  if (showAccessKeyForm && isAuthenticated) {
+    return (
+      <AccessKeyLoginForm onBack={() => router.replace("/")} backLabel="Back to Hippius" />
+    );
+  }
 
   if (showAccessKeyForm) {
     return <AccessKeyLoginForm onBack={() => setShowAccessKeyForm(false)} />;

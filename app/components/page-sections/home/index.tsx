@@ -1,9 +1,3 @@
-import { useEffect } from "react";
-import { useSetAtom } from "jotai";
-import {
-  activeSubMenuItemAtom,
-  isViewingRecentFilesAtom,
-} from "@/app/components/sidebar/sideBarAtoms";
 import DashboardTitleWrapper from "@/components/dashboard-title-wrapper";
 import PageHeader from "./PageHeader";
 import StorageOverviewCard from "./storage-overview";
@@ -13,18 +7,6 @@ import OverQuotaBanner from "./OverQuotaBanner";
 import OverviewFiles from "./OverviewFiles";
 
 const Home: React.FC = () => {
-  const setActiveSubMenuItem = useSetAtom(activeSubMenuItemAtom);
-  const setIsViewingRecentFiles = useSetAtom(isViewingRecentFilesAtom);
-
-  useEffect(() => {
-    setActiveSubMenuItem("");
-    setIsViewingRecentFiles(true);
-
-    return () => {
-      setIsViewingRecentFiles(false);
-    };
-  }, [setActiveSubMenuItem, setIsViewingRecentFiles]);
-
   return (
     <>
       <DashboardTitleWrapper mainText="Overview">

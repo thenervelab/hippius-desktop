@@ -1,3 +1,4 @@
+
 /**
  * Drive storage plans (`/api/drive/...`).
  *
@@ -13,8 +14,6 @@ export type DriveSubscriptionStatus = "active" | "past_due" | "canceled";
 export type DriveManagedBy = "console" | "stripe" | "app_store" | "play_store";
 /** How the credits that pay the plan get onto the account. */
 export type DriveFunding = "credits" | "card";
-/** How to pay a subscribe: from the balance, or by card via Stripe Checkout. */
-export type DrivePaymentRail = "credits" | "card";
 
 export interface DriveSavedCard {
   id: string;
@@ -157,12 +156,6 @@ export function hasSharedTeamDrive(plan: DrivePlan): boolean {
 /** The plan the user is on when they hold no subscription. */
 export const DEFAULT_PLAN_CODE: DrivePlanCode = "free";
 
-export function planPrice(plan: DrivePlan, period: DriveBillingPeriod): number {
-  return period === "annual"
-    ? plan.price_credits_annual
-    : plan.price_credits_monthly;
-}
-
 /**
  * What is actually charged on the first payment. The annual price is quoted
  * per month, so a year costs twelve of them.
@@ -220,28 +213,6 @@ export function formatPlanStorage(bytes: number): string {
   return `${parseFloat(value.toFixed(2))} ${units[i]}`;
 }
 
-/**
- * `next_charge_unix_day` counts days since the epoch, so it is read in UTC.
- * Multiplying into a local date would land on the previous day for anyone
- * west of Greenwich.
- */
-export function nextChargeDate(sub: DriveSubscription | undefined): Date | null {
-  const day = sub?.next_charge_unix_day;
-  if (typeof day !== "number" || day <= 0) return null;
-  return new Date(day * 86_400_000);
-}
-
-export function formatNextCharge(sub: DriveSubscription | undefined): string | null {
-  const date = nextChargeDate(sub);
-  if (!date) return null;
-  return date.toLocaleDateString(undefined, {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    timeZone: "UTC",
-  });
-}
-
 /** Where a subscription has to be managed, for the rails we cannot touch. */
 const MANAGED_BY_LABEL: Record<DriveManagedBy, string> = {
   console: "Hippius Console",
@@ -270,16 +241,4 @@ export function currentPlanCode(sub: DriveSubscription | undefined): DrivePlanCo
   if (!sub?.active) return DEFAULT_PLAN_CODE;
   const code = sub.plan as DrivePlanCode | undefined;
   return code && code in PLAN_RANK ? code : DEFAULT_PLAN_CODE;
-}
-
-/** Words for the renewal, from the card info the API sends with the subscription. */
-export function describeCardRenewal(sub: DriveSubscription | undefined): string | null {
-  const card = sub?.card;
-  if (!card || sub?.funding !== "card") return null;
-  const when = card.next_charge.date ?? "the next renewal";
-  if (!card.saved) return `No card on file: the renewal on ${when} needs a card or credits.`;
-  const c = `${card.saved.brand} •••• ${card.saved.last4}`;
-  if (card.next_charge.covered_by_balance) return `Renews on ${when} from your balance; ${c} stays saved at Stripe.`;
-  if (card.next_charge.topup_planned) return `${c} will be charged before the renewal on ${when}.`;
-  return `Renews on ${when}.`;
 }

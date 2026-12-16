@@ -9,13 +9,11 @@ export function useExpandedFolders({
   normalizedSubfolderPath,
   searchTerm,
   activeFilterCount,
-  isRecentFiles,
 }: {
   allFiles: FormattedUserFile[];
   normalizedSubfolderPath: string;
   searchTerm: string | undefined;
   activeFilterCount: number | undefined;
-  isRecentFiles: boolean;
 }) {
   const getFolderKey = useCallback(
     (file: FormattedUserFile, basePath = normalizedSubfolderPath) => {
@@ -52,7 +50,7 @@ export function useExpandedFolders({
 
   useEffect(() => {
     setExpandedFolders({});
-  }, [searchTerm, activeFilterCount, normalizedSubfolderPath, isRecentFiles]);
+  }, [searchTerm, activeFilterCount, normalizedSubfolderPath]);
 
   /** Open a folder row that is closed (hovered mid-drag). */
   const expandFolder = (file: FormattedUserFile) => {

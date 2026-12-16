@@ -1,8 +1,9 @@
-import type { ReactNode } from "react";
+import { isValidElement, type ComponentProps, type ReactNode } from "react";
 import { RotateCw } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { SkeletonBlock } from "@/components/ui/SkeletonLoader";
+import ToggleSwitch from "@/components/ui/ToggleSwitch";
 import { cn } from "@/lib/utils";
 
 /**
@@ -57,6 +58,10 @@ export const SETTING_ROW_CLASS =
  * right edge, where every row's control lines up. A `sub` row belongs to the
  * row above it (it only means something while that one is on) and is indented
  * under it. A control that does not fit drops under the words.
+ *
+ * A row whose control is one switch is that switch's label, so a click
+ * anywhere on it flips it. Not with something `below`, which holds text to
+ * read and buttons of its own.
  */
 export function SettingRow({
   title,
@@ -78,12 +83,17 @@ export function SettingRow({
   /** Name the row as a group for assistive tech (and tests) by its title. */
   group?: boolean;
 }) {
+  const toggle =
+    !group && !below && isValidElement<ComponentProps<typeof ToggleSwitch>>(control) && control.type === ToggleSwitch
+      ? control
+      : null;
+  const Row = toggle ? "label" : "div";
   return (
-    <div
+    <Row
       role={group ? "group" : undefined}
       aria-label={group && typeof title === "string" ? title : undefined}
       data-setting-row={sub ? "sub" : "top"}
-      className={cn(SETTING_ROW_CLASS, sub && "pl-6")}
+      className={cn(SETTING_ROW_CLASS, sub && "pl-6", toggle && !toggle.props.disabled && "cursor-pointer")}
     >
       <div className="flex min-w-0 flex-1 basis-[240px] flex-col">
         <p className="break-words text-body-02 text-drive-text">{title}</p>
@@ -97,7 +107,7 @@ export function SettingRow({
       {control && (
         <div className="flex max-w-full shrink-0 flex-wrap items-center justify-end gap-2">{control}</div>
       )}
-    </div>
+    </Row>
   );
 }
 
@@ -131,17 +141,33 @@ export function SettingLoadError({
   );
 }
 
-/** Where rows will be while they load, at a row's own height. */
+/** What a row holds while it loads, at a row's own height. */
+const rowBones = (
+  <>
+    <div className="flex min-w-0 flex-col gap-2 py-1">
+      <SkeletonBlock className="h-4 w-44 max-w-full" />
+      <SkeletonBlock className="h-3 w-64 max-w-full" />
+    </div>
+    <SkeletonBlock className="h-5 w-9" />
+  </>
+);
+
+/** One loading row among others that are already there. */
+export function SettingRowSkeleton({ label = "Loading" }: { label?: string }) {
+  return (
+    <div role="status" aria-busy="true" aria-label={label} className={SETTING_ROW_CLASS}>
+      {rowBones}
+    </div>
+  );
+}
+
+/** Where a group's rows will be while they load. */
 export function SettingRowsSkeleton({ rows = 1, label = "Loading" }: { rows?: number; label?: string }) {
   return (
     <div role="status" aria-busy="true" aria-label={label} className="divide-y divide-drive-border">
       {Array.from({ length: rows }, (_, i) => (
         <div key={i} className={SETTING_ROW_CLASS}>
-          <div className="flex min-w-0 flex-col gap-2 py-1">
-            <SkeletonBlock className="h-4 w-44 max-w-full" />
-            <SkeletonBlock className="h-3 w-64 max-w-full" />
-          </div>
-          <SkeletonBlock className="h-5 w-9" />
+          {rowBones}
         </div>
       ))}
     </div>

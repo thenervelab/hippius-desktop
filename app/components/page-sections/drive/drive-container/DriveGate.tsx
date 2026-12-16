@@ -2,18 +2,15 @@
 
 import type { ReactNode } from "react";
 
-import * as Typography from "@/components/ui/typography";
-import { errorMessage } from "@/lib/utils/errorUtils";
-
 import CardViewSkeleton from "../card-view/CardViewSkeleton";
 import DriveOnboarding from "../DriveOnboarding";
+import FilesLoadError from "../FilesLoadError";
 import FilesTableSkeleton from "../files-table/FilesTableSkeleton";
 import type { DriveNavigation } from "./useDriveNavigation";
 import type { DriveRouteState } from "./useDriveRouteState";
 import type { DriveSetup } from "./useDriveSetup";
 
 interface DriveGateProps {
-  isRecentFiles: boolean;
   viewMode: "list" | "card";
   /** The drive table's Added by column, so the skeleton lines up with it. */
   showUploadedBy: boolean;
@@ -32,7 +29,6 @@ interface DriveGateProps {
  * folder list with its sync setup. Otherwise the files (`children`).
  */
 export default function DriveGate({
-  isRecentFiles,
   viewMode,
   showUploadedBy,
   error,
@@ -62,41 +58,21 @@ export default function DriveGate({
 
   if (shouldShowLoading) {
     return viewMode === "card" ? (
-      <CardViewSkeleton isRecentFiles={isRecentFiles} />
+      <CardViewSkeleton />
     ) : (
-      <FilesTableSkeleton
-        isRecentFiles={isRecentFiles}
-        showUploadedBy={showUploadedBy}
-      />
+      <FilesTableSkeleton showUploadedBy={showUploadedBy} />
     );
   }
-  if (error && !isRecentFiles && !isNested) {
+  if (error && !isNested) {
     // `useUserFiles` exposes a terminal error (after TanStack Query's
     // retry budget is exhausted or the 15 s wall-clock cap in the
     // query fires). Without an explicit branch here the page stayed
     // blank with only the reauth banner at the top, which the user
     // reported as "loads indefinitely without displaying any content".
-    return (
-      <div className="flex flex-col items-center justify-center py-16 px-4 text-center">
-        <Typography.P size="md" className="font-medium text-error-60 mb-2">
-          Couldn&apos;t load your files right now.
-        </Typography.P>
-        <Typography.P size="sm" className="text-grey-50 max-w-md">
-          {errorMessage(error)}
-        </Typography.P>
-        <button
-          type="button"
-          className="mt-6 text-sm font-medium text-primary-50 hover:text-primary-40"
-          onClick={onRetry}
-        >
-          Try again
-        </button>
-      </div>
-    );
+    return <FilesLoadError error={error} onRetry={onRetry} />;
   }
   if (
     isSyncPathConfigured === false &&
-    !isRecentFiles &&
     !isNested &&
     !isRemoteRoot &&
     !isLocalDriveOpen
@@ -116,7 +92,6 @@ export default function DriveGate({
   }
   if (
     showCurrentStartSyncingSelector &&
-    !isRecentFiles &&
     !isNested &&
     !isRemoteRoot
   ) {
@@ -133,7 +108,7 @@ export default function DriveGate({
       />
     );
   }
-  if (isOnLocalView && !isRecentFiles && !isNested && !isRemoteRoot) {
+  if (isOnLocalView && !isNested && !isRemoteRoot) {
     // User clicked the "Local" breadcrumb segment. Reuses DriveOnboarding
     // for the cards view, but here we also pass `onSelectFolder` so a
     // card click switches the active folder instead of just opening the

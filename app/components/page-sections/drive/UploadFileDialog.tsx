@@ -1,8 +1,6 @@
-import { FilePlus2 } from "lucide-react";
-
 import UploadFilesFlow from "./upload-files-flow";
 import PrivacyBadge from "@/components/ui/PrivacyBadge";
-import { FramedDialog } from "@/components/ui/FramedDialog";
+import Dialog from "@/components/ui/Dialog";
 import { UPLOAD_FILE_LABEL } from "./uploadActions";
 
 export interface NestedUploadTarget {
@@ -31,14 +29,12 @@ export interface NestedUploadTarget {
 export default function UploadFileDialog({
   open,
   onClose,
-  initialFiles = null,
   initialPaths = null,
   defaultFolderLabel,
   nestedUpload,
 }: {
   open: boolean;
   onClose: () => void;
-  initialFiles?: FileList | null;
   initialPaths?: string[] | null;
   defaultFolderLabel?: string | null;
   /**
@@ -48,18 +44,15 @@ export default function UploadFileDialog({
   nestedUpload?: NestedUploadTarget;
 }) {
   return (
-    <FramedDialog
+    <Dialog
       open={open}
       onClose={onClose}
       title={UPLOAD_FILE_LABEL}
-      icon={<FilePlus2 className="size-4 text-white" />}
-      maxWidth="max-w-[653px]"
+      layer="gate"
+      size="lg"
     >
-      {/* Section label row, matches the Figma layout. */}
-      <div className="mb-2.5 flex items-center justify-between gap-2">
-        <span className="font-geist text-sm font-medium text-grey-60 dark:text-grey-dark-600 tracking-[-0.28px]">
-          {UPLOAD_FILE_LABEL}
-        </span>
+      {/* The title already says what this is; the badge says it is private. */}
+      <div className="flex justify-end">
         <PrivacyBadge variant="file" />
       </div>
 
@@ -71,7 +64,6 @@ export default function UploadFileDialog({
           subfolder={nestedUpload.subfolder}
           syncBasePath={nestedUpload.syncBasePath}
           driveLabel={nestedUpload.driveLabel}
-          initialFiles={initialFiles}
           initialPaths={initialPaths}
           onSuccess={() => {
             nestedUpload.onSuccess?.();
@@ -83,11 +75,10 @@ export default function UploadFileDialog({
         <UploadFilesFlow
           key="upload-file"
           reset={onClose}
-          initialFiles={initialFiles}
           initialPaths={initialPaths}
           defaultFolderLabel={defaultFolderLabel}
         />
       )}
-    </FramedDialog>
+    </Dialog>
   );
 }

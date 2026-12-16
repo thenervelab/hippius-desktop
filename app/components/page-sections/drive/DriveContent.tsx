@@ -9,10 +9,10 @@ import FilesTableSkeleton from "./files-table/FilesTableSkeleton";
 import CardViewSkeleton from "./card-view/CardViewSkeleton";
 import CardView from "./card-view";
 import FilesNoEntriesFound from "./files-table/FilesNoEntriesFound";
+import FilesLoadError from "./FilesLoadError";
 import DriveEmptyStatePlans from "@/components/page-sections/drive-plans/DriveEmptyStatePlans";
 import { ActiveFilter } from "@/lib/utils/fileFilterUtils";
 import ConfirmationDialog from "@/app/components/ConfirmationDialog";
-import { Trash2 } from "lucide-react";
 import { UnifiedMediaDialog } from "./file-preview";
 import { toast } from "sonner";
 import { useFileViewShared } from "./shared/FileViewUtils";
@@ -41,7 +41,6 @@ import { useFileSelection } from "@/app/contexts/FileSelectionContext";
 import TrashNowHost from "./TrashNowHost";
 
 interface DriveContentProps {
-  isRecentFiles?: boolean;
   /** The rows are the account's drives (Overview), not what is in one. */
   listsDrives?: boolean;
   isLoading: boolean;
@@ -75,6 +74,10 @@ interface DriveContentProps {
   /** The typed term is too short for the server-side search that backs this
    *  view, so the empty list means "not searched", not "no matches". */
   searchTermTooShort?: boolean;
+  /** The open folder, or the search in it, could not be read: an empty list
+   *  then means "not known", and says so. */
+  loadError?: unknown;
+  onRetryLoad?: () => void;
   onSyncPathConfigured?: () => void;
   onUploadFile?: () => void;
   onAddFolder?: () => void;
@@ -95,7 +98,6 @@ interface DriveContentProps {
 }
 
 const DriveContent: FC<DriveContentProps> = ({
-  isRecentFiles = false,
   listsDrives = false,
   isLoading,
   filteredData,
@@ -117,6 +119,8 @@ const DriveContent: FC<DriveContentProps> = ({
   isStorageFull = false,
   isRemoteView = false,
   searchTermTooShort = false,
+  loadError,
+  onRetryLoad,
   onSyncPathConfigured,
   onUploadFile,
   onAddFolder,
@@ -260,7 +264,7 @@ const DriveContent: FC<DriveContentProps> = ({
       // question the user is no longer asking, and registering a NEW sync
       // folder from inside another one reads as doing something to the
       // folder they are looking at.
-      onSyncFolder: isRecentFiles || listsDrives ? onAddSyncFolder : undefined,
+      onSyncFolder: listsDrives ? onAddSyncFolder : undefined,
       uploadsBlocked: isStorageFull,
       newFolderTarget,
       readOnly,
@@ -272,7 +276,6 @@ const DriveContent: FC<DriveContentProps> = ({
       canUpload,
       onUploadFile,
       onAddFolder,
-      isRecentFiles,
       listsDrives,
       onAddSyncFolder,
       newFolderTarget,
@@ -288,16 +291,18 @@ const DriveContent: FC<DriveContentProps> = ({
     if (isLoading) {
       return viewMode === "card" ? (
         <CardViewSkeleton
-          isRecentFiles={isRecentFiles}
-          cards={skeletonRows ?? (isRecentFiles ? 4 : 8)}
+          cards={skeletonRows ?? 8}
         />
       ) : (
         <FilesTableSkeleton
-          isRecentFiles={isRecentFiles}
-          rows={skeletonRows ?? (isRecentFiles ? 5 : 8)}
+          rows={skeletonRows ?? 8}
           showUploadedBy={showUploadedBy}
         />
       );
+    }
+
+    if (loadError && onRetryLoad && !filteredData.length) {
+      return <FilesLoadError error={loadError} onRetry={onRetryLoad} />;
     }
 
     if (
@@ -310,7 +315,6 @@ const DriveContent: FC<DriveContentProps> = ({
       return (
         <>
           <FilesNoEntriesFound
-            isRecentFiles={isRecentFiles}
             isSyncPathConfigured={!isSyncPathEmpty}
             isStorageFull={isStorageFull}
             isRemoteView={isRemoteView}
@@ -318,9 +322,9 @@ const DriveContent: FC<DriveContentProps> = ({
           />
           {/* An account with no files and no plan is offered the plans right
               here. The component decides that for itself and renders nothing
-              for anyone who already holds one. Recent-files and remote views
+              for anyone who already holds one. Remote views
               are not the user's own empty drive, so they never show it. */}
-          {!isRecentFiles && !isRemoteView && !error ? (
+          {!isRemoteView && !error ? (
             <DriveEmptyStatePlans className="mt-6" />
           ) : null}
         </>
@@ -349,7 +353,6 @@ const DriveContent: FC<DriveContentProps> = ({
       return (
         <>
           <FilesTable
-            isRecentFiles={isRecentFiles}
             files={displayedData}
             allFiles={filteredData}
             sorting={sorting}
@@ -399,7 +402,7 @@ const DriveContent: FC<DriveContentProps> = ({
           viewMode === "card" && filteredData.length > 0 && "mt-[11px]",
         )}
       >
-        {!isRecentFiles && !isLoading && <MoveHint rows={filteredData} />}
+        {!isLoading && <MoveHint rows={filteredData} />}
         {renderContent()}
       </div>
 
@@ -461,8 +464,6 @@ const DriveContent: FC<DriveContentProps> = ({
         }
         helperText={deleteShareLinksNote(fileToDelete ? [fileToDelete] : [])}
         heading={`Delete ${fileToDelete?.isFolder ? "Folder" : "File"}`}
-        icon={<Trash2 className="size-[18px] text-white" strokeWidth={2.5} />}
-        iconBgColor="bg-[#fc7d73]"
         confirmVariant="destructive"
         disableButton={isDeleting}
         disableBackButton={isDeleting}

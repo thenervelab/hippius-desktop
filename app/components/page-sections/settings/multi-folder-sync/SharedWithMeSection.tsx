@@ -1,12 +1,7 @@
-// "Shared with me" — drives other accounts invited this one into, fed by
-// `list_my_drive_memberships`. Rendered in BOTH MultiFolderSyncManager
-// (settings) and the Shared Drives page, flag-gated. In Settings it is
-// silent in every non-rows state; on the Shared Drives page (`alwaysShow`)
-// it is always there, with skeleton rows while loading and the page's empty
-// text when nothing is shared (see `sharedWithMeState.ts::getSharedWithMeView`).
-// The Shared Drives page draws only its rows (`variant="rows"`), inside the
-// page's one list, from the page's memberships fetch and in the slice the
-// page's pager asks for. Never a toast.
+// "Shared with me": the drives and folders other accounts invited this one
+// into, as rows of the Shared Drives page's one list. The page holds the
+// memberships fetch, frames the list, draws the loading and empty states,
+// and says which slice of the rows its pager is on.
 //
 // An unsynced row's "Sync locally" runs: folder picker (last-browse-dir
 // chain) → `add_shared_drive` → the drive lands in the NORMAL lists,
@@ -17,21 +12,17 @@
 "use client";
 
 import React, { useCallback, useMemo, useState } from "react";
-import { CloudOff, Monitor, Users } from "lucide-react";
+import { CloudOff, Monitor } from "lucide-react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { toast } from "sonner";
 
-import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { Icons } from "@/components/ui";
 import ConfirmationDialog from "@/components/ConfirmationDialog";
 import { buildSharedDriveActions } from "./sharedDriveRowActions";
-import FolderRowSkeleton from "./FolderRowSkeleton";
 import AccountLabel from "@/components/page-sections/drive/AccountLabel";
 import { frozenNotice } from "@/app/lib/shared-drives/writeRefusal";
 import { formatBytes } from "@/lib/utils/formatBytes";
-import { formatRowDate } from "@/components/page-sections/drive/folder-list/formatRowDate";
-import DriveListCard from "@/components/page-sections/drive/folder-list/DriveListCard";
+import { formatDate } from "@/app/lib/utils/formatters/formatDate";
 import DriveRow, {
   DriveRowFacts,
   fileCountLabel,
@@ -56,12 +47,8 @@ import {
 } from "@/app/lib/utils/userPreferencesDb";
 import { errorMessage } from "@/app/lib/utils/errorUtils";
 import { canManageDrive, parseDriveRole } from "@/app/lib/shared-drives/roles";
-import {
-  folderGrantRowView,
-  getMembershipRowAction,
-  getSharedWithMeView,
-} from "./sharedWithMeState";
-import { useDriveMemberships, type DriveMemberships } from "./useDriveMemberships";
+import { folderGrantRowView, getMembershipRowAction } from "./sharedWithMeState";
+import { type DriveMemberships } from "./useDriveMemberships";
 import SharedFolderGrantRow from "./SharedFolderGrantRow";
 import { makeSharedDriveLabel } from "@/app/lib/shared-drives/sharedDriveLabel";
 import { useStars } from "@/app/lib/starred/useStars";
@@ -108,28 +95,8 @@ interface SharedWithMeSectionProps {
    * the new drive).
    */
   onDriveAdded?: (label: string) => void;
-  /** Card heading. "Shared with Me" unless the page names its sections otherwise. */
-  label?: string;
-  /**
-   * Keep the section on screen with nothing shared, with `emptyState` in it
-   * (the Shared Drives page). Off, the section shows only rows (Settings).
-   */
-  alwaysShow?: boolean;
-  /** What an empty section says, on a page that keeps it up. */
-  emptyState?: React.ReactNode;
-  /**
-   * The memberships fetch, when the page already holds it (the Shared
-   * Drives page reads the same answer for its tab counts). Without it the
-   * section fetches for itself.
-   */
-  memberships?: DriveMemberships;
-  /**
-   * `"card"` (default): the section's own card, heading and states.
-   * `"rows"`: only the rows, for a list the page frames itself (the Shared
-   * Drives page's one list); nothing at all while there are no rows, since
-   * the page draws the loading and empty states.
-   */
-  variant?: "card" | "rows";
+  /** The page's memberships fetch, which it also reads for its tab counts. */
+  memberships: DriveMemberships;
   /**
    * Which rows to draw, as a half-open range over the drives followed by
    * the folders (the page's pager). All of them when absent.
@@ -142,20 +109,14 @@ export function SharedWithMeSection({
   onOpenDrive,
   onManageAccess,
   onOpenFolderGrant,
-  label = "Shared with Me",
-  alwaysShow = false,
-  emptyState,
-  memberships: membershipsFromPage,
-  variant = "card",
+  memberships: { data, markUnavailable },
   slice,
 }: SharedWithMeSectionProps) {
   const queryClient = useQueryClient();
   // Folders shared with this account: only once folder roles are on (the
   // hook fetches nothing otherwise), each its own row below the drives.
-  const { grants: folderGrants, isSettled: grantsSettled } = useMyFolderGrants();
+  const { grants: folderGrants } = useMyFolderGrants();
   const [leaveGrant, setLeaveGrant] = useState<MyFolderGrantInfo | null>(null);
-  const ownMemberships = useDriveMemberships(!membershipsFromPage);
-  const { data, markUnavailable } = membershipsFromPage ?? ownMemberships;
   // The row whose add_shared_drive call is in flight, keyed by
   // `${ownerSs58}:${folderHash}` (the membership's wire identity).
   const [busyKey, setBusyKey] = useState<string | null>(null);
@@ -255,42 +216,16 @@ export function SharedWithMeSection({
     }
   };
 
-  const view = getSharedWithMeView(SHARED_DRIVES_ENABLED, data, folderGrants.length, {
-    alwaysShow,
-    grantsSettled,
-  });
-  if (view === "hidden") return null;
   const memberships = data.kind === "ready" ? data.memberships : [];
+  if (!SHARED_DRIVES_ENABLED || memberships.length + folderGrants.length === 0) return null;
   // Drives first, then folders, as one sequence the page's pager windows.
   const inSlice = (index: number) =>
     !slice || (index >= slice.start && index < slice.end);
   const shownMemberships = memberships.filter((_, i) => inSlice(i));
   const shownGrants = folderGrants.filter((_, i) => inSlice(memberships.length + i));
 
-  if (variant === "rows" && view !== "rows") return null;
-
-  if (view === "loading" || view === "empty") {
-    return (
-      <DriveListCard label={label} icon={<Users className="size-[18px]" />}>
-        {view === "empty" ? (
-          emptyState
-        ) : (
-          <div aria-busy="true" aria-label="Loading drives shared with you">
-            <FolderRowSkeleton />
-            <FolderRowSkeleton />
-          </div>
-        )}
-      </DriveListCard>
-    );
-  }
-
   const rows = (
-    <div
-      className={cn(
-        "divide-y divide-drive-border",
-        variant === "card" && "max-h-[420px] overflow-y-auto",
-      )}
-    >
+    <div className="divide-y divide-drive-border">
       {shownMemberships.map((membership) => {
         const key = `${membership.ownerSs58}:${membership.folderHash}`;
         const action = getMembershipRowAction(membership);
@@ -350,9 +285,9 @@ export function SharedWithMeSection({
                 <DriveRowFacts
                   size={{ text: formatBytes(stats.totalBytes) }}
                   files={{ text: fileCountLabel(stats.fileCount) }}
-                  // The wire is SECONDS; the formatter takes ms.
+                  // The wire is seconds.
                   date={
-                    stats.updatedAt > 0 ? { text: formatRowDate(stats.updatedAt * 1000) } : undefined
+                    stats.updatedAt > 0 ? { text: formatDate(new Date(stats.updatedAt * 1000)) } : undefined
                   }
                 />
               )
@@ -434,10 +369,7 @@ export function SharedWithMeSection({
           if (target) void leaveFolderGrant(target);
         }}
         heading="Leave shared folder"
-        icon={<Icons.Trash className="size-4 text-white" />}
-        iconBgColor="bg-[#fc7d73]"
         confirmVariant="destructive"
-        confirmButtonClassName="text-white"
         button="Leave folder"
         text={`Leave "${leaveGrant ? folderGrantRowView(leaveGrant).folderName : ""}"?`}
         helperText="You lose access to it, and to any other folder of the same drive shared with you. The owner can invite you again."
@@ -453,10 +385,7 @@ export function SharedWithMeSection({
           if (target) void leaveDrive(target);
         }}
         heading="Leave shared drive"
-        icon={<Icons.Trash className="size-4 text-white" />}
-        iconBgColor="bg-[#fc7d73]"
         confirmVariant="destructive"
-        confirmButtonClassName="text-white"
         button="Leave drive"
         text={`Leave "${leaveTarget?.displayLabel ?? ""}"?`}
         helperText="You lose access to its files. Anything already downloaded to this computer stays, and the owner can invite you again."
@@ -464,19 +393,10 @@ export function SharedWithMeSection({
     </>
   );
 
-  if (variant === "rows") {
-    return (
-      <>
-        {shownMemberships.length + shownGrants.length > 0 ? rows : null}
-        {dialogs}
-      </>
-    );
-  }
-
   return (
-    <DriveListCard label={label} icon={<Users className="size-[18px]" />}>
-      {rows}
+    <>
+      {shownMemberships.length + shownGrants.length > 0 ? rows : null}
       {dialogs}
-    </DriveListCard>
+    </>
   );
 }

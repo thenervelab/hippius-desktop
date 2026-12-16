@@ -23,6 +23,7 @@ import {
   shouldUseDriveScopedSearch,
   shouldUseRecursiveSearch,
 } from "@/lib/utils/filesViewMode";
+import { isLoadError } from "@/lib/utils/errorUtils";
 import { isExcludedSyncStatus } from "@/lib/utils/syncStatusDisplay";
 
 import { shouldShowBrowsePager } from "../browsePager";
@@ -39,14 +40,12 @@ import { useShowInFolder } from "./useShowInFolder";
  * paged and loading.
  */
 export function useDriveListing({
-  isRecentFiles,
   polkadotAddress,
   viewMode,
   sources,
   route,
   browsedDrive,
 }: {
-  isRecentFiles: boolean;
   polkadotAddress: string | null | undefined;
   viewMode: "list" | "card";
   sources: DriveSources;
@@ -57,10 +56,7 @@ export function useDriveListing({
     regularFilesData,
     isRegularFilesLoading,
     refetchUserFiles,
-    recentFilesData,
-    isRecentFilesLoading,
     refreshUserFilesCallback,
-    refreshRecentFilesCallback,
   } = sources;
   const {
     activeSyncFolderLabel,
@@ -178,9 +174,6 @@ export function useDriveListing({
 
   // Get the appropriate data based on view mode
   const allData = useMemo(() => {
-    if (isRecentFiles) {
-      return recentFilesData || [];
-    }
     if (isNested || isRemoteRoot) {
       return nestedListing.data;
     }
@@ -189,11 +182,9 @@ export function useDriveListing({
     }
     return [];
   }, [
-    isRecentFiles,
     isNested,
     isRemoteRoot,
     nestedListing.data,
-    recentFilesData,
     regularFilesData?.files,
   ]);
 
@@ -204,11 +195,11 @@ export function useDriveListing({
   // picked, not a filter the chip UI exposes). Nested listings are already
   // pre-scoped to one private sync drive so the type cut would be a no-op.
   const allFilteredData = useMemo(() => {
-    if (isRecentFiles || isNested || isRemoteRoot) return allData;
+    if (isNested || isRemoteRoot) return allData;
     return allData.filter(
       (file) => (file.type?.toLowerCase() || "") === "private",
     );
-  }, [allData, isRecentFiles, isNested, isRemoteRoot]);
+  }, [allData, isNested, isRemoteRoot]);
 
   // Rust owns the filter chain — search, type, date, size, folder tab.
   // `useFilteredFiles` debounces fast typing so we don't IPC per keystroke.
@@ -233,12 +224,11 @@ export function useDriveListing({
   // Remote drives are excluded: the recursive search IPC walks the LOCAL
   // disk, which a server-only drive has nothing on — filtering falls back
   // to the in-memory pass over the current listing level.
-  const recursiveSearchLabel =
-    isRecentFiles || isRemoteView
-      ? null
-      : isNested
-        ? (nestedDrive?.label ?? null)
-        : activeSyncFolderLabel;
+  const recursiveSearchLabel = isRemoteView
+    ? null
+    : isNested
+      ? (nestedDrive?.label ?? null)
+      : activeSyncFolderLabel;
   const recursiveSearchSubfolder = isNested ? (urlSubFolderPath ?? null) : null;
 
   // The Excluded chip is only worth offering on a drive that actually
@@ -262,7 +252,6 @@ export function useDriveListing({
   const useRecursiveResults = shouldUseRecursiveSearch({
     hasActiveSearchOrFilter,
     recursiveSearchLabel,
-    isRecentFiles,
   });
 
   const { data: inMemoryFilteredData, isFiltering } = useFilteredFiles(
@@ -273,7 +262,7 @@ export function useDriveListing({
       dateRange: filterState.dateRange,
       fileSizes: filterState.fileSizes,
       folderTab:
-        isRecentFiles || isNested || isRemoteRoot
+        isNested || isRemoteRoot
           ? null
           : activeSyncFolderLabel,
     },
@@ -312,7 +301,6 @@ export function useDriveListing({
     hasActiveSearchOrFilter,
     isRemoteView,
     remoteLabel: remoteUploadLabel,
-    isRecentFiles: Boolean(isRecentFiles),
     uploadedBy: filterState.uploadedBy,
     driveLabel: scopedSearchLabel,
   });
@@ -322,8 +310,12 @@ export function useDriveListing({
     fileExtension: filterState.fileExtension,
     uploadedBy: filterState.uploadedBy,
   });
-  const { data: remoteSearchResults, isFetching: isRemoteSearching } =
-    useDriveScopedSearch({
+  const {
+    data: remoteSearchResults,
+    isFetching: isRemoteSearching,
+    error: remoteSearchError,
+    refetch: retryRemoteSearch,
+  } = useDriveScopedSearch({
       accountId: polkadotAddress,
       label: scopedSearchLabel,
       criteria: recursiveCriteria,
@@ -336,7 +328,7 @@ export function useDriveListing({
       label: recursiveSearchLabel,
       subfolder: recursiveSearchSubfolder,
       criteria: recursiveCriteria,
-      enabled: hasActiveSearchOrFilter && !isRecentFiles && !useRemoteSearch,
+      enabled: hasActiveSearchOrFilter && !useRemoteSearch,
     });
 
   // When the recursive search is active (filter set + drive context),
@@ -374,7 +366,7 @@ export function useDriveListing({
   // It covers the drive ROOT as well as a folder inside one. The root was
   // excluded before, which is why the main Drive page had no pager at all
   // and still grew as the reader scrolled.
-  const browsePagingActive = !isRecentFiles && !hasActiveSearchOrFilter;
+  const browsePagingActive = !hasActiveSearchOrFilter;
   // Stable identity, so a paged view does not hand the memoized table a new
   // `loadMore` every render and defeat its row memo.
   const noopLoadMore = useCallback(() => {}, []);
@@ -465,11 +457,10 @@ export function useDriveListing({
   // path is in-memory or recursive.
   const isLoading =
     isManualRefreshing ||
-    (isRecentFiles
-      ? isRecentFilesLoading || isFiltering
-      : isNested || isRemoteRoot
-        ? nestedListing.isLoading || isFiltering || isRecursiveSearching || isRemoteSearching
-        : isRegularFilesLoading || isFiltering || isRecursiveSearching || isRemoteSearching);
+    isFiltering ||
+    isRecursiveSearching ||
+    isRemoteSearching ||
+    (isNested || isRemoteRoot ? nestedListing.isLoading : isRegularFilesLoading);
 
   // Infinite scroll state for list and card views. Cheap keyFn (no row
   // serialization) so the source-changed check stays O(1) during sync refetches.
@@ -500,7 +491,6 @@ export function useDriveListing({
   const effectiveHasMore = hasMore || remoteHasMore;
 
   const onSortedLevel = useShowInFolder({
-    isRecentFiles,
     polkadotAddress,
     viewMode,
     route,
@@ -556,11 +546,9 @@ export function useDriveListing({
     resetScroll,
   });
 
-  const refreshForCurrentView = isRecentFiles
-    ? refreshRecentFilesCallback
-    : isNested || isRemoteRoot
-      ? refreshNestedListing
-      : refreshUserFilesCallback;
+  const refreshForCurrentView = isNested || isRemoteRoot
+    ? refreshNestedListing
+    : refreshUserFilesCallback;
   const handleManualRefresh = () => {
     if (manualRefreshTimerRef.current) {
       clearTimeout(manualRefreshTimerRef.current);
@@ -573,9 +561,22 @@ export function useDriveListing({
     );
   };
 
+  // Why there is nothing to list, when that is because it could not be read:
+  // the server's search, or the folder on screen. An account with no session
+  // yet is not a failure (`isLoadError`).
+  const readError = useRemoteSearch
+    ? remoteSearchError
+    : !hasActiveSearchOrFilter && (isNested || isRemoteRoot)
+      ? nestedListing.error
+      : null;
+  const loadError = isLoadError(Boolean(readError), readError) ? readError : null;
+  const retryLoad = useRemoteSearch ? retryRemoteSearch : handleManualRefresh;
+
   return {
     ...paging,
     ...filterActions,
+    loadError,
+    retryLoad,
     searchTerm,
     filterState,
     searchTermTooShort,

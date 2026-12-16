@@ -15,8 +15,7 @@ import { useCreditCheck } from "@/lib/hooks/useCreditCheck";
 
 import UploadFileDialog, { type NestedUploadTarget } from "./UploadFileDialog";
 
-// Custom event names for file drop communication
-const HIPPIUS_DROP_EVENT = "hippius:file-drop";
+// An empty folder's "Upload a File" asks for the dialog with this.
 const HIPPIUS_OPEN_MODAL_EVENT = "hippius:open-modal";
 
 export const NO_DRIVE_TO_UPLOAD_TO =
@@ -49,7 +48,6 @@ interface UploadFileHostProps {
 export interface UploadFileHostRef {
   /** Open the picker with nothing preselected. */
   open: () => Promise<void>;
-  openWithFiles: (files: FileList) => Promise<void>;
   openWithPaths: (paths: string[]) => Promise<void>;
   isDialogOpen: () => boolean;
 }
@@ -67,7 +65,6 @@ const UploadFileHost = forwardRef<UploadFileHostRef, UploadFileHostProps>(
   ) => {
     const [isOpen, setIsOpen] = useState(false);
 
-    const [droppedFiles, setDroppedFiles] = useState<FileList | null>(null);
     const [droppedPaths, setDroppedPaths] = useState<string[] | null>(null);
 
     const hasConfiguredDrives = useAtomValue(hasConfiguredDrivesAtom);
@@ -87,28 +84,16 @@ const UploadFileHost = forwardRef<UploadFileHostRef, UploadFileHostProps>(
             toast.warning(NO_DRIVE_TO_UPLOAD_TO);
             return;
           }
-          setDroppedFiles(null);
           setDroppedPaths(null);
           setIsOpen(true);
         },
         // Drag-and-drop: still explain via the dialog when blocked.
-        openWithFiles: async (files: FileList) => {
-          if (!(await requireUploadRoom("file-upload", storageBlocked, driveLabel))) return;
-          if (!hasConfiguredDrives) {
-            toast.warning(NO_DRIVE_TO_UPLOAD_TO);
-            return;
-          }
-          setDroppedPaths(null);
-          setDroppedFiles(files);
-          setIsOpen(true);
-        },
         openWithPaths: async (paths: string[]) => {
           if (!(await requireUploadRoom("file-upload", storageBlocked, driveLabel))) return;
           if (!hasConfiguredDrives) {
             toast.warning(NO_DRIVE_TO_UPLOAD_TO);
             return;
           }
-          setDroppedFiles(null);
           setDroppedPaths(paths);
           setIsOpen(true);
         },
@@ -120,27 +105,12 @@ const UploadFileHost = forwardRef<UploadFileHostRef, UploadFileHostProps>(
     // Close and reset everything - use useCallback to prevent re-renders
     const closeDialog = useCallback(() => {
       setIsOpen(false);
-      setDroppedFiles(null);
       setDroppedPaths(null);
     }, []);
 
-    // Handle external events, behind the same gate, so a drop or the
-    // empty-state "Upload a File" cannot open the picker on a no-plan or
-    // full account.
+    // Behind the same gate, so the empty-state "Upload a File" cannot open the
+    // picker on a no-plan or full account.
     useEffect(() => {
-      const handleDroppedFiles = (event: Event) => {
-        const customEvent = event as CustomEvent;
-        if (customEvent.detail?.files && !isOpen) {
-          void (async () => {
-            if (!(await requireUploadRoom("file-upload", storageBlocked, driveLabel))) {
-              return;
-            }
-            setDroppedFiles(customEvent.detail.files);
-            setIsOpen(true);
-          })();
-        }
-      };
-
       // Empty-state "Upload a File" click. When blocked that empty state
       // already swaps to Subscribe/Upgrade; do not open the dialog here.
       const handleOpenModal = () => {
@@ -149,16 +119,13 @@ const UploadFileHost = forwardRef<UploadFileHostRef, UploadFileHostProps>(
           if (!(await requireUploadRoom("file-upload", false, driveLabel))) {
             return;
           }
-          setDroppedFiles(null);
           setIsOpen(true);
         })();
       };
 
-      window.addEventListener(HIPPIUS_DROP_EVENT, handleDroppedFiles);
       window.addEventListener(HIPPIUS_OPEN_MODAL_EVENT, handleOpenModal);
 
       return () => {
-        window.removeEventListener(HIPPIUS_DROP_EVENT, handleDroppedFiles);
         window.removeEventListener(HIPPIUS_OPEN_MODAL_EVENT, handleOpenModal);
       };
     }, [isOpen, requireUploadRoom, storageBlocked, driveLabel]);
@@ -167,7 +134,6 @@ const UploadFileHost = forwardRef<UploadFileHostRef, UploadFileHostProps>(
       <UploadFileDialog
         open={isOpen}
         onClose={closeDialog}
-        initialFiles={droppedFiles}
         initialPaths={droppedPaths}
         defaultFolderLabel={defaultFolderLabel}
         nestedUpload={nestedUpload}

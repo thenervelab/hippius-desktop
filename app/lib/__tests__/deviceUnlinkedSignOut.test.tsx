@@ -7,6 +7,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Provider } from "jotai";
+import { QueryClient } from "@tanstack/react-query";
+import { queryClientAtom } from "jotai-tanstack-query";
 
 const tauri = await vi.hoisted(async () => {
   const { makeTauriMock } = await import("@/app/lib/test-utils/tauriMock");
@@ -40,6 +42,7 @@ import DeviceUnlinkedNotice, {
   DEVICE_UNLINKED_TITLE,
 } from "@/app/components/auth/DeviceUnlinkedNotice";
 import { THIS_DEVICE_UNLINKED_EVENT } from "@/app/lib/tauri/devices";
+import { activeRecoveryCheckAtom } from "@/app/lib/global-atoms/recoveryAtoms";
 
 const ACCOUNT = "5SignedInAccount";
 
@@ -111,6 +114,26 @@ describe("this computer unlinked from another device", () => {
     expect(window.localStorage.getItem(DEVICE_UNLINKED_NOTICE_KEY)).toBe("1");
   });
 
+  // It would ask the next account to sign in for this one's unlock password.
+  it("takes an open recovery dialog away with the session", async () => {
+    renderSignedIn();
+    await waitFor(() => expect(screen.getByTestId("session")).toHaveTextContent(`true:${ACCOUNT}`));
+    await listening();
+    act(() =>
+      appStore.set(activeRecoveryCheckAtom, {
+        hasServerBlob: true,
+        hasLocalMnemonic: false,
+        canDecryptLocal: false,
+        updatedAt: null,
+        recommendedFlow: "unlock",
+      }),
+    );
+
+    await act(() => tauri.emitEvent(THIS_DEVICE_UNLINKED_EVENT, { accountId: ACCOUNT }));
+
+    await waitFor(() => expect(appStore.get(activeRecoveryCheckAtom)).toBeNull());
+  });
+
   it("ignores the event for an account that is not the one signed in here", async () => {
     renderSignedIn();
     await waitFor(() => expect(screen.getByTestId("session")).toHaveTextContent(`true:${ACCOUNT}`));
@@ -160,6 +183,80 @@ describe("this computer unlinked from another device", () => {
     expect(router.push).toHaveBeenCalledWith("/login");
     // Signing out yourself is not being unlinked.
     expect(appStore.get(deviceUnlinkedNoticeAtom)).toBe(false);
+  });
+});
+
+// What the pages fetched belongs to the account that fetched it.
+describe("the query cache on signing out", () => {
+  function cacheWithListing() {
+    const client = new QueryClient();
+    client.setQueryData(["some-listing"], ["the first account's row"]);
+    appStore.set(queryClientAtom, client);
+    return client;
+  }
+
+  async function signedIn() {
+    let signOut: (path?: string) => Promise<void> = async () => {};
+    function SignOutProbe() {
+      signOut = useWalletAuth().logout;
+      return null;
+    }
+    tauri.onInvoke("restore_session", () => ({
+      authenticated: true,
+      substrateAddress: ACCOUNT,
+      authType: "mnemonic",
+      oauthSession: null,
+      logoutTimeMs: null,
+      shouldClearOauth: false,
+      needsSyncMnemonic: false,
+      redirectTo: null,
+      syncRequiresReauth: false,
+    }));
+    tauri.onInvoke("stop_sync", () => null);
+    render(
+      <Provider store={appStore}>
+        <WalletAuthProvider>
+          <Probe />
+          <SignOutProbe />
+        </WalletAuthProvider>
+      </Provider>,
+    );
+    await waitFor(() => expect(screen.getByTestId("session")).toHaveTextContent(`true:${ACCOUNT}`));
+    return (path?: string) => signOut(path);
+  }
+
+  it("is empty once the session is gone", async () => {
+    tauri.onInvoke("logout_full", () => null);
+    const client = cacheWithListing();
+    const signOut = await signedIn();
+    expect(client.getQueryData(["some-listing"])).toBeDefined();
+
+    await act(() => signOut("/login"));
+
+    expect(client.getQueryCache().getAll()).toHaveLength(0);
+  });
+
+  it("is kept when signing out failed, since the session is", async () => {
+    tauri.onInvoke("logout_full", () => {
+      throw new Error("keychain busy");
+    });
+    const client = cacheWithListing();
+    const signOut = await signedIn();
+
+    await act(() => signOut("/login"));
+
+    expect(screen.getByTestId("session")).toHaveTextContent(`true:${ACCOUNT}`);
+    expect(client.getQueryData(["some-listing"])).toBeDefined();
+  });
+
+  it("is empty after another device unlinked this one", async () => {
+    const client = cacheWithListing();
+    await signedIn();
+    await listening();
+
+    await act(() => tauri.emitEvent(THIS_DEVICE_UNLINKED_EVENT, { accountId: ACCOUNT }));
+
+    await waitFor(() => expect(client.getQueryCache().getAll()).toHaveLength(0));
   });
 });
 

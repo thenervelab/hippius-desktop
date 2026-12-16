@@ -23,7 +23,6 @@ import type { DriveUploadRoom } from "./useDriveUploadRoom";
 import type { OpenDrive } from "./useOpenDrive";
 
 interface DriveViewProps {
-  isRecentFiles: boolean;
   viewMode: "list" | "card";
   onViewModeChange: (mode: "list" | "card") => void;
   formattedStorageSize: string;
@@ -41,7 +40,6 @@ interface DriveViewProps {
 
 /** A drive's files on screen: the header, the table or cards, and the pager. */
 export default function DriveView({
-  isRecentFiles,
   viewMode,
   onViewModeChange,
   formattedStorageSize,
@@ -56,7 +54,7 @@ export default function DriveView({
   room,
   actions,
 }: DriveViewProps) {
-  const { regularFilesData, error } = sources;
+  const { error } = sources;
   const {
     pinned,
     parent,
@@ -83,6 +81,8 @@ export default function DriveView({
     visibleData,
     searchTerm,
     searchTermTooShort,
+    loadError,
+    retryLoad,
     filterState,
     activeFilters,
     showExcludedFilter,
@@ -115,10 +115,7 @@ export default function DriveView({
     onSortedLevel,
   } = listing;
   const {
-    hasAnySyncPath,
-    hasNoSyncPaths,
     isCurrentSyncPathEmpty,
-    handleNavigateToSettings,
     handleStartSyncing,
   } = setup;
   const {
@@ -142,29 +139,14 @@ export default function DriveView({
     handleDownloadNestedFolder,
   } = actions;
 
-  // Compute whether sync path is effectively empty
-  let effectiveSyncPathEmpty = false;
-
-  if (isRecentFiles) {
-    effectiveSyncPathEmpty = !hasAnySyncPath;
-  } else if (isRemoteView) {
-    // A remote drive has no local sync path by definition — the "set up
-    // sync" empty state would be wrong here. An empty remote folder just
-    // renders the plain no-entries state.
-    effectiveSyncPathEmpty = false;
-  } else {
-    effectiveSyncPathEmpty = isCurrentSyncPathEmpty;
-  }
-
-  // Get file count for view all button
-  const privateFileCount =
-    regularFilesData?.files.filter((f) => f.type?.toLowerCase() === "private")
-      .length || 0;
+  // A remote drive has no local sync path by definition: the "set up sync"
+  // empty state would be wrong there, and an empty remote folder just renders
+  // the plain no-entries state.
+  const effectiveSyncPathEmpty = !isRemoteView && isCurrentSyncPathEmpty;
 
   // The files themselves, drawn inside the panel DriveHeader lays out.
   const driveContent = (
     <DriveContent
-      isRecentFiles={isRecentFiles}
       isLoading={isLoading}
       filteredData={statusFilteredData}
       // Paging owns what is on screen: the reveal-on-scroll
@@ -173,6 +155,8 @@ export default function DriveView({
       displayedData={browsePageRows ?? visibleData}
       searchTerm={searchTerm}
       searchTermTooShort={searchTermTooShort}
+      loadError={loadError}
+      onRetryLoad={loadError ? retryLoad : undefined}
       activeFilters={activeFilters}
       viewMode={viewMode}
       error={error}
@@ -196,9 +180,7 @@ export default function DriveView({
       onSortedLevel={onSortedLevel}
       newFolderTarget={newFolderTarget}
       readOnly={!openDriveCanWrite}
-      onSyncPathConfigured={
-        isRecentFiles ? handleNavigateToSettings : handleStartSyncing
-      }
+      onSyncPathConfigured={handleStartSyncing}
       onUploadFile={
         isRemoteView ? undefined : handleContextUploadFile
       }
@@ -217,9 +199,8 @@ export default function DriveView({
   );
 
   // The pager sits under the rows it pages, and only for the
-  // browsed listing: Recent Files is a synthetic cross-drive merge
-  // with no level to page, and a filter replaces the whole view
-  // with a server-side search result that spans every folder.
+  // browsed listing: a filter replaces the whole view with a
+  // server-side search result that spans every folder.
   const browsePager =
     showBrowsePager ? (
       // `pt-4`: the pager is a control under the table, not the
@@ -249,7 +230,6 @@ export default function DriveView({
 
   const driveHeader = (
     <DriveHeader
-      isRecentFiles={isRecentFiles}
       isRefetching={false}
       isFetching={false}
       formattedStorageSize={formattedStorageSize}
@@ -263,7 +243,6 @@ export default function DriveView({
       handleRemoveFilter={handleRemoveFilter}
       refetchUserFiles={handleManualRefresh}
       uploadFileRef={uploadFileRef}
-      privateFileCount={privateFileCount}
       isSyncPathEmpty={effectiveSyncPathEmpty}
       // A browsed shared drive is no longer excluded: its wire
       // identity travels in the label, so uploads and New Folder
@@ -272,9 +251,7 @@ export default function DriveView({
       // that is `isReadOnlyDrive`.
       hideUploads={isRemoteView}
       onStartSyncing={handleStartSyncing}
-      hasNoSyncPaths={hasNoSyncPaths}
       isStorageFull={isStorageFull}
-      onNavigateToSettings={handleNavigateToSettings}
       selectedFileExtension={filterState.fileExtension}
       selectedDateRange={filterState.dateRange}
       selectedFileSizes={filterState.fileSizes}
@@ -324,7 +301,7 @@ export default function DriveView({
       isDownloadingFolder={isDownloadingFolder}
     >
       {driveContent}
-      {isRecentFiles ? null : browsePager}
+      {browsePager}
     </DriveHeader>
   );
 
@@ -334,27 +311,19 @@ export default function DriveView({
           against the bottom of the page scroll. Applied on this outermost
           drive-content wrapper (a plain block in the page scroll) rather than
           inside the table — the table lives in `TableWrapper`, whose
-          `overflow-y-auto` clips any padding added below it. Recent Files is
-          excluded here: it renders on the Overview/home page, which owns the
-          equivalent bottom gap on its `#recent-files` wrapper. */}
-      <div className={cn("w-full relative", !isRecentFiles && "px-3 pb-10")}>
+          `overflow-y-auto` clips any padding added below it. */}
+      <div className="relative w-full px-3 pb-10">
         {/* Sync connectivity alert. `SyncReauthRequiredAlert` is
             mounted globally in `ResponsiveContent` so it's visible
             on every authenticated route (not just /files). */}
-        <SyncConnectivityAlert
-          variant={isRecentFiles ? "compact" : "banner"}
-        />
+        <SyncConnectivityAlert variant="banner" />
 
         <DriveIndexerBanner error={indexerBannerError} />
 
         <SelectionToolbarProvider>
-          {isRecentFiles ? (
-            driveHeader
-          ) : (
-            // The move provider wraps the header and the files, so a breadcrumb
-            // crumb takes a drop like a folder row.
-            <DriveMoveProvider target={moveTarget}>{driveHeader}</DriveMoveProvider>
-          )}
+          {/* The move provider wraps the header and the files, so a breadcrumb
+              crumb takes a drop like a folder row. */}
+          <DriveMoveProvider target={moveTarget}>{driveHeader}</DriveMoveProvider>
         </SelectionToolbarProvider>
       </div>
     </FileSelectionProvider>

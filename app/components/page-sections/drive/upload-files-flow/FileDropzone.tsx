@@ -15,11 +15,8 @@ import { getLastBrowseDirectory, saveLastBrowseDirectory } from "@/lib/utils/use
 import { DROP_UNREADABLE } from "@/app/lib/drive/osDrop";
 import { useClaimOsDrops } from "@/app/lib/drive/useOsDropTarget";
 
-// Type for handling both file paths (from dialog) and browser Files (from drop)
-type SetFilesFunction = (paths: string[], browserFiles?: File[]) => void;
-
 const FileDropzone: FC<{
-  setFiles: SetFilesFunction;
+  setFiles: (paths: string[]) => void;
 }> = ({ setFiles }) => {
   const [isDragging, setIsDragging] = useState(false);
   // This dropzone takes the drop itself while its dialog is open; the

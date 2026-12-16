@@ -12,7 +12,6 @@ import {
 } from "./fileTableStyles";
 
 interface FilesTableSkeletonProps {
-  isRecentFiles?: boolean;
   rows?: number;
   /** Match the real table's Added by column inside a shared drive. */
   showUploadedBy?: boolean;
@@ -22,18 +21,18 @@ interface FilesTableSkeletonProps {
 // the skeleton sits at the same column widths as the real table — when the
 // data loads the columns don't shift.
 const COLUMN_WIDTHS: Record<string, number> = {
-  name: 61,
+  name: 58,
   size: 10,
-  date_uploaded: 15,
+  date_uploaded: 18,
   type: 10,
   actions: 4,
 };
 
 const COLUMN_WIDTHS_WITH_UPLOADER: Record<string, number> = {
-  name: 44,
+  name: 41,
   size: 10,
   added_by: 17,
-  date_uploaded: 15,
+  date_uploaded: 18,
   type: 10,
   actions: 4,
 };
@@ -65,7 +64,6 @@ const SKELETON_BAR_CLASS =
  * so there is no visual jump when the real rows replace the placeholders.
  */
 const FilesTableSkeleton: React.FC<FilesTableSkeletonProps> = ({
-  isRecentFiles = false,
   rows,
   showUploadedBy = false,
 }) => {
@@ -89,7 +87,7 @@ const FilesTableSkeleton: React.FC<FilesTableSkeletonProps> = ({
       // to replace it. Keeping the floor there paints a full-height block for
       // a ten-row page and then collapses, which is the jump the skeleton is
       // supposed to prevent.
-      !isRecentFiles && rows === undefined && "min-h-[43.75rem]",
+      rows === undefined && "min-h-[43.75rem]",
     )}
   >
     <div className="w-full relative">
@@ -126,7 +124,7 @@ const FilesTableSkeleton: React.FC<FilesTableSkeletonProps> = ({
             </tr>
           </thead>
           <tbody>
-            {Array.from({ length: rows ?? (isRecentFiles ? 5 : 8) }).map((_, rowIndex) => (
+            {Array.from({ length: rows ?? 8 }).map((_, rowIndex) => (
               <tr
                 key={`skeleton-row-${rowIndex}`}
                 className={cn("border-b-0", FILE_TABLE_STRIPE_CLASS)}

@@ -27,6 +27,7 @@ import { resetSyncSession } from "./store/resetSyncSession";
 import { migrationCheckAtom, DEFAULT_MIGRATION_CHECK_STATE } from "./global-atoms/migrationAtoms";
 import { splashCompleteAtom } from "./global-atoms/splashAtoms";
 import { syncRequiresReauthAtom } from "./global-atoms/unpinAtoms";
+import { activeRecoveryCheckAtom } from "./global-atoms/recoveryAtoms";
 import { scheduleOAuthSyncInit } from "./auth/scheduleOAuthSyncInit";
 import { computeLogoutChunk } from "./auth/sessionTiming";
 import {
@@ -37,6 +38,7 @@ import {
 import { buildOAuthSession, type LoginResult } from "./auth/buildOAuthSession";
 import { isMasterMnemonicUnrecoverable } from "./utils/dispatchTauriError";
 import { useAtomValue } from "jotai";
+import { queryClientAtom } from "jotai-tanstack-query";
 import { onTauriEvent } from "./utils/tauriListeners";
 import { THIS_DEVICE_UNLINKED_EVENT, type ThisDeviceUnlinked } from "./tauri/devices";
 import { rememberDeviceUnlinkedNotice } from "./global-atoms/deviceUnlinkedAtoms";
@@ -163,6 +165,14 @@ export function WalletAuthProvider({
       // previous account's state can't leak into the next login — these atoms
       // live in the root appStore and survive the logout navigation.
       resetSyncSession();
+      // The recovery dialog of the account that left: this computer can be
+      // unlinked while one is up, and it would ask the next account for the
+      // last one's unlock password. Not part of `resetSyncSession`, which also
+      // runs at boot, where a sign-in may already have opened its own.
+      appStore.set(activeRecoveryCheckAtom, null);
+      // Everything the pages had fetched for the account that left. The next
+      // account starts with an empty cache, whatever a query's key names.
+      appStore.get(queryClientAtom).clear();
 
       if (redirectPath && typeof window !== "undefined") {
         router.push(redirectPath);
@@ -189,7 +199,7 @@ export function WalletAuthProvider({
         // session on the next boot. Keep the user logged in and surface the
         // failure so they can retry.
         logger.warn("[WalletAuth] logout_full failed; keeping session:", err);
-        toast.error("Logout failed — your session is still active. Please try again.");
+        toast.error("Couldn't log you out. You're still signed in. Try again.");
         return;
       }
 

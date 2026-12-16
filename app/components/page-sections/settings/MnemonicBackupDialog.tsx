@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { toast } from "sonner";
 import {
   ArrowRight,
@@ -13,10 +13,11 @@ import {
   X,
 } from "lucide-react";
 
-import { FramedDialog } from "@/components/ui/FramedDialog";
+import Dialog from "@/components/ui/Dialog";
 import { Button, Icons, Input } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import type { IconComponent } from "@/app/lib/types";
+import { copySecret } from "@/app/lib/utils/copiedSecret";
 import { useMainWindowCaptureProtection } from "@/app/lib/hooks/useMainWindowCaptureProtection";
 
 interface MnemonicBackupDialogProps {
@@ -46,7 +47,7 @@ function StepIndicator({
   onSelect: (step: Step) => void;
 }) {
   return (
-    <div className="flex items-center gap-2">
+    <span className="flex items-center gap-2">
       {([1, 2] as const).map((s) => {
         const active = s === current;
         return (
@@ -65,7 +66,7 @@ function StepIndicator({
           />
         );
       })}
-    </div>
+    </span>
   );
 }
 
@@ -103,8 +104,6 @@ export function MnemonicBackupDialog({
   const [isCreatingBackup, setIsCreatingBackup] = useState(false);
   const [backupCreated, setBackupCreated] = useState(false);
 
-  const clipboardTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
   const words = useMemo(() => mnemonic.split(" "), [mnemonic]);
 
   const canClose = !isCreatingBackup;
@@ -132,29 +131,15 @@ export function MnemonicBackupDialog({
       setEncryptPassword("");
       setEncryptConfirm("");
       setShowMnemonic(false);
-      if (clipboardTimerRef.current) {
-        clearTimeout(clipboardTimerRef.current);
-        clipboardTimerRef.current = null;
-      }
     }
   }, [open]);
 
   const handleCopy = async () => {
     try {
-      await navigator.clipboard.writeText(mnemonic);
+      // Off the clipboard again in 30 seconds, also once this is closed.
+      await copySecret(mnemonic);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
-      // Clear clipboard after 30 seconds for security
-      if (clipboardTimerRef.current) clearTimeout(clipboardTimerRef.current);
-      clipboardTimerRef.current = setTimeout(() => {
-        navigator.clipboard.writeText("").catch((err: unknown) =>
-          console.warn(
-            "[MnemonicBackupDialog] Failed to clear clipboard:",
-            err
-          )
-        );
-        clipboardTimerRef.current = null;
-      }, 30000);
     } catch (err) {
       console.error("Failed to copy to clipboard:", err);
     }
@@ -213,13 +198,13 @@ export function MnemonicBackupDialog({
   if (!mnemonic) return null;
 
   return (
-    <FramedDialog
+    <Dialog
       open={open}
       onClose={handleClose}
       title={step === 1 ? "Secure Your Recovery Seed" : "Your Recovery Seed"}
-      icon={<Icons.ShieldTick className="size-5 text-white" />}
-      maxWidth="max-w-[680px]"
-      stepIndicator={<StepIndicator current={step} onSelect={goToStep} />}
+      eyebrow={<StepIndicator current={step} onSelect={goToStep} />}
+      layer="gate"
+      size="lg"
     >
       <div
         key={step}
@@ -252,7 +237,7 @@ export function MnemonicBackupDialog({
         />
       )}
       </div>
-    </FramedDialog>
+    </Dialog>
   );
 }
 
@@ -265,7 +250,7 @@ function Step1Warning({
 }) {
   return (
     <>
-      <p className="mb-5 text-center text-body-03 text-drive-text-muted">
+      <p className="mb-4 text-body-03 text-drive-text-muted">
         Your recovery seed is the only way to restore access to your account
         and encrypted files.
       </p>
@@ -358,7 +343,7 @@ function Step2Reveal({
 
   return (
     <>
-      <p className="mb-5 text-center text-body-03 text-drive-text-muted">
+      <p className="mb-4 text-body-03 text-drive-text-muted">
         Write down each word in order and store it somewhere safe.
       </p>
 
