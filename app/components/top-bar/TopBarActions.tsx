@@ -20,7 +20,7 @@ const NewButton = forwardRef<
     ref={ref}
     type="button"
     className={cn(
-      "flex h-9 w-[120px] shrink-0 items-center justify-center gap-1.5 rounded-lg border border-drive-accent bg-drive-accent text-[16px] font-normal leading-[22px] tracking-[-0.32px] text-drive-on-accent transition-opacity",
+      "flex h-9 w-[120px] shrink-0 items-center justify-center gap-[5px] rounded-lg border border-drive-accent bg-drive-accent text-[16px] font-normal leading-[22px] tracking-[-0.32px] text-drive-on-accent transition-opacity",
       "hover:opacity-90 data-[state=open]:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent focus-visible:ring-offset-2",
       className,
     )}
