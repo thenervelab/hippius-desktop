@@ -5,20 +5,11 @@ export type AppSetupPhaseContent = {
   icon: ReactNode;
   status: string;
   subStatus: string;
-  command: string;
-  weight: number; // Percentage weight (must sum to 100 across all phases)
-  commandTriggerPercent: number; // When to execute command within phase range (0-100)
+  /** Its share of the bar; the main phases' shares add up to 100. */
+  weight: number;
 };
 
-export const PHASE_PROGRESS_EVENT = "phase_progress_event";
-
-// Minimum duration for each phase animation in ms
-export const MIN_PHASE_DURATION = 1500;
-
-// The update-check beat is held noticeably longer than the cosmetic main
-// phases so the "Checking for Updates" message stays on screen long enough to
-// actually read (client feedback: it flashed by too fast to see when the
-// updater resolved instantly from cache/offline).
+// Long enough to read "Checking for updates" when the check answers at once.
 export const UPDATE_CHECK_MIN_DURATION = 3500;
 
 // The update-check beat fills the progress bar from 0% up to this ceiling
@@ -36,20 +27,11 @@ export const UPDATE_CHECK_CONTENT: AppSetupPhaseContent = {
   ),
   status: "Checking for updates",
   subStatus: "Looking for a newer version...",
-  command: "check_updates",
   weight: 0,
-  commandTriggerPercent: 0,
 };
 
-// Main phases (weights must sum to 100). These are purely cosmetic loading
-// beats — the wrapper (`index.tsx`) animates each phase's progress 0→100 in
-// sequence without invoking a backend command per beat, so they exist only so
-// the splash doesn't sit on a single "Launching App" message the whole time.
-// The terminal `finish_splash` beat fills the bar to
-// 100% while `splash::finish_splash` resolves on the Rust side, so it MUST
-// stay last. Per-beat speed is tuned in `index.tsx` (the progress tick): two
-// beats at ~2s each keep the whole splash ~4s, so the count and the tick are
-// balanced together — dropping a beat means slowing the tick to hold ~4s.
+// The main phases only show progress: nothing waits for them, and Rust is not
+// asked anything. Their length is set in `index.tsx`.
 export const PHASE_CONTENT: Record<string, AppSetupPhaseContent> = {
   checking_tools: {
     icon: (
@@ -57,9 +39,7 @@ export const PHASE_CONTENT: Record<string, AppSetupPhaseContent> = {
     ),
     status: "Getting ready",
     subStatus: "Preparing your drive...",
-    command: "checking_tools",
-    weight: 50, // 0-50%
-    commandTriggerPercent: 50,
+    weight: 50,
   },
   finish_splash: {
     icon: (
@@ -67,8 +47,6 @@ export const PHASE_CONTENT: Record<string, AppSetupPhaseContent> = {
     ),
     status: "Opening Hippius Drive",
     subStatus: "Almost there...",
-    command: "finish_splash",
-    weight: 50, // 50-100%
-    commandTriggerPercent: 50,
+    weight: 50,
   },
 };

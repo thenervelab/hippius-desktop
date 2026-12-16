@@ -67,7 +67,7 @@ export default function FullAppShell({ children }: { children: React.ReactNode }
             <ZoomController />
             <SettingsShortcut />
             <IdleWebviewReload />
-            <SplashWrapper preventClose={false}>
+            <SplashWrapper>
               <Suspense fallback={<PageLoader ringFill="once" />}>
                 {/* A page may draw nothing for a moment (a redirect):
                     what shows then is the app's ground, not the body. */}
