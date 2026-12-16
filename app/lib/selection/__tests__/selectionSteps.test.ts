@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
-import { gridStep, keysBetween, stepKey, withoutCovered } from "../rowSelection";
+import { gridStep, keysBetween, stepKey, withoutCovered } from "../selectionSteps";
 
 const order = ["a", "b", "c", "d"];
 

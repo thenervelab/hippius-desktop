@@ -15,7 +15,7 @@ import {
 import { useFileSelection } from "@/app/contexts/FileSelectionContext";
 import type { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
 
-import { gridStep, keysBetween, stepKey, withoutCovered } from "./rowSelection";
+import { gridStep, keysBetween, stepKey, withoutCovered } from "./selectionSteps";
 import { useDismissSelection } from "./useDismissSelection";
 
 /** What a row or card does when it is clicked or reached with the keyboard. */
