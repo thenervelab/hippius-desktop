@@ -20,7 +20,7 @@ import { useNestedFolderListing } from "@/app/lib/hooks/use-nested-folder-listin
 import { useCreateFolder } from "@/app/lib/hooks/useCreateFolder";
 import { parseSharedDriveLabel } from "@/app/lib/shared-drives/sharedDriveLabel";
 import { notifyFilesMutated } from "@/app/lib/utils/fileMutationEvents";
-import { errorMessage, isLoadError } from "@/app/lib/utils/errorUtils";
+import { errorMessage } from "@/app/lib/utils/errorUtils";
 import {
   basenameOf,
   isSameOrInside,
@@ -147,8 +147,7 @@ export default function MoveDialog({
     setFilter("");
   }, [path]);
 
-  const couldNotList =
-    !listing.isLoading && folders.length === 0 && isLoadError(Boolean(listing.error), listing.error);
+  const couldNotList = !listing.isLoading && folders.length === 0 && Boolean(listing.error);
 
   const query = filter.trim().toLocaleLowerCase();
   const shownFolders = query
