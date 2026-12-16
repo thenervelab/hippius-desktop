@@ -64,7 +64,8 @@ describe("SplashWrapper", () => {
 
   it("keeps the app when the dialog is opened later", async () => {
     start();
-    await advance(10_000);
+    await advance(8000);
+    await advance(2000);
     act(() => openUpdateDialog());
     await advance(1000);
     expect(screen.getByText("The app").parentElement).toHaveAttribute("aria-hidden", "false");
