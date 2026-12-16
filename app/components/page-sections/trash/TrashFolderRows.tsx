@@ -8,6 +8,7 @@ import Skeleton from "@/components/ui/skeleton";
 import {
   FILE_TABLE_CELL_CLASS,
   FILE_TABLE_META_TEXT_CLASS,
+  FILE_TABLE_ROW_CLASS,
 } from "@/components/page-sections/drive/files-table/fileTableStyles";
 import { getFileIcon } from "@/lib/utils/fileTypeUtils";
 import { getFileTypeFromExtension } from "@/app/lib/utils/getTileTypeFromExtension";
@@ -15,6 +16,7 @@ import { formatBytes } from "@/lib/utils/formatBytes";
 import { cn } from "@/lib/utils";
 import { listTrashItemFiles, type TrashRow } from "@/app/lib/tauri/trash";
 import { TRASH_QUERY_KEY } from "@/app/lib/trash/queryKeys";
+import { NO_LINE_CLASS } from "./trashRows";
 
 /** The query key of a folder's files: under Trash's, so a refresh of Trash drops it. */
 export function trashItemFilesKey(accountId: string | null | undefined, row: Pick<TrashRow, "label" | "itemId">) {
@@ -27,14 +29,14 @@ export function moreFilesLabel(count: number): string {
 }
 
 /** Past the folder's checkbox, chevron and icon, so its files sit under its name. */
-const INDENT_PX = 52;
+const INDENT_PX = 60;
 
 function ChildRow({ children, size }: { children: React.ReactNode; size?: string }) {
   return (
-    <TableModule.Tr transparent data-testid="trash-folder-file" className="bg-drive-canvas">
+    <TableModule.Tr transparent data-testid="trash-folder-file" className={FILE_TABLE_ROW_CLASS}>
       <td className={FILE_TABLE_CELL_CLASS} />
-      <td className={cn(FILE_TABLE_CELL_CLASS, "p-0")} colSpan={3}>
-        <div className="flex min-w-0 items-center gap-2 pr-2" style={{ paddingLeft: INDENT_PX }}>
+      <td className={cn(FILE_TABLE_CELL_CLASS, "p-0", NO_LINE_CLASS)} colSpan={3}>
+        <div className="flex min-w-0 items-center gap-1.5 pr-2" style={{ paddingLeft: INDENT_PX }}>
           {children}
         </div>
       </td>
@@ -49,7 +51,7 @@ function ChildRow({ children, size }: { children: React.ReactNode; size?: string
 function FileIcon({ name }: { name: string }) {
   const ext = name.includes(".") ? (name.split(".").pop() ?? null) : null;
   const { icon: Icon, color } = getFileIcon(getFileTypeFromExtension(ext) ?? undefined, false);
-  return <Icon className={cn("size-4 shrink-0", color)} aria-hidden />;
+  return <Icon className={cn("size-5 shrink-0", color)} aria-hidden />;
 }
 
 /**

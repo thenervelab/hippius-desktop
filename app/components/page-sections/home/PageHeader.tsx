@@ -49,8 +49,8 @@ const PageHeader: FC<PageHeaderProps> = ({
     // The compact plan card (Active Plan + Top-up) fits beside the title at
     // practically any width/zoom, so this is a wrapping flex row: the card
     // only drops below the title when there is genuinely no room.
-    <div className="flex flex-wrap items-center justify-between gap-4 mt-3">
-      <div className="flex flex-col items-start justify-center gap-0.5 px-1">
+    <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex flex-col items-start justify-center gap-0.5">
         <div className="flex items-center gap-2">
           <p className="text-[24px] font-medium leading-8 text-black-700 dark:text-white">
             {title}

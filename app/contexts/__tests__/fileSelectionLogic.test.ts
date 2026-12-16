@@ -1,7 +1,9 @@
 import { describe, it, expect } from "vitest";
 import {
-  selectionKey,
+  coveringFolder,
   removeDescendantsFromSelection,
+  selectionKey,
+  selectionWithoutRow,
 } from "@/app/contexts/fileSelectionLogic";
 import type { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
 
@@ -108,5 +110,40 @@ describe("removeDescendantsFromSelection", () => {
       file("docs/b.txt"),
       folder("photos"),
     ]);
+  });
+});
+
+describe("unticking a row its folder covers", () => {
+  const a = folder("A");
+  const b = folder("B");
+  // B is open, and so is B/in.
+  const inner = folder("in", { parent: "B" });
+  const open = [file("B/b1"), file("B/b2"), inner, file("B/in/i1"), file("B/in/i2"), file("root.txt"), a];
+
+  it("takes the folder the row lies in, not another selected one", () => {
+    expect(coveringFolder(file("B/b1"), [a, b])).toBe(b);
+    expect(coveringFolder(file("B/in/i1"), [a, inner, b])).toBe(b);
+    expect(coveringFolder(file("root.txt"), [a, b])).toBeNull();
+    // "B" does not cover what is in "Backup", nor itself.
+    expect(coveringFolder(file("Backup/x"), [b])).toBeNull();
+    expect(coveringFolder(b, [b])).toBeNull();
+  });
+
+  it("keeps the folder's other rows, and nothing from outside it", () => {
+    expect(selectionWithoutRow(file("B/b1"), b, open)).toEqual([file("B/b2"), inner]);
+  });
+
+  it("keeps the rows of every open level above a deeper one", () => {
+    expect(selectionWithoutRow(file("B/in/i1"), b, open)).toEqual([
+      file("B/b1"),
+      file("B/b2"),
+      file("B/in/i2"),
+    ]);
+  });
+
+  it("tells two drives with the same folder apart", () => {
+    const elsewhere = folder("B", { label: "otherDrive" });
+    expect(coveringFolder(file("B/b1"), [elsewhere])).toBeNull();
+    expect(selectionWithoutRow(file("B/b1"), b, [file("B/b2", { label: "otherDrive" })])).toEqual([]);
   });
 });

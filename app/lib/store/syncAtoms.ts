@@ -5,27 +5,8 @@ import type { MassDeleteHolds } from "@/app/lib/massDelete/holds";
 import type { EmptyRemoteDrives } from "@/app/lib/emptyRemote/drives";
 
 // Per-drive pending conflicts detected during auto-sync, keyed by drive label.
-// The multi-drive engine emits conflict-review events per drive (each carries a
-// `label`) and syncs drives concurrently, so a single global StagedChanges let
-// one drive's conflicts overwrite another's, and any drive's completion cleared
-// them all. Keyed by label, each drive's review is independent (upstream F16).
+// Drives sync at the same time, so each one's review is kept apart.
 export const pendingConflictsAtom = atom<Map<string, StagedChanges>>(new Map());
-
-// Tracks whether we've already updated the tray for the current percentage
-export const lastUpdatedPercentAtom = atom<number | null>(null);
-
-/**
- * UI-only flag: the user closed the sync status panel with its ✕. This is pure
- * presentation state (the same category as whether the panel's file list is
- * open), so it lives in the frontend rather than Rust.
- *
- * `true` → the panel leaves the page and the sidebar shows {@link SyncStatusMini}
- * (a percentage ring) above the account row. Clicking the ring, or a new sync
- * session starting, clears it. It deliberately does NOT call
- * `sp_dismiss_sync_widget`: the status stays reachable, whereas dismissing
- * tells Rust to hide it entirely (still used by the `hcfs_sync_stopped` path).
- */
-export const syncWidgetMinimizedAtom = atom<boolean>(false);
 
 // Connectivity health state from periodic backend health checks
 export type ConnectivityStatusType =

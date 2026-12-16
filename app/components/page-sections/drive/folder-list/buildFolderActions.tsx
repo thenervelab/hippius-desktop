@@ -2,12 +2,15 @@
 
 import React from "react";
 import {
+  CircleX,
+  CloudDownload,
+  Eye,
+  FolderMinus,
+  FolderOpen,
+  FolderSearch,
   PauseCircle,
   PlayCircle,
-  FolderMinus,
-  CloudDownload,
-  FolderSearch,
-  FolderOpen,
+  Trash2,
   UserPlus,
 } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
@@ -15,7 +18,6 @@ import { toast } from "sonner";
 import { fileManagerLabel } from "@/lib/utils/isMacPlatform";
 import { tauriErrorMessage } from "@/lib/utils/dispatchTauriError";
 
-import { Icons } from "@/components/ui";
 import type { ActionItem } from "@/components/ui/alt-table/TableActionMenu";
 import { resolveFolderMenuPlan } from "@/components/page-sections/settings/multi-folder-sync/folderMenuGating";
 import { SHARED_DRIVES_ENABLED } from "@/app/lib/featureFlags";
@@ -25,6 +27,7 @@ import type { RemoteFolder, SyncFolder } from "@/app/lib/types/sync-folder";
 import { starMenuItem, withStarItem } from "@/app/lib/starred/starMenu";
 
 import type { FolderRow } from "./folderRows";
+import { refuseSharedName } from "./refuseSharedName";
 
 export interface FolderActionHandlers {
   onOpen?: (row: FolderRow) => void;
@@ -112,7 +115,7 @@ function buildFolderActionsWithoutStar(
 
     if (handlers.onOpen) {
       items.push({
-        icon: <Icons.FolderOpen className="size-4" />,
+        icon: <Eye className="size-4" />,
         itemTitle: "Open",
         onItemClick: () => handlers.onOpen?.(row),
       });
@@ -143,20 +146,20 @@ function buildFolderActionsWithoutStar(
     if (plan.showShareDrive && handlers.onShareDrive) {
       items.push({
         icon: <UserPlus className="size-4" />,
-        itemTitle: "Share drive…",
+        itemTitle: "Share drive",
         onItemClick: () => handlers.onShareDrive?.(folder),
       });
     }
     if (plan.showExclusions && handlers.onManageExclusions) {
       items.push({
         icon: <FolderMinus className="size-4" />,
-        itemTitle: "Sync exclusions…",
+        itemTitle: "Sync exclusions",
         onItemClick: () => handlers.onManageExclusions?.(folder),
       });
     }
     if (handlers.onRemove) {
       items.push({
-        icon: <Icons.CloseCircle className="size-4" />,
+        icon: <CircleX className="size-4" />,
         itemTitle: plan.removeItemTitle,
         onItemClick: () =>
           handlers.onRemove?.(folder, plan.removeIsLeave ? "leave" : "remove"),
@@ -164,7 +167,7 @@ function buildFolderActionsWithoutStar(
     }
     if (plan.showDeleteFromServer && handlers.onDeleteFromServer) {
       items.push({
-        icon: <Icons.Trash className="size-4" />,
+        icon: <Trash2 className="size-4" />,
         itemTitle: "Delete from Hippius",
         variant: "destructive",
         onItemClick: () => handlers.onDeleteFromServer?.(folder.folderName, folder.id),
@@ -175,10 +178,14 @@ function buildFolderActionsWithoutStar(
 
   const folder = row.remote;
   if (!folder) return [];
+  /** Nothing but opening may reach a drive whose name is not its alone. */
+  const unlessSharedName = (act: () => void) => () => {
+    if (!refuseSharedName(row)) act();
+  };
   const items: ActionItem[] = [];
   if (handlers.onOpen) {
     items.push({
-      icon: <Icons.FolderOpen className="size-4" />,
+      icon: <Eye className="size-4" />,
       itemTitle: "Open",
       onItemClick: () => handlers.onOpen?.(row),
     });
@@ -187,14 +194,14 @@ function buildFolderActionsWithoutStar(
     items.push({
       icon: <CloudDownload className="size-4" />,
       itemTitle: "Sync to this computer",
-      onItemClick: () => handlers.onSyncRemote?.(folder),
+      onItemClick: unlessSharedName(() => handlers.onSyncRemote?.(folder)),
     });
   }
   if (handlers.onBrowseRemote) {
     items.push({
       icon: <FolderSearch className="size-4" />,
-      itemTitle: "Choose what syncs…",
-      onItemClick: () => handlers.onBrowseRemote?.(folder),
+      itemTitle: "Choose what syncs",
+      onItemClick: unlessSharedName(() => handlers.onBrowseRemote?.(folder)),
     });
   }
   // A drive listed here is one this account owns on the server that is not
@@ -209,16 +216,16 @@ function buildFolderActionsWithoutStar(
   ) {
     items.push({
       icon: <UserPlus className="size-4" />,
-      itemTitle: "Share drive…",
-      onItemClick: () => handlers.onShareRemoteDrive?.(folder),
+      itemTitle: "Share drive",
+      onItemClick: unlessSharedName(() => handlers.onShareRemoteDrive?.(folder)),
     });
   }
   if (handlers.onDeleteFromServer) {
     items.push({
-      icon: <Icons.Trash className="size-4" />,
+      icon: <Trash2 className="size-4" />,
       itemTitle: "Delete from Hippius",
       variant: "destructive",
-      onItemClick: () => handlers.onDeleteFromServer?.(folder.folderName),
+      onItemClick: unlessSharedName(() => handlers.onDeleteFromServer?.(folder.folderName)),
     });
   }
   return items;

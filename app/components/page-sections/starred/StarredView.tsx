@@ -139,7 +139,8 @@ function StarredList() {
   const hasList = loading || starred.length > 0;
 
   let body: React.ReactNode;
-  if (listing.isError) {
+  // A list already read stays up when reading it again fails.
+  if (listing.isError && !listingData) {
     body = (
       <StarredState
         title={STARRED_ERROR}

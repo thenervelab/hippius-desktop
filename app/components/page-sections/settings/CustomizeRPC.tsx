@@ -1,11 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { toast } from "sonner";
+import { Network } from "lucide-react";
 
-import { Button, Input } from "@/components/ui";
+import { Button } from "@/components/ui";
 import Dialog from "@/components/ui/Dialog";
 import { useRpcEndpoint } from "@/app/lib/hooks/useRpcEndpoint";
+import EditableValue from "./EditableValue";
 import { SettingGroup, SettingLoadError, SettingRow, SettingRowsSkeleton } from "./SettingRow";
 
 const TITLE = "RPC endpoint";
@@ -16,39 +17,29 @@ const TITLE = "RPC endpoint";
  */
 export default function CustomizeRPC() {
   const { current, failed, testing, saving, load, test, save } = useRpcEndpoint();
-  // What was typed; null while the field shows the saved one, so it is never
-  // drawn empty first.
-  const [typed, setTyped] = useState<string | null>(null);
-  const endpoint = typed ?? current ?? "";
   const [error, setError] = useState<string | null>(null);
-  const [confirming, setConfirming] = useState(false);
+  // The tested address waiting for a yes; the field stays open under the dialog.
+  const [confirming, setConfirming] = useState<string | null>(null);
 
-  const changed = endpoint !== current && endpoint.trim() !== "";
-  const busy = saving || testing;
-
-  const submit = async () => {
-    if (busy) return;
+  const submit = async (endpoint: string) => {
     if (!endpoint) {
       setError("Please enter an RPC endpoint");
-      return;
-    }
-    if (endpoint === current) {
-      toast.info("No changes detected - endpoint is already set");
-      return;
+      return false;
     }
     setError(null);
     const problem = await test(endpoint);
     if (problem) setError(problem);
-    else setConfirming(true);
+    else setConfirming(endpoint);
+    return false;
   };
 
   const confirm = async () => {
     // Saved: the dialog stays up until the app restarts.
-    if (!(await save(endpoint))) setConfirming(false);
+    if (confirming && !(await save(confirming))) setConfirming(null);
   };
 
   return (
-    <SettingGroup label="Network" hideLabel>
+    <SettingGroup label="Blockchain" icon={<Network />}>
       {failed ? (
         <SettingLoadError onRetry={() => void load()}>Couldn&apos;t load your RPC endpoint.</SettingLoadError>
       ) : current === null ? (
@@ -57,60 +48,32 @@ export default function CustomizeRPC() {
         <SettingRow
           title={TITLE}
           description="The address Hippius uses to reach the blockchain. Changing it restarts the app."
-          below={
-            <form
-              onSubmit={(event) => {
-                event.preventDefault();
-                void submit();
-              }}
-              className="mt-3 flex flex-col gap-3"
-            >
-              <Input
-                id="rpc-endpoint"
-                fieldSize="gate"
-                type="text"
-                aria-label={TITLE}
-                value={endpoint}
-                onChange={(event) => {
-                  setTyped(event.target.value);
-                  setError(null);
-                }}
-                error={error}
-                placeholder="wss://rpc.hippius.network"
-                disabled={busy}
-              />
-              <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="xs"
-                  onClick={() => {
-                    setTyped(null);
-                    setError(null);
-                  }}
-                  disabled={busy || !changed}
-                >
-                  Cancel
-                </Button>
-                <Button type="submit" variant="primary" size="xs" disabled={busy || !changed} loading={busy}>
-                  {testing ? "Verifying..." : saving ? "Saving..." : "Save changes"}
-                </Button>
-              </div>
-            </form>
+          control={
+            <EditableValue
+              label={TITLE}
+              editLabel="Edit RPC endpoint"
+              value={current}
+              placeholder="wss://rpc.hippius.network"
+              saveLabel="Save changes"
+              busyLabel={testing ? "Verifying..." : saving ? "Saving..." : null}
+              error={error}
+              onTyping={() => setError(null)}
+              onSave={submit}
+            />
           }
         />
       )}
 
       <Dialog
-        open={confirming}
+        open={confirming !== null}
         onClose={() => {
-          if (!saving) setConfirming(false);
+          if (!saving) setConfirming(null);
         }}
         title="Confirm RPC endpoint"
         description="Changing the RPC endpoint will affect your connection to the blockchain. The application will need to restart for changes to take effect."
         footer={
           <>
-            <Button type="button" variant="secondary" size="compact" onClick={() => setConfirming(false)} disabled={saving}>
+            <Button type="button" variant="secondary" size="compact" onClick={() => setConfirming(null)} disabled={saving}>
               Cancel
             </Button>
             <Button
@@ -133,7 +96,7 @@ export default function CustomizeRPC() {
           </div>
           <div className="flex items-start justify-between gap-4">
             <dt className="shrink-0 text-drive-text-muted">New</dt>
-            <dd className="min-w-0 break-all text-right text-drive-text">{endpoint}</dd>
+            <dd className="min-w-0 break-all text-right text-drive-text">{confirming}</dd>
           </div>
         </dl>
       </Dialog>

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useMemo } from "react";
+import { CloudOff, MessageSquare } from "lucide-react";
 import {
   createColumnHelper,
   getCoreRowModel,
@@ -17,16 +18,24 @@ import {
   Td,
   SkeletonTableRow,
 } from "@/components/ui/table";
-import NoEntriesFound from "@/components/ui/NoEntriesFound";
+import {
+  PANEL_TABLE,
+  PANEL_TABLE_CELL,
+  PANEL_TABLE_HEADING,
+  PANEL_TABLE_ROW,
+  PANEL_TABLE_WRAPPER,
+} from "@/components/ui/panelTable";
+import PanelState from "@/components/ui/PanelState";
 import StatusBadge from "./StatusBadge";
 import CategoryBadge from "./CategoryBadge";
 import PriorityBadge from "./PriorityBadge";
 import { SupportTicket } from "@/app/lib/hooks/useSupportTickets";
 import { formatDate } from "@/app/lib/utils/formatters/formatDate";
 import Menu, { type MenuItem } from "@/components/ui/Menu";
-import IconButton from "@/components/ui/IconButton";
+import { RowMenuButton } from "@/components/page-sections/drive/files-table/rowCells";
 import { Button } from "@/components/ui/button";
-import { Eye, TickSquare, EllipsisVertical } from "../../ui/icons";
+import { cn } from "@/lib/utils";
+import { Eye, TickSquare } from "../../ui/icons";
 
 const HEADERS = ["Subject", "Status", "Category", "Priority", "Date created", ""];
 const SKEL_WIDTHS = ["220px", "80px", "140px", "60px", "120px", "20px"];
@@ -91,7 +100,7 @@ const TicketsTable: React.FC<TicketsTableProps> = ({
               type="button"
               onClick={() => onViewMessages?.(ticket)}
               title={subject}
-              className="block w-full truncate rounded-[4px] text-left text-body-03 text-drive-text hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent"
+              className="block w-full truncate rounded-[4px] text-left text-body-04 text-drive-text hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent"
             >
               {subject}
             </button>
@@ -119,6 +128,7 @@ const TicketsTable: React.FC<TicketsTableProps> = ({
       col.display({
         id: "priority",
         header: "Priority",
+        meta: { headerClassName: "w-[92px]" },
         enableSorting: false,
         cell: ({ row }) => (
           <PriorityBadge priority={row.original.priority || "normal"} />
@@ -128,7 +138,7 @@ const TicketsTable: React.FC<TicketsTableProps> = ({
         header: "Date created",
         enableSorting: true,
         cell: (d) => (
-          <span className="whitespace-nowrap text-body-04 text-drive-text-body">
+          <span className="whitespace-nowrap text-body-04 text-drive-text-muted">
             {formatDate(d.getValue())}
           </span>
         ),
@@ -165,12 +175,7 @@ const TicketsTable: React.FC<TicketsTableProps> = ({
           return (
             <div className="flex justify-center">
               <Menu label="Ticket Options" items={items}>
-                <IconButton
-                  label={`Open actions for ${ticket.subject}`}
-                  size="xs"
-                >
-                  <EllipsisVertical />
-                </IconButton>
+                <RowMenuButton name={ticket.subject} />
               </Menu>
             </div>
           );
@@ -190,45 +195,35 @@ const TicketsTable: React.FC<TicketsTableProps> = ({
   // ── Error state ────────────────────────────────────────────────────────
   if (isError) {
     return (
-      <TableWrapper className="shadow-bevel">
-        <div
-          role="alert"
-          className="flex h-[21.875rem] w-full flex-col items-center justify-center gap-3 p-6 text-center"
+      <div role="alert">
+        <PanelState
+          icon={<CloudOff />}
+          tone="danger"
+          title="Couldn't load your tickets"
+          description="Check your connection and try again."
         >
-          <p className="text-body-02 text-drive-text">
-            Couldn&apos;t load your tickets
-          </p>
-          <p className="max-w-[20rem] text-body-03 text-drive-text-muted">
-            Something went wrong while loading your support tickets. Check your
-            connection and try again.
-          </p>
           {onRetry ? (
-            <Button
-              variant="secondary"
-              size="compact"
-              onClick={onRetry}
-              disabled={isRefreshing}
-            >
+            <Button variant="secondary" size="compact" onClick={onRetry} disabled={isRefreshing}>
               Try again
             </Button>
           ) : null}
-        </div>
-      </TableWrapper>
+        </PanelState>
+      </div>
     );
   }
 
   // ── Loading / refreshing state ─────────────────────────────────────────
   if (isLoading || isRefreshing) {
     return (
-      <TableWrapper className="shadow-bevel">
+      <TableWrapper className={PANEL_TABLE_WRAPPER}>
         <div className="overflow-x-auto custom-scrollbar-thin">
-          <Table className={MIN_W}>
+          <Table className={cn(PANEL_TABLE, MIN_W)}>
             <THead>
               <Tr>
                 {HEADERS.map((h, i) => (
                   <th
                     key={`${h}-${i}`}
-                    className="h-[var(--table-row-height,36px)] border-b border-drive-border bg-drive-raised px-[var(--table-cell-padding-x,10px)] py-0 text-left text-[length:var(--table-header-font-size,10px)] font-semibold uppercase text-drive-text-subtle"
+                    className={cn(PANEL_TABLE_HEADING, "text-left text-[12px] font-medium leading-4 text-drive-text-muted")}
                   >
                     {h}
                   </th>
@@ -253,50 +248,41 @@ const TicketsTable: React.FC<TicketsTableProps> = ({
   if (!data || data.length === 0) {
     if (isSearching) {
       return (
-        <TableWrapper className="shadow-bevel">
-          <p className="px-6 py-14 text-center text-body-02 text-drive-text">No tickets match your search</p>
-        </TableWrapper>
+        <p className="px-6 py-14 text-center text-body-03 text-drive-text">No tickets match your search</p>
       );
     }
     return (
-      <NoEntriesFound
+      <PanelState
+        icon={<MessageSquare />}
         title="No support tickets yet"
         description="Write to our team and we will reply here as soon as possible."
-        buttonText="+ New ticket"
-        onButtonClick={onCreateTicket}
-        cardView={false}
-        className="p-4 sm:p-8"
-      />
+      >
+        <Button type="button" variant="primary" size="compact" onClick={onCreateTicket}>
+          + New ticket
+        </Button>
+      </PanelState>
     );
   }
 
   // ── Loaded ─────────────────────────────────────────────────────────────
   return (
-    <TableWrapper className="shadow-bevel">
+    <TableWrapper className={PANEL_TABLE_WRAPPER}>
       <div className="overflow-x-auto custom-scrollbar-thin">
-        <Table className={MIN_W}>
+        <Table className={cn(PANEL_TABLE, MIN_W)}>
           <THead>
             {table.getHeaderGroups().map((hg) => (
               <Tr key={hg.id}>
                 {hg.headers.map((h) => (
-                  <Th
-                    key={h.id}
-                    header={h}
-                    className="border-r-0 bg-drive-raised"
-                  />
+                  <Th key={h.id} header={h} className={PANEL_TABLE_HEADING} />
                 ))}
               </Tr>
             ))}
           </THead>
           <TBody>
             {table.getRowModel().rows.map((row) => (
-              <Tr key={row.id} rowHover className="bg-drive-surface">
+              <Tr key={row.id} className={PANEL_TABLE_ROW}>
                 {row.getVisibleCells().map((cell) => (
-                  <Td
-                    key={cell.id}
-                    cell={cell}
-                    className="border-r-0"
-                  />
+                  <Td key={cell.id} cell={cell} className={PANEL_TABLE_CELL} />
                 ))}
               </Tr>
             ))}

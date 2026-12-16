@@ -127,11 +127,11 @@ describe("CaptureButtons", () => {
     expect(screen.getByRole("menuitem", { name: /^Capture an area/ })).toHaveTextContent("⇧⌘2");
     expect(screen.getByRole("menuitem", { name: /Open capture bar/ })).not.toHaveTextContent("⇧⌘2");
 
-    // Drawn on its own background in both themes: the shared menu's base is
-    // `bg-popover`, a token this theme does not define.
+    // Drawn on a Drive colour, which has a light and a dark value. The menu's
+    // base is `bg-popover`, a token this theme does not define.
     const classes = Array.from(menu.classList);
-    expect(classes.some((c) => /^bg-(?!popover)/.test(c))).toBe(true);
-    expect(classes.some((c) => c.startsWith("dark:bg-"))).toBe(true);
+    expect(classes.some((c) => c.startsWith("bg-drive-"))).toBe(true);
+    expect(classes).not.toContain("bg-popover");
   });
 
   it("opens the capture bar on the menu's kind and last mode", async () => {

@@ -45,6 +45,12 @@ export interface FolderRow {
   lastModified: number;
   /** Present only on a local row, and only for shared (member) drives. */
   ownerSs58?: string;
+  /**
+   * Online only, and its name also answers to another drive: two online drives
+   * have it, or it is the label of one synced here. Calls about an online
+   * drive name it by that name, so nothing may be changed through this row.
+   */
+  sharesItsName?: boolean;
   /** The underlying row, for menus that still need the original shape. */
   local?: SyncFolder;
   remote?: RemoteFolder;
@@ -56,6 +62,17 @@ export interface FolderRow {
  */
 export function folderRowLabel(row: Pick<FolderRow, "local" | "folderName">): string {
   return row.local?.id ?? row.folderName;
+}
+
+/**
+ * What the Share dialog and the Manage access panel open on for this row: the
+ * label the calls use, and the name to show. The two differ when two synced
+ * folders have one name ("tags" and "tags-2") or a drive keeps an older label.
+ */
+export function folderRowShareTarget(
+  row: Pick<FolderRow, "local" | "folderName">,
+): { label: string; folderName: string } {
+  return { label: folderRowLabel(row), folderName: row.folderName };
 }
 
 /** Whether this folder needs the cloud mark — i.e. is not on this machine. */
@@ -121,6 +138,9 @@ export function toFolderRows(
   }));
 
   const taken = new Set(rows.map((r) => r.folderName));
+  const syncedLabels = new Set(syncFolders.map((folder) => folder.id));
+  const online = new Map<string, number>();
+  for (const { folderName } of remoteFolders) online.set(folderName, (online.get(folderName) ?? 0) + 1);
   for (const folder of remoteFolders) {
     if (taken.has(folder.folderName)) continue;
     taken.add(folder.folderName);
@@ -132,6 +152,9 @@ export function toFolderRows(
       fileCount: folder.fileCount,
       totalBytes: folder.totalBytes,
       lastModified: folder.lastModified,
+      ...((online.get(folder.folderName) ?? 0) > 1 || syncedLabels.has(folder.folderName)
+        ? { sharesItsName: true }
+        : {}),
       remote: folder,
     });
   }
