@@ -6,6 +6,7 @@ import { handleButtonLink } from "@/app/lib/utils/links";
 import { ArrowUpCircle, ArrowDownCircle, Trash2, MoreVertical } from "lucide-react";
 import TimeAgo from "react-timeago";
 import NotificationContextMenu from "./NotificationContextMenu";
+import { useDeleteNotification } from "./useDeleteNotification";
 import { InView } from "react-intersection-observer";
 import { useRouter } from "next/navigation";
 import BasicMarkdown from "@/components/updater/BasicMarkdown";
@@ -59,6 +60,7 @@ const NotificationDetailView: React.FC<NotificationDetailViewProps> = ({
 }) => {
   const router = useRouter();
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
+  const { remove } = useDeleteNotification(selectedNotification?.id);
   const [currentVersion, setCurrentVersion] = useState<string>("");
 
   useEffect(() => {
@@ -163,15 +165,13 @@ const NotificationDetailView: React.FC<NotificationDetailViewProps> = ({
             )}
 
             <div className="flex flex-col flex-1 min-w-0">
-              <p className="text-body-03 truncate text-drive-text">
+              <p className="text-body-03 text-drive-text">{title}</p>
+              <p className="truncate text-body-04 text-drive-text-muted">
                 {notificationCategoryLabel(type)}
-              </p>
-              <p className="text-[13px] font-medium truncate text-drive-text-subtle">
-                {title}
               </p>
             </div>
 
-            <span className="text-[13px] font-medium flex-shrink-0 text-drive-text-subtle">
+            <span className="flex-shrink-0 text-body-04 text-drive-text-subtle">
               {timestamp ? <TimeAgo date={timestamp} /> : time}
             </span>
 
@@ -185,7 +185,7 @@ const NotificationDetailView: React.FC<NotificationDetailViewProps> = ({
           </div>
 
           {/* Body */}
-          <div className="px-6 py-[9px] flex flex-col gap-4 flex-1">
+          <div className="flex flex-1 flex-col gap-4 px-3 py-3">
             <p className="text-body-03 break-words text-drive-text">
               {descriptionText}
             </p>
@@ -284,19 +284,17 @@ const NotificationDetailView: React.FC<NotificationDetailViewProps> = ({
 
             {/* Action buttons */}
             {shouldShowButton && (
-              <div className="flex items-center gap-6 pt-2">
+              <div className="flex items-center gap-2">
                 <Button
                   variant="secondary"
-                  size="auto"
-                  className="px-[19px] py-2 text-[14px] font-medium tracking-[-0.28px]"
+                  size="xs"
                   onClick={handleReadStatusToggle}
                 >
                   {unread ? "Mark as read" : "Mark as unread"}
                 </Button>
                 <Button
-                  variant="primaryLight"
-                  size="auto"
-                  className="px-[19px] py-2 text-[14px] font-medium tracking-[-0.28px]"
+                  variant="accent"
+                  size="xs"
                   onClick={handleLinkClick}
                 >
                   {actionText}
@@ -305,11 +303,10 @@ const NotificationDetailView: React.FC<NotificationDetailViewProps> = ({
             )}
 
             {!shouldShowButton && id && (
-              <div className="flex items-center gap-6 pt-2">
+              <div className="flex items-center gap-2">
                 <Button
                   variant="secondary"
-                  size="auto"
-                  className="px-[19px] py-2 text-[14px] font-medium tracking-[-0.28px]"
+                  size="xs"
                   onClick={handleReadStatusToggle}
                 >
                   {unread ? "Mark as read" : "Mark as unread"}
@@ -325,9 +322,7 @@ const NotificationDetailView: React.FC<NotificationDetailViewProps> = ({
               isUnread={unread}
               onClose={() => setContextMenu(null)}
               onToggleReadStatus={handleReadStatusToggle}
-              notificationId={id}
-              onArchived={() => setContextMenu(null)}
-              onArchiveStart={() => {}}
+              onDelete={id ? () => void remove() : undefined}
             />
           )}
         </div>

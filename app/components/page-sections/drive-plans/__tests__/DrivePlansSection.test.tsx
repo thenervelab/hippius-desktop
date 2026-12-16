@@ -1,0 +1,163 @@
+// What "Try again" pays with, and what is offered while the account's own plan
+// is not known. The dialogs and cards are the real ones; only the calls to
+// Rust are stand-ins.
+
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+
+import type { DriveCheckoutIntent, DrivePlan, DriveSubscription } from "@/lib/types/drive-plans";
+
+const params = vi.hoisted(() => ({ value: "" }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(params.value),
+}));
+const openUrl = vi.hoisted(() => vi.fn());
+vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl }));
+vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() } }));
+vi.mock("@/components/ui/ConfettiCanvas", () => ({ default: () => null }));
+vi.mock("@/components/ui/PixelGridLoader", () => ({ default: () => null }));
+
+const GB = 1024 ** 3;
+const plan = (code: DrivePlan["code"], name: string, gb: number, price: number): DrivePlan => ({
+  code,
+  name,
+  storage_bytes: gb * GB,
+  price_credits_monthly: price,
+  price_credits_annual: price,
+  is_free: code === "free",
+});
+const plans = [plan("free", "Free", 10, 0), plan("solo", "Starter", 500, 4)];
+
+const reads = vi.hoisted(() => ({
+  subscription: {
+    data: undefined as DriveSubscription | undefined,
+    isLoading: false,
+    refetch: vi.fn(),
+  },
+  intent: undefined as Partial<DriveCheckoutIntent> | undefined,
+}));
+type Done = { onSuccess?: (out: unknown) => void; onError?: (err: Error) => void };
+const writes = vi.hoisted(() => ({ subscribe: vi.fn(), change: vi.fn(), cancel: vi.fn(), card: vi.fn() }));
+vi.mock("@/lib/hooks/api/useDrivePlans", () => ({ default: () => ({ data: plans, isLoading: false }) }));
+vi.mock("@/lib/hooks/api/useUserCredits", () => ({ useUserCredits: () => ({ data: { planck: "100000000000000000000" } }) }));
+vi.mock("@/lib/hooks/api/useStorageOverview", () => ({ useStorageOverview: () => ({ data: { freeTierEntitled: true } }) }));
+vi.mock("@/lib/hooks/api/useDriveSubscription", () => ({
+  useDriveSubscription: () => reads.subscription,
+  useSubscribeDrivePlan: () => ({ mutate: writes.subscribe, isPending: false }),
+  useChangeDrivePlan: () => ({ mutate: writes.change, isPending: false }),
+  useCancelDriveSubscription: () => ({ mutate: writes.cancel, isPending: false }),
+  useStartDriveCardCheckout: () => ({ mutate: writes.card, isPending: false }),
+  useDriveCheckoutIntent: (id: string | null) => ({ data: id ? reads.intent : undefined }),
+}));
+
+import DrivePlansSection from "../DrivePlansSection";
+
+function renderSection() {
+  const client = new QueryClient();
+  const view = () => (
+    <QueryClientProvider client={client}>
+      <DrivePlansSection />
+    </QueryClientProvider>
+  );
+  const { rerender } = render(view());
+  return { again: () => rerender(view()) };
+}
+
+const press = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
+const checkout = (id: string) => ({ intent_id: id, checkout_url: `https://checkout.stripe.com/${id}` });
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  params.value = "";
+  openUrl.mockResolvedValue(undefined);
+  reads.subscription.data = { active: false };
+  reads.subscription.isLoading = false;
+  reads.intent = undefined;
+});
+
+describe("Try again after a failed payment", () => {
+  it("starts the card payment again after a failed card payment, never the balance", () => {
+    writes.card.mockImplementation((_input: unknown, done: Done) => done.onSuccess?.(checkout("one")));
+    const view = renderSection();
+    press(/Subscribe/);
+    press("Pay");
+    expect(openUrl).toHaveBeenCalledWith("https://checkout.stripe.com/one");
+
+    reads.intent = { status: "failed", plan: "solo", error: "Your card was declined." };
+    act(view.again);
+    expect(screen.getByText("Your card was declined.")).toBeInTheDocument();
+
+    reads.intent = undefined;
+    writes.card.mockImplementation((_input: unknown, done: Done) => done.onSuccess?.(checkout("two")));
+    press("Try again");
+    expect(writes.card).toHaveBeenCalledTimes(2);
+    expect(openUrl).toHaveBeenLastCalledWith("https://checkout.stripe.com/two");
+    expect(writes.subscribe).not.toHaveBeenCalled();
+    expect(screen.getByText("Finish your payment in the browser")).toBeInTheDocument();
+  });
+
+  it("says so, and still offers the card, when the second card payment cannot be started", () => {
+    writes.card.mockImplementationOnce((_input: unknown, done: Done) => done.onSuccess?.(checkout("one")));
+    const view = renderSection();
+    press(/Subscribe/);
+    press("Pay");
+    reads.intent = { status: "failed", plan: "solo", error: null };
+    act(view.again);
+
+    writes.card.mockImplementation((_input: unknown, done: Done) => done.onError?.(new Error("Stripe did not answer.")));
+    press("Try again");
+    expect(screen.getByText("Stripe did not answer.")).toBeInTheDocument();
+    press("Try again");
+    expect(writes.card).toHaveBeenCalledTimes(3);
+    expect(writes.subscribe).not.toHaveBeenCalled();
+  });
+
+  it("only looks again for a change that was accepted but has not shown up", () => {
+    vi.useFakeTimers();
+    try {
+      writes.subscribe.mockImplementation((_input: unknown, done: Done) => done.onSuccess?.({}));
+      renderSection();
+      press(/Subscribe/);
+      fireEvent.click(screen.getByRole("radio", { name: /Account Balance/ }));
+      press("Pay");
+      expect(writes.subscribe).toHaveBeenCalledTimes(1);
+
+      act(() => void vi.advanceTimersByTime(60_000));
+      press("Try again");
+      expect(writes.subscribe).toHaveBeenCalledTimes(1);
+      expect(reads.subscription.refetch).toHaveBeenCalled();
+      expect(screen.getByText("Processing your plan")).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("while the account's plan is not known", () => {
+  it("offers nothing until it has been read, even when the plans are there", () => {
+    reads.subscription.data = undefined;
+    reads.subscription.isLoading = true;
+    params.value = "plan=solo";
+    const view = renderSection();
+    expect(screen.getByLabelText("Loading plans")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Subscribe/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    reads.subscription.data = { active: true, plan: "solo" };
+    reads.subscription.isLoading = false;
+    act(view.again);
+    expect(screen.queryByRole("button", { name: /^Subscribe/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Cancel/ })).toBeInTheDocument();
+  });
+
+  it("says it could not be read, with Try again and no plan to buy", () => {
+    reads.subscription.data = undefined;
+    renderSection();
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load your plan right now.");
+    expect(screen.queryByRole("button", { name: /Subscribe/ })).not.toBeInTheDocument();
+    press("Try again");
+    expect(reads.subscription.refetch).toHaveBeenCalledTimes(1);
+  });
+});

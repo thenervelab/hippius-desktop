@@ -13,6 +13,13 @@ const DOT: Record<"pending" | "synced" | "error", { ring: string; core: string; 
   error: { ring: "color-mix(in srgb, #ff6d61 20%, transparent)", core: "#ff6d61", label: "Error" },
 };
 
+/** The same three states where the pill itself takes their colour (a drive's). */
+const TINT: Record<"pending" | "synced" | "error", string> = {
+  pending: "bg-[#fbecd0] text-[#e89702] dark:bg-drive-warning/15 dark:text-drive-warning",
+  synced: "bg-[#d7ebe2] text-[#04c870] dark:bg-drive-success/15 dark:text-drive-success",
+  error: "bg-[#fbdedb] text-[#fb4337] dark:bg-drive-danger-solid/15 dark:text-drive-danger",
+};
+
 /**
  * The small grey pill beside an upload or a synced file: a pie and a
  * percent while it moves, then Pending, Synced or Error with a dot.
@@ -20,11 +27,14 @@ const DOT: Record<"pending" | "synced" | "error", { ring: string; core: string; 
 export default function StatusPill({
   state,
   label,
+  tinted = false,
   className,
 }: {
   state: StatusPillState;
   /** Overrides the word the state would show (a translated or longer label). */
   label?: string;
+  /** In the state's own colour rather than grey, as beside a drive's name. */
+  tinted?: boolean;
   className?: string;
 }) {
   const percent =
@@ -37,6 +47,7 @@ export default function StatusPill({
     <span
       className={cn(
         "inline-flex h-5 shrink-0 items-center gap-[3px] rounded-full bg-[#efefef] px-[7px] text-[10px] font-semibold leading-none tracking-[-0.2px] text-drive-text dark:bg-drive-raised",
+        tinted && state.kind !== "progress" && cn("h-[19px]", TINT[state.kind]),
         className,
       )}
     >

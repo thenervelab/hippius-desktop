@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { KeyRound } from "lucide-react";
 import { toast } from "sonner";
 import { invoke } from "@tauri-apps/api/core";
 import { Button } from "@/components/ui/button";
@@ -113,7 +114,7 @@ const RecoveryPhraseSettings: React.FC = () => {
 
   return (
     <>
-      <SettingGroup label="Security" hideLabel>
+      <SettingGroup label="Encryption" icon={<KeyRound />}>
         <SettingRow
           title="Recovery seed"
           description="If you lose it, you lose your encrypted files for good. Nobody can recover it for you."

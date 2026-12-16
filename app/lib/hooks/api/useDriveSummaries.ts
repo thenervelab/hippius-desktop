@@ -55,7 +55,7 @@ export function useFileTypeSummary() {
   });
 }
 
-/** Per-client counts and their plaintext byte totals. */
+/** Files per app they were uploaded from, and their plaintext byte totals. */
 export interface SourceSummary {
   desktop: number;
   desktop_bytes: number;
@@ -67,32 +67,10 @@ export interface SourceSummary {
   other_bytes: number;
 }
 
-export interface SourceBuckets {
-  desktop: number;
-  console: number;
-  mobile: number;
-  other: number;
-  total: number;
-}
-
-export function foldSources(s: SourceSummary): SourceBuckets {
-  const desktop = s.desktop ?? 0;
-  const consoleCount = s.console ?? 0;
-  const mobile = s.mobile ?? 0;
-  const other = s.other ?? 0;
-  return {
-    desktop,
-    console: consoleCount,
-    mobile,
-    other,
-    total: desktop + consoleCount + mobile + other,
-  };
-}
-
 export function useSourceSummary() {
-  return useInvokeQuery<SourceSummary, SourceBuckets>({
+  return useInvokeQuery<SourceSummary>({
     command: "get_source_summary",
     queryKey: (addr) => [SOURCE_SUMMARY_QUERY_KEY, addr],
-    options: { staleTime: 60_000, select: foldSources },
+    options: { staleTime: 60_000 },
   });
 }
