@@ -223,8 +223,8 @@ export function useRowMenu({
                   <ChevronRight className="size-4" />
                 ),
                 itemTitle: folderExpansion.expanded
-                  ? "Collapse folder"
-                  : "Expand folder",
+                  ? "Collapse Folder"
+                  : "Expand Folder",
                 onItemClick: folderExpansion.onToggle,
                 disabled: itemDeleting,
               },
@@ -551,7 +551,7 @@ export function useRowMenu({
           })(),
           {
             icon: <Icons.InfoCircle className="size-4" />,
-            itemTitle: `${file?.isFolder ? "Folder" : "File"} details`,
+            itemTitle: `${file?.isFolder ? "Folder" : "File"} Details`,
             onItemClick: () => localHandleShowFileDetails(file),
             disabled: itemDeleting,
           },

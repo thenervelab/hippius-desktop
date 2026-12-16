@@ -1,6 +1,5 @@
 import { FC, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { toast } from "sonner";
 import { FileTypes } from "@/lib/types/fileTypes";
 import { getFileIcon } from "@/lib/utils/fileTypeUtils";
 import { isPreviewableFileName } from "@/app/lib/utils/filePreviewType";
@@ -487,15 +486,7 @@ const NameCell: FC<NameCellProps> = ({
         // moves the pill; the sync status badge comes before the group.
         // `group` comes from the trigger button.
         <div className="flex items-center min-w-0 w-full gap-2">
-          <div
-            className="flex items-center min-w-0 flex-1"
-            // A file with no preview opens nothing, so a click says so.
-            onClick={
-              isPreviewable && !isPreviewableFileName(rawName)
-                ? () => toast.info("This file type has no preview. Download it from the menu.", { id: "no-preview" })
-                : undefined
-            }
-          >
+          <div className="flex items-center min-w-0 flex-1">
             <Icon className={cn("mr-2 size-4 flex-shrink-0", color)} />
             <MiddleTruncatedName
               name={rawName}

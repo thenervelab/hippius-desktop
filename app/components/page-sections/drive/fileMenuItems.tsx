@@ -3,15 +3,15 @@
 // right-click menu (`ui/context-menu`), so the three cannot drift apart.
 //
 // The menu follows the design: View first, a line, then Share and Save as
-// submenus around Rename, Star, Move to… and Select, File details, and Move to Trash
+// submenus around Rename, Star, Move to… and Select, File Details, and Move to Trash
 // alone below a line. The groups behind it, in the order the builders give
 // them, and a group with nothing in it leaves no divider:
 //
-//   1. open      Open, Expand folder, View, Edit image
+//   1. open      Open, Expand Folder, View, Edit image
 //   2. share     Copy link, Share via link, View insights, Share folder, Manage access
 //   3. organize  Rename, Star, Move to…, Select
 //   4. local     Download, Save to Desktop, Reveal in Finder
-//   5. info      Retry sync / Dismiss, File details
+//   5. info      Retry sync / Dismiss, File Details
 //   6. delete    Move to Trash (Delete forever), last
 //
 // `nestFileMenu` (`fileMenuNesting.ts`) regroups them into the design's
