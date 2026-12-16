@@ -57,7 +57,7 @@ const LIST_MAX_HEIGHT_PX = 420;
 
 // Skeleton bar styling rhymes with `FilesTableSkeleton` / the old dropdown.
 const SKELETON_BAR_CLASS =
-  "rounded-full bg-grey-80 dark:bg-black-300 animate-pulse";
+  "rounded-full bg-drive-skeleton animate-pulse";
 
 const SkeletonRow: FC<{ index: number }> = ({ index }) => (
   <div className="flex w-full items-center gap-3 px-4 py-2">
@@ -94,10 +94,10 @@ const EmptyState: FC<{ title: string; description: string }> = ({
       <NoEntriesIllustrationDark className="hidden dark:block size-14" />
     </div>
     <div className="flex-1 min-w-0">
-      <h3 className="text-[14px] font-medium leading-5 tracking-[-0.28px] text-[#171717] dark:text-white">
+      <h3 className="text-body-03 text-drive-text">
         {title}
       </h3>
-      <p className="mt-[2px] text-[13px] font-medium leading-[18px] tracking-[-0.26px] text-[#52525c] dark:text-white/50">
+      <p className="mt-[2px] text-body-04 text-drive-text-muted">
         {description}
       </p>
     </div>
@@ -225,7 +225,7 @@ const SidebarSearchModal: FC<SidebarSearchModalProps> = ({
       }}
       className={cn(
         "fixed inset-0 z-[100] flex items-start justify-center px-4 pt-[12vh]",
-        "bg-black/40 backdrop-blur-[2px] transition-opacity duration-150 dark:bg-black/70",
+        "bg-drive-backdrop backdrop-blur-[2px] transition-opacity duration-150",
         shown ? "opacity-100" : "opacity-0",
       )}
     >
@@ -236,15 +236,14 @@ const SidebarSearchModal: FC<SidebarSearchModalProps> = ({
         onMouseDown={(event) => event.stopPropagation()}
         className={cn(
           "flex w-full max-w-[640px] flex-col overflow-hidden rounded-[14px] border",
-          "border-grey-dark-100 bg-grey-light-300 shadow-[0px_5px_5.5px_0px_rgba(0,0,0,0.17),0px_20px_10px_0px_rgba(0,0,0,0.14),0px_45px_13.5px_0px_rgba(0,0,0,0.08)]",
-          "dark:border-black-300 dark:bg-black-600 dark:shadow-[0_24px_60px_rgba(0,0,0,0.55)]",
+          "border-drive-border bg-drive-raised shadow-popover-strong",
           "transition-[opacity,transform] duration-150",
           shown ? "opacity-100 translate-y-0" : "opacity-0 -translate-y-1",
         )}
       >
         {/* Search field */}
-        <div className="flex items-center gap-3 border-b border-grey-dark-100 px-4 py-[14px] dark:border-black-300">
-          <Icons.Search className="size-[18px] flex-shrink-0 text-[#1111114D] dark:text-white/30" />
+        <div className="flex items-center gap-3 border-b border-drive-border px-4 py-[14px]">
+          <Icons.Search className="size-[18px] flex-shrink-0 text-drive-text/30" />
           <input
             ref={inputRef}
             type="text"
@@ -254,7 +253,7 @@ const SidebarSearchModal: FC<SidebarSearchModalProps> = ({
             placeholder="Search Files"
             autoComplete="off"
             spellCheck={false}
-            className="min-w-0 flex-1 border-0 bg-transparent p-0 outline-none text-[15px] leading-6 font-medium text-black placeholder:text-[#1111114D] dark:text-white dark:placeholder:text-white/30"
+            className="min-w-0 flex-1 border-0 bg-transparent p-0 outline-none text-[15px] leading-6 font-medium text-drive-text placeholder:text-drive-text/30"
           />
           {hasQuery ? (
             <button
@@ -266,7 +265,7 @@ const SidebarSearchModal: FC<SidebarSearchModalProps> = ({
               }}
               className={cn(
                 "flex items-center justify-center rounded-md px-1.5 py-0.5",
-                "text-[#1111114D] transition-colors hover:text-[#11111180] dark:text-white/30 dark:hover:text-white/70",
+                "text-drive-text/30 transition-colors hover:text-drive-text/60",
               )}
             >
               <Icons.Close className="size-4" />
@@ -282,7 +281,7 @@ const SidebarSearchModal: FC<SidebarSearchModalProps> = ({
           style={{ maxHeight: LIST_MAX_HEIGHT_PX }}
         >
           {showRecentHeader && (
-            <div className="flex items-center gap-1.5 px-4 pb-1.5 pt-2 text-[11px] font-semibold uppercase tracking-[0.04em] text-[#7a7a85] dark:text-white/40">
+            <div className="flex items-center gap-1.5 px-4 pb-1.5 pt-2 text-[11px] font-semibold uppercase tracking-[0.04em] text-drive-text-subtle">
               <Icons.Clock className="size-3.5" />
               <span>Last uploads</span>
             </div>
@@ -356,23 +355,23 @@ const SidebarSearchModal: FC<SidebarSearchModalProps> = ({
                     "flex w-full items-center gap-3 px-4 py-2 text-left transition-colors",
                     "focus-visible:outline-none",
                     index === clampedActive
-                      ? "bg-grey-light-200 dark:bg-black-500"
+                      ? "bg-drive-row-active"
                       : "bg-transparent",
                   )}
                 >
                   <Icon className={cn("size-5 flex-shrink-0", color)} />
                   {/* Name on top, file size as a muted subtitle below it. */}
                   <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="truncate text-[14px] font-medium leading-5 tracking-[-0.28px] text-[#1d1d1d] dark:text-grey-light-100">
+                    <span className="truncate text-body-03 text-drive-text">
                       {file.name}
                     </span>
-                    <span className="truncate text-[12px] font-medium leading-4 tracking-[-0.24px] text-grey-dark-800 dark:text-grey-50">
+                    <span className="truncate text-body-04 text-drive-text-subtle">
                       {sizeText}
                     </span>
                   </span>
                   {/* Uploaded date replaces the old right-aligned size cell. */}
                   {uploadedText && (
-                    <span className="flex-shrink-0 whitespace-nowrap text-[12px] font-medium tracking-[-0.24px] text-grey-dark-800 dark:text-grey-50">
+                    <span className="flex-shrink-0 whitespace-nowrap text-body-04 text-drive-text-subtle">
                       {uploadedText}
                     </span>
                   )}
