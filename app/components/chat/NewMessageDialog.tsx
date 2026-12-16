@@ -164,14 +164,14 @@ export default function NewMessageDialog({ client }: { client: MatrixClient }) {
                 className={cn(
                   "flex h-10 cursor-pointer items-center gap-2 rounded px-2 text-sm",
                   index === active
-                    ? "bg-primary-50 text-white dark:bg-primary-50 dark:text-white"
-                    : "text-grey-10 dark:text-grey-light-100",
+                    ? "bg-drive-accent text-white"
+                    : "text-drive-text",
                 )}
               >
                 <UserAvatar client={client} seed={user.userId} avatarMxc={user.avatarMxc} size={24} />
                 <span className="min-w-0 flex-1 truncate" title={user.displayName}>{user.displayName}</span>
                 {user.displayName !== user.userId ? (
-                  <span className={cn("max-w-[45%] truncate text-xs", index === active ? "text-white/70" : "text-grey-60 dark:text-grey-dark-700")}>
+                  <span className={cn("max-w-[45%] truncate text-xs", index === active ? "text-white/70" : "text-drive-text-muted")}>
                     {user.userId}
                   </span>
                 ) : null}
