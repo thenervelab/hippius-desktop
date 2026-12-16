@@ -44,6 +44,7 @@ export function shareableDrives(rows: readonly FolderRow[]): ShareableDrive[] {
     label: folderRowLabel(r),
     name: r.folderName,
     path: (named.get(r.folderName) ?? 0) > 1 ? r.local?.localPath : undefined,
+    sharesItsName: r.sharesItsName,
   }));
 }
 

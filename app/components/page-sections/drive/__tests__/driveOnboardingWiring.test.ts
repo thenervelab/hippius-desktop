@@ -186,7 +186,7 @@ describe("sharing from a drive's row acts on that drive", () => {
     for (const handler of ["onShareDrive", "onShareRemoteDrive"]) {
       expect(onboarding).toContain(`${handler}: () => setInviteDialogTarget(folderRowShareTarget(row))`);
     }
-    expect(onboarding).toContain("onManageAccess={(row) => setShareDriveTarget(folderRowShareTarget(row))}");
+    expect(onboarding).toContain("if (!refuseSharedName(row)) setShareDriveTarget(folderRowShareTarget(row));");
   });
 
   it("looks up sharing and roles by label", () => {
