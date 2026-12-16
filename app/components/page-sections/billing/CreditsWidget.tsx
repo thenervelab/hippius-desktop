@@ -1,121 +1,101 @@
 "use client";
 
 import { FC } from "react";
+import TimeAgo from "react-timeago";
+
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { RefreshButton } from "@/components/ui";
+import { Wallet } from "@/components/ui/icons";
 import { useUserCredits } from "@/app/lib/hooks/api/useUserCredits";
 import { formatBalanceUsd } from "@/lib/utils/formatBalanceUsd";
-import TimeAgo from "react-timeago";
 import { openLinkByKey } from "@/app/lib/utils/links";
-import { CoinsIcon, AddCreditsArrow } from "@/components/ui/icons";
-import { RefreshCcwDot } from "lucide-react";
 
 interface CreditsWidgetProps {
   className?: string;
 }
 
+/**
+ * The account balance every plan can be paid from: what is on it, when it
+ * was read, and the way to add to it. An account with no billing set up yet
+ * reads as $0.00: the backend has no row for it, so there is nothing more
+ * to say.
+ */
 const CreditsWidget: FC<CreditsWidgetProps> = ({ className }) => {
   const {
     data: credits,
     isLoading,
+    isFetching,
     refetch,
     dataUpdatedAt,
   } = useUserCredits();
 
   return (
-    <div
+    <section
+      aria-labelledby="account-balance-title"
       className={cn(
-        "flex flex-col items-center w-full rounded-[8px] border overflow-hidden",
-        "bg-grey-light-300 border-grey-dark-100",
-        "dark:bg-black-primary-bg dark:border-black-300",
-        "shadow-[0px_1px_1.1px_rgba(0,0,0,0.04)]",
+        "flex min-w-0 flex-col justify-between gap-4 rounded-lg border border-drive-border bg-drive-surface p-4 shadow-bevel",
         className,
       )}
     >
-      {/* Header row */}
-      <div className="flex h-[46px] w-full items-center pl-[14px] pr-[10px]">
-        <div className="flex items-center gap-1">
-          <CoinsIcon className="size-[14px] text-primary-40 dark:text-primary-brand-dark" />
-          <p className="font-mono font-medium text-[12px] leading-[18px] tracking-[-0.24px] text-primary-40 dark:text-primary-brand-dark uppercase">
-            Account balance
+      <div className="flex flex-col gap-2">
+        <div className="flex items-center justify-between gap-3">
+          <h2
+            id="account-balance-title"
+            className="flex min-w-0 items-center gap-2 text-body-03 text-drive-text-menu"
+          >
+            <Wallet
+              aria-hidden
+              className="size-4 shrink-0 text-drive-accent"
+            />
+            <span className="truncate">Account Balance</span>
+          </h2>
+          <Button
+            variant="secondary"
+            size="compact"
+            className="shrink-0"
+            onClick={() => openLinkByKey("CREDITS")}
+          >
+            Top up
+          </Button>
+        </div>
+
+        {isLoading ? (
+          <div
+            aria-hidden
+            className="h-[34px] w-[120px] animate-pulse rounded bg-drive-skeleton motion-reduce:animate-none"
+          />
+        ) : (
+          // No unit beside the figure: the dollar sign is the unit.
+          <p
+            data-testid="account-balance"
+            className="text-[28px] font-semibold leading-[34px] tracking-[-0.56px] tabular-nums text-drive-text-menu"
+          >
+            {formatBalanceUsd(credits?.planck)}
           </p>
-        </div>
-      </div>
-
-      {/* Stat and freshness stay together so justify-between parks the
-          CTA at the bottom when the billing grid stretches the card. */}
-      <div
-        className={cn(
-          "flex flex-col w-full flex-1 justify-between gap-4",
-          "rounded-tl-[8px] rounded-tr-[8px] border-t border-grey-dark-100",
-          "bg-white dark:bg-black-600 dark:border-black-300",
-          "px-4 py-4",
         )}
-      >
-        <div className="flex flex-col gap-3">
-          {/* Headline stat. A fresh or unfunded account reads as $0.00 even
-              when the underlying RPC call errored: the backend has no row
-              for it yet, so there is nothing to surface beyond "no balance
-              yet". A transient indexer failure is communicated through the
-              status row below (amber warning + retry) instead of a blocky
-              red ERROR. */}
-          <div className="flex items-end justify-start gap-1">
-            {isLoading ? (
-              <div className="h-[30px] w-[140px] rounded bg-grey-light-700 dark:bg-grey-dark-200 animate-pulse" />
-            ) : (
-              /* No unit beside the figure: the dollar sign is the unit, and
-                 "$5.13 Credits" quotes one balance in two currencies. */
-              <span className="font-mono font-medium text-[24px] leading-[30px] tracking-[-0.96px] text-grey-10 dark:text-white">
-                {formatBalanceUsd(credits?.planck)}
-              </span>
-            )}
-          </div>
-
-          {/* Refresh row. The balance IPC returns 0 for accounts that
-              haven't set up billing yet, but historically threw on
-              unrelated transient failures (OAuth refresh, indexer blip)
-              that left the user reading "$0.00" next to a red-tinted
-              "Couldn't refresh" warning. Net effect was noise:
-              the displayed value already handles the missing-data case,
-              so we just always show "Last updated" + the refresh button
-              and trust the user to retry if they think the number is off. */}
-          <div className="flex items-center gap-2">
-            {isLoading ? (
-              <div className="h-4 w-36 rounded bg-grey-light-700 dark:bg-grey-dark-200 animate-pulse" />
-            ) : (
-              <>
-                <button
-                  type="button"
-                  onClick={() => refetch()}
-                  aria-label="Refresh account balance"
-                  className={cn(
-                    "flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-[6px] border",
-                    "bg-grey-light-700 border-grey-dark-100",
-                    "dark:bg-black-primary-bg dark:border-black-300",
-                    "transition-colors hover:bg-grey-light-800 dark:hover:bg-black-300/70",
-                  )}
-                >
-                  <RefreshCcwDot className="size-3 text-black-700 dark:text-white opacity-40" />
-                </button>
-                <span className="font-mono font-medium text-[12px] tracking-[-0.48px] text-grey-10/50 dark:text-white/50 whitespace-nowrap">
-                  Last updated <TimeAgo date={dataUpdatedAt} />
-                </span>
-              </>
-            )}
-          </div>
-        </div>
-
-        <Button
-          variant="primary"
-          size="auto"
-          className="w-full h-[36px] rounded-[8px] text-[13px] font-medium tracking-[-0.26px] gap-[7px]"
-          onClick={() => openLinkByKey("CREDITS")}
-        >
-          <AddCreditsArrow className="size-[7px] shrink-0" />
-          Top up
-        </Button>
       </div>
-    </div>
+
+      <div className="flex items-center gap-2">
+        {isLoading ? (
+          <div
+            aria-hidden
+            className="h-4 w-36 animate-pulse rounded bg-drive-skeleton motion-reduce:animate-none"
+          />
+        ) : (
+          <>
+            <RefreshButton
+              onClick={() => void refetch()}
+              refetching={isFetching}
+              ariaLabel="Refresh account balance"
+            />
+            <span className="whitespace-nowrap text-body-04 text-drive-text-stat">
+              Last updated <TimeAgo date={dataUpdatedAt} />
+            </span>
+          </>
+        )}
+      </div>
+    </section>
   );
 };
 

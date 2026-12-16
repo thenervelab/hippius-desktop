@@ -140,13 +140,13 @@ export default function TrayRowMenu({
       aria-label={label}
       onKeyDown={onKeyDown}
       style={{ left: position.x, top: position.y }}
-      className="fixed z-50 min-w-[200px] rounded-xl border border-[rgba(0,0,0,0.08)] bg-white p-1 shadow-[0_8px_24px_rgba(0,0,0,0.16)] dark:border-white/10 dark:bg-[#2a2a2a]"
+      className="fixed z-50 min-w-[200px] rounded-xl border border-drive-border bg-drive-overlay p-1 shadow-popover"
     >
       {actions.map((action) => {
         const Icon = TRAY_ACTION_ICONS[action.id];
         const tone = action.destructive
-          ? "text-[#E5484D] dark:text-[#FF6D61]"
-          : "text-grey-10 dark:text-white";
+          ? "text-drive-danger"
+          : "text-drive-text";
         return (
           <button
             key={action.id}
@@ -158,7 +158,7 @@ export default function TrayRowMenu({
               if (action.disabled) return;
               onSelect(action.id);
             }}
-            className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left font-geist text-[13px] font-medium leading-5 outline-none transition-colors hover:bg-[rgba(0,0,0,0.05)] focus-visible:bg-[rgba(0,0,0,0.06)] dark:hover:bg-white/10 dark:focus-visible:bg-white/10 aria-disabled:cursor-default aria-disabled:opacity-40 aria-disabled:hover:bg-transparent ${tone}`}
+            className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left font-geist text-[13px] font-medium leading-5 outline-none transition-colors hover:bg-drive-nav-active focus-visible:bg-drive-nav-active aria-disabled:cursor-default aria-disabled:opacity-40 aria-disabled:hover:bg-transparent ${tone}`}
           >
             <Icon className="size-4 shrink-0 opacity-70" aria-hidden />
             {action.label}

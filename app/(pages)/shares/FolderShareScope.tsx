@@ -21,7 +21,7 @@ export default function FolderShareScope({ row }: FolderShareScopeProps) {
 
   return (
     <span
-      className="truncate text-[11px] text-grey-50 dark:text-grey-dark-600"
+      className="block truncate text-[11px] font-medium leading-4 tracking-[-0.22px] text-drive-text-muted"
       title={description ?? label}
     >
       {label}

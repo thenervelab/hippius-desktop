@@ -7,6 +7,7 @@ import { Camera, HardDrive } from "lucide-react";
 import DashboardTitleWrapper from "@/components/dashboard-title-wrapper";
 import PageHeader from "@/components/ui/page-header";
 import { Button } from "@/components/ui/button";
+import Skeleton from "@/components/ui/skeleton";
 import CaptureButtons from "@/app/components/capture/CaptureButtons";
 import DriveContainer from "@/app/components/page-sections/drive/DriveContainer";
 import { DriveRouteContext, type DriveRoute } from "@/app/components/page-sections/drive/driveRoute";
@@ -18,21 +19,15 @@ import { activeSubMenuItemAtom } from "@/app/components/sidebar/sideBarAtoms";
 import { freeRecordingsUsed, useFreePlanNotice } from "@/app/lib/capture/freePlanNotice";
 import { cn } from "@/lib/utils";
 
-const CARD = cn(
-  "overflow-hidden rounded-[8px]",
-  "bg-grey-light-300 border border-grey-dark-100",
-  "shadow-[0px_1px_1.1px_0px_rgba(0,0,0,0.04)]",
-  "dark:bg-black-primary-bg dark:border-black-300",
-  "dark:shadow-[0px_1px_1.1px_0px_rgba(0,0,0,0.4)]",
-);
+/** The panel the pre-drive states sit in, as the Files panel. */
+const CARD = "overflow-hidden rounded-lg border border-drive-border bg-drive-surface";
 
 const NOTE = cn(
-  "flex flex-wrap items-start gap-3 rounded-[8px] border px-4 py-3 text-sm",
-  "border-grey-dark-100 bg-white text-grey-40 dark:border-black-300 dark:bg-black-600 dark:text-grey-dark-600",
+  "flex flex-wrap items-start gap-3 rounded-lg border border-drive-border bg-drive-surface px-4 py-3",
+  "text-body-03 text-drive-text-subtle",
 );
 
 export const CAPTURES_TITLE = "Captures";
-const SUBTITLE = "Your screenshots and recordings, in a drive of their own.";
 
 /**
  * The sidebar's Captures: the captures drive, shown by the Drive page's own
@@ -86,7 +81,6 @@ export default function CapturesView() {
     <DashboardTitleWrapper mainText={CAPTURES_TITLE}>
       <PageHeader
         title={CAPTURES_TITLE}
-        subtitle={SUBTITLE}
         hideStats
         className="!shadow-none"
         // In the drive, Record and Screenshot sit in its own toolbar, as on
@@ -94,7 +88,7 @@ export default function CapturesView() {
         actions={route ? null : <CaptureButtons />}
       />
       {recordingsUsed && (
-        <p data-testid="captures-free-recordings" className="px-3 pb-2 text-sm text-grey-50 dark:text-grey-dark-600">
+        <p data-testid="captures-free-recordings" className="px-3 pb-2 text-body-03 text-drive-text-subtle">
           {recordingsUsed}
         </p>
       )}
@@ -110,11 +104,11 @@ export default function CapturesView() {
             <div role="status" className={NOTE}>
               <HardDrive
                 aria-hidden
-                className="mt-0.5 size-[18px] shrink-0 text-primary-50 dark:text-primary-brand-dark"
+                className="mt-0.5 size-[18px] shrink-0 text-drive-accent"
                 strokeWidth={2}
               />
               <p className="min-w-0 flex-1 basis-60">{status.message}</p>
-              <Button variant="defaultStable" size="sm" onClick={openSetup}>
+              <Button variant="secondary" size="sm" onClick={openSetup}>
                 Try again
               </Button>
             </div>
@@ -123,7 +117,7 @@ export default function CapturesView() {
             <div role="status" className={NOTE}>
               <HardDrive
                 aria-hidden
-                className="mt-0.5 size-[18px] shrink-0 text-primary-50 dark:text-primary-brand-dark"
+                className="mt-0.5 size-[18px] shrink-0 text-drive-accent"
                 strokeWidth={2}
               />
               <p className="min-w-0 flex-1 basis-60">
@@ -135,22 +129,21 @@ export default function CapturesView() {
           )}
           <div className={CARD}>
             {isLoading ? (
-              <div data-testid="captures-loading" className="flex flex-col items-center gap-3 px-4 py-16">
-                <span className="size-12 animate-pulse rounded-full bg-grey-light-200 motion-reduce:animate-none dark:bg-black-500" />
-                <span className="h-4 w-40 animate-pulse rounded bg-grey-light-200 motion-reduce:animate-none dark:bg-black-500" />
+              <div
+                data-testid="captures-loading"
+                aria-busy="true"
+                aria-label="Loading captures"
+                className="flex flex-col items-center gap-3 px-4 py-16"
+              >
+                <Skeleton variant="circle" width={40} height={40} />
+                <Skeleton width={160} height={16} className="rounded-full" />
               </div>
             ) : isError ? (
               <div className="flex flex-col items-center px-4 py-12 text-center">
-                <p className="text-sm font-medium text-grey-10 dark:text-white">
-                  Couldn&apos;t load your captures right now.
-                </p>
-                <button
-                  type="button"
-                  className="mt-4 text-sm font-medium text-primary-50 hover:text-primary-40 dark:text-primary-brand-dark"
-                  onClick={() => void refetch()}
-                >
+                <p className="text-body-02 text-drive-text">Couldn&apos;t load your captures right now.</p>
+                <Button variant="secondary" size="sm" className="mt-4" onClick={() => void refetch()}>
                   Try again
-                </button>
+                </Button>
               </div>
             ) : (
               <CapturesEmptyState
@@ -173,11 +166,11 @@ export default function CapturesView() {
 export function CapturesEmptyState({ place, onSetUp }: { place?: string; onSetUp?: () => void }) {
   return (
     <div data-testid="captures-empty" className="flex flex-col items-center px-4 py-12 text-center sm:py-16">
-      <span className="flex size-12 items-center justify-center rounded-full bg-primary-50/10 text-primary-50 dark:bg-primary-brand-dark/15 dark:text-primary-brand-dark">
-        <Camera className="size-6" strokeWidth={1.75} />
+      <span className="flex size-10 items-center justify-center rounded-full bg-drive-accent/10 text-drive-accent-link">
+        <Camera className="size-5" strokeWidth={1.75} aria-hidden />
       </span>
-      <h2 className="mt-4 text-base font-medium text-grey-10 dark:text-white">No captures yet</h2>
-      <p className="mt-1 max-w-md text-sm text-grey-50 dark:text-grey-dark-600">
+      <h2 className="mt-4 text-body-02 text-drive-text">No captures yet</h2>
+      <p className="mt-1 max-w-md text-body-03 text-drive-text-subtle">
         {onSetUp
           ? `Record your screen or take a screenshot. The first time, Hippius Drive makes a folder for your captures${
               place ? ` (${place})` : ""
@@ -191,7 +184,7 @@ export function CapturesEmptyState({ place, onSetUp }: { place?: string; onSetUp
         <button
           type="button"
           onClick={onSetUp}
-          className="mt-4 text-sm font-medium text-primary-50 underline-offset-2 hover:underline dark:text-primary-brand-dark"
+          className="mt-4 text-body-03 font-medium text-drive-accent-link underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent"
         >
           Set up the folder now
         </button>
