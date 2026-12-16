@@ -16,8 +16,7 @@ vi.mock("@/app/lib/featureFlags", async (importOriginal) => ({
   },
 }));
 vi.mock("../SidebarSearch", () => ({ default: () => <div data-testid="search" /> }));
-// The footer has its own tests and its own IPC.
-vi.mock("../SidebarFooter", () => ({ default: () => null }));
+// The account card has its own tests and its own IPC.
 vi.mock("@/components/dashboard-title-wrapper/ProfileCard", () => ({ default: () => <div data-testid="account" /> }));
 
 import SettingsSidebar from "../SettingsSidebar";

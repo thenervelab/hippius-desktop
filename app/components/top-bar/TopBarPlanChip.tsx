@@ -35,15 +35,15 @@ const TopBarPlanChip: React.FC = () => {
 
   return (
     <div
-      className="flex h-9 shrink-0 items-center gap-3 rounded-lg border border-drive-border bg-drive-muted py-0.5 pl-2.5 pr-0.5"
+      className="flex h-9 min-w-[235px] shrink-0 items-center gap-3 rounded-lg border border-drive-method bg-grey-light-600 py-px pl-[9px] pr-px dark:border-drive-border dark:bg-drive-muted"
       data-testid="topbar-plan-chip"
     >
-      <span className="flex items-center gap-2">
+      <span className="flex items-center gap-1">
         <span
           aria-hidden
           className="grid size-4 shrink-0 place-items-center rounded-full bg-drive-accent-soft"
         >
-          <span className="size-1.5 rounded-full bg-drive-accent" />
+          <span className="size-[7px] rounded-full bg-[#1f51be] dark:bg-drive-accent" />
         </span>
         {planView === "skeleton" ? (
           <span
@@ -51,7 +51,7 @@ const TopBarPlanChip: React.FC = () => {
             aria-label="Loading plan"
           />
         ) : (
-          <span className="whitespace-nowrap font-mono text-[12px] font-medium uppercase leading-5 tracking-[-0.24px] text-drive-accent">
+          <span className="whitespace-nowrap font-mono text-[12px] font-medium uppercase leading-5 tracking-[-0.24px] text-[#1f51be] dark:text-drive-accent-link">
             {getPlanHeading(planView, overview?.plan?.name)}
           </span>
         )}
@@ -59,7 +59,7 @@ const TopBarPlanChip: React.FC = () => {
       {action ? (
         <Link
           href={action.href}
-          className="ml-auto rounded-md bg-drive-accent-soft px-4 py-1.5 text-[14px] font-medium leading-5 tracking-[-0.28px] text-drive-accent-link transition-colors hover:bg-drive-accent-soft/80"
+          className="ml-auto flex h-8 items-center rounded-md bg-drive-accent-soft px-4 text-[14px] font-medium leading-5 tracking-[-0.28px] text-drive-accent-link outline-none transition-colors hover:bg-drive-accent/30 focus-visible:ring-2 focus-visible:ring-drive-accent"
         >
           {action.label}
         </Link>

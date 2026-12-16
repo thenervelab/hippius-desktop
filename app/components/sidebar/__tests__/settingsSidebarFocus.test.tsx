@@ -7,7 +7,6 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn(), back: vi.fn(), push: vi.fn() }),
   useSearchParams: () => new URLSearchParams(""),
 }));
-vi.mock("../SidebarFooter", () => ({ default: () => null }));
 vi.mock("@/components/dashboard-title-wrapper/ProfileCard", () => ({ default: () => <div data-testid="account" /> }));
 
 import SettingsSidebar from "../SettingsSidebar";

@@ -37,7 +37,6 @@ vi.mock("@/components/page-sections/settings/ReleaseChannelSettings", () => bloc
 vi.mock("@/components/page-sections/settings/CustomizeRPC", () => block("network"));
 vi.mock("@/components/page-sections/settings/ApiTokenSection", () => block("api token"));
 vi.mock("@/components/page-sections/settings/VPNSettings", () => block("vpn"));
-vi.mock("@/app/components/sidebar/SidebarFooter", () => ({ default: () => null }));
 vi.mock("@/components/dashboard-title-wrapper/ProfileCard", () => ({ default: () => null }));
 
 import SettingsPage from "../page";

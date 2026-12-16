@@ -98,8 +98,8 @@ const SidebarSearch: React.FC = () => {
         aria-haspopup="dialog"
         onClick={() => setSearchOpen(true)}
         className={cn(
-          "flex h-9 w-[248px] min-w-[150px] shrink items-center gap-2 rounded-lg border border-drive-border bg-drive-muted px-2.5 py-[7px] text-left",
-          "transition-colors hover:bg-drive-row-active focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-drive-border-strong",
+          "flex h-9 w-[248px] min-w-[150px] shrink items-center gap-[7px] rounded-lg border border-drive-border bg-drive-muted py-[7px] pl-2.5 pr-2 text-left",
+          "transition-colors hover:bg-drive-row-active focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent",
         )}
       >
         <span className="flex size-[18px] flex-shrink-0 items-center justify-center text-drive-text/30">
@@ -108,7 +108,7 @@ const SidebarSearch: React.FC = () => {
         <span className="min-w-0 flex-1 truncate text-[16px] font-medium leading-[22px] tracking-[-0.32px] text-drive-text/30">
           Search Files
         </span>
-        <SearchShortcutHint />
+        <SearchShortcutHint className="gap-1 px-0 text-[16px] leading-5" />
       </button>
 
       {searchOpen && (

@@ -4,8 +4,9 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useAtom } from "jotai";
 import cn from "@/app/lib/utils/cn";
-import { ArrowRight, ChartColumn, ChevronDown, ChevronUp } from "lucide-react";
+import { ArrowRight, ChevronDown, ChevronUp } from "lucide-react";
 
+import ChartSquare from "@/components/ui/icons/ChartSquare";
 import { useStorageOverview } from "@/app/lib/hooks/api/useStorageOverview";
 import { BILLING_ROUTE } from "@/app/lib/routes";
 import { storageCardCollapsedAtom } from "./sideBarAtoms";
@@ -84,13 +85,13 @@ const SidebarStorageCard: React.FC<{ collapsed: boolean }> = ({ collapsed }) => 
     <section
       aria-label="Storage"
       data-testid="sidebar-storage-card"
-      className="shrink-0 px-3 pb-1.5 pt-3"
+      className="shrink-0 px-3 pt-3"
     >
       <div className={cn("flex flex-col rounded-lg bg-drive-text/[0.03] p-4", !folded && "gap-4")}>
         <div className="flex items-center justify-between gap-2">
           <span className="flex min-w-0 items-center gap-2">
             <span className="flex size-6 shrink-0 items-center justify-center rounded bg-drive-accent text-drive-on-accent">
-              <ChartColumn aria-hidden className="size-[14px]" strokeWidth={1.5} />
+              <ChartSquare aria-hidden className="size-[14.4px]" />
             </span>
             {folded && planView !== "skeleton" ? (
               <span className="truncate text-[14px] font-medium leading-5 tracking-[-0.28px] text-drive-text">
@@ -107,7 +108,7 @@ const SidebarStorageCard: React.FC<{ collapsed: boolean }> = ({ collapsed }) => 
             onClick={() => setChoice(!folded)}
             aria-expanded={!folded}
             aria-label={folded ? "Show storage details" : "Hide storage details"}
-            className="flex size-6 shrink-0 items-center justify-center rounded bg-drive-row-active text-drive-text-label transition-colors hover:text-drive-text"
+            className="flex size-6 shrink-0 items-center justify-center rounded bg-drive-row-active text-drive-text-label outline-none transition-colors hover:text-drive-text focus-visible:ring-2 focus-visible:ring-drive-accent"
           >
             {folded ? (
               <ChevronDown aria-hidden className="size-3.5" strokeWidth={1.5} />
@@ -131,7 +132,7 @@ const SidebarStorageCard: React.FC<{ collapsed: boolean }> = ({ collapsed }) => 
             <p className="text-[18px] font-medium leading-[21px] tracking-[-0.36px] text-drive-text">
               {used?.kind === "pending" ? usedLabel : `${usedLabel} of ${capacityLabel} used`}
             </p>
-            <p className="text-[14px] font-medium leading-[19px] tracking-[-0.28px] text-drive-text-muted">
+            <p className="text-[14px] font-medium leading-[19px] tracking-[-0.28px] text-grey-dark-800 dark:text-drive-text-muted">
               {planLine}
             </p>
           </div>
@@ -140,7 +141,7 @@ const SidebarStorageCard: React.FC<{ collapsed: boolean }> = ({ collapsed }) => 
         {folded ? null : (
         <Link
           href={action?.href ?? BILLING_ROUTE}
-          className="group inline-flex items-center gap-2 text-[14px] font-medium leading-5 tracking-[-0.28px] text-drive-accent-link hover:underline"
+          className="group inline-flex items-center gap-2 text-[14px] font-medium leading-5 tracking-[-0.28px] text-drive-accent-link outline-none hover:underline focus-visible:underline"
         >
           {linkLabel}
           <ArrowRight
