@@ -49,12 +49,16 @@ export default function FileTableFrame({
   head: ReactNode;
   /** The `<tbody>`. */
   children: ReactNode;
+  /** Names the list, where its rows can be picked. */
   label?: string;
 }) {
   const minWidth = columnIds.reduce((sum, id) => sum + (widths[id] ?? NARROW_PX[id]), 0);
   return (
     <div data-files-table className="w-full pl-[7px] pr-[9px] @container">
       <table
+        // Rows can be picked, several at a time, which a plain table cannot say.
+        role={label ? "grid" : undefined}
+        aria-multiselectable={label ? true : undefined}
         aria-label={label}
         className="w-full table-fixed border-separate border-spacing-0 whitespace-nowrap"
         style={{ minWidth }}

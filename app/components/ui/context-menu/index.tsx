@@ -40,7 +40,7 @@ import { useAtomValue, useSetAtom } from "jotai";
 import { toast } from "sonner";
 import { tauriErrorMessage } from "@/lib/utils/dispatchTauriError";
 import { revealMenuLabel } from "@/lib/utils/isMacPlatform";
-import { editImageItems, selectMenuItems } from "@/app/components/page-sections/drive/fileMenuItems";
+import { editImageItems } from "@/app/components/page-sections/drive/fileMenuItems";
 import { useCaptureAvailability } from "@/app/lib/capture/useCaptureAvailability";
 
 import { useWalletAuth } from "@/app/lib/wallet-auth-context";
@@ -74,8 +74,6 @@ interface ContextMenuProps {
   file: FormattedUserFile | null;
   onClose: () => void;
   onDelete?: (file: FormattedUserFile) => void;
-  /** "Select": the checkboxes, with this row ticked. Hidden when omitted. */
-  onSelectRow?: (file: FormattedUserFile) => void;
   onSelectFile?: (file: FormattedUserFile) => void;
   onShowFileDetails?: (file: FormattedUserFile) => void;
   onFileDownload: (
@@ -123,7 +121,6 @@ export default function FileContextMenu({
   file,
   onClose,
   onDelete,
-  onSelectRow,
   onSelectFile,
   onShowFileDetails,
   onFileDownload,
@@ -330,7 +327,6 @@ export default function FileContextMenu({
       }),
     );
   }
-  if (onSelectRow) organizeGroup.push(...selectMenuItems(file, () => onSelectRow(file)));
 
   const localGroup: ActionItem[] = [];
   if (!wholeDrive) {

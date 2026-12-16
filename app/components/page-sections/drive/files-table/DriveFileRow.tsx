@@ -2,6 +2,8 @@ import React, { memo } from "react";
 import type { Row } from "@tanstack/react-table";
 
 import type { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
+import { selectionKey } from "@/app/contexts/fileSelectionLogic";
+import { useSelectableRow } from "@/app/lib/selection/RowSelection";
 import * as TableModule from "@/components/ui/alt-table";
 import { cn } from "@/lib/utils";
 
@@ -14,7 +16,6 @@ import {
   FILE_TABLE_ROW_ERROR_CLASS,
   FILE_TABLE_ROW_SELECTED_CLASS,
 } from "./fileTableStyles";
-import { preserveClosestScrollPosition } from "./preserveClosestScrollPosition";
 
 type ExpandedFolderRowsProps = React.ComponentProps<typeof ExpandedFolderRows>;
 
@@ -32,10 +33,10 @@ export interface DriveRowCtx {
     previewSiblings?: FormattedUserFile[],
   ) => void;
   handleToggleTopLevelRow: (file: FormattedUserFile) => void;
-  /** Cmd/Ctrl-click toggles a row, Shift-click selects up to it. */
-  modifierSelect: (file: FormattedUserFile, range: boolean) => void;
-  /** A plain click outside selection mode drops a Cmd/Shift selection. */
-  clearModifierSelection: () => void;
+  /** A double click, or Enter: the folder, or the file in the viewer. */
+  openRow: (file: FormattedUserFile, parentPath?: string, siblings?: FormattedUserFile[]) => void;
+  /** F2: the rename question, where the row can be renamed. */
+  renameRow: (file: FormattedUserFile) => (() => void) | undefined;
   /** Open a collapsed folder row (hovered mid-drag). */
   expandFolder: (file: FormattedUserFile) => void;
   createTableItems: ExpandedFolderRowsProps["createTableItems"];
@@ -61,7 +62,6 @@ interface DriveFileRowProps {
   isDeleting: boolean;
   isSelectedRow: boolean;
   canSelectRow: boolean;
-  isSelectionMode: boolean;
   normalizedSubfolderPath: string;
   ctxRef: React.MutableRefObject<DriveRowCtx>;
 }
@@ -74,7 +74,7 @@ interface DriveFileRowProps {
  * remote page, which is exactly the "list view re-renders 600 rows per
  * page" freeze this component exists to prevent. Rendering with a stale
  * `Row` wrapper is safe: cells read `row.original` plus `cellCtxRef`, and
- * the column set only changes with `isSelectionMode`, which IS compared.
+ * the column set only changes with the Added by column, which remounts the rows.
  */
 const driveFileRowPropsEqual = (
   prev: DriveFileRowProps,
@@ -91,7 +91,6 @@ const driveFileRowPropsEqual = (
     prev.isDeleting === next.isDeleting &&
     prev.isSelectedRow === next.isSelectedRow &&
     prev.canSelectRow === next.canSelectRow &&
-    prev.isSelectionMode === next.isSelectionMode &&
     prev.normalizedSubfolderPath === next.normalizedSubfolderPath
   );
 };
@@ -113,7 +112,6 @@ const DriveFileRow = memo(function DriveFileRow({
   isDeleting,
   isSelectedRow,
   canSelectRow,
-  isSelectionMode,
   normalizedSubfolderPath,
   ctxRef,
 }: DriveFileRowProps) {
@@ -127,6 +125,13 @@ const DriveFileRow = memo(function DriveFileRow({
       : rowData.parentRelativePath,
   };
   const ctx = ctxRef.current;
+  const select = useSelectableRow(selectionKey(annotatedRow), {
+    file: annotatedRow,
+    selectable: canSelectRow,
+    toggle: () => ctxRef.current.handleToggleTopLevelRow(rowData),
+    open: () => ctxRef.current.openRow(rowData),
+    rename: () => ctxRef.current.renameRow(rowData)?.(),
+  });
   const move = useMoveRow(annotatedRow, normalizedSubfolderPath, { disabled: isDeleting });
   useHoverExpand(
     Boolean(rowData.isFolder) && canInlineExpand && !isExpanded && move.dropState === "valid",
@@ -137,7 +142,10 @@ const DriveFileRow = memo(function DriveFileRow({
     <>
       <TableModule.Tr
         ref={move.setRef}
+        tabIndex={-1}
         {...move.dragProps}
+        {...select}
+        aria-selected={isSelectedRow && canSelectRow}
         // "Show in folder" finds the row by this (`highlightEntry.ts`).
         data-drive-entry={entryKey(rowData)}
         rowHover={!isDeleting}
@@ -147,55 +155,13 @@ const DriveFileRow = memo(function DriveFileRow({
           rowState === "pending" && "animate-pulse",
           rowState === "error" && FILE_TABLE_ROW_ERROR_CLASS,
           isDeleting && "opacity-50 cursor-not-allowed pointer-events-none",
-          isSelectionMode && canSelectRow && "cursor-pointer",
-          // A Cmd/Shift selection highlights the same way, without the mode.
           isSelectedRow && canSelectRow && FILE_TABLE_ROW_SELECTED_CLASS,
-          isSelectionMode && !canSelectRow && "opacity-50 cursor-not-allowed",
           move.isDragging && "opacity-50",
           rowDropClass(move.dropState, move.groupRole),
         )}
         onContextMenu={(e) => {
           if (isDeleting) return;
           ctxRef.current.localHandleContextMenu(e, rowData);
-        }}
-        onClickCapture={(e) => {
-          if (isDeleting || isSelectionMode) return;
-          const target = e.target as HTMLElement;
-          if (target.closest(".action-menu-area")) return;
-          if (e.metaKey || e.ctrlKey || e.shiftKey) {
-            // Captured before the name cell sees it, so a modified click
-            // selects instead of opening the file or folder.
-            e.preventDefault();
-            e.stopPropagation();
-            if (canSelectRow) ctxRef.current.modifierSelect(rowData, e.shiftKey);
-            return;
-          }
-          ctxRef.current.clearModifierSelection();
-        }}
-        onClick={(e) => {
-          if (isDeleting) {
-            e.preventDefault();
-            e.stopPropagation();
-            return;
-          }
-          // Don't handle clicks if it's on the action menu area or checkbox area
-          const target = e.target as HTMLElement;
-          if (
-            target.closest(".action-menu-area") ||
-            target.closest('[role="checkbox"]') ||
-            target.closest(".checkbox-container") ||
-            target.closest(".folder-expander-area")
-          ) {
-            return;
-          }
-
-          if (isSelectionMode && canSelectRow) {
-            e.preventDefault();
-            e.stopPropagation();
-            preserveClosestScrollPosition(target, () => {
-              ctxRef.current.handleToggleTopLevelRow(rowData);
-            });
-          }
         }}
       >
         {row.getVisibleCells().map((cell) => (
@@ -225,6 +191,8 @@ const DriveFileRow = memo(function DriveFileRow({
           onSelectFile={ctx.onSelectFile}
           onRowContextMenu={ctx.localHandleContextMenu}
           onOpenFolder={ctx.onOpenFolder}
+          onOpenRow={ctx.openRow}
+          renameRow={ctx.renameRow}
           sortBy={ctx.sortBy}
           sortDir={ctx.sortDir}
           ancestorChain={

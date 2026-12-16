@@ -2,9 +2,7 @@ import React, { useState, useEffect, useRef } from "react";
 import { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
 import { getFilePartsFromFileName } from "@/lib/utils/getFilePartsFromFileName";
 import { cn } from "@/lib/utils";
-import Checkbox from "@/components/ui/Checkbox";
 import { SkeletonBlock } from "@/components/ui/SkeletonLoader";
-import { TABLE_ROW_SELECTED_CLASSNAME } from "@/components/ui/table/Tr";
 import dynamic from "next/dynamic";
 import { accountDisplayName } from "@/app/lib/shared-drives/accountLabel";
 import { isSameUploader, uploaderKind } from "@/app/lib/shared-drives/uploaderFilter";
@@ -30,8 +28,8 @@ import { sharesPageHref } from "@/app/lib/utils/sharesPageLink";
 import { useThumbnail, evictResolvedThumbnailUrl } from "@/app/lib/hooks/useThumbnail";
 import { useInView } from "@/app/lib/hooks/useInView";
 import { buildFolderPath } from '@/app/utils/folderPathUtils';
-import { useFileSelection } from '@/app/contexts/FileSelectionContext';
 import { useRouter } from "next/navigation";
+import { nameActivation } from "@/app/lib/selection/nameActivation";
 import { entryKey } from "../highlightEntry";
 import { pageFolderHref, useDriveRoute } from "../driveRoute";
 /** Card thumbnail resolution — shared by the resolve and the evict-on-error. */
@@ -52,8 +50,9 @@ export function cardDate(createdAt: number | undefined): string | null {
 interface FileCardProps {
   file: FormattedUserFile;
   state: "success" | "pending" | "error";
-  /** The card's click; Cmd/Ctrl and Shift on it select (see `CardView`). */
-  onClick: (e: React.MouseEvent) => void;
+  /** Opens the file, from its name. Left out where there is nothing to open it in. */
+  onOpen?: () => void;
+  selected?: boolean;
   actionMenu: React.ReactNode;
   /** The card sits in a drive shared with this account: an unrecorded uploader is not "You" there. */
   memberDrive?: boolean;
@@ -65,7 +64,8 @@ interface FileCardProps {
 const FileCard: React.FC<FileCardProps> = ({
   file,
   state,
-  onClick,
+  onOpen,
+  selected = false,
   actionMenu,
   memberDrive = false,
   driveOwnerSs58,
@@ -79,7 +79,6 @@ const FileCard: React.FC<FileCardProps> = ({
   const pageHref = file.isFolder ? pageFolderHref(driveRoute, file) : null;
   const { fileName, fileFormat } = getFilePartsFromFileName(file.name);
   const router = useRouter();
-  const { isSelectionMode, isFileSelected, toggleFileSelection } = useFileSelection();
   const [thumbnailUrl, setThumbnailUrl] = useState<string | null>(null);
   const [thumbnailError, setThumbnailError] = useState(false);
   const [isLoadingThumbnail, setIsLoadingThumbnail] = useState(false);
@@ -294,18 +293,13 @@ const FileCard: React.FC<FileCardProps> = ({
         ? { label: accountDisplayName(file.uploadedBy, file.uploadedByName), seed: file.uploadedBy }
         : null;
 
-  const selected = file.isAssigned && isFileSelected(file);
   const nameClass = "line-clamp-2 break-words text-center text-body-03 text-drive-text-body";
-  const checkbox = isSelectionMode ? (
-    <Checkbox
-      checked={isFileSelected(file)}
-      onChange={() => toggleFileSelection(file)}
-      disabled={!file.isAssigned}
-      ariaLabel={`Select ${displayName}`}
-      size="md"
-      className="absolute left-1.5 top-1.5 z-10"
-    />
-  ) : null;
+  const folderHref =
+    pageHref ??
+    `${basePath}?folderCid=${file.arionHash}&folderName=${encodeURIComponent(file.name)}&folderActualName=${encodeURIComponent(file.actualFileName ?? "")}&mainFolderCid=${encodeURIComponent(newMainFolderHash)}&mainFolderActualName=${encodeURIComponent(newMainFolder)}&subFolderPath=${encodeURIComponent(newSubFolderPath)}&folderSource=${file.source}&mainReqHash=${file.mainReqHash}`;
+  const folderName = nameActivation(() => router.push(folderHref));
+  const fileName = onOpen ? nameActivation(onOpen) : undefined;
+  const nameOpens = "cursor-pointer decoration-1 underline-offset-2 hover:underline focus-visible:underline outline-none";
 
   return (
     <div
@@ -315,27 +309,10 @@ const FileCard: React.FC<FileCardProps> = ({
       data-selected={selected ? "true" : undefined}
       className={cn(
         "group relative flex w-full flex-col items-center gap-5 rounded-[10px] p-2 transition-colors",
-        "hover:bg-drive-muted/60",
+        selected ? "bg-drive-row-selected" : "hover:bg-drive-muted",
         state === "pending" && "animate-pulse",
         state === "error" && "bg-drive-danger-soft",
-        isSelectionMode && file.isAssigned && "cursor-pointer",
-        isSelectionMode && !file.isAssigned && "cursor-not-allowed opacity-50",
-        !isSelectionMode && "cursor-pointer",
-        // Selected, in Select mode or by Cmd/Shift-click outside it.
-        selected && TABLE_ROW_SELECTED_CLASSNAME,
-        selected && "ring-1 ring-inset ring-drive-accent/40",
       )}
-      onClick={(e) => {
-        if (isSelectionMode) {
-          // In selection mode, clicking anywhere should toggle selection only if file can be deleted
-          if (file.isAssigned) {
-            toggleFileSelection(file);
-          }
-        } else {
-          // Normal mode behavior
-          onClick(e);
-        }
-      }}
     >
       <div className="relative flex h-[86px] w-full items-center justify-center">
         {shouldLoadThumbnail && displayUrl && !displayFailed ? (
@@ -379,7 +356,6 @@ const FileCard: React.FC<FileCardProps> = ({
             )}
           </div>
         )}
-        {checkbox}
         <div
           className={cn(
             "absolute right-1 top-1 z-10 transition-opacity",
@@ -392,17 +368,23 @@ const FileCard: React.FC<FileCardProps> = ({
       </div>
 
       <div className="flex w-full min-w-0 flex-col items-center gap-1">
-        {file.isFolder && !isSelectionMode ? (
+        {file.isFolder ? (
           <Link
-            href={pageHref ?? `${basePath}?folderCid=${file.arionHash}&folderName=${encodeURIComponent(file.name)}&folderActualName=${encodeURIComponent(file.actualFileName ?? "")}&mainFolderCid=${encodeURIComponent(newMainFolderHash)}&mainFolderActualName=${encodeURIComponent(newMainFolder)}&subFolderPath=${encodeURIComponent(newSubFolderPath)}&folderSource=${file.source}&mainReqHash=${file.mainReqHash}`}
+            href={folderHref}
             draggable={false}
             title={displayName}
-            className={cn(nameClass, "w-full")}
+            data-row-name
+            className={cn(nameClass, nameOpens)}
+            {...folderName}
           >
             {displayName}
           </Link>
+        ) : fileName ? (
+          <button type="button" title={displayName} data-row-name className={cn(nameClass, nameOpens)} {...fileName}>
+            {displayName}
+          </button>
         ) : (
-          <span title={displayName} className={cn(nameClass, "w-full")}>
+          <span title={displayName} className={nameClass}>
             {displayName}
           </span>
         )}

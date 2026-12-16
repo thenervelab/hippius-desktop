@@ -35,9 +35,9 @@ describe("selecting a whole drive's row", () => {
     });
     act(() => result.current.toggleFolderSelection(drive));
     act(() => result.current.toggleFileSelection(drive));
-    act(() => result.current.enterSelectionModeAndSelectFile(drive));
+    act(() => result.current.replaceSelection([drive]));
     expect(result.current.selectedFiles).toEqual([]);
-    act(() => result.current.selectAllFiles([drive, folder]));
+    act(() => result.current.replaceSelection([drive, folder]));
     expect(result.current.selectedFiles.map((f) => f.name)).toEqual(["Work"]);
     act(() => result.current.addFilesToSelection([drive]));
     expect(result.current.selectedFiles.map((f) => f.name)).toEqual(["Work"]);
@@ -64,12 +64,11 @@ describe("selecting rows browsed from the server", () => {
     const { result } = renderHook(() => useFileSelection(), {
       wrapper: ({ children }) => <FileSelectionProvider>{children}</FileSelectionProvider>,
     });
-    act(() => result.current.enterSelectionModeAndSelectFile(remoteFile));
+    act(() => result.current.replaceSelection([remoteFile]));
     act(() => result.current.toggleFolderSelection(remoteFolder));
     act(() => result.current.toggleFileSelection(recent));
-    expect(result.current.isSelectionMode).toBe(true);
     expect(result.current.selectedFiles.map((f) => f.name)).toEqual(["a.jpg", "Trip", "b.mp4"]);
-    act(() => result.current.selectAllFiles([remoteFile, remoteFolder, recent, uploading]));
+    act(() => result.current.replaceSelection([remoteFile, remoteFolder, recent, uploading]));
     expect(result.current.selectedFiles.map((f) => f.name)).toEqual(["a.jpg", "Trip", "b.mp4"]);
   });
 

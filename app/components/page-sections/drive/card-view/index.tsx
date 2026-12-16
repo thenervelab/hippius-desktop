@@ -45,9 +45,9 @@ import FileCard from "./FileCard";
 import { useFileInsightsItem } from "../useCaptureInsightsItem";
 import { useCopyLinkItem } from "../useCopyExistingLink";
 import { linkPathFor } from "../existingLink";
-import SelectionActionBar from "../SelectionActionBar";
+import SelectionActionBar, { type MenuPoint } from "../SelectionActionBar";
 import TableActionMenu, { menuGroups } from "@/app/components/ui/alt-table/TableActionMenu";
-import { editImageItems, selectMenuItems } from "../fileMenuItems";
+import { editImageItems } from "../fileMenuItems";
 import { useCaptureAvailability } from "@/app/lib/capture/useCaptureAvailability";
 import MoveCard from "../move/MoveCard";
 import { useDriveMove } from "../move/DriveMoveProvider";
@@ -64,7 +64,8 @@ import { Folder } from "@/app/components/ui/icons";
 import { generateFolderUrl } from "@/app/utils/folderUrlUtils";
 import { pageFolderHref, useDriveRoute } from "@/app/components/page-sections/drive/driveRoute";
 import { useFileSelection } from "@/app/contexts/FileSelectionContext";
-import { useCardModifierSelect } from "./useCardModifierSelect";
+import { RowSelectionArea } from "@/app/lib/selection/RowSelection";
+import { isSelectableRow } from "@/app/lib/utils/selectableRow";
 import useDeleteFile from "@/app/lib/hooks/use-delete-file";
 import { offersDeleteOnRow, useDeleteMenuAction, type DeleteMode } from "@/app/lib/trash/deleteMode";
 import { revealFile } from "@/lib/utils/revealFile";
@@ -140,8 +141,8 @@ const CardView: FC<CardViewProps> = ({
   const { getParam } = useUrlParams();
   const driveRoute = useDriveRoute();
   const { basePath } = driveRoute;
-  const { isSelectionMode, selectedFiles, selectFromMenu } = useFileSelection();
-  const { onCardClick } = useCardModifierSelect(files);
+  const { selectedFiles, isFileSelected, toggleFileSelection, toggleFolderSelection, replaceSelection } =
+    useFileSelection();
   const driveMove = useDriveMove();
   const currentFolder = normalizePath(currentSubfolderPath);
   // Star / Unstar in every card menu; the drives on screen are fetched once.
@@ -204,19 +205,25 @@ const CardView: FC<CardViewProps> = ({
     [handleShowFileDetails, setFileDetailsAtom],
   );
 
+  // As in the list: everything picked, or this card, picked first.
+  const [selectionMenu, setSelectionMenu] = useState<MenuPoint | null>(null);
   const localHandleContextMenu = useCallback(
     (e: React.MouseEvent, file: FormattedUserFile) => {
-      if (handleContextMenu) {
-        handleContextMenu(e, file);
+      if (selectedFiles.length > 1 && isFileSelected(file)) {
+        e.preventDefault();
+        setSelectionMenu({ x: e.clientX, y: e.clientY });
+        return;
       }
+      if (isSelectableRow(file)) replaceSelection([file]);
+      handleContextMenu?.(e, file);
     },
-    [handleContextMenu],
+    [handleContextMenu, isFileSelected, replaceSelection, selectedFiles.length],
   );
 
   // Ensure files is always an array to prevent undefined errors
 
   return (
-    <div className="flex flex-col gap-y-8 relative">
+    <RowSelectionArea layout="grid" className="relative">
       {/* No minimum height: the card's border ends at the last row of
           cards, as the list's does at its last row. A floor here drew an
           empty box under a short folder. Drops from Finder land anywhere in
@@ -249,6 +256,18 @@ const CardView: FC<CardViewProps> = ({
                   })
                 : null;
 
+              const openCard = file.isFolder
+                ? () => {
+                    if (folderUrl) router.push(folderUrl);
+                  }
+                : isPreviewableFileName(file.name)
+                  ? () => setSelectedFile?.(file)
+                  : undefined;
+              const mayRename =
+                !file.isDriveRoot &&
+                offersWriteAction(file, memberDriveLabels, writableMemberDriveLabels) &&
+                canRenameFile(file);
+
               return (
                 <MoveCard
                   key={`${file.arionHash || file.actualFileName || file.name}-${file.label || ""}-${index}`}
@@ -256,30 +275,23 @@ const CardView: FC<CardViewProps> = ({
                   currentFolder={currentFolder}
                   className="card-container relative"
                   onContextMenu={(e) => localHandleContextMenu(e, file)}
+                  selected={isSelectableRow(file) && isFileSelected(file)}
+                  select={{
+                    file,
+                    selectable: isSelectableRow(file),
+                    toggle: () => (file.isFolder ? toggleFolderSelection(file) : toggleFileSelection(file)),
+                    open: () => openCard?.(),
+                    rename: mayRename ? () => setRenameModalFile(file) : undefined,
+                  }}
                 >
                   <FileCard
                     file={file}
                     state={cardState}
+                    selected={isSelectableRow(file) && isFileSelected(file)}
                     memberDrive={isMemberDriveLabel(file.label, memberDriveLabels)}
                     driveOwnerSs58={driveOwnerSs58}
                     driveOwnerName={driveOwnerName}
-                    onClick={(e) => {
-                      // Don't handle card clicks if dropdown menu is open
-                      if (openMenuIndex === index) {
-                        return;
-                      }
-                      // Cmd/Shift-click selects (`useCardModifierSelect`).
-                      if (onCardClick(file, e)) return;
-
-                      // Normal mode behavior - only if not in selection mode
-                      if (!isSelectionMode) {
-                        if (!file.isFolder && isPreviewableFileName(file.name)) {
-                          setSelectedFile?.(file);
-                        } else if (file.isFolder) {
-                          router.push(folderUrl);
-                        }
-                      }
-                    }}
+                    onOpen={file.isFolder ? undefined : openCard}
                     actionMenu={
                       <TableActionMenu
                         fileMenu
@@ -451,10 +463,6 @@ const CardView: FC<CardViewProps> = ({
                               },
                             }]
                               : []),
-                            ...selectMenuItems(file, () => {
-                              setOpenMenuIndex(null);
-                              selectFromMenu(file);
-                            }),
                             ],
                             [
                             // Cloud-only FOLDER rows have no zip-export source;
@@ -592,7 +600,7 @@ const CardView: FC<CardViewProps> = ({
 
                                       // Close the menu
                                       setOpenMenuIndex(null);
-                                      // To Trash at once, or ticks the card
+                                      // To Trash at once, or picks the card
                                       // where the delete is permanent
                                       // (`useDeleteMenuAction`).
                                       deleteMenu.run(file);
@@ -630,15 +638,16 @@ const CardView: FC<CardViewProps> = ({
       </div>
 
       {/* Selection action bar positioned above pagination */}
-      {(isSelectionMode || selectedFiles.length > 0) && (
+      {selectedFiles.length > 0 && (
         <SelectionActionBar
           onDelete={handleDeleteSelectedFiles}
           isDeleting={isDeleting}
           basePath={currentSubfolderPath}
+          menuAt={selectionMenu}
+          onMenuClose={() => setSelectionMenu(null)}
         />
       )}
-
-    </div>
+    </RowSelectionArea>
   );
 };
 
