@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Film } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
 import VideoPlayer from "@/app/components/page-sections/drive/files-table/VideoPlayer";
 import { getFilePartsFromFileName } from "@/lib/utils/getFilePartsFromFileName";
@@ -162,7 +163,7 @@ const VideoPreviewBody: React.FC<{
     return (
       <PreviewSurface className="items-center justify-center">
         <PreviewFallback
-          icon={<Film className="mx-auto mb-3 size-12 text-primary-50" aria-hidden />}
+          icon={<Film />}
           title={
             fallbackLine === rustLine || fallbackLine === CANNOT_PREVIEW
               ? "Can't preview this video"
@@ -247,13 +248,9 @@ const VideoPreviewBody: React.FC<{
           className="mt-3 flex w-full shrink-0 flex-wrap items-center justify-center gap-x-3 gap-y-2 px-4 text-center text-sm text-drive-text-muted"
         >
           <span>{STUTTER_LINE}</span>
-          <button
-            type="button"
-            onClick={() => void openInVideoPlayer(localPath)}
-            className="rounded-[8px] border border-primary-50 px-3 py-1.5 text-sm font-medium text-primary-50 hover:bg-primary-50 hover:text-white"
-          >
+          <Button type="button" variant="secondary" size="xs" onClick={() => void openInVideoPlayer(localPath)}>
             Open in your video player
-          </button>
+          </Button>
         </div>
       ) : null}
     </PreviewSurface>
