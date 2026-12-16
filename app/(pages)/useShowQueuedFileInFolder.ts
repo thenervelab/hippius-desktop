@@ -9,8 +9,11 @@ import { getCaptureDriveStatus } from "@/app/lib/tauri/capture";
 
 import type { FileProgress } from "../lib/types/syncSnapshot";
 
-/** Opens the page and folder a queued file is in, with the file pointed out. */
-export function useShowQueuedFileInFolder(): (file: FileProgress) => void {
+/**
+ * Opens the page and folder a file is in, with the file pointed out: a row of
+ * the sync queue, or of the Overview's Recent files. `path` is drive-relative.
+ */
+export function useShowQueuedFileInFolder(): (file: Pick<FileProgress, "label" | "path">) => void {
   const driveStatuses = useAtomValue(driveStatusesAtom);
   const captureAvailability = useCaptureAvailability();
   // Which page and folder the row's file is in (`syncQueueFolderRoute`): the
@@ -18,7 +21,7 @@ export function useShowQueuedFileInFolder(): (file: FileProgress) => void {
   // drive is asked of Rust at the click, so a folder moved a moment ago is
   // the one used; without capture (or an answer) every file opens on Drive.
   return useCallback(
-    (file: FileProgress) => {
+    (file: Pick<FileProgress, "label" | "path">) => {
       if (!file.label) return;
       const captures: Promise<CapturesDrive | null> =
         captureAvailability === "unavailable"

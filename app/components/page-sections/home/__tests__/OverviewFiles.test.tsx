@@ -1,16 +1,25 @@
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { createStore, Provider } from "jotai";
 import "@testing-library/jest-dom";
 
-const list = vi.hoisted(() => ({
-  data: undefined as unknown,
+const recent = vi.hoisted(() => ({
+  files: [] as { name: string; actualFileName: string; label: string }[],
+  isLoading: false,
   error: null as unknown,
-  isPending: false,
-  isError: false,
-  refresh: vi.fn(),
+  refetch: vi.fn(),
+  hasMore: false,
+  loadMore: vi.fn(),
+  isLoadingMore: false,
 }));
-vi.mock("@/app/lib/hooks/useDriveList", () => ({ useDriveList: () => list }));
+const asked = vi.hoisted(() => ({ filters: undefined as unknown, sorting: undefined as unknown }));
+vi.mock("@/app/lib/hooks/useRecentFiles", () => ({
+  useRecentFiles: (filters: unknown, sorting: unknown) => {
+    Object.assign(asked, { filters, sorting });
+    return recent;
+  },
+}));
 const room = vi.hoisted(() => ({ full: false }));
 vi.mock("@/components/page-sections/drive/drive-container/useDriveUploadRoom", () => ({
   useDriveUploadRoom: () => ({ isStorageFull: room.full, requireUploadRoom: async () => true, indexerBannerError: null }),
@@ -18,116 +27,120 @@ vi.mock("@/components/page-sections/drive/drive-container/useDriveUploadRoom", (
 vi.mock("@/components/page-sections/drive/drive-container/useDriveViewMode", () => ({
   useDriveViewMode: () => ({ viewMode: "list", handleViewModeChange: vi.fn() }),
 }));
-const sync = vi.hoisted(() => vi.fn());
-vi.mock("@/app/lib/hooks/useTriggerSync", () => ({ useTriggerSync: () => sync }));
 vi.mock("@/app/lib/hooks/api/useDriveStorageStats", () => ({
-  useDriveStorageStats: () => ({ data: { fileCount: 12 }, error: null }),
+  useDriveStorageStats: () => ({ data: { fileCount: 12456 }, error: null }),
 }));
-vi.mock("@/app/lib/hooks/api/useStorageOverview", () => ({
-  useStorageOverview: () => ({ data: { usedPending: false, usedBytes: 5, usedDisplay: "2.4 GB" } }),
-}));
+const overview = vi.hoisted(() => ({ data: { usedPending: false, usedDisplay: "2.4 GB" } }));
+vi.mock("@/app/lib/hooks/api/useStorageOverview", () => ({ useStorageOverview: () => overview }));
+const uploads = vi.hoisted(() => vi.fn());
+vi.mock("@/app/lib/drive/uploadDialogRequest", () => ({ requestUploadDialog: uploads }));
 vi.mock("@/app/lib/drive/useOsDropTarget", () => ({ useOsDropTarget: vi.fn() }));
 vi.mock("@/components/ui/SyncConnectivityAlert", () => ({ SyncConnectivityAlert: () => null }));
 vi.mock("@/components/page-sections/drive/FolderUploadDialog", () => ({ default: () => null }));
 vi.mock("@/components/page-sections/settings/AddLocalFolderDialog", () => ({
   AddLocalFolderDialog: ({ open }: { open: boolean }) => (open ? <div role="dialog" aria-label="Sync a folder" /> : null),
 }));
-vi.mock("@/components/page-sections/drive/folder-list/FolderListEmptyState", () => ({
-  default: ({ onSyncFolder, disabled }: { onSyncFolder: () => void; disabled: boolean }) => (
-    <button type="button" onClick={onSyncFolder} disabled={disabled}>Sync a folder</button>
-  ),
+const pills = vi.hoisted(() => ({ props: {} as Record<string, (value: unknown) => void> }));
+vi.mock("@/components/page-sections/drive/FilterPills", () => ({
+  default: (props: Record<string, (value: unknown) => void>) => {
+    pills.props = props;
+    return null;
+  },
 }));
+const opened = vi.hoisted(() => vi.fn());
+vi.mock("@/app/(pages)/useShowQueuedFileInFolder", () => ({ useShowQueuedFileInFolder: () => opened }));
+const table = vi.hoisted(() => ({ props: {} as Record<string, unknown>, route: null as DriveRoute | null }));
 vi.mock("@/components/page-sections/drive/DriveContent", () => ({
-  default: ({ isLoading, displayedData, drivePathsByLabel }: {
-    isLoading: boolean;
-    displayedData: { name: string }[];
-    drivePathsByLabel: Record<string, string>;
-  }): ReactNode => (
-    <div data-testid="table" data-loading={isLoading} data-paths={JSON.stringify(drivePathsByLabel)}>
-      {displayedData.map((row) => <p key={row.name}>{row.name}</p>)}
-    </div>
-  ),
+  default: function Table(props: Record<string, unknown>): ReactNode {
+    table.props = props;
+    table.route = useDriveRoute();
+    const rows = props.displayedData as { name: string }[];
+    return <div data-testid="table">{rows.map((row) => <p key={row.name}>{row.name}</p>)}</div>;
+  },
 }));
 
+import { useDriveRoute, type DriveRoute } from "@/components/page-sections/drive/driveRoute";
+import { driveStatusesAtom, type DriveEntry } from "@/app/lib/global-atoms/unpinAtoms";
+import { pendingRemovalsAtom } from "@/app/lib/drive/pendingRemovals";
 import OverviewFiles from "../OverviewFiles";
 
-const LOCAL = {
-  id: "work",
-  folderName: "Work",
-  localPath: "/Users/me/Work",
-  isLocal: true,
-  status: "synced",
-  fileCount: 3,
-  totalBytes: 1200,
-  lastModified: 1_000,
-};
-const REMOTE = {
-  folderName: "Photos",
-  deviceName: "MacBook",
-  fileCount: 9,
-  totalBytes: 5000,
-  lastModified: 2_000,
-  origin: { kind: "otherDevice" },
-};
+const WORK: DriveEntry = { folderName: "Work", path: "/Users/me/Work", status: { kind: "active" } } as DriveEntry;
+const row = (name: string, label = "work") => ({ name, actualFileName: `Docs/${name}`, label });
+
+function show({ drives = [["work", WORK]] as [string, DriveEntry][] } = {}) {
+  const store = createStore();
+  store.set(driveStatusesAtom, new Map(drives));
+  render(<Provider store={store}><OverviewFiles /></Provider>);
+  return store;
+}
 
 beforeEach(() => {
-  Object.assign(list, { data: { local: [LOCAL], remote: [REMOTE] }, error: null, isPending: false, isError: false });
-  list.refresh.mockReset();
-  sync.mockReset();
+  Object.assign(recent, { files: [row("a.pdf"), row("b.png", "Photos")], isLoading: false, error: null, hasMore: false });
+  recent.refetch.mockReset();
+  uploads.mockReset();
   room.full = false;
 });
 
 describe("OverviewFiles", () => {
-  it("lists the account's drives, the synced ones with where they are on disk", () => {
-    render(<OverviewFiles />);
-    expect(screen.getByText("Work")).toBeInTheDocument();
-    expect(screen.getByText("Photos")).toBeInTheDocument();
-    expect(screen.getByTestId("table")).toHaveAttribute("data-paths", '{"work":"/Users/me/Work"}');
-    expect(screen.getByText("12")).toBeInTheDocument();
-    // The size used is in the storage card beside the list, not here too.
-    expect(screen.queryByText("2.4 GB")).not.toBeInTheDocument();
+  it("lists the latest files of every drive under the whole account's totals", () => {
+    show();
+    expect(screen.getByRole("heading", { name: "Recent files" })).toBeInTheDocument();
+    expect(screen.getByText("a.pdf")).toBeInTheDocument();
+    expect(screen.getByText("b.png")).toBeInTheDocument();
+    expect(screen.getByText("2.4 GB")).toBeInTheDocument();
+    expect(screen.getByText("12,456")).toBeInTheDocument();
+    expect(table.props).toMatchObject({ drivePathsByLabel: { work: "/Users/me/Work" }, serverSorted: true });
   });
 
-  it("holds the table's placeholder while the first read runs", () => {
-    Object.assign(list, { data: undefined, isPending: true });
-    render(<OverviewFiles />);
-    expect(screen.getByTestId("table")).toHaveAttribute("data-loading", "true");
+  it("reads the list again with each filter and sort, and keeps the ones before", () => {
+    show();
+    act(() => pills.props.onFileExtensionChange("pdf"));
+    act(() => pills.props.onFileSizesChange([1]));
+    expect(asked.filters).toEqual({ fileExtension: "pdf", fileSizes: [1] });
+    expect((table.props.activeFilters as unknown[]).length).toBe(2);
+    act(() => (table.props.onSortingChange as (s: unknown) => void)([{ id: "name", desc: false }]));
+    expect(asked.sorting).toEqual([{ id: "name", desc: false }]);
   });
 
-  it("offers to sync a folder when there are no drives, not while the plan is full", async () => {
-    Object.assign(list, { data: { local: [], remote: [] } });
-    const { unmount } = render(<OverviewFiles />);
+  it("takes a file out the moment it is deleted", () => {
+    const store = show();
+    act(() => store.set(pendingRemovalsAtom, [{ label: "work", path: "Docs/a.pdf", until: Date.now() + 60_000 }]));
+    expect(screen.queryByText("a.pdf")).toBeNull();
+    expect(screen.getByText("b.png")).toBeInTheDocument();
+  });
+
+  it("opens the folder a file is in, on its own drive", () => {
+    show();
+    table.route?.showInFolder?.(recent.files[0] as never);
+    expect(opened).toHaveBeenCalledWith({ label: "work", path: "Docs/a.pdf" });
+  });
+
+  it("offers the first upload to a new account, not while the plan is full", () => {
+    recent.files = [];
+    show();
+    fireEvent.click(screen.getByRole("button", { name: "Upload files" }));
+    expect(uploads).toHaveBeenCalled();
+  });
+
+  it("asks for a folder to sync first when there is nowhere to upload to", async () => {
+    recent.files = [];
+    show({ drives: [] });
     fireEvent.click(screen.getByRole("button", { name: "Sync a folder" }));
     expect(await screen.findByRole("dialog", { name: "Sync a folder" })).toBeInTheDocument();
-    unmount();
+  });
+
+  it("offers nothing to press while the plan is full", () => {
+    recent.files = [];
     room.full = true;
-    render(<OverviewFiles />);
-    expect(screen.getByRole("button", { name: "Sync a folder" })).toBeDisabled();
+    show();
+    expect(screen.getByRole("button", { name: "Upload files" })).toBeDisabled();
   });
 
-  it.each([
-    ["the read fails", { data: undefined, isError: true, error: { kind: "Api", message: "502" } }],
-    ["only the server's half failed and nothing is synced here", { data: { local: [], remote: [], remoteFailed: true } }],
-  ])("says it could not load, never that there are no drives, when %s", (_case, state) => {
-    Object.assign(list, state);
-    render(<OverviewFiles />);
-    expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load your files right now.");
-    expect(screen.queryByRole("button", { name: "Sync a folder" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-    expect(list.refresh).toHaveBeenCalled();
-  });
-
-  it("keeps the drives synced here when only the server's half failed", () => {
-    Object.assign(list, { data: { local: [LOCAL], remote: [], remoteFailed: true } });
-    render(<OverviewFiles />);
-    expect(screen.getByText("Work")).toBeInTheDocument();
-    expect(screen.queryByRole("alert")).toBeNull();
-  });
-
-  it("starts a sync with Refresh, as the Drive page does", () => {
-    render(<OverviewFiles />);
-    fireEvent.click(screen.getByRole("button", { name: "Refresh files" }));
-    expect(sync).toHaveBeenCalled();
-    expect(list.refresh).toHaveBeenCalled();
+  it("never calls an account new because a filter matched nothing or the read failed", () => {
+    recent.files = [];
+    recent.error = { kind: "Api", message: "502" };
+    show();
+    expect(screen.queryByRole("button", { name: "Upload files" })).toBeNull();
+    expect(table.props).toMatchObject({ loadError: recent.error });
   });
 });
