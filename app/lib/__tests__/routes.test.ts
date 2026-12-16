@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, it, expect } from "vitest";
-import { BILLING_ROUTE, driveFolderRoute, sharedDriveRoute } from "../routes";
+import { BILLING_ROUTE, driveFolderRoute, openDriveHref } from "../routes";
 
 describe("driveFolderRoute", () => {
   // A capture's "Show in folder" opens the drive, then its Captures folder.
@@ -84,9 +84,9 @@ describe("BILLING_ROUTE", () => {
   });
 });
 
-describe("sharedDriveRoute", () => {
+describe("openDriveHref", () => {
   it("opens a shared drive as a remote drive, carrying the name to show", () => {
-    const url = new URL(`app://x${sharedDriveRoute("shared:5Abc~0123456789abcdef", "Team & co")}`);
+    const url = new URL(`app://x${openDriveHref("/files", { label: "shared:5Abc~0123456789abcdef", remote: true, name: "Team & co" })}`);
     expect(url.pathname).toBe("/files");
     expect(url.searchParams.get("openLabel")).toBe("shared:5Abc~0123456789abcdef");
     expect(url.searchParams.get("openRemote")).toBe("1");

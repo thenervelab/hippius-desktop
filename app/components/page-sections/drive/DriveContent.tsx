@@ -302,9 +302,11 @@ const DriveContent: FC<DriveContentProps> = ({
       return <FilesLoadError error={loadError} onRetry={onRetryLoad} />;
     }
 
+    // `error` is the account's whole file list failing. A folder that was read
+    // has its rows, whatever became of that list.
     if (
-      (!filteredData.length && !searchTerm && activeFilters.length === 0) ||
-      error
+      !filteredData.length &&
+      ((!searchTerm && activeFilters.length === 0) || error)
     ) {
       if (pinnedEmptyState && !error && isPinnedRoot(pinned, currentSubfolderPath)) {
         return <>{pinnedEmptyState}</>;

@@ -5,13 +5,10 @@ import TimeAgo from "react-timeago";
 import { cn } from "@/app/lib/utils";
 import { Icons } from "@/components/ui";
 import NotificationContextMenu from "@/components/page-sections/notifications/NotificationContextMenu";
-import { useSetAtom } from "jotai";
-import { refreshUnreadCountAtom } from "@/components/page-sections/notifications/notificationStore";
-import { useNotifications } from "@/lib/hooks/useNotifications";
+import { useDeleteNotification } from "@/components/page-sections/notifications/useDeleteNotification";
 import { getVersion } from "@tauri-apps/api/app";
 import { isVersionGreaterOrEqual } from "@/lib/utils/versionCompare";
 import { IconComponent } from "@/app/lib/types";
-import { deleteNotification } from "@/app/lib/helpers/notificationsDb";
 
 /** The line and dot beside an unread notification: red for money, blue for the rest. */
 const WARNING_TYPES = new Set(["Subscription", "Balance", "Credits"]);
@@ -51,10 +48,8 @@ const NotificationMenuItem: React.FC<NotificationItemProps> = ({
   onReadStatusChange,
 }) => {
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
-  const [isArchiving, setIsArchiving] = useState(false);
+  const { deleting, remove } = useDeleteNotification(id);
   const [currentVersion, setCurrentVersion] = useState<string>("");
-  const refreshUnread = useSetAtom(refreshUnreadCountAtom);
-  const { refresh } = useNotifications();
 
   useEffect(() => {
     getVersion()
@@ -85,19 +80,6 @@ const NotificationMenuItem: React.FC<NotificationItemProps> = ({
     setContextMenu({ x: e.clientX, y: e.clientY });
   };
 
-  const handleArchive = async () => {
-    if (!id) return;
-    try {
-      setIsArchiving(true);
-      await new Promise((r) => setTimeout(r, 160));
-      await deleteNotification(id);
-      await refresh();
-      await refreshUnread();
-    } catch (error) {
-      console.error("Failed to delete notification:", error);
-    }
-  };
-
   const typeColor = WARNING_TYPES.has(notificationType) ? "bg-drive-danger" : "bg-drive-accent";
   const hasTime = Boolean(timestamp || notificationTime);
   const showRightColumn = unread || !!shouldShowButton || hasTime;
@@ -109,7 +91,7 @@ const NotificationMenuItem: React.FC<NotificationItemProps> = ({
           "relative flex cursor-pointer items-start gap-2.5 rounded-lg px-2.5 py-3 transition-colors",
           "hover:bg-drive-row-active",
           unread && "bg-drive-row-unread",
-          isArchiving && "opacity-0 scale-[0.98] transition-all duration-150"
+          deleting && "opacity-0 scale-[0.98] transition-all duration-150"
         )}
         onClick={onClick}
         onContextMenu={handleContextMenu}
@@ -179,12 +161,7 @@ const NotificationMenuItem: React.FC<NotificationItemProps> = ({
           isUnread={unread}
           onClose={() => setContextMenu(null)}
           onToggleReadStatus={handleReadStatusToggle}
-          notificationId={id}
-          onArchived={() => setContextMenu(null)}
-          onArchiveStart={() => {
-            setIsArchiving(true);
-            handleArchive();
-          }}
+          onDelete={id === undefined ? undefined : () => void remove()}
         />
       )}
     </>
