@@ -64,6 +64,7 @@ import { Folder } from "@/app/components/ui/icons";
 import { generateFolderUrl } from "@/app/utils/folderUrlUtils";
 import { pageFolderHref, useDriveRoute } from "@/app/components/page-sections/drive/driveRoute";
 import { useFileSelection } from "@/app/contexts/FileSelectionContext";
+import { selectionKey } from "@/app/contexts/fileSelectionLogic";
 import { useCardModifierSelect } from "./useCardModifierSelect";
 import useDeleteFile from "@/app/lib/hooks/use-delete-file";
 import { offersDeleteOnRow, useDeleteMenuAction, type DeleteMode } from "@/app/lib/trash/deleteMode";
@@ -156,7 +157,9 @@ const CardView: FC<CardViewProps> = ({
     files: filesToDelete,
   });
 
-  const [openMenuIndex, setOpenMenuIndex] = useState<number | null>(null);
+  // The card whose menu is open, by the file it shows and not by its place:
+  // a sync can add or remove a card before it while the menu is open.
+  const [openMenuKey, setOpenMenuKey] = useState<string | null>(null);
 
   // Defensive fallback: if no sharedState was passed, dispatch directly to
   // the global file-details atom so the inline panel still opens.
@@ -225,7 +228,8 @@ const CardView: FC<CardViewProps> = ({
       <div className="w-full relative">
         <div className="duration-300 delay-300">
           <div className="grid grid-cols-[repeat(auto-fill,minmax(224px,1fr))] gap-x-2 gap-y-6 p-4">
-            {files.map((file, index) => {
+            {files.map((file) => {
+              const cardKey = selectionKey(file);
               let cardState: "success" | "pending" | "error" = "success";
               if (file.tempData) {
                 cardState = "pending";
@@ -244,14 +248,14 @@ const CardView: FC<CardViewProps> = ({
               }
               const cardStar = canStar(file, currentSubfolderPath)
                 ? starMenuItem(stars.isStarred(file, currentSubfolderPath), () => {
-                    setOpenMenuIndex(null);
+                    setOpenMenuKey(null);
                     void stars.toggleRow(file, currentSubfolderPath);
                   })
                 : null;
 
               return (
                 <MoveCard
-                  key={`${file.arionHash || file.actualFileName || file.name}-${file.label || ""}-${index}`}
+                  key={cardKey}
                   file={file}
                   currentFolder={currentFolder}
                   className="card-container relative"
@@ -265,7 +269,7 @@ const CardView: FC<CardViewProps> = ({
                     driveOwnerName={driveOwnerName}
                     onClick={(e) => {
                       // Don't handle card clicks if dropdown menu is open
-                      if (openMenuIndex === index) {
+                      if (openMenuKey === cardKey) {
                         return;
                       }
                       // Cmd/Shift-click selects (`useCardModifierSelect`).
@@ -285,9 +289,9 @@ const CardView: FC<CardViewProps> = ({
                         fileMenu
                         dropdownTitle=""
                         dropDownMenuTriggerClass="flex items-center"
-                        open={openMenuIndex === index}
+                        open={openMenuKey === cardKey}
                         onOpenChange={(open) =>
-                          setOpenMenuIndex(open ? index : null)
+                          setOpenMenuKey(open ? cardKey : null)
                         }
                         items={file.isDriveRoot
                           ? // A whole drive's card (Starred): open and star
@@ -299,7 +303,7 @@ const CardView: FC<CardViewProps> = ({
                                       icon: <Folder className="size-4" />,
                                       itemTitle: "Open",
                                       onItemClick: () => {
-                                        setOpenMenuIndex(null);
+                                        setOpenMenuKey(null);
                                         router.push(folderUrl);
                                       },
                                     },
@@ -317,7 +321,7 @@ const CardView: FC<CardViewProps> = ({
                                     icon: <Folder className="size-4" />,
                                     itemTitle: "Open",
                                     onItemClick: () => {
-                                      setOpenMenuIndex(null);
+                                      setOpenMenuKey(null);
                                       router.push(folderUrl);
                                     },
                                   },
@@ -329,7 +333,7 @@ const CardView: FC<CardViewProps> = ({
                                     icon: <Eye className="size-4" />,
                                     itemTitle: "View",
                                     onItemClick: () => {
-                                      setOpenMenuIndex(null);
+                                      setOpenMenuKey(null);
                                       setSelectedFile?.(file);
                                     },
                                   },
@@ -342,7 +346,7 @@ const CardView: FC<CardViewProps> = ({
                               enabled: imageEditorEnabled,
                               memberDrive: isMemberDriveLabel(file.label, memberDriveLabels),
                               basePath: currentSubfolderPath ?? "",
-                              onOpen: () => setOpenMenuIndex(null),
+                              onOpen: () => setOpenMenuKey(null),
                             }),
                             ],
                             [
@@ -351,7 +355,7 @@ const CardView: FC<CardViewProps> = ({
                             ...copyLinkItem(
                               file,
                               linkPathFor(file, currentSubfolderPath),
-                              () => setOpenMenuIndex(null),
+                              () => setOpenMenuKey(null),
                             ),
                             // Share via link: same gating as the right-click
                             // context menu and the table-view 3-dots menu: a file
@@ -390,7 +394,7 @@ const CardView: FC<CardViewProps> = ({
                                       ) {
                                         return;
                                       }
-                                      setOpenMenuIndex(null);
+                                      setOpenMenuKey(null);
                                       setShareModalFile(
                                         shareTargetFor(file, currentSubfolderPath),
                                       );
@@ -402,7 +406,7 @@ const CardView: FC<CardViewProps> = ({
                             ...fileInsightsItem(
                               file,
                               shareTargetFor(file, currentSubfolderPath).relativePath,
-                              () => setOpenMenuIndex(null),
+                              () => setOpenMenuKey(null),
                             ),
                             ],
                             [
@@ -423,7 +427,7 @@ const CardView: FC<CardViewProps> = ({
                                   e.preventDefault();
                                   e.stopPropagation();
                                 }
-                                setOpenMenuIndex(null);
+                                setOpenMenuKey(null);
                                 if (canRenameFile(file)) {
                                   setRenameModalFile(file);
                                 }
@@ -444,7 +448,7 @@ const CardView: FC<CardViewProps> = ({
                                   e.preventDefault();
                                   e.stopPropagation();
                                 }
-                                setOpenMenuIndex(null);
+                                setOpenMenuKey(null);
                                 if (driveMove.canMove(file)) {
                                   driveMove.openMoveDialog([file], currentFolder);
                                 }
@@ -452,7 +456,7 @@ const CardView: FC<CardViewProps> = ({
                             }]
                               : []),
                             ...selectMenuItems(file, () => {
-                              setOpenMenuIndex(null);
+                              setOpenMenuKey(null);
                               selectFromMenu(file);
                             }),
                             ],
@@ -471,7 +475,7 @@ const CardView: FC<CardViewProps> = ({
                                         e.preventDefault();
                                         e.stopPropagation();
                                       }
-                                      setOpenMenuIndex(null);
+                                      setOpenMenuKey(null);
                                       handleFileDownload(file, polkadotAddress ?? "");
                                     },
                                   },
@@ -490,7 +494,7 @@ const CardView: FC<CardViewProps> = ({
                                         e.preventDefault();
                                         e.stopPropagation();
                                       }
-                                      setOpenMenuIndex(null);
+                                      setOpenMenuKey(null);
                                       try {
                                         toast.success(
                                           await saveFileToDesktop({
@@ -518,7 +522,7 @@ const CardView: FC<CardViewProps> = ({
                                         e.preventDefault();
                                         e.stopPropagation();
                                       }
-                                      setOpenMenuIndex(null);
+                                      setOpenMenuKey(null);
                                       try {
                                         await revealFile({
                                           sourcePath: file.source,
@@ -547,7 +551,7 @@ const CardView: FC<CardViewProps> = ({
                                   e.preventDefault();
                                   e.stopPropagation();
                                 }
-                                setOpenMenuIndex(null);
+                                setOpenMenuKey(null);
                                 localHandleShowFileDetails(file);
                               },
                             },
@@ -586,12 +590,12 @@ const CardView: FC<CardViewProps> = ({
                                       // Don't proceed if file is not assigned (disabled state)
                                       if (!file.isAssigned) {
                                         // Close the menu even for disabled items
-                                        setOpenMenuIndex(null);
+                                        setOpenMenuKey(null);
                                         return;
                                       }
 
                                       // Close the menu
-                                      setOpenMenuIndex(null);
+                                      setOpenMenuKey(null);
                                       // To Trash at once, or ticks the card
                                       // where the delete is permanent
                                       // (`useDeleteMenuAction`).
