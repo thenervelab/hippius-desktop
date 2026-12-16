@@ -23,13 +23,15 @@ import { FILE_TABLE_META_TEXT_CLASS, FILE_TABLE_ROW_MENU_CLASS } from "./fileTab
 const UNKNOWN = "—";
 
 /**
- * A row's size. An empty folder is "0 B", as on the web; any other missing
- * size is not known.
+ * A row's size. An empty file is "0 B", and so is a folder known to be empty,
+ * as on the web. A folder that says 0 otherwise, or a row that says nothing,
+ * does not know its size.
  */
 export function sizeText(file: FormattedUserFile): string {
   if (file.tempData) return "...";
   if (omitsBilledSize(file.syncStatus)) return UNKNOWN;
-  if (!file.size && !isKnownEmptyFolder(file)) return UNKNOWN;
+  const known = file.size || (file.isFolder ? isKnownEmptyFolder(file) : file.size === 0);
+  if (!known) return UNKNOWN;
   return formatBytesFromBigInt(BigInt(file.size ?? 0));
 }
 

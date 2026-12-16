@@ -3,7 +3,17 @@ import { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
 import { FileCardSkeleton } from "./CardViewSkeleton";
 import { useLoadMoreSentinel } from "@/app/lib/hooks/use-load-more-sentinel";
 import IconButton from "@/components/ui/IconButton";
-import { MoreVertical, Download, FolderOpen, FolderSymlink, Link2, MonitorDown, Pencil } from "lucide-react";
+import {
+  Download,
+  Eye,
+  FolderOpen,
+  FolderSymlink,
+  Link2,
+  MonitorDown,
+  MoreVertical,
+  Pencil,
+  Trash2,
+} from "lucide-react";
 import { useAtomValue } from "jotai";
 import {
   driveTrashEnabledAtom,
@@ -316,7 +326,7 @@ const CardView: FC<CardViewProps> = ({
                             ...(!file.isFolder && isPreviewableFileName(file.name)
                               ? [
                                   {
-                                    icon: <Icons.Eye className="size-4" />,
+                                    icon: <Eye className="size-4" />,
                                     itemTitle: "View",
                                     onItemClick: () => {
                                       setOpenMenuIndex(null);
@@ -530,7 +540,7 @@ const CardView: FC<CardViewProps> = ({
                             [
                             {
                               icon: <Icons.InfoCircle className="size-4" />,
-                              itemTitle: `${file?.isFolder ? "Folder" : "File"} Details`,
+                              itemTitle: `${file?.isFolder ? "Folder" : "File"} details`,
                               onItemClick: (e?: React.MouseEvent) => {
                                 // Prevent event bubbling to avoid triggering card's onClick
                                 if (e) {
@@ -555,7 +565,7 @@ const CardView: FC<CardViewProps> = ({
                               ? []
                               : [
                                   {
-                                    icon: <Icons.Trash className="size-4" />,
+                                    icon: <Trash2 className="size-4" />,
                                     itemTitle: !file.isAssigned
                                       ? "Delete (Syncing in progress...)"
                                       : deleteMenu.labelFor(file),

@@ -282,7 +282,7 @@ export const finderShareAtom = shareFrom<FinderShareState>(
  *
  * `label` is the local drive label (the IPC key); `folderName` is the
  * user-facing basename shown in the modal header. Only own drives may be
- * set here — the "Share drive…" menu item is hidden for member rows
+ * set here — the "Share drive" menu item is hidden for member rows
  * (`folderMenuGating.ts`), and the backend refuses a member label anyway.
  */
 export type ShareDriveModalTarget = {

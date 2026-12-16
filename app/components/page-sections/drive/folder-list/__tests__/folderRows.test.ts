@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  folderRowShareTarget,
   isCloudOnly,
   presenceLabel,
   toFolderRows,
@@ -120,5 +121,41 @@ describe("presence presentation", () => {
       expect(label.toLowerCase()).not.toContain("sync_path");
       expect(label.toLowerCase()).not.toContain("origin");
     }
+  });
+});
+
+describe("a name that answers to two drives", () => {
+  it("is marked when two online drives have it", () => {
+    const rows = toFolderRows([], [remote({ folderName: "tags" }), remote({ folderName: "tags" }), remote()]);
+    expect(rows.find((r) => r.folderName === "tags")?.sharesItsName).toBe(true);
+    expect(rows.find((r) => r.folderName === "Camera Uploads")?.sharesItsName).toBeUndefined();
+  });
+
+  it("is marked when it is the label of a drive synced here under another name", () => {
+    const rows = toFolderRows([local({ id: "tags", folderName: "Labels" })], [remote({ folderName: "tags" })]);
+    expect(rows.find((r) => r.remote)?.sharesItsName).toBe(true);
+    // A synced drive goes by its own label, which no other drive has.
+    expect(rows.find((r) => r.local)?.sharesItsName).toBeUndefined();
+  });
+});
+
+describe("folderRowShareTarget", () => {
+  it("names a synced drive by its sync label, not its folder's name", () => {
+    const rows = toFolderRows(
+      [
+        local({ id: "tags", folderName: "tags", lastModified: 2 }),
+        local({ id: "tags-2", folderName: "tags", lastModified: 1 }),
+      ],
+      [],
+    );
+    expect(rows.map(folderRowShareTarget)).toEqual([
+      { label: "tags", folderName: "tags" },
+      { label: "tags-2", folderName: "tags" },
+    ]);
+  });
+
+  it("names a drive that is not on this computer by its own name", () => {
+    const [row] = toFolderRows([], [remote({ folderName: "Camera Uploads" })]);
+    expect(folderRowShareTarget(row)).toEqual({ label: "Camera Uploads", folderName: "Camera Uploads" });
   });
 });
