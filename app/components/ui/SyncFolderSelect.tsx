@@ -22,10 +22,10 @@ export const REMOTE_UPLOAD_TARGETS_QUERY_KEY = "remoteUploadTargets";
  * what it lacks — the files go straight to the server, which is an
  * ordinary destination, not a limitation.
  */
-function optionTitle(sp: { label: string; remote: boolean }): string {
+function optionTitle(sp: { name: string; remote: boolean }): string {
   return sp.remote
-    ? `${sp.label} — a remote folder, stored on Hippius but not synced to this computer`
-    : sp.label;
+    ? `${sp.name}: a remote folder, stored on Hippius but not synced to this computer`
+    : sp.name;
 }
 
 interface SyncFolderSelectProps {
@@ -36,7 +36,13 @@ interface SyncFolderSelectProps {
    * from the empty string — an upload routed to the wrong side either
    * lands in the wrong drive or fails.
    */
-  onChange: (label: string, path: string, remote: boolean) => void;
+  onChange: (
+    label: string,
+    path: string,
+    remote: boolean,
+    /** The drive's name as the lists show it; the label is internal. */
+    name?: string,
+  ) => void;
   defaultLabel?: string | null;
   className?: string;
   /**
@@ -56,6 +62,8 @@ interface SyncFolderSelectProps {
 
 interface SyncFolderOption {
   label: string;
+  /** What a person sees; `label` is the key the backend knows it by. */
+  name: string;
   path: string;
   remote: boolean;
 }
@@ -78,7 +86,12 @@ const SyncFolderSelect: FC<SyncFolderSelectProps> = ({
     () =>
       Array.from(driveStatuses.entries())
         .filter(([, entry]) => !!entry.path)
-        .map(([label, entry]) => ({ label, path: entry.path, remote: false })),
+        .map(([label, entry]) => ({
+          label,
+          name: entry.folderName || label,
+          path: entry.path,
+          remote: false,
+        })),
     [driveStatuses]
   );
 
@@ -101,7 +114,7 @@ const SyncFolderSelect: FC<SyncFolderSelectProps> = ({
       // A drive synced here appears in the local list already; listing it
       // twice would offer the same drive by two different routes.
       .filter((label) => label.length > 0 && !local.has(label))
-      .map((label) => ({ label, path: "", remote: true }));
+      .map((label) => ({ label, name: label, path: "", remote: true }));
   }, [includeRemote, remoteFolders, localPaths]);
 
   const syncPaths = useMemo<SyncFolderOption[]>(
@@ -155,7 +168,7 @@ const SyncFolderSelect: FC<SyncFolderSelectProps> = ({
     // A remote drive has no path, so `match.path` cannot be the guard —
     // that is what kept remote destinations from ever being selected.
     if (match) {
-      onChange(match.label, match.path, match.remote);
+      onChange(match.label, match.path, match.remote, match.name);
     }
     // `onChange` is intentionally excluded — callers commonly pass
     // inline functions and we don't want to thrash the selection on
@@ -204,7 +217,7 @@ const SyncFolderSelect: FC<SyncFolderSelectProps> = ({
 
   if (!driveStatusesLoaded || syncPaths.length < 2) return null;
 
-  const selectedLabel = syncPaths.find((sp) => sp.label === value)?.label;
+  const selectedLabel = syncPaths.find((sp) => sp.label === value)?.name;
 
   return (
     <div className={cn("flex flex-col gap-1.5", className)} ref={containerRef}>
@@ -254,7 +267,7 @@ const SyncFolderSelect: FC<SyncFolderSelectProps> = ({
                     role="option"
                     aria-selected={isSelected}
                     onClick={() => {
-                      onChange(sp.label, sp.path, sp.remote);
+                      onChange(sp.label, sp.path, sp.remote, sp.name);
                       setOpen(false);
                     }}
                     title={optionTitle(sp)}
@@ -292,7 +305,7 @@ const SyncFolderSelect: FC<SyncFolderSelectProps> = ({
                             : "font-medium text-grey-10 dark:text-white",
                         )}
                       >
-                        {sp.label}
+                        {sp.name}
                       </span>
                       <span className="truncate text-[12px] leading-4 text-grey-50 dark:text-grey-dark-600">
                         {sp.remote ? "Remote folder" : "On this computer"}

@@ -10,6 +10,11 @@ type NotificationIconButtonProps = {
   count: number;
 } & React.ButtonHTMLAttributes<HTMLButtonElement>;
 
+/** The bell's name: the badge alone would read as a bare number. */
+export function notificationsLabel(count: number): string {
+  return count > 0 ? `Notifications, ${count} unread` : "Notifications";
+}
+
 // forwardRef so a Radix `Trigger asChild` (the notifications Menubar) can clone
 // this and merge its menu-item behavior — role, aria, ref, pointer handlers —
 // straight onto the single underlying <button>. Without forwarding, the trigger
@@ -25,6 +30,7 @@ const NotificationIconButton = React.forwardRef<
       type="button"
       variant="ghost"
       size="noStyle"
+      aria-label={notificationsLabel(count)}
       className={cn(
         "relative inline-flex h-[34px] w-[35px] items-center justify-center rounded-[12px] bg-[rgba(0,0,0,0.08)] p-[10px] text-grey-60 hover:bg-[rgba(0,0,0,0.12)]",
         "dark:bg-white/20 dark:opacity-60 dark:hover:bg-white/30 dark:hover:opacity-100",

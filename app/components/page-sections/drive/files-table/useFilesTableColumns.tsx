@@ -340,6 +340,7 @@ export function useFilesTableColumns({
                 <Button
                   variant="ghost"
                   size="auto"
+                  aria-label={`Actions for ${name}`}
                   className="action-menu-area size-6 p-0 text-drive-icon"
                 >
                   <MoreVertical className="size-4" />

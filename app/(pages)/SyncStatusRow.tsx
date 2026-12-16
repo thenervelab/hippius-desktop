@@ -34,7 +34,12 @@ function getRowPill(
       if (isDeletedRow(file)) return { state: { kind: "synced" }, label: "Deleted" };
       return {
         state: { kind: "synced" },
-        label: file.action === "download" ? "Downloaded" : "Synced",
+        label:
+          file.action === "download"
+            ? "Downloaded"
+            : file.action === "upload"
+              ? "Uploaded"
+              : "Synced",
       };
     case "error":
       // A failure the engine resolves by itself on the next cycle is amber,
