@@ -39,7 +39,7 @@ export default function ExclusionsDialog({
       open={open}
       onClose={onClose}
       size="lg"
-      title="Excluded from Sync"
+      title="Excluded from sync"
       description={
         <>
           Files and folders matching these patterns are never uploaded. A
