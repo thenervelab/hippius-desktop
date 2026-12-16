@@ -90,9 +90,6 @@ export async function addNotification({
       link: notificationLink,
       releaseNotes: notificationReleaseNotes,
     });
-    console.log(
-      `[NotificationsDB] Added notification for ${userAddress}: ${notificationSubtype || notificationType}`,
-    );
   } catch (error) {
     console.error("Failed to add notification:", error);
   }
@@ -146,7 +143,6 @@ export function deleteAllNotifications(): Promise<void> {
 export async function clearAllNotifications() {
   try {
     await invoke("clear_all_notifications");
-    console.log("[NotificationsDB] All notifications cleared from database");
     return true;
   } catch (error) {
     console.error("Failed to clear all notifications:", error);
@@ -154,7 +150,7 @@ export async function clearAllNotifications() {
   }
 }
 
-export async function hippusVersionNotificationExists(
+export async function updateNotificationExists(
   version: string,
 ): Promise<boolean> {
   try {
