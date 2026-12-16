@@ -173,8 +173,9 @@ function MenuRows({
               disabled={blocked && !reasonId}
               aria-disabled={blocked || undefined}
               // A tick alone says nothing to a screen reader.
-              role={item.checked === undefined ? undefined : "menuitemradio"}
-              aria-checked={item.checked}
+              {...(item.checked === undefined
+                ? {}
+                : { role: "menuitemradio", "aria-checked": item.checked })}
               aria-describedby={reasonId}
               // The reason as the pointer's tooltip too, as before.
               title={item.disabledReason}
