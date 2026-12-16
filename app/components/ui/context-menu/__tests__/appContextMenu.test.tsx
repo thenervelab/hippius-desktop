@@ -40,16 +40,16 @@ const rightClickBackground = () => {
 
 describe("the right-click menu only appears where files live", () => {
   /**
-   * The bug this covers: New Folder was pushed into the list
+   * The bug this covers: New folder was pushed into the list
    * unconditionally, so a page that registered nothing still opened a
-   * menu — a single New Folder item, on Settings, Security, Notifications
+   * menu — a single New folder item, on Settings, Security, Notifications
    * and everywhere else that has no folders at all.
    */
   it("opens no menu on a page that registered nothing", () => {
     mount(null);
     rightClickBackground();
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
-    expect(screen.queryByText("New Folder")).not.toBeInTheDocument();
+    expect(screen.queryByText("New folder")).not.toBeInTheDocument();
   });
 
   // And it must leave the event alone, or the OS menu is suppressed on
@@ -64,21 +64,21 @@ describe("the right-click menu only appears where files live", () => {
     mount({});
     const event = rightClickBackground();
     expect(screen.getByRole("menu")).toBeInTheDocument();
-    expect(screen.getByText("New Folder")).toBeInTheDocument();
+    expect(screen.getByText("New folder")).toBeInTheDocument();
     // Taking the event is what replaces the WebView's developer menu.
     expect(event.defaultPrevented).toBe(true);
   });
 
   /**
    * An empty registration is still a registration: a browsed drive offers
-   * no local uploads but New Folder works there, so `{}` must not be read
+   * no local uploads but New folder works there, so `{}` must not be read
    * as "no menu".
    */
   it("lists only what the surface registered", () => {
     mount({ onUploadFile: () => {} });
     rightClickBackground();
     expect(screen.getByText("Upload files")).toBeInTheDocument();
-    expect(screen.getByText("New Folder")).toBeInTheDocument();
+    expect(screen.getByText("New folder")).toBeInTheDocument();
     expect(screen.queryByText("Upload folder")).not.toBeInTheDocument();
     expect(screen.queryByText("Sync a folder")).not.toBeInTheDocument();
   });
@@ -99,10 +99,10 @@ describe("the right-click menu only appears where files live", () => {
     });
     rightClickBackground();
     const uploadFile = screen.getByRole("menuitem", { name: /Upload files/i });
-    expect(uploadFile).toBeDisabled();
+    expect(uploadFile).toHaveAttribute("aria-disabled", "true");
     fireEvent.click(uploadFile);
     expect(ran).toBe(false);
-    expect(screen.getByRole("menuitem", { name: /New Folder/i })).not.toBeDisabled();
+    expect(screen.getByRole("menuitem", { name: /New folder/i })).not.toHaveAttribute("aria-disabled");
   });
 
   // Navigating away unregisters. A menu left floating would run the
