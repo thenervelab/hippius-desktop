@@ -6,7 +6,7 @@ interface NoNotificationsFoundProps {
 }
 
 const NoNotificationsFound: React.FC<NoNotificationsFoundProps> = ({
-  heightClassName = "h-[80.9vh]",
+  heightClassName = "h-full min-h-[16rem]",
 }) => {
   return (
     <div
@@ -27,8 +27,8 @@ const NoNotificationsFound: React.FC<NoNotificationsFoundProps> = ({
           className="size-[96px] object-contain hidden dark:block"
         />
       </div>
-      <h3 className="text-[#0a0a0a] dark:text-white font-bold text-[16px] tracking-[-0.32px]">Nothing here</h3>
-      <p className="text-[13px] text-grey-dark-800 dark:text-grey-dark-600 mt-2 max-w-[15rem] leading-5">
+      <h3 className="text-body-02 text-drive-text">Nothing here</h3>
+      <p className="mt-2 max-w-[15rem] text-body-03 text-drive-text-subtle">
         This is the notifications center. Any update will be present here.
       </p>
     </div>
