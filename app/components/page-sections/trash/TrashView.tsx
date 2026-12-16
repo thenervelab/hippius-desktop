@@ -3,7 +3,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 import DashboardTitleWrapper from "@/components/dashboard-title-wrapper";
@@ -531,8 +530,6 @@ export default function TrashView() {
               : deleteForeverText(confirm?.kind === "forever" ? confirm.rows.map((r) => r.name) : [])
           }
           button={confirm?.kind === "empty" ? EMPTY_TRASH_BUTTON : DELETE_FOREVER_BUTTON}
-          icon={<Trash2 className="size-[18px] text-white" strokeWidth={2.5} />}
-          iconBgColor="bg-[#fc7d73]"
           confirmVariant="destructive"
           disableButton={busy}
         />

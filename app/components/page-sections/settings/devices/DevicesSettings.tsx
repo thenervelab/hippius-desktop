@@ -8,7 +8,7 @@
 import React, { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Laptop, MonitorSmartphone, Smartphone, Unlink } from "lucide-react";
+import { Laptop, MonitorSmartphone, Smartphone } from "lucide-react";
 
 import ConfirmationDialog from "@/app/components/ConfirmationDialog";
 import { Button } from "@/components/ui/button";
@@ -213,8 +213,6 @@ export default function DevicesSettings() {
         helperText={confirmBody && confirmBody.bullets.length > 0 ? confirmBody.closing : null}
         button={UNLINK_BUTTON}
         cancelLabel="Cancel"
-        icon={<Unlink className="size-[18px] text-white" strokeWidth={2.5} />}
-        iconBgColor="bg-[#fc7d73]"
         confirmVariant="destructive"
         disableButton={unlinkingId !== null}
       />

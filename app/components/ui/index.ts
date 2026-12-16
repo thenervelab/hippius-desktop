@@ -9,7 +9,6 @@ export { default as ProgressBar } from "./progress-bar";
 export * from "./typography";
 export * as Icons from "./icons";
 export { default as SearchInput } from "./search-input";
-export { default as CardButton } from "./button/CardButton";
 export { default as RefreshButton } from "./refresh-button";
 export { default as FormattedTimestamp } from "./formatted-timestamp";
 export { default as AppVersion } from "./AppVersion";
