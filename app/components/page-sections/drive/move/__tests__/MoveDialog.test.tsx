@@ -67,11 +67,11 @@ describe("MoveDialog folders that could not be listed", () => {
     mocks.listings = {};
     mocks.listingError = new Error("offline");
     renderDialog();
-    mocks.listingError = null;
     expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load the folders here.");
     expect(screen.queryByText("No folders here")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(mocks.refreshListing).toHaveBeenCalledTimes(1);
+    mocks.listingError = null;
   });
 });
 

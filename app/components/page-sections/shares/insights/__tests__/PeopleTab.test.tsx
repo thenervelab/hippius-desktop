@@ -70,11 +70,16 @@ describe("PeopleTab", () => {
   });
 
   it("keeps the people on screen when reading them again fails", async () => {
-    invokeMock.mockResolvedValueOnce(GROUP).mockRejectedValue(new Error("offline"));
+    let reads = 0;
+    invokeMock.mockImplementation((cmd: string) => {
+      if (cmd !== "share_group_insights") return Promise.resolve(undefined);
+      reads += 1;
+      return reads === 1 ? Promise.resolve(GROUP) : Promise.reject(new Error("offline"));
+    });
     const client = renderIt();
     await screen.findByText("Alice");
     await act(() => client.refetchQueries());
-    expect(invokeMock).toHaveBeenCalledTimes(2);
+    expect(reads).toBe(2);
     expect(screen.getByText("Alice")).toBeInTheDocument();
   });
 
