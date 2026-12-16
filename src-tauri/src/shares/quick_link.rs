@@ -21,7 +21,6 @@
 use crate::app_state::AppState;
 use crate::auth::account_key::account_key;
 use crate::error::{AppError, Result};
-use crate::shares::SqliteShareKeystore;
 use crate::shares::capabilities::ServerCapabilities;
 use crate::shares::client::build_account_client;
 use crate::shares::commands::{ShareChoice, ShareLink, drive_base_url};
@@ -99,6 +98,20 @@ pub const FILE_LINKS_UNREADABLE: &str = "Couldn't check whether this file alread
 /// prevent, so the user is told where a new one can be made on purpose.
 pub const LINK_NOT_ON_THIS_DEVICE: &str =
     "This file already has a link made on another device, and it can't be copied here. Use Share via link to make a new one.";
+
+/// The file already has a live link whose key this computer holds sealed,
+/// but the Drive is locked (the account's recovery phrase is not loaded), so
+/// its address cannot be rebuilt yet. Unlocking is the way on, never a
+/// second link (F-32).
+pub const LINK_LOCKED_HERE: &str = "This file already has a link. Unlock your Drive in Hippius to copy it.";
+
+/// The refusal for a file whose live link has no address here: locked when
+/// the keystore was opened without the account's key (the sealed key may
+/// well be here), else a link made elsewhere.
+#[must_use]
+pub fn keyless_link_refusal(keystore_unlocked: bool) -> &'static str {
+    if keystore_unlocked { LINK_NOT_ON_THIS_DEVICE } else { LINK_LOCKED_HERE }
+}
 
 /// What to do about a file's links before a quick link is handed out.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -206,11 +219,33 @@ pub fn failure_copy(e: &AppError) -> String {
 /// The file's links that the server still lists ([`link_belongs_to_file`]),
 /// with their addresses rebuilt where this device holds (or can recover from
 /// the owner wrap) the key. `size` is the file's size when the caller knows
-/// it. A listing failure is an error, and callers make nothing on it.
-async fn existing_links(state: &AppState, account_id: &str, folder_label: &str, relative_path: &str, size: Option<u64>) -> Result<Vec<ExistingLink>> {
+/// it. A listing failure is an error, and callers make nothing on it. The
+/// `bool` is whether the keystore was read with the account's key.
+pub async fn existing_links(
+    state: &AppState,
+    account_id: &str,
+    folder_label: &str,
+    relative_path: &str,
+    size: Option<u64>,
+) -> Result<(Vec<ExistingLink>, bool)> {
     let pool = state.pool()?;
     let client = build_account_client(pool, account_id).await?;
     let summaries = client.list_shares().await.map_err(|e| AppError::Hcfs(format!("list_shares: {e}")))?;
+    links_from_listing(state, account_id, &summaries, folder_label, relative_path, size).await
+}
+
+/// [`existing_links`] over a listing already fetched: the links of
+/// `summaries` that belong to the file, with their URLs where this computer
+/// holds the key.
+async fn links_from_listing(
+    state: &AppState,
+    account_id: &str,
+    summaries: &[hcfs_client::client::share::ShareSummary],
+    folder_label: &str,
+    relative_path: &str,
+    size: Option<u64>,
+) -> Result<(Vec<ExistingLink>, bool)> {
+    let pool = state.pool()?;
     let tokens: Vec<&str> = summaries.iter().map(|s| s.share_token.as_str()).collect();
     let owner = account_key(account_id);
     let origins = origin::fetch_for_tokens(pool, &owner, &tokens).await?;
@@ -229,15 +264,19 @@ async fn existing_links(state: &AppState, account_id: &str, folder_label: &str, 
         .map(|s| s.share_token.as_str())
         .collect();
     if matching.is_empty() {
-        return Ok(Vec::new());
+        return Ok((Vec::new(), true));
     }
-    let keystore = SqliteShareKeystore::new(pool.clone());
+    let keystore = super::keystore::keystore_for_reading(state, account_id).await?;
+    // The server lists these as this account's own links, so a key saved
+    // before keys had owners is claimed here too, not only once the Shares
+    // page has been opened: else its link would read as made elsewhere.
+    keystore.claim_listed(&super::keystore::hashes_of(tokens.iter().copied())).await;
     let mut keys = keystore
         .get_many(&matching)
         .map_err(|e| AppError::Hcfs(format!("keystore lookup: {e}")))?;
     super::owner_wrap::sync_file_wraps(state, account_id, &keystore, &mut keys, &matching).await;
     let drive_base = drive_base_url();
-    Ok(summaries
+    let links = summaries
         .iter()
         .filter(|s| matching.contains(&s.share_token.as_str()))
         .map(|s| {
@@ -251,7 +290,8 @@ async fn existing_links(state: &AppState, account_id: &str, folder_label: &str, 
                 is_private: secret.is_some_and(ShareSecret::is_private),
             }
         })
-        .collect())
+        .collect();
+    Ok((links, keystore.is_unlocked()))
 }
 
 /// How long a quick or capture link lasts when the user has not chosen
@@ -336,8 +376,8 @@ pub async fn copy_file_share_link(
     let file_id = file_id.map(|id| id.trim().to_owned()).filter(|id| !id.is_empty());
     let account_id = state.current_account_id()?;
 
-    let existing = match existing_links(&state, &account_id, &folder_label, &relative_path, size).await {
-        Ok(links) => links,
+    let (existing, unlocked) = match existing_links(&state, &account_id, &folder_label, &relative_path, size).await {
+        Ok(found) => found,
         Err(e) => {
             warn!(error = %e, "could not look for an existing link; making none");
             return Ok(QuickLinkOutcome::Failed {
@@ -350,7 +390,7 @@ pub async fn copy_file_share_link(
         Reuse::NotOnThisDevice => {
             info!("quick link: the file's link was made elsewhere and has no key here; making none");
             return Ok(QuickLinkOutcome::Failed {
-                message: LINK_NOT_ON_THIS_DEVICE.into(),
+                message: keyless_link_refusal(unlocked).into(),
             });
         }
         Reuse::Mint => match mint(&state, &account_id, &folder_label, &relative_path, file_id.as_deref()).await {
@@ -531,8 +571,8 @@ pub async fn create_capture_link(
     let file_id = file_id.map(|id| id.trim().to_owned()).filter(|id| !id.is_empty());
     let account_id = state.current_account_id()?;
 
-    let existing = match existing_links(&state, &account_id, &folder_label, &relative_path, size).await {
-        Ok(links) => links,
+    let (existing, unlocked) = match existing_links(&state, &account_id, &folder_label, &relative_path, size).await {
+        Ok(found) => found,
         Err(e) => {
             warn!(error = %e, "capture link: could not look for an existing link; making none");
             return Err(AppError::Validation(LINKS_UNREADABLE.into()));
@@ -545,7 +585,7 @@ pub async fn create_capture_link(
                 return Ok(reused_capture_link(&app, found, url));
             }
         }
-        Reuse::NotOnThisDevice => return Err(AppError::Validation(LINK_NOT_ON_THIS_DEVICE.into())),
+        Reuse::NotOnThisDevice => return Err(AppError::Validation(keyless_link_refusal(unlocked).into())),
         Reuse::Mint => {}
     }
 
@@ -589,6 +629,20 @@ pub async fn create_capture_link(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A live link with no address here is "locked, unlock to copy" while
+    /// the keystore was read without the account's key (its sealed key may
+    /// be right here), and "made elsewhere" only with the key in hand. Both
+    /// quick actions word it through the one rule.
+    #[test]
+    fn a_keyless_link_on_a_locked_drive_says_unlock_not_made_elsewhere() {
+        assert_eq!(keyless_link_refusal(false), LINK_LOCKED_HERE);
+        assert_eq!(keyless_link_refusal(true), LINK_NOT_ON_THIS_DEVICE);
+        assert!(!LINK_LOCKED_HERE.contains("another device"));
+        let source = include_str!("quick_link.rs");
+        let callers = source.matches(concat!("keyless_link_refusal", "(unlocked)")).count();
+        assert_eq!(callers, 2, "the tray's Copy link and Insights' Create link both use it");
+    }
 
     fn link(age_hours: i64, expires_in_hours: Option<i64>, url: Option<&str>, is_private: bool) -> ExistingLink {
         let now = Utc::now();
@@ -989,5 +1043,72 @@ mod tests {
             assert!(src.contains("chosen_link_ttl(state).await"), "{name} must read the chosen lifetime");
             assert!(!src.contains("ShareTtl::"), "{name} must not hard-code a lifetime");
         }
+    }
+
+    /// A key saved before keys had owners (`owner = ''`), for a link with no
+    /// `share_origin` row, is claimed from the tray's own listing: its link
+    /// is reused, not called "made on another device" until the Shares page
+    /// has been opened. A row the listing does not name stays unowned.
+    #[expect(
+        clippy::await_holding_lock,
+        reason = "HOME_LOCK held so no master seal is found on disk; see test_helpers"
+    )]
+    // Multi-threaded: the keystore reads through `block_in_place`.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn an_unowned_key_is_claimed_from_the_listing_and_its_link_reused() {
+        const ACCOUNT: &str = "5QuickLinkLegacyOwner";
+        const PHRASE: &str = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+        let home = tempfile::TempDir::new().expect("home");
+        let _home = crate::test_helpers::set_test_home(home.path());
+        let opts = sqlx::sqlite::SqliteConnectOptions::new()
+            .filename(home.path().join("q.db"))
+            .create_if_missing(true);
+        let pool = sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect_with(opts)
+            .await
+            .expect("pool");
+        crate::utils::schema::ensure_table_schema(&pool).await.expect("schema");
+        for token in ["legacy-tok", "unlisted-tok"] {
+            sqlx::query("INSERT INTO share_keystore (share_token, owner, secret_kind, share_key, sealed) VALUES (?, '', 'public', ?, 0)")
+                .bind(token)
+                .bind(vec![7u8; 32])
+                .execute(&pool)
+                .await
+                .expect("unowned row");
+        }
+        let state = AppState::new();
+        state.set_pool(pool.clone());
+        state
+            .set_active_account(ACCOUNT, crate::auth::state::AuthCapabilities::default())
+            .expect("account");
+        state.auth.lock().expect("auth").mnemonic = Some(zeroize::Zeroizing::new(PHRASE.to_string()));
+
+        let listed = hcfs_client::client::share::ShareSummary {
+            share_token: "legacy-tok".into(),
+            filename: "report.pdf".into(),
+            plaintext_size: 42,
+            ciphertext_size: 80,
+            mime_type: "application/pdf".into(),
+            created_at: Utc::now() - Duration::hours(1),
+            expires_at: None,
+            owner_wrap: None,
+        };
+        let (links, unlocked) = links_from_listing(&state, ACCOUNT, &[listed], "Docs", "/reports/report.pdf", Some(42))
+            .await
+            .expect("links");
+        assert!(unlocked);
+        assert_eq!(links.len(), 1);
+        assert!(
+            links[0].url.as_deref().is_some_and(|url| url.contains("legacy-tok")),
+            "the claimed key rebuilds the link: {:?}",
+            links[0].url
+        );
+        assert!(matches!(decide_reuse(&links, Utc::now()), Reuse::Link(_)), "reused, not made elsewhere");
+        let unlisted_owner: String = sqlx::query_scalar("SELECT owner FROM share_keystore WHERE share_token = 'unlisted-tok'")
+            .fetch_one(&pool)
+            .await
+            .expect("row");
+        assert_eq!(unlisted_owner, "", "a row the listing does not name stays unowned");
     }
 }

@@ -27,7 +27,6 @@ use serde::Deserialize;
 use tracing::debug;
 use zeroize::Zeroizing;
 
-use super::SqliteShareKeystore;
 use super::comment_crypto::CommentKey;
 use super::folder_insights::OwnerApi;
 use super::insights::{KeyUnavailable, REQUEST_TIMEOUT, read_ok, transport};
@@ -82,6 +81,16 @@ fn from_secret(row: &LinkRow, held: Option<&ShareSecret>) -> Found {
         Some(ShareSecret::Public(key)) => Found::Key(*key),
         _ if row.folder_hash.is_empty() => Found::Unavailable(KeyUnavailable::NotOnDevice),
         _ => Found::FromDrive,
+    }
+}
+
+/// [`from_secret`]'s answer, with a key that is not here read as `Locked`
+/// while this account's phrase is not loaded: the sealed secret or the owner
+/// wrap may well hold it, and unlocking is what reads them.
+fn found_with_lock(found: Found, keystore_unlocked: bool) -> Found {
+    match found {
+        Found::Unavailable(KeyUnavailable::NotOnDevice) if !keystore_unlocked => Found::Unavailable(KeyUnavailable::Locked),
+        found => found,
     }
 }
 
@@ -185,14 +194,18 @@ pub(crate) async fn folder_comment_key_for(state: &AppState, account_id: &str, t
             return Err(KeyUnavailable::Unreachable);
         }
     };
-    let pool = state.pool().map_err(|_| KeyUnavailable::NotOnDevice)?;
-    let keystore = SqliteShareKeystore::new(pool.clone());
+    let keystore = super::keystore::keystore_for_reading(state, account_id)
+        .await
+        .map_err(|_| KeyUnavailable::NotOnDevice)?;
+    // The owner's listing names this link, so a key saved before keys had
+    // owners is this account's: claimed as the Shares page would.
+    keystore.claim_listed(&std::iter::once(row.token_hash.clone()).collect()).await;
     let mut secrets: HashMap<String, (String, ShareSecret)> = super::commands::folder_share_secrets_by_hash(&keystore).unwrap_or_default();
     if !secrets.contains_key(token_hash) {
         super::owner_wrap::sync_folder_wraps(state, account_id, &keystore, &mut secrets, &[token_hash.to_string()]).await;
     }
     let held = secrets.get(token_hash).filter(|(_, secret)| !secret.is_file_link());
-    let key = match from_secret(&row, held.map(|(_, secret)| secret)) {
+    let key = match found_with_lock(from_secret(&row, held.map(|(_, secret)| secret)), keystore.is_unlocked()) {
         Found::Key(key) => Zeroizing::new(key),
         Found::FromDrive => drive_key(state, account_id, &row, held.map(|(token, _)| token.as_str())).await?,
         Found::Unavailable(why) => return Err(why),
@@ -266,6 +279,27 @@ mod tests {
         assert_eq!(from_secret(&nameless, None), Found::Unavailable(KeyUnavailable::NotOnDevice));
     }
 
+    /// A key that is not here reads as locked while the phrase is not
+    /// loaded, and nothing else changes.
+    #[test]
+    fn a_missing_key_reads_as_locked_while_the_drive_is_locked() {
+        let upload = row(Some("upload"), None);
+        assert_eq!(
+            found_with_lock(from_secret(&upload, None), false),
+            Found::Unavailable(KeyUnavailable::Locked)
+        );
+        assert_eq!(
+            found_with_lock(from_secret(&upload, None), true),
+            Found::Unavailable(KeyUnavailable::NotOnDevice)
+        );
+        assert_eq!(
+            found_with_lock(from_secret(&upload, Some(&ShareSecret::Private(vec![1]))), false),
+            Found::Unavailable(KeyUnavailable::Password)
+        );
+        let drive = row(Some("drive"), None);
+        assert_eq!(found_with_lock(from_secret(&drive, None), false), Found::FromDrive);
+    }
+
     #[test]
     fn only_the_drive_the_row_names_is_used() {
         let own = DriveIdentity::own(ME, "0123456789abcdef");
@@ -302,5 +336,74 @@ mod tests {
                 ..LinkRow::default()
             }
         );
+    }
+
+    /// A folder link's key saved before keys had owners (`owner = ''`) opens
+    /// its comments before the Shares page has been opened: the owner's
+    /// listing names the link, so the key is claimed there.
+    #[expect(
+        clippy::await_holding_lock,
+        reason = "HOME_LOCK is held across awaits so no other test changes $HOME mid-test; the test future is block_on'd, never moved, see test_helpers.rs"
+    )]
+    // Multi-threaded: the keystore reads through `block_in_place`.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn an_unowned_folder_link_key_is_claimed_from_the_owners_listing() {
+        const TOKEN: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopq";
+        const PHRASE: &str = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+        let hash = crate::shares::keystore::share_token_hash(TOKEN);
+        let listing = serde_json::json!([{ "token_hash": hash, "folder_hash": "", "source": "upload", "owner_ss58": ME }]).to_string();
+        let (base, _) = crate::shares::insights::tests::mock(move |s| {
+            if s.method == "GET" && s.path == "/v1/folder-shares" {
+                (200, listing.clone())
+            } else {
+                (204, String::new())
+            }
+        })
+        .await;
+        let home = tempfile::TempDir::new().expect("home");
+        let _home = crate::test_helpers::set_test_home(home.path());
+        let opts = sqlx::sqlite::SqliteConnectOptions::new()
+            .filename(home.path().join("f.db"))
+            .create_if_missing(true);
+        let pool = sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect_with(opts)
+            .await
+            .expect("pool");
+        crate::utils::schema::ensure_table_schema(&pool).await.expect("schema");
+        sqlx::query("INSERT INTO hcfs_config (owner, server_url) VALUES (?, ?)")
+            .bind(account_key(ME))
+            .bind(&base)
+            .execute(&pool)
+            .await
+            .expect("server");
+        sqlx::query("INSERT INTO objectstore_auth_scoped (owner, temp_auth_key) VALUES (?, 'bearer')")
+            .bind(ME)
+            .execute(&pool)
+            .await
+            .expect("bearer");
+        sqlx::query("INSERT INTO share_keystore (share_token, owner, secret_kind, share_key, sealed) VALUES (?, '', 'public', ?, 0)")
+            .bind(TOKEN)
+            .bind(vec![7u8; 32])
+            .execute(&pool)
+            .await
+            .expect("unowned row");
+        let state = AppState::new();
+        state.set_pool(pool.clone());
+        state
+            .set_active_account(ME, crate::auth::state::AuthCapabilities::default())
+            .expect("account");
+        state.auth.lock().expect("auth").mnemonic = Some(Zeroizing::new(PHRASE.to_string()));
+
+        assert!(
+            folder_comment_key_for(&state, ME, &hash).await.is_ok(),
+            "the claimed key opens its comments"
+        );
+        let owner: String = sqlx::query_scalar("SELECT owner FROM share_keystore WHERE share_token = ?")
+            .bind(TOKEN)
+            .fetch_one(&pool)
+            .await
+            .expect("row");
+        assert_eq!(owner, account_key(ME));
     }
 }

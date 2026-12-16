@@ -189,6 +189,12 @@ fn live_env() -> Option<LiveEnv> {
 /// Key material only — the server never checks that a master derives its
 /// account's ss58 (identity comes solely from the bearer).
 const MASTER: &str = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+
+/// The account's share-keystore key, as `keystore_for` derives it from the
+/// session mnemonic (`MASTER`).
+fn test_seal(account: &str) -> tauri_project_lib::shares::keystore::ShareSealKey {
+    tauri_project_lib::shares::keystore::ShareSealKey::derive(MASTER, account).expect("share seal key")
+}
 const DRIVE_PW: &str = "drive-pw";
 
 /// Owner identity of the seeded MEMBER drive row in the refusal test —
@@ -686,7 +692,7 @@ async fn public_mint_round_trips_decrypt_list_and_revoke() {
     assert_eq!(blob_after.status().as_u16(), 404, "the ciphertext must be unreachable after the revoke");
     assert_link_key_revoked(&recipient, &token, &link_secret).await;
 
-    let keystore = SqliteShareKeystore::new(pool);
+    let keystore = SqliteShareKeystore::for_account(pool, &env.ss58, test_seal(&env.ss58));
     // A boolean, like every secret comparison here: `ShareSecret`'s `Debug`
     // redacts today, but this failure (the secret outliving the revoke)
     // must print nothing even if that ever changes.
@@ -800,7 +806,7 @@ async fn password_mint_wraps_a_link_secret_and_wrong_password_fails() {
     assert_eq!(meta_after.status().as_u16(), 404, "anonymous meta must 404 after the revoke");
     assert_link_key_revoked(&recipient, &token, &link_secret).await;
 
-    let keystore = SqliteShareKeystore::new(pool);
+    let keystore = SqliteShareKeystore::for_account(pool, &env.ss58, test_seal(&env.ss58));
     // A boolean, like every secret comparison here: `ShareSecret`'s `Debug`
     // redacts today, but this failure (the secret outliving the revoke)
     // must print nothing even if that ever changes.
@@ -857,7 +863,7 @@ async fn member_drive_mint_without_a_live_membership_refuses() {
         other => panic!("expected Validation, got {other:?}"),
     }
 
-    let keystore = SqliteShareKeystore::new(pool);
+    let keystore = SqliteShareKeystore::for_account(pool, &env.ss58, test_seal(&env.ss58));
     assert!(keystore.all_entries().expect("scan").is_empty(), "nothing may be persisted on refusal");
 }
 
@@ -975,7 +981,7 @@ async fn outside_folder_copy_round_trips_browse_decrypt_list_and_revoke() {
 
     revoked.expect("revoke");
     assert_eq!(meta_after.status().as_u16(), 404, "recipients are cut off once the copy is revoked");
-    let keystore = SqliteShareKeystore::new(pool);
+    let keystore = SqliteShareKeystore::for_account(pool, &env.ss58, test_seal(&env.ss58));
     // `assert!`, not `assert_eq!`: a surviving secret must not be printed.
     assert!(
         keystore.get(&token).expect("keystore get").is_none(),

@@ -515,6 +515,12 @@ pub fn mint_retry_after(reason: FailureReason, attempt: u32) -> Option<std::time
 /// Also the tray popover's "Copy link" failure copy (`shares::quick_link`).
 #[must_use]
 pub fn link_failure_copy(e: &AppError) -> String {
+    // A locked Drive refuses new links before anything is made (its key
+    // would have nowhere sealed to go, F-32): unlocking is the way on, and
+    // trying again while locked never works.
+    if matches!(e, AppError::NotReady(crate::error::NotReadyKind::MasterMnemonicUnrecoverable)) {
+        return LINK_NEEDS_UNLOCK.into();
+    }
     match failure_reason(e) {
         FailureReason::Offline => "You're offline. Create the link when you're back online.".into(),
         FailureReason::StorageFull => STORAGE_FULL.into(),
@@ -523,6 +529,8 @@ pub fn link_failure_copy(e: &AppError) -> String {
 }
 
 pub const OFFLINE: &str = "You're offline. Retry when you're back online.";
+/// A link refused because the Drive is locked on this computer.
+pub const LINK_NEEDS_UNLOCK: &str = "Unlock your Drive in Hippius to create links on this computer.";
 pub const STORAGE_FULL: &str = "Storage is full. Upgrade your plan to upload this capture.";
 const UPLOAD_FAILED: &str = "The capture couldn't be uploaded. Retry in a moment.";
 
@@ -853,6 +861,15 @@ mod tests {
             ("Hippius Captures", "Captures/Recording.mp4")
         );
         assert!(!rows.contains_key("tok-sync"), "a synced share records its own origin when minted");
+    }
+
+    /// A link refused because the Drive is locked says to unlock, never
+    /// "try again in a moment", which cannot work while it stays locked.
+    #[test]
+    fn a_link_refused_on_a_locked_drive_says_to_unlock() {
+        let locked = AppError::NotReady(crate::error::NotReadyKind::MasterMnemonicUnrecoverable);
+        assert_eq!(link_failure_copy(&locked), LINK_NEEDS_UNLOCK);
+        assert_ne!(link_failure_copy(&AppError::Other("x".into())), LINK_NEEDS_UNLOCK);
     }
 
     /// The sentence for a copied link whose upload failed names the link

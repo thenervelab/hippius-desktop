@@ -30,6 +30,17 @@ pub const INFO_DRIVE_GRANT: &str = "hippius-drive-grant-v1";
 /// released, so changing it strands them.
 pub const INFO_HELD_RECORDING: &str = "hippius-held-recording-v1";
 
+/// HKDF info string for the key that seals an account's share keys at rest
+/// (`crate::shares::keystore`). Derived from the account's master sync
+/// mnemonic, which sign-out removes from this computer, so a signed-out
+/// account's share keys stay unreadable until it signs in again. Changing it
+/// strands every sealed row.
+pub const INFO_SHARE_KEYSTORE: &str = "hippius-share-keystore-v1";
+
+/// Bytes [`seal_bytes_with_aad`] adds to a plaintext: the 12-byte nonce in
+/// front and the 16-byte Poly1305 tag behind.
+pub const SEALED_BYTES_OVERHEAD: usize = 12 + 16;
+
 /// Minimum length of `base64(nonce[12] || tag[16])` — no ciphertext.
 const MIN_DECODED_LEN: usize = 12 + 16;
 
@@ -182,6 +193,48 @@ pub fn decrypt_with_aad(key: &[u8; 32], encoded: &str, aad: &[u8]) -> Result<Zer
     let plaintext =
         String::from_utf8(plaintext_bytes).map_err(|e| crate::error::AppError::Crypto(format!("decrypted data is not valid UTF-8: {e}")))?;
     Ok(Zeroizing::new(plaintext))
+}
+
+/// Byte-oriented [`encrypt_with_aad`]: seals `plaintext` under `key` with a
+/// fresh random nonce and `aad` bound into the tag, returning the raw
+/// `nonce[12] || ciphertext || tag[16]` (no base64), for BLOB columns.
+///
+/// # Errors
+/// Returns [`AppError::Crypto`] on AEAD failure (effectively never).
+pub fn seal_bytes_with_aad(key: &[u8; 32], plaintext: &[u8], aad: &[u8]) -> Result<Vec<u8>, crate::error::AppError> {
+    use chacha20poly1305::AeadCore;
+    use chacha20poly1305::aead::OsRng;
+
+    let cipher = ChaCha20Poly1305::new(key.into());
+    let nonce = ChaCha20Poly1305::generate_nonce(&mut OsRng);
+    let ciphertext = cipher
+        .encrypt(&nonce, chacha20poly1305::aead::Payload { msg: plaintext, aad })
+        .map_err(|e| crate::error::AppError::Crypto(format!("encryption failed: {e}")))?;
+    let mut sealed = Vec::with_capacity(12 + ciphertext.len());
+    sealed.extend_from_slice(&nonce);
+    sealed.extend_from_slice(&ciphertext);
+    Ok(sealed)
+}
+
+/// Opens bytes produced by [`seal_bytes_with_aad`], verifying `aad`.
+///
+/// # Errors
+/// Returns [`AppError::Crypto`] on a too-short blob or an AEAD tag mismatch
+/// (wrong key, corruption, or a different `aad`).
+pub fn open_bytes_with_aad(key: &[u8; 32], sealed: &[u8], aad: &[u8]) -> Result<Zeroizing<Vec<u8>>, crate::error::AppError> {
+    if sealed.len() < SEALED_BYTES_OVERHEAD {
+        return Err(crate::error::AppError::Crypto(format!(
+            "sealed value too short: {} bytes (minimum {SEALED_BYTES_OVERHEAD})",
+            sealed.len()
+        )));
+    }
+    let (nonce_bytes, ciphertext) = sealed.split_at(12);
+    let nonce = chacha20poly1305::Nonce::from_slice(nonce_bytes);
+    let cipher = ChaCha20Poly1305::new(key.into());
+    cipher
+        .decrypt(nonce, chacha20poly1305::aead::Payload { msg: ciphertext, aad })
+        .map(Zeroizing::new)
+        .map_err(|_| crate::error::AppError::Crypto("decryption failed — wrong key or corrupted data".into()))
 }
 
 /// Encrypts this account's plaintext drive passwords.
@@ -366,5 +419,24 @@ mod tests {
         assert_ne!(c1, c2, "random nonce should make ciphertext unique");
         assert_eq!(&*decrypt(&key, &c1).unwrap(), "same input");
         assert_eq!(&*decrypt(&key, &c2).unwrap(), "same input");
+    }
+
+    /// Byte sealing round-trips, never shows the plaintext, and refuses a
+    /// different key, a different `aad` and a flipped byte.
+    #[test]
+    fn sealed_bytes_open_only_with_the_same_key_and_aad() {
+        let key = derive_key(TEST_MNEMONIC, TEST_ACCOUNT, INFO_SHARE_KEYSTORE).unwrap();
+        let other = derive_key(TEST_MNEMONIC, TEST_ACCOUNT, "another-purpose").unwrap();
+        let secret = [7u8; 32];
+        let sealed = seal_bytes_with_aad(&key, &secret, b"row-a").unwrap();
+        assert_eq!(sealed.len(), 32 + SEALED_BYTES_OVERHEAD);
+        assert!(!sealed.windows(32).any(|w| w == secret), "the plaintext is not in the sealed bytes");
+        assert_eq!(open_bytes_with_aad(&key, &sealed, b"row-a").unwrap().as_slice(), secret);
+        assert!(open_bytes_with_aad(&key, &sealed, b"row-b").is_err());
+        assert!(open_bytes_with_aad(&other, &sealed, b"row-a").is_err());
+        let mut flipped = sealed.clone();
+        flipped[20] ^= 1;
+        assert!(open_bytes_with_aad(&key, &flipped, b"row-a").is_err());
+        assert!(open_bytes_with_aad(&key, &sealed[..10], b"row-a").is_err());
     }
 }

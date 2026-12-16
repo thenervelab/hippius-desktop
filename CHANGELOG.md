@@ -138,6 +138,7 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 - **New screenshot, recording and Copy link links now expire after 30 days.** You can choose a different time, or Never, in Settings (under Screenshots & Recording, or Sync & Storage where screen capture is not available).
 - **"Mentioned you" only shows when a comment really mentions you.** A comment can no longer claim to mention you without your name in its text, and drive and link details are checked before Hippius sends them.
 - **Only the main window can create links or invite people.** Creating or changing share links, inviting people to a drive, approving invitations, resolving sync conflicts and starting or stopping virtual machines now work only from the main Hippius window. The menu bar's Copy link still makes a link for the file you pick.
+- **Signing out now also signs you out of chat and locks your saved share link keys on this computer.** Each account sees only its own links; another person signing in on the same computer can't read yours, and your links are all there again when you sign back in. To remove them from the computer instead, choose "Log out and remove share keys" in the account menu.
 
 ### Changed
 

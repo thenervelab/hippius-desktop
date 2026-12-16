@@ -44,51 +44,122 @@ use tracing::warn;
 
 use super::SqliteShareKeystore;
 use super::insights::{Api, REQUEST_TIMEOUT};
+use super::keystore::{KIND_FILE_LINK, KIND_KEPT_SHARE_KEY, ShareSealKey, TABLE_KEPT, TABLE_KEYSTORE, row_aad};
+use zeroize::Zeroizing;
 
 /// The kept share keys of `#s=` links, by token (`share_file_link_key`).
-/// Read only for the comment key; no URL is ever built from one.
+/// Read only for the comment key; no URL is ever built from one. Sealed at
+/// rest under the account's key, as the keystore's rows are.
 #[derive(Clone, Debug)]
 pub(crate) struct FileLinkKeys {
     pool: SqlitePool,
+    /// The account's `account_key`; every read and write is scoped to it, as
+    /// in `SqliteShareKeystore`.
+    owner: String,
+    /// `None` on a keystore opened without the account's key.
+    seal: Option<ShareSealKey>,
 }
 
 impl FileLinkKeys {
-    pub(crate) fn new(pool: SqlitePool) -> Self {
-        Self { pool }
+    /// The kept keys of the account `keystore` belongs to, under its key.
+    pub(crate) fn for_keystore(keystore: &SqliteShareKeystore) -> Self {
+        Self {
+            pool: keystore.pool.clone(),
+            owner: keystore.owner.clone(),
+            seal: keystore.seal.clone(),
+        }
     }
 
-    /// The share key kept for `token`, if any.
+    fn aad(&self, token: &str) -> Vec<u8> {
+        row_aad(TABLE_KEPT, &self.owner, token, KIND_KEPT_SHARE_KEY)
+    }
+
+    /// The share key kept for `token`, if any. A key sealed under a key this
+    /// account does not have here is an error, never "none kept".
     pub(crate) async fn get(&self, token: &str) -> Result<Option<[u8; 32]>, ShareError> {
-        let stored: Option<Vec<u8>> = sqlx::query_scalar("SELECT share_key FROM share_file_link_key WHERE share_token = ?")
+        let stored: Option<(Vec<u8>, bool)> = sqlx::query_as("SELECT share_key, sealed FROM share_file_link_key WHERE share_token = ? AND owner = ?")
             .bind(token)
+            .bind(&self.owner)
             .fetch_optional(&self.pool)
             .await
             .map_err(keys_db)?;
-        stored
-            .map(|bytes| <[u8; 32]>::try_from(bytes.as_slice()).map_err(|_| keys_db("kept share key is not 32 bytes")))
-            .transpose()
+        let Some((bytes, sealed)) = stored else {
+            return Ok(None);
+        };
+        let plain = if sealed {
+            self.seal
+                .as_ref()
+                .and_then(|seal| seal.open(&self.aad(token), &bytes))
+                .ok_or_else(|| keys_db("kept share key does not open on this account's key"))?
+        } else {
+            if let Some(seal) = &self.seal
+                && let Err(e) = super::keystore::seal_plaintext_rows_for_owner(&self.pool, &self.owner, seal).await
+            {
+                warn!(error = %e, "could not seal a plaintext kept share key on read");
+            }
+            Zeroizing::new(bytes)
+        };
+        <[u8; 32]>::try_from(plain.as_slice())
+            .map(Some)
+            .map_err(|_| keys_db("kept share key is not 32 bytes"))
     }
 
     /// Keep `share_key` for `token`, only while the keystore still holds
     /// `link_secret` for it as a `file_link` row. So a password link's share
     /// key is never stored, and a key opened under a secret that has since
     /// been replaced or forgotten is dropped rather than paired with the new
-    /// one.
+    /// one. A kept key that does not open here is never replaced.
     pub(crate) async fn keep(&self, token: &str, link_secret: &[u8; 32], share_key: &[u8; 32]) -> Result<(), ShareError> {
+        let Some(seal) = &self.seal else {
+            return Err(keys_db("locked: this account's recovery phrase is not available here"));
+        };
+        let mut tx = self.pool.begin().await.map_err(keys_db)?;
+        let row: Option<(Vec<u8>, bool)> =
+            sqlx::query_as("SELECT share_key, sealed FROM share_keystore WHERE share_token = ? AND owner = ? AND secret_kind = ?")
+                .bind(token)
+                .bind(&self.owner)
+                .bind(KIND_FILE_LINK)
+                .fetch_optional(&mut *tx)
+                .await
+                .map_err(keys_db)?;
+        let Some((bytes, sealed)) = row else {
+            return Ok(());
+        };
+        let held = if sealed {
+            match seal.open(&row_aad(TABLE_KEYSTORE, &self.owner, token, KIND_FILE_LINK), &bytes) {
+                Some(plain) => plain,
+                None => return Ok(()),
+            }
+        } else {
+            Zeroizing::new(bytes)
+        };
+        if held.as_slice() != link_secret.as_slice() {
+            return Ok(());
+        }
+        let kept: Option<(Vec<u8>, bool)> = sqlx::query_as("SELECT share_key, sealed FROM share_file_link_key WHERE share_token = ? AND owner = ?")
+            .bind(token)
+            .bind(&self.owner)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(keys_db)?;
+        if let Some((bytes, true)) = kept
+            && seal.open(&self.aad(token), &bytes).is_none()
+        {
+            return Ok(());
+        }
+        let sealed_key = seal.seal(&self.aad(token), share_key)?;
         sqlx::query(
-            "INSERT INTO share_file_link_key (share_token, share_key) \
-             SELECT ?1, ?2 WHERE EXISTS ( \
-                 SELECT 1 FROM share_keystore \
-                 WHERE share_token = ?1 AND secret_kind = 'file_link' AND share_key = ?3) \
-             ON CONFLICT(share_token) DO UPDATE SET share_key = excluded.share_key",
+            "INSERT INTO share_file_link_key (share_token, share_key, owner, sealed) VALUES (?, ?, ?, 1) \
+             ON CONFLICT(share_token) DO UPDATE SET share_key = excluded.share_key, sealed = 1 \
+             WHERE share_file_link_key.owner = excluded.owner",
         )
         .bind(token)
-        .bind(share_key.as_slice())
-        .bind(link_secret.as_slice())
-        .execute(&self.pool)
+        .bind(&sealed_key)
+        .bind(&self.owner)
+        .execute(&mut *tx)
         .await
-        .map(|_| ())
-        .map_err(keys_db)
+        .map_err(keys_db)?;
+        tx.commit().await.map_err(keys_db)
     }
 }
 
@@ -252,6 +323,8 @@ mod tests {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
     use tempfile::TempDir;
+    /// The account every keystore handle in these tests belongs to.
+    const TEST_ACCOUNT: &str = "5TestShareKeystoreAccount";
 
     const TOKEN: &str = "abcdefghijabcdefghijab";
     const SHARE_KEY: [u8; 32] = [0x42; 32];
@@ -372,7 +445,9 @@ mod tests {
             .create_if_missing(true);
         let pool = SqlitePoolOptions::new().max_connections(1).connect_with(opts).await.expect("pool");
         crate::utils::schema::ensure_table_schema(&pool).await.expect("schema");
-        (dir, SqliteShareKeystore::new(pool.clone()), FileLinkKeys::new(pool))
+        let keystore = SqliteShareKeystore::for_account(pool, TEST_ACCOUNT, crate::shares::keystore::test_seal(TEST_ACCOUNT));
+        let keys = FileLinkKeys::for_keystore(&keystore);
+        (dir, keystore, keys)
     }
 
     /// The reason the key is kept at mint: once the link has an email gate

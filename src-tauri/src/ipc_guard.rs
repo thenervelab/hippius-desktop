@@ -216,6 +216,7 @@ pub const MAIN_WINDOW_ONLY: &[&str] = &[
     "switch_release_channel",
     "install_update",
     "set_main_window_capture_protected",
+    "remove_account_share_keys_and_sign_out",
 ];
 
 /// Commands whose names look sensitive to [`looks_sensitive`] but that any

@@ -350,6 +350,17 @@ pub struct AppState {
     /// Mutex held only for the snapshot read at revoke time and the
     /// snapshot write at end of list — lock duration is microseconds.
     pub share_active_list_cache: Mutex<HashMap<String, Vec<hcfs_client::client::share::ShareSummary>>>,
+    /// Each signed-in account's share-keystore sealing key, by `account_key`,
+    /// derived from its master mnemonic the first time a keystore is opened
+    /// for it (`shares::keystore::seal_key_for`). `logout_full` drops the
+    /// account's entry, so after sign-out its share keys open again only once
+    /// it signs back in. The key wipes itself on drop.
+    pub share_seal_keys: Mutex<HashMap<String, crate::shares::keystore::ShareSealKey>>,
+    /// When a read-only keystore open last found an account locked (no
+    /// phrase here), by `account_key`, so listings and per-link reads do not
+    /// walk the mnemonic lookup, and log its fallback, on every call while
+    /// the Drive stays locked (`shares::keystore::keystore_for_reading`).
+    pub share_seal_locked_at: Mutex<HashMap<String, std::time::Instant>>,
     /// The background task that delivers emailed invitations' keys while
     /// the owner is signed in. Started by the frontend, stopped on sign-out.
     /// See `crate::shared_drives::auto_seal`.
@@ -490,6 +501,8 @@ impl AppState {
             recovery_gate: tokio::sync::watch::channel(RecoveryGateState::Skipped).0,
             recovery_lock: tokio::sync::Mutex::new(()),
             share_active_list_cache: Mutex::new(HashMap::new()),
+            share_seal_keys: Mutex::new(HashMap::new()),
+            share_seal_locked_at: Mutex::new(HashMap::new()),
             invite_auto_seal: crate::shared_drives::auto_seal::AutoSealState::default(),
             vpn: Arc::new(crate::vpn::VpnState::new(crate::vpn::engine::default_engine())),
             #[cfg(any(unix, windows))]

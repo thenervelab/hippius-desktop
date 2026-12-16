@@ -1563,11 +1563,13 @@ pub(super) async fn comment_key_for(state: &AppState, account_id: &str, token: &
 /// The share key of file link `token`: from this device's keystore, or the
 /// one its owner wrap brings back. A recipient link is made over it, and the
 /// comment key comes from it.
-pub(super) async fn share_key_for(state: &AppState, account_id: &str, token: &str) -> std::result::Result<Zeroizing<[u8; 32]>, KeyUnavailable> {
+pub async fn share_key_for(state: &AppState, account_id: &str, token: &str) -> std::result::Result<Zeroizing<[u8; 32]>, KeyUnavailable> {
     let Ok(pool) = state.pool() else {
         return Err(KeyUnavailable::NotOnDevice);
     };
-    let keystore = SqliteShareKeystore::new(pool.clone());
+    let Ok(keystore) = super::keystore::keystore_for_reading(state, account_id).await else {
+        return Err(KeyUnavailable::NotOnDevice);
+    };
     let mut keys: HashMap<String, ShareSecret> = HashMap::new();
     if let Ok(Some(secret)) = keystore.get(token) {
         keys.insert(token.to_string(), secret);
@@ -1578,7 +1580,7 @@ pub(super) async fn share_key_for(state: &AppState, account_id: &str, token: &st
     }
     match keys.remove(token) {
         Some(ShareSecret::Public(share_key)) => Ok(Zeroizing::new(share_key)),
-        Some(ShareSecret::FileLink(link_secret)) => file_link_share_key(state, pool, account_id, token, &link_secret).await,
+        Some(ShareSecret::FileLink(link_secret)) => file_link_share_key(state, pool, &keystore, account_id, token, &link_secret).await,
         Some(ShareSecret::Private(_) | ShareSecret::FileLinkPrivate(_)) => Err(KeyUnavailable::Password),
         // A folder link's secret is not a file link's key and opens no
         // comments; a file token never holds one, so this is a stray row.
@@ -1592,11 +1594,12 @@ pub(super) async fn share_key_for(state: &AppState, account_id: &str, token: &st
 async fn file_link_share_key(
     state: &AppState,
     pool: &sqlx::SqlitePool,
+    keystore: &SqliteShareKeystore,
     account_id: &str,
     token: &str,
     link_secret: &[u8; 32],
 ) -> std::result::Result<Zeroizing<[u8; 32]>, KeyUnavailable> {
-    let keys = super::file_link_key::FileLinkKeys::new(pool.clone());
+    let keys = super::file_link_key::FileLinkKeys::for_keystore(keystore);
     // A kept key needs no client: building one reads the bearer, which a
     // local decrypt does not need.
     if let Ok(Some(kept)) = keys.get(token).await {
@@ -2179,6 +2182,70 @@ pub(super) mod tests {
         assert_eq!(
             comment_key_for(&state, "5LockedOwner", "abcdefghijabcdefghijab").await.err(),
             Some(KeyUnavailable::Locked)
+        );
+    }
+
+    /// A key saved before keys had owners (`owner = ''`) opens its link's
+    /// comments before the Shares page has ever been opened: the owner-wrap
+    /// listing names the link as this account's, so the key is claimed there.
+    #[expect(
+        clippy::await_holding_lock,
+        reason = "HOME_LOCK is held across awaits so no other test changes $HOME mid-test; the test future is block_on'd, never moved, see test_helpers.rs"
+    )]
+    // Multi-threaded: the keystore reads through `block_in_place`.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn an_unowned_key_is_claimed_from_the_owners_listing() {
+        const ACCOUNT: &str = "5InsightsLegacyOwner";
+        const TOKEN: &str = "abcdefghijabcdefghijab";
+        const PHRASE: &str = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+        let (base, seen) = mock(|s| {
+            if s.method == "GET" && s.path == "/v1/shares" {
+                (200, format!(r#"[{{"share_token":"{TOKEN}","owner_wrap":null}}]"#))
+            } else {
+                (204, String::new())
+            }
+        })
+        .await;
+        let home = tempfile::TempDir::new().expect("home");
+        let _home = crate::test_helpers::set_test_home(home.path());
+        let opts = sqlx::sqlite::SqliteConnectOptions::new()
+            .filename(home.path().join("k.db"))
+            .create_if_missing(true);
+        let pool = sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect_with(opts)
+            .await
+            .expect("pool");
+        crate::utils::schema::ensure_table_schema(&pool).await.expect("schema");
+        sqlx::query("INSERT INTO hcfs_config (owner, server_url) VALUES (?, ?)")
+            .bind(crate::auth::account_key::account_key(ACCOUNT))
+            .bind(&base)
+            .execute(&pool)
+            .await
+            .expect("server");
+        sqlx::query("INSERT INTO objectstore_auth_scoped (owner, temp_auth_key) VALUES (?, 'bearer')")
+            .bind(ACCOUNT)
+            .execute(&pool)
+            .await
+            .expect("bearer");
+        sqlx::query("INSERT INTO share_keystore (share_token, owner, secret_kind, share_key, sealed) VALUES (?, '', 'public', ?, 0)")
+            .bind(TOKEN)
+            .bind(vec![7u8; 32])
+            .execute(&pool)
+            .await
+            .expect("unowned row");
+        let state = AppState::new();
+        state.set_pool(pool);
+        state
+            .set_active_account(ACCOUNT, crate::auth::state::AuthCapabilities::default())
+            .expect("account");
+        state.auth.lock().expect("auth").mnemonic = Some(Zeroizing::new(PHRASE.to_string()));
+
+        let key = share_key_for(&state, ACCOUNT, TOKEN).await.expect("the claimed key");
+        assert_eq!(*key, [7u8; 32]);
+        assert!(
+            seen.lock().unwrap().iter().any(|s| s.path == "/v1/shares"),
+            "read from the owner's listing"
         );
     }
 

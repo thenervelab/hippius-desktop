@@ -551,6 +551,20 @@ pub(crate) async fn sync_file_wraps(
         }
     };
 
+    // The server just listed these as this account's own links, so a row from
+    // before the `owner` column holding one is this account's: claim it, and
+    // read the ones the caller still lacks, before any wrap is opened (a wrap
+    // could not be stored over a row nobody owns yet).
+    let missing: Vec<&str> = tokens.iter().copied().filter(|token| !key_map.contains_key(*token)).collect();
+    if !missing.is_empty() {
+        keystore
+            .claim_listed(&super::keystore::hashes_of(rows.iter().map(|row| row.share_token.as_str())))
+            .await;
+        if let Ok(found) = keystore.get_many(&missing) {
+            key_map.extend(found);
+        }
+    }
+
     let listed: HashSet<&str> = tokens.iter().copied().collect();
     let mut unwrapped: Vec<String> = Vec::new();
     for row in rows {
@@ -566,13 +580,7 @@ pub(crate) async fn sync_file_wraps(
         if key_map.contains_key(&row.share_token) {
             continue;
         }
-        let Ok(wrap) = STANDARD.decode(b64) else {
-            continue;
-        };
-        let Ok(secret) = open_file_secret(&key, account_id, &row.share_token, &wrap) else {
-            continue;
-        };
-        if keystore.put(&row.share_token, &secret).is_ok() {
+        if let Some(secret) = hydrate_file_wrap(&key, account_id, keystore, &row.share_token, b64) {
             key_map.insert(row.share_token, secret);
         }
     }
@@ -583,6 +591,41 @@ pub(crate) async fn sync_file_wraps(
         .collect();
     upload_file_wraps(&state.api_client, &t.base_url, &t.bearer, &key, account_id, &to_push).await;
     WrapsSynced::Read
+}
+
+/// Store a secret an owner wrap just gave back. The caller uses the secret
+/// whether or not this stores it: the wrap opened under this account's own
+/// key, so it is this account's. The store may refuse it (a row it cannot
+/// read or replace, such as one from before rows had owners, or a locked
+/// keystore) and that row is left exactly as it is; the key then comes from
+/// the server again next time.
+fn keep_opened(keystore: &SqliteShareKeystore, token: &str, secret: &ShareSecret) {
+    if let Err(e) = keystore.put(token, secret) {
+        debug!(error = %e, "a share key from its owner wrap was used but not stored here");
+    }
+}
+
+/// A file share's secret from its base64 owner wrap, kept here when the
+/// store takes it and returned either way ([`keep_opened`]).
+fn hydrate_file_wrap(key: &WrapKey, account_id: &str, keystore: &SqliteShareKeystore, token: &str, b64: &str) -> Option<ShareSecret> {
+    let wrap = STANDARD.decode(b64).ok()?;
+    let secret = open_file_secret(key, account_id, token, &wrap).ok()?;
+    keep_opened(keystore, token, &secret);
+    Some(secret)
+}
+
+/// The folder-share twin of [`hydrate_file_wrap`]: the token and secret.
+fn hydrate_folder_wrap(
+    key: &WrapKey,
+    account_id: &str,
+    keystore: &SqliteShareKeystore,
+    token_hash: &str,
+    b64: &str,
+) -> Option<(String, ShareSecret)> {
+    let wrap = STANDARD.decode(b64).ok()?;
+    let (token, secret) = open_folder_secret(key, account_id, token_hash, &wrap).ok()?;
+    keep_opened(keystore, &token, &secret);
+    Some((token, secret))
 }
 
 /// The folder-share twin of [`sync_file_wraps`], addressed by `token_hash`
@@ -626,14 +669,8 @@ pub(crate) async fn sync_folder_wraps(
         if secrets_by_hash.contains_key(&row.token_hash) {
             continue;
         }
-        let Ok(wrap) = STANDARD.decode(b64) else {
-            continue;
-        };
-        let Ok((token, secret)) = open_folder_secret(&key, account_id, &row.token_hash, &wrap) else {
-            continue;
-        };
-        if keystore.put(&token, &secret).is_ok() {
-            secrets_by_hash.insert(row.token_hash, (token, secret));
+        if let Some(opened) = hydrate_folder_wrap(&key, account_id, keystore, &row.token_hash, b64) {
+            secrets_by_hash.insert(row.token_hash, opened);
         }
     }
 
@@ -997,5 +1034,59 @@ mod tests {
         for secret in [ShareSecret::FileLink([0x5Au8; 32]), ShareSecret::FileLinkPrivate(PRIVATE_BLOB.to_vec())] {
             assert!(seal_folder_secret_with_key(&key(), SS58, FOLDER_TOKEN, &secret).is_err());
         }
+    }
+
+    /// A keystore whose `put` refuses `token`: an unowned row from before
+    /// rows had owners already holds it.
+    async fn keystore_refusing(token: &str) -> (tempfile::TempDir, sqlx::SqlitePool, SqliteShareKeystore) {
+        use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
+        let dir = tempfile::TempDir::new().expect("tempdir");
+        let opts = SqliteConnectOptions::from_str(&format!("sqlite://{}", dir.path().join("t.db").display()))
+            .expect("opts")
+            .create_if_missing(true);
+        let pool = SqlitePoolOptions::new().max_connections(1).connect_with(opts).await.expect("pool");
+        crate::utils::schema::ensure_table_schema(&pool).await.expect("schema");
+        sqlx::query("INSERT INTO share_keystore (share_token, owner, secret_kind, share_key, sealed) VALUES (?, '', 'public', ?, 0)")
+            .bind(token)
+            .bind([7u8; 32].to_vec())
+            .execute(&pool)
+            .await
+            .expect("legacy row");
+        let ks = SqliteShareKeystore::for_account(pool.clone(), SS58, crate::shares::keystore::test_seal(SS58));
+        (dir, pool, ks)
+    }
+
+    async fn legacy_row(pool: &sqlx::SqlitePool, token: &str) -> (String, Vec<u8>) {
+        sqlx::query_as("SELECT owner, share_key FROM share_keystore WHERE share_token = ?")
+            .bind(token)
+            .fetch_one(pool)
+            .await
+            .expect("row")
+    }
+
+    /// A secret an owner wrap opened is used even when the store refuses to
+    /// keep it, and the refusing row is left exactly as it was.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_wrap_opened_secret_is_used_even_when_the_store_refuses_it() {
+        let key = derive_wrap_key(MNEMONIC).expect("wrap key");
+        let secret = ShareSecret::Public([3u8; 32]);
+
+        let (_dir, pool, ks) = keystore_refusing(FILE_TOKEN).await;
+        let wrap = STANDARD.encode(seal_file_secret_with_key(&key, SS58, FILE_TOKEN, &secret).expect("seal"));
+        assert_eq!(hydrate_file_wrap(&key, SS58, &ks, FILE_TOKEN, &wrap), Some(secret.clone()));
+        assert_eq!(
+            legacy_row(&pool, FILE_TOKEN).await,
+            (String::new(), vec![7u8; 32]),
+            "the old row is untouched"
+        );
+
+        let (_dir, pool, ks) = keystore_refusing(FOLDER_TOKEN).await;
+        let hash = folder_share_token_hash(FOLDER_TOKEN);
+        let wrap = STANDARD.encode(seal_folder_secret_with_key(&key, SS58, FOLDER_TOKEN, &secret).expect("seal"));
+        assert_eq!(
+            hydrate_folder_wrap(&key, SS58, &ks, &hash, &wrap),
+            Some((FOLDER_TOKEN.to_string(), secret))
+        );
+        assert_eq!(legacy_row(&pool, FOLDER_TOKEN).await, (String::new(), vec![7u8; 32]));
     }
 }

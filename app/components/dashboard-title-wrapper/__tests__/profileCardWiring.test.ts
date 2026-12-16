@@ -75,3 +75,17 @@ describe("the account card matches the console", () => {
     expect(card).not.toMatch(/truncateIdentity/);
   });
 });
+
+describe("removing share keys is a separate, confirmed action", () => {
+  // Plain Log out keeps the account's share keys; the secondary item opens
+  // the confirmation, which alone calls the removing command.
+  it("opens the confirmation from its own menu item, after Log out", () => {
+    const logOut = card.indexOf("<span>Log out</span>");
+    const remove = card.indexOf("Log out and remove share keys");
+    expect(logOut).toBeGreaterThan(-1);
+    expect(remove).toBeGreaterThan(logOut);
+    expect(card).toContain("setRemoveKeysOpen(true)");
+    expect(card).toContain("<RemoveShareKeysDialog");
+    expect(card).not.toContain("remove_account_share_keys_and_sign_out");
+  });
+});

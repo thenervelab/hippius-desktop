@@ -52,7 +52,7 @@ pub mod vpn;
 pub mod webview_refresh;
 
 use crate::auth::login::{login_with_mnemonic, validate_mnemonic};
-use crate::auth::logout::logout_full;
+use crate::auth::logout::{logout_full, remove_account_share_keys_and_sign_out};
 use crate::auth::oauth::{complete_oauth_flow, parse_oauth_deep_link, start_oauth_flow};
 use crate::auth::session_restore::{is_token_valid, restore_session};
 use crate::auth::ssh_keys::{create_ssh_key, delete_ssh_key, list_ssh_keys};
@@ -783,6 +783,7 @@ fn main() {
             // Session lifecycle (Rust-managed; frontend gets data via these high-level commands)
             restore_session,
             logout_full,
+            remove_account_share_keys_and_sign_out,
             is_token_valid,
             get_tray_menu_data,
             // Tray popover panel (replaces the native tray menu)

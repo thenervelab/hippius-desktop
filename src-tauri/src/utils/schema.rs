@@ -928,7 +928,8 @@ async fn ensure_share_keystore(conn: &mut SqliteConnection) -> Result<(), sqlx::
     sqlx::query(&share_keystore_ddl("share_keystore")).execute(&mut *conn).await?;
 
     // SQLite cannot alter a CHECK in place, so a table created under an
-    // older constraint is rebuilt and copied. Three older shapes exist:
+    // older constraint is rebuilt and copied. Every older shape lacks the
+    // `sealed` column, which only [`share_keystore_ddl`] writes:
     //
     // - Pre-`secret_kind`: `share_key BLOB CHECK (length = 32)`, which cannot
     //   hold a wrapped blob. Every row is copied as 'public'. Shares that
@@ -938,60 +939,109 @@ async fn ensure_share_keystore(conn: &mut SqliteConnection) -> Result<(), sqlx::
     //   minted then had a fixed 24-hour TTL, so that is bounded and short.
     //   Dropping them would break Copy for legitimately public shares.
     // - `secret_kind` limited to 'public' / 'private', from before link-secret
-    //   folder links (thenervelab/hcfs#665). Rows keep their kind; the
-    //   rebuild only widens the CHECK so the link kinds fit.
-    // - `secret_kind` with the folder-link kinds but not the file-link ones,
-    //   from before link-secret file links (thenervelab/hcfs#1253). Same:
-    //   rows keep their kind and the CHECK widens.
+    //   folder links (thenervelab/hcfs#665), or without the file-link kinds,
+    //   from before link-secret file links (thenervelab/hcfs#1253). Rows keep
+    //   their kind; the rebuild only widens the CHECK.
+    // - Without `sealed`, from before share keys were sealed at rest. Rows are
+    //   copied as plaintext (`sealed = 0`); `shares::keystore` seals them the
+    //   first time their account's key is available.
     let columns = table_columns(&mut *conn, "share_keystore").await?;
-    let kind_select = if columns.iter().any(|c| c == "secret_kind") {
-        let ddl: String = sqlx::query_scalar("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'share_keystore'")
-            .fetch_one(&mut *conn)
+    let had_owner = columns.contains("owner");
+    if !columns.contains("sealed") {
+        let kind_select = if columns.contains("secret_kind") { "secret_kind" } else { "'public'" };
+        // The copy carries `owner` when the old table has it; otherwise the
+        // rebuilt table's `''` default applies and `attribute_unowned_share_keys`
+        // below decides who the rows belong to.
+        let owner_select = if had_owner { "owner" } else { "''" };
+        sqlx::query(&share_keystore_ddl("share_keystore_rebuild")).execute(&mut *conn).await?;
+        sqlx::query(&format!(
+            "INSERT INTO share_keystore_rebuild (share_token, owner, secret_kind, share_key, sealed, created_at) \
+             SELECT share_token, {owner_select}, {kind_select}, share_key, 0, created_at FROM share_keystore"
+        ))
+        .execute(&mut *conn)
+        .await?;
+        sqlx::query("DROP TABLE share_keystore").execute(&mut *conn).await?;
+        sqlx::query("ALTER TABLE share_keystore_rebuild RENAME TO share_keystore")
+            .execute(&mut *conn)
             .await?;
-        if ddl.contains("'file_link'") {
-            return Ok(());
-        }
-        "secret_kind"
-    } else {
-        "'public'"
-    };
+    }
 
-    sqlx::query(&share_keystore_ddl("share_keystore_rebuild")).execute(&mut *conn).await?;
-    sqlx::query(&format!(
-        "INSERT INTO share_keystore_rebuild (share_token, secret_kind, share_key, created_at) \
-         SELECT share_token, {kind_select}, share_key, created_at FROM share_keystore"
-    ))
-    .execute(&mut *conn)
-    .await?;
-    sqlx::query("DROP TABLE share_keystore").execute(&mut *conn).await?;
-    sqlx::query("ALTER TABLE share_keystore_rebuild RENAME TO share_keystore")
+    if !had_owner {
+        info!("Adding owner column to share_keystore");
+        attribute_unowned_share_keys(&mut *conn).await?;
+    }
+    sqlx::query("CREATE INDEX IF NOT EXISTS share_keystore_owner_idx ON share_keystore (owner)")
         .execute(&mut *conn)
         .await?;
 
     Ok(())
 }
 
+/// Give each `share_keystore` row from before the `owner` column the account
+/// that minted it, when this device recorded exactly one: the `owner` of its
+/// `share_origin` / `folder_share_origin` row (the same `account_key`).
+///
+/// Everything else keeps `owner = ''`, which no account's key equals, so those
+/// rows are readable by nobody until the server lists the share as one of an
+/// account's own (`SqliteShareKeystore::claim_listed`). They are never deleted
+/// automatically. Guessing an owner would hand one account's share keys to
+/// another.
+async fn attribute_unowned_share_keys(conn: &mut SqliteConnection) -> Result<(), sqlx::Error> {
+    // On a fresh database the origin tables do not exist yet (they are created
+    // by later steps), and there are no rows to attribute either.
+    let origins: Vec<String> =
+        sqlx::query_scalar("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('share_origin', 'folder_share_origin')")
+            .fetch_all(&mut *conn)
+            .await?;
+    if origins.is_empty() {
+        return Ok(());
+    }
+    let known = origins
+        .iter()
+        .map(|t| format!("SELECT share_token, owner FROM {t} WHERE owner != ''"))
+        .collect::<Vec<_>>()
+        .join(" UNION ");
+    sqlx::query(&format!(
+        "WITH known AS ({known}), \
+              sole AS (SELECT share_token, MIN(owner) AS owner FROM known \
+                       GROUP BY share_token HAVING COUNT(DISTINCT owner) = 1) \
+         UPDATE share_keystore SET owner = (SELECT owner FROM sole WHERE sole.share_token = share_keystore.share_token) \
+         WHERE owner = '' AND share_token IN (SELECT share_token FROM sole)"
+    ))
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
 /// `share_keystore`'s DDL under `name`, shared by the create and the rebuild so
 /// the two can never disagree on the CHECK.
 ///
-/// A 32-byte row is a raw file-share key (`public`) or a link secret
+/// A 32-byte secret is a raw file-share key (`public`) or a link secret
 /// (`folder_link`, `file_link`); a password row (`private`,
 /// `folder_link_private`, `file_link_private`) holds the wrapped blob, which is
 /// strictly longer. Checking `> 32` rather than the exact 89-byte framing keeps
 /// the constraint from breaking if hcfs-client ever versions the wrap format.
-/// `ensure_share_keystore` detects an older CHECK by looking for `'file_link'`
-/// (quotes included, so `'file_link_private'` does not match) in the stored DDL.
+///
+/// `sealed = 1` rows hold the secret sealed under the owner's share-keystore
+/// key (`shares::keystore::ShareSealKey`): the same lengths plus the 28-byte
+/// nonce and tag. `sealed = 0` is a plaintext row from before sealing, sealed
+/// the first time its owner's key is available. `ensure_share_keystore`
+/// rebuilds any table without the `sealed` column.
 pub fn share_keystore_ddl(name: &str) -> String {
     format!(
         "CREATE TABLE IF NOT EXISTS {name} (
             share_token TEXT PRIMARY KEY,
+            owner TEXT NOT NULL DEFAULT '',
             secret_kind TEXT NOT NULL DEFAULT 'public'
                         CHECK (secret_kind IN ('public', 'private', 'folder_link', 'folder_link_private', 'file_link', 'file_link_private')),
             share_key BLOB NOT NULL,
+            sealed INTEGER NOT NULL DEFAULT 0 CHECK (sealed IN (0, 1)),
             created_at INTEGER NOT NULL DEFAULT (unixepoch()),
             CHECK (
-                (secret_kind IN ('public', 'folder_link', 'file_link') AND length(share_key) = 32)
-             OR (secret_kind IN ('private', 'folder_link_private', 'file_link_private') AND length(share_key) > 32)
+                (sealed = 0 AND secret_kind IN ('public', 'folder_link', 'file_link') AND length(share_key) = 32)
+             OR (sealed = 0 AND secret_kind IN ('private', 'folder_link_private', 'file_link_private') AND length(share_key) > 32)
+             OR (sealed = 1 AND secret_kind IN ('public', 'folder_link', 'file_link') AND length(share_key) = 60)
+             OR (sealed = 1 AND secret_kind IN ('private', 'folder_link_private', 'file_link_private') AND length(share_key) > 60)
             )
         )"
     )
@@ -1007,18 +1057,55 @@ pub fn share_keystore_ddl(name: &str) -> String {
 /// URL is rebuilt from, and this key must never reach a URL. Only a token whose
 /// keystore row is `file_link` gets one (`FileLinkKeys::keep`), and the
 /// keystore's `put` and `forget` delete it.
+///
+/// `owner` is the minting account's `account_key`, as in `share_keystore`. A
+/// row from before the column takes its keystore row's owner, else stays `''`
+/// (readable by nobody until claimed, never deleted automatically). `sealed`
+/// as in `share_keystore`; a table without it is rebuilt with its rows copied
+/// as plaintext.
 async fn ensure_share_file_link_key(conn: &mut SqliteConnection) -> Result<(), sqlx::Error> {
     sqlx::query(share_file_link_key_ddl()).execute(&mut *conn).await?;
+    let columns = table_columns(&mut *conn, "share_file_link_key").await?;
+    if columns.contains("sealed") {
+        return Ok(());
+    }
+    let had_owner = columns.contains("owner");
+    info!("Rebuilding share_file_link_key with a sealed column");
+    sqlx::query(&share_file_link_key_ddl().replace("share_file_link_key", "share_file_link_key_rebuild"))
+        .execute(&mut *conn)
+        .await?;
+    let owner_select = if had_owner { "owner" } else { "''" };
+    sqlx::query(&format!(
+        "INSERT INTO share_file_link_key_rebuild (share_token, owner, share_key, sealed, created_at) \
+         SELECT share_token, {owner_select}, share_key, 0, created_at FROM share_file_link_key"
+    ))
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query("DROP TABLE share_file_link_key").execute(&mut *conn).await?;
+    sqlx::query("ALTER TABLE share_file_link_key_rebuild RENAME TO share_file_link_key")
+        .execute(&mut *conn)
+        .await?;
+    if !had_owner {
+        sqlx::query(
+            "UPDATE share_file_link_key SET owner = COALESCE( \
+                 (SELECT k.owner FROM share_keystore k WHERE k.share_token = share_file_link_key.share_token), '')",
+        )
+        .execute(&mut *conn)
+        .await?;
+    }
     Ok(())
 }
 
 /// `share_file_link_key`'s DDL, shared with the mock-server suite so it never
-/// tests against a copy.
+/// tests against a copy. A sealed key is the 32 bytes plus nonce and tag.
 pub fn share_file_link_key_ddl() -> &'static str {
     "CREATE TABLE IF NOT EXISTS share_file_link_key (
         share_token TEXT PRIMARY KEY,
-        share_key BLOB NOT NULL CHECK (length(share_key) = 32),
-        created_at INTEGER NOT NULL DEFAULT (unixepoch())
+        owner TEXT NOT NULL DEFAULT '',
+        share_key BLOB NOT NULL,
+        sealed INTEGER NOT NULL DEFAULT 0 CHECK (sealed IN (0, 1)),
+        created_at INTEGER NOT NULL DEFAULT (unixepoch()),
+        CHECK ((sealed = 0 AND length(share_key) = 32) OR (sealed = 1 AND length(share_key) = 60))
     )"
 }
 
