@@ -1,31 +1,22 @@
 import React, { useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { createColumnHelper, type Row } from "@tanstack/react-table";
-import { MoreVertical } from "lucide-react";
 
 import { PreviewTrigger } from "@/app/components/page-sections/drive/file-preview";
-import { FormattedTimestamp } from "@/app/components/ui";
 import type { ActionItem } from "@/app/components/ui/alt-table/TableActionMenu";
 import type { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
 import { isPreviewableFileName } from "@/app/lib/utils/filePreviewType";
 import { sharesPageHref } from "@/app/lib/utils/sharesPageLink";
-import { Button } from "@/components/ui/button";
-import { isKnownEmptyFolder } from "@/lib/utils/emptyFolder";
 import { macosNameCmp } from "@/lib/utils/fileSort";
-import { formatBytesFromBigInt } from "@/lib/utils/formatBytes";
 import { getFilePartsFromFileName } from "@/lib/utils/getFilePartsFromFileName";
-import {
-  getFileTypeFromExtension,
-  getFileTypeDisplayLabel,
-} from "@/lib/utils/getTileTypeFromExtension";
-import { omitsBilledSize } from "@/lib/utils/syncStatusDisplay";
+import { getFileTypeFromExtension } from "@/lib/utils/getTileTypeFromExtension";
 
 import { SelectionColumn } from "../SelectionColumn";
-import { FILE_TABLE_META_TEXT_CLASS } from "./fileTableStyles";
 import { canExpandFolderRow } from "./folderExpansion";
-import { NameCellExpander, RailCheckbox } from "./FolderRail";
+import { NameCellExpander, NameCellRail, RailCheckbox } from "./FolderRail";
 import NameCell from "./NameCell";
 import RowActionMenu from "./RowActionMenu";
+import { DateCell, RowMenuButton, SizeCell, typeLabel } from "./rowCells";
 import UploaderCell from "./UploaderCell";
 
 const columnHelper = createColumnHelper<FormattedUserFile>();
@@ -115,31 +106,32 @@ export function useFilesTableColumns({
         syncPath: file.label ? drivePaths[file.label] : undefined,
       });
       return (
-        <div className="flex min-h-[26px] min-w-0 items-center gap-2 px-2 py-[3px]">
-          {isSelectionMode ? (
-            <RailCheckbox>
-              {/* A folder is selected by its path, as the row's own click and
-                  its menu select it. */}
-              <SelectionColumn
-                row={
-                  file.isFolder
-                    ? { original: { ...file, parentRelativePath: normalizedSubfolderPath } }
-                    : row
-                }
+        <NameCellRail
+          rail={
+            isSelectionMode ? (
+              <RailCheckbox>
+                {/* A folder is selected by its path, as the row's own click and
+                    its menu select it. */}
+                <SelectionColumn
+                  row={
+                    file.isFolder
+                      ? { original: { ...file, parentRelativePath: normalizedSubfolderPath } }
+                      : row
+                  }
+                />
+              </RailCheckbox>
+            ) : (
+              <NameCellExpander
+                expanded={isExpanded}
+                interactive={canExpand}
+                isFolder={Boolean(file.isFolder)}
+                onToggle={canExpand ? () => toggleFolderExpanded(folderKey) : undefined}
               />
-            </RailCheckbox>
-          ) : (
-            <NameCellExpander
-              expanded={isExpanded}
-              interactive={canExpand}
-              isFolder={Boolean(file.isFolder)}
-              onToggle={
-                canExpand ? () => toggleFolderExpanded(folderKey) : undefined
-              }
-            />
-          )}
-          <div className="min-w-0 flex-1">{children}</div>
-        </div>
+            )
+          }
+        >
+          {children}
+        </NameCellRail>
       );
     };
     const triggerClass = "min-w-0 px-0 py-0";
@@ -231,66 +223,18 @@ export function useFilesTableColumns({
         header: "Size",
         enableSorting: true,
         id: "size",
-        cell: (cell) => {
-          const value = cell.getValue();
-          const status = cell.row.original.syncStatus;
-          if (cell.row.original.tempData) return "...";
-          // An empty folder is "0 B", as on the web; any other missing size is
-          // not known, and shows the dash every unknown fact shows.
-          const unknown = !value && !isKnownEmptyFolder(cell.row.original);
-          if (omitsBilledSize(status) || unknown) {
-            return (
-              <div className={FILE_TABLE_META_TEXT_CLASS}>—</div>
-            );
-          }
-          return (
-            <div className={FILE_TABLE_META_TEXT_CLASS}>
-              {formatBytesFromBigInt(BigInt(value ?? 0))}
-            </div>
-          );
-        },
+        cell: ({ row }) => <SizeCell file={row.original} />,
       }),
       ...uploaderColumn,
       columnHelper.accessor("createdAt", {
         header: "Date Added",
         enableSorting: true,
         id: "date_uploaded",
-        cell: (cell) => {
-          const createdAt = cell.row.original.createdAt;
-          return createdAt === 0 ? (
-            <div className={FILE_TABLE_META_TEXT_CLASS}>—</div>
-          ) : (
-            <div className="truncate">
-              <FormattedTimestamp
-                timestamp={createdAt}
-                className="text-body-04 text-drive-text-subtle"
-              />
-            </div>
-          );
-        },
+        cell: ({ row }) => <DateCell file={row.original} />,
       }),
-      columnHelper.accessor(
-        (row) => {
-          const { fileFormat } = getFilePartsFromFileName(row.name);
-          const fileType = getFileTypeFromExtension(fileFormat || null);
-          return row.isFolder ? "Folder" : getFileTypeDisplayLabel(fileType);
-        },
-        {
-          header: "File Type",
-          id: "type",
-          enableSorting: true,
-          cell: ({ getValue }) => {
-            const value = getValue();
-            return (
-              <div className="flex flex-col">
-                <div className={FILE_TABLE_META_TEXT_CLASS}>
-                  {value}
-                </div>
-              </div>
-            );
-          },
-        },
-      ),
+      // Not drawn: the icon says it. Here so the list can still be ordered by
+      // it from the folder's menu ("Sort by").
+      columnHelper.accessor(typeLabel, { header: "File Type", id: "type", enableSorting: true }),
       columnHelper.display({
         id: "actions",
         header: "",
@@ -335,16 +279,9 @@ export function useFilesTableColumns({
             );
 
           return (
-            <div className="flex justify-center items-center">
+            <div className="flex items-center justify-end">
               <RowActionMenu buildItems={buildMenuItems}>
-                <Button
-                  variant="ghost"
-                  size="auto"
-                  aria-label={`Actions for ${name}`}
-                  className="action-menu-area size-6 p-0 text-drive-icon"
-                >
-                  <MoreVertical className="size-4" />
-                </Button>
+                <RowMenuButton name={name} />
               </RowActionMenu>
             </div>
           );

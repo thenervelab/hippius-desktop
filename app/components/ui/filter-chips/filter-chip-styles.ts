@@ -6,7 +6,7 @@
  * chip fits its own longest label.
  */
 export const FILTER_CHIP_TRIGGER =
-  "group inline-flex h-8 shrink-0 items-center justify-center gap-1.5 overflow-hidden rounded-chip border border-drive-chip-border bg-drive-raised py-1.5 pl-2.5 pr-2 font-mono text-mono-label uppercase text-drive-text shadow-raised transition-colors hover:bg-drive-row-active data-[state=open]:bg-drive-row-active [&_svg]:shrink-0";
+  "group inline-flex h-8 shrink-0 items-center justify-center gap-1.5 overflow-hidden rounded-chip border border-drive-chip-border bg-drive-raised py-1.5 pl-[9px] pr-[7px] font-mono text-mono-label uppercase text-drive-text shadow-raised transition-colors hover:bg-drive-row-active data-[state=open]:bg-drive-row-active [&_svg]:shrink-0";
 
 /**
  * The same chip showing an applied filter ("Type: PDF" with a remove button).

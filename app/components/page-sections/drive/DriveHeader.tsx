@@ -1,13 +1,14 @@
 "use client";
 
 import { FC, ReactNode, useState } from "react";
-import { RefreshButton, SearchInput } from "@/components/ui";
+import type { SortingState } from "@tanstack/react-table";
 import { cn } from "@/lib/utils";
 import UploadFileHost, { type UploadFileHostRef } from "./UploadFileHost";
-import StorageStateList from "./storage-stats";
 import { ActiveFilter } from "@/lib/utils/fileFilterUtils";
 import FilterChips from "./filter-chips";
 import FilesPanel from "./FilesPanel";
+import FilesToolbar from "./FilesToolbar";
+import FolderSearch from "./FolderSearch";
 import FolderUploadDialog from "./FolderUploadDialog";
 import FolderToFolderUploadDialog from "./FolderToFolderUploadDialog";
 import DriveSharingHeaderMark from "./DriveSharingHeaderMark";
@@ -18,22 +19,20 @@ import SyncFolderBreadcrumb, {
 import { useTriggerSync } from "@/app/lib/hooks/useTriggerSync";
 
 import StartSyncingButton from "@/app/components/StartSyncingButton";
-import FilterPills from "./FilterPills";
 import type { UploaderOption } from "./AddedByFilter";
 import type { FileExtension } from "@/app/lib/utils/fileTypeMapper";
 import type { DateRange } from "@/app/lib/types/dateRange";
 import { resolveUploadAction } from "./uploadActions";
 import OpenFolderMenu from "./OpenFolderMenu";
 import CaptureButtons from "@/app/components/capture/CaptureButtons";
-import ViewModeToggle from "./ViewModeToggle";
 
 interface DriveHeaderProps {
-  isRefetching?: boolean;
-  isFetching?: boolean;
-  formattedStorageSize: string;
-  /** Console parity — see StorageStateList. Defaults to "Storage Used:". */
+  /** The drive's size, or the open folder's; left out when it is not known. */
+  formattedStorageSize?: string;
+  /** See `StorageStateList`. */
   storageLabel?: string;
-  allFilteredDataLength: number | string;
+  /** How many files that is; left out when it is not known. */
+  allFilteredDataLength?: number | string;
   viewMode: "list" | "card";
   setViewMode: (mode: "list" | "card") => void;
   searchTerm: string;
@@ -41,6 +40,9 @@ interface DriveHeaderProps {
   activeFilters: ActiveFilter[];
   handleRemoveFilter: (filter: ActiveFilter) => void;
   refetchUserFiles: () => void;
+  /** The order of the list, for the title's menu ("Sort by"). */
+  sorting?: SortingState;
+  onSortingChange?: (next: SortingState) => void;
   /** Opens the upload dialog for this view (the New and right-click menus). */
   uploadFileRef: React.RefObject<UploadFileHostRef | null>;
   isSyncPathEmpty?: boolean;
@@ -101,7 +103,6 @@ interface DriveHeaderProps {
   // Nested folder browsing mode. When `isNested` is true:
   //  - the Upload File and Upload Folder actions target
   //    `nestedSubfolderPath` instead of the active sync drive's root,
-  //  - per-folder stats (StorageStateList) are hidden,
   //  - the title's menu offers "Download folder".
   isNested?: boolean;
   /** Display name of the folder the user is currently inside. Used as the upload dialog title. */
@@ -120,13 +121,13 @@ interface DriveHeaderProps {
   isDownloadingFolder?: boolean;
   /** The files themselves, drawn inside the panel. */
   children?: ReactNode;
+  /** Under the files, inside the panel: the pager. */
+  footer?: ReactNode;
 }
 
 const DriveHeader: FC<DriveHeaderProps> = ({
-  isRefetching = false,
-  isFetching = false,
   formattedStorageSize,
-  storageLabel = "Storage Used:",
+  storageLabel,
   allFilteredDataLength,
   viewMode,
   setViewMode,
@@ -135,6 +136,8 @@ const DriveHeader: FC<DriveHeaderProps> = ({
   activeFilters,
   handleRemoveFilter,
   refetchUserFiles,
+  sorting,
+  onSortingChange,
   uploadFileRef,
   isSyncPathEmpty = false,
   hideUploads = false,
@@ -174,6 +177,7 @@ const DriveHeader: FC<DriveHeaderProps> = ({
   onDownloadFolder,
   isDownloadingFolder = false,
   children,
+  footer,
 }) => {
   const [isFolderUploadOpenLocal, setIsFolderUploadOpenLocal] = useState(false);
   const isFolderUploadOpen = isFolderUploadOpenProp ?? isFolderUploadOpenLocal;
@@ -209,27 +213,18 @@ const DriveHeader: FC<DriveHeaderProps> = ({
     />
   );
 
-  const refreshButton = (
-    <RefreshButton
-      refetching={isRefetching || isFetching}
-      ariaLabel="Refresh"
-      className="size-8 border-drive-chip-border bg-drive-raised hover:bg-drive-row-active dark:border-drive-chip-border dark:bg-drive-raised dark:hover:bg-drive-row-active"
-      iconClassName="size-4"
-      onClick={() => {
+  const folderMenu = (
+    <OpenFolderMenu
+      onRefresh={() => {
         triggerSync();
         refetchUserFiles();
       }}
-    />
-  );
-
-  const folderMenu = (
-    <OpenFolderMenu
+      sorting={sorting}
+      onSortingChange={onSortingChange}
       onDownloadFolder={isNested ? onDownloadFolder : undefined}
       isDownloadingFolder={isDownloadingFolder}
     />
   );
-
-  const viewModeToggle = <ViewModeToggle viewMode={viewMode} setViewMode={setViewMode} />;
 
   return (
     <>
@@ -239,7 +234,7 @@ const DriveHeader: FC<DriveHeaderProps> = ({
       <div
         className={cn(
           "flex w-full min-w-0 flex-wrap items-center gap-x-4 gap-y-2",
-          atPinnedRoot ? "pb-3 pt-2" : "pb-5 pt-3",
+          atPinnedRoot ? "pb-3 pt-2" : "pb-6 pt-3",
         )}
       >
         <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -275,7 +270,7 @@ const DriveHeader: FC<DriveHeaderProps> = ({
             {hideBreadcrumbRoot && <CaptureButtons />}
             {/* At the root of Captures the menu sits with those buttons,
                 so no row holds only the menu. */}
-            {atPinnedRoot && isNested && onDownloadFolder && folderMenu}
+            {atPinnedRoot && folderMenu}
             {startSyncing}
           </div>
         ) : null}
@@ -283,42 +278,31 @@ const DriveHeader: FC<DriveHeaderProps> = ({
 
       <FilesPanel
         title="Files"
-        className="mb-2.5"
+        titleAction={
+          <FolderSearch value={searchTerm} onChange={handleSearchChange} placeholder={searchPlaceholder} />
+        }
         controls={
-          <>
-            {/* Stats are hidden inside a nested folder: the totals
-                relate to the active sync drive as a whole, which is
-                a confusing reference once the user has dived in. */}
-            {!isNested && (
-              <StorageStateList
-                storageUsed={formattedStorageSize}
-                storageLabel={storageLabel}
-                numberOfFiles={allFilteredDataLength ?? 0}
-              />
-            )}
-            <FilterPills
-              selectedFileExtension={selectedFileExtension}
-              selectedDateRange={selectedDateRange}
-              selectedFileSizes={selectedFileSizes}
-              excludedOnly={excludedOnly}
-              onFileExtensionChange={onFileExtensionChange}
-              onDateRangeChange={onDateRangeChange}
-              onFileSizesChange={onFileSizesChange}
-              onExcludedOnlyChange={onExcludedOnlyChange}
-              showExcludedFilter={showExcludedFilter}
-              addedByOptions={addedByOptions}
-              selectedUploadedBy={selectedUploadedBy}
-              onUploadedByChange={onUploadedByChange}
-            />
-            <SearchInput
-              value={searchTerm}
-              onChange={handleSearchChange}
-              placeholder={searchPlaceholder}
-              className="w-[180px]"
-            />
-            {refreshButton}
-            {viewModeToggle}
-          </>
+          <FilesToolbar
+            storage={formattedStorageSize}
+            storageLabel={storageLabel}
+            fileCount={allFilteredDataLength}
+            filters={{
+              selectedFileExtension,
+              selectedDateRange,
+              selectedFileSizes,
+              excludedOnly,
+              onFileExtensionChange,
+              onDateRangeChange,
+              onFileSizesChange,
+              onExcludedOnlyChange,
+              showExcludedFilter,
+              addedByOptions,
+              selectedUploadedBy,
+              onUploadedByChange,
+            }}
+            viewMode={viewMode}
+            onViewModeChange={setViewMode}
+          />
         }
         chips={
           activeFilters.length > 0 ? (
@@ -328,6 +312,7 @@ const DriveHeader: FC<DriveHeaderProps> = ({
             />
           ) : null
         }
+        footer={footer}
       >
         {children}
       </FilesPanel>

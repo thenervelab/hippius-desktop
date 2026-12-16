@@ -130,12 +130,14 @@ vi.mock("@/lib/utils/fileTypeUtils", () => ({
 vi.mock("@/components/ui/MiddleTruncatedName", () => ({
   default: ({
     name,
+    textClassName,
     suffix,
   }: {
     name: string;
+    textClassName?: string;
     suffix?: React.ReactNode;
   }) => (
-    <span>
+    <span className={textClassName}>
       {name}
       {suffix}
     </span>
@@ -268,83 +270,23 @@ describe("NameCell sync-status badge", () => {
   });
 });
 
-// The hover preview icon used to be an absolutely-positioned overlay in the
-// dialog triggers, which faded in directly on top of the Pending/Failed pill.
-// It now renders inline inside NameCell, strictly BEFORE the badge in DOM
-// order (i.e. to its left), so the two can never overlap.
-describe("NameCell hover preview icon", () => {
-  it("renders the icon in the trailing group, after the status badge, where it never moves the Insights pill", () => {
-    render(
-      <NameCell
-        {...baseProps}
-        isPreviewable
-        fileType="image"
-        syncStatus="pending"
-      />,
-    );
+// A name is underlined under the pointer when clicking it opens something, and
+// the viewer's own classifier decides that.
+describe("NameCell's name", () => {
+  const nameOf = (props: Partial<React.ComponentProps<typeof NameCell>>) => {
+    render(<NameCell {...baseProps} isPreviewable {...props} />);
+    return screen.getByText(props.rawName ?? baseProps.rawName);
+  };
 
-    const icon = screen.getByTestId("hover-preview-icon");
-    const badge = screen.getByTestId("sync-status-pending");
-    // The trailing group ends the cell: the hover icon sits inside it, just
-    // before the Insights pill's slot, so the pills line up row to row.
-    expect(screen.getByTestId("name-cell-trailing")).toContainElement(icon);
-    expect(
-      badge.compareDocumentPosition(icon) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+  it.each(["contract.docx", "budget.xlsx", "deck.pptx", "notes.txt", "photo.png"])("says %s opens", (name) => {
+    expect(nameOf({ rawName: name, actualName: name })).toHaveClass("group-hover:underline");
   });
 
-  it("renders no icon for files that don't open a preview", () => {
-    // The affordance is decided by the same classifier the row's trigger and
-    // the viewer use, so it is driven by the filename rather than the icon
-    // category: an archive has no renderer and must not look clickable.
-    render(
-      <NameCell
-        {...baseProps}
-        rawName="bundle.zip"
-        actualName="bundle.zip"
-        isPreviewable
-        fileType="archive"
-        syncStatus="pending"
-      />,
+  it("says nothing for a file with no preview, or while picking rows", () => {
+    expect(nameOf({ rawName: "bundle.zip", actualName: "bundle.zip" })).not.toHaveClass("group-hover:underline");
+    expect(nameOf({ rawName: "photo.png", actualName: "photo.png", isPreviewable: false })).not.toHaveClass(
+      "group-hover:underline",
     );
-
-    expect(
-      screen.queryByTestId("hover-preview-icon"),
-    ).not.toBeInTheDocument();
-  });
-
-  it("renders the icon for the newly previewable document formats", () => {
-    // Adding a format must light up its row affordance automatically; before
-    // the classifier existed this gate carried its own hard-coded triple.
-    for (const name of ["contract.docx", "budget.xlsx", "deck.pptx", "notes.txt"]) {
-      const { unmount } = render(
-        <NameCell
-          {...baseProps}
-          rawName={name}
-          actualName={name}
-          isPreviewable
-          fileType="doc"
-          syncStatus="synced"
-        />,
-      );
-      expect(screen.getByTestId("hover-preview-icon")).toBeInTheDocument();
-      unmount();
-    }
-  });
-
-  it("renders no icon when previews are disabled (selection mode)", () => {
-    render(
-      <NameCell
-        {...baseProps}
-        isPreviewable={false}
-        fileType="image"
-        syncStatus="pending"
-      />,
-    );
-
-    expect(
-      screen.queryByTestId("hover-preview-icon"),
-    ).not.toBeInTheDocument();
   });
 });
 

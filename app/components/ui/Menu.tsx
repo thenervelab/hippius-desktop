@@ -8,10 +8,13 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
   MENU_ITEM_DESTRUCTIVE_CLASS,
 } from "@/components/ui/dropdown-menu";
-import { Loader2 } from "lucide-react";
+import { Check, Loader2 } from "lucide-react";
 import { lastInputWasPointer } from "@/lib/utils/input-modality";
 import { cn } from "@/lib/utils";
 
@@ -46,6 +49,12 @@ export interface MenuItem {
   hidden?: boolean;
   /** A line above this item, to start a group ("Upload files" after "New folder"). */
   separatorBefore?: boolean;
+  /** The keys that do the same ("⌘R"), at the end of the row. */
+  shortcut?: string;
+  /** One of a few choices: a tick at the end of the row that is in force. */
+  checked?: boolean;
+  /** Opens these beside the menu. The item then has no action of its own. */
+  items?: MenuItem[];
 }
 
 /** A viewport point, straight from a `contextmenu` event. */
@@ -82,6 +91,116 @@ const MENU_COLLISION_PADDING = { top: 56, right: 8, bottom: 8, left: 8 };
 function itemKey(item: MenuItem, index: number): string {
   if (item.key) return item.key;
   return typeof item.label === "string" ? `${item.label}-${index}` : String(index);
+}
+
+/** The rows of a menu, and of each menu that opens beside it. */
+function MenuRows({
+  items,
+  reasonIdBase,
+  close,
+}: {
+  items: MenuItem[];
+  reasonIdBase: string;
+  close: () => void;
+}) {
+  return (
+    <>
+      {items.map((item, index) => {
+      const previous = items[index - 1];
+      const lineBefore =
+        index > 0 &&
+        (item.separatorBefore || (item.destructive && !previous.destructive));
+      const blocked = Boolean(item.disabled || item.loading);
+      const key = itemKey(item, index);
+      const reasonId = item.disabled && item.disabledReason ? `${reasonIdBase}-${index}` : undefined;
+      const body = (
+        <>
+          {item.loading ? <Loader2 className="animate-spin" /> : item.icon}
+          <span className="flex min-w-0 flex-col">
+            <span className="truncate">{item.label}</span>
+            {reasonId ? (
+              // Hidden from the name, so the item is still called by its
+              // label; read out as its description instead.
+              <span
+                id={reasonId}
+                aria-hidden
+                className="whitespace-normal text-body-04 text-drive-text-muted"
+              >
+                {item.disabledReason}
+              </span>
+            ) : null}
+          </span>
+          {item.shortcut ? (
+            <span aria-hidden className="ml-auto pl-3 font-mono text-[11px] text-drive-text-subtle">
+              {item.shortcut}
+            </span>
+          ) : null}
+          {item.checked ? <Check aria-hidden className="ml-auto" /> : null}
+        </>
+      );
+      const className = cn(
+        item.destructive && MENU_ITEM_DESTRUCTIVE_CLASS,
+        reasonId && "items-start [&>svg]:mt-0.5",
+        blocked && "cursor-not-allowed opacity-60",
+      );
+      return (
+        <React.Fragment key={key}>
+          {lineBefore ? <DropdownMenuSeparator /> : null}
+          {item.items ? (
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger disabled={blocked} className={className}>
+                {body}
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent>
+                <MenuRows
+                  items={item.items.filter((child) => !child.hidden)}
+                  reasonIdBase={`${reasonIdBase}-${index}`}
+                  close={close}
+                />
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
+          ) : item.href && !blocked ? (
+            <DropdownMenuItem asChild className={className}>
+              <Link href={item.href} onClick={(event) => event.stopPropagation()}>
+                {body}
+              </Link>
+            </DropdownMenuItem>
+          ) : (
+            <DropdownMenuItem
+              className={className}
+              // With a reason, stay reachable so it can be read out;
+              // without one, Radix skips it like any disabled item.
+              disabled={blocked && !reasonId}
+              aria-disabled={blocked || undefined}
+              // A tick alone says nothing to a screen reader.
+              {...(item.checked === undefined
+                ? {}
+                : { role: "menuitemradio", "aria-checked": item.checked })}
+              aria-describedby={reasonId}
+              // The reason as the pointer's tooltip too, as before.
+              title={item.disabledReason}
+              onSelect={(event) => {
+                if (blocked || item.keepOpen) event.preventDefault();
+              }}
+              onClick={(event) => {
+                event.stopPropagation();
+                if (blocked) {
+                  event.preventDefault();
+                  if (item.disabled && !reasonId) close();
+                  return;
+                }
+                item.onSelect?.(event);
+              }}
+              onMouseDown={(event) => event.stopPropagation()}
+            >
+              {body}
+            </DropdownMenuItem>
+          )}
+        </React.Fragment>
+      );
+      })}
+    </>
+  );
 }
 
 /**
@@ -189,77 +308,7 @@ const Menu = memo(function Menu({
             {shown.label}
           </div>
         ) : null}
-        {shown.items.map((item, index) => {
-          const previous = shown.items[index - 1];
-          const lineBefore =
-            index > 0 &&
-            (item.separatorBefore || (item.destructive && !previous.destructive));
-          const blocked = Boolean(item.disabled || item.loading);
-          const key = itemKey(item, index);
-          const reasonId = item.disabled && item.disabledReason ? `${reasonIdBase}-${index}` : undefined;
-          const body = (
-            <>
-              {item.loading ? <Loader2 className="animate-spin" /> : item.icon}
-              <span className="flex min-w-0 flex-col">
-                <span className="truncate">{item.label}</span>
-                {reasonId ? (
-                  // Hidden from the name, so the item is still called by its
-                  // label; read out as its description instead.
-                  <span
-                    id={reasonId}
-                    aria-hidden
-                    className="whitespace-normal text-body-04 text-drive-text-muted"
-                  >
-                    {item.disabledReason}
-                  </span>
-                ) : null}
-              </span>
-            </>
-          );
-          const className = cn(
-            item.destructive && MENU_ITEM_DESTRUCTIVE_CLASS,
-            reasonId && "items-start [&>svg]:mt-0.5",
-            blocked && "cursor-not-allowed opacity-60",
-          );
-          return (
-            <React.Fragment key={key}>
-              {lineBefore ? <DropdownMenuSeparator /> : null}
-              {item.href && !blocked ? (
-                <DropdownMenuItem asChild className={className}>
-                  <Link href={item.href} onClick={(event) => event.stopPropagation()}>
-                    {body}
-                  </Link>
-                </DropdownMenuItem>
-              ) : (
-                <DropdownMenuItem
-                  className={className}
-                  // With a reason, stay reachable so it can be read out;
-                  // without one, Radix skips it like any disabled item.
-                  disabled={blocked && !reasonId}
-                  aria-disabled={blocked || undefined}
-                  aria-describedby={reasonId}
-                  // The reason as the pointer's tooltip too, as before.
-                  title={item.disabledReason}
-                  onSelect={(event) => {
-                    if (blocked || item.keepOpen) event.preventDefault();
-                  }}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    if (blocked) {
-                      event.preventDefault();
-                      if (item.disabled && !reasonId) close();
-                      return;
-                    }
-                    item.onSelect?.(event);
-                  }}
-                  onMouseDown={(event) => event.stopPropagation()}
-                >
-                  {body}
-                </DropdownMenuItem>
-              )}
-            </React.Fragment>
-          );
-        })}
+        <MenuRows items={shown.items} reasonIdBase={reasonIdBase} close={close} />
       </DropdownMenuContent>
     </DropdownMenu>
   );

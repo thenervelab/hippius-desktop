@@ -25,6 +25,8 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push, replace: vi.fn() }),
   useSearchParams: () => searchParams,
 }));
+// The "..." menu goes to Shared links through it.
+vi.mock("@/app/lib/hooks/useNavigationLoader", () => ({ default: () => ({ push }) }));
 // The Drive's container is tested with the Drive; here it says which page hosts it.
 vi.mock("@/components/page-sections/drive/DriveContainer", async () => {
   const { useDriveRoute } = await import("@/components/page-sections/drive/driveRoute");
@@ -169,8 +171,8 @@ describe("StarredView", () => {
     expect(await screen.findByText("No starred items yet")).toBeTruthy();
     expect(screen.getByText("Star files, folders and drives to find them here.")).toBeTruthy();
     // No toolbar band above an empty list.
-    expect(screen.queryByRole("button", { name: "Refresh" })).toBeNull();
-    expect(screen.queryByPlaceholderText("Search Starred")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Folder actions" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Search Starred" })).toBeNull();
   });
 
   it("says Starred is not available on an older server, with no error and no retry", async () => {
@@ -189,7 +191,7 @@ describe("StarredView", () => {
     listing = { available: true, items: [item()] };
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByText("plan.pdf")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Refresh" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Folder actions" })).toBeTruthy();
   });
 
   it("shows the starred items in the Drive's own view, as Drive rows", async () => {
@@ -211,7 +213,7 @@ describe("StarredView", () => {
     // No stats row: the search, the list/cards switch and refresh sit on the
     // title's line, and the rows right under it.
     expect(screen.queryByText("Total size:")).toBeNull();
-    expect(screen.getByPlaceholderText("Search Starred")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Search Starred" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Card View" })).toBeTruthy();
   });
 
@@ -242,6 +244,7 @@ describe("StarredView", () => {
     listing = { available: true, items: [item({ name: "Q3 tax report.pdf" }), item({ name: "budget.xlsx", fileId: "cd".repeat(32) })] };
     renderView();
     await screen.findByText("budget.xlsx");
+    fireEvent.click(screen.getByRole("button", { name: "Search Starred" }));
     fireEvent.change(screen.getByPlaceholderText("Search Starred"), { target: { value: "report q3" } });
     await waitFor(() => expect(screen.queryByText("budget.xlsx")).toBeNull());
     expect(screen.getByText("Q3 tax report.pdf")).toBeTruthy();
@@ -284,6 +287,6 @@ describe("StarredView", () => {
     expect(drive.textContent).toBe("Starred");
     // The list gives way to the drive.
     expect(screen.queryByTestId("drive-content")).toBeNull();
-    expect(screen.queryByPlaceholderText("Search Starred")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Search Starred" })).toBeNull();
   });
 });

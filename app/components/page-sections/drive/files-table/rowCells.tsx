@@ -1,0 +1,76 @@
+"use client";
+
+// What the Size, Date Added and menu cells of a row say, for the table's own
+// rows and the ones in an expanded folder, so the two never disagree.
+
+import { MoreVertical } from "lucide-react";
+
+import { FormattedTimestamp } from "@/app/components/ui";
+import type { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
+import { isKnownEmptyFolder } from "@/lib/utils/emptyFolder";
+import { formatBytesFromBigInt } from "@/lib/utils/formatBytes";
+import { getFilePartsFromFileName } from "@/lib/utils/getFilePartsFromFileName";
+import {
+  getFileTypeDisplayLabel,
+  getFileTypeFromExtension,
+} from "@/lib/utils/getTileTypeFromExtension";
+import { omitsBilledSize } from "@/lib/utils/syncStatusDisplay";
+import { cn } from "@/lib/utils";
+
+import { FILE_TABLE_META_TEXT_CLASS, FILE_TABLE_ROW_MENU_CLASS } from "./fileTableStyles";
+
+/** A fact nobody knows: a dash, never an empty cell or a 0. */
+const UNKNOWN = "—";
+
+/**
+ * A row's size. An empty folder is "0 B", as on the web; any other missing
+ * size is not known.
+ */
+export function sizeText(file: FormattedUserFile): string {
+  if (file.tempData) return "...";
+  if (omitsBilledSize(file.syncStatus)) return UNKNOWN;
+  if (!file.size && !isKnownEmptyFolder(file)) return UNKNOWN;
+  return formatBytesFromBigInt(BigInt(file.size ?? 0));
+}
+
+export function SizeCell({ file }: { file: FormattedUserFile }) {
+  return <div className={FILE_TABLE_META_TEXT_CLASS}>{sizeText(file)}</div>;
+}
+
+export function DateCell({ file }: { file: FormattedUserFile }) {
+  if (!file.createdAt) return <div className={FILE_TABLE_META_TEXT_CLASS}>{UNKNOWN}</div>;
+  return (
+    <div className="truncate">
+      <FormattedTimestamp timestamp={file.createdAt} className="text-body-04 text-drive-text-subtle" />
+    </div>
+  );
+}
+
+/** "PDF", "Image", "Folder": what the Type sort orders by. */
+export function typeLabel(file: FormattedUserFile): string {
+  if (file.isFolder) return "Folder";
+  const { fileFormat } = getFilePartsFromFileName(file.name);
+  return getFileTypeDisplayLabel(getFileTypeFromExtension(fileFormat || null));
+}
+
+/** The three dots. Takes a menu trigger's props (`asChild`). */
+export function RowMenuButton({
+  name,
+  className,
+  ...props
+}: React.ComponentPropsWithRef<"button"> & { name: string }) {
+  return (
+    <button
+      type="button"
+      aria-label={`Actions for ${name}`}
+      className={cn(
+        "flex items-center justify-center outline-none focus-visible:ring-2 focus-visible:ring-drive-accent/40",
+        FILE_TABLE_ROW_MENU_CLASS,
+        className,
+      )}
+      {...props}
+    >
+      <MoreVertical aria-hidden className="size-4" />
+    </button>
+  );
+}

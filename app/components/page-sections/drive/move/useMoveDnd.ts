@@ -20,6 +20,8 @@ export type DropGroupRole = "target" | "member" | null;
 
 const VALID_CLASS = "!bg-primary-60/10 outline outline-1 -outline-offset-1 outline-primary-50";
 const MEMBER_CLASS = "!bg-primary-60/10";
+/** The same tint for a table row, which paints its fill on its cells (`fileTableStyles.ts`). */
+const ROW_TINT = "![--row-fill:rgb(var(--primary-60)/0.1)]";
 
 /** Classes for a drop target, from the existing accent and hover tokens. */
 export function dropStateClass(state: DropState): string | undefined {
@@ -35,8 +37,8 @@ export function dropStateClass(state: DropState): string | undefined {
  * not-allowed cursor.
  */
 export function rowDropClass(state: DropState, role: DropGroupRole): string | undefined {
-  if (role === "target") return VALID_CLASS;
-  if (role === "member") return MEMBER_CLASS;
+  if (role === "target") return `${VALID_CLASS} ${ROW_TINT}`;
+  if (role === "member") return `${MEMBER_CLASS} ${ROW_TINT}`;
   return state === "invalid" ? "cursor-not-allowed" : undefined;
 }
 

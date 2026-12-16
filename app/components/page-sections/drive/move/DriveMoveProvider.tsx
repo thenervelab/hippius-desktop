@@ -31,7 +31,6 @@ import { useWalletAuth } from "@/app/lib/wallet-auth-context";
 import { useFileSelection, selectionKey } from "@/app/contexts/FileSelectionContext";
 import type { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
 import { notifyFilesMutated } from "@/app/lib/utils/fileMutationEvents";
-import { getUserPreference, saveUserPreference } from "@/app/lib/utils/userPreferencesDb";
 import { errorMessage } from "@/app/lib/utils/errorUtils";
 import { canRenameFile } from "@/app/lib/utils/renameGating";
 import { offersWriteAction } from "@/app/lib/utils/folderShareGating";
@@ -40,7 +39,6 @@ import {
   useWritableMemberDriveLabels,
 } from "@/app/lib/hooks/useSharedDriveRoles";
 import {
-  MOVE_HINT_PREF,
   couldNotMoveTitle,
   dragLabel,
   failedMessage,
@@ -99,9 +97,6 @@ interface DriveMoveContextValue {
   openMoveDialog: (files: FormattedUserFile[], currentFolder?: string | null) => void;
   /** Move straight to a folder (a drop), with the clash prompt and Undo. */
   moveTo: (items: MoveItem[], destination: string, destinationName: string) => Promise<void>;
-  /** The one-time drag tip was seen; null until the preference is read. */
-  hintSeen: boolean | null;
-  dismissHint: () => void;
 }
 
 const DriveMoveContext = createContext<DriveMoveContextValue | null>(null);
@@ -232,27 +227,6 @@ export default function DriveMoveProvider({
   // Moved rows leave the folder on screen at once and come back if they
   // did not move (`pendingRemovals`).
   const removals = usePendingRemovals();
-  const [hintSeen, setHintSeen] = useState<boolean | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    getUserPreference<boolean>(MOVE_HINT_PREF)
-      .then((v) => {
-        if (!cancelled) setHintSeen(Boolean(v));
-      })
-      .catch(() => {
-        if (!cancelled) setHintSeen(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  // Never again once dismissed, or once a move has happened at all.
-  const dismissHint = useCallback(() => {
-    setHintSeen(true);
-    void saveUserPreference(MOVE_HINT_PREF, true).catch(() => {});
-  }, []);
 
   const sensors = useSensors(
     useSensor(RowPointerSensor, { activationConstraint: { distance: 6 } }),
@@ -324,7 +298,6 @@ export default function DriveMoveProvider({
                 }
               : undefined,
           });
-          dismissHint();
           clearSelection();
         } else if (failure) {
           toast.error(failure, { id: toastId });
@@ -339,7 +312,7 @@ export default function DriveMoveProvider({
         busy.current = false;
       }
     },
-    [target, polkadotAddress, askClashes, queryClient, clearSelection, dismissHint, removals],
+    [target, polkadotAddress, askClashes, queryClient, clearSelection, removals],
   );
 
   // A move into another drive: a background job (the widget shows each
@@ -407,7 +380,6 @@ export default function DriveMoveProvider({
         if (success) {
           const description = [outcome.revoked, failure].filter(Boolean).join(" ") || undefined;
           toast.success(success, { id: toastId, description, duration: 6000, action: undefined });
-          dismissHint();
           clearSelection();
           await notifyFilesMutated(queryClient, polkadotAddress);
         } else if (failure) {
@@ -422,7 +394,7 @@ export default function DriveMoveProvider({
         driveMoveBusy.current = false;
       }
     },
-    [target, polkadotAddress, queryClient, clearSelection, dismissHint, removals],
+    [target, polkadotAddress, queryClient, clearSelection, removals],
   );
 
   const offersMove = useCallback(
@@ -495,9 +467,9 @@ export default function DriveMoveProvider({
   const value = useMemo<DriveMoveContextValue | null>(
     () =>
       target
-        ? { target, drag, offersMove, canMove: canRenameFile, openMoveDialog, moveTo, hintSeen, dismissHint }
+        ? { target, drag, offersMove, canMove: canRenameFile, openMoveDialog, moveTo }
         : null,
-    [target, drag, offersMove, openMoveDialog, moveTo, hintSeen, dismissHint],
+    [target, drag, offersMove, openMoveDialog, moveTo],
   );
 
   if (!target || !value) return <>{children}</>;
