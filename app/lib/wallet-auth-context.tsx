@@ -38,6 +38,7 @@ import {
 import { buildOAuthSession, type LoginResult } from "./auth/buildOAuthSession";
 import { isMasterMnemonicUnrecoverable } from "./utils/dispatchTauriError";
 import { useAtomValue } from "jotai";
+import { queryClientAtom } from "jotai-tanstack-query";
 import { onTauriEvent } from "./utils/tauriListeners";
 import { THIS_DEVICE_UNLINKED_EVENT, type ThisDeviceUnlinked } from "./tauri/devices";
 import { rememberDeviceUnlinkedNotice } from "./global-atoms/deviceUnlinkedAtoms";
@@ -169,6 +170,9 @@ export function WalletAuthProvider({
       // last one's unlock password. Not part of `resetSyncSession`, which also
       // runs at boot, where a sign-in may already have opened its own.
       appStore.set(activeRecoveryCheckAtom, null);
+      // Everything the pages had fetched for the account that left. The next
+      // account starts with an empty cache, whatever a query's key names.
+      appStore.get(queryClientAtom).clear();
 
       if (redirectPath && typeof window !== "undefined") {
         router.push(redirectPath);
