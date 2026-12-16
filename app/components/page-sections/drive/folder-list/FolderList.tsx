@@ -151,8 +151,9 @@ const FolderList: React.FC<FolderListProps> = ({
 
   const rowProps = (row: FolderRow) => {
     const { local } = row;
-    const role = rolesByLabel?.get(row.folderName);
-    const sharing = sharingByLabel?.get(row.folderName);
+    const driveLabel = folderRowLabel(row);
+    const role = rolesByLabel?.get(driveLabel);
+    const sharing = sharingByLabel?.get(driveLabel);
     // A shared drive's most likely next action is deciding who has it, so it
     // gets a control of its own: on an own drive that has been shared, and on
     // somebody else's this account manages. A Viewer or Editor gets the role
@@ -163,7 +164,7 @@ const FolderList: React.FC<FolderListProps> = ({
       onThisComputer: !isCloudOnly(row.presence),
       marks: (
         <>
-          <DriveStarMark label={folderRowLabel(row)} />
+          <DriveStarMark label={driveLabel} />
           <SyncStateMark row={row} />
           <PresenceMark row={row} />
           {markOwned && !row.ownerSs58 && <OwnerChip />}

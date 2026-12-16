@@ -494,7 +494,7 @@ const NameCell: FC<NameCellProps> = ({
             }
             retrying={retryFile.isPending}
           />
-          <div data-testid="name-cell-trailing" className="flex shrink-0 items-center gap-2">
+          <div data-testid="name-cell-trailing" className="flex shrink-0 items-center gap-2 empty:hidden">
             {/* Captures page only: opens the link's Insights. */}
             <CaptureInsightsButton
               label={label}
