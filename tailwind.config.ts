@@ -255,6 +255,9 @@ export default {
           10: "rgb(var(--primary-10) / <alpha-value>)",
         },
         black: {
+          // Plain black: without it `text-black` and `bg-black/40` generate
+          // nothing, with no error.
+          DEFAULT: "rgb(0 0 0 / <alpha-value>)",
           "primary-bg": "rgb(var(--black-primary-bg) / <alpha-value>)",
           100: "rgb(var(--black-100) / <alpha-value>)",
           200: "rgb(var(--black-200) / <alpha-value>)",

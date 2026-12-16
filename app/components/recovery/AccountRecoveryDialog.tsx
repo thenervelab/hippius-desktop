@@ -3,13 +3,13 @@
 import React, { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useAtom, useSetAtom } from "jotai";
 import { toast } from "sonner";
-import { HelpCircle, WifiOff } from "lucide-react";
+import { WifiOff } from "lucide-react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useRouter } from "next/navigation";
 
 import { useWalletAuth } from "@/app/lib/wallet-auth-context";
 
-import { FramedDialog } from "@/components/ui/FramedDialog";
+import Dialog from "@/components/ui/Dialog";
 import { Button } from "@/components/ui/button";
 import { Icons } from "@/components/ui";
 import {
@@ -17,6 +17,7 @@ import {
   activeRecoveryCheckAtom,
 } from "@/app/lib/global-atoms/recoveryAtoms";
 import { syncRequiresReauthAtom } from "@/app/lib/global-atoms/unpinAtoms";
+import { focusFirstControl } from "@/app/lib/utils/focus-first-control";
 import {
   PassphraseStrength,
   checkRecoveryState,
@@ -28,6 +29,8 @@ import {
 import {
   PasswordField,
   MnemonicField,
+  RECOVERY_LINK_CLASS,
+  RecoveryNote,
   StrengthMeter,
   errMessage,
   seedWordsFor,
@@ -38,14 +41,12 @@ import {
 import { canSubmitPhraseRestore } from "./recoveryRotationLogic";
 import { cn } from "@/lib/utils";
 
-/** Shared primary-button styling so every branch matches the sibling
- *  recovery dialogs (`SetRecoveryPasswordDialog`, `ChangeRecoveryPasswordDialog`). */
-const PRIMARY_BUTTON_CLASS = cn(
-  "h-[42px] w-full rounded-[6px] border text-sm font-medium",
-  "border-[#3167DD] bg-[#3167DD] text-white",
-  "hover:bg-[#2454c4] hover:border-[#2454c4]",
-  "dark:hover:bg-[#2a5ad0] dark:hover:border-[#2a5ad0]",
-);
+/**
+ * A gate has no way out but its own buttons: the centred header draws no
+ * close button, and `onClose` (Escape, a click on the page behind) does
+ * nothing.
+ */
+const stayOpen = () => {};
 
 /**
  * Blocking recovery dialog shown after OAuth login when the backend
@@ -60,9 +61,9 @@ const PRIMARY_BUTTON_CLASS = cn(
  * All domain decisions live in Rust: passphrase scoring, gate state,
  * error mapping. This component only renders state and captures input.
  *
- * Each branch renders inside the shared `FramedDialog` (`preventClose`)
- * so it matches the rest of the app's dialog design while staying a
- * non-dismissable gate the user must resolve.
+ * Each branch renders inside the shared `Dialog` with nothing to close it
+ * (`stayOpen`), so it matches the app's other dialogs while staying a
+ * gate the user must resolve.
  */
 const AccountRecoveryDialog: React.FC = () => {
   const [check, setCheck] = useAtom(activeRecoveryCheckAtom);
@@ -150,74 +151,63 @@ const SignupBranch: React.FC<{
   }, [canSubmit, password, onDone, onFailed]);
 
   return (
-    <FramedDialog
+    <Dialog
       open
-      onClose={() => {}}
-      preventClose
-      title="Protect Your Account"
-      icon={<Icons.ShieldTick className="size-5 text-white" />}
-      maxWidth="max-w-[680px]"
+      onClose={stayOpen}
+      layer="gate"
+      header="center"
+      title="Protect your account"
+      subtitle="Set an unlock password to open your files on other computers and in Hippius Console."
+      icon={<Icons.ShieldTick />}
+      onOpenAutoFocus={focusFirstControl}
     >
-      <p className="mb-5 text-center text-sm text-[#7D7D7D] dark:text-grey-dark-600">
-        Set an unlock password to open your files on other computers and in
-        Hippius Console.
-      </p>
-
-      <div className="flex flex-col gap-4">
-        {/* Info box explaining why the password matters. */}
-        <div className="flex flex-col gap-2 rounded-lg border border-primary-80 bg-primary-95 p-3 dark:border-primary-80/40 dark:bg-primary-50/10">
-          <p className="text-xs text-primary-40 dark:text-grey-dark-600">
-            Your files are encrypted with your recovery seed, not this password.
-            The password opens your recovery seed on a new computer and in
-            Hippius Console.
-          </p>
+      <RecoveryNote
+        action={
           <button
             type="button"
             onClick={() => openUrl(UNLOCK_PASSWORD_DOCS_URL)}
-            className="flex items-center gap-1.5 text-xs text-primary-50 hover:text-primary-40 transition-colors"
+            className={RECOVERY_LINK_CLASS}
           >
-            <HelpCircle className="size-3.5" />
             Learn how this works
           </button>
-        </div>
+        }
+      >
+        Your files are encrypted with your recovery seed, not this password.
+      </RecoveryNote>
 
-        <PasswordField
-          label="Create Unlock Password"
-          value={password}
-          onChange={setPassword}
-          placeholder="Create a Strong Password"
-        />
-        <StrengthMeter strength={strength} />
-        <PasswordField
-          label="Confirm Password"
-          placeholder="Confirm Your Password"
-          value={confirm}
-          onChange={setConfirm}
-          errorMessage={mismatch ? "Passwords do not match." : undefined}
-          onSubmit={handleSubmit}
-        />
+      <PasswordField
+        label="Create Unlock Password"
+        value={password}
+        onChange={setPassword}
+        placeholder="Create a Strong Password"
+      />
+      <StrengthMeter strength={strength} />
+      <PasswordField
+        label="Confirm Password"
+        placeholder="Confirm Your Password"
+        value={confirm}
+        onChange={setConfirm}
+        errorMessage={mismatch ? "Passwords do not match." : undefined}
+        onSubmit={handleSubmit}
+      />
 
-        <Button
-          variant="primary"
-          size="auto"
-          onClick={handleSubmit}
-          disabled={!canSubmit}
-          loading={submitting}
-          className={PRIMARY_BUTTON_CLASS}
-        >
-          {submitting ? "Saving..." : "Save Password"}
-        </Button>
-      </div>
-    </FramedDialog>
+      <Button
+        type="button"
+        variant="primary"
+        size="gate"
+        onClick={handleSubmit}
+        disabled={!canSubmit}
+        loading={submitting}
+      >
+        {submitting ? "Saving..." : "Save password"}
+      </Button>
+    </Dialog>
   );
 };
 
 // ---------------------------------------------------------------------------
 // Unlock — returning user on a fresh device enters their password
 // ---------------------------------------------------------------------------
-
-const LINK_BUTTON_CLASS =
-  "flex items-center gap-1.5 text-xs text-primary-50 hover:text-primary-40 transition-colors";
 
 const UnlockBranch: React.FC<{ onDone: () => void }> = ({ onDone }) => {
   const [password, setPassword] = useState("");
@@ -235,7 +225,7 @@ const UnlockBranch: React.FC<{ onDone: () => void }> = ({ onDone }) => {
   // their keychain is locked/empty but a server blob exists (they set an
   // unlock password in settings). Unlike OAuth users they hold a second,
   // fully independent recovery path (signing in again with their access
-  // key), so the preventClose dialog must not be a dead end for them when
+  // key), so this gate must not be a dead end for them when
   // the unlock password is forgotten (PR #124 review).
   const canEscapeToSeedPhrase = authType === "mnemonic";
   const seedWords = seedWordsFor(authType);
@@ -285,19 +275,18 @@ const UnlockBranch: React.FC<{ onDone: () => void }> = ({ onDone }) => {
   }, [error, submitting]);
 
   return (
-    <FramedDialog
+    <Dialog
       open
-      onClose={() => {}}
-      preventClose
-      title={showPhraseRestore ? "Restore Access" : "Unlock Your Account"}
-      icon={
-        showPhraseRestore ? (
-          <Icons.Key className="size-5 text-white" />
-        ) : (
-          <Icons.LockClosed className="size-5 text-white" />
-        )
+      onClose={stayOpen}
+      layer="gate"
+      header="center"
+      title={showPhraseRestore ? "Restore access" : "Unlock your account"}
+      subtitle={
+        showPhraseRestore
+          ? `Enter your ${seedWords.name} and choose a new unlock password.`
+          : "Enter your unlock password to open your files on this computer."
       }
-      maxWidth="max-w-[680px]"
+      icon={showPhraseRestore ? <Icons.Key /> : <Icons.LockClosed />}
     >
       {showPhraseRestore ? (
         <PhraseRestoreForm
@@ -307,79 +296,74 @@ const UnlockBranch: React.FC<{ onDone: () => void }> = ({ onDone }) => {
         />
       ) : (
         <>
-          <p className="mb-5 text-center text-sm text-[#7D7D7D] dark:text-grey-dark-600">
-            Enter your unlock password to open your files on this computer.
-          </p>
+          <PasswordField
+            label="Unlock Password"
+            value={password}
+            onChange={(v) => {
+              setPassword(v);
+              setError(null);
+            }}
+            errorMessage={error ?? undefined}
+            onSubmit={handleSubmit}
+            placeholder="Enter your unlock password"
+            autoComplete="current-password"
+            inputRef={inputRef}
+            autoFocus
+            readOnly={submitting}
+          />
 
-          <div className="flex flex-col gap-4">
-            <PasswordField
-              label="Unlock Password"
-              value={password}
-              onChange={(v) => {
-                setPassword(v);
-                setError(null);
-              }}
-              errorMessage={error ?? undefined}
-              onSubmit={handleSubmit}
-              placeholder="Enter your unlock password"
-              autoComplete="current-password"
-              inputRef={inputRef}
-              autoFocus
-              readOnly={submitting}
-            />
-
-            <button
-              type="button"
-              aria-expanded={showForgot}
-              aria-controls={forgotId}
-              className="self-start text-xs text-grey-50 underline hover:text-grey-30 dark:text-grey-dark-600 dark:hover:text-grey-dark-500"
-              onClick={() => setShowForgot((v) => !v)}
-            >
-              Forgot your password?
-            </button>
-            {showForgot && (
-              <div
-                id={forgotId}
-                className="flex flex-col gap-2 rounded-lg border border-primary-80 bg-primary-95 p-3 dark:border-primary-80/40 dark:bg-primary-50/10"
-              >
-                <p className="text-xs text-primary-40 dark:text-grey-dark-600">
-                  {canEscapeToSeedPhrase
-                    ? "We never see your unlock password, so we can't reset it. You can set a new one with your access key, or sign in with your access key instead."
-                    : "We never see your unlock password, so we can't reset it. If you have your recovery seed, you can use it to set a new one."}
-                </p>
-                <button
-                  type="button"
-                  className={LINK_BUTTON_CLASS}
-                  onClick={() => setShowPhraseRestore(true)}
-                >
-                  {canEscapeToSeedPhrase ? "Set a new password" : "Use your recovery seed"}
-                </button>
-                {canEscapeToSeedPhrase && (
+          <button
+            type="button"
+            aria-expanded={showForgot}
+            aria-controls={forgotId}
+            className={RECOVERY_LINK_CLASS}
+            onClick={() => setShowForgot((v) => !v)}
+          >
+            Forgot your password?
+          </button>
+          {showForgot && (
+            <RecoveryNote
+              id={forgotId}
+              action={
+                <>
                   <button
                     type="button"
-                    onClick={handleSeedPhraseEscape}
-                    className={LINK_BUTTON_CLASS}
+                    className={RECOVERY_LINK_CLASS}
+                    onClick={() => setShowPhraseRestore(true)}
                   >
-                    Sign in with your access key
+                    {canEscapeToSeedPhrase ? "Set a new password" : "Use your recovery seed"}
                   </button>
-                )}
-              </div>
-            )}
-
-            <Button
-              variant="primary"
-              size="auto"
-              onClick={handleSubmit}
-              disabled={!canSubmit}
-              loading={submitting}
-              className={PRIMARY_BUTTON_CLASS}
+                  {canEscapeToSeedPhrase && (
+                    <button
+                      type="button"
+                      onClick={handleSeedPhraseEscape}
+                      className={RECOVERY_LINK_CLASS}
+                    >
+                      Sign in with your access key
+                    </button>
+                  )}
+                </>
+              }
             >
-              {submitting ? "Unlocking…" : "Unlock"}
-            </Button>
-          </div>
+              {canEscapeToSeedPhrase
+                ? "We never see your unlock password, so we can't reset it. You can set a new one with your access key, or sign in with your access key instead."
+                : "We never see your unlock password, so we can't reset it. If you have your recovery seed, you can use it to set a new one."}
+            </RecoveryNote>
+          )}
+
+          <Button
+            type="button"
+            variant="primary"
+            size="gate"
+            onClick={handleSubmit}
+            disabled={!canSubmit}
+            loading={submitting}
+          >
+            {submitting ? "Unlocking…" : "Unlock"}
+          </Button>
         </>
       )}
-    </FramedDialog>
+    </Dialog>
   );
 };
 
@@ -430,55 +414,50 @@ const PhraseRestoreForm: React.FC<{
 
   return (
     <>
-      <p className="mb-5 text-center text-sm text-[#7D7D7D] dark:text-grey-dark-600">
-        Enter your {seedWords.name} and choose a new unlock password.
-      </p>
-      <div className="flex flex-col gap-4">
-        <MnemonicField
-          label={seedWords.title}
-          value={mnemonic}
-          onChange={(v) => {
-            setMnemonic(v);
-            setPhraseError(null);
-          }}
-          errorMessage={phraseError ?? undefined}
-          placeholder={seedWords.placeholder}
-          disabled={submitting}
-        />
-        <PasswordField
-          label="New Unlock Password"
-          value={next}
-          onChange={setNext}
-          placeholder="Enter a Strong Password"
-        />
-        <StrengthMeter strength={strength} />
-        <PasswordField
-          label="Confirm Password"
-          value={confirm}
-          onChange={setConfirm}
-          errorMessage={mismatch ? "Passwords do not match." : undefined}
-          onSubmit={handleSubmit}
-          placeholder="Confirm Your Password"
-        />
-        <Button
-          variant="primary"
-          size="auto"
-          onClick={handleSubmit}
-          disabled={!canSubmit}
-          loading={submitting}
-          className={PRIMARY_BUTTON_CLASS}
-        >
-          {submitting ? "Restoring..." : "Restore and Set Password"}
-        </Button>
-        <button
-          type="button"
-          onClick={onBack}
-          disabled={submitting}
-          className="self-center text-sm font-medium text-primary-50 underline hover:no-underline dark:text-primary-brand-dark"
-        >
-          Back to unlock password
-        </button>
-      </div>
+      <MnemonicField
+        label={seedWords.title}
+        value={mnemonic}
+        onChange={(v) => {
+          setMnemonic(v);
+          setPhraseError(null);
+        }}
+        errorMessage={phraseError ?? undefined}
+        placeholder={seedWords.placeholder}
+        disabled={submitting}
+      />
+      <PasswordField
+        label="New Unlock Password"
+        value={next}
+        onChange={setNext}
+        placeholder="Enter a Strong Password"
+      />
+      <StrengthMeter strength={strength} />
+      <PasswordField
+        label="Confirm Password"
+        value={confirm}
+        onChange={setConfirm}
+        errorMessage={mismatch ? "Passwords do not match." : undefined}
+        onSubmit={handleSubmit}
+        placeholder="Confirm Your Password"
+      />
+      <Button
+        type="button"
+        variant="primary"
+        size="gate"
+        onClick={handleSubmit}
+        disabled={!canSubmit}
+        loading={submitting}
+      >
+        {submitting ? "Restoring..." : "Restore and set password"}
+      </Button>
+      <button
+        type="button"
+        onClick={onBack}
+        disabled={submitting}
+        className={cn(RECOVERY_LINK_CLASS, "self-center")}
+      >
+        Back to unlock password
+      </button>
     </>
   );
 };
@@ -530,28 +509,25 @@ const UnknownBranch: React.FC<{ onRetry: () => Promise<void> }> = ({
   }, [onRetry]);
 
   return (
-    <FramedDialog
+    <Dialog
       open
-      onClose={() => {}}
-      preventClose
-      title="Check Your Connection"
-      icon={<WifiOff className="size-5 text-white" />}
-      maxWidth="max-w-[680px]"
+      onClose={stayOpen}
+      layer="gate"
+      header="center"
+      title="Check your connection"
+      subtitle="We couldn't reach the recovery service. Make sure you're online and try again."
+      icon={<WifiOff />}
+      onOpenAutoFocus={focusFirstControl}
     >
-      <p className="mb-5 text-center text-sm text-[#7D7D7D] dark:text-grey-dark-600">
-        We couldn&apos;t reach the recovery service. Make sure you&apos;re
-        online and try again.
-      </p>
-
       <Button
+        type="button"
         variant="primary"
-        size="auto"
+        size="gate"
         onClick={handleRetry}
         loading={retrying}
-        className={PRIMARY_BUTTON_CLASS}
       >
-        {retrying ? "Retrying..." : "Retry"}
+        {retrying ? "Retrying..." : "Try again"}
       </Button>
-    </FramedDialog>
+    </Dialog>
   );
 };

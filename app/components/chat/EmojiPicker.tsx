@@ -92,8 +92,8 @@ export default function EmojiPicker({ trigger, onPick, open, onOpenChange, quick
     cn(
       "rounded px-1.5 py-0.5 text-[11px] transition-colors",
       selected
-        ? "bg-primary-50 text-white dark:bg-primary-40 dark:text-white"
-        : "text-grey-60 hover:bg-grey-90 hover:text-grey-10 dark:text-grey-dark-700 dark:hover:bg-black-500 dark:hover:text-grey-light-100",
+        ? "bg-drive-accent text-white"
+        : "text-drive-text-muted hover:bg-drive-row-active hover:text-drive-text",
     );
 
   return (
@@ -116,7 +116,7 @@ export default function EmojiPicker({ trigger, onPick, open, onOpenChange, quick
                   key={char}
                   type="button"
                   onClick={() => pick(char)}
-                  className="rounded-md p-1 text-xl leading-none hover:bg-grey-90 dark:hover:bg-black-500"
+                  className="rounded-md p-1 text-xl leading-none hover:bg-drive-row-active"
                   aria-label={`React with ${char}`}
                 >
                   {char}
@@ -124,8 +124,8 @@ export default function EmojiPicker({ trigger, onPick, open, onOpenChange, quick
               ))}
             </div>
           ) : null}
-          <div className="mb-2 flex h-8 items-center gap-1.5 rounded-md border border-grey-80 bg-grey-light-600 px-2 dark:border-black-300 dark:bg-black-primary-bg">
-            <Search className="size-3.5 shrink-0 text-grey-60 dark:text-grey-dark-700" aria-hidden />
+          <div className="mb-2 flex h-8 items-center gap-1.5 rounded-md border border-drive-border bg-drive-muted px-2">
+            <Search className="size-3.5 shrink-0 text-drive-text-muted" aria-hidden />
             <input
               autoFocus
               value={query}
@@ -138,7 +138,7 @@ export default function EmojiPicker({ trigger, onPick, open, onOpenChange, quick
               }}
               placeholder="Search emoji"
               aria-label="Search emoji"
-              className="min-w-0 flex-1 bg-transparent text-xs text-grey-10 outline-none placeholder:text-grey-60 dark:text-grey-light-100 dark:placeholder:text-grey-dark-700"
+              className="min-w-0 flex-1 bg-transparent text-xs text-drive-text outline-none placeholder:text-drive-text-muted"
             />
           </div>
           {!query.trim() ? (
@@ -161,10 +161,10 @@ export default function EmojiPicker({ trigger, onPick, open, onOpenChange, quick
             aria-label="Emoji"
             tabIndex={0}
             onKeyDown={onGridKey}
-            className="grid max-h-[220px] grid-cols-8 gap-0.5 overflow-y-auto outline-none focus-visible:ring-2 focus-visible:ring-primary-50 dark:focus-visible:ring-primary-40"
+            className="grid max-h-[220px] grid-cols-8 gap-0.5 overflow-y-auto outline-none focus-visible:ring-2 focus-visible:ring-drive-accent"
           >
             {list.length === 0 ? (
-              <p className="col-span-8 py-6 text-center text-xs text-grey-60 dark:text-grey-dark-700">No emoji match</p>
+              <p className="col-span-8 py-6 text-center text-xs text-drive-text-muted">No emoji match</p>
             ) : (
               list.map((item, index) => (
                 <button
@@ -178,7 +178,7 @@ export default function EmojiPicker({ trigger, onPick, open, onOpenChange, quick
                   onClick={() => pick(item.char)}
                   className={cn(
                     "flex size-9 items-center justify-center rounded-md text-xl leading-none",
-                    index === active ? "bg-grey-90 dark:bg-black-500" : "hover:bg-grey-90 dark:hover:bg-black-500",
+                    index === active ? "bg-drive-muted" : "hover:bg-drive-row-active",
                   )}
                 >
                   {item.char}
@@ -187,7 +187,7 @@ export default function EmojiPicker({ trigger, onPick, open, onOpenChange, quick
             )}
           </div>
           {list[active] ? (
-            <p className="mt-1.5 truncate px-0.5 text-[11px] text-grey-60 dark:text-grey-dark-700">
+            <p className="mt-1.5 truncate px-0.5 text-[11px] text-drive-text-muted">
               <span className="mr-1">{list[active].char}</span>:{list[active].name}:
             </p>
           ) : null}

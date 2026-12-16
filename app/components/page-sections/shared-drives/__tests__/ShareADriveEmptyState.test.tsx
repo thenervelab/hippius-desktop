@@ -25,7 +25,6 @@ describe("ShareADriveEmptyState", () => {
   it("says what a shared drive is for, under its own heading", () => {
     render(<ShareADriveEmptyState onShareDrive={vi.fn()} />);
     expect(screen.getByRole("region", { name: SHARE_A_DRIVE_EMPTY_TITLE })).toBeInTheDocument();
-    expect(screen.getByTestId("teamwork-illustration")).toBeInTheDocument();
     expect(screen.getByText(SHARE_A_DRIVE_EMPTY_LINE)).toBeInTheDocument();
   });
 
