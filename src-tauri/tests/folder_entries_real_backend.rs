@@ -196,6 +196,7 @@ fn live_client(server_url: &str, bearer: &str, ss58: &str) -> HcfsClient {
         bearer_token: bearer.to_string(),
         accept_invalid_certs: false,
         billing_bypass_token: None,
+        edge_ci_secret: None,
         ss58_address: ss58.to_string(),
         folder_hash,
         read_timeout_ms: None,
