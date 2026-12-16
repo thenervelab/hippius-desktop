@@ -23,8 +23,8 @@
 
 import { useEffect } from "react";
 import { useSetAtom } from "jotai";
-import { listen } from "@tauri-apps/api/event";
 import { metadataStaleLabelsAtom } from "@/app/lib/global-atoms/unpinAtoms";
+import { onTauriEvent } from "@/app/lib/utils/tauriListeners";
 
 const METADATA_STALE = "hcfs_metadata_stale";
 const ACTIVITY_UPDATED = "hcfs_activity_updated";
@@ -34,8 +34,7 @@ interface MetadataStalePayload {
   reason: string;
 }
 
-// Mirror of Rust's `events::LabelPayload`. ACTIVITY_UPDATED now carries the
-// drive label (F35). Optional so a legacy label-less event degrades safely.
+// Mirror of Rust's `events::LabelPayload`.
 interface LabelPayload {
   label?: string;
 }
@@ -44,62 +43,26 @@ export function useMetadataStale() {
   const setStale = useSetAtom(metadataStaleLabelsAtom);
 
   useEffect(() => {
-    let cancelled = false;
-    let unlistenStale: (() => void) | null = null;
-    let unlistenActivity: (() => void) | null = null;
-
-    (async () => {
-      // 1. METADATA_STALE — add the label with the failure reason.
-      const staleHandle = await listen<MetadataStalePayload>(
-        METADATA_STALE,
-        (event) => {
-          if (cancelled) return;
-          setStale((prev) => {
-            const next = new Map(prev);
-            next.set(event.payload.label, event.payload.reason);
-            return next;
-          });
-        }
-      );
-      if (cancelled) {
-        staleHandle();
-        return;
-      }
-      unlistenStale = staleHandle;
-
-      // 2. ACTIVITY_UPDATED — clear the stale entry for the one drive whose
-      //    activity changed (F35). The Rust event now carries the drive
-      //    `label`, so a successful reconcile/sync for drive B no longer
-      //    wipes drive A's banner; if a label re-enters the stale state it
-      //    re-fires its own METADATA_STALE on the next bounded-retry
-      //    failure. Defensive fallback: a label-less event (legacy/untyped)
-      //    clears the whole map so a banner can't get stuck.
-      const activityHandle = await listen<LabelPayload>(
-        ACTIVITY_UPDATED,
-        (event) => {
-          if (cancelled) return;
-          const label = event.payload?.label;
-          setStale((prev) => {
-            if (prev.size === 0) return prev;
-            if (label === undefined) return new Map();
-            if (!prev.has(label)) return prev;
-            const next = new Map(prev);
-            next.delete(label);
-            return next;
-          });
-        }
-      );
-      if (cancelled) {
-        activityHandle();
-        return;
-      }
-      unlistenActivity = activityHandle;
-    })();
-
+    const stopStale = onTauriEvent<MetadataStalePayload>(METADATA_STALE, ({ payload }) => {
+      setStale((prev) => new Map(prev).set(payload.label, payload.reason));
+    });
+    // Only the drive whose activity changed is cleared, so one drive's success
+    // never hides another's warning. An event that names no drive clears them
+    // all, rather than leave a warning nothing can take away.
+    const stopActivity = onTauriEvent<LabelPayload>(ACTIVITY_UPDATED, ({ payload }) => {
+      const label = payload?.label;
+      setStale((prev) => {
+        if (prev.size === 0) return prev;
+        if (label === undefined) return new Map();
+        if (!prev.has(label)) return prev;
+        const next = new Map(prev);
+        next.delete(label);
+        return next;
+      });
+    });
     return () => {
-      cancelled = true;
-      if (unlistenStale) unlistenStale();
-      if (unlistenActivity) unlistenActivity();
+      stopStale();
+      stopActivity();
     };
   }, [setStale]);
 }

@@ -5,10 +5,8 @@ import TimeAgo from "react-timeago";
 import { IconComponent } from "@/app/lib/types";
 import { cn } from "@/app/lib/utils";
 import NotificationContextMenu from "./NotificationContextMenu";
-import { useSetAtom } from "jotai";
-import { deleteNotification } from "@/app/lib/helpers/notificationsDb";
 import { notificationCategoryLabel } from "@/app/lib/helpers/notificationCategories";
-import { refreshUnreadCountAtom } from "@/components/page-sections/notifications/notificationStore";
+import { useDeleteNotification } from "./useDeleteNotification";
 import { Trash2 } from "lucide-react";
 
 /** An unread notification about money is marked red, the rest blue. */
@@ -29,7 +27,6 @@ interface NotificationItemProps {
   selected?: boolean;
   onClick?: () => void;
   onReadStatusChange?: (id: number, isUnread: boolean) => void;
-  onRefresh?: () => void;
 }
 
 const NotificationItem: React.FC<NotificationItemProps> = ({
@@ -43,11 +40,9 @@ const NotificationItem: React.FC<NotificationItemProps> = ({
   selected = false,
   onClick,
   onReadStatusChange,
-  onRefresh,
 }) => {
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
-  const [isArchiving, setIsArchiving] = useState(false);
-  const refreshUnread = useSetAtom(refreshUnreadCountAtom);
+  const { deleting, remove } = useDeleteNotification(id);
 
   const warning = WARNING_TYPES.has(notificationType);
 
@@ -62,20 +57,6 @@ const NotificationItem: React.FC<NotificationItemProps> = ({
     setContextMenu({ x: e.clientX, y: e.clientY });
   };
 
-  const handleDelete = async (e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (!id) return;
-    try {
-      setIsArchiving(true);
-      await new Promise((r) => setTimeout(r, 160));
-      await deleteNotification(id);
-      await refreshUnread();
-      if (onRefresh) onRefresh();
-    } catch (error) {
-      console.error("Failed to delete notification:", error);
-    }
-  };
-
   return (
     <>
       <div
@@ -86,7 +67,7 @@ const NotificationItem: React.FC<NotificationItemProps> = ({
             : unread
               ? "bg-drive-row-unread hover:bg-drive-row-active"
               : "hover:bg-drive-row-active",
-          isArchiving && "scale-[0.98] opacity-0 transition-all duration-150",
+          deleting && "scale-[0.98] opacity-0 transition-all duration-150",
         )}
         onClick={onClick}
         onContextMenu={handleContextMenu}
@@ -135,7 +116,10 @@ const NotificationItem: React.FC<NotificationItemProps> = ({
           <button
             type="button"
             className="absolute inset-0 flex items-center justify-center rounded-md text-drive-text-subtle opacity-0 transition-opacity duration-150 hover:text-drive-danger focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent/40 group-focus-within:opacity-100 group-hover:opacity-100"
-            onClick={handleDelete}
+            onClick={(e) => {
+              e.stopPropagation();
+              void remove();
+            }}
             aria-label={`Delete ${notificationText}`}
             title="Delete notification"
           >
@@ -151,12 +135,7 @@ const NotificationItem: React.FC<NotificationItemProps> = ({
           isUnread={unread}
           onClose={() => setContextMenu(null)}
           onToggleReadStatus={handleReadStatusToggle}
-          notificationId={id}
-          onArchived={() => {
-            setContextMenu(null);
-            if (onRefresh) onRefresh();
-          }}
-          onArchiveStart={() => setIsArchiving(true)}
+          onDelete={id === undefined ? undefined : () => void remove()}
         />
       )}
     </>

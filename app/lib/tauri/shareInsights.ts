@@ -119,7 +119,7 @@ export interface ShareComment {
   createdAt: string;
   /**
    * Replies under it, oldest first. Only once the server has replies
-   * (`share_comment_replies`, hcfs #804); Rust sends none yet, and the sheet
+   * (`share_comment_replies`); Rust sends none yet, and the sheet
    * draws none without the capability.
    */
   replies?: ShareCommentReply[];
@@ -152,7 +152,7 @@ export interface ShareCommentMention {
   you: boolean;
 }
 
-/** A reply under a comment, the owner's own marked so (hcfs #804). */
+/** A reply under a comment, the owner's own marked so. */
 export interface ShareCommentReply {
   id: string;
   text: string | null;
@@ -322,7 +322,7 @@ export interface CaptureOpenInsights {
   fileName: string;
 }
 
-/** One visit of one viewer (hcfs #1415). */
+/** One visit of one viewer. */
 export interface ViewerVisit {
   startedAt: string;
   lastSeenAt: string;
