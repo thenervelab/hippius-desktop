@@ -63,8 +63,14 @@ const TicketMessageComponent: React.FC<TicketMessageProps> = ({
         // 240px). Without the w-full fallback the rigid 264px would
         // overflow that 240px parent and clip text against the border.
         "flex flex-col gap-2 w-full max-w-[264px] min-w-0",
+        // Yours sit on the accent tint, the team's on the muted surface, so
+        // the two sides read apart without the author line.
         showContainer &&
-          "overflow-hidden border border-drive-border bg-drive-surface px-3 py-3 shadow-bevel",
+          "overflow-hidden border px-3 py-3 shadow-bevel",
+        showContainer &&
+          (isStaff
+            ? "border-drive-border bg-drive-muted"
+            : "border-drive-accent/30 bg-drive-accent-soft"),
         showContainer &&
           (isStaff
             ? "rounded-br-[12px] rounded-tl-[12px] rounded-tr-[12px]"
