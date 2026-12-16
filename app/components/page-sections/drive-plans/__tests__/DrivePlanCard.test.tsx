@@ -76,7 +76,7 @@ describe("DrivePlanCard price", () => {
   // The line that replaced it is the one the plan is actually chosen on.
   it("still names the storage the plan grants", () => {
     renderCard(plan());
-    expect(screen.getByText(/storage on Hippius/i)).toBeTruthy();
+    expect(screen.getByText("2 TB storage")).toBeTruthy();
   });
 });
 

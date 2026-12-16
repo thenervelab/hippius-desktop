@@ -1,7 +1,7 @@
 // Pins the inner spacing of the Billing balance card.
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import "@testing-library/jest-dom";
 
 const creditsMocks = vi.hoisted(() => ({
@@ -38,7 +38,7 @@ beforeEach(() => {
 });
 
 describe("billing widget layout", () => {
-  it("gives the credits card inner panel padding and a gap between the stat and the button", () => {
+  it("pads the balance card, with a gap between the figure and its refresh line", () => {
     render(<CreditsWidget />);
 
     // Quoted as money, rounded to the cent, not as a six-decimal token amount.
@@ -47,12 +47,8 @@ describe("billing widget layout", () => {
       screen.getByRole("button", { name: /top up/i }),
     ).toBeInTheDocument();
 
-    const panel = screen.getByRole("button", {
-      name: /top up/i,
-    }).parentElement;
-    expect(panel?.className).toContain("gap-4");
-    expect(panel?.className).toContain("px-4");
-    expect(panel?.className).toContain("py-4");
-    expect(panel?.className).not.toMatch(/(?:^|\s)p-3(?:\s|$)/);
+    const card = screen.getByRole("region", { name: "Account Balance" });
+    expect(card).toHaveClass("gap-4", "p-4");
+    expect(within(card).getByRole("button", { name: "Refresh account balance" })).toBeInTheDocument();
   });
 });

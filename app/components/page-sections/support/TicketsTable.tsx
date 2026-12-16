@@ -17,7 +17,6 @@ import {
   Td,
   SkeletonTableRow,
 } from "@/components/ui/table";
-import { cn } from "@/lib/utils";
 import NoEntriesFound from "@/components/ui/NoEntriesFound";
 import StatusBadge from "./StatusBadge";
 import CategoryBadge from "./CategoryBadge";

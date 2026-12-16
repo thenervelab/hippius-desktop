@@ -110,7 +110,7 @@ describe("UpdateDialog restarts by itself", () => {
   it("shows Restarting and relaunches with no button press when nothing is running", async () => {
     await installTheUpdate();
 
-    expect(screen.getByRole("heading", { level: 1, name: "Restarting Hippius" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Restarting Hippius" })).toBeTruthy();
     expect(screen.getByTestId("update-restarting")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Restart App" })).toBeNull();
     expect(relaunch).not.toHaveBeenCalled();

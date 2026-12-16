@@ -69,7 +69,7 @@ describe("PaymentMethodChoice", () => {
   it("explains the selected rail under the tiles, not inside them", () => {
     const { rerender } = renderChoice({ value: "card" });
     expect(screen.getByText(/Checkout opens on Stripe/i)).toBeTruthy();
-    expect(screen.queryByText(/Hippius balance/i)).toBeNull();
+    expect(screen.queryByText(/Charged from your/i)).toBeNull();
 
     rerender(
       <PaymentMethodChoice
@@ -79,7 +79,7 @@ describe("PaymentMethodChoice", () => {
         onChange={vi.fn()}
       />,
     );
-    expect(screen.getByText(/Charged from your Hippius balance/i)).toBeTruthy();
+    expect(screen.getByText("Charged from your Account Balance.")).toBeTruthy();
     expect(screen.queryByText(/Checkout opens on Stripe/i)).toBeNull();
   });
 
