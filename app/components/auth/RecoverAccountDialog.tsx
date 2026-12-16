@@ -131,7 +131,7 @@ export function RecoverAccountDialog({
       const found = await invoke<RecoverableAccount[]>("list_recoverable_accounts", { mnemonic: phrase });
       if (found.length === 0) {
         setError(
-          "This mnemonic isn't registered to recover any account. On a device where you're still signed in, enable recovery in Settings → Recovery first."
+          "This mnemonic isn't registered to recover any account. On a device where you're still signed in, enable recovery in Settings → Security first."
         );
         return;
       }

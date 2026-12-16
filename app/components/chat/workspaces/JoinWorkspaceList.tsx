@@ -63,9 +63,9 @@ export default function JoinWorkspaceList({ client, invites, inCommunity, onJoin
   return (
     <div className={cn("flex flex-col gap-3 font-geist", className)}>
       <div>
-        <p className="text-sm font-medium leading-5 text-grey-dark-800 dark:text-grey-dark-200">Invitations</p>
+        <p className="text-sm font-medium leading-5 text-drive-text-body">Invitations</p>
         {invites.length === 0 ? (
-          <p className="mt-1.5 rounded-[10px] border border-dashed border-grey-80 px-3 py-3 text-xs text-grey-60 dark:border-black-300 dark:text-grey-dark-700">
+          <p className="mt-1.5 rounded-field border border-dashed border-drive-border px-3 py-3 text-xs text-drive-text-muted">
             No pending invitations. Ask a workspace admin to invite you by handle or send you a link.
           </p>
         ) : (
@@ -73,13 +73,13 @@ export default function JoinWorkspaceList({ client, invites, inCommunity, onJoin
             {invites.map((invite) => (
               <li
                 key={invite.id}
-                className="flex items-center gap-2.5 rounded-[10px] border border-grey-80 bg-grey-light-600 px-3 py-2 dark:border-black-300 dark:bg-black-primary-bg"
+                className="flex items-center gap-2.5 rounded-field border border-drive-border bg-drive-muted px-3 py-2"
               >
                 <WorkspaceAvatar client={client} name={invite.name} avatarMxc={invite.avatarMxc} size={32} />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium text-grey-10 dark:text-grey-light-100" title={invite.name}>{invite.name}</p>
+                  <p className="truncate text-sm font-medium text-drive-text" title={invite.name}>{invite.name}</p>
                   {invite.inviterId ? (
-                    <p className="truncate text-[11px] text-grey-60 dark:text-grey-dark-700">
+                    <p className="truncate text-[11px] text-drive-text-muted">
                       Invited by {client.getUser(invite.inviterId)?.displayName ?? invite.inviterId}
                     </p>
                   ) : null}
@@ -98,7 +98,7 @@ export default function JoinWorkspaceList({ client, invites, inCommunity, onJoin
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="size-8 text-grey-60 dark:text-grey-dark-700"
+                  className="size-8 text-drive-text-muted"
                   disabled={busy !== null}
                   onClick={() => respond(invite, false)}
                   aria-label={`Decline invitation to ${invite.name}`}
@@ -113,20 +113,20 @@ export default function JoinWorkspaceList({ client, invites, inCommunity, onJoin
 
       {!inCommunity ? (
         <div>
-          <p className="text-sm font-medium leading-5 text-grey-dark-800 dark:text-grey-dark-200">Public</p>
+          <p className="text-sm font-medium leading-5 text-drive-text-body">Public</p>
           <button
             type="button"
             onClick={browseCommunity}
             disabled={busy !== null || !communitySpaceAlias}
-            className="mt-1.5 flex w-full items-center gap-2.5 rounded-[10px] border border-grey-80 bg-white px-3 py-2.5 text-left outline-none transition-colors hover:border-grey-70 hover:bg-grey-light-600 focus-visible:ring-2 focus-visible:ring-primary-50 disabled:opacity-60 dark:border-black-300 dark:bg-black-300 dark:hover:border-grey-dark-500 dark:hover:bg-black-500 dark:focus-visible:ring-primary-40"
+            className="mt-1.5 flex w-full items-center gap-2.5 rounded-field border border-drive-border bg-drive-surface px-3 py-2.5 text-left outline-none transition-colors hover:border-drive-border-strong hover:bg-drive-row-active focus-visible:ring-2 focus-visible:ring-drive-accent disabled:opacity-60"
             aria-busy={busy === "community"}
           >
-            <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary-50/10 text-primary-50 dark:bg-primary-40/15 dark:text-primary-40">
+            <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-drive-accent/10 text-drive-accent-link">
               <Globe className="size-4" aria-hidden />
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block text-sm font-medium text-grey-10 dark:text-grey-light-100">Browse the Hippius community</span>
-              <span className="block text-[11px] text-grey-60 dark:text-grey-dark-700">
+              <span className="block text-sm font-medium text-drive-text">Browse the Hippius community</span>
+              <span className="block text-[11px] text-drive-text-muted">
                 Open to everyone on Hippius: announcements, support, and the people building here.
               </span>
             </span>

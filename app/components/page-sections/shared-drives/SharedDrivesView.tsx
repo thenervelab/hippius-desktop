@@ -3,10 +3,10 @@
 // The Shared Drives page: every drive that is shared, and the only place
 // shared drives are listed. One list, as the web console reads it: this
 // account's own drives with people in them or links out (marked Owner),
-// then the drives and folders other accounts invited it into. Quiet
-// underline tabs narrow it to one kind ("Shared with you", "Shared by
-// you") once anything is listed, and the total size and file count of what the
-// list shows sit on the right of that row. Own drives are drawn by the Drive
+// then the drives and folders other accounts invited it into. A filter
+// narrows it to one kind ("Shared with you", "Shared by you") once anything
+// is listed, beside the total size and file count of what the list shows.
+// Own drives are drawn by the Drive
 // page's own folder list, and the others by "Shared with me"'s rows, so a
 // drive looks and behaves the same here as everywhere else.
 //
@@ -19,7 +19,7 @@
 //
 // The list never claims more than it knows: skeleton rows until both kinds
 // answer, an error with Try again when one could not be loaded (never "none
-// shared"), and an empty state per tab that says what goes there.
+// shared"), and an empty state per filter that says what goes there.
 //
 // One dialog at a time throughout: the picker closes before the Share dialog
 // opens. The Share dialog and Manage access
@@ -29,11 +29,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAtomValue, useSetAtom } from "jotai";
-import { AlertCircle, UserPlus, Users } from "lucide-react";
+import { UserPlus, Users } from "lucide-react";
 
 import { Icons, Skeleton } from "@/components/ui";
-import { Button } from "@/components/ui/button";
-import UnderlineTabs from "@/components/ui/tabs/UnderlineTabs";
 import { Pagination } from "@/components/ui/table";
 import type { ActionItem } from "@/components/ui/alt-table/TableActionMenu";
 import FolderList from "@/components/page-sections/drive/folder-list/FolderList";
@@ -44,6 +42,7 @@ import { resolveFolderListPage } from "@/components/page-sections/drive/folder-l
 import { sharingGate } from "@/components/page-sections/drive/share-dialog/shareDialogState";
 import StorageStateList from "@/components/page-sections/drive/storage-stats";
 import ShareDriveFlow from "@/components/page-sections/drive/share-drive-picker/ShareDriveFlow";
+import LinksNotice from "@/components/page-sections/shares/links/LinksNotice";
 import { SharedWithMeSection } from "@/components/page-sections/settings/multi-folder-sync";
 import FolderRowSkeleton from "@/components/page-sections/settings/multi-folder-sync/FolderRowSkeleton";
 import { useDriveMemberships } from "@/components/page-sections/settings/multi-folder-sync/useDriveMemberships";
@@ -61,11 +60,12 @@ import { shareDialogAtom, shareDriveModalAtom } from "@/app/lib/global-atoms/sha
 import { triggerSyncPathRefreshAtom } from "@/app/lib/global-atoms/unpinAtoms";
 import type { RemoteFolder, SyncFolder } from "@/app/lib/types/sync-folder";
 import { formatBytes } from "@/lib/utils/formatBytes";
-import { cn } from "@/lib/utils";
 
 import ShareADriveButton from "./ShareADriveButton";
 import ShareADriveEmptyState, { SharedDrivesLoadError } from "./ShareADriveEmptyState";
-import { TRY_AGAIN_LABEL, sharedDrivesPartialErrorLine } from "./sharedDrivesCopy";
+import SharedDrivesFilterMenu from "./SharedDrivesFilterMenu";
+import { SHARED_LIST_CARD } from "./SharedState";
+import { sharedDrivesPartialErrorLine } from "./sharedDrivesCopy";
 import {
   SHARED_DRIVES_PAGE_SIZE,
   effectiveSharedDrivesFilter,
@@ -88,16 +88,15 @@ import {
   type SharedDrivesFilter,
 } from "./sharedDrivesState";
 
-export const SHARED_DRIVES_TABS_LABEL = "Filter shared drives";
 export const TOTAL_SIZE_LABEL = "Total size:";
 
 export interface SharedDrivesViewProps {
   /**
-   * Draws the page header with the page's actions ("Share a drive") on its
-   * right. The page passes its `PageHeader`; without it the actions render
-   * on their own row.
+   * Draws the page's head around its action ("Share a drive") and the list's
+   * own controls (the totals and the filter). The page passes
+   * `SharedPageHead`; without it they render on a row of their own.
    */
-  renderHeader?: (_actions: React.ReactNode) => React.ReactNode;
+  renderHeader?: (_actions: React.ReactNode, _controls: React.ReactNode) => React.ReactNode;
 }
 
 export default function SharedDrivesView({ renderHeader }: SharedDrivesViewProps = {}) {
@@ -336,47 +335,43 @@ export default function SharedDrivesView({ renderHeader }: SharedDrivesViewProps
       <Skeleton width={180} height={12} className="rounded" />
     );
 
+  const controls = (
+    <>
+      {totalsShown && <div data-testid="shared-drives-totals">{stats}</div>}
+      {tabsShown && (
+        <SharedDrivesFilterMenu
+          value={applied}
+          onChange={changeFilter}
+          options={[
+            { value: "all", label: "All", count: sharedDrivesTabCount([byYou, withYou]) },
+            { value: "with-you", label: "Shared with you", count: sharedDrivesTabCount([withYou]) },
+            { value: "by-you", label: "Shared by you", count: sharedDrivesTabCount([byYou]) },
+          ]}
+        />
+      )}
+    </>
+  );
+
   return (
     <>
       {renderHeader ? (
-        renderHeader(shareButton)
+        renderHeader(shareButton, controls)
       ) : (
-        <div className="flex justify-end px-3 py-3">{shareButton}</div>
+        <div className="flex items-center justify-end gap-3 px-3 py-3">
+          {controls}
+          {shareButton}
+        </div>
       )}
 
-      <div className="flex w-full flex-col gap-2 px-3 pb-6">
-        {/* The totals take a line of their own above the tabs in a narrow
-            column, and the right end of the tabs row from @2xl. Without
-            tabs there is nothing to share a row with, so they keep this
-            line at every width. */}
-        {totalsShown && (
-          <div
-            data-testid="shared-drives-totals"
-            className={cn("flex min-h-5 items-center", tabsShown ? "@2xl:hidden" : "@2xl:justify-end")}
-          >
-            {stats}
-          </div>
-        )}
-        {tabsShown && (
-          <UnderlineTabs
-            ariaLabel={SHARED_DRIVES_TABS_LABEL}
-            value={applied}
-            onChange={changeFilter}
-            trailing={totalsShown ? <div className="hidden @2xl:block">{stats}</div> : undefined}
-            tabs={[
-              { key: "all", label: "All", count: sharedDrivesTabCount([byYou, withYou]) },
-              {
-                key: "with-you",
-                label: "Shared with you",
-                shortLabel: "With you",
-                count: sharedDrivesTabCount([withYou]),
-              },
-              { key: "by-you", label: "Shared by you", shortLabel: "By you", count: sharedDrivesTabCount([byYou]) },
-            ]}
+      <div className="flex w-full flex-col gap-3 px-3 pb-6">
+        {content.kind === "rows" && content.failed.length > 0 && (
+          <LinksNotice
+            testId="shared-drives-partial-error"
+            message={sharedDrivesPartialErrorLine(content.failed)}
+            onRetry={retry}
           />
         )}
-
-        <div className="overflow-hidden rounded-[8px] border border-grey-dark-100 bg-white shadow-[0px_1px_1.1px_rgba(0,0,0,0.04)] dark:border-black-300 dark:bg-black-600">
+        <div className={SHARED_LIST_CARD}>
           {content.kind === "empty" ? (
             <ShareADriveEmptyState
               scope={content.scope}
@@ -393,28 +388,7 @@ export default function SharedDrivesView({ renderHeader }: SharedDrivesViewProps
               ))}
             </div>
           ) : (
-            <div className="flex flex-col [&>*+*]:border-t [&>*+*]:border-grey-dark-100 dark:[&>*+*]:border-black-300">
-              {content.failed.length > 0 && (
-                <div
-                  role="alert"
-                  data-testid="shared-drives-partial-error"
-                  className="flex flex-col gap-2 bg-error-100/30 px-3 py-2.5 sm:flex-row sm:items-center dark:bg-error-30/10"
-                >
-                  <p className="flex min-w-0 flex-1 items-start gap-2 text-xs leading-5 text-grey-30 dark:text-grey-dark-700">
-                    <AlertCircle className="mt-0.5 size-4 shrink-0 text-error-70" aria-hidden />
-                    <span className="min-w-0 break-words">{sharedDrivesPartialErrorLine(content.failed)}</span>
-                  </p>
-                  <Button
-                    type="button"
-                    variant="raised"
-                    size="auto"
-                    onClick={retry}
-                    className="h-[28px] shrink-0 self-start rounded-[6px] px-3 text-xs font-medium sm:self-auto"
-                  >
-                    {TRY_AGAIN_LABEL}
-                  </Button>
-                </div>
-              )}
+            <div className="flex flex-col [&>*+*]:border-t [&>*+*]:border-drive-border">
               {pageRows.length > 0 && (
                 <FolderList
                   bare
