@@ -47,7 +47,7 @@ function ChatBody() {
     case "connecting":
       return (
         <div
-          className="flex h-full min-h-[480px] w-full items-center justify-center p-6 text-sm text-grey-60 dark:text-grey-dark-700"
+          className="flex h-full min-h-[480px] w-full items-center justify-center p-6 text-sm text-drive-text-muted"
           role="status"
         >
           Connecting to chat…
@@ -98,12 +98,12 @@ function Unavailable({
   return (
     <div className="flex h-full min-h-[480px] w-full items-center justify-center p-6">
       <div className="flex max-w-md flex-col items-center text-center">
-        <h2 className="text-lg font-medium text-grey-10 dark:text-grey-light-100">
+        <h2 className="text-lg font-medium text-drive-text">
           Chat is unavailable
         </h2>
         <p
           role="alert"
-          className="mt-2 text-sm text-grey-60 dark:text-grey-dark-700"
+          className="mt-2 text-sm text-drive-text-muted"
         >
           {message}
         </p>

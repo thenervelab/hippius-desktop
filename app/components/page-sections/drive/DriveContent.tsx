@@ -83,6 +83,8 @@ interface DriveContentProps {
   currentSubfolderPath?: string | null;
   /** Where the menu's New Folder creates; defaults to the main drive. */
   newFolderTarget?: NewFolderTarget;
+  /** The open drive takes nothing from this account, so "+ New" asks for another. */
+  readOnly?: boolean;
   /**
    * Show the Added by column in list view. Same gate as the Added by
    * filter: only inside a shared drive (or shared folder context).
@@ -122,6 +124,7 @@ const DriveContent: FC<DriveContentProps> = ({
   drivePathsByLabel,
   currentSubfolderPath,
   newFolderTarget,
+  readOnly = false,
   showUploadedBy = false,
   driveOwnerSs58,
   driveOwnerName,
@@ -219,7 +222,7 @@ const DriveContent: FC<DriveContentProps> = ({
   // A browsed drive has no local sync root, so the local upload handlers
   // are withheld from this view — which left its menu with nothing but
   // New Folder. Its uploads go straight to the server instead, through
-  // the same actions the remote toolbar buttons run.
+  // `useRemoteUploadActions`, as the New menus' do.
   const remoteTarget = newFolderTarget?.kind === "remote" ? newFolderTarget : null;
   const remoteFile = useRemoteFileUpload({
     label: remoteTarget?.label ?? null,
@@ -260,6 +263,7 @@ const DriveContent: FC<DriveContentProps> = ({
       onSyncFolder: isRecentFiles || listsDrives ? onAddSyncFolder : undefined,
       uploadsBlocked: isStorageFull,
       newFolderTarget,
+      readOnly,
     }),
     [
       remoteTarget,
@@ -272,6 +276,7 @@ const DriveContent: FC<DriveContentProps> = ({
       listsDrives,
       onAddSyncFolder,
       newFolderTarget,
+      readOnly,
       isStorageFull,
     ],
   );

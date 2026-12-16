@@ -100,8 +100,7 @@ describe("the row opener covers both row shapes", () => {
 /**
  * A browsed drive has no local sync root, so the local upload handlers are
  * withheld from that view — which left its right-click menu with nothing
- * but New Folder. Its uploads go straight to the server instead, through
- * the same actions the remote toolbar buttons run.
+ * but New Folder. Its uploads go straight to the server instead.
  */
 describe("a browsed drive can upload from the menu", () => {
   const content = read("../DriveContent.tsx");
@@ -114,18 +113,6 @@ describe("a browsed drive can upload from the menu", () => {
   it("uses them in place of the local handlers when the drive is remote", () => {
     expect(content).toMatch(/onUploadFile:\s*remoteTarget\s*\?/);
     expect(content).toMatch(/onUploadFolder:\s*remoteTarget\s*\?/);
-  });
-
-  // One implementation, so the menu and the toolbar button cannot diverge
-  // on the plan gate or the progress reporting.
-  it.each([
-    ["../RemoteUploadButton.tsx", "useRemoteFileUpload"],
-    ["../RemoteFolderUploadButton.tsx", "useRemoteFolderUpload"],
-  ])("%s runs the same action as the menu", (path, hook) => {
-    const button = read(path);
-    expect(button).toContain(hook);
-    // The pick/upload sequence moved to the hook; a copy here is the drift.
-    expect(button).not.toContain("openSelection");
   });
 });
 

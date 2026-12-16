@@ -57,10 +57,10 @@ function StepIndicator({
             aria-current={active ? "step" : undefined}
             onClick={() => onSelect(s)}
             className={cn(
-              "h-1 w-8 rounded-full transition-colors",
+              "h-1 w-8 rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent/40",
               active
-                ? "bg-[#3167dd]"
-                : "bg-grey-80 hover:bg-grey-70 dark:bg-[#3a3a3a] dark:hover:bg-[#4a4a4a]"
+                ? "bg-drive-accent"
+                : "bg-drive-nav-active hover:bg-drive-text-subtle"
             )}
           />
         );
@@ -265,7 +265,7 @@ function Step1Warning({
 }) {
   return (
     <>
-      <p className="mb-5 text-center text-sm font-medium text-[#4F4F4F] dark:text-grey-dark-300">
+      <p className="mb-5 text-center text-body-03 text-drive-text-muted">
         Your recovery seed is the only way to restore access to your account
         and encrypted files.
       </p>
@@ -275,10 +275,10 @@ function Step1Warning({
           {tips.map(({ icon: Icon, text }, i) => (
             <div
               key={i}
-              className="flex items-center gap-3 rounded-[8px] border border-grey-80 bg-[#fafafa] p-3 dark:border-[#3a3a3a] dark:bg-[#2a2a2a]"
+              className="flex items-center gap-3 rounded-lg border border-drive-border bg-drive-muted p-3"
             >
-              <Icon className="size-4 flex-shrink-0 text-[#4F4F4F] dark:text-grey-dark-300" />
-              <span className="text-sm font-medium text-[#4F4F4F] dark:text-grey-dark-300">
+              <Icon className="size-4 flex-shrink-0 text-drive-icon" />
+              <span className="text-body-03 text-drive-text">
                 {text}
               </span>
             </div>
@@ -287,14 +287,14 @@ function Step1Warning({
 
         <div className="flex flex-col gap-1.5">
           <div className="flex items-center gap-1.5">
-            <OctagonAlert className="size-4 text-[#feb101]" />
-            <p className="font-geist text-[14px] leading-[1.109] tracking-[-0.28px] font-medium text-black dark:text-white">
+            <OctagonAlert className="size-4 text-drive-warning" />
+            <p className="text-body-03 text-drive-text">
               Important
             </p>
           </div>
           <div className="flex items-start gap-2">
-            <ArrowRight className="mt-0.5 size-4 flex-shrink-0 text-[#E3E3E3] dark:text-[#3a3a3a]" />
-            <p className="font-geist text-[14px] leading-[1.4] tracking-[-0.28px] text-[#4F4F4F] dark:text-grey-dark-600">
+            <ArrowRight className="mt-0.5 size-4 flex-shrink-0 text-drive-text-subtle" />
+            <p className="text-body-03 text-drive-text-muted">
               Make sure no one is watching your screen before proceeding.
               Anyone with these words gains full access to your account and
               files.
@@ -304,14 +304,8 @@ function Step1Warning({
 
         <Button
           variant="primary"
-          size="auto"
+          size="gate"
           onClick={onNext}
-          className={cn(
-            "h-[52px] w-full rounded-[6px] border text-base",
-            "border-[#3167DD] bg-[#3167DD] text-white",
-            "hover:bg-[#2454c4] hover:border-[#2454c4]",
-            "dark:hover:bg-[#2a5ad0] dark:hover:border-[#2a5ad0]"
-          )}
         >
           I Understand, Show My Recovery Seed
         </Button>
@@ -364,13 +358,13 @@ function Step2Reveal({
 
   return (
     <>
-      <p className="mb-5 text-center text-sm text-[#7D7D7D] dark:text-grey-dark-600">
+      <p className="mb-5 text-center text-body-03 text-drive-text-muted">
         Write down each word in order and store it somewhere safe.
       </p>
 
       <div className="flex flex-col gap-4">
         {/* Word grid */}
-        <div className="relative rounded-[8px] border border-grey-80 bg-[#fafafa] p-4 dark:border-[#3a3a3a] dark:bg-[#2a2a2a]">
+        <div className="relative rounded-lg border border-drive-border bg-drive-muted p-4">
           <div
             className={cn(
               "grid grid-cols-3 gap-2 transition-all duration-200",
@@ -380,12 +374,12 @@ function Step2Reveal({
             {words.map((word, index) => (
               <div
                 key={index}
-                className="flex items-center gap-2 rounded-md border border-grey-80 bg-white px-3 py-2 dark:border-[#3a3a3a] dark:bg-[#1a1a1a]"
+                className="flex items-center gap-2 rounded-md border border-drive-border bg-drive-surface px-3 py-2"
               >
-                <span className="w-5 text-right font-mono text-xs text-grey-40 dark:text-grey-dark-600">
+                <span className="w-5 text-right font-mono text-body-04 text-drive-text-muted">
                   {index + 1}.
                 </span>
-                <span className="text-sm font-medium text-grey-10 dark:text-white">
+                <span className="text-body-03 text-drive-text">
                   {word}
                 </span>
               </div>
@@ -396,11 +390,11 @@ function Step2Reveal({
             <button
               type="button"
               onClick={onToggleShow}
-              className="absolute inset-0 flex items-center justify-center rounded-[8px] bg-[#fafafa]/60 dark:bg-[#2a2a2a]/60"
+              className="absolute inset-0 flex items-center justify-center rounded-lg bg-drive-muted/60"
             >
-              <div className="flex items-center gap-2 rounded-md border border-grey-80 bg-white px-4 py-2 dark:border-[#3a3a3a] dark:bg-[#1a1a1a]">
-                <EyeOff className="size-4 text-grey-30 dark:text-grey-dark-300" />
-                <span className="text-sm font-medium text-grey-20 dark:text-white">
+              <div className="flex items-center gap-2 rounded-md border border-drive-border bg-drive-surface px-4 py-2">
+                <EyeOff className="size-4 text-drive-icon" />
+                <span className="text-body-03 text-drive-text">
                   Hidden
                 </span>
               </div>
@@ -411,57 +405,54 @@ function Step2Reveal({
         {/* Action row */}
         <div className="flex flex-wrap gap-2">
           <Button
-            variant="defaultStable"
-            size="auto"
+            variant="secondary"
+            size="compact"
             onClick={onToggleShow}
-            className="h-[36px] rounded-md px-3 text-sm font-medium"
           >
             {showMnemonic ? (
               <>
-                <EyeOff className="mr-2 size-4" /> Hide
+                <EyeOff className="size-4" /> Hide
               </>
             ) : (
               <>
-                <Eye className="mr-2 size-4" /> Show
+                <Eye className="size-4" /> Show
               </>
             )}
           </Button>
           <Button
-            variant="defaultStable"
-            size="auto"
+            variant="secondary"
+            size="compact"
             onClick={onCopy}
-            className="h-[36px] rounded-md px-3 text-sm font-medium"
           >
             {copied ? (
               <>
-                <Check className="mr-2 size-4 text-success-50" /> Copied
+                <Check className="size-4 text-drive-success" /> Copied
               </>
             ) : (
               <>
-                <Copy className="mr-2 size-4" /> Copy
+                <Copy className="size-4" /> Copy
               </>
             )}
           </Button>
           {!backupCreated && (
             <Button
-              variant="defaultStable"
-              size="auto"
+              variant="secondary"
+              size="compact"
               onClick={onToggleEncryptForm}
-              className="h-[36px] rounded-md px-3 text-sm font-medium"
             >
               {showEncryptForm ? (
                 <>
-                  <X className="mr-2 size-4" /> Close Download
+                  <X className="size-4" /> Close Download
                 </>
               ) : (
                 <>
-                  <Download className="mr-2 size-4" /> Download Encrypted Backup
+                  <Download className="size-4" /> Download Encrypted Backup
                 </>
               )}
             </Button>
           )}
           {backupCreated && (
-            <div className="flex items-center gap-2 px-3 py-2 text-sm text-success-50">
+            <div className="flex items-center gap-2 px-3 py-2 text-body-03 text-drive-success">
               <Check className="size-4" /> Encrypted backup saved
             </div>
           )}
@@ -470,7 +461,7 @@ function Step2Reveal({
         {/* Inline encrypt form — inline (no card wrapper) per Figma */}
         {showEncryptForm && (
           <div className="flex flex-col gap-3">
-            <p className="text-sm text-[#7D7D7D] dark:text-grey-dark-600">
+            <p className="text-body-03 text-drive-text-muted">
               Encrypt your recovery seed with a password and save it as a
               file.
             </p>
@@ -489,20 +480,15 @@ function Step2Reveal({
               onChange={(e) => onEncryptConfirmChange(e.target.value)}
             />
             {passwordsMismatch && (
-              <p className="text-xs text-error-50">Passwords do not match</p>
+              <p className="text-body-04 text-drive-danger">Passwords do not match</p>
             )}
             <Button
               variant="primary"
-              size="auto"
+              size="compact"
               onClick={onEncryptedBackup}
               disabled={!passwordsValid || isCreatingBackup}
               loading={isCreatingBackup}
-              className={cn(
-                "h-[40px] self-start rounded-[6px] border px-4 text-sm font-medium",
-                "border-[#3167DD] bg-[#3167DD] text-white",
-                "hover:bg-[#2454c4] hover:border-[#2454c4]",
-                "dark:hover:bg-[#2a5ad0] dark:hover:border-[#2a5ad0]"
-              )}
+              className="self-start"
             >
               {isCreatingBackup ? "Encrypting..." : "Encrypt & Save"}
             </Button>
@@ -511,14 +497,14 @@ function Step2Reveal({
 
         <div className="flex flex-col gap-1.5">
           <div className="flex items-center gap-1.5">
-            <OctagonAlert className="size-4 text-[#feb101]" />
-            <p className="font-geist text-[14px] leading-[1.109] tracking-[-0.28px] font-medium text-black dark:text-white">
+            <OctagonAlert className="size-4 text-drive-warning" />
+            <p className="text-body-03 text-drive-text">
               Important
             </p>
           </div>
           <div className="flex items-start gap-2">
-            <ArrowRight className="mt-0.5 size-4 flex-shrink-0 text-[#E3E3E3] dark:text-[#3a3a3a]" />
-            <p className="font-geist text-[14px] leading-[1.4] tracking-[-0.28px] text-[#4F4F4F] dark:text-grey-dark-600">
+            <ArrowRight className="mt-0.5 size-4 flex-shrink-0 text-drive-text-subtle" />
+            <p className="text-body-03 text-drive-text-muted">
               Anyone with these words can take over your account. Hide the
               screen once you&apos;re done.
             </p>
@@ -527,14 +513,8 @@ function Step2Reveal({
 
         <Button
           variant="primary"
-          size="auto"
+          size="gate"
           onClick={onConfirm}
-          className={cn(
-            "h-[52px] w-full rounded-[6px] border text-base",
-            "border-[#3167DD] bg-[#3167DD] text-white",
-            "hover:bg-[#2454c4] hover:border-[#2454c4]",
-            "dark:hover:bg-[#2a5ad0] dark:hover:border-[#2a5ad0]"
-          )}
         >
           I Have Written It Down
         </Button>

@@ -14,7 +14,7 @@
 // `createFolderShare` has no progress channel at all.
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useAtom, useAtomValue, useSetAtom } from "jotai";
+import { useAtom, useAtomValue, useSetAtom, useStore } from "jotai";
 import { useRouter } from "next/navigation";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { toast } from "sonner";
@@ -33,6 +33,7 @@ import {
   createFolderShare,
   createRemoteShare,
   createShare,
+  revokeFolderShare,
   revokeShare,
   type ShareChoice,
   type ShareProgress,
@@ -41,14 +42,24 @@ import { isCloudOnlyRow } from "@/app/lib/utils/cloudOnly";
 import { isNotReady } from "@/app/lib/utils/dispatchTauriError";
 import { errorMessage } from "@/app/lib/utils/errorUtils";
 import { isCaptureMedia } from "@/app/lib/utils/fileLinks";
-import { sharesPageHref } from "@/app/lib/utils/sharesPageLink";
+import { fileShareRowId, sharesPageHref } from "@/app/lib/utils/sharesPageLink";
 import { captureLinkSource } from "../useCaptureInsightsItem";
 import { useCopyExistingLink } from "../useCopyExistingLink";
 import { useExistingLinks } from "../useExistingLinks";
-import { copyLinkFailed, LINK_COPIED, LINK_REVOKED, openLinkFailed, revokeFailed, shareReplaced } from "./copy";
+import {
+  copyLinkFailed,
+  LINK_COPIED,
+  LINK_REVOKED,
+  linkMadeAfterClose,
+  openLinkFailed,
+  revokeFailed,
+  shareReplaced,
+  VIEW_LINK,
+} from "./copy";
 import {
   engagementOf,
   folderKindOf,
+  sessionKeyOf,
   type ExpiryEdit,
   type ModalState,
   type PreviewSubject,
@@ -97,6 +108,11 @@ export function useShareFlow() {
   // superseded upload cancelled rather than left running unseen. The name
   // is kept for the toast that tells the user the old share stopped.
   const runningFinderRef = useRef<{ id: string; name: string } | null>(null);
+  // Counts the sessions that ended. An in-app share runs on after its dialog
+  // is closed (there is no cancel for it), so every result is checked against
+  // the session that asked for it before it is shown or copied.
+  const sessionRef = useRef(0);
+  const store = useStore();
   // An in-app share of something that already has a live link leads with
   // that link (`ExistingLinkBody`); "Create a new link" sets this and shows
   // the create form. Reset with every session.
@@ -167,6 +183,7 @@ export function useShareFlow() {
     if (finderShare?.kind === "choosing") void cancelFinderShare(finderShare.id);
     // Already cancelled just above; the session reset must not repeat it.
     runningFinderRef.current = null;
+    sessionRef.current += 1;
     setTarget(null);
     setFinderShare(null);
   }, [finderShare, setTarget, setFinderShare]);
@@ -178,9 +195,34 @@ export function useShareFlow() {
     router.push(BILLING_ROUTE);
   }, [close, router]);
 
+  // Whether the session open now is still the one being asked about. The
+  // atoms are read directly too: they change before the session reset below
+  // has run, and a result can land in between.
+  const sessionNow = useCallback(() => {
+    const session = sessionRef.current;
+    const openKey = () => sessionKeyOf(store.get(finderShareAtom), store.get(shareModalFileAtom));
+    const key = openKey();
+    return { session, isOpen: () => sessionRef.current === session && openKey() === key };
+  }, [store]);
+
+  // The dialog that asked for this link is gone. It is never shown or copied
+  // then, but it exists, so say so, by the name of what it opens.
+  const tellLinkMade = useCallback(
+    (name: string, rowId: string | null) => {
+      toast.success(linkMadeAfterClose(name), {
+        action: {
+          label: VIEW_LINK,
+          onClick: () => router.push(sharesPageHref(rowId ? [rowId] : [])),
+        },
+      });
+    },
+    [router],
+  );
+
   const startShare = useCallback(
     async (choice: ShareChoice, offered: SwitchSource | null) => {
     if (!target || !folderLabel) return;
+    const { session, isOpen } = sessionNow();
     lastChoiceRef.current = choice;
     lastOfferedRef.current = offered;
     setState({ kind: "running" });
@@ -191,10 +233,12 @@ export function useShareFlow() {
       // messages are delivered asynchronously, so a trailing `finalizing`
       // update can land after the IPC promise resolves and must not clobber
       // the `done`/`error` state we transition to below.
-      const onProgress = (progress: ShareProgress) =>
+      const onProgress = (progress: ShareProgress) => {
+        if (!isOpen()) return;
         setState((prev) =>
           prev.kind === "running" ? { kind: "running", progress } : prev,
         );
+      };
       // A folder mints a live browsable link (one metadata POST, no upload,
       // no progress channel); the file command rejects a directory outright,
       // so the two are not interchangeable. A cloud-only file (remote-drive
@@ -213,14 +257,22 @@ export function useShareFlow() {
               onProgress,
             )
           : await createShare(folderLabel, target.relativePath, choice, onProgress);
+      if (!isOpen()) {
+        tellLinkMade(filename, target.file.isFolder ? null : fileShareRowId(link.shareToken));
+        return;
+      }
       setState({
         kind: "done",
+        session,
         link,
+        isFolder: target.file.isFolder ?? false,
         chatPreview: choice.chatPreview === true,
         engagement: target.file.isFolder ? null : engagementOf(choice, offered),
         expiry: { ttl: choice.ttl, by: target.file.isFolder ? "folder" : "file" },
       });
     } catch (err) {
+      // Nothing was made, and another item's dialog may be open by now.
+      if (!isOpen()) return;
       if (isNotReady(err, "STORAGE_LIMIT_REACHED")) {
         setTarget(null);
         setInsufficient("sharing");
@@ -229,7 +281,7 @@ export function useShareFlow() {
       setState({ kind: "error", message: errorMessage(err) });
     }
     },
-    [target, folderLabel, setTarget, setInsufficient],
+    [target, folderLabel, filename, setTarget, setInsufficient, sessionNow, tellLinkMade],
   );
 
   // Confirm a Finder share once the user picks visibility in the chooser: mint
@@ -238,8 +290,9 @@ export function useShareFlow() {
   const confirmFinder = useCallback(
     async (choice: ShareChoice, offered: SwitchSource | null) => {
       if (finderShare?.kind !== "choosing") return;
-      const { id, name } = finderShare;
-      const expiryBy: ExpiryEdit["by"] = !finderShare.isFolder
+      const { id, name, isFolder } = finderShare;
+      const { session } = sessionNow();
+      const expiryBy: ExpiryEdit["by"] = !isFolder
         ? "file"
         : finderShare.isFolderCopy === false
           ? "folder"
@@ -257,11 +310,17 @@ export function useShareFlow() {
             prev.kind === "running" ? { kind: "running", progress } : prev,
           );
         });
-        if (superseded()) return;
+        if (superseded()) {
+          // Cancelled too late: the link was already made.
+          tellLinkMade(name, isFolder ? null : fileShareRowId(created.shareToken));
+          return;
+        }
         runningFinderRef.current = null;
         setState({
           kind: "done",
+          session,
           link: created,
+          isFolder,
           chatPreview: choice.chatPreview === true,
           engagement: engagementOf(choice, offered),
           expiry: { ttl: choice.ttl, by: expiryBy },
@@ -277,7 +336,7 @@ export function useShareFlow() {
         setState({ kind: "error", message: errorMessage(err) });
       }
     },
-    [finderShare, setFinderShare, setInsufficient],
+    [finderShare, setFinderShare, setInsufficient, sessionNow, tellLinkMade],
   );
 
   // One confirm handler for both entry points — the chooser does not care which
@@ -302,12 +361,7 @@ export function useShareFlow() {
   //
   // A STRING, not the file object: the atom may hand back a fresh object for
   // the same file on re-render, which would restart the session mid-upload.
-  const sessionKey =
-    finderShare?.kind === "choosing"
-      ? `finder:${finderShare.id}`
-      : target
-        ? `file:${target.file.label}:${target.relativePath}`
-        : null;
+  const sessionKey = sessionKeyOf(finderShare, target);
 
   // Reset on every session transition, close included.
   //
@@ -322,6 +376,7 @@ export function useShareFlow() {
   // directly (`FinderShareListener`, a future surface) would bypass it, and
   // the failure mode is showing someone the wrong share link.
   useEffect(() => {
+    sessionRef.current += 1;
     // A Finder confirm still running belongs to the session just replaced:
     // cancel it, and clearing the ref makes its late result a no-op. Its
     // modal is gone, so a toast is the only word the user gets that the
@@ -345,6 +400,8 @@ export function useShareFlow() {
   useEffect(() => {
     if (state.kind !== "done") return;
     if (autoCopiedRef.current) return;
+    // A link that landed just as its dialog was replaced.
+    if (state.session !== sessionRef.current) return;
     autoCopiedRef.current = true;
     navigator.clipboard
       .writeText(state.link.shareUrl)
@@ -356,13 +413,16 @@ export function useShareFlow() {
       });
   }, [state]);
 
-  const onCopy = async () => {
-    if (state.kind !== "done") return;
+  /** Whether the link reached the clipboard: the button's tick says only that. */
+  const onCopy = async (): Promise<boolean> => {
+    if (state.kind !== "done") return false;
     try {
       await navigator.clipboard.writeText(state.link.shareUrl);
       toast.success(LINK_COPIED);
+      return true;
     } catch (err) {
       toast.error(copyLinkFailed(errorMessage(err)));
+      return false;
     }
   };
 
@@ -377,10 +437,15 @@ export function useShareFlow() {
 
   const onRevoke = async () => {
     if (state.kind !== "done") return;
+    const { link, isFolder, session } = state;
     try {
-      await revokeShare(state.link.shareToken);
+      // Folder links, live or an uploaded copy, have their own command; the
+      // file one refuses them and leaves the link working.
+      if (isFolder) await revokeFolderShare(link.shareToken);
+      else await revokeShare(link.shareToken);
       toast.success(LINK_REVOKED);
-      close();
+      // Another item's dialog may be open by now; it must not close.
+      if (session === sessionRef.current) close();
     } catch (err) {
       toast.error(revokeFailed(errorMessage(err)));
     }
@@ -405,7 +470,7 @@ export function useShareFlow() {
           onCopy: () => {
             // An unlock opens its own dialog, so this one steps aside.
             if (existingLink.state === "locked") close();
-            copyExistingLink(existingLink, target);
+            return copyExistingLink(existingLink, target);
           },
           onManage: () => {
             close();
