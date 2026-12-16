@@ -84,6 +84,20 @@ describe("the title line of an open drive", () => {
     expectBoth();
   });
 
+  // The top bar already says Captures: the trail starts one folder down.
+  it("leaves the trail out at the root of the Captures page only", () => {
+    const { unmount } = renderHeader({ hideBreadcrumbRoot: true, breadcrumbSegments: [{ label: "Hippius Captures" }] });
+    expect(screen.queryByRole("navigation")).toBeNull();
+    unmount();
+    renderHeader({
+      hideBreadcrumbRoot: true,
+      isNested: true,
+      breadcrumbSegments: [{ label: "Hippius Captures", onClick: noop }, { label: "2026" }],
+    });
+    expect(screen.getByRole("heading", { name: "2026" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Back to Hippius Captures" })).toBeInTheDocument();
+  });
+
   it("offers Download folder inside a folder, and Shared links", async () => {
     const onDownloadFolder = vi.fn();
     renderHeader({ isNested: true, nestedFolderName: "Photos", onDownloadFolder });
