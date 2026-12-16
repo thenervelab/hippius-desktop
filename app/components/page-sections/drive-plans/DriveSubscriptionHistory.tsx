@@ -2,6 +2,7 @@
 
 import type { FC } from "react";
 
+import { Button } from "@/components/ui/button";
 import NoEntriesFound from "@/components/ui/NoEntriesFound";
 import {
   SkeletonTableRow,
@@ -42,24 +43,22 @@ function formatDate(iso: string): string {
 const DriveSubscriptionHistory: FC<{ className?: string }> = ({
   className,
 }) => {
-  const { data, isLoading } = useDriveSubscriptionHistory();
+  const { data, isLoading, isError, isFetching, refetch } =
+    useDriveSubscriptionHistory();
   const rows = data ?? [];
 
   return (
     <section
-      className={cn(
-        "flex w-full flex-col overflow-hidden rounded-[8px] border border-grey-dark-100 bg-grey-light-300 shadow-[0px_1px_1.1px_rgba(0,0,0,0.04)] dark:border-black-300 dark:bg-black-primary-bg",
-        className,
-      )}
+      aria-labelledby="subscription-history-title"
+      className={cn("flex w-full flex-col gap-3", className)}
     >
-      <div className="flex h-[46px] w-full items-center px-[14px]">
-        <h2 className="text-[18px] font-medium leading-8 text-black-700 dark:text-white">
-          Subscription History
-        </h2>
-      </div>
-      {/* Inner panel: border-t + top corners only — the outer card supplies
-          the other three edges (billing's CreditsWidget pattern). */}
-      <div className="w-full rounded-t-[8px] border-t border-grey-dark-100 bg-white dark:border-black-300 dark:bg-black-600">
+      <h2
+        id="subscription-history-title"
+        className="text-body-02 text-drive-text"
+      >
+        Billing history
+      </h2>
+      <div className="w-full overflow-hidden rounded-lg border border-drive-border bg-drive-surface shadow-bevel">
         {isLoading ? (
           <TableWrapper>
             <Table>
@@ -68,6 +67,23 @@ const DriveSubscriptionHistory: FC<{ className?: string }> = ({
               </TBody>
             </Table>
           </TableWrapper>
+        ) : isError && !data ? (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-3 px-4 py-6"
+          >
+            <p className="text-body-03 text-drive-text-muted">
+              Couldn&apos;t load your billing history
+            </p>
+            <Button
+              variant="secondary"
+              size="compact"
+              onClick={() => void refetch()}
+              disabled={isFetching}
+            >
+              Try again
+            </Button>
+          </div>
         ) : rows.length === 0 ? (
           <div className="py-8">
             <NoEntriesFound
@@ -82,7 +98,7 @@ const DriveSubscriptionHistory: FC<{ className?: string }> = ({
                 <Tr>
                   <Th>Plan</Th>
                   <Th className="w-32">Amount</Th>
-                  <Th className="w-44">Transaction Type</Th>
+                  <Th className="w-44">Paid with</Th>
                   <Th className="w-40">Status</Th>
                   <Th className="w-52">Date</Th>
                 </Tr>
@@ -90,12 +106,8 @@ const DriveSubscriptionHistory: FC<{ className?: string }> = ({
               <TBody>
                 {rows.map((row) => (
                   <Tr key={row.id}>
-                    <Td className="text-[12px] font-medium text-grey-dark-800">
-                      {row.description}
-                    </Td>
-                    <Td className="text-[12px] font-medium text-grey-dark-800">
-                      ${row.amount}
-                    </Td>
+                    <Td className="text-drive-text-menu">{row.description}</Td>
+                    <Td className="text-drive-text-menu">${row.amount}</Td>
                     <Td>
                       <TransactionTypeBadge
                         type={
@@ -105,14 +117,14 @@ const DriveSubscriptionHistory: FC<{ className?: string }> = ({
                     </Td>
                     <Td>
                       {/* `fallback` is the raw status: a state the badge has
-                          no colour for still has to READ as something. An
+                          no dot for still has to READ as something. An
                           empty Status cell looks like missing data. */}
                       <StatusTypeBadge
                         type={toStatusType(row.status)}
                         fallback={row.status}
                       />
                     </Td>
-                    <Td className="text-[12px] font-medium text-grey-dark-800">
+                    <Td className="text-drive-text-stat">
                       {formatDate(row.transaction_date)}
                     </Td>
                   </Tr>

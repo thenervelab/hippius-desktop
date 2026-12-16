@@ -3,15 +3,15 @@
 import React, { forwardRef, useImperativeHandle, useState } from "react";
 import { Trash2 } from "lucide-react";
 
-import FramedDialog from "@/components/ui/FramedDialog";
+import Dialog from "@/components/ui/Dialog";
 import { Button } from "@/components/ui/button";
 import {
   Input,
-  inputFieldControlClassName,
-  inputFieldShellClassName,
+  inputFieldCompactControlClassName,
+  inputFieldCompactShellClassName,
 } from "@/components/ui/input";
-import { Ticket as TicketIcon, DocumentUpload } from "@/components/ui/icons";
-import { SelectOptions } from "@/components/ui/select/SelectOptions";
+import { DocumentUpload } from "@/components/ui/icons";
+import { Select } from "@/components/ui/select/Select";
 import { cn } from "@/lib/utils";
 import { getFilePartsFromFileName } from "@/app/lib/utils/getFilePartsFromFileName";
 import { toast } from "sonner";
@@ -51,17 +51,7 @@ export interface CreateTicketModalRef {
   resetForm: () => void;
 }
 
-const labelClassName =
-  "text-sm font-medium leading-5 tracking-[-0.28px] text-grey-dark-800 dark:text-[#a3a3a3]";
-
-// Strip the 4px halo from inputFieldShellClassName for this dialog —
-// the framed-blue-border dialog already gives controls plenty of visual
-// containment, so the soft grey ring just adds noise.
-const controlClassName =
-  "mt-1.5 min-h-14 items-center !shadow-none focus-within:!shadow-none dark:!shadow-none dark:focus-within:!shadow-none";
-
-const controlTextClassName =
-  "text-base leading-[22px] tracking-[-0.32px] placeholder:text-grey-dark-800 dark:placeholder:text-[#7d7d7d]";
+const labelClassName = "text-body-04 text-drive-text-muted";
 
 const truncateFilename = (rawName: string): string => {
   const { fileName, fileFormat } = getFilePartsFromFileName(rawName);
@@ -151,44 +141,70 @@ const CreateTicketModal = forwardRef<CreateTicketModalRef, Props>(
       isLoading || !subject || !category || !severity || !description;
 
     return (
-      <FramedDialog
+      <Dialog
         open={open}
         onClose={handleClose}
+        header="band"
+        size="lg"
         title="Create a Ticket"
-        icon={<TicketIcon className="size-[21.33px] text-white" />}
-        maxWidth="max-w-[600px]"
-      >
-        <div className="flex flex-col gap-[10px] font-sans">
-          <div>
-            <label className={labelClassName}>Ticket Subject</label>
-            <Input
-              type="text"
-              value={subject}
-              onChange={(e) => setSubject(e.target.value)}
-              placeholder="Choose a subject for this ticket"
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="secondary"
+              size="compact"
+              onClick={handleClose}
               disabled={isLoading}
-              wrapperClassName={controlClassName}
-              className={controlTextClassName}
-            />
-          </div>
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              size="compact"
+              onClick={handleSubmit}
+              disabled={isSubmitDisabled}
+            >
+              {isLoading ? "Submitting..." : "Submit Ticket"}
+            </Button>
+          </>
+        }
+      >
+        <div className="flex flex-col gap-3">
+          <Input
+            type="text"
+            fieldSize="compact"
+            label="Ticket Subject"
+            value={subject}
+            onChange={(e) => setSubject(e.target.value)}
+            placeholder="Choose a subject for this ticket"
+            disabled={isLoading}
+          />
 
-          <div className="grid grid-cols-1 gap-[10px] sm:grid-cols-2">
-            <div>
-              <label className={labelClassName}>Ticket Category</label>
-              <SelectOptions
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="ticket-category" className={labelClassName}>
+                Ticket Category
+              </label>
+              <Select
+                id="ticket-category"
+                size="compact"
                 value={category}
                 onValueChange={setCategory}
                 options={ticketCategories}
                 placeholder="Choose category"
                 disabled={isLoading}
-                triggerClassName={controlClassName}
                 ariaLabel="Ticket category"
               />
             </div>
 
-            <div>
-              <label className={labelClassName}>Ticket Severity</label>
-              <SelectOptions
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="ticket-severity" className={labelClassName}>
+                Ticket Severity
+              </label>
+              <Select
+                id="ticket-severity"
+                size="compact"
                 value={severity}
                 onValueChange={(value) =>
                   setSeverity(value as CreateTicketData["priority"])
@@ -196,123 +212,89 @@ const CreateTicketModal = forwardRef<CreateTicketModalRef, Props>(
                 options={severities}
                 placeholder="Choose severity"
                 disabled={isLoading}
-                triggerClassName={controlClassName}
                 ariaLabel="Ticket severity"
               />
             </div>
           </div>
 
-          <div>
-            <label className={labelClassName}>Ticket Description</label>
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="ticket-description" className={labelClassName}>
+              Ticket Description
+            </label>
             <div
               className={cn(
-                inputFieldShellClassName,
-                "mt-1.5 min-h-[126px] items-start",
-                "!shadow-none focus-within:!shadow-none dark:!shadow-none dark:focus-within:!shadow-none",
-                isLoading && "cursor-not-allowed opacity-60"
+                inputFieldCompactShellClassName,
+                "h-auto min-h-[110px] items-start py-2",
+                isLoading && "cursor-not-allowed opacity-60",
               )}
             >
               <textarea
+                id="ticket-description"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="Describe the issue you are facing"
-                rows={3}
+                rows={4}
                 disabled={isLoading}
                 className={cn(
-                  inputFieldControlClassName,
-                  controlTextClassName,
-                  "min-h-[94px] resize-none"
+                  inputFieldCompactControlClassName,
+                  "h-auto min-h-[90px] resize-none",
                 )}
               />
             </div>
           </div>
 
-          <div>
-            {/* Tauri-native file picker. Button-as-row matches the Figma
-                attachment pill (gray bg, upload icon on the right, trash
-                icon swap when a file is attached). */}
-            <button
-              type="button"
-              onClick={handlePickAttachment}
-              disabled={isLoading}
-              className={cn(
-                "flex h-12 w-full items-center justify-between rounded-[8px] bg-[#F4F4F4] px-4 py-3 text-grey-10 transition-colors hover:bg-[#EBEBEB] dark:bg-[#2C2C2C] dark:text-white dark:hover:bg-[#363636]",
-                isLoading && "pointer-events-none opacity-60"
-              )}
-            >
-              <div className="min-w-0 flex-1 text-left">
-                <span className="block truncate text-[14px] font-medium leading-[16.8px] text-grey-10 dark:text-white">
-                  {attachment
-                    ? truncateFilename(attachment.name)
-                    : "Attach a File"}
-                </span>
-              </div>
+          {/* Tauri-native file picker: a quiet row with the upload icon on
+              the right, swapped for a trash icon once a file is attached. */}
+          <button
+            type="button"
+            onClick={handlePickAttachment}
+            disabled={isLoading}
+            className={cn(
+              "flex h-10 w-full items-center justify-between rounded-field bg-drive-muted px-3 text-drive-text-menu transition-colors hover:bg-drive-nav-active focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent/40",
+              isLoading && "pointer-events-none opacity-60",
+            )}
+          >
+            <span className="min-w-0 flex-1 truncate text-left text-body-03">
+              {attachment ? truncateFilename(attachment.name) : "Attach a File"}
+            </span>
 
-              {attachment ? (
-                <span
-                  role="button"
-                  tabIndex={0}
-                  aria-label="Remove attachment"
-                  onClick={handleRemoveAttachment}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      handleRemoveAttachment(
-                        e as unknown as React.MouseEvent
-                      );
-                    }
-                  }}
-                  className="ml-4 shrink-0 cursor-pointer text-grey-10/60 transition-colors hover:text-grey-10 dark:text-white/60 dark:hover:text-white"
-                >
-                  <Trash2 className="size-6" strokeWidth={1.75} />
-                </span>
-              ) : (
-                <DocumentUpload className="ml-4 size-6 shrink-0 text-grey-10/60 dark:text-white/60" />
-              )}
-            </button>
-          </div>
+            {attachment ? (
+              <span
+                role="button"
+                tabIndex={0}
+                aria-label="Remove attachment"
+                onClick={handleRemoveAttachment}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    handleRemoveAttachment(e as unknown as React.MouseEvent);
+                  }
+                }}
+                className="ml-3 shrink-0 cursor-pointer text-drive-text-muted transition-colors hover:text-drive-text"
+              >
+                <Trash2 className="size-4" strokeWidth={1.75} />
+              </span>
+            ) : (
+              <DocumentUpload className="ml-3 size-4 shrink-0 text-drive-text-muted" />
+            )}
+          </button>
 
           {/* Consent for sending logs. Default on; the backend redacts secrets
               (mnemonics, tokens, keys) before the bundle is uploaded. */}
-          <label className="flex cursor-pointer items-start gap-2.5 pt-0.5">
+          <label className="flex cursor-pointer items-start gap-2.5">
             <input
               type="checkbox"
               checked={includeLogs}
               onChange={(e) => setIncludeLogs(e.target.checked)}
               disabled={isLoading}
-              className="mt-0.5 size-4 shrink-0 cursor-pointer accent-primary-50 disabled:cursor-not-allowed"
+              className="mt-0.5 size-4 shrink-0 cursor-pointer accent-drive-accent disabled:cursor-not-allowed"
             />
-            <span className="text-[13px] leading-[18px] tracking-[-0.26px] text-grey-dark-800 dark:text-[#a3a3a3]">
+            <span className="text-body-04 text-drive-text-muted">
               Include application logs to help us debug (recommended). Secrets
               are removed before they are sent.
             </span>
           </label>
         </div>
-
-        <div className="mt-6 space-y-3">
-          <Button
-            type="button"
-            onClick={handleSubmit}
-            disabled={isSubmitDisabled}
-            variant="primary"
-            size="auto"
-            className="h-[52px] w-full rounded-[8px] px-4 text-[18px] font-medium leading-5 tracking-[-0.36px] shadow-[0px_4px_4px_0px_rgba(4,65,149,0.1)]"
-          >
-            {isLoading ? "Submitting..." : "Submit Ticket"}
-          </Button>
-
-          <Button
-            type="button"
-            onClick={handleClose}
-            disabled={isLoading}
-            variant="defaultStable"
-            size="auto"
-            dotColor="rgba(0, 0, 0, 0.37)"
-            className="h-[52px] w-full rounded-[8px] border border-grey-80 bg-white px-4 text-[18px] font-normal leading-5 tracking-[-0.36px] text-grey-10 hover:bg-grey-90 hover:rounded-[8px] dark:border-[#494949] dark:bg-[#2c2c2c] dark:text-white dark:hover:bg-[#373737]"
-          >
-            Cancel
-          </Button>
-        </div>
-      </FramedDialog>
+      </Dialog>
     );
   }
 );

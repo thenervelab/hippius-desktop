@@ -159,7 +159,7 @@ export default function TrayUploadRow({
 
   return (
     <li
-      className="group relative -mx-2 flex items-center gap-3 rounded-lg px-2 py-2 transition-colors hover:bg-[rgba(0,0,0,0.03)] focus-within:bg-[rgba(0,0,0,0.03)] dark:hover:bg-white/[0.04] dark:focus-within:bg-white/[0.04]"
+      className="group relative -mx-2 flex items-center gap-3 rounded-lg px-2 py-2 transition-colors hover:bg-drive-muted focus-within:bg-drive-muted"
       onContextMenu={(event) => {
         if (actions.length === 0) return;
         event.preventDefault();
@@ -174,7 +174,7 @@ export default function TrayUploadRow({
           aria-label={`View ${name}`}
           aria-describedby={subtitleId}
           onClick={() => void run("preview")}
-          className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-lg text-left outline-none focus-visible:ring-2 focus-visible:ring-primary-50 dark:focus-visible:ring-primary-brand-dark"
+          className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-lg text-left outline-none focus-visible:ring-2 focus-visible:ring-drive-accent"
         >
           <RowThumbnail item={item} picture={picture} />
           <span className="block min-w-0 flex-1">
@@ -220,7 +220,7 @@ export default function TrayUploadRow({
                   aria-label={`Edit: ${name}`}
                   title="Edit"
                   onClick={() => void run(id)}
-                  className="flex size-7 shrink-0 items-center justify-center rounded-lg text-[rgba(0,0,0,0.6)] outline-none transition-colors hover:bg-[rgba(0,0,0,0.06)] hover:text-grey-10 focus-visible:ring-2 focus-visible:ring-primary-50 dark:text-white/70 dark:hover:bg-white/10 dark:hover:text-white dark:focus-visible:ring-primary-brand-dark"
+                  className="flex size-7 shrink-0 items-center justify-center rounded-lg text-drive-text-muted outline-none transition-colors hover:bg-drive-nav-active hover:text-drive-text focus-visible:ring-2 focus-visible:ring-drive-accent"
                 >
                   <PenLine className="size-3.5" aria-hidden />
                 </button>
@@ -237,7 +237,7 @@ export default function TrayUploadRow({
             aria-haspopup="menu"
             aria-expanded={menuOpen}
             onClick={() => (menuOpen ? closeMenu() : openFromTrigger())}
-            className={`flex size-7 shrink-0 items-center justify-center rounded-lg text-[rgba(0,0,0,0.6)] outline-none transition-opacity hover:bg-[rgba(0,0,0,0.06)] focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-primary-50 group-focus-within:opacity-100 dark:text-white/70 dark:hover:bg-white/10 dark:focus-visible:ring-primary-brand-dark ${
+            className={`flex size-7 shrink-0 items-center justify-center rounded-lg text-drive-text-muted outline-none transition-opacity hover:bg-drive-nav-active focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-drive-accent group-focus-within:opacity-100 ${
               menuOpen ? "opacity-100" : "opacity-0 group-hover:opacity-100"
             }`}
           >
@@ -281,7 +281,7 @@ function CopyLinkButton({
       title="Copy link"
       aria-busy={busy || undefined}
       onClick={onClick}
-      className={`flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-primary-50 px-2.5 font-geist text-[12px] font-semibold text-white outline-none transition-colors hover:bg-primary-40 focus-visible:ring-2 focus-visible:ring-primary-50 focus-visible:ring-offset-1 dark:focus-visible:ring-primary-brand-dark ${
+      className={`flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-drive-accent px-2.5 font-geist text-[12px] font-semibold text-drive-on-accent outline-none transition-colors hover:brightness-[0.92] focus-visible:ring-2 focus-visible:ring-drive-accent focus-visible:ring-offset-1 ${
         busy ? "animate-pulse" : ""
       }`}
     >
@@ -313,7 +313,7 @@ function RowThumbnail({
   const duration = shown?.kind === "video" ? formatClipDuration(shown.durationSecs) : null;
 
   return (
-    <span className="relative flex h-[42px] w-16 shrink-0 items-center justify-center overflow-hidden rounded-[8px] bg-[rgba(0,0,0,0.05)] dark:bg-white/[0.06]">
+    <span className="relative flex h-[42px] w-16 shrink-0 items-center justify-center overflow-hidden rounded-[8px] bg-drive-muted">
       {shown ? (
         <img
           data-testid="tray-row-thumbnail"
@@ -371,27 +371,27 @@ function RowSubtitle({
   let content: React.ReactNode;
   if (feedback?.kind === "working") {
     content = (
-      <span className={`${base} animate-pulse text-primary-50 dark:text-primary-brand-dark`}>
+      <span className={`${base} animate-pulse text-drive-accent-link`}>
         {feedback.reusing ? "Copying link…" : "Getting link…"}
       </span>
     );
   } else if (feedback?.kind === "copied") {
-    content = <span className={`${base} text-[#04C870]`}>Link copied</span>;
+    content = <span className={`${base} text-drive-success`}>Link copied</span>;
   } else if (feedback?.kind === "done") {
     content = (
-      <span className={`${base} text-[#04C870]`} title={feedback.message}>
+      <span className={`${base} text-drive-success`} title={feedback.message}>
         {feedback.message}
       </span>
     );
   } else if (feedback?.kind === "failed") {
     content = (
-      <span className={`${base} text-[#FF6D61]`} title={feedback.message}>
+      <span className={`${base} text-drive-danger`} title={feedback.message}>
         {feedback.message}
       </span>
     );
   } else {
     content = (
-      <span className={`${base} text-grey-70 dark:text-white/50`}>
+      <span className={`${base} text-drive-text-muted`}>
         {trayRowSubtitle(item, isCapture)}
       </span>
     );
@@ -420,7 +420,7 @@ function RowName({ name, hasLink }: { name: string; hasLink: boolean }) {
         role="img"
         aria-label="Shared via public link"
         title="Shared via public link"
-        className="inline-flex shrink-0 items-center justify-center rounded-full bg-primary-95 px-1 pt-1 text-primary-50 dark:bg-primary-50/20 dark:text-primary-brand-dark"
+        className="inline-flex shrink-0 items-center justify-center rounded-full bg-drive-accent-soft px-1 pt-1 text-drive-accent-link"
       >
         <LinkIcon className="size-3.5" aria-hidden />
       </span>
@@ -443,7 +443,7 @@ function RowName({ name, hasLink }: { name: string; hasLink: boolean }) {
 function MiddleEllipsisName({ name }: { name: string }) {
   const TAIL_CHARS = 10;
   const textClass =
-    "font-geist text-[14px] font-medium leading-5 tracking-[-0.28px] text-[#1d1d1d] dark:text-white";
+    "font-geist text-[14px] font-medium leading-5 tracking-[-0.28px] text-drive-text";
 
   if (name.length <= TAIL_CHARS + 1) {
     return (
@@ -517,7 +517,7 @@ function StatusLabel({
   // "UPLOADING" word before the first percent arrives).
   if (status === "uploading") {
     return (
-      <span className={`flex items-center gap-1.5 text-[#3167DD] ${base}`}>
+      <span className={`flex items-center gap-1.5 text-drive-accent-link ${base}`}>
         <ProgressRing value={progress ?? 0} />
         {typeof progress === "number"
           ? `${Math.round(progress)}%`
@@ -527,12 +527,12 @@ function StatusLabel({
   }
 
   const map: Record<string, { label: string; className: string }> = {
-    pending: { label: "PENDING", className: "text-[#FEB101]" },
-    failed: { label: "FAILED", className: "text-[#FF6D61]" },
+    pending: { label: "PENDING", className: "text-drive-warning" },
+    failed: { label: "FAILED", className: "text-drive-danger" },
   };
   const entry = map[status] ?? {
     label: status.toUpperCase(),
-    className: "text-[rgba(0,0,0,0.4)] dark:text-white/40",
+    className: "text-drive-text-subtle",
   };
   return <span className={`${base} ${entry.className}`}>{entry.label}</span>;
 }

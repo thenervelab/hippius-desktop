@@ -6,7 +6,6 @@ import { errorMessage } from "@/app/lib/utils/errorUtils";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
-import { InView } from "react-intersection-observer";
 import { getDiagonalTextureSvgBackgroundImage } from "@/app/lib/ui-textures";
 
 import TicketsTable from "./TicketsTable";
@@ -16,7 +15,7 @@ import CreateTicketModal, {
 } from "./CreateTicketModal";
 import { useWalletAuth } from "@/lib/wallet-auth-context";
 import TicketMessagesDialog from "./TicketMessagesDialog";
-import { RefreshButton, RevealTextLine, SearchInput } from "../../ui";
+import { RefreshButton, SearchInput } from "../../ui";
 import { BackgroundContainer } from "@/components/ui/BackgroundContainer";
 import { LogoMark } from "@/components/ui/LogoMark";
 import useCreateSupportTicket from "@/app/lib/hooks/useCreateSupportTicket";
@@ -25,16 +24,15 @@ import useSupportTickets, {
   SupportTicket,
 } from "@/app/lib/hooks/useSupportTickets";
 import useUpdateSupportTicket from "@/app/lib/hooks/useUpdateSupportTicket";
-import CreateButton from "../../ui/button/CreateButton";
+import { Button } from "@/components/ui/button";
+import HelpLinks from "./HelpLinks";
 import ConfirmModal from "./SupportConfirmModal";
 import { OAuthButtonsGroup } from "../../auth/OAuthButtons";
-import InfoTooltip from "@/components/ui/info-tooltip";
 
 // Single-page tickets fetch — the help-and-support page now lists all
 // tickets in one shot rather than paginating. 1000 is a safe ceiling
 // for any realistic user; the backend caps far below this in practice.
 const ALL_TICKETS_LIMIT = 1000;
-const SUPPORT_DOCS_URL = "https://docs.hippius.com/use/help-support";
 
 const Support: React.FC = () => {
   const { oauthSession, polkadotAddress } = useWalletAuth();
@@ -247,86 +245,60 @@ const Support: React.FC = () => {
       {showGate ? (
         <AccessKeyLoginGate />
       ) : (
-        <InView triggerOnce>
-          {({ inView, ref }) => (
-            <div
-              ref={ref}
-              className="flex flex-col px-4 pb-6 w-full"
-            >
-              {/* Page header — title + info tooltip on the left, New Ticket on the right.
-                  Staggered RevealTextLine mirrors the entrance animation used on the
-                  Settings page so navigating between sections feels consistent. */}
-              <RevealTextLine
-                rotate
-                reveal={inView}
-                className="delay-150 w-full"
-                parentClassName="w-full mt-3"
-              >
-                <div className="flex items-center justify-between gap-3 px-1 w-full">
-                  <div className="flex items-center gap-2">
-                    <p className="text-[24px] font-medium leading-8 text-black-700 dark:text-white">
-                      My Tickets
-                    </p>
-                    <InfoTooltip
-                      ariaLabel="About support tickets"
-                      align="start"
-                      contentClassName="max-w-[280px]"
-                      learnMoreUrl={SUPPORT_DOCS_URL}
-                    >
-                      View and manage your support tickets. Click &ldquo;New
-                      Ticket&rdquo; to start a conversation with our support team.
-                    </InfoTooltip>
-                  </div>
+        <div className="flex w-full flex-col gap-6 px-3 pb-10">
+          <div className="mt-3 flex items-center justify-between gap-3 px-1">
+            <h1 className="text-title text-drive-text">Help</h1>
 
-                  <CreateButton
-                    text="+ New Ticket"
-                    isLoading={false}
-                    onClick={handleCreateTicket}
+            <Button
+              variant="primary"
+              size="regular"
+              onClick={handleCreateTicket}
+            >
+              + New Ticket
+            </Button>
+          </div>
+
+          <HelpLinks />
+
+          <section
+            aria-labelledby="tickets-heading"
+            className="flex flex-col gap-3"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2
+                id="tickets-heading"
+                className="text-body-02 text-drive-text"
+              >
+                Your tickets
+              </h2>
+              <div className="flex items-center gap-2">
+                <div className="w-[207px]">
+                  <SearchInput
+                    value={searchTerm}
+                    onChange={(value: string) => setSearchTerm(value)}
+                    placeholder="Search Tickets"
                   />
                 </div>
-              </RevealTextLine>
-
-              {/* Tickets card — outer ring with search/refresh header, inner table.
-                  Reveals slightly after the header so the eye lands on the title first. */}
-              <RevealTextLine
-                rotate
-                reveal={inView}
-                className="delay-300 w-full"
-                parentClassName="w-full mt-6 overflow-visible"
-              >
-                <div className="flex flex-col items-center w-full rounded-[8px] border overflow-hidden bg-grey-light-300 border-grey-dark-100 dark:bg-black-primary-bg dark:border-black-300 shadow-[0px_1px_1.1px_rgba(0,0,0,0.04)]">
-                  <div className="flex h-[46px] w-full items-center justify-end gap-2 pl-[14px] pr-[10px]">
-                    <div className="w-[207px]">
-                      <SearchInput
-                        value={searchTerm}
-                        onChange={(value: string) => setSearchTerm(value)}
-                        placeholder="Search Global"
-                      />
-                    </div>
-                    <RefreshButton
-                      refetching={isRefetching}
-                      onClick={handleRefresh}
-                      ariaLabel="Refresh tickets"
-                    />
-                  </div>
-
-                  <div className="flex flex-col w-full flex-1 rounded-tl-[8px] rounded-tr-[8px] border-t border-grey-dark-100 bg-white dark:bg-black-600 dark:border-black-300 overflow-hidden">
-                    <TicketsTable
-                      data={sortedTickets}
-                      isLoading={isLoading}
-                      isError={!!error}
-                      isRefreshing={isRefetching}
-                      onViewMessages={handleViewMessages}
-                      onCloseTicket={handleCloseTicket}
-                      onCreateTicket={handleCreateTicket}
-                    />
-                  </div>
-                </div>
-              </RevealTextLine>
-
+                <RefreshButton
+                  refetching={isRefetching}
+                  onClick={handleRefresh}
+                  ariaLabel="Refresh tickets"
+                />
+              </div>
             </div>
-          )}
-        </InView>
+
+            <TicketsTable
+              data={sortedTickets}
+              isLoading={isLoading}
+              isError={!!error}
+              isRefreshing={isRefetching}
+              onViewMessages={handleViewMessages}
+              onCloseTicket={handleCloseTicket}
+              onCreateTicket={handleCreateTicket}
+              onRetry={() => void refetch()}
+            />
+          </section>
+        </div>
       )}
 
       {/* Create Ticket Modal */}
@@ -343,10 +315,11 @@ const Support: React.FC = () => {
         open={isCloseModalOpen}
         title="Close Ticket"
         description={
-          <div className="max-w-[20.25rem] w-full text-center mx-auto">
+          <>
             Are you sure you want to close ticket{" "}
-            <strong>{ticketToClose?.subject}</strong>? This action is permanent
-          </div>
+            <strong className="text-drive-text">{ticketToClose?.subject}</strong>
+            ? This action is permanent
+          </>
         }
         loading={isUpdating}
         onConfirm={handleConfirmCloseTicket}

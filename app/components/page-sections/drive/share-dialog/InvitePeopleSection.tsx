@@ -227,7 +227,7 @@ export function InvitePeopleSection({
             aria-invalid={invalidMessage ? true : undefined}
             aria-describedby={invalidMessage ? "share-invite-email-error" : undefined}
             startAdornment={<UserPlus className="size-4" aria-hidden />}
-            wrapperClassName="min-h-[34px] items-center gap-2 px-3 py-1.5 shadow-none sm:min-h-[34px] sm:items-center dark:shadow-none"
+            wrapperClassName="min-h-[34px] items-center gap-2 px-3 py-1.5 shadow-none sm:min-h-[34px] sm:items-center"
             className="text-[13px] leading-5 tracking-normal sm:tracking-normal"
           />
         </div>
@@ -266,7 +266,7 @@ export function InvitePeopleSection({
       </form>
 
       {invalidMessage ? (
-        <p id="share-invite-email-error" className="mt-1.5 text-xs text-error-70">
+        <p id="share-invite-email-error" className="mt-1.5 text-xs text-drive-danger">
           {invalidMessage}
         </p>
       ) : null}
@@ -274,9 +274,9 @@ export function InvitePeopleSection({
       {/* What an emailed invite is, at rest too; with Manager picked, that
           it works once and has to be taken up within 24 hours. */}
       <div className="mt-2 flex flex-col gap-1 empty:hidden">
-        {full ? null : <p className="text-xs text-grey-50 dark:text-grey-dark-600">{EMAIL_INVITE_HINT}</p>}
+        {full ? null : <p className="text-xs text-drive-text-muted">{EMAIL_INVITE_HINT}</p>}
         {composing && roleNote ? (
-          <p className="text-xs text-grey-50 dark:text-grey-dark-600">{roleNote}</p>
+          <p className="text-xs text-drive-text-muted">{roleNote}</p>
         ) : null}
       </div>
 
