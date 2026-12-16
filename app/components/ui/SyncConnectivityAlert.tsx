@@ -65,7 +65,7 @@ export const SyncConnectivityAlert: React.FC<SyncConnectivityAlertProps> = ({
 
   const { tone, icon, title, description } = STATUS_CONFIG[health.status];
   return (
-    <Banner tone={tone} icon={icon} title={title} className={cn("mb-4", className)}>
+    <Banner tone={tone} icon={icon} title={title} className={cn("mb-3.5", className)}>
       {variant === "banner" ? description : null}
     </Banner>
   );

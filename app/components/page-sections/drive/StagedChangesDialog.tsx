@@ -9,7 +9,7 @@
 // every other dialog in the app. The
 // bulk resolver is the shared `SegmentedControl` — the app's canonical
 // pick-one-of-N control — and each conflict's resolver is the shared
-// `HomepageChartSelect`, so the controls read as first-class app UI.
+// `Select`, so the controls read as first-class app UI.
 //
 // Layout note: conflicts lead. They are the only part of the plan that needs a
 // decision, and burying them under a flat list of every upload/download/delete
@@ -26,7 +26,7 @@ import { ChevronRight, Loader2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import Dialog from "@/components/ui/Dialog";
-import HomepageChartSelect from "@/components/ui/HomepageChartSelect";
+import { Select } from "@/components/ui/select/Select";
 import SegmentedControl from "@/components/ui/SegmentedControl";
 import { Icons } from "@/components/ui";
 import { cn } from "@/lib/utils";
@@ -389,12 +389,14 @@ function ConflictRow({
             conflict.conflict_type}
         </p>
       </div>
-      <HomepageChartSelect
+      <Select
+        ariaLabel={`Which version of ${conflict.path} to keep`}
         options={RESOLUTION_OPTIONS}
         value={resolution ?? ""}
         onValueChange={(v) => onResolutionChange(v as ConflictResolution)}
-        placeholder="Choose..."
-        className="w-[160px] shrink-0"
+        placeholder="Choose"
+        size="compact"
+        className="w-[140px] shrink-0"
         disabled={disabled}
       />
     </div>
