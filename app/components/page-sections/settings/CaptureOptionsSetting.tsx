@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { BarChart3, CalendarClock, ExternalLink, Image as ImageIcon, Link2, MonitorDown, Timer, Video, Volume2 } from "lucide-react";
 import { useAtomValue } from "jotai";
 import { useRouter } from "next/navigation";
@@ -8,7 +8,14 @@ import { toast } from "sonner";
 
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { RECORD_COUNTDOWN_OPTIONS } from "@/app/capture-overlay/barText";
-import { getCaptureOptions, setCaptureOptions, type CaptureOptions } from "@/app/lib/tauri/capture";
+import {
+  getCaptureOptions,
+  isNewerSave,
+  saveCaptureOptions,
+  type CaptureOptions,
+  type CaptureSavedOptions,
+} from "@/app/lib/tauri/capture";
+import { onTauriEvent } from "@/app/lib/utils/tauriListeners";
 import type { ShareTtl } from "@/app/lib/tauri/shares";
 import { errorMessage } from "@/app/lib/utils/errorUtils";
 import { SettingsToggle } from "./SettingsToggle";
@@ -72,7 +79,8 @@ export const TRACK_LOCKED_DESCRIPTION =
 /** The capture options as read from Rust, and the one way to change them. */
 export interface CaptureChoices {
   options: Choices | null;
-  change: (patch: Partial<Choices>) => Promise<void>;
+  /** Saves only `patch`; the default lifetime is Rust's and never sent. */
+  change: (patch: Partial<Omit<Choices, "defaultLinkExpiry">>) => Promise<void>;
 }
 
 /**
@@ -85,28 +93,39 @@ export interface CaptureChoices {
  * allows; this only reads and writes them. Read once for the whole tab, so
  * the groups below share one copy.
  *
- * Each change reads the options fresh before writing them back, so a choice
- * made on the bar meanwhile (a microphone, the camera) is not overwritten.
+ * Each change sends only what it changes; Rust keeps the rest as stored, so
+ * a choice made on the bar meanwhile (a microphone, the camera) is kept.
+ * Every save, here or on the bar, comes back as `capture_options_changed`;
+ * the copy shown is the newest save (`isNewerSave`), whichever of a reply and
+ * an event arrives last.
  */
 export function useCaptureChoices(): CaptureChoices {
   const [options, setOptions] = useState<Choices | null>(null);
+  const shownSeq = useRef(0);
+  const applySaved = useCallback((saved: CaptureSavedOptions) => {
+    if (!isNewerSave(shownSeq.current, saved)) return;
+    shownSeq.current = saved.seq;
+    setOptions(saved.options);
+  }, []);
 
   useEffect(() => {
     let alive = true;
     getCaptureOptions()
-      .then((o) => alive && setOptions(o))
-      .catch(() => alive && setOptions(null));
+      // A save announced while this was read is newer than the read.
+      .then((o) => alive && shownSeq.current === 0 && setOptions(o))
+      .catch(() => alive && shownSeq.current === 0 && setOptions(null));
+    const stop = onTauriEvent<CaptureSavedOptions>("capture_options_changed", (e) => applySaved(e.payload));
     return () => {
       alive = false;
+      stop();
     };
-  }, []);
+  }, [applySaved]);
 
-  const change = async (patch: Partial<Choices>) => {
+  const change = async (patch: Partial<Omit<Choices, "defaultLinkExpiry">>) => {
     const before = options;
     if (before) setOptions({ ...before, ...patch });
     try {
-      const fresh = await getCaptureOptions();
-      setOptions(await setCaptureOptions({ ...fresh, ...patch }));
+      applySaved(await saveCaptureOptions(patch));
     } catch (e) {
       setOptions(before);
       toast.error(errorMessage(e));

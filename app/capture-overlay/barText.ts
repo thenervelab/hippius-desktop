@@ -1,4 +1,11 @@
-import type { CaptureDevice, CaptureKind, CaptureMode, CaptureOptions, ShareTab } from "@/app/lib/tauri/capture";
+import type {
+  CaptureDevice,
+  CaptureKind,
+  CaptureMode,
+  CaptureOptions,
+  CaptureOptionsPatch,
+  ShareTab,
+} from "@/app/lib/tauri/capture";
 import { modeLabel } from "@/app/lib/capture/modes";
 
 /**
@@ -182,6 +189,21 @@ export function pickCamera(options: CaptureOptions, deviceId: string | null | "d
 export function pickMicrophone(options: CaptureOptions, deviceId: string | null | "default"): CaptureOptions {
   if (deviceId === null) return { ...options, microphone: false };
   return { ...options, microphone: true, microphoneDevice: deviceId === "default" ? null : deviceId };
+}
+
+/**
+ * What a bar control changed, from the bar's copy to the control's result:
+ * the only fields the bar sends, so a stale copy of the rest (a link
+ * lifetime set in Settings meanwhile) is never written back. Rust's own
+ * fields are never sent.
+ */
+export function changedOptions(before: CaptureOptions, next: CaptureOptions): CaptureOptionsPatch {
+  const patch: Record<string, unknown> = {};
+  for (const key of Object.keys(next) as (keyof CaptureOptions)[]) {
+    if (key === "lastKind" || key === "lastMode" || key === "defaultLinkExpiry") continue;
+    if (next[key] !== before[key]) patch[key] = next[key];
+  }
+  return patch as CaptureOptionsPatch;
 }
 
 /** The Screen chip: turning the screen off records the camera alone, so the camera comes on. */

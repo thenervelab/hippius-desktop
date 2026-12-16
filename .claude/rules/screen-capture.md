@@ -518,10 +518,25 @@ already drops every Hippius window by pid (`targets::is_pickable`), so the
 overlay, bar, pill, card and camera can never be picked.
 The countdown (`CaptureOptions::countdown_secs`: the screenshot timer 0/5/10,
 `record_countdown_secs` 0/3/5 for recordings, both normalised in Rust) runs in
-the overlay BEFORE it confirms. `capture_set_options` returns `SavedOptions
-{ options, countdownSecs, cameraFilmed }` and IGNORES the bar's
-`lastKind/lastMode` (the session's are kept; a stale bar copy flipped the next
-shortcut's mode). The last area per display is Rust's
+the overlay BEFORE it confirms. `capture_set_options` takes a
+`CaptureOptionsPatch` (only the fields the caller changed; `null` clears a
+nullable one), merges it into the stored row through `bar::update_options`
+(one lock for every read-change-write of the row, internal writers too),
+and returns `SavedOptions { options, countdownSecs, cameraFilmed, seq }`.
+Every save that changes what a page shows goes through
+`commands::store_options`, which sends the same `SavedOptions` as
+`capture_options_changed` while the lock is still held; `seq` is numbered
+under the lock, and the bar and Settings apply a reply or event only when
+its `seq` is newer than the one shown (`isNewerSave`), since a reply and
+an event, or two saves, can arrive in either order. The bar sends `changedOptions(itsCopy,
+next)` and Settings its own change, never a whole copy: either page's copy
+goes stale when the other saves, and a whole write undid a link lifetime set
+in Settings. `lastKind/lastMode` are never the page's (a stale bar copy
+flipped the next shortcut's mode). Pinned by
+`bar::tests::a_bar_save_from_a_stale_copy_keeps_what_settings_saved`,
+`concurrent_saves_keep_each_others_change`,
+`a_save_is_announced_before_the_next_one_stores`, `barText.test.ts`,
+`overlayPage.test.tsx` and `CaptureSettingsTab.test.tsx`. The last area per display is Rust's
 (`capture_last_areas_v1`, `bar::fit_area`), seeded as `pending` at start. The
 window-mode refusal is `ConfirmError::NeedsWindowClick`; the bar shows Rust's
 message. `capture_refresh_windows(displayId)` re-lists windows for live hover:
@@ -657,8 +672,8 @@ bubble (small / large / full / ×) calls `capture_camera_set_size` (saved,
 then the window glides via `camera::resize_bubble`, which keeps a bubble in
 its corner or grows it from its centre, always on screen) and
 `capture_camera_dismiss` (camera off while choosing, bubble hidden
-mid-recording). Both emit `capture_options_changed` so the bar never saves a
-stale copy back. The strip exists only on a bubble that is not recording
+mid-recording). Both emit `capture_options_changed` so the bar's menus show
+what is stored. The strip exists only on a bubble that is not recording
 (`stripShown`, from `CameraState.recording`, which Rust sets from Capturing a
 recording on; the camera page follows no phase of its own): the camera window
 is filmed, so a strip shown mid-recording was in the video; the pill hides
@@ -1886,8 +1901,9 @@ Settings › Screenshots & Recording (section `capture`, after Sync & Storage,
 shown where `useCaptureAvailability` is `available`, kept while `unknown`) holds every
 capture setting: `CaptureShortcutSetting` per kind, the captures folder,
 `EditedImageSetting`, and `CaptureOptionsSetting` (copy link, open link,
-recording countdown, system audio, read fresh through `capture_get_options`
-before each `capture_set_options`, once for the tab by `useCaptureChoices`). Layout:
+recording countdown, system audio, read once for the tab by
+`useCaptureChoices`, which then follows `capture_options_changed`; each
+change sent alone to `capture_set_options`). Layout:
 four labelled groups (`SettingGroup` = `SettingsCard` + hairline rows,
 `SettingRow` = icon chip, title, one line, control at the right edge), in
 order Shortcuts (Record's row first), Saving (captures folder with "Show in
