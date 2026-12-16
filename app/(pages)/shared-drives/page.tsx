@@ -48,9 +48,7 @@ const SharedDrivesPage: FC = () => {
           <SharedDrivesView
             // The head is drawn by the view so "Share a drive" can open the
             // view's own picker.
-            renderHeader={(actions, controls) => (
-              <SharedPageHead tab="drives" actions={actions} controls={controls} />
-            )}
+            renderHeader={(actions) => <SharedPageHead tab="drives" actions={actions} />}
           />
         </div>
       </FeatureDisabledRedirect>

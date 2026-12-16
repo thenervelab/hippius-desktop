@@ -21,10 +21,13 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 
 ### Changed
 
+- **The Overview starts with your latest files.** It lists them from every drive and every device, and you can narrow the list by file type, size and date. Above it, your storage shows how full it is and what fills it, and a new card shows how much came from this app, the web and your phone. Your drives are on My Drive.
+- The sidebar and the top bar have a lighter look, and your storage and plan are always in view in the sidebar. The app's version is now in the account menu, beside Check for updates.
 - **Settings is easier to find your way around.** It now opens on General, with the choices people look for first on one screen: theme, "Skip Trash when deleting", how long links last, "Share with Hippius" in Finder and this computer's name. The rest is grouped under General, Account and App, and Back always returns you to the page you came from.
 - **Links now open in Hippius Drive on the web (drive.hippius.com) instead of the console.** That covers new share links and shared drive invites, signing in with Google, GitHub or Apple, Billing and Top up, and referral links. Links you already sent still work.
 - **You hear that a shared drive is full before you invite someone, not after.** When a drive already has as many people as your plan allows, the Share dialog says so ("8 of 8 people, plus you") and offers to upgrade, and it won't send an invite that could not get anyone in. The Subscription Plans page now shows how many people you can share a drive with on each plan (Plus 3, Max 8, Scale 20), and marks Plus as the most popular.
 - The unlock password strength bar now has four steps, Too short, Weak, Almost there and Strong, so you can see how far you are from Strong. It no longer shows a "bits" number.
+- The upload panel in the corner is smaller and calmer. It goes away by itself a few seconds after everything is synced, and stays while a file is waiting or has failed.
 - Storage and billing screens now tell you when your data couldn't be loaded, instead of showing zero.
 - The welcome tour for new users is new: five short screens on privacy, folder sync, screen capture, sharing and your unlock password, with fresh pictures of the app in light and dark.
 - Deleting a whole drive now shows the share links reminder in its own card, with a link straight to Shared Links.

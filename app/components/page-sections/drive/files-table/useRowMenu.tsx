@@ -242,7 +242,16 @@ export function useRowMenu({
                 disabled: itemDeleting,
               },
             ]
-          : [];
+          : !file.isFolder && driveRoute.showInFolder
+            ? [
+                {
+                  icon: <FolderOpen className="size-4" />,
+                  itemTitle: "Open folder",
+                  onItemClick: () => driveRoute.showInFolder?.(file),
+                  disabled: itemDeleting,
+                },
+              ]
+            : [];
 
       // A whole drive's row (Starred): expand, open, star. Its source is
       // the drive's sync root, so every other item would act on the whole

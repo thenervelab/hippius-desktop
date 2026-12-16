@@ -51,6 +51,18 @@ describe("TopBarPlanChip", () => {
     expect(screen.getByRole("link", { name: "Top up" })).toHaveAttribute("href", "/billing");
   });
 
+  it("says there is no plan when there is none, and nothing when it could not be read", () => {
+    query.data = overviewFixture({ source: "none", plan: null });
+    const { unmount } = render(<TopBarPlanChip />);
+    expect(chip()).toHaveTextContent("No plan");
+    unmount();
+
+    query.data = undefined;
+    query.isError = true;
+    render(<TopBarPlanChip />);
+    expect(screen.queryByTestId("topbar-plan-chip")).toBeNull();
+  });
+
   it("shows a placeholder, not a guessed plan, while the first answer loads", () => {
     query.data = undefined;
     query.isLoading = true;

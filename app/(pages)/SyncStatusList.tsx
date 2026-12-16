@@ -39,7 +39,7 @@ const SyncStatusList: React.FC<SyncStatusListProps> = ({
         <div
           role="list"
           aria-label="Files"
-          className="flex max-h-[min(360px,50dvh)] min-h-0 flex-col gap-3 overflow-y-auto p-3"
+          className="flex max-h-[min(360px,50dvh)] min-h-0 flex-col gap-3 overflow-y-auto p-3 pb-[11px]"
         >
           {snapshot.files.map((file) => (
             <SyncFileItem

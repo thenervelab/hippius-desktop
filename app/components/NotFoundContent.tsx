@@ -12,7 +12,7 @@ const NotFoundContent = () => {
   return (
     <InView triggerOnce threshold={0.4}>
       {({ ref, inView }) => (
-        <div ref={ref} className="relative bg-grey-100 px-4">
+        <div ref={ref} className="relative w-full bg-grey-100 px-4">
           {/* subtle grid background */}
 
           <div className="flex flex-col items-center justify-center">
