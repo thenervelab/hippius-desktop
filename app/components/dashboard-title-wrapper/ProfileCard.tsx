@@ -8,7 +8,7 @@ import { useWalletAuth } from "@/lib/wallet-auth-context";
 import dynamic from "next/dynamic";
 import { openAppLink } from "@/app/lib/utils/links";
 import cn from "@/app/lib/utils/cn";
-import { Icons } from "../ui";
+import { AppVersion, Icons } from "../ui";
 import BoxSimple from "../ui/icons/BoxSimple";
 import MiddleTruncate from "../ui/MiddleTruncate";
 import {
@@ -360,8 +360,8 @@ const ProfileCard: React.FC<ProfileCardProps> = ({
             {!collapsed && (
               // Glass pill matching the nav links' surface (NavItem:
               // hover:bg-white/30 dark:hover:bg-white/10), spanning the full
-              // 44px row and 10px past the content on both sides (the links'
-              // p-[10px] inset) — within the footer's px-6 gutters. Out of
+              // 44px row and 6px past the content on both sides, within the
+              // footer's px-3 gutters. Out of
               // flow, so the row's gap and metrics ignore it. It deliberately
               // KEEPS pointer events: as a child of the trigger, hovering or
               // clicking the pill's bleed makes the button itself :hover /
@@ -370,7 +370,7 @@ const ProfileCard: React.FC<ProfileCardProps> = ({
               <span
                 aria-hidden
                 className={cn(
-                  "absolute -inset-x-[10px] inset-y-0 rounded-lg transition-colors duration-200",
+                  "absolute -inset-x-1.5 inset-y-0 rounded-lg transition-colors duration-200",
                   "group-hover:bg-white/30 group-focus-visible:bg-white/30 group-data-[state=open]:bg-white/30",
                   "dark:group-hover:bg-white/10 dark:group-focus-visible:bg-white/10 dark:group-data-[state=open]:bg-white/10",
                 )}
@@ -381,8 +381,8 @@ const ProfileCard: React.FC<ProfileCardProps> = ({
             {!collapsed && (
               <ChevronsUpDown
                 aria-hidden
-                className="relative size-4 shrink-0 text-drive-text-stat"
-                strokeWidth={1.5}
+                className="relative mr-2.5 size-4 shrink-0 text-drive-text-stat"
+                strokeWidth={2}
               />
             )}
           </button>
@@ -516,6 +516,9 @@ const ProfileCard: React.FC<ProfileCardProps> = ({
         <DropdownMenuItem onSelect={handleOpenUpdate} className={menuItemClass}>
           <TrendUp className="size-4 shrink-0" />
           <span>Check for updates</span>
+          <span className="ml-auto text-[12px] font-medium tabular-nums text-drive-text-subtle" title="Version">
+            <AppVersion />
+          </span>
         </DropdownMenuItem>
 
         {/* Hidden on the internal lane, which cannot switch: it publishes no
