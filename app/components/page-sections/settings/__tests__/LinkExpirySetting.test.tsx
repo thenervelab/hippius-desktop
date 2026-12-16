@@ -15,13 +15,15 @@ import LinkExpirySetting from "../LinkExpirySetting";
 /** The rest of what Rust keeps with it, which a change must not touch. */
 const REST = { copyLink: true, microphoneDevice: "usb-mic" };
 let stored: Record<string, unknown>;
+let seq = 0;
 
 beforeEach(() => {
   tauri.reset();
   tauri.onInvoke("capture_get_options", () => stored);
+  // Rust merges a patch into what it stores and numbers each save.
   tauri.onInvoke("capture_set_options", (args) => {
-    stored = { ...(args as { options: Record<string, unknown> }).options };
-    return { options: stored };
+    stored = { ...stored, ...(args as { options: Record<string, unknown> }).options };
+    return { options: stored, countdownSecs: 3, cameraFilmed: true, seq: ++seq };
   });
 });
 
@@ -39,7 +41,7 @@ describe("how long one-click links last", () => {
     expect(pressed("Never")).toHaveAttribute("aria-pressed", "false");
   });
 
-  it("shows a saved Never as chosen, and saves a new choice with the rest of the options", async () => {
+  it("shows a saved Never as chosen, and saves only the new choice", async () => {
     stored = { ...REST, linkExpiry: "never", defaultLinkExpiry: "30d" };
     render(<LinkExpirySetting />);
     await screen.findByRole("group", { name: "Links expire after" });
@@ -47,7 +49,7 @@ describe("how long one-click links last", () => {
     fireEvent.click(pressed("7 days"));
     await waitFor(() =>
       expect(tauri.core.invoke).toHaveBeenCalledWith("capture_set_options", {
-        options: { ...REST, linkExpiry: "7d", defaultLinkExpiry: "30d" },
+        options: { linkExpiry: "7d" },
       }),
     );
     await waitFor(() => expect(pressed("7 days")).toHaveAttribute("aria-pressed", "true"));

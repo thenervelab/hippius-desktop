@@ -121,6 +121,21 @@ export interface CaptureSavedOptions {
   countdownSecs: number;
   /** Whether the camera, if on, is in the video for the mode chosen now. */
   cameraFilmed: boolean;
+  /**
+   * The save's place among this run's saves. A page keeps the copy with the
+   * largest (`isNewerSave`): a command's reply and `capture_options_changed`
+   * can arrive in either order.
+   */
+  seq: number;
+}
+
+/**
+ * Whether `saved` is newer than the save a page shows (`shownSeq`, 0 for
+ * none yet). Rust numbers every save under its options lock, so the largest
+ * is what is stored now.
+ */
+export function isNewerSave(shownSeq: number, saved: Pick<CaptureSavedOptions, "seq">): boolean {
+  return saved.seq > shownSeq;
 }
 
 /** How what to capture is chosen: Hippius's overlay, or the desktop's own picker (Wayland). Mirrors Rust's `SelectionUi`. */
@@ -589,7 +604,7 @@ export interface CaptureFailed {
 // `capture_camera_state` → `CaptureCameraState`,
 // `capture_cameras` → `CaptureDevice[]`,
 // `capture_mic_level` → `number` (the bar's microphone meter, 0 to 1),
-// `capture_options_changed` → `CaptureOptions`,
+// `capture_options_changed` → `CaptureSavedOptions` (every options save),
 // `capture_share_art` → `ShareArt` (the bar's overlay only),
 // `capture_camera_hover` → `boolean` (the camera window only).
 
@@ -630,14 +645,18 @@ export function getCaptureOptions(): Promise<CaptureOptions> {
   return invoke("capture_get_options");
 }
 
-/** Save the bar's options; resolves to what Rust stored. See `saveCaptureOptions` for the countdown too. */
-export function setCaptureOptions(options: CaptureOptions): Promise<CaptureOptions> {
-  return saveCaptureOptions(options).then((saved) => saved.options);
-}
+/**
+ * A save: only the options the caller changed. Rust keeps every field left
+ * out as stored, so a page's stale copy never undoes what another page
+ * saved meanwhile (`bar::CaptureOptionsPatch`). `null` clears a nullable
+ * field (default device, no link lifetime chosen). The kind, mode and
+ * default lifetime are Rust's and are not sent.
+ */
+export type CaptureOptionsPatch = Partial<Omit<CaptureOptions, "lastKind" | "lastMode" | "defaultLinkExpiry">>;
 
-/** Save the bar's options; resolves to what Rust stored plus what the bar shows next. */
-export function saveCaptureOptions(options: CaptureOptions): Promise<CaptureSavedOptions> {
-  return invoke("capture_set_options", { options });
+/** Save a change; resolves to what Rust stored plus what the bar shows next. */
+export function saveCaptureOptions(patch: CaptureOptionsPatch): Promise<CaptureSavedOptions> {
+  return invoke("capture_set_options", { options: patch });
 }
 
 export function getCapturePreview(): Promise<CapturePreviewCard | null> {

@@ -99,12 +99,6 @@
     "createUpdaterArtifacts": true,
     "resources": [
       "icons",
-      "icons/icon.png",
-      "icons/TrayIcon.png",
-      "icons/SyncingTrayIcon.png",
-      "icons/SyncCompletedTrayIcon.png",
-      "icons/*.png",
-      "icons/generic-image.png",
       ".env",
       "THIRD_PARTY_NOTICES.md",
       "licenses/*"

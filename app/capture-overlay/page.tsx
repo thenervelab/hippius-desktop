@@ -12,6 +12,7 @@ import {
   getCaptureOverlayBackdrop,
   getCaptureOverlayContext,
   holdCaptureBar,
+  isNewerSave,
   isRecordingLimitReached,
   refreshCaptureWindows,
   selectCapture,
@@ -22,8 +23,8 @@ import {
   type CaptureCameraState,
   type CaptureKind,
   type CaptureMode,
-  type CaptureOptions,
   type CaptureOverlayContext,
+  type CaptureSavedOptions,
   type CapturePhase,
   type CaptureSelection,
   type CaptureWindowTarget,
@@ -176,6 +177,17 @@ export default function CaptureOverlayPage() {
   const spaceHeld = useRef(false);
   // Where the pointer last was, so a refreshed window list re-picks the hover.
   const lastPoint = useRef<Point | null>(null);
+  // The newest options save shown (`CaptureSavedOptions.seq`): a save's
+  // reply and its event, or two saves', can arrive in either order.
+  const optionsSeq = useRef(0);
+  const applySaved = useCallback((saved: CaptureSavedOptions) => {
+    if (!isNewerSave(optionsSeq.current, saved)) return;
+    optionsSeq.current = saved.seq;
+    // Rust says what the countdown and the camera are now; the bar does not work them out.
+    setContext((c) =>
+      c ? { ...c, options: saved.options, countdownSecs: saved.countdownSecs, cameraFilmed: saved.cameraFilmed } : c,
+    );
+  }, []);
   // What the key handler needs from the latest render, without re-binding.
   const latest = useRef<{
     rect: LogicalRect | null;
@@ -255,11 +267,9 @@ export default function CaptureOverlayPage() {
         }
       }),
       onTauriEvent<CaptureCameraState>("capture_camera_state", (e) => setCameraShape(e.payload.shape)),
-      // The camera's own size strip or its × saved the options: keep the
-      // bar's copy current, or its next save would write the old one back.
-      onTauriEvent<CaptureOptions>("capture_options_changed", (e) =>
-        setContext((c) => (c ? { ...c, options: e.payload } : c)),
-      ),
+      // Any save (the camera's size strip or ×, the pill, Settings): keep
+      // the bar's copy, countdown and camera line on what is stored.
+      onTauriEvent<CaptureSavedOptions>("capture_options_changed", (e) => applySaved(e.payload)),
       onTauriEvent<PendingChange>("capture_pending_changed", (e) => {
         if (displayId === null) return;
         const next = applyPending(displayId, e.payload, handedOver.current);
@@ -270,7 +280,7 @@ export default function CaptureOverlayPage() {
     return () => {
       for (const stop of unlisteners) stop();
     };
-  }, [displayId, load]);
+  }, [displayId, load, applySaved]);
 
   /** Run `action` after the countdown, if there is one. */
   const withCountdown = useCallback(
@@ -645,12 +655,7 @@ export default function CaptureOverlayPage() {
       onConfirm={confirm}
       onCancel={() => void cancelCapture()}
       layout={panel ? "panel" : "overlay"}
-      onOptionsSaved={(saved) =>
-        // Rust says what the countdown and the camera are now; the bar does not work them out.
-        setContext((c) =>
-          c ? { ...c, options: saved.options, countdownSecs: saved.countdownSecs, cameraFilmed: saved.cameraFilmed } : c,
-        )
-      }
+      onOptionsSaved={applySaved}
     />
   );
 
