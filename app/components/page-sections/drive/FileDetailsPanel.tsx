@@ -71,7 +71,7 @@ const PanelBody: React.FC<PanelBodyProps> = ({ file, onClose }) => {
   // The drive as the lists name it; the label is internal ("default").
   const driveStatuses = useAtomValue(driveStatusesAtom);
   const driveName =
-    driveStatuses.get(file.label)?.folderName || membership?.displayLabel || file.label;
+    driveStatuses.get(file.label ?? "")?.folderName || membership?.displayLabel || file.label;
   // Member drive → owner from membership; own shared drive → the viewer.
   const driveOwnerSs58 =
     membership?.ownerSs58 ??

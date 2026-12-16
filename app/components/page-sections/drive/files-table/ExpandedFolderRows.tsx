@@ -7,18 +7,9 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { MoreVertical } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { FormattedTimestamp } from "@/app/components/ui";
 import { cn } from "@/lib/utils";
-import { formatBytesFromBigInt } from "@/lib/utils/formatBytes";
-import { isKnownEmptyFolder } from "@/lib/utils/emptyFolder";
-import { omitsBilledSize } from "@/lib/utils/syncStatusDisplay";
 import { getFilePartsFromFileName } from "@/lib/utils/getFilePartsFromFileName";
-import {
-  getFileTypeDisplayLabel,
-  getFileTypeFromExtension,
-} from "@/lib/utils/getTileTypeFromExtension";
+import { getFileTypeFromExtension } from "@/lib/utils/getTileTypeFromExtension";
 import { useRouter } from "next/navigation";
 import { useInfiniteScroll } from "@/lib/hooks/use-infinite-scroll";
 import { useNestedFolderListing } from "@/app/lib/hooks/use-nested-folder-listing";
@@ -37,20 +28,24 @@ import TableActionMenu, {
   type ActionItem,
 } from "@/app/components/ui/alt-table/TableActionMenu";
 import FileCheckbox from "./FileCheckbox";
-import { NameCellExpander, RailCheckbox } from "./FolderRail";
+import { NameCellExpander, NameCellRail, RailCheckbox } from "./FolderRail";
 import NameCell from "./NameCell";
 import UploaderCell from "./UploaderCell";
 import { PreviewTrigger } from "@/app/components/page-sections/drive/file-preview";
 import { isPreviewableFileName } from "@/app/lib/utils/filePreviewType";
 import { sharesPageHref } from "@/app/lib/utils/sharesPageLink";
 import { FolderRowsSkeleton } from "./FilesTableSkeleton";
+import { DateCell, RowMenuButton, SizeCell, typeLabel } from "./rowCells";
+import type { FileTableColumnId } from "./useColumnWidths";
 import type { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
 import { preserveClosestScrollPosition } from "./preserveClosestScrollPosition";
 import MoveTr from "../move/MoveTr";
 import MoveDropTr from "../move/MoveDropTr";
 import {
   FILE_TABLE_CELL_CLASS,
+  FILE_TABLE_META_TEXT_CLASS,
   FILE_TABLE_ROW_CLASS,
+  FILE_TABLE_ROW_ERROR_CLASS,
   FILE_TABLE_ROW_SELECTED_CLASS,
   FILE_TABLE_STRIPE_CLASS,
 } from "./fileTableStyles";
@@ -61,19 +56,7 @@ const MAX_INLINE_DEPTH = 8;
 // resolve in <50ms, which produces a jarring flash; clamping to this lower
 // bound makes the expand feel intentional. Tweak as needed.
 const MIN_SKELETON_DURATION_MS = 200;
-// Child rows need to align against the parent row's existing name-cell
-// layout: 8px left padding, a 20px chevron slot, an 8px gap, a 16px icon,
-// then an 8px gap before the label. That means:
-// - a depth-0 child chevron should sit under the parent icon
-// - a depth-0 child file/folder icon should start at the same
-//   x-position as the parent text
-// Each deeper level repeats that same 24px step (16px icon + 8px gap).
-const BASE_CHILD_INDENT_PX = 8;
-const DEPTH_INDENT_PX = 24;
-
-// Cell classes mirror the parent <TableModule.Td> override applied in
-// DriveFileRow.tsx so vertical borders, padding, font weight, and
-// text colour all match the parent header across both themes.
+// The same cells as the rows above (`DriveFileRow`).
 const BASE_CELL_CLASS = cn(FILE_TABLE_CELL_CLASS, "overflow-hidden");
 
 const resolveRelativePath = (basePath: string, entryName: string) => {
@@ -98,7 +81,7 @@ export interface ExpandedFolderRowsProps {
   depth?: number;
   /** Canonical column order — used to decide which leading rail cells
    *  to render so the row lines up with the outer table's colgroup. */
-  orderedColumnIds: string[];
+  orderedColumnIds: readonly FileTableColumnId[];
   createTableItems: (
     file: FormattedUserFile,
     fileType: string | null,
@@ -130,7 +113,7 @@ export interface ExpandedFolderRowsProps {
     folder: FormattedUserFile,
     parentSubFolderPath: string,
   ) => void;
-  sortBy?: "name" | "size" | "date_uploaded";
+  sortBy?: "name" | "size" | "date_uploaded" | "type";
   sortDir?: "asc" | "desc";
   /**
    * Chain of folder rows that are currently selected and lie strictly
@@ -337,6 +320,9 @@ const ExpandedFolderRows: React.FC<ExpandedFolderRowsProps> = ({
       if (sortBy === "size") {
         return ((a.size ?? 0) - (b.size ?? 0)) * direction;
       }
+      if (sortBy === "type") {
+        return typeLabel(a).localeCompare(typeLabel(b)) * direction;
+      }
       return (a.createdAt - b.createdAt) * direction;
     });
   }, [shownRows, sortBy, sortDir]);
@@ -371,16 +357,8 @@ const ExpandedFolderRows: React.FC<ExpandedFolderRowsProps> = ({
 
   const columnCount = orderedColumnIds.length;
 
-  // Match the console tree layout: start from the same left padding as
-  // the parent name cell, then add one chevron-slot step per nested
-  // level so child chevrons align with parent icons and child icons
-  // align with parent text.
-  const depthIndentStyle = useMemo(
-    () => ({
-      paddingLeft: `${BASE_CHILD_INDENT_PX + (depth + 1) * DEPTH_INDENT_PX}px`,
-    }),
-    [depth],
-  );
+  // A folder's contents sit one level in from the folder itself.
+  const level = depth + 1;
 
   const handleToggleSubfolder = useCallback(
     (childFile: FormattedUserFile, childPath: string) => {
@@ -396,14 +374,9 @@ const ExpandedFolderRows: React.FC<ExpandedFolderRowsProps> = ({
     [depth, onOpenFolder, folderRelativePath],
   );
 
-  // Single-row placeholder states (listing unavailable / folder empty).
-  // The message goes in the NAME cell — indented to this folder's child
-  // depth (so it lines up with where contents would render) — and the
-  // remaining columns are rendered as real empty `BASE_CELL_CLASS` cells.
-  // Using per-column cells instead of one `colSpan` cell keeps the vertical
-  // column borders aligned with every other row; a colSpan merges them and
-  // the separators disappear for the placeholder row. The w-5 spacer mirrors
-  // the child row's chevron slot so the text aligns with sibling names.
+  // Single-row placeholder states (listing unavailable / folder empty): the
+  // message where a name would be, and the other columns as real cells, so the
+  // lines between them carry on through it.
   const renderMessageRow = (key: string, message: string) => {
     // Trailing cells = all columns minus the name cell, matching the
     // size/date/type/actions a normal child row renders.
@@ -424,13 +397,9 @@ const ExpandedFolderRows: React.FC<ExpandedFolderRowsProps> = ({
         )}
       >
         <td className={cn(BASE_CELL_CLASS, "p-0 relative")}>
-          <div
-            className="flex min-h-[26px] min-w-0 items-center gap-2 py-[3px] pr-2 text-drive-text-subtle"
-            style={depthIndentStyle}
-          >
-            <span className="w-5 shrink-0" aria-hidden />
-            <span>{message}</span>
-          </div>
+          <NameCellRail level={level}>
+            <span className={FILE_TABLE_META_TEXT_CLASS}>{message}</span>
+          </NameCellRail>
         </td>
         {Array.from({ length: trailingCellCount }).map((_, i) => (
           <td key={`${key}-fill-${i}`} className={BASE_CELL_CLASS} />
@@ -447,7 +416,7 @@ const ExpandedFolderRows: React.FC<ExpandedFolderRowsProps> = ({
     return (
       <FolderRowsSkeleton
         orderedColumnIds={orderedColumnIds}
-        nameIndentPx={BASE_CHILD_INDENT_PX + (depth + 1) * DEPTH_INDENT_PX}
+        level={level}
         renderRow={({ key, className, children }) => (
           <MoveDropTr key={key} folderPath={folderRelativePath} label={label} className={className}>
             {children}
@@ -604,7 +573,7 @@ const ExpandedFolderRows: React.FC<ExpandedFolderRowsProps> = ({
               className={cn(
                 FILE_TABLE_ROW_CLASS,
                 rowState === "pending" && "animate-pulse",
-                rowState === "error" && "!bg-drive-danger-soft",
+                rowState === "error" && FILE_TABLE_ROW_ERROR_CLASS,
                 isDeleting &&
                   "opacity-50 cursor-not-allowed pointer-events-none",
                 isSelectionMode && canSelect && "cursor-pointer",
@@ -659,40 +628,33 @@ const ExpandedFolderRows: React.FC<ExpandedFolderRowsProps> = ({
               }}
             >
               <td className={cn(BASE_CELL_CLASS, "p-0 relative")}>
-                <div
-                  className="flex min-h-[26px] min-w-0 items-center gap-2 py-[3px] pr-2"
-                  style={depthIndentStyle}
-                >
-                  {isSelectionMode ? (
-                    <RailCheckbox>
-                      <FileCheckbox
-                        selected={isSelected}
-                        onChange={handleToggleChild}
-                        disabled={!canSelect}
-                        ariaLabel={`Select ${childFile.name}`}
+                <NameCellRail
+                  level={level}
+                  rail={
+                    isSelectionMode ? (
+                      <RailCheckbox>
+                        <FileCheckbox
+                          selected={isSelected}
+                          onChange={handleToggleChild}
+                          disabled={!canSelect}
+                          ariaLabel={`Select ${childFile.name}`}
+                        />
+                      </RailCheckbox>
+                    ) : (
+                      <NameCellExpander
+                        expanded={isSubfolderExpanded}
+                        interactive
+                        isFolder={isChildFolder}
+                        onToggle={() => handleToggleSubfolder(childFile, childRelativePath)}
                       />
-                    </RailCheckbox>
-                  ) : (
-                    <NameCellExpander
-                      expanded={isSubfolderExpanded}
-                      interactive
-                      isFolder={isChildFolder}
-                      onToggle={() =>
-                        handleToggleSubfolder(childFile, childRelativePath)
-                      }
-                    />
-                  )}
-                  <div className="min-w-0 flex-1">{nameContent}</div>
-                </div>
+                    )
+                  }
+                >
+                  {nameContent}
+                </NameCellRail>
               </td>
               <td className={BASE_CELL_CLASS}>
-                {childFile.tempData
-                  ? "..."
-                  : omitsBilledSize(childFile.syncStatus)
-                    ? "—"
-                    : childFile.size || isKnownEmptyFolder(childFile)
-                      ? formatBytesFromBigInt(BigInt(childFile.size ?? 0))
-                      : "—"}
+                <SizeCell file={childFile} />
               </td>
               {showUploadedBy ? (
                 <td className={BASE_CELL_CLASS}>
@@ -707,32 +669,13 @@ const ExpandedFolderRows: React.FC<ExpandedFolderRowsProps> = ({
                   />
                 </td>
               ) : null}
-              <td className={BASE_CELL_CLASS}>
-                {childFile.createdAt === 0 ? (
-                  "—"
-                ) : (
-                  <FormattedTimestamp
-                    timestamp={childFile.createdAt}
-                    className="text-body-04 text-drive-text-subtle"
-                  />
-                )}
-              </td>
-              <td className={BASE_CELL_CLASS}>
-                {childFile.isFolder
-                  ? "Folder"
-                  : getFileTypeDisplayLabel(fileType)}
+              <td className={cn(BASE_CELL_CLASS, "pr-0")}>
+                <DateCell file={childFile} />
               </td>
               <td className={cn(BASE_CELL_CLASS, "p-0")}>
-                <div className="flex justify-center items-center">
+                <div className="flex items-center justify-end">
                   <TableActionMenu fileMenu dropdownTitle="" items={actionItems}>
-                    <Button
-                      variant="ghost"
-                      size="auto"
-                      aria-label={`Actions for ${childFile.name}`}
-                      className="action-menu-area size-6 p-0 text-drive-icon"
-                    >
-                      <MoreVertical className="size-4" />
-                    </Button>
+                    <RowMenuButton name={childFile.name} />
                   </TableActionMenu>
                 </div>
               </td>

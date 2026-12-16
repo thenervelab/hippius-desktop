@@ -127,9 +127,11 @@ html {
  *           ground), bg-drive-surface (cards, table, inputs), bg-drive-overlay
  *           (menus, dialogs), bg-drive-raised (chips, secondary buttons),
  *           bg-drive-muted, bg-drive-skeleton, bg-drive-row-active,
+ *           bg-drive-row-selected (a picked row),
  *           bg-drive-nav-active, bg-drive-backdrop
  * Lines     border-drive-border, -border-strong, -chip-border, drive-bevel
  * Text      text-drive-text (titles), -text-body, -text-muted, -text-subtle,
+ *           -text-faint (column headings, a path),
  *           -text-menu, -text-account, -text-stat, -text-nav, -text-label,
  *           text-drive-icon
  * State     drive-accent, -accent-link, -accent-soft, -on-accent, -wordmark,
@@ -187,6 +189,9 @@ html {
   --drive-row-active: #f1f1f1;
   /* An unread notification, a step off the white panel (Figma 14223:113409). */
   --drive-row-unread: #f8f8f8;
+  /* A picked row of the files table. */
+  --drive-row-selected: #e1e1e1;
+  --drive-scroll-rail: #d1d1d1;
   --drive-nav-active: #dddddd;
   /* The grey band around the sign-in card. */
   --drive-signin-band: #e1e1e1;
@@ -207,6 +212,9 @@ html {
      on every light surface they sit on, the sidebar card's grey included. */
   --drive-text-muted: #666666;
   --drive-text-subtle: #767676;
+  /* The design's lightest text: column headings and a drive's path. Below AA on
+     white, so never for a fact that is not repeated somewhere darker. */
+  --drive-text-faint: #a3a3a3;
   --drive-text-menu: #18181b;
   --drive-text-account: #52525c;
   --drive-text-stat: #71717a;
@@ -367,6 +375,8 @@ html {
   /* A step lighter than the #1f1f1f panel, so it reads apart from the panel
      and from a hovered row; the text keeps about 12:1 on it. */
   --drive-row-unread: #262626;
+  --drive-row-selected: #363636;
+  --drive-scroll-rail: #494949;
   --drive-nav-active: #363636;
   --drive-signin-band: #363636;
   --drive-method: #2c2c2c;
@@ -383,6 +393,7 @@ html {
   --drive-text-muted: #a3a3a3;
   /* 4.5:1 on the dark surfaces, as in light. */
   --drive-text-subtle: #868686;
+  --drive-text-faint: #6f6f6f;
   --drive-text-menu: #e3e3e3;
   --drive-text-account: #a3a3a3;
   --drive-text-stat: #a3a3a3;
@@ -464,6 +475,37 @@ html {
 .no-scrollbar {
   scrollbar-width: none; /* Firefox */
   -ms-overflow-style: none; /* IE 10+ */
+}
+
+/* The files panel's scroll area. Its rail has a place of its own at the right
+   edge, whether or not there is anything to scroll, so nothing moves when a
+   list grows past the window. */
+.files-scroll {
+  overflow-x: auto;
+  overflow-y: scroll;
+
+  &::-webkit-scrollbar {
+    width: 5px;
+    height: 5px;
+  }
+  &::-webkit-scrollbar-track {
+    background: transparent;
+    margin-bottom: 4px;
+  }
+  &::-webkit-scrollbar-thumb {
+    background: var(--drive-scroll-rail) padding-box;
+    border: 1px solid transparent;
+    border-radius: 20px;
+  }
+}
+/* Over a table: the rail starts under the heading, and the line below the
+   heading runs the whole width of the panel, gutters and rail included. */
+.files-scroll:has([data-files-table]) {
+  background: linear-gradient(var(--drive-border), var(--drive-border)) 0 30px / 100% 1px no-repeat;
+
+  &::-webkit-scrollbar-track {
+    margin-top: 36px;
+  }
 }
 
 .custom-scrollbar-thin {
@@ -668,6 +710,17 @@ input[type="password"]::-ms-clear {
   );
   outline: 2px solid rgb(var(--drive-highlight-rgb) / var(--drive-highlight));
   outline-offset: -2px;
+  animation: drive-highlight 3600ms ease-out forwards;
+}
+/* A table row's cells paint its fill, over anything on the row itself. */
+tr[data-drive-highlight] {
+  background-image: none;
+}
+tr[data-drive-highlight] > td {
+  background-image: linear-gradient(
+    rgb(var(--drive-highlight-rgb) / calc(var(--drive-highlight-tint) * var(--drive-highlight))),
+    rgb(var(--drive-highlight-rgb) / calc(var(--drive-highlight-tint) * var(--drive-highlight)))
+  );
   animation: drive-highlight 3600ms ease-out forwards;
 }
 .dark [data-drive-highlight] {
