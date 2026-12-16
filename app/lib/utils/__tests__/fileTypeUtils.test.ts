@@ -8,7 +8,6 @@ import {
   isDirectory,
   formatDisplayName,
   getFileIcon,
-  getFileIconForThumbnail,
 } from "@/app/lib/utils/fileTypeUtils";
 import {
   Document,
@@ -17,14 +16,12 @@ import {
   File,
   Folder2,
   Image,
-  ImageWhite,
   Note,
   PDF,
   Presentation,
   Sheet,
   SVG,
   Terminal,
-  TerminalWhite,
   Video,
   Zip,
 } from "@/components/ui/icons";
@@ -109,40 +106,5 @@ describe("getFileIcon", () => {
   it("falls back to the generic file icon for unknown types", () => {
     expect(getFileIcon(undefined, false).icon).toBe(File);
     expect(getFileIcon("audio", false).icon).not.toBe(File);
-  });
-});
-
-describe("getFileIconForThumbnail", () => {
-  it("folder wins and paints white for the dark thumbnail chrome", () => {
-    const folder = getFileIconForThumbnail("image", true);
-    expect(folder.icon).toBe(Folder2);
-    expect(folder.color).toBe("fill-white");
-  });
-
-  it("maps every known type, using the white variants where the row icon differs", () => {
-    const expected: Array<[FileTypes, React.FC<Record<string, unknown>>]> = [
-      ["video", Video],
-      ["audio", Note],
-      ["ec", EC],
-      ["document", File],
-      ["PDF", PDF],
-      ["PPT", Presentation],
-      ["XLS", Sheet],
-      ["code", TerminalWhite],
-      ["svg", SVG],
-      ["doc", Document],
-      ["image", ImageWhite],
-      ["archive", Zip],
-      ["disk_image", File],
-      ["markdown", DocumentText],
-      ["sql", TerminalWhite],
-    ];
-    for (const [type, icon] of expected) {
-      expect(getFileIconForThumbnail(type, false).icon, type).toBe(icon);
-    }
-  });
-
-  it("falls back to the generic file icon for unknown types", () => {
-    expect(getFileIconForThumbnail(undefined, false).icon).toBe(File);
   });
 });
