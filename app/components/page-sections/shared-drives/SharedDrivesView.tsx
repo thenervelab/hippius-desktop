@@ -39,6 +39,7 @@ import FolderList from "@/components/page-sections/drive/folder-list/FolderList"
 import { useDriveStars } from "@/components/page-sections/drive/folder-list/useDriveStars";
 import { starMenuItem, withStarItem } from "@/app/lib/starred/starMenu";
 import { folderRowShareTarget, toFolderRows, type FolderRow } from "@/components/page-sections/drive/folder-list/folderRows";
+import { refuseSharedName } from "@/components/page-sections/drive/folder-list/refuseSharedName";
 import { resolveFolderListPage } from "@/components/page-sections/drive/folder-list/folderListPaging";
 import { sharingGate } from "@/components/page-sections/drive/share-dialog/shareDialogState";
 import StorageStateList from "@/components/page-sections/drive/storage-stats";
@@ -299,10 +300,12 @@ export default function SharedDrivesView({ renderHeader }: SharedDrivesViewProps
     }
   }, [online, anyFailed, retry]);
 
-  const shareDrive = (row: FolderRow) =>
-    openShareDialog(folderRowShareTarget(row));
-  const manageAccess = (row: FolderRow) =>
-    openManageAccess(folderRowShareTarget(row));
+  const shareDrive = (row: FolderRow) => {
+    if (!refuseSharedName(row)) openShareDialog(folderRowShareTarget(row));
+  };
+  const manageAccess = (row: FolderRow) => {
+    if (!refuseSharedName(row)) openManageAccess(folderRowShareTarget(row));
+  };
 
   const buildActions = (row: FolderRow): ActionItem[] => withStarItem([
     {
