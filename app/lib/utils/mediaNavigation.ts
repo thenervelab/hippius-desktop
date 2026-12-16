@@ -114,26 +114,3 @@ export function getPrevViewableFile(
 
   return viewableFiles[currentIndex - 1];
 }
-
-/**
- * Gets the current position and total count of viewable files
- * Useful for showing "3 of 25" indicators in the UI
- * @param options.localOnly - If true, only counts locally synced files (for private folders)
- */
-export function getViewableFilePosition(
-  currentFile: FormattedUserFile,
-  allFiles: FormattedUserFile[],
-  options?: ViewableFileOptions
-): { current: number; total: number } | null {
-  const viewableFiles = getViewableFiles(allFiles, options);
-  const currentIndex = findFileIndex(viewableFiles, currentFile);
-
-  if (currentIndex === -1) {
-    return null;
-  }
-
-  return {
-    current: currentIndex + 1, // 1-based for display
-    total: viewableFiles.length,
-  };
-}

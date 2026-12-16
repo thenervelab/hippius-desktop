@@ -10,7 +10,6 @@ export * from "./typography";
 export * as Icons from "./icons";
 export { default as SearchInput } from "./search-input";
 export { default as RefreshButton } from "./refresh-button";
-export { default as FileTypeIcon } from "./file-type-icon";
 export { default as FormattedTimestamp } from "./formatted-timestamp";
 export { default as AppVersion } from "./AppVersion";
 export { default as ComingSoon } from "./ComingSoon";

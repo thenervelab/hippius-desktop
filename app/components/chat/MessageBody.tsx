@@ -66,12 +66,16 @@ export default function MessageBody({ body, senderName, onMentionClick, onEventL
   // the webview's: the sanitiser gives them no `target="_blank"`, so letting
   // the default action run would navigate the app window itself to them.
   // Percent-encoded and raw forms are decoded by `parseMatrixLink` before
-  // routing.
+  // routing. One this app cannot route (an id it does not know the form of)
+  // does nothing.
   const onClick = (event: MouseEvent<HTMLDivElement>) => {
     const anchor = (event.target as HTMLElement).closest("a");
     if (!anchor) return;
     const link = parseMatrixLink(anchor.getAttribute("href") ?? "");
-    if (!link) return;
+    if (!link) {
+      if (anchor.target !== "_blank") event.preventDefault();
+      return;
+    }
     event.preventDefault();
     switch (link.kind) {
       case "user":

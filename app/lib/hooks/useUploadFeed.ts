@@ -53,5 +53,3 @@ export function useUploadFeed(limit: number) {
 
   return { data: files, isLoading, isFetching, refetch };
 }
-
-export default useUploadFeed;

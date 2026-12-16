@@ -1,13 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-
-/**
- * `AppError::Io` (a missing path), matched on the structured `kind`. The same
- * check as `dispatchTauriError.ts::isIoError`, kept here so this helper does
- * not pull `sonner` into the tray popover's bundle, which reveals files too.
- */
-function isIoError(error: unknown): boolean {
-  return (error as { kind?: unknown } | null)?.kind === "Io";
-}
+import { isIoError } from "@/app/lib/utils/isIoError";
 
 interface RevealFileParams {
   /** Direct source path to try first (e.g. file.source). */

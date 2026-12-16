@@ -3,7 +3,6 @@
 // sentence; these only carry the arguments.
 
 import { invoke } from "@tauri-apps/api/core";
-import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
 /** One phone or computer linked to the account. */
 export interface AccountDevice {
@@ -53,10 +52,6 @@ export const THIS_DEVICE_UNLINKED_EVENT = "this_device_unlinked";
 
 export interface ThisDeviceUnlinked {
   accountId: string;
-}
-
-export function onThisDeviceUnlinked(handler: (payload: ThisDeviceUnlinked) => void): Promise<UnlistenFn> {
-  return listen<ThisDeviceUnlinked>(THIS_DEVICE_UNLINKED_EVENT, (event) => handler(event.payload));
 }
 
 /** The file details' extra rows; each is `null` when there is nothing to show. */
