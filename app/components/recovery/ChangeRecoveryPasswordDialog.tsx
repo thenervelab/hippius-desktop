@@ -2,11 +2,11 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { HelpCircle, OctagonAlert } from "lucide-react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 
-import { FramedDialog } from "@/components/ui/FramedDialog";
-import { Button, Icons } from "@/components/ui";
+import Dialog from "@/components/ui/Dialog";
+import { Button } from "@/components/ui/button";
+import { focusFirstControl } from "@/app/lib/utils/focus-first-control";
 import {
   PassphraseStrength,
   changeRecoveryPassword,
@@ -16,6 +16,8 @@ import {
 import {
   PasswordField,
   MnemonicField,
+  RECOVERY_LINK_CLASS,
+  RecoveryNote,
   StrengthMeter,
   errMessage,
   seedWordsFor,
@@ -23,7 +25,6 @@ import {
   useLiveStrength,
   UNLOCK_PASSWORD_DOCS_URL,
 } from "./_shared";
-import { cn } from "@/lib/utils";
 import {
   isPasswordMismatch,
   isSameAsCurrent,
@@ -169,117 +170,34 @@ const ChangeRecoveryPasswordDialog: React.FC<Props> = ({
   }, [mode, canSubmitRotate, canSubmitReset, canSubmitPhrase, current, next, mnemonic, onOpenChange]);
 
   return (
-    <FramedDialog
+    <Dialog
       open={open}
       onClose={handleClose}
-      title="Change Unlock Password"
-      icon={<Icons.ShieldTick className="size-5 text-white" />}
-      maxWidth="max-w-[680px]"
-    >
-      <p className="mb-5 text-center text-sm text-[#7D7D7D] dark:text-grey-dark-600">
-        {mode === "rotate"
+      layer="gate"
+      title="Change unlock password"
+      subtitle={
+        mode === "rotate"
           ? "Enter your current unlock password, then choose a new one."
           : mode === "reset"
             ? "Choose a new unlock password. You don't need the current one on this computer."
-            : `Enter your ${seedWords.name} and choose a new unlock password.`}
-      </p>
-
-      <div className="flex flex-col gap-4">
-        {mode === "rotate" && (
-          <PasswordField
-            label="Current password"
-            value={current}
-            onChange={(v) => {
-              setCurrent(v);
-              setCurrentError(null);
-            }}
-            errorMessage={currentError ?? undefined}
-            placeholder="Enter your current password"
-            autoComplete="current-password"
-            inputRef={currentRef}
-          />
-        )}
-
-        {mode === "phrase" && (
-          <MnemonicField
-            label={seedWords.title}
-            value={mnemonic}
-            onChange={(v) => {
-              setMnemonic(v);
-              setPhraseError(null);
-            }}
-            errorMessage={phraseError ?? undefined}
-            placeholder={seedWords.placeholder}
-            disabled={submitting}
-          />
-        )}
-
-        <PasswordField
-          label="New password"
-          value={next}
-          onChange={setNext}
-          errorMessage={
-            mode === "rotate" && sameAsCurrent
-              ? "New password must differ from current."
-              : undefined
-          }
-          placeholder="Enter a strong password"
-        />
-        <StrengthMeter strength={strength} />
-
-        <PasswordField
-          label="Confirm new password"
-          value={confirm}
-          onChange={setConfirm}
-          errorMessage={mismatch ? "Passwords do not match." : undefined}
-          onSubmit={handleSubmit}
-          placeholder="Confirm your password"
-        />
-
-        {mode === "rotate" && (
-          <button
-            type="button"
-            className="self-start text-xs text-grey-50 underline hover:text-grey-30 dark:text-grey-dark-600 dark:hover:text-grey-dark-500"
-            onClick={() => setMode("reset")}
-          >
-            Forgot current password?
-          </button>
-        )}
-
-        <div className="flex flex-col gap-1.5">
-          <div className="flex items-center gap-1.5">
-            <OctagonAlert className="size-4 text-[#feb101]" />
-            <p className="font-geist text-[14px] leading-[1.109] tracking-[-0.28px] font-medium text-black dark:text-white">
-              Important
-            </p>
-          </div>
-          <p className="font-geist text-[14px] leading-[1.4] tracking-[-0.28px] text-[#7d7d7d] dark:text-grey-dark-600">
-            Your files stay as they are. Use the new password the next time you
-            unlock on another computer or in Hippius Console.
-          </p>
-          <button
-            type="button"
-            onClick={() => openUrl(UNLOCK_PASSWORD_DOCS_URL)}
-            className="self-start flex items-center gap-1.5 text-xs text-primary-50 hover:text-primary-40 transition-colors"
-          >
-            <HelpCircle className="size-3.5" />
-            Learn how this works
-          </button>
-        </div>
-
-        <div className="flex gap-3">
+            : `Enter your ${seedWords.name} and choose a new unlock password.`
+      }
+      onOpenAutoFocus={focusFirstControl}
+      footer={
+        <>
           <Button
-            variant="defaultStable"
-            size="auto"
+            type="button"
+            variant="plain"
+            size="compact"
             onClick={handleClose}
             disabled={submitting}
-            className="h-[42px] w-full rounded-[6px] text-sm font-medium"
           >
             Cancel
           </Button>
           <Button
+            type="button"
             variant="primary"
-            size="auto"
+            size="compact"
             onClick={handleSubmit}
             disabled={
               mode === "rotate"
@@ -289,18 +207,88 @@ const ChangeRecoveryPasswordDialog: React.FC<Props> = ({
                   : !canSubmitPhrase
             }
             loading={submitting}
-            className={cn(
-              "h-[42px] w-full rounded-[6px] border text-sm font-medium",
-              "border-[#3167DD] bg-[#3167DD] text-white",
-              "hover:bg-[#2454c4] hover:border-[#2454c4]",
-              "dark:hover:bg-[#2a5ad0] dark:hover:border-[#2a5ad0]"
-            )}
           >
             {submitting ? "Changing..." : "Change password"}
           </Button>
-        </div>
-      </div>
-    </FramedDialog>
+        </>
+      }
+    >
+      {mode === "rotate" && (
+        <PasswordField
+          label="Current password"
+          value={current}
+          onChange={(v) => {
+            setCurrent(v);
+            setCurrentError(null);
+          }}
+          errorMessage={currentError ?? undefined}
+          placeholder="Enter your current password"
+          autoComplete="current-password"
+          inputRef={currentRef}
+        />
+      )}
+
+      {mode === "phrase" && (
+        <MnemonicField
+          label={seedWords.title}
+          value={mnemonic}
+          onChange={(v) => {
+            setMnemonic(v);
+            setPhraseError(null);
+          }}
+          errorMessage={phraseError ?? undefined}
+          placeholder={seedWords.placeholder}
+          disabled={submitting}
+        />
+      )}
+
+      <PasswordField
+        label="New password"
+        value={next}
+        onChange={setNext}
+        errorMessage={
+          mode === "rotate" && sameAsCurrent
+            ? "New password must differ from current."
+            : undefined
+        }
+        placeholder="Enter a strong password"
+      />
+      <StrengthMeter strength={strength} />
+
+      <PasswordField
+        label="Confirm new password"
+        value={confirm}
+        onChange={setConfirm}
+        errorMessage={mismatch ? "Passwords do not match." : undefined}
+        onSubmit={handleSubmit}
+        placeholder="Confirm your password"
+      />
+
+      {mode === "rotate" && (
+        <button
+          type="button"
+          className={RECOVERY_LINK_CLASS}
+          onClick={() => setMode("reset")}
+        >
+          Forgot current password?
+        </button>
+      )}
+
+      <RecoveryNote
+        action={
+          <button
+            type="button"
+            onClick={() => openUrl(UNLOCK_PASSWORD_DOCS_URL)}
+            className={RECOVERY_LINK_CLASS}
+          >
+            Learn how this works
+          </button>
+        }
+      >
+        Your files stay as they are. Use the new password the next time you
+        unlock on another computer or in Hippius Console.
+      </RecoveryNote>
+    </Dialog>
   );
 };
 

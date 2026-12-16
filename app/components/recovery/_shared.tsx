@@ -3,9 +3,10 @@
 import React, { useEffect, useId, useState } from "react";
 
 import { Input, Icons } from "@/components/ui";
+import IconButton from "@/components/ui/IconButton";
 import {
-  inputFieldControlClassName,
-  inputFieldShellClassName,
+  inputFieldCompactControlClassName,
+  inputFieldCompactShellClassName,
 } from "@/components/ui/input";
 import {
   PassphraseStrength,
@@ -53,6 +54,33 @@ export function seedWordsFor(authType: "mnemonic" | "oauth" | null | undefined):
       };
 }
 
+const FIELD_LABEL_CLASS = "text-body-04 text-drive-text-muted";
+const FIELD_NOTE_CLASS = "text-body-04 text-drive-text-muted";
+const FIELD_ERROR_CLASS = "text-body-04 text-drive-danger";
+
+/** A quiet text link in a recovery dialog ("Learn how this works"). */
+export const RECOVERY_LINK_CLASS =
+  "self-start rounded text-left text-body-04 text-drive-accent-link underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent/40 disabled:pointer-events-none disabled:opacity-50";
+
+/** The one note a recovery dialog carries, in a pale accent box. */
+export const RecoveryNote: React.FC<{
+  id?: string;
+  children: React.ReactNode;
+  /** Links under the text. */
+  action?: React.ReactNode;
+}> = ({ id, children, action }) => (
+  <div
+    id={id}
+    className="flex gap-2 rounded-lg border border-drive-accent/25 bg-drive-accent/[0.08] px-3 py-2.5"
+  >
+    <Icons.InfoCircle aria-hidden="true" className="mt-px size-4 shrink-0 text-drive-accent-link" />
+    <div className="flex min-w-0 flex-col gap-1.5">
+      <p className="text-body-04 text-drive-text">{children}</p>
+      {action}
+    </div>
+  </div>
+);
+
 export const PasswordField: React.FC<{
   label: string;
   value: string;
@@ -96,59 +124,58 @@ export const PasswordField: React.FC<{
   };
 
   return (
-    <div className="flex flex-col gap-1">
-      <label htmlFor={id} className="text-xs text-grey-40 dark:text-grey-dark-600">
+    <div className="flex flex-col gap-1.5">
+      <label htmlFor={id} className={FIELD_LABEL_CLASS}>
         {label}
       </label>
-      <div className="relative">
-        <Input
-          id={id}
-          ref={inputRef}
-          type={visible ? "text" : "password"}
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          placeholder={placeholder}
-          aria-invalid={Boolean(errorMessage)}
-          aria-describedby={describedBy}
-          autoFocus={autoFocus}
-          readOnly={readOnly}
-          onKeyDown={(e) => {
-            trackCapsLock(e);
-            if (e.key === "Enter" && onSubmit) {
-              e.preventDefault();
-              onSubmit();
-            }
-          }}
-          onKeyUp={trackCapsLock}
-          onBlur={() => setCapsLock(false)}
-          autoComplete={autoComplete}
-          autoCapitalize="off"
-          spellCheck={false}
-          className="w-full pr-10"
-        />
-        <button
-          type="button"
-          aria-label={visible ? "Hide password" : "Show password"}
-          className="absolute right-3 top-1/2 -translate-y-1/2 text-grey-50 hover:text-grey-30 transition-colors"
-          onClick={(e) => {
+      <Input
+        id={id}
+        ref={inputRef}
+        fieldSize="gate"
+        type={visible ? "text" : "password"}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        aria-invalid={Boolean(errorMessage)}
+        aria-describedby={describedBy}
+        autoFocus={autoFocus}
+        readOnly={readOnly}
+        onKeyDown={(e) => {
+          trackCapsLock(e);
+          if (e.key === "Enter" && onSubmit) {
             e.preventDefault();
-            setVisible((v) => !v);
-          }}
-        >
-          {visible ? (
-            <Icons.EyeOff className="size-4" aria-hidden="true" />
-          ) : (
-            <Icons.Eye className="size-4" aria-hidden="true" />
-          )}
-        </button>
-      </div>
+            onSubmit();
+          }
+        }}
+        onKeyUp={trackCapsLock}
+        onBlur={() => setCapsLock(false)}
+        autoComplete={autoComplete}
+        autoCapitalize="off"
+        spellCheck={false}
+        endAdornment={
+          <IconButton
+            label={visible ? "Hide password" : "Show password"}
+            size="xs"
+            onClick={(e) => {
+              e.preventDefault();
+              setVisible((v) => !v);
+            }}
+          >
+            {visible ? (
+              <Icons.EyeOff aria-hidden="true" />
+            ) : (
+              <Icons.Eye aria-hidden="true" />
+            )}
+          </IconButton>
+        }
+      />
       {capsLock && (
-        <span id={capsId} className="text-xs text-grey-50 dark:text-grey-dark-600">
+        <span id={capsId} className={FIELD_NOTE_CLASS}>
           Caps Lock is on.
         </span>
       )}
       {errorMessage && (
-        <span id={errorId} role="alert" className="text-xs text-error-60">
+        <span id={errorId} role="alert" className={FIELD_ERROR_CLASS}>
           {errorMessage}
         </span>
       )}
@@ -157,11 +184,8 @@ export const PasswordField: React.FC<{
 };
 
 /**
- * Multi-line mnemonic entry using the same Input shell as PasswordField
- * and the rest of the app's dialog fields (`rounded-[8px]`, dark
- * `#494949` / `#1f1f1f`, focus ring). Keep the 4px halo — recovery
- * dialogs sit PasswordField next to this, so stripping it here would
- * make the seed box look like a different control.
+ * Multi-line mnemonic entry in the same field shell as PasswordField, which
+ * sits next to it in the recovery dialogs.
  */
 export const MnemonicField: React.FC<{
   label: string;
@@ -179,17 +203,16 @@ export const MnemonicField: React.FC<{
   useMainWindowCaptureProtection(value.length > 0);
 
   return (
-    <div className="flex flex-col gap-1">
-      <label htmlFor={id} className="text-xs text-grey-40 dark:text-grey-dark-600">
+    <div className="flex flex-col gap-1.5">
+      <label htmlFor={id} className={FIELD_LABEL_CLASS}>
         {label}
       </label>
       <div
         className={cn(
-          inputFieldShellClassName,
-          "min-h-[91px] items-start",
+          inputFieldCompactShellClassName,
+          "h-auto items-start py-2.5",
           disabled && "cursor-not-allowed opacity-60",
-          isInvalid &&
-            "border-error-70 shadow-[0px_0px_0px_4px_rgba(235,87,87,0.12)]",
+          isInvalid && "border-drive-danger focus-within:border-drive-danger",
         )}
       >
         <textarea
@@ -205,13 +228,13 @@ export const MnemonicField: React.FC<{
           autoCapitalize="off"
           spellCheck={false}
           className={cn(
-            inputFieldControlClassName,
-            "min-h-[59px] resize-none",
+            inputFieldCompactControlClassName,
+            "h-auto min-h-[60px] resize-none",
           )}
         />
       </div>
       {errorMessage && (
-        <span id={errorId} role="alert" className="text-xs text-error-60">
+        <span id={errorId} role="alert" className={FIELD_ERROR_CLASS}>
           {errorMessage}
         </span>
       )}
@@ -220,10 +243,10 @@ export const MnemonicField: React.FC<{
 };
 
 const VERDICT_BARS: Record<string, string> = {
-  too_short: "bg-grey-70",
-  weak: "bg-error-60",
-  ok: "bg-warning-50",
-  strong: "bg-success-50",
+  too_short: "bg-drive-text-subtle",
+  weak: "bg-drive-danger",
+  ok: "bg-drive-warning",
+  strong: "bg-drive-success",
 };
 
 /**
@@ -251,7 +274,7 @@ const VERDICT_SEGMENTS: Record<string, number> = {
  * aria-hidden: the label and the live hint already say the same thing.
  */
 export const StrengthMeter: React.FC<{ strength: PassphraseStrength | null }> = ({ strength }) => {
-  const bar = strength ? VERDICT_BARS[strength.verdict] ?? "bg-grey-70" : "";
+  const bar = strength ? VERDICT_BARS[strength.verdict] ?? "bg-drive-text-subtle" : "";
   const filled = strength ? VERDICT_SEGMENTS[strength.verdict] ?? 1 : 0;
   const hint = strength?.hints[0] ?? "";
   return (
@@ -264,19 +287,19 @@ export const StrengthMeter: React.FC<{ strength: PassphraseStrength | null }> = 
                 key={i}
                 data-filled={i < filled ? "true" : "false"}
                 className={cn(
-                  "h-1.5 flex-1 rounded-full transition-colors",
-                  i < filled ? bar : "bg-grey-90 dark:bg-white/10",
+                  "h-1 flex-1 rounded-full transition-colors",
+                  i < filled ? bar : "bg-drive-border",
                 )}
               />
             ))}
           </div>
-          <span className="text-xs text-grey-50 dark:text-grey-dark-600">{strength.label}</span>
+          <span className="text-body-04 text-drive-text">{strength.label}</span>
         </>
       )}
       <p
         role="status"
         aria-live="polite"
-        className={hint ? "text-xs text-grey-40 dark:text-grey-dark-600" : "sr-only"}
+        className={hint ? FIELD_NOTE_CLASS : "sr-only"}
       >
         {hint}
       </p>
