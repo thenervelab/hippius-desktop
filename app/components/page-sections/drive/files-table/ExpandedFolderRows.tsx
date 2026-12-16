@@ -24,6 +24,8 @@ import {
 import { driveRelativePathFor } from "@/app/lib/utils/driveRelativePath";
 import { isLoadError } from "@/lib/utils/errorUtils";
 import { useFileSelection } from "@/app/contexts/FileSelectionContext";
+import { coveringFolder, selectionWithoutRow } from "@/app/contexts/fileSelectionLogic";
+import { resolveRowRelativePath } from "@/app/lib/utils/rowRelativePath";
 import { useFolderAggregateSelection } from "@/app/lib/hooks/use-folder-aggregate-selection";
 import TableActionMenu, {
   type ActionItem,
@@ -59,19 +61,6 @@ const MAX_INLINE_DEPTH = 8;
 const MIN_SKELETON_DURATION_MS = 200;
 // The same cells as the rows above (`DriveFileRow`).
 const BASE_CELL_CLASS = cn(FILE_TABLE_CELL_CLASS, "overflow-hidden");
-
-const resolveRelativePath = (basePath: string, entryName: string) => {
-  const normalizedName = entryName.replace(/^\/+|\/+$/g, "");
-  if (!basePath) return normalizedName;
-  if (
-    normalizedName === basePath ||
-    normalizedName.startsWith(`${basePath}/`)
-  ) {
-    return normalizedName;
-  }
-  if (normalizedName.includes("/")) return normalizedName;
-  return `${basePath}/${normalizedName}`;
-};
 
 export interface ExpandedFolderRowsProps {
   folder: FormattedUserFile;
@@ -117,13 +106,12 @@ export interface ExpandedFolderRowsProps {
   sortBy?: "name" | "size" | "date_uploaded" | "type";
   sortDir?: "asc" | "desc";
   /**
-   * Chain of folder rows that are currently selected and lie strictly
-   * above this rendering context. When non-empty, every visible row at
-   * this depth visually cascades-selected (the topmost ancestor is
-   * checked, so the user "sees" the selection flow downward). The
-   * parent passes its own row appended when it is itself selected.
+   * The selected folders these rows may lie in. A row inside one of them shows
+   * as ticked without being selected itself.
    */
   ancestorChain?: FormattedUserFile[];
+  /** The rows of the open folders above this one, for unticking a row in here. */
+  rowsAbove?: readonly FormattedUserFile[];
   /**
    * Bridge to FilesTable's deletion tracker. Same shape as the
    * `isItemDeleting` helper there — accepts the row and its parent
@@ -220,6 +208,7 @@ const ExpandedFolderRows: React.FC<ExpandedFolderRowsProps> = ({
   sortBy,
   sortDir,
   ancestorChain = [],
+  rowsAbove = [],
   isItemDeleting,
   showUploadedBy = false,
   driveOwnerSs58,
@@ -338,6 +327,15 @@ const ExpandedFolderRows: React.FC<ExpandedFolderRowsProps> = ({
       return (a.createdAt - b.createdAt) * direction;
     });
   }, [shownRows, sortBy, sortDir]);
+
+  // Every row listed here, scrolled to or not, with the folder it lies in.
+  const ownRows = useMemo(
+    () =>
+      sortedChildRows.map((row) =>
+        row.isFolder ? { ...row, parentRelativePath: folderRelativePath } : row,
+      ),
+    [sortedChildRows, folderRelativePath],
+  );
 
   const {
     visibleData,
@@ -504,35 +502,23 @@ const ExpandedFolderRows: React.FC<ExpandedFolderRowsProps> = ({
         const isSelected = isVisuallySelected(annotatedChild, ancestorChain);
         const canSelect = childFile.isAssigned && !isDeleting;
         const isChildFolder = Boolean(childFile.isFolder);
-        const childRelativePath = resolveRelativePath(
+        const childRelativePath = resolveRowRelativePath(
           folderRelativePath,
           childFile.actualFileName || childFile.name,
         );
         const isSubfolderExpanded =
           isChildFolder && Boolean(expandedSubfolders[childRelativePath]);
 
-        // Cascade-aware toggle for nested rows. Same branching as the
-        // top-level handler in FilesTable: cascade → split ancestor
-        // into visible siblings; direct → remove (and wipe leaves on
-        // folder deselect); none → fresh add via folder-or-file path.
+        // Unticking a row its folder covers leaves the folder's other rows.
         const handleToggleChild = () => {
           const kind = classifyVisualSelection(annotatedChild, ancestorChain);
-          if (kind === "cascade" && ancestorChain.length > 0) {
-            const topAncestor = ancestorChain[0];
-            removeFileFromSelection(topAncestor);
-            const siblings = visibleData
-              .filter(
-                (other) =>
-                  (other.actualFileName ?? other.name) !==
-                  (childFile.actualFileName ?? childFile.name),
-              )
-              .map((other) => ({
-                ...other,
-                parentRelativePath: other.isFolder
-                  ? folderRelativePath
-                  : other.parentRelativePath,
-              }));
-            addFilesToSelection(siblings);
+          if (kind === "cascade") {
+            const covering = coveringFolder(annotatedChild, ancestorChain);
+            if (!covering) return;
+            removeFileFromSelection(covering);
+            addFilesToSelection(
+              selectionWithoutRow(annotatedChild, covering, [...rowsAbove, ...ownRows]),
+            );
             return;
           }
           if (kind === "direct") {
@@ -750,11 +736,8 @@ const ExpandedFolderRows: React.FC<ExpandedFolderRowsProps> = ({
                 onOpenFolder={onOpenFolder}
                 sortBy={sortBy}
                 sortDir={sortDir}
-                ancestorChain={
-                  isSelected
-                    ? [...ancestorChain, annotatedChild]
-                    : ancestorChain
-                }
+                ancestorChain={ancestorChain}
+                rowsAbove={[...rowsAbove, ...ownRows]}
                 isItemDeleting={isItemDeleting}
                 showUploadedBy={showUploadedBy}
                 driveOwnerSs58={driveOwnerSs58}
