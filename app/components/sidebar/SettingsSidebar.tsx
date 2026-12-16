@@ -27,7 +27,7 @@ import {
 } from "@/app/lib/featureFlags";
 import { captureSupportedAtom } from "@/app/lib/capture/captureFlow";
 import { pageBeforeSettings } from "@/app/lib/settings/settingsReturn";
-import { lastInputWasPointer } from "@/app/lib/utils/input-modality";
+import { lastInputWasKeyboard } from "@/app/lib/utils/input-modality";
 import {
   CAPTURE_SETTINGS_SECTION,
   filterSettingsNavItems,
@@ -135,9 +135,10 @@ const SettingsSidebar: React.FC = () => {
 
   // What opened Settings (a sidebar link, the page under Cmd+,) is gone or
   // going, so someone on the keyboard would start again from the top of the
-  // window. A mouse user's focus is left alone.
+  // window. A mouse user's focus is left alone, and so is an app that opens on
+  // Settings, where Back would show a ring nobody asked for.
   useEffect(() => {
-    if (lastInputWasPointer()) return;
+    if (!lastInputWasKeyboard()) return;
     const focused = document.activeElement;
     const lost = !focused || focused === document.body || focused.closest("[inert]") !== null;
     if (lost) backRef.current?.focus({ preventScroll: true });

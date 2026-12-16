@@ -19,21 +19,9 @@ import StatusTypeBadge, {
 } from "@/components/page-sections/billing/StatusTypeBadge";
 import TransactionTypeBadge from "@/components/page-sections/billing/TransactionTypeBadge";
 import useDriveSubscriptionHistory from "@/lib/hooks/api/useDriveSubscriptionHistory";
+import { formatDate } from "@/app/lib/utils/formatters/formatDate";
 import { cn } from "@/lib/utils";
 
-
-
-function formatDate(iso: string): string {
-  const ms = Date.parse(iso);
-  if (!Number.isFinite(ms)) return iso;
-  return new Date(ms).toLocaleString(undefined, {
-    day: "2-digit",
-    month: "2-digit",
-    year: "2-digit",
-    hour: "numeric",
-    minute: "2-digit",
-  });
-}
 
 /**
  * Every charge and change on the drive plan, under the plans themselves.

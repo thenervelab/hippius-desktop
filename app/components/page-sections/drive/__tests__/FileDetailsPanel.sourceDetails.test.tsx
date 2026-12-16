@@ -50,7 +50,7 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 import FileDetailsPanel from "../FileDetailsPanel";
 import { fileDetailsPanelAtom } from "@/app/lib/global-atoms/fileDetailsAtoms";
-import { formatCompactDate } from "@/app/lib/utils/dateUtils";
+import { formatDate } from "@/app/lib/utils/formatters/formatDate";
 
 const PATH_ID = "ab".repeat(32);
 const TAKEN = Math.floor(new Date(1995, 5, 14, 9, 30).getTime() / 1000);
@@ -120,8 +120,8 @@ describe("FileDetailsPanel source details", () => {
     expect(await screen.findByText("Apple iPhone 15 Pro Max")).toBeInTheDocument();
     expect(screen.getByText("Ada's iPhone")).toBeInTheDocument();
     // A 1995 scan is a real date, not a dash.
-    expect(screen.getByText(formatCompactDate(new Date(TAKEN * 1000)))).toBeInTheDocument();
-    expect(screen.getByText(formatCompactDate(new Date(MODIFIED * 1000)))).toBeInTheDocument();
+    expect(screen.getByText(formatDate(new Date(TAKEN * 1000)))).toBeInTheDocument();
+    expect(screen.getByText(formatDate(new Date(MODIFIED * 1000)))).toBeInTheDocument();
     expect(rowOrder()).toEqual([
       "File Name",
       "File Type",

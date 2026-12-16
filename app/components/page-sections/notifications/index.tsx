@@ -165,51 +165,50 @@ const Notifications = () => {
     <DashboardTitleWrapper mainText="Notifications">
       <div className="flex min-h-0 flex-1 flex-col px-3 pb-3">
         <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-drive-border bg-drive-row-unread">
-          <div className="flex min-h-[52px] flex-wrap items-center gap-x-3 gap-y-2 py-2.5 pl-5 pr-2.5">
-            <h2 className="shrink-0 text-[18px] font-medium leading-8 text-drive-text">Notifications</h2>
-            <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-2">
-              {tabs.length > 0 && (
-                <>
-                  <SegmentedControl
-                    ariaLabel="Show notifications"
-                    size="compact"
-                    value={onlyUnread ? "unread" : "all"}
-                    onChange={(value) => setOnlyUnread(value === "unread")}
-                    options={READ_FILTER_OPTIONS}
-                  />
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    className="h-8 whitespace-nowrap px-3 text-sm"
-                    onClick={handleAllRead}
-                    disabled={visible.length === 0}
-                  >
-                    Mark all as read
-                  </Button>
-                  {/* Opens a confirmation before `deleteAllNotifications`.
-                   *  Disabled when there is nothing to clear. */}
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    className="h-8 whitespace-nowrap px-3 text-sm"
-                    onClick={() => setIsArchiveDialogOpen(true)}
-                    disabled={notifications.length === 0 || isArchiving}
-                  >
-                    Clear all
-                  </Button>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    className="h-8 gap-1.5 whitespace-nowrap px-3 text-sm"
-                    onClick={() => setIsSettingsOpen(true)}
-                  >
-                    <Settings className="size-4" aria-hidden />
-                    Notifications Settings
-                  </Button>
-                </>
-              )}
+          {/* The top bar names the page, so the line starts with the filter. */}
+          <h1 className="sr-only">Notifications</h1>
+          {tabs.length > 0 && (
+            <div className="flex min-h-[52px] flex-wrap items-center gap-x-3 gap-y-2 p-2.5">
+              <SegmentedControl
+                ariaLabel="Show notifications"
+                size="compact"
+                value={onlyUnread ? "unread" : "all"}
+                onChange={(value) => setOnlyUnread(value === "unread")}
+                options={READ_FILTER_OPTIONS}
+              />
+              <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-2">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="h-8 whitespace-nowrap px-3 text-sm"
+                  onClick={handleAllRead}
+                  disabled={!notifications.some((n) => n.unread)}
+                >
+                  Mark all as read
+                </Button>
+                {/* Opens a confirmation before `deleteAllNotifications`.
+                 *  Disabled when there is nothing to clear. */}
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="h-8 whitespace-nowrap px-3 text-sm"
+                  onClick={() => setIsArchiveDialogOpen(true)}
+                  disabled={notifications.length === 0 || isArchiving}
+                >
+                  Clear all
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="h-8 gap-1.5 whitespace-nowrap px-3 text-sm"
+                  onClick={() => setIsSettingsOpen(true)}
+                >
+                  <Settings className="size-4" aria-hidden />
+                  Notification settings
+                </Button>
+              </div>
             </div>
-          </div>
+          )}
 
           {tabs.length > 0 && (
             <UnderlineTabs
@@ -229,7 +228,7 @@ const Notifications = () => {
               </div>
             ) : visible.length === 0 ? (
               <div className="flex flex-1 items-center justify-center">
-                <NoNotificationsFound />
+                <NoNotificationsFound title={onlyUnread ? "No unread notifications" : undefined} />
               </div>
             ) : (
               <>
