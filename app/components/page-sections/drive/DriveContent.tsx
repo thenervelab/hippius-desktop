@@ -13,7 +13,6 @@ import FilesLoadError from "./FilesLoadError";
 import DriveEmptyStatePlans from "@/components/page-sections/drive-plans/DriveEmptyStatePlans";
 import { ActiveFilter } from "@/lib/utils/fileFilterUtils";
 import ConfirmationDialog from "@/app/components/ConfirmationDialog";
-import { Trash2 } from "lucide-react";
 import { UnifiedMediaDialog } from "./file-preview";
 import { toast } from "sonner";
 import { useFileViewShared } from "./shared/FileViewUtils";
@@ -465,8 +464,6 @@ const DriveContent: FC<DriveContentProps> = ({
         }
         helperText={deleteShareLinksNote(fileToDelete ? [fileToDelete] : [])}
         heading={`Delete ${fileToDelete?.isFolder ? "Folder" : "File"}`}
-        icon={<Trash2 className="size-[18px] text-white" strokeWidth={2.5} />}
-        iconBgColor="bg-[#fc7d73]"
         confirmVariant="destructive"
         disableButton={isDeleting}
         disableBackButton={isDeleting}

@@ -69,5 +69,3 @@ export function formatBalanceUsd(
     .toString()
     .padStart(2, "0")}`;
 }
-
-export default formatBalanceUsd;
