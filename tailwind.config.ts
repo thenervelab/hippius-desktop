@@ -151,11 +151,6 @@ export default {
         "max-xl": { max: "1279px" },
         "max-2xl": { max: "1535px" },
       },
-      maxWidth: {
-        "screen-1.5xl": "1360px",
-        "content-max": "1600px",
-        "nav-max": "1600px",
-      },
       boxShadow: {
         // Drive redesign shadows; values switch with the theme (globals.css).
         bevel: "var(--drive-shadow-bevel)",
@@ -170,32 +165,16 @@ export default {
         popover: "var(--drive-shadow-popover)",
         "popover-strong": "var(--drive-shadow-popover-strong)",
         confirm: "var(--drive-shadow-confirm)",
-        card: "0px 12px 36px 0px rgba(0, 0, 0, 0.14)",
-        "root-nav": "0px 12px 36px 0px rgba(0, 0, 0, 0.14)",
-        tooltip: "0px 12px 36px 0px rgba(0, 0, 0, 0.14)",
-        "banner-scroll": "-4px 0px 0px 0px rgba(31, 81, 190, 0.8) inset",
         menu: "0px 12px 36px 0px #00000024",
-        drop: "0px 12px 25px 0px #00000014",
-        "input-shadow": "0px 0px 0px 4px rgba(10, 10, 10, 0.05)",
-        "inner-button":
-          "0px 4px 4px 0px #0441951A,0px 2px 9px 0px #3D8CFA99 inset",
-        "outer-button":
-          "0px 4px 4px 0px #0441951A,0px 2px 9px 0px #3D8CFA99 inset",
         dialog: "0px 12px 36px 0px #00000024",
         "inner-action-button":
           "0 2px 9px 0 rgba(61, 140, 250, 0.60) inset, 0 4px 4px 0 rgba(4, 65, 149, 0.10)",
         "outer-action-button":
           " 0 2px 9px 0 rgba(61, 140, 250, 0.60) inset, 0 4px 4px 0 rgba(4, 65, 149, 0.10)",
-        "tab-active":
-          "0px 12.26px 3.831px 0px rgba(0,0,0,0), 0px 8.429px 3.065px 0px rgba(0,0,0,0.01), 0px 4.597px 3.065px 0px rgba(0,0,0,0.04), 0px 2.299px 2.299px 0px rgba(0,0,0,0.08), 0px 0.766px 0.766px 0px rgba(0,0,0,0.09)",
       },
       backgroundImage: {
         "white-cloud-gradient":
           "radial-gradient(16.34% 38.34%, #fff0 0%, #fff 100%);",
-        "white-cloud-gradient-lg":
-          "radial-gradient(80.34% 80.34% at 50% 50%, rgba(255, 255, 255, 0) 0%, #FFFFFF 100%)",
-        "white-cloud-gradient-md":
-          "radial-gradient(50% 50% at 50% 50%, rgba(255, 255, 255, 0) 0%, #FFFFFF 100%)",
         "white-cloud-gradient-sm":
           "radial-gradient(70% 70% at 50% 50%, rgba(255, 255, 255, 0) 0%, #FFFFFF 100%)",
       },
@@ -206,7 +185,6 @@ export default {
         inter: "var(--font-inter)",
         sans: ["var(--font-geist-sans)", "ui-sans-serif", "system-ui", "sans-serif"],
         mono: ["var(--font-geist-mono)", "ui-monospace", "SFMono-Regular", "Menlo", "monospace"],
-        digital: "digitalFonts",
         geist: ["var(--font-geist-sans)", "ui-sans-serif", "system-ui", "sans-serif"],
         "geist-mono": ["var(--font-geist-mono)", "ui-monospace", "monospace"],
       },
@@ -336,32 +314,12 @@ export default {
         ...zLayers,
       },
       keyframes: {
-        ["spin-fast"]: {
-          "100%": { transform: "rotate(360deg)" },
-        },
-        ["spin-reverse-fast"]: {
-          "100%": { transform: "rotate(-360deg)" },
-        },
-        ["spin-medium"]: {
-          "100%": { transform: "rotate(360deg)" },
-        },
-        ["spin-reverse"]: {
-          to: { transform: "translate(-50%, -50%) rotate(-360deg)" },
-        },
         ["fade-in"]: {
           "0%": {
             opacity: "0",
           },
           "100%": {
             opacity: "1",
-          },
-        },
-        ["fade-out"]: {
-          "0%": {
-            opacity: "1",
-          },
-          "100%": {
-            opacity: "0",
           },
         },
         ["fade-in-from-b"]: {
@@ -372,16 +330,6 @@ export default {
           "100%": {
             opacity: "1",
             transform: "translateY(0px)",
-          },
-        },
-        ["fade-out-to-b"]: {
-          "0%": {
-            opacity: "1",
-            transform: "translateY(0px)",
-          },
-          "100%": {
-            opacity: "0",
-            transform: "translateY(10px)",
           },
         },
         ["scale-in-95"]: {
@@ -402,46 +350,6 @@ export default {
           "100%": {
             opacity: "0",
             transform: "scale(0.95)",
-          },
-        },
-        ["scale-down-75%"]: {
-          "0%": {
-            opacity: "1",
-            transform: "scale(1)",
-          },
-          "100%": {
-            opacity: "0",
-            transform: "scale(0.75)",
-          },
-        },
-        ["scale-in-75%"]: {
-          "0%": {
-            opacity: "0",
-            transform: "scale(0.75)",
-          },
-          "100%": {
-            opacity: "1",
-            transform: "scale(1)",
-          },
-        },
-        ["node-pulse-30%"]: {
-          "0%, 100%": {
-            opacity: "1",
-            transform: "scale(1)",
-          },
-          "50%": {
-            opacity: "0.5",
-            transform: "scale(1.3)",
-          },
-        },
-        ["scale-in-100%"]: {
-          "0%": {
-            opacity: "0",
-            transform: "scale(0)",
-          },
-          "100%": {
-            opacity: "1",
-            transform: "scale(1)",
           },
         },
         // The sync status panel's entrance, out of the page's bottom right
@@ -488,81 +396,9 @@ export default {
             transform: "translateX(0px)",
           },
         },
-        ["tooltip-reveal-top"]: {
-          "0%": {
-            opacity: "0",
-            transform: "translateY(-20px)",
-          },
-          "100%": {
-            opacity: "1",
-            transform: "translateY(0px)",
-          },
-        },
-        ["tooltip-reveal-bottom"]: {
-          "0%": {
-            opacity: "0",
-            transform: "translateY(20px)",
-          },
-          "100%": {
-            opacity: "1",
-            transform: "translateY(0px)",
-          },
-        },
-        ["slide-down"]: {
-          "0%": {
-            height: "0",
-            opacity: "0",
-          },
-          "100%": {
-            height: "var(--radix-accordion-content-height)",
-            opacity: "1",
-          },
-        },
-        ["slide-up"]: {
-          "0%": {
-            height: "var(--radix-accordion-content-height)",
-            opacity: "1",
-          },
-          "100%": {
-            height: "0",
-            opacity: "0",
-          },
-        },
-        // Add new keyframes for glyph animations
-        ["translate-from-bottom"]: {
-          "0%": {
-            opacity: "0",
-            transform: "translateY(100px)",
-          },
-          "100%": {
-            opacity: "1",
-            transform: "translateY(0)",
-          },
-        },
-        ["translate-update"]: {
-          "0%": {
-            opacity: "0.7",
-            transform: "translateY(15px)",
-          },
-          "70%": {
-            opacity: "1",
-          },
-          "100%": {
-            transform: "translateY(0)",
-          },
-        },
         "panel-in": {
           from: { transform: "translateX(100%)" },
           to: { transform: "translateX(0)" },
-        },
-        "panel-out": {
-          from: { transform: "translateX(0)" },
-          to: { transform: "translateX(100%)" },
-        },
-        shake: {
-          "0%, 100%": { transform: "translateX(0)" },
-          "25%": { transform: "translateX(-4px)" },
-          "75%": { transform: "translateX(4px)" },
         },
         // Indeterminate progress: a short fill that sweeps across the track.
         // Used by the share modal while it has no real byte progress yet.
@@ -575,19 +411,9 @@ export default {
         full: "100% 100%",
       },
       animation: {
-        ["fade-out-0.2"]: "fade-out 0.2s ease-in-out forwards",
         ["fade-in-0.2"]: "fade-in 0.2s ease-in-out forwards",
         ["fade-in-0.5"]: "fade-in 0.5s ease-in-out forwards",
-        ["fade-in-from-b-0.5"]: "fade-in-from-b 0.5s ease-in-out forwards",
         ["fade-in-from-b-0.3"]: "fade-in-from-b 0.3s ease-in-out forwards",
-        ["fade-out-to-b-0.3"]: "fade-out-to-b 0.3s ease-in-out forwards",
-        ["scale-down-75%-0.3"]: "scale-down-75% 0.3s ease-in-out forwards",
-        ["scale-in-75%-0.3"]: "scale-in-75% 0.3s ease-in-out forwards",
-        ["scale-in-100%-0.3"]: "scale-in-100% 0.3s ease-in-out forwards",
-        ["node-pulse-30%"]: "node-pulse-30% 1.5s ease-in-out infinite",
-        ["tooltip-reveal-bottom"]:
-          "tooltip-reveal-bottom 0.3s ease-in-out forwards",
-        ["tooltip-reveal-top"]: "tooltip-reveal-top 0.3s ease-in-out forwards",
         ["tooltip-reveal-left"]:
           "tooltip-reveal-left 0.3s ease-in-out forwards",
         ["tooltip-reveal-right"]:
@@ -602,22 +428,7 @@ export default {
         // width / content FLIP rather than a near-but-different one.
         "widget-grow-soft-0.3":
           "widget-grow-soft 0.3s cubic-bezier(0.4, 0, 0.2, 1) forwards",
-        ["slideDown"]: "slide-down 0.3s ease-out",
-        ["slideUp"]: "slide-up 0.3s ease-out",
-        ["translate-from-bottom"]:
-          "translate-from-bottom 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards",
-        ["translate-update"]:
-          "translate-update 0.6s cubic-bezier(0.4, 0, 0.2, 1) forwards",
-        ["spin-fast"]: "spin 4s linear infinite",
-        ["spin-medium"]: "spin 6s linear infinite",
-        ["spin-slow"]: "spin 8s linear infinite",
-        ["spin-reverse-really-fast"]: "spin-reverse 1s linear infinite",
-        ["spin-reverse-fast"]: "spin-reverse 4s linear infinite",
-        ["spin-reverse-medium"]: "spin-reverse 6s linear infinite",
-        ["spin-reverse-slow"]: "spin-reverse 8s linear infinite",
         "panel-in": "panel-in 0.2s ease-out",
-        "panel-out": "panel-out 0.2s ease-in",
-        shake: "shake 0.3s ease-in-out",
         "indeterminate-sweep": "indeterminate-sweep 1.2s ease-in-out infinite",
       },
     },

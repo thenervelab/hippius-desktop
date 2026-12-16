@@ -455,75 +455,6 @@ html {
   --drive-shadow-signin: 0 0 0 1px #000000, 0 30px 80px 0 rgba(0, 0, 0, 0.45);
 }
 
-
-@keyframes fadeIn {
-  from {
-    opacity: 0;
-    scale: 0.9;
-  }
-  to {
-    opacity: 1;
-    scale: 1;
-  }
-}
-
-@keyframes fadeOut {
-  from {
-    opacity: 1;
-    scale: 1;
-  }
-  to {
-    opacity: 0;
-    scale: 0.9;
-  }
-}
-
-.anim-state[data-state="open"],
-.anim-state[data-state="open"] {
-  animation: fadeIn 0.1s ease-out;
-}
-
-.anim-state[data-state="closed"],
-.anim-state[data-state="closed"] {
-  animation: fadeOut 0.1s;
-}
-
-@keyframes vertical-loop {
-  from {
-    transform: translateY(0);
-  }
-
-  to {
-    transform: translateY(-100%);
-  }
-}
-
-.vertical-loop {
-  animation: vertical-loop 5s infinite linear;
-}
-
-@keyframes scale-in {
-  100% {
-    transform: scale(1.3);
-  }
-}
-
-@keyframes scale-out {
-  100% {
-    transform: scale(1);
-  }
-}
-
-.canvas-scaleIn {
-  animation: scale-in 8s forwards;
-  animation-timing-function: cubic-bezier(0.45, 0.45, 0.31, 0.99);
-}
-
-.canvas-scaleOut {
-  transform: scale(1.2);
-  animation: scale-out 8s forwards;
-  animation-timing-function: cubic-bezier(0.45, 0.45, 0.31, 0.99);
-}
 /* hide scrollbar in WebKit browsers */
 .no-scrollbar::-webkit-scrollbar {
   display: none;
@@ -534,7 +465,6 @@ html {
   -ms-overflow-style: none; /* IE 10+ */
 }
 
-.custom-scrollbar,
 .custom-scrollbar-thin {
   &::-webkit-scrollbar {
     padding: 0 5px;
@@ -601,77 +531,11 @@ html {
   }
 }
 
-.custom-scrollbar-ultra-thin {
-  &::-webkit-scrollbar {
-    padding: 0 5px;
-    width: 2px;
-    height: 5px;
-  }
-  &::-webkit-scrollbar-track {
-    background-color: transparent;
-    padding: 5px;
-    border-radius: 20px;
-  }
-
-  &::-webkit-scrollbar-thumb {
-    background: #e3e3e3;
-    border-radius: 40px;
-    cursor: pointer;
-    /* 
-    @media (max-width: 719px) {
-      display: none;
-    } */
-  }
-  &::-webkit-scrollbar-corner {
-    background-color: transparent;
-  }
-}
-
-@keyframes spin {
-  0% {
-    transform: rotate(360deg);
-  }
-  100% {
-    transform: rotate(0deg);
-  }
-}
-
-.gradient-spinner {
-  animation: spin 1.3s linear infinite;
-  transform-origin: center;
-  background: conic-gradient(
-    from 180deg at 50% 50%,
-    rgba(49, 103, 221, 1) 0deg,
-    rgba(180, 200, 243, 1) 180deg,
-    rgba(233, 239, 251, 1) 360deg
-  );
-}
-
-.visx-tooltip-glyph > svg {
-  width: 0.5rem;
-  height: 0.5rem;
-}
 @keyframes spin {
   to {
     transform: rotate(360deg);
   }
 }
-@keyframes spin-reverse {
-  to {
-    transform: rotate(-360deg);
-  }
-}
-
-@keyframes pulseBlue {
-  0%,
-  100% {
-    background-color: #3167dd;
-  }
-  50% {
-    background-color: #5c8eef;
-  }
-}
-
 /* Decryption animation keyframes (PageLoader / DecryptingAnimation) */
 @keyframes decrypt-unlock {
   0%,
@@ -719,68 +583,6 @@ html {
   }
 }
 
-@keyframes dotPulse {
-  0% {
-    opacity: 0;
-  }
-  50% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-  }
-}
-.pulse-blue {
-  animation: pulseBlue 1s infinite;
-}
-
-@keyframes chartDraw {
-  from {
-    stroke-dashoffset: 2000;
-    opacity: 0;
-  }
-  10% {
-    opacity: 1;
-  }
-  to {
-    stroke-dashoffset: 0;
-    opacity: 1;
-  }
-}
-
-@keyframes chartAreaReveal {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes chartFadeIn {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes chartLabelSlide {
-  from {
-    opacity: 0;
-    transform: translateX(-6px);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0);
-  }
-}
-
 .swiper-pagination-bullet {
   background: rgb(var(--grey-80)) !important; /* Inactive dot */
   opacity: 1 !important;
@@ -793,26 +595,6 @@ input[type="password"]::-ms-reveal,
 input[type="password"]::-ms-clear {
   display: none;
 }
-/* globals.css */
-.toaster-auth-aware {
-  position: fixed !important;
-  right: 1.5rem !important;
-  /* default = 1.5rem; auth layer can raise this dynamically */
-  bottom: var(--toast-bottom-offset, 1.5rem) !important;
-  z-index: 100000; /* above page chrome */
-  pointer-events: none; /* let clicks pass through the container */
-}
-
-.toaster-auth-aware > * {
-  pointer-events: auto; /* only individual toasts capture clicks */
-}
-
-html.body-scroll-locked,
-body.body-scroll-locked {
-  height: 100%;
-  overflow: hidden;
-}
-
 /* Custom toast styles with close button on the right */
 [data-sonner-toast] {
   display: flex !important;
@@ -846,23 +628,6 @@ body.body-scroll-locked {
 /* Room for the close button, on a toast that has one. */
 [data-sonner-toast]:has([data-close-button]) [data-content] {
   padding-right: 2rem !important;
-}
-
-/* Active state for notification filter tabs/pills — handles light+dark without relying on Tailwind dark: prefix */
-.tab-pill-active {
-  background-color: #f8f8f8;
-  border-color: #e3e3e3;
-  box-shadow:
-    0px 12.26px 3.831px 0px rgba(0, 0, 0, 0),
-    0px 8.429px 3.065px 0px rgba(0, 0, 0, 0.01),
-    0px 4.597px 3.065px 0px rgba(0, 0, 0, 0.04),
-    0px 2.299px 2.299px 0px rgba(0, 0, 0, 0.08),
-    0px 0.766px 0.766px 0px rgba(0, 0, 0, 0.09);
-}
-.dark .tab-pill-active {
-  background-color: #1e1e1e;
-  border-color: #313131;
-  box-shadow: none;
 }
 
 /* Pixel grid loader (plan flow dialogs): each cell breathes between its dim
