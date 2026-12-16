@@ -63,7 +63,7 @@ function renderBanner() {
 }
 
 async function openReview() {
-  fireEvent.click(screen.getByRole("button", { name: /review & resolve/i }));
+  fireEvent.click(screen.getByRole("button", { name: "Review" }));
   await screen.findByText("Review Changes");
 }
 
@@ -95,11 +95,11 @@ describe("ConflictsBanner reviewed-sync outcomes", () => {
     invokeMock.mockResolvedValue(undefined);
     renderBanner();
 
-    expect(screen.getByText(/1 file conflict detected/i)).toBeInTheDocument();
+    expect(screen.getByText(/1 file conflict found/i)).toBeInTheDocument();
     await reviewAndSync();
 
     await waitFor(() =>
-      expect(screen.queryByText(/1 file conflict detected/i)).not.toBeInTheDocument()
+      expect(screen.queryByText(/1 file conflict found/i)).not.toBeInTheDocument()
     );
     expect(screen.queryByText("Review Changes")).not.toBeInTheDocument();
     expect(invokeMock).toHaveBeenCalledWith("sync_with_conflict_resolutions", {
@@ -123,7 +123,7 @@ describe("ConflictsBanner reviewed-sync outcomes", () => {
 
     await waitFor(() => expect(toastMock.warning).toHaveBeenCalled());
     // The reviewed sync never started, so the drive still needs resolving.
-    expect(screen.getByText(/1 file conflict detected/i)).toBeInTheDocument();
+    expect(screen.getByText(/1 file conflict found/i)).toBeInTheDocument();
     expect(toastMock.error).not.toHaveBeenCalled();
   });
 
@@ -172,7 +172,7 @@ describe("ConflictsBanner reviewed-sync outcomes", () => {
     // The banner survives so the user can retry. (On a genuine engine failure
     // the row is also later unmounted by the `hcfs_sync_error` event via
     // ConflictEventListener, which is out of scope for this render.)
-    expect(screen.getByText(/1 file conflict detected/i)).toBeInTheDocument();
+    expect(screen.getByText(/1 file conflict found/i)).toBeInTheDocument();
   });
 
   it("closes the dialog on submit and hands progress to the sync widget", async () => {
@@ -185,6 +185,6 @@ describe("ConflictsBanner reviewed-sync outcomes", () => {
 
     expect(screen.queryByText("Review Changes")).not.toBeInTheDocument();
     // Still unresolved as far as the app knows, so the banner stays put.
-    expect(screen.getByText(/1 file conflict detected/i)).toBeInTheDocument();
+    expect(screen.getByText(/1 file conflict found/i)).toBeInTheDocument();
   });
 });
