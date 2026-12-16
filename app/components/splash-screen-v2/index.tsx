@@ -28,11 +28,9 @@ import LoadingScreen from "./LoadingScreen";
 import PixelateTransition from "./PixelateTransition";
 import GrainTexture from "./GrainTexture";
 import PageLoader from "@/app/components/PageLoader";
+import { APP_GROUND_TEXT_CLASS } from "@/app/components/shell/appGround";
+import { TITLEBAR_BAND_H_44 } from "@/app/lib/utils/platformChrome";
 import { shouldResetSplashForUpdateDialog } from "./splashReset";
-
-// Splash background blue, shared by the loader card and the outro pixel grid so
-// the dissolve into the app reads as one continuous colour wash.
-const SPLASH_BG = "#3167DD";
 
 // Intro PixelateTransition timing (seconds). The setup progress bar holds at
 // 0% until the opening dissolve completes so the percentage never moves while
@@ -452,15 +450,20 @@ export default function SplashWrapper({
       {keepSplashscreenInDom && (
         <div
           className={cn(
-            "fixed inset-0 z-40 flex flex-col items-center justify-center w-full h-full overflow-hidden",
+            // The overlay stays blue throughout the handoff; the PageLoader
+            // layer below carries its own opaque app-background and fades in
+            // on top, so blue+hippo dissolve into the app's ground+lock as a
+            // single cross-fade instead of a hard cut. The loader card is the
+            // same blue (LoadingScreen).
+            "fixed inset-0 z-40 flex flex-col items-center justify-center w-full h-full overflow-hidden bg-drive-accent",
             isReady && "pointer-events-none",
           )}
-          // The overlay stays blue throughout the handoff; the PageLoader layer
-          // below carries its own opaque app-background and fades in on top, so
-          // blue+hippo dissolve into grey/black+lock as a single cross-fade
-          // instead of a hard cut.
-          style={{ backgroundColor: SPLASH_BG }}
         >
+          {/* It covers the whole window, so it brings its own strip to drag by. */}
+          <div
+            data-tauri-drag-region
+            className={cn("absolute inset-x-0 top-0 z-10", TITLEBAR_BAND_H_44)}
+          />
           {/* Splash layer (blue card + hippo). Fades out on the handoff so the
               lock underneath it is revealed gradually. */}
           <div
@@ -472,7 +475,11 @@ export default function SplashWrapper({
             <GrainTexture />
             <PixelateTransition
               key="intro"
-              color="black"
+              // Opens on the app's own colour in either theme (the dissolve
+              // paints with currentColor), so the window goes ground, blue,
+              // ground rather than through black in light mode.
+              color="currentColor"
+              className={APP_GROUND_TEXT_CLASS}
               gridSize={gridSize}
               // Stretched from 1.1s so the opening dissolve reads at a
               // similar pace to the ~2s phase beats below it instead of
