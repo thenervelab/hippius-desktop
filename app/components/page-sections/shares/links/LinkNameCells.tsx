@@ -15,24 +15,10 @@ import MiddleTruncatedName from "@/components/ui/MiddleTruncatedName";
 import { Badge } from "./LinkBadges";
 
 export function ActiveNameCell({ row }: { row: ShareSummary }) {
-  const expiresMs = row.expiresAt === null ? null : Date.parse(row.expiresAt);
-  const expired =
-    expiresMs !== null && !Number.isNaN(expiresMs) && expiresMs <= Date.now();
-
   return (
-    <div className="flex items-center gap-2 min-w-0 max-w-[260px]">
-      <Icons.Link className="size-3.5 shrink-0 text-primary-50" />
-      <MiddleTruncatedName
-        name={row.filename}
-        textClassName="text-xs font-medium text-grey-20 dark:text-grey-dark-200"
-        suffix={
-          expired ? (
-            <span className="ml-1.5">
-              <Badge tone="muted">Expired</Badge>
-            </span>
-          ) : undefined
-        }
-      />
+    <div className="flex min-w-0 items-center gap-2">
+      <Icons.Link className="size-3.5 shrink-0 text-drive-accent" />
+      <MiddleTruncatedName name={row.filename} textClassName="text-cell text-drive-text-body" />
     </div>
   );
 }
@@ -46,16 +32,16 @@ export function ActiveNameCell({ row }: { row: ShareSummary }) {
 export function FolderNameCell({ row }: { row: FolderShareSummary }) {
   const { canReshare } = folderShareRowPlan(row);
   return (
-    <div className="flex items-center gap-2 min-w-0 max-w-[260px]">
-      <FolderIcon className="size-3.5 shrink-0 text-primary-50" />
-      <div className="flex min-w-0 flex-col">
+    <div className="flex min-w-0 items-center gap-2">
+      <FolderIcon className="size-3.5 shrink-0 text-drive-accent" />
+      <div className="flex min-w-0 flex-1 flex-col">
         <MiddleTruncatedName
           name={row.displayName}
-          textClassName="text-xs font-medium text-grey-20 dark:text-grey-dark-200"
+          textClassName="text-cell text-drive-text-body"
           suffix={
             canReshare ? (
               <span className="ml-1.5" title={OLD_LINK_TOOLTIP}>
-                <Badge tone="muted">{OLD_LINK_BADGE}</Badge>
+                <Badge tone="warning">{OLD_LINK_BADGE}</Badge>
               </span>
             ) : undefined
           }

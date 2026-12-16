@@ -25,6 +25,7 @@ import {
 import type { FolderShareSummary, ShareTtl } from "@/app/lib/tauri/shares";
 import { isFolderLinkPaused } from "@/app/lib/utils/folderLinkPause";
 import { formatRelative } from "@/app/lib/utils/timeRelative";
+import { ROW_STRIPE } from "@/components/page-sections/drive/pagerStripe";
 import { InsightsButton } from "@/components/page-sections/drive/CaptureInsightsButton";
 import {
   folderInsightsAtom,
@@ -41,6 +42,27 @@ import { ActiveNameCell, FolderNameCell } from "./LinkNameCells";
 import { ActiveActionsCell, FolderActionsCell } from "./LinkRowActions";
 import ListPager from "./ListPager";
 import { SHARES_PAGE_SIZE, sortingResetsPage, useListPage } from "./useListPage";
+
+/** A cell that says a fact about the link, quieter than its name. */
+const META = "text-cell font-medium text-drive-text-muted";
+
+const column = (className: string) => ({ headerClassName: className, cellClassName: className });
+
+/**
+ * Each column's width and the list width it appears from. The name has none:
+ * it takes what is left, since it is what a row is read by. What a hidden
+ * column says is in the row's menu or its Insights.
+ */
+const COLUMN = {
+  link: column("hidden w-[180px] @4xl:table-cell"),
+  insights: column("w-[130px]"),
+  views: column("hidden w-[72px] @2xl:table-cell"),
+  comments: column("hidden w-[100px] @3xl:table-cell"),
+  size: column("hidden w-[84px] @5xl:table-cell"),
+  created: column("hidden w-[112px] @3xl:table-cell"),
+  expires: column("w-[112px]"),
+  actions: column("w-12 px-1"),
+} as const;
 
 const activeColumnHelper = createColumnHelper<ActiveShareRow>();
 
@@ -122,6 +144,7 @@ export default function ActiveSharesTable({
       ),
       activeColumnHelper.display({
         id: "link",
+        meta: COLUMN.link,
         header: "Link",
         enableSorting: false,
         cell: ({ row }) => {
@@ -134,7 +157,7 @@ export default function ActiveSharesTable({
           const plan = folderShareRowPlan(original.folder);
           if (plan.state !== "live") {
             return (
-              <span className="text-xs text-grey-50 dark:text-grey-dark-600">—</span>
+              <span className={META}>—</span>
             );
           }
           return <LinkCell shareUrl={original.folder.shareUrl} />;
@@ -144,6 +167,7 @@ export default function ActiveSharesTable({
         ? [
             activeColumnHelper.display({
               id: "insights",
+              meta: COLUMN.insights,
               header: "Insights",
               enableSorting: false,
               cell: ({ row }) => {
@@ -167,6 +191,7 @@ export default function ActiveSharesTable({
         ? (["views", "comments"] as const).map((which) =>
             activeColumnHelper.accessor((row) => (row.kind === "file" ? (row.file[which] ?? -1) : -2), {
               id: which,
+              meta: COLUMN[which],
               header: which === "views" ? "Views" : "Comments",
               enableSorting: true,
               cell: (info) => {
@@ -174,9 +199,9 @@ export default function ActiveSharesTable({
                 if (row.kind !== "file") return null;
                 const n = row.file[which];
                 return typeof n === "number" ? (
-                  <span className="font-medium tabular-nums text-grey-20 dark:text-grey-dark-200">{n}</span>
+                  <span className={cn(META, "tabular-nums text-drive-text-body")}>{n}</span>
                 ) : (
-                  <span className="text-grey-50 dark:text-grey-dark-600">None</span>
+                  <span className={META}>None</span>
                 );
               },
             }),
@@ -186,12 +211,13 @@ export default function ActiveSharesTable({
         (row) => (row.kind === "file" ? row.file.plaintextSize : -1),
         {
           id: "size",
+          meta: COLUMN.size,
           header: "Size",
           enableSorting: true,
           cell: (info) => {
             const row = info.row.original;
             return (
-              <span className="font-medium text-grey-20 dark:text-grey-dark-200">
+              <span className={META}>
                 {/* A live folder share has no fixed size — it exposes the
                     folder's CURRENT contents — so the cell doubles as the
                     kind marker (console parity). */}
@@ -205,13 +231,14 @@ export default function ActiveSharesTable({
         (row) => Date.parse(row.kind === "file" ? row.file.createdAt : row.folder.createdAt),
         {
           id: "created",
+          meta: COLUMN.created,
           header: "Created",
           enableSorting: true,
           cell: (info) => {
             const row = info.row.original;
             const createdAt = row.kind === "file" ? row.file.createdAt : row.folder.createdAt;
             return (
-              <span className="font-medium text-grey-20 dark:text-grey-dark-200">
+              <span className={META}>
                 {formatRelative(createdAt)}
               </span>
             );
@@ -222,6 +249,7 @@ export default function ActiveSharesTable({
         (row) => expiryRank(row.kind === "file" ? row.file.expiresAt : row.folder.expiresAt),
         {
           id: "endsAt",
+          meta: COLUMN.expires,
           header: "Expires",
           enableSorting: true,
           cell: (info) => {
@@ -235,10 +263,10 @@ export default function ActiveSharesTable({
                 return <PausedBadge row={row.folder} />;
               }
               if (plan.state === "expired") {
-                return <span className="font-medium text-error-50">Expired</span>;
+                return <Badge tone="error">Expired</Badge>;
               }
               return (
-                <span className="font-medium text-grey-20 dark:text-grey-dark-200">
+                <span className={META}>
                   {row.folder.expiresAt === null
                     ? "Never"
                     : formatRelative(row.folder.expiresAt)}
@@ -248,23 +276,24 @@ export default function ActiveSharesTable({
             const original = row.file.expiresAt;
             if (original === null) {
               return (
-                <span className="font-medium text-grey-20 dark:text-grey-dark-200">
+                <span className={META}>
                   Never
                 </span>
               );
             }
             const ms = Date.parse(original);
             const expired = !Number.isNaN(ms) && ms <= Date.now();
-            return (
-              <span className={cn("font-medium", expired ? "text-error-50" : "text-grey-20 dark:text-grey-dark-200")}>
-                {expired ? "Expired" : formatRelative(original)}
-              </span>
+            return expired ? (
+              <Badge tone="error">Expired</Badge>
+            ) : (
+              <span className={META}>{formatRelative(original)}</span>
             );
           },
         },
       ),
       activeColumnHelper.display({
         id: "actions",
+        meta: COLUMN.actions,
         header: "",
         enableSorting: false,
         cell: ({ row }) => {
@@ -356,53 +385,45 @@ export default function ActiveSharesTable({
   }, [highlightOnPage]);
 
   return (
-    <TableWrapper className="border-0 shadow-none bg-transparent dark:bg-transparent dark:border-0 dark:shadow-none rounded-none">
-      <div ref={scrollerRef} className="overflow-x-auto custom-scrollbar-thin">
-        <Table className={insightsEnabled ? (listingCounts ? "min-w-[820px]" : "min-w-[680px]") : "min-w-[540px]"}>
-          <THead>
-            {table.getHeaderGroups().map((hg) => (
-              <Tr key={hg.id}>
-                {hg.headers.map((h) => (
-                  <Th
-                    key={h.id}
-                    header={h}
-                    className="bg-white dark:!bg-[#111111] !border-[#E3E3E3] dark:!border-[#313131]"
-                    activeSortClassName="text-grey-10 dark:text-grey-light-100"
-                  />
-                ))}
-              </Tr>
-            ))}
-          </THead>
-          <TBody>
-            {table.getRowModel().rows.map((row, position) => (
-              <Tr
-                key={row.id}
-                data-share-highlight-target={
-                  highlightedRowIds.has(row.id) || undefined
-                }
-                // The stripe is on the row, not its cells: the highlight
-                // tint is the row's background image, which cell colours
-                // would paint over. By its place on the page, not its place
-                // in the listing, so sorting and paging keep the stripes.
-                className={
-                  position % 2 === 0
-                    ? "bg-[#fbfbfb] dark:bg-[#161616]"
-                    : "bg-[#f5f5f5] dark:bg-[#1e1e1e]"
-                }
-              >
-                {row.getVisibleCells().map((cell) => (
-                  <Td
-                    key={cell.id}
-                    cell={cell}
-                    className="!border-[#E3E3E3] dark:!border-[#313131]"
-                  />
-                ))}
-              </Tr>
-            ))}
-          </TBody>
-        </Table>
-      </div>
+    <>
+      <TableWrapper className="shadow-bevel">
+        <div ref={scrollerRef}>
+          <Table className="table-fixed" aria-label="Shared links">
+            <THead>
+              {table.getHeaderGroups().map((hg) => (
+                <Tr key={hg.id}>
+                  {hg.headers.map((h) => (
+                    <Th key={h.id} header={h} />
+                  ))}
+                </Tr>
+              ))}
+            </THead>
+            <TBody>
+              {table.getRowModel().rows.map((row, position) => (
+                <Tr
+                  key={row.id}
+                  data-share-highlight-target={
+                    highlightedRowIds.has(row.id) || undefined
+                  }
+                  // The stripe is on the row, not its cells: the highlight
+                  // tint is the row's background image, which cell colours
+                  // would paint over. By its place on the page, not its place
+                  // in the listing, so sorting and paging keep the stripes.
+                  className={cn(
+                    position % 2 === 0 ? ROW_STRIPE.odd : ROW_STRIPE.even,
+                    "hover:bg-drive-row-active",
+                  )}
+                >
+                  {row.getVisibleCells().map((cell) => (
+                    <Td key={cell.id} cell={cell} className="py-1" />
+                  ))}
+                </Tr>
+              ))}
+            </TBody>
+          </Table>
+        </div>
+      </TableWrapper>
       <ListPager view={view} total={rows.length} setPage={setPage} />
-    </TableWrapper>
+    </>
   );
 }

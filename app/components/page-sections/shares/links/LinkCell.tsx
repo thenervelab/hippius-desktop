@@ -25,14 +25,14 @@ export default function LinkCell({ shareUrl }: { shareUrl: string | null }) {
 
   if (!shareUrl) {
     return (
-      <span className="text-xs italic text-grey-50 dark:text-grey-dark-600">
+      <span className="block truncate text-drive-text-muted">
         Not available on this device
       </span>
     );
   }
 
   return (
-    <div className="flex items-center gap-1.5 min-w-0 max-w-[320px]">
+    <div className="flex min-w-0 items-center gap-1.5">
       {/* The webview must not navigate itself to the share page; hand the
           link to the system browser, like every other external link here. */}
       <button
@@ -42,7 +42,7 @@ export default function LinkCell({ shareUrl }: { shareUrl: string | null }) {
             toast.error(`Could not open link: ${errorMessage(err)}`),
           );
         }}
-        className="min-w-0 text-left text-xs text-primary-50 font-mono truncate hover:underline underline-offset-2 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-50"
+        className="min-w-0 flex-1 truncate rounded text-left text-cell font-medium text-drive-accent-link underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent"
         title={shareUrl}
       >
         {shareUrl}
@@ -53,10 +53,8 @@ export default function LinkCell({ shareUrl }: { shareUrl: string | null }) {
         title={copied ? "Copied!" : "Copy link"}
         aria-label="Copy link"
         className={cn(
-          "shrink-0 p-1 rounded transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-50",
-          copied
-            ? "text-success-50"
-            : "text-grey-40 hover:text-grey-10 hover:bg-grey-90 dark:text-grey-dark-600 dark:hover:text-white dark:hover:bg-black-400",
+          "shrink-0 rounded p-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent",
+          copied ? "text-drive-success" : "text-drive-icon hover:bg-drive-row-active hover:text-drive-text",
         )}
       >
         {copied ? <Check className="size-3.5" /> : <CopyIcon className="size-3.5" />}

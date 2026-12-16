@@ -72,7 +72,7 @@ const SharedDrivesPage: FC = () => {
           hidden={driveOpen}
           className={driveOpen ? "hidden" : "contents"}
         >
-          <SharedSectionTabs current="drives" className="px-3 pt-2" />
+          <SharedSectionTabs current="drives" className="ml-3 mt-2" />
           <SharedDrivesView
             // The header is drawn by the view so "Share a drive" can sit on its
             // right, beside the title, and open the view's own picker.
