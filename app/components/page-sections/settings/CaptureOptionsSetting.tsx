@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import ToggleSwitch from "@/components/ui/ToggleSwitch";
 import { RECORD_COUNTDOWN_OPTIONS } from "@/app/capture-overlay/barText";
-import { SettingRow } from "./SettingRow";
+import { SettingRow, turnOnFirst } from "./SettingRow";
 import { useCaptureChoices, type CaptureChoices } from "./useCaptureChoices";
 import { shareInsightsEnabledAtom } from "@/app/lib/global-atoms/sharesAtoms";
 import { getSwitchesInPlan } from "@/app/lib/tauri/shareInsights";
@@ -30,7 +30,7 @@ export const TRACK_LOCKED_DESCRIPTION =
 
 /**
  * Saving: a copy on the Desktop, with recordings as a choice of its own
- * under it (videos are large), shown only while copies go there at all.
+ * under it (videos are large), switched off while no copies go there.
  */
 export function DesktopCopyOptions({ choices, recording }: { choices: CaptureChoices; recording: boolean }) {
   const { options, change } = choices;
@@ -48,15 +48,17 @@ export function DesktopCopyOptions({ choices, recording }: { choices: CaptureCho
           />
         }
       />
-      {recording && options.desktopCopy === true && (
+      {recording && (
         <SettingRow
           sub
           title="Include recordings"
           description="Recordings can be large."
+          offReason={options.desktopCopy === true ? null : turnOnFirst("Also save a copy to the Desktop")}
           control={
             <ToggleSwitch
               ariaLabel="Save a copy of recordings to the Desktop"
-              checked={options.desktopCopyRecordings === true}
+              checked={options.desktopCopy === true && options.desktopCopyRecordings === true}
+              disabled={options.desktopCopy !== true}
               onChange={(desktopCopyRecordings) => void change({ desktopCopyRecordings })}
             />
           }
@@ -107,20 +109,20 @@ export function SharingOptions({ choices }: { choices: CaptureChoices }) {
       />
 
       {/* It opens the link it just copied, so it only means something while links are made. */}
-      {options.copyLink && (
-        <SettingRow
-          sub
-          title="Open the link in your browser"
-          description="As soon as it's ready."
-          control={
-            <ToggleSwitch
-              ariaLabel="Open the link in your browser"
-              checked={options.openLink}
-              onChange={(openLink) => void change({ openLink })}
-            />
-          }
-        />
-      )}
+      <SettingRow
+        sub
+        title="Open the link in your browser"
+        description="As soon as it's ready."
+        offReason={options.copyLink ? null : turnOnFirst("Copy a share link after capture")}
+        control={
+          <ToggleSwitch
+            ariaLabel="Open the link in your browser"
+            checked={options.copyLink && options.openLink}
+            disabled={!options.copyLink}
+            onChange={(openLink) => void change({ openLink })}
+          />
+        }
+      />
 
       {/* Always shown: besides the links made after a capture, it is where
           the share dialog's preview switch starts for a capture. */}
@@ -177,6 +179,7 @@ export function RecordingOptions({
           description="Time to get ready after you press Record."
           control={
             <SegmentedControl
+              size="compact"
               ariaLabel="Recording countdown"
               options={COUNTDOWN_OPTIONS}
               value={String(options.recordCountdownSecs)}
@@ -218,7 +221,7 @@ export default function CaptureOptionsSetting({
 }) {
   const choices = useCaptureChoices();
   return (
-    <div className="divide-y divide-drive-border">
+    <div>
       <SharingOptions choices={choices} />
       <DesktopCopyOptions choices={choices} recording={recording} />
       {recording && <RecordingOptions choices={choices} recordCountdown={recordCountdown} systemAudio={systemAudio} />}
