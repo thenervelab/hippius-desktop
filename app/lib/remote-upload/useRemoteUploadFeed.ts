@@ -2,8 +2,8 @@
 
 import { useEffect } from "react";
 import { useSetAtom } from "jotai";
-import { listen } from "@tauri-apps/api/event";
 
+import { onTauriEvent } from "@/app/lib/utils/tauriListeners";
 import {
   applyRemoteUpload,
   remoteUploadsAtom,
@@ -20,15 +20,11 @@ import {
 export function useRemoteUploadFeedListener() {
   const setUploads = useSetAtom(remoteUploadsAtom);
 
-  useEffect(() => {
-    let cancelled = false;
-    const unlisten = listen<RemoteUploadProgress>("remote_upload_progress", (event) => {
-      if (cancelled) return;
-      setUploads((current) => applyRemoteUpload(current, event.payload));
-    });
-    return () => {
-      cancelled = true;
-      void unlisten.then((off) => off());
-    };
-  }, [setUploads]);
+  useEffect(
+    () =>
+      onTauriEvent<RemoteUploadProgress>("remote_upload_progress", (event) => {
+        setUploads((current) => applyRemoteUpload(current, event.payload));
+      }),
+    [setUploads],
+  );
 }

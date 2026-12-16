@@ -134,7 +134,7 @@ html {
  *           -text-faint (column headings, a path),
  *           -text-menu, -text-account, -text-stat, -text-nav, -text-label,
  *           text-drive-icon
- * State     drive-accent, -accent-link, -accent-soft, -on-accent, -wordmark,
+ * State     drive-accent, -accent-link, -accent-deep, -accent-soft, -on-accent, -wordmark,
  *           -danger(-soft/-solid/-fill), -success, -on-success, -warning,
  *           drive-banner-{warning,success,danger,info}-{bg,border,text}, -star
  * Toast     bg-drive-toast, text-drive-toast-text, -toast-action, -toast-border
@@ -227,6 +227,8 @@ html {
      Upgrade and Manage access chips' (that blue at 21%). */
   --drive-accent: #3167dd;
   --drive-accent-link: #3167dd;
+  /* The design's deeper blue: a panel's name and the icons of its facts. */
+  --drive-accent-deep: #1f51be;
   --drive-accent-soft: rgba(49, 103, 221, 0.21);
   --drive-on-accent: #ffffff;
   /* The logo's "DRIVE": Figma "Floating Tab - Text Selected", iOS system blue. */
@@ -287,11 +289,12 @@ html {
   --drive-type-ppt: #e89702;
   --drive-type-doc: #5d87e4;
 
-  /* File types: storage bar */
+  /* File types, and the room left: storage bar */
   --drive-usage-images: #ff195d;
   --drive-usage-videos: #47c0e6;
   --drive-usage-docs: #3066dd;
-  --drive-usage-others: #d9d9d9;
+  --drive-usage-others: #5b9dbd;
+  --drive-usage-free: #d9d9d9;
   /* Upload sources: storage bar (desktop app, web, phone) */
   --drive-usage-desktop: #3167dd;
   --drive-usage-web: #12a594;
@@ -405,6 +408,7 @@ html {
      the dark surfaces. */
   --drive-accent: #3167dd;
   --drive-accent-link: #82a3f0;
+  --drive-accent-deep: #82a3f0;
   --drive-accent-soft: rgba(49, 103, 221, 0.21);
   --drive-on-accent: #ffffff;
   /* The same system blue's dark value (Figma "Colors/Blue", Dark mode). */
@@ -448,7 +452,7 @@ html {
 
   /* Black glyphs vanish on a dark surface. */
   --drive-type-svg: #e3e3e3;
-  --drive-usage-others: #494949;
+  --drive-usage-free: #494949;
 
   --drive-chart-bar: #2b3a5c;
   --drive-chart-active: #618ce8;

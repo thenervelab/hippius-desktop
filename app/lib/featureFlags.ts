@@ -59,7 +59,7 @@ export const VM_VPN_ENABLED = false;
 /**
  * Shared drives (cross-account team drives). When `false`, every shared-drive
  * UI surface is hidden:
- *   - the "Share drive…" item in both LocalFoldersSection menus (the row's
+ *   - the "Share drive" item in both LocalFoldersSection menus (the row's
  *     3-dot `TableActionMenu` and the right-click `FolderCardContextMenu`),
  *   - `ShareDriveModal` (mounted in `app/(pages)/layout.tsx` beside
  *     `ShareFileModal` — renders nothing while the flag is off),
@@ -109,7 +109,7 @@ export const SHARED_DRIVES_ENABLED = true;
  * Folder collaboration: share ONE folder of a drive as Viewer or Editor, by
  * link or by email, and let an Editor holder write inside it.
  *
- * Built against HCFS #475, documented in one place: the module doc of
+ * The rules are described in the module doc of
  * `src-tauri/src/shared_drives/folder_roles.rs`. Inside this flag nothing is
  * hidden on a server capability: "Share folder" is always offered to owners
  * and drive Managers, and whatever the server refuses (folder invites off,
@@ -117,10 +117,7 @@ export const SHARED_DRIVES_ENABLED = true;
  * its own when the server turns it on. With the flag off, folder sharing
  * stays the read-only, capability-gated version.
  *
- * **On everywhere**, production included. It was held to staging until #475
- * merged; #475 is merged and deployed with folder-grant writes on, and the
- * console ships folder sharing in production, so the two apps offer the
- * same thing.
+ * On in every build, as in the web app.
  */
 export const FOLDER_ROLES_ENABLED = true;
 

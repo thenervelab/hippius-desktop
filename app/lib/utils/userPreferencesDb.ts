@@ -57,11 +57,6 @@ export async function saveUserPreference<T = unknown>(key: string, value: T): Pr
   }
 }
 
-// NOTE: the "resume where the last session ended" preferences that used to
-// live here (active sync label, on-local-view flag, active remote label)
-// were removed on 2026-09-08. The Drive page now always opens on the full
-// folder list, so nothing reads or writes them.
-
 // ── Last browse directory ──────────────────────────────────────────────────────
 // Remembers the last directory the user browsed to in file/folder pickers,
 // similar to how Chrome remembers the last download/upload location.

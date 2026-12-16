@@ -19,7 +19,7 @@ export function folderTotals(
   let bytes = 0;
   let sized = true;
   for (const row of rows) {
-    if (row.size || isKnownEmptyFolder(row)) bytes += row.size ?? 0;
+    if (row.size || isKnownEmptyFolder(row) || (!row.isFolder && row.size === 0)) bytes += row.size ?? 0;
     else sized = false;
   }
   return {

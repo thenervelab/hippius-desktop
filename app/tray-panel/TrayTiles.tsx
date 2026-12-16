@@ -23,7 +23,7 @@ import {
   SCREENSHOT_LABEL,
   SYSTEM_PICKER_LABEL,
 } from "@/app/components/capture/CaptureButtons";
-import { CONTENT_CLASSES, ITEM_CLASSES, NOTE_CLASSES, SEPARATOR_CLASSES } from "./trayMenuClasses";
+import { CONTENT_CLASSES, NOTE_CLASSES } from "./trayMenuClasses";
 import { TRAY_CAPTURE_DRIVE_EVENT, TRAY_CAPTURE_EVENT } from "@/app/lib/tray/trayWindowActions";
 import { annotateChosenImage } from "@/app/lib/tauri/captureEditor";
 import type { TrayCaptureView } from "./trayCaptureView";
@@ -107,7 +107,7 @@ export default function TrayTiles({ view, shortcut }: { view: TrayCaptureView; s
           <>
             {view.systemPicker ? (
               <>
-                <DropdownMenuItem className={ITEM_CLASSES} onSelect={() => void captureFromTray("screenshot")}>
+                <DropdownMenuItem onSelect={() => void captureFromTray("screenshot")}>
                   <Camera aria-hidden className="size-4 shrink-0" />
                   {SYSTEM_PICKER_LABEL}
                 </DropdownMenuItem>
@@ -116,8 +116,8 @@ export default function TrayTiles({ view, shortcut }: { view: TrayCaptureView; s
             ) : (
               <ModeItems kind="screenshot" modes={view.screenshotModes} />
             )}
-            <DropdownMenuSeparator className={SEPARATOR_CLASSES} />
-            <DropdownMenuItem className={ITEM_CLASSES} onSelect={() => void annotateFromTray()}>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={() => void annotateFromTray()}>
               <ImagePlus aria-hidden className="size-4 shrink-0" />
               {ANNOTATE_IMAGE_LABEL}
             </DropdownMenuItem>
@@ -142,7 +142,7 @@ function ModeItems({ kind, modes }: { kind: CaptureKind; modes: CaptureMode[] })
       {modes.map((mode) => {
         const ModeIcon = MODE_ICON[mode];
         return (
-          <DropdownMenuItem key={mode} className={ITEM_CLASSES} onSelect={() => void captureFromTray(kind, mode)}>
+          <DropdownMenuItem key={mode} onSelect={() => void captureFromTray(kind, mode)}>
             <ModeIcon aria-hidden className="size-4 shrink-0" />
             {modeLabel(kind, mode)}
           </DropdownMenuItem>
@@ -230,8 +230,8 @@ function CaptureTile({
         {/* Named by its trigger ("Screenshot options"), which Radix links. */}
         <DropdownMenuContent align="start" className={CONTENT_CLASSES}>
           {menu}
-          <DropdownMenuSeparator className={SEPARATOR_CLASSES} />
-          <DropdownMenuItem className={ITEM_CLASSES} onSelect={() => void changeCaptureDriveFromTray()}>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onSelect={() => void changeCaptureDriveFromTray()}>
             <Settings2 aria-hidden className="size-4 shrink-0" />
             {CHANGE_DRIVE_LABEL}
           </DropdownMenuItem>

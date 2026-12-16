@@ -47,6 +47,7 @@ export default function EditedImageSetting() {
       description="What Save does in the screenshot editor."
       control={
         <SegmentedControl
+          size="compact"
           ariaLabel="When saving an edited image"
           options={OPTIONS}
           value={value}

@@ -4,9 +4,12 @@ import { useEffect, useMemo, useRef, useState, type FC, type ReactNode } from "r
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { openUrl } from "@tauri-apps/plugin-opener";
+import { HardDrive } from "lucide-react";
 import { toast } from "sonner";
 
+import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import Panel from "@/components/ui/Panel";
 import useDrivePlans from "@/lib/hooks/api/useDrivePlans";
 import {
   useCancelDriveSubscription,
@@ -29,7 +32,6 @@ import {
   type DrivePlan,
   type DrivePlanCode,
 } from "@/lib/types/drive-plans";
-import { cn } from "@/lib/utils";
 
 import type { DrivePlanAction } from "./DrivePlanCard";
 import DrivePlanFlowDialog, { type DrivePlanFlow } from "./DrivePlanFlowDialog";
@@ -82,7 +84,11 @@ const DrivePlansSection: FC<{
   const [pendingIntent, setPendingIntent] = useState<string | null>(null);
 
   const { data: plans, isLoading: isPlansLoading } = useDrivePlans();
-  const { data: subscription, isLoading: isSubLoading } = useDriveSubscription({
+  const {
+    data: subscription,
+    isLoading: isSubLoading,
+    refetch: refetchSubscription,
+  } = useDriveSubscription({
     refetchInterval: pending ? CONFIRM_POLL_MS : false,
   });
   const { data: creditsData } = useUserCredits();
@@ -151,7 +157,9 @@ const DrivePlansSection: FC<{
       const message =
         "Still confirming on chain. This page will catch up shortly. Refresh if it has not in a minute.";
       if (pendingKind === "plan")
-        setFlow((f) => (f ? { stage: "error", plan: f.plan, message } : f));
+        setFlow((f) =>
+          f ? { stage: "error", plan: f.plan, message, retry: "confirm" } : f,
+        );
       else {
         setConfirmCancel(false);
         toast.info(message);
@@ -179,6 +187,7 @@ const DrivePlansSection: FC<{
           stage: "error",
           plan,
           message: intentError ?? "The card payment did not go through.",
+          retry: "card",
         });
       setPendingIntent(null);
     }
@@ -231,12 +240,17 @@ const DrivePlansSection: FC<{
             stage: "error",
             plan,
             message: err.message || "The plan could not be changed.",
+            retry: "balance",
           }),
       },
     );
   };
 
-  const runCardCheckout = (plan: DrivePlan) => {
+  const runCardCheckout = (plan: DrivePlan, again = false) => {
+    const failed = (message: string) =>
+      setFlow({ stage: "error", plan, message, retry: "card" });
+    // From the error card there is no confirm dialog to show the wait.
+    if (again) setFlow({ stage: "processing", plan });
     cardCheckout.mutate(
       { plan: plan.code as Exclude<DrivePlanCode, "free">, period: "monthly" },
       {
@@ -247,10 +261,16 @@ const DrivePlansSection: FC<{
           // never come back, so the card must be dismissible. The intent
           // keeps polling while it is open and flips to success/error.
           setFlow({ stage: "browser", plan });
-          void openUrl(out.checkout_url);
+          openUrl(out.checkout_url).catch(() => {
+            setPendingIntent(null);
+            failed("Your browser could not be opened for the card payment.");
+          });
         },
-        onError: (err) =>
-          toast.error(err.message || "Could not start the card payment"),
+        onError: (err) => {
+          const message = err.message || "Could not start the card payment";
+          if (again) failed(message);
+          else toast.error(message);
+        },
       },
     );
   };
@@ -281,7 +301,7 @@ const DrivePlansSection: FC<{
   const openedRequestedRef = useRef(false);
   useEffect(() => {
     if (!requestedPlan || openedRequestedRef.current) return;
-    if (!plans || isSubLoading) return;
+    if (!plans || !subscription) return;
     openedRequestedRef.current = true;
     // Clear ?plan= so a refresh does not reopen the dialog. Replaces with
     // the page this section now lives on — replacing with the old plans
@@ -297,50 +317,56 @@ const DrivePlansSection: FC<{
     )
       setConfirm({ plan, action });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [requestedPlan, plans, isSubLoading]);
+  }, [requestedPlan, plans, subscription]);
 
   const freePlan = plans?.find((p) => p.is_free);
 
   const visiblePlans = offeredPlans(plans, overview?.freeTierEntitled) ?? [];
 
   return (
-    <section
-      aria-labelledby="drive-plans-title"
-      className={cn("flex w-full flex-col gap-3", className)}
-    >
-      <div className="flex items-center gap-1">
-        <h2 id="drive-plans-title" className="text-body-02 text-drive-text">
-          Plans
-        </h2>
-        {titleInfo}
-      </div>
-      {isPlansLoading || (!plans && isSubLoading) ? (
-        <div
-          aria-label="Loading plans"
-          className="grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(200px,1fr))]"
-        >
-          {Array.from({ length: 4 }).map((_, i) => (
+    <>
+      <Panel label="Plans" icon={<HardDrive />} info={titleInfo} className={className}>
+        <div className="p-2.5">
+          {isPlansLoading || isSubLoading ? (
             <div
-              key={i}
-              className="h-[305px] animate-pulse rounded-panel bg-drive-skeleton motion-reduce:animate-none"
+              aria-label="Loading plans"
+              className="grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(200px,1fr))]"
+            >
+              {Array.from({ length: 4 }).map((_, i) => (
+                <div
+                  key={i}
+                  className="h-[305px] animate-pulse rounded-panel bg-drive-skeleton motion-reduce:animate-none"
+                />
+              ))}
+            </div>
+          ) : !plans || plans.length === 0 ? (
+            <p className="px-0.5 py-2 text-body-03 text-drive-text-muted">
+              No plans available right now.
+            </p>
+          ) : !subscription ? (
+            // Which plan the account is on is not known, so no plan can be
+            // offered: it may be paying for one of these already.
+            <div role="alert" className="flex flex-col items-start gap-2.5 px-0.5 py-2">
+              <p className="text-body-03 text-drive-text-muted">
+                Couldn&apos;t load your plan right now.
+              </p>
+              <Button variant="secondary" size="compact" onClick={() => void refetchSubscription()}>
+                Try again
+              </Button>
+            </div>
+          ) : (
+            <DrivePlansGrid
+              plans={visiblePlans}
+              currentCode={code}
+              actionFor={actionFor}
+              disabledReasonFor={disabledReasonFor}
+              busyPlanCode={busyPlanCode}
+              disabled={isWriting || pending !== null}
+              onAction={onAction}
             />
-          ))}
+          )}
         </div>
-      ) : !plans || plans.length === 0 ? (
-        <p className="rounded-panel border border-drive-border bg-drive-surface p-6 text-body-03 text-drive-text-muted">
-          No plans available right now.
-        </p>
-      ) : (
-        <DrivePlansGrid
-          plans={visiblePlans}
-          currentCode={code}
-          actionFor={actionFor}
-          disabledReasonFor={disabledReasonFor}
-          busyPlanCode={busyPlanCode}
-          disabled={isWriting || pending !== null}
-          onAction={onAction}
-        />
-      )}
+      </Panel>
 
       <DriveSubscribeDialog
         open={confirm !== null}
@@ -407,21 +433,33 @@ const DrivePlansSection: FC<{
         flow={flow}
         onContinue={() => setFlow(null)}
         onDismissBrowser={() => {
-          // Stop polling the intent; a payment finished later is picked up
-          // by the subscription query's refetch when the window regains
-          // focus, so it still "shows up here" without the dialog.
+          // Stop polling the intent. A payment finished later shows up when
+          // the window has focus again (`useDriveSubscription`).
           setPendingIntent(null);
           setFlow(null);
         }}
         onRetry={() => {
-          if (!flow) return;
-          const action = actionFor(flow.plan);
+          if (flow?.stage !== "error") return;
+          const { plan, retry } = flow;
+          if (retry === "confirm") {
+            // The write was accepted: sending it again could charge twice.
+            setFlow({ stage: "processing", plan });
+            setPending({ kind: "plan", target: plan.code, startedAt: Date.now() });
+            void refetchSubscription();
+            return;
+          }
+          const action = actionFor(plan);
+          if (retry === "card") {
+            if (action === "subscribe") runCardCheckout(plan, true);
+            else setFlow(null);
+            return;
+          }
           if (
             action === "subscribe" ||
             action === "upgrade" ||
             action === "downgrade"
           )
-            runPlanWrite(flow.plan, action);
+            runPlanWrite(plan, action);
           else setFlow(null);
         }}
         onBack={() => {
@@ -436,7 +474,7 @@ const DrivePlansSection: FC<{
             setConfirm({ plan: flow.plan, action });
         }}
       />
-    </section>
+    </>
   );
 };
 

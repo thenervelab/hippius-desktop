@@ -18,13 +18,13 @@ paths:
 
 ## Where the parts are
 
-`SyncStatusHandler` (visibility and the closed state, one per host) renders `SyncStatusDialog` (works out the state from the snapshot), which renders `SyncStatusHeader`, `SyncStatusList` of `SyncStatusRow`, and `SyncStatusFooter`, or `SyncStatusMini`. What is measured across snapshots (smoothed percent, speed, time left, retry countdown) is `useSyncStatusProgress`; the wording is `syncStatusText.ts`; a row's folder button is `useShowQueuedFileInFolder`.
+`SyncStatusHandler` (whether it is on screen; when it leaves is `useSyncPanelVisibility`) renders `SyncStatusDialog` (works out the state from the snapshot), which renders `SyncStatusHeader`, `SyncStatusList` of `SyncStatusRow`, and `SyncStatusDetails`. What is measured across snapshots (smoothed percent, speed, time left, retry countdown) is `useSyncStatusProgress`; the wording is `syncStatusText.ts`; a row's folder button is `useShowQueuedFileInFolder`.
 
 ## Where the panel sits
 
 `SyncFilesHandler` is the last child of the page's `<main>` (`ResponsiveContent`), so the panel is at the bottom right of the page and an open side panel pushes it along instead of being covered. It is on `z-chrome`: dialogs, menus and toasts are portalled to the body after it and always cover it. On `/chat` it sits above the message box, whose Send button is in that corner.
 
-Collapsed (how it starts) it is the 46px header: the title ("Uploading 3 files", `getPanelTitle`) and the overall state as a `StatusPill`, whose tooltip carries the counts, bytes, speed and time left. Open, the files are listed and the pill moves to the footer beside those numbers; a sync that has ended has no footer. The overall state is always inside `data-testid="overall-progress-label"`.
+Collapsed (how it starts) it is the 46px header: the title ("Uploading 3 files", `getPanelTitle`), the overall state as a `StatusPill`, and the chevron. Open, it is the title over the files and no total. The counts, bytes, speed and time left (`SyncStatusDetails`) are the title's tooltip and an `sr-only` block (`data-testid="sync-status-details"`) that is always there. The overall state is always inside `data-testid="overall-progress-label"`: the pill while collapsed, in the `sr-only` block while open.
 
 ## Anti-flicker
 
@@ -65,13 +65,13 @@ Rust emits `remote_upload_progress` (`events::REMOTE_UPLOAD_PROGRESS`) per file,
 - **Percent is clamped.** hcfs reports CIPHERTEXT bytes, which exceed the plaintext total; a bar past 100% reads as a bug.
 - **A finished row lingers** (`REMOTE_UPLOAD_LINGER_MS`) before being pruned — deleting on completion makes a fast upload flash and vanish, which reads as a glitch rather than as done.
 
-## Closed: the sidebar's ring
+## Leaving by itself
 
-The panel's ✕ never calls `sp_dismiss_sync_widget` (which hides the status in Rust). It sets the frontend-only `syncWidgetMinimizedAtom` (`app/lib/store/syncAtoms.ts`): the panel leaves the page and `SidebarFooter`'s `<SyncStatusHandler host="sidebar" />` shows `SyncStatusMini`, a percentage ring above the account row, in both sidebar widths. Clicking the ring clears the atom and the panel is back; so does a **new sync session** (snapshot `startedAt` change), so closing it once does not hide every future sync. Genuine teardown still flows through `sp_dismiss_sync_widget` (the `hcfs_sync_stopped` listener, in the panel's host only).
+The panel has no close button. `useSyncPanelVisibility` hides it 8 seconds after everything is synced, as presentation state only: it never calls `sp_dismiss_sync_widget` (which hides the status in Rust), so the tray keeps the last activity. Genuine teardown still flows through `sp_dismiss_sync_widget` (the `hcfs_sync_stopped` listener).
 
-The two hosts share the atom, so exactly one of them is on screen, and both render `SyncStatusDialog`, so the ring reads the same percentage, tone and status text as the panel. The handler returns `null` while there is nothing to show, so no empty flex slot is left in the footer.
-
-The ring's grow keyframe lives on a _wrapper_ around it (not the button) so its `forwards` fill doesn't pin the button transform and defeat `hover:scale-105`.
+- It stays while any file is pending or moving, a retry is coming or a sync is being prepared, and while the pointer or the focus is in it.
+- A sync that ended with actionable failures stays until its list has been opened and closed; after that the bell, the tray and the file's own row carry the failure.
+- The next sync brings it back. The engine's empty cycles do not: Rust keeps the last finished sync on those snapshots with a new `startedAt`, and treating that as a new session would bring the panel back every few seconds (pinned by `comes back with the next sync, not with an empty cycle`).
 
 ## Failure copy
 

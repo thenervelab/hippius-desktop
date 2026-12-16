@@ -22,7 +22,10 @@ import {
   withoutPendingRemovals,
 } from "@/app/lib/drive/pendingRemovals";
 import { driveRelativePathFor } from "@/app/lib/utils/driveRelativePath";
+import { isLoadError } from "@/lib/utils/errorUtils";
 import { useFileSelection } from "@/app/contexts/FileSelectionContext";
+import { coveringFolder, selectionWithoutRow } from "@/app/contexts/fileSelectionLogic";
+import { resolveRowRelativePath } from "@/app/lib/utils/rowRelativePath";
 import { useFolderAggregateSelection } from "@/app/lib/hooks/use-folder-aggregate-selection";
 import TableActionMenu, {
   type ActionItem,
@@ -58,19 +61,6 @@ const MAX_INLINE_DEPTH = 8;
 const MIN_SKELETON_DURATION_MS = 200;
 // The same cells as the rows above (`DriveFileRow`).
 const BASE_CELL_CLASS = cn(FILE_TABLE_CELL_CLASS, "overflow-hidden");
-
-const resolveRelativePath = (basePath: string, entryName: string) => {
-  const normalizedName = entryName.replace(/^\/+|\/+$/g, "");
-  if (!basePath) return normalizedName;
-  if (
-    normalizedName === basePath ||
-    normalizedName.startsWith(`${basePath}/`)
-  ) {
-    return normalizedName;
-  }
-  if (normalizedName.includes("/")) return normalizedName;
-  return `${basePath}/${normalizedName}`;
-};
 
 export interface ExpandedFolderRowsProps {
   folder: FormattedUserFile;
@@ -116,13 +106,12 @@ export interface ExpandedFolderRowsProps {
   sortBy?: "name" | "size" | "date_uploaded" | "type";
   sortDir?: "asc" | "desc";
   /**
-   * Chain of folder rows that are currently selected and lie strictly
-   * above this rendering context. When non-empty, every visible row at
-   * this depth visually cascades-selected (the topmost ancestor is
-   * checked, so the user "sees" the selection flow downward). The
-   * parent passes its own row appended when it is itself selected.
+   * The selected folders these rows may lie in. A row inside one of them shows
+   * as ticked without being selected itself.
    */
   ancestorChain?: FormattedUserFile[];
+  /** The rows of the open folders above this one, for unticking a row in here. */
+  rowsAbove?: readonly FormattedUserFile[];
   /**
    * Bridge to FilesTable's deletion tracker. Same shape as the
    * `isItemDeleting` helper there — accepts the row and its parent
@@ -219,6 +208,7 @@ const ExpandedFolderRows: React.FC<ExpandedFolderRowsProps> = ({
   sortBy,
   sortDir,
   ancestorChain = [],
+  rowsAbove = [],
   isItemDeleting,
   showUploadedBy = false,
   driveOwnerSs58,
@@ -268,15 +258,26 @@ const ExpandedFolderRows: React.FC<ExpandedFolderRowsProps> = ({
   const [refreshKey, setRefreshKey] = useState(0);
   useEffect(() => {
     const bump = () => setRefreshKey((prev) => prev + 1);
-    window.addEventListener("sync_files_completed_changed", bump);
+    // A sync on this computer changes nothing in a folder listed from the
+    // server, and each bump would read it from its first page again.
+    if (!isRemote) window.addEventListener("sync_files_completed_changed", bump);
     window.addEventListener(FILES_MUTATED_EVENT, bump);
     return () => {
       window.removeEventListener("sync_files_completed_changed", bump);
       window.removeEventListener(FILES_MUTATED_EVENT, bump);
     };
-  }, []);
+  }, [isRemote]);
 
-  const { data, isLoading } = useNestedFolderListing({
+  const {
+    data,
+    isLoading,
+    isRefreshing,
+    refresh,
+    error,
+    hasMore: serverHasMore,
+    loadMore: loadServerPage,
+    isLoadingMore,
+  } = useNestedFolderListing({
     accountId,
     syncPath,
     // A drive's own row lists the drive's root: no subfolder.
@@ -327,12 +328,35 @@ const ExpandedFolderRows: React.FC<ExpandedFolderRowsProps> = ({
     });
   }, [shownRows, sortBy, sortDir]);
 
-  const { visibleData, hasMore, loadMore } = useInfiniteScroll(
+  // Every row listed here, scrolled to or not, with the folder it lies in.
+  const ownRows = useMemo(
+    () =>
+      sortedChildRows.map((row) =>
+        row.isFolder ? { ...row, parentRelativePath: folderRelativePath } : row,
+      ),
+    [sortedChildRows, folderRelativePath],
+  );
+
+  const {
+    visibleData,
+    hasMore: hasMoreHere,
+    loadMore: revealMore,
+  } = useInfiniteScroll(
     sortedChildRows,
     (f) => `${f.label ?? ""}::${f.actualFileName ?? f.arionHash}::${f.lastChargedAt}`
   );
-  const sentinelRef = useRef<HTMLTableRowElement | null>(null);
+  // First the rows in hand, then the server's next page: a long folder on a
+  // drive that is not synced here used to stop at its first fifty files.
+  const hasMore = hasMoreHere || serverHasMore;
+  const loadMore = useCallback(() => {
+    revealMore();
+    if (!hasMoreHere) loadServerPage();
+  }, [revealMore, hasMoreHere, loadServerPage]);
 
+  // In the last row rather than in one of its own, which would count as a
+  // stripe and turn the bands around in every row after it.
+  const sentinelRef = useRef<HTMLSpanElement | null>(null);
+  const shownCount = visibleData.length;
   useEffect(() => {
     if (!hasMore) return;
     const sentinel = sentinelRef.current;
@@ -349,7 +373,8 @@ const ExpandedFolderRows: React.FC<ExpandedFolderRowsProps> = ({
 
     observer.observe(sentinel);
     return () => observer.disconnect();
-  }, [hasMore, loadMore]);
+    // `shownCount`: more rows move the sentinel to a new last one.
+  }, [hasMore, loadMore, shownCount]);
 
   useEffect(() => {
     setExpandedSubfolders({});
@@ -377,7 +402,7 @@ const ExpandedFolderRows: React.FC<ExpandedFolderRowsProps> = ({
   // Single-row placeholder states (listing unavailable / folder empty): the
   // message where a name would be, and the other columns as real cells, so the
   // lines between them carry on through it.
-  const renderMessageRow = (key: string, message: string) => {
+  const renderMessageRow = (key: string, message: string, action?: React.ReactNode) => {
     // Trailing cells = all columns minus the name cell, matching the
     // size/date/type/actions a normal child row renders.
     const trailingCellCount = Math.max(columnCount - 1, 0);
@@ -398,7 +423,10 @@ const ExpandedFolderRows: React.FC<ExpandedFolderRowsProps> = ({
       >
         <td className={cn(BASE_CELL_CLASS, "p-0 relative")}>
           <NameCellRail level={level}>
-            <span className={FILE_TABLE_META_TEXT_CLASS}>{message}</span>
+            <div className="flex min-w-0 items-center gap-2">
+              <span className={FILE_TABLE_META_TEXT_CLASS}>{message}</span>
+              {action}
+            </div>
           </NameCellRail>
         </td>
         {Array.from({ length: trailingCellCount }).map((_, i) => (
@@ -412,7 +440,26 @@ const ExpandedFolderRows: React.FC<ExpandedFolderRowsProps> = ({
     return renderMessageRow("unavailable", "Folder listing is unavailable.");
   }
 
-  if (showLoadingSkeleton) {
+  // "Could not be read" is never "is empty".
+  const failed = !visibleData.length && Boolean(error);
+  if (failed && !isRefreshing && !showLoadingSkeleton && isLoadError(true, error)) {
+    return renderMessageRow(
+      "failed",
+      "Couldn't open this folder.",
+      <button
+        type="button"
+        onClick={(event) => {
+          event.stopPropagation();
+          refresh();
+        }}
+        className="shrink-0 rounded px-1 py-1 text-body-04 text-drive-accent-link hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent/40"
+      >
+        Try again
+      </button>,
+    );
+  }
+
+  if (showLoadingSkeleton || failed) {
     return (
       <FolderRowsSkeleton
         orderedColumnIds={orderedColumnIds}
@@ -427,12 +474,12 @@ const ExpandedFolderRows: React.FC<ExpandedFolderRowsProps> = ({
   }
 
   if (!visibleData.length) {
-    return renderMessageRow("empty", "Folder is empty.");
+    return renderMessageRow("empty", "This folder is empty.");
   }
 
   return (
     <>
-      {visibleData.map((childFile) => {
+      {visibleData.map((childFile, childIndex) => {
         const rowState: "success" | "pending" | "error" = childFile.tempData
           ? Date.now() - childFile.tempData.uploadTime > TIME_BEFORE_ERR
             ? "error"
@@ -455,35 +502,23 @@ const ExpandedFolderRows: React.FC<ExpandedFolderRowsProps> = ({
         const isSelected = isVisuallySelected(annotatedChild, ancestorChain);
         const canSelect = childFile.isAssigned && !isDeleting;
         const isChildFolder = Boolean(childFile.isFolder);
-        const childRelativePath = resolveRelativePath(
+        const childRelativePath = resolveRowRelativePath(
           folderRelativePath,
           childFile.actualFileName || childFile.name,
         );
         const isSubfolderExpanded =
           isChildFolder && Boolean(expandedSubfolders[childRelativePath]);
 
-        // Cascade-aware toggle for nested rows. Same branching as the
-        // top-level handler in FilesTable: cascade → split ancestor
-        // into visible siblings; direct → remove (and wipe leaves on
-        // folder deselect); none → fresh add via folder-or-file path.
+        // Unticking a row its folder covers leaves the folder's other rows.
         const handleToggleChild = () => {
           const kind = classifyVisualSelection(annotatedChild, ancestorChain);
-          if (kind === "cascade" && ancestorChain.length > 0) {
-            const topAncestor = ancestorChain[0];
-            removeFileFromSelection(topAncestor);
-            const siblings = visibleData
-              .filter(
-                (other) =>
-                  (other.actualFileName ?? other.name) !==
-                  (childFile.actualFileName ?? childFile.name),
-              )
-              .map((other) => ({
-                ...other,
-                parentRelativePath: other.isFolder
-                  ? folderRelativePath
-                  : other.parentRelativePath,
-              }));
-            addFilesToSelection(siblings);
+          if (kind === "cascade") {
+            const covering = coveringFolder(annotatedChild, ancestorChain);
+            if (!covering) return;
+            removeFileFromSelection(covering);
+            addFilesToSelection(
+              selectionWithoutRow(annotatedChild, covering, [...rowsAbove, ...ownRows]),
+            );
             return;
           }
           if (kind === "direct") {
@@ -652,6 +687,9 @@ const ExpandedFolderRows: React.FC<ExpandedFolderRowsProps> = ({
                 >
                   {nameContent}
                 </NameCellRail>
+                {hasMore && childIndex === shownCount - 1 ? (
+                  <span ref={sentinelRef} aria-hidden className="absolute bottom-0 left-0 size-px" />
+                ) : null}
               </td>
               <td className={BASE_CELL_CLASS}>
                 <SizeCell file={childFile} />
@@ -698,11 +736,8 @@ const ExpandedFolderRows: React.FC<ExpandedFolderRowsProps> = ({
                 onOpenFolder={onOpenFolder}
                 sortBy={sortBy}
                 sortDir={sortDir}
-                ancestorChain={
-                  isSelected
-                    ? [...ancestorChain, annotatedChild]
-                    : ancestorChain
-                }
+                ancestorChain={ancestorChain}
+                rowsAbove={[...rowsAbove, ...ownRows]}
                 isItemDeleting={isItemDeleting}
                 showUploadedBy={showUploadedBy}
                 driveOwnerSs58={driveOwnerSs58}
@@ -713,11 +748,7 @@ const ExpandedFolderRows: React.FC<ExpandedFolderRowsProps> = ({
         );
       })}
 
-      {hasMore ? (
-        <tr ref={sentinelRef} aria-hidden>
-          <td colSpan={columnCount} style={{ height: "1px", padding: 0 }} />
-        </tr>
-      ) : null}
+      {isLoadingMore ? <FolderRowsSkeleton orderedColumnIds={orderedColumnIds} level={level} rows={2} /> : null}
     </>
   );
 };

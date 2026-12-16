@@ -77,7 +77,7 @@ export default function CaptureSettings() {
 
   return (
     <>
-      <SettingGroup label="Shortcuts" icon={<Keyboard aria-hidden strokeWidth={1.5} />}>
+      <SettingGroup label="Shortcuts" icon={<Keyboard />}>
         {recordingWorks && <CaptureShortcutSetting kind="record" support={surfaces?.recordShortcut ?? null} />}
         <CaptureShortcutSetting kind="screenshot" support={surfaces?.shortcut ?? null} />
         {surfaces?.systemPickerNote && (
@@ -88,7 +88,7 @@ export default function CaptureSettings() {
         )}
       </SettingGroup>
 
-      <SettingGroup label="Saving" icon={<FolderOpen aria-hidden strokeWidth={1.5} />}>
+      <SettingGroup label="Saving" icon={<FolderOpen />}>
         <SettingRow
           title="Capture folder"
           description={<span data-testid="capture-destination-line">{captureDriveLine(drive)}</span>}
@@ -113,7 +113,7 @@ export default function CaptureSettings() {
         <EditedImageSetting />
       </SettingGroup>
 
-      <SettingGroup label="Sharing" icon={<Link2 aria-hidden strokeWidth={1.5} />}>
+      <SettingGroup label="Sharing" icon={<Link2 />}>
         {choices.options ? (
           <SharingOptions choices={choices} />
         ) : choices.failed ? (
@@ -124,13 +124,13 @@ export default function CaptureSettings() {
       </SettingGroup>
 
       {recordingWorks && choices.options && (recordCountdown || systemAudio) && (
-        <SettingGroup label="Recording" icon={<Video aria-hidden strokeWidth={1.5} />}>
+        <SettingGroup label="Recording" icon={<Video />}>
           <RecordingOptions choices={choices} recordCountdown={recordCountdown} systemAudio={systemAudio} />
         </SettingGroup>
       )}
 
       {recordingNote && (
-        <SettingGroup label="Recording" icon={<Video aria-hidden strokeWidth={1.5} />}>
+        <SettingGroup label="Recording" icon={<Video />}>
           <SettingRow
             title="Screen recording"
             description={`${recordingNote} Screenshots still work.`}

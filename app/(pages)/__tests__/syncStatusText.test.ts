@@ -50,6 +50,7 @@ describe("getFileSizeText", () => {
   it("states the total alone once it has settled, and nothing while it is unknown", () => {
     expect(getFileSizeText(makeFileProgress("a", { status: "completed", totalBytes: 2048 }))?.done).toBeNull();
     expect(getFileSizeText(makeFileProgress("a", { status: "error", totalBytes: 2048 }))?.done).toBeNull();
+    expect(getFileSizeText(makeFileProgress("a", { status: "error", totalBytes: 2000, bytesTransferred: 1500 }))).toEqual({ done: "1.5", total: "2 KB" });
     expect(getFileSizeText(makeFileProgress("a", { status: "pending", totalBytes: 2048 }))?.done).toBe("0");
     expect(getFileSizeText(makeFileProgress("a"))).toBeNull();
   });
