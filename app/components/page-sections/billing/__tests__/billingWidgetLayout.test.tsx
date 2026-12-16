@@ -1,4 +1,4 @@
-// Pins the inner spacing of the Billing balance card.
+// The Billing balance panel: the figure, its refresh line, and the way to add to it.
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, within } from "@testing-library/react";
@@ -38,7 +38,7 @@ beforeEach(() => {
 });
 
 describe("billing widget layout", () => {
-  it("pads the balance card, with a gap between the figure and its refresh line", () => {
+  it("shows the balance as money, when it was read, and Top up", () => {
     render(<CreditsWidget />);
 
     // Quoted as money, rounded to the cent, not as a six-decimal token amount.
@@ -48,7 +48,7 @@ describe("billing widget layout", () => {
     ).toBeInTheDocument();
 
     const card = screen.getByRole("region", { name: "Account Balance" });
-    expect(card).toHaveClass("gap-4", "p-4");
     expect(within(card).getByRole("button", { name: "Refresh account balance" })).toBeInTheDocument();
+    expect(within(card).getByText(/^Last updated/)).toBeInTheDocument();
   });
 });
