@@ -117,7 +117,9 @@ const Notifications = () => {
     setSelectedId(id);
   };
 
-  const selected = selectedId ? visible.find((n) => n.id === selectedId) : null;
+  // Looked up in the whole list: opening an unread one under the Unread filter
+  // turns it read, and it must stay open rather than vanish from the list.
+  const selected = selectedId ? (items.find((n) => n.id === selectedId) ?? null) : null;
 
   const detail = selected
     ? {
