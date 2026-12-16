@@ -54,32 +54,31 @@ export default function FullAppShell({ children }: { children: React.ReactNode }
     <Providers>
       <AppThemeProvider>
         <WalletAuthProvider>
-          <UpdateChecker>
-            <BillingSession />
-            <NextTopLoader color="#3167DD" showSpinner={false} />
-            <NavigationLoaderProvider>
-              <TrayNavigationListener />
-              {/* Global so an OAuth callback is handled on ANY route,
-               *  not only while the login page is mounted. */}
-              <DeepLinkListener />
-              <TranslocationGuard />
-              <FinderExtensionGuard />
-              <ZoomController />
-              <SettingsShortcut />
-              <IdleWebviewReload />
-              <SplashWrapper preventClose={false}>
-                <Suspense fallback={<PageLoader ringFill="once" />}>
-                  {/* A page may draw nothing for a moment (a redirect):
-                      what shows then is the app's ground, not the body. */}
-                  <div className={`flex h-screen min-h-screen ${APP_GROUND_CLASS}`}>
-                    {children}
-                  </div>
-                </Suspense>
-              </SplashWrapper>
+          <UpdateChecker />
+          <BillingSession />
+          <NextTopLoader color="#3167DD" showSpinner={false} />
+          <NavigationLoaderProvider>
+            <TrayNavigationListener />
+            {/* Global so an OAuth callback is handled on ANY route,
+             *  not only while the login page is mounted. */}
+            <DeepLinkListener />
+            <TranslocationGuard />
+            <FinderExtensionGuard />
+            <ZoomController />
+            <SettingsShortcut />
+            <IdleWebviewReload />
+            <SplashWrapper preventClose={false}>
+              <Suspense fallback={<PageLoader ringFill="once" />}>
+                {/* A page may draw nothing for a moment (a redirect):
+                    what shows then is the app's ground, not the body. */}
+                <div className={`flex h-screen min-h-screen ${APP_GROUND_CLASS}`}>
+                  {children}
+                </div>
+              </Suspense>
+            </SplashWrapper>
 
-              <ThemedToaster />
-            </NavigationLoaderProvider>
-          </UpdateChecker>
+            <ThemedToaster />
+          </NavigationLoaderProvider>
         </WalletAuthProvider>
       </AppThemeProvider>
     </Providers>
