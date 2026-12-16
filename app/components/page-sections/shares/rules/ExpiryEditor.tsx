@@ -86,7 +86,8 @@ export function ExpiryEditor({
 
   const onDate = datesOffered && range.data ? expiry.onDate : undefined;
   const showDate = Boolean(onDate) && (picking || (expiry.ttl === null && expiresAt !== null));
-  const value = showDate ? ON_A_DATE : (expiry.ttl ?? undefined);
+  // "" shows the placeholder: the Select is controlled from the first render.
+  const value = showDate ? ON_A_DATE : (expiry.ttl ?? "");
   const inRange = range.data ? day >= range.data.min && day <= range.data.max : false;
   const options: { label: string; value: string }[] = TTL_OPTIONS.map(({ label, value: v }) => ({ label, value: v }));
   if (onDate) options.push({ label: ON_A_DATE_LABEL, value: ON_A_DATE });
