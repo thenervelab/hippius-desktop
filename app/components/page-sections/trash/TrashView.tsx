@@ -411,7 +411,9 @@ export default function TrashView() {
       >
         Trash settings
       </Link>
-      <SearchInput value={search} onChange={setSearch} placeholder="Search Trash" className="w-[180px]" />
+      {viewState !== "empty" && (
+        <SearchInput value={search} onChange={setSearch} placeholder="Search Trash" className="w-[180px]" />
+      )}
       {drivesWithItems.length > 1 && (
         <FilterPillSelect
           ariaLabel="Drive"

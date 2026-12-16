@@ -138,6 +138,9 @@ function StarredList() {
   const listingData = listing.data;
   const loading = listing.isLoading;
 
+  // Nothing to search or lay out with nothing starred, or a list not read.
+  const hasList = loading || starred.length > 0;
+
   let body: React.ReactNode;
   if (listing.isError) {
     body = (
@@ -179,12 +182,14 @@ function StarredList() {
               <FilesPanel
                 title={STARRED_TITLE}
                 lead={
-                  <SearchInput
-                    value={query}
-                    onChange={setQuery}
-                    placeholder="Search Starred"
-                    className="-ml-2.5 w-[240px]"
-                  />
+                  hasList ? (
+                    <SearchInput
+                      value={query}
+                      onChange={setQuery}
+                      placeholder="Search Starred"
+                      className="-ml-2.5 w-[240px]"
+                    />
+                  ) : null
                 }
                 controls={
                   <>
@@ -194,7 +199,7 @@ function StarredList() {
                       iconClassName="size-4"
                       onClick={() => void listing.refetch()}
                     />
-                    <ViewModeToggle viewMode={viewMode} setViewMode={changeViewMode} />
+                    {hasList && <ViewModeToggle viewMode={viewMode} setViewMode={changeViewMode} />}
                   </>
                 }
               >
