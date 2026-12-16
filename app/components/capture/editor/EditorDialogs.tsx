@@ -85,7 +85,6 @@ export function SaveDialog({
         <Dialog.Overlay className={SCRIM} />
         <Dialog.Content
           className={PANEL}
-          aria-describedby={undefined}
           onOpenAutoFocus={(e) => {
             e.preventDefault();
             radios.current[initialMode]?.focus();

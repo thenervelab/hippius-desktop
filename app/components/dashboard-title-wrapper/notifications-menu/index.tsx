@@ -68,7 +68,7 @@ export default function NotificationMenu({ className = "delay-500" }: Props) {
       await refreshUnread();
       toast.success("All notifications deleted");
     } catch (error) {
-      console.log("Delete all notifications error:", error);
+      console.error("Failed to delete all notifications:", error);
       toast.error("Failed to delete notifications");
     } finally {
       setIsClearing(false);

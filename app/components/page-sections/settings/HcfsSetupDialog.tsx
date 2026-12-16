@@ -18,12 +18,19 @@ interface HcfsSetupDialogProps {
   loading?: boolean;
 }
 
-export function HcfsSetupDialog({
-  open,
+/**
+ * Asks for the drive password once. Mounted only while it is open, so nothing
+ * that was typed, nor that it was shown, is kept after it closes.
+ */
+export function HcfsSetupDialog({ open, ...props }: HcfsSetupDialogProps) {
+  return open ? <OpenHcfsSetupDialog {...props} /> : null;
+}
+
+function OpenHcfsSetupDialog({
   onClose,
   onComplete,
   loading = false,
-}: HcfsSetupDialogProps) {
+}: Omit<HcfsSetupDialogProps, "open">) {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState("");
@@ -56,7 +63,7 @@ export function HcfsSetupDialog({
 
   return (
     <Dialog
-      open={open}
+      open
       onClose={handleClose}
       title="Set up sync"
       layer="gate"

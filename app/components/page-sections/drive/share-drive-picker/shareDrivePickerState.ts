@@ -26,6 +26,8 @@ export interface ShareableDrive {
   name: string;
   /** Where it is on this computer, when the name alone does not say which. */
   path?: string;
+  /** Its name also answers to another drive (`FolderRow.sharesItsName`). */
+  sharesItsName?: boolean;
 }
 
 /** The drives a search shows, by name, ignoring case. */
