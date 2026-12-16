@@ -198,6 +198,7 @@ export default function DriveView({
       windowStart={browseWindowStart}
       onSortedLevel={onSortedLevel}
       newFolderTarget={newFolderTarget}
+      readOnly={!openDriveCanWrite}
       onSyncPathConfigured={
         isRecentFiles ? handleNavigateToSettings : handleStartSyncing
       }
