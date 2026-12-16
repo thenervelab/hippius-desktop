@@ -330,6 +330,12 @@ export function useDriveNavigation({
     () => pinnedFolderHref(basePath, pinned, pinned ? drivePathsByLabel[pinned.label] : null),
     [basePath, pinned, drivePathsByLabel],
   );
+  // The folder a "Show in folder" is on its way to, until a folder of the
+  // page is on screen. The URL lands a render or more after the jump, and
+  // this effect runs again before then (the request itself is state): with
+  // nothing to remember the jump by, that run sent the page back to its root
+  // and the capture was never shown.
+  const headingToRef = useRef<string | null>(null);
   useEffect(() => {
     if (!pinnedFolderUrl || isRecentFiles || !pinned) return;
     // "Show in folder" into the pinned folder or a folder under it: go
@@ -341,12 +347,16 @@ export function useDriveNavigation({
       pendingSubfolderRef.current = null;
       const url = pinnedFolderHref(basePath, { ...pinned, folder: wanted }, drivePathsByLabel[pinned.label]);
       if (url) {
+        headingToRef.current = url;
         router.replace(url);
         return;
       }
     }
-    if (isInsidePinnedFolder(pinned, isNested, urlSubFolderPath)) return;
-    router.replace(pinnedFolderUrl);
+    if (isInsidePinnedFolder(pinned, isNested, urlSubFolderPath)) {
+      headingToRef.current = null;
+      return;
+    }
+    router.replace(headingToRef.current ?? pinnedFolderUrl);
     // `highlightRequest`: a new "Show in folder" while the page is already
     // inside its folder changes nothing else this effect reads.
   }, [pinnedFolderUrl, isRecentFiles, pinned, isNested, urlSubFolderPath, router, basePath, drivePathsByLabel, highlightRequest, pendingSubfolderRef]);

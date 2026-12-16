@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type FC } from "react";
+import { useEffect, useMemo, useRef, useState, type FC, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -62,7 +62,11 @@ const REFRESH_KEYS = [
  * write, the wait for the chain to agree, and the success or error card.
  * Logic mirrors the console's plans page; only the card design differs.
  */
-const DrivePlansSection: FC<{ className?: string }> = ({ className }) => {
+const DrivePlansSection: FC<{
+  className?: string;
+  /** An info button beside the heading. */
+  titleInfo?: ReactNode;
+}> = ({ className, titleInfo }) => {
   const queryClient = useQueryClient();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -304,9 +308,12 @@ const DrivePlansSection: FC<{ className?: string }> = ({ className }) => {
       aria-labelledby="drive-plans-title"
       className={cn("flex w-full flex-col gap-3", className)}
     >
-      <h2 id="drive-plans-title" className="text-body-02 text-drive-text">
-        Plans
-      </h2>
+      <div className="flex items-center gap-1">
+        <h2 id="drive-plans-title" className="text-body-02 text-drive-text">
+          Plans
+        </h2>
+        {titleInfo}
+      </div>
       {isPlansLoading || (!plans && isSubLoading) ? (
         <div
           aria-label="Loading plans"
