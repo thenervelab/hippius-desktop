@@ -266,14 +266,13 @@ export function RecoverAccountDialog({
                 type="button"
                 onClick={() => setSelected(acc.ownerAddress)}
                 className={cn(
-                  "flex items-center justify-between gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent/40",
+                  "flex items-center gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent/40",
                   selected === acc.ownerAddress
                     ? "border-drive-accent bg-drive-accent/5"
                     : "border-drive-border hover:bg-drive-row-active",
                 )}
               >
                 <span className="font-mono text-body-03 text-drive-text">{shortAddr(acc.ownerAddress)}</span>
-                <span className="text-body-04 text-drive-text-muted">{acc.scope}</span>
               </button>
             ))}
           </div>
