@@ -12,7 +12,6 @@ import { DriveIndexerBanner } from "../driveIndexerStatus";
 import DriveMoveProvider from "../move/DriveMoveProvider";
 import { pagerStripeClass } from "../pagerStripe";
 import { SelectionToolbarProvider } from "../SelectionToolbarSlot";
-import UploadingHereStrip from "../UploadingHereStrip";
 import type { BrowsedDrive } from "./useBrowsedDrive";
 import type { DriveActions } from "./useDriveActions";
 import type { DriveListing } from "./useDriveListing";
@@ -62,11 +61,9 @@ export default function DriveView({
     pinned,
     parent,
     activeSyncFolderLabel,
-    isOnLocalView,
     isNested,
     nestedDrive,
     isRemoteView,
-    remoteUploadLabel,
     browsedSharedDrive,
     drivePathsByLabel,
     urlFolderName,
@@ -326,17 +323,6 @@ export default function DriveView({
       }
       isDownloadingFolder={isDownloadingFolder}
     >
-      {!isRecentFiles && (
-        <div className="empty:hidden px-3 pt-3 sm:px-4">
-          <UploadingHereStrip
-            label={
-              remoteUploadLabel ??
-              (isOnLocalView ? null : activeSyncFolderLabel)
-            }
-            subPath={isNested ? (urlSubFolderPath ?? "") : ""}
-          />
-        </div>
-      )}
       {driveContent}
       {isRecentFiles ? null : browsePager}
     </DriveHeader>
