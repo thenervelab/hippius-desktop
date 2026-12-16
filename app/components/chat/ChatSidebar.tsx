@@ -190,11 +190,11 @@ export default function ChatSidebar({ client, workspaces, className }: ChatSideb
         disabled={joining !== null}
         aria-label={`Join #${channel.name}`}
         title={channel.topic ?? undefined}
-        className="group flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-sm text-grey-60 outline-none transition-colors hover:bg-grey-90 hover:text-grey-10 focus-visible:ring-2 focus-visible:ring-primary-50 disabled:opacity-60 dark:text-grey-dark-700 dark:hover:bg-black-500 dark:hover:text-grey-light-100 dark:focus-visible:ring-primary-40"
+        className="group flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-sm text-drive-text-muted outline-none transition-colors hover:bg-drive-raised hover:text-drive-text focus-visible:ring-2 focus-visible:ring-drive-accent disabled:opacity-60"
       >
         <Hash className="size-4 shrink-0 opacity-70" aria-hidden />
         <span className="min-w-0 flex-1 truncate">{channel.name}</span>
-        <span className="ml-auto shrink-0 text-[11px] font-medium text-primary-50 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 dark:text-primary-40">
+        <span className="ml-auto shrink-0 text-[11px] font-medium text-drive-accent-link opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100">
           {joining === channel.roomId ? "Joining…" : "Join"}
         </span>
       </button>
@@ -202,7 +202,7 @@ export default function ChatSidebar({ client, workspaces, className }: ChatSideb
   );
   const joinableList = (list: JoinableChannel[], label: string, divider: boolean) =>
     list.length > 0 ? (
-      <ul aria-label={label} className={cn(divider && "mt-1 border-t border-grey-80/70 pt-1 dark:border-black-300")}>
+      <ul aria-label={label} className={cn(divider && "mt-1 border-t border-drive-border/70 pt-1")}>
         {list.map(joinableRow)}
       </ul>
     ) : null;
@@ -231,20 +231,20 @@ export default function ChatSidebar({ client, workspaces, className }: ChatSideb
     <nav
       aria-label="Chat navigation"
       className={cn(
-        "flex h-full w-60 shrink-0 flex-col border-r border-grey-80 bg-grey-light-600 dark:border-black-300 dark:bg-black-primary-bg",
+        "flex h-full w-60 shrink-0 flex-col border-r border-drive-border bg-drive-muted",
         className,
       )}
     >
       {/* Workspace header: the active workspace's mark and name; the
           account's own controls sit on the right. */}
-      <div className="flex h-12 items-center gap-1 border-b border-grey-80 px-2 dark:border-black-300">
+      <div className="flex h-12 items-center gap-1 border-b border-drive-border px-2">
         <span className="flex min-w-0 flex-1 items-center gap-2 px-1" data-testid="chat-workspace-header">
           {active ? <WorkspaceAvatar client={client} name={active.name} avatarMxc={active.avatarMxc} size={24} /> : null}
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-sm font-semibold leading-tight text-grey-10 dark:text-grey-light-100">
+            <span className="block truncate text-sm font-semibold leading-tight text-drive-text">
               {active?.name ?? "Hippius"}
             </span>
-            <span className="block truncate text-[11px] leading-tight text-grey-60 dark:text-grey-dark-700">
+            <span className="block truncate text-[11px] leading-tight text-drive-text-muted">
               {myProfile?.displayName ?? myUserId}
             </span>
           </span>
@@ -252,7 +252,7 @@ export default function ChatSidebar({ client, workspaces, className }: ChatSideb
         <Button
           variant="ghost"
           size="icon"
-          className="size-8 text-grey-60 hover:text-grey-10 dark:text-grey-dark-700 dark:hover:text-grey-light-100"
+          className="size-8 text-drive-text-muted hover:text-drive-text"
           aria-label="New message"
           onClick={() => setNewMessageOpen(true)}
         >
@@ -261,7 +261,7 @@ export default function ChatSidebar({ client, workspaces, className }: ChatSideb
       </div>
 
       <div className="px-3 py-2">
-        <label className="flex h-8 w-full items-center gap-2 rounded-md border border-grey-80 bg-white px-2 text-xs text-grey-60 transition-colors focus-within:ring-2 focus-within:ring-primary-50 hover:border-grey-70 dark:border-black-300 dark:bg-black-300 dark:text-grey-dark-700 dark:hover:border-grey-dark-500 dark:focus-within:ring-primary-40">
+        <label className="flex h-8 w-full items-center gap-2 rounded-md border border-drive-border bg-drive-surface px-2 text-xs text-drive-text-muted transition-colors focus-within:ring-2 focus-within:ring-drive-accent hover:border-drive-border-strong">
           <Search className="size-3.5 shrink-0" aria-hidden />
           <input
             type="search"
@@ -269,7 +269,7 @@ export default function ChatSidebar({ client, workspaces, className }: ChatSideb
             onChange={(e) => setFilter(e.target.value)}
             placeholder="Filter conversations"
             aria-label="Filter conversations"
-            className="min-w-0 flex-1 bg-transparent text-xs text-grey-10 outline-none placeholder:text-grey-60 dark:text-grey-light-100 dark:placeholder:text-grey-dark-700"
+            className="min-w-0 flex-1 bg-transparent text-xs text-drive-text outline-none placeholder:text-drive-text-muted"
           />
         </label>
       </div>
@@ -278,11 +278,11 @@ export default function ChatSidebar({ client, workspaces, className }: ChatSideb
         {invites.length > 0 ? (
           <SidebarSection id="invites" title="Invitations" collapsedBadge={invites.length}>
             {invites.map((invite) => (
-              <div key={invite.id} className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm text-grey-10 dark:text-grey-light-100">
+              <div key={invite.id} className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm text-drive-text">
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-medium">{invite.kind === "dm" ? invite.name : `#${invite.name}`}</p>
                   {invite.inviterId ? (
-                    <p className="truncate text-[11px] text-grey-60 dark:text-grey-dark-700">
+                    <p className="truncate text-[11px] text-drive-text-muted">
                       from {client.getUser(invite.inviterId)?.displayName ?? invite.inviterId}
                     </p>
                   ) : null}
@@ -290,7 +290,7 @@ export default function ChatSidebar({ client, workspaces, className }: ChatSideb
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="size-7 text-success-50 dark:text-success-40"
+                  className="size-7 text-drive-success"
                   aria-label={`Accept invitation to ${invite.name}`}
                   loading={pendingInvite === invite.id}
                   onClick={() => respondToInvite(invite.id, true)}
@@ -300,7 +300,7 @@ export default function ChatSidebar({ client, workspaces, className }: ChatSideb
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="size-7 text-grey-60 dark:text-grey-dark-700"
+                  className="size-7 text-drive-text-muted"
                   aria-label={`Decline invitation to ${invite.name}`}
                   disabled={pendingInvite === invite.id}
                   onClick={() => respondToInvite(invite.id, false)}
@@ -320,15 +320,15 @@ export default function ChatSidebar({ client, workspaces, className }: ChatSideb
           addLabel="New channel"
         >
           {!active ? (
-            <p className="px-2 py-1 text-xs text-grey-60 dark:text-grey-dark-700">Create or join a workspace to get channels.</p>
+            <p className="px-2 py-1 text-xs text-drive-text-muted">Create or join a workspace to get channels.</p>
           ) : filtering ? (
             visibleChannels.length === 0 ? (
-              <p className="px-2 py-1 text-xs text-grey-60 dark:text-grey-dark-700">No channel matches.</p>
+              <p className="px-2 py-1 text-xs text-drive-text-muted">No channel matches.</p>
             ) : (
               visibleChannels.map(roomRow)
             )
           ) : noChannels ? (
-            <p className="px-2 py-1 text-xs text-grey-60 dark:text-grey-dark-700">
+            <p className="px-2 py-1 text-xs text-drive-text-muted">
               {joinable.loading
                 ? "Loading channels…"
                 : active.canCreateChannels
@@ -346,9 +346,9 @@ export default function ChatSidebar({ client, workspaces, className }: ChatSideb
             <button
               type="button"
               onClick={() => openCreateChannel(null)}
-              className="mt-0.5 flex h-7 items-center gap-2 rounded-md px-2 text-left text-xs text-grey-60 outline-none hover:bg-grey-90 hover:text-grey-10 focus-visible:ring-2 focus-visible:ring-primary-50 dark:text-grey-dark-700 dark:hover:bg-black-500 dark:hover:text-grey-light-100 dark:focus-visible:ring-primary-40"
+              className="mt-0.5 flex h-7 items-center gap-2 rounded-md px-2 text-left text-xs text-drive-text-muted outline-none hover:bg-drive-raised hover:text-drive-text focus-visible:ring-2 focus-visible:ring-drive-accent"
             >
-              <span className="inline-flex size-4 items-center justify-center rounded bg-grey-90 text-[11px] dark:bg-black-500">+</span>
+              <span className="inline-flex size-4 items-center justify-center rounded bg-drive-border text-[11px]">+</span>
               New channel
             </button>
           ) : null}
@@ -370,18 +370,18 @@ export default function ChatSidebar({ client, workspaces, className }: ChatSideb
           addLabel="New message"
         >
           {dms.length === 0 ? (
-            <p className="px-2 py-1 text-xs text-grey-60 dark:text-grey-dark-700">No direct messages yet.</p>
+            <p className="px-2 py-1 text-xs text-drive-text-muted">No direct messages yet.</p>
           ) : visibleDms.length === 0 ? (
-            <p className="px-2 py-1 text-xs text-grey-60 dark:text-grey-dark-700">No conversation matches.</p>
+            <p className="px-2 py-1 text-xs text-drive-text-muted">No conversation matches.</p>
           ) : (
             visibleDms.map(roomRow)
           )}
           <button
             type="button"
             onClick={() => setNewMessageOpen(true)}
-            className="mt-0.5 flex h-7 items-center gap-2 rounded-md px-2 text-left text-xs text-grey-60 outline-none hover:bg-grey-90 hover:text-grey-10 focus-visible:ring-2 focus-visible:ring-primary-50 dark:text-grey-dark-700 dark:hover:bg-black-500 dark:hover:text-grey-light-100 dark:focus-visible:ring-primary-40"
+            className="mt-0.5 flex h-7 items-center gap-2 rounded-md px-2 text-left text-xs text-drive-text-muted outline-none hover:bg-drive-raised hover:text-drive-text focus-visible:ring-2 focus-visible:ring-drive-accent"
           >
-            <span className="inline-flex size-4 items-center justify-center rounded bg-grey-90 text-[11px] dark:bg-black-500">+</span>
+            <span className="inline-flex size-4 items-center justify-center rounded bg-drive-border text-[11px]">+</span>
             New message
           </button>
         </SidebarSection>
@@ -397,14 +397,14 @@ export default function ChatSidebar({ client, workspaces, className }: ChatSideb
                   setRightPanel({ kind: "thread", roomId: thread.roomId, rootEventId: thread.rootEventId });
                   setDrawerOpen(false);
                 }}
-                className="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left outline-none hover:bg-grey-90 focus-visible:ring-2 focus-visible:ring-primary-50 dark:hover:bg-black-500 dark:focus-visible:ring-primary-40"
+                className="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left outline-none hover:bg-drive-raised focus-visible:ring-2 focus-visible:ring-drive-accent"
               >
-                <MessageSquare className="mt-0.5 size-3.5 shrink-0 text-grey-60 dark:text-grey-dark-700" aria-hidden />
+                <MessageSquare className="mt-0.5 size-3.5 shrink-0 text-drive-text-muted" aria-hidden />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-xs font-semibold text-grey-10 dark:text-grey-light-100">#{thread.roomName}</span>
-                  <span className="block truncate text-xs text-grey-60 dark:text-grey-dark-700">{thread.rootPreview || "Thread"}</span>
+                  <span className="block truncate text-xs font-semibold text-drive-text">#{thread.roomName}</span>
+                  <span className="block truncate text-xs text-drive-text-muted">{thread.rootPreview || "Thread"}</span>
                 </span>
-                <span className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-error-50 px-1.5 text-[11px] font-semibold text-white dark:bg-error-40">
+                <span className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-drive-danger-solid px-1.5 text-[11px] font-semibold text-white">
                   {thread.unread > 99 ? "99+" : thread.unread}
                 </span>
               </button>
@@ -413,7 +413,7 @@ export default function ChatSidebar({ client, workspaces, className }: ChatSideb
         ) : null}
       </div>
 
-      <div className="border-t border-grey-80 px-3 py-2 text-[11px] text-grey-60 dark:border-black-300 dark:text-grey-dark-700">
+      <div className="border-t border-drive-border px-3 py-2 text-[11px] text-drive-text-muted">
         {unread > 0 ? `${unread} unread` : "All caught up"}
       </div>
 
@@ -464,7 +464,7 @@ export default function ChatSidebar({ client, workspaces, className }: ChatSideb
               </DropdownMenuItem>
             ) : null}
             <DropdownMenuSeparator />
-            <DropdownMenuItem className="text-error-50 focus:text-error-50 dark:text-error-40" onSelect={leaveRoom}>
+            <DropdownMenuItem className="text-drive-danger focus:text-drive-danger" onSelect={leaveRoom}>
               <LogOut className="mr-2 size-4" aria-hidden />
               {menuSummary.kind === "dm" ? "Close conversation" : "Leave channel"}
             </DropdownMenuItem>

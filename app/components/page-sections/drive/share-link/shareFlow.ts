@@ -2,7 +2,7 @@
 // each step carries, which folder kind is being shared, and how a chosen
 // link's switches reach the finished link.
 
-import type { FinderShareState } from "@/app/lib/global-atoms/sharesAtoms";
+import type { FinderShareState, ShareModalTarget } from "@/app/lib/global-atoms/sharesAtoms";
 import type { ShareChoice, ShareLink, ShareProgress, ShareTtl } from "@/app/lib/tauri/shares";
 import type { LinkSettings, LinkSettingsDefault, OfferedSwitches } from "@/app/lib/tauri/shareInsights";
 
@@ -24,9 +24,14 @@ export type ModalState =
   // made with, and which this server takes, so the done view can change them.
   // `expiry`: the expiry the link was made with, and which command changes
   // it, so the done view's Secure link section can change it in place.
+  // `session`: the session that made it, so it is never copied, nor another
+  // item's dialog closed, once that session is gone.
+  // `isFolder`: a folder link (live or an uploaded copy) has its own revoke.
   | {
       kind: "done";
+      session: number;
       link: ShareLink;
+      isFolder: boolean;
       chatPreview: boolean;
       engagement: Engagement | null;
       expiry: ExpiryEdit;
@@ -60,6 +65,19 @@ export type SwitchSource = Pick<LinkSettingsDefault, "offered" | "switchesInPlan
 export function engagementOf(choice: ShareChoice, source: SwitchSource | null): Engagement | null {
   if (!source || !choice.linkSettings) return null;
   return { offered: source.offered, value: choice.linkSettings, switchesInPlan: source.switchesInPlan };
+}
+
+/**
+ * Identity of the share that is open, `null` while the dialog is closed. A
+ * string, not the file object: the atom may hand back a fresh object for the
+ * same file, which would restart the session mid-upload.
+ */
+export function sessionKeyOf(
+  finderShare: FinderShareState | null,
+  target: ShareModalTarget | null,
+): string | null {
+  if (finderShare?.kind === "choosing") return `finder:${finderShare.id}`;
+  return target ? `file:${target.file.label}:${target.relativePath}` : null;
 }
 
 /**

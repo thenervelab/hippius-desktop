@@ -20,7 +20,7 @@ const HIPPIUS_DROP_EVENT = "hippius:file-drop";
 const HIPPIUS_OPEN_MODAL_EVENT = "hippius:open-modal";
 
 export const NO_DRIVE_TO_UPLOAD_TO =
-  "Set up a sync folder in Settings \u2192 Sync & Storage before uploading.";
+  "Set up a sync folder in Settings \u2192 Synced folders before uploading.";
 
 interface UploadFileHostProps {
   /**
