@@ -295,7 +295,7 @@ describe("your own shared drives", () => {
     fireEvent.click(screen.getAllByRole("button", { name: "Manage access" })[0]!);
     expect(store.get(shareDriveModalAtom)).toEqual({ label: "Team", folderName: "Team" });
 
-    fireEvent.click(screen.getByRole("button", { name: "Share drive…" }));
+    fireEvent.click(screen.getByRole("button", { name: "Share drive" }));
     expect(store.get(shareDialogAtom)).toEqual({ label: "Team", folderName: "Team" });
   });
 

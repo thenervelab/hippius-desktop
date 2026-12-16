@@ -79,7 +79,7 @@ describe("PaymentMethodChoice", () => {
         onChange={vi.fn()}
       />,
     );
-    expect(screen.getByText("Charged from your Account Balance.")).toBeTruthy();
+    expect(screen.getByText("Charged from your account balance.")).toBeTruthy();
     expect(screen.queryByText(/Checkout opens on Stripe/i)).toBeNull();
   });
 
