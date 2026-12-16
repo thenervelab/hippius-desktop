@@ -4,7 +4,7 @@
 // on Explorer" lives in File Details.
 import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { Provider, createStore } from "jotai";
 
@@ -53,6 +53,7 @@ vi.mock("@/app/lib/hooks/useSharedDriveRoles", async (importOriginal) => {
 });
 
 import FileContextMenu from "../index";
+import { openSubmenu } from "./openSubmenu";
 import type { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
 import { serverCapabilitiesAtom } from "@/app/lib/global-atoms/sharesAtoms";
 import { captureSupportKnownAtom, captureSupportedAtom } from "@/app/lib/capture/captureFlow";
@@ -115,25 +116,21 @@ function open(file: FormattedUserFile) {
 
 /** The menu's items, split where it draws a line. */
 function groups(): string[][] {
-  const details = screen.getByText(/ Details$/).closest("button");
-  const container = details?.parentElement;
-  if (!container) throw new Error("menu not rendered");
   const out: string[][] = [[]];
-  for (const el of Array.from(container.children)) {
+  for (const el of screen.getByRole("menu").querySelectorAll('[role="menuitem"], [role="separator"]')) {
     if (el.getAttribute("role") === "separator") out.push([]);
     else out[out.length - 1].push(el.textContent ?? "");
   }
   return out;
 }
 
-/** A submenu's rows, opened the way a click opens it. */
-function submenu(name: "Share" | "Save"): string[] {
-  fireEvent.click(screen.getByRole("button", { name }));
-  const card = screen.getByRole("menu", { name });
-  const rows = within(card).getAllByRole("button").map((row) => row.textContent ?? "");
-  fireEvent.keyDown(screen.getByRole("button", { name }), { key: "ArrowLeft" });
-  expect(screen.queryByRole("menu", { name })).toBeNull();
-  return rows;
+/** A submenu's rows; the left arrow closes it again. */
+async function submenu(name: "Share" | "Save"): Promise<string[]> {
+  const rows = await openSubmenu(name);
+  const titles = rows.map((row) => row.textContent ?? "");
+  fireEvent.keyDown(rows[0], { key: "ArrowLeft" });
+  await waitFor(() => expect(screen.queryByRole("menu", { name })).toBeNull());
+  return titles;
 }
 
 const REVEAL = () => revealMenuLabel();
@@ -147,7 +144,7 @@ beforeEach(() => {
 });
 
 describe("right-click menu groups", () => {
-  it("puts a synced picture's items in the design's order, with Share and Save as submenus", () => {
+  it("puts a synced picture's items in the design's order, with Share and Save as submenus", async () => {
     listing.linked.add("My Drive/Shot.png");
     open(image);
     expect(groups()).toEqual([
@@ -155,20 +152,22 @@ describe("right-click menu groups", () => {
       ["Share", "Rename", STAR, "Save", "File Details"],
       [DELETE],
     ]);
-    expect(submenu("Share")).toEqual(["Share via link", "View insights"]);
-    expect(submenu("Save")).toEqual(["Download", "Save to Desktop", REVEAL()]);
+    expect(await submenu("Share")).toEqual(["Share via link", "View insights"]);
+    expect(await submenu("Save")).toEqual(["Download", "Save to Desktop", REVEAL()]);
   });
 
-  it("opens a submenu on hover and keeps it open through the click that follows", () => {
+  it("walks the items and into a submenu with the arrow keys", async () => {
     open(image);
-    const save = screen.getByRole("button", { name: "Save" });
+    const menu = screen.getByRole("menu");
+    await waitFor(() => expect(menu).toHaveFocus());
+    fireEvent.keyDown(menu, { key: "ArrowDown" });
+    await waitFor(() => expect(screen.getByRole("menuitem", { name: "View" })).toHaveFocus());
+    const save = screen.getByRole("menuitem", { name: "Save" });
     expect(save).toHaveAttribute("aria-expanded", "false");
-    fireEvent.mouseEnter(save.parentElement!);
+    save.focus();
+    fireEvent.keyDown(save, { key: "ArrowRight" });
+    await waitFor(() => expect(screen.getByRole("menuitem", { name: "Download" })).toHaveFocus());
     expect(save).toHaveAttribute("aria-expanded", "true");
-    fireEvent.click(save);
-    expect(screen.getByRole("menu", { name: "Save" })).toBeInTheDocument();
-    fireEvent.mouseLeave(save.parentElement!);
-    expect(screen.queryByRole("menu", { name: "Save" })).toBeNull();
   });
 
   it("never offers View on Explorer: its link is in File Details", () => {
@@ -179,7 +178,7 @@ describe("right-click menu groups", () => {
   it("leaves View insights out for a file with no link, and makes no submenu for one item", () => {
     open(image);
     expect(groups()[1][0]).toBe("Share via link");
-    expect(screen.queryByRole("button", { name: "Share" })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: "Share" })).toBeNull();
     expect(screen.queryByText("View insights")).toBeNull();
   });
 
@@ -199,16 +198,16 @@ describe("right-click menu groups", () => {
     open(cloudImage);
     // Download alone is a row of its own, not a submenu of one.
     expect(groups()[1]).toContain("Download");
-    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: "Save" })).toBeNull();
     expect(screen.queryByText("Save to Desktop")).toBeNull();
     expect(screen.queryByText(REVEAL())).toBeNull();
   });
 
-  it("groups a folder with its own items, and no View or Edit image", () => {
+  it("groups a folder with its own items, and no View or Edit image", async () => {
     open(folder);
     expect(groups()).toEqual([["Open"], ["Share", "Rename", STAR, "Save", "Folder Details"], [DELETE]]);
-    expect(submenu("Share")).toEqual(["Share via link", "Share folder"]);
-    expect(submenu("Save")).toEqual(["Download", REVEAL()]);
+    expect(await submenu("Share")).toEqual(["Share via link", "Share folder"]);
+    expect(await submenu("Save")).toEqual(["Download", REVEAL()]);
   });
 
   it("draws lines a screen reader names and Tab never stops on", () => {

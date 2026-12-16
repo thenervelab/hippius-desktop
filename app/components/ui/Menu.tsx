@@ -85,9 +85,6 @@ export interface MenuProps {
 }
 /* eslint-enable no-unused-vars */
 
-/** Room kept around a menu; the top clears the app's top bar at any width. */
-const MENU_COLLISION_PADDING = { top: 56, right: 8, bottom: 8, left: 8 };
-
 function itemKey(item: MenuItem, index: number): string {
   if (item.key) return item.key;
   return typeof item.label === "string" ? `${item.label}-${index}` : String(index);
@@ -295,10 +292,7 @@ const Menu = memo(function Menu({
         }}
         aria-label={shown.label}
         aria-labelledby={undefined}
-        // Kept below the app's top bar: a long menu flipped up from a low
-        // row used to cover it. Too tall for the room left, it scrolls.
-        collisionPadding={MENU_COLLISION_PADDING}
-        className="flex max-h-[var(--radix-dropdown-menu-content-available-height)] w-[220px] flex-col gap-0.5 overflow-y-auto"
+        className="w-[220px]"
         onClick={(event) => event.stopPropagation()}
         onMouseDown={(event) => event.stopPropagation()}
       >

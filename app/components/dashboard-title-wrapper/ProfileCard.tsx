@@ -31,7 +31,9 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
+  MENU_ITEM_DESTRUCTIVE_CLASS,
 } from "@/components/ui/dropdown-menu";
 import {
   updateDialogOpenAtom,
@@ -88,12 +90,12 @@ export const ThemeMenuRow: React.FC = () => {
     <div
       role="radiogroup"
       aria-label="Theme"
-      className="flex items-center gap-1 px-3 py-1.5"
+      className="flex h-[34px] items-center gap-1 pl-2.5 pr-1"
     >
-      <span className="flex-1 font-geist text-[13px] font-medium leading-4 tracking-[-0.26px] text-[#52525c] dark:text-[#a3a3a3]">
+      <span className="flex-1 text-[14px] font-medium leading-[18px] tracking-[-0.28px] text-drive-text-menu">
         Theme
       </span>
-      <span className="flex items-center gap-0.5 rounded-[8px] bg-[#f1f1f1] p-0.5 dark:bg-[#2c2c2c]">
+      <span className="flex items-center gap-0.5 rounded-[8px] bg-drive-shell p-0.5">
         {THEME_OPTIONS.map((option) => {
           const Icon = THEME_ICON[option.value];
           const selected = ready && themePreference === option.value;
@@ -110,8 +112,8 @@ export const ThemeMenuRow: React.FC = () => {
               className={cn(
                 "flex size-6 items-center justify-center rounded-[6px] transition-colors",
                 selected
-                  ? "bg-white text-[#3f3f46] shadow-[0px_1px_2px_0px_rgba(0,0,0,0.08)] dark:bg-[#1e1e1e] dark:text-white"
-                  : "text-[#52525c] hover:text-[#3f3f46] dark:text-[#a3a3a3] dark:hover:text-white",
+                  ? "bg-drive-surface text-drive-text shadow-[0px_1px_2px_0px_rgba(0,0,0,0.08)] dark:bg-drive-nav-active"
+                  : "text-drive-text-account hover:text-drive-text",
               )}
             >
               <Icon className="size-3.5" />
@@ -305,16 +307,6 @@ const ProfileCard: React.FC<ProfileCardProps> = ({
     </span>
   );
 
-  const menuItemClass = cn(
-    "h-8 rounded-[8px] px-3 py-1.5 gap-2 cursor-pointer",
-    "text-[14px] font-medium leading-4 tracking-[-0.4px]",
-    // Radix toggles the highlighted item via data-highlighted (mouse AND
-    // keyboard), not :hover — the base item's hover:bg only coincidentally
-    // works. Style the real attribute so the highlight shows in both themes.
-    "text-[#52525c] data-[highlighted]:!text-grey-10 data-[highlighted]:!bg-[#e9e9e9]",
-    "dark:text-[#a3a3a3] dark:data-[highlighted]:!text-white dark:data-[highlighted]:!bg-[#2c2c2c]",
-  );
-
   return (
     <DropdownMenu>
       <div
@@ -394,18 +386,12 @@ const ProfileCard: React.FC<ProfileCardProps> = ({
         side="top"
         sideOffset={8}
         className={cn(
-          "w-[200px] rounded-[8px] border border-grey-dark-100 bg-white p-1 z-[1100]",
-          // Match the menu to the trigger row (avatar + address + block +
-          // chevron) via Radix's measured trigger width. Collapsed, the trigger
-          // is just the avatar, so fall back to a fixed width that fits the items.
-          // A minimum rather than the trigger's width: the header's name +
-          // provider badge and the address row are both wider than the
-          // collapsed rail, and matching the trigger clipped them.
+          // Match the menu to the trigger row via Radix's measured width, with
+          // a floor: the header's name and provider badge and the address are
+          // both wider than the collapsed rail, and matching it clipped them.
           collapsed
             ? "w-[248px]"
-            : "min-w-[248px] w-[max(248px,var(--radix-dropdown-menu-trigger-width))]",
-          "shadow-[0_4px_24px_0_rgba(0,0,0,0.08)]",
-          "dark:border-[#313131] dark:bg-[#161616]",
+            : "w-[max(248px,var(--radix-dropdown-menu-trigger-width))]",
         )}
       >
         {/* Who the account belongs to. Only for an account that HAS a
@@ -413,7 +399,7 @@ const ProfileCard: React.FC<ProfileCardProps> = ({
             twice, once here and once on the row below. */}
         {identity.isOAuthAccount && (
           <>
-            <div className="flex items-center gap-2 px-3 pb-2 pt-2">
+            <div className="flex items-center gap-2.5 px-2.5 py-2">
               <span className="flex shrink-0 overflow-hidden rounded-full">
                 <Avatar
                   colors={["#D3DFF8", "#183E91", "#3167DE", "#A6F4C5"]}
@@ -452,12 +438,12 @@ const ProfileCard: React.FC<ProfileCardProps> = ({
                 )}
               </span>
             </div>
-            <div className="mx-1 mb-1 h-px bg-[#e3e3e3] dark:bg-[#313131]" />
+            <DropdownMenuSeparator />
           </>
         )}
 
         <ThemeMenuRow />
-        <div className="mx-1 my-1 h-px bg-[#e3e3e3] dark:bg-[#313131]" />
+        <DropdownMenuSeparator />
 
         {/* The address IS the row: wallet mark → address → copy/check.
             Clicking anywhere on it copies the full SS58, and the handler
@@ -467,7 +453,6 @@ const ProfileCard: React.FC<ProfileCardProps> = ({
         <DropdownMenuItem
           onSelect={handleCopyAddress}
           aria-label={`Copy ${truncatedAddress} wallet address`}
-          className={menuItemClass}
         >
           <WalletMinimal className="size-4 shrink-0" />
           {copied ? (
@@ -499,7 +484,6 @@ const ProfileCard: React.FC<ProfileCardProps> = ({
 
         <DropdownMenuItem
           onSelect={() => void openHipstatsAccount()}
-          className={menuItemClass}
         >
           <Icons.Send className="size-4 shrink-0" />
           <span>View on Hipstats</span>
@@ -507,13 +491,12 @@ const ProfileCard: React.FC<ProfileCardProps> = ({
 
         <DropdownMenuItem
           onSelect={() => void openUrl("https://docs.hippius.com/")}
-          className={menuItemClass}
         >
           <Icons.DocumentNormal className="size-4 shrink-0" />
           <span>Documentation</span>
         </DropdownMenuItem>
 
-        <DropdownMenuItem onSelect={handleOpenUpdate} className={menuItemClass}>
+        <DropdownMenuItem onSelect={handleOpenUpdate}>
           <TrendUp className="size-4 shrink-0" />
           <span>Check for updates</span>
         </DropdownMenuItem>
@@ -523,8 +506,7 @@ const ProfileCard: React.FC<ProfileCardProps> = ({
         {channel !== null && channel !== "staging" && (
           <DropdownMenuItem
             onSelect={handleExploreBeta}
-            className={menuItemClass}
-          >
+            >
             <Star className="size-4 shrink-0" />
             {/* Label names what the item DOES, so it never claims to join a
                 channel the user is already on. */}
@@ -532,19 +514,15 @@ const ProfileCard: React.FC<ProfileCardProps> = ({
           </DropdownMenuItem>
         )}
 
-        <DropdownMenuItem onSelect={handleOpenSettings} className={menuItemClass}>
+        <DropdownMenuItem onSelect={handleOpenSettings}>
           <Setting className="size-4 shrink-0" />
           <span>Settings</span>
         </DropdownMenuItem>
 
+        <DropdownMenuSeparator />
         <DropdownMenuItem
           onSelect={handleSignOut}
-          className={cn(
-            "h-8 rounded-[8px] px-3 py-1.5 gap-2 cursor-pointer",
-            "text-[14px] font-medium leading-4 tracking-[-0.4px]",
-            "!text-[#fc7d73] data-[highlighted]:!text-[#fc7d73] data-[highlighted]:!bg-[#e9e9e9]",
-            "dark:data-[highlighted]:!bg-[#2c2c2c]",
-          )}
+          className={MENU_ITEM_DESTRUCTIVE_CLASS}
         >
           <Logout className="size-4 shrink-0" />
           <span>Log out</span>

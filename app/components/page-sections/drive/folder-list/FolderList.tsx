@@ -19,7 +19,7 @@ import {
   type DriveSharing,
 } from "@/app/lib/hooks/useOwnedDriveSharing";
 import type { DriveRole } from "@/app/lib/shared-drives/roles";
-import FolderCardContextMenu from "@/app/components/ui/context-menu/FolderCardContextMenu";
+import PointerMenu from "@/app/components/ui/context-menu/PointerMenu";
 import FolderRowSkeleton from "@/components/page-sections/settings/multi-folder-sync/FolderRowSkeleton";
 import HostedRootNote from "@/components/page-sections/settings/multi-folder-sync/HostedRootNote";
 import { formatBytes } from "@/lib/utils/formatBytes";
@@ -249,19 +249,12 @@ const FolderList: React.FC<FolderListProps> = ({
         </div>
       )}
       {contextMenu && buildActions && (
-        <FolderCardContextMenu
+        <PointerMenu
           x={contextMenu.x}
           y={contextMenu.y}
+          label={`Actions for ${contextMenu.row.folderName}`}
+          items={buildActions(contextMenu.row)}
           onClose={() => setContextMenu(null)}
-          items={buildActions(contextMenu.row).map((item) => ({
-            icon: item.icon,
-            label: String(item.itemTitle),
-            onClick: () => item.onItemClick?.(),
-            ...(item.variant ? { variant: item.variant } : {}),
-            ...(item.separatorBefore ? { separatorBefore: true } : {}),
-            ...(item.disabled ? { disabled: true } : {}),
-            ...(item.tooltip ? { tooltip: item.tooltip } : {}),
-          }))}
         />
       )}
     </>

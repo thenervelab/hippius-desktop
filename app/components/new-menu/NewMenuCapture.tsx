@@ -22,9 +22,6 @@ import { useStartCapture } from "@/app/lib/capture/useStartCapture";
 import { getCaptureShortcut } from "@/app/lib/tauri/capture";
 import { cn } from "@/app/lib/utils";
 
-const ITEM_CLASS =
-  "flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2 text-[14px] font-medium leading-[18px] tracking-[-0.28px] text-drive-text-menu outline-none transition-colors hover:bg-drive-method-hover focus:bg-drive-method-hover";
-
 /**
  * The CAPTURE group of the sidebar's New menu: Record screen and Take
  * screenshot. Renders nothing (not even its divider) where this platform
@@ -68,7 +65,7 @@ export default function NewMenuCapture() {
       <DropdownMenuLabel>Capture</DropdownMenuLabel>
       {record.state !== "hidden" && (
         <DropdownMenuItem
-          className={cn(ITEM_CLASS, recordDisabled && "cursor-not-allowed opacity-50 hover:bg-transparent")}
+          className={cn(recordDisabled && "cursor-not-allowed opacity-50")}
           aria-disabled={recordDisabled || undefined}
           title={record.state === "disabled" ? record.reason : undefined}
           onSelect={(event) => {
@@ -83,7 +80,7 @@ export default function NewMenuCapture() {
           Record screen
         </DropdownMenuItem>
       )}
-      <DropdownMenuItem className={ITEM_CLASS} onSelect={() => void startCapture("screenshot")}>
+      <DropdownMenuItem onSelect={() => void startCapture("screenshot")}>
         <Camera aria-hidden className="size-4 shrink-0" strokeWidth={1.5} />
         <span className="flex-1">Take screenshot</span>
         <ShortcutKeys keys={shortcut} />

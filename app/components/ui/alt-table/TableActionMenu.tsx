@@ -38,9 +38,6 @@ export interface ActionItem {
   children?: ActionItem[];
 }
 
-/** The divider between two groups of a menu: a line, never a stop for the keyboard. */
-export const MENU_SEPARATOR_CLASS = "-mx-1.5 my-1.5 h-px bg-drive-border";
-
 /**
  * One menu from short groups, in order, with a divider between each pair of
  * groups that have something in them. An empty group leaves no divider.
@@ -73,11 +70,17 @@ export function visibleMenuItems(items: ActionItem[]): ActionItem[] {
   return out;
 }
 
+/** What a menu draws of `items`; a file's menu is regrouped (`nestFileMenu`). */
+export function shownMenuItems(items: ActionItem[], fileMenu: boolean): ActionItem[] {
+  const visible = visibleMenuItems(items);
+  return fileMenu ? nestFileMenu(visible) : visible;
+}
+
 /**
  * One row of the menu. Disabled items keep their normal colours (dimmed by
  * the primitive) and lose only the interactive affordances.
  */
-function renderItem(item: ActionItem, onOpenChange?: (open: boolean) => void) {
+function ActionMenuItem({ item }: { item: ActionItem }) {
   const itemContent = (
     <>
       {item.icon}
@@ -86,53 +89,72 @@ function renderItem(item: ActionItem, onOpenChange?: (open: boolean) => void) {
   );
   const className = cn(
     item.variant === "destructive" && MENU_ITEM_DESTRUCTIVE_CLASS,
-    item.disabled && "pointer-events-none cursor-not-allowed opacity-50",
     item.className,
   );
 
   if (item.isLink && item.href) {
     return (
-      <Link href={item.href}>
-        <DropdownMenuItem className={className}>{itemContent}</DropdownMenuItem>
-      </Link>
+      <DropdownMenuItem asChild className={className}>
+        <Link href={item.href} onClick={(e) => e.stopPropagation()}>
+          {itemContent}
+        </Link>
+      </DropdownMenuItem>
     );
   }
 
   return (
-    <DropdownMenuItem
-      onClick={(e) => {
-        if (item.disabled) {
-          e.preventDefault();
+    // The reason is on a wrapper: a disabled row takes no pointer, so its own
+    // tooltip would never show.
+    <div title={item.tooltip}>
+      <DropdownMenuItem
+        onClick={(e) => {
+          // Choosing a menu item is never also a click on whatever the menu
+          // sits inside.
+          //
+          // The menu content is portalled, but React bubbles synthetic events
+          // through the REACT tree rather than the DOM one, so without this
+          // the click reached the row that owns the trigger. On the folder
+          // list that row opens the drive, so every action appeared to "just
+          // open the folder": Pause ran, and the navigation immediately
+          // replaced the dialog it had opened.
           e.stopPropagation();
-          // Force close the menu for disabled items
-          onOpenChange?.(false);
-          return false;
-        }
-        // Choosing a menu item is never also a click on whatever the menu
-        // sits inside.
-        //
-        // The menu content is portalled, but React bubbles synthetic events
-        // through the REACT tree rather than the DOM one, so without this
-        // the click reached the row that owns the trigger. On the folder
-        // list that row opens the drive, so every action appeared to "just
-        // open the folder": Pause ran, and the navigation immediately
-        // replaced the dialog it had opened.
-        e.stopPropagation();
-        item.onItemClick?.(e);
-      }}
-      onMouseDown={(e) => {
-        if (item.disabled) {
-          e.preventDefault();
-          e.stopPropagation();
-          return false;
-        }
-      }}
-      className={className}
-      disabled={item.disabled}
-      title={item.tooltip}
-    >
-      {itemContent}
-    </DropdownMenuItem>
+          item.onItemClick?.(e);
+        }}
+        className={className}
+        disabled={item.disabled}
+      >
+        {itemContent}
+      </DropdownMenuItem>
+    </div>
+  );
+}
+
+/** The rows of an action menu, its lines and its submenus, for a menu's content. */
+export function ActionMenuItems({ items }: { items: ActionItem[] }) {
+  return (
+    <>
+      {items.map((item, index) => (
+        <React.Fragment key={index}>
+          {/* Radix's separator is role="separator" and never focused, so the
+              arrow keys move from the last item of one group to the first of
+              the next. */}
+          {item.separatorBefore ? <DropdownMenuSeparator /> : null}
+          {item.children && item.children.length > 0 ? (
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger disabled={item.disabled} className={cn(item.className)}>
+                {item.icon}
+                <span className="line-clamp-1 flex-1 truncate">{item.itemTitle}</span>
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent>
+                <ActionMenuItems items={item.children} />
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
+          ) : (
+            <ActionMenuItem item={item} />
+          )}
+        </React.Fragment>
+      ))}
+    </>
   );
 }
 
@@ -162,11 +184,7 @@ const TableActionMenu = memo(function TableActionMenu({
   disabled = false,
   fileMenu = false,
 }: TableActionMenuProps) {
-  // Memoize the filtered items to prevent recreating the array on each render
-  const filteredItems = useMemo(() => {
-    const visible = visibleMenuItems(items);
-    return fileMenu ? nestFileMenu(visible) : visible;
-  }, [items, fileMenu]);
+  const shown = useMemo(() => shownMenuItems(items, fileMenu), [items, fileMenu]);
 
   return (
     <DropdownMenu open={open} onOpenChange={onOpenChange}>
@@ -178,51 +196,10 @@ const TableActionMenu = memo(function TableActionMenu({
         {children}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        {/* Dropdown title */}
         {dropdownTitle && (
           <div className={cn(MENU_GROUP_LABEL_CLASS, "pt-1")}>{dropdownTitle}</div>
         )}
-
-        {/* Menu items */}
-        {filteredItems.map((item, index) => {
-          // Radix's separator is role="separator" and never focused, so the
-          // arrow keys move from the last item of one group to the first of
-          // the next.
-          const separator = item.separatorBefore ? (
-            <DropdownMenuSeparator className={MENU_SEPARATOR_CLASS} />
-          ) : null;
-
-          if (item.children && item.children.length > 0) {
-            return (
-              <React.Fragment key={index}>
-                {separator}
-                <DropdownMenuSub>
-                  <DropdownMenuSubTrigger
-                    disabled={item.disabled}
-                    className={cn(item.className)}
-                  >
-                    {item.icon}
-                    <span className="line-clamp-1 flex-1 truncate">{item.itemTitle}</span>
-                  </DropdownMenuSubTrigger>
-                  <DropdownMenuSubContent>
-                    {item.children.map((child, childIndex) => (
-                      <React.Fragment key={childIndex}>
-                        {renderItem(child, onOpenChange)}
-                      </React.Fragment>
-                    ))}
-                  </DropdownMenuSubContent>
-                </DropdownMenuSub>
-              </React.Fragment>
-            );
-          }
-
-          return (
-            <React.Fragment key={index}>
-              {separator}
-              {renderItem(item, onOpenChange)}
-            </React.Fragment>
-          );
-        })}
+        <ActionMenuItems items={shown} />
       </DropdownMenuContent>
     </DropdownMenu>
   );

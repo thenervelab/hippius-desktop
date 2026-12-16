@@ -7,13 +7,14 @@ import { Check, ChevronRight, Circle } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 /**
- * The design's item menu: a 220px overlay card, 12px radius, 6px padding.
+ * The design's item menu: a 220px overlay card, 12px radius, 6px padding and
+ * 2px between its rows and lines.
  * Exported so a menu built on another primitive (a Menubar, a popover) can
  * draw the same surface instead of a copy of it. `rounded-xl` is the 12px
  * radius as a stock class, so a caller's own radius replaces it in `cn()`.
  */
 export const MENU_SURFACE_CLASS =
-  "min-w-[220px] max-w-[calc(100vw-16px)] overflow-hidden rounded-xl border border-drive-border bg-drive-overlay p-1.5 text-drive-text-menu shadow-overlay";
+  "flex min-w-[220px] max-w-[calc(100vw-16px)] flex-col gap-0.5 overflow-hidden rounded-xl border border-drive-border bg-drive-overlay p-1.5 text-drive-text-menu shadow-overlay";
 
 /** One row of that menu: 14px label, 16px icon, 8px radius highlight. */
 export const MENU_ITEM_CLASS =
@@ -31,7 +32,14 @@ export const MENU_GROUP_LABEL_CLASS =
   "select-none px-2.5 pb-1 pt-2 font-mono text-[11px] font-medium uppercase leading-[14px] text-drive-text-subtle";
 
 /** The one line between the everyday rows and the destructive one. */
-export const MENU_SEPARATOR_CLASS = "my-0.5 h-px bg-drive-border";
+export const MENU_SEPARATOR_CLASS = "h-px shrink-0 bg-drive-border";
+
+/** Menus keep clear of the window's edges and of the app's top bar. */
+const COLLISION_PADDING = { top: 56, right: 8, bottom: 8, left: 8 };
+
+/** A menu taller than the room it has scrolls instead of leaving the window. */
+const FITS_WINDOW_CLASS =
+  "max-h-[var(--radix-dropdown-menu-content-available-height)] overflow-y-auto";
 
 const DropdownMenu = DropdownMenuPrimitive.Root;
 
@@ -62,7 +70,7 @@ const DropdownMenuSubTrigger = React.forwardRef<
     {...props}
   >
     {children}
-    <ChevronRight className="ml-auto" />
+    <ChevronRight aria-hidden className="ml-auto !size-3 text-drive-text-subtle" />
   </DropdownMenuPrimitive.SubTrigger>
 ));
 DropdownMenuSubTrigger.displayName =
@@ -71,17 +79,26 @@ DropdownMenuSubTrigger.displayName =
 const DropdownMenuSubContent = React.forwardRef<
   React.ElementRef<typeof DropdownMenuPrimitive.SubContent>,
   React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.SubContent>
->(({ className, ...props }, ref) => (
+>(({ className, sideOffset = 13, alignOffset = 8, ...props }, ref) => (
+  // In a portal, so the menu it belongs to cannot clip it. 13px from the row
+  // is 6px between the two cards, and 8px down is where the design sets it;
+  // the first row is still straight across from the pointer.
+  <DropdownMenuPrimitive.Portal>
   <DropdownMenuPrimitive.SubContent
     ref={ref}
+    sideOffset={sideOffset}
+    alignOffset={alignOffset}
+    collisionPadding={COLLISION_PADDING}
     className={cn(
       "z-float",
       MENU_SURFACE_CLASS,
+      FITS_WINDOW_CLASS,
       "data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 ease-out motion-reduce:animate-none",
       className,
     )}
     {...props}
   />
+  </DropdownMenuPrimitive.Portal>
 ));
 DropdownMenuSubContent.displayName =
   DropdownMenuPrimitive.SubContent.displayName;
@@ -94,9 +111,11 @@ const DropdownMenuContent = React.forwardRef<
     <DropdownMenuPrimitive.Content
       ref={ref}
       sideOffset={sideOffset}
+      collisionPadding={COLLISION_PADDING}
       className={cn(
         "z-float",
         MENU_SURFACE_CLASS,
+        FITS_WINDOW_CLASS,
         "data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 ease-out motion-reduce:animate-none",
         className,
       )}
