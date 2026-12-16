@@ -323,10 +323,6 @@ export function readMarkerOf(room: Room): string | null {
   return typeof marker === "string" ? marker : null;
 }
 
-export function formatTime(ts: number): string {
-  return new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" }).format(new Date(ts));
-}
-
 export function formatDayLabel(ts: number, now = Date.now()): string {
   const d = new Date(ts);
   const today = new Date(now);
@@ -335,5 +331,5 @@ export function formatDayLabel(ts: number, now = Date.now()): string {
   const yesterday = new Date(now - 86_400_000);
   if (sameDay(d, yesterday)) return "Yesterday";
   const withinWeek = now - ts < 6 * 86_400_000;
-  return new Intl.DateTimeFormat(undefined, withinWeek ? { weekday: "long" } : { weekday: "long", month: "long", day: "numeric", year: d.getFullYear() === today.getFullYear() ? undefined : "numeric" }).format(d);
+  return new Intl.DateTimeFormat("en-US", withinWeek ? { weekday: "long" } : { weekday: "long", month: "long", day: "numeric", year: d.getFullYear() === today.getFullYear() ? undefined : "numeric" }).format(d);
 }

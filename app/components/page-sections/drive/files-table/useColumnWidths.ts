@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 
 const DEFAULT_COLUMN_WIDTHS = {
-  name: 61,
+  name: 58,
   size: 10,
-  date_uploaded: 15,
+  date_uploaded: 18,
   type: 10,
   actions: 4,
 };
@@ -12,10 +12,10 @@ const DEFAULT_COLUMN_WIDTHS = {
  *  `added_by` ~17% ≈ console's `w-40` (10rem) so You/Owner/names and a
  *  middle-truncated ss58 aren't cramped; header "Added by" stays fully visible. */
 const DEFAULT_COLUMN_WIDTHS_WITH_UPLOADER = {
-  name: 44,
+  name: 41,
   size: 10,
   added_by: 17,
-  date_uploaded: 15,
+  date_uploaded: 18,
   type: 10,
   actions: 4,
 };
@@ -78,8 +78,8 @@ const getStoredBaseColumnWidths = (
     : DEFAULT_COLUMN_WIDTHS;
   if (typeof window === "undefined") return { ...defaults };
   try {
-    // v4: the redesign's defaults, with more room for the name.
-    const key = `filesTable_baseColumnWidths_v4_${isRecentFiles ? "recent" : "main"}`;
+    // v5: the redesign's defaults, with room for a whole date at 1280 wide.
+    const key = `filesTable_baseColumnWidths_v5_${isRecentFiles ? "recent" : "main"}`;
     const stored = localStorage.getItem(key);
     if (stored) {
       return normalizeBaseColumnWidths(JSON.parse(stored), showUploadedBy);
@@ -96,7 +96,7 @@ const saveBaseColumnWidths = (
 ) => {
   if (typeof window === "undefined") return;
   try {
-    const key = `filesTable_baseColumnWidths_v4_${isRecentFiles ? "recent" : "main"}`;
+    const key = `filesTable_baseColumnWidths_v5_${isRecentFiles ? "recent" : "main"}`;
     localStorage.setItem(key, JSON.stringify(columnWidths));
   } catch {}
 };

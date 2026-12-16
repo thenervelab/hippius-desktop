@@ -3,7 +3,6 @@
 import React, { useState, useMemo, useRef, useEffect } from "react";
 import { toast } from "sonner";
 import { errorMessage } from "@/app/lib/utils/errorUtils";
-import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
 
 import TicketsTable from "./TicketsTable";
@@ -23,8 +22,6 @@ import useUpdateSupportTicket from "@/app/lib/hooks/useUpdateSupportTicket";
 import { Button } from "@/components/ui/button";
 import HelpLinks from "./HelpLinks";
 import ConfirmModal from "./SupportConfirmModal";
-import { AuthCard, AuthLegal } from "../../auth/AuthCard";
-import { OAuthButtonsGroup } from "../../auth/OAuthButtons";
 
 // Single-page tickets fetch — the help-and-support page now lists all
 // tickets in one shot rather than paginating. 1000 is a safe ceiling
@@ -233,6 +230,10 @@ const Support: React.FC = () => {
     setSelectedTicket(null);
   };
 
+  // With no ticket yet, the list's own empty state offers the first one.
+  const isSearching = debouncedSearchTerm.trim() !== "";
+  const offersNewTicket = sortedTickets.length > 0 || isSearching || Boolean(error);
+
   // Check if user is logged in with mnemonic (access key)
   const isAccessKeyLogin = oauthSession?.provider === "mnemonic";
   const showGate = isAccessKeyLogin;
@@ -242,18 +243,8 @@ const Support: React.FC = () => {
       {showGate ? (
         <AccessKeyLoginGate />
       ) : (
-        <div className="flex w-full flex-col gap-6 px-3 pb-10">
-          <div className="mt-3 flex items-center justify-between gap-3 px-1">
-            <h1 className="text-title text-drive-text">Help</h1>
-
-            <Button
-              variant="primary"
-              size="regular"
-              onClick={handleCreateTicket}
-            >
-              + New Ticket
-            </Button>
-          </div>
+        <div className="flex w-full flex-col gap-6 px-3 pb-10 pt-2">
+          <h1 className="sr-only">Help</h1>
 
           <HelpLinks />
 
@@ -273,7 +264,7 @@ const Support: React.FC = () => {
                   <SearchInput
                     value={searchTerm}
                     onChange={(value: string) => setSearchTerm(value)}
-                    placeholder="Search Tickets"
+                    placeholder="Search tickets"
                   />
                 </div>
                 <RefreshButton
@@ -281,6 +272,11 @@ const Support: React.FC = () => {
                   onClick={handleRefresh}
                   ariaLabel="Refresh tickets"
                 />
+                {offersNewTicket && (
+                  <Button variant="primary" size="compact" onClick={handleCreateTicket}>
+                    + New ticket
+                  </Button>
+                )}
               </div>
             </div>
 
@@ -293,6 +289,7 @@ const Support: React.FC = () => {
               onCloseTicket={handleCloseTicket}
               onCreateTicket={handleCreateTicket}
               onRetry={() => void refetch()}
+              isSearching={isSearching}
             />
           </section>
         </div>
@@ -339,27 +336,14 @@ const Support: React.FC = () => {
 
 export default Support;
 
-// Tickets belong to a provider sign-in, so an account signed in with an
-// access key gets the sign-in card here instead, without the access key
-// button it has already used.
-const AccessKeyLoginGate: React.FC = () => {
-  const [version, setVersion] = useState<string>("");
-
-  useEffect(() => {
-    getVersion()
-      .then((v) => setVersion(v))
-      .catch(() => setVersion(""));
-  }, []);
-
-  return (
-    <div className="flex w-full flex-1 items-center justify-center px-4 py-10">
-      <AuthCard
-        title="Sign in to see your tickets"
-        description="Support tickets aren't available with an access key. Continue with one of these instead."
-      >
-        <OAuthButtonsGroup onAccessKeyClick={() => {}} hideAccessKey />
-        <AuthLegal version={version || undefined} />
-      </AuthCard>
-    </div>
-  );
-};
+// Tickets belong to a provider sign-in. An account signed in with an access
+// key gets the one sentence that says so, and the places that still help.
+const AccessKeyLoginGate: React.FC = () => (
+  <div className="flex w-full flex-col gap-6 px-3 pb-10 pt-2">
+    <h1 className="sr-only">Help</h1>
+    <p className="text-body-02 text-drive-text-muted">
+      Support tickets need an account signed in with Apple, Google or GitHub.
+    </p>
+    <HelpLinks />
+  </div>
+);

@@ -691,7 +691,7 @@ const ExpandedFolderRows: React.FC<ExpandedFolderRowsProps> = ({
                     ? "—"
                     : childFile.size || isKnownEmptyFolder(childFile)
                       ? formatBytesFromBigInt(BigInt(childFile.size ?? 0))
-                      : "Unknown"}
+                      : "—"}
               </td>
               {showUploadedBy ? (
                 <td className={BASE_CELL_CLASS}>

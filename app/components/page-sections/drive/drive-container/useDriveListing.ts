@@ -23,6 +23,7 @@ import {
   shouldUseDriveScopedSearch,
   shouldUseRecursiveSearch,
 } from "@/lib/utils/filesViewMode";
+import { isLoadError } from "@/lib/utils/errorUtils";
 import { isExcludedSyncStatus } from "@/lib/utils/syncStatusDisplay";
 
 import { shouldShowBrowsePager } from "../browsePager";
@@ -322,8 +323,12 @@ export function useDriveListing({
     fileExtension: filterState.fileExtension,
     uploadedBy: filterState.uploadedBy,
   });
-  const { data: remoteSearchResults, isFetching: isRemoteSearching } =
-    useDriveScopedSearch({
+  const {
+    data: remoteSearchResults,
+    isFetching: isRemoteSearching,
+    error: remoteSearchError,
+    refetch: retryRemoteSearch,
+  } = useDriveScopedSearch({
       accountId: polkadotAddress,
       label: scopedSearchLabel,
       criteria: recursiveCriteria,
@@ -573,9 +578,22 @@ export function useDriveListing({
     );
   };
 
+  // Why there is nothing to list, when that is because it could not be read:
+  // the server's search, or the folder on screen. An account with no session
+  // yet is not a failure (`isLoadError`).
+  const readError = useRemoteSearch
+    ? remoteSearchError
+    : !hasActiveSearchOrFilter && (isNested || isRemoteRoot)
+      ? nestedListing.error
+      : null;
+  const loadError = isLoadError(Boolean(readError), readError) ? readError : null;
+  const retryLoad = useRemoteSearch ? retryRemoteSearch : handleManualRefresh;
+
   return {
     ...paging,
     ...filterActions,
+    loadError,
+    retryLoad,
     searchTerm,
     filterState,
     searchTermTooShort,

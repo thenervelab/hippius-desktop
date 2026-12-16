@@ -511,7 +511,6 @@ const NameCell: FC<NameCellProps> = ({
                 </>
               }
             />
-            {location}
           </div>
           <FileStatusBadge
             status={badgeStatus}
@@ -559,6 +558,8 @@ const NameCell: FC<NameCellProps> = ({
               className="-my-[3px]"
             />
           </div>
+          {/* After the reserved icon slot, so it ends where a folder's does. */}
+          {location}
         </div>
       )}
     </div>
