@@ -14,7 +14,6 @@ import { useCaptureDriveStatus } from "@/app/lib/hooks/useCaptureDriveStatus";
 import { captureDialogAtom } from "@/app/lib/capture/captureFlow";
 import { CAPTURES_ROUTE } from "@/app/lib/routes";
 import { fileDetailsPanelAtom } from "@/app/lib/global-atoms/fileDetailsAtoms";
-import { activeSubMenuItemAtom } from "@/app/components/sidebar/sideBarAtoms";
 import { freeRecordingsUsed, useFreePlanNotice } from "@/app/lib/capture/freePlanNotice";
 import { cn } from "@/lib/utils";
 
@@ -43,15 +42,11 @@ export const CAPTURES_TITLE = "Captures";
  */
 export default function CapturesView() {
   const { data: status, isLoading, isError, refetch } = useCaptureDriveStatus();
-  const setActiveSubMenuItem = useSetAtom(activeSubMenuItemAtom);
   const setFileDetails = useSetAtom(fileDetailsPanelAtom);
   const setDialog = useSetAtom(captureDialogAtom);
 
-  useEffect(() => {
-    setActiveSubMenuItem("");
-    // A file's details belong to the page they were opened on.
-    return () => setFileDetails(null);
-  }, [setActiveSubMenuItem, setFileDetails]);
+  // A file's details belong to the page they were opened on.
+  useEffect(() => () => setFileDetails(null), [setFileDetails]);
 
   const label = status?.state === "ready" ? status.label : null;
   const remote = status?.state === "ready" ? status.remote : false;

@@ -5,11 +5,6 @@ export const updateStore = createStore();
 
 // Update dialog atoms
 export const updateDialogOpenAtom = atom(false);
-export const updateInfoAtom = atom<{
-  version: string;
-  body: string;
-  size?: number;
-} | null>(null);
 export const updateConfirmedAtom = atom<boolean | null>(null);
 
 // Update check completion status
@@ -35,8 +30,7 @@ export const forcedStatusAtom = atom<ForcedUpdateStatus | null>(null);
 export const forcedProgressAtom = atom<number>(40);
 
 // Helper functions to interact with the store
-export function openUpdateDialog(updateInfo: { version: string; body: string; size?: number }) {
-  updateStore.set(updateInfoAtom, updateInfo);
+export function openUpdateDialog() {
   updateStore.set(updateConfirmedAtom, null);
   updateStore.set(updateDialogOpenAtom, true);
 }

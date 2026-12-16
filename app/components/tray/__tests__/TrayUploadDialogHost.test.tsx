@@ -30,7 +30,7 @@ vi.mock("@/app/lib/hooks/useCreditCheck", () => ({
   }),
 }));
 
-const toast = vi.hoisted(() => ({ warning: vi.fn(), info: vi.fn() }));
+const toast = vi.hoisted(() => ({ warning: vi.fn() }));
 vi.mock("sonner", () => ({ toast }));
 
 // The dialog itself (drop area, drive choice, upload) is the Drive's own
@@ -46,12 +46,8 @@ vi.mock("@/app/components/page-sections/drive/UploadFileDialog", () => ({
     ) : null,
 }));
 
-import TrayUploadDialogHost, {
-  NO_DRIVE_TO_UPLOAD_TO,
-  UPLOAD_ALREADY_RUNNING,
-} from "../TrayUploadDialogHost";
+import TrayUploadDialogHost, { NO_DRIVE_TO_UPLOAD_TO } from "../TrayUploadDialogHost";
 import { hasConfiguredDrivesAtom } from "@/app/lib/global-atoms/unpinAtoms";
-import { uploadToIpfsAndSubmitToBlockcahinRequestStateAtom } from "@/app/components/page-sections/drive/atoms/query-atoms";
 import { TRAY_OPEN_UPLOAD_EVENT } from "@/app/lib/tray/trayDrop";
 
 function mount() {
@@ -75,7 +71,6 @@ beforeEach(() => {
   room.allowed = true;
   room.calls = [];
   toast.warning.mockClear();
-  toast.info.mockClear();
 });
 
 describe("the tray's Upload tile in the main window", () => {
@@ -101,15 +96,6 @@ describe("the tray's Upload tile in the main window", () => {
     await pressUploadTile();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(toast.warning).toHaveBeenCalledWith(NO_DRIVE_TO_UPLOAD_TO);
-  });
-
-  it("does not open a second upload while one is running", async () => {
-    const store = mount();
-    act(() => store.set(uploadToIpfsAndSubmitToBlockcahinRequestStateAtom, "uploading"));
-    await pressUploadTile();
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(toast.info).toHaveBeenCalledWith(UPLOAD_ALREADY_RUNNING);
-    expect(room.calls).toEqual([]);
   });
 
   it("closes, and opens again on the next press", async () => {

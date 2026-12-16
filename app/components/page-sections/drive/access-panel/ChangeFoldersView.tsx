@@ -19,9 +19,6 @@ import { FOLDER_INVITE_ROLES } from "../shareDriveModalState";
 /** Viewer or Editor: the roles a folder can be granted with. */
 export type FolderRole = Exclude<DriveRole, "manager">;
 
-/** Replace a holder's folders; `role` applies to folders being added. */
-export type ChangeGrantFolders = (memberSs58: string, folders: string[], role?: FolderRole) => Promise<void>;
-
 /**
  * Change which folders a holder has: untick to take one away, or add a
  * folder with Viewer or Editor access. At least one must stay: removing every

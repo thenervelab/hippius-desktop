@@ -51,11 +51,6 @@ const COPY: Record<CaptureShortcutKind, { title: string; does: string; portal: s
   },
 };
 
-export const SHORTCUT_TITLE: Record<CaptureShortcutKind, string> = {
-  screenshot: COPY.screenshot.title,
-  record: COPY.record.title,
-};
-
 /**
  * One system-wide shortcut's row: the screenshot one or the Record one.
  * Rust validates, registers and stores each (`capture::shortcut`), refuses
