@@ -1,9 +1,9 @@
 // "Shared with me" — drives other accounts invited this one into, fed by
-// `list_my_drive_memberships`. Rendered in BOTH MultiFolderSyncManager
-// (settings) and the Shared Drives page, flag-gated. In Settings it is
-// silent in every non-rows state; on the Shared Drives page (`alwaysShow`)
-// it is always there, with skeleton rows while loading and the page's empty
-// text when nothing is shared (see `sharedWithMeState.ts::getSharedWithMeView`).
+// `list_my_drive_memberships`. The Shared Drives page is the one place that
+// lists them, flag-gated; Settings shows only what is synced here. With
+// `alwaysShow` the section is always there, with skeleton rows while loading
+// and the page's empty text when nothing is shared, and without it silent in
+// every non-rows state (see `sharedWithMeState.ts::getSharedWithMeView`).
 // The Shared Drives page draws only its rows (`variant="rows"`), inside the
 // page's one list, from the page's memberships fetch and in the slice the
 // page's pager asks for. Never a toast.
