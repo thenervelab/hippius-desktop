@@ -307,7 +307,7 @@ describe("your own shared drives", () => {
     ]);
     const { store } = renderPage();
     // Only the second is shared, so its row is the only one listed.
-    fireEvent.click(await screen.findByRole("button", { name: "Share drive…" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Share drive" }));
     expect(store.get(shareDialogAtom)).toEqual({ label: "tags-2", folderName: "tags" });
     fireEvent.click(screen.getAllByRole("button", { name: "Manage access" })[0]);
     expect(store.get(shareDriveModalAtom)).toEqual({ label: "tags-2", folderName: "tags" });
