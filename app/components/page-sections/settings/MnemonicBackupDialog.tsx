@@ -17,6 +17,7 @@ import { FramedDialog } from "@/components/ui/FramedDialog";
 import { Button, Icons, Input } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import type { IconComponent } from "@/app/lib/types";
+import { useMainWindowCaptureProtection } from "@/app/lib/hooks/useMainWindowCaptureProtection";
 
 interface MnemonicBackupDialogProps {
   open: boolean;
@@ -78,6 +79,10 @@ export function MnemonicBackupDialog({
   const [direction, setDirection] = useState<"forward" | "backward">("forward");
   const [showMnemonic, setShowMnemonic] = useState(false);
   const [copied, setCopied] = useState(false);
+
+  // Step 2 holds the phrase (blurred until Show, which a capture could
+  // still catch), so the window stays out of screen capture while it is up.
+  useMainWindowCaptureProtection(open && step === 2);
 
   // Direction-aware step navigation. Setting direction in the same React
   // render as the step swap means the keyed wrapper below re-mounts with
