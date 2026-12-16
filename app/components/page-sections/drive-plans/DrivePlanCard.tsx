@@ -42,23 +42,23 @@ export interface DrivePlanCardProps {
 }
 
 const ACTION_LABEL: Record<DrivePlanAction, string> = {
-  current: "Current Plan",
+  current: "Current plan",
   subscribe: "Subscribe",
   upgrade: "Upgrade",
   downgrade: "Downgrade",
   cancel: "Cancel subscription",
-  default: "Default Plan",
-  none: "Current Plan",
+  default: "Default plan",
+  none: "Current plan",
 };
 
 const BUSY_LABEL: Record<DrivePlanAction, string> = {
-  current: "Current Plan",
+  current: "Current plan",
   subscribe: "Subscribing…",
   upgrade: "Upgrading…",
   downgrade: "Downgrading…",
   cancel: "Cancelling…",
-  default: "Default Plan",
-  none: "Current Plan",
+  default: "Default plan",
+  none: "Current plan",
 };
 
 /**
@@ -120,13 +120,11 @@ const DrivePlanCard: FC<DrivePlanCardProps> = ({
 
       <p className="flex items-baseline gap-1">
         <span className="text-[28px] font-semibold leading-[34px] tracking-[-0.56px] tabular-nums text-drive-text-menu">
-          {formatPlanPrice(plan)}
+          {plan.is_free ? "$0" : formatPlanPrice(plan)}
         </span>
-        {plan.is_free ? null : (
-          <span className="text-[13px] leading-[18px] text-drive-text-stat">
-            /Mo
-          </span>
-        )}
+        <span className="text-[13px] leading-[18px] text-drive-text-stat">
+          /mo
+        </span>
       </p>
 
       {/* Storage only: the price above already states the cost. */}

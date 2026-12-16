@@ -89,7 +89,7 @@ const DriveSubscribeDialog: FC<{
             // switch to card.
             disabled={isWriting || creditsCannotPay}
           >
-            {isWriting ? "Working…" : isSubscribe ? "Make Payment" : "Confirm"}
+            {isWriting ? "Working…" : isSubscribe ? "Pay" : "Confirm"}
           </Button>
         </>
       }

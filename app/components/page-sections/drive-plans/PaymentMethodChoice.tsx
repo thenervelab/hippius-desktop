@@ -209,8 +209,8 @@ const PaymentMethodChoice: FC<{
       >
         {value === "credits"
           ? creditsShort
-            ? "Not enough in your Account Balance for this plan. Top up, or pay by card."
-            : "Charged from your Account Balance."
+            ? "Not enough in your account balance for this plan. Top up, or pay by card."
+            : "Charged from your account balance."
           : "Checkout opens on Stripe and brings you back here. Your card is kept for renewals."}
       </p>
     </div>
