@@ -18,14 +18,19 @@ import { cn } from "@/lib/utils";
  * keeps polling while it is open, so a completed payment still flips to
  * `success` on its own.
  */
-export type DrivePlanFlowStage = "processing" | "browser" | "success" | "error";
-
-export interface DrivePlanFlow {
-  stage: DrivePlanFlowStage;
-  plan: DrivePlan;
-  /** Only shown on the error stage. */
-  message?: string;
-}
+export type DrivePlanFlow =
+  | { stage: "processing" | "browser" | "success"; plan: DrivePlan }
+  | {
+      stage: "error";
+      plan: DrivePlan;
+      message: string;
+      /**
+       * What "Try again" does, set where the failure is known: pay by card
+       * again, write the plan change from the balance again, or only look
+       * again for a write that was accepted.
+       */
+      retry: "card" | "balance" | "confirm";
+    };
 
 interface DrivePlanFlowDialogProps {
   flow: DrivePlanFlow | null;

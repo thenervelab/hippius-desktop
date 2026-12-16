@@ -45,12 +45,14 @@ import DriveStatusBanner from "./service-status/DriveStatusBanner";
 import FreshAccountPlans from "./FreshAccountPlans";
 import usePageContextActions from "@/app/lib/hooks/usePageContextActions";
 import FolderUploadDialog from "./FolderUploadDialog";
+import { useSyncDestination } from "./useSyncDestination";
 import {
   folderRowLabel,
   folderRowShareTarget,
   toFolderRows,
   type FolderRow,
 } from "./folder-list/folderRows";
+import { refuseSharedName } from "./folder-list/refuseSharedName";
 import { useDriveStars } from "./folder-list/useDriveStars";
 import { buildFolderActions } from "./folder-list/buildFolderActions";
 import { SYNC_FOLDER_HINT, SYNC_FOLDER_LABEL } from "./uploadActions";
@@ -181,11 +183,7 @@ const DriveOnboarding: React.FC<DriveOnboardingProps> = ({
   const [isPausing, setIsPausing] = useState(false);
 
   // Sync destination dialog state
-  const [syncDialog, setSyncDialog] = useState<{
-    open: boolean;
-    folder: RemoteFolder | null;
-  }>({ open: false, folder: null });
-  const [syncLocalPath, setSyncLocalPath] = useState("");
+  const { destination, ...syncDestination } = useSyncDestination();
   const [isSyncing, setIsSyncing] = useState(false);
   const [pendingAction, setPendingAction] = useState<"sync" | "browse" | null>(null);
 
@@ -195,7 +193,6 @@ const DriveOnboarding: React.FC<DriveOnboardingProps> = ({
     folder: RemoteFolder | null;
     isLocal: boolean;
   }>({ open: false, folder: null, isLocal: false });
-  const [pendingExclusions, setPendingExclusions] = useState<string[]>([]);
 
   // Delete from server dialog state
   const [deleteDialog, setDeleteDialog] = useState<{
@@ -348,10 +345,7 @@ const DriveOnboarding: React.FC<DriveOnboardingProps> = ({
 
   // ── Remote folder sync ────────────────────────────────────────────────
 
-  const handleSyncRemoteFolder = (folder: RemoteFolder) => {
-    setSyncDialog({ open: true, folder });
-    setSyncLocalPath("");
-  };
+  const handleSyncRemoteFolder = (folder: RemoteFolder) => syncDestination.ask(folder);
 
   const handleBrowseFolder = async (folder: RemoteFolder, isLocal = false) => {
     if (!isLocal && polkadotAddress) {
@@ -377,10 +371,8 @@ const DriveOnboarding: React.FC<DriveOnboardingProps> = ({
     folder: RemoteFolder,
     excludedPaths: string[]
   ) => {
-    setPendingExclusions(excludedPaths);
     setBrowseDialog({ open: false, folder: null, isLocal: false });
-    setSyncDialog({ open: true, folder });
-    setSyncLocalPath("");
+    syncDestination.ask(folder, excludedPaths);
   };
 
   const handleSelectSyncDestination = async () => {
@@ -399,7 +391,7 @@ const DriveOnboarding: React.FC<DriveOnboardingProps> = ({
         defaultPath,
       });
       if (typeof path === "string") {
-        setSyncLocalPath(path);
+        syncDestination.choosePath(path);
       }
     } catch (error) {
       console.error("Failed to select path:", error);
@@ -408,8 +400,8 @@ const DriveOnboarding: React.FC<DriveOnboardingProps> = ({
   };
 
   const doRestore = async () => {
-    const folder = syncDialog.folder;
-    if (!polkadotAddress || !folder || !syncLocalPath) return;
+    const { folder, localPath, exclude } = destination;
+    if (!polkadotAddress || !folder || !localPath) return;
 
     setIsSyncing(true);
     try {
@@ -417,7 +409,7 @@ const DriveOnboarding: React.FC<DriveOnboardingProps> = ({
       const results = await restoreRemoteFolders(
         polkadotAddress,
         [folder.folderName],
-        syncLocalPath,
+        localPath,
         mnemonic ?? undefined
       );
 
@@ -433,20 +425,21 @@ const DriveOnboarding: React.FC<DriveOnboardingProps> = ({
       // Files unticked in the browse dialog are paths, not globs: the
       // selection IPC escapes each one so a bracket in a name cannot change
       // which file the rule matches.
-      if (pendingExclusions.length > 0) {
+      if (exclude.length > 0) {
         await invoke("apply_sync_selection", {
           label: folder.folderName,
           include: [],
-          exclude: pendingExclusions,
-        }).catch((err: unknown) =>
-          console.warn("Failed to apply browse exclusions:", err)
-        );
-        setPendingExclusions([]);
+          exclude,
+        }).catch((err: unknown) => {
+          console.warn("Failed to apply browse exclusions:", err);
+          toast.error("The files you left out are syncing too", {
+            description: `They can be left out again in the menu of ${folder.folderName}, under Sync exclusions.`,
+          });
+        });
       }
 
       toast.success(`Started syncing ${folder.folderName}`);
-      setSyncDialog({ open: false, folder: null });
-      setSyncLocalPath("");
+      syncDestination.close();
       loadFolders();
       // Remote folders use folderName as their label on this device.
       onSyncStarted(folder.folderName);
@@ -467,8 +460,8 @@ const DriveOnboarding: React.FC<DriveOnboardingProps> = ({
       toast.error("Wallet authentication is required");
       return;
     }
-    if (!syncDialog.folder) return;
-    if (!syncLocalPath) {
+    if (!destination.folder) return;
+    if (!destination.localPath) {
       toast.error("Please select a local destination");
       return;
     }
@@ -477,7 +470,7 @@ const DriveOnboarding: React.FC<DriveOnboardingProps> = ({
       const config = await getHcfsConfig(polkadotAddress);
       if (!config.has_password) {
         setPendingAction("sync");
-        setSyncDialog((prev) => ({ ...prev, open: false }));
+        syncDestination.hide();
         setShowHcfsSetup(true);
         return;
       }
@@ -633,7 +626,9 @@ const DriveOnboarding: React.FC<DriveOnboardingProps> = ({
         <FolderList
           rolesByLabel={sharedDriveRoles}
           sharingByLabel={ownDriveSharing}
-          onManageAccess={(row) => setShareDriveTarget(folderRowShareTarget(row))}
+          onManageAccess={(row) => {
+            if (!refuseSharedName(row)) setShareDriveTarget(folderRowShareTarget(row));
+          }}
           rows={folderRows}
           isLoading={isLoading}
           // Ten a page, like Shared Drives: drives shared with you moved
@@ -747,15 +742,12 @@ const DriveOnboarding: React.FC<DriveOnboardingProps> = ({
       />
 
       <SyncDestinationDialog
-        open={syncDialog.open}
-        folder={syncDialog.folder}
-        syncLocalPath={syncLocalPath}
+        open={destination.open}
+        folder={destination.folder}
+        syncLocalPath={destination.localPath}
         isSyncing={isSyncing}
         onClose={() => {
-          if (!isSyncing) {
-            setSyncDialog({ open: false, folder: null });
-            setSyncLocalPath("");
-          }
+          if (!isSyncing) syncDestination.close();
         }}
         onSelectDestination={handleSelectSyncDestination}
         onStartSync={handleStartSync}
