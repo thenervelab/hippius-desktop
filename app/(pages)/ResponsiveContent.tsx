@@ -31,8 +31,9 @@ export default function ResponsiveContent({
     // to the shell's MainColumn around this, so the top bar moves with it.
     <div className="flex min-h-0 w-full flex-1 overflow-hidden">
       <main className="flex h-full w-full flex-col overflow-hidden">
-        {/* System alerts — sticky so they stay visible while scrolling */}
-        <div className="sticky top-0 z-30 px-3">
+        {/* System alerts: sticky so they stay visible while scrolling, with
+            room under the last one when there is any. */}
+        <div className="sticky top-0 z-30 px-3 [&:has(section)]:pb-3">
           <OfflineBanner />
           <ConflictsBanner />
           <MassDeleteBanner />
