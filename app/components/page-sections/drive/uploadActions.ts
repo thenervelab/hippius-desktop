@@ -46,16 +46,12 @@ export const SYNC_FOLDER_HINT =
   "Sets up a folder on this computer as a drive, kept up to date from now on.";
 
 /** Whether an upload affordance is offered, and in what state. */
-export type UploadActionState = "hidden" | "disabled" | "enabled";
+export type UploadActionState = "hidden" | "enabled";
 
 export interface UploadActionGates {
   /** A server-only view: there is no local folder to drop into, so an
    *  upload here would land somewhere else and read as data loss. */
   hideUploads: boolean;
-  /** The Recent Files view rather than a drive. */
-  isRecentFiles: boolean;
-  /** The account has no sync folder configured at all. */
-  hasNoSyncPaths: boolean;
   /** The active drive has no sync path resolved yet. */
   isSyncPathEmpty: boolean;
   /**
@@ -83,8 +79,5 @@ export interface UploadActionGates {
  * belong in `hideUploads`, and every surface then follows.
  */
 export function resolveUploadAction(gates: UploadActionGates): UploadActionState {
-  if (gates.hideUploads || gates.isReadOnlyDrive) return "hidden";
-  if (gates.isRecentFiles && gates.hasNoSyncPaths) return "disabled";
-  if (gates.isSyncPathEmpty) return "hidden";
-  return "enabled";
+  return gates.hideUploads || gates.isReadOnlyDrive || gates.isSyncPathEmpty ? "hidden" : "enabled";
 }

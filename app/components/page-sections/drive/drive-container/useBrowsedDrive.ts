@@ -17,11 +17,9 @@ import type { DriveRouteState } from "./useDriveRouteState";
  * the files in it (the "Added by" filter and column).
  */
 export function useBrowsedDrive({
-  isRecentFiles,
   polkadotAddress,
   route,
 }: {
-  isRecentFiles: boolean;
   polkadotAddress: string | null | undefined;
   route: DriveRouteState;
 }) {
@@ -45,10 +43,9 @@ export function useBrowsedDrive({
 
   // Label of the drive currently open (root or nested) — same expression the
   // header / Added-by filter use, before the breadcrumb memo.
-  const filterDriveLabel =
-    isRecentFiles || isOnLocalView
-      ? null
-      : (remoteUploadLabel ?? activeSyncFolderLabel ?? activeRemoteLabel ?? null);
+  const filterDriveLabel = isOnLocalView
+    ? null
+    : (remoteUploadLabel ?? activeSyncFolderLabel ?? activeRemoteLabel ?? null);
   // Uploads into a drive shared with this account are paid for by its
   // owner, so this account's own plan never dims or blocks them; the click
   // asks Rust about the drive instead (`requireUploadRoom`'s `driveLabel`).

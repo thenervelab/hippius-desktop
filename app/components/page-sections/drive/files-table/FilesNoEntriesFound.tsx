@@ -12,7 +12,6 @@ const HIPPIUS_DROP_EVENT = "hippius:file-drop";
 const HIPPIUS_OPEN_MODAL_EVENT = "hippius:open-modal";
 
 interface FilesNoEntriesFoundProps {
-  isRecentFiles?: boolean;
   isSyncPathConfigured?: boolean;
   isCheckingSyncPath?: boolean;
   /** When true (and sync is already configured), shows the out-of-storage
@@ -27,7 +26,6 @@ interface FilesNoEntriesFoundProps {
 }
 
 const FilesNoEntriesFound: React.FC<FilesNoEntriesFoundProps> = ({
-  isRecentFiles = false,
   isSyncPathConfigured = true,
   isCheckingSyncPath = false,
   isStorageFull = false,
@@ -49,7 +47,7 @@ const FilesNoEntriesFound: React.FC<FilesNoEntriesFoundProps> = ({
         return;
       }
 
-      if (!isRecentFiles && !isSyncPathConfigured) {
+      if (!isSyncPathConfigured) {
         toast.error("Please select a sync path before uploading.");
         return;
       }
@@ -64,7 +62,7 @@ const FilesNoEntriesFound: React.FC<FilesNoEntriesFoundProps> = ({
         );
       }
     },
-    [isRecentFiles, isSyncPathConfigured],
+    [isSyncPathConfigured],
   );
 
   const handlePrimaryClick = useCallback(() => {
@@ -104,9 +102,7 @@ const FilesNoEntriesFound: React.FC<FilesNoEntriesFoundProps> = ({
     ? isNoPlan
       ? "You don't have a subscription plan"
       : "You've used all the storage in your plan"
-    : isRecentFiles
-      ? "No Recent files yet"
-      : "No Entries in Your Storage";
+    : "No Entries in Your Storage";
 
   // Match Overview / Drive banners: no-plan carries the 30-day deletion
   // clock; over-quota keeps files and only pauses uploads.
@@ -115,12 +111,8 @@ const FilesNoEntriesFound: React.FC<FilesNoEntriesFoundProps> = ({
       ? `Your account has no storage. Files you have already uploaded are permanently deleted after ${NO_PLAN_RETENTION_DAYS} days without a plan, and nothing new can be uploaded until you subscribe.`
       : "Uploads are paused, your files stay available. Upgrade or free up space."
     : !isSyncPathConfigured
-      ? isRecentFiles
-        ? "Please set up sync path first"
-        : "You need to select a sync path for your files before uploading."
-      : isRecentFiles
-        ? "Start by uploading a file to see it here."
-        : "You currently do not have any entries uploaded to Hippius. Drop files here or use the button.";
+      ? "You need to select a sync path for your files before uploading."
+      : "You currently do not have any entries uploaded to Hippius. Drop files here or use the button.";
 
   const dragDescription = showStorageFullVariant
     ? isNoPlan
@@ -146,9 +138,7 @@ const FilesNoEntriesFound: React.FC<FilesNoEntriesFoundProps> = ({
       dragDescription={dragDescription}
       buttonText={buttonText}
       onButtonClick={handlePrimaryClick}
-      onFileDrop={
-        isRecentFiles || showStorageFullVariant ? undefined : handleFiles
-      }
+      onFileDrop={showStorageFullVariant ? undefined : handleFiles}
       isLoading={isCheckingSyncPath}
       className="p-4 sm:p-8 2xl:p-16"
     />

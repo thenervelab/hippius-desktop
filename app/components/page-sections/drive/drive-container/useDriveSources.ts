@@ -3,15 +3,14 @@
 import { useCallback, useEffect, useMemo } from "react";
 
 import useUserFiles from "@/app/lib/hooks/use-user-files";
-import { useUploadFeed } from "@/app/lib/hooks/useUploadFeed";
 import { useDriveStorageStats } from "@/app/lib/hooks/api/useDriveStorageStats";
 import { formatBytes } from "@/app/lib/utils/formatBytes";
 import { isLoadError } from "@/lib/utils/errorUtils";
 
 import { STATS_UNAVAILABLE } from "../driveIndexerStatus";
 
-/** The account-wide reads a Drive view starts from: stats, files, last uploads. */
-export function useDriveSources(isRecentFiles: boolean) {
+/** The account-wide reads a Drive view starts from: stats and files. */
+export function useDriveSources() {
   // Indexer-based drive stats (same source as Home page for consistency).
   // Single round-trip returns size + count from the same snapshot.
   const {
@@ -33,17 +32,6 @@ export function useDriveSources(isRecentFiles: boolean) {
     error,
   } = useUserFiles();
 
-  // Recent files: account-wide "last uploads" (same source as the search
-  // palette) overlaid with this device's live sync progress, so files that
-  // are currently uploading or failed appear alongside completed uploads.
-  // Capped at 10 (product decision 2026-08-27 — same cap as the sync widget
-  // and tray feed); ordered uploading → failed → completed by `mergeUploadFeed`.
-  const {
-    data: recentFilesData,
-    isLoading: isRecentFilesLoading,
-    refetch: refetchRecentFiles,
-  } = useUploadFeed(10);
-
   // Sync folder labels from the query data
   const syncFolderLabels = useMemo(() => {
     if (regularFilesData && "syncFolderLabels" in regularFilesData) {
@@ -59,18 +47,10 @@ export function useDriveSources(isRecentFiles: boolean) {
     refetchUserFiles();
   }, [refetchUserFiles]);
 
-  const refreshRecentFilesCallback = useCallback(() => {
-    refetchRecentFiles();
-  }, [refetchRecentFiles]);
-
   // Load data on mount and set up interval refresh
   useEffect(() => {
-    if (isRecentFiles) {
-      return;
-    }
-
     refreshUserFilesCallback();
-  }, [refreshUserFilesCallback, isRecentFiles]);
+  }, [refreshUserFilesCallback]);
 
   // Log error for debugging
   useEffect(() => {
@@ -88,11 +68,8 @@ export function useDriveSources(isRecentFiles: boolean) {
     isRegularFilesLoading,
     refetchUserFiles,
     error,
-    recentFilesData,
-    isRecentFilesLoading,
     syncFolderLabels,
     refreshUserFilesCallback,
-    refreshRecentFilesCallback,
   };
 }
 
@@ -100,11 +77,9 @@ export type DriveSources = ReturnType<typeof useDriveSources>;
 
 /** The drive header's two figures, size and file count. */
 export function useDriveHeaderStats({
-  isRecentFiles,
   activeSyncFolderLabel,
   sources,
 }: {
-  isRecentFiles: boolean;
   activeSyncFolderLabel: string | null;
   sources: DriveSources;
 }) {
@@ -119,8 +94,6 @@ export function useDriveHeaderStats({
   //     Credits numbers.
   // Label is "Drive size:" vs "Storage Used:" — see `storageLabel` above.
   const formattedStorageSize = useMemo(() => {
-    if (isRecentFiles) return "";
-
     if (activeSyncFolderLabel) {
       const bytes =
         regularFilesData?.labelStats?.[activeSyncFolderLabel]?.totalBytes ?? 0;
@@ -137,7 +110,6 @@ export function useDriveHeaderStats({
 
     return "0 B";
   }, [
-    isRecentFiles,
     activeSyncFolderLabel,
     regularFilesData?.labelStats,
     remoteStorageStats,
