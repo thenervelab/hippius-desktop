@@ -29,14 +29,12 @@ export interface NestedUploadTarget {
 export default function UploadFileDialog({
   open,
   onClose,
-  initialFiles = null,
   initialPaths = null,
   defaultFolderLabel,
   nestedUpload,
 }: {
   open: boolean;
   onClose: () => void;
-  initialFiles?: FileList | null;
   initialPaths?: string[] | null;
   defaultFolderLabel?: string | null;
   /**
@@ -66,7 +64,6 @@ export default function UploadFileDialog({
           subfolder={nestedUpload.subfolder}
           syncBasePath={nestedUpload.syncBasePath}
           driveLabel={nestedUpload.driveLabel}
-          initialFiles={initialFiles}
           initialPaths={initialPaths}
           onSuccess={() => {
             nestedUpload.onSuccess?.();
@@ -78,7 +75,6 @@ export default function UploadFileDialog({
         <UploadFilesFlow
           key="upload-file"
           reset={onClose}
-          initialFiles={initialFiles}
           initialPaths={initialPaths}
           defaultFolderLabel={defaultFolderLabel}
         />

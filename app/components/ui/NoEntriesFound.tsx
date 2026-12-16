@@ -1,5 +1,5 @@
 import { cn } from "@/lib/utils";
-import { useState, useCallback, DragEvent, MouseEvent } from "react";
+import { useCallback, MouseEvent } from "react";
 import { NoEntriesBackgroundContainer } from "@/components/ui/NoEntriesBackgroundContainer";
 import {
   Tooltip,
@@ -25,7 +25,6 @@ interface NoEntriesFoundProps {
   /** Subtitle / description text */
   description?: string;
   /** Description shown while files are being dragged over */
-  dragDescription?: string;
   /** Primary CTA button label – footer is hidden when both button labels are omitted */
   buttonText?: string;
   /** Optional element rendered left of the primary CTA label (e.g. a Plus icon). */
@@ -40,8 +39,6 @@ interface NoEntriesFoundProps {
   onSecondaryButtonClick?: () => void;
   /** Optional close (X) handler – shows a compact close button in the header when provided */
   onClose?: () => void;
-  /** Callback fired when files are dropped – enables drag-and-drop when provided */
-  onFileDrop?: (files: FileList) => void;
   /** Shows a spinner on the primary CTA button */
   isLoading?: boolean;
   /** Shows a spinner on the secondary CTA button */
@@ -85,7 +82,6 @@ interface NoEntriesFoundProps {
 const NoEntriesFound = ({
   title = "No entries yet",
   description = "Get started by creating your first entry.",
-  dragDescription = "Drop files here to upload",
   buttonText,
   buttonIcon,
   onButtonClick,
@@ -93,7 +89,6 @@ const NoEntriesFound = ({
   secondaryButtonIcon,
   onSecondaryButtonClick,
   onClose,
-  onFileDrop,
   isLoading = false,
   isSecondaryLoading = false,
   disabled = false,
@@ -116,32 +111,6 @@ const NoEntriesFound = ({
   const DarkIllustration = isNoCredits
     ? NoCreditsIllustrationDark
     : NoEntriesIllustrationDark;
-  const [isDragging, setIsDragging] = useState(false);
-
-  const handleDrop = useCallback(
-    (e: DragEvent<HTMLDivElement>) => {
-      e.preventDefault();
-      e.stopPropagation();
-      setIsDragging(false);
-
-      const targetFiles = e.dataTransfer.files;
-      if (targetFiles && targetFiles.length > 0 && onFileDrop) {
-        onFileDrop(targetFiles);
-      }
-    },
-    [onFileDrop],
-  );
-
-  const handleDragOver = (e: DragEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    e.stopPropagation();
-    if (onFileDrop) setIsDragging(true);
-  };
-
-  const handleDragLeave = () => {
-    setIsDragging(false);
-  };
-
   const handlePrimaryClick = useCallback(
     (e?: MouseEvent<HTMLButtonElement>) => {
       e?.preventDefault();
@@ -168,14 +137,10 @@ const NoEntriesFound = ({
       className={cn(
         "w-full  flex justify-center transition-all duration-200 overflow-hidden bg-drive-muted p-8 sm:p-14 2xl:p-20 ",
         fillHeight ? "items-stretch" : "items-center",
-        isDragging && onFileDrop && "bg-drive-accent/5",
         cardView &&
           "rounded-lg border border-drive-border shadow-bevel",
         className,
       )}
-      onDrop={onFileDrop ? handleDrop : undefined}
-      onDragOver={onFileDrop ? handleDragOver : undefined}
-      onDragLeave={onFileDrop ? handleDragLeave : undefined}
     >
       <NoEntriesBackgroundContainer
         className={containerClassName}
@@ -225,7 +190,7 @@ const NoEntriesFound = ({
                   )}
                 </div>
                 <p className="text-[16px] font-medium leading-6 tracking-[-0.48px] text-drive-text-account dark:text-drive-text-subtle">
-                  {isDragging ? dragDescription : description}
+                  {description}
                 </p>
               </div>
             </div>
