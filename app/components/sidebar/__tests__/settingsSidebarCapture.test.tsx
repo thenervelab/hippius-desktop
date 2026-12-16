@@ -18,6 +18,7 @@ vi.mock("@/app/lib/featureFlags", async (importOriginal) => ({
 vi.mock("../SidebarSearch", () => ({ default: () => <div data-testid="search" /> }));
 // The footer has its own tests and its own IPC.
 vi.mock("../SidebarFooter", () => ({ default: () => null }));
+vi.mock("@/components/dashboard-title-wrapper/ProfileCard", () => ({ default: () => <div data-testid="account" /> }));
 
 import SettingsSidebar from "../SettingsSidebar";
 import { captureSupportedAtom } from "@/app/lib/capture/captureFlow";
@@ -84,6 +85,15 @@ describe("the settings sidebar's Screenshots & Recording tab", () => {
 });
 
 describe("the settings sidebar's list", () => {
+  it("starts with Back, then whose settings these are, then the sections", () => {
+    renderSidebar(true);
+    const back = screen.getByRole("button", { name: "Back" });
+    const account = screen.getByTestId("account");
+    const nav = screen.getByRole("navigation", { name: "Settings" });
+    expect(back.compareDocumentPosition(account)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(account.compareDocumentPosition(nav)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
   // Billing is Storage & Plan in the main sidebar. The entries run in
   // labelled groups with no lines between them.
   it("offers no Billing entry, and draws no dividers", () => {

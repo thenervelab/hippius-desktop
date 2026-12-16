@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Copy, Eye, EyeOff } from "lucide-react";
+import { Check, Copy, Eye, EyeOff, KeyRound } from "lucide-react";
 import { toast } from "sonner";
 
 import IconButton from "@/components/ui/IconButton";
@@ -58,7 +58,7 @@ function TokenRow({
       title={title}
       description={description}
       below={
-        <p className="mt-2 break-all font-mono text-body-03 text-drive-text">
+        <p className="mt-1 break-all font-mono text-body-04 text-drive-text">
           {prefix}
           {show ? token : maskToken(token)}
         </p>
@@ -83,7 +83,7 @@ export default function ApiTokenSection() {
   const token = oauthSession?.token || "";
 
   return (
-    <SettingGroup label="API Token" hideLabel>
+    <SettingGroup label="Your token" icon={<KeyRound aria-hidden strokeWidth={1.5} />}>
       {token ? (
         <>
           <TokenRow

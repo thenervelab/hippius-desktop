@@ -19,6 +19,7 @@ import {
 import { sidebarCollapsedAtom } from "./sideBarAtoms";
 import cn from "@/app/lib/utils/cn";
 import SidebarFooter from "./SidebarFooter";
+import ProfileCard from "@/components/dashboard-title-wrapper/ProfileCard";
 import CustomTooltip2 from "@/components/ui/CustomTooltip2";
 import {
   VPN_FEATURE_ENABLED,
@@ -118,7 +119,7 @@ export const settingsNavItems: SettingsNavItem[] = [
 ];
 
 /**
- * The sidebar while Settings is open: Back, then the sections.
+ * The sidebar while Settings is open: Back, the account, then the sections.
  *
  * It fills the shell's sidebar slot, which owns the column's position, width
  * and the title band above it, and fades this in over the main sidebar
@@ -166,7 +167,7 @@ const SettingsSidebar: React.FC = () => {
             onClick={() => router.replace(pageBeforeSettings())}
             className={cn(
               // Glass in every state, not only on hover: it is the way out.
-              "flex w-full items-center gap-1.5 rounded-xl border border-white/60 bg-white/60 p-[9px] text-left text-[16px] font-medium leading-[22px] tracking-[-0.32px] text-drive-text shadow-bevel backdrop-blur-drive transition-colors",
+              "flex h-10 w-full items-center gap-1.5 rounded-xl border border-white/60 bg-white/60 px-[9px] text-left text-[16px] font-medium leading-[22px] tracking-[-0.32px] text-drive-text shadow-bevel backdrop-blur-drive transition-colors",
               "hover:bg-white/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent/40",
               "dark:border-white/10 dark:bg-white/10 dark:hover:bg-white/15",
               collapsed && "justify-center",
@@ -178,6 +179,11 @@ const SettingsSidebar: React.FC = () => {
         </CustomTooltip2>
       </div>
 
+      {/* Whose settings these are. */}
+      <div className={cn("shrink-0 pb-1", collapsed ? "px-3" : "px-6")}>
+        <ProfileCard collapsed={collapsed} />
+      </div>
+
       <nav
         aria-label="Settings"
         className="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden px-3 pb-2 pt-0.5"
@@ -186,15 +192,15 @@ const SettingsSidebar: React.FC = () => {
           const items = visibleItems.filter((item) => item.group === group.key);
           if (items.length === 0) return null;
           return (
-            <div key={group.key} className="flex w-full flex-col gap-y-1.5 pt-[10px]">
+            <div key={group.key} className="flex w-full flex-col pt-2.5">
               {!collapsed && (
-                <div className="flex items-center justify-start px-2.5 py-1.5">
+                <div className="flex items-center justify-start px-2.5 pb-1">
                   <span className="overflow-hidden text-ellipsis whitespace-nowrap font-mono text-mono-group uppercase text-drive-text-label">
                     {group.label}
                   </span>
                 </div>
               )}
-              <div className="flex w-full flex-col gap-y-0.5">
+              <div className="flex w-full flex-col gap-y-1">
                 {items.map((item) => {
                   const active = activeSection === item.section;
                   return (
@@ -211,11 +217,12 @@ const SettingsSidebar: React.FC = () => {
                         aria-label={collapsed ? item.label : undefined}
                         onClick={() => router.replace(`/settings?section=${item.section}`)}
                         className={cn(
-                          // The main sidebar's rows (`NavItem`).
-                          "flex w-full items-center overflow-hidden text-left transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-drive-accent/40",
+                          // The main sidebar's rows (`NavItem`), every one the
+                          // height of the open one's pill, so none moves.
+                          "flex h-10 w-full items-center overflow-hidden rounded-xl text-left transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-drive-accent/40",
                           active
-                            ? "gap-2 rounded-xl bg-white/60 p-[10px] dark:bg-white/20"
-                            : "min-h-8 gap-2.5 rounded-lg px-2 py-1.5 hover:bg-white/30 dark:hover:bg-white/10",
+                            ? "gap-2 bg-white/60 px-2.5 dark:bg-white/20"
+                            : "gap-2.5 px-2 hover:bg-white/30 dark:hover:bg-white/10",
                           collapsed && "justify-center",
                         )}
                       >
@@ -248,7 +255,7 @@ const SettingsSidebar: React.FC = () => {
         })}
       </nav>
 
-      <SidebarFooter collapsed={collapsed} />
+      <SidebarFooter collapsed={collapsed} account={false} />
     </div>
   );
 };

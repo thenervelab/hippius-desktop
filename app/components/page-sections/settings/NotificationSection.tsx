@@ -1,11 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useMemo } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
 import { AppWindow, Mail } from "lucide-react";
 import { toast } from "sonner";
 
-import { Button } from "@/components/ui/button";
 import ToggleSwitch from "@/components/ui/ToggleSwitch";
 import { useNotificationPreferences } from "@/app/lib/hooks/useNotificationPreferences";
 import { notificationCategoryLabel } from "@/app/lib/helpers/notificationCategories";
@@ -21,6 +20,7 @@ import { useWalletAuth } from "@/lib/wallet-auth-context";
 import { cn } from "@/lib/utils";
 import { SettingGroup, SettingLoadError, SettingNote, SettingRow, SettingRowsSkeleton } from "./SettingRow";
 import ShareLinkEmailsSetting from "./ShareLinkEmailsSetting";
+import { useInstantSave } from "./useInstantSave";
 
 /**
  * What each kind of notification is about, in a few words. Rust's own line
@@ -40,193 +40,124 @@ const EMAIL_ITEMS: { key: keyof EmailSettings; label: string }[] = [
   { key: "marketing_emails", label: "Marketing emails & newsletter" },
 ];
 
-const EMPTY_EMAIL: EmailSettings = {
-  email_enabled: false,
-  low_credit_alerts: false,
-  zero_balance_alerts: false,
-  file_status_updates: false,
-  marketing_emails: false,
-};
+const saveFailed = () => toast.error("Couldn't save that. Try again.");
 
-/**
- * In the app and by email: changed together and saved with Save changes.
- * The bar with that button stays at the bottom of the window while these two
- * are on screen, so a change made at the top never looks saved when it is
- * not. Emails about share links save as they change, so they sit below it.
- */
+/** In the app and by email. Every switch saves as it changes. */
 export default function NotificationSection() {
-  const { preferences, loading: preferencesLoading, loadPreferences, savePreferences } = useNotificationPreferences();
-  const refreshEnabledTypes = useSetAtom(refreshEnabledTypesAtom);
-  const refreshNotifications = useSetAtom(refreshNotificationsAtom);
-  const [localPrefs, setLocalPrefs] = useState<Record<string, boolean>>({});
-
-  const { oauthSession } = useWalletAuth();
-  const { settings, error: emailError, refetch, updateSettings, isUpdating } = useNotificationSettings();
-  const [localEmail, setLocalEmail] = useState<EmailSettings>(EMPTY_EMAIL);
-
-  const [isSaving, setIsSaving] = useState(false);
-  // Emails about share links, once the server sends them.
   const shareEmails = useAtomValue(shareNotificationsEnabledAtom);
-
-  const isAccessKeyLogin = oauthSession?.provider === "mnemonic";
-  const requiresOAuthLogin = isAccessKeyLogin || !oauthSession?.token;
-
-  useEffect(() => {
-    if (preferences.length > 0) {
-      setLocalPrefs(
-        preferences.reduce(
-          (acc, p) => ({ ...acc, [p.id]: p.enabled }),
-          {} as Record<string, boolean>
-        )
-      );
-    }
-  }, [preferences]);
-
-  useEffect(() => {
-    if (settings) setLocalEmail(settings);
-  }, [settings]);
-
-  const hasChanged =
-    preferences.some((p) => p.id in localPrefs && localPrefs[p.id] !== p.enabled) ||
-    (!requiresOAuthLogin &&
-      settings != null &&
-      (Object.keys(EMPTY_EMAIL) as (keyof EmailSettings)[]).some(
-        (k) => localEmail[k] !== settings[k]
-      ));
-
-  const handleCancel = () => {
-    setLocalPrefs(
-      preferences.reduce(
-        (acc, p) => ({ ...acc, [p.id]: p.enabled }),
-        {} as Record<string, boolean>
-      )
-    );
-    if (settings) setLocalEmail(settings);
-  };
-
-  const handleSave = async () => {
-    setIsSaving(true);
-    try {
-      const prefsOk = await savePreferences(localPrefs);
-      if (!prefsOk) {
-        toast.error("Failed to save notification preferences");
-        return;
-      }
-      // Only what was read can be written back: with the email settings not
-      // loaded, `localEmail` is all off and would switch every email off.
-      if (!requiresOAuthLogin && settings) {
-        await updateSettings(localEmail);
-      }
-      await refreshEnabledTypes();
-      await refreshNotifications();
-      toast.success("Notification settings saved");
-    } catch {
-      toast.error("Failed to save notification settings");
-    } finally {
-      setIsSaving(false);
-    }
-  };
-
-  const busy = isSaving || isUpdating;
-
   return (
     <>
-      <div className="flex w-full min-w-0 flex-col">
-        <SettingGroup label="In the app" icon={<AppWindow aria-hidden strokeWidth={1.5} />}>
-          {preferences.length > 0 ? (
-            preferences.map((item) => {
-              const title = notificationCategoryLabel(item.label);
-              return (
-                <SettingRow
-                  key={item.id}
-                  title={title}
-                  description={PREFERENCE_LINES[item.id] ?? item.description}
-                  control={
-                    <ToggleSwitch
-                      ariaLabel={`${title} notifications`}
-                      checked={localPrefs[item.id] ?? false}
-                      onChange={(checked) => setLocalPrefs((prev) => ({ ...prev, [item.id]: checked }))}
-                    />
-                  }
-                />
-              );
-            })
-          ) : preferencesLoading ? (
-            <SettingRowsSkeleton rows={4} label="Loading notification settings" />
-          ) : (
-            <SettingLoadError onRetry={() => void loadPreferences()}>
-              Couldn&apos;t load your notification settings.
-            </SettingLoadError>
-          )}
-        </SettingGroup>
-
-        <SettingGroup label="Email" icon={<Mail aria-hidden strokeWidth={1.5} />}>
-          {requiresOAuthLogin ? (
-            <SettingNote>Sign in with Apple, Google or GitHub to manage email notifications.</SettingNote>
-          ) : settings ? (
-            <>
-              <SettingRow
-                title="Email notifications"
-                control={
-                  <ToggleSwitch
-                    ariaLabel="Email notifications"
-                    checked={localEmail.email_enabled}
-                    onChange={(checked) => setLocalEmail((prev) => ({ ...prev, email_enabled: checked }))}
-                  />
-                }
-              />
-              {EMAIL_ITEMS.map(({ key, label }) => (
-                <SettingRow
-                  key={key}
-                  sub
-                  title={<span className={cn(!localEmail.email_enabled && "opacity-50")}>{label}</span>}
-                  control={
-                    <ToggleSwitch
-                      ariaLabel={label}
-                      checked={localEmail[key]}
-                      disabled={!localEmail.email_enabled}
-                      onChange={(checked) => setLocalEmail((prev) => ({ ...prev, [key]: checked }))}
-                    />
-                  }
-                />
-              ))}
-            </>
-          ) : emailError ? (
-            <SettingLoadError onRetry={() => void refetch()}>Couldn&apos;t load your email settings.</SettingLoadError>
-          ) : (
-            <SettingRowsSkeleton rows={4} label="Loading email settings" />
-          )}
-        </SettingGroup>
-
-        {/* On the page's own colour, so the rows pass under it. On the left,
-            clear of the sync panel in the bottom right corner. */}
-        <div className="sticky bottom-0 z-1 flex flex-wrap items-center gap-2 border-t border-drive-border bg-grey-light-200 px-4 py-3 dark:bg-black-900">
-          <Button
-            type="button"
-            variant="secondary"
-            size="xs"
-            onClick={handleCancel}
-            disabled={busy || !hasChanged}
-          >
-            Cancel
-          </Button>
-          <Button
-            type="button"
-            variant="primary"
-            size="xs"
-            onClick={() => void handleSave()}
-            disabled={busy || !hasChanged}
-            loading={busy}
-          >
-            {busy ? "Saving..." : "Save changes"}
-          </Button>
-          <span role="status" className="text-body-03 text-drive-text-muted">
-            {hasChanged && !busy ? "You have unsaved changes." : ""}
-          </span>
-        </div>
-      </div>
-
+      <InAppGroup />
+      <EmailGroup />
       {shareEmails && <ShareLinkEmailsSetting />}
     </>
+  );
+}
+
+/** Which kinds of notification this computer shows. */
+function InAppGroup() {
+  const { preferences, loading, loadPreferences, savePreferences } = useNotificationPreferences();
+  const refreshEnabledTypes = useSetAtom(refreshEnabledTypesAtom);
+  const refreshNotifications = useSetAtom(refreshNotificationsAtom);
+
+  const saved = useMemo(
+    () => (preferences.length > 0 ? Object.fromEntries(preferences.map((p) => [p.id, p.enabled])) : null),
+    [preferences],
+  );
+  const { shown, change } = useInstantSave<Record<string, boolean>>(
+    saved,
+    async (next) => {
+      if (!(await savePreferences(next))) throw new Error("not saved");
+      // The bell and the Notifications page list only the kinds that are on.
+      void Promise.resolve(refreshEnabledTypes()).then(() => refreshNotifications()).catch(() => undefined);
+    },
+    saveFailed,
+  );
+
+  return (
+    <SettingGroup label="In the app" icon={<AppWindow aria-hidden strokeWidth={1.5} />}>
+      {shown ? (
+        preferences.map((item) => {
+          const title = notificationCategoryLabel(item.label);
+          return (
+            <SettingRow
+              key={item.id}
+              title={title}
+              description={PREFERENCE_LINES[item.id] ?? item.description}
+              control={
+                <ToggleSwitch
+                  ariaLabel={`${title} notifications`}
+                  checked={shown[item.id] ?? false}
+                  onChange={(checked) => change({ [item.id]: checked })}
+                />
+              }
+            />
+          );
+        })
+      ) : loading ? (
+        <SettingRowsSkeleton rows={4} label="Loading notification settings" />
+      ) : (
+        <SettingLoadError onRetry={() => void loadPreferences()}>
+          Couldn&apos;t load your notification settings.
+        </SettingLoadError>
+      )}
+    </SettingGroup>
+  );
+}
+
+/** The account's emails: one switch for all of them, then one for each. */
+function EmailGroup() {
+  const { oauthSession } = useWalletAuth();
+  const { settings, error, refetch, updateSettings } = useNotificationSettings();
+  // Only what was read can be written back: until then there is nothing to
+  // change, so a save can never switch off emails it did not know about.
+  const { shown, change } = useInstantSave<EmailSettings>(
+    settings ?? null,
+    async (next) => {
+      await updateSettings(next);
+    },
+    saveFailed,
+  );
+
+  const requiresOAuthLogin = oauthSession?.provider === "mnemonic" || !oauthSession?.token;
+
+  return (
+    <SettingGroup label="Email" icon={<Mail aria-hidden strokeWidth={1.5} />}>
+      {requiresOAuthLogin ? (
+        <SettingNote>Sign in with Apple, Google or GitHub to manage email notifications.</SettingNote>
+      ) : shown ? (
+        <>
+          <SettingRow
+            title="Email notifications"
+            control={
+              <ToggleSwitch
+                ariaLabel="Email notifications"
+                checked={shown.email_enabled}
+                onChange={(email_enabled) => change({ email_enabled })}
+              />
+            }
+          />
+          {EMAIL_ITEMS.map(({ key, label }) => (
+            <SettingRow
+              key={key}
+              sub
+              title={<span className={cn(!shown.email_enabled && "opacity-50")}>{label}</span>}
+              control={
+                <ToggleSwitch
+                  ariaLabel={label}
+                  checked={shown[key]}
+                  disabled={!shown.email_enabled}
+                  onChange={(checked) => change({ [key]: checked })}
+                />
+              }
+            />
+          ))}
+        </>
+      ) : error ? (
+        <SettingLoadError onRetry={() => void refetch()}>Couldn&apos;t load your email settings.</SettingLoadError>
+      ) : (
+        <SettingRowsSkeleton rows={4} label="Loading email settings" />
+      )}
+    </SettingGroup>
   );
 }

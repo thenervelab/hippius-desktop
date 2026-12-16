@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getVersion } from "@tauri-apps/api/app";
 
+import { CloudDownload } from "lucide-react";
+
 import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import {
@@ -90,7 +92,7 @@ export default function ReleaseChannelSettings() {
   const switchable = current !== null && current !== "staging";
 
   return (
-    <SettingGroup label="Updates" hideLabel>
+    <SettingGroup label="App updates" icon={<CloudDownload aria-hidden strokeWidth={1.5} />}>
       <SettingRow
         title={version ? `Version ${version}` : "Version"}
         control={
@@ -115,12 +117,18 @@ export default function ReleaseChannelSettings() {
             <>
               {channelLine(status)}
               {status && !status.blockedReason && status.current !== "staging" && !status.targetVersion ? (
-                <span className="mt-1 block text-drive-text-muted">Couldn&apos;t check the channel. Try again.</span>
+                <span className="mt-1 flex flex-wrap items-center gap-x-2">
+                  Couldn&apos;t check the channel.
+                  <Button type="button" variant="link" size="mini" className="min-h-6" onClick={load}>
+                    Try again
+                  </Button>
+                </span>
               ) : null}
             </>
           }
           control={
             <SegmentedControl<ReleaseChannel>
+              size="compact"
               ariaLabel="Release channel"
               disabled={!switchable || status?.blockedReason !== null}
               // Selecting the lane already running is a no-op; selecting the

@@ -177,6 +177,7 @@ export function RecordingOptions({
           description="Time to get ready after you press Record."
           control={
             <SegmentedControl
+              size="compact"
               ariaLabel="Recording countdown"
               options={COUNTDOWN_OPTIONS}
               value={String(options.recordCountdownSecs)}
@@ -218,7 +219,7 @@ export default function CaptureOptionsSetting({
 }) {
   const choices = useCaptureChoices();
   return (
-    <div className="divide-y divide-drive-border">
+    <div>
       <SharingOptions choices={choices} />
       <DesktopCopyOptions choices={choices} recording={recording} />
       {recording && <RecordingOptions choices={choices} recordCountdown={recordCountdown} systemAudio={systemAudio} />}

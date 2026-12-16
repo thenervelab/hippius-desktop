@@ -8,9 +8,11 @@ import SyncStatusHandler from "@/app/(pages)/SyncStatusHandler";
 
 interface SidebarFooterProps {
   collapsed: boolean;
+  /** Off in Settings, where the account is at the top. */
+  account?: boolean;
 }
 
-const SidebarFooter: React.FC<SidebarFooterProps> = ({ collapsed }) => {
+const SidebarFooter: React.FC<SidebarFooterProps> = ({ collapsed, account = true }) => {
   return (
     <div
       className={cn(
@@ -30,7 +32,7 @@ const SidebarFooter: React.FC<SidebarFooterProps> = ({ collapsed }) => {
           has the panel closed. Nothing otherwise. */}
       <SyncStatusHandler host="sidebar" />
 
-      <ProfileCard collapsed={collapsed} />
+      {account && <ProfileCard collapsed={collapsed} />}
 
       <div
         className={cn(

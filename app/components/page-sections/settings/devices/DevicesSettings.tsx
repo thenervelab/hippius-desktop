@@ -13,6 +13,7 @@ import { Laptop, MonitorSmartphone, Smartphone } from "lucide-react";
 import ConfirmationDialog from "@/app/components/ConfirmationDialog";
 import { Button } from "@/components/ui/button";
 import { SkeletonBlock } from "@/components/ui/SkeletonLoader";
+import { cn } from "@/lib/utils";
 import { useWalletAuth } from "@/app/lib/wallet-auth-context";
 import {
   listAccountDevices,
@@ -24,7 +25,6 @@ import { SETTING_ROW_CLASS, SettingGroup, SettingLoadError, SettingNote } from "
 import {
   DEVICES_EMPTY,
   DEVICES_LOAD_ERROR,
-  DEVICES_TITLE,
   DEVICES_UNAVAILABLE,
   THIS_DEVICE_PILL,
   UNLINK_BUTTON,
@@ -44,9 +44,12 @@ export function accountDevicesQueryKey(accountId: string | null | undefined) {
 
 const SKELETON_ROWS = 3;
 
+/** A settings row whose icon sits under the panel's own. */
+const DEVICE_ROW_CLASS = cn(SETTING_ROW_CLASS, "pl-2.5");
+
 function DeviceIcon({ kind }: { kind: AccountDevice["kind"] }) {
   const Icon = kind === "phone" ? Smartphone : kind === "computer" ? Laptop : MonitorSmartphone;
-  return <Icon aria-hidden className="mt-0.5 size-[18px] shrink-0 text-drive-icon" strokeWidth={1.5} />;
+  return <Icon aria-hidden className="mt-px size-[18px] shrink-0 text-drive-accent-link" strokeWidth={1.5} />;
 }
 
 function DeviceRow({
@@ -61,21 +64,21 @@ function DeviceRow({
   onUnlink: (device: AccountDevice) => void;
 }) {
   return (
-    <li aria-label={device.label} data-testid="device-row" className={SETTING_ROW_CLASS}>
-      <div className="flex min-w-0 flex-1 basis-[240px] items-start gap-3">
+    <li aria-label={device.label} data-testid="device-row" className={DEVICE_ROW_CLASS}>
+      <div className="flex min-w-0 flex-1 basis-[240px] items-start gap-2">
         <DeviceIcon kind={device.kind} />
         <div className="flex min-w-0 flex-1 flex-col">
           <div className="flex min-w-0 items-center gap-2">
-            <p title={device.label} className="truncate text-body-02 text-drive-text">
+            <p title={device.label} className="truncate text-body-03 text-drive-text">
               {device.label}
             </p>
             {device.isThisDevice && (
-              <span className="shrink-0 rounded-full bg-drive-accent-soft px-2 text-body-04 text-drive-accent-link">
+              <span className="shrink-0 inline-flex h-5 items-center rounded-full bg-drive-accent-soft px-[7px] text-[10px] font-semibold leading-none tracking-[-0.2px] text-drive-accent-link">
                 {THIS_DEVICE_PILL}
               </span>
             )}
           </div>
-          <p className="text-body-03 text-drive-text-muted">{deviceSubtitle(device)}</p>
+          <p className="text-body-04 text-drive-text-muted">{deviceSubtitle(device)}</p>
         </div>
       </div>
       {!device.isThisDevice && (
@@ -97,14 +100,14 @@ function DeviceRow({
 
 function SkeletonRows() {
   return (
-    <ul aria-busy="true" aria-label="Loading devices" className="divide-y divide-drive-border">
+    <ul aria-busy="true" aria-label="Loading devices">
       {Array.from({ length: SKELETON_ROWS }, (_, i) => (
-        <li key={i} data-testid="device-row-skeleton" className={SETTING_ROW_CLASS}>
-          <div className="flex items-start gap-3">
-            <SkeletonBlock className="mt-0.5 size-[18px]" />
+        <li key={i} data-testid="device-row-skeleton" className={DEVICE_ROW_CLASS}>
+          <div className="flex items-start gap-2">
+            <SkeletonBlock className="mt-px size-[18px]" />
             <div className="flex flex-col gap-2 py-1">
-              <SkeletonBlock className="h-4 w-40" />
-              <SkeletonBlock className="h-3 w-32" />
+              <SkeletonBlock className="h-3.5 w-40" />
+              <SkeletonBlock className="h-2.5 w-32" />
             </div>
           </div>
           <SkeletonBlock className="h-[30px] w-[66px]" />
@@ -163,7 +166,7 @@ export default function DevicesSettings() {
     body = <SettingNote role="status">{DEVICES_EMPTY}</SettingNote>;
   } else {
     body = (
-      <ul className="divide-y divide-drive-border">
+      <ul>
         {query.data.devices.map((device) => (
           <DeviceRow
             key={device.deviceId}
@@ -181,7 +184,7 @@ export default function DevicesSettings() {
 
   return (
     <>
-      <SettingGroup label={DEVICES_TITLE} hideLabel>
+      <SettingGroup label="Linked devices" icon={<MonitorSmartphone aria-hidden strokeWidth={1.5} />}>
         {body}
       </SettingGroup>
 

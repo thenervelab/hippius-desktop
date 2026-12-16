@@ -4,54 +4,49 @@ import { RotateCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SkeletonBlock } from "@/components/ui/SkeletonLoader";
 import ToggleSwitch from "@/components/ui/ToggleSwitch";
+import DriveListCard from "@/components/page-sections/drive/folder-list/DriveListCard";
 import { cn } from "@/lib/utils";
 
 /**
- * The pieces every Settings section is built from, after the web Drive's
- * Settings: groups ruled off from each other across the page, each a small
- * label over its rows; and a row, with the setting's name and one short line
+ * The pieces every Settings section is built from: the panel My Drive lists
+ * its folders in, and a row in it, with the setting's name and one short line
  * on the left and its control on the right.
  */
 
 /**
- * The widest a group's rows get. On a wide window the rule runs across the
- * page but a switch stays near its own words.
+ * A Settings page: My Drive's 12px gutters, and its width at the design's
+ * window size (1283px) as the widest a panel gets, so on a large screen a
+ * switch stays within reach of its own words.
  */
-export const SETTINGS_COLUMN_CLASS = "w-full max-w-[720px]";
+export const SETTINGS_PAGE_CLASS = "flex w-full min-w-0 max-w-[1307px] flex-col pb-8";
 
-/** One group: its label, then rows divided by hairlines. */
+/** One group of settings: a panel with its icon and name, then its rows. */
 export function SettingGroup({
   label,
   icon,
-  hideLabel = false,
   children,
 }: {
   label: string;
   /** Drawn before the label, 18px. */
-  icon?: ReactNode;
-  /** For a section with one group, where the page's heading already says it. */
-  hideLabel?: boolean;
+  icon: ReactNode;
   children: ReactNode;
 }) {
   return (
-    <section
-      aria-label={label}
-      className="flex w-full min-w-0 flex-col gap-2.5 border-t border-drive-border px-4 py-5"
-    >
-      {!hideLabel && (
-        <div className="flex items-center gap-2 text-drive-accent-link [&_svg]:size-[18px] [&_svg]:shrink-0">
-          {icon}
-          <h2 className="font-mono text-mono-label uppercase">{label}</h2>
-        </div>
-      )}
-      <div className={cn(SETTINGS_COLUMN_CLASS, "divide-y divide-drive-border")}>{children}</div>
+    <section aria-label={label} className="w-full min-w-0 [&_h2]:leading-5">
+      <DriveListCard label={label} icon={<span className="inline-flex [&_svg]:size-[18px]">{icon}</span>}>
+        {children}
+      </DriveListCard>
     </section>
   );
 }
 
-/** A row's box, for a list that draws its own rows (Devices). */
+/**
+ * A row's box, for a list that draws its own rows (Devices). Its words start
+ * under the panel's name, past the icon; a line above each row but the first
+ * starts there too.
+ */
 export const SETTING_ROW_CLASS =
-  "flex w-full min-w-0 flex-wrap items-center justify-between gap-x-6 gap-y-3 py-3.5 first:pt-0 last:pb-0";
+  "relative flex min-h-[52px] w-full min-w-0 flex-wrap items-center justify-between gap-x-6 gap-y-2 py-2.5 pl-9 pr-2.5 before:absolute before:left-9 before:right-0 before:top-0 before:h-px before:bg-drive-border first:before:hidden";
 
 /**
  * A setting: its name over one line of what it does, and its control at the
@@ -93,12 +88,16 @@ export function SettingRow({
       role={group ? "group" : undefined}
       aria-label={group && typeof title === "string" ? title : undefined}
       data-setting-row={sub ? "sub" : "top"}
-      className={cn(SETTING_ROW_CLASS, sub && "pl-6", toggle && !toggle.props.disabled && "cursor-pointer")}
+      className={cn(
+        SETTING_ROW_CLASS,
+        sub && "pl-14 before:left-14",
+        toggle && !toggle.props.disabled && "cursor-pointer transition-colors hover:bg-drive-row-unread",
+      )}
     >
       <div className="flex min-w-0 flex-1 basis-[240px] flex-col">
-        <p className="break-words text-body-02 text-drive-text">{title}</p>
+        <p className="break-words text-body-03 text-drive-text">{title}</p>
         {description && (
-          <div id={descriptionId} className="text-body-03 text-drive-text-muted">
+          <div id={descriptionId} className="max-w-[640px] text-body-04 text-drive-text-muted">
             {description}
           </div>
         )}
@@ -114,7 +113,7 @@ export function SettingRow({
 /** A quiet line inside a group: a note, an empty list. */
 export function SettingNote({ role, children }: { role?: "status"; children: ReactNode }) {
   return (
-    <p role={role} className="py-3.5 text-body-03 text-drive-text-muted first:pt-0 last:pb-0">
+    <p role={role} className="py-4 pl-9 pr-2.5 text-body-03 text-drive-text-muted">
       {children}
     </p>
   );
@@ -145,10 +144,10 @@ export function SettingLoadError({
 const rowBones = (
   <>
     <div className="flex min-w-0 flex-col gap-2 py-1">
-      <SkeletonBlock className="h-4 w-44 max-w-full" />
-      <SkeletonBlock className="h-3 w-64 max-w-full" />
+      <SkeletonBlock className="h-3.5 w-44 max-w-full" />
+      <SkeletonBlock className="h-2.5 w-64 max-w-full" />
     </div>
-    <SkeletonBlock className="h-5 w-9" />
+    <SkeletonBlock className="h-[19px] w-[22px]" />
   </>
 );
 
@@ -164,7 +163,7 @@ export function SettingRowSkeleton({ label = "Loading" }: { label?: string }) {
 /** Where a group's rows will be while they load. */
 export function SettingRowsSkeleton({ rows = 1, label = "Loading" }: { rows?: number; label?: string }) {
   return (
-    <div role="status" aria-busy="true" aria-label={label} className="divide-y divide-drive-border">
+    <div role="status" aria-busy="true" aria-label={label}>
       {Array.from({ length: rows }, (_, i) => (
         <div key={i} className={SETTING_ROW_CLASS}>
           {rowBones}

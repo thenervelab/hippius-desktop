@@ -23,6 +23,7 @@ const calls = (command: string) => tauri.core.invoke.mock.calls.filter(([c]) => 
 
 async function typeNew() {
   render(<CustomizeRPC />);
+  fireEvent.click(await screen.findByRole("button", { name: "Edit RPC endpoint" }));
   const field = await screen.findByRole("textbox", { name: "RPC endpoint" });
   expect(field).toHaveValue(NOW);
   fireEvent.change(field, { target: { value: NEW } });
@@ -61,6 +62,8 @@ describe("the RPC endpoint", () => {
     fireEvent.click(Array.from(dialog.querySelectorAll("button")).find((b) => b.textContent === "Cancel")!);
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(calls("update_wss_endpoint_command")).toEqual([]);
+    // What was typed is still there to correct.
+    expect(screen.getByRole("textbox", { name: "RPC endpoint" })).toHaveValue(NEW);
   });
 
   it("says what is wrong with one that does not answer, and asks for nothing", async () => {
@@ -80,6 +83,6 @@ describe("the RPC endpoint", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't load your RPC endpoint.");
     tauri.onInvoke("get_wss_endpoint", () => NOW);
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-    expect(await screen.findByRole("textbox", { name: "RPC endpoint" })).toHaveValue(NOW);
+    expect(await screen.findByText(NOW)).toBeInTheDocument();
   });
 });
