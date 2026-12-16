@@ -3,13 +3,11 @@ import {
     Document,
     Video,
     Image,
-    ImageWhite,
     PDF,
     Presentation,
     Sheet,
     SVG,
     Terminal,
-    TerminalWhite,
     EC,
     File,
     Folder2,
@@ -91,50 +89,5 @@ export const getFileIcon = (fileType: FileTypes | undefined, isFolder: boolean):
             return { icon: Terminal, color: "text-drive-type-sql" };
         default:
             return { icon: File, color: "text-primary-70 fill-primary-60" };
-    }
-}
-
-// Get icon for thumbnails/white icons (used in FileTypeIcon)
-export const getFileIconForThumbnail = (fileType: FileTypes | undefined, isFolder: boolean): {
-    icon: React.FC<Record<string, unknown>>;
-    color?: string;
-} => {
-    if (isFolder) {
-        return { icon: Folder2, color: "fill-white" };
-    }
-
-    switch (fileType) {
-        case "video":
-            return { icon: Video };
-        case "audio":
-            return { icon: Note, color: "fill-white" };
-        case "ec":
-            return { icon: EC, color: "fill-white" };
-        case "document":
-            return { icon: File, color: "fill-white" };
-        case "PDF":
-            return { icon: PDF };
-        case "PPT":
-            return { icon: Presentation };
-        case "XLS":
-            return { icon: Sheet };
-        case "code":
-            return { icon: TerminalWhite };
-        case "svg":
-            return { icon: SVG };
-        case "doc":
-            return { icon: Document };
-        case "image":
-            return { icon: ImageWhite };
-        case "archive":
-            return { icon: Zip, color: "fill-white" };
-        case "disk_image":
-            return { icon: File, color: "fill-white" };
-        case "markdown":
-            return { icon: DocumentText, color: "fill-white" };
-        case "sql":
-            return { icon: TerminalWhite };
-        default:
-            return { icon: File, color: "fill-white" };
     }
 }

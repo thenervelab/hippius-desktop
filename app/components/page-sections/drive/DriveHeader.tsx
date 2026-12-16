@@ -199,9 +199,15 @@ const DriveHeader: FC<DriveHeaderProps> = ({
     push("/files");
   };
 
-  // On the Drive page the trail is the page's title. A page with a title of
-  // its own (Captures, Shared Drives, Starred) keeps it as a small line.
-  const trailIsPageTitle = !hideBreadcrumbRoot && !breadcrumbRootLabel;
+  // At the root of a page pinned to one drive (Captures) the top bar already
+  // says where this is: no trail, and no menu, whose one item there is the
+  // sidebar's Shared.
+  const atPinnedRoot = hideBreadcrumbRoot && breadcrumbSegments.length <= 1;
+
+  // What the panel's search looks through, which tells it from the top bar's
+  // search of every drive. Inside a folder synced here it is that folder and
+  // what is under it; anything else is searched by drive.
+  const searchPlaceholder = isNested && !hideUploads ? "Search this folder" : "Search this drive";
 
   // Whether this view takes uploads through the local dialogs.
   const uploadAction = resolveUploadAction({
@@ -241,6 +247,13 @@ const DriveHeader: FC<DriveHeaderProps> = ({
     />
   );
 
+  const folderMenu = (
+    <OpenFolderMenu
+      onDownloadFolder={isNested ? onDownloadFolder : undefined}
+      isDownloadingFolder={isDownloadingFolder}
+    />
+  );
+
   const viewModeToggle = <ViewModeToggle viewMode={viewMode} setViewMode={setViewMode} />;
 
   return (
@@ -275,22 +288,20 @@ const DriveHeader: FC<DriveHeaderProps> = ({
           <div
             className={cn(
               "flex w-full min-w-0 flex-wrap items-center gap-x-4 gap-y-2",
-              trailIsPageTitle ? "pb-5 pt-3" : "pb-3",
+              atPinnedRoot ? "pb-3 pt-2" : "pb-5 pt-3",
             )}
           >
             <div className="flex min-w-0 flex-wrap items-center gap-2">
-              <SyncFolderBreadcrumb
-                segments={breadcrumbSegments}
-                onLocalClick={onBreadcrumbLocalClick ?? (() => {})}
-                hideRoot={hideBreadcrumbRoot}
-                rootLabel={breadcrumbRootLabel}
-                asPageTitle={trailIsPageTitle}
-                className="mt-0 mb-0"
-              />
-              <OpenFolderMenu
-                onDownloadFolder={isNested ? onDownloadFolder : undefined}
-                isDownloadingFolder={isDownloadingFolder}
-              />
+              {!atPinnedRoot && (
+                <SyncFolderBreadcrumb
+                  segments={breadcrumbSegments}
+                  onLocalClick={onBreadcrumbLocalClick ?? (() => {})}
+                  hideRoot={hideBreadcrumbRoot}
+                  rootLabel={breadcrumbRootLabel}
+                  className="mt-0 mb-0"
+                />
+              )}
+              {!atPinnedRoot && folderMenu}
               <DriveSharingHeaderMark
                 label={openDriveLabel}
                 displayName={openDriveDisplayName}
@@ -311,6 +322,9 @@ const DriveHeader: FC<DriveHeaderProps> = ({
                 {/* The Captures page is where captures are taken, so it keeps
                     its own buttons. */}
                 {hideBreadcrumbRoot && <CaptureButtons />}
+                {/* At the root of Captures the menu sits with those buttons,
+                    so no row holds only the menu. */}
+                {atPinnedRoot && isNested && onDownloadFolder && folderMenu}
                 {startSyncing}
               </div>
             ) : null}
@@ -348,7 +362,7 @@ const DriveHeader: FC<DriveHeaderProps> = ({
                 <SearchInput
                   value={searchTerm}
                   onChange={handleSearchChange}
-                  placeholder="Search file"
+                  placeholder={searchPlaceholder}
                   className="w-[180px]"
                 />
                 {refreshButton}

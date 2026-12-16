@@ -17,9 +17,9 @@ const MAX_GIF_BYTES = 4.5 * 1024 * 1024;
 describe("sign-in slides", () => {
   it("are about Drive, one benefit each, in order", () => {
     expect(SWIPE_CONTENT.map((s) => s.title)).toEqual([
-      "Distributed Storage",
-      "Encrypted on Your Device",
-      "Screen Recording",
+      "Distributed storage",
+      "Encrypted on your device",
+      "Screen recording",
       "Referrals",
     ]);
   });

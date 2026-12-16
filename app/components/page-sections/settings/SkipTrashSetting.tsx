@@ -2,14 +2,13 @@
 
 import { useId } from "react";
 import { useAtomValue } from "jotai";
-import { Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 import ToggleSwitch from "@/components/ui/ToggleSwitch";
 import { driveTrashEnabledAtom } from "@/app/lib/global-atoms/sharesAtoms";
 import { useSkipTrash } from "@/app/lib/trash/deleteMode";
 import { errorMessage } from "@/app/lib/utils/errorUtils";
-import { SettingGroup, SettingRow } from "./SettingRow";
+import { SettingRow } from "./SettingRow";
 
 const TITLE = "Skip Trash when deleting";
 
@@ -26,23 +25,21 @@ export default function SkipTrashSetting() {
   const descriptionId = useId();
   if (!trashEnabled) return null;
   return (
-    <SettingGroup label="Trash" icon={<Trash2 aria-hidden strokeWidth={1.5} />}>
-      <SettingRow
-        title={TITLE}
-        description="Items you delete from your own drives are removed for good."
-        descriptionId={descriptionId}
-        control={
-          <ToggleSwitch
-            ariaLabel={TITLE}
-            ariaDescribedBy={descriptionId}
-            checked={skipTrash}
-            disabled={!loaded}
-            onChange={(value) =>
-              void setSkipTrash(value).catch((err) => toast.error(errorMessage(err) || "Couldn't save that."))
-            }
-          />
-        }
-      />
-    </SettingGroup>
+    <SettingRow
+      title={TITLE}
+      description="Items you delete from your own drives are removed for good."
+      descriptionId={descriptionId}
+      control={
+        <ToggleSwitch
+          ariaLabel={TITLE}
+          ariaDescribedBy={descriptionId}
+          checked={skipTrash}
+          disabled={!loaded}
+          onChange={(value) =>
+            void setSkipTrash(value).catch((err) => toast.error(errorMessage(err) || "Couldn't save that."))
+          }
+        />
+      }
+    />
   );
 }

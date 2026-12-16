@@ -6,6 +6,7 @@ import {
   initialDriveView,
   isDriveOpenInUrl,
   isInsidePinnedFolder,
+  isPathInside,
   isPinnedRoot,
   openSubfolderInDrive,
   pinnedFolderHref,
@@ -285,5 +286,15 @@ describe("a Captures page rooted at a folder inside a drive", () => {
     expect(isPinnedRoot(SYNCED, null)).toBe(false);
     expect(isPinnedRoot({ label: "Hippius Captures", remote: false }, null)).toBe(true);
     expect(isPinnedRoot(null, null)).toBe(false);
+  });
+});
+
+describe("which drive a folder on disk belongs to", () => {
+  it("compares whole folder names", () => {
+    expect(isPathInside("/Users/me/Work", "/Users/me/Work")).toBe(true);
+    expect(isPathInside("/Users/me/Work/Reports", "/Users/me/Work/")).toBe(true);
+    expect(isPathInside("C:\\Work\\Reports", "C:\\Work")).toBe(true);
+    expect(isPathInside("/Users/me/Work 2/Reports", "/Users/me/Work")).toBe(false);
+    expect(isPathInside("/Users/me/Work", "")).toBe(false);
   });
 });
