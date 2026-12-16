@@ -49,7 +49,9 @@ interface TicketsTableProps {
   isRefreshing?: boolean;
   onViewMessages?: (ticket: SupportTicket) => void;
   onCloseTicket?: (ticket: SupportTicket) => void;
-  /** Click handler for the "+ New Ticket" CTA inside the empty state. */
+  /** The rows are what a search found, so none means no match. */
+  isSearching?: boolean;
+  /** Click handler for the "+ New ticket" CTA inside the empty state. */
   onCreateTicket?: () => void;
   /** Reads the tickets again after a failed load. */
   onRetry?: () => void;
@@ -70,6 +72,7 @@ const TicketsTable: React.FC<TicketsTableProps> = ({
   onCloseTicket,
   onCreateTicket,
   onRetry,
+  isSearching = false,
 }) => {
   const columns = useMemo(
     () => [
@@ -248,11 +251,18 @@ const TicketsTable: React.FC<TicketsTableProps> = ({
 
   // ── Empty state ────────────────────────────────────────────────────────
   if (!data || data.length === 0) {
+    if (isSearching) {
+      return (
+        <TableWrapper className="shadow-bevel">
+          <p className="px-6 py-14 text-center text-body-02 text-drive-text">No tickets match your search</p>
+        </TableWrapper>
+      );
+    }
     return (
       <NoEntriesFound
         title="No support tickets yet"
-        description="Submit a ticket and our team will respond as soon as possible. Click '+ New Ticket' to start a conversation."
-        buttonText="+ New Ticket"
+        description="Write to our team and we will reply here as soon as possible."
+        buttonText="+ New ticket"
         onButtonClick={onCreateTicket}
         cardView={false}
         className="p-4 sm:p-8"
