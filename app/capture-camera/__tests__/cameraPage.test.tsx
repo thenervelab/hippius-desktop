@@ -101,6 +101,10 @@ describe("the camera window's first read", () => {
   it("gives way to an event that arrived first", async () => {
     let answer: (c: CaptureCameraState) => void = () => undefined;
     setup(new Promise<CaptureCameraState>((r) => (answer = r)));
+    // The read is out, and Rust is still on its answer.
+    await waitFor(() =>
+      expect(tauri.core.invoke.mock.calls.some(([command]) => command === "capture_camera_context")).toBe(true),
+    );
     await act(() => tauri.emitEvent("capture_camera_state", { ...BUBBLE, size: "large" }));
     await act(async () => answer({ ...BUBBLE, shape: null }));
     expect(await screen.findByRole("button", { name: "Large camera" })).toHaveAttribute("aria-pressed", "true");
