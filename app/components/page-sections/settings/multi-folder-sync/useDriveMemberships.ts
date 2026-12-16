@@ -1,8 +1,7 @@
 "use client";
 
-// The memberships behind "Shared with me", for the sections that list them
-// (the Shared Drives page, which also reads them for its tab counts, and
-// Settings). It reads the ONE memberships query every other surface reads
+// The memberships behind "Shared with me", for the Shared Drives page, which
+// also reads them for its tab counts. It reads the ONE memberships query every other surface reads
 // (`sharedDriveMembershipsQueryOptions`), so leaving or joining a drive
 // anywhere, which invalidates that query, updates these lists too.
 
@@ -24,16 +23,15 @@ export interface DriveMemberships {
 }
 
 /**
- * The drives shared with this account, when `enabled`. Asked again each
+ * The drives shared with this account. Asked again each
  * time a list mounts, so a page visit shows what the server says now. A
  * passive fetch: a failure is logged and settles as `error`, never a toast.
  */
-export function useDriveMemberships(enabled = true): DriveMemberships {
-  const on = SHARED_DRIVES_ENABLED && enabled;
+export function useDriveMemberships(): DriveMemberships {
   const account = useAccountAddress();
   const { data, error, isError, isFetching, refetch } = useQuery({
     ...sharedDriveMembershipsQueryOptions(account),
-    enabled: on,
+    enabled: SHARED_DRIVES_ENABLED,
     refetchOnMount: "always",
   });
   const [markedUnavailable, setMarkedUnavailable] = useState(false);
@@ -48,14 +46,14 @@ export function useDriveMemberships(enabled = true): DriveMemberships {
   const state = useMemo(
     () =>
       sharedWithMeDataFrom({
-        enabled: on,
+        enabled: SHARED_DRIVES_ENABLED,
         data,
         isError,
         isFetching,
         unavailable: isError && isSharedDrivesUnavailable(error),
         markedUnavailable,
       }),
-    [on, data, isError, isFetching, error, markedUnavailable],
+    [data, isError, isFetching, error, markedUnavailable],
   );
 
   return { data: state, reload, markUnavailable };

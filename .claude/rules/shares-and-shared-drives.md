@@ -331,7 +331,7 @@ under Drive, `featureFlag: "sharedDrives"`; `shared-drives/SharedDrivesView.tsx`
 page does not list drives shared with this account. ONE list, the console's: own drives
 shared as a whole (`isDriveShared`, drawn by the Drive page's `FolderList` with `bare` and
 `markOwned`, the Owner chip), then the drives and folders shared with this account
-(`SharedWithMeSection` with `variant="rows"`, handed the page's `useDriveMemberships` fetch so
+(`SharedWithMeSection`, rows only, handed the page's `useDriveMemberships` fetch so
 the tab counts and the rows read one answer). `useDriveMemberships` reads the ONE memberships
 query (`sharedDriveMembershipsQueryOptions`, also behind the row badges), refetched on mount;
 every leave and join (Manage access, the row menu, Settings, Sync locally) calls
@@ -368,7 +368,7 @@ answers OK, and own-drive resolution is local and lenient, so only the network d
 "Shared with you" is an error on a failed memberships or folder-grant fetch (`useMyFolderGrants`'
 `isError`); a feature-off server is a quiet none. The page's queries run with
 `networkMode: "always"`: they are local IPC calls Rust answers offline, and the default mode pauses
-them while the OS reports no connection, which held the skeleton forever. Copy lives in `sharedDrivesCopy.ts`. Settings keeps `SharedWithMeSection`'s own quiet, rows-only card.
+them while the OS reports no connection, which held the skeleton forever. Copy lives in `sharedDrivesCopy.ts`.
 A row opens its drive ON THIS PAGE, never on `/files` (`sharedDrivesDriveRoute`: browse label,
 `openRemote`, plus `openName`, shown in the breadcrumb only for a shared label,
 `browseNameFromUrl`): the page renders `SharedDriveOpenView` (the Drive container under
