@@ -354,7 +354,7 @@ pub(crate) fn signed_manifest(req: ManifestFields<'_>) -> Manifest {
         timestamp: chrono::Utc::now().timestamp(),
         signature: signature.to_bytes(),
         signing_key: req.signing_key.verifying_key().to_bytes(),
-        path_hash: req.path_hash,
+        path_hash: hcfs_shared::path_hash::PathHash::from_bytes(req.path_hash),
         salted_hash: req.salted_hash,
         // A first upload of this path has no base revision; the server
         // treats it as a new file and rejects a stale one on conflict.
@@ -1483,7 +1483,7 @@ mod tests {
             folder_hash: "0123456789abcdef".to_string(),
             ciphertext_hash: "aa".to_string(),
             size_bytes: 5,
-            path_hash: [7u8; 32],
+            path_hash: hcfs_shared::path_hash::PathHash::from_bytes([7u8; 32]),
             salted_hash: SaltedHash::from_bytes([3u8; 32]),
             revision_seq: 0,
             relative_path: Some("docs/big.bin".to_string()),
