@@ -86,7 +86,7 @@ const PanelBody: React.FC<PanelBodyProps> = ({ file, onClose }) => {
     ? "—"
     : file.size || isKnownEmptyFolder(file)
       ? formatBytesFromBigInt(BigInt(file.size ?? 0))
-      : "Unknown";
+      : "—";
 
   const handleViewOnExplorer = async () => {
     try {
