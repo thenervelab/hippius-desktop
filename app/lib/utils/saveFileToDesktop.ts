@@ -1,9 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-
-/** `AppError::Io` (a missing path), matched on the structured `kind`, as `revealFile` does. */
-function isIoError(error: unknown): boolean {
-  return (error as { kind?: unknown } | null)?.kind === "Io";
-}
+import { isIoError } from "@/app/lib/utils/isIoError";
 
 interface SaveFileToDesktopParams {
   /** The file's path on this computer, tried first (the row's `source`). */
