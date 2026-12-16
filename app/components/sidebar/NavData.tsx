@@ -63,6 +63,8 @@ export interface NavSection {
 }
 
 const ICON_CLASS = "size-[18px]";
+/** On the icons' 24px grid, the 1.5px line the design has at 18px. */
+const ICON_STROKE = 2;
 
 // The product first, then your account, then help: one logic for this
 // sidebar and the console's, with the same names (#1081 in hippius-console).
@@ -83,7 +85,7 @@ export const navSections: NavSection[] = [
         // "My" only because Shared exists beside it.
         label: "My Drive",
         path: "/files",
-        icon: <HardDrive className={ICON_CLASS} strokeWidth={1.5} />,
+        icon: <HardDrive className={ICON_CLASS} strokeWidth={ICON_STROKE} />,
       },
     ],
   },
@@ -100,7 +102,7 @@ export const navSections: NavSection[] = [
         label: "Shared",
         path: "/shared-drives",
         alsoActiveOn: ["/shares"],
-        icon: <Users className={ICON_CLASS} strokeWidth={1.5} />,
+        icon: <Users className={ICON_CLASS} strokeWidth={ICON_STROKE} />,
         featureFlag: "sharedDrives",
       },
       // Right after Shared Drives, as on the web Drive and the phone: what
@@ -109,16 +111,16 @@ export const navSections: NavSection[] = [
       {
         label: "Starred",
         path: STARRED_ROUTE,
-        icon: <Star className={ICON_CLASS} strokeWidth={1.5} />,
+        icon: <Star className={ICON_CLASS} strokeWidth={ICON_STROKE} />,
         // Filled on its own page, as a starred item's mark is.
-        activeIcon: <Star className={ICON_CLASS} strokeWidth={1.5} fill="currentColor" />,
+        activeIcon: <Star className={ICON_CLASS} strokeWidth={ICON_STROKE} fill="currentColor" />,
       },
       // In Drive, as its own row: every capture is a file in a drive, so
       // this reads as a view of Drive.
       {
         label: "Captures",
         path: "/captures",
-        icon: <Camera className={ICON_CLASS} strokeWidth={1.5} />,
+        icon: <Camera className={ICON_CLASS} strokeWidth={ICON_STROKE} />,
         featureFlag: "capture",
       },
       // Last under Drive: where deleted items wait 30 days (the server's
@@ -126,7 +128,7 @@ export const navSections: NavSection[] = [
       {
         label: "Trash",
         path: TRASH_ROUTE,
-        icon: <Trash2 className={ICON_CLASS} strokeWidth={1.5} />,
+        icon: <Trash2 className={ICON_CLASS} strokeWidth={ICON_STROKE} />,
         featureFlag: "trash",
       },
     ],
@@ -151,12 +153,12 @@ export const navSections: NavSection[] = [
       {
         label: "Storage & Plan",
         path: BILLING_ROUTE,
-        icon: <CreditCard className={ICON_CLASS} strokeWidth={1.5} />,
+        icon: <CreditCard className={ICON_CLASS} strokeWidth={ICON_STROKE} />,
       },
       {
         label: "Referrals",
         path: "/referrals",
-        icon: <Share2Icon className={ICON_CLASS} strokeWidth={1.5} />,
+        icon: <Share2Icon className={ICON_CLASS} strokeWidth={ICON_STROKE} />,
         featureFlag: "referrals",
       },
     ],
@@ -168,13 +170,13 @@ export const navSections: NavSection[] = [
       {
         label: "Help",
         path: "/support",
-        icon: <HelpCircle className={ICON_CLASS} strokeWidth={1.5} />,
+        icon: <HelpCircle className={ICON_CLASS} strokeWidth={ICON_STROKE} />,
       },
       // Last, as in the design. It opens Settings where the account menu does.
       {
         label: "Settings",
         path: "/settings",
-        icon: <Settings2 className={ICON_CLASS} strokeWidth={1.5} />,
+        icon: <Settings2 className={ICON_CLASS} strokeWidth={ICON_STROKE} />,
       },
     ],
   },
@@ -187,7 +189,7 @@ export const navSections: NavSection[] = [
       {
         label: "Chat",
         path: "/chat",
-        icon: <MessagesSquare className={ICON_CLASS} strokeWidth={1.5} />,
+        icon: <MessagesSquare className={ICON_CLASS} strokeWidth={ICON_STROKE} />,
         featureFlag: "chat",
       },
     ],

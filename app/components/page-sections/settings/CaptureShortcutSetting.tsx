@@ -293,8 +293,8 @@ export default function CaptureShortcutSetting({
       <span className="text-body-03 text-drive-text-muted">Off</span>
     );
 
-  // The keys, then Change; Reset and Turn off stay quiet beside it, since
-  // they are the rarer choices and Change is the one people come for.
+  // The keys, then Change at the edge, under each other from row to row; Reset
+  // and Turn off stay quiet before them, since they are the rarer choices.
   return (
     <SettingRow
       group
@@ -303,17 +303,6 @@ export default function CaptureShortcutSetting({
       below={alert(error ?? problem)}
       control={
         <>
-          <span className="mr-1">{keysShown}</span>
-          <Button
-            variant="secondary"
-            size="xs"
-            onClick={() => {
-              setError(null);
-              setRecording((r) => !r);
-            }}
-          >
-            {recording ? "Cancel" : "Change"}
-          </Button>
           {!recording && !isDefault && (
             <Button variant="ghost" size="xs" className={QUIET} onClick={() => void save(setting?.defaultAccelerator ?? null)}>
               Reset
@@ -324,6 +313,17 @@ export default function CaptureShortcutSetting({
               Turn off
             </Button>
           )}
+          <span className="mx-1">{keysShown}</span>
+          <Button
+            variant="secondary"
+            size="xs"
+            onClick={() => {
+              setError(null);
+              setRecording((r) => !r);
+            }}
+          >
+            {recording ? "Cancel" : "Change"}
+          </Button>
         </>
       }
     />

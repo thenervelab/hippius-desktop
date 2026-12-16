@@ -342,6 +342,19 @@ export default function FileContextMenu({
         <span>Open</span>
       </Link>
     ),
+    !file.isFolder && driveRoute.showInFolder && (
+      <button
+        key="open-folder"
+        className={menuItemClass}
+        onClick={() => {
+          driveRoute.showInFolder?.(file);
+          onClose();
+        }}
+      >
+        <FolderOpen className="size-4" />
+        <span>Open folder</span>
+      </button>
+    ),
     ...(wholeDrive ? [] : editImage).map((item) => (
       <button key="edit-image" className={menuItemClass} onClick={(e) => item.onItemClick?.(e)}>
         {item.icon}

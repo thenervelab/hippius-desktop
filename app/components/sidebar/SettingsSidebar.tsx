@@ -18,7 +18,8 @@ import {
 } from "lucide-react";
 import { sidebarCollapsedAtom } from "./sideBarAtoms";
 import cn from "@/app/lib/utils/cn";
-import SidebarFooter from "./SidebarFooter";
+import { ACTIVE_PILL, FOCUS_ROW, IDLE_PILL } from "./NavItem";
+import ProfileCard from "@/components/dashboard-title-wrapper/ProfileCard";
 import CustomTooltip2 from "@/components/ui/CustomTooltip2";
 import {
   VPN_FEATURE_ENABLED,
@@ -59,66 +60,66 @@ export const settingsNavItems: SettingsNavItem[] = [
     label: "General",
     section: "general",
     group: "general",
-    icon: <Settings2 className={ICON_CLASS} strokeWidth={1.5} />,
+    icon: <Settings2 className={ICON_CLASS} strokeWidth={2} />,
   },
   {
     label: "Notifications",
     section: "notifications",
     group: "general",
-    icon: <Bell className={ICON_CLASS} strokeWidth={1.5} />,
+    icon: <Bell className={ICON_CLASS} strokeWidth={2} />,
   },
   {
     label: "Synced folders",
     section: "sync",
     group: "general",
-    icon: <FolderSync className={ICON_CLASS} strokeWidth={1.5} />,
+    icon: <FolderSync className={ICON_CLASS} strokeWidth={2} />,
   },
   {
     label: "Screenshots & Recording",
     section: CAPTURE_SETTINGS_SECTION,
     group: "general",
-    icon: <Camera className={ICON_CLASS} strokeWidth={1.5} />,
+    icon: <Camera className={ICON_CLASS} strokeWidth={2} />,
   },
   {
     label: "Security",
     section: "security",
     group: "account",
-    icon: <ShieldCheck className={ICON_CLASS} strokeWidth={1.5} />,
+    icon: <ShieldCheck className={ICON_CLASS} strokeWidth={2} />,
   },
   {
     label: "Devices",
     section: "devices",
     group: "account",
-    icon: <MonitorSmartphone className={ICON_CLASS} strokeWidth={1.5} />,
+    icon: <MonitorSmartphone className={ICON_CLASS} strokeWidth={2} />,
   },
   {
     label: "Updates",
     section: "updates",
     group: "app",
-    icon: <CloudDownload className={ICON_CLASS} strokeWidth={1.5} />,
+    icon: <CloudDownload className={ICON_CLASS} strokeWidth={2} />,
   },
   {
     label: "Network",
     section: "network",
     group: "app",
-    icon: <Network className={ICON_CLASS} strokeWidth={1.5} />,
+    icon: <Network className={ICON_CLASS} strokeWidth={2} />,
   },
   {
     label: "API Token",
     section: "api-key",
     group: "app",
-    icon: <KeyRound className={ICON_CLASS} strokeWidth={1.5} />,
+    icon: <KeyRound className={ICON_CLASS} strokeWidth={2} />,
   },
   {
     label: "VPN",
     section: "vpn",
     group: "app",
-    icon: <Shield className={ICON_CLASS} strokeWidth={1.5} />,
+    icon: <Shield className={ICON_CLASS} strokeWidth={2} />,
   },
 ];
 
 /**
- * The sidebar while Settings is open: Back, then the sections.
+ * The sidebar while Settings is open: Back, the account, then the sections.
  *
  * It fills the shell's sidebar slot, which owns the column's position, width
  * and the title band above it, and fades this in over the main sidebar
@@ -155,7 +156,7 @@ const SettingsSidebar: React.FC = () => {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-transparent">
-      <div className="shrink-0 px-3 pb-2 pt-0.5">
+      <div className="shrink-0 px-3 pb-1">
         <CustomTooltip2 className="w-full" tooltipContent="Back" side="right" disabled={!collapsed}>
           <button
             ref={backRef}
@@ -165,36 +166,41 @@ const SettingsSidebar: React.FC = () => {
             // that page does not open Settings again.
             onClick={() => router.replace(pageBeforeSettings())}
             className={cn(
-              // Glass in every state, not only on hover: it is the way out.
-              "flex w-full items-center gap-1.5 rounded-xl border border-white/60 bg-white/60 p-[9px] text-left text-[16px] font-medium leading-[22px] tracking-[-0.32px] text-drive-text shadow-bevel backdrop-blur-drive transition-colors",
-              "hover:bg-white/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent/40",
+              // Glass in every state, not only on hover: it is the way out. The
+              // size and place of "+ New", so the swap only changes the words.
+              "flex h-10 w-full items-center gap-1.5 rounded-xl border border-white/60 bg-white/60 px-[9px] text-left text-[16px] font-medium leading-5 tracking-[-0.32px] text-drive-text shadow-bevel backdrop-blur-drive transition-colors",
+              "hover:bg-white/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent",
               "dark:border-white/10 dark:bg-white/10 dark:hover:bg-white/15",
               collapsed && "justify-center",
             )}
           >
-            <ChevronLeft aria-hidden className="size-[18px] shrink-0 opacity-70" strokeWidth={1.5} />
+            <ChevronLeft aria-hidden className="size-[18px] shrink-0 opacity-70" strokeWidth={2} />
             {!collapsed && <span className="opacity-70">Back</span>}
           </button>
         </CustomTooltip2>
       </div>
 
+      {/* Whose settings these are. */}
+      <div className={cn("flex shrink-0 flex-col px-3 pb-1 pt-1", collapsed && "items-center")}>
+        <ProfileCard collapsed={collapsed} />
+      </div>
+
       <nav
         aria-label="Settings"
-        className="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden px-3 pb-2 pt-0.5"
+        // The main sidebar's spacing, tighter on a short window.
+        className="flex min-h-0 flex-1 flex-col gap-y-4 overflow-y-auto overflow-x-hidden px-3 pb-3 pt-3 [--nav-gap:12px] [@media(max-height:900px)]:gap-y-2.5 [@media(max-height:900px)]:[--nav-gap:4px]"
       >
         {SETTINGS_NAV_GROUPS.map((group) => {
           const items = visibleItems.filter((item) => item.group === group.key);
           if (items.length === 0) return null;
           return (
-            <div key={group.key} className="flex w-full flex-col gap-y-1.5 pt-[10px]">
+            <div key={group.key} className="flex w-full flex-col gap-y-1.5">
               {!collapsed && (
-                <div className="flex items-center justify-start px-2.5 py-1.5">
-                  <span className="overflow-hidden text-ellipsis whitespace-nowrap font-mono text-mono-group uppercase text-drive-text-label">
-                    {group.label}
-                  </span>
-                </div>
+                <span className="truncate px-2 font-mono text-mono-group uppercase text-drive-text/40 dark:text-drive-text-label">
+                  {group.label}
+                </span>
               )}
-              <div className="flex w-full flex-col gap-y-0.5">
+              <div className="flex w-full flex-col gap-y-[var(--nav-gap)]">
                 {items.map((item) => {
                   const active = activeSection === item.section;
                   return (
@@ -210,12 +216,11 @@ const SettingsSidebar: React.FC = () => {
                         aria-current={active ? "page" : undefined}
                         aria-label={collapsed ? item.label : undefined}
                         onClick={() => router.replace(`/settings?section=${item.section}`)}
+                        // The main sidebar's rows (`NavItem`).
                         className={cn(
-                          // The main sidebar's rows (`NavItem`).
-                          "flex w-full items-center overflow-hidden text-left transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-drive-accent/40",
-                          active
-                            ? "gap-2 rounded-xl bg-white/60 p-[10px] dark:bg-white/20"
-                            : "min-h-8 gap-2.5 rounded-lg px-2 py-1.5 hover:bg-white/30 dark:hover:bg-white/10",
+                          FOCUS_ROW,
+                          "flex h-8 items-center",
+                          active ? cn(ACTIVE_PILL, "gap-2 px-2.5") : cn(IDLE_PILL, "gap-2.5 px-2"),
                           collapsed && "justify-center",
                         )}
                       >
@@ -247,8 +252,6 @@ const SettingsSidebar: React.FC = () => {
           );
         })}
       </nav>
-
-      <SidebarFooter collapsed={collapsed} />
     </div>
   );
 };

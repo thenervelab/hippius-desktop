@@ -22,11 +22,6 @@ vi.mock("@/app/lib/hooks/api/useDriveSummaries", () => ({
     isLoading: false,
     isError: false,
   }),
-  useSourceSummary: () => ({
-    data: { desktop: 4, console: 0, mobile: 0, other: 0, total: 4 },
-    isLoading: false,
-    isError: false,
-  }),
 }));
 
 import StorageOverviewCard from "../storage-overview";
@@ -62,11 +57,19 @@ describe("the storage card over its plan", () => {
     expect(aside.parentElement).toHaveClass("ml-auto");
   });
 
+  it("offers one action and nothing else beside the figure", () => {
+    overview.current = { ...base, percent: 45, overDisplay: null };
+    render(<StorageOverviewCard />);
+    const row = screen.getByTestId("storage-usage-row");
+    expect(row.querySelectorAll("a, button")).toHaveLength(1);
+    expect(row).toHaveTextContent("of 10 GB used");
+  });
+
   it("says nothing beside the figure when within the plan", () => {
     overview.current = { ...base, usedDisplay: "4.50 GB", freeDisplay: "5.50 GB", percent: 45, overDisplay: null };
     render(<StorageOverviewCard />);
     expect(screen.queryByTestId("storage-usage-aside")).toBeNull();
-    // What is left is still stated, under the bars.
-    expect(screen.getByText(/5\.50 GB free/)).toBeInTheDocument();
+    // What is left is what the grey bars are, and what they are called.
+    expect(screen.getByRole("group", { name: /5\.50 GB free/ })).toBeInTheDocument();
   });
 });
