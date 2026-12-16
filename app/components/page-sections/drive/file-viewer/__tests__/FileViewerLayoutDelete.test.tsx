@@ -22,7 +22,10 @@ vi.mock("@/app/lib/hooks/useSharedDriveRoles", () => ({
 }));
 vi.mock("@/app/lib/wallet-auth-context", () => ({ useWalletAuth: () => ({ polkadotAddress: "5Acct" }) }));
 const selectFile = vi.hoisted(() => vi.fn());
-vi.mock("@/app/contexts/FileSelectionContext", () => ({ useFileSelection: () => ({ enterSelectionModeAndSelectFile: selectFile }) }));
+const trashNow = vi.hoisted(() => vi.fn());
+vi.mock("@/app/contexts/FileSelectionContext", () => ({
+  useFileSelection: () => ({ enterSelectionModeAndSelectFile: selectFile, trashNowRef: { current: trashNow } }),
+}));
 vi.mock("../FileViewerThumbnailStrip", () => ({ default: () => null }));
 vi.mock("../FileViewerTitle", () => ({ default: () => null }));
 // The viewer's Copy link is covered by FileViewerLayoutCopyLink.test.tsx.
@@ -43,13 +46,13 @@ const remoteFile = {
   isAssigned: true,
 } as unknown as FormattedUserFile;
 
-function show(trash: boolean, onClose: () => void = () => {}) {
+function show(trash: boolean, onClose: () => void = () => {}, skipTrash = false) {
   const store = createStore();
   store.set(serverCapabilitiesAtom, { drive_trash: trash } as never);
   store.set(deleteRulesAtom, {
     address: "5Acct",
-    skipTrash: false,
-    drives: [{ label: "archive", canDeleteForever: true, skipsTrash: false }],
+    skipTrash,
+    drives: [{ label: "archive", canDeleteForever: true, skipsTrash: skipTrash }],
     at: Date.now(),
   });
   render(
@@ -65,6 +68,7 @@ beforeEach(() => {
   window.scrollTo = vi.fn() as unknown as typeof window.scrollTo;
   memberLabels.set = new Set();
   selectFile.mockClear();
+  trashNow.mockClear();
   vi.mocked(invoke).mockClear();
 });
 
@@ -86,16 +90,26 @@ describe("the viewer's Delete on a file browsed from the server", () => {
   });
 });
 
-// Move to Trash in the viewer closes it and ticks the file in the drive view
-// behind, whose selection bar does the moving, so more files can be added
-// first. Nothing is moved from the viewer itself.
-describe("the viewer's Move to Trash", () => {
-  it("selects the file for the selection bar and moves nothing", () => {
+// The viewer closes, and the drive view behind does the moving: its toast
+// and its Undo outlive the viewer. A permanent delete ticks the file there
+// instead, where the selection bar asks first.
+describe("the viewer's delete", () => {
+  it("hands a Move to Trash to the drive view behind, at once", () => {
     const onClose = vi.fn();
     show(true, onClose);
     chooseFromMoreMenu("Move to Trash");
     expect(onClose).toHaveBeenCalled();
+    expect(trashNow).toHaveBeenCalledWith(remoteFile);
+    expect(selectFile).not.toHaveBeenCalled();
+  });
+
+  it("only ticks the file for a Delete forever", () => {
+    const onClose = vi.fn();
+    show(true, onClose, true);
+    chooseFromMoreMenu("Delete forever");
+    expect(onClose).toHaveBeenCalled();
     expect(selectFile).toHaveBeenCalledWith(remoteFile);
+    expect(trashNow).not.toHaveBeenCalled();
     expect(vi.mocked(invoke).mock.calls.map(([cmd]) => cmd)).not.toContain("move_to_trash");
   });
 });

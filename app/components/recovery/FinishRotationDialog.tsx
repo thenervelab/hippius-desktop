@@ -1,12 +1,10 @@
 "use client";
 
 import React, { useCallback, useState } from "react";
-import * as Dialog from "@radix-ui/react-dialog";
 import { toast } from "sonner";
 
-import DialogContainer from "@/components/ui/DialogContainer";
-import { CardButton } from "@/components/ui";
-import * as Typography from "@/components/ui/typography";
+import Dialog from "@/components/ui/Dialog";
+import { Button } from "@/components/ui/button";
 import { resumeRecoveryPasswordRotation } from "@/app/lib/utils/recovery";
 import { PasswordField, errMessage } from "./_shared";
 
@@ -51,38 +49,32 @@ const FinishRotationDialog: React.FC<Props> = ({ open, onOpenChange }) => {
   }, [password, submitting, onOpenChange]);
 
   return (
-    <Dialog.Root open={open} onOpenChange={onOpenChange}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 bg-black/50 z-40" />
-        <DialogContainer className="z-50 w-[420px] max-w-[90vw] !left-1/2 !top-1/2 !bottom-auto !right-auto !-translate-x-1/2 !-translate-y-1/2 p-6">
-          <div className="flex flex-col gap-4">
-            <Typography.H4 className="text-grey-10">Finish password change</Typography.H4>
-            <Typography.P size="sm" className="text-grey-40">
-              Your new password was saved, but this device didn&apos;t
-              finish encrypting local data with it. Re-enter the new password
-              to finish now.
-            </Typography.P>
-
-            <PasswordField
-              label="New password"
-              value={password}
-              onChange={setPassword}
-              errorMessage={error ?? undefined}
-              onSubmit={handleSubmit}
-            />
-
-            <CardButton
-              onClick={handleSubmit}
-              disabled={!password || submitting}
-              loading={submitting}
-              className="self-end"
-            >
-              Finish
-            </CardButton>
-          </div>
-        </DialogContainer>
-      </Dialog.Portal>
-    </Dialog.Root>
+    <Dialog
+      open={open}
+      onClose={() => onOpenChange(false)}
+      title="Finish password change"
+      subtitle="Your new password was saved, but this computer didn't finish updating. Enter it again to finish."
+      footer={
+        <Button
+          type="button"
+          variant="primary"
+          size="compact"
+          onClick={handleSubmit}
+          disabled={!password || submitting}
+          loading={submitting}
+        >
+          Finish
+        </Button>
+      }
+    >
+      <PasswordField
+        label="New password"
+        value={password}
+        onChange={setPassword}
+        errorMessage={error ?? undefined}
+        onSubmit={handleSubmit}
+      />
+    </Dialog>
   );
 };
 

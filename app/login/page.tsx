@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useAtomValue } from "jotai";
 import { LoginForm } from "@/app/components/auth/LoginForm";
 import AuthLayout from "@/components/auth/AuthLayout";
+import { AUTH_BACKDROP_CLASS } from "@/components/auth/authBackdrop";
 import DeviceUnlinkedNotice from "@/components/auth/DeviceUnlinkedNotice";
 import { useWalletAuth } from "@/app/lib/wallet-auth-context";
 import { syncRequiresReauthAtom } from "@/app/lib/global-atoms/unpinAtoms";
@@ -39,7 +40,7 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="fixed inset-0 bg-cover bg-center bg-no-repeat bg-[url('/logged-out-app-background.png')] dark:bg-[url('/logged-out-app-background-dark.png')]">
+    <div className={`fixed inset-0 ${AUTH_BACKDROP_CLASS}`}>
       <AuthLayout hideHeader={hideHeader}>
         <LoginForm onHideHeaderChange={setHideHeader} />
       </AuthLayout>

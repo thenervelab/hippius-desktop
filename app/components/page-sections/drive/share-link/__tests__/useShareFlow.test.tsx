@@ -1,7 +1,7 @@
 // The share dialog's state machine on its own: what is shown before a link is
 // made, which command makes it, and what a new session forgets. The dialog's
 // rendering of it is covered by ShareFileModal.test.
-import type { ReactNode } from "react";
+import { useLayoutEffect, type ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { createStore, Provider } from "jotai";
@@ -249,6 +249,243 @@ describe("a share whose dialog is gone", () => {
     await act(async () => resolve(LINK));
     expect(navigator.clipboard.writeText).not.toHaveBeenCalled();
     expect(vi.mocked(toast.success).mock.calls[0][0]).toBe("A link for \u201cmovie.mov\u201d was created");
+  });
+});
+
+// The dialog is open on one share at a time, and the newest request wins.
+describe("one share owns the dialog", () => {
+  type Flow = () => ReturnType<typeof useShareFlow>;
+  type Store = ReturnType<typeof createStore>;
+  const inFlight = () => new Promise<never>(() => undefined);
+  const A = () => target("a.pdf", { size: 10 });
+  const TRIPS = () => FINDER("req-1", "Trips", { isFolder: true, isFolderCopy: true, sizeBytes: 99 });
+
+  /** Everything the dialog draws about the item is Trips, from Finder. */
+  function expectTripsForm(flow: Flow) {
+    expect(flow().filename).toBe("Trips");
+    expect(flow().source).toMatchObject({
+      previewSubject: { folderLabel: null, fileName: "Trips", isFolder: true },
+      folderKind: "copy",
+      sizeBytes: 99,
+    });
+    expect(flow().state).toEqual({ kind: "choosing" });
+    expect(flow().choosing).toBe("form");
+    expect(flow().existing).toBeNull();
+    expect(flow().onRetry).toBeUndefined();
+  }
+
+  /** Everything the dialog draws about the item is a.pdf, from the app. */
+  function expectFileForm(flow: Flow) {
+    expect(flow().filename).toBe("a.pdf");
+    expect(flow().source).toMatchObject({
+      previewSubject: { folderLabel: "Drive", fileName: "a.pdf", isFolder: false },
+      folderKind: null,
+      sizeBytes: 10,
+      modifiedSecsAgo: null,
+    });
+    expect(flow().state).toEqual({ kind: "choosing" });
+    expect(flow().choosing).toBe("form");
+  }
+
+  it.each<[string, (flow: Flow) => Promise<void> | void]>([
+    ["choosing", () => undefined],
+    ["showing a link it already has", (flow) => expect(flow().choosing).toBe("existing")],
+    [
+      "making its link",
+      async (flow) => {
+        shares.createShare.mockImplementationOnce(inFlight);
+        await confirm(flow);
+        expect(flow().state.kind).toBe("running");
+      },
+    ],
+    [
+      "showing its finished link",
+      async (flow) => {
+        await confirm(flow);
+        expect(flow().state.kind).toBe("done");
+      },
+    ],
+    [
+      "showing why it failed",
+      async (flow) => {
+        shares.createShare.mockRejectedValueOnce(new Error("offline"));
+        await confirm(flow);
+        expect(flow().state.kind).toBe("error");
+      },
+    ],
+  ])("gives a Finder request the dialog while an in-app share is %s", async (step, arrange) => {
+    if (step.startsWith("showing a link")) {
+      links.link = { state: "ready", url: "https://x", shareToken: "old", manageRowIds: ["r1"] };
+    }
+    const { flow, store } = setup(A());
+    await arrange(flow);
+    const made = shares.createShare.mock.calls.length;
+
+    act(() => store.set(finderShareAtom, TRIPS()));
+    expectTripsForm(flow);
+
+    await confirm(flow);
+    expect(shares.confirmFinderShare).toHaveBeenCalledWith("req-1", CHOICE, expect.any(Function));
+    expect(shares.createShare).toHaveBeenCalledTimes(made);
+    expect(flow().filename).toBe("Trips");
+    expect(flow().state.kind).toBe("done");
+
+    // Closing it does not bring the replaced item back.
+    act(() => flow().close());
+    expect(flow().open).toBe(false);
+  });
+
+  it("offers no retry when the Finder share that took over fails", async () => {
+    const { flow, store } = setup(A());
+    act(() => store.set(finderShareAtom, TRIPS()));
+    shares.confirmFinderShare.mockRejectedValueOnce(new Error("offline"));
+    await confirm(flow);
+    expect(flow().state.kind).toBe("error");
+    expect(flow().filename).toBe("Trips");
+    expect(flow().onRetry).toBeUndefined();
+  });
+
+  it.each<[string, (flow: Flow) => Promise<void> | void]>([
+    ["waiting for a choice", () => undefined],
+    [
+      "making its link",
+      async (flow) => {
+        shares.confirmFinderShare.mockImplementationOnce(inFlight);
+        await confirm(flow);
+        expect(flow().state.kind).toBe("running");
+      },
+    ],
+    [
+      "showing its finished link",
+      async (flow) => {
+        await confirm(flow);
+        expect(flow().state.kind).toBe("done");
+      },
+    ],
+    [
+      "showing why it failed",
+      async (flow) => {
+        shares.confirmFinderShare.mockRejectedValueOnce(new Error("offline"));
+        await confirm(flow);
+        expect(flow().state.kind).toBe("error");
+      },
+    ],
+  ])("gives an in-app share the dialog while a Finder request is %s, and releases it", async (step, arrange) => {
+    const { flow, store } = setup(null);
+    act(() => store.set(finderShareAtom, TRIPS()));
+    await arrange(flow);
+    const confirmed = shares.confirmFinderShare.mock.calls.length;
+
+    act(() => store.set(shareModalFileAtom, A()));
+    expectFileForm(flow);
+    expect(shares.cancelFinderShare).toHaveBeenCalledTimes(1);
+    expect(shares.cancelFinderShare).toHaveBeenCalledWith("req-1");
+    // Only a share that was under way has something to say about stopping.
+    if (step === "making its link") {
+      expect(toast.error).toHaveBeenCalledWith("Sharing \u201cTrips\u201d was stopped to open the new share.");
+    } else {
+      expect(toast.error).not.toHaveBeenCalled();
+    }
+
+    await confirm(flow);
+    expect(shares.createShare).toHaveBeenCalledTimes(1);
+    expect(shares.confirmFinderShare).toHaveBeenCalledTimes(confirmed);
+    expect(flow().state.kind).toBe("done");
+
+    act(() => flow().close());
+    expect(flow().open).toBe(false);
+    expect(store.get(finderShareAtom)).toBeNull();
+    expect(shares.cancelFinderShare).toHaveBeenCalledTimes(1);
+  });
+
+  it("leads with the link the in-app item already has after taking over a Finder request", () => {
+    links.link = { state: "ready", url: "https://x", shareToken: "old", manageRowIds: ["r1"] };
+    const { flow, store } = setup(null);
+    act(() => store.set(finderShareAtom, TRIPS()));
+    expect(flow().choosing).toBe("form");
+    act(() => store.set(shareModalFileAtom, A()));
+    expect(flow().choosing).toBe("existing");
+    expect(flow().filename).toBe("a.pdf");
+  });
+
+  it("releases the older of two Finder requests, and not the newer", () => {
+    const { flow, store } = setup(null);
+    act(() => store.set(finderShareAtom, TRIPS()));
+    act(() => store.set(finderShareAtom, FINDER("req-2", "b.txt")));
+    expect(flow().filename).toBe("b.txt");
+    expect(shares.cancelFinderShare.mock.calls).toEqual([["req-1"]]);
+  });
+
+  it("keeps the choice open when the same Finder request learns its size", () => {
+    const { flow, store } = setup(null);
+    act(() => store.set(finderShareAtom, FINDER("req-1", "Trips", { isFolder: true, sizePending: true })));
+    shares.confirmFinderShare.mockImplementationOnce(inFlight);
+    act(() => flow().onConfirmChoice(CHOICE, null));
+    act(() => store.set(finderShareAtom, TRIPS()));
+    expect(flow().state.kind).toBe("running");
+    expect(flow().source.sizeBytes).toBe(99);
+    expect(shares.cancelFinderShare).not.toHaveBeenCalled();
+  });
+
+  it("never shows or copies a Finder share's late link under the in-app item that took over", async () => {
+    let resolve!: (v: unknown) => void;
+    shares.confirmFinderShare.mockImplementationOnce(() => new Promise((r) => { resolve = r; }));
+    const { flow, store } = setup(null);
+    act(() => store.set(finderShareAtom, TRIPS()));
+    act(() => flow().onConfirmChoice(CHOICE, null));
+    act(() => store.set(shareModalFileAtom, A()));
+    await act(async () => resolve(LINK));
+    expectFileForm(flow);
+    expect(navigator.clipboard.writeText).not.toHaveBeenCalled();
+    expect(vi.mocked(toast.success).mock.calls[0][0]).toBe("A link for \u201cTrips\u201d was created");
+  });
+
+  const openFile = (store: Store) => store.set(shareModalFileAtom, A());
+  const openTrips = (store: Store) => store.set(finderShareAtom, TRIPS());
+  it.each([
+    ["an in-app share", "createShare", openFile, openTrips, "Trips"],
+    ["a Finder share", "confirmFinderShare", openTrips, openFile, "a.pdf"],
+  ] as const)(
+    "keeps the link of %s that lands just as it is replaced off the new item",
+    async (_what, command, openFirst, openNext, name) => {
+      let resolve!: (v: unknown) => void;
+      shares[command].mockImplementationOnce(() => new Promise((r) => { resolve = r; }));
+      const { flow, store } = setup(null);
+      act(() => openFirst(store));
+      act(() => flow().onConfirmChoice(CHOICE, null));
+      await act(async () => {
+        openNext(store);
+        resolve(LINK);
+        // The link lands before the dialog draws again, which waits for `act`.
+        await new Promise((r) => setTimeout(r, 0));
+      });
+      expect(flow().filename).toBe(name);
+      expect(flow().state).toEqual({ kind: "choosing" });
+      expect(navigator.clipboard.writeText).not.toHaveBeenCalled();
+      // It was made, so it is not also said to have been stopped.
+      expect(toast.success).toHaveBeenCalledTimes(1);
+      expect(toast.error).not.toHaveBeenCalled();
+    },
+  );
+
+  it("never draws the new item's name over the replaced item's step", async () => {
+    const drawn: string[] = [];
+    const store = createStore();
+    store.set(shareModalFileAtom, A());
+    const { result } = renderHook(
+      () => {
+        const flow = useShareFlow();
+        // Runs once for each render that reached the screen.
+        useLayoutEffect(() => void drawn.push(`${flow.filename} ${flow.state.kind}`));
+        return flow;
+      },
+      { wrapper: ({ children }: { children: ReactNode }) => <Provider store={store}>{children}</Provider> },
+    );
+    await confirm(() => result.current);
+    expect(drawn).toContain("a.pdf done");
+    act(() => store.set(finderShareAtom, TRIPS()));
+    expect(drawn).toContain("Trips choosing");
+    expect(drawn).not.toContain("Trips done");
   });
 });
 

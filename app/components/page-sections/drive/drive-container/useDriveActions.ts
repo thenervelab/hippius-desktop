@@ -1,8 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useAtomValue } from "jotai";
 import { toast } from "sonner";
 
+import { hasConfiguredDrivesAtom } from "@/app/lib/global-atoms/unpinAtoms";
 import { DROP_READ_ONLY, resolveDriveDropDestination } from "@/app/lib/drive/osDrop";
 import { useOsDropTarget } from "@/app/lib/drive/useOsDropTarget";
 import type { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
@@ -12,7 +14,7 @@ import {
 } from "@/app/lib/utils/downloadFolder";
 import { errorMessage } from "@/lib/utils/errorUtils";
 
-import type { AddButtonRef } from "../AddFileButton";
+import { NO_DRIVE_TO_UPLOAD_TO, type UploadFileHostRef } from "../UploadFileHost";
 import type { DriveListing } from "./useDriveListing";
 import type { DriveRouteState } from "./useDriveRouteState";
 import type { DriveSetup } from "./useDriveSetup";
@@ -61,7 +63,8 @@ export function useDriveActions({
   const { openDriveName, openDriveCanWrite, openDriveWriteRefusal } = openDrive;
   const { isStorageFull, requireUploadRoom } = room;
 
-  const addButtonRef = useRef<AddButtonRef>(null);
+  const hasConfiguredDrives = useAtomValue(hasConfiguredDrivesAtom);
+  const uploadFileRef = useRef<UploadFileHostRef>(null);
 
   // Folder upload dialog state (lifted from DriveHeader so context menus can trigger it)
   const [isFolderUploadOpen, setIsFolderUploadOpen] = useState(false);
@@ -88,7 +91,7 @@ export function useDriveActions({
   // disabled (no dialog). Drag-and-drop still explains via requireUploadRoom.
   const handleContextUploadFile = useCallback(() => {
     if (isStorageFull) return;
-    void addButtonRef.current?.open();
+    void uploadFileRef.current?.open();
   }, [isStorageFull]);
 
   const handleContextAddFolder = useCallback(async () => {
@@ -96,9 +99,13 @@ export function useDriveActions({
     if (!(await requireUploadRoom("folder-upload", false, filterDriveLabel))) {
       return;
     }
+    if (!hasConfiguredDrives) {
+      toast.warning(NO_DRIVE_TO_UPLOAD_TO);
+      return;
+    }
     setFolderUploadInitialPath(undefined);
     setIsFolderUploadOpen(true);
-  }, [requireUploadRoom, isStorageFull, filterDriveLabel]);
+  }, [requireUploadRoom, isStorageFull, filterDriveLabel, hasConfiguredDrives]);
 
   // Open the picker here rather than sending the user to Settings.
   //
@@ -157,12 +164,12 @@ export function useDriveActions({
   useEffect(() => {
     const handleFileDrop = (event: Event) => {
       const customEvent = event as CustomEvent;
-      if (customEvent.detail?.files && addButtonRef.current) {
+      if (customEvent.detail?.files && uploadFileRef.current) {
         console.log(
           "Handling files via global event",
           customEvent.detail.files,
         );
-        addButtonRef.current.openWithFiles(customEvent.detail.files);
+        uploadFileRef.current.openWithFiles(customEvent.detail.files);
       }
     };
 
@@ -224,7 +231,7 @@ export function useDriveActions({
   });
 
   return {
-    addButtonRef,
+    uploadFileRef,
     isFolderUploadOpen,
     folderUploadInitialPath,
     handleFolderUploadOpenChange,

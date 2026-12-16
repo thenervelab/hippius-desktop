@@ -17,6 +17,11 @@ export interface NewFolderTarget {
   kind: "local" | "remote";
   label?: string;
   parentPath?: string;
+  /**
+   * The drive's name as the page shows it, for the dialog's "Created in".
+   * A drive shared with this account has a label nobody would recognise.
+   */
+  driveName?: string;
 }
 
 /** Open the shared New Folder dialog for this target; `null` is closed. */
@@ -44,8 +49,18 @@ export interface PageContextActions {
    * opens the subscribe/upgrade dialog on its own path.
    */
   uploadsBlocked?: boolean;
-  /** Where New Folder creates. Defaults to the main drive's root. */
+  /**
+   * Where New Folder creates. Defaults to the main drive's root. Set only
+   * while a drive or a folder of one is open, which is also how the "+ New"
+   * menus know there is a folder on screen to add to.
+   */
   newFolderTarget?: NewFolderTarget;
+  /**
+   * The open drive takes nothing from this account (a Viewer on somebody
+   * else's drive, or a frozen one). The "+ New" menus then ask for a drive
+   * instead of adding here.
+   */
+  readOnly?: boolean;
 }
 
 /**

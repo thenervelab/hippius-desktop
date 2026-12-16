@@ -3,7 +3,8 @@
 // The Share via link dialog's state machine, from either entry point (the
 // app's menus through `shareModalFileAtom`, the macOS Finder right-click
 // through `finderShareAtom`) to the finished link. The dialog and its bodies
-// only draw what this returns.
+// only draw what this returns. The two atoms are views of one open share, so
+// at most one of them is set and everything below is about that item.
 //
 // Progress: `createShare` opens a `tauri::ipc::Channel<ShareProgress>`
 // and forwards each backend update into the `running` state, so the bar
@@ -82,12 +83,14 @@ export function useShareFlow() {
   // modal then owns the `confirmFinderShare` → running → done/error lifecycle,
   // symmetric with the file-driven `createShare` flow.
   const [finderShare, setFinderShare] = useAtom(finderShareAtom);
-  // Seed `choosing` when a Finder request is already parked at mount (covers the
-  // event that fires before this effect-driven component re-renders, and the
-  // test harness that renders with the atom pre-seeded); otherwise the in-app
-  // flow starts in `running`.
+  // Identity of the share session currently open, `null` while closed.
+  //
+  // A STRING, not the file object: the atom may hand back a fresh object for
+  // the same file on re-render, which would restart the session mid-upload.
+  const sessionKey = sessionKeyOf(finderShare, target);
+  const finderId = finderShare?.id ?? null;
   // This component is mounted permanently by the pages layout, so `state`
-  // outlives any single share. See `sessionKey` below for why that matters.
+  // outlives any single share. See the reset below for why that matters.
   const [state, setState] = useState<ModalState>({ kind: "choosing" });
   // Sharing is gated on the plan allowance like every other Drive action,
   // so an over-allowance account is refused here. Route that to the plan
@@ -102,12 +105,13 @@ export function useShareFlow() {
   // Auto-copy fires once per `done` transition. Reopening the dialog
   // without closing must not double-copy a stale URL.
   const autoCopiedRef = useRef(false);
-  // The Finder request whose confirm is in flight, or `null`. A new
-  // right-click replaces the session while that confirm still runs, so its
-  // late result must be dropped (it would replace the new chooser) and the
-  // superseded upload cancelled rather than left running unseen. The name
-  // is kept for the toast that tells the user the old share stopped.
+  // The Finder request whose confirm is in flight, or `null`. A newer request
+  // from either entry point ends the session while that confirm still runs;
+  // the upload is then cancelled rather than left running unseen, and the
+  // name is kept for the toast that tells the user the old share stopped.
   const runningFinderRef = useRef<{ id: string; name: string } | null>(null);
+  // The Finder request the dialog is open on, released once it no longer is.
+  const openFinderRef = useRef<string | null>(null);
   // Counts the sessions that ended. An in-app share runs on after its dialog
   // is closed (there is no cancel for it), so every result is checked against
   // the session that asked for it before it is shown or copied.
@@ -117,6 +121,29 @@ export function useShareFlow() {
   // that link (`ExistingLinkBody`); "Create a new link" sets this and shows
   // the create form. Reset with every session.
   const [createAnother, setCreateAnother] = useState(false);
+
+  // Reset on every session transition, close included.
+  //
+  // The modal never unmounts, so without this a finished share's `done` state
+  // survives into the next one and the user is shown the PREVIOUS file's link.
+  // Resetting on close (`sessionKey` back to `null`) rather than only on open
+  // is what makes re-sharing the same file twice work: the null in between
+  // changes the key. It also covers a request arriving while the modal is
+  // still open on a previous result.
+  //
+  // While rendering, not in an effect: the new item's name is never drawn over
+  // the previous item's step, not even for one frame.
+  //
+  // Deliberately not driven off `close()`: any caller that sets the atoms
+  // directly (`FinderShareListener`, the tray) would bypass it, and the
+  // failure mode is showing someone the wrong share link.
+  const [stateKey, setStateKey] = useState(sessionKey);
+  if (stateKey !== sessionKey) {
+    setStateKey(sessionKey);
+    setState({ kind: "choosing" });
+    setCreateAnother(false);
+  }
+
   const { linkFor, isLoadingFor } = useExistingLinks();
   const copyExistingLink = useCopyExistingLink();
   const existingLink = target ? linkFor(target.file, target.relativePath) : null;
@@ -177,16 +204,13 @@ export function useShareFlow() {
     finderShare?.kind === "choosing" ? (finderShare.refusal?.message ?? null) : null;
 
   const close = useCallback(() => {
-    // Release a still-parked Finder request (chooser open, or the user bailed).
-    // Idempotent server-side: after a confirm mints it the id is already taken,
-    // so closing from done/error is a harmless no-op.
-    if (finderShare?.kind === "choosing") void cancelFinderShare(finderShare.id);
-    // Already cancelled just above; the session reset must not repeat it.
+    // The user closed it, so the session change below has nothing to tell them.
+    // It also releases the Finder request.
     runningFinderRef.current = null;
     sessionRef.current += 1;
     setTarget(null);
     setFinderShare(null);
-  }, [finderShare, setTarget, setFinderShare]);
+  }, [setTarget, setFinderShare]);
 
   // The Insights upgrade prompt's Upgrade: the plans page, with this closed.
   const router = useRouter();
@@ -195,15 +219,14 @@ export function useShareFlow() {
     router.push(BILLING_ROUTE);
   }, [close, router]);
 
-  // Whether the session open now is still the one being asked about. The
-  // atoms are read directly too: they change before the session reset below
-  // has run, and a result can land in between.
+  // Whether the session on screen when this is called is still the open one.
+  // The atoms are read directly too: they change before the session change
+  // below has run, and a result can land in between.
   const sessionNow = useCallback(() => {
     const session = sessionRef.current;
     const openKey = () => sessionKeyOf(store.get(finderShareAtom), store.get(shareModalFileAtom));
-    const key = openKey();
-    return { session, isOpen: () => sessionRef.current === session && openKey() === key };
-  }, [store]);
+    return { session, isOpen: () => sessionRef.current === session && openKey() === sessionKey };
+  }, [store, sessionKey]);
 
   // The dialog that asked for this link is gone. It is never shown or copied
   // then, but it exists, so say so, by the name of what it opens.
@@ -291,7 +314,7 @@ export function useShareFlow() {
     async (choice: ShareChoice, offered: SwitchSource | null) => {
       if (finderShare?.kind !== "choosing") return;
       const { id, name, isFolder } = finderShare;
-      const { session } = sessionNow();
+      const { session, isOpen } = sessionNow();
       const expiryBy: ExpiryEdit["by"] = !isFolder
         ? "file"
         : finderShare.isFolderCopy === false
@@ -301,21 +324,23 @@ export function useShareFlow() {
       runningFinderRef.current = { id, name };
       setState({ kind: "running" });
       autoCopiedRef.current = false;
-      // Another session took the modal over while this confirm ran.
-      const superseded = () => runningFinderRef.current?.id !== id;
+      // Nothing is left to cancel once it has settled.
+      const settled = () => {
+        if (runningFinderRef.current?.id === id) runningFinderRef.current = null;
+      };
       try {
         const created = await confirmFinderShare(id, choice, (progress) => {
-          if (superseded()) return;
+          if (!isOpen()) return;
           setState((prev) =>
             prev.kind === "running" ? { kind: "running", progress } : prev,
           );
         });
-        if (superseded()) {
+        settled();
+        if (!isOpen()) {
           // Cancelled too late: the link was already made.
           tellLinkMade(name, isFolder ? null : fileShareRowId(created.shareToken));
           return;
         }
-        runningFinderRef.current = null;
         setState({
           kind: "done",
           session,
@@ -326,8 +351,8 @@ export function useShareFlow() {
           expiry: { ttl: choice.ttl, by: expiryBy },
         });
       } catch (err) {
-        if (superseded()) return;
-        runningFinderRef.current = null;
+        settled();
+        if (!isOpen()) return;
         if (isNotReady(err, "STORAGE_LIMIT_REACHED")) {
           setFinderShare(null);
           setInsufficient("sharing");
@@ -357,42 +382,28 @@ export function useShareFlow() {
     if (file && choice) void startShare(choice, lastOfferedRef.current);
   }, [file, startShare]);
 
-  // Identity of the share session currently open — `null` while closed.
-  //
-  // A STRING, not the file object: the atom may hand back a fresh object for
-  // the same file on re-render, which would restart the session mid-upload.
-  const sessionKey = sessionKeyOf(finderShare, target);
-
-  // Reset on every session transition, close included.
-  //
-  // The modal never unmounts, so without this a finished share's `done` state
-  // survives into the next one and the user is shown the PREVIOUS file's link.
-  // Resetting on close (`sessionKey → null`) rather than only on open is what
-  // makes re-sharing the same file twice work — the null in between changes
-  // the key. It also covers a Finder request arriving while the modal is still
-  // open on a previous result.
-  //
-  // Deliberately not driven off `close()`: any caller that clears the atoms
-  // directly (`FinderShareListener`, a future surface) would bypass it, and
-  // the failure mode is showing someone the wrong share link.
+  // What else ends with a session: the Finder request it was open on, and the
+  // results still on their way to it.
   useEffect(() => {
     sessionRef.current += 1;
-    // A Finder confirm still running belongs to the session just replaced:
-    // cancel it, and clearing the ref makes its late result a no-op. Its
+    // Release the Finder request that was closed or replaced, parked or
+    // running. Idempotent in Rust: one already taken by its confirm, or
+    // dropped for a newer click, is a harmless no-op.
+    const left = openFinderRef.current;
+    openFinderRef.current = finderId;
+    if (left !== null && left !== finderId) void cancelFinderShare(left);
+    // A Finder confirm that was still running has just been cancelled. Its
     // modal is gone, so a toast is the only word the user gets that the
     // share stopped (a folder copy may have been uploading for minutes).
     const running = runningFinderRef.current;
-    if (running !== null && sessionKey !== `finder:${running.id}`) {
-      void cancelFinderShare(running.id);
+    if (running !== null && running.id !== finderId) {
       runningFinderRef.current = null;
       toast.error(shareReplaced(running.name));
     }
-    setState({ kind: "choosing" });
-    setCreateAnother(false);
     autoCopiedRef.current = false;
     lastChoiceRef.current = null;
     lastOfferedRef.current = null;
-  }, [sessionKey]);
+  }, [sessionKey, finderId]);
 
   // Auto-copy once we reach `done`. The URL is still rendered in a
   // selectable textbox so the user can re-copy if focus rules block
@@ -437,7 +448,8 @@ export function useShareFlow() {
 
   const onRevoke = async () => {
     if (state.kind !== "done") return;
-    const { link, isFolder, session } = state;
+    const { link, isFolder } = state;
+    const { isOpen } = sessionNow();
     try {
       // Folder links, live or an uploaded copy, have their own command; the
       // file one refuses them and leaves the link working.
@@ -445,7 +457,7 @@ export function useShareFlow() {
       else await revokeShare(link.shareToken);
       toast.success(LINK_REVOKED);
       // Another item's dialog may be open by now; it must not close.
-      if (session === sessionRef.current) close();
+      if (isOpen()) close();
     } catch (err) {
       toast.error(revokeFailed(errorMessage(err)));
     }

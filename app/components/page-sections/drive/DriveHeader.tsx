@@ -2,9 +2,8 @@
 
 import { FC, ReactNode, useState } from "react";
 import { Button, Icons, RefreshButton, SearchInput } from "@/components/ui";
-import { ArrowUpToLine } from "@/components/ui/icons";
 import { cn } from "@/lib/utils";
-import AddButton, { type AddButtonRef } from "./AddFileButton";
+import UploadFileHost, { type UploadFileHostRef } from "./UploadFileHost";
 import StorageStateList from "./storage-stats";
 import { ActiveFilter } from "@/lib/utils/fileFilterUtils";
 import FilterChips from "./filter-chips";
@@ -25,23 +24,8 @@ import FilterPills from "./FilterPills";
 import type { UploaderOption } from "./AddedByFilter";
 import type { FileExtension } from "@/app/lib/utils/fileTypeMapper";
 import type { DateRange } from "@/app/lib/types/dateRange";
-import { useAtomValue } from "jotai";
-import { hasConfiguredDrivesAtom } from "@/app/lib/global-atoms/unpinAtoms";
-import { shareFeatureEnabledAtom } from "@/app/lib/global-atoms/sharesAtoms";
-import { toast } from "sonner";
-import { useCreditCheck } from "@/lib/hooks/useCreditCheck";
-import {
-  resolveUploadAction,
-  SECONDARY_PILL_CLASSES,
-  TOOLBAR_BUTTON_GAP,
-  UPLOAD_FILE_BUTTON_LABEL,
-  UPLOAD_FILE_LABEL,
-  UPLOAD_FOLDER_BUTTON_LABEL,
-  UPLOAD_FOLDER_LABEL,
-} from "./uploadActions";
-import RemoteUploadButton from "./RemoteUploadButton";
-import RemoteNewFolderButton from "./RemoteNewFolderButton";
-import RemoteFolderUploadButton from "./RemoteFolderUploadButton";
+import { resolveUploadAction, SECONDARY_PILL_CLASSES } from "./uploadActions";
+import OpenFolderMenu from "./OpenFolderMenu";
 import CaptureButtons from "@/app/components/capture/CaptureButtons";
 import ViewModeToggle from "./ViewModeToggle";
 
@@ -60,25 +44,15 @@ interface DriveHeaderProps {
   activeFilters: ActiveFilter[];
   handleRemoveFilter: (filter: ActiveFilter) => void;
   refetchUserFiles: () => void;
-  addButtonRef: React.RefObject<AddButtonRef | null>;
+  /** Opens the upload dialog for this view (the New and right-click menus). */
+  uploadFileRef: React.RefObject<UploadFileHostRef | null>;
   privateFileCount?: number;
   publicFileCount?: number;
   isSyncPathEmpty?: boolean;
-  /** Hide the upload CTAs entirely — a REMOTE (server-only) drive has no
-   *  local folder to drop files into, so the upload actions would send
-   *  files somewhere else and read as data loss. This is the single gate
-   *  the shared-drive viewer and frozen-drive cases belong in. */
+  /** No local upload dialog here: a drive that is not synced on this
+   *  computer has no local folder to drop files into. Its uploads go straight
+   *  to the server from the New and right-click menus (`DriveContent`). */
   hideUploads?: boolean;
-  /** Browsing a folder that is not synced here. Files go straight to the
-   *  server instead of through a local sync folder, so this view gets its
-   *  own upload controls — a file, a folder, and a new empty folder. The
-   *  folder upload walks the directory in Rust and posts each file under
-   *  the wire path that reproduces its structure. */
-  remoteUpload?: {
-    label: string;
-    parentPath?: string;
-    onUploaded?: () => void;
-  };
   onStartSyncing?: () => void;
   hasNoSyncPaths?: boolean;
   /** When true, the header "Start Syncing" button is dimmed and its
@@ -112,7 +86,7 @@ interface DriveHeaderProps {
   // Breadcrumb props: the line above the files panel, with the actions.
   breadcrumbSegments?: BreadcrumbSegment[];
   onBreadcrumbLocalClick?: () => void;
-  /** No "Drive" root crumb: the page is pinned to one drive (Captures). */
+  /** No "My Drive" root crumb: the page is pinned to one drive (Captures). */
   hideBreadcrumbRoot?: boolean;
   /** The root crumb's words when the drive was opened from another page ("Shared"). */
   breadcrumbRootLabel?: string;
@@ -135,7 +109,7 @@ interface DriveHeaderProps {
   //  - the Upload File and Upload Folder actions target
   //    `nestedSubfolderPath` instead of the active sync drive's root,
   //  - per-folder stats (StorageStateList) are hidden,
-  //  - a "Download Folder" pill is shown next to Upload Folder.
+  //  - the title's menu offers "Download folder".
   isNested?: boolean;
   /** Display name of the folder the user is currently inside. Used as the upload dialog title. */
   nestedFolderName?: string | null;
@@ -147,9 +121,9 @@ interface DriveHeaderProps {
   nestedMainFolderActualName?: string | null;
   /** Fires when a nested upload (file or folder) completes successfully. */
   onNestedUploadSuccess?: () => void;
-  /** Click handler for the "Download Folder" pill, shown only when nested. */
+  /** "Download folder" in the title's menu, shown only when nested. */
   onDownloadFolder?: () => void;
-  /** Disable the download button while a download is in flight. */
+  /** A download of this folder is in flight. */
   isDownloadingFolder?: boolean;
   /** The files themselves, drawn inside the panel. */
   children?: ReactNode;
@@ -169,10 +143,9 @@ const DriveHeader: FC<DriveHeaderProps> = ({
   activeFilters,
   handleRemoveFilter,
   refetchUserFiles,
-  addButtonRef,
+  uploadFileRef,
   isSyncPathEmpty = false,
   hideUploads = false,
-  remoteUpload,
   onStartSyncing,
   hasNoSyncPaths = false,
   isStorageFull = false,
@@ -216,9 +189,6 @@ const DriveHeader: FC<DriveHeaderProps> = ({
   const isFolderUploadOpen = isFolderUploadOpenProp ?? isFolderUploadOpenLocal;
   const setIsFolderUploadOpen =
     onSetFolderUploadOpen ?? setIsFolderUploadOpenLocal;
-  const hasConfiguredDrives = useAtomValue(hasConfiguredDrivesAtom);
-  const shareEnabled = useAtomValue(shareFeatureEnabledAtom);
-  const { requireUploadRoom } = useCreditCheck();
   const triggerSync = useTriggerSync();
 
   const { navigateToFilesView } = useFilesNavigation();
@@ -233,7 +203,7 @@ const DriveHeader: FC<DriveHeaderProps> = ({
   // its own (Captures, Shared Drives, Starred) keeps it as a small line.
   const trailIsPageTitle = !hideBreadcrumbRoot && !breadcrumbRootLabel;
 
-  // One decision for both upload buttons — see `resolveUploadAction`.
+  // Whether this view takes uploads through the local dialogs.
   const uploadAction = resolveUploadAction({
     hideUploads,
     isReadOnlyDrive,
@@ -242,175 +212,21 @@ const DriveHeader: FC<DriveHeaderProps> = ({
     isSyncPathEmpty: Boolean(isSyncPathEmpty),
   });
 
-  // Action buttons shared by both header layouts. Hoisted into a const so the
-  // recent-files row and the drive row don't fork the gated/conditional logic
-  // (Folder Upload eligibility, hasNoSyncPaths disabled fallback, etc.).
-  const actionButtons = (
-    <>
-      {/* Upload Folder. Both this and Upload File resolve through the
-          shared `resolveUploadAction` so they can never disagree about
-          whether this view accepts uploads — they used to. */}
-      {uploadAction === "enabled" && (
-          <Button
-            variant="defaultStable"
-            size="auto"
-            disabled={isStorageFull}
-            onClick={async () => {
-              // Disabled when blocked: do not open dialog from the button.
-              // Drag-and-drop still opens the dialog via DriveContent.
-              if (isStorageFull) return;
-              if (
-                !(await requireUploadRoom("folder-upload", false, openDriveLabel))
-              ) {
-                return;
-              }
-              if (!hasConfiguredDrives) {
-                toast.warning(
-                  "Set up a sync folder in Settings → Sync & Storage before uploading.",
-                );
-                return;
-              }
-              setIsFolderUploadOpen(true);
-            }}
-            className={SECONDARY_PILL_CLASSES}
-            title={
-              isStorageFull
-                ? "Storage full. Upgrade your plan to upload."
-                : UPLOAD_FOLDER_LABEL
-            }
-          >
-            <ArrowUpToLine className="size-4 shrink-0" />
-            {UPLOAD_FOLDER_BUTTON_LABEL}
-          </Button>
-        )}
-      {uploadAction === "disabled" && (
-        <Button
-          variant="defaultStable"
-          size="auto"
-          disabled
-          className={SECONDARY_PILL_CLASSES}
-          title={UPLOAD_FOLDER_LABEL}
-        >
-          <ArrowUpToLine className="size-4 shrink-0" />
-          {UPLOAD_FOLDER_BUTTON_LABEL}
-        </Button>
-      )}
-
-      {/* Download Folder — only when browsing inside a nested folder.
-          Same secondary pill style as Upload Folder so it doesn't compete
-          with the primary Upload File CTA. Saves a store-only .zip
-          (export_folder_zip), not a copied directory tree. */}
-      {isNested && onDownloadFolder && (
-        <Button
-          variant="defaultStable"
-          size="auto"
-          onClick={onDownloadFolder}
-          disabled={isDownloadingFolder}
-          className={SECONDARY_PILL_CLASSES}
-        >
-          {isDownloadingFolder ? (
-            <Icons.Loader className="size-4 animate-spin" />
-          ) : (
-            <Icons.DocumentDownload className="size-4" />
-          )}
-          Download Folder
-        </Button>
-      )}
-
-      {/* A folder that is not synced here uploads straight to the server,
-          so it gets its own button rather than the local flow's. */}
-      {/* `isReadOnlyDrive` as well as `remoteUpload`: these three bypass
-          `resolveUploadAction` entirely, so the role gate that hides the
-          local upload buttons never reached them and a Viewer was offered
-          New Folder, Folder and File on a drive the server refuses every
-          write to. */}
-      {remoteUpload && !isReadOnlyDrive && (
-        <>
-          <RemoteNewFolderButton
-            label={remoteUpload.label}
-            parentPath={remoteUpload.parentPath}
-            onCreated={remoteUpload.onUploaded}
-          />
-          <RemoteFolderUploadButton
-            label={remoteUpload.label}
-            parentPath={remoteUpload.parentPath}
-            onUploaded={remoteUpload.onUploaded}
-            storageBlocked={isStorageFull}
-          />
-          <RemoteUploadButton
-            label={remoteUpload.label}
-            parentPath={remoteUpload.parentPath}
-            onUploaded={remoteUpload.onUploaded}
-            storageBlocked={isStorageFull}
-          />
-        </>
-      )}
-
-      {/* Upload File — the primary CTA, same gate as Upload Folder above. */}
-      {uploadAction === "disabled" ? (
-        <Button
-          variant="primary"
-          size="auto"
-          disabled
-          className={cn(
-            "h-[30px] px-3 py-[10px] rounded-[6px] font-geist text-[14px] tracking-[-0.28px] leading-[1.109]",
-            TOOLBAR_BUTTON_GAP,
-          )}
-          title={UPLOAD_FILE_LABEL}
-        >
-          <ArrowUpToLine className="size-4 shrink-0" />
-          {UPLOAD_FILE_BUTTON_LABEL}
-        </Button>
-      ) : uploadAction === "enabled" ? (
-        <AddButton
-            ref={addButtonRef}
-            defaultFolderLabel={defaultFolderLabel}
-            driveLabel={openDriveLabel}
-            storageBlocked={isStorageFull}
-            nestedUpload={
-              isNested && nestedFolderName
-                ? {
-                    folderName: nestedFolderName,
-                    subfolder: nestedSubfolderPath ?? undefined,
-                    syncBasePath: nestedSyncBasePath ?? undefined,
-                    onSuccess: onNestedUploadSuccess,
-                    driveLabel: openDriveLabel,
-                  }
-                : undefined
-            }
-          />
-      ) : null}
-
-      {/* Start Syncing: when storage is blocked the control is disabled
-          (not a dialog-on-click). Drops still explain via the dialog. */}
-      {(isSyncPathEmpty || (isRecentFiles && hasNoSyncPaths)) && (
-        <StartSyncingButton
-          onClick={
-            isStorageFull
-              ? undefined
-              : isRecentFiles && hasNoSyncPaths
-                ? onNavigateToSettings
-                : onStartSyncing
-          }
-          disabled={isStorageFull}
-        />
-      )}
-
-      {/* Shared Links navigation — secondary white pill style so it does
-          not compete with the primary "Upload File" CTA. Hidden when
-          the connected hcfs-server doesn't advertise `shares: true`. */}
-      {shareEnabled && (
-        <Button
-          variant="defaultStable"
-          size="auto"
-          onClick={() => push("/shares")}
-          className={SECONDARY_PILL_CLASSES}
-        >
-          <Icons.Link className="size-4" />
-          Shared Links
-        </Button>
-      )}
-    </>
+  // Where the open drive has no folder on this computer yet. Uploads and
+  // captures have no button here: both New menus add to the open folder.
+  const startSyncing = (isSyncPathEmpty || (isRecentFiles && hasNoSyncPaths)) && (
+    // Disabled, not a dialog on click, while storage is blocked. Drops still
+    // explain via the dialog.
+    <StartSyncingButton
+      onClick={
+        isStorageFull
+          ? undefined
+          : isRecentFiles && hasNoSyncPaths
+            ? onNavigateToSettings
+            : onStartSyncing
+      }
+      disabled={isStorageFull}
+    />
   );
 
   const refreshButton = (
@@ -445,10 +261,7 @@ const DriveHeader: FC<DriveHeaderProps> = ({
                 View All Files
                 <Icons.ArrowRight className="size-[0.875rem]" />
               </Button>
-              {/* Beside Folder and File, as in a drive's own toolbar. The
-                  capture goes to the capture drive, not a drive on screen. */}
-              <CaptureButtons />
-              {actionButtons}
+              {startSyncing}
             </>
           }
         >
@@ -456,13 +269,9 @@ const DriveHeader: FC<DriveHeaderProps> = ({
         </FilesPanel>
       ) : (
         <>
-          {/* Where this is, and what can be added to it.
-              Right-aligned, and NOT via `justify-between`. That rule pushes
-              the two groups apart on a shared line but leaves the actions at
-              the START of a wrapped one, so the toolbar moved depending on
-              how deep the folder was. `ml-auto` on the actions group is a
-              property of the group itself, so it holds the right edge on
-              whichever line it lands on. */}
+          {/* Where this is. Anything beside it keeps the right edge with
+              `ml-auto`, not `justify-between`, which would leave it at the
+              START of a wrapped line, so it moved with the folder's depth. */}
           <div
             className={cn(
               "flex w-full min-w-0 flex-wrap items-center gap-x-4 gap-y-2",
@@ -477,6 +286,10 @@ const DriveHeader: FC<DriveHeaderProps> = ({
                 rootLabel={breadcrumbRootLabel}
                 asPageTitle={trailIsPageTitle}
                 className="mt-0 mb-0"
+              />
+              <OpenFolderMenu
+                onDownloadFolder={isNested ? onDownloadFolder : undefined}
+                isDownloadingFolder={isDownloadingFolder}
               />
               <DriveSharingHeaderMark
                 label={openDriveLabel}
@@ -493,12 +306,14 @@ const DriveHeader: FC<DriveHeaderProps> = ({
                 />
               ) : null}
             </div>
-            <div className="ml-auto flex flex-wrap items-center gap-3">
-              {/* Not gated on the open drive's role: a capture is filed in
-                  the capture drive the user chose, not the one on screen. */}
-              <CaptureButtons />
-              {actionButtons}
-            </div>
+            {hideBreadcrumbRoot || startSyncing ? (
+              <div className="ml-auto flex flex-wrap items-center gap-3">
+                {/* The Captures page is where captures are taken, so it keeps
+                    its own buttons. */}
+                {hideBreadcrumbRoot && <CaptureButtons />}
+                {startSyncing}
+              </div>
+            ) : null}
           </div>
 
           <FilesPanel
@@ -554,7 +369,27 @@ const DriveHeader: FC<DriveHeaderProps> = ({
         </>
       )}
 
-      {/* Folder Upload Dialog. In nested mode the Upload Folder button
+      {uploadAction === "enabled" && (
+        <UploadFileHost
+          ref={uploadFileRef}
+          defaultFolderLabel={defaultFolderLabel}
+          driveLabel={openDriveLabel}
+          storageBlocked={isStorageFull}
+          nestedUpload={
+            isNested && nestedFolderName
+              ? {
+                  folderName: nestedFolderName,
+                  subfolder: nestedSubfolderPath ?? undefined,
+                  syncBasePath: nestedSyncBasePath ?? undefined,
+                  onSuccess: onNestedUploadSuccess,
+                  driveLabel: openDriveLabel,
+                }
+              : undefined
+          }
+        />
+      )}
+
+      {/* Folder Upload Dialog. In nested mode Upload folder
           uploads a directory INTO the current nested location, so we use
           the to-folder variant. In root mode it uploads into the sync
           drive's root and we use the existing FolderUploadDialog. */}
