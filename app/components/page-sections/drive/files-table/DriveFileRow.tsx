@@ -11,6 +11,7 @@ import ExpandedFolderRows from "./ExpandedFolderRows";
 import {
   FILE_TABLE_CELL_CLASS,
   FILE_TABLE_ROW_CLASS,
+  FILE_TABLE_ROW_ERROR_CLASS,
   FILE_TABLE_ROW_SELECTED_CLASS,
 } from "./fileTableStyles";
 import { preserveClosestScrollPosition } from "./preserveClosestScrollPosition";
@@ -41,7 +42,7 @@ export interface DriveRowCtx {
   onSelectFile: ExpandedFolderRowsProps["onSelectFile"];
   onOpenFolder: ExpandedFolderRowsProps["onOpenFolder"];
   accountId: ExpandedFolderRowsProps["accountId"];
-  orderedColumnIds: string[];
+  orderedColumnIds: ExpandedFolderRowsProps["orderedColumnIds"];
   sortBy: ExpandedFolderRowsProps["sortBy"];
   sortDir: ExpandedFolderRowsProps["sortDir"];
   cascadeAncestorChain: FormattedUserFile[];
@@ -61,7 +62,6 @@ interface DriveFileRowProps {
   isSelectedRow: boolean;
   canSelectRow: boolean;
   isSelectionMode: boolean;
-  columnWidths: Record<string, number>;
   normalizedSubfolderPath: string;
   ctxRef: React.MutableRefObject<DriveRowCtx>;
 }
@@ -92,7 +92,6 @@ const driveFileRowPropsEqual = (
     prev.isSelectedRow === next.isSelectedRow &&
     prev.canSelectRow === next.canSelectRow &&
     prev.isSelectionMode === next.isSelectionMode &&
-    prev.columnWidths === next.columnWidths &&
     prev.normalizedSubfolderPath === next.normalizedSubfolderPath
   );
 };
@@ -115,7 +114,6 @@ const DriveFileRow = memo(function DriveFileRow({
   isSelectedRow,
   canSelectRow,
   isSelectionMode,
-  columnWidths,
   normalizedSubfolderPath,
   ctxRef,
 }: DriveFileRowProps) {
@@ -147,7 +145,7 @@ const DriveFileRow = memo(function DriveFileRow({
         className={cn(
           FILE_TABLE_ROW_CLASS,
           rowState === "pending" && "animate-pulse",
-          rowState === "error" && "!bg-drive-danger-soft",
+          rowState === "error" && FILE_TABLE_ROW_ERROR_CLASS,
           isDeleting && "opacity-50 cursor-not-allowed pointer-events-none",
           isSelectionMode && canSelectRow && "cursor-pointer",
           // A Cmd/Shift selection highlights the same way, without the mode.
@@ -206,11 +204,11 @@ const DriveFileRow = memo(function DriveFileRow({
               FILE_TABLE_CELL_CLASS,
               cell.column.id === "actions" && "p-0",
               cell.column.id === "name" && "p-0 relative",
-              cell.column.id === "arionHash" && "p-0",
+              // The room before the menu's dots is the date's.
+              cell.column.id === "date_uploaded" && "pr-0",
             )}
             key={cell.id}
             cell={cell}
-            columnWidth={columnWidths[cell.column.id]}
           />
         ))}
       </TableModule.Tr>

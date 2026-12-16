@@ -8,9 +8,8 @@ interface StorageStateListProps {
   storageUsed?: string;
   numberOfFiles?: number | string;
   /**
-   * Console parity: "Drive size:" inside someone else's drive, "Total size:"
-   * on a Shared with me list, "Storage Used:" on own drives. Never the old
-   * catch-all "Total Storage:".
+   * What the size is of, where it is not this account's own: "Drive size:" in
+   * somebody else's drive, "Total size:" on the list of shared ones.
    */
   storageLabel?: string;
 }
@@ -25,7 +24,7 @@ const isKnown = (figure: string | number | undefined): figure is string | number
 const StorageStateList: FC<StorageStateListProps> = ({
   storageUsed,
   numberOfFiles,
-  storageLabel = "Storage Used:",
+  storageLabel = "Total Storage:",
 }) => {
   const showSize = isKnown(storageUsed);
   const showFiles = isKnown(numberOfFiles);
@@ -40,13 +39,13 @@ const StorageStateList: FC<StorageStateListProps> = ({
         />
       )}
       {showSize && showFiles && (
-        <span aria-hidden className="size-[2.5px] shrink-0 rounded-full bg-drive-accent-link" />
+        <span aria-hidden className="size-[2.5px] shrink-0 rounded-full bg-drive-text-faint" />
       )}
       {showFiles && (
         <StorageStateItem
           icon={<Folders className="size-[14px]" strokeWidth={1.5} />}
           value={numberOfFiles}
-          label="Files:"
+          label="File No:"
         />
       )}
     </div>

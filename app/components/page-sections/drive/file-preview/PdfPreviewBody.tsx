@@ -8,6 +8,7 @@ import { useViewableFileUrl } from "@/app/lib/hooks/useViewableFileUrl";
 import PreviewSurface from "./PreviewSurface";
 import { openInDefaultApp } from "./previewBytes";
 import { PreviewFallback } from "./PreviewState";
+import { isServedAsPdf } from "./servedAsPdf";
 
 const LOAD_TIMEOUT_MS = 15000;
 
@@ -39,6 +40,8 @@ const PdfPreviewBody: React.FC<{
 }> = ({ file, handleFileDownload }) => {
   const [loaded, setLoaded] = useState(false);
   const [iframeFailed, setIframeFailed] = useState(false);
+  // The last URL found to be served as a PDF. The frame is only given this one.
+  const [pdfUrl, setPdfUrl] = useState<string | null>(null);
   const [isLinux, setIsLinux] = useState(false);
   // Local URL for synced files; on-demand cloud decrypt for files that aren't
   // on disk. `localPath` is the raw path behind the URL, used for
@@ -51,7 +54,8 @@ const PdfPreviewBody: React.FC<{
   } = useViewableFileUrl(file);
 
   // The error surface covers three causes: the Linux webview has no PDF
-  // viewer, the cloud download/decrypt failed, or the iframe never loaded.
+  // viewer, the cloud download/decrypt failed, or the file is not a PDF or
+  // never loaded.
   const showError = isLinux || !!resolveError || iframeFailed;
 
   useEffect(() => {
@@ -67,10 +71,25 @@ const PdfPreviewBody: React.FC<{
   }, []);
 
   // Reset the iframe load state whenever the resolved URL changes (new file,
-  // or a just-finished cloud decrypt).
+  // or a just-finished cloud decrypt), then check what the new one is served
+  // as before a frame may show it.
   useEffect(() => {
     setLoaded(false);
     setIframeFailed(false);
+    setPdfUrl(null);
+    if (!resolvedUrl) return;
+
+    const check = new AbortController();
+    isServedAsPdf(resolvedUrl, check.signal)
+      .then((isPdf) => {
+        if (check.signal.aborted) return;
+        if (isPdf) setPdfUrl(resolvedUrl);
+        else setIframeFailed(true);
+      })
+      .catch(() => {
+        if (!check.signal.aborted) setIframeFailed(true);
+      });
+    return () => check.abort();
   }, [resolvedUrl]);
 
   // iframe onError is unreliable for asset-protocol failures, so treat a
@@ -115,7 +134,7 @@ const PdfPreviewBody: React.FC<{
           />
         )}
 
-        {resolvedUrl && !showError && (
+        {resolvedUrl && pdfUrl === resolvedUrl && !showError && (
           <div
             className={cn(
               "relative w-full h-full flex flex-col rounded-[8px] overflow-hidden",
