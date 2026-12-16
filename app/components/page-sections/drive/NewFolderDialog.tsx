@@ -133,8 +133,12 @@ const NewFolderDialog: React.FC = () => {
           label="Drive"
           includeRemote
           value={picked?.label ?? null}
-          onChange={(label, _path, remote) =>
-            setPicked({ kind: remote ? "remote" : "local", label })
+          onChange={(label, _path, remote, name) =>
+            setPicked({
+              kind: remote ? "remote" : "local",
+              label,
+              driveName: name ?? label,
+            })
           }
         />
       )}
