@@ -108,7 +108,7 @@ export const FOLDER_SHARE_DISABLED_TOOLTIP =
  * `basePath`. Handing the bare name to the backend would resolve a nested
  * `Trips/Photos` to a root-level `Photos` and share the wrong folder.
  *
- * Mirrors `resolveRelativePath` in the files table, which computes the same
+ * Mirrors `expandedFolderPath` in the files table, which computes the same
  * value for folder keys.
  */
 export function folderShareRelativePath(

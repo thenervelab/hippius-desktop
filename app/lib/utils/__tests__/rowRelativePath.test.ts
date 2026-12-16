@@ -13,6 +13,11 @@ describe("resolveRowRelativePath", () => {
     expect(resolveRowRelativePath("", "/Trips/notes.txt/")).toBe("Trips/notes.txt");
   });
 
+  it("keeps an entry apart from the folder it lies in when both have one name", () => {
+    expect(resolveRowRelativePath("src", "src")).toBe("src/src");
+    expect(resolveRowRelativePath("a/src", "src")).toBe("a/src/src");
+  });
+
   // The URL's subFolderPath can carry leading or trailing slashes; the
   // table's own resolver call trims it, so this one must too.
   it("trims slashes off the folder path", () => {

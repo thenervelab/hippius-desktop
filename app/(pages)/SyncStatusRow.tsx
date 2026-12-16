@@ -32,15 +32,7 @@ function getRowPill(
   switch (file.status) {
     case "completed":
       if (isDeletedRow(file)) return { state: { kind: "synced" }, label: "Deleted" };
-      return {
-        state: { kind: "synced" },
-        label:
-          file.action === "download"
-            ? "Downloaded"
-            : file.action === "upload"
-              ? "Uploaded"
-              : "Synced",
-      };
+      return { state: { kind: "synced" } };
     case "error":
       // A failure the engine resolves by itself on the next cycle is amber,
       // not red: red tells the user to act, and there is nothing to do here.
@@ -111,7 +103,7 @@ const SyncFileItem = memo<SyncFileItemProps>(
         role="listitem"
         data-file-item
         data-testid="file-item"
-        className="group grid shrink-0 grid-cols-[20px_minmax(0,1fr)_auto] items-center gap-x-1.5 gap-y-[3px] py-[3px]"
+        className="group grid shrink-0 grid-cols-[20px_minmax(0,1fr)_auto] items-center gap-x-[5px] gap-y-[3px] py-[3px]"
       >
         <Icon aria-hidden className={cn("size-5 shrink-0", color)} />
 
@@ -127,7 +119,7 @@ const SyncFileItem = memo<SyncFileItemProps>(
               title="Show in folder"
               size="xs"
               onClick={() => onShowInFolder(file)}
-              className="-my-1 size-6 opacity-0 focus-visible:opacity-100 group-hover:opacity-100 [&>svg]:size-3.5"
+              className="-my-1 size-6 opacity-0 focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 [&>svg]:size-3.5"
             >
               <FolderOpen />
             </IconButton>

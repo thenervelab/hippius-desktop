@@ -2,22 +2,25 @@ import React from "react";
 
 import { formatEta } from "./syncStatusText";
 
-interface SyncStatusTooltipProps {
+interface SyncStatusDetailsProps {
   statusText: string;
   /** The cycle's error, when it failed or waits to retry. */
   lastError: string | null;
-  /** The bytes moved and the speed, while a transfer runs. */
+  /** "41.6MB/260.07MB", while a transfer runs. */
   transferText: string | null;
+  /** The speed, or what is happening before there is one. */
+  activityText: string | null;
   /** Time left, while a transfer runs and a rate is known. */
   etaSeconds: number | null;
   isPreparing: boolean;
 }
 
-/** What hovering the overall state says: the status in words, then why or how long. */
-const SyncStatusTooltip: React.FC<SyncStatusTooltipProps> = ({
+/** The whole sync in words: its state, then why, or how far, how fast and how long. */
+const SyncStatusDetails: React.FC<SyncStatusDetailsProps> = ({
   statusText,
   lastError,
   transferText,
+  activityText,
   etaSeconds,
   isPreparing,
 }) => {
@@ -31,6 +34,7 @@ const SyncStatusTooltip: React.FC<SyncStatusTooltipProps> = ({
       ) : (
         <>
           {transferText && <span>{transferText}</span>}
+          {activityText && <span>{activityText}</span>}
           {etaSeconds !== null && etaSeconds > 0 && (
             <span>{formatEta(etaSeconds)} left</span>
           )}
@@ -40,4 +44,4 @@ const SyncStatusTooltip: React.FC<SyncStatusTooltipProps> = ({
   );
 };
 
-export default SyncStatusTooltip;
+export default SyncStatusDetails;

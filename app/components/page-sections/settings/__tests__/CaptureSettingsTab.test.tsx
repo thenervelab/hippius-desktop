@@ -169,7 +169,7 @@ describe("the Screenshots & Recording tab", () => {
     for (const name of ["Save a copy of recordings to the Desktop", "Open the link in your browser"]) {
       const row = (await screen.findByRole("switch", { name })).closest("[data-setting-row]") as HTMLElement;
       expect(row).toHaveAttribute("data-setting-row", "sub");
-      expect(row.className).not.toMatch(/\bbg-|dark:bg-/);
+      expect(row.className).not.toMatch(/(^|\s)(dark:)?bg-/);
     }
   });
 
@@ -328,8 +328,12 @@ describe("the capture bar's options, here as well", () => {
     // meanwhile is Rust's to keep.
     expect(vi.mocked(tauri.core.invoke).mock.calls.filter(([c]) => c === "capture_get_options")).toHaveLength(1);
     expect(stored.microphoneDevice).toBe("usb-mic");
-    // Opening the link means nothing without one.
-    await waitFor(() => expect(screen.queryByRole("switch", { name: "Open the link in your browser" })).toBeNull());
+    // Opening the link means nothing without one: off, with the reason, and its
+    // own choice left as it was.
+    const openLink = screen.getByRole("switch", { name: "Open the link in your browser" });
+    await waitFor(() => expect(openLink).toBeDisabled());
+    expect(openLink).toHaveAttribute("aria-checked", "false");
+    expect(screen.getByText("Turn on \u201cCopy a share link after capture\u201d first.")).toBeInTheDocument();
   });
 
   it("turns showing a preview in chats off and on", async () => {
@@ -421,15 +425,17 @@ describe("the capture bar's options, here as well", () => {
     setup();
     const desktop = await screen.findByRole("switch", { name: "Also save a copy to the Desktop" });
     expect(desktop).toHaveAttribute("aria-checked", "false");
-    // Recordings are a choice under it, shown only once copies are on.
-    expect(screen.queryByRole("switch", { name: "Save a copy of recordings to the Desktop" })).toBeNull();
+    // Recordings are a choice under it, which waits for copies to be on.
+    const recordings = screen.getByRole("switch", { name: "Save a copy of recordings to the Desktop" });
+    expect(recordings).toBeDisabled();
+    expect(screen.getByText("Turn on \u201cAlso save a copy to the Desktop\u201d first.")).toBeInTheDocument();
     fireEvent.click(desktop);
     await waitFor(() =>
       expect(tauri.core.invoke).toHaveBeenCalledWith("capture_set_options", {
         options: { desktopCopy: true },
       }),
     );
-    const recordings = await screen.findByRole("switch", { name: "Save a copy of recordings to the Desktop" });
+    await waitFor(() => expect(recordings).toBeEnabled());
     expect(recordings).toHaveAttribute("aria-checked", "false");
     fireEvent.click(recordings);
     await waitFor(() => expect(stored.desktopCopyRecordings).toBe(true));

@@ -55,10 +55,10 @@ describe("Settings, Synced folders", () => {
     show();
     await menuOf("Work");
     expect(screen.getByText("Pause syncing")).toBeInTheDocument();
-    expect(screen.getByText("Sync exclusions…")).toBeInTheDocument();
+    expect(screen.getByText("Sync exclusions")).toBeInTheDocument();
     expect(screen.getByText("Stop syncing on this device")).toBeInTheDocument();
     expect(screen.queryByText("Delete from Hippius")).not.toBeInTheDocument();
-    expect(screen.queryByText("Share drive…")).not.toBeInTheDocument();
+    expect(screen.queryByText("Share drive")).not.toBeInTheDocument();
   });
 
   // A member drive never gets a plain stop, which would strand the membership.

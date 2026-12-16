@@ -87,7 +87,7 @@ const DrivePlanCard: FC<DrivePlanCardProps> = ({
     ...(hasSharedTeamDrive(plan) ? [{ label: sharedDriveLine(plan.included_people) }] : []),
     {
       label: plan.is_free
-        ? "Upgrade whenever you need more"
+        ? "Upgrade anytime"
         : "Change or cancel anytime",
     },
   ];
@@ -97,7 +97,7 @@ const DrivePlanCard: FC<DrivePlanCardProps> = ({
       aria-current={isCurrent ? "true" : undefined}
       aria-label={`${plan.name} plan`}
       className={cn(
-        "flex min-w-0 flex-col gap-3 rounded-panel border bg-drive-surface p-4",
+        "flex min-w-0 flex-col gap-3 rounded-lg border bg-drive-surface p-4",
         // The popular plan's heavier line is drawn inside the 1px border, so
         // its content starts where every other card's does.
         plan.code === MOST_POPULAR_PLAN_CODE
@@ -119,7 +119,7 @@ const DrivePlanCard: FC<DrivePlanCardProps> = ({
       </div>
 
       <p className="flex items-baseline gap-1">
-        <span className="text-[28px] font-semibold leading-[34px] tracking-[-0.56px] tabular-nums text-drive-text-menu">
+        <span className="text-title tabular-nums text-drive-text">
           {plan.is_free ? "$0" : formatPlanPrice(plan)}
         </span>
         <span className="text-[13px] leading-[18px] text-drive-text-stat">

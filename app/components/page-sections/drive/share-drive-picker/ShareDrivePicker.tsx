@@ -37,6 +37,7 @@ import {
   driveSharingMeta,
   filterDrives,
   selectedDrive,
+  type ShareableDrive,
 } from "./shareDrivePickerState";
 import type { NewDriveStep } from "./useNewDriveStep";
 
@@ -51,8 +52,8 @@ export const NEW_DRIVE_NOTE =
 export const CREATE_DRIVE_LABEL = "Create drive";
 
 export interface ShareDrivePickerProps {
-  /** This account's own drives, by label. Never a drive shared with it. */
-  drives: readonly string[];
+  /** This account's own drives. Never a drive shared with it. */
+  drives: readonly ShareableDrive[];
   /** Whether each drive is shared, by label (`useOwnedDriveSharing`). */
   sharingByLabel: ReadonlyMap<string, DriveSharing>;
   /** The drive list has not come back yet. */
@@ -60,7 +61,7 @@ export interface ShareDrivePickerProps {
   /** This account's plan, as the Share dialog reads it for its own drive. */
   gate: SharingGate;
   onClose: () => void;
-  onContinue: (_label: string) => void;
+  onContinue: (_drive: ShareableDrive) => void;
   onUpgrade: () => void;
   /** The New drive step (`useNewDriveStep`). Without it, no New drive. */
   newDrive?: NewDriveStep;
@@ -77,7 +78,7 @@ export default function ShareDrivePicker({
   newDrive,
 }: ShareDrivePickerProps) {
   const [query, setQuery] = useState("");
-  const [picked, setPicked] = useState<string | null>(null);
+  const [pickedLabel, setPickedLabel] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
   const newDriveRef = useRef<HTMLButtonElement>(null);
@@ -106,7 +107,7 @@ export default function ShareDrivePicker({
   }, [naming]);
 
   const shown = useMemo(() => filterDrives(drives, query), [drives, query]);
-  const selected = selectedDrive(shown, picked);
+  const selected = selectedDrive(shown, pickedLabel);
 
   // Arrow keys move the choice, as in any radio group; the chosen drive is
   // the one tab stop.
@@ -120,7 +121,7 @@ export default function ShareDrivePicker({
     else if (e.key === "End") next = shown.length - 1;
     else return;
     e.preventDefault();
-    setPicked(shown[next]);
+    setPickedLabel(shown[next].label);
     listRef.current?.querySelectorAll<HTMLElement>('[role="radio"]')[next]?.focus();
   };
 
@@ -307,18 +308,18 @@ export default function ShareDrivePicker({
               // window the app allows (650px tall).
               className="scroll-gutter -ml-0.5 -mr-3.5 flex max-h-[min(320px,38vh)] min-w-0 flex-col gap-1.5 overflow-y-auto py-0.5 pl-0.5 pr-1.5"
             >
-              {shown.map((label) => {
-                const meta = driveSharingMeta(sharingByLabel.get(label));
-                const on = !upgrade && label === selected;
+              {shown.map((drive) => {
+                const meta = driveSharingMeta(sharingByLabel.get(drive.label));
+                const on = !upgrade && drive.label === selected?.label;
                 return (
                   <button
-                    key={label}
+                    key={drive.label}
                     type="button"
                     role="radio"
                     aria-checked={on}
                     disabled={upgrade}
                     tabIndex={on ? 0 : -1}
-                    onClick={() => setPicked(label)}
+                    onClick={() => setPickedLabel(drive.label)}
                     className={cn(
                       "flex min-h-11 w-full min-w-0 items-center gap-2.5 rounded-[8px] border px-3 py-2 text-left transition-colors",
                       "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent/40 disabled:cursor-not-allowed",
@@ -339,9 +340,12 @@ export default function ShareDrivePicker({
                     <Icons.Folder aria-hidden className="size-4 shrink-0 text-drive-accent" />
                     <span
                       className="min-w-0 flex-1 truncate text-sm text-drive-text"
-                      title={label}
+                      title={drive.path ?? drive.name}
                     >
-                      {label}
+                      {drive.name}
+                      {drive.path ? (
+                        <span className="ml-2 text-xs text-drive-text-muted">{drive.path}</span>
+                      ) : null}
                     </span>
                     {meta ? (
                       <span className="shrink-0 whitespace-nowrap text-xs text-drive-text-muted">

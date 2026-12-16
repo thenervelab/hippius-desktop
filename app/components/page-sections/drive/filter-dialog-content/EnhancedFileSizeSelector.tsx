@@ -13,6 +13,7 @@ import {
   FilterPillChevron,
 } from "@/components/ui/filter-pill";
 import { cn } from "@/lib/utils";
+import { MENU_SEPARATOR_CLASS } from "@/components/ui/dropdown-menu";
 
 // Predefined file size options in bytes
 // Using different approach: min/max ranges instead of single values
@@ -140,7 +141,7 @@ const EnhancedFileSizeSelector: React.FC<EnhancedFileSizeSelectorProps> = ({
                   </div>
                   <span>Clear All Sizes</span>
                 </DropdownMenu.Item>
-                <div className="my-1 border-t border-drive-border" />
+                <div className={MENU_SEPARATOR_CLASS} />
               </>
             )}
             {fileSizeOptions.map((option) => {

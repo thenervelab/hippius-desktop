@@ -1,5 +1,4 @@
-// In-app and email notifications are saved together, with Save changes; the
-// link emails under them save by themselves (their own test).
+// Every switch saves as it changes; the link emails have their own test.
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -59,45 +58,53 @@ beforeEach(() => {
   h.session = { token: "t", provider: "google" };
 });
 
-const save = () => screen.getByRole("button", { name: "Save changes" });
 const toggle = (name: string) => screen.getByRole("switch", { name });
 
 describe("notification settings", () => {
-  it("saves nothing until Save changes, and says there is something to save", async () => {
+  it("saves each switch as it changes, with nothing to press after it", async () => {
     render(<NotificationSection />);
-    expect(save()).toBeDisabled();
+    expect(screen.queryByRole("button")).toBeNull();
 
     fireEvent.click(toggle("Drive notifications"));
+    expect(toggle("Drive notifications")).toHaveAttribute("aria-checked", "false");
+    await waitFor(() => expect(h.prefs.savePreferences).toHaveBeenCalledWith({ credits: true, files: false }));
+    expect(h.email.updateSettings).not.toHaveBeenCalled();
+
     fireEvent.click(toggle("Marketing emails & newsletter"));
-    expect(screen.getByRole("status")).toHaveTextContent("You have unsaved changes.");
-    expect(h.prefs.savePreferences).not.toHaveBeenCalled();
-
-    fireEvent.click(save());
-    await waitFor(() => expect(toast.success).toHaveBeenCalled());
-    expect(h.prefs.savePreferences).toHaveBeenCalledWith({ credits: true, files: false });
-    expect(h.email.updateSettings).toHaveBeenCalledWith({ ...EMAIL, marketing_emails: true });
+    await waitFor(() => expect(h.email.updateSettings).toHaveBeenCalledWith({ ...EMAIL, marketing_emails: true }));
+    expect(h.prefs.savePreferences).toHaveBeenCalledTimes(1);
   });
 
-  it("puts everything back on Cancel", () => {
+  it("puts a switch back and says so when the save is refused", async () => {
+    h.prefs.savePreferences.mockResolvedValue(false);
+    h.email.updateSettings.mockRejectedValue(new Error("offline"));
     render(<NotificationSection />);
+
     fireEvent.click(toggle("Drive notifications"));
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
     expect(toggle("Drive notifications")).toHaveAttribute("aria-checked", "true");
-    expect(save()).toBeDisabled();
+
+    fireEvent.click(toggle("Email notifications"));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(2));
+    expect(toggle("Email notifications")).toHaveAttribute("aria-checked", "true");
   });
 
-  // Saving then sent the empty stand-in, which turned every email off.
-  it("never writes email settings it could not read", async () => {
+  it("switches each email off, with the reason, while all of them are off", () => {
+    h.email.settings = { ...EMAIL, email_enabled: false };
+    render(<NotificationSection />);
+    const alerts = toggle("Low account balance alerts");
+    expect(alerts).toBeDisabled();
+    expect(alerts).toHaveAttribute("aria-checked", "false");
+    expect(screen.getAllByText("Turn on \u201cEmail notifications\u201d first.")).toHaveLength(3);
+  });
+
+  // Saving then would send a stand-in and turn every email off.
+  it("has no email switch to flip until the email settings were read", () => {
     h.email.settings = undefined;
     h.email.error = new Error("offline");
     render(<NotificationSection />);
     expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load your email settings.");
-
-    fireEvent.click(toggle("Drive notifications"));
-    fireEvent.click(save());
-    await waitFor(() => expect(toast.success).toHaveBeenCalled());
-    expect(h.email.updateSettings).not.toHaveBeenCalled();
-
+    expect(screen.queryByRole("switch", { name: "Email notifications" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(h.email.refetch).toHaveBeenCalled();
   });

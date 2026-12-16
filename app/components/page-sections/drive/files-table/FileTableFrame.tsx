@@ -16,7 +16,7 @@ const COLUMN_CLASS: Record<FileTableColumnId, string | undefined> = {
   name: undefined,
   size: "w-[84px] @[45rem]:w-[114px]",
   added_by: "w-[112px] @[45rem]:w-[160px]",
-  date_uploaded: "w-[148px]",
+  date_uploaded: "w-[158px]",
   actions: "w-6",
 };
 
@@ -26,7 +26,7 @@ const NARROW_PX: Record<FileTableColumnId, number> = {
   name: NAME_MIN_PX,
   size: 84,
   added_by: 112,
-  date_uploaded: 148,
+  date_uploaded: 158,
   actions: 24,
 };
 
