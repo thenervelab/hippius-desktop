@@ -178,14 +178,16 @@ function StarredList() {
             <SelectionToolbarProvider>
               <FilesPanel
                 title={STARRED_TITLE}
+                lead={
+                  <SearchInput
+                    value={query}
+                    onChange={setQuery}
+                    placeholder="Search Starred"
+                    className="-ml-2.5 w-[240px]"
+                  />
+                }
                 controls={
                   <>
-                    <SearchInput
-                      value={query}
-                      onChange={setQuery}
-                      placeholder="Search starred"
-                      className="w-[180px]"
-                    />
                     <RefreshButton
                       refetching={listing.isFetching}
                       className="size-8 border-drive-chip-border bg-drive-raised hover:bg-drive-row-active dark:border-drive-chip-border dark:bg-drive-raised dark:hover:bg-drive-row-active"
