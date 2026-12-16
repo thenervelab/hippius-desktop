@@ -20,14 +20,14 @@ import DriveSubscriptionHistory from "@/components/page-sections/drive-plans/Dri
  */
 export default function BillingSections() {
   return (
-    <div className="@container mt-2 flex flex-col gap-4">
+    <div className="@container flex flex-col gap-3.5">
       {/* Above the cards, because topping up the balance is the fix. Renders
           nothing unless the balance will not cover the next renewal. */}
       <PlanRenewalNotice />
 
       {/* How full the plan is, then what the account has and what is
           leaving it. */}
-      <div className="grid grid-cols-1 gap-4 @3xl:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3.5 @3xl:grid-cols-2">
         <UsageCard className="@3xl:col-span-2" />
         <CreditsWidget />
         <NextChargeCard />

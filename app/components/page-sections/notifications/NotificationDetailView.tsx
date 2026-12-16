@@ -163,15 +163,13 @@ const NotificationDetailView: React.FC<NotificationDetailViewProps> = ({
             )}
 
             <div className="flex flex-col flex-1 min-w-0">
-              <p className="text-body-03 truncate text-drive-text">
+              <p className="text-body-03 text-drive-text">{title}</p>
+              <p className="truncate text-body-04 text-drive-text-muted">
                 {notificationCategoryLabel(type)}
-              </p>
-              <p className="text-[13px] font-medium truncate text-drive-text-subtle">
-                {title}
               </p>
             </div>
 
-            <span className="text-[13px] font-medium flex-shrink-0 text-drive-text-subtle">
+            <span className="flex-shrink-0 text-body-04 text-drive-text-subtle">
               {timestamp ? <TimeAgo date={timestamp} /> : time}
             </span>
 
@@ -185,7 +183,7 @@ const NotificationDetailView: React.FC<NotificationDetailViewProps> = ({
           </div>
 
           {/* Body */}
-          <div className="px-6 py-[9px] flex flex-col gap-4 flex-1">
+          <div className="flex flex-1 flex-col gap-4 px-3 py-3">
             <p className="text-body-03 break-words text-drive-text">
               {descriptionText}
             </p>
@@ -284,19 +282,17 @@ const NotificationDetailView: React.FC<NotificationDetailViewProps> = ({
 
             {/* Action buttons */}
             {shouldShowButton && (
-              <div className="flex items-center gap-6 pt-2">
+              <div className="flex items-center gap-2">
                 <Button
                   variant="secondary"
-                  size="auto"
-                  className="px-[19px] py-2 text-[14px] font-medium tracking-[-0.28px]"
+                  size="xs"
                   onClick={handleReadStatusToggle}
                 >
                   {unread ? "Mark as read" : "Mark as unread"}
                 </Button>
                 <Button
-                  variant="primaryLight"
-                  size="auto"
-                  className="px-[19px] py-2 text-[14px] font-medium tracking-[-0.28px]"
+                  variant="accent"
+                  size="xs"
                   onClick={handleLinkClick}
                 >
                   {actionText}
@@ -305,11 +301,10 @@ const NotificationDetailView: React.FC<NotificationDetailViewProps> = ({
             )}
 
             {!shouldShowButton && id && (
-              <div className="flex items-center gap-6 pt-2">
+              <div className="flex items-center gap-2">
                 <Button
                   variant="secondary"
-                  size="auto"
-                  className="px-[19px] py-2 text-[14px] font-medium tracking-[-0.28px]"
+                  size="xs"
                   onClick={handleReadStatusToggle}
                 >
                   {unread ? "Mark as read" : "Mark as unread"}
