@@ -2,10 +2,8 @@ import { formatBytes } from "@/lib/utils/formatBytes";
 
 import type { FileProgress, SyncSnapshot } from "../lib/types/syncSnapshot";
 
-// The words the sync status widget shows. Pure, so every part of it, and the
-// minimized ring, reads the same ones.
-
-export type StatusTone = "progress" | "success" | "error";
+// The words the sync status widget shows. Pure, so every part of it reads the
+// same ones.
 
 export function formatEta(totalSeconds: number): string {
   if (totalSeconds < 5) return "a few seconds";
@@ -21,20 +19,6 @@ export function formatEta(totalSeconds: number): string {
 
 export function formatCompactBytes(value: number): string {
   return formatBytes(value).replace(/\s+/g, "");
-}
-
-export function getStatusTone(options: {
-  isUnhealthy: boolean;
-  hasFailed: boolean;
-  isComplete: boolean;
-}): StatusTone {
-  if (options.isUnhealthy || options.hasFailed) return "error";
-  // A successfully-finished sync gets the green "success" tone (collapsed ring
-  // check + tooltip). Without this branch tone could only be "error"/"progress",
-  // so a completed sync rendered as a blue in-progress ring and the success
-  // palette in SyncStatusMini/the tooltip was unreachable.
-  if (options.isComplete) return "success";
-  return "progress";
 }
 
 function getFileProcessedBytes(file: FileProgress): number {
@@ -172,7 +156,7 @@ export function getPreparingText(snapshot: SyncSnapshot): string | null {
   return null;
 }
 
-/** The status in full words, for the pill's tooltip and the minimized ring. */
+/** The status in full words, for the title's tooltip. */
 export function getHeaderBadgeText(
   snapshot: SyncSnapshot,
   retryCountdown: number,

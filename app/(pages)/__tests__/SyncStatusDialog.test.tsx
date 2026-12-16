@@ -478,10 +478,10 @@ describe("SyncStatusDialog", () => {
     expect(screen.getByTestId("overall-progress-label")).toHaveTextContent("80%");
   });
 
-  /** Opens the panel and returns its footer, where the bytes, speed and phase are. */
+  /** Opens the panel and returns its details, where the bytes, speed and phase are. */
   function openPanel(): HTMLElement {
     fireEvent.click(screen.getByTestId("sync-status-toggle"));
-    return screen.getByTestId("sync-status-footer");
+    return screen.getByTestId("sync-status-details");
   }
 
   function compactSummaryTexts(container: HTMLElement): string[] {
@@ -744,52 +744,26 @@ describe("SyncStatusDialog", () => {
     expect(compactSummaryTexts(container)).toContain("Preparing");
   });
 
-  it("renders the compact ring instead of the full card when minimized", () => {
-    const files = [
-      makeFileProgress("data.csv", {
-        status: "inProgress",
-        progressPercent: 60,
-        bytesTransferred: 600,
-        totalBytes: 1000,
-      }),
-    ];
-    const snapshot = makeSnapshot(files);
-
-    renderWithJotai(
-      <SyncStatusDialog snapshot={snapshot} open={true} minimized={true} />,
-    );
-
-    // Compact ring is shown…
-    expect(screen.getByTestId("sync-status-mini")).toBeInTheDocument();
-    expect(screen.getByTestId("sync-status-mini-label")).toHaveTextContent("60%");
-    // …and the full card's expand toggle / file list are not rendered.
-    expect(screen.queryByTestId("sync-status-toggle")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("file-item")).not.toBeInTheDocument();
+  it("shows the total as a pill while collapsed, and not over the open list", () => {
+    const files = [makeFileProgress("data.csv", { status: "inProgress", progressPercent: 60, bytesTransferred: 600, totalBytes: 1000 })];
+    renderWithJotai(<SyncStatusDialog snapshot={makeSnapshot(files)} open={true} />);
+    const details = screen.getByTestId("sync-status-details");
+    expect(details).not.toContainElement(screen.getByTestId("overall-progress-label"));
+    fireEvent.click(screen.getByTestId("sync-status-toggle"));
+    // Still there for a screen reader, drawn nowhere.
+    expect(details).toHaveClass("sr-only");
+    expect(details).toContainElement(screen.getByTestId("overall-progress-label"));
   });
 
-  it("calls onExpand when the minimized ring is clicked", () => {
-    const onExpand = vi.fn();
-    const files = [
-      makeFileProgress("data.csv", {
-        status: "inProgress",
-        progressPercent: 40,
-        bytesTransferred: 400,
-        totalBytes: 1000,
-      }),
-    ];
-    const snapshot = makeSnapshot(files);
-
-    renderWithJotai(
-      <SyncStatusDialog
-        snapshot={snapshot}
-        open={true}
-        minimized={true}
-        onExpand={onExpand}
-      />,
-    );
-
-    fireEvent.click(screen.getByTestId("sync-status-mini"));
-    expect(onExpand).toHaveBeenCalledTimes(1);
+  it("has no close button, and tells when its list is closed again", () => {
+    const onListClosed = vi.fn();
+    const files = [makeFileProgress("data.csv", { status: "completed", progressPercent: 100, totalBytes: 1000 })];
+    renderWithJotai(<SyncStatusDialog snapshot={makeSnapshot(files)} open={true} onListClosed={onListClosed} />);
+    expect(screen.getAllByRole("button")).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Show files" }));
+    expect(onListClosed).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Hide files" }));
+    expect(onListClosed).toHaveBeenCalledTimes(1);
   });
 
   it("shows Complete when Rust fixes stalled active session at 100%", () => {
