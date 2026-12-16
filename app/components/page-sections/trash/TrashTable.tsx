@@ -340,7 +340,7 @@ export function TrashSkeleton() {
     <div aria-busy="true" aria-label="Loading Trash">
       <TrashTableFrame aria-hidden>
         <TableModule.TBody>
-          <FolderRowsSkeleton rows={6} orderedColumnIds={[...COLUMN_ORDER]} nameIndentPx={8} />
+          <FolderRowsSkeleton rows={6} orderedColumnIds={COLUMN_ORDER} />
         </TableModule.TBody>
       </TrashTableFrame>
     </div>

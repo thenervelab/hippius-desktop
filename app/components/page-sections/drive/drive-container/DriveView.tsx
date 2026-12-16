@@ -3,14 +3,13 @@
 import { SyncConnectivityAlert } from "@/components/ui/SyncConnectivityAlert";
 import { Pagination } from "@/components/ui/table";
 import { FileSelectionProvider } from "@/app/contexts/FileSelectionContext";
-import { cn } from "@/app/lib/utils";
 
 import { BROWSE_PAGE_SIZE_OPTIONS } from "../browsePager";
 import DriveContent from "../DriveContent";
 import DriveHeader from "../DriveHeader";
+import { folderTotals } from "../folderTotals";
 import { DriveIndexerBanner } from "../driveIndexerStatus";
 import DriveMoveProvider from "../move/DriveMoveProvider";
-import { pagerStripeClass } from "../pagerStripe";
 import { SelectionToolbarProvider } from "../SelectionToolbarSlot";
 import type { BrowsedDrive } from "./useBrowsedDrive";
 import type { DriveActions } from "./useDriveActions";
@@ -77,6 +76,7 @@ export default function DriveView({
   } = browsedDrive;
   const {
     isLoading,
+    allData,
     statusFilteredData,
     visibleData,
     searchTerm,
@@ -203,38 +203,28 @@ export default function DriveView({
   // server-side search result that spans every folder.
   const browsePager =
     showBrowsePager ? (
-      // `pt-4`: the pager is a control under the table, not the
-      // table's last row. Without it the page numbers sat flush
-      // against the final row's bottom rule and read as part of it.
-      <div
-        className={cn(
-          "px-3 pb-3 pt-4 sm:px-5",
-          // Carries the row striping past the last row, so the block
-          // does not end on two bands of the same tone. Which band
-          // that is depends on how many rows the page rendered, so
-          // it cannot be a fixed class: see `pagerStripeClass`.
-          pagerStripeClass((browsePageRows ?? visibleData).length),
-        )}
-      >
-        <Pagination
-          currentPage={browsePage}
-          totalPages={browseTotalPages}
-          setPage={setBrowsePage}
-          totalCount={browseTotalItems}
-          pageSize={browsePageSize}
-          setPageSize={handleBrowsePageSizeChange}
-          pageSizeOptions={BROWSE_PAGE_SIZE_OPTIONS}
-        />
-      </div>
+      <Pagination
+        currentPage={browsePage}
+        totalPages={browseTotalPages}
+        setPage={setBrowsePage}
+        totalCount={browseTotalItems}
+        pageSize={browsePageSize}
+        setPageSize={handleBrowsePageSizeChange}
+        pageSizeOptions={BROWSE_PAGE_SIZE_OPTIONS}
+      />
     ) : null;
+
+  // Inside a folder the drive's totals would answer another question: the
+  // folder's own are given instead, as far as its level says them.
+  const totals = isNested
+    ? folderTotals(isLoading ? [] : allData, !browsePagedOnServer || allData.length === browseTotalItems)
+    : { size: formattedStorageSize, files: displayedFileCount };
 
   const driveHeader = (
     <DriveHeader
-      isRefetching={false}
-      isFetching={false}
-      formattedStorageSize={formattedStorageSize}
-      storageLabel={storageLabel}
-      allFilteredDataLength={displayedFileCount}
+      formattedStorageSize={totals.size}
+      storageLabel={isNested ? undefined : storageLabel}
+      allFilteredDataLength={totals.files}
       viewMode={viewMode}
       setViewMode={onViewModeChange}
       searchTerm={searchTerm}
@@ -242,6 +232,8 @@ export default function DriveView({
       activeFilters={activeFilters}
       handleRemoveFilter={handleRemoveFilter}
       refetchUserFiles={handleManualRefresh}
+      sorting={browsePagingActive ? browseSorting : undefined}
+      onSortingChange={browsePagingActive ? handleBrowseSortingChange : undefined}
       uploadFileRef={uploadFileRef}
       isSyncPathEmpty={effectiveSyncPathEmpty}
       // A browsed shared drive is no longer excluded: its wire
@@ -299,20 +291,15 @@ export default function DriveView({
           : undefined
       }
       isDownloadingFolder={isDownloadingFolder}
+      footer={browsePager}
     >
       {driveContent}
-      {browsePager}
     </DriveHeader>
   );
 
   return (
     <FileSelectionProvider>
-      {/* `pb-10` keeps a long, fully-scrolled drive list from sitting flush
-          against the bottom of the page scroll. Applied on this outermost
-          drive-content wrapper (a plain block in the page scroll) rather than
-          inside the table — the table lives in `TableWrapper`, whose
-          `overflow-y-auto` clips any padding added below it. */}
-      <div className="relative w-full px-3 pb-10">
+      <div className="relative w-full px-3 pb-3">
         {/* Sync connectivity alert. `SyncReauthRequiredAlert` is
             mounted globally in `ResponsiveContent` so it's visible
             on every authenticated route (not just /files). */}

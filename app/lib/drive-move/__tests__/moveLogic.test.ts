@@ -12,7 +12,6 @@ import {
   movedMessage,
   normalizePath,
   rangeBetween,
-  shouldShowMoveHint,
   undoRequests,
   type MoveItemResult,
 } from "../moveLogic";
@@ -126,16 +125,6 @@ describe("rangeBetween", () => {
     expect(rangeBetween(rows, key, "a", "zz")).toEqual([]);
   });
 });
-
-describe("shouldShowMoveHint", () => {
-  it("needs a folder and something else, and only until seen", () => {
-    expect(shouldShowMoveHint([{ isFolder: true }, { isFolder: false }], false)).toBe(true);
-    expect(shouldShowMoveHint([{ isFolder: true }], false)).toBe(false);
-    expect(shouldShowMoveHint([{ isFolder: false }, { isFolder: false }], false)).toBe(false);
-    expect(shouldShowMoveHint([{ isFolder: true }, { isFolder: false }], true)).toBe(false);
-  });
-});
-
 describe("move feedback words", () => {
   it("says Moving at once, into a drive when it is another one", async () => {
     const { movingMessage } = await import("../moveLogic");

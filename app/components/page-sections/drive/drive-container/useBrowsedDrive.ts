@@ -39,7 +39,7 @@ export function useBrowsedDrive({
     memberDriveLabels,
   )
     ? "Drive size:"
-    : "Storage Used:";
+    : "Total Storage:";
 
   // Label of the drive currently open (root or nested) — same expression the
   // header / Added-by filter use, before the breadcrumb memo.

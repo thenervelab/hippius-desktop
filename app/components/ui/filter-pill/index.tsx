@@ -8,7 +8,7 @@
  */
 
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { Check, ChevronDown } from "lucide-react";
+import { Check } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
@@ -16,7 +16,7 @@ import { FILTER_CHIP_TRIGGER } from "@/components/ui/filter-chips";
 
 export const FILTER_PILL_TRIGGER = cn(
   FILTER_CHIP_TRIGGER,
-  "justify-start gap-2 whitespace-nowrap",
+  "justify-start gap-[5px] whitespace-nowrap",
 );
 
 export const FILTER_PILL_CONTENT = cn(
@@ -31,7 +31,14 @@ export const FILTER_PILL_ITEM = cn(
 /** The pill's chevron, turned while the menu is open. */
 export function FilterPillChevron() {
   return (
-    <ChevronDown className="size-[14px] shrink-0 text-drive-text-muted transition-transform duration-200 group-data-[state=open]:rotate-180" />
+    <svg
+      aria-hidden
+      viewBox="0 0 16 16"
+      fill="none"
+      className="size-4 shrink-0 transition-transform duration-200 group-data-[state=open]:rotate-180"
+    >
+      <path d="m3.5 6 4.5 4.5L12.5 6" stroke="currentColor" strokeWidth="1" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
   );
 }
 
