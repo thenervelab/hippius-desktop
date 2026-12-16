@@ -509,8 +509,8 @@ export default function UpdateDialog() {
       {effectiveStatus === "waiting" && (
         <Button
           type="button"
-          variant="plain"
-          size="compact"
+          variant="secondary"
+          size="xs"
           onClick={() => void restartNow()}
         >
           Restart now
@@ -519,7 +519,7 @@ export default function UpdateDialog() {
       <Button
         type="button"
         variant="primary"
-        size="compact"
+        size="xs"
         onClick={cta.onClick}
       >
         {cta.label}

@@ -153,7 +153,7 @@ const CreateTicketModal = forwardRef<CreateTicketModalRef, Props>(
             <Button
               type="button"
               variant="secondary"
-              size="compact"
+              size="xs"
               onClick={handleClose}
               disabled={isLoading}
             >
@@ -162,7 +162,7 @@ const CreateTicketModal = forwardRef<CreateTicketModalRef, Props>(
             <Button
               type="button"
               variant="primary"
-              size="compact"
+              size="xs"
               onClick={handleSubmit}
               disabled={isSubmitDisabled}
             >
@@ -189,7 +189,7 @@ const CreateTicketModal = forwardRef<CreateTicketModalRef, Props>(
               </label>
               <Select
                 id="ticket-category"
-                size="compact"
+                size="xs"
                 value={category}
                 onValueChange={setCategory}
                 options={ticketCategories}
@@ -205,7 +205,7 @@ const CreateTicketModal = forwardRef<CreateTicketModalRef, Props>(
               </label>
               <Select
                 id="ticket-severity"
-                size="compact"
+                size="xs"
                 value={severity}
                 onValueChange={(value) =>
                   setSeverity(value as CreateTicketData["priority"])

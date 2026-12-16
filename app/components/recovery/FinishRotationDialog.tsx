@@ -66,7 +66,7 @@ const FinishRotationDialog: React.FC<Props> = ({ open, onOpenChange }) => {
         <Button
           type="button"
           variant="primary"
-          size="compact"
+          size="xs"
           onClick={handleSubmit}
           disabled={!password || submitting}
           loading={submitting}

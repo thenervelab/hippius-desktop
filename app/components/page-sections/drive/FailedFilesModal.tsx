@@ -198,8 +198,8 @@ export default function FailedFilesModal() {
         footer={
           <Button
             type="button"
-            variant="plain"
-            size="compact"
+            variant="secondary"
+            size="xs"
             onClick={handleDismiss}
           >
             Dismiss
@@ -213,7 +213,7 @@ export default function FailedFilesModal() {
             </span>
             <div className="flex items-center gap-2">
               <Button
-                variant="plain"
+                variant="secondary"
                 size="mini"
                 onClick={() => runBulk("retry")}
                 title="Files that cannot be decrypted are left out — retrying them has no effect."
@@ -222,7 +222,7 @@ export default function FailedFilesModal() {
                 Retry all
               </Button>
               <Button
-                variant="plain"
+                variant="secondary"
                 size="mini"
                 onClick={() => runBulk("skip")}
                 disabled={bulkBusy}
@@ -315,7 +315,7 @@ function FileRow({ file, busy, onAction, isLast }: FileRowProps) {
             badge and promise a sync that never happens. */}
         {isRetryableFailedFile(file) && (
           <Button
-            variant="plain"
+            variant="secondary"
             size="mini"
             onClick={() => onAction(file, "retry")}
             disabled={busy}
@@ -324,7 +324,7 @@ function FileRow({ file, busy, onAction, isLast }: FileRowProps) {
           </Button>
         )}
         <Button
-          variant="plain"
+          variant="secondary"
           size="mini"
           onClick={() => onAction(file, "skip")}
           disabled={busy}

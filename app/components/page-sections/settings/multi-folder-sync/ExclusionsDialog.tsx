@@ -67,7 +67,7 @@ export default function ExclusionsDialog({
         <Button
           type="button"
           variant="primary"
-          size="compact"
+          size="xs"
           onClick={() => void add()}
           disabled={busy || !draft.trim()}
         >

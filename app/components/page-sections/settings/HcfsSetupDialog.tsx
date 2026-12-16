@@ -70,8 +70,8 @@ export function HcfsSetupDialog({
         <>
           <Button
             type="button"
-            variant="plain"
-            size="compact"
+            variant="secondary"
+            size="xs"
             onClick={onClose}
             disabled={loading}
           >
@@ -80,7 +80,7 @@ export function HcfsSetupDialog({
           <Button
             type="button"
             variant="primary"
-            size="compact"
+            size="xs"
             onClick={handleSubmit}
             disabled={loading || !password || !confirmPassword}
             loading={loading}

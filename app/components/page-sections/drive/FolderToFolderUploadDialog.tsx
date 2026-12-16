@@ -223,13 +223,13 @@ export default function FolderToFolderUploadDialog({
                 <div className="flex items-center justify-end gap-2.5">
                     <Button
                         type="button"
-                        variant="plain"
-                        size="compact"
+                        variant="secondary"
+                        size="xs"
                         onClick={handleClose}
                     >
                         Cancel
                     </Button>
-                    <Button type="submit" variant="primary" size="compact">
+                    <Button type="submit" variant="primary" size="xs">
                         Upload Folder
                     </Button>
                 </div>

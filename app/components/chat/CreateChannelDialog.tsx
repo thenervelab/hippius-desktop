@@ -120,7 +120,7 @@ export default function CreateChannelDialog({ client, workspaces }: { client: Ma
             Only admins and owners can add channels to {active.name}. Ask one of them to create it, or to make you an admin.
           </p>
           <div className="mt-4 flex justify-end">
-            <Button type="button" variant="plain" size="compact" onClick={close}>
+            <Button type="button" variant="secondary" size="xs" onClick={close}>
               Close
             </Button>
           </div>
@@ -211,10 +211,10 @@ export default function CreateChannelDialog({ client, workspaces }: { client: Ma
         )}
 
         <div className="flex items-center justify-end gap-2.5">
-          <Button type="button" variant="plain" size="compact" onClick={close} disabled={submitting}>
+          <Button type="button" variant="secondary" size="xs" onClick={close} disabled={submitting}>
             Cancel
           </Button>
-          <Button type="submit" variant="primary" size="compact" disabled={!canSubmit} loading={submitting}>
+          <Button type="submit" variant="primary" size="xs" disabled={!canSubmit} loading={submitting}>
             Create channel
           </Button>
         </div>

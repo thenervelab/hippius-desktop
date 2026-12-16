@@ -144,8 +144,8 @@ const StagedChangesDialog: FC<StagedChangesDialogProps> = ({
         <>
           <Button
             type="button"
-            variant="plain"
-            size="compact"
+            variant="secondary"
+            size="xs"
             onClick={handleCancel}
             disabled={isSyncing}
           >
@@ -154,7 +154,7 @@ const StagedChangesDialog: FC<StagedChangesDialogProps> = ({
           <Button
             type="button"
             variant="primary"
-            size="compact"
+            size="xs"
             onClick={onSync}
             loading={isSyncing}
             disabled={syncDisabled}

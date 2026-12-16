@@ -168,13 +168,13 @@ export default function NewMessageDialog({ client }: { client: MatrixClient }) {
         </ul>
 
         <div className="flex shrink-0 items-center justify-end gap-2.5">
-          <Button type="button" variant="plain" size="compact" onClick={close} disabled={submitting}>
+          <Button type="button" variant="secondary" size="xs" onClick={close} disabled={submitting}>
             Cancel
           </Button>
           <Button
             type="submit"
             variant="primary"
-            size="compact"
+            size="xs"
             disabled={options.length === 0 || submitting}
             loading={submitting}
           >

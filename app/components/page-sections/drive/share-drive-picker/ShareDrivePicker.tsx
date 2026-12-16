@@ -183,7 +183,7 @@ export default function ShareDrivePicker({
             <Button
               type="button"
               variant="secondary"
-              size="compact"
+              size="xs"
               disabled={busy}
               onClick={newDrive.onBack}
             >
@@ -193,7 +193,7 @@ export default function ShareDrivePicker({
             <Button
               type="submit"
               variant="primary"
-              size="compact"
+              size="xs"
               loading={busy}
               disabled={busy || !newDrive.name.trim()}
             >
@@ -216,12 +216,12 @@ export default function ShareDrivePicker({
       bodyClassName="overflow-x-hidden"
       footer={
         <>
-          <Button type="button" variant="secondary" size="compact" onClick={onClose}>
+          <Button type="button" variant="secondary" size="xs" onClick={onClose}>
             Cancel
           </Button>
           {empty ? (
             canCreate ? (
-              <Button ref={newDriveRef} type="button" variant="primary" size="compact" onClick={newDrive?.onOpen}>
+              <Button ref={newDriveRef} type="button" variant="primary" size="xs" onClick={newDrive?.onOpen}>
                 <Plus aria-hidden className="size-4" />
                 {NEW_DRIVE_LABEL}
               </Button>
@@ -230,7 +230,7 @@ export default function ShareDrivePicker({
             <Button
               type="button"
               variant="primary"
-              size="compact"
+              size="xs"
               disabled={settling || !selected}
               onClick={() => selected && onContinue(selected)}
             >
