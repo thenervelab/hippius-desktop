@@ -1,10 +1,11 @@
-import NoEntriesFound from "@/components/ui/NoEntriesFound";
 import React, { useCallback } from "react";
 import { useRouter } from "next/navigation";
+import { Button } from "@/components/ui/button";
 import { BILLING_ROUTE } from "@/app/lib/routes";
 import { useStorageOverview } from "@/app/lib/hooks/api/useStorageOverview";
 import { getUploadBlockReason } from "@/app/components/page-sections/drive/uploadRoomState";
 import { NO_PLAN_RETENTION_DAYS } from "@/app/components/page-sections/drive/service-status/driveStatusBannerState";
+import PlainState from "../PlainState";
 
 // Custom events for communicating with AddButton
 const HIPPIUS_OPEN_MODAL_EVENT = "hippius:open-modal";
@@ -63,10 +64,9 @@ const FilesNoEntriesFound: React.FC<FilesNoEntriesFoundProps> = ({
 
   if (isRemoteView) {
     return (
-      <NoEntriesFound
+      <PlainState
         title="This folder is empty"
-        description="Files added to this folder from your other devices will appear here."
-        className="p-4 sm:p-8 2xl:p-16"
+        note="Files added to this folder from your other devices will appear here."
       />
     );
   }
@@ -96,14 +96,19 @@ const FilesNoEntriesFound: React.FC<FilesNoEntriesFoundProps> = ({
       : "Upload files";
 
   return (
-    <NoEntriesFound
-      variant={showStorageFullVariant ? "noCredits" : "default"}
+    <PlainState
       title={title}
-      description={description}
-      buttonText={buttonText}
-      onButtonClick={handlePrimaryClick}
-      isLoading={isCheckingSyncPath}
-      className="p-4 sm:p-8 2xl:p-16"
+      note={description}
+      action={
+        <Button
+          variant={showStorageFullVariant ? "primary" : "secondary"}
+          size="xs"
+          loading={isCheckingSyncPath}
+          onClick={handlePrimaryClick}
+        >
+          {buttonText}
+        </Button>
+      }
     />
   );
 };

@@ -30,7 +30,12 @@ export function useDriveSubscription(options?: {
   return useInvokeQuery<DriveSubscription>({
     command: "get_drive_subscription",
     queryKey: (addr) => [DRIVE_SUBSCRIPTION_QUERY_KEY, addr],
-    options: { refetchInterval: options?.refetchInterval ?? false },
+    options: {
+      refetchInterval: options?.refetchInterval ?? false,
+      // A card payment is finished in the browser: read the plan again when
+      // the person comes back.
+      refetchOnWindowFocus: true,
+    },
   });
 }
 

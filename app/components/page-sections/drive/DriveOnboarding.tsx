@@ -647,7 +647,7 @@ const DriveOnboarding: React.FC<DriveOnboardingProps> = ({
               ariaLabel="About your folders"
               align="start"
               contentClassName="max-w-[280px]"
-              className="size-5 border-transparent bg-transparent dark:border-transparent"
+              className="relative size-[19px] rounded border-transparent bg-drive-row-active before:absolute before:-inset-1 before:content-[''] dark:border-transparent [&_svg]:size-3"
               learnMoreUrl={DRIVE_DOCS_URL}
             >
               Every folder you sync from this computer shows up here. Files are
