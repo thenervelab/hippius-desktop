@@ -159,7 +159,7 @@ describe("FileDetailsPanel Arion hash", () => {
   it("omits the Arion Hash footer for folders", () => {
     renderPanel(makeFile({ isFolder: true, name: "Photos", arionCid: HEX }));
 
-    expect(screen.getByText("Folder Details")).toBeInTheDocument();
+    expect(screen.getByText("Folder details")).toBeInTheDocument();
     expect(screen.queryByText("Arion Hash")).not.toBeInTheDocument();
   });
 });
