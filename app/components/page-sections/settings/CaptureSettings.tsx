@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
-import { FolderOpen, ScanEye, VideoOff } from "lucide-react";
+import { FolderOpen, Keyboard, Link2, Video } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { SCREEN_CAPTURE_ENABLED } from "@/app/lib/featureFlags";
@@ -23,8 +23,9 @@ import {
 } from "@/app/lib/tauri/capture";
 import EditedImageSetting from "./EditedImageSetting";
 import CaptureShortcutSetting from "./CaptureShortcutSetting";
-import { DesktopCopyOptions, RecordingOptions, SharingOptions, useCaptureChoices } from "./CaptureOptionsSetting";
-import { SettingGroup, SettingRow } from "./SettingRow";
+import { DesktopCopyOptions, RecordingOptions, SharingOptions } from "./CaptureOptionsSetting";
+import { SettingGroup, SettingLoadError, SettingRow, SettingRowsSkeleton } from "./SettingRow";
+import { useCaptureChoices } from "./useCaptureChoices";
 import { isMacPlatform } from "@/app/lib/capture/shortcutLabel";
 import { errorMessage } from "@/app/lib/utils/errorUtils";
 
@@ -75,36 +76,34 @@ export default function CaptureSettings() {
   const systemAudio = surfaces?.systemAudio ?? false;
 
   return (
-    <div className="flex flex-col gap-4">
-      <SettingGroup label="Shortcuts">
+    <>
+      <SettingGroup label="Shortcuts" icon={<Keyboard aria-hidden strokeWidth={1.5} />}>
         {recordingWorks && <CaptureShortcutSetting kind="record" support={surfaces?.recordShortcut ?? null} />}
         <CaptureShortcutSetting kind="screenshot" support={surfaces?.shortcut ?? null} />
         {surfaces?.systemPickerNote && (
           <SettingRow
-            icon={<ScanEye className="size-[18px]" strokeWidth={2} />}
             title="Screenshots"
             description={surfaces.systemPickerNote}
           />
         )}
       </SettingGroup>
 
-      <SettingGroup label="Saving">
+      <SettingGroup label="Saving" icon={<FolderOpen aria-hidden strokeWidth={1.5} />}>
         <SettingRow
-          icon={<FolderOpen className="size-[18px]" strokeWidth={2} />}
           title="Capture folder"
           description={<span data-testid="capture-destination-line">{captureDriveLine(drive)}</span>}
           control={
             <>
               {drive?.state === "ready" && drive.location && !drive.remote && (
                 <Button
-                  variant="defaultStable"
-                  size="sm"
+                  variant="secondary"
+                  size="xs"
                   onClick={() => void revealCaptureFolder(drive.label, drive.folder ? drive.location?.path : undefined)}
                 >
                   {isMacPlatform() ? "Show in Finder" : "Show in folder"}
                 </Button>
               )}
-              <Button variant="defaultStable" size="sm" onClick={() => setDialog({ kind: "captureDrive" })}>
+              <Button variant="secondary" size="xs" onClick={() => setDialog({ kind: "captureDrive" })}>
                 {drive?.state === "ready" ? "Change" : drive?.state === "pending" ? "Try again" : "Set up"}
               </Button>
             </>
@@ -114,29 +113,31 @@ export default function CaptureSettings() {
         <EditedImageSetting />
       </SettingGroup>
 
-      {choices.options && (
-        <SettingGroup label="Sharing">
+      <SettingGroup label="Sharing" icon={<Link2 aria-hidden strokeWidth={1.5} />}>
+        {choices.options ? (
           <SharingOptions choices={choices} />
-        </SettingGroup>
-      )}
+        ) : choices.failed ? (
+          <SettingLoadError onRetry={choices.retry}>Couldn&apos;t load your capture options.</SettingLoadError>
+        ) : (
+          <SettingRowsSkeleton rows={3} label="Loading your capture options" />
+        )}
+      </SettingGroup>
 
       {recordingWorks && choices.options && (recordCountdown || systemAudio) && (
-        <SettingGroup label="Recording">
+        <SettingGroup label="Recording" icon={<Video aria-hidden strokeWidth={1.5} />}>
           <RecordingOptions choices={choices} recordCountdown={recordCountdown} systemAudio={systemAudio} />
         </SettingGroup>
       )}
 
       {recordingNote && (
-        <SettingGroup label="Recording">
+        <SettingGroup label="Recording" icon={<Video aria-hidden strokeWidth={1.5} />}>
           <SettingRow
-            tone="muted"
-            icon={<VideoOff className="size-[18px]" strokeWidth={2} />}
             title="Screen recording"
             description={`${recordingNote} Screenshots still work.`}
           />
         </SettingGroup>
       )}
-    </div>
+    </>
   );
 }
 

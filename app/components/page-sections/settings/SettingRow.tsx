@@ -4,7 +4,6 @@ import { RotateCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SkeletonBlock } from "@/components/ui/SkeletonLoader";
 import { cn } from "@/lib/utils";
-import { SettingIcon } from "./SettingIcon";
 
 /**
  * The pieces every Settings section is built from, after the web Drive's
@@ -60,8 +59,6 @@ export const SETTING_ROW_CLASS =
  * under it. A control that does not fit drops under the words.
  */
 export function SettingRow({
-  icon,
-  tone = "brand",
   title,
   description,
   descriptionId,
@@ -70,8 +67,6 @@ export function SettingRow({
   sub = false,
   group = false,
 }: {
-  icon?: ReactNode;
-  tone?: "brand" | "record" | "muted";
   title: ReactNode;
   description?: ReactNode;
   /** For a control whose name does not say enough (`aria-describedby`). */
@@ -82,8 +77,6 @@ export function SettingRow({
   sub?: boolean;
   /** Name the row as a group for assistive tech (and tests) by its title. */
   group?: boolean;
-  /** @deprecated Every control drops under the words when it does not fit. */
-  wide?: boolean;
 }) {
   return (
     <div
@@ -92,17 +85,14 @@ export function SettingRow({
       data-setting-row={sub ? "sub" : "top"}
       className={cn(SETTING_ROW_CLASS, sub && "pl-6")}
     >
-      <div className="flex min-w-0 flex-1 basis-[240px] items-start gap-3">
-        {icon && <SettingIcon tone={tone}>{icon}</SettingIcon>}
-        <div className="flex min-w-0 flex-1 flex-col">
-          <p className="break-words text-body-02 text-drive-text">{title}</p>
-          {description && (
-            <div id={descriptionId} className="text-body-03 text-drive-text-muted">
-              {description}
-            </div>
-          )}
-          {below}
-        </div>
+      <div className="flex min-w-0 flex-1 basis-[240px] flex-col">
+        <p className="break-words text-body-02 text-drive-text">{title}</p>
+        {description && (
+          <div id={descriptionId} className="text-body-03 text-drive-text-muted">
+            {description}
+          </div>
+        )}
+        {below}
       </div>
       {control && (
         <div className="flex max-w-full shrink-0 flex-wrap items-center justify-end gap-2">{control}</div>

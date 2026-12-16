@@ -31,6 +31,7 @@ import { cn } from "@/lib/utils";
 const RULED_SECTIONS: ReadonlySet<SettingsSection> = new Set<SettingsSection>([
   "general",
   "notifications",
+  CAPTURE_SETTINGS_SECTION,
   "security",
   "devices",
 ]);

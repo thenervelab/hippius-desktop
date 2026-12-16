@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { Provider, createStore } from "jotai";
 import { serverCapabilitiesAtom } from "@/app/lib/global-atoms/sharesAtoms";
@@ -109,6 +109,15 @@ function setup({
   );
 }
 
+/** A store where this computer captures but does not record. */
+function readyStore() {
+  const store = createStore();
+  store.set(captureSupportedAtom, true);
+  store.set(captureRecordingAtom, false);
+  store.set(captureSurfacesAtom, MAC);
+  return store;
+}
+
 const card = (name: string) => screen.findByRole("group", { name });
 
 beforeEach(() => {
@@ -150,16 +159,35 @@ describe("the Screenshots & Recording tab", () => {
   });
 
   // A dependent row is indented under its parent but drawn like every other
-  // row: its own icon chip, no background of its own.
-  it("draws the dependent rows with an icon like the rows they belong to", async () => {
+  // row, with no background of its own.
+  it("indents the dependent rows under the rows they belong to", async () => {
     stored = { ...OPTIONS, desktopCopy: true };
     setup();
     for (const name of ["Save a copy of recordings to the Desktop", "Open the link in your browser"]) {
       const row = (await screen.findByRole("switch", { name })).closest("[data-setting-row]") as HTMLElement;
       expect(row).toHaveAttribute("data-setting-row", "sub");
-      expect(row.querySelector("[aria-hidden] svg")).not.toBeNull();
       expect(row.className).not.toMatch(/\bbg-|dark:bg-/);
     }
+  });
+
+  // The whole group used to be missing, as if there were nothing to choose.
+  it("says when the options could not be read, and reads them again", async () => {
+    setup();
+    tauri.onInvoke("capture_get_options", () => {
+      throw new Error("locked");
+    });
+    // The first read ran before the failure was mocked: start over.
+    cleanup();
+    render(
+      <Provider store={readyStore()}>
+        <CaptureSettings />
+      </Provider>,
+    );
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Couldn't load your capture options.");
+    tauri.onInvoke("capture_get_options", () => stored);
+    fireEvent.click(within(alert).getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("switch", { name: "Copy a share link after capture" })).toBeInTheDocument();
   });
 
   it("has no Recording group where this computer cannot record", async () => {
