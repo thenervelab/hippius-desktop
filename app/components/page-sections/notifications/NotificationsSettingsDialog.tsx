@@ -60,7 +60,7 @@ const NotificationsSettingsDialog: React.FC<NotificationsSettingsDialogProps> = 
     <Dialog
       open={open}
       onClose={onClose}
-      title="Notifications settings"
+      title="Notification settings"
       subtitle="Choose which updates you want in your inbox."
       size="lg"
       footer={
