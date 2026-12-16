@@ -133,6 +133,9 @@ function StarredList() {
   const listingData = listing.data;
   const loading = listing.isLoading;
 
+  // Nothing to search or lay out with nothing starred, or a list not read.
+  const hasList = loading || starred.length > 0;
+
   let body: React.ReactNode;
   if (listing.isError) {
     body = (
@@ -173,21 +176,25 @@ function StarredList() {
             <SelectionToolbarProvider>
               <FilesPanel
                 title={STARRED_TITLE}
-                controls={
-                  <>
+                lead={
+                  hasList ? (
                     <SearchInput
                       value={query}
                       onChange={setQuery}
-                      placeholder="Search starred"
-                      className="w-[180px]"
+                      placeholder="Search Starred"
+                      className="-ml-2.5 w-[240px]"
                     />
+                  ) : null
+                }
+                controls={
+                  <>
                     <RefreshButton
                       refetching={listing.isFetching}
                       className="size-8 border-drive-chip-border bg-drive-raised hover:bg-drive-row-active dark:border-drive-chip-border dark:bg-drive-raised dark:hover:bg-drive-row-active"
                       iconClassName="size-4"
                       onClick={() => void listing.refetch()}
                     />
-                    <ViewModeToggle viewMode={viewMode} setViewMode={changeViewMode} />
+                    {hasList && <ViewModeToggle viewMode={viewMode} setViewMode={changeViewMode} />}
                   </>
                 }
               >
