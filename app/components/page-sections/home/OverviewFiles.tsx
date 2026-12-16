@@ -12,8 +12,8 @@ import { useDriveStorageStats } from "@/app/lib/hooks/api/useDriveStorageStats";
 import { useDriveList } from "@/app/lib/hooks/useDriveList";
 import usePageContextActions from "@/app/lib/hooks/usePageContextActions";
 import { useTriggerSync } from "@/app/lib/hooks/useTriggerSync";
-import { loadFailureCopy } from "@/app/lib/utils/errorUtils";
 import DriveContent from "@/components/page-sections/drive/DriveContent";
+import FilesLoadError from "@/components/page-sections/drive/FilesLoadError";
 import FilesPanel from "@/components/page-sections/drive/FilesPanel";
 import FolderUploadDialog from "@/components/page-sections/drive/FolderUploadDialog";
 import { SelectionToolbarProvider } from "@/components/page-sections/drive/SelectionToolbarSlot";
@@ -32,7 +32,6 @@ import StorageStateList from "@/components/page-sections/drive/storage-stats";
 import { AddLocalFolderDialog } from "@/components/page-sections/settings/AddLocalFolderDialog";
 import { RefreshButton } from "@/components/ui";
 import { SyncConnectivityAlert } from "@/components/ui/SyncConnectivityAlert";
-import { Button } from "@/components/ui/button";
 
 import { overviewDriveRow, overviewFolderHref } from "./overviewDriveRows";
 
@@ -206,22 +205,6 @@ function NoDrives({
   return (
     <div className="px-3 py-6">
       <FolderListEmptyState onSyncFolder={onSyncFolder} disabled={blocked} />
-    </div>
-  );
-}
-
-/** The list could not be read: the Drive page's sentence, and Try again. */
-function FilesLoadError({ error, onRetry }: { error: unknown; onRetry: () => void }) {
-  return (
-    <div
-      role="alert"
-      className="flex flex-col items-center justify-center gap-3 px-4 py-12 text-center"
-    >
-      <p className="text-body-02 text-drive-text">Couldn&apos;t load your files right now.</p>
-      <p className="max-w-md text-body-04 text-drive-text-muted">{loadFailureCopy(error)}</p>
-      <Button variant="secondary" size="mini" onClick={onRetry}>
-        Try again
-      </Button>
     </div>
   );
 }

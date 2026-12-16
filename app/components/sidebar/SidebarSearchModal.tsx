@@ -11,6 +11,7 @@ import {
 import { createPortal } from "react-dom";
 import cn from "@/app/lib/utils/cn";
 import { Icons } from "@/components/ui";
+import { Button } from "@/components/ui/button";
 import SearchShortcutHint from "./SearchShortcutHint";
 import Skeleton from "@/components/ui/skeleton";
 import {
@@ -119,7 +120,7 @@ const SidebarSearchModal: FC<SidebarSearchModalProps> = ({
   const hasQuery = trimmed.length > 0;
   const queryTooShort = isSearchTermTooShort(value);
 
-  const { data: results, isFetching } = useGlobalFileSearch({
+  const { data: results, isFetching, isError, refetch } = useGlobalFileSearch({
     accountId,
     searchTerm: value,
     enabled: hasQuery && !queryTooShort,
@@ -140,6 +141,7 @@ const SidebarSearchModal: FC<SidebarSearchModalProps> = ({
     hasQuery,
     queryTooShort,
     isFetching,
+    searchFailed: isError,
     resultCount: results.length,
     recentLoading,
     recentCount: recentFiles.length,
@@ -296,6 +298,15 @@ const SidebarSearchModal: FC<SidebarSearchModalProps> = ({
               title="Keep typing"
               description={SEARCH_TERM_TOO_SHORT_HINT}
             />
+          )}
+
+          {view === "search-failed" && (
+            <div role="alert" className="flex items-center justify-between gap-3 px-4 py-6">
+              <p className="text-body-03 text-drive-text">Couldn&apos;t search your files right now.</p>
+              <Button variant="secondary" size="mini" onClick={refetch}>
+                Try again
+              </Button>
+            </div>
           )}
 
           {view === "no-results" && (
