@@ -37,76 +37,63 @@ const NextChargeCard: React.FC<{ className?: string }> = ({ className }) => {
 
   return (
     <section
+      aria-labelledby="next-charge-title"
       className={cn(
-        "flex w-full flex-col overflow-hidden rounded-[8px] border",
-        "bg-grey-light-300 border-grey-dark-100",
-        "dark:bg-black-primary-bg dark:border-black-300",
-        "shadow-[0px_1px_1.1px_rgba(0,0,0,0.04)]",
+        "flex min-w-0 flex-col justify-between gap-4 rounded-lg border border-drive-border bg-drive-surface p-4 shadow-bevel",
         className,
       )}
     >
-      <div className="flex h-[46px] w-full items-center gap-1 pl-[14px] pr-[10px]">
-        <CalendarNew className="size-[14px] text-primary-40 dark:text-primary-brand-dark" />
-        <p className="font-mono text-[12px] font-medium uppercase leading-[18px] tracking-[-0.24px] text-primary-40 dark:text-primary-brand-dark">
-          Next charge
-        </p>
-      </div>
-
-      {/* Inner panel: border-t + top corners only, the CreditsWidget
-          pattern. A full border on both draws a doubled line. */}
-      <div
-        className={cn(
-          "flex w-full flex-1 flex-col justify-between gap-4",
-          "rounded-tl-[8px] rounded-tr-[8px] border-t border-grey-dark-100",
-          "bg-white dark:bg-black-600 dark:border-black-300",
-          "px-4 py-4",
-        )}
+      <h2
+        id="next-charge-title"
+        className="flex items-center gap-2 text-body-03 text-drive-text-menu"
       >
-        {view.kind === "skeleton" && (
-          <div className="flex flex-col gap-3">
-            <div className="h-[30px] w-[140px] animate-pulse rounded bg-grey-light-700 dark:bg-grey-dark-200" />
-            <div className="h-4 w-40 animate-pulse rounded bg-grey-light-700 dark:bg-grey-dark-200" />
-          </div>
-        )}
+        <CalendarNew
+          aria-hidden
+          className="size-4 shrink-0 text-drive-accent"
+        />
+        Next charge
+      </h2>
 
-        {view.kind === "none" && (
-          <div className="flex flex-col gap-1">
-            <span className="font-mono text-[24px] font-medium leading-[30px] tracking-[-0.96px] text-grey-10 dark:text-white">
-              None
+      {view.kind === "skeleton" && (
+        <div aria-hidden className="flex flex-col gap-3">
+          <div className="h-[34px] w-[140px] animate-pulse rounded bg-drive-skeleton motion-reduce:animate-none" />
+          <div className="h-4 w-40 animate-pulse rounded bg-drive-skeleton motion-reduce:animate-none" />
+        </div>
+      )}
+
+      {view.kind === "none" && (
+        <div className="flex flex-col gap-1">
+          <span className="text-[28px] font-semibold leading-[34px] tracking-[-0.56px] text-drive-text-menu">
+            None
+          </span>
+          <span className="text-body-04 text-drive-text-stat">
+            No plan is charging this account.
+          </span>
+        </div>
+      )}
+
+      {view.kind === "charge" && (
+        <>
+          <div className="flex items-baseline gap-1.5">
+            <span className="text-[28px] font-semibold leading-[34px] tracking-[-0.56px] tabular-nums text-drive-text-menu">
+              {view.amount}
             </span>
-            {/* The plans are directly below, so this states the fact and
-                leaves the selling to them rather than adding a third
-                button that goes where the page already goes. */}
-            <span className="text-[12px] font-medium leading-[18px] text-grey-50 dark:text-grey-dark-500">
-              No plan is charging this account.
+            <span className="text-body-04 text-drive-text-stat">
+              {view.cadence}
             </span>
           </div>
-        )}
 
-        {view.kind === "charge" && (
-          <>
-            <div className="flex items-end justify-start gap-1">
-              <span className="font-mono text-[24px] font-medium leading-[30px] tracking-[-0.96px] text-grey-10 dark:text-white">
-                {view.amount}
-              </span>
-              <span className="pb-[3px] font-mono text-[12px] font-medium leading-[18px] tracking-[-0.48px] text-grey-10/50 dark:text-white/50">
-                {view.cadence}
-              </span>
-            </div>
-
-            <dl className="flex flex-col gap-2">
-              <Row label="Plan">{view.planName}</Row>
-              <Row label={view.whenText ? "Renews" : "Renewal"}>
-                {/* A card plan renews itself and reports no countdown, so
-                    the card says how it renews rather than inventing a
-                    date the rail never gave. */}
-                {view.whenText ?? "Automatic"}
-              </Row>
-              <Row label="Paid with">{view.fundingLabel}</Row>
-            </dl>
-          </>
-        )}
-      </div>
+          <dl className="flex flex-col">
+            <Row label="Plan">{view.planName}</Row>
+            <Row label={view.whenText ? "Renews" : "Renewal"}>
+              {/* A card plan renews itself and reports no countdown, so the
+                  card says how it renews rather than inventing a date. */}
+              {view.whenText ?? "Automatic"}
+            </Row>
+            <Row label="Paid with">{view.fundingLabel}</Row>
+          </dl>
+        </>
+      )}
     </section>
   );
 };
@@ -115,11 +102,9 @@ const Row: React.FC<{ label: string; children: React.ReactNode }> = ({
   label,
   children,
 }) => (
-  <div className="flex items-center justify-between gap-3">
-    <dt className="text-[12px] font-medium leading-[18px] text-grey-50 dark:text-grey-dark-500">
-      {label}
-    </dt>
-    <dd className="min-w-0 truncate text-[12px] font-medium leading-[18px] text-grey-10 dark:text-white">
+  <div className="flex items-center justify-between gap-3 border-t border-drive-border py-2 first:border-t-0">
+    <dt className="text-body-04 text-drive-text-stat">{label}</dt>
+    <dd className="min-w-0 truncate text-body-04 text-drive-text-menu">
       {children}
     </dd>
   </div>
