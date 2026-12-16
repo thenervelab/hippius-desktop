@@ -35,7 +35,6 @@ import { useDriveRoute } from "./driveRoute";
 import { isPinnedRoot } from "./driveTrail";
 import { deleteShareLinksNote } from "./deleteShareLinksNote";
 import { useDriveMove } from "./move/DriveMoveProvider";
-import MoveHint from "./move/MoveHint";
 import { useDeleteMenuAction } from "@/app/lib/trash/deleteMode";
 import { useFileSelection } from "@/app/contexts/FileSelectionContext";
 import TrashNowHost from "./TrashNowHost";
@@ -402,7 +401,6 @@ const DriveContent: FC<DriveContentProps> = ({
           viewMode === "card" && filteredData.length > 0 && "mt-[11px]",
         )}
       >
-        {!isLoading && <MoveHint rows={filteredData} />}
         {renderContent()}
       </div>
 

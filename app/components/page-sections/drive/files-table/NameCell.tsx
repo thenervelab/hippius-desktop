@@ -7,8 +7,6 @@ import { cn } from "@/lib/utils";
 import { useUrlParams } from "@/app/utils/hooks/useUrlParams";
 import { pageFolderHref, useDriveRoute } from "@/components/page-sections/drive/driveRoute";
 import { buildFolderPath } from "@/app/utils/folderPathUtils";
-import { Video } from "lucide-react";
-import { Icons } from "@/components/ui";
 import MiddleTruncatedName from "@/components/ui/MiddleTruncatedName";
 import type { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
 import SharedLinkBadge from "@/components/page-sections/drive/SharedLinkBadge";
@@ -16,6 +14,7 @@ import CaptureInsightsButton from "@/components/page-sections/drive/CaptureInsig
 import FolderSharingMark from "@/components/page-sections/drive/FolderSharingMark";
 import { StarMark } from "@/components/page-sections/drive/StarMark";
 import SyncQueueOverallProgress from "@/app/(pages)/SyncQueueOverallProgress";
+import StatusPill from "@/components/ui/StatusPill";
 import CustomTooltip2 from "@/components/ui/CustomTooltip2";
 import {
   useFileLiveProgress,
@@ -155,14 +154,6 @@ const FileStatusBadge: FC<{
 
   if (!status) return null;
 
-  // Shared pill styling for the terminal text states. Tracks Figma nodes
-  // 4045:151603 (Pending) and 4045:151627 (Failed): a fully-coloured
-  // rounded badge with a single-line label sized for the table row.
-  const pillBase =
-    "inline-flex h-[18px] shrink-0 items-center justify-center rounded-full px-[8px] pb-[3px] pt-[2px]";
-  const pillLabel =
-    "font-geist text-[10px] font-medium leading-none tracking-[-0.2px] whitespace-nowrap";
-
   // Hover tooltips mirror the wording from the SyncStatusDialog
   // header so the user gets the same "where is this file in the sync
   // pipeline" cue even though the per-row badge has no inline text for
@@ -185,54 +176,30 @@ const FileStatusBadge: FC<{
       >
         <span
           data-testid={isHidden ? "sync-status-hidden" : "sync-status-excluded"}
-          className={cn(pillBase, "bg-drive-muted")}
+          className="inline-flex h-5 shrink-0 items-center rounded-full bg-[#efefef] px-[7px] text-[10px] font-semibold leading-none tracking-[-0.2px] text-drive-text-muted dark:bg-drive-raised"
         >
-          <span
-            className={cn(
-              pillLabel,
-              "text-drive-text-muted",
-            )}
-          >
-            {isHidden ? "Hidden" : "Excluded"}
-          </span>
+          {isHidden ? "Hidden" : "Excluded"}
         </span>
       </CustomTooltip2>
     );
   }
 
   if (status === "pending") {
-    // Dark mode uses a 20% tinted bg + solid coloured text (Figma node
-    // 5225:131494). Light mode keeps the solid pill from 4045:151603.
     return (
       <CustomTooltip2
         side="top"
         tooltipContent="Waiting in the sync queue. The transfer will start shortly."
       >
-        <span
-          data-testid="sync-status-pending"
-          className={cn(
-            pillBase,
-            "bg-warning-200 dark:bg-warning-200/20",
-          )}
-        >
-          <span
-            className={cn(
-              pillLabel,
-              "text-white dark:text-warning-200",
-            )}
-          >
-            Pending
-          </span>
+        <span data-testid="sync-status-pending" className="inline-flex shrink-0">
+          <StatusPill state={{ kind: "pending" }} />
         </span>
       </CustomTooltip2>
     );
   }
 
   if (status === "failed") {
-    // Dark mode mirrors Figma node 5225:131500: #FF6D61 at 20% opacity
-    // with solid #FF6D61 text. The tooltip now shows the *reason* (from the
-    // persisted failure record) and the pill is click-to-retry when a retry
-    // handler is available.
+    // The tooltip shows the *reason* (from the persisted failure record) and
+    // the pill is click-to-retry when a retry handler is available.
     const reason = failure
       ? failureMessage(failure)
       : "This file failed to sync. Please try again.";
@@ -257,15 +224,9 @@ const FileStatusBadge: FC<{
                 }
               : undefined
           }
-          className={cn(
-            pillBase,
-            "bg-[#FF6D61] dark:bg-[#FF6D61]/20",
-            onRetry && "cursor-pointer",
-          )}
+          className={cn("inline-flex shrink-0 rounded-full", onRetry && "cursor-pointer")}
         >
-          <span className={cn(pillLabel, "text-white dark:text-[#FF6D61]")}>
-            {retrying ? "Retrying…" : "Failed"}
-          </span>
+          <StatusPill state={{ kind: "error" }} label={retrying ? "Retrying…" : "Failed"} />
         </span>
       </CustomTooltip2>
     );
@@ -320,6 +281,12 @@ const FileStatusBadge: FC<{
   );
 };
 
+/** A name that opens something says so with a thin line, and keeps its colour. */
+const NAME_OPENS_CLASS = {
+  folder: "decoration-1 underline-offset-2 hover:underline",
+  file: "cursor-pointer decoration-1 underline-offset-2 group-hover:underline",
+};
+
 const NameCell: FC<NameCellProps> = ({
   rawName,
   actualName,
@@ -338,6 +305,9 @@ const NameCell: FC<NameCellProps> = ({
   file,
 }) => {
   const { icon: Icon, color } = getFileIcon(fileType, isFolder);
+  // The same classifier the row's trigger asks, so a name never looks as if it
+  // opens when it does not.
+  const opensPreview = isPreviewable && !isFolder && isPreviewableFileName(rawName);
   const { getParam } = useUrlParams();
   // A folder opens on the page this list is on (Drive, or Captures).
   const driveRoute = useDriveRoute();
@@ -440,7 +410,7 @@ const NameCell: FC<NameCellProps> = ({
             <MiddleTruncatedName
               name={rawName}
               className="text-body-04 text-drive-text transition"
-              textClassName="hover:text-drive-accent-link hover:underline"
+              textClassName={NAME_OPENS_CLASS.folder}
               suffix={
                 <>
                   {/* A whole drive's row (Starred) has no folder path to
@@ -480,21 +450,15 @@ const NameCell: FC<NameCellProps> = ({
         // type icon, the name (middle-truncated, full name in its tooltip),
         // the link icon right after it, then a trailing group at the cell's
         // right edge. The Insights pill ends that group, so every row's pill
-        // lines up in one column whatever the name's length; the hover
-        // preview icon (eye / play) sits just to its left inside the group,
-        // with its slot always reserved (opacity, not display), so it never
-        // moves the pill; the sync status badge comes before the group.
-        // `group` comes from the trigger button.
+        // lines up in one column whatever the name's length; the sync status
+        // badge comes before the group. `group` comes from the trigger button.
         <div className="flex items-center min-w-0 w-full gap-2">
           <div className="flex items-center min-w-0 flex-1">
             <Icon className={cn("mr-2 size-4 flex-shrink-0", color)} />
             <MiddleTruncatedName
               name={rawName}
               className="text-body-04 text-drive-text"
-              textClassName={cn(
-                isPreviewable &&
-                  "group-hover:text-drive-accent-link group-hover:underline cursor-pointer",
-              )}
+              textClassName={opensPreview ? NAME_OPENS_CLASS.file : undefined}
               suffix={
                 // Looks the file's links up by its drive-relative path, as
                 // its menu does: a row inside a folder carries only its own
@@ -529,23 +493,6 @@ const NameCell: FC<NameCellProps> = ({
             retrying={retryFile.isPending}
           />
           <div data-testid="name-cell-trailing" className="flex shrink-0 items-center gap-2">
-            {/* Mirrors the trigger-wrap gate in FilesTable/ExpandedFolderRows
-                by asking the same classifier, so a row's hover affordance and
-                whether it actually opens the viewer can never disagree. */}
-            {isPreviewable &&
-              isPreviewableFileName(rawName) && (
-                <span
-                  aria-hidden="true"
-                  data-testid="hover-preview-icon"
-                  className="inline-flex shrink-0 items-center opacity-0 transition-opacity duration-300 group-hover:opacity-100"
-                >
-                  {fileType === "video" ? (
-                    <Video className="size-4 text-drive-icon" />
-                  ) : (
-                    <Icons.EyeOutline className="size-4 text-drive-icon" />
-                  )}
-                </span>
-              )}
             {/* Captures page only: opens the link's Insights. */}
             <CaptureInsightsButton
               label={label}
@@ -558,7 +505,6 @@ const NameCell: FC<NameCellProps> = ({
               className="-my-[3px]"
             />
           </div>
-          {/* After the reserved icon slot, so it ends where a folder's does. */}
           {location}
         </div>
       )}
