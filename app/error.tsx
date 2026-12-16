@@ -2,6 +2,8 @@
 
 import { useEffect } from 'react';
 
+import { Button } from '@/components/ui/button';
+
 export default function Error({
     error,
     reset,
@@ -32,70 +34,74 @@ URL: ${window.location.href}
         }
     }, [error]);
 
+    const label = "text-body-03 text-drive-text";
+    const value =
+        "mt-1 overflow-x-auto whitespace-pre-wrap break-words font-mono text-body-04 text-drive-text-muted";
+
     return (
-        <div className="flex items-center justify-center min-h-screen bg-grey-100 p-8">
-            <div className="max-w-2xl w-full space-y-6 bg-white rounded-lg shadow-lg p-8">
-                <div className="space-y-2">
-                    <h2 className="text-2xl font-bold text-error-70">
+        <div className="flex min-h-screen items-center justify-center bg-drive-canvas p-8">
+            <div className="flex w-full max-w-2xl flex-col gap-6 rounded-panel border border-drive-border bg-drive-overlay p-6 shadow-overlay">
+                <div className="flex flex-col gap-1">
+                    <h2 className="text-[18px] font-medium leading-[22px] tracking-[-0.36px] text-drive-danger">
                         Application Error
                     </h2>
-                    <p className="text-grey-40">
+                    <p className="text-body-03 text-drive-text-muted">
                         A client-side exception has occurred
                     </p>
                 </div>
 
-                <div className="bg-grey-95 rounded-lg p-4 space-y-2">
-                    <div className="text-sm">
-                        <span className="font-semibold text-grey-20">Error:</span>
-                        <pre className="mt-2 text-xs text-grey-30 overflow-x-auto whitespace-pre-wrap break-words">
-                            {error.message}
-                        </pre>
+                <div className="flex flex-col gap-3 rounded-lg border border-drive-border bg-drive-muted p-4">
+                    <div>
+                        <span className={label}>Error:</span>
+                        <pre className={value}>{error.message}</pre>
                     </div>
 
                     {error.stack && (
-                        <div className="text-sm">
-                            <span className="font-semibold text-grey-20">Stack Trace:</span>
-                            <pre className="mt-2 text-xs text-grey-30 overflow-x-auto whitespace-pre-wrap break-words max-h-64 overflow-y-auto">
+                        <div>
+                            <span className={label}>Stack Trace:</span>
+                            <pre className={`${value} max-h-64 overflow-y-auto`}>
                                 {error.stack}
                             </pre>
                         </div>
                     )}
 
                     {error.digest && (
-                        <div className="text-sm">
-                            <span className="font-semibold text-grey-20">Digest:</span>
-                            <pre className="mt-2 text-xs text-grey-30">{error.digest}</pre>
+                        <div>
+                            <span className={label}>Digest:</span>
+                            <pre className={value}>{error.digest}</pre>
                         </div>
                     )}
 
                     {typeof window !== 'undefined' && (
-                        <div className="text-sm">
-                            <span className="font-semibold text-grey-20">Current URL:</span>
-                            <pre className="mt-2 text-xs text-grey-30 overflow-x-auto whitespace-pre-wrap break-words">
-                                {window.location.href}
-                            </pre>
+                        <div>
+                            <span className={label}>Current URL:</span>
+                            <pre className={value}>{window.location.href}</pre>
                         </div>
                     )}
                 </div>
 
-                <div className="flex gap-4">
-                    <button
-                        onClick={reset}
-                        className="px-4 py-2 bg-primary-50 text-white rounded-lg hover:bg-primary-60 transition-colors"
-                    >
-                        Try Again
-                    </button>
-                    <button
+                <div className="flex justify-end gap-2.5">
+                    <Button
+                        type="button"
+                        variant="plain"
+                        size="compact"
                         onClick={() => window.location.href = '/login'}
-                        className="px-4 py-2 bg-grey-80 text-grey-20 rounded-lg hover:bg-grey-70 transition-colors"
                     >
                         Go to Login
-                    </button>
+                    </Button>
+                    <Button
+                        type="button"
+                        variant="primary"
+                        size="compact"
+                        onClick={reset}
+                    >
+                        Try Again
+                    </Button>
                 </div>
 
-                <div className="text-xs text-grey-50 pt-4 border-t border-grey-90">
-                    <p>💡 <strong>Debugging tips:</strong></p>
-                    <ul className="list-disc list-inside mt-2 space-y-1">
+                <div className="flex flex-col gap-1 border-t border-drive-border pt-4 text-body-04 text-drive-text-muted">
+                    <p className="text-drive-text">Debugging tips</p>
+                    <ul className="list-inside list-disc space-y-1">
                         <li>Open DevTools Console (Cmd+Option+I on Mac)</li>
                         <li>Check for red error messages</li>
                         <li>Look for failed network requests in the Network tab</li>
