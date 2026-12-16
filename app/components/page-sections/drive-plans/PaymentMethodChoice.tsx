@@ -59,7 +59,7 @@ const BalanceChip: FC<{ balance: number; short: boolean }> = ({
         : "border-drive-border bg-drive-muted text-drive-text-stat",
     )}
   >
-    {balance.toFixed(2)} available
+    ${balance.toFixed(2)} available
   </span>
 );
 
