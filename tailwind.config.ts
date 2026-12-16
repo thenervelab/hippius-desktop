@@ -167,16 +167,10 @@ export default {
         confirm: "var(--drive-shadow-confirm)",
         menu: "0px 12px 36px 0px #00000024",
         dialog: "0px 12px 36px 0px #00000024",
-        "inner-action-button":
-          "0 2px 9px 0 rgba(61, 140, 250, 0.60) inset, 0 4px 4px 0 rgba(4, 65, 149, 0.10)",
-        "outer-action-button":
-          " 0 2px 9px 0 rgba(61, 140, 250, 0.60) inset, 0 4px 4px 0 rgba(4, 65, 149, 0.10)",
       },
       backgroundImage: {
         "white-cloud-gradient":
           "radial-gradient(16.34% 38.34%, #fff0 0%, #fff 100%);",
-        "white-cloud-gradient-sm":
-          "radial-gradient(70% 70% at 50% 50%, rgba(255, 255, 255, 0) 0%, #FFFFFF 100%)",
       },
       // next/font sets --font-geist-sans and --font-geist-mono on <body>
       // (app/layout.tsx). `font-geist` and `font-geist-mono` are the names
