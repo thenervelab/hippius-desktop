@@ -37,14 +37,14 @@ function renderDialog(trash: boolean, confirmInput = "", onClose: () => void = (
 describe("Delete a drive from Hippius", () => {
   it("says plainly that a drive does not go to Trash while the server has one", () => {
     renderDialog(true);
-    expect(screen.getByText("Delete Drive Forever")).toBeInTheDocument();
+    expect(screen.getByText("Delete drive forever?")).toBeInTheDocument();
     expect(screen.getByText(/is deleted for good\. Drives don't go to Trash\./)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Delete Forever" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Delete forever" })).toBeDisabled();
   });
 
   it("keeps the typed confirmation", () => {
     const onConfirm = renderDialog(true, "Documents");
-    fireEvent.click(screen.getByRole("button", { name: "Delete Forever" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete forever" }));
     expect(onConfirm).toHaveBeenCalledTimes(1);
   });
 

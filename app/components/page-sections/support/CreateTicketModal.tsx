@@ -189,7 +189,7 @@ const CreateTicketModal = forwardRef<CreateTicketModalRef, Props>(
               </label>
               <Select
                 id="ticket-category"
-                size="xs"
+                size="compact"
                 value={category}
                 onValueChange={setCategory}
                 options={ticketCategories}
@@ -205,7 +205,7 @@ const CreateTicketModal = forwardRef<CreateTicketModalRef, Props>(
               </label>
               <Select
                 id="ticket-severity"
-                size="xs"
+                size="compact"
                 value={severity}
                 onValueChange={(value) =>
                   setSeverity(value as CreateTicketData["priority"])

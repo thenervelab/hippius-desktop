@@ -17,17 +17,17 @@ export interface DeleteDriveCopy {
 export function deleteDriveCopy(trashEnabled: boolean): DeleteDriveCopy {
   if (trashEnabled) {
     return {
-      title: "Delete Drive Forever",
+      title: "Delete drive forever?",
       lead: "Every file in ",
       tail: " is deleted for good. Drives don't go to Trash.",
-      button: "Delete Forever",
+      button: "Delete forever",
     };
   }
   return {
     title: "Delete Folder from Server",
     lead: "This will permanently delete all files for ",
     tail: " from the server. This action cannot be undone.",
-    button: "Delete Permanently",
+    button: "Delete forever",
   };
 }
 
