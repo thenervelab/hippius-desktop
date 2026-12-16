@@ -15,6 +15,7 @@ vi.mock("@/app/lib/featureFlags", async (importOriginal) => ({
 }));
 // The header's navigation and credit hooks reach for the router and the
 // wallet; only the toolbar's capture controls are under test here.
+vi.mock("@/app/lib/hooks/useNavigationLoader", () => ({ default: () => ({ push: vi.fn() }) }));
 
 // The upload dialogs bring the wallet and the sync config with them.
 vi.mock("../FolderUploadDialog", () => ({ default: () => null }));
