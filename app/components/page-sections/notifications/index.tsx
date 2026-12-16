@@ -1,7 +1,9 @@
 "use client";
 
 import React, { useEffect, useState, useMemo, useCallback } from "react";
-import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import SegmentedControl from "@/components/ui/SegmentedControl";
+import UnderlineTabs from "@/components/ui/tabs/UnderlineTabs";
 import { Settings } from "lucide-react";
 import DashboardTitleWrapper from "@/components/dashboard-title-wrapper";
 import NotificationList from "./NotificationList";
@@ -25,7 +27,11 @@ import { deleteAllNotifications } from "@/app/lib/helpers/notificationsDb";
 import { revealHeldDelete } from "@/app/lib/massDelete/notificationLink";
 import { revealEmptyRemote } from "@/app/lib/emptyRemote/notificationLink";
 import ArchiveAllConfirmationDialog from "./ArchiveAllConfirmationDialog";
-import PageHeader from "@/components/ui/page-header";
+
+const READ_FILTER_OPTIONS = [
+  { label: "All", value: "all" },
+  { label: "Unread", value: "unread" },
+] as const;
 
 const Notifications = () => {
   const [activeTab, setActiveTab] = useState("All");
@@ -157,134 +163,98 @@ const Notifications = () => {
 
   return (
     <DashboardTitleWrapper mainText="Notifications">
-      <div className="flex flex-1 flex-col rounded-[11px] pb-3 bg-[#fbfbfb] dark:bg-black-primary-bg">
-
-        <PageHeader
-          title="Notifications Hub"
-          subtitle="Your files, encrypted, always yours."
-        />
-
-        <div className="px-3 flex-1 flex flex-col min-h-0">
-          <div className="border border-grey-dark-100 dark:border-black-300 rounded-lg overflow-hidden flex flex-col flex-1 bg-[#f8f8f8] dark:bg-black-400">
-
-            {/* Tabs + filter row */}
-            <div className="flex items-center justify-between border-b border-grey-dark-100 dark:border-black-300 px-2.5 py-2 gap-2.5 flex-wrap">
+      <div className="flex min-h-0 flex-1 flex-col px-3 pb-3">
+        <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-drive-border bg-drive-row-unread">
+          <div className="flex min-h-[52px] flex-wrap items-center gap-x-3 gap-y-2 py-2.5 pl-5 pr-2.5">
+            <h2 className="shrink-0 text-[18px] font-medium leading-8 text-drive-text">Notifications</h2>
+            <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-2">
               {tabs.length > 0 && (
-                <div className="inline-flex items-center gap-1 rounded-[6px] bg-[#ebebeb] p-[3px] dark:bg-[#000000]">
-                  {tabs.map((tab) => {
-                    const isActive = activeTab === tab.tabName;
-                    return (
-                      <button
-                        key={tab.tabName}
-                        onClick={() => setActiveTab(tab.tabName)}
-                        className={cn(
-                          "flex items-center px-[6px] py-px rounded-[3px] font-mono text-[12px] font-medium leading-5 uppercase tracking-[-0.24px] whitespace-nowrap text-black dark:text-white border border-[#e3e3e3] dark:border-[#313131] bg-[#f8f8f8] dark:bg-[#1e1e1e] shadow-tab-active transition-[opacity,background-color,border-color,box-shadow]",
-                          !isActive && "!bg-transparent !border-transparent !shadow-none opacity-50 hover:opacity-75",
-                        )}
-                      >
-                        {tab.displayName ?? tab.tabName}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-
-              {tabs.length > 0 && (
-                <div className="flex items-center gap-3 flex-wrap">
-                  {/* All / Unread toggle */}
-                  <div className="inline-flex items-center gap-1 rounded-[6px] border border-[#e3e3e3] bg-[#ebebeb] p-[3px] drop-shadow-[0px_1px_0px_white] dark:border-[#313131] dark:bg-[#000000] dark:drop-shadow-none">
-                    {(["all", "unread"] as const).map((id) => {
-                      const isActive = id === (onlyUnread ? "unread" : "all");
-                      return (
-                        <button
-                          key={id}
-                          onClick={() => setOnlyUnread(id === "unread")}
-                          className={cn(
-                            "flex items-center gap-[6px] px-3 h-[24px] rounded-[3px] text-[13px] font-medium leading-[1.109] tracking-[-0.26px] whitespace-nowrap text-black dark:text-white border border-[#e3e3e3] dark:border-[#313131] bg-[#f8f8f8] dark:bg-[#1e1e1e] shadow-tab-active transition-[opacity,background-color,border-color,box-shadow]",
-                            !isActive && "!bg-transparent !border-transparent !shadow-none opacity-50 hover:opacity-75",
-                          )}
-                        >
-                          <span className={`size-[7px] flex-shrink-0 rounded-full ${isActive ? "bg-[#3167dd]" : "bg-black/40 dark:bg-white/40"}`} />
-                          {id === "all" ? "All" : "Unread"}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {/* Mark all as read */}
-                  <button
-                    className="flex items-center h-[30px] px-[10px] gap-2 text-[14px] font-medium tracking-[-0.28px] rounded-[7px] bg-[#fefefe] border border-[#e3e3e3] text-[#111] shadow-[0px_5px_2.3px_0px_rgba(0,0,0,0.03),0px_1px_1.9px_0px_rgba(0,0,0,0.14),0px_0px_1px_0px_rgba(0,0,0,0.16)] hover:bg-[#f5f5f5] dark:bg-[#1e1e1e] dark:border-[#313131] dark:text-white dark:shadow-[0px_0px_0px_1px_black] dark:hover:bg-[#252525] disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap"
+                <>
+                  <SegmentedControl
+                    ariaLabel="Show notifications"
+                    size="compact"
+                    value={onlyUnread ? "unread" : "all"}
+                    onChange={(value) => setOnlyUnread(value === "unread")}
+                    options={READ_FILTER_OPTIONS}
+                  />
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    className="h-8 whitespace-nowrap px-3 text-sm"
                     onClick={handleAllRead}
                     disabled={visible.length === 0}
                   >
                     Mark all as read
-                  </button>
-
-                  {/* Clear all — opens a confirmation dialog before
-                   *  calling `deleteAllNotifications`. Disabled when
-                   *  there's nothing in the current view. Same
-                   *  chrome as "Mark all as read" so the two
-                   *  bulk-actions read as a paired group. */}
-                  <button
-                    className="flex items-center h-[30px] px-[10px] gap-2 text-[14px] font-medium tracking-[-0.28px] rounded-[7px] bg-[#fefefe] border border-[#e3e3e3] text-[#111] shadow-[0px_5px_2.3px_0px_rgba(0,0,0,0.03),0px_1px_1.9px_0px_rgba(0,0,0,0.14),0px_0px_1px_0px_rgba(0,0,0,0.16)] hover:bg-[#f5f5f5] dark:bg-[#1e1e1e] dark:border-[#313131] dark:text-white dark:shadow-[0px_0px_0px_1px_black] dark:hover:bg-[#252525] disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap"
+                  </Button>
+                  {/* Opens a confirmation before `deleteAllNotifications`.
+                   *  Disabled when there is nothing to clear. */}
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    className="h-8 whitespace-nowrap px-3 text-sm"
                     onClick={() => setIsArchiveDialogOpen(true)}
                     disabled={notifications.length === 0 || isArchiving}
                   >
                     Clear all
-                  </button>
-
-                  {/* Notifications Settings */}
-                  <button
-                    className="flex items-center h-[30px] px-[10px] gap-2 text-[14px] font-medium tracking-[-0.28px] rounded-[7px] bg-[#fefefe] border border-[#e3e3e3] text-[#111] shadow-[0px_5px_2.3px_0px_rgba(0,0,0,0.03),0px_1px_1.9px_0px_rgba(0,0,0,0.14),0px_0px_1px_0px_rgba(0,0,0,0.16)] hover:bg-[#f5f5f5] dark:bg-[#1e1e1e] dark:border-[#313131] dark:text-white dark:shadow-[0px_0px_0px_1px_black] dark:hover:bg-[#252525] whitespace-nowrap"
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    className="h-8 gap-1.5 whitespace-nowrap px-3 text-sm"
                     onClick={() => setIsSettingsOpen(true)}
                   >
-                    <Settings className="size-[14px]" />
+                    <Settings className="size-4" aria-hidden />
                     Notifications Settings
-                  </button>
-                </div>
-              )}
-            </div>
-
-            {/* Notification list + detail panel */}
-            <div className="flex flex-1 bg-white dark:bg-black-500 rounded-b-lg overflow-hidden">
-              {enabledTypes.length === 0 ? (
-                <div className="flex-1 flex items-center justify-center">
-                  <NoNotificationsEnabled onOpenSettings={() => setIsSettingsOpen(true)} />
-                </div>
-              ) : visible.length === 0 ? (
-                <div className="flex-1 flex items-center justify-center">
-                  <NoNotificationsFound />
-                </div>
-              ) : (
-                <>
-                  <div className="w-1/2 flex-shrink-0 border-r border-grey-dark-100 dark:border-black-300 overflow-hidden">
-                    <NotificationList
-                      notifications={visible}
-                      selectedNotificationId={selectedId}
-                      onSelectNotification={onItemClick}
-                      onReadStatusChange={onReadToggle}
-                      onRefresh={handleRefreshNotifications}
-                    />
-                  </div>
-                  <div className="w-1/2 flex-shrink-0 overflow-hidden">
-                    {detail ? (
-                      <NotificationDetailView
-                        selectedNotification={detail}
-                        onReadStatusChange={onReadToggle}
-                      />
-                    ) : (
-                      <div className="flex flex-col items-center justify-center h-full gap-2 px-6 text-center">
-                        <p className="text-[14px] font-medium text-grey-dark-500 dark:text-grey-dark-400">
-                          Select a notification to view details
-                        </p>
-                      </div>
-                    )}
-                  </div>
+                  </Button>
                 </>
               )}
             </div>
           </div>
-        </div>
+
+          {tabs.length > 0 && (
+            <UnderlineTabs
+              ariaLabel="Notification categories"
+              className="px-3"
+              value={activeTab}
+              onChange={setActiveTab}
+              tabs={tabs.map((tab) => ({ key: tab.tabName, label: tab.displayName ?? tab.tabName }))}
+            />
+          )}
+
+          {/* Notification list + detail panel */}
+          <div className="flex min-h-0 flex-1 overflow-hidden border-t border-drive-border bg-drive-surface">
+            {enabledTypes.length === 0 ? (
+              <div className="flex flex-1 items-center justify-center">
+                <NoNotificationsEnabled onOpenSettings={() => setIsSettingsOpen(true)} />
+              </div>
+            ) : visible.length === 0 ? (
+              <div className="flex flex-1 items-center justify-center">
+                <NoNotificationsFound />
+              </div>
+            ) : (
+              <>
+                <div className="w-1/2 flex-shrink-0 overflow-hidden border-r border-drive-border">
+                  <NotificationList
+                    notifications={visible}
+                    selectedNotificationId={selectedId}
+                    onSelectNotification={onItemClick}
+                    onReadStatusChange={onReadToggle}
+                    onRefresh={handleRefreshNotifications}
+                  />
+                </div>
+                <div className="w-1/2 flex-shrink-0 overflow-hidden">
+                  {detail ? (
+                    <NotificationDetailView selectedNotification={detail} onReadStatusChange={onReadToggle} />
+                  ) : (
+                    <div className="flex h-full flex-col items-center justify-center gap-2 px-6 text-center">
+                      <p className="text-body-03 text-drive-text-subtle">Select a notification to view details</p>
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+        </section>
       </div>
 
       <ArchiveAllConfirmationDialog
