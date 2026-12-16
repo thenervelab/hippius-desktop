@@ -8,6 +8,7 @@ import { FramedDialog } from "@/components/ui/FramedDialog";
 import { Button, Icons, Input } from "@/components/ui";
 import { HCFS_CONFIG } from "@/app/lib/config";
 import { cn } from "@/lib/utils";
+import { useMainWindowCaptureProtection } from "@/app/lib/hooks/useMainWindowCaptureProtection";
 
 const ENCRYPTION_DOCS_URL =
   "https://docs.hippius.com/use/desktop/file-system#encryption";
@@ -30,6 +31,8 @@ export function HcfsSetupDialog({
   const [error, setError] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  // A shown password stays out of screenshots and screen sharing.
+  useMainWindowCaptureProtection(open && (showPassword || showConfirmPassword));
 
   const handleSubmit = () => {
     setError("");

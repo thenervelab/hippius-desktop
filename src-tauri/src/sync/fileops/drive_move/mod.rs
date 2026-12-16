@@ -395,8 +395,14 @@ async fn read_destination(side: &Side, destination: &str) -> Result<HashMap<Stri
             listed.entry(plan::listed_name(&path)).or_insert(Existing::File);
         }
     }
+    // `destination` is normalized (plain segments, or empty for the root).
     if let Some(root) = &side.root
-        && let Ok(entries) = std::fs::read_dir(root.join(destination))
+        && let Some(dir) = if destination.is_empty() {
+            Some(root.clone())
+        } else {
+            local::join_plan_path(root, destination)
+        }
+        && let Ok(entries) = std::fs::read_dir(dir)
     {
         for entry in entries.flatten() {
             let name = entry.file_name().to_string_lossy().to_lowercase();
@@ -997,7 +1003,9 @@ async fn execute(
                 .root
                 .as_ref()
                 .filter(|_| crate::sync::identity::folder_grant_browse(&source.label).is_none())
-                .map(|root| root.join(&copy.source.path))
+                // Only a path of plain segments under the drive is read here;
+                // anything else is downloaded, never read from disk.
+                .and_then(|root| local::join_plan_path(root, &copy.source.path))
                 .filter(|path| path.symlink_metadata().is_ok_and(|m| m.is_file()));
             CopyJob {
                 copy: copy.clone(),
@@ -1096,6 +1104,7 @@ async fn bring_in_line(source: &Side, dest: &Side, locks: &[(String, DriveLock)]
         placed = report.placed,
         removed = report.removed,
         left = report.left,
+        refused = report.refused,
         "Drive move: local folders brought in line"
     );
     crate::sync::files::invalidate_dir_stats_after_cycle(1, 0);
