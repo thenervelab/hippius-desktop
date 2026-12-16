@@ -91,7 +91,7 @@ const NotFoundContent = () => {
                         passHref
                         className="flex justify-center items-center w-full px-4 py-2 bg-primary-50 gap-2 border border-primary-40 text-sm font-medium rounded text-white hover:bg-primary-40"
                       >
-                        Back to Overview
+                        Go Back Home
                         <Icons.ArrowRight className="size-4" />
                       </Link>
                     </div>
