@@ -65,7 +65,6 @@ interface FilesTableProps {
    * page is a window of THIS order. Passed only while such a request waits.
    */
   onSortedLevel?: (source: readonly FormattedUserFile[], rows: readonly FormattedUserFile[]) => void;
-  isRecentFiles?: boolean;
   sharedState?: FileViewSharedState;
   handleFileDownload: (
     file: FormattedUserFile,
@@ -118,7 +117,6 @@ const FilesTable: FC<FilesTableProps> = memo(
     allFiles,
     windowStart = 0,
     onSortedLevel,
-    isRecentFiles = false,
     sharedState,
     handleFileDownload,
     hasMore,
@@ -145,7 +143,7 @@ const FilesTable: FC<FilesTableProps> = memo(
       return currentSubfolderPath.replace(/^\/+|\/+$/g, "");
     }, [currentSubfolderPath]);
 
-    const enableFolderExpander = !isRecentFiles;
+    const enableFolderExpander = true;
     const enrichedAllFiles = useEnrichedFiles(allFiles);
 
     // Sentinel ref for infinite scroll — enter-transition-gated (see the hook).
@@ -158,7 +156,6 @@ const FilesTable: FC<FilesTableProps> = memo(
         normalizedSubfolderPath,
         searchTerm,
         activeFilterCount,
-        isRecentFiles,
       });
 
     const [uncontrolledSorting, setUncontrolledSorting] =
@@ -278,7 +275,6 @@ const FilesTable: FC<FilesTableProps> = memo(
     });
 
     const { columnWidths, justResized, handleResizeStart } = useColumnWidths({
-      isRecentFiles,
       showUploadedBy,
     });
 

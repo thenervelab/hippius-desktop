@@ -24,7 +24,6 @@ const noop = () => {};
 function useCapturesPage(url: Record<string, unknown>) {
   const refs = useRefs();
   return useDriveNavigation({
-    isRecentFiles: false,
     syncFolderLabels: LABELS,
     listing: LISTING,
     setup: SETUP,

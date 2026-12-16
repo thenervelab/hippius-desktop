@@ -14,8 +14,6 @@ export const storageCardCollapsedAtom = atomWithStorage<boolean | null>(
   undefined,
   { getOnInit: true },
 );
-export const activeSubMenuItemAtom = atom("");
-export const isViewingRecentFilesAtom = atom(false);
 
 /**
  * The last sidebar item clicked while the user was ALREADY on its route,

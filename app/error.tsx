@@ -12,31 +12,15 @@ export default function Error({
     reset: () => void;
 }) {
     useEffect(() => {
-        // Log the error to console with full details
-        console.error('❌ APPLICATION ERROR:', {
+        // Without the address: it can belong to a sign-in.
+        console.error('Application error:', {
             message: error.message,
             stack: error.stack,
             digest: error.digest,
             name: error.name,
             cause: error.cause,
         });
-
-        // Also log to a visible alert for debugging
-        if (typeof window !== 'undefined') {
-            const errorDetails = `
-Error: ${error.message}
-Stack: ${error.stack}
-Digest: ${error.digest || 'N/A'}
-URL: ${window.location.href}
-      `.trim();
-
-            console.log('Full error details:', errorDetails);
-        }
     }, [error]);
-
-    const label = "text-body-03 text-drive-text";
-    const value =
-        "mt-1 overflow-x-auto whitespace-pre-wrap break-words font-mono text-body-04 text-drive-text-muted";
 
     // What "Copy details" puts on the clipboard: the message, the stack and
     // the digest. Not the address, which a sign-in link could make carry a

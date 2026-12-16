@@ -166,19 +166,6 @@ export async function deleteAllNotifications() {
   }
 }
 
-export async function deleteSystemNotificationByVersion(version: string) {
-  try {
-    await invoke("delete_system_notification_by_version", { version });
-    console.log(
-      `[NotificationsDB] System notification for version ${version} marked as deleted`,
-    );
-    return true;
-  } catch (error) {
-    console.error("Failed to delete system notification by version:", error);
-    return false;
-  }
-}
-
 export async function clearAllNotifications() {
   try {
     await invoke("clear_all_notifications");
@@ -187,50 +174,6 @@ export async function clearAllNotifications() {
   } catch (error) {
     console.error("Failed to clear all notifications:", error);
     return false;
-  }
-}
-
-/* ── Credit notification helpers ── */
-
-export async function creditAlreadyNotified(ts: string): Promise<boolean> {
-  try {
-    return await invoke<boolean>("credit_already_notified", { timestamp: ts });
-  } catch (error) {
-    console.error("Failed to check credit notification:", error);
-    return false;
-  }
-}
-
-export async function lowCreditSubtypeExists(
-  subtype: string,
-): Promise<boolean> {
-  try {
-    return await invoke<boolean>("low_credit_subtype_exists", { subtype });
-  } catch (error) {
-    console.error("Failed to check low credit subtype:", error);
-    return false;
-  }
-}
-
-export async function hasActiveLowCreditNotification(): Promise<boolean> {
-  try {
-    return await invoke<boolean>("has_active_low_credit_notification");
-  } catch (error) {
-    console.error("Failed to check active low credit notification:", error);
-    return false;
-  }
-}
-
-export async function getLastDeletedLowCreditNotification(): Promise<{
-  deletedAt: number;
-} | null> {
-  try {
-    const result = await invoke<number | null>("get_last_deleted_low_credit_time");
-    if (result === null) return null;
-    return { deletedAt: result };
-  } catch (error) {
-    console.error("Failed to get last deleted low credit notification:", error);
-    return null;
   }
 }
 
@@ -244,41 +187,5 @@ export async function hippusVersionNotificationExists(
   } catch (error) {
     console.error("Failed to check hippius version notification:", error);
     return false;
-  }
-}
-
-/* ── App state ── */
-
-export async function isFirstTime(): Promise<boolean> {
-  try {
-    return await invoke<boolean>("is_first_time");
-  } catch (error) {
-    console.error("Failed to check first time status:", error);
-    return true;
-  }
-}
-
-export async function markFirstTimeSeen() {
-  try {
-    await invoke("mark_first_time_seen");
-  } catch (error) {
-    console.error("Failed to mark first time seen:", error);
-  }
-}
-
-export async function isAboveHalfCredit(): Promise<boolean> {
-  try {
-    return await invoke<boolean>("get_is_above_half_credit");
-  } catch (error) {
-    console.error("Failed to check above half credit status:", error);
-    return false;
-  }
-}
-
-export async function updateIsAboveHalfCredit(isAboveHalfCredit: boolean) {
-  try {
-    await invoke("update_is_above_half_credit", { value: isAboveHalfCredit });
-  } catch (error) {
-    console.error("Failed to update above half credit status:", error);
   }
 }

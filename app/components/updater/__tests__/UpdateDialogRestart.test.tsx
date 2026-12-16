@@ -74,7 +74,7 @@ async function flush(ms = 0) {
 
 async function installTheUpdate() {
   render(<UpdateDialog />);
-  act(() => openUpdateDialog({ version: update.version, body: update.notes }));
+  act(() => openUpdateDialog());
   await flush();
   fireEvent.click(screen.getByRole("button", { name: "Update" }));
   // Download resolves at once; the install phases take 5 x 500 ms.
@@ -100,7 +100,7 @@ describe("UpdateDialog restarts by itself", () => {
 
   it("says before installing that it will restart by itself", async () => {
     render(<UpdateDialog />);
-    act(() => openUpdateDialog({ version: update.version, body: update.notes }));
+    act(() => openUpdateDialog());
     await flush();
     expect(
       screen.getByText("Hippius restarts by itself when the update is installed."),

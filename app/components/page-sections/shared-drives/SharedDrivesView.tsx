@@ -408,8 +408,6 @@ export default function SharedDrivesView({ renderHeader }: SharedDrivesViewProps
                 />
               )}
               <SharedWithMeSection
-                variant="rows"
-                alwaysShow
                 memberships={memberships}
                 slice={slices.withYou}
                 onOpenDrive={(identity) => router.push(joinedDriveRoute(identity))}

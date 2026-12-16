@@ -11,7 +11,7 @@ import {
   type DriveDeleteRule as TauriDriveDeleteRule,
   type TrashDeleteRules,
 } from "@/app/lib/tauri/trash";
-import { useWalletAuth } from "@/app/lib/wallet-auth-context";
+import { useAccountAddress } from "@/app/lib/hooks/useAccountAddress";
 import type { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
 import { isCloudOnlyRow } from "@/app/lib/utils/cloudOnly";
 import { isSelectableRow } from "@/app/lib/utils/selectableRow";
@@ -118,19 +118,6 @@ function fetchRules(address: string): Promise<TrashDeleteRules> {
   const next = getTrashDeleteRules(address).finally(() => inFlight.delete(address));
   inFlight.set(address, next);
   return next;
-}
-
-/**
- * The signed-in address, or null where no account provider is mounted (a
- * surface rendered alone). `useWalletAuth` reads its context before it
- * throws, so the hook order is the same either way.
- */
-function useAccountAddress(): string | null {
-  try {
-    return useWalletAuth().polkadotAddress;
-  } catch {
-    return null;
-  }
 }
 
 /** Rust's delete rules, read once per account while the server has Trash. */
