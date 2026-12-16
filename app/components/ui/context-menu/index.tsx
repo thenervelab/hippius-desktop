@@ -1,6 +1,16 @@
 import React from "react";
 import { deleteLabel, offersDeleteOnRow, useDeleteMode } from "@/app/lib/trash/deleteMode";
-import { Copy, Download, FolderInput, FolderOpen, Link2, MonitorDown, Pencil, Trash2 } from "lucide-react";
+import {
+  Copy,
+  Download,
+  Eye,
+  FolderInput,
+  FolderOpen,
+  Link2,
+  MonitorDown,
+  Pencil,
+  Trash2,
+} from "lucide-react";
 import { Icons } from "@/components/ui";
 import { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
 import { isPreviewableFileName } from "@/app/lib/utils/filePreviewType";
@@ -221,7 +231,7 @@ export default function FileContextMenu({
 
   const openGroup: ActionItem[] = [];
   if (!wholeDrive && !file.isFolder && isPreviewableFileName(file.name) && onSelectFile) {
-    openGroup.push(item("View", <Icons.Eye className="size-4" />, () => onSelectFile(file)));
+    openGroup.push(item("View", <Eye className="size-4" />, () => onSelectFile(file)));
   }
   if (file.isFolder) {
     openGroup.push({ itemTitle: "Open", icon: <Folder className="size-4" />, isLink: true, href: folderUrl });
