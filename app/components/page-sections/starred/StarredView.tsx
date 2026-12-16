@@ -29,7 +29,8 @@ import { isDriveOpenInUrl } from "@/components/page-sections/drive/driveTrail";
 import ViewModeToggle, { type ViewMode } from "@/components/page-sections/drive/ViewModeToggle";
 import { DriveRouteContext, type DriveRoute } from "@/components/page-sections/drive/driveRoute";
 import { FileSelectionProvider } from "@/app/contexts/FileSelectionContext";
-import { SelectionBarRoom } from "@/components/page-sections/drive/SelectionActionBar";
+import FilesPanel from "@/components/page-sections/drive/FilesPanel";
+import { SelectionToolbarProvider } from "@/components/page-sections/drive/SelectionToolbarSlot";
 import type { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
 import { useStarredListing, useStars } from "@/app/lib/starred/useStars";
 import { driveStatusesAtom } from "@/app/lib/global-atoms/unpinAtoms";
@@ -37,7 +38,6 @@ import { fileDetailsPanelAtom } from "@/app/lib/global-atoms/fileDetailsAtoms";
 import { useUrlParams } from "@/app/utils/hooks/useUrlParams";
 import { STARRED_ROUTE } from "@/app/lib/routes";
 import { getViewModePreference, saveViewModePreference } from "@/app/lib/utils/userPreferencesDb";
-import { cn } from "@/lib/utils";
 
 import { arrangeStarredItems, starredFolderHref, starredItemRow, starredOpenNames } from "./starredRows";
 
@@ -47,22 +47,6 @@ export const STARRED_EMPTY_TITLE = "No starred items yet";
 export const STARRED_EMPTY_NOTE = "Star files, folders and drives to find them here.";
 export const STARRED_ERROR = "Couldn't load Starred.";
 export const STARRED_UNAVAILABLE = "Starred isn't available yet";
-
-/** The Drive page's outer card (`DriveHeader`), around its top line and the rows. */
-const OUTER_CARD = cn(
-  "w-full flex flex-col items-stretch mb-2.5 overflow-hidden",
-  "bg-grey-light-300 border border-grey-dark-100 rounded-[8px]",
-  "shadow-[0px_1px_1.1px_0px_rgba(0,0,0,0.04)]",
-  "dark:bg-black-primary-bg dark:border-black-300",
-  "dark:shadow-[0px_1px_1.1px_0px_rgba(0,0,0,0.4)]",
-);
-
-/** The Drive page's inner white card, around the rows. */
-const INNER_CARD = cn(
-  "w-full flex flex-col",
-  "bg-white border-t border-grey-dark-100 rounded-[8px]",
-  "dark:bg-black-primary-bg dark:border-black-300",
-);
 
 const noopLoadMore = () => {};
 
@@ -188,37 +172,33 @@ function StarredList() {
 
   return (
     <div className="flex min-w-0 flex-col">
-      <PageHeader hideStats title={STARRED_TITLE} subtitle={STARRED_SUBTITLE} className="!shadow-none" />
       <DriveRouteContext.Provider value={route}>
         <FileSelectionProvider>
-          <div className="w-full relative px-3 pb-10">
-            <div className={OUTER_CARD}>
-              {/* The Drive's top line: the place on the left, its controls
-                  on the right (search, refresh, list or cards). One line, so
-                  no empty toolbar row sits between it and the rows. */}
-              <div className="flex items-center gap-x-4 gap-y-2 flex-wrap min-w-0 w-full px-2.5 py-2">
-                <span className="text-sm font-medium text-grey-10 dark:text-grey-light-100">{STARRED_TITLE}</span>
-                <div className="flex items-center gap-3 ml-auto shrink-0">
-                  {/* A set width: the input is `w-full`, which took the whole
-                      line and pushed the switch and refresh below it. */}
-                  <SearchInput
-                    value={query}
-                    onChange={setQuery}
-                    placeholder="Search starred"
-                    className="w-[200px] lg:w-[240px]"
-                  />
-                  <RefreshButton
-                    refetching={listing.isFetching}
-                    className="size-7 rounded-[6px]"
-                    iconClassName="size-4"
-                    onClick={() => void listing.refetch()}
-                  />
-                  <ViewModeToggle viewMode={viewMode} setViewMode={changeViewMode} />
-                </div>
-              </div>
-              <div className={INNER_CARD}>{body}</div>
-            </div>
-            <SelectionBarRoom />
+          <div className="relative w-full px-3 pb-10">
+            <SelectionToolbarProvider>
+              <FilesPanel
+                title={STARRED_TITLE}
+                controls={
+                  <>
+                    <SearchInput
+                      value={query}
+                      onChange={setQuery}
+                      placeholder="Search starred"
+                      className="w-[180px]"
+                    />
+                    <RefreshButton
+                      refetching={listing.isFetching}
+                      className="size-8 border-drive-chip-border bg-drive-raised hover:bg-drive-row-active dark:border-drive-chip-border dark:bg-drive-raised dark:hover:bg-drive-row-active"
+                      iconClassName="size-4"
+                      onClick={() => void listing.refetch()}
+                    />
+                    <ViewModeToggle viewMode={viewMode} setViewMode={changeViewMode} />
+                  </>
+                }
+              >
+                {body}
+              </FilesPanel>
+            </SelectionToolbarProvider>
           </div>
         </FileSelectionProvider>
       </DriveRouteContext.Provider>
@@ -241,12 +221,12 @@ function StarredState({
   return (
     <div className="flex flex-col items-center justify-center gap-3 px-4 py-16 text-center">
       {icon && (
-        <span className="flex size-12 items-center justify-center rounded-full bg-primary-50/10 text-primary-50 dark:bg-primary-brand-dark/15 dark:text-primary-brand-dark">
-          <Star className="size-6" strokeWidth={1.75} aria-hidden="true" />
+        <span className="flex size-10 items-center justify-center rounded-full bg-drive-accent/10 text-drive-accent-link">
+          <Star className="size-5" strokeWidth={1.75} aria-hidden="true" />
         </span>
       )}
-      <p className="text-base font-medium text-grey-10 dark:text-white">{title}</p>
-      {note && <p className="-mt-2 text-sm text-grey-50 dark:text-grey-dark-600">{note}</p>}
+      <p className="text-body-02 text-drive-text">{title}</p>
+      {note && <p className="-mt-2 text-body-03 text-drive-text-subtle">{note}</p>}
       {action}
     </div>
   );

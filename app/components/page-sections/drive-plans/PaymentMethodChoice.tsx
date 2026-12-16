@@ -28,7 +28,7 @@ const Marker: FC<{ selected: boolean }> = ({ selected }) => (
     aria-hidden="true"
     className={cn(
       "block size-[18px] shrink-0 rounded-[5px] transition-colors",
-      selected ? "bg-[#3167DD]" : "bg-[#F0F0F0] dark:bg-white/10",
+      selected ? "bg-drive-accent" : "bg-drive-muted",
     )}
   />
 );
@@ -53,10 +53,10 @@ const BalanceChip: FC<{ balance: number; short: boolean }> = ({
 }) => (
   <span
     className={cn(
-      "shrink-0 rounded-md border px-1.5 text-xs font-medium leading-[18px] tracking-[-0.36px]",
+      "shrink-0 rounded-md border px-1.5 text-body-04",
       short
-        ? "border-[#fc7d73]/40 bg-[#fc7d73]/15 text-[#d9564b] dark:text-[#fc7d73]"
-        : "border-grey-light-500 bg-grey-light-600 text-grey-50 dark:border-black-300 dark:bg-black-300 dark:text-grey-dark-500",
+        ? "border-drive-danger/30 bg-drive-danger-soft text-drive-danger"
+        : "border-drive-border bg-drive-muted text-drive-text-stat",
     )}
   >
     {balance.toFixed(2)} available
@@ -76,7 +76,7 @@ const TopUpLink: FC = () => (
   <button
     type="button"
     onClick={() => void openLinkByKey("CREDITS")}
-    className="whitespace-nowrap text-xs font-medium text-primary-50 underline underline-offset-2 dark:text-primary-brand-dark"
+    className="whitespace-nowrap text-body-04 text-drive-accent-link underline underline-offset-2"
   >
     Top up
   </button>
@@ -104,10 +104,10 @@ const Tile: FC<{
   return (
     <div
       className={cn(
-        "flex min-w-0 flex-col gap-2.5 rounded-[9px] border p-3 transition-colors",
+        "flex min-w-0 flex-col gap-2.5 rounded-lg border p-3 transition-colors",
         selected
-          ? "border-primary-50 bg-primary-50/[0.06] dark:border-primary-brand-dark dark:bg-primary-brand-dark/[0.08]"
-          : "border-grey-dark-100 dark:border-black-300",
+          ? "border-drive-accent bg-drive-accent/[0.06]"
+          : "border-drive-border",
       )}
     >
       <input
@@ -123,7 +123,7 @@ const Tile: FC<{
         className="flex cursor-pointer items-center gap-2"
       >
         {icon}
-        <span className="min-w-0 flex-1 truncate text-sm font-medium text-black-700 dark:text-grey-light-100">
+        <span className="min-w-0 flex-1 truncate text-body-03 text-drive-text-menu">
           {label}
         </span>
         <Marker selected={selected} />
@@ -165,7 +165,7 @@ const PaymentMethodChoice: FC<{
 
   return (
     <div className="w-full text-left">
-      <p className="mb-2.5 text-sm font-medium leading-5 text-[#4f4f4f] dark:text-grey-dark-700">
+      <p className="mb-2.5 text-body-03 text-drive-text-muted">
         Pay with
       </p>
       <div
@@ -186,9 +186,9 @@ const PaymentMethodChoice: FC<{
           selected={value === "credits"}
           onSelect={onChange}
           icon={
-            <CoinsIcon className="size-[18px] shrink-0 text-primary-50 dark:text-primary-brand-dark" />
+            <CoinsIcon className="size-[18px] shrink-0 text-drive-accent" />
           }
-          label="Credits"
+          label="Account Balance"
           detail={
             creditsBalance === null ? null : (
               <BalanceChip balance={creditsBalance} short={creditsShort} />
@@ -203,16 +203,14 @@ const PaymentMethodChoice: FC<{
           the tiles themselves stay two lines each. */}
       <p
         className={cn(
-          "mt-2.5 text-xs leading-[18px]",
-          shortAndSelected
-            ? "text-[#d9564b] dark:text-[#fc7d73]"
-            : "text-grey-50 dark:text-grey-dark-700",
+          "mt-2.5 text-body-04",
+          shortAndSelected ? "text-drive-danger" : "text-drive-text-muted",
         )}
       >
         {value === "credits"
           ? creditsShort
-            ? "Not enough credits for this plan. Top up, or pay by card."
-            : "Charged from your Hippius balance. 1 credit = $1."
+            ? "Not enough in your Account Balance for this plan. Top up, or pay by card."
+            : "Charged from your Account Balance."
           : "Checkout opens on Stripe and brings you back here. Your card is kept for renewals."}
       </p>
     </div>

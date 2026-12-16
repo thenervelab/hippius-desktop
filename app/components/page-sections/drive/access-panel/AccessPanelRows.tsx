@@ -46,11 +46,11 @@ import {
 } from "./accessPanelView";
 
 export const PANEL_ROW = ROW;
-const MUTED = "text-xs text-grey-50 dark:text-grey-dark-600";
+const MUTED = "text-xs text-drive-text-muted";
 const ICON_TILE =
-  "flex size-8 shrink-0 items-center justify-center rounded-[9px] border border-grey-80 bg-grey-90/60 text-grey-50 dark:border-white/10 dark:bg-white/5 dark:text-grey-dark-600";
+  "flex size-8 shrink-0 items-center justify-center rounded-[9px] border border-drive-border bg-drive-muted/60 text-drive-text-muted";
 const MENU_BUTTON =
-  "h-7 w-7 shrink-0 rounded-md p-0 text-grey-70 transition-colors hover:bg-grey-90 hover:text-grey-30 dark:text-grey-dark-600 dark:hover:bg-white/10 dark:hover:text-white";
+  "h-7 w-7 shrink-0 rounded-md p-0 text-drive-text-subtle transition-colors hover:bg-drive-row-active hover:text-drive-text-body";
 
 /** A group's heading: its name, a count, and one small action on the right. */
 export function GroupHeader({
@@ -72,7 +72,7 @@ export function GroupHeader({
       data-highlighted={highlighted || undefined}
       className={cn(
         "-mx-1.5 mt-3 flex items-center justify-between gap-2 rounded-md px-1.5 pb-1 pt-1 transition-colors duration-500",
-        highlighted && "bg-primary-50/10 dark:bg-primary-brand-dark/15",
+        highlighted && "bg-drive-accent/10",
       )}
     >
       <h3
@@ -80,7 +80,7 @@ export function GroupHeader({
         // A jump from the bar moves focus here, so a keyboard or screen
         // reader user lands where the eye does.
         tabIndex={-1}
-        className="min-w-0 truncate text-xs font-semibold uppercase tracking-[0.04em] text-grey-50 outline-none dark:text-grey-dark-600"
+        className="min-w-0 truncate text-xs font-semibold uppercase tracking-[0.04em] text-drive-text-muted outline-none"
       >
         {title}
         {count !== undefined ? <span className="ml-1.5 font-medium">{count}</span> : null}
@@ -89,7 +89,7 @@ export function GroupHeader({
         <button
           type="button"
           onClick={action.onClick}
-          className="inline-flex shrink-0 items-center gap-1 rounded-md px-1 text-xs font-medium text-primary-50 hover:underline dark:text-primary-brand-dark"
+          className="inline-flex shrink-0 items-center gap-1 rounded-md px-1 text-xs font-medium text-drive-accent-link hover:underline"
         >
           <Plus className="size-3.5" aria-hidden />
           {action.label}
@@ -104,7 +104,7 @@ export function FolderTag({ children, title }: { children: React.ReactNode; titl
   return (
     <span
       title={title ?? (typeof children === "string" ? children : undefined)}
-      className="inline-flex min-w-0 max-w-[65%] shrink-0 items-center gap-1 rounded-md border border-dashed border-grey-80 px-1.5 text-[11px] leading-[18px] text-grey-50 dark:border-white/15 dark:text-grey-dark-600"
+      className="inline-flex min-w-0 max-w-[65%] shrink-0 items-center gap-1 rounded-md border border-dashed border-drive-border px-1.5 text-[11px] leading-[18px] text-drive-text-muted"
     >
       <Folder className="size-3 shrink-0" aria-hidden />
       <span className="truncate">{children}</span>
@@ -166,9 +166,9 @@ export function HolderRow({
         name={holder.memberName}
         email={holder.memberEmail}
         focusable
-        className="text-sm text-grey-10 dark:text-white"
+        className="text-sm text-drive-text"
       />
-      {holder.isYou ? <span className="shrink-0 text-xs text-grey-50 dark:text-grey-dark-600">(you)</span> : null}
+      {holder.isYou ? <span className="shrink-0 text-xs text-drive-text-muted">(you)</span> : null}
     </div>
   );
 
@@ -258,7 +258,7 @@ function displayInviteUrl(url: string): string {
 }
 const LOCKED_PLACEHOLDER = "drive.hippius.com/invite/Xk29fLpQ7rTnB4vW8yHc";
 const LINK_FIELD =
-  "flex h-[34px] min-w-0 items-center gap-1.5 rounded-[8px] border border-grey-80 bg-white py-0 pl-2.5 pr-1 dark:border-white/10 dark:bg-[#1f1f1f]";
+  "flex h-[34px] min-w-0 items-center gap-1.5 rounded-[8px] border border-drive-border bg-drive-surface py-0 pl-2.5 pr-1";
 const FIELD_BUTTON = "h-[26px] shrink-0 gap-1 rounded-[6px] px-2 text-xs font-medium";
 
 /**
@@ -312,14 +312,14 @@ function LinkField({
     return (
       <div className={LINK_FIELD}>
         <span
-          className="min-w-0 flex-1 truncate font-mono text-[11px] text-grey-30 dark:text-grey-dark-500"
+          className="min-w-0 flex-1 truncate font-mono text-[11px] text-drive-text-body"
           title="Invite link (key hidden)"
         >
           {displayInviteUrl(url)}
         </span>
         <Button
           type="button"
-          variant="defaultStable"
+          variant="secondary"
           size="auto"
           aria-label={copied ? "Copied" : "Copy invite link"}
           onClick={() => void copy()}
@@ -334,13 +334,13 @@ function LinkField({
 
   return (
     <div className={LINK_FIELD} role="status" aria-label="Link locked">
-      <span aria-hidden className="min-w-0 flex-1 select-none truncate font-mono text-[11px] text-grey-30 blur-[3.5px] dark:text-grey-dark-500">
+      <span aria-hidden className="min-w-0 flex-1 select-none truncate font-mono text-[11px] text-drive-text-body blur-[3.5px]">
         {LOCKED_PLACEHOLDER}
       </span>
       {locked ? (
         <Button
           type="button"
-          variant="defaultStable"
+          variant="secondary"
           size="auto"
           disabled={unlocking}
           onClick={onUnlock}
@@ -351,7 +351,7 @@ function LinkField({
         </Button>
       ) : (
         <span title="Could not rebuild this invite link" className="px-1.5">
-          <Lock aria-hidden className="size-3.5 text-grey-50 dark:text-grey-dark-700" />
+          <Lock aria-hidden className="size-3.5 text-drive-text-muted" />
         </span>
       )}
     </div>
@@ -408,10 +408,10 @@ function UsageBar({ link, className }: { link: AccessPanelLink; className: strin
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={link.usagePercent}
-      className={cn("overflow-hidden rounded-full bg-grey-90 dark:bg-white/10", className)}
+      className={cn("overflow-hidden rounded-full bg-drive-muted", className)}
     >
       <span
-        className="block h-full rounded-full bg-primary-50 dark:bg-primary-brand-dark"
+        className="block h-full rounded-full bg-drive-accent"
         style={{ width: `${link.usagePercent}%` }}
       />
     </div>
@@ -438,7 +438,7 @@ export function LinkRow({ link, busy, locked, unlocking, onUnlock, onRevoke, onR
           </span>
         }
         title={
-          <p className="truncate text-sm text-grey-10 dark:text-white" title={title}>
+          <p className="truncate text-sm text-drive-text" title={title}>
             {title}
           </p>
         }
@@ -468,12 +468,12 @@ export function LinkRow({ link, busy, locked, unlocking, onUnlock, onRevoke, onR
         <div className="min-w-0">
           {/* The creator gives way in the middle; "Editor link · by" stays whole. */}
           <p
-            className="flex min-w-0 items-baseline text-sm text-grey-10 dark:text-white"
+            className="flex min-w-0 items-baseline text-sm text-drive-text"
             title={creator ? `${title} · by ${creator}` : title}
           >
             <span className="shrink-0">{title}</span>
             {creator ? (
-              <span className="flex min-w-0 items-baseline text-xs text-grey-50 dark:text-grey-dark-600">
+              <span className="flex min-w-0 items-baseline text-xs text-drive-text-muted">
                 <span className="shrink-0 whitespace-pre"> · by </span>
                 <MiddleTruncate text={creator} title={null} />
               </span>
@@ -484,7 +484,7 @@ export function LinkRow({ link, busy, locked, unlocking, onUnlock, onRevoke, onR
             {link.replaceable ? (
               <span
                 title={OLD_INVITE_LINK_TOOLTIP}
-                className="shrink-0 rounded-md bg-grey-90 px-1.5 text-[11px] leading-[18px] text-grey-40 dark:bg-white/10 dark:text-grey-dark-600"
+                className="shrink-0 rounded-md bg-drive-muted px-1.5 text-[11px] leading-[18px] text-drive-text-muted"
               >
                 {OLD_INVITE_LINK_BADGE}
               </span>
@@ -516,7 +516,7 @@ export function EndedLinkRow({ link }: { link: AccessPanelLink }) {
         <Link2 className="size-4" />
       </span>
       <div className={TEXT_COLUMN}>
-        <p className="truncate text-sm text-grey-30 dark:text-grey-dark-700">{linkTitle(link)}</p>
+        <p className="truncate text-sm text-drive-text-body">{linkTitle(link)}</p>
         <div className="mt-0.5 flex min-w-0 items-center gap-1.5">
           {link.pathPrefix ? <FolderTag>{link.pathPrefix}</FolderTag> : null}
           <span className={cn(MUTED, "min-w-0 truncate")} title={`${linkEndedLabel(link.status)} · ${linkUsage(link)}`}>
@@ -542,7 +542,7 @@ export function EndedLinks({ links, onShowAll }: { links: AccessPanelLink[]; onS
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
-        className="flex w-full items-center justify-between gap-2 rounded-lg px-1.5 py-2 text-left text-xs text-grey-50 transition-colors hover:bg-grey-90/60 dark:text-grey-dark-600 dark:hover:bg-white/5"
+        className="flex w-full items-center justify-between gap-2 rounded-lg px-1.5 py-2 text-left text-xs text-drive-text-muted transition-colors hover:bg-drive-row-active"
       >
         <span className="inline-flex items-center gap-1.5">
           <Clock className="size-3.5" aria-hidden />
@@ -574,7 +574,7 @@ export function ShowAllButton({ label, onClick }: { label: string; onClick: () =
     <button
       type="button"
       onClick={onClick}
-      className="flex w-full min-w-0 items-center gap-1.5 rounded-lg px-1.5 py-2 text-left text-xs font-medium text-primary-50 transition-colors hover:bg-grey-90/60 dark:text-primary-brand-dark dark:hover:bg-white/5"
+      className="flex w-full min-w-0 items-center gap-1.5 rounded-lg px-1.5 py-2 text-left text-xs font-medium text-drive-accent-link transition-colors hover:bg-drive-row-active"
     >
       <span className="min-w-0 truncate">{label}</span>
       <ArrowRight className="size-3.5 shrink-0" aria-hidden />
@@ -593,11 +593,11 @@ export function EmptyAccess({ folder, onShare }: { folder: boolean; onShare: () 
     <div className="flex flex-col items-center gap-2 px-2 py-7 text-center">
       <span
         aria-hidden
-        className="flex size-11 items-center justify-center rounded-xl bg-primary-50/10 text-primary-50 dark:bg-primary-50/15 dark:text-primary-brand-dark"
+        className="flex size-11 items-center justify-center rounded-xl bg-drive-accent/10 text-drive-accent-link"
       >
         <Users className="size-5" />
       </span>
-      <p className="text-sm font-medium text-grey-10 dark:text-white">{ACCESS_PANEL_COPY.emptyTitle}</p>
+      <p className="text-sm font-medium text-drive-text">{ACCESS_PANEL_COPY.emptyTitle}</p>
       <p className={cn(MUTED, "max-w-[260px]")}>{ACCESS_PANEL_COPY.emptyBody(folder)}</p>
       <Button
         type="button"
