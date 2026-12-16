@@ -10,9 +10,10 @@
 // page's own folder list, and the others by "Shared with me"'s rows, so a
 // drive looks and behaves the same here as everywhere else.
 //
-// Sharing starts from the page header's "Share a drive", which opens the
-// picker of this account's own drives; its "New drive" makes a new drive on
-// Hippius (no local folder) and goes straight on to sharing it. On a plan
+// Sharing starts from "Share a drive" at the end of the page's first line (or
+// in the card, while the list is empty), which opens the picker of this
+// account's own drives; its "New drive" makes a new drive on Hippius (no
+// local folder) and goes straight on to sharing it. On a plan
 // without sharing (Free, Starter) that button names the plan that includes
 // it and goes to Settings > Billing instead, while drives shared WITH the
 // account list and open as usual: joining is open on every plan.
@@ -65,7 +66,7 @@ import ShareADriveButton from "./ShareADriveButton";
 import ShareADriveEmptyState, { SharedDrivesLoadError } from "./ShareADriveEmptyState";
 import SharedDrivesFilterMenu from "./SharedDrivesFilterMenu";
 import { SHARED_LIST_CARD } from "./SharedState";
-import { sharedDrivesPartialErrorLine } from "./sharedDrivesCopy";
+import { sharedDrivesEmptyCopy, sharedDrivesPartialErrorLine } from "./sharedDrivesCopy";
 import {
   SHARED_DRIVES_PAGE_SIZE,
   effectiveSharedDrivesFilter,
@@ -322,7 +323,13 @@ export default function SharedDrivesView({ renderHeader }: SharedDrivesViewProps
 
   const openPicker = () => setPickerOpen(true);
   const upgrade = () => router.push(BILLING_ROUTE);
-  const shareButton = <ShareADriveButton gate={gate} onShare={openPicker} onUpgrade={upgrade} />;
+  // An empty list offers the same thing in the middle of its card, so the
+  // head does not offer it a second time.
+  const offeredInCard =
+    content.kind === "empty" && sharedDrivesEmptyCopy(content.scope, gate === "allowed").action !== null;
+  const shareButton = offeredInCard ? null : (
+    <ShareADriveButton gate={gate} onShare={openPicker} onUpgrade={upgrade} />
+  );
 
   // The totals add up the rows the tab shows, so they show only with rows:
   // over an empty tab's card (or a failed one) "0 B" says nothing the card

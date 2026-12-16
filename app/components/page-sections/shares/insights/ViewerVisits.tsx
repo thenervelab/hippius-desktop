@@ -7,17 +7,18 @@ import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { getViewerVisits, type ViewerVisit, type ViewerVisits as ViewerVisitsPage } from "@/app/lib/tauri/shareInsights";
 import { useIsOnline } from "@/app/lib/hooks/useIsOnline";
+import { formatShortDay, formatTime } from "@/app/lib/utils/formatters/formatDate";
 import { formatWatched, loadErrorLine, pagesSeenLabel } from "./insightsView";
 import { LoadError } from "./LoadError";
 import { PANEL_QUERY, viewerVisitsQueryKey } from "./queryKeys";
 import { PageBars } from "./PageBars";
 import { MUTED, SKELETON, STRONG, TEXT_LINK } from "./panelStyles";
 
-/** "Nov 20, 9:12 AM" in the owner's own zone. */
+/** "Nov 20 at 9:12 am" in the owner's own zone. */
 export function formatVisitAt(rfc3339: string): string {
   const t = Date.parse(rfc3339);
   if (Number.isNaN(t)) return "";
-  return new Date(t).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  return `${formatShortDay(new Date(t))} at ${formatTime(new Date(t))}`;
 }
 
 /** "3 visits · 9:00" over every visit. */

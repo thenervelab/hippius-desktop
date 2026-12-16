@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { errorMessage } from "@/lib/utils/errorUtils";
 import { UPLOAD_FOLDER_LABEL } from "./uploadActions";
-import { AlertCircle, FolderIcon, FolderPlus } from "lucide-react";
+import { AlertCircle, FolderIcon } from "lucide-react";
 import { toast } from "sonner";
 import { open as openSelection } from "@tauri-apps/plugin-dialog";
 import { invoke } from "@tauri-apps/api/core";
@@ -11,9 +11,8 @@ import { useAtomValue, useSetAtom } from "jotai";
 import { queryClientAtom } from "jotai-tanstack-query";
 
 import { Button, Input } from "@/components/ui";
-import { FramedDialog } from "@/components/ui/FramedDialog";
+import Dialog from "@/components/ui/Dialog";
 import PrivacyBadge from "@/components/ui/PrivacyBadge";
-import { cn } from "@/lib/utils";
 
 import { useWalletAuth } from "@/app/lib/wallet-auth-context";
 import { getPrivateSyncPath } from "@/lib/utils/syncPathUtils";
@@ -177,16 +176,16 @@ export default function FolderToFolderUploadDialog({
     };
 
     return (
-        <FramedDialog
+        <Dialog
             open={open}
             onClose={handleClose}
             title={UPLOAD_FOLDER_LABEL}
-            icon={<FolderPlus className="size-4 text-white" />}
-            maxWidth="max-w-[653px]"
+            layer="gate"
+            size="lg"
         >
             {/* Section label row — matches New File dialog layout */}
-            <div className="mb-2.5 flex items-center justify-between gap-2">
-                <span className="font-geist text-sm font-medium text-grey-60 dark:text-grey-dark-600 tracking-[-0.28px]">
+            <div className="flex items-center justify-between gap-2">
+                <span className="text-body-03 text-drive-text-muted">
                     Folder Location
                 </span>
                 <PrivacyBadge variant="folder" />
@@ -205,7 +204,7 @@ export default function FolderToFolderUploadDialog({
                             <button
                                 type="button"
                                 onClick={handleSelectFolder}
-                                className="text-sm font-medium text-primary-50 hover:text-primary-40"
+                                className="text-body-03 text-drive-accent-link hover:underline"
                             >
                                 Browse
                             </button>
@@ -221,31 +220,20 @@ export default function FolderToFolderUploadDialog({
                     )}
                 </div>
 
-                <div className="mt-2 flex flex-col gap-3">
-                    <Button
-                        type="submit"
-                        variant="primary"
-                        size="auto"
-                        className={cn(
-                            "h-[52px] w-full rounded-[6px] border text-base font-normal tracking-[-0.36px]",
-                            "border-[#3167DD] bg-[#3167DD] text-white",
-                            "hover:bg-[#2454c4] hover:border-[#2454c4]",
-                            "dark:hover:bg-[#2a5ad0] dark:hover:border-[#2a5ad0]"
-                        )}
-                    >
-                        Upload Folder
-                    </Button>
+                <div className="flex items-center justify-end gap-2.5">
                     <Button
                         type="button"
-                        variant="defaultStable"
-                        size="auto"
+                        variant="plain"
+                        size="compact"
                         onClick={handleClose}
-                        className="h-[52px] w-full rounded-[6px] text-base font-normal tracking-[-0.36px]"
                     >
                         Cancel
                     </Button>
+                    <Button type="submit" variant="primary" size="compact">
+                        Upload Folder
+                    </Button>
                 </div>
             </form>
-        </FramedDialog>
+        </Dialog>
     );
 }

@@ -22,6 +22,7 @@ import StatusBadge from "./StatusBadge";
 import CategoryBadge from "./CategoryBadge";
 import PriorityBadge from "./PriorityBadge";
 import { SupportTicket } from "@/app/lib/hooks/useSupportTickets";
+import { formatDate } from "@/app/lib/utils/formatters/formatDate";
 import Menu, { type MenuItem } from "@/components/ui/Menu";
 import IconButton from "@/components/ui/IconButton";
 import { Button } from "@/components/ui/button";
@@ -39,19 +40,6 @@ const statusOrder: { [key: string]: number } = {
   closed: 3,
 };
 
-const formatDate = (dateString: string): string => {
-  const d = new Date(dateString);
-  if (isNaN(d.getTime())) return "—";
-  const dd = String(d.getDate()).padStart(2, "0");
-  const mm = String(d.getMonth() + 1).padStart(2, "0");
-  const yy = String(d.getFullYear()).slice(-2);
-  let hours = d.getHours();
-  const minutes = String(d.getMinutes()).padStart(2, "0");
-  const ampm = hours >= 12 ? "pm" : "am";
-  hours = hours % 12 || 12;
-  return `${dd}/${mm}/${yy} ${hours}:${minutes}${ampm}`;
-};
-
 const col = createColumnHelper<SupportTicket>();
 
 interface TicketsTableProps {
@@ -61,7 +49,9 @@ interface TicketsTableProps {
   isRefreshing?: boolean;
   onViewMessages?: (ticket: SupportTicket) => void;
   onCloseTicket?: (ticket: SupportTicket) => void;
-  /** Click handler for the "+ New Ticket" CTA inside the empty state. */
+  /** The rows are what a search found, so none means no match. */
+  isSearching?: boolean;
+  /** Click handler for the "+ New ticket" CTA inside the empty state. */
   onCreateTicket?: () => void;
   /** Reads the tickets again after a failed load. */
   onRetry?: () => void;
@@ -82,6 +72,7 @@ const TicketsTable: React.FC<TicketsTableProps> = ({
   onCloseTicket,
   onCreateTicket,
   onRetry,
+  isSearching = false,
 }) => {
   const columns = useMemo(
     () => [
@@ -137,7 +128,7 @@ const TicketsTable: React.FC<TicketsTableProps> = ({
         header: "Date created",
         enableSorting: true,
         cell: (d) => (
-          <span className="font-mono text-body-04 text-drive-text-body">
+          <span className="whitespace-nowrap text-body-04 text-drive-text-body">
             {formatDate(d.getValue())}
           </span>
         ),
@@ -260,11 +251,18 @@ const TicketsTable: React.FC<TicketsTableProps> = ({
 
   // ── Empty state ────────────────────────────────────────────────────────
   if (!data || data.length === 0) {
+    if (isSearching) {
+      return (
+        <TableWrapper className="shadow-bevel">
+          <p className="px-6 py-14 text-center text-body-02 text-drive-text">No tickets match your search</p>
+        </TableWrapper>
+      );
+    }
     return (
       <NoEntriesFound
         title="No support tickets yet"
-        description="Submit a ticket and our team will respond as soon as possible. Click '+ New Ticket' to start a conversation."
-        buttonText="+ New Ticket"
+        description="Write to our team and we will reply here as soon as possible."
+        buttonText="+ New ticket"
         onButtonClick={onCreateTicket}
         cardView={false}
         className="p-4 sm:p-8"

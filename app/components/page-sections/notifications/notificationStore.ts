@@ -11,6 +11,7 @@ import type { NotificationRow } from "@/app/lib/helpers/notificationsDb";
 import { UiNotification } from "@/components/page-sections/notifications/types";
 import { Icons } from "@/components/ui";
 import { iconMap } from "@/lib/helpers/notificationIcons";
+import { formatDate } from "@/app/lib/utils/formatters/formatDate";
 import { invoke } from "@tauri-apps/api/core";
 
 // Debug helpers — only exposed in development builds
@@ -67,7 +68,7 @@ function mapRow(r: NotificationRow): UiNotification {
     unread: r.isUnread === true,
     timestamp,
     // Fallback display if the TimeAgo component can't render the timestamp.
-    time: isNaN(timestamp) ? "Unknown date" : new Date(timestamp).toLocaleString(),
+    time: isNaN(timestamp) ? "Unknown date" : formatDate(new Date(timestamp)),
   };
 }
 

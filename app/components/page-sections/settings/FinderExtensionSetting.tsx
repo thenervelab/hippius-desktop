@@ -1,10 +1,8 @@
 "use client";
 
-import { FolderSymlink } from "lucide-react";
-
 import ToggleSwitch from "@/components/ui/ToggleSwitch";
 import { useFinderExtension } from "@/app/lib/hooks/useFinderExtension";
-import { SettingGroup, SettingRow } from "./SettingRow";
+import { SettingRow } from "./SettingRow";
 
 /**
  * The switch for "Share with Hippius" in Finder. It renders Rust's answer
@@ -22,20 +20,18 @@ export default function FinderExtensionSetting() {
   if (state === null || state === "unsupported") return null;
 
   return (
-    <SettingGroup label="Finder" icon={<FolderSymlink aria-hidden strokeWidth={1.5} />}>
-      <SettingRow
-        title={<>Show &ldquo;Share with Hippius&rdquo; in Finder</>}
-        description="Right-click a file in your Hippius folder to share it."
-        control={
-          <ToggleSwitch
-            ariaLabel="Show Share with Hippius in Finder"
-            checked={state === "enabled"}
-            disabled={busy}
-            focusableWhenDisabled
-            onChange={(on) => void setWanted(on)}
-          />
-        }
-      />
-    </SettingGroup>
+    <SettingRow
+      title={<>Show &ldquo;Share with Hippius&rdquo; in Finder</>}
+      description="Right-click a file in your Hippius folder to share it."
+      control={
+        <ToggleSwitch
+          ariaLabel="Show Share with Hippius in Finder"
+          checked={state === "enabled"}
+          disabled={busy}
+          focusableWhenDisabled
+          onChange={(on) => void setWanted(on)}
+        />
+      }
+    />
   );
 }

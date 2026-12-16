@@ -1,98 +1,63 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { refreshSharedWithMe, useSharedDriveRoles } from "@/app/lib/hooks/useSharedDriveRoles";
-import { useOwnedDriveSharing } from "@/app/lib/hooks/useOwnedDriveSharing";
-import { useSharedDrivesInPlan } from "@/app/lib/hooks/useSharedDrivesInPlan";
-import {
-  shareDialogAtom,
-  shareDriveModalAtom,
-} from "@/app/lib/global-atoms/sharesAtoms";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
-import { useRefreshWhileSyncing } from "@/app/lib/hooks/useRefreshWhileSyncing";
+import { useAtomValue } from "jotai";
+import { invoke } from "@tauri-apps/api/core";
+import { RefreshCw } from "lucide-react";
 import { toast } from "sonner";
-import { useWalletAuth } from "@/app/lib/wallet-auth-context";
-import type { SyncFolder, RemoteFolder } from "@/app/lib/types/sync-folder";
-import { fetchSyncFoldersWithStats } from "@/app/lib/tauri/syncFolders";
-import { AddLocalFolderDialog } from "./AddLocalFolderDialog";
-import { removeSyncPath } from "@/app/lib/utils/syncPathUtils";
-import { errorMessage } from "@/app/lib/utils/errorUtils";
-import {
-  isSharedDrivesUnavailable,
-  leaveSharedDrive,
-} from "@/app/lib/tauri/sharedDrives";
-import type { RemoveFolderMode } from "./multi-folder-sync/RemoveFolderDialog";
-import { deleteFolderErrorToast } from "@/app/lib/utils/deleteFolderError";
-import {
-  deleteRemoteFolder,
-  restoreRemoteFolders,
-} from "@/app/lib/utils/restoreUtils";
+
 import { DRIVE_STORAGE_STATS_QUERY_KEY } from "@/app/lib/hooks/api/useDriveStorageStats";
 import { GET_USER_IPFS_FILES_QUERY_KEY } from "@/app/lib/hooks/use-user-files";
-import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { invoke } from "@tauri-apps/api/core";
-import {
-  getHcfsConfig,
-  saveHcfsConfig,
-} from "@/app/lib/utils/hcfsConfigUtils";
-import { HcfsSetupDialog } from "./HcfsSetupDialog";
-import {
-  triggerSyncPathRefreshAtom,
-  driveStatusesAtom,
-} from "@/app/lib/global-atoms/unpinAtoms";
-import { appStore } from "@/lib/store/jotaiStore";
-import { useRouter } from "next/navigation";
-import { RefreshCw } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { driveStatusesAtom, triggerSyncPathRefreshAtom } from "@/app/lib/global-atoms/unpinAtoms";
+import { refreshSharedWithMe, useSharedDriveRoles } from "@/app/lib/hooks/useSharedDriveRoles";
+import { useRefreshWhileSyncing } from "@/app/lib/hooks/useRefreshWhileSyncing";
+import { driveFolderRoute } from "@/app/lib/routes";
+import { isSharedDrivesUnavailable, leaveSharedDrive } from "@/app/lib/tauri/sharedDrives";
+import { fetchSyncFoldersWithStats } from "@/app/lib/tauri/syncFolders";
+import type { SyncFolder } from "@/app/lib/types/sync-folder";
+import { applyDriveStatusToRow } from "@/app/lib/utils/driveRowStatus";
+import { errorMessage } from "@/app/lib/utils/errorUtils";
+import { removeSyncPath } from "@/app/lib/utils/syncPathUtils";
+import { useWalletAuth } from "@/app/lib/wallet-auth-context";
 import FolderList from "@/components/page-sections/drive/folder-list/FolderList";
 import FolderListEmptyState from "@/components/page-sections/drive/folder-list/FolderListEmptyState";
-import { toFolderRows, type FolderRow } from "@/components/page-sections/drive/folder-list/folderRows";
-import { useDriveStars } from "@/components/page-sections/drive/folder-list/useDriveStars";
 import { buildFolderActions } from "@/components/page-sections/drive/folder-list/buildFolderActions";
+import { folderRowLabel, toFolderRows, type FolderRow } from "@/components/page-sections/drive/folder-list/folderRows";
 import { SYNC_FOLDER_LABEL } from "@/components/page-sections/drive/uploadActions";
-import { driveFolderRoute } from "@/app/lib/routes";
-import { applyDriveStatusToRow } from "@/app/lib/utils/driveRowStatus";
-import { useAtomValue, useSetAtom } from "jotai";
-import {
-  SharedWithMeSection,
-  RemoveFolderDialog,
-  PauseSyncDialog,
-  SyncDestinationDialog,
-  DeleteServerDialog,
-  RemoteFolderBrowser,
-  ExclusionsDialog,
-} from "./multi-folder-sync";
+import { Button } from "@/components/ui/button";
+import { appStore } from "@/lib/store/jotaiStore";
+
+import { AddLocalFolderDialog } from "./AddLocalFolderDialog";
+import { ExclusionsDialog, PauseSyncDialog, RemoveFolderDialog } from "./multi-folder-sync";
+import type { RemoveFolderMode } from "./multi-folder-sync/RemoveFolderDialog";
+
+/** Nothing from the server: this page lists what is synced here. */
+const NO_REMOTE_FOLDERS: [] = [];
 
 /**
- * The identifier the Drive page opens a row by.
+ * Settings > Synced folders: the folders this computer keeps in sync, the
+ * account's own and the ones shared with it, with what can be done about
+ * their syncing.
  *
- * A local drive is keyed by its sync LABEL (which may be suffixed —
- * `tags-2` — when two folders share a basename), a server-only one by its
- * folder name. Using the display name for both would open the wrong drive
- * for any suffixed label.
+ * It is not a second My Drive. A drive that is only on the server, and
+ * starring, sharing or deleting one, are on My Drive; drives shared with the
+ * account that are not synced here are on Shared.
  */
-function openTarget(row: FolderRow): string {
-  return row.local?.id ?? row.folderName;
-}
-
-/** The drives on this computer and on the account: Settings > Synced folders. */
 export default function MultiFolderSyncManager() {
   const { polkadotAddress, getMnemonic } = useWalletAuth();
   const queryClient = useQueryClient();
   const driveStatuses = useAtomValue(driveStatusesAtom);
   const router = useRouter();
   const sharedDriveRoles = useSharedDriveRoles();
-  const sharedDrivesInPlan = useSharedDrivesInPlan();
-  const setShareDriveTarget = useSetAtom(shareDriveModalAtom);
-  const setInviteDialogTarget = useSetAtom(shareDialogAtom);
   const [syncFolders, setSyncFolders] = useState<SyncFolder[]>([]);
 
   // Reconcile each SyncFolder.status with the per-drive atom on every
   // change. The pause/resume buttons in this manager and in sibling
-  // surfaces (the tray submenu, DriveContainer's tab menu,
-  // DriveOnboarding) all flow through the same Rust events, which
-  // land in driveStatusesAtom — this effect makes the local list
-  // reflect them without optimistic mutations that would lie when
+  // surfaces (the tray submenu, My Drive) all flow through the same Rust
+  // events, which land in driveStatusesAtom — this effect makes the local
+  // list reflect them without optimistic mutations that would lie when
   // the user pauses from another surface.
   useEffect(() => {
     setSyncFolders((prev) =>
@@ -104,26 +69,11 @@ export default function MultiFolderSyncManager() {
       prev.map((f) => applyDriveStatusToRow(driveStatuses.get(f.id), f))
     );
   }, [driveStatuses]);
-  const [remoteFolders, setRemoteFolders] = useState<RemoteFolder[]>([]);
-  const folderRows = toFolderRows(syncFolders, remoteFolders);
-  // Star / Unstar a whole drive from its row menu.
-  const driveStars = useDriveStars(folderRows);
-  // Own drives only: a member drive's sharing is described by the role
-  // badge, and asking the server for its members would be the owner's
-  // question, not ours.
-  const ownDriveSharing = useOwnedDriveSharing(
-    useMemo(
-      // Every OWN drive, local or cloud-only. Scoping this to local rows
-      // meant a drive synced only from another device -- which is most of
-      // them on a second machine -- never had its members counted, so the
-      // badge could not appear on the drives most likely to be shared.
-      () => folderRows.filter((r) => !r.ownerSs58).map((r) => r.folderName),
-      [folderRows],
-    ),
-  );
+  const folderRows = useMemo(() => toFolderRows(syncFolders, NO_REMOTE_FOLDERS), [syncFolders]);
   const [isLoading, setIsLoading] = useState(true);
-  // The last read failed, the server's half of it included: an empty list is
-  // then "not known", never "no drives".
+  // The read failed: an empty list is then "not known", never "none". The
+  // server's half failing alone does not count, since the folders synced here
+  // are this computer's own record.
   const [loadFailed, setLoadFailed] = useState(false);
   const [showAddDialog, setShowAddDialog] = useState(false);
 
@@ -138,7 +88,6 @@ export default function MultiFolderSyncManager() {
   }>({ open: false, folderId: null, folderName: null, mode: "remove" });
   const [isRemoving, setIsRemoving] = useState(false);
 
-  // Pause sync dialog state
   // Drive label whose exclusions are being edited, or null when closed.
   const [exclusionsLabel, setExclusionsLabel] = useState<string | null>(null);
   const [pauseDialog, setPauseDialog] = useState<{
@@ -146,48 +95,6 @@ export default function MultiFolderSyncManager() {
     folder: SyncFolder | null;
   }>({ open: false, folder: null });
   const [isPausing, setIsPausing] = useState(false);
-
-  // Typed-name delete dialog state
-  const [deleteDialog, setDeleteDialog] = useState<{
-    open: boolean;
-    folderName: string;
-    folderId: string | null;
-  }>({ open: false, folderName: "", folderId: null });
-  const [deleteConfirmInput, setDeleteConfirmInput] = useState("");
-  const [isDeletingServer, setIsDeletingServer] = useState(false);
-
-  // Sync destination dialog state
-  const [syncDialog, setSyncDialog] = useState<{
-    open: boolean;
-    folder: RemoteFolder | null;
-  }>({ open: false, folder: null });
-  const [syncLocalPath, setSyncLocalPath] = useState("");
-  const [isSyncing, setIsSyncing] = useState(false);
-  const [showHcfsSetup, setShowHcfsSetup] = useState(false);
-  const [pendingAction, setPendingAction] = useState<"sync" | "browse" | null>(null);
-
-  // Browse remote folder dialog state
-  const [browseDialog, setBrowseDialog] = useState<{
-    open: boolean;
-    folder: RemoteFolder | null;
-    isLocal: boolean;
-  }>({ open: false, folder: null, isLocal: false });
-  // Exclusion paths from browse → sync flow
-  const [pendingExclusions, setPendingExclusions] = useState<string[]>([]);
-
-  /**
-   * Trigger a refresh after a folder list change.
-   *
-   * No need to peek `sync_paths` and toggle a "configured" flag — the
-   * `hasConfiguredDrivesAtom` is derived from `driveStatusesAtom`, which
-   * Rust keeps in sync via `hcfs_drive_status_changed` /
-   * `hcfs_drive_removed` events. When the last drive is removed,
-   * `driveStatusesAtom` empties and the derived atom flips to `false`
-   * automatically.
-   */
-  const checkAndResetIfNoFolders = useCallback(() => {
-    appStore.set(triggerSyncPathRefreshAtom, (prev) => prev + 1);
-  }, []);
 
   // ── Data loading ──────────────────────────────────────────────────────
 
@@ -203,11 +110,9 @@ export default function MultiFolderSyncManager() {
       // poll. Only the initial / user-action loads show the skeleton.
       if (!opts?.silent) setIsLoading(true);
 
-      // One Rust call for both halves, the same read as the Drive page's list.
-      const { local, remote, remoteFailed } = await fetchSyncFoldersWithStats(polkadotAddress);
+      const { local } = await fetchSyncFoldersWithStats(polkadotAddress);
       setSyncFolders(local);
-      setRemoteFolders(remote);
-      setLoadFailed(remoteFailed);
+      setLoadFailed(false);
     } catch (error) {
       console.error("Failed to load folders:", error);
       setLoadFailed(true);
@@ -230,23 +135,13 @@ export default function MultiFolderSyncManager() {
     !!polkadotAddress,
   );
 
-  const refreshFoldersAndStats = useCallback((delayMs = 0) => {
-    const refresh = () => {
-      loadFolders();
-      queryClient.invalidateQueries({
-        queryKey: [DRIVE_STORAGE_STATS_QUERY_KEY],
-      });
-      queryClient.invalidateQueries({
-        queryKey: [GET_USER_IPFS_FILES_QUERY_KEY],
-      });
-    };
-    refresh();
-    if (delayMs > 0) {
-      setTimeout(refresh, delayMs);
-    }
+  const refreshFoldersAndStats = useCallback(() => {
+    loadFolders();
+    queryClient.invalidateQueries({ queryKey: [DRIVE_STORAGE_STATS_QUERY_KEY] });
+    queryClient.invalidateQueries({ queryKey: [GET_USER_IPFS_FILES_QUERY_KEY] });
   }, [loadFolders, queryClient]);
 
-  // ── Local folder actions ──────────────────────────────────────────────
+  // ── Folder actions ────────────────────────────────────────────────────
 
   const handleRemoveFolder = async () => {
     const { folderId, mode } = removeDialog;
@@ -275,7 +170,10 @@ export default function MultiFolderSyncManager() {
       }
       refreshFoldersAndStats();
 
-      checkAndResetIfNoFolders();
+      // The other lists of drives read theirs again. No "configured" flag to
+      // reset: `hasConfiguredDrivesAtom` is derived from `driveStatusesAtom`,
+      // which Rust keeps in sync through its drive events.
+      appStore.set(triggerSyncPathRefreshAtom, (prev) => prev + 1);
     } catch (error) {
       console.error("Failed to remove folder:", error);
       toast.error(
@@ -325,285 +223,48 @@ export default function MultiFolderSyncManager() {
     }
   };
 
-  // ── Remote folder sync ────────────────────────────────────────────────
-
-  const handleSyncRemoteFolder = (folder: RemoteFolder) => {
-    setSyncDialog({ open: true, folder });
-    setSyncLocalPath("");
-  };
-
-  const handleSelectSyncDestination = async () => {
-    try {
-      let defaultPath: string | undefined;
-      try {
-        const { homeDir } = await import("@tauri-apps/api/path");
-        defaultPath = await homeDir();
-      } catch {
-        // Fall back to OS default if homeDir is unavailable
-      }
-      const path = await openDialog({
-        directory: true,
-        multiple: false,
-        title: "Select Destination for Synced Files",
-        defaultPath,
-      });
-      if (typeof path === "string") {
-        setSyncLocalPath(path);
-      }
-    } catch (error) {
-      console.error("Failed to select path:", error);
-      toast.error("Failed to select destination folder");
-    }
-  };
-
-  const doRestore = async () => {
-    const folder = syncDialog.folder;
-    if (!polkadotAddress || !folder || !syncLocalPath) return;
-
-    setIsSyncing(true);
-    try {
-      const mnemonic = await getMnemonic();
-      const results = await restoreRemoteFolders(
-        polkadotAddress,
-        [folder.folderName],
-        syncLocalPath,
-        mnemonic ?? undefined
-      );
-
-      const result = results[0];
-      if (result && !result.success) {
-        throw new Error(result.error ?? "Unknown error");
-      }
-
-      // Per-drive Active status is emitted by Rust via the
-      // hcfs_drive_status_changed event — see useDriveStatuses.
-      // hasConfiguredDrivesAtom recomputes from that automatically.
-
-      // Files unticked in the browse dialog are paths, not globs: the
-      // selection IPC escapes each one so a bracket in a name cannot change
-      // which file the rule matches.
-      if (pendingExclusions.length > 0) {
-        await invoke("apply_sync_selection", {
-          label: folder.folderName,
-          include: [],
-          exclude: pendingExclusions,
-        }).catch((err: unknown) =>
-          console.warn("Failed to apply browse exclusions:", err)
-        );
-        setPendingExclusions([]);
-      }
-
-      toast.success(`Started syncing ${folder.folderName}`);
-      setSyncDialog({ open: false, folder: null });
-      setSyncLocalPath("");
-      refreshFoldersAndStats();
-    } catch (error) {
-      console.error("Failed to sync remote folder:", error);
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : "Failed to start syncing remote folder"
-      );
-    } finally {
-      setIsSyncing(false);
-    }
-  };
-
-  const handleStartSync = async () => {
-    if (!polkadotAddress) {
-      toast.error("Wallet authentication is required");
-      return;
-    }
-    if (!syncDialog.folder) return;
-    if (!syncLocalPath) {
-      toast.error("Please select a local destination");
-      return;
-    }
-
-    try {
-      const config = await getHcfsConfig(polkadotAddress);
-      if (!config.has_password) {
-        setPendingAction("sync");
-        setSyncDialog((prev) => ({ ...prev, open: false }));
-        setShowHcfsSetup(true);
-        return;
-      }
-    } catch (err) {
-      // A failed config read ≠ "no password set" — don't misroute a transient
-      // error to the password setup screen (audit FE-low).
-      console.error("Failed to read sync config:", err);
-      toast.error("Couldn't check your sync configuration. Please try again.");
-      return;
-    }
-
-    await doRestore();
-  };
-
-  const handleHcfsSetupComplete = async (result: {
-    serverUrl: string;
-    password: string;
-  }) => {
-    if (!polkadotAddress) return;
-    try {
-      await saveHcfsConfig(polkadotAddress, result.serverUrl, result.password);
-      setShowHcfsSetup(false);
-      if (pendingAction === "sync") {
-        await doRestore();
-      } else if (pendingAction === "browse" && browseDialog.folder) {
-        setBrowseDialog((prev) => ({ ...prev, open: true }));
-      }
-      setPendingAction(null);
-    } catch (err) {
-      console.error("Failed to save HCFS config:", err);
-      toast.error("Sync setup failed. Please try again.");
-    }
-  };
-
-  // ── Browse remote folder ─────────────────────────────────────────────
-
-  const handleBrowseFolder = async (folder: RemoteFolder, isLocal = false) => {
-    // Browsing requires the HCFS encryption key (derived from the drive password).
-    // If HCFS config isn't set up yet, prompt the user first.
-    if (!isLocal && polkadotAddress) {
-      try {
-        const config = await getHcfsConfig(polkadotAddress);
-        if (!config.has_password) {
-          setBrowseDialog({ open: false, folder, isLocal });
-          setPendingAction("browse");
-          setShowHcfsSetup(true);
-          return;
-        }
-      } catch (err) {
-        // A failed config read ≠ "no password set" (audit FE-low).
-        console.error("Failed to read sync config:", err);
-        toast.error("Couldn't check your sync configuration. Please try again.");
-        return;
-      }
-    }
-    setBrowseDialog({ open: true, folder, isLocal });
-  };
-
-  const handleSyncSelectedFromBrowse = (
-    folder: RemoteFolder,
-    excludedPaths: string[]
-  ) => {
-    setPendingExclusions(excludedPaths);
-    setBrowseDialog({ open: false, folder: null, isLocal: false });
-    // Open the sync destination dialog for this folder
-    setSyncDialog({ open: true, folder });
-    setSyncLocalPath("");
-  };
-
-  // ── Typed-name server delete ──────────────────────────────────────────
-
-  const openDeleteServerDialog = (folderName: string, folderId?: string) => {
-    setDeleteDialog({ open: true, folderName, folderId: folderId ?? null });
-    setDeleteConfirmInput("");
-  };
-
-  const handleDeleteFromServer = async () => {
-    if (!polkadotAddress) return;
-    setIsDeletingServer(true);
-    try {
-      const label = deleteDialog.folderId ?? deleteDialog.folderName;
-      // delete_remote_folder also stops the drive and removes the sync path if local
-      const result = await deleteRemoteFolder(polkadotAddress, label);
-
-      toast.success(
-        `Folder deleted from server (${result.files_deleted} file${result.files_deleted !== 1 ? "s" : ""} removed)`
-      );
-      setDeleteDialog({ open: false, folderName: "", folderId: null });
-      setDeleteConfirmInput("");
-      // Refresh immediately and again after a delay to allow the
-      // server's user_summary to reflect the deleted files.
-      refreshFoldersAndStats(2000);
-
-      await checkAndResetIfNoFolders();
-    } catch (error) {
-      console.error("Failed to delete folder:", errorMessage(error));
-      toast.error(deleteFolderErrorToast(error));
-      // Surface the real reason AND refetch: a folder the server actually
-      // deleted (despite a client-side error) then vanishes from the list
-      // immediately instead of lingering as "failed" (F-2).
-      refreshFoldersAndStats();
-    } finally {
-      setIsDeletingServer(false);
-    }
-  };
+  // My Drive, inside the folder that was clicked: that is where a folder's
+  // contents live. By its sync label, not its name: two folders with one
+  // name have labels of their own ("tags-2").
+  const openFolder = (row: FolderRow) => router.push(driveFolderRoute(folderRowLabel(row), false));
 
   // ── Render ────────────────────────────────────────────────────────────
 
   return (
     <>
-      <div className="flex flex-col gap-4 w-full">
-        {/* The same list the Drive page shows. Opening a row leaves Settings
-            for the Drive page, which is where a folder's contents live. */}
-        <FolderList
-          rolesByLabel={sharedDriveRoles}
-          sharingByLabel={ownDriveSharing}
-          onManageAccess={(row) =>
-            setShareDriveTarget({
-              label: row.folderName,
-              folderName: row.folderName,
-            })
-          }
-          rows={folderRows}
-          isLoading={isLoading}
-          headerAction={
-            <Button variant="secondary" size="xs" onClick={() => setShowAddDialog(true)}>
-              <RefreshCw className="size-4" strokeWidth={1.75} />
-              {SYNC_FOLDER_LABEL}
-            </Button>
-          }
-          // Open the folder the user actually clicked, not just the Drive
-          // page — landing on the list and making them find it again is
-          // the complaint this fixes.
-          onOpenRow={(row) => router.push(driveFolderRoute(openTarget(row), row.presence !== "on-this-device"))}
-          buildActions={(row) =>
-            buildFolderActions(row, {
-              planSupportsSharedDrives: sharedDrivesInPlan,
-              star: driveStars,
-              // A manager reaches the mint on a drive they do not own; the
-              // row's own `ownerSs58` cannot say which member drives those are.
-              role: sharedDriveRoles.get(row.folderName),
-              // Nothing to manage until a drive has been shared, so the first
-              // share goes straight to the mint. Once it has members or a live
-              // link the row offers Manage access, which opens the panel.
-              onShareDrive: (folder) =>
-                setInviteDialogTarget({
-                  label: folder.folderName,
-                  folderName: folder.folderName,
-                }),
-              onShareRemoteDrive: (folder) =>
-                setInviteDialogTarget({
-                  label: folder.folderName,
-                  folderName: folder.folderName,
-                }),
-              onOpen: (row) =>
-                router.push(driveFolderRoute(openTarget(row), row.presence !== "on-this-device")),
-              onPause: (folder) => setPauseDialog({ open: true, folder }),
-              onResume: (folder) => void handleResumeSync(folder),
-              onManageExclusions: (folder) => setExclusionsLabel(folder.id),
-              onRemove: (folder, mode) =>
-                setRemoveDialog({
-                  open: true,
-                  folderId: folder.id,
-                  folderName: folder.folderName,
-                  mode,
-                }),
-              onDeleteFromServer: openDeleteServerDialog,
-              onSyncRemote: handleSyncRemoteFolder,
-              onBrowseRemote: (folder) => void handleBrowseFolder(folder),
-            })
-          }
-          onRetry={loadFailed ? () => void loadFolders() : undefined}
-          emptyState={
-            <FolderListEmptyState onSyncFolder={() => setShowAddDialog(true)} />
-          }
-        />
-
-        <SharedWithMeSection onDriveAdded={() => refreshFoldersAndStats()} onManageAccess={setShareDriveTarget} />
-      </div>
+      <FolderList
+        label="On this computer"
+        rolesByLabel={sharedDriveRoles}
+        rows={folderRows}
+        isLoading={isLoading}
+        headerAction={
+          <Button variant="secondary" size="xs" onClick={() => setShowAddDialog(true)}>
+            <RefreshCw className="size-4" strokeWidth={1.75} />
+            {SYNC_FOLDER_LABEL}
+          </Button>
+        }
+        onOpenRow={openFolder}
+        // The sync controls of My Drive's own menu, from the same builder.
+        buildActions={(row) =>
+          buildFolderActions(row, {
+            onOpen: openFolder,
+            onPause: (folder) => setPauseDialog({ open: true, folder }),
+            onResume: (folder) => void handleResumeSync(folder),
+            onManageExclusions: (folder) => setExclusionsLabel(folder.id),
+            onRemove: (folder, mode) =>
+              setRemoveDialog({
+                open: true,
+                folderId: folder.id,
+                folderName: folder.folderName,
+                mode,
+              }),
+          })
+        }
+        onRetry={loadFailed ? () => void loadFolders() : undefined}
+        emptyState={
+          <FolderListEmptyState title="No synced folders yet" onSyncFolder={() => setShowAddDialog(true)} />
+        }
+      />
 
       {/* Dialogs */}
 
@@ -640,54 +301,6 @@ export default function MultiFolderSyncManager() {
         onClose={() => setPauseDialog({ open: false, folder: null })}
         onConfirm={handlePauseSync}
       />
-
-      <SyncDestinationDialog
-        open={syncDialog.open}
-        folder={syncDialog.folder}
-        syncLocalPath={syncLocalPath}
-        isSyncing={isSyncing}
-        onClose={() => {
-          setSyncDialog({ open: false, folder: null });
-          setSyncLocalPath("");
-        }}
-        onSelectDestination={handleSelectSyncDestination}
-        onStartSync={handleStartSync}
-      />
-
-      <DeleteServerDialog
-        open={deleteDialog.open}
-        folderName={deleteDialog.folderName}
-        confirmInput={deleteConfirmInput}
-        isDeletingServer={isDeletingServer}
-        onConfirmInputChange={setDeleteConfirmInput}
-        onClose={() => {
-          setDeleteDialog({ open: false, folderName: "", folderId: null });
-          setDeleteConfirmInput("");
-        }}
-        onConfirm={handleDeleteFromServer}
-      />
-
-      <HcfsSetupDialog
-        open={showHcfsSetup}
-        onClose={() => {
-          setShowHcfsSetup(false);
-          setPendingAction(null);
-        }}
-        onComplete={handleHcfsSetupComplete}
-        loading={isSyncing}
-      />
-
-      {browseDialog.folder && (
-        <RemoteFolderBrowser
-          open={browseDialog.open}
-          onClose={() => setBrowseDialog({ open: false, folder: null, isLocal: false })}
-          folder={browseDialog.folder}
-          accountId={polkadotAddress ?? ""}
-          onSyncSelected={handleSyncSelectedFromBrowse}
-          isLocal={browseDialog.isLocal}
-        />
-      )}
-
     </>
   );
 }
