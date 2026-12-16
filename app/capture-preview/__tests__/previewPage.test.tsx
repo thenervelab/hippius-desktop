@@ -467,6 +467,32 @@ describe("the preview card", () => {
     expect(screen.getByRole("button", { name: "Copy link" })).toBeInTheDocument();
   });
 
+  // Saving and copying take a moment; a new capture can replace the card
+  // before their answer is in, which then belongs to nobody on screen.
+  it("shows nothing of an answer that arrives after a new capture took the card's place", async () => {
+    let saved: (line: string) => void = () => undefined;
+    let copied: () => void = () => undefined;
+    await setup(linked({ state: "uploaded", linkCopied: true }, 1, { saveToDesktop: true }));
+    tauri.onInvoke("capture_preview_save_to_desktop", () => new Promise((r) => (saved = r)));
+    tauri.onInvoke("capture_preview_copy_link", () => new Promise((r) => (copied = () => r(null))));
+    fireEvent.click(screen.getByRole("button", { name: "Copy link" }));
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Save to Desktop" }));
+    await advance(0);
+
+    await act(() => tauri.emitEvent("capture_preview_changed", linked({ state: "uploaded", linkCopied: true }, 2, { saveToDesktop: true })));
+    await act(async () => {
+      saved(`Saved to your Desktop as ${FILE}.`);
+      copied();
+    });
+    expect(screen.queryByTestId("capture-desktop-note")).toBeNull();
+    expect(screen.getByRole("button", { name: "Copy link" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Copied" })).toBeNull();
+    // Nor does the last card's unfinished save keep this one's buttons off.
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    expect(screen.getByRole("menuitem", { name: "Save to Desktop" })).toBeEnabled();
+  });
+
   it("says when Copy link fails, and the button tries again", async () => {
     await setup(linked({ state: "uploaded", linkCopied: true }));
     tauri.onInvoke("capture_preview_copy_link", () => {

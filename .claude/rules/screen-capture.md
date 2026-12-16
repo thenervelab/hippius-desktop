@@ -845,7 +845,10 @@ card holds (`dragging` in `held`) until `capture_preview_drag_ended`, also
 sent when the drag could not start. Rows on the Captures page and Recent
 Files have no native drag yet. Pinned by `drag_out::tests`,
 `capture_wiring::the_cards_picture_is_dragged_out_as_the_file` and
-`previewPage.test.tsx`. It listens to upload progress only while `uploading` / `syncing`
+`previewPage.test.tsx`. `PreviewCard` is keyed by the capture's id, so a copy, save or drag still
+under way for one capture never shows on the next; the window's own parts (the
+glass, the pointer, the tooltip) belong to the page around it.
+It listens to upload progress only while `uploading` / `syncing`
 (`wantsProgress`): it is prewarmed hidden at every capture start. The page
 only draws the percent of a row joined on label + `relPath`; it never decides
 from a progress row that a capture is done or failed (a "completed" row still
