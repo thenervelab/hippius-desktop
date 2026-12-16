@@ -188,22 +188,21 @@ export function liveProgressIndexEqual(
   return true;
 }
 
+/**
+ * The live progress of one row. `actualName` is the file's path in its drive,
+ * so a row that has one is matched by it alone: `index.ts` at the top must not
+ * show the upload of `src/index.ts`. Only a row without a path goes by name.
+ */
 export function lookupLiveProgress(
   index: LiveProgressIndex,
   actualName: string | undefined,
   fileName: string,
   label?: string,
 ): LiveFileProgress {
-  const key = actualName || fileName;
-  const path = normalizeRelPath(key);
-  if (label !== undefined) {
-    return (
-      index.get(pathKey(label, path)) ??
-      index.get(nameKey(label, key)) ??
-      EMPTY
-    );
-  }
-  return index.get(pathKey(undefined, path)) ?? index.get(nameKey(undefined, key)) ?? EMPTY;
+  const key = actualName
+    ? pathKey(label, normalizeRelPath(actualName))
+    : nameKey(label, fileName);
+  return index.get(key) ?? EMPTY;
 }
 
 /**

@@ -22,8 +22,9 @@ export const effectiveInProgressAtom = selectAtom(
 
 /** A snapshot row that should influence file-listing UI (tables, cards). */
 export interface ActionableSyncFile {
+  /** The drive the file is in: `path` is only unique inside one. */
+  label: string;
   path: string;
-  fileName: string;
   /**
    * Deliberately coarse — listings only need "is it in flight, and which
    * direction". Carrying the engine's raw status here would churn the table
@@ -59,8 +60,8 @@ export const actionableSyncFilesAtom = selectAtom(
         f.status === "completed" && f.action === "download";
       if (isInFlight || isCompletedDownload) {
         rows.push({
+          label: f.label,
           path: f.path,
-          fileName: f.fileName,
           phase: isCompletedDownload ? "completedDownload" : "inFlight",
           action: f.action,
         });
@@ -68,9 +69,8 @@ export const actionableSyncFilesAtom = selectAtom(
     }
     // Snapshot file order shuffles as the engine reprioritizes; sort so the
     // equality check below compares content, not ordering.
-    rows.sort((a, b) =>
-      a.path < b.path ? -1 : a.path > b.path ? 1 : 0,
-    );
+    const key = (r: ActionableSyncFile) => `${r.path}\0${r.label}`;
+    rows.sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0));
     return rows;
   },
   (a, b) =>
@@ -78,7 +78,7 @@ export const actionableSyncFilesAtom = selectAtom(
     a.every(
       (r, i) =>
         r.path === b[i].path &&
-        r.fileName === b[i].fileName &&
+        r.label === b[i].label &&
         r.phase === b[i].phase &&
         r.action === b[i].action,
     ),
