@@ -73,6 +73,12 @@ import {
  */
 type ChoosingView = "checking" | "existing" | "form";
 
+/**
+ * Where this dialog's toasts show: the top, since the bottom is where the
+ * finished link's Revoke and Done sit, and a toast there covers them.
+ */
+const ABOVE_DIALOG = { position: "top-center" } as const;
+
 export function useShareFlow() {
   const [target, setTarget] = useAtom(shareModalFileAtom);
   // The entry being shared, or `null` for a Finder-initiated share (which has
@@ -416,7 +422,7 @@ export function useShareFlow() {
     autoCopiedRef.current = true;
     navigator.clipboard
       .writeText(state.link.shareUrl)
-      .then(() => toast.success(LINK_COPIED))
+      .then(() => toast.success(LINK_COPIED, ABOVE_DIALOG))
       .catch((err: unknown) => {
         // Auto-copy is best-effort; clipboard rejection (Safari focus
         // rules, etc.) shouldn't break the modal.
@@ -429,7 +435,7 @@ export function useShareFlow() {
     if (state.kind !== "done") return false;
     try {
       await navigator.clipboard.writeText(state.link.shareUrl);
-      toast.success(LINK_COPIED);
+      toast.success(LINK_COPIED, ABOVE_DIALOG);
       return true;
     } catch (err) {
       toast.error(copyLinkFailed(errorMessage(err)));
