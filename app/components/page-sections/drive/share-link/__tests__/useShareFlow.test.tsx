@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { createStore, Provider } from "jotai";
+import { toast } from "sonner";
 
 const shares = vi.hoisted(() => ({
   createShare: vi.fn(),
@@ -12,6 +13,7 @@ const shares = vi.hoisted(() => ({
   createRemoteShare: vi.fn(),
   confirmFinderShare: vi.fn(),
   cancelFinderShare: vi.fn(),
+  revokeFolderShare: vi.fn(),
   revokeShare: vi.fn(),
 }));
 vi.mock("@/app/lib/tauri/shares", () => shares);
@@ -58,6 +60,8 @@ beforeEach(() => {
   links.link = null;
   links.loading = false;
   links.copy.mockReset();
+  vi.mocked(toast.success).mockClear();
+  vi.mocked(toast.error).mockClear();
   Object.assign(navigator, { clipboard: { writeText: vi.fn().mockResolvedValue(undefined) } });
 });
 
@@ -123,6 +127,15 @@ describe("making the link", () => {
     expect(navigator.clipboard.writeText).toHaveBeenCalledTimes(1);
   });
 
+  it("says whether the link was copied, for the button's tick", async () => {
+    const { flow } = setup(target("a.pdf"));
+    await confirm(flow);
+    await expect(flow().onCopy()).resolves.toBe(true);
+    vi.mocked(navigator.clipboard.writeText).mockRejectedValueOnce(new Error("denied"));
+    await expect(flow().onCopy()).resolves.toBe(false);
+    expect(toast.error).toHaveBeenCalledWith("Could not copy link: denied");
+  });
+
   it("tries again with the same choice after a failure", async () => {
     shares.createShare.mockRejectedValueOnce(new Error("offline"));
     const { flow } = setup(target("a.pdf"));
@@ -140,6 +153,142 @@ describe("making the link", () => {
     await confirm(flow);
     expect(flow().open).toBe(false);
     expect(store.get(insufficientCreditsDialogOpenAtom)).toBe("sharing");
+  });
+});
+
+const FINDER = (id: string, name: string, over: Record<string, unknown> = {}) =>
+  ({
+    kind: "choosing",
+    id,
+    name,
+    isFolder: false,
+    isFolderCopy: false,
+    sizeBytes: null,
+    sizePending: false,
+    refusal: null,
+    modifiedSecsAgo: null,
+    ...over,
+  }) as never;
+
+/** A share of a.pdf that stays in flight until the test settles it. */
+function startSlowShare() {
+  let settle!: { resolve: (v: unknown) => void; reject: (e: unknown) => void };
+  shares.createShare.mockImplementationOnce(
+    () => new Promise((resolve, reject) => { settle = { resolve, reject }; }),
+  );
+  const { flow, store } = setup(target("a.pdf"));
+  act(() => flow().onConfirmChoice(CHOICE, null));
+  expect(flow().state.kind).toBe("running");
+  return { flow, store, settle };
+}
+
+describe("a share whose dialog is gone", () => {
+  it("never shows or copies its link under the item opened next, and says it was made", async () => {
+    const { flow, store, settle } = startSlowShare();
+    act(() => flow().close());
+    act(() => store.set(shareModalFileAtom, target("b.pdf")));
+    await act(async () => settle.resolve(LINK));
+
+    expect(flow().filename).toBe("b.pdf");
+    expect(flow().state.kind).toBe("choosing");
+    expect(navigator.clipboard.writeText).not.toHaveBeenCalled();
+    const [title, options] = vi.mocked(toast.success).mock.calls[0] as unknown as [
+      string,
+      { action: { onClick: () => void } },
+    ];
+    expect(title).toBe("A link for \u201ca.pdf\u201d was created");
+    act(() => options.action.onClick());
+    expect(push).toHaveBeenCalledWith("/shares?highlight=file%3Atok");
+  });
+
+  it("is still gone when the same file is opened again", async () => {
+    const { flow, store, settle } = startSlowShare();
+    act(() => flow().close());
+    act(() => store.set(shareModalFileAtom, target("a.pdf")));
+    await act(async () => settle.resolve(LINK));
+    expect(flow().state.kind).toBe("choosing");
+    expect(navigator.clipboard.writeText).not.toHaveBeenCalled();
+    expect(toast.success).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not show its late link to a Finder share that took the dialog over", async () => {
+    const { flow, store, settle } = startSlowShare();
+    act(() => store.set(finderShareAtom, FINDER("req-1", "b.txt")));
+    await act(async () => settle.resolve(LINK));
+    expect(flow().state.kind).toBe("choosing");
+    expect(navigator.clipboard.writeText).not.toHaveBeenCalled();
+  });
+
+  it("keeps its failure and its progress off the next item's dialog", async () => {
+    const { flow, store, settle } = startSlowShare();
+    const onProgress = shares.createShare.mock.calls[0][3] as (p: unknown) => void;
+    act(() => flow().close());
+    act(() => store.set(shareModalFileAtom, target("b.pdf")));
+    shares.createShare.mockImplementationOnce(() => new Promise(() => undefined));
+    act(() => flow().onConfirmChoice(CHOICE, null));
+    act(() => onProgress({ phase: "uploading", bytesDone: 1, bytesTotal: 2 }));
+    expect(flow().state).toEqual({ kind: "running" });
+
+    // A full plan must not close the next item's dialog either.
+    await act(async () =>
+      settle.reject({ kind: "NotReady", subkind: "STORAGE_LIMIT_REACHED", message: "full" }),
+    );
+    expect(flow().open).toBe(true);
+    expect(flow().state.kind).toBe("running");
+    expect(store.get(insufficientCreditsDialogOpenAtom)).toBe(false);
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it("says so when a Finder share that was cancelled had already made its link", async () => {
+    let resolve!: (v: unknown) => void;
+    shares.confirmFinderShare.mockImplementationOnce(() => new Promise((r) => { resolve = r; }));
+    const { flow, store } = setup(null);
+    act(() => store.set(finderShareAtom, FINDER("req-1", "movie.mov")));
+    act(() => flow().onConfirmChoice(CHOICE, null));
+    act(() => flow().close());
+    await act(async () => resolve(LINK));
+    expect(navigator.clipboard.writeText).not.toHaveBeenCalled();
+    expect(vi.mocked(toast.success).mock.calls[0][0]).toBe("A link for \u201cmovie.mov\u201d was created");
+  });
+});
+
+describe("revoking the finished link", () => {
+  it.each([
+    ["a file", {}, "revokeShare", "revokeFolderShare"],
+    ["a folder", { isFolder: true }, "revokeFolderShare", "revokeShare"],
+  ] as const)("uses the command for %s", async (_what, over, command, other) => {
+    const { flow } = setup(target("a", over));
+    await confirm(flow);
+    await act(async () => flow().onRevoke());
+    expect(shares[command]).toHaveBeenCalledWith("tok");
+    expect(shares[other]).not.toHaveBeenCalled();
+    expect(flow().open).toBe(false);
+  });
+
+  it.each([
+    ["in a drive", false],
+    ["uploaded as a copy", true],
+    ["of unknown placement", null],
+  ] as const)("uses the folder command for a Finder folder %s", async (_what, isFolderCopy) => {
+    const { flow, store } = setup(null);
+    act(() => store.set(finderShareAtom, FINDER("req-1", "Trips", { isFolder: true, isFolderCopy })));
+    await confirm(flow);
+    await act(async () => flow().onRevoke());
+    expect(shares.revokeFolderShare).toHaveBeenCalledWith("tok");
+    expect(shares.revokeShare).not.toHaveBeenCalled();
+  });
+
+  it("does not close another item's dialog that opened meanwhile", async () => {
+    let done!: () => void;
+    shares.revokeShare.mockImplementationOnce(() => new Promise<void>((r) => { done = r; }));
+    const { flow, store } = setup(target("a.pdf"));
+    await confirm(flow);
+    act(() => void flow().onRevoke());
+    act(() => flow().close());
+    act(() => store.set(shareModalFileAtom, target("b.pdf")));
+    await act(async () => done());
+    expect(flow().open).toBe(true);
+    expect(flow().filename).toBe("b.pdf");
   });
 });
 
