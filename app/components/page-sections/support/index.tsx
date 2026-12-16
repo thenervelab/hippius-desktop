@@ -13,7 +13,7 @@ import CreateTicketModal, {
 } from "./CreateTicketModal";
 import { useWalletAuth } from "@/lib/wallet-auth-context";
 import TicketMessagesDialog from "./TicketMessagesDialog";
-import { SearchInput } from "../../ui";
+import FolderSearch from "@/components/page-sections/drive/FolderSearch";
 import Panel, { PanelRefresh } from "../../ui/Panel";
 import useCreateSupportTicket from "@/app/lib/hooks/useCreateSupportTicket";
 import useUploadTicketAttachment from "@/app/lib/hooks/useUploadTicketAttachment";
@@ -255,13 +255,7 @@ const Support: React.FC = () => {
             icon={<MessageSquare />}
             action={
               <>
-                <div className="w-[207px]">
-                  <SearchInput
-                    value={searchTerm}
-                    onChange={(value: string) => setSearchTerm(value)}
-                    placeholder="Search tickets"
-                  />
-                </div>
+                <FolderSearch value={searchTerm} onChange={setSearchTerm} placeholder="Search tickets" />
                 <PanelRefresh refetching={isRefetching} onClick={handleRefresh} ariaLabel="Refresh tickets" />
                 {offersNewTicket && (
                   <Button variant="secondary" size="xs" onClick={handleCreateTicket}>

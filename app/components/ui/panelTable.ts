@@ -13,7 +13,7 @@ export const PANEL_TABLE = "border-separate border-spacing-0";
 const COLUMN_LINES = "border-0 border-l border-solid border-drive-border first:border-l-0 last:border-l-0";
 
 /** On `Th`: a 30px heading, its line, then the air before the first row. */
-export const PANEL_TABLE_HEADING = `h-9 px-2 pb-0 pt-1.5 align-top ${COLUMN_LINES}`;
+export const PANEL_TABLE_HEADING = `h-9 px-2 pb-0 pt-1.5 align-top ${COLUMN_LINES} text-drive-text-faint`;
 
 /** On a body `Tr`. The cells paint the stripe, which is what lets its ends be rounded. */
 export const PANEL_TABLE_ROW =

@@ -8,12 +8,12 @@ import {
   useReactTable,
   type SortingState,
 } from "@tanstack/react-table";
-import { ChevronDown, ChevronRight, MoreVertical, RotateCcw, Trash2 } from "lucide-react";
+import { ChevronRight, RotateCcw, Trash2 } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
 import TableActionMenu, { type ActionItem } from "@/app/components/ui/alt-table/TableActionMenu";
 import * as TableModule from "@/app/components/ui/alt-table";
 import MiddleTruncatedName from "@/components/ui/MiddleTruncatedName";
+import { RowMenuButton } from "@/components/page-sections/drive/files-table/rowCells";
 import FileCheckbox from "@/components/page-sections/drive/files-table/FileCheckbox";
 import { FolderRowsSkeleton } from "@/components/page-sections/drive/files-table/FilesTableSkeleton";
 import {
@@ -38,7 +38,7 @@ import {
   deletedForeverIn,
   locationOf,
 } from "@/app/lib/trash/copy";
-import { restoreLabel, rowKey, rowStatus, sizeLabel } from "./trashRows";
+import { NO_LINE_CLASS, restoreLabel, rowKey, rowStatus, sizeLabel } from "./trashRows";
 import TrashFolderRows from "./TrashFolderRows";
 
 export const NO_DELETE_REASON = "Only the drive's owner or a manager can delete forever.";
@@ -50,8 +50,8 @@ export const NO_DELETE_REASON = "Only the drive's owner or a manager can delete 
 const COLUMN_PX: Record<string, number> = {
   selection: SELECTION_COLUMN_WIDTH_PX,
   deleted: 136,
-  size: 96,
-  actions: 40,
+  size: 114,
+  actions: 24,
 };
 const COLUMN_ORDER = ["selection", "name", "location", "deleted", "size", "actions"] as const;
 const columnHelper = createColumnHelper<TrashRow>();
@@ -194,9 +194,9 @@ export function TrashTable({
 
   return (
     <TrashTableFrame>
-      <TableModule.THead className="!bg-transparent">
+      <thead>
         {table.getHeaderGroups().map((group) => (
-          <TableModule.Tr key={group.id} className="border-b-drive-border">
+          <TableModule.Tr key={group.id}>
             {group.headers.map((header) => (
               <TableModule.Th
                 key={header.id}
@@ -204,12 +204,12 @@ export function TrashTable({
                 align={header.id === "selection" ? "center" : "left"}
                 disableUppercase
                 disableResize
-                className={FILE_TABLE_HEADER_CELL_CLASS}
+                className={cn(FILE_TABLE_HEADER_CELL_CLASS, header.id === "name" && NO_LINE_CLASS)}
               />
             ))}
           </TableModule.Tr>
         ))}
-      </TableModule.THead>
+      </thead>
       <TableModule.TBody>
         {table.getRowModel().rows.map((row) => {
           const isSelected = selected.has(row.id);
@@ -243,6 +243,7 @@ export function TrashTable({
                   className={cn(
                     FILE_TABLE_CELL_CLASS,
                     (cell.column.id === "selection" || cell.column.id === "actions") && "p-0",
+                    cell.column.id === "name" && NO_LINE_CLASS,
                   )}
                 />
               ))}
@@ -256,19 +257,24 @@ export function TrashTable({
   );
 }
 
-/** Drive's card around a fixed-layout table with the Trash columns. */
+/** The files table's frame with the Trash columns. */
 function TrashTableFrame({ children, ...rest }: { children: React.ReactNode } & React.AriaAttributes) {
   return (
-    <TableModule.TableWrapper className="rounded-none border-0 bg-transparent">
-      <TableModule.Table aria-label="Trash" className="w-full table-fixed border-collapse" style={{ borderSpacing: 0 }} {...rest}>
+    // The files table's insets and column lines (`FileTableFrame`).
+    <div data-files-table className="w-full pb-[5px] pl-[7px] pr-[9px]">
+      <table
+        aria-label="Trash"
+        className="w-full min-w-[680px] table-fixed border-separate border-spacing-0 whitespace-nowrap"
+        {...rest}
+      >
         <colgroup>
           {COLUMN_ORDER.map((id) => (
             <col key={id} style={COLUMN_PX[id] ? { width: `${COLUMN_PX[id]}px` } : undefined} />
           ))}
         </colgroup>
         {children}
-      </TableModule.Table>
-    </TableModule.TableWrapper>
+      </table>
+    </div>
   );
 }
 
@@ -284,14 +290,17 @@ function TrashNameCell({ row, open, spacer, onToggleOpen }: { row: TrashRow; ope
           onClick={() => onToggleOpen(row)}
           aria-expanded={open}
           aria-label={open ? `Close ${row.name}` : `Open ${row.name}`}
-          className="mr-1 flex size-5 shrink-0 items-center justify-center rounded text-drive-text-subtle transition-colors hover:text-drive-text focus:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent"
+          className="mr-0.5 flex size-6 shrink-0 items-center justify-center rounded text-drive-text-subtle transition-colors hover:text-drive-text focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-drive-accent"
         >
-          {open ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
+          <ChevronRight
+            className={cn("size-3 transition-transform duration-150 motion-reduce:transition-none", open && "rotate-90")}
+            strokeWidth={2}
+          />
         </button>
       ) : spacer ? (
-        <span aria-hidden data-testid="trash-name-spacer" className="mr-1 size-5 shrink-0" />
+        <span aria-hidden data-testid="trash-name-spacer" className="mr-0.5 size-6 shrink-0" />
       ) : null}
-      <Icon className={cn("mr-2 size-5 shrink-0", color)} />
+      <Icon className={cn("mr-1.5 size-5 shrink-0", color)} />
       <MiddleTruncatedName name={row.name} className="text-drive-text" />
     </div>
   );
@@ -327,9 +336,7 @@ function TrashRowMenu({
   return (
     <div className="flex items-center justify-center">
       <TableActionMenu dropdownTitle="" items={items}>
-        <Button variant="ghost" size="auto" aria-label={`More for ${row.name}`} className="h-6 w-6 p-0 text-drive-text-subtle">
-          <MoreVertical className="size-4" />
-        </Button>
+        <RowMenuButton name={row.name} />
       </TableActionMenu>
     </div>
   );
@@ -355,8 +362,8 @@ export function StateCard({ title, note, icon = false, action }: { title: string
           <Trash2 className="size-5" strokeWidth={1.6} aria-hidden />
         </span>
       )}
-      <p className="text-body-02 text-drive-text">{title}</p>
-      {note && <p className="-mt-2 text-body-03 text-drive-text-subtle">{note}</p>}
+      <p className="text-body-03 text-drive-text">{title}</p>
+      {note && <p className="-mt-2 text-body-04 text-drive-text-muted">{note}</p>}
       {action}
     </div>
   );
