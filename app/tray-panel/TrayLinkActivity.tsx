@@ -29,13 +29,13 @@ export default function TrayLinkActivity({
   return (
     <section aria-labelledby="tray-link-activity" className="px-5 pt-4" data-testid="tray-link-activity">
       <div className="flex items-center justify-between gap-3">
-        <h2 id="tray-link-activity" className="font-geist text-[14px] font-medium leading-7 text-grey-10 dark:text-white">
+        <h2 id="tray-link-activity" className="font-geist text-[14px] font-medium leading-7 text-drive-text">
           Link activity
         </h2>
         <button
           type="button"
           onClick={onSeeAll}
-          className="rounded font-geist text-[12px] font-medium text-[#3167DD] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3167DD]/40"
+          className="rounded font-geist text-[12px] font-medium text-drive-accent-link hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent/40"
         >
           See all
         </button>
@@ -46,13 +46,13 @@ export default function TrayLinkActivity({
             <button
               type="button"
               onClick={() => onOpen(event.shareToken)}
-              className="flex w-full min-w-0 items-center gap-2.5 rounded-lg px-1 py-1.5 text-left transition-colors hover:bg-[rgba(0,0,0,0.04)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3167DD]/40 dark:hover:bg-[rgba(255,255,255,0.06)]"
+              className="flex w-full min-w-0 items-center gap-2.5 rounded-lg px-1 py-1.5 text-left transition-colors hover:bg-drive-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent/40"
             >
-              <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-[rgba(49,103,221,0.1)] text-[#3167DD]">
+              <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-drive-accent-soft text-drive-accent-link">
                 <Link2 className="size-3.5" aria-hidden />
               </span>
-              <span className="min-w-0 flex-1 truncate font-geist text-[13px] text-grey-10 dark:text-white">{event.line}</span>
-              <span className="shrink-0 font-geist text-[12px] text-grey-60 dark:text-grey-dark-600">
+              <span className="min-w-0 flex-1 truncate font-geist text-[13px] text-drive-text">{event.line}</span>
+              <span className="shrink-0 font-geist text-[12px] text-drive-text-muted">
                 {activityAgo(event.at, now)}
               </span>
             </button>

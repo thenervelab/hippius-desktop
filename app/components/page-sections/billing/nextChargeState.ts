@@ -36,7 +36,7 @@ export type NextChargeView =
 /** The rail, named the way the rest of the app names it. */
 export function fundingLabelFor(funding: string | null | undefined): string {
   if (funding === "card") return "Card";
-  if (funding === "credits") return "Account balance";
+  if (funding === "credits") return "Account Balance";
   // The legacy Stripe subscription reports no rail. It is card-backed, but
   // saying so would be a guess, so the card states only what is known.
   return "Not stated";

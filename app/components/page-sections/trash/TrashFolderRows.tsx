@@ -31,7 +31,7 @@ const INDENT_PX = 52;
 
 function ChildRow({ children, size }: { children: React.ReactNode; size?: string }) {
   return (
-    <TableModule.Tr transparent data-testid="trash-folder-file" className="bg-grey-light-200 dark:bg-black-500">
+    <TableModule.Tr transparent data-testid="trash-folder-file" className="bg-drive-canvas">
       <td className={FILE_TABLE_CELL_CLASS} />
       <td className={cn(FILE_TABLE_CELL_CLASS, "p-0")} colSpan={3}>
         <div className="flex min-w-0 items-center gap-2 pr-2" style={{ paddingLeft: INDENT_PX }}>
@@ -83,7 +83,7 @@ export default function TrashFolderRows({ row, accountId }: { row: TrashRow; acc
         <button
           type="button"
           onClick={() => void query.refetch()}
-          className="shrink-0 rounded text-sm font-medium text-primary-50 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-50 dark:text-primary-brand-dark"
+          className="shrink-0 rounded text-body-03 font-medium text-drive-accent-link hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent"
         >
           Try again
         </button>
@@ -106,7 +106,7 @@ export default function TrashFolderRows({ row, accountId }: { row: TrashRow; acc
       {files.map((file) => (
         <ChildRow key={file.path} size={formatBytes(file.size)}>
           <FileIcon name={file.path} />
-          <span className="min-w-0 truncate text-sm text-grey-20 dark:text-grey-light-100" title={file.path}>
+          <span className="min-w-0 truncate text-body-04 text-drive-text" title={file.path}>
             {file.path}
           </span>
         </ChildRow>
