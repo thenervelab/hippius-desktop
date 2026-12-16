@@ -22,9 +22,8 @@ export const UPDATE_AVAILABLE_EVENT = "update://available";
  *
  * It re-runs `checkForUpdates` rather than rendering from an event payload.
  * That path already owns the whole presentation — the notification row, the
- * install plan, the dialog, and the `currentUpdateObject` the dialog installs
- * from — so taking a shortcut here would be a second, subtly different
- * version of it. The cost is one extra manifest request an hour.
+ * install plan and the dialog — so taking a shortcut here would be a second,
+ * subtly different version of it. The cost is one extra manifest request an hour.
  *
  * Rust decides WHETHER to speak, and speaks once per version. Without that,
  * this would raise the dialog on every tick, for the same version, including

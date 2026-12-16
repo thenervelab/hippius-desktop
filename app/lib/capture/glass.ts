@@ -17,9 +17,6 @@
 /** The one blue: buttons, rings, the picked tile and the card's progress. */
 export const CAPTURE_ACCENT = "#3167DD";
 
-/** The glass's own base colour, which focus-ring offsets are drawn in. */
-export const GLASS_BASE = "#1c1d21";
-
 /** Keyboard focus on the glass: a blue ring that reads apart from the pressed state. */
 export const GLASS_FOCUS =
   "outline-none focus-visible:ring-2 focus-visible:ring-drive-accent focus-visible:ring-offset-1 focus-visible:ring-offset-drive-overlay";
