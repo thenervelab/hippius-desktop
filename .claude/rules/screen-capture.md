@@ -397,7 +397,7 @@ a crosshair before its context loads) means no bar, no area seeded (Rust's
 (`instant::countdown_secs`), and the drag's pointer-up calls
 `capture_select` with the area at once. A click without a drag does
 nothing; Escape cancels; Space before a drag swaps to window click, and
-Space HELD during a drag moves the area (`areaSelection::shiftDrag`,
+Space HELD during a drag moves the area (`overlaySelection::shiftDrag`,
 both flows). The size label shows while dragging. It never moves the bar's
 last kind/mode (`StartChoice.remember`, `remembers_mode_switch`). On
 Wayland the shortcut opens the desktop's own tool, already one step. The buttons
@@ -1209,12 +1209,9 @@ a stop, the pill has Stop) and the popover opens content-protected except on
 macOS, where the helper leaves it out of the video (`own_windows`). A
 signed-out click goes to the main window, or only to the pill mid-recording. Pinned
 by `tray_status` unit tests, the `commands.rs` session tests and
-`tests/capture_wiring.rs`. **Every capture page reads a Rust state through `useRustState`**
-(`app/lib/capture/useRustState.ts`; `useCapturePhase` / `useCaptureCamera` in
-`captureState.ts`): listener first, then the read, and an older answer never
-replaces a newer one (by `seq` where Rust numbers the state, else by the
-order things were asked for). The overlay's context, read again on every mode
-switch, uses the same `answerOrder`.
+`tests/capture_wiring.rs`. The camera and card
+pages keep the "an event beats a late first read" rule; the pill compares
+`seq`.
 
 **Sync queue Show in folder:** each row's folder button fires
 `requestOpenDriveFolder(syncQueueFolderRoute(...))` (a window event, so the
@@ -1750,7 +1747,7 @@ window forward (`show_main_window`) and emits `capture_editor_open` (the
 session id) to it. `ScreenshotEditorHost` (mounted in `app/(pages)/layout.tsx`
 next to `CaptureHost`) listens, also asks `capture_editor_context` on mount
 so a reload shows the open picture again, and renders `EditorApp` (its own
-`next/dynamic` chunk) as a Radix modal at `z-editor` over whatever page is up,
+`next/dynamic` chunk) as a Radix modal at `z-[1000]` over whatever page is up,
 so closing leaves the user where they were; focus is trapped and returns on
 close. Ways in: the card's Edit (`actions.edit`, decided in
 `PreviewCard::decide_actions`: a placed PNG/JPEG screenshot whose link is not
