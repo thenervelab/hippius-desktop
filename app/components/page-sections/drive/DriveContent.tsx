@@ -37,6 +37,8 @@ import { deleteShareLinksNote } from "./deleteShareLinksNote";
 import { useDriveMove } from "./move/DriveMoveProvider";
 import MoveHint from "./move/MoveHint";
 import { useDeleteMenuAction } from "@/app/lib/trash/deleteMode";
+import { useFileSelection } from "@/app/contexts/FileSelectionContext";
+import TrashNowHost from "./TrashNowHost";
 
 interface DriveContentProps {
   isRecentFiles?: boolean;
@@ -139,6 +141,7 @@ const DriveContent: FC<DriveContentProps> = ({
 
   // Use selection context for delete functionality
   const deleteMenu = useDeleteMenuAction();
+  const { selectFromMenu } = useFileSelection();
   // Moving within the drive on screen; null outside a drive folder view.
   const driveMove = useDriveMove();
 
@@ -472,9 +475,13 @@ const DriveContent: FC<DriveContentProps> = ({
           file={contextMenu.file}
           onClose={() => setContextMenu(null)}
           onDelete={(file) => {
-            // Opens the checkboxes with this row ticked; the selection bar
-            // deletes (`useDeleteMenuAction`).
+            // Moves to Trash at once, or ticks the row where the delete is
+            // permanent and the selection bar asks (`useDeleteMenuAction`).
             deleteMenu.run(file);
+            setContextMenu(null);
+          }}
+          onSelectRow={(file) => {
+            selectFromMenu(file);
             setContextMenu(null);
           }}
           onFileDownload={handleFileDownload}
@@ -505,6 +512,8 @@ const DriveContent: FC<DriveContentProps> = ({
           basePath={currentSubfolderPath}
         />
       )}
+
+      <TrashNowHost />
 
       {/* One dialog for every previewable type. It renders nothing when
           `selectedFile` is null, so the page keeps a single viewer state. */}

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { deleteLabel, offersDeleteOnRow, useDeleteMode } from "@/app/lib/trash/deleteMode";
 import { createPortal } from "react-dom";
-import { ChevronRight, Copy, Download, Link2, Save, Share2, Trash2, FolderOpen, MonitorDown, Pencil, FolderInput, FolderSymlink } from "lucide-react";
+import { ChevronRight, Copy, Download, Link2, Save, Share2, Trash2, FolderOpen, MonitorDown, Pencil, FolderInput, FolderSymlink, SquareCheck } from "lucide-react";
 import { Icons } from "@/components/ui";
 import { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
 import { isPreviewableFileName } from "@/app/lib/utils/filePreviewType";
@@ -31,7 +31,8 @@ import { useAtomValue, useSetAtom } from "jotai";
 import { toast } from "sonner";
 import { tauriErrorMessage } from "@/lib/utils/dispatchTauriError";
 import { revealMenuLabel } from "@/lib/utils/isMacPlatform";
-import { editImageItems } from "@/app/components/page-sections/drive/fileMenuItems";
+import { editImageItems, SELECT_LABEL } from "@/app/components/page-sections/drive/fileMenuItems";
+import { isSelectableRow } from "@/app/lib/utils/selectableRow";
 import { useCaptureAvailability } from "@/app/lib/capture/useCaptureAvailability";
 
 import { useWalletAuth } from "@/app/lib/wallet-auth-context";
@@ -71,6 +72,8 @@ interface ContextMenuProps {
   file: FormattedUserFile | null;
   onClose: () => void;
   onDelete?: (file: FormattedUserFile) => void;
+  /** "Select": the checkboxes, with this row ticked. Hidden when omitted. */
+  onSelectRow?: (file: FormattedUserFile) => void;
   onSelectFile?: (file: FormattedUserFile) => void;
   onShowFileDetails?: (file: FormattedUserFile) => void;
   onFileDownload: (
@@ -175,6 +178,7 @@ export default function FileContextMenu({
   file,
   onClose,
   onDelete,
+  onSelectRow,
   onSelectFile,
   onShowFileDetails,
   onFileDownload,
@@ -240,7 +244,7 @@ export default function FileContextMenu({
 
   // Calculate position to ensure menu stays within viewport
   const menuStyle = {
-    top: `${Math.min(y, window.innerHeight - 330)}px`,
+    top: `${Math.min(y, window.innerHeight - 366)}px`,
     left: `${Math.min(x, window.innerWidth - 230)}px`
   };
   // The Share and Save cards open to the right unless there is no room.
@@ -518,6 +522,13 @@ export default function FileContextMenu({
       >
         <FolderSymlink className="size-4" />
         <span>Move to{"…"}</span>
+      </button>
+    ),
+
+    onSelectRow && isSelectableRow(file) && (
+      <button key="select" className={menuItemClass} onClick={() => onSelectRow(file)}>
+        <SquareCheck className="size-4" />
+        <span>{SELECT_LABEL}</span>
       </button>
     ),
   ];
