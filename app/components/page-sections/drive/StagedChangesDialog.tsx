@@ -4,9 +4,9 @@
 // downloads, local/remote deletes) and, when present, conflicts the user must
 // resolve before the cycle proceeds.
 //
-// Chrome is the shared `FramedDialog` (decoration grid + brand-blue icon badge
-// + centered title + close button), so light/dark theming, padding and the
-// close-on-outside-click semantics match every other dialog in the app. The
+// Chrome is the shared `Dialog` (title, close button, buttons at the foot), so
+// light/dark theming, padding and the close-on-outside-click semantics match
+// every other dialog in the app. The
 // bulk resolver is the shared `SegmentedControl` — the app's canonical
 // pick-one-of-N control — and each conflict's resolver is the shared
 // `HomepageChartSelect`, so the controls read as first-class app UI.
@@ -25,7 +25,7 @@ import { FC, useMemo, useState } from "react";
 import { ChevronRight } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import FramedDialog from "@/components/ui/FramedDialog";
+import Dialog from "@/components/ui/Dialog";
 import HomepageChartSelect from "@/components/ui/HomepageChartSelect";
 import SegmentedControl from "@/components/ui/SegmentedControl";
 import { Icons } from "@/components/ui";
@@ -96,7 +96,7 @@ const StagedChangesDialog: FC<StagedChangesDialogProps> = ({
   };
 
   // User explicitly cancelled — calls cancel_review to resume auto-sync. Also
-  // the FramedDialog close (X / Escape / click-outside) target.
+  // the Dialog close (X / Escape / click-outside) target.
   const handleCancel = () => {
     onCancel();
     onClose();
@@ -127,15 +127,42 @@ const StagedChangesDialog: FC<StagedChangesDialogProps> = ({
     (hasConflicts && !allConflictsResolved);
 
   return (
-    <FramedDialog
+    <Dialog
       open={open}
       onClose={handleCancel}
       title="Review Changes"
-      icon={<Icons.Document className="size-5 text-white" />}
-      iconBgClassName="bg-primary-50"
-      borderClassName="bg-primary-50"
-      maxWidth="max-w-[640px]"
-      cardClassName="bg-white dark:bg-[#161616]"
+      layer="gate"
+      size="xl"
+      description={
+        stagedChanges && totalOperations > 0
+          ? hasConflicts
+            ? `Review the staged changes and resolve ${conflictCount === 1 ? "the conflict" : `all ${conflictCount} conflicts`} before syncing.`
+            : "Review the staged changes below before syncing."
+          : undefined
+      }
+      footer={
+        <>
+          <Button
+            type="button"
+            variant="plain"
+            size="compact"
+            onClick={handleCancel}
+            disabled={isSyncing}
+          >
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            variant="primary"
+            size="compact"
+            onClick={onSync}
+            loading={isSyncing}
+            disabled={syncDisabled}
+          >
+            {isSyncing ? "Starting…" : "Sync Now"}
+          </Button>
+        </>
+      }
     >
       {!stagedChanges ? (
         <div className="flex items-center justify-center gap-2 py-10 text-sm text-grey-50 dark:text-grey-dark-700">
@@ -153,12 +180,6 @@ const StagedChangesDialog: FC<StagedChangesDialogProps> = ({
         </div>
       ) : (
         <>
-          <p className="mb-5 text-center text-sm font-medium leading-5 text-grey-50 dark:text-grey-dark-700">
-            {hasConflicts
-              ? `Review the staged changes and resolve ${conflictCount === 1 ? "the conflict" : `all ${conflictCount} conflicts`} before syncing.`
-              : "Review the staged changes below before syncing."}
-          </p>
-
           {/* The plan scrolls inside the dialog so the footer buttons below
               stay reachable. `pr-3` keeps the full-width conflict rows clear
               of the scrollbar — `scrollbar-gutter` is unreliable for
@@ -253,32 +274,7 @@ const StagedChangesDialog: FC<StagedChangesDialogProps> = ({
           </div>
         </>
       )}
-
-      {/* Footer */}
-      <div className="mt-5 flex items-center gap-3">
-        <Button
-          variant="defaultStable"
-          className={cn(
-            "h-[52px] flex-1 border border-[#e3e3e3] !bg-transparent text-grey-10",
-            "hover:!bg-grey-90",
-            "dark:border-[#494949] dark:!bg-transparent dark:text-white dark:hover:!bg-[#2c2c2c]",
-          )}
-          onClick={handleCancel}
-          disabled={isSyncing}
-        >
-          Cancel
-        </Button>
-        <Button
-          variant="primary"
-          className="h-[52px] flex-1"
-          onClick={onSync}
-          loading={isSyncing}
-          disabled={syncDisabled}
-        >
-          {isSyncing ? "Starting…" : "Sync Now"}
-        </Button>
-      </div>
-    </FramedDialog>
+    </Dialog>
   );
 };
 
