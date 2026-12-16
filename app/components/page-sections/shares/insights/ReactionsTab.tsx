@@ -44,7 +44,7 @@ export default function ReactionsTab({
       ) : reactions.isError ? (
         <div className="flex flex-wrap items-center gap-2">
           <p className={cn("text-sm", MUTED)}>{loadErrorLine("reactions", reactions.error, online)}</p>
-          <Button variant="defaultStable" size="sm" onClick={() => void reactions.refetch()}>
+          <Button variant="secondary" size="compact" onClick={() => void reactions.refetch()}>
             Try again
           </Button>
         </div>

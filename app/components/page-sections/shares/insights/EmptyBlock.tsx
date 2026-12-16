@@ -26,7 +26,7 @@ export default function EmptyBlock({
       <span
         aria-hidden
         className={cn(
-          "flex shrink-0 items-center justify-center bg-primary-50/10 text-primary-50 dark:bg-primary-50/20 dark:text-primary-brand-dark",
+          "flex shrink-0 items-center justify-center bg-drive-accent/10 text-drive-accent-link",
           compact ? "size-7 rounded-[8px]" : "size-9 rounded-[10px]",
         )}
       >

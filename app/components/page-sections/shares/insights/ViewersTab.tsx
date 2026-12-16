@@ -263,7 +263,7 @@ export function ViewerRow({ viewer: v, video, shareToken }: { viewer: InsightsVi
         onClick={() => setOpen((o) => !o)}
         className={cn(
           "-mx-2 flex w-[calc(100%+16px)] items-center gap-2 rounded-[10px] px-2 py-2 text-left transition-colors",
-          "hover:bg-grey-90/60 dark:hover:bg-white/[0.04]",
+          "hover:bg-drive-row-active",
           FOCUS,
         )}
       >
