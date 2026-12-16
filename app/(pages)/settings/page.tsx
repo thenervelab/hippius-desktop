@@ -25,18 +25,6 @@ import { useSettingsSection } from "@/app/components/sidebar/useSettingsSection"
 import { cn } from "@/lib/utils";
 
 /**
- * Sections made of `SettingGroup`s, which run their rules across the page
- * and bring their own padding. The others still bring cards.
- */
-const RULED_SECTIONS: ReadonlySet<SettingsSection> = new Set<SettingsSection>([
-  "general",
-  "notifications",
-  CAPTURE_SETTINGS_SECTION,
-  "security",
-  "devices",
-]);
-
-/**
  * Each section's heading, the same name as its sidebar entry, with at most
  * one short line under it. What a setting does is said beside the setting.
  * Billing is not a section: it is its own page (`/billing`), and the layout
@@ -103,7 +91,9 @@ function SettingsContent() {
         )}
       </header>
 
-      <div className={cn("flex w-full min-w-0 flex-col", !RULED_SECTIONS.has(section) && "gap-4 px-4")}>
+      {/* Every section but Synced folders is made of `SettingGroup`s, which
+          run their rules across the page and bring their own padding. */}
+      <div className={cn("flex w-full min-w-0 flex-col", section === "sync" && "gap-4 px-4")}>
         {/* The short everyday choices, the ones people look for first, all on
             the first screen: how the app looks, what Delete does, how long
             links last, Finder, and this computer's name. */}
