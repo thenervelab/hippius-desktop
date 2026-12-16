@@ -16,11 +16,19 @@ import {
   THead,
   Tr,
 } from "@/components/ui/table";
+import {
+  PANEL_TABLE,
+  PANEL_TABLE_CELL,
+  PANEL_TABLE_HEADING,
+  PANEL_TABLE_ROW,
+  PANEL_TABLE_WRAPPER,
+} from "@/components/ui/panelTable";
 import StatusTypeBadge, {
   toStatusType,
 } from "@/components/page-sections/billing/StatusTypeBadge";
 import TransactionTypeBadge from "@/components/page-sections/billing/TransactionTypeBadge";
 import useDriveSubscriptionHistory from "@/lib/hooks/api/useDriveSubscriptionHistory";
+import { cn } from "@/lib/utils";
 import { formatDate } from "@/app/lib/utils/formatters/formatDate";
 
 
@@ -39,24 +47,24 @@ const DriveSubscriptionHistory: FC<{ className?: string }> = ({
   return (
     <Panel label="Billing history" icon={<Receipt />} className={className}>
       {isLoading ? (
-        <TableWrapper>
+        <TableWrapper className="rounded-none border-0 bg-transparent">
           <Table>
             <TBody>
-              <SkeletonTableRow rows={4} columns={5} />
+              <SkeletonTableRow rows={4} columns={5} showBorders={false} />
             </TBody>
           </Table>
         </TableWrapper>
       ) : isError && !data ? (
         <div
           role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 px-4 py-6"
+          className="flex flex-wrap items-center justify-between gap-3 px-2.5 py-3"
         >
           <p className="text-body-03 text-drive-text-muted">
             Couldn&apos;t load your billing history
           </p>
           <Button
             variant="secondary"
-            size="compact"
+            size="xs"
             onClick={() => void refetch()}
             disabled={isFetching}
           >
@@ -71,30 +79,30 @@ const DriveSubscriptionHistory: FC<{ className?: string }> = ({
           />
         </div>
       ) : (
-        <TableWrapper>
-          <Table>
+        <TableWrapper className={PANEL_TABLE_WRAPPER}>
+          <Table className={PANEL_TABLE}>
             <THead>
               <Tr>
-                <Th>Plan</Th>
-                <Th className="w-32">Amount</Th>
-                <Th className="w-44">Paid with</Th>
-                <Th className="w-40">Status</Th>
-                <Th className="w-52">Date</Th>
+                <Th className={PANEL_TABLE_HEADING}>Plan</Th>
+                <Th className={cn(PANEL_TABLE_HEADING, "w-32")}>Amount</Th>
+                <Th className={cn(PANEL_TABLE_HEADING, "w-44")}>Paid with</Th>
+                <Th className={cn(PANEL_TABLE_HEADING, "w-40")}>Status</Th>
+                <Th className={cn(PANEL_TABLE_HEADING, "w-52")}>Date</Th>
               </Tr>
             </THead>
             <TBody>
               {rows.map((row) => (
-                <Tr key={row.id}>
-                  <Td className="text-drive-text-menu">{row.description}</Td>
-                  <Td className="text-drive-text-menu">${row.amount}</Td>
-                  <Td>
+                <Tr key={row.id} className={PANEL_TABLE_ROW}>
+                  <Td className={cn(PANEL_TABLE_CELL, "text-drive-text-menu")}>{row.description}</Td>
+                  <Td className={cn(PANEL_TABLE_CELL, "text-drive-text-menu")}>${row.amount}</Td>
+                  <Td className={PANEL_TABLE_CELL}>
                     <TransactionTypeBadge
                       type={
                         row.transaction_type === "card" ? "card" : "credits"
                       }
                     />
                   </Td>
-                  <Td>
+                  <Td className={PANEL_TABLE_CELL}>
                     {/* `fallback` is the raw status: a state the badge has
                         no dot for still has to READ as something. An
                         empty Status cell looks like missing data. */}
@@ -103,7 +111,7 @@ const DriveSubscriptionHistory: FC<{ className?: string }> = ({
                       fallback={row.status}
                     />
                   </Td>
-                  <Td className="text-drive-text-stat">
+                  <Td className={cn(PANEL_TABLE_CELL, "text-drive-text-muted")}>
                     {formatDate(row.transaction_date)}
                   </Td>
                 </Tr>
