@@ -127,7 +127,7 @@ const LeftCarouselPanel = () => {
     // through as a letterbox right next to the GIF's background. Matching them
     // exactly makes that seam vanish. Re-sample (convert <gif>[0] -format
     // '%[pixel:p{2,2}]' info:) and update here if the GIF backgrounds change.
-    <div className="relative w-full h-full min-h-full max-h-full rounded-[11px] bg-[#fffdff] dark:bg-[#161416] overflow-hidden flex flex-col">
+    <div className="relative w-full h-full min-h-full max-h-full rounded-panel bg-[#fffdff] dark:bg-[#161416] overflow-hidden flex flex-col">
       <AuthTitleBar />
       <InView triggerOnce>
         {({ inView, ref }) => (
@@ -161,11 +161,11 @@ const LeftCarouselPanel = () => {
                       inView ? "opacity-100" : "opacity-0"
                     }`}
                   >
-                    <div className="w-full px-[min(2.5rem,40px)] 2xl:px-[66px] flex flex-col gap-[4px]">
-                      <p className="text-[min(1.75rem,28px)] leading-[min(2rem,32px)] tracking-[-0.03em] font-medium text-grey-10 dark:text-grey-primary-bg max-w-[min(33rem,527px)]">
+                    <div className="flex w-full flex-col gap-1 px-10 2xl:px-[66px]">
+                      <p className="max-w-[527px] text-title text-drive-text">
                         {item.title}
                       </p>
-                      <p className="text-[min(1rem,16px)] leading-[min(1.375rem,22px)] tracking-[-0.02em] text-grey-50 max-w-[min(33rem,527px)]">
+                      <p className="max-w-[527px] text-body-03 text-drive-text-muted">
                         {item.description}
                       </p>
                     </div>
@@ -232,29 +232,13 @@ const LeftCarouselPanel = () => {
         .auth-carousel-bullet {
           width: 9px !important;
           height: 9px !important;
-          background: #000 !important;
-          opacity: 0.1 !important;
+          background: var(--drive-text) !important;
+          opacity: 0.15 !important;
           margin: 0 !important;
           border-radius: 28px !important;
           transition: opacity 0.2s ease;
         }
         .auth-carousel-bullet-active {
-          opacity: 1 !important;
-        }
-        /*
-         * Dark mode keys off the .dark class AppThemeProvider toggles on
-         * <html> (Tailwind darkMode: "selector"), so the bullets follow the
-         * user's System/Light/Dark preference, not just the OS.
-         *
-         * The active rule must be re-declared AFTER the inactive override so it
-         * wins on source order: both selectors are equal specificity/!important,
-         * so without this the inactive opacity would dim the active dot too.
-         */
-        .dark .auth-carousel-bullet {
-          background: #ebebeb !important;
-          opacity: 0.2 !important;
-        }
-        .dark .auth-carousel-bullet-active {
           opacity: 1 !important;
         }
       `}</style>
