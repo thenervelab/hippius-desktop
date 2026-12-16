@@ -8,7 +8,6 @@ import {
   Clock,
   Copy as CopyIcon,
   Loader2,
-  MoreVertical,
   RefreshCcw,
   Trash2,
 } from "lucide-react";
@@ -20,7 +19,7 @@ import TableActionMenu, {
 import { insightsSheetAtom, shareInsightsEnabledAtom } from "@/app/lib/global-atoms/sharesAtoms";
 import type { FolderShareSummary, ShareSummary, ShareTtl } from "@/app/lib/tauri/shares";
 import { VIEW_INSIGHTS_LABEL } from "@/components/page-sections/drive/useCaptureInsightsItem";
-import IconButton from "@/components/ui/IconButton";
+import { RowMenuButton } from "@/components/page-sections/drive/files-table/rowCells";
 
 /** The expiries a live link can be given, as in the Share link dialog. */
 const EXPIRY_ACTIONS: ReadonlyArray<{ label: string; ttl: ShareTtl }> = [
@@ -100,7 +99,7 @@ export function ActiveActionsCell({
       variant: "destructive",
     },
   ];
-  return <RowActionMenu items={items} />;
+  return <RowActionMenu name={row.filename} items={items} />;
 }
 
 /**
@@ -196,16 +195,15 @@ export function FolderActionsCell({
       variant: "destructive",
     },
   ];
-  return <RowActionMenu items={items} />;
+  return <RowActionMenu name={row.displayName} items={items} />;
 }
 
-export function RowActionMenu({ items }: { items: ActionItem[] }) {
+/** The row's three dots, shown as the files table shows them. `name` is the link's, for a screen reader. */
+export function RowActionMenu({ name, items }: { name: string; items: ActionItem[] }) {
   return (
     <div className="flex justify-center items-center">
       <TableActionMenu dropdownTitle="" items={items}>
-        <IconButton label="Link actions" size="xs" className="action-menu-area">
-          <MoreVertical />
-        </IconButton>
+        <RowMenuButton name={name} />
       </TableActionMenu>
     </div>
   );

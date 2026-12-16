@@ -173,7 +173,7 @@ const Notifications = () => {
           {/* One line: the kinds on the left, what to do with them on the
               right. In a narrow window the kinds drop under the buttons. */}
           {tabs.length > 0 && (
-            <div className="flex shrink-0 flex-wrap-reverse items-end justify-between gap-x-4 pl-2.5 pr-2">
+            <div className="flex shrink-0 flex-wrap-reverse items-start justify-between gap-x-4 pl-2.5 pr-2">
               <UnderlineTabs
                 ariaLabel="Notification categories"
                 className="before:hidden"

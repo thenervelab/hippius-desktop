@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useMemo } from "react";
+import { CloudOff, MessageSquare } from "lucide-react";
 import {
   createColumnHelper,
   getCoreRowModel,
@@ -24,17 +25,17 @@ import {
   PANEL_TABLE_ROW,
   PANEL_TABLE_WRAPPER,
 } from "@/components/ui/panelTable";
-import NoEntriesFound from "@/components/ui/NoEntriesFound";
+import PanelState from "@/components/ui/PanelState";
 import StatusBadge from "./StatusBadge";
 import CategoryBadge from "./CategoryBadge";
 import PriorityBadge from "./PriorityBadge";
 import { SupportTicket } from "@/app/lib/hooks/useSupportTickets";
 import { formatDate } from "@/app/lib/utils/formatters/formatDate";
 import Menu, { type MenuItem } from "@/components/ui/Menu";
-import IconButton from "@/components/ui/IconButton";
+import { RowMenuButton } from "@/components/page-sections/drive/files-table/rowCells";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { Eye, TickSquare, EllipsisVertical } from "../../ui/icons";
+import { Eye, TickSquare } from "../../ui/icons";
 
 const HEADERS = ["Subject", "Status", "Category", "Priority", "Date created", ""];
 const SKEL_WIDTHS = ["220px", "80px", "140px", "60px", "120px", "20px"];
@@ -127,6 +128,7 @@ const TicketsTable: React.FC<TicketsTableProps> = ({
       col.display({
         id: "priority",
         header: "Priority",
+        meta: { headerClassName: "w-[92px]" },
         enableSorting: false,
         cell: ({ row }) => (
           <PriorityBadge priority={row.original.priority || "normal"} />
@@ -173,12 +175,7 @@ const TicketsTable: React.FC<TicketsTableProps> = ({
           return (
             <div className="flex justify-center">
               <Menu label="Ticket Options" items={items}>
-                <IconButton
-                  label={`Open actions for ${ticket.subject}`}
-                  size="xs"
-                >
-                  <EllipsisVertical />
-                </IconButton>
+                <RowMenuButton name={ticket.subject} />
               </Menu>
             </div>
           );
@@ -198,24 +195,19 @@ const TicketsTable: React.FC<TicketsTableProps> = ({
   // ── Error state ────────────────────────────────────────────────────────
   if (isError) {
     return (
-      <div role="alert" className="flex w-full flex-col items-center justify-center gap-3 px-6 py-14 text-center">
-        <p className="text-body-02 text-drive-text">
-          Couldn&apos;t load your tickets
-        </p>
-        <p className="max-w-[20rem] text-body-03 text-drive-text-muted">
-          Something went wrong while loading your support tickets. Check your
-          connection and try again.
-        </p>
-        {onRetry ? (
-          <Button
-            variant="secondary"
-            size="compact"
-            onClick={onRetry}
-            disabled={isRefreshing}
-          >
-            Try again
-          </Button>
-        ) : null}
+      <div role="alert">
+        <PanelState
+          icon={<CloudOff />}
+          tone="danger"
+          title="Couldn't load your tickets"
+          description="Check your connection and try again."
+        >
+          {onRetry ? (
+            <Button variant="secondary" size="compact" onClick={onRetry} disabled={isRefreshing}>
+              Try again
+            </Button>
+          ) : null}
+        </PanelState>
       </div>
     );
   }
@@ -260,14 +252,15 @@ const TicketsTable: React.FC<TicketsTableProps> = ({
       );
     }
     return (
-      <NoEntriesFound
+      <PanelState
+        icon={<MessageSquare />}
         title="No support tickets yet"
         description="Write to our team and we will reply here as soon as possible."
-        buttonText="+ New ticket"
-        onButtonClick={onCreateTicket}
-        cardView={false}
-        className="p-4 sm:p-8"
-      />
+      >
+        <Button type="button" variant="primary" size="compact" onClick={onCreateTicket}>
+          + New ticket
+        </Button>
+      </PanelState>
     );
   }
 

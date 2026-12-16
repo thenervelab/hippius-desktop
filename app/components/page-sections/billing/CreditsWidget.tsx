@@ -45,7 +45,7 @@ const CreditsWidget: FC<CreditsWidgetProps> = ({ className }) => {
         </Button>
       }
     >
-      <div className="flex min-h-[104px] flex-col gap-1 px-2.5 py-3">
+      <div className="flex flex-col gap-1 px-2.5 py-3">
         {isLoading ? (
           <div aria-hidden className="flex flex-col gap-3">
             <div className="h-8 w-[120px] animate-pulse rounded bg-drive-skeleton motion-reduce:animate-none" />

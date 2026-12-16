@@ -5,7 +5,7 @@ import { Receipt } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import Panel from "@/components/ui/Panel";
-import NoEntriesFound from "@/components/ui/NoEntriesFound";
+import PanelState from "@/components/ui/PanelState";
 import {
   SkeletonTableRow,
   Table,
@@ -72,12 +72,11 @@ const DriveSubscriptionHistory: FC<{ className?: string }> = ({
           </Button>
         </div>
       ) : rows.length === 0 ? (
-        <div className="py-8">
-          <NoEntriesFound
-            title="No plan charges yet"
-            description="Charges, renewals and plan changes appear here."
-          />
-        </div>
+        <PanelState
+          icon={<Receipt />}
+          title="No plan charges yet"
+          description="Charges, renewals and plan changes appear here."
+        />
       ) : (
         <TableWrapper className={PANEL_TABLE_WRAPPER}>
           <Table className={PANEL_TABLE}>
@@ -87,7 +86,7 @@ const DriveSubscriptionHistory: FC<{ className?: string }> = ({
                 <Th className={cn(PANEL_TABLE_HEADING, "w-32")}>Amount</Th>
                 <Th className={cn(PANEL_TABLE_HEADING, "w-44")}>Paid with</Th>
                 <Th className={cn(PANEL_TABLE_HEADING, "w-40")}>Status</Th>
-                <Th className={cn(PANEL_TABLE_HEADING, "w-52")}>Date</Th>
+                <Th className={cn(PANEL_TABLE_HEADING, "w-52 last:border-l")}>Date</Th>
               </Tr>
             </THead>
             <TBody>
@@ -111,7 +110,7 @@ const DriveSubscriptionHistory: FC<{ className?: string }> = ({
                       fallback={row.status}
                     />
                   </Td>
-                  <Td className={cn(PANEL_TABLE_CELL, "text-drive-text-muted")}>
+                  <Td className={cn(PANEL_TABLE_CELL, "text-drive-text-muted last:border-l")}>
                     {formatDate(row.transaction_date)}
                   </Td>
                 </Tr>

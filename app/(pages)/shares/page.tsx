@@ -13,7 +13,7 @@ import {
 } from "@/app/lib/utils/sharesPageLink";
 import DashboardTitleWrapper from "@/components/dashboard-title-wrapper";
 import SharedPageFrame, { SHARED_TITLE } from "@/components/page-sections/shared-drives/SharedPageFrame";
-import SharedState from "@/components/page-sections/shared-drives/SharedState";
+import PanelState from "@/components/ui/PanelState";
 import ActiveSharesTable from "@/components/page-sections/shares/links/ActiveSharesTable";
 import FeatureUnavailable from "@/components/page-sections/shares/links/FeatureUnavailable";
 import HistoryTable from "@/components/page-sections/shares/links/HistoryTable";
@@ -137,7 +137,7 @@ function MySharesContent() {
                 </div>
               ) : problem.kind === "blank" ? (
                 <div role="alert">
-                  <SharedState
+                  <PanelState
                     icon={<CloudOff />}
                     tone="danger"
                     title="Couldn't load shared links"
@@ -147,10 +147,10 @@ function MySharesContent() {
                       <RotateCw className="size-4" aria-hidden />
                       Try again
                     </Button>
-                  </SharedState>
+                  </PanelState>
                 </div>
               ) : (
-                <SharedState
+                <PanelState
                   icon={<Icons.Link />}
                   title="No shared links yet"
                   description='Choose "Share via link" on any file or folder, and its link shows up here.'

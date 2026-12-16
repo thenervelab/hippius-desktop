@@ -112,6 +112,7 @@ export default function HistoryTable({ rows, onRemove }: HistoryTableProps) {
         enableSorting: false,
         cell: ({ row }) => (
           <RowActionMenu
+            name={pickHistoryRowDisplay(row.original.filename).text}
             items={[
               {
                 icon: <Trash2 className="size-4" />,

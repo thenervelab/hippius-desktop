@@ -4,10 +4,10 @@ import { CreditCard } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 // A category, not a state: neutral on purpose, so the status pill beside it is
-// the only thing in the row that means anything by its colour. Em-based
-// geometry keeps the pill in step with the text when the window zooms out.
+// the only thing in the row that means anything by its colour. The
+// same pill as the status beside it.
 const badgeVariants = cva(
-  "flex w-fit items-center gap-[0.4em] rounded-full border border-drive-border bg-drive-muted px-[0.6em] text-[10px] font-medium leading-[1.6] tracking-[-0.02em] text-drive-text-menu",
+  "flex h-5 w-fit items-center gap-1 rounded-full bg-[#efefef] px-[7px] text-[10px] font-semibold leading-none tracking-[-0.2px] text-drive-text dark:bg-drive-raised",
   {
     variants: {
       type: {
@@ -40,9 +40,7 @@ const TransactionTypeBadge: React.FC<Props> = ({ type, className }) => {
   const { Icon, label } = getData(type);
   return (
     <div className={cn(badgeVariants({ type }), className)}>
-      {/* 1em = 10px at 100% (was size-2.5); em keeps the icon in step with
-          the zoom-clamped text, like the pill geometry above. */}
-      <Icon className="size-[1em] shrink-0" />
+      <Icon className="size-2.5 shrink-0" />
       <span>{label}</span>
     </div>
   );

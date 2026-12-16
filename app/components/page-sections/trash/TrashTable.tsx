@@ -204,6 +204,8 @@ export function TrashTable({
                 align={header.id === "selection" ? "center" : "left"}
                 disableUppercase
                 disableResize
+                // Over the icons, past the room a folder's chevron takes.
+                style={header.id === "name" && hasFolder ? { paddingLeft: 34 } : undefined}
                 className={cn(FILE_TABLE_HEADER_CELL_CLASS, header.id === "name" && NO_LINE_CLASS)}
               />
             ))}

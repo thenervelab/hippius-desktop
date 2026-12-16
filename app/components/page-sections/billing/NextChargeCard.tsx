@@ -37,7 +37,7 @@ const NextChargeCard: React.FC<{ className?: string }> = ({ className }) => {
 
   return (
     <Panel label="Next charge" icon={<CalendarNew />} stretch className={className}>
-      <div className="flex min-h-[104px] flex-col gap-1 px-2.5 py-3">
+      <div className="flex flex-col gap-1 px-2.5 py-3">
         {view.kind === "skeleton" && (
           <div aria-hidden className="flex flex-col gap-3">
             <div className="h-8 w-[140px] animate-pulse rounded bg-drive-skeleton motion-reduce:animate-none" />
@@ -48,7 +48,7 @@ const NextChargeCard: React.FC<{ className?: string }> = ({ className }) => {
         {view.kind === "none" && (
           <>
             <span className={PANEL_FIGURE_CLASS}>None</span>
-            <span className="text-body-04 text-drive-text-muted">No plan is charging this account.</span>
+            <span className="flex h-7 items-center text-body-04 text-drive-text-muted">No plan is charging this account.</span>
           </>
         )}
 

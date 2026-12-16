@@ -87,7 +87,7 @@ const commands = () => calls.map(([cmd]) => cmd);
 
 /** Opens a row's menu and picks an item, as a keyboard user would. */
 async function chooseFromMenu(name: string, item: string) {
-  const trigger = await screen.findByRole("button", { name: `More for ${name}` });
+  const trigger = await screen.findByRole("button", { name: `Actions for ${name}` });
   fireEvent.keyDown(trigger, { key: "Enter" });
   fireEvent.click(await screen.findByRole("menuitem", { name: item }));
 }

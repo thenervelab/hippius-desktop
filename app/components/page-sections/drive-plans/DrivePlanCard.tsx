@@ -87,7 +87,7 @@ const DrivePlanCard: FC<DrivePlanCardProps> = ({
     ...(hasSharedTeamDrive(plan) ? [{ label: sharedDriveLine(plan.included_people) }] : []),
     {
       label: plan.is_free
-        ? "Upgrade whenever you need more"
+        ? "Upgrade anytime"
         : "Change or cancel anytime",
     },
   ];
