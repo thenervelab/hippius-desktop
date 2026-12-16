@@ -11,12 +11,15 @@
  *   3. `cancel_account_recovery()` — request an in-flight pull to stop
  * and listens to the `recovery_progress` event for a determinate bar.
  *
+ * While files are being recovered the dialog stays up: there is no close
+ * button and Escape and a click outside do nothing, because closing it would
+ * leave the run going with nowhere to see it or stop it. Stop is the way out.
+ *
  * The mnemonic lives in component state only while the dialog is open and is
  * cleared on close.
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -67,6 +70,16 @@ const STEP_SUBTITLE: Record<Step, string | undefined> = {
 
 const ERROR_CLASS = "text-body-04 text-drive-danger";
 
+/** While files are being recovered, closing does nothing (see above). */
+const stayOpen = () => {};
+
+/** "1 file", "12 files". */
+const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+
+/** Rust's reason, or that there is no connection, which its reason hides. */
+const failureText = (err: unknown) =>
+  navigator.onLine ? errorMessage(err) : "You're offline. Connect to the internet and try again.";
+
 function shortAddr(addr: string): string {
   return addr.length > 16 ? `${addr.slice(0, 8)}…${addr.slice(-6)}` : addr;
 }
@@ -87,6 +100,10 @@ export function RecoverAccountDialog({
   const [destDir, setDestDir] = useState<string | null>(null);
   const [progress, setProgress] = useState<RecoveryProgress | null>(null);
   const [summary, setSummary] = useState<RecoverySummary | null>(null);
+  const [stopping, setStopping] = useState(false);
+  // Goes up on every reset, so an answer to a question asked before the
+  // dialog was closed does not move the next one on.
+  const session = useRef(0);
   // The pasted phrase shows in clear text on the first step.
   useMainWindowCaptureProtection(
     isOpen && step === "input" && mnemonic.length > 0
@@ -94,6 +111,7 @@ export function RecoverAccountDialog({
   const unlistenRef = useRef<UnlistenFn | null>(null);
 
   const reset = useCallback(() => {
+    session.current += 1;
     setStep("input");
     setMnemonic("");
     setBusy(false);
@@ -103,6 +121,7 @@ export function RecoverAccountDialog({
     setDestDir(null);
     setProgress(null);
     setSummary(null);
+    setStopping(false);
   }, []);
 
   // Tear down the progress listener whenever the dialog closes or unmounts so a
@@ -125,13 +144,15 @@ export function RecoverAccountDialog({
       setError("Enter your recovery seed or access key.");
       return;
     }
+    const asked = session.current;
     setBusy(true);
     setError(null);
     try {
       const found = await invoke<RecoverableAccount[]>("list_recoverable_accounts", { mnemonic: phrase });
+      if (asked !== session.current) return;
       if (found.length === 0) {
         setError(
-          "This mnemonic isn't registered to recover any account. On a device where you're still signed in, enable recovery in Settings → Security first."
+          "We found no account to recover with these words. If they are your access key, close this and choose Continue with access key. If they are your recovery seed, open Hippius on a computer where you're still signed in, then try again here."
         );
         return;
       }
@@ -139,15 +160,22 @@ export function RecoverAccountDialog({
       setSelected(found[0]?.ownerAddress ?? null);
       setStep("select");
     } catch (err) {
-      setError(errorMessage(err));
+      if (asked === session.current) setError(failureText(err));
     } finally {
-      setBusy(false);
+      if (asked === session.current) setBusy(false);
     }
   };
 
   const handleChooseFolder = async () => {
-    const picked = await open({ directory: true, multiple: false, title: "Choose a folder to restore files into" });
-    if (typeof picked === "string") setDestDir(picked);
+    const asked = session.current;
+    try {
+      const picked = await open({ directory: true, multiple: false, title: "Choose a folder to restore files into" });
+      if (asked !== session.current || typeof picked !== "string") return;
+      setDestDir(picked);
+      setError(null);
+    } catch {
+      if (asked === session.current) setError("Couldn't open the folder picker. Try again.");
+    }
   };
 
   const handleRecover = async () => {
@@ -155,12 +183,12 @@ export function RecoverAccountDialog({
     setBusy(true);
     setError(null);
     setProgress(null);
+    setStopping(false);
     setStep("running");
 
-    unlistenRef.current?.();
-    unlistenRef.current = await listen<RecoveryProgress>("recovery_progress", (e) => setProgress(e.payload));
-
     try {
+      unlistenRef.current?.();
+      unlistenRef.current = await listen<RecoveryProgress>("recovery_progress", (e) => setProgress(e.payload));
       const result = await invoke<RecoverySummary>("recover_account_files", {
         mnemonic: mnemonic.trim(),
         ownerAddress: selected,
@@ -169,7 +197,7 @@ export function RecoverAccountDialog({
       setSummary(result);
       setStep("done");
     } catch (err) {
-      setError(errorMessage(err));
+      setError(failureText(err));
       setStep("select");
     } finally {
       setBusy(false);
@@ -178,12 +206,13 @@ export function RecoverAccountDialog({
     }
   };
 
-  const handleCancel = async () => {
+  const handleStop = async () => {
+    setStopping(true);
     try {
       await invoke("cancel_account_recovery");
-      toast.message("Stopping recovery after the current file…");
     } catch {
-      // Best-effort; the pull may already be finishing.
+      // Not heard: offer Stop again. The run may already be finishing.
+      setStopping(false);
     }
   };
 
@@ -192,10 +221,14 @@ export function RecoverAccountDialog({
       ? Math.min(100, Math.round((progress.filesDone / progress.filesTotal) * 100))
       : 0;
 
+  const running = step === "running";
+
   return (
     <Dialog
       open={isOpen}
-      onClose={onClose}
+      onClose={running ? stayOpen : onClose}
+      // The centred header draws no close button, as in the recovery gates.
+      header={running ? "center" : "start"}
       layer="gate"
       title="Recover an account"
       subtitle={STEP_SUBTITLE[step]}
@@ -271,17 +304,34 @@ export function RecoverAccountDialog({
         </>
       )}
 
-      {step === "running" && (
+      {running && (
         <>
-          <p className="text-body-03 text-drive-text">Recovering your files…</p>
-          <div className="h-1 w-full overflow-hidden rounded-full bg-drive-border">
+          <p role="status" className="text-body-03 text-drive-text">
+            {stopping ? "Stopping after the current file…" : "Recovering your files…"}
+          </p>
+          <div
+            role="progressbar"
+            aria-label="Files recovered"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={pct}
+            className="h-1 w-full overflow-hidden rounded-full bg-drive-border"
+          >
             <div className="h-full rounded-full bg-drive-accent transition-[width] duration-300" style={{ width: `${pct}%` }} />
           </div>
           <p className="truncate text-body-04 text-drive-text-muted">
             {progress ? `${progress.filesDone} of ${progress.filesTotal} files · ${progress.file}` : "Preparing…"}
           </p>
-          <Button type="button" variant="plain" size="compact" onClick={handleCancel} className="self-end">
-            Cancel
+          <Button
+            type="button"
+            variant="plain"
+            size="compact"
+            onClick={() => void handleStop()}
+            disabled={stopping}
+            loading={stopping}
+            className="self-end"
+          >
+            Stop
           </Button>
         </>
       )}
@@ -290,14 +340,21 @@ export function RecoverAccountDialog({
         <>
           <div className="flex flex-col gap-1">
             <p className="text-body-03 text-drive-text">
-              {summary.cancelled ? "Recovery cancelled (partial)" : "Recovery complete"}
+              {summary.cancelled ? "Recovery stopped before it finished" : "Recovery complete"}
             </p>
-            <p className="text-body-03 text-drive-text-muted">{summary.filesRecovered} files recovered across {summary.folders} folders</p>
-            {summary.filesFailed > 0 && <p className="text-body-03 text-drive-danger">{summary.filesFailed} files could not be recovered</p>}
+            <p className="text-body-03 text-drive-text-muted">
+              {count(summary.filesRecovered, "file")} recovered
+              {summary.cancelled ? "" : ` from ${count(summary.folders, "folder")}`}
+            </p>
+            {summary.filesFailed > 0 && (
+              <p className="text-body-03 text-drive-danger">
+                {count(summary.filesFailed, "file")} could not be recovered
+              </p>
+            )}
           </div>
           {summary.errors.length > 0 && (
             <details className="text-body-04 text-drive-text-muted">
-              <summary className="cursor-pointer">Show {summary.errors.length} issue(s)</summary>
+              <summary className="cursor-pointer">Show {count(summary.errors.length, "problem")}</summary>
               <ul className="mt-2 list-disc break-words pl-4">
                 {summary.errors.map((e, i) => (
                   <li key={i}>{e}</li>
