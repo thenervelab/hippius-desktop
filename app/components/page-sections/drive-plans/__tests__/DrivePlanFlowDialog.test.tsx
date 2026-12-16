@@ -11,7 +11,7 @@ import type { DrivePlan } from "@/lib/types/drive-plans";
 const plan: DrivePlan = {
   code: "solo",
   name: "Starter",
-  storage_bytes: 500 * 1024 * 1024 * 1024,
+  storage_bytes: 500_000_000_000,
   price_credits_monthly: 4,
   price_credits_annual: 3.5,
   is_free: false,

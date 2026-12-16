@@ -103,6 +103,8 @@ const StatusTypeBadge: React.FC<Props> = ({ type, fallback, className }) => {
         className,
       )}
     >
+      {/* A neutral dot, so every status reads the same way. */}
+      <span aria-hidden className="mr-1.5 size-1.5 shrink-0 rounded-full bg-drive-text-muted" />
       {label}
     </span>
   );

@@ -13,7 +13,7 @@ const plan = (over: Partial<DrivePlan> = {}): DrivePlan =>
   ({
     code: "duo",
     name: "Plus",
-    storage_bytes: 2 * 1024 ** 4,
+    storage_bytes: 2_000_000_000_000,
     price_credits_monthly: 7,
     price_credits_annual: 7,
     is_free: false,
@@ -83,17 +83,17 @@ describe("DrivePlanCard price", () => {
 /**
  * Two cards claiming to be the plan in use is the bug this replaces: the
  * free card returned "none" for every account, and "none" is labelled
- * "Current Plan" — so a subscriber saw it beside their paid plan's
+ * "Current plan" — so a subscriber saw it beside their paid plan's
  * "Cancel subscription".
  *
- * "Default Plan" is what it actually is: the plan underneath a
+ * "Default plan" is what it actually is: the plan underneath a
  * subscription, which cancelling returns you to. Inert, because the way
  * back is the paid card's own Cancel.
  */
 describe("the free plan card beside a paid subscription", () => {
   const freePlan = plan({ code: "free", name: "Free Drive Plan", is_free: true });
 
-  it("says Default Plan, not Current Plan", () => {
+  it("says Default plan, not Current plan", () => {
     render(
       <DrivePlanCard
         plan={freePlan}
@@ -103,8 +103,8 @@ describe("the free plan card beside a paid subscription", () => {
         onAction={vi.fn()}
       />,
     );
-    expect(screen.getByText("Default Plan")).toBeTruthy();
-    expect(screen.queryByText("Current Plan")).toBeNull();
+    expect(screen.getByText("Default plan")).toBeTruthy();
+    expect(screen.queryByText("Current plan")).toBeNull();
   });
 
   it("is not clickable", () => {
@@ -118,11 +118,11 @@ describe("the free plan card beside a paid subscription", () => {
         onAction={onAction}
       />,
     );
-    fireEvent.click(screen.getByText("Default Plan"));
+    fireEvent.click(screen.getByText("Default plan"));
     expect(onAction).not.toHaveBeenCalled();
   });
 
-  // An account genuinely on the free tier still reads "Current Plan".
+  // An account genuinely on the free tier still reads "Current plan".
   it("still says Current Plan for an account actually on it", () => {
     render(
       <DrivePlanCard
@@ -133,7 +133,7 @@ describe("the free plan card beside a paid subscription", () => {
         onAction={vi.fn()}
       />,
     );
-    expect(screen.getByText("Current Plan")).toBeTruthy();
+    expect(screen.getByText("Current plan")).toBeTruthy();
   });
 });
 
@@ -183,5 +183,12 @@ describe("DrivePlanCard Most popular badge", () => {
   it.each(["free", "solo", "max", "scale"] as const)("does not mark %s", (code) => {
     renderCard(plan({ code, name: code }));
     expect(screen.queryByText("Most popular")).toBeNull();
+  });
+
+  it("quotes the free plan as $0/mo, with plan sizes in the same decimal unit as the storage card", () => {
+    renderCard(plan({ is_free: true, price_credits_monthly: 0, storage_bytes: 10_000_000_000 }));
+    expect(screen.getByText("$0")).toBeTruthy();
+    expect(screen.getByText("/mo")).toBeTruthy();
+    expect(screen.getByText("10 GB storage")).toBeTruthy();
   });
 });
