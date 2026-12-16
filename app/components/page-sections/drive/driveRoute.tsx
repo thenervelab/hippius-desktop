@@ -55,6 +55,12 @@ export interface DriveRoute {
    * keeps the Drive's own link.
    */
   folderHref?: (folder: FormattedUserFile, parentPath?: string) => string | null;
+  /**
+   * Opens the folder a file row is in, with the file pointed out, for a page
+   * that lists files away from their folders (the Overview's Recent files).
+   * The file menus then offer "Open folder".
+   */
+  showInFolder?: (file: FormattedUserFile) => void;
 }
 
 /** The page's own link for a folder row, or `null` to build the Drive's. */

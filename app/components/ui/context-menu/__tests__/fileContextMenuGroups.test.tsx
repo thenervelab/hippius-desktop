@@ -1,7 +1,7 @@
 // The right-click menu in the design's order: open, then Share and Save as
 // submenus around Rename and Star, then details, and delete alone below a
 // line. Items that cannot apply are left out, not shown disabled, and "View
-// on Explorer" lives in File Details.
+// on Explorer" lives in File details.
 import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -149,7 +149,7 @@ describe("right-click menu groups", () => {
     open(image);
     expect(groups()).toEqual([
       ["View", "Edit image"],
-      ["Share", "Rename", STAR, "Save", "File Details"],
+      ["Share", "Rename", STAR, "Save", "File details"],
       [DELETE],
     ]);
     expect(await submenu("Share")).toEqual(["Share via link", "View insights"]);
@@ -170,7 +170,7 @@ describe("right-click menu groups", () => {
     expect(save).toHaveAttribute("aria-expanded", "true");
   });
 
-  it("never offers View on Explorer: its link is in File Details", () => {
+  it("never offers View on Explorer: its link is in File details", () => {
     open(image);
     expect(screen.queryByText("View on Explorer")).toBeNull();
   });
@@ -190,7 +190,7 @@ describe("right-click menu groups", () => {
 
   it("gives a file that cannot be previewed no first group at all", () => {
     open(zip);
-    expect(groups()).toEqual([["Share via link", "Rename", STAR, "Save", "File Details"], [DELETE]]);
+    expect(groups()).toEqual([["Share via link", "Rename", STAR, "Save", "File details"], [DELETE]]);
     expect(screen.queryByText("View")).toBeNull();
   });
 
@@ -205,7 +205,7 @@ describe("right-click menu groups", () => {
 
   it("groups a folder with its own items, and no View or Edit image", async () => {
     open(folder);
-    expect(groups()).toEqual([["Open"], ["Share", "Rename", STAR, "Save", "Folder Details"], [DELETE]]);
+    expect(groups()).toEqual([["Open"], ["Share", "Rename", STAR, "Save", "Folder details"], [DELETE]]);
     expect(await submenu("Share")).toEqual(["Share via link", "Share folder"]);
     expect(await submenu("Save")).toEqual(["Download", REVEAL()]);
   });

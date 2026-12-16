@@ -92,6 +92,7 @@ const DRIVE_COLOR_TOKENS = [
   "usage-videos",
   "usage-docs",
   "usage-others",
+  "usage-free",
   "usage-desktop",
   "usage-web",
   "usage-mobile",

@@ -33,7 +33,7 @@ interface SegmentedControlProps<T extends string> {
    * `default` is the labelled control. `icon` is the compact icon-only one of
    * the design (list/grid view, theme picker): 24px squares in a grey track.
    * `compact` is the design's small labelled switch beside a panel's title
-   * (File types / Upload sources): a 29px track, 12px labels, each option as
+   * (File types / Upload sources): a 30px track, 12px labels, each option as
    * wide as its label.
    */
   size?: "default" | "icon" | "compact";
@@ -150,7 +150,7 @@ export function SegmentedControl<T extends string>({
         role="group"
         aria-label={ariaLabel}
         className={cn(
-          "inline-flex shrink-0 items-center rounded-md bg-drive-shell p-[3px] dark:bg-black-primary-bg",
+          "inline-flex shrink-0 items-center rounded-md bg-drive-shell p-[3px] dark:bg-drive-canvas",
           disabled && "opacity-50",
           className,
         )}
@@ -191,7 +191,7 @@ export function SegmentedControl<T extends string>({
         role={tabs ? "tablist" : "group"}
         aria-label={ariaLabel}
         className={cn(
-          "inline-flex h-[29px] shrink-0 items-center gap-[3.5px] rounded-md bg-drive-shell p-[3px]",
+          "inline-flex h-[30px] shrink-0 items-center gap-[3px] rounded-md bg-drive-shell p-[3px] dark:bg-drive-canvas",
           disabled && "opacity-60",
           className,
         )}

@@ -122,11 +122,11 @@ function menuGroupsOf(relativePath: string, marker: string): string[] {
 }
 
 const EXPECTED: [string, string[], string[]][] = [
-  ["open", ['itemTitle:"View"', "...editImageItems("], ['"Download"', "Details`"]],
+  ["open", ['itemTitle:"View"', "...editImageItems("], ['"Download"', "details`"]],
   ["share", ["copyLinkItem(", 'itemTitle:"Sharevialink"', "fileInsightsItem("], ['"View"', '"Rename"']],
   ["organize", ['itemTitle:"Rename"', 'itemTitle:"Moveto\\u2026"'], ['"Download"', '"Sharevialink"']],
-  ["local", ['itemTitle:"Download"', 'itemTitle:"SavetoDesktop"', "itemTitle:revealMenuLabel()"], ["Details`", '"Rename"']],
-  ["info", ["Details`"], ['"Download"', '"Rename"']],
+  ["local", ['itemTitle:"Download"', 'itemTitle:"SavetoDesktop"', "itemTitle:revealMenuLabel()"], ["details`", '"Rename"']],
+  ["info", ["details`"], ['"Download"', '"Rename"']],
 ];
 
 describe.each([

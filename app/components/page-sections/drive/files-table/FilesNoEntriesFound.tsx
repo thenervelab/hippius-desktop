@@ -63,10 +63,9 @@ const FilesNoEntriesFound: React.FC<FilesNoEntriesFoundProps> = ({
 
   if (isRemoteView) {
     return (
-      <NoEntriesFound
+      <PlainState
         title="This folder is empty"
-        description="Files added to this folder from your other devices will appear here."
-        className="p-4 sm:p-8 2xl:p-16"
+        note="Files added to this folder from your other devices will appear here."
       />
     );
   }
@@ -96,14 +95,19 @@ const FilesNoEntriesFound: React.FC<FilesNoEntriesFoundProps> = ({
       : "Upload files";
 
   return (
-    <NoEntriesFound
-      variant={showStorageFullVariant ? "noCredits" : "default"}
+    <PlainState
       title={title}
-      description={description}
-      buttonText={buttonText}
-      onButtonClick={handlePrimaryClick}
-      isLoading={isCheckingSyncPath}
-      className="p-4 sm:p-8 2xl:p-16"
+      note={description}
+      action={
+        <Button
+          variant={showStorageFullVariant ? "primary" : "secondary"}
+          size="xs"
+          loading={isCheckingSyncPath}
+          onClick={handlePrimaryClick}
+        >
+          {buttonText}
+        </Button>
+      }
     />
   );
 };

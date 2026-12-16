@@ -106,7 +106,7 @@ vi.mock("../../lib/utils/fileTypeUtils", () => ({
  *  atom plus the widget that renders it. */
 function ReplayHost() {
   useSyncSnapshotListener();
-  return <SyncStatusHandler host="portal" />;
+  return <SyncStatusHandler />;
 }
 
 function makeStore() {

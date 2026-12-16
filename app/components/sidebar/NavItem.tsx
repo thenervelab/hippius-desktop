@@ -11,6 +11,17 @@ import { usePathname } from "next/navigation";
 import { useState, useEffect, useMemo } from "react";
 import { useSetAtom } from "jotai";
 
+// Every row takes 32px of the list. The page you are on is drawn as the
+// design's 40px pill, reaching 4px past its row on both sides, so going from
+// page to page never moves the rows.
+export const ACTIVE_PILL =
+  "isolate before:absolute before:inset-x-0 before:-inset-y-1 before:-z-[1] before:rounded-xl before:border before:border-white/50 before:bg-white/60 before:content-[''] dark:before:border-white/10 dark:before:bg-white/15";
+export const IDLE_PILL = "hover:bg-white/30 dark:hover:bg-white/10";
+
+/** The link or button around a row, with its keyboard focus on the row itself. */
+export const FOCUS_ROW =
+  "group relative w-full rounded-lg text-left outline-none transition-colors duration-200 focus-visible:ring-2 focus-visible:ring-drive-accent focus-visible:ring-offset-2 focus-visible:ring-offset-transparent";
+
 interface NavItemProps {
   icon: React.ReactNode;
   label: string;
@@ -71,12 +82,10 @@ const NavItem: React.FC<NavItemProps> = ({
       reveal={inView}
       parentClassName="block"
       className={cn(
-        // Figma: the page you are on is a 12px pill (p 10, gap 8); the rest
-        // are quieter 32px rows (px 8, py 6, gap 10).
-        "flex items-center w-full overflow-hidden transition-colors duration-200",
-        active
-          ? "min-h-8 gap-2 rounded-xl bg-white/60 px-2.5 py-1.5 dark:bg-white/20"
-          : "min-h-8 gap-2.5 rounded-lg px-2 py-1.5 hover:bg-white/30 dark:hover:bg-white/10",
+        "flex items-center w-full transition-colors duration-200",
+        // The icon sits 2px further in on the pill; the label never moves.
+        "h-8",
+        active ? "gap-2 px-2.5" : "gap-2.5 px-2",
         collapsed && "justify-center",
       )}
     >
@@ -151,6 +160,7 @@ const NavItem: React.FC<NavItemProps> = ({
         <button
           type="button"
           aria-label={collapsed ? label : undefined}
+          title={collapsed ? label : undefined}
           aria-expanded={collapsed ? undefined : submenuOpen}
           onClick={() => {
             if (collapsed) {
@@ -160,7 +170,7 @@ const NavItem: React.FC<NavItemProps> = ({
             }
             setSubmenuOpen((prev) => !prev);
           }}
-          className="transition-all duration-300 relative group w-full text-left"
+          className={cn(FOCUS_ROW, "block", IDLE_PILL)}
         >
           {itemContent}
         </button>
@@ -208,10 +218,11 @@ const NavItem: React.FC<NavItemProps> = ({
                     href={sub.path}
                     aria-current={subActive ? "page" : undefined}
                     className={cn(
-                      "flex items-center transition-colors duration-200",
+                      "flex h-8 items-center",
+                      FOCUS_ROW,
                       subActive
-                        ? "min-h-8 gap-2 rounded-xl bg-white/60 px-2.5 py-1.5 text-drive-text dark:bg-white/20"
-                        : "min-h-8 gap-2.5 rounded-lg px-2 py-1.5 text-drive-text-nav hover:bg-white/30 dark:hover:bg-white/10",
+                        ? cn(ACTIVE_PILL, "gap-2 px-2.5 text-drive-text")
+                        : cn(IDLE_PILL, "gap-2.5 px-2 text-drive-text-nav"),
                     )}
                   >
                     {sub.icon && (
@@ -242,9 +253,12 @@ const NavItem: React.FC<NavItemProps> = ({
       <button
         type="button"
         aria-label={collapsed ? label : undefined}
+          title={collapsed ? label : undefined}
         onClick={() => void openUrl(href)}
         className={cn(
-          "transition-all duration-300 relative group w-full text-left",
+          FOCUS_ROW,
+          "block",
+          active ? ACTIVE_PILL : IDLE_PILL,
           className,
         )}
       >
@@ -258,9 +272,12 @@ const NavItem: React.FC<NavItemProps> = ({
       <button
         type="button"
         aria-label={collapsed ? label : undefined}
+          title={collapsed ? label : undefined}
         onClick={onClick}
         className={cn(
-          "transition-all duration-300 relative group w-full text-left",
+          FOCUS_ROW,
+          "block",
+          active ? ACTIVE_PILL : IDLE_PILL,
           className,
         )}
       >
@@ -273,8 +290,9 @@ const NavItem: React.FC<NavItemProps> = ({
     <Link
       href={href}
       aria-label={collapsed ? label : undefined}
+          title={collapsed ? label : undefined}
       aria-current={active ? "page" : undefined}
-      className={cn("transition-all duration-300 relative group", className)}
+      className={cn(FOCUS_ROW, "block", active ? ACTIVE_PILL : IDLE_PILL, className)}
       onClick={() => {
         if (pathname !== href) return;
         // Already here. The Link will not remount the page, so announce

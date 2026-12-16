@@ -475,6 +475,9 @@ const NameCell: FC<NameCellProps> = ({
               }
             />
           </div>
+          {/* Before the state, so the states line up at the cell's end whatever
+              the place is called. */}
+          {location}
           <FileStatusBadge
             status={badgeStatus}
             progressPercent={live.progressPercent}
@@ -504,7 +507,6 @@ const NameCell: FC<NameCellProps> = ({
               className="-my-[3px]"
             />
           </div>
-          {location}
         </div>
       )}
     </div>

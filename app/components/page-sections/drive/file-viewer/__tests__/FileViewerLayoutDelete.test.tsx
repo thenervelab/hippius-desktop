@@ -24,7 +24,7 @@ vi.mock("@/app/lib/wallet-auth-context", () => ({ useWalletAuth: () => ({ polkad
 const selectFile = vi.hoisted(() => vi.fn());
 const trashNow = vi.hoisted(() => vi.fn());
 vi.mock("@/app/contexts/FileSelectionContext", () => ({
-  useFileSelection: () => ({ enterSelectionModeAndSelectFile: selectFile, trashNowRef: { current: trashNow } }),
+  useFileSelection: () => ({ replaceSelection: selectFile, trashNowRef: { current: trashNow } }),
 }));
 vi.mock("../FileViewerThumbnailStrip", () => ({ default: () => null }));
 vi.mock("../FileViewerTitle", () => ({ default: () => null }));
