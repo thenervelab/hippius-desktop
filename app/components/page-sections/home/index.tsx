@@ -1,7 +1,7 @@
 import DashboardTitleWrapper from "@/components/dashboard-title-wrapper";
 import PageHeader from "./PageHeader";
 import StorageOverviewCard from "./storage-overview";
-import RecentStrip from "./RecentStrip";
+import UploadSources from "./UploadSources";
 import NoStoragePlanBanner from "./NoStoragePlanBanner";
 import OverQuotaBanner from "./OverQuotaBanner";
 import OverviewFiles from "./OverviewFiles";
@@ -11,24 +11,22 @@ const Home: React.FC = () => {
     <>
       <DashboardTitleWrapper mainText="Overview">
         <div className="px-3">
-          {/* No plan card up here: the Storage and Plan cards immediately
-              below already carry the plan, the usage and Manage/Upgrade,
-              with the room to show them properly. Uploads, New folder and
+          {/* No plan card up here: the storage card immediately below and the
+              top bar already carry the plan, the usage and Manage/Upgrade. Uploads, New folder and
               Capture are in the New menus beside and above this page. */}
           <PageHeader title="My Drive" showPlanCard={false} />
           <div className="mt-3">
-            {/* Above the pair, not inside either one: it is about both
-                of them, and it is the only thing on the page worth
-                interrupting for. Renders nothing for an account that has
+            {/* Above the cards, not inside one: it is the only thing on the
+                page worth interrupting for. Renders nothing for an account that has
                 storage. */}
             <NoStoragePlanBanner className="mb-3" />
             <OverQuotaBanner className="mb-3" />
 
-            {/* The storage card (with its usage bars) beside the latest
-                uploads, split as the design splits the row. */}
-            <div className="mb-3 grid w-full grid-cols-1 gap-3.5 @4xl:grid-cols-[minmax(0,508fr)_minmax(0,699fr)]">
+            {/* Two cards of one width and one height, over each other when
+                there is no room for both. */}
+            <div className="mb-3 grid w-full grid-cols-1 gap-3.5 @4xl:grid-cols-2">
               <StorageOverviewCard />
-              <RecentStrip />
+              <UploadSources />
             </div>
 
             {/* `pb-10` mirrors the drive page's bottom gap: the files panel

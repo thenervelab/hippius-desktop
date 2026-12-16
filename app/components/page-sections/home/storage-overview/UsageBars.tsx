@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type FC } from "react";
+import { useMemo, useState, type CSSProperties, type FC } from "react";
 
 import { cn } from "@/app/lib/utils";
 import {
@@ -41,20 +41,33 @@ interface UsageBarsProps {
    * thin as on the Overview card.
    */
   barCount?: number;
+  /**
+   * How full the plan is, 0 to 1. The kinds then share that part of the row,
+   * and the rest is grey: the room that is left. Left out, they share the
+   * whole row.
+   */
+  usedShare?: number;
 }
 
 const BAR = "h-full min-w-px flex-1";
 /** Between any two bars, of one kind or of two. */
 const GAP = "gap-[var(--usage-gap)]";
-const ROW = cn("flex h-[61px] items-center [--usage-gap:3px] lg:[--usage-gap:6.5px]", GAP);
+const ROW = cn("flex h-[61px] items-center", GAP);
+
+/** The bars in colour: at least one once anything is stored. */
+export function usedBarCount(usedShare: number, barCount: number): number {
+  if (usedShare <= 0) return 0;
+  return Math.min(barCount, Math.max(1, Math.round(usedShare * barCount)));
+}
 
 /**
  * A row of thin bars split between the kinds of file in proportion to how
  * many there are, with a legend under it. Pointing at a kind (bar or legend
  * entry) dims the others and names the count.
  *
- * Counts only: the bars never claim to be bytes. An empty drive is a row of
- * grey bars and no legend.
+ * The split is by number of files; how many bars are in colour at all is how
+ * full the plan is (`usedShare`). An empty drive is a row of grey bars and no
+ * legend.
  */
 const UsageBars: FC<UsageBarsProps> = ({
   buckets,
@@ -62,10 +75,12 @@ const UsageBars: FC<UsageBarsProps> = ({
   isError,
   ariaLabel,
   barCount = USAGE_BAR_COUNT,
+  usedShare,
 }) => {
   const [hovered, setHovered] = useState<string | null>(null);
   const active = useMemo(() => buckets.filter((b) => b.count > 0), [buckets]);
-  const bars = useMemo(() => allocateBars(active, barCount), [active, barCount]);
+  const coloured = active.length === 0 ? 0 : usedShare === undefined ? barCount : usedBarCount(usedShare, barCount);
+  const bars = useMemo(() => allocateBars(active, coloured), [active, coloured]);
 
   if (isError && !isLoading) {
     return (
@@ -80,11 +95,15 @@ const UsageBars: FC<UsageBarsProps> = ({
 
   return (
     <TooltipProvider delayDuration={0}>
-      <div className="flex flex-col gap-3.5">
+      <div
+        className="flex flex-col gap-4 @container"
+        // A little less than a bar's own width, at any width of the row.
+        style={{ "--usage-gap": `calc(100cqw / ${(barCount * 2.08).toFixed(1)})` } as CSSProperties}
+      >
         {isLoading ? (
           <div aria-hidden="true" className={ROW}>
-            {Array.from({ length: 20 }).map((_, i) => (
-              <span key={i} className="h-full flex-1 animate-pulse bg-drive-skeleton motion-reduce:animate-none" />
+            {Array.from({ length: barCount }).map((_, i) => (
+              <span key={i} className="h-full flex-1 animate-pulse rounded-[2px] bg-drive-skeleton motion-reduce:animate-none" />
             ))}
           </div>
         ) : (
@@ -94,11 +113,8 @@ const UsageBars: FC<UsageBarsProps> = ({
             className={ROW}
             onMouseLeave={() => setHovered(null)}
           >
-            {active.length === 0
-              ? Array.from({ length: barCount }).map((_, i) => (
-                  <span key={i} className={cn(BAR, "rounded-[2px] bg-drive-usage-others")} />
-                ))
-              : active.map((bucket, index) => (
+            {active.map((bucket, index) =>
+              bars[index] === 0 ? null : (
                   <Tooltip key={bucket.key}>
                     <TooltipTrigger asChild>
                       <button
@@ -139,12 +155,16 @@ const UsageBars: FC<UsageBarsProps> = ({
                       ) : null}
                     </TooltipContent>
                   </Tooltip>
-                ))}
+              ),
+            )}
+            {Array.from({ length: barCount - coloured }).map((_, i) => (
+              <span key={`free-${i}`} aria-hidden className={cn(BAR, "rounded-[2px] bg-drive-usage-free")} />
+            ))}
           </div>
         )}
 
         {!isLoading && active.length > 0 ? (
-          <ul className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-mono-group uppercase">
+          <ul className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[9px] font-medium uppercase leading-[11px] tracking-[-0.2px]">
             {active.map((bucket) => (
               <li
                 key={bucket.key}
@@ -157,7 +177,7 @@ const UsageBars: FC<UsageBarsProps> = ({
               >
                 <span aria-hidden="true" className={cn("size-1 shrink-0 rounded-full", bucket.colorClass)} />
                 <span className="text-drive-text">{bucket.label}</span>
-                <span className="text-drive-text-subtle">{bucket.count.toLocaleString()}</span>
+                <span className="text-drive-text/40 dark:text-drive-text-muted">{bucket.count.toLocaleString()}</span>
               </li>
             ))}
           </ul>

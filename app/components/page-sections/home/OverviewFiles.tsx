@@ -1,87 +1,91 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { useSetAtom } from "jotai";
+import { useAtomValue, useSetAtom } from "jotai";
+import type { SortingState } from "@tanstack/react-table";
 
 import { FileSelectionProvider } from "@/app/contexts/FileSelectionContext";
+import {
+  pendingRemovalsAtom,
+  useRemovalClock,
+  withoutPendingRemovals,
+} from "@/app/lib/drive/pendingRemovals";
 import { requestUploadDialog } from "@/app/lib/drive/uploadDialogRequest";
 import { useOsDropTarget } from "@/app/lib/drive/useOsDropTarget";
 import type { PageContextActions } from "@/app/lib/global-atoms/contextMenuAtoms";
 import { fileDetailsPanelAtom } from "@/app/lib/global-atoms/fileDetailsAtoms";
+import { driveStatusesAtom } from "@/app/lib/global-atoms/unpinAtoms";
 import { useDriveStorageStats } from "@/app/lib/hooks/api/useDriveStorageStats";
-import { useDriveList } from "@/app/lib/hooks/useDriveList";
+import { useStorageOverview } from "@/app/lib/hooks/api/useStorageOverview";
 import usePageContextActions from "@/app/lib/hooks/usePageContextActions";
-import { useTriggerSync } from "@/app/lib/hooks/useTriggerSync";
+import { useRecentFiles, type RecentFilesFilters } from "@/app/lib/hooks/useRecentFiles";
+import { generateActiveFilters } from "@/app/lib/utils/fileFilterUtils";
 import DriveContent from "@/components/page-sections/drive/DriveContent";
-import FilesLoadError from "@/components/page-sections/drive/FilesLoadError";
 import FilesPanel from "@/components/page-sections/drive/FilesPanel";
+import FilterPills from "@/components/page-sections/drive/FilterPills";
 import FolderUploadDialog from "@/components/page-sections/drive/FolderUploadDialog";
 import { SelectionToolbarProvider } from "@/components/page-sections/drive/SelectionToolbarSlot";
 import ViewModeToggle from "@/components/page-sections/drive/ViewModeToggle";
 import { useDriveUploadRoom } from "@/components/page-sections/drive/drive-container/useDriveUploadRoom";
 import { useDriveViewMode } from "@/components/page-sections/drive/drive-container/useDriveViewMode";
 import { DriveIndexerBanner } from "@/components/page-sections/drive/driveIndexerStatus";
-import {
-  DRIVE_PAGE_ROUTE,
-  DriveRouteContext,
-  type DriveRoute,
-} from "@/components/page-sections/drive/driveRoute";
-import FolderListEmptyState from "@/components/page-sections/drive/folder-list/FolderListEmptyState";
-import { toFolderRows } from "@/components/page-sections/drive/folder-list/folderRows";
 import StorageStateList from "@/components/page-sections/drive/storage-stats";
 import { AddLocalFolderDialog } from "@/components/page-sections/settings/AddLocalFolderDialog";
-import { RefreshButton } from "@/components/ui";
+import { Button } from "@/components/ui/button";
 import { SyncConnectivityAlert } from "@/components/ui/SyncConnectivityAlert";
 
-import { overviewDriveRow, overviewFolderHref } from "./overviewDriveRows";
-
-/** The Drive page's own place, with each row opening in its own drive. */
-const OVERVIEW_DRIVE_ROUTE: DriveRoute = {
-  ...DRIVE_PAGE_ROUTE,
-  folderHref: overviewFolderHref,
-};
-
-const SKELETON_ROWS = 5;
-const NO_FILTERS: [] = [];
-const noop = () => {};
+const SKELETON_ROWS = 12;
 
 /**
- * The Overview's Files: the account's drives, as the Drive page lists them,
- * in the Drive's own table and cards. A drive expands in place to what is in
- * it; opening one, or a folder inside it, goes to the Drive page there.
- *
- * It lists drives rather than the files in them because an account has
- * several, some only on the server, and no single one is "the" drive.
- *
- * Only the parts of the Drive page that draw rows are used here. Its route,
- * navigation and onboarding belong to `DriveContainer` and do not run.
+ * The Overview's Files: the account's latest files, from every drive and every
+ * device, in the Drive's own table and cards. The filters and the sort run on
+ * the server, over all of them. The drives themselves are on My Drive.
  */
 export default function OverviewFiles() {
-  const { data, error, isPending, isError, refresh } = useDriveList();
   const { viewMode, handleViewModeChange } = useDriveViewMode();
-  const triggerSync = useTriggerSync();
+  const [filters, setFilters] = useState<RecentFilesFilters>({});
+  const [sorting, setSorting] = useState<SortingState>([]);
+  const recent = useRecentFiles(filters, sorting);
 
-  // The account's file count. Its size is on the storage card above.
+  const change = useCallback(
+    (next: RecentFilesFilters) => setFilters((prev) => ({ ...prev, ...next })),
+    [],
+  );
+  const activeFilters = useMemo(
+    () => generateActiveFilters(filters.fileExtension, filters.dateRange, 0, filters.fileSizes),
+    [filters],
+  );
+
+  // A file deleted or moved to Trash here leaves the list at once.
+  const removals = useAtomValue(pendingRemovalsAtom);
+  const now = useRemovalClock(removals);
+  const rows = useMemo(
+    () =>
+      withoutPendingRemovals(
+        recent.files,
+        removals,
+        (file) => ({ label: file.label, path: file.actualFileName || file.name }),
+        now,
+      ),
+    [recent.files, removals, now],
+  );
+
+  // The whole account's size and file count, whatever the filters.
   const stats = useDriveStorageStats();
+  const { data: overview } = useStorageOverview();
+  const totalSize = overview && !overview.usedPending ? overview.usedDisplay : undefined;
 
   const { isStorageFull, requireUploadRoom, indexerBannerError } = useDriveUploadRoom({
     driveStatsError: stats.error,
     uploadsGoToSharedDrive: false,
   });
 
-  const rows = useMemo(
-    () => (data ? toFolderRows(data.local, data.remote).map(overviewDriveRow) : []),
-    [data],
-  );
-  // Where each synced drive is on disk, so its row expands from there.
-  const drivePathsByLabel = useMemo(() => {
+  const drives = useAtomValue(driveStatusesAtom);
+  const { drivePathsByLabel, firstLocalLabel } = useMemo(() => {
     const paths: Record<string, string> = {};
-    for (const folder of data?.local ?? []) {
-      if (folder.localPath) paths[folder.id] = folder.localPath;
-    }
-    return paths;
-  }, [data]);
-  const firstLocalLabel = data?.local[0]?.id ?? null;
+    for (const [label, drive] of drives) if (drive?.path) paths[label] = drive.path;
+    return { drivePathsByLabel: paths, firstLocalLabel: Object.keys(paths)[0] ?? null };
+  }, [drives]);
 
   // Files dropped here ask which drive, as on the Drive page's list.
   useOsDropTarget({
@@ -107,28 +111,29 @@ export default function OverviewFiles() {
     setSyncFolderOpen(true);
   }, [isStorageFull, requireUploadRoom]);
 
-  // The server's half of the list could not be read and nothing is synced
-  // here: that is "not known", never "no drives".
-  const failed = rows.length === 0 && (isError || Boolean(data?.remoteFailed));
-
+  const filtered = activeFilters.length > 0;
   let body: ReactNode;
-  if (!isPending && failed) {
-    body = <FilesLoadError error={error} onRetry={() => void refresh()} />;
-  } else if (!isPending && rows.length === 0) {
-    body = <NoDrives onSyncFolder={syncFolder} blocked={isStorageFull} />;
+  if (!recent.isLoading && !recent.error && !filtered && rows.length === 0 && !recent.hasMore) {
+    body = <NoFiles hasDrive={Boolean(firstLocalLabel)} onSyncFolder={syncFolder} blocked={isStorageFull} />;
   } else {
     body = (
       <DriveContent
         listsDrives
-        isLoading={isPending}
+        isLoading={recent.isLoading}
         skeletonRows={SKELETON_ROWS}
         filteredData={rows}
         displayedData={rows}
         searchTerm=""
-        activeFilters={NO_FILTERS}
+        activeFilters={activeFilters}
         viewMode={viewMode}
-        hasMore={false}
-        loadMore={noop}
+        loadError={recent.error}
+        onRetryLoad={() => void recent.refetch()}
+        hasMore={recent.hasMore}
+        loadMore={recent.loadMore}
+        isLoadingMore={recent.isLoadingMore}
+        sorting={sorting}
+        onSortingChange={setSorting}
+        serverSorted
         // With no drive synced here there is nothing to upload into.
         isSyncPathEmpty={!firstLocalLabel}
         isStorageFull={isStorageFull}
@@ -141,7 +146,7 @@ export default function OverviewFiles() {
   }
 
   return (
-    <DriveRouteContext.Provider value={OVERVIEW_DRIVE_ROUTE}>
+    <>
       <FileSelectionProvider>
         <SyncConnectivityAlert variant="compact" />
         <DriveIndexerBanner error={indexerBannerError} />
@@ -151,15 +156,18 @@ export default function OverviewFiles() {
             title="Files"
             controls={
               <>
-                <StorageStateList numberOfFiles={stats.data?.fileCount} />
-                <RefreshButton
-                  ariaLabel="Refresh files"
-                  className="size-8 border-drive-chip-border bg-drive-raised hover:bg-drive-row-active dark:border-drive-chip-border dark:bg-drive-raised dark:hover:bg-drive-row-active"
-                  iconClassName="size-4"
-                  onClick={() => {
-                    triggerSync();
-                    void refresh();
-                  }}
+                <StorageStateList
+                  storageLabel="Total Storage:"
+                  storageUsed={totalSize}
+                  numberOfFiles={stats.data?.fileCount}
+                />
+                <FilterPills
+                  selectedFileExtension={filters.fileExtension}
+                  selectedFileSizes={filters.fileSizes ?? []}
+                  selectedDateRange={filters.dateRange}
+                  onFileExtensionChange={(fileExtension) => change({ fileExtension })}
+                  onFileSizesChange={(fileSizes) => change({ fileSizes })}
+                  onDateRangeChange={(dateRange) => change({ dateRange })}
                 />
                 <ViewModeToggle viewMode={viewMode} setViewMode={handleViewModeChange} />
               </>
@@ -173,7 +181,7 @@ export default function OverviewFiles() {
       <FolderUploadDialog
         open={folderUploadOpen}
         onClose={() => setFolderUploadOpen(false)}
-        onRefresh={() => void refresh()}
+        onRefresh={() => void recent.refetch()}
         defaultFolderLabel={firstLocalLabel}
       />
       <AddLocalFolderDialog
@@ -181,30 +189,47 @@ export default function OverviewFiles() {
         onClose={() => setSyncFolderOpen(false)}
         onSuccess={() => {
           setSyncFolderOpen(false);
-          void refresh();
+          void recent.refetch();
         }}
       />
-    </DriveRouteContext.Provider>
+    </>
   );
 }
 
-/** No drive on the account yet: the Drive page's own words and button. */
-function NoDrives({
+/**
+ * A new account: one line, and the way to the first file. With no folder
+ * synced here there is nothing to upload into, so that comes first.
+ */
+function NoFiles({
+  hasDrive,
   onSyncFolder,
   blocked,
 }: {
+  hasDrive: boolean;
   onSyncFolder: () => Promise<void>;
   blocked: boolean;
 }) {
-  // The right-click menu keeps Sync a Folder while there are no rows.
+  // The right-click menu keeps its uploads and Sync a Folder while there are no rows.
   const actions = useMemo<PageContextActions>(
-    () => ({ onSyncFolder: () => void onSyncFolder(), uploadsBlocked: blocked }),
-    [onSyncFolder, blocked],
+    () => ({
+      onUploadFile: hasDrive ? requestUploadDialog : undefined,
+      onSyncFolder: () => void onSyncFolder(),
+      uploadsBlocked: blocked,
+    }),
+    [hasDrive, onSyncFolder, blocked],
   );
   usePageContextActions(actions);
   return (
-    <div className="px-3 py-6">
-      <FolderListEmptyState onSyncFolder={onSyncFolder} disabled={blocked} />
+    <div className="flex min-h-[260px] flex-col items-center justify-center gap-4 px-4 py-16 text-center">
+      <p className="text-body-02 text-drive-text">Files from all your devices show up here</p>
+      <Button
+        variant="primary"
+        size="compact"
+        disabled={blocked}
+        onClick={hasDrive ? requestUploadDialog : () => void onSyncFolder()}
+      >
+        {hasDrive ? "Upload files" : "Sync a folder"}
+      </Button>
     </div>
   );
 }

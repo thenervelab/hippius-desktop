@@ -279,11 +279,12 @@ html {
   --drive-type-ppt: #e89702;
   --drive-type-doc: #5d87e4;
 
-  /* File types: storage bar */
+  /* File types, and the room left: storage bar */
   --drive-usage-images: #ff195d;
   --drive-usage-videos: #47c0e6;
   --drive-usage-docs: #3066dd;
-  --drive-usage-others: #d9d9d9;
+  --drive-usage-others: #5b9dbd;
+  --drive-usage-free: #d9d9d9;
   /* Upload sources: storage bar (desktop app, web, phone) */
   --drive-usage-desktop: #3167dd;
   --drive-usage-web: #12a594;
@@ -437,7 +438,7 @@ html {
 
   /* Black glyphs vanish on a dark surface. */
   --drive-type-svg: #e3e3e3;
-  --drive-usage-others: #494949;
+  --drive-usage-free: #494949;
 
   --drive-chart-bar: #2b3a5c;
   --drive-chart-active: #618ce8;
