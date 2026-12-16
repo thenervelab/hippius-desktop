@@ -18,6 +18,7 @@ export default function AppearanceSettings() {
       title="Theme"
       control={
         <SegmentedControl<ThemePreference>
+          size="compact"
           ariaLabel="Theme preference"
           disabled={!isLoaded}
           onChange={setThemePreference}

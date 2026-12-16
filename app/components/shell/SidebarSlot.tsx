@@ -10,8 +10,8 @@ import { sidebarCollapsedAtom } from "@/components/sidebar/sideBarAtoms";
 import { routeSidebarAtom, type RouteSidebar } from "./routeSidebar";
 import styles from "./SidebarSlot.module.css";
 
-/** How long the leaving sidebar stays mounted; matches SidebarSlot.module.css. */
-export const SIDEBAR_SWAP_MS = 200;
+/** How long the whole swap takes; matches SidebarSlot.module.css. */
+export const SIDEBAR_SWAP_MS = 260;
 
 /** Every sidebar a route can ask for, in the order their layers stack. */
 const SIDEBARS: Record<RouteSidebar, React.ComponentType> = {
@@ -88,7 +88,7 @@ type SwapState = { shown: RouteSidebar; leaving: RouteSidebar | null };
  * never reflows the page on every frame.
  *
  * A swap keeps the old sidebar mounted for `SIDEBAR_SWAP_MS` while it fades
- * out over the new one fading in. Each sidebar is keyed by its name, so the
+ * out and the new one fades in after it. Each sidebar is keyed by its name, so the
  * main sidebar keeps its state (open submenus, scroll) across a trip to
  * Settings and back within the fade.
  */
