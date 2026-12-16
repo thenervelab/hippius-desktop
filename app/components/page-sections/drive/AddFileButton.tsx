@@ -112,7 +112,7 @@ const AddButton = forwardRef<AddButtonRef, AddButtonProps>(
           if (!(await requireUploadRoom("file-upload", false, driveLabel))) return;
           if (!hasConfiguredDrives) {
             toast.warning(
-              "Set up a sync folder in Settings \u2192 Synced folders before uploading.",
+              "Set up a sync folder in Settings \u2192 Sync & Storage before uploading.",
             );
             return;
           }
@@ -125,7 +125,7 @@ const AddButton = forwardRef<AddButtonRef, AddButtonProps>(
           if (!(await requireUploadRoom("file-upload", storageBlocked, driveLabel))) return;
           if (!hasConfiguredDrives) {
             toast.warning(
-              "Set up a sync folder in Settings \u2192 Synced folders before uploading.",
+              "Set up a sync folder in Settings \u2192 Sync & Storage before uploading.",
             );
             return;
           }
@@ -137,7 +137,7 @@ const AddButton = forwardRef<AddButtonRef, AddButtonProps>(
           if (!(await requireUploadRoom("file-upload", storageBlocked, driveLabel))) return;
           if (!hasConfiguredDrives) {
             toast.warning(
-              "Set up a sync folder in Settings \u2192 Synced folders before uploading.",
+              "Set up a sync folder in Settings \u2192 Sync & Storage before uploading.",
             );
             return;
           }
@@ -213,7 +213,7 @@ const AddButton = forwardRef<AddButtonRef, AddButtonProps>(
             if (!(await requireUploadRoom("file-upload", false, driveLabel))) return;
             if (!hasConfiguredDrives) {
               toast.warning(
-                "Set up a sync folder in Settings → Synced folders before uploading.",
+                "Set up a sync folder in Settings → Sync & Storage before uploading.",
               );
               return;
             }

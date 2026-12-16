@@ -266,7 +266,7 @@ const DriveHeader: FC<DriveHeaderProps> = ({
               }
               if (!hasConfiguredDrives) {
                 toast.warning(
-                  "Set up a sync folder in Settings → Synced folders before uploading.",
+                  "Set up a sync folder in Settings → Sync & Storage before uploading.",
                 );
                 return;
               }
