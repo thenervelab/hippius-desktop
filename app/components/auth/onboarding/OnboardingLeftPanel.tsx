@@ -17,7 +17,6 @@ interface OnboardingLeftPanelProps {
   isFirstPanel: boolean;
   handlePrevious: () => void;
   handleNext: () => void;
-  handleOnBoardingDone: () => void;
 }
 
 /** grid-cols-N for the pill row: one row of equal cells, whatever the count. */
@@ -36,7 +35,6 @@ const OnboardingLeftPanel = ({
   isFirstPanel,
   handlePrevious,
   handleNext,
-  handleOnBoardingDone,
 }: OnboardingLeftPanelProps) => {
   const slots = pillSlots(screen, facts);
   const FeatureIcon = screen.featureIcon;

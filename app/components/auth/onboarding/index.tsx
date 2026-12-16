@@ -125,7 +125,6 @@ const Onboarding: React.FC<{
                   isFirstPanel={isFirstPanel}
                   handlePrevious={handlePrevious}
                   handleNext={handleNext}
-                  handleOnBoardingDone={handleOnBoardingDone}
                 />
               </motion.div>
             </AnimatePresence>

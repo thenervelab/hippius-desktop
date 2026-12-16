@@ -33,7 +33,7 @@ export default function SelectionToolbar({
 }) {
   const size = selectionSize(files);
   return (
-    <div className="flex h-full min-w-0 items-center gap-3 pl-5 pr-2.5">
+    <div className="flex h-full min-w-0 items-center gap-3 pl-[19px] pr-[9px]">
       <div role="status" className="flex min-w-0 items-center gap-2.5 whitespace-nowrap">
         <span className="text-[18px] font-medium leading-8 text-drive-text">
           {files.length} selected
