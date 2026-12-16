@@ -15,6 +15,11 @@
 //! OS username inside home-directory paths, user file/folder names, and email
 //! addresses are all replaced with inert markers. IPFS CIDs are deliberately
 //! kept: they carry no identity and are load-bearing for support debugging.
+//!
+//! The same scrubbing runs when a line is **written** ([`RedactingWriter`],
+//! wrapped around the file appender), so nothing unscrubbed ever sits on disk
+//! where a backup or another local user could read it. The bundle pass still
+//! runs (redaction is idempotent) for files written before this existed.
 
 use crate::error::AppError;
 use crate::utils::support::TicketAttachment;
@@ -55,13 +60,19 @@ static PEM_PRIVATE_KEY: LazyLock<Regex> =
 /// confirms a hit, so a clean line keeps its borrowed `Cow` (no allocation).
 static LINE_REDACTORS: LazyLock<Vec<(Regex, &'static str)>> = LazyLock::new(|| {
     vec![
-        // BIP-39 mnemonic: a run of 12+ lowercase words (each 3-8 letters)
-        // joined by single spaces. Ordinary log prose rarely strings 12 such
-        // words together without a capital, digit, or punctuation breaking the
-        // run, so this favours catching a leaked seed over preserving an
-        // unusually word-dense sentence.
+        // BIP-39 mnemonic: a run of 12+ words (each 3-8 letters) joined by
+        // single spaces, all lowercase, all Title Case or all capitals: a
+        // phrase pasted as "Abandon Ability ..." or in capitals is the same
+        // secret. One case per run rather than `(?i)`, which let a run start
+        // at a neighbouring word such as the `INFO` level and eat it. Ordinary
+        // log prose rarely strings 12 such words together without a digit or
+        // punctuation breaking the run, so this favours catching a leaked seed
+        // over preserving an unusually word-dense sentence.
         (
-            Regex::new(r"\b[a-z]{3,8}(?:[ ][a-z]{3,8}){11,}\b").expect("mnemonic regex"),
+            Regex::new(
+                r"\b(?:[a-z]{3,8}(?:[ ][a-z]{3,8}){11,}|[A-Z][a-z]{2,7}(?:[ ][A-Z][a-z]{2,7}){11,}|[A-Z]{3,8}(?:[ ][A-Z]{3,8}){11,})\b",
+            )
+            .expect("mnemonic regex"),
             "[REDACTED_MNEMONIC]",
         ),
         // `key: value` / `key=value` for known secret-bearing keys — redact the
@@ -318,6 +329,103 @@ fn redact_log_text(input: &str) -> String {
     out
 }
 
+/// Scrub free text from outside (a server's error body) before it goes into
+/// an error or a log line: the same funnel as a log line, capped at
+/// `max_chars` characters so a whole HTML error page never rides along.
+pub(crate) fn redact_untrusted_text(text: &str, max_chars: usize) -> String {
+    let mut cut: String = text.chars().take(max_chars).collect();
+    if text.chars().nth(max_chars).is_some() {
+        cut.push('…');
+    }
+    let redacted = redact_log_text(&cut);
+    redacted.strip_suffix('\n').unwrap_or(&redacted).to_string()
+}
+
+/// Redact one formatted event as the file writer receives it, keeping a
+/// trailing newline exactly when the input had one.
+fn redact_event(text: &str) -> String {
+    let redacted = redact_log_text(text);
+    if text.ends_with('\n') {
+        redacted
+    } else {
+        redacted.strip_suffix('\n').unwrap_or(&redacted).to_string()
+    }
+}
+
+/// The log file's writer: every event goes through [`redact_log_text`] before
+/// it reaches the file, and the log files are kept readable by this user only.
+///
+/// It sits between `tracing_appender::non_blocking` and the rolling appender,
+/// so the scrub runs on the appender's worker thread, never on the thread that
+/// logged. The worker writes each formatted event in one call, which is what
+/// lets a multi-line secret (a PEM block) be seen whole.
+///
+/// The appender creates its files itself, a new one at each daily rotation,
+/// with the default mode (0644). So once per UTC day, after the write that may
+/// have created that day's file, every log file in `dir` is set to 0600, the
+/// same as the database. The first write of a launch does it too, which fixes
+/// files left by older builds.
+pub struct RedactingWriter<W> {
+    inner: W,
+    dir: PathBuf,
+    secured_on: Option<chrono::NaiveDate>,
+}
+
+impl<W> RedactingWriter<W> {
+    pub fn new(inner: W, dir: PathBuf) -> Self {
+        Self {
+            inner,
+            dir,
+            secured_on: None,
+        }
+    }
+
+    fn secure_files_once_a_day(&mut self) {
+        let today = chrono::Utc::now().date_naive();
+        if self.secured_on == Some(today) {
+            return;
+        }
+        self.secured_on = Some(today);
+        restrict_log_files(&self.dir);
+    }
+}
+
+impl<W: Write> Write for RedactingWriter<W> {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        let text = String::from_utf8_lossy(buf);
+        self.inner.write_all(redact_event(&text).as_bytes())?;
+        self.secure_files_once_a_day();
+        // The whole input was taken, even though a redacted line has a
+        // different length; reporting fewer bytes would make the caller write
+        // the rest again.
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.inner.flush()
+    }
+}
+
+/// Set every `hippius*.log` file in `dir` to 0600. Best-effort: logging must
+/// never fail because a permission could not be changed (a volume without
+/// POSIX permissions, for one).
+fn restrict_log_files(dir: &Path) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let Ok(entries) = std::fs::read_dir(dir) else { return };
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            if name.starts_with("hippius") && name.ends_with(".log") {
+                let _ = std::fs::set_permissions(entry.path(), std::fs::Permissions::from_mode(0o600));
+            }
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = dir;
+}
+
 /// Owns a temporary zip file and removes it on drop.
 ///
 /// RAII guarantees the transient upload artifact is cleaned up on every exit
@@ -483,6 +591,82 @@ async fn attach_logs_to_ticket_inner(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_secret_written_to_the_log_never_reaches_the_file() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mut out = Vec::new();
+        {
+            let mut w = RedactingWriter::new(&mut out, dir.path().to_path_buf());
+            let line = b"2026-12-11 WARN Hippius::auth: refresh failed authorization=Token abcdef0123456789abcdef\n";
+            assert_eq!(w.write(line).unwrap(), line.len(), "the whole input is taken");
+            w.write_all(b"restored with abandon ability able about above absent absorb abstract absurd abuse access accident\n")
+                .unwrap();
+        }
+        let written = String::from_utf8(out).unwrap();
+        assert!(!written.contains("abcdef0123456789abcdef"), "{written}");
+        assert!(!written.contains("abandon ability"), "{written}");
+        assert!(written.contains("authorization=[REDACTED]"), "{written}");
+        assert!(written.contains("[REDACTED_MNEMONIC]"), "{written}");
+        assert_eq!(written.matches('\n').count(), 2, "one line per event: {written:?}");
+    }
+
+    #[test]
+    fn a_pem_block_in_one_event_is_redacted_whole() {
+        let event = "key dump:\n-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC\n-----END PRIVATE KEY-----\n";
+        let out = redact_event(event);
+        assert!(!out.contains("MIIEvQ"), "{out}");
+        assert!(out.ends_with('\n'));
+        assert!(!redact_event("no newline").ends_with('\n'), "a newline is never added");
+    }
+
+    #[test]
+    fn a_mnemonic_is_redacted_in_any_case() {
+        for phrase in [
+            "Abandon Ability Able About Above Absent Absorb Abstract Absurd Abuse Access Accident",
+            "ABANDON ABILITY ABLE ABOUT ABOVE ABSENT ABSORB ABSTRACT ABSURD ABUSE ACCESS ACCIDENT",
+        ] {
+            let out = super::redact_log_line(phrase);
+            assert_eq!(out, "[REDACTED_MNEMONIC]", "{phrase}");
+        }
+        // The level beside a phrase survives, and a short run of capitalised
+        // words is still ordinary prose.
+        let line = "WARN Abandon Ability Able About Above Absent Absorb Abstract Absurd Abuse Access Accident";
+        assert_eq!(super::redact_log_line(line), "WARN [REDACTED_MNEMONIC]");
+        assert_eq!(
+            super::redact_log_line("Sync Completed For Drive Photos"),
+            "Sync Completed For Drive Photos"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_log_files_are_readable_by_this_user_only() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let log = dir.path().join("hippius.2026-12-11.log");
+        let other = dir.path().join("notes.txt");
+        for p in [&log, &other] {
+            std::fs::write(p, b"x").unwrap();
+            std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o644)).unwrap();
+        }
+        let mut w = RedactingWriter::new(Vec::new(), dir.path().to_path_buf());
+        w.write_all(b"line\n").unwrap();
+        let mode = |p: &std::path::Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode(&log), 0o600);
+        assert_eq!(mode(&other), 0o644, "only the app's log files");
+    }
+
+    #[test]
+    fn untrusted_text_is_capped_and_scrubbed() {
+        let body = format!("<html>{}</html> token=eyJhbGciOiJIUzI1NiJ9.payload.sig", "x".repeat(1000));
+        let out = redact_untrusted_text(&body, 200);
+        assert!(out.chars().count() <= 201, "{}", out.len());
+        assert!(out.ends_with('…'));
+        let out = redact_untrusted_text("invalid_grant: token=eyJhbGciOiJIUzI1NiJ9.cGF5bG9hZA.c2ln", 200);
+        assert!(!out.contains("eyJhbGci"), "{out}");
+        assert!(!out.ends_with('\n'));
+    }
+
     use super::*;
     use std::io::Read;
 

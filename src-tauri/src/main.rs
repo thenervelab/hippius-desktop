@@ -209,7 +209,10 @@ fn init_logging() -> Option<tracing_appender::non_blocking::WorkerGuard> {
                 .build(&log_dir)
             {
                 Ok(appender) => {
-                    let (non_blocking, guard) = tracing_appender::non_blocking(appender);
+                    // Every line is scrubbed before it reaches the file, and the
+                    // files are kept 0600: see `utils::logs::RedactingWriter`.
+                    let writer = crate::utils::logs::RedactingWriter::new(appender, log_dir.clone());
+                    let (non_blocking, guard) = tracing_appender::non_blocking(writer);
                     // `with_ansi(false)`: files are read as plain text (and shipped to
                     // support), so colour escape codes would be noise.
                     let layer = fmt::layer().with_ansi(false).with_target(true).with_writer(non_blocking);
@@ -765,6 +768,7 @@ fn main() {
             create_support_ticket,
             update_support_ticket,
             upload_ticket_attachment,
+            crate::utils::ticket_attachment::pick_ticket_attachment,
             attach_logs_to_ticket,
             post_ticket_message,
             // OAuth
@@ -798,6 +802,7 @@ fn main() {
             hide_tray_panel,
             // Screen capture
             crate::capture::commands::capture_start,
+            crate::capture::main_window_protection::set_main_window_capture_protected,
             crate::capture::commands::capture_overlay_context,
             crate::capture::commands::capture_overlay_backdrop,
             crate::capture::commands::capture_select,

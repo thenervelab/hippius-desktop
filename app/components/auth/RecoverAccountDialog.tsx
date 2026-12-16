@@ -24,6 +24,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { FramedDialog } from "@/components/ui/FramedDialog";
 import { Button, Icons } from "@/components/ui";
 import { errorMessage } from "@/lib/utils/errorUtils";
+import { useMainWindowCaptureProtection } from "@/app/lib/hooks/useMainWindowCaptureProtection";
 
 interface RecoverableAccount {
   ownerAddress: string;
@@ -69,6 +70,10 @@ export function RecoverAccountDialog({
   const [destDir, setDestDir] = useState<string | null>(null);
   const [progress, setProgress] = useState<RecoveryProgress | null>(null);
   const [summary, setSummary] = useState<RecoverySummary | null>(null);
+  // The pasted phrase shows in clear text on the first step.
+  useMainWindowCaptureProtection(
+    isOpen && step === "input" && mnemonic.length > 0
+  );
   const unlistenRef = useRef<UnlistenFn | null>(null);
 
   const reset = useCallback(() => {

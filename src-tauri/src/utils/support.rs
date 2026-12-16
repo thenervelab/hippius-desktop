@@ -179,34 +179,30 @@ pub struct TicketAttachment {
     pub uploaded_at: String,
 }
 
+/// Upload a file the user picked with `pick_ticket_attachment`, by the
+/// token that command returned. The webview never names a path: a path from
+/// it could be any file the app can read, sent off this machine on the
+/// account's own ticket.
 #[tauri::command]
 pub async fn upload_ticket_attachment(
     state: tauri::State<'_, crate::app_state::AppState>,
     account_id: crate::app_state::SessionAccount,
     ticket_id: String,
     message_id: String,
-    file_path: String,
-    filename: Option<String>,
+    attachment: String,
 ) -> Result<TicketAttachment, AppError> {
     info!(ticket_id = %ticket_id, message_id = %message_id, "Uploading ticket attachment");
 
-    // Read file from disk; the multipart/auth wiring is shared (see
+    let picks = &state.ticket_attachments;
+    let (path, file_name) = picks.resolve(&attachment, &account_id, std::time::Instant::now())?;
+    // Checked again on read: the file may have been swapped or grown since it
+    // was picked. The multipart/auth wiring is shared (see
     // `upload_attachment_bytes`) with the log-bundle command.
-    let path = std::path::Path::new(&file_path);
-    let file_bytes = tokio::fs::read(path)
-        .await
-        .map_err(|e| AppError::Other(format!("Failed to read attachment file: {e}")))?;
-
-    // `to_string_lossy` (not `to_str().unwrap_or("attachment")`) so a non-UTF-8
-    // final path component (legal on macOS/Linux) degrades to a recognizable
-    // lossy name keeping the extension, instead of collapsing every such file to
-    // the generic "attachment".
-    let file_name = filename.unwrap_or_else(|| {
-        path.file_name()
-            .map_or_else(|| "attachment".to_string(), |n| n.to_string_lossy().into_owned())
-    });
-
-    upload_attachment_bytes(&state, &account_id, &ticket_id, &message_id, file_bytes, file_name).await
+    let file_bytes = crate::utils::ticket_attachment::read_attachment(&path).await?;
+    let uploaded = upload_attachment_bytes(&state, &account_id, &ticket_id, &message_id, file_bytes, file_name).await?;
+    // Kept until now so a failed upload can be retried with the same pick.
+    picks.forget(&attachment);
+    Ok(uploaded)
 }
 
 /// Shared core for uploading attachment bytes to a ticket message.

@@ -14,7 +14,9 @@ import { Ticket as TicketIcon, DocumentUpload } from "@/components/ui/icons";
 import { SelectOptions } from "@/components/ui/select/SelectOptions";
 import { cn } from "@/lib/utils";
 import { getFilePartsFromFileName } from "@/app/lib/utils/getFilePartsFromFileName";
-import { selectFilePath } from "@/app/lib/utils/tauri";
+import { toast } from "sonner";
+import { pickTicketAttachment, type PickedAttachment } from "@/app/lib/tauri/support";
+import { errorMessage } from "@/app/lib/utils/errorUtils";
 import { ticketCategories } from "./ticketCategories";
 
 export interface CreateTicketData {
@@ -22,7 +24,7 @@ export interface CreateTicketData {
   priority: "low" | "normal" | "high" | "urgent";
   category: string;
   description: string;
-  attachment?: { path: string; name: string } | null;
+  attachment?: PickedAttachment | null;
   // When true, the backend bundles the app's recent (redacted) logs and
   // attaches them to the new ticket so support gets diagnostics up front.
   includeLogs: boolean;
@@ -86,10 +88,7 @@ const CreateTicketModal = forwardRef<CreateTicketModalRef, Props>(
       ""
     );
     const [description, setDescription] = useState("");
-    const [attachment, setAttachment] = useState<{
-      path: string;
-      name: string;
-    } | null>(null);
+    const [attachment, setAttachment] = useState<PickedAttachment | null>(null);
     // Opt-out (default on): most users benefit from sending logs, and the
     // backend redacts secrets before upload. They can untick to keep logs local.
     const [includeLogs, setIncludeLogs] = useState(true);
@@ -129,8 +128,12 @@ const CreateTicketModal = forwardRef<CreateTicketModalRef, Props>(
       // An images-only filter here made a user's own log/diagnostic zip
       // unselectable — the picker greys it out, so the attempt reads as "I sent
       // it and it never arrived" rather than as a rejection.
-      const selected = await selectFilePath(false);
-      if (selected) setAttachment(selected);
+      try {
+        const selected = await pickTicketAttachment();
+        if (selected) setAttachment(selected);
+      } catch (error) {
+        toast.error(errorMessage(error));
+      }
     };
 
     const handleRemoveAttachment = (e: React.MouseEvent) => {

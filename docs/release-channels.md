@@ -193,6 +193,47 @@ rather than merely broken — it is compiled into the binary, so no later releas
 can reach an install that already has it, and a manual reinstall is the only
 way back.
 
+### Rotating the key
+
+Every installed copy trusts exactly one key: the pubkey compiled into it. So a
+new key can only reach the fleet through a **bridge release**: a release that
+*carries* the new pubkey but is *signed* with the old private key, the only
+signature the installed copies accept. Everything after the bridge is signed
+with the new key. There is no revocation: until a copy installs the bridge, it
+keeps trusting the old key.
+
+1. **Make the key.** `pnpm tauri signer generate -w <path outside the repo>`,
+   with a password. Keep the private key and password with the other release
+   secrets; do not put either in CI yet.
+2. **Prepare the bridge PR** on `staging`:
+   - the new pubkey in `src-tauri/tauri.conf.json` (`plugins.updater.pubkey`);
+   - the pinned value in `tests/release_lane_pins.rs`
+     (`the_committed_updater_pubkey_is_the_one_every_lane_signs_with`);
+   - for this one release, `macos/verify-macos-artifacts.sh` must verify the
+     updater signature against the **old** pubkey. It reads the committed one,
+     which would fail the build, so the PR points that check at the outgoing
+     key, with a comment saying it is the bridge.
+3. **Ship the bridge on every auto-updating lane**, beta then production, with
+   `TAURI_SIGNING_PRIVATE_KEY` still the old key. Staging has no auto-update, so
+   its builds need nothing special.
+4. **Wait.** A copy that is offline or not opened until after step 5 cannot
+   verify any later update and has to be reinstalled by hand. Leave the bridge
+   as the newest release on both lanes for as long as practical.
+5. **Switch the signing secrets** (`TAURI_SIGNING_PRIVATE_KEY`,
+   `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`; shared by all three lanes) to the new
+   key, and revert the verify script to the committed pubkey in the same PR as
+   the next release. That release is the first one signed with the new key. Its
+   verify step proves the new key and the committed pubkey match.
+
+**If the private key leaks**, an attacker still has to get a manifest to the
+fleet: the update endpoints are this repository's GitHub releases over HTTPS
+(`release_channel.rs`). So revoke whatever could publish a release (tokens,
+workflow secrets, collaborator access) and check recent releases and
+`latest.json` files for anything not built by CI. Then run the rotation at once.
+The bridge has to be signed with the leaked key, since that is the only key the
+fleet trusts. A copy that installed the bridge rejects anything signed with the
+leaked key from then on; one that did not stays exposed until it does.
+
 **Migration cost, once:** a tester on a build signed with the retired staging
 key cannot auto-update onto the new one and installs the next DMG by hand. That
 is the same one-time cost the move to this repository already imposed, and it
