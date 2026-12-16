@@ -31,7 +31,7 @@ export interface LinkRule {
 
 const CARD_BUTTON = cn(
   "flex w-full items-center gap-3 px-3 py-2.5 text-left transition-colors",
-  "first:rounded-t-[12px] hover:bg-grey-90/60 dark:hover:bg-white/[0.04]",
+  "first:rounded-t-[12px] hover:bg-drive-row-active",
   FOCUS,
 );
 
@@ -165,7 +165,7 @@ export function RuleCards({
             <span
               className={cn(
                 "w-6 shrink-0 text-right text-xs font-medium",
-                rule.on ? "text-primary-50 dark:text-primary-brand-dark" : MUTED,
+                rule.on ? "text-drive-accent-link" : MUTED,
               )}
             >
               {rule.on === null ? "" : rule.on ? "On" : "Off"}

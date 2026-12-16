@@ -336,19 +336,16 @@ the tab counts and the rows read one answer). `useDriveMemberships` reads the ON
 query (`sharedDriveMembershipsQueryOptions`, also behind the row badges), refetched on mount;
 every leave and join (Manage access, the row menu, Settings, Sync locally) calls
 `refreshSharedWithMe`, which invalidates it and the folder-grant query. A page-private copy of
-the listing kept a drive just left from Manage access on screen, still opening it. Quiet underline tabs (`ui/tabs/UnderlineTabs`,
-the console's: All / Shared with you / Shared by you, count pills, roving tabindex with
-Left/Right/Home/End, short labels "With you" / "By you" below `@2xl` of the scroll area's
-container while the accessible name keeps the full label and count) show once BOTH kinds have
-answered and anything is listed, even with one kind, so an empty tab can say what goes there
+the listing kept a drive just left from Manage access on screen, still opening it. A filter pill (`SharedDrivesFilterMenu`,
+Drive web's: All / Shared with you / Shared by you, a count beside each choice) shows once BOTH kinds have
+answered and anything is listed, even with one kind, so an empty choice can say what goes there
 (`showSharedDrivesTabs`); with nothing either way they hide and the filter reads as All
 (`effectiveSharedDrivesFilter`). A kind that failed has no count pill, and neither does All
 (`sharedDrivesTabCount`): a "0" there would claim nothing is shared. "Total size:" / "File No:" sum the drives the current tab
 shows (`sharedDriveListTotals`: a drive nobody could size is left out, never counted as zero;
 all unknown is a dash; own drives from the drive listing, joined drives from
 `useSharedDriveStats`, folders from `useFolderGrantStatsList`, which shares the rows' cache
-keys); they sit on the right of the tabs row from `@2xl` and on their own line above it
-below that, and show only while the tab has rows (an empty or failed tab has none). One pager (`SHARED_DRIVES_PAGE_SIZE`, which is `DRIVE_LIST_PAGE_SIZE`, 10, the console's;
+keys); they sit beside the filter and show only while the tab has rows (an empty or failed tab has none). One pager (`SHARED_DRIVES_PAGE_SIZE`, which is `DRIVE_LIST_PAGE_SIZE`, 10, the console's;
 the Drive page's `FolderList` pages by the same constant, while Settings keeps the default
 `FOLDER_LIST_PAGE_SIZE`, 8, because "Shared with me" still sits under its list; `FolderList`
 keeps its page state on the clamped page, except while loading) windows the sequence own-then-joined (`sharedDrivesPageSlices`) on

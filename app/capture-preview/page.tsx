@@ -88,7 +88,7 @@ function isKeyboardFocus(el: Element): boolean {
 // The row is one primary that takes the room left (`flex-1`, `min-w-0`), a
 // compact secondary sized to its label (`shrink-0`) and at most one 32 pt
 // icon button; the rest of the actions live in the More menu.
-const ACTION = "flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-[8px] px-2.5 text-[12px]";
+const ACTION = "flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-[12px]";
 /** How often the card asks where the pointer is while it is up. */
 const POINTER_POLL_MS = 100;
 /**
@@ -99,10 +99,10 @@ const POINTER_POLL_MS = 100;
 const CARD_TIP = "data-card-tip";
 const PRIMARY_ACTION = `${ACTION} min-w-0 flex-1 ${GLASS_PRIMARY}`;
 const SECONDARY_ACTION = `${ACTION} shrink-0 bg-white/10 font-medium ${GLASS_BUTTON}`;
-const ICON_ACTION = `grid size-8 shrink-0 place-items-center rounded-[8px] bg-white/10 ${GLASS_BUTTON}`;
-const MENU_ITEM = `flex h-8 w-full items-center gap-2 whitespace-nowrap rounded-[7px] px-2.5 text-left text-[12px] ${GLASS_BUTTON}`;
+const ICON_ACTION = `grid size-8 shrink-0 place-items-center rounded-lg bg-white/10 ${GLASS_BUTTON}`;
+const MENU_ITEM = `flex h-8 w-full items-center gap-2 whitespace-nowrap rounded-chip px-2.5 text-left text-[12px] ${GLASS_BUTTON}`;
 /** The yes of a question that throws something away, red as the pill's. */
-const DANGER_ACTION = `${ACTION} min-w-0 flex-1 bg-[#D70015] font-semibold text-white hover:bg-[#b80012] disabled:opacity-40 ${GLASS_FOCUS}`;
+const DANGER_ACTION = `${ACTION} min-w-0 flex-1 bg-drive-danger-fill font-semibold text-white hover:bg-drive-danger-fill/90 disabled:opacity-40 ${GLASS_FOCUS}`;
 
 /** What the card asks before an action that cannot be undone. */
 type CardQuestion = "discard" | "revoke";
@@ -557,9 +557,9 @@ export default function CapturePreviewPage() {
               its percent: the visible line ticks with each update, which a
               screen reader would read out every time. */}
           <p className="flex items-center gap-1.5 text-[12px] leading-[18px] text-white/75">
-            {uploaded && <Check aria-hidden className="size-3.5 shrink-0 text-[#30D158]" />}
+            {uploaded && <Check aria-hidden className="size-3.5 shrink-0 text-drive-success" />}
             {waiting && <Clock aria-hidden className="size-3.5 shrink-0 text-white/60" />}
-            {failed && !waiting && <AlertCircle aria-hidden className="size-3.5 shrink-0 text-[#FF453A]" />}
+            {failed && !waiting && <AlertCircle aria-hidden className="size-3.5 shrink-0 text-drive-danger-solid" />}
             <span aria-hidden className="truncate">
               {view.text}
             </span>
@@ -590,7 +590,7 @@ export default function CapturePreviewPage() {
               {CARD_QUESTION[asking].text}
             </p>
           ) : copyFailed ? (
-            <p role="alert" className="truncate text-[11.5px] leading-4 text-[#FF8A80]" data-testid="capture-copy-failed">
+            <p role="alert" className="truncate text-[11.5px] leading-4 text-drive-danger" data-testid="capture-copy-failed">
               Couldn&apos;t copy the link.
             </p>
           ) : desktopNote ? (
@@ -600,7 +600,7 @@ export default function CapturePreviewPage() {
               role={desktopNote.failed ? "alert" : "status"}
               data-card-tip="desktop"
               {...tipProps("desktop", { label: desktopNote.text })}
-              className={`truncate text-[11.5px] leading-4 ${desktopNote.failed ? "text-[#FF8A80]" : "text-white/85"}`}
+              className={`truncate text-[11.5px] leading-4 ${desktopNote.failed ? "text-drive-danger" : "text-white/85"}`}
               data-testid="capture-desktop-note"
             >
               {desktopNote.text}
@@ -644,7 +644,7 @@ export default function CapturePreviewPage() {
               aria-label="Upload progress"
             >
               <div
-                className={`h-full rounded-full bg-[#3167DD] transition-[width] duration-300 motion-reduce:transition-none ${
+                className={`h-full rounded-full bg-drive-accent transition-[width] duration-300 motion-reduce:transition-none ${
                   percent === null ? "w-1/4 animate-pulse motion-reduce:animate-none" : ""
                 }`}
                 style={percent === null ? undefined : { width: `${Math.max(4, percent)}%` }}
@@ -806,7 +806,7 @@ export default function CapturePreviewPage() {
                   ref={menu}
                   role="menu"
                   aria-label="More"
-                  className={`absolute bottom-10 right-0 z-10 min-w-[170px] rounded-[10px] p-1 ${GLASS_PANEL}`}
+                  className={`absolute bottom-10 right-0 z-10 min-w-[170px] rounded-field p-1 ${GLASS_PANEL}`}
                 >
                   {canEdit && (
                     <button

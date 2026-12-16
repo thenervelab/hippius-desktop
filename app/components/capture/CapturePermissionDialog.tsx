@@ -3,9 +3,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { useAtom, useAtomValue } from "jotai";
 import { toast } from "sonner";
-import { MonitorSmartphone } from "lucide-react";
 
-import { FramedDialog } from "@/components/ui/FramedDialog";
+import Dialog from "@/components/ui/Dialog";
 import { Button } from "@/components/ui/button";
 import { captureDialogAtom, capturePermissionPaneAtom } from "@/app/lib/capture/captureFlow";
 import {
@@ -24,8 +23,7 @@ const FALLBACK_PANE = "Screen Recording";
 /** What the last press did, for the line under the steps. */
 type Notice = "prompted" | "resetFailed" | null;
 
-const TEXT = "text-sm text-grey-50 dark:text-grey-dark-600";
-const BUTTON = "h-[44px] min-w-[10rem] flex-1 rounded-[6px] text-sm font-medium";
+const TEXT = "text-body-03 text-drive-text-muted";
 
 /**
  * macOS Screen Recording, explained before it is needed rather than after a
@@ -98,13 +96,27 @@ export default function CapturePermissionDialog() {
   const firstAsk = status?.state === "notAsked";
 
   return (
-    <FramedDialog
+    <Dialog
       open={open}
       onClose={close}
       title="Allow screen recording"
-      icon={<MonitorSmartphone className="size-4 text-white" />}
+      footer={
+        <>
+          {stale ? (
+            <Button variant="secondary" size="xs" onClick={allowAgain}>
+              Allow again
+            </Button>
+          ) : (
+            <Button variant="secondary" size="xs" onClick={allow}>
+              {firstAsk ? "Allow" : "Open System Settings"}
+            </Button>
+          )}
+          <Button variant="primary" size="xs" onClick={relaunch}>
+            Relaunch Hippius
+          </Button>
+        </>
+      }
     >
-      <div className="flex flex-col gap-5">
         {stale ? (
           <div className="flex flex-col gap-2">
             <p className={TEXT}>
@@ -112,17 +124,17 @@ export default function CapturePermissionDialog() {
               holding an old entry for Hippius that it won&apos;t apply.
             </p>
             <p className={TEXT}>
-              In <span className="font-semibold">{pane}</span>, remove Hippius with the minus button, then press
+              In <span className="font-medium text-drive-text">{pane}</span>, remove Hippius with the minus button, then press
               Allow again. Allow again can also remove it for you.
             </p>
           </div>
         ) : (
           <ol className={`flex list-decimal flex-col gap-2 pl-5 ${TEXT}`}>
             <li>
-              Open <span className="font-semibold">System Settings → Privacy &amp; Security → {pane}</span>.
+              Open <span className="font-medium text-drive-text">System Settings → Privacy &amp; Security → {pane}</span>.
             </li>
             <li>
-              Switch <span className="font-semibold">Hippius</span> on.
+              Switch <span className="font-medium text-drive-text">Hippius</span> on.
             </li>
             <li>Relaunch Hippius. macOS only applies the change after a restart.</li>
           </ol>
@@ -142,27 +154,11 @@ export default function CapturePermissionDialog() {
         )}
 
         {status?.adHocSigned && (
-          <p className="text-xs text-grey-60 dark:text-grey-dark-500">
+          <p className="text-body-04 text-drive-text-subtle">
             This copy of Hippius was built without a signing certificate, so macOS treats every new build as a new app
             and asks again.
           </p>
         )}
-
-        <div className="flex flex-wrap gap-3">
-          {stale ? (
-            <Button variant="defaultStable" size="auto" onClick={allowAgain} className={BUTTON}>
-              Allow again
-            </Button>
-          ) : (
-            <Button variant="defaultStable" size="auto" onClick={allow} className={BUTTON}>
-              {firstAsk ? "Allow" : "Open System Settings"}
-            </Button>
-          )}
-          <Button variant="primary" size="auto" onClick={relaunch} className={BUTTON}>
-            Relaunch Hippius
-          </Button>
-        </div>
-      </div>
-    </FramedDialog>
+    </Dialog>
   );
 }

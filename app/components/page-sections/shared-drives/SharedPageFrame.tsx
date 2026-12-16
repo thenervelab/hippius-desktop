@@ -11,25 +11,22 @@ import { SHARED_DRIVES_DOCS_URL } from "./sharedDrivesCopy";
 export const SHARED_TITLE = "Shared";
 
 /**
- * The Shared page around either of its lists, as on the Drive web app: the
- * title with the page's action, then the two tabs with the list's own
- * controls on the right, then the list.
+ * The head of either Shared page, as on the Drive web app: the title with the
+ * page's action, then the two tabs with the list's own controls on the right.
  */
-export default function SharedPageFrame({
+export function SharedPageHead({
   tab,
   actions,
   controls,
-  children,
 }: {
   tab: SharedSectionTab;
   /** At the right of the title, such as "Share a drive". */
   actions?: ReactNode;
   /** At the right of the tabs: a filter, totals, refresh. */
   controls?: ReactNode;
-  children: ReactNode;
 }) {
   return (
-    <div className="flex w-full flex-col px-3 pb-6">
+    <div className="flex w-full flex-col px-3">
       <div className="flex min-h-14 flex-wrap items-center justify-between gap-3 py-2 pl-1">
         <div className="flex items-center gap-2">
           <h1 className="text-title text-drive-text">{SHARED_TITLE}</h1>
@@ -50,7 +47,19 @@ export default function SharedPageFrame({
           <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-2">{controls}</div>
         ) : null}
       </div>
-      {children}
     </div>
+  );
+}
+
+/** The head with the list under it. */
+export default function SharedPageFrame({
+  children,
+  ...head
+}: Parameters<typeof SharedPageHead>[0] & { children: ReactNode }) {
+  return (
+    <>
+      <SharedPageHead {...head} />
+      <div className="w-full px-3 pb-6">{children}</div>
+    </>
   );
 }

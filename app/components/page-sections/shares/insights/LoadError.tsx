@@ -12,7 +12,7 @@ export function LoadError({ line, onRetry }: { line: string; onRetry: () => void
   return (
     <div role="alert" className="flex flex-wrap items-center gap-2">
       <p className={cn("text-sm", MUTED)}>{line}</p>
-      <Button variant="defaultStable" size="sm" onClick={onRetry}>
+      <Button variant="secondary" size="compact" onClick={onRetry}>
         Try again
       </Button>
     </div>

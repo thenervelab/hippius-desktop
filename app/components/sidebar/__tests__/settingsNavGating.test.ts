@@ -11,10 +11,10 @@ import { BILLING_ROUTE } from "@/app/lib/routes";
 // Minimal fixture — sections only, like the real settingsNavItems shape but
 // without icons (the filter never touches them).
 const items = [
-  { section: "sync", label: "Sync & Storage" },
+  { section: "sync", label: "Synced folders" },
   { section: "security", label: "Security" },
-  { section: "vpn", label: "VPN Settings" },
-  { section: "customize-rpc", label: "Customize RPC" },
+  { section: "vpn", label: "VPN" },
+  { section: "network", label: "Network" },
 ];
 
 const labels = (out: typeof items) => out.map((i) => i.section);
@@ -25,7 +25,7 @@ describe("filterSettingsNavItems", () => {
       vpnEnabled: false,
       apiTokenEnabled: true,
     });
-    expect(labels(out)).toEqual(["sync", "security", "customize-rpc"]);
+    expect(labels(out)).toEqual(["sync", "security", "network"]);
   });
 
   it("keeps every entry when the flags are on", () => {
@@ -96,9 +96,33 @@ describe("resolveSettingsSection", () => {
     expect(resolveSettingsSection("security", allOff)).toBe("security");
   });
 
-  it("defaults when no section is named", () => {
+  // The first screen holds the short everyday choices, "Skip Trash when
+  // deleting" among them, which nobody found under pages of drives.
+  it("defaults to General when no section is named", () => {
+    expect(DEFAULT_SETTINGS_SECTION).toBe("general");
+    expect(resolveSettingsSection("", allOn)).toBe(DEFAULT_SETTINGS_SECTION);
     expect(resolveSettingsSection(null, allOn)).toBe(DEFAULT_SETTINGS_SECTION);
     expect(resolveSettingsSection(undefined, allOn)).toBe(DEFAULT_SETTINGS_SECTION);
+  });
+});
+
+/**
+ * Old addresses are bookmarked and restored at launch, so a renamed section
+ * opens where its settings are now, and `sync` still opens the folders.
+ */
+describe("the sections' old names", () => {
+  const flags = { vpnEnabled: false, apiTokenEnabled: false };
+
+  it("opens each where its settings are now", () => {
+    expect(resolveSettingsSection("appearance", flags)).toBe("general");
+    expect(resolveSettingsSection("customize-rpc", flags)).toBe("network");
+    expect(resolveSettingsSection("sync", flags)).toBe("sync");
+  });
+
+  it("opens the default for a name that was never a section", () => {
+    for (const section of ["nope", "constructor", "toString"]) {
+      expect(resolveSettingsSection(section, flags)).toBe(DEFAULT_SETTINGS_SECTION);
+    }
   });
 });
 
@@ -140,8 +164,8 @@ describe("the Screenshots & Recording entry", () => {
 /**
  * A section that left Settings for a page of its own keeps its old address
  * working: `?section=` is bookmarked, restored at launch and saved in
- * notification rows, and falling back to Sync & Storage would read as the
- * link being broken.
+ * notification rows, and falling back to General would read as the link
+ * being broken.
  */
 describe("movedSettingsSectionRoute", () => {
   it("sends billing to the Plans & Billing page", () => {

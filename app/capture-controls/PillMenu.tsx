@@ -93,7 +93,7 @@ function Row({
       onClick={() => {
         if (!disabled) onSelect();
       }}
-      className={`flex w-full items-center gap-2 rounded-[6px] px-2.5 py-1.5 text-left text-[13px] text-white/90 hover:bg-white/10 focus-visible:bg-white/10 ${GLASS_FOCUS}`}
+      className={`flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[13px] text-drive-text-body hover:bg-white/10 focus-visible:bg-white/10 ${GLASS_FOCUS}`}
     >
       <span className="grid size-4 shrink-0 place-items-center">
         {checked && <Check className="size-3.5" aria-hidden />}
@@ -182,7 +182,7 @@ export function PillMenu({
   return (
     <div className="flex w-full justify-center px-2 py-1">
       <div
-        className={`max-h-[288px] w-72 overflow-y-auto rounded-[12px] p-1.5 ${GLASS_PANEL}`}
+        className={`max-h-[288px] w-72 overflow-y-auto rounded-panel p-1.5 ${GLASS_PANEL}`}
       >
         <div
           ref={ref}
@@ -193,7 +193,7 @@ export function PillMenu({
           }
           aria-busy={busy || (switches && devices === null)}
           onKeyDown={onKeyDown}
-          className={`rounded-[8px] ${GLASS_FOCUS}`}
+          className={`rounded-lg ${GLASS_FOCUS}`}
         >
           {sizes && camera && (
             <>
