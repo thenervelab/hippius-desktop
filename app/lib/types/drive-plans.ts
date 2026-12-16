@@ -1,3 +1,5 @@
+import { formatDay } from "@/app/lib/utils/formatters/formatDate";
+
 /**
  * Drive storage plans (`/api/drive/...`).
  *
@@ -234,12 +236,7 @@ export function nextChargeDate(sub: DriveSubscription | undefined): Date | null 
 export function formatNextCharge(sub: DriveSubscription | undefined): string | null {
   const date = nextChargeDate(sub);
   if (!date) return null;
-  return date.toLocaleDateString(undefined, {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    timeZone: "UTC",
-  });
+  return formatDay(new Date(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
 }
 
 /** Where a subscription has to be managed, for the rails we cannot touch. */

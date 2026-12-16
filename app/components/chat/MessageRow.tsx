@@ -24,7 +24,8 @@ import CustomTooltip from "@/components/chat/ChatTooltip";
 import { cancelSend, deleteMessage, retrySend, toggleReaction } from "@/lib/chat/actions";
 import { eventPermalink, findRoomByIdOrAlias } from "@/lib/chat/rooms";
 import { eventPreview } from "@/lib/chat/threads";
-import { attachmentCaption, attachmentOf, canEdit, canRedact, formatTime, messageBody, reactionsFor, readersOf, sendStateOf } from "@/lib/chat/timeline";
+import { formatDate, formatTime } from "@/app/lib/utils/formatters/formatDate";
+import { attachmentCaption, attachmentOf, canEdit, canRedact, messageBody, reactionsFor, readersOf, sendStateOf } from "@/lib/chat/timeline";
 import { cn } from "@/lib/utils";
 
 interface MessageRowProps {
@@ -139,7 +140,7 @@ function MessageRowInner({ client, room, event, groupStart, tick, highlighted, t
   ];
 
   const time = formatTime(event.getTs());
-  const fullDate = new Date(event.getTs()).toLocaleString();
+  const fullDate = formatDate(new Date(event.getTs()));
 
   return (
     <div
