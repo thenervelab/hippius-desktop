@@ -1,3 +1,5 @@
+import { REFERRALS_FEATURE_ENABLED } from "@/app/lib/featureFlags";
+
 export interface SwipeSlide {
   title: string;
   description: string;
@@ -54,6 +56,17 @@ export const SHARE_TRACK_SLIDE: SwipeSlide = {
   cropX: -6,
 };
 
+export const REFERRALS_SLIDE: SwipeSlide = {
+  title: "Referrals",
+  description:
+    "Invite friends and earn Account Balance every time they use Hippius. Your balance goes straight toward your storage.",
+  gif: "/assets/signin/5-light.gif",
+  gifDark: "/assets/signin/5-dark.gif",
+  durationMs: 7100,
+  cropX: -10,
+};
+
+/** The slides follow the app: Referrals shows only while the app offers it. */
 export const SWIPE_CONTENT: SwipeSlide[] = [
   {
     title: "Distributed storage",
@@ -82,13 +95,5 @@ export const SWIPE_CONTENT: SwipeSlide[] = [
     cropX: 0,
   },
   ...(SHARE_TRACK_SLIDE_ENABLED ? [SHARE_TRACK_SLIDE] : []),
-  {
-    title: "Referrals",
-    description:
-      "Invite friends and earn Account Balance every time they use Hippius. Your balance goes straight toward your storage.",
-    gif: "/assets/signin/5-light.gif",
-    gifDark: "/assets/signin/5-dark.gif",
-    durationMs: 7100,
-    cropX: -10,
-  },
+  ...(REFERRALS_FEATURE_ENABLED ? [REFERRALS_SLIDE] : []),
 ];
