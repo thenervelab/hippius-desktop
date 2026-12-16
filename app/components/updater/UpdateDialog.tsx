@@ -1,7 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
-import * as Dialog from "@radix-ui/react-dialog";
+import { useEffect, useRef, useState } from "react";
 import { useAtomValue } from "jotai";
 import {
   checkForUpdate,
@@ -16,18 +15,10 @@ import { relaunch } from "@tauri-apps/plugin-process";
 import { getUpdateInstallPlan } from "@/app/components/updater/updateInstallPlan";
 import { getVersion as getAppVersion } from "@tauri-apps/api/app";
 import { toast } from "sonner";
-import { X } from "lucide-react";
-import { AnimatePresence, motion } from "framer-motion";
+import { Loader2 } from "lucide-react";
 
-import { Icons } from "@/components/ui";
-import { HippiusLogo } from "@/components/ui/icons";
-import { HippiusBrandMark } from "@/components/ui/HippiusBrandMark";
+import Dialog from "@/components/ui/Dialog";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
-import {
-  TITLEBAR_BAND_H_44,
-  titlebarClearanceClass,
-} from "@/app/lib/utils/platformChrome";
 
 import {
   closeUpdateDialog,
@@ -40,30 +31,20 @@ import {
 import BasicMarkdown from "./BasicMarkdown";
 import { UPDATE_FAILED_FALLBACK } from "./checkForUpdates";
 import { AUTO_RESTART_DELAY_MS, startRestartWhenDone } from "./autoRestart";
+import {
+  MOCK_TOTAL_BYTES,
+  MOCK_UPDATE,
+  MOCK_VERSION,
+} from "./updateDialogMock";
 
-/* Dev-only mock data. Used when the dev panel forces a state — the
- * real `update` object is null when no update is actually available,
- * so we substitute this so the "available" / "downloading" previews
- * can show realistic version / release-notes / byte-counter content.
- * Stripped at build time because `IS_DEV` short-circuits the path. */
+/* Dev-only: the dev panel can force a state, and the preview data lives in
+ * updateDialogMock.ts. Every read sits behind this gate, so the preview path
+ * drops out of production builds. */
 const IS_DEV = process.env.NODE_ENV === "development";
-const MOCK_VERSION = "0.4.1.3";
-const MOCK_TOTAL_BYTES = 12 * 1024 * 1024; // 12 MB
-const MOCK_BODY = `## What's New
-
-We've made a couple of improvements to the Drive experience that have been bugging users for a while.
-
-## Improvements
-
-**Files and folders now sort the way you'd expect** Files and folders in My Drive are now sorted the same way macOS Finder sorts them. Symbols and underscores come first, then numbered files in the right order (so \`file9\` shows before \`file10\`), then everything else alphabetically.
-
-**Filter dropdowns now open in the right place** Clicking the File Type, Size, or other filters now opens the menu anchored to the trigger button instead of jumping to the corner of the screen.`;
 
 /* Unified update dialog replacing the previous UpdateDownloadDialog +
- * CheckForUpdateDialog pair. Full-screen overlay that mimics the login
- * page chrome (AuthLayout) — 42% left pane carrying the Hippius brand
- * illustration, 58% right pane carrying a compact state card. Six
- * lifecycle states share the same card chrome:
+ * CheckForUpdateDialog pair. One centred Dialog card; the lifecycle states
+ * share it:
  *
  *   checking → available → downloading → installing → restarting
  *                                                   ↘ waiting (something would be lost)
@@ -142,122 +123,44 @@ function useSmoothNumber(target: number, durationMs = 450): number {
   return value;
 }
 
-/* Vertical-bar progress indicator matching Figma — fixed 4px wide,
- * 24px tall bars with a 2px gap, filling left-to-right. 72 bars tiles
- * across the card's ~432px content width at exactly 4px each. Active
- * bars use the primary blue; the rest stay neutral grey. Per-bar
- * transition uses `ease-out` so the leading edge "lights up" gently
- * instead of snapping when the smoothed progress nudges it past the
- * next threshold. */
+/* A thin accent bar on a muted track. The fill follows the smoothed
+ * progress, so the bar and the percentage share one motion. */
 function ProgressBar({ progress }: { progress: number }) {
-  const totalBars = 72;
   const clamped = Math.max(0, Math.min(100, progress));
-  const activeBars = Math.round((clamped / 100) * totalBars);
   return (
-    <div className="flex h-6 w-full items-stretch gap-[2px] overflow-hidden">
-      {Array.from({ length: totalBars }, (_, i) => (
-        <div
-          key={i}
-          className={cn(
-            "h-full w-1 shrink-0 rounded-[1px] transition-colors duration-300 ease-out",
-            i < activeBars
-              ? "bg-primary-50 dark:bg-primary-65"
-              : "bg-[#E9E9E9] dark:bg-[#1E1E1E]",
-          )}
-        />
-      ))}
+    <div
+      role="progressbar"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={Math.round(clamped)}
+      className="h-1.5 w-full overflow-hidden rounded-full bg-drive-muted"
+    >
+      <div
+        className="h-full rounded-full bg-drive-accent"
+        style={{ width: `${clamped}%` }}
+      />
     </div>
   );
 }
 
-/* Per-state pill chip rendered above the title. Background, icon and
- * label all vary; the chrome (rounded-full, tracking, font-size) stays
- * uniform so the card reads as one component across states. */
-function StatePill({ status }: { status: Status }) {
-  type PillCfg = {
-    label: string;
-    bg: string;
-    text: string;
-    icon?: React.ReactNode;
-  };
-
-  const cfg: PillCfg = (() => {
-    switch (status) {
-      case "checking":
-        return {
-          label: "Checking",
-          bg: "bg-primary-50",
-          text: "text-white",
-        };
-      case "available":
-        return {
-          label: "Update Available",
-          bg: "bg-primary-50",
-          text: "text-white",
-        };
-      case "no-update":
-        return {
-          label: "Version is Up to Date",
-          bg: "bg-primary-50",
-          text: "text-white",
-        };
-      case "downloading":
-      case "installing":
-        return {
-          label: "Update in Progress",
-          bg: "bg-warning-50",
-          text: "text-white",
-          icon: (
-            <Icons.Refresh
-              className="size-2.5 animate-spin"
-              strokeWidth={2}
-            />
-          ),
-        };
-      case "restarting":
-      case "waiting":
-      case "complete":
-        return {
-          label: "Update Completed",
-          bg: "bg-[#04C870]",
-          text: "text-white",
-          icon: (
-            <Icons.TickCircle className="size-2.5" strokeWidth={2} />
-          ),
-        };
-      case "error":
-        return {
-          label: "Update Failed",
-          bg: "bg-error-50",
-          text: "text-white",
-        };
-    }
-  })();
-
+function Spinner({ testId }: { testId?: string }) {
   return (
-    <span
-      className={cn(
-        "inline-flex h-[19px] items-center gap-[4px] rounded-full px-[7px] py-[3px] text-[10px] font-medium leading-[12.37px] tracking-[-0.2px]",
-        cfg.bg,
-        cfg.text,
-      )}
+    <div
+      className="flex w-full items-center justify-center py-2"
+      role="status"
+      aria-live="polite"
+      data-testid={testId}
     >
-      {cfg.icon}
-      <span>{cfg.label}</span>
-    </span>
+      <Loader2
+        aria-hidden="true"
+        className="size-6 animate-spin text-drive-accent motion-reduce:animate-none"
+      />
+    </div>
   );
 }
 
 export default function UpdateDialog() {
   const open = useAtomValue(updateDialogOpenAtom, { store: updateStore });
-
-  const [isMac, setIsMac] = useState(false);
-  useEffect(() => {
-    if (typeof navigator === "undefined") return;
-    const platform = (navigator.platform || "").toLowerCase();
-    const ua = (navigator.userAgent || "").toLowerCase();
-    setIsMac(platform.includes("mac") || ua.includes("mac os"));
-  }, []);
 
   const [status, setStatus] = useState<Status>("checking");
   const [errorDetail, setErrorDetail] = useState<string>("");
@@ -293,17 +196,7 @@ export default function UpdateDialog() {
   const effectiveStatus: Status = devForced ?? status;
   const effectiveUpdate: AvailableUpdate | null =
     devForced === "available" || devForced === "downloading"
-      ? {
-          version: MOCK_VERSION,
-          currentVersion: MOCK_VERSION,
-          notes: MOCK_BODY,
-          channel: "production",
-          installInPlace: true,
-          releasePageUrl:
-            "https://github.com/thenervelab/hippius-desktop/releases/latest",
-          manualInstallHint:
-            "Download the installer from https://github.com/thenervelab/hippius-desktop/releases/latest and run it.",
-        }
+      ? MOCK_UPDATE
       : update;
   const effectiveDownloadProgress =
     devForced === "downloading" ? forcedProgress : downloadProgress;
@@ -342,6 +235,16 @@ export default function UpdateDialog() {
     effectiveStatus === "restarting" ||
     effectiveStatus === "waiting" ||
     effectiveStatus === "complete";
+
+  // The card is a reload-safe dialog except while an install would be cut
+  // off. Dialog takes no attributes, so a marker inside it finds the card.
+  // A callback ref, because the card mounts a pass after this component.
+  const markReloadSafe = (marker: HTMLSpanElement | null) => {
+    const card = marker?.closest('[role="dialog"]');
+    if (!card) return;
+    if (isInProgress) card.removeAttribute("data-reload-safe");
+    else card.setAttribute("data-reload-safe", "");
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -535,37 +438,53 @@ export default function UpdateDialog() {
 
   if (!open) return null;
 
-  // Title varies per state. Body text below the title also varies but
-  // is generated inline next to its consumers so each state's content
-  // reads as a single block.
   const title = (() => {
     switch (effectiveStatus) {
       case "checking":
         return "Checking for updates";
       case "available":
-        return "New Update Available!";
+        return "Update available";
       case "downloading":
-        return "Please Wait While Your Update Is Downloading";
+        return "Downloading the update";
       case "installing":
-        return "Please Wait While Your Update Is Installed";
+        return "Installing the update";
       case "restarting":
         return "Restarting Hippius";
       case "waiting":
-        return "Update Installed";
+        return "Update installed";
       case "complete":
-        return "Update Has Been Successfully Installed";
+        return "Update installed";
       case "no-update":
-        return "No Update is Available At The Moment";
+        return "You are up to date";
       case "error":
         return "Something went wrong";
     }
   })();
 
-  // Whether the card has a primary CTA below the body. "checking",
-  // "downloading", "installing" deliberately have no CTA.
   const installPlan = effectiveUpdate
     ? getUpdateInstallPlan(effectiveUpdate)
     : { kind: "in-place" as const };
+
+  const subtitle = (() => {
+    switch (effectiveStatus) {
+      case "available":
+        return installPlan.kind === "manual"
+          ? installPlan.hint
+          : `Version ${effectiveUpdate?.version} is ready to install.`;
+      case "no-update":
+        return `Version ${effectiveCurrentVersion || "—"}. Check again later to stay current.`;
+      case "error":
+        return errorDetail || UPDATE_FAILED_FALLBACK;
+      case "restarting":
+        return "Hippius is restarting to finish the update.";
+      case "waiting":
+        return "Hippius needs to restart to finish the update.";
+      case "complete":
+        return "Restart Hippius to finish the update.";
+      default:
+        return undefined;
+    }
+  })();
 
   const cta = (() => {
     switch (effectiveStatus) {
@@ -587,375 +506,110 @@ export default function UpdateDialog() {
     }
   })();
 
-  return (
-    <Dialog.Root
-      open={open}
-      onOpenChange={(next) => !next && resetAndClose()}
-    >
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-[10000] bg-black/30 backdrop-blur-[8px] dark:bg-black/60 animate-fade-in-0.2" />
-        <Dialog.Content
-          aria-describedby={undefined}
-          // A reload re-runs the startup update check, which opens this dialog
-          // again, so an idle-memory reload may go ahead over it, except
-          // while a download or install would be cut off (useIdleWebviewReload).
-          data-reload-safe={isInProgress ? undefined : ""}
-          onEscapeKeyDown={(e) => {
-            if (isInProgress) e.preventDefault();
-          }}
-          onPointerDownOutside={(e) => {
-            // Radix's PointerDownOutsideEvent is a CustomEvent — its
-            // `target` is the dispatch target (an internal element),
-            // NOT the actual click target. To check whether the user
-            // clicked the dev panel, we have to dig into
-            // `detail.originalEvent.target`.
-            const original = (
-              e as unknown as CustomEvent<{ originalEvent: PointerEvent }>
-            ).detail?.originalEvent?.target as HTMLElement | null;
-            if (original?.closest("[data-update-dev-panel]")) {
-              e.preventDefault();
-              return;
-            }
-            if (isInProgress) e.preventDefault();
-          }}
-          className="fixed inset-0 z-[10001] flex outline-none"
+  const footer = cta ? (
+    <>
+      {effectiveStatus === "waiting" && (
+        <Button
+          type="button"
+          variant="plain"
+          size="compact"
+          onClick={() => void restartNow()}
         >
-          <Dialog.Title className="sr-only">{title}</Dialog.Title>
+          Restart now
+        </Button>
+      )}
+      <Button
+        type="button"
+        variant="primary"
+        size="compact"
+        onClick={cta.onClick}
+      >
+        {cta.label}
+      </Button>
+    </>
+  ) : undefined;
 
-          {/* Full-screen background — matches the login page. */}
-          <div className="fixed inset-0 bg-cover bg-center bg-no-repeat bg-[url('/logged-out-app-background.png')] dark:bg-[url('/logged-out-app-background-dark.png')]" />
+  return (
+    <Dialog
+      open={open}
+      onClose={resetAndClose}
+      // While the install runs there is no close button, only the title and
+      // the progress; Escape and a click outside do nothing either.
+      header={isInProgress ? "center" : "start"}
+      title={title}
+      subtitle={subtitle}
+      footer={footer}
+      layer="top"
+      onEscapeKeyDown={(e) => {
+        if (isInProgress) e.preventDefault();
+      }}
+    >
+      {/* Marks the card reload-safe while nothing is downloading, as before:
+          a reload re-runs the startup update check, which opens this dialog
+          again (useIdleWebviewReload). */}
+      <span ref={markReloadSafe} hidden />
 
-          {/* AuthLayout-mirrored shell. 42% left = brand panel,
-              58% right = compact state card. */}
-          <main className="relative h-full w-full flex items-stretch p-[min(0.25rem,4px)]">
-            {/* LEFT PANE — Hippius wordmark + static illustration.
-                Same recipe as LeftCarouselPanel minus the swiper and
-                pagination dots, per "no carousel/crowd at the bottom". */}
-            <div className="w-[42%] shrink-0 grow-0 h-full">
-              <div className="relative w-full h-full rounded-[11px] bg-grey-light-200 dark:bg-black-500 overflow-hidden flex flex-col">
-                {/* Title bar — Hippius logo + wordmark, mac-aware
-                    spacing so it slots in beside the traffic-light dots
-                    on macOS. Mirrors AuthTitleBar. */}
-                <div
-                  data-tauri-drag-region
-                  className={cn(
-                    "relative z-10 flex items-center w-full select-none shrink-0",
-                    TITLEBAR_BAND_H_44,
-                    titlebarClearanceClass(isMac),
-                  )}
-                >
-                  <div className="flex items-center gap-[8px] px-[4px] py-[5px] rounded-[9px] pointer-events-none">
-                    <HippiusBrandMark />
-                  </div>
-                </div>
+      {effectiveStatus === "checking" && <Spinner />}
 
-                {/* Illustration — dedicated laptop-with-chip render
-                    from /public/assets/update-app. Light + dark
-                    variants swap via the `dark:` class toggle so the
-                    illustration stays legible against either card
-                    surface. */}
-                <div className="flex-1 min-h-0 w-full relative overflow-hidden">
-                  <img
-                    src="/assets/update-app/laptop.png"
-                    alt="Hippius update"
-                    className="absolute left-0 top-1/2 -translate-y-[57%] w-full h-auto block select-none pointer-events-none dark:hidden"
-                    draggable={false}
-                  />
-                  <img
-                    src="/assets/update-app/laptop-dark.png"
-                    alt="Hippius update"
-                    className="absolute left-0 top-1/2 -translate-y-[57%] w-full h-auto hidden select-none pointer-events-none dark:block"
-                    draggable={false}
-                  />
-                </div>
-              </div>
-            </div>
+      {effectiveStatus === "restarting" && (
+        <>
+          <Spinner testId="update-restarting" />
+          <span className="sr-only">Restarting…</span>
+        </>
+      )}
 
-            {/* RIGHT PANE — compact state card centered both axes. */}
-            <div className="w-[58%] shrink-0 grow-0 h-full flex items-center justify-center px-[min(2rem,32px)] py-6">
-              <motion.div
-                initial={{ opacity: 0, y: 12, scale: 0.98 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
-                className="relative w-full max-w-[480px]"
-              >
-                {/* Card */}
-                <div className="relative flex flex-col items-stretch gap-[26px] rounded-[12px] bg-white p-6 shadow-[0px_14px_31px_0px_rgba(0,0,0,0.06),0px_56px_56px_0px_rgba(0,0,0,0.05)] dark:bg-[#161616] dark:shadow-[0px_14px_31px_0px_rgba(0,0,0,0.4)]">
-                  {/* Close button — anchored inside the card at top-right.
-                      Hidden during install so users can't bail mid-write. */}
-                  {!isInProgress && (
-                    <Dialog.Close asChild>
-                      <button
-                        aria-label="Close"
-                        className="absolute right-4 top-4 z-10 text-[#0a0a0a] hover:text-[#737373] dark:text-white dark:hover:text-[#a3a3a3] transition-colors"
-                      >
-                        <X className="size-5" />
-                      </button>
-                    </Dialog.Close>
-                  )}
-                  {/* Header — logo decoration + pill + title + subtitle */}
-                  <div className="flex w-full flex-col items-center gap-[12px]">
-                    {/* Logo + grid decoration. The Decoration component
-                        paints a 56×56 brand-blue grid revealed inside
-                        an elliptical mask. It draws no surface colors —
-                        the card itself shows through wherever the mask
-                        hides — so the same SVG works in light and dark
-                        mode without any theme-aware classes.
+      {effectiveStatus === "waiting" && (
+        <ul
+          className="flex w-full flex-col gap-1.5 text-body-03 text-drive-text"
+          data-testid="update-restart-blockers"
+        >
+          {blockers.map((b) => (
+            <li key={b.kind} className="flex items-start gap-2">
+              <span
+                aria-hidden="true"
+                className="mt-[7px] inline-block size-1.5 shrink-0 rounded-full bg-drive-warning"
+              />
+              <span>{b.line}</span>
+            </li>
+          ))}
+        </ul>
+      )}
 
-                        The brand mark sits directly on the grid as the
-                        outlined blue Hippius logo, like the login tiles — never on
-                        a filled blue badge. The solid-blue badge is
-                        reserved for the bridge dialog and the OS tray
-                        icon; every other surface shows this bare mark. */}
-                    <div className="relative flex size-14 items-center justify-center">
-                      <Icons.Decoration className="absolute inset-0 size-full" />
-                      <HippiusLogo className="relative size-8" />
-                    </div>
+      {effectiveStatus === "available" && effectiveUpdate?.notes && (
+        <div className="flex w-full flex-col gap-2">
+          <span className="text-body-03 text-drive-text">Release notes</span>
+          <div className="max-h-[220px] overflow-y-auto pr-1 text-body-03 text-drive-text-muted">
+            <BasicMarkdown text={effectiveUpdate.notes} />
+          </div>
+        </div>
+      )}
 
-                    {/* Pill + title + subtitle — crossfaded as a unit
-                        on each state change. Keying by status means
-                        all three swap together so the header reads as
-                        one beat instead of three independent flickers. */}
-                    <div className="flex w-full flex-col items-center gap-[8px] text-center">
-                      <AnimatePresence mode="wait" initial={false}>
-                        <motion.div
-                          key={effectiveStatus}
-                          initial={{ opacity: 0, y: 6 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          exit={{ opacity: 0, y: -6 }}
-                          transition={{ duration: 0.25, ease: "easeOut" }}
-                          className="flex w-full flex-col items-center gap-[8px]"
-                        >
-                          <StatePill status={effectiveStatus} />
-                          <h1 className="max-w-[320px] text-[24px] font-medium leading-[32px] text-black-700 dark:text-grey-light-100">
-                            {title}
-                          </h1>
-                          {effectiveStatus === "available" && (
-                            <p className="text-[15px] font-medium leading-[22px] tracking-[-0.30px] text-grey-50 dark:text-grey-dark-500">
-                              {installPlan.kind === "manual"
-                                ? installPlan.hint
-                                : `Install Version ${effectiveUpdate?.version} now`}
-                            </p>
-                          )}
-                          {effectiveStatus === "no-update" && (
-                            <p className="text-[15px] font-medium leading-[22px] tracking-[-0.30px] text-grey-50 dark:text-grey-dark-500">
-                              Check again later to stay current.
-                            </p>
-                          )}
-                          {effectiveStatus === "error" && (
-                            <p className="text-[15px] font-medium leading-[22px] tracking-[-0.30px] text-grey-50 dark:text-grey-dark-500">
-                              {errorDetail || UPDATE_FAILED_FALLBACK}
-                            </p>
-                          )}
-                          {effectiveStatus === "restarting" && (
-                            <p className="text-[15px] font-medium leading-[22px] tracking-[-0.30px] text-grey-50 dark:text-grey-dark-500">
-                              Hippius is restarting to finish the update.
-                            </p>
-                          )}
-                          {effectiveStatus === "waiting" && (
-                            <p className="text-[15px] font-medium leading-[22px] tracking-[-0.30px] text-grey-50 dark:text-grey-dark-500">
-                              Hippius needs to restart to finish the update.
-                            </p>
-                          )}
-                          {effectiveStatus === "checking" && (
-                            <p className="text-[15px] font-medium leading-[22px] tracking-[-0.30px] text-grey-50 dark:text-grey-dark-500">
-                              Please wait a moment…
-                            </p>
-                          )}
-                        </motion.div>
-                      </AnimatePresence>
-                    </div>
-                  </div>
+      {(effectiveStatus === "downloading" ||
+        effectiveStatus === "installing") && (
+        <div className="flex w-full flex-col gap-2">
+          <div className="flex items-center justify-between text-body-03">
+            <span className="text-drive-text">
+              {effectiveStatus === "downloading" ? "Downloading" : "Installing"}
+            </span>
+            <span className="tabular-nums text-drive-accent-link">
+              {Math.round(smoothProgress)}%
+            </span>
+          </div>
+          <ProgressBar progress={smoothProgress} />
+          {effectiveStatus === "downloading" && effectiveTotalBytes > 0 && (
+            <p className="text-body-04 tabular-nums text-drive-text-muted">
+              {formatBytes(smoothBytes)} MB / {formatBytes(effectiveTotalBytes)}{" "}
+              MB
+            </p>
+          )}
+        </div>
+      )}
 
-                  {/* Per-state body — wrapped in AnimatePresence so the
-                      content crossfades when the lifecycle advances
-                      (checking → available → downloading → installing
-                      → complete). `mode="wait"` keeps card height
-                      jitter-free by waiting for the outgoing block to
-                      finish before the incoming block enters. */}
-                  <AnimatePresence mode="wait" initial={false}>
-                    {effectiveStatus === "checking" && (
-                      <motion.div
-                        key="checking"
-                        initial={{ opacity: 0, y: 6 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: -6 }}
-                        transition={{ duration: 0.25, ease: "easeOut" }}
-                        className="flex w-full items-center justify-center"
-                        role="status"
-                        aria-live="polite"
-                      >
-                        <span
-                          aria-hidden="true"
-                          className="inline-block size-8 rounded-full border-2 border-grey-90 border-t-primary-50 animate-spin dark:border-black-300 dark:border-t-primary-65"
-                        />
-                      </motion.div>
-                    )}
-
-                    {effectiveStatus === "restarting" && (
-                      <motion.div
-                        key="restarting"
-                        initial={{ opacity: 0, y: 6 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: -6 }}
-                        transition={{ duration: 0.25, ease: "easeOut" }}
-                        className="flex w-full items-center justify-center"
-                        role="status"
-                        aria-live="polite"
-                        data-testid="update-restarting"
-                      >
-                        <span
-                          aria-hidden="true"
-                          className="inline-block size-8 rounded-full border-2 border-grey-90 border-t-primary-50 animate-spin motion-reduce:animate-none dark:border-black-300 dark:border-t-primary-65"
-                        />
-                        <span className="sr-only">Restarting…</span>
-                      </motion.div>
-                    )}
-
-                    {effectiveStatus === "waiting" && (
-                      <motion.ul
-                        key="waiting"
-                        initial={{ opacity: 0, y: 6 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: -6 }}
-                        transition={{ duration: 0.25, ease: "easeOut" }}
-                        className="flex w-full flex-col gap-[6px] text-[14px] leading-[20px] tracking-[-0.28px] text-grey-10 dark:text-white"
-                        data-testid="update-restart-blockers"
-                      >
-                        {blockers.map((b) => (
-                          <li key={b.kind} className="flex items-start gap-[8px]">
-                            <span
-                              aria-hidden="true"
-                              className="mt-[7px] inline-block size-[6px] shrink-0 rounded-full bg-warning-50"
-                            />
-                            <span>{b.line}</span>
-                          </li>
-                        ))}
-                      </motion.ul>
-                    )}
-
-                    {effectiveStatus === "available" &&
-                      effectiveUpdate?.notes && (
-                        <motion.div
-                          key="release-notes"
-                          initial={{ opacity: 0, y: 6 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          exit={{ opacity: 0, y: -6 }}
-                          transition={{ duration: 0.25, ease: "easeOut" }}
-                          className="flex w-full flex-col gap-[12px]"
-                        >
-                          <div className="flex items-center gap-[8px]">
-                            <Icons.Note2 className="size-5 text-warning-50" />
-                            <span className="text-[16px] font-semibold leading-[22px] tracking-[-0.32px] text-grey-10 dark:text-white">
-                              Release Notes
-                            </span>
-                          </div>
-                          <div className="max-h-[200px] overflow-y-auto pr-1 text-[14px] leading-[20px] tracking-[-0.28px] text-grey-50 dark:text-grey-dark-500">
-                            <BasicMarkdown text={effectiveUpdate.notes} />
-                          </div>
-                        </motion.div>
-                      )}
-
-                    {(effectiveStatus === "downloading" ||
-                      effectiveStatus === "installing") && (
-                      <motion.div
-                        key="progress"
-                        initial={{ opacity: 0, y: 6 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: -6 }}
-                        transition={{ duration: 0.25, ease: "easeOut" }}
-                        className="flex w-full flex-col gap-[10px]"
-                      >
-                        <div className="flex items-center justify-between text-[14px] font-medium tracking-[-0.28px]">
-                          <AnimatePresence mode="wait" initial={false}>
-                            <motion.span
-                              key={effectiveStatus}
-                              initial={{ opacity: 0, y: 4 }}
-                              animate={{ opacity: 1, y: 0 }}
-                              exit={{ opacity: 0, y: -4 }}
-                              transition={{ duration: 0.18, ease: "easeOut" }}
-                              className="text-grey-10 dark:text-white"
-                            >
-                              {effectiveStatus === "downloading"
-                                ? "Downloading"
-                                : "Installing"}
-                            </motion.span>
-                          </AnimatePresence>
-                          <span className="text-primary-50 tabular-nums">
-                            {Math.round(smoothProgress)}%
-                          </span>
-                        </div>
-                        <ProgressBar progress={smoothProgress} />
-                        {effectiveStatus === "downloading" &&
-                          effectiveTotalBytes > 0 && (
-                            <p className="text-[12px] tabular-nums tracking-[-0.24px] text-grey-60 dark:text-grey-dark-600">
-                              {formatBytes(smoothBytes)} MB /{" "}
-                              {formatBytes(effectiveTotalBytes)} MB
-                            </p>
-                          )}
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
-
-                  {/* CTA — project Button primary variant. The shared
-                      component handles corner-dot decoration, hover, and
-                      a11y; we just pin the 52px height per the Figma.
-                      Crossfaded so it gracefully appears/disappears as
-                      the dialog walks through states without a CTA
-                      (checking, downloading, installing). */}
-                  <AnimatePresence mode="wait" initial={false}>
-                    {cta && (
-                      <motion.div
-                        key={cta.label}
-                        initial={{ opacity: 0, y: 6 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: -6 }}
-                        transition={{ duration: 0.25, ease: "easeOut" }}
-                      >
-                        <Button
-                          type="button"
-                          onClick={cta.onClick}
-                          variant="primary"
-                          size="auto"
-                          className="h-[52px] w-full rounded-[6px] px-4 text-[16px] font-medium tracking-[-0.32px]"
-                        >
-                          {cta.label}
-                        </Button>
-                        {effectiveStatus === "waiting" && (
-                          <Button
-                            type="button"
-                            onClick={() => void restartNow()}
-                            variant="ghost"
-                            size="auto"
-                            className="mt-[8px] h-[44px] w-full rounded-[6px] px-4 text-[15px] font-medium tracking-[-0.30px]"
-                          >
-                            Restart now
-                          </Button>
-                        )}
-                        {effectiveStatus === "available" &&
-                          installPlan.kind === "in-place" && (
-                            <p className="mt-[8px] text-center text-[12px] leading-[18px] tracking-[-0.24px] text-grey-60 dark:text-grey-dark-600">
-                              Hippius restarts by itself when the update is
-                              installed.
-                            </p>
-                          )}
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
-
-                  {/* Version footer — always shown. */}
-                  <p className="text-center text-[12px] font-medium leading-[18px] tracking-[-0.24px] text-grey-dark-600 dark:text-[#a3a3a3]">
-                    Version{" "}
-                    {effectiveUpdate?.version ||
-                      effectiveCurrentVersion ||
-                      "—"}
-                  </p>
-                </div>
-              </motion.div>
-            </div>
-          </main>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+      {effectiveStatus === "available" && installPlan.kind === "in-place" && (
+        <p className="text-body-04 text-drive-text-muted">
+          Hippius restarts by itself when the update is installed.
+        </p>
+      )}
+    </Dialog>
   );
 }
