@@ -152,10 +152,10 @@ describe("Trash rows", () => {
     expect(locationOf("My Drive", "")).toBe("My Drive");
   });
 
-  it("sizes a file or a folder in bytes, and an empty folder as Empty", () => {
+  it("sizes a file and a folder in bytes, and says when a folder is empty", () => {
     const bytes = (n: number) => `${n} B`;
     expect(sizeLabel(row, bytes)).toBe("2048 B");
-    expect(sizeLabel({ ...row, isFolder: true, fileCount: 12, totalBytes: 4096 }, bytes)).toBe("4096 B");
+    expect(sizeLabel({ ...row, isFolder: true, fileCount: 12 }, bytes)).toBe("2048 B");
     expect(sizeLabel({ ...row, isFolder: true, fileCount: 0 }, bytes)).toBe("Empty");
   });
 

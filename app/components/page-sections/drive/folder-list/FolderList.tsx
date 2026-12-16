@@ -19,7 +19,7 @@ import {
   type DriveSharing,
 } from "@/app/lib/hooks/useOwnedDriveSharing";
 import type { DriveRole } from "@/app/lib/shared-drives/roles";
-import FolderCardContextMenu from "@/app/components/ui/context-menu/FolderCardContextMenu";
+import PointerMenu from "@/app/components/ui/context-menu/PointerMenu";
 import FolderRowSkeleton from "@/components/page-sections/settings/multi-folder-sync/FolderRowSkeleton";
 import HostedRootNote from "@/components/page-sections/settings/multi-folder-sync/HostedRootNote";
 import { formatBytes } from "@/lib/utils/formatBytes";
@@ -151,8 +151,9 @@ const FolderList: React.FC<FolderListProps> = ({
 
   const rowProps = (row: FolderRow) => {
     const { local } = row;
-    const role = rolesByLabel?.get(row.folderName);
-    const sharing = sharingByLabel?.get(row.folderName);
+    const driveLabel = folderRowLabel(row);
+    const role = rolesByLabel?.get(driveLabel);
+    const sharing = sharingByLabel?.get(driveLabel);
     // A shared drive's most likely next action is deciding who has it, so it
     // gets a control of its own: on an own drive that has been shared, and on
     // somebody else's this account manages. A Viewer or Editor gets the role
@@ -163,7 +164,7 @@ const FolderList: React.FC<FolderListProps> = ({
       onThisComputer: !isCloudOnly(row.presence),
       marks: (
         <>
-          <DriveStarMark label={folderRowLabel(row)} />
+          <DriveStarMark label={driveLabel} />
           <SyncStateMark row={row} />
           <PresenceMark row={row} />
           {markOwned && !row.ownerSs58 && <OwnerChip />}
@@ -249,19 +250,12 @@ const FolderList: React.FC<FolderListProps> = ({
         </div>
       )}
       {contextMenu && buildActions && (
-        <FolderCardContextMenu
+        <PointerMenu
           x={contextMenu.x}
           y={contextMenu.y}
+          label={`Actions for ${contextMenu.row.folderName}`}
+          items={buildActions(contextMenu.row)}
           onClose={() => setContextMenu(null)}
-          items={buildActions(contextMenu.row).map((item) => ({
-            icon: item.icon,
-            label: String(item.itemTitle),
-            onClick: () => item.onItemClick?.(),
-            ...(item.variant ? { variant: item.variant } : {}),
-            ...(item.separatorBefore ? { separatorBefore: true } : {}),
-            ...(item.disabled ? { disabled: true } : {}),
-            ...(item.tooltip ? { tooltip: item.tooltip } : {}),
-          }))}
         />
       )}
     </>

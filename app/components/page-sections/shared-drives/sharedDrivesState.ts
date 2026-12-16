@@ -8,7 +8,8 @@ import {
 } from "@/app/lib/shared-drives/sharedDriveLabel";
 import { sharedDrivesDriveRoute } from "@/app/lib/routes";
 import { DRIVE_LIST_PAGE_SIZE } from "@/components/page-sections/drive/folder-list/folderListPaging";
-import type { FolderRow } from "@/components/page-sections/drive/folder-list/folderRows";
+import type { ShareableDrive } from "@/components/page-sections/drive/share-drive-picker/shareDrivePickerState";
+import { folderRowLabel, type FolderRow } from "@/components/page-sections/drive/folder-list/folderRows";
 
 /**
  * This account's own drives. A drive shared WITH it carries its owner's
@@ -28,7 +29,22 @@ export function sharedByMeRows(
   rows: readonly FolderRow[],
   sharingByLabel: ReadonlyMap<string, DriveSharing>,
 ): FolderRow[] {
-  return ownDriveRows(rows).filter((r) => isDriveShared(sharingByLabel.get(r.folderName)));
+  return ownDriveRows(rows).filter((r) => isDriveShared(sharingByLabel.get(folderRowLabel(r))));
+}
+
+/**
+ * The same drives as choices for the "Share a drive" picker. Two folders can
+ * have one name, so those also say where on this computer they are.
+ */
+export function shareableDrives(rows: readonly FolderRow[]): ShareableDrive[] {
+  const own = ownDriveRows(rows);
+  const named = new Map<string, number>();
+  for (const r of own) named.set(r.folderName, (named.get(r.folderName) ?? 0) + 1);
+  return own.map((r) => ({
+    label: folderRowLabel(r),
+    name: r.folderName,
+    path: (named.get(r.folderName) ?? 0) > 1 ? r.local?.localPath : undefined,
+  }));
 }
 
 // Every row opens its drive on this page (`sharedDrivesDriveRoute`), not on
@@ -40,9 +56,7 @@ export function sharedByMeRows(
  * way its row on the drive page opens it.
  */
 export function ownDriveRoute(row: FolderRow): string {
-  return row.local
-    ? sharedDrivesDriveRoute({ label: row.local.id, remote: false })
-    : sharedDrivesDriveRoute({ label: row.folderName, remote: true });
+  return sharedDrivesDriveRoute({ label: folderRowLabel(row), remote: !row.local });
 }
 
 /** Where opening a drive shared with this account goes, without syncing it here. */
