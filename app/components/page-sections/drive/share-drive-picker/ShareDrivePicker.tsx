@@ -152,10 +152,11 @@ export default function ShareDrivePicker({
           }}
         >
           <div className="flex min-w-0 flex-col gap-1.5">
-            <label htmlFor={nameId} className="text-sm font-medium text-drive-text">
+            <label htmlFor={nameId} className="text-body-04 text-drive-text-muted">
               Drive name
             </label>
             <Input
+              fieldSize="compact"
               ref={nameRef}
               id={nameId}
               type="text"
@@ -168,7 +169,6 @@ export default function ShareDrivePicker({
               disabled={busy}
               aria-invalid={error ? true : undefined}
               aria-describedby={error ? `${nameErrorId} ${noteId}` : noteId}
-              wrapperClassName="min-h-11 py-2.5 sm:min-h-11"
             />
             {error ? (
               <p id={nameErrorId} role="alert" className="break-words text-xs leading-[18px] text-drive-danger">

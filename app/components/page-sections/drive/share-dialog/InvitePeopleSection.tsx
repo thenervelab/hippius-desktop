@@ -214,6 +214,7 @@ export function InvitePeopleSection({
       >
         <div className="min-w-0 flex-1">
           <Input
+            fieldSize="compact"
             aria-label="Email address"
             type="email"
             inputMode="email"
@@ -227,8 +228,6 @@ export function InvitePeopleSection({
             aria-invalid={invalidMessage ? true : undefined}
             aria-describedby={invalidMessage ? "share-invite-email-error" : undefined}
             startAdornment={<UserPlus className="size-4" aria-hidden />}
-            wrapperClassName="min-h-[34px] items-center gap-2 px-3 py-1.5 shadow-none sm:min-h-[34px] sm:items-center"
-            className="text-[13px] leading-5 tracking-normal sm:tracking-normal"
           />
         </div>
         {/* The role and the button appear only once there is an address to
