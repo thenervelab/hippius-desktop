@@ -86,7 +86,7 @@ interface DriveHeaderProps {
   // Breadcrumb props: the line above the files panel, with the actions.
   breadcrumbSegments?: BreadcrumbSegment[];
   onBreadcrumbLocalClick?: () => void;
-  /** No "Drive" root crumb: the page is pinned to one drive (Captures). */
+  /** No "My Drive" root crumb: the page is pinned to one drive (Captures). */
   hideBreadcrumbRoot?: boolean;
   /** The root crumb's words when the drive was opened from another page ("Shared"). */
   breadcrumbRootLabel?: string;
