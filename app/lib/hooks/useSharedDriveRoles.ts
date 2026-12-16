@@ -157,8 +157,8 @@ export function useSharedDriveMembershipByIdentity(
  *
  * Drive rows come from `sync_paths` and roles from the membership listing, so
  * this is the join that lets a row say what the viewer can do in it. The key is
- * the local label, which both sides agree on: `folder_name` is
- * `sync_paths.label`, and so is a membership's `local_label`.
+ * the drive's sync label (`folderRowLabel`), which a membership carries as
+ * `localLabel`. Never the folder's name: two synced folders can share one.
  */
 export function useSharedDriveRoles(): ReadonlyMap<string, DriveRole> {
   const memberships = useSharedDriveMemberships();

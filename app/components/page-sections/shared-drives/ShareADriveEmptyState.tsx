@@ -28,7 +28,7 @@ import {
   sharedDrivesErrorCopy,
 } from "./sharedDrivesCopy";
 import type { SharedDrivesFilter } from "./sharedDrivesState";
-import SharedState from "./SharedState";
+import PanelState from "@/components/ui/PanelState";
 
 export {
   SHARED_DRIVES_DOCS_URL,
@@ -88,7 +88,7 @@ export default function ShareADriveEmptyState({
 
   return (
     <section aria-labelledby={titleId} data-testid={`shared-drives-empty-${scope}`}>
-      <SharedState
+      <PanelState
         icon={<Users />}
         titleId={titleId}
         title={copy.title}
@@ -101,7 +101,7 @@ export default function ShareADriveEmptyState({
             {action.text}
           </Button>
         ) : null}
-      </SharedState>
+      </PanelState>
     </section>
   );
 }
@@ -124,7 +124,7 @@ export function SharedDrivesLoadError({
   const titleId = `shared-drives-error-${scope}-title`;
   return (
     <section aria-labelledby={titleId} role="alert" data-testid="shared-drives-error">
-      <SharedState
+      <PanelState
         icon={<CloudOff />}
         tone="danger"
         titleId={titleId}
@@ -135,7 +135,7 @@ export function SharedDrivesLoadError({
           <RotateCw className="size-4" aria-hidden />
           {TRY_AGAIN_LABEL}
         </Button>
-      </SharedState>
+      </PanelState>
     </section>
   );
 }

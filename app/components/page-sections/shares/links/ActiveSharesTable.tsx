@@ -25,13 +25,19 @@ import {
 import type { FolderShareSummary, ShareTtl } from "@/app/lib/tauri/shares";
 import { isFolderLinkPaused } from "@/app/lib/utils/folderLinkPause";
 import { formatRelative } from "@/app/lib/utils/timeRelative";
-import { ROW_STRIPE } from "@/components/page-sections/drive/pagerStripe";
 import { InsightsButton } from "@/components/page-sections/drive/CaptureInsightsButton";
 import {
   folderInsightsAtom,
   folderShareInsightsEnabledAtom,
   type FolderInsightsTarget,
 } from "@/components/page-sections/shares/folder-insights/folderInsightsTarget";
+import {
+  PANEL_TABLE,
+  PANEL_TABLE_CELL,
+  PANEL_TABLE_HEADING,
+  PANEL_TABLE_ROW,
+  PANEL_TABLE_WRAPPER,
+} from "@/components/ui/panelTable";
 import { Table, TableWrapper, THead, TBody, Tr, Th, Td } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import { formatBytes } from "@/lib/utils/formatBytes";
@@ -386,36 +392,29 @@ export default function ActiveSharesTable({
 
   return (
     <>
-      <TableWrapper className="shadow-bevel">
+      <TableWrapper className={PANEL_TABLE_WRAPPER}>
         <div ref={scrollerRef}>
-          <Table className="table-fixed" aria-label="Shared links">
+          <Table className={cn(PANEL_TABLE, "table-fixed")} aria-label="Shared links">
             <THead>
               {table.getHeaderGroups().map((hg) => (
                 <Tr key={hg.id}>
                   {hg.headers.map((h) => (
-                    <Th key={h.id} header={h} />
+                    <Th key={h.id} header={h} className={PANEL_TABLE_HEADING} />
                   ))}
                 </Tr>
               ))}
             </THead>
             <TBody>
-              {table.getRowModel().rows.map((row, position) => (
+              {table.getRowModel().rows.map((row) => (
                 <Tr
                   key={row.id}
                   data-share-highlight-target={
                     highlightedRowIds.has(row.id) || undefined
                   }
-                  // The stripe is on the row, not its cells: the highlight
-                  // tint is the row's background image, which cell colours
-                  // would paint over. By its place on the page, not its place
-                  // in the listing, so sorting and paging keep the stripes.
-                  className={cn(
-                    position % 2 === 0 ? ROW_STRIPE.odd : ROW_STRIPE.even,
-                    "hover:bg-drive-row-active",
-                  )}
+                  className={PANEL_TABLE_ROW}
                 >
                   {row.getVisibleCells().map((cell) => (
-                    <Td key={cell.id} cell={cell} className="py-1" />
+                    <Td key={cell.id} cell={cell} className={PANEL_TABLE_CELL} />
                   ))}
                 </Tr>
               ))}

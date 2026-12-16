@@ -66,7 +66,7 @@ const UsageCard: React.FC<{ className?: string }> = ({ className }) => {
     <section
       aria-label="Storage used"
       className={cn(
-        "flex min-w-0 flex-col gap-4 rounded-lg border border-drive-border bg-drive-surface px-5 py-5 shadow-bevel",
+        "flex min-w-0 flex-col gap-4 rounded-lg border border-drive-border bg-drive-overlay px-5 pb-[14px] pt-[18px] shadow-bevel",
         className,
       )}
     >
@@ -117,7 +117,7 @@ const UsageCard: React.FC<{ className?: string }> = ({ className }) => {
                   ? "Updating…"
                   : overview.usedDisplay}
               </span>
-              <span className="whitespace-nowrap text-body-03 text-drive-text-muted">
+              <span className="whitespace-nowrap text-body-03 text-grey-dark-800 dark:text-drive-text-muted">
                 of {overview.totalDisplay} used
               </span>
             </div>
@@ -133,8 +133,7 @@ const UsageCard: React.FC<{ className?: string }> = ({ className }) => {
             isLoading={types.isLoading}
             isError={types.isError}
             ariaLabel="Files by type"
-            // The card is twice as wide as the Overview's: more bars keep each as thin.
-            barCount={60}
+            usedShare={overview.usedPending ? 0 : overview.percent / 100}
           />
 
           <p className="truncate text-body-04 text-drive-text-muted">

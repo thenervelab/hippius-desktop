@@ -89,3 +89,6 @@ export function trashViewState({
   if (shown === 0) return "no-matches";
   return "table";
 }
+
+/** On the name's cells: the checkbox before it is not a column of its own. */
+export const NO_LINE_CLASS = "border-l-0";

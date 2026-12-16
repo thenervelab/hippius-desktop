@@ -27,15 +27,15 @@ describe("the home page's width", () => {
     expect(caps).toHaveLength(0);
   });
 
-  // Shares of the whole row (the design's 508 to 699), so it fills the page
-  // rather than leaving a margin the files table below it does not have.
+  // Two equal halves of the whole row, so it fills the page rather than
+  // leaving a margin the files table below it does not have.
   it("splits the card row in two", () => {
     const row = page.slice(
       page.lastIndexOf("<div", page.indexOf("<StorageOverviewCard")),
       page.indexOf("<StorageOverviewCard"),
     );
     expect(row).toMatch(/w-full/);
-    expect(row).toContain("@4xl:grid-cols-[minmax(0,508fr)_minmax(0,699fr)]");
+    expect(row).toContain("@3xl:grid-cols-2");
   });
 
   it("stacks the pair before it splits them", () => {
@@ -43,7 +43,7 @@ describe("the home page's width", () => {
       page.lastIndexOf("<div", page.indexOf("<StorageOverviewCard")),
       page.indexOf("<StorageOverviewCard"),
     );
-    expect(row).toMatch(/grid-cols-1[\s\S]{0,60}@4xl:grid-cols-\[/);
+    expect(row).toMatch(/grid-cols-1[\s\S]{0,60}@3xl:grid-cols-2/);
   });
 
   it("does not cap the whole page column", () => {
@@ -74,16 +74,16 @@ describe("the Overview's two cards", () => {
       .replace(/^\s*\/\/.*$/gm, "");
 
   const storage = read("../storage-overview/index.tsx");
-  const recent = read("../RecentStrip.tsx");
+  const sources = read("../OverviewPanel.tsx");
 
-  it.each([["storage", storage], ["recent", recent]])("gives the %s card the shared frame", (_name, card) => {
+  it.each([["storage", storage], ["upload sources", sources]])("gives the %s card the shared frame", (_name, card) => {
     expect(card).toMatch(/"[^"]*flex-col[^"]* rounded-lg border border-drive-border [^"]*shadow-bevel"/);
     expect(card).not.toMatch(/self-start|items-start w-full/);
   });
 
   // The action sits on the figure's own line, which wraps when it has to.
   it("keeps the storage card's plan action beside the figure", () => {
-    const row = storage.slice(storage.indexOf('data-testid="storage-usage-row"'), storage.indexOf("<UsageBars"));
+    const row = storage.slice(storage.indexOf('data-testid="storage-usage-row"'), storage.lastIndexOf("<UsageBars"));
     expect(row).toContain("flex-wrap");
     expect(row).toContain("Manage");
     expect(row).toContain("Upgrade");

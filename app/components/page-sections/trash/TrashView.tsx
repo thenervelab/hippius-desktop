@@ -7,11 +7,11 @@ import { toast } from "sonner";
 
 import DashboardTitleWrapper from "@/components/dashboard-title-wrapper";
 import Link from "next/link";
+import FolderSearch from "@/components/page-sections/drive/FolderSearch";
 import FilesPanel from "@/components/page-sections/drive/FilesPanel";
 import { SelectionToolbarProvider } from "@/components/page-sections/drive/SelectionToolbarSlot";
 import { Button } from "@/components/ui/button";
 import { FilterPillSelect } from "@/components/ui/filter-pill";
-import { SearchInput } from "@/components/ui/search-input";
 import ConfirmationDialog from "@/app/components/ConfirmationDialog";
 import NameClashDialog from "@/components/page-sections/drive/move/NameClashDialog";
 import type { Clash, ClashAnswers } from "@/app/lib/drive-move/runMove";
@@ -410,9 +410,6 @@ export default function TrashView() {
       >
         Trash settings
       </Link>
-      {viewState !== "empty" && (
-        <SearchInput value={search} onChange={setSearch} placeholder="Search Trash" className="w-[180px]" />
-      )}
       {drivesWithItems.length > 1 && (
         <FilterPillSelect
           ariaLabel="Drive"
@@ -425,9 +422,8 @@ export default function TrashView() {
         />
       )}
       <Button
-        variant="destructiveSolid"
-        size="sm"
-        className="h-8 whitespace-nowrap px-3 text-sm"
+        variant="destructiveSoft"
+        size="xs"
         disabled={busy || emptiable.length === 0}
         onClick={() => setConfirm({ kind: "empty" })}
       >
@@ -458,9 +454,14 @@ export default function TrashView() {
             <FilesPanel
               title={TRASH_TITLE}
               lead={
-                rows.length > 0 ? (
-                  <p className="text-body-03 text-drive-text-subtle">{retentionNotice(retention)}</p>
-                ) : null
+                <div className="flex min-w-0 items-center gap-2">
+                  {rows.length > 0 && (
+                    <p className="text-body-03 text-drive-text-muted">{retentionNotice(retention)}</p>
+                  )}
+                  {viewState !== "empty" && viewState !== "loading" && (
+                    <FolderSearch value={search} onChange={setSearch} placeholder="Search Trash" />
+                  )}
+                </div>
               }
               controls={controls}
             >
@@ -470,7 +471,7 @@ export default function TrashView() {
                 <StateCard
                   title="Couldn't load Trash"
                   action={
-                    <Button variant="raised" size="sm" className="h-8 px-3 text-sm" onClick={() => void query.refetch()}>
+                    <Button variant="secondary" size="xs" onClick={() => void query.refetch()}>
                       Try again
                     </Button>
                   }
@@ -481,7 +482,7 @@ export default function TrashView() {
                 <StateCard
                   title="Nothing in Trash matches"
                   action={
-                    <Button variant="raised" size="sm" className="h-8 px-3 text-sm" onClick={() => setSearch("")}>
+                    <Button variant="secondary" size="xs" onClick={() => setSearch("")}>
                       Clear search
                     </Button>
                   }

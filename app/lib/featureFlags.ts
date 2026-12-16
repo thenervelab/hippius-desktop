@@ -59,7 +59,7 @@ export const VM_VPN_ENABLED = false;
 /**
  * Shared drives (cross-account team drives). When `false`, every shared-drive
  * UI surface is hidden:
- *   - the "Share drive…" item in both LocalFoldersSection menus (the row's
+ *   - the "Share drive" item in both LocalFoldersSection menus (the row's
  *     3-dot `TableActionMenu` and the right-click `FolderCardContextMenu`),
  *   - `ShareDriveModal` (mounted in `app/(pages)/layout.tsx` beside
  *     `ShareFileModal` — renders nothing while the flag is off),

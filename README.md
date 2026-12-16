@@ -1,151 +1,110 @@
-# Hippius Desktop App
+# Hippius Drive for desktop
 
-Hippius is a desktop application built with Next.js and Tauri for monitoring IPFS node status and blockchain performance. This application provides insights into network connections, node status, file storage, and blockchain metrics.
+The Hippius app for macOS, Windows and Linux. Pick folders on your computer and
+Hippius Drive keeps them in sync with your account. Every file is encrypted on
+your computer before it is uploaded.
 
-## MUST-DO Rule for AI Agents (Claude and all others)
+- **Folder sync** with per-folder pause, exclusions and choosing what syncs
+- **Browse everything** in your account, also what is not synced here, with
+  previews for pictures, video, PDF, office documents and code
+- **Share** files and folders by link, with expiry, passwords and insights, or
+  invite people to a whole drive
+- **Screen capture**: screenshots and recordings that go straight to your drive
+- **Trash, stars, search** and a tray panel for recent files
 
-**Business logic MUST live in the Rust backend (`src-tauri/`). Frontend-only concerns MUST stay in the TypeScript frontend (`app/`).**
+## Install
 
-- All business logic — data processing, state transitions, persistence, network/IPC, blockchain, crypto, sync, validation, and domain rules — goes in `src-tauri/` (Rust).
-- The `app/` TypeScript frontend is for UI, presentation, routing, and user interaction only. It calls into Rust via Tauri `invoke()` and listens to backend events.
-- Do NOT implement business logic in TypeScript. If a feature needs logic, add a Rust command in `src-tauri/` and call it from the frontend.
+Download the latest release for your system from
+[hippius.com/desktop-app](https://hippius.com/desktop-app) or from
+[GitHub Releases](https://github.com/thenervelab/hippius-desktop/releases/latest).
+The user guide is at
+[docs.hippius.com](https://docs.hippius.com/use/desktop/getting-started).
 
-## 🚀 Technologies
+## How it is built
 
-- **Frontend**: Next.js 15, React 19, TailwindCSS
-- **Desktop**: Tauri 2.0
-- **State Management**: Jotai
-- **Data Visualization**: Visx, React Circular Progressbar
-- **UI Components**: Radix UI
+| Part | What | Where |
+| --- | --- | --- |
+| Interface | Next.js 15 (static export), React 19, TypeScript, Tailwind CSS, Radix UI, Jotai, TanStack Query | `app/` |
+| Backend | Rust with Tauri 2: sync, encryption, accounts, shares, capture, SQLite | `src-tauri/` |
+| System integration | Finder extension and recording helper (Swift), Explorer menu, Linux file manager menus | `macos/`, `windows/`, `linux/` |
 
-## ⚙️ Prerequisites
+Business rules live in Rust. The interface asks for them with Tauri commands
+and listens to events; it does not decide them itself.
 
-Before you begin, make sure you have the following installed:
+```
+app/
+  (pages)/        the pages of the main window
+  components/     page-sections/<page>, shared ui/, chat/, capture/, ...
+  lib/            hooks, typed Tauri calls (lib/tauri), state, helpers
+  capture-*/      the small windows used while capturing the screen
+  tray-panel/     the tray's window
+src-tauri/src/    the Rust backend
+docs/             release process, testing policy, design notes
+e2e/              smoke test of the real macOS window
+```
 
-- Node.js (v18 or newer)
-- pnpm (v9.12.3 or newer)
-- Rust (for Tauri)
-- Additional Tauri dependencies based on your OS:
-  - **macOS**: Xcode Command Line Tools
-  - **Windows**: Visual Studio with C++ build tools
-  - **Linux**: Various development packages (see [Tauri prerequisites](https://tauri.app/v2/guides/getting-started/prerequisites))
+## Develop
 
-## 📦 Installation
-
-1. Clone the repository:
+You need Node.js 22 or newer and pnpm (the version is pinned in `package.json`;
+`corepack enable` picks it up). For the desktop app you also need a stable Rust
+toolchain and the
+[Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your
+system.
 
 ```bash
-git clone https://github.com/yourusername/hippius-desktop.git
+git clone https://github.com/thenervelab/hippius-desktop.git
 cd hippius-desktop
-```
-
-2. Install dependencies using pnpm:
-
-```bash
 pnpm install
+
+pnpm dev          # the interface alone, at http://localhost:3000
+pnpm tauri:dev    # the desktop app
 ```
 
-3. Set up environment variables:
+`pnpm dev` is enough for layout work, but without the backend most pages have
+no data. `pnpm tauri:dev` also creates `src-tauri/.env` from its template; every
+value in it is optional.
 
-Create a `.env.local` file in the root directory and configure your environment variables.
+The sync engine (`hcfs-client`) is a dependency from a private repository, so
+building the Rust backend needs access to it. The interface, its tests and its
+type check do not.
 
-## 🧑‍💻 Development
-
-### Web Development
-
-To start the Next.js development server:
+## Check your changes
 
 ```bash
-pnpm dev
+pnpm typecheck
+pnpm lint
+pnpm test                     # or: pnpm exec vitest run <path>
+
+cd src-tauri
+cargo clippy --all-targets -- -D warnings
+cargo test
 ```
 
-This will start the development server at `http://localhost:3000`.
+[`docs/testing-policy.md`](docs/testing-policy.md) says which kind of test a
+change needs. See [`CONTRIBUTING.md`](CONTRIBUTING.md) before you open a pull
+request.
 
-### Desktop Development
-
-To develop the Tauri desktop application:
+## Build an installer
 
 ```bash
-pnpm tauri dev
+pnpm tauri:build              # installers in src-tauri/target/release/bundle
 ```
 
-This command will start both the Next.js development server and the Tauri window that loads the web app.
-
-## 🏗️ Building for Production
-
-### Web Build
-
-To create a production build for web deployment:
+On a Mac that build has no screen recording, because the recording helper is
+added by the release workflow. This one includes it:
 
 ```bash
-pnpm build
+pnpm build:mac-local                     # staging build for this Mac, DMG on the Desktop
+pnpm build:mac-local --channel beta      # staging, beta or production
+pnpm build:mac-local --no-dmg            # stop at the signed app
+pnpm build:mac-local --dry-run           # only check and print the steps
 ```
 
-This will generate static files in the `out` directory.
+Stop `pnpm tauri:dev` first and have about 18 GB free. The DMG is signed on your
+Mac but not notarized, so open the app the first time with a right click and
+**Open**. If Capture says Screen Recording is not allowed although it is on in
+System Settings, run `tccutil reset ScreenCapture hippius.com` and allow it
+again: macOS treats each rebuild as a new app.
 
-### Desktop Build
-
-To build the desktop application:
-
-```bash
-pnpm tauri:build
-```
-
-This will create platform-specific installers in the `src-tauri/target/release/bundle` directory.
-
-On a Mac, that build has no screen recording: the recording helper is added by the release pipeline, not by Tauri, so the app offers screenshots and shows Record as "not included in this build". To build a Mac app you can install and test with recording, camera and microphone included, use:
-
-```bash
-pnpm build:mac-local                     # staging channel, this Mac's architecture, DMG on the Desktop
-pnpm build:mac-local --channel beta      # another channel: staging, beta or production
-pnpm build:mac-local --no-dmg            # stop at the signed Hippius.app
-pnpm build:mac-local --dry-run           # run the checks and show the steps only
-```
-
-Stop `pnpm tauri:dev` first and have about 18 GB free; the script checks both. It works on Intel and Apple silicon Macs. The result is `~/Desktop/Hippius-<version>-local.dmg`, signed on your Mac but not notarized by Apple, so:
-
-1. Quit any running Hippius, open the DMG and drag Hippius onto Applications.
-2. The first time, right-click Hippius in Applications and choose **Open**.
-3. If Capture says Screen Recording is not allowed although it is switched on in System Settings, run `tccutil reset ScreenCapture hippius.com`, allow it again when asked, and relaunch Hippius. Each rebuild has a new signature, which macOS treats as a new app.
-
-## 📁 Project Structure
-
-```
-hippius-desktop/
-├── app/                # Next.js app directory with pages and components
-├── components/         # Shared React components
-├── lib/                # Utility functions and shared logic
-├── public/             # Static files
-├── src-tauri/          # Tauri-specific code (Rust)
-│   ├── src/            # Rust source code
-│   └── tauri.conf.json # Tauri configuration
-└── package.json        # Project dependencies and scripts
-```
-
-## 🧪 Testing
-
-Run tests with:
-
-```bash
-pnpm test
-```
-
-## 🔑 Features
-
-- Real-time IPFS node monitoring
-- Blockchain status and metrics
-- File management and storage analytics
-- Network connection tracking
-- Upload/Download speed monitoring
-- Credit usage visualization
-
-## 📄 License
-
-[MIT](LICENSE)
-
-## 🙏 Acknowledgements
-
-- [Next.js](https://nextjs.org/)
-- [Tauri](https://tauri.app/)
-- [Polkadot.js](https://polkadot.js.org/)
-- [TailwindCSS](https://tailwindcss.com/)
+Releases are cut from the `staging`, `beta` and `main` branches; see
+[`docs/release-channels.md`](docs/release-channels.md).

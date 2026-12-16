@@ -257,7 +257,7 @@ describe("every surface that offers Share via link consults the gate", () => {
 
   it.each(SURFACES)("%s gates the item on offersShareAction", (surface) => {
     const src = readFileSync(join(process.cwd(), surface), "utf8");
-    expect(src).toMatch(/offersShareAction\(file, memberDriveLabels, \{\s*memberFolderShares,\s*writableMemberDriveLabels,/);
+    expect(src).toMatch(/offersShareAction\(file, memberDriveLabels, \{\s*memberFolderShares,\s*writableMemberDriveLabels\b/);
     // The labels have to come from the listing, not from a local guess.
     expect(src).toContain("useMemberDriveLabels()");
     // And the member half from the role listing plus the server capability.
