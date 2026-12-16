@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useMemo, useRef, useEffect } from "react";
+import { MessageSquare } from "lucide-react";
 import { toast } from "sonner";
 import { errorMessage } from "@/app/lib/utils/errorUtils";
 import { invoke } from "@tauri-apps/api/core";
@@ -12,7 +13,8 @@ import CreateTicketModal, {
 } from "./CreateTicketModal";
 import { useWalletAuth } from "@/lib/wallet-auth-context";
 import TicketMessagesDialog from "./TicketMessagesDialog";
-import { RefreshButton, SearchInput } from "../../ui";
+import FolderSearch from "@/components/page-sections/drive/FolderSearch";
+import Panel, { PanelRefresh } from "../../ui/Panel";
 import useCreateSupportTicket from "@/app/lib/hooks/useCreateSupportTicket";
 import useUploadTicketAttachment from "@/app/lib/hooks/useUploadTicketAttachment";
 import useSupportTickets, {
@@ -243,43 +245,26 @@ const Support: React.FC = () => {
       {showGate ? (
         <AccessKeyLoginGate />
       ) : (
-        <div className="flex w-full flex-col gap-6 px-3 pb-10 pt-2">
+        <div className="flex w-full flex-col gap-3.5 px-3 pb-10">
           <h1 className="sr-only">Help</h1>
 
           <HelpLinks />
 
-          <section
-            aria-labelledby="tickets-heading"
-            className="flex flex-col gap-3"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2
-                id="tickets-heading"
-                className="text-body-02 text-drive-text"
-              >
-                Your tickets
-              </h2>
-              <div className="flex items-center gap-2">
-                <div className="w-[207px]">
-                  <SearchInput
-                    value={searchTerm}
-                    onChange={(value: string) => setSearchTerm(value)}
-                    placeholder="Search tickets"
-                  />
-                </div>
-                <RefreshButton
-                  refetching={isRefetching}
-                  onClick={handleRefresh}
-                  ariaLabel="Refresh tickets"
-                />
+          <Panel
+            label="Your tickets"
+            icon={<MessageSquare />}
+            action={
+              <>
+                <FolderSearch value={searchTerm} onChange={setSearchTerm} placeholder="Search tickets" />
+                <PanelRefresh refetching={isRefetching} onClick={handleRefresh} ariaLabel="Refresh tickets" />
                 {offersNewTicket && (
-                  <Button variant="primary" size="compact" onClick={handleCreateTicket}>
+                  <Button variant="secondary" size="xs" onClick={handleCreateTicket}>
                     + New ticket
                   </Button>
                 )}
-              </div>
-            </div>
-
+              </>
+            }
+          >
             <TicketsTable
               data={sortedTickets}
               isLoading={isLoading}
@@ -291,7 +276,7 @@ const Support: React.FC = () => {
               onRetry={() => void refetch()}
               isSearching={isSearching}
             />
-          </section>
+          </Panel>
         </div>
       )}
 
@@ -339,7 +324,7 @@ export default Support;
 // Tickets belong to a provider sign-in. An account signed in with an access
 // key gets the one sentence that says so, and the places that still help.
 const AccessKeyLoginGate: React.FC = () => (
-  <div className="flex w-full flex-col gap-6 px-3 pb-10 pt-2">
+  <div className="flex w-full flex-col gap-3.5 px-3 pb-10">
     <h1 className="sr-only">Help</h1>
     <p className="text-body-02 text-drive-text-muted">
       Support tickets need an account signed in with Apple, Google or GitHub.

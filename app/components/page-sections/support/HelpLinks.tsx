@@ -24,23 +24,23 @@ function HelpLinkCard({
     <button
       type="button"
       onClick={() => void openUrl(href)}
-      className="group flex min-w-0 items-start gap-3 rounded-panel border border-drive-border bg-drive-surface p-4 text-left shadow-bevel transition-colors hover:bg-drive-row-active focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent/40"
+      className="group flex min-w-0 items-start gap-2 rounded-lg border border-drive-border bg-drive-surface px-2.5 py-3 text-left transition-colors hover:bg-drive-row-unread focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent/40"
     >
       <span
         aria-hidden
-        className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-drive-accent/10 text-drive-accent [&>svg]:size-[18px]"
+        className="mt-px flex shrink-0 text-drive-accent-link [&>svg]:size-[18px]"
       >
         {icon}
       </span>
-      <span className="flex min-w-0 flex-col gap-1">
-        <span className="flex items-center gap-1 text-body-02 text-drive-text">
+      <span className="flex min-w-0 flex-col">
+        <span className="flex items-center gap-1 text-body-03 text-drive-text">
           {title}
           <ArrowUpRight
             aria-hidden
             className="size-3.5 text-drive-text-muted transition-transform group-hover:-translate-y-px group-hover:translate-x-px"
           />
         </span>
-        <span className="text-body-03 text-drive-text-muted">
+        <span className="text-body-04 text-drive-text-muted">
           {description}
         </span>
       </span>
@@ -51,7 +51,7 @@ function HelpLinkCard({
 /** Where to look before opening a ticket: the docs and the community. */
 export default function HelpLinks() {
   return (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+    <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
       <HelpLinkCard
         href={SUPPORT_DOCS_URL}
         icon={<BookOpen />}

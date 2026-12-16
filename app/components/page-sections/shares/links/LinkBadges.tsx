@@ -29,16 +29,16 @@ export function PausedBadge({ row }: { row: FolderShareSummary }) {
 }
 
 const BADGE_TONES = {
-  muted: "border-drive-border bg-drive-muted text-drive-text-muted",
-  warning: "border-drive-warning/40 bg-drive-warning/10 text-drive-warning",
-  error: "border-drive-danger/30 bg-drive-danger-soft text-drive-danger",
+  muted: "bg-drive-method text-drive-text-muted",
+  warning: "bg-drive-banner-warning-bg text-drive-banner-warning-text",
+  error: "bg-drive-danger-soft text-drive-danger",
 } as const;
 
 export function Badge({ tone, children }: { tone: keyof typeof BADGE_TONES; children: React.ReactNode }) {
   return (
     <span
       className={cn(
-        "inline-flex h-5 shrink-0 items-center rounded-[5px] border px-1.5 text-[10px] font-semibold uppercase leading-none tracking-[0.04em]",
+        "inline-flex h-5 shrink-0 items-center rounded-full px-[7px] text-[10px] font-semibold leading-none tracking-[-0.2px]",
         BADGE_TONES[tone],
       )}
     >
