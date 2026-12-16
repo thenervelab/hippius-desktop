@@ -22,7 +22,7 @@
 // an in-progress review. See `ConflictsBanner`.
 
 import { FC, useMemo, useState } from "react";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Loader2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import Dialog from "@/components/ui/Dialog";
@@ -57,16 +57,16 @@ interface StagedChangesDialogProps {
 }
 
 const CONFLICT_TYPE_LABELS: Record<string, string> = {
-  modify_modify: "Both modified",
-  modify_delete: "Modified locally, deleted remotely",
-  delete_modify: "Deleted locally, modified remotely",
-  create_create: "Both created",
+  modify_modify: "Changed here and online",
+  modify_delete: "Changed here, deleted online",
+  delete_modify: "Deleted here, changed online",
+  create_create: "Added here and online",
 };
 
 const RESOLUTION_OPTIONS: { value: ConflictResolution; label: string }[] = [
-  { value: "keep_local", label: "Keep Local" },
-  { value: "accept_remote", label: "Accept Remote" },
-  { value: "keep_both", label: "Keep Both" },
+  { value: "keep_local", label: "Keep local" },
+  { value: "accept_remote", label: "Keep online" },
+  { value: "keep_both", label: "Keep both" },
   // "Skip for now" (not "Skip"): the verb DEFERS the conflict — the engine
   // re-detects it next cycle and the banner returns. Users read a bare
   // "Skip" as "make this go away", then report the returning banner as a bug.
@@ -130,14 +130,16 @@ const StagedChangesDialog: FC<StagedChangesDialogProps> = ({
     <Dialog
       open={open}
       onClose={handleCancel}
-      title="Review Changes"
+      title="Review changes"
       layer="gate"
       size="xl"
       description={
         stagedChanges && totalOperations > 0
           ? hasConflicts
-            ? `Review the staged changes and resolve ${conflictCount === 1 ? "the conflict" : `all ${conflictCount} conflicts`} before syncing.`
-            : "Review the staged changes below before syncing."
+            ? conflictCount === 1
+              ? "One file changed in two places. Choose which version to keep, then sync."
+              : `${conflictCount} files changed in two places. Choose which versions to keep, then sync.`
+            : "This is what the next sync does."
           : undefined
       }
       footer={
@@ -159,52 +161,37 @@ const StagedChangesDialog: FC<StagedChangesDialogProps> = ({
             loading={isSyncing}
             disabled={syncDisabled}
           >
-            {isSyncing ? "Starting…" : "Sync Now"}
+            {isSyncing ? "Starting..." : "Sync now"}
           </Button>
         </>
       }
     >
       {!stagedChanges ? (
-        <div className="flex items-center justify-center gap-2 py-10 text-sm text-grey-50 dark:text-grey-dark-700">
-          <Icons.Loader className="size-5 animate-spin text-primary-50" />
-          Loading changes…
+        <div className="flex items-center justify-center gap-2 py-10 text-body-03 text-drive-text-muted">
+          <Loader2 aria-hidden className="size-4 animate-spin" />
+          Loading changes...
         </div>
       ) : totalOperations === 0 ? (
         <div className="py-8 text-center">
-          <p className="text-sm font-medium text-grey-10 dark:text-white">
-            Everything is in sync.
-          </p>
-          <p className="mt-1 text-xs text-grey-50 dark:text-grey-dark-700">
+          <p className="text-body-03 text-drive-text">Everything is in sync.</p>
+          <p className="mt-1 text-body-04 text-drive-text-muted">
             {unchangedCount} file{unchangedCount !== 1 ? "s" : ""} unchanged
           </p>
         </div>
       ) : (
         <>
           {/* The plan scrolls inside the dialog so the footer buttons below
-              stay reachable. `pr-3` keeps the full-width conflict rows clear
-              of the scrollbar — `scrollbar-gutter` is unreliable for
-              WKWebView's overlay scrollbars, which otherwise draw on top of
-              the content. */}
-          <div className="max-h-[420px] space-y-4 overflow-y-auto pr-3">
+              stay reachable. It runs to the card's edge and pads itself by as
+              much, so the rows line up with the title and the scrollbar is
+              beside them, not over them. */}
+          <div className="-mx-3 flex max-h-[420px] flex-col gap-2 overflow-y-auto px-3">
             {hasConflicts && (
               <div>
-                <div className="mb-2 flex items-center gap-1.5">
-                  <Icons.OctagonAlert className="size-4 shrink-0 text-warning-50" />
-                  <h3 className="text-sm font-semibold text-grey-10 dark:text-white">
-                    Conflicts{" "}
-                    <span className="font-medium text-grey-50 dark:text-grey-dark-700">
-                      ({conflictCount})
-                    </span>
-                  </h3>
-                </div>
-
                 {/* Bulk resolver. `value` is derived from the rows, so it
                     shows no active segment while they disagree instead of
                     asserting a selection that isn't real. */}
-                <div className="mb-3 rounded-md border border-grey-80 bg-grey-95/40 px-3 py-2.5 dark:border-[#2c2c2c] dark:bg-[#1f1f1f]/60">
-                  <span className="mb-2 block text-xs font-medium text-grey-50 dark:text-grey-dark-700">
-                    Apply to all {conflictCount}
-                  </span>
+                {conflictCount > 1 ? (
+                <div className="mb-2">
                   <SegmentedControl
                     ariaLabel={`Apply one resolution to all ${conflictCount} conflicts`}
                     fullWidth
@@ -217,8 +204,9 @@ const StagedChangesDialog: FC<StagedChangesDialogProps> = ({
                     disabled={isSyncing}
                   />
                 </div>
+                ) : null}
 
-                <div className="space-y-2">
+                <div className="divide-y divide-drive-border overflow-hidden rounded-lg border border-drive-border bg-drive-surface">
                   {conflicts.map((conflict) => (
                     <ConflictRow
                       key={conflict.file_id}
@@ -233,13 +221,9 @@ const StagedChangesDialog: FC<StagedChangesDialogProps> = ({
                 </div>
 
                 {entirelyDeferred && (
-                  <p className="mt-2 flex items-start gap-1.5 rounded-md border border-warning-50/40 bg-warning-50/[0.08] px-3 py-2 text-xs leading-relaxed text-grey-20 dark:text-grey-dark-800">
-                    <Icons.OctagonAlert className="mt-px size-3.5 shrink-0 text-warning-50" />
-                    <span>
-                      Every conflict is set to <b>Skip for now</b>, so none will
-                      be resolved. The rest of the plan still syncs and these
-                      files will be flagged again on the next check.
-                    </span>
+                  <p className="mt-2 text-body-04 text-drive-banner-warning-text">
+                    With every file on Skip for now, none will be resolved. The
+                    rest still syncs, and these files come back on the next check.
                   </p>
                 )}
               </div>
@@ -249,26 +233,26 @@ const StagedChangesDialog: FC<StagedChangesDialogProps> = ({
               title="Upload"
               icon="upload"
               files={stagedChanges.uploads}
-              color="text-success-50"
+              color="text-drive-icon"
             />
             <PlanSection
               title="Download"
               icon="download"
               files={stagedChanges.downloads}
-              color="text-primary-50"
+              color="text-drive-icon"
             />
             <PlanSection
-              title="Delete Locally"
+              title="Delete from this computer"
               icon="delete"
               files={stagedChanges.local_deletes}
-              color="text-error-50"
+              color="text-drive-danger"
               destructive
             />
             <PlanSection
-              title="Delete from Server"
+              title="Delete online"
               icon="delete"
               files={stagedChanges.remote_deletes}
-              color="text-error-50/70"
+              color="text-drive-danger"
               destructive
             />
           </div>
@@ -315,41 +299,37 @@ function PlanSection({
   return (
     <div
       className={cn(
-        "overflow-hidden rounded-md border",
-        destructive
-          ? "border-error-50/30 bg-error-50/[0.04]"
-          : "border-grey-80 bg-grey-95/40 dark:border-[#2c2c2c] dark:bg-[#1f1f1f]/60",
+        "shrink-0 overflow-hidden rounded-lg border bg-drive-surface",
+        destructive ? "border-drive-danger/30" : "border-drive-border",
       )}
     >
       <button
         type="button"
         onClick={() => setExpanded((v) => !v)}
         aria-expanded={expanded}
-        className="flex w-full items-center gap-1.5 px-3 py-2.5 text-left transition-colors hover:bg-grey-90/50 dark:hover:bg-[#2c2c2c]/50"
+        className="flex w-full items-center gap-2 px-3 py-2.5 text-left transition-colors hover:bg-drive-row-unread focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-drive-accent/40"
       >
         <ChevronRight
           className={cn(
-            "size-3.5 shrink-0 text-grey-50 transition-transform duration-200 dark:text-grey-dark-600",
+            "size-4 shrink-0 text-drive-icon transition-transform duration-200",
             expanded && "rotate-90",
           )}
         />
         <IconComponent className={cn("size-4 shrink-0", color)} />
-        <h3 className="text-sm font-semibold text-grey-10 dark:text-white">
-          {title}{" "}
-          <span className="font-medium text-grey-50 dark:text-grey-dark-700">
-            ({files.length})
-          </span>
-        </h3>
+        <span className="min-w-0 flex-1 text-body-03 text-drive-text">{title}</span>
+        <span className="shrink-0 text-body-04 tabular-nums text-drive-text-muted">
+          {files.length} {files.length === 1 ? "file" : "files"}
+        </span>
       </button>
 
       {expanded && (
-        <ul className="space-y-0.5 border-t border-grey-80 px-2 py-1.5 dark:border-[#2c2c2c]">
+        <ul className="border-t border-drive-border py-1">
           {files.map((f) => (
             <li
               key={f.file_id}
-              className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm text-grey-20 dark:text-grey-dark-800"
+              className="flex items-center gap-2 px-3 py-1.5 text-body-04 text-drive-text"
             >
-              <Icons.Document className="size-4 shrink-0 text-grey-50 dark:text-grey-dark-600" />
+              <Icons.Document className="size-4 shrink-0 text-drive-icon" />
               <StagedPath path={f.path} />
             </li>
           ))}
@@ -371,17 +351,17 @@ function StagedPath({ path }: { path: string }) {
   const described = describeStagedPath(path);
 
   if (described.kind === "path") {
-    return <span className="truncate">{described.value}</span>;
+    return <span className="block truncate" title={described.value}>{described.value}</span>;
   }
 
   return (
     <span className="flex min-w-0 items-baseline gap-1.5">
-      <span className="shrink-0 italic text-grey-50 dark:text-grey-dark-600">
+      <span className="shrink-0 text-drive-text-muted">
         Unknown file
       </span>
       <span
-        className="truncate font-geist-mono text-xs text-grey-60 dark:text-grey-dark-600"
-        title={`This device has no record of this file's name. Sync engine id: ${described.hash}`}
+        className="truncate font-geist-mono text-xs text-drive-text-subtle"
+        title={`This computer has no name for this file. Its id: ${described.hash}`}
       >
         {described.hash.slice(0, 12)}…
       </span>
@@ -401,23 +381,12 @@ function ConflictRow({
   onResolutionChange: (r: ConflictResolution) => void;
 }) {
   return (
-    <div
-      className={cn(
-        "flex items-center justify-between gap-3 rounded-md border px-3 py-2.5 transition-colors",
-        "bg-grey-95/40 dark:bg-[#1f1f1f]/60",
-        // Unresolved conflicts carry a subtle amber edge so the user can see
-        // at a glance which rows still gate the Sync Now button; resolved rows
-        // fall back to the neutral border.
-        resolution
-          ? "border-grey-80 dark:border-[#2c2c2c]"
-          : "border-warning-50/40",
-      )}
-    >
+    <div className="flex items-center justify-between gap-3 py-2 pl-3 pr-2">
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium text-grey-10 dark:text-white">
+        <p className="truncate text-body-03 text-drive-text">
           <StagedPath path={conflict.path} />
         </p>
-        <p className="mt-0.5 text-xs text-grey-50 dark:text-grey-dark-600">
+        <p className="text-body-04 text-drive-text-muted">
           {CONFLICT_TYPE_LABELS[conflict.conflict_type] ||
             conflict.conflict_type}
         </p>
@@ -426,7 +395,7 @@ function ConflictRow({
         options={RESOLUTION_OPTIONS}
         value={resolution ?? ""}
         onValueChange={(v) => onResolutionChange(v as ConflictResolution)}
-        placeholder="Choose…"
+        placeholder="Choose..."
         className="w-[160px] shrink-0"
         disabled={disabled}
       />
