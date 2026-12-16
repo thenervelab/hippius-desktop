@@ -1,6 +1,11 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
+
 import { Button } from "@/components/ui";
+import { CopyButton } from "./LinkField";
+import { errorMessage } from "@/app/lib/utils/errorUtils";
 import { Input } from "@/components/ui/input";
 import ToggleSwitch from "@/components/ui/ToggleSwitch";
 import type { ShareChoice } from "@/app/lib/tauri/shares";
@@ -10,6 +15,8 @@ import { FirstViewEmailSwitch, SecureLinkSection } from "../SecureLinkSection";
 import ChatPreviewSwitch from "./ChatPreviewSwitch";
 import {
   CANCEL,
+  COPY_PASSWORD,
+  copyPasswordFailed,
   CREATE_LINK,
   FOLDER_COPY_NOTICE,
   FOLDER_LIVE_NOTICE,
@@ -99,6 +106,26 @@ export default function ChoosingBody({
 
   const isPrivate = visibility === "private";
 
+  // The password can be copied from its field, as on the finished link.
+  const [copiedPassword, setCopiedPassword] = useState(false);
+  const resetCopied = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (resetCopied.current) clearTimeout(resetCopied.current);
+    },
+    [],
+  );
+  const copyPassword = async () => {
+    if (!password || copiedPassword) return;
+    try {
+      await navigator.clipboard.writeText(password);
+      setCopiedPassword(true);
+      resetCopied.current = setTimeout(() => setCopiedPassword(false), 2000);
+    } catch (err) {
+      toast.error(copyPasswordFailed(errorMessage(err)));
+    }
+  };
+
   return (
     <>
       <div className="flex flex-col gap-1">
@@ -145,6 +172,11 @@ export default function ChoosingBody({
               autoComplete="off"
               fieldSize="compact"
               className="font-mono"
+              endAdornment={
+                password ? (
+                  <CopyButton label={COPY_PASSWORD} copied={copiedPassword} onCopy={() => void copyPassword()} />
+                ) : undefined
+              }
               error={passwordTooShort ? passwordTooShortNote(PASSWORD_MIN_LEN) : undefined}
             />
             {!passwordTooShort && <p className={NOTE}>{PASSWORD_NOTE}</p>}

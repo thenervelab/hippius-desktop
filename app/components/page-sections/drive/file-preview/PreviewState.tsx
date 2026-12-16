@@ -21,7 +21,7 @@ export function PreviewLoading({ title }: { title: string }) {
     <div
       role="status"
       aria-live="polite"
-      className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-6 text-center text-white"
+      className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-6 text-center text-drive-text"
     >
       <Loader2 className="size-6 animate-spin text-primary-50" />
       <p className="text-sm">{title}</p>
@@ -37,9 +37,9 @@ export function PreviewEmpty({
   description?: string;
 }) {
   return (
-    <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 px-6 text-center text-white/60">
+    <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 px-6 text-center text-drive-text-muted">
       <FileQuestion className="size-7" />
-      <p className="text-sm font-medium text-white">
+      <p className="text-sm font-medium text-drive-text">
         {title}
       </p>
       {description ? <p className="max-w-md text-xs">{description}</p> : null}
@@ -149,10 +149,10 @@ export function PreviewError({
   return (
     <div
       role="alert"
-      className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 px-6 text-center text-white/60"
+      className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 px-6 text-center text-drive-text-muted"
     >
       <AlertCircle className="size-7 text-red-400" />
-      <p className="text-sm font-medium text-white">
+      <p className="text-sm font-medium text-drive-text">
         {title}
       </p>
       {description ? <p className="max-w-md text-xs">{description}</p> : null}

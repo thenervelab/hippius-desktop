@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ExternalLink } from "lucide-react";
 
 import { Button, Icons } from "@/components/ui";
@@ -12,12 +12,16 @@ import LinkEngagementSwitches from "../LinkEngagementSwitches";
 import { FirstViewEmailSwitch, SecureLinkSection } from "../SecureLinkSection";
 import ChatPreviewSwitch from "./ChatPreviewSwitch";
 import {
+  CANCEL,
   COPY_LINK,
   COPY_PASSWORD,
   DONE,
   OPEN_IN_BROWSER,
   PASSWORD,
   REVOKE,
+  REVOKE_CONFIRM,
+  REVOKE_QUESTION,
+  REVOKE_WARNING,
   SEND_PASSWORD_SEPARATELY,
   SHARE_LINK,
 } from "./copy";
@@ -26,6 +30,9 @@ import { FinishedLinkExpiryRow } from "./ExpiryRow";
 import LinkField, { CopyButton } from "./LinkField";
 import { withoutPasswordComments, type Engagement, type ExpiryEdit } from "./shareFlow";
 import { useFinishedLink } from "./useFinishedLink";
+
+/** How long the finished view ignores clicks after it appears. */
+const SETTLE_MS = 400;
 
 /** A read-only value in a `LinkField`: an input, so a click selects it all. */
 const FIELD_VALUE = "min-w-0 flex-1 truncate bg-transparent text-body-03 text-drive-text outline-none";
@@ -90,9 +97,29 @@ export default function DoneBody({
   } = useFinishedLink({ link, password, chatPreview, engagement, expiry, onCopy });
   // A rule's editor is open in place of the rest of the dialog.
   const [rulePushed, setRulePushed] = useState(false);
+  // Revoke asks first, as Shared links does.
+  const [confirmingRevoke, setConfirmingRevoke] = useState(false);
+  const [revoking, setRevoking] = useState(false);
+  // A second click on Create lands here as the dialog changes; for a moment
+  // the finished view takes no clicks, so it opens nothing by accident.
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(true), SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, []);
+
+  const revoke = async () => {
+    setRevoking(true);
+    try {
+      await onRevoke();
+    } finally {
+      setRevoking(false);
+      setConfirmingRevoke(false);
+    }
+  };
 
   return (
-    <>
+    <div className={settled ? "contents" : "pointer-events-none contents"}>
       {!rulePushed && (
         <LinkField
           actions={
@@ -212,14 +239,43 @@ export default function DoneBody({
         )}
       </SecureLinkSection>
 
-      {!rulePushed && (
+      {!rulePushed && confirmingRevoke && (
+        <DialogFooter>
+          <div role="alertdialog" aria-label={REVOKE_QUESTION} className="mr-auto flex min-w-0 flex-col">
+            <p className="text-body-03 font-medium text-drive-text">{REVOKE_QUESTION}</p>
+            <p className="text-body-04 text-drive-text-muted">{REVOKE_WARNING}</p>
+          </div>
+          <Button
+            type="button"
+            variant="secondary"
+            size="xs"
+            autoFocus
+            disabled={revoking}
+            onClick={() => setConfirmingRevoke(false)}
+          >
+            {CANCEL}
+          </Button>
+          <Button
+            type="button"
+            variant="destructiveSolid"
+            size="xs"
+            loading={revoking}
+            disabled={revoking}
+            onClick={() => void revoke()}
+          >
+            {REVOKE_CONFIRM}
+          </Button>
+        </DialogFooter>
+      )}
+
+      {!rulePushed && !confirmingRevoke && (
         <DialogFooter>
           <Button
             type="button"
             variant="destructiveSoft"
             size="xs"
             className="mr-auto"
-            onClick={() => void onRevoke()}
+            onClick={() => setConfirmingRevoke(true)}
           >
             <Icons.Trash className="size-3.5" aria-hidden />
             {REVOKE}
@@ -229,6 +285,6 @@ export default function DoneBody({
           </Button>
         </DialogFooter>
       )}
-    </>
+    </div>
   );
 }

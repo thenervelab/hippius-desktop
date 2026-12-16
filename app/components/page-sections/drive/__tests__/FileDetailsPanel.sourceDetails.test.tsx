@@ -50,6 +50,7 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 import FileDetailsPanel from "../FileDetailsPanel";
 import { fileDetailsPanelAtom } from "@/app/lib/global-atoms/fileDetailsAtoms";
+import { driveStatusesAtom } from "@/app/lib/global-atoms/unpinAtoms";
 import { formatDate } from "@/app/lib/utils/formatters/formatDate";
 
 const PATH_ID = "ab".repeat(32);
@@ -78,9 +79,18 @@ function makeFile(overrides: Partial<FormattedUserFile> = {}): FormattedUserFile
   };
 }
 
-function renderPanel(file: FormattedUserFile) {
+function renderPanel(file: FormattedUserFile, driveNames: Record<string, string> = {}) {
   const store = createStore();
   store.set(fileDetailsPanelAtom, file);
+  store.set(
+    driveStatusesAtom,
+    new Map(
+      Object.entries(driveNames).map(([label, folderName]) => [
+        label,
+        { folderName, path: "/tmp/drive", status: { kind: "active" as const } },
+      ]),
+    ),
+  );
   return render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <Provider store={store}>
@@ -90,7 +100,7 @@ function renderPanel(file: FormattedUserFile) {
   );
 }
 
-const ROW_LABELS = /^(File Name|File Type|Date Uploaded|Date Taken|Date Modified|File Size|Camera|Uploaded from|Sync Folder)$/;
+const ROW_LABELS = /^(Name|Type|Date added|Date taken|Date modified|Size|Camera|Uploaded from|Drive)$/;
 
 function rowOrder(): string[] {
   return screen.getAllByText(ROW_LABELS).map((el) => el.textContent ?? "");
@@ -123,15 +133,15 @@ describe("FileDetailsPanel source details", () => {
     expect(screen.getByText(formatDate(new Date(TAKEN * 1000)))).toBeInTheDocument();
     expect(screen.getByText(formatDate(new Date(MODIFIED * 1000)))).toBeInTheDocument();
     expect(rowOrder()).toEqual([
-      "File Name",
-      "File Type",
-      "Date Uploaded",
-      "Date Taken",
-      "Date Modified",
-      "File Size",
+      "Name",
+      "Type",
+      "Date added",
+      "Date taken",
+      "Date modified",
+      "Size",
       "Camera",
       "Uploaded from",
-      "Sync Folder",
+      "Drive",
     ]);
     expect(sourceCalls()).toEqual([
       ["get_file_source_details", { accountId: "5TestAddress", target: { label: "Photos", fileId: PATH_ID } }],
@@ -149,13 +159,13 @@ describe("FileDetailsPanel source details", () => {
 
     expect(await screen.findByText("Canon EOS R5")).toBeInTheDocument();
     expect(rowOrder()).toEqual([
-      "File Name",
-      "File Type",
-      "Date Uploaded",
-      "Date Modified",
-      "File Size",
+      "Name",
+      "Type",
+      "Date added",
+      "Date modified",
+      "Size",
       "Camera",
-      "Sync Folder",
+      "Drive",
     ]);
   });
 
@@ -164,13 +174,13 @@ describe("FileDetailsPanel source details", () => {
     tauri.onInvoke("get_file_source_details", () => new Promise((_, reject) => (fail = reject)));
     renderPanel(makeFile());
 
-    expect(screen.getByText("Date Uploaded")).toBeInTheDocument();
-    expect(screen.getByText("File Size")).toBeInTheDocument();
+    expect(screen.getByText("Date added")).toBeInTheDocument();
+    expect(screen.getByText("Size")).toBeInTheDocument();
     fail({ kind: "Other", message: "no" });
     await vi.waitFor(() => expect(sourceCalls()).toHaveLength(1));
     // Let the rejection settle before checking nothing was added.
     await new Promise((r) => setTimeout(r, 0));
-    expect(screen.queryByText("Date Taken")).not.toBeInTheDocument();
+    expect(screen.queryByText("Date taken")).not.toBeInTheDocument();
     expect(screen.queryByText("Camera")).not.toBeInTheDocument();
     expect(screen.queryByText("Uploaded from")).not.toBeInTheDocument();
   });
@@ -202,10 +212,10 @@ describe("FileDetailsPanel source details", () => {
   it("never asks for a folder", async () => {
     tauri.onInvoke("get_file_source_details", () => ({ takenAt: TAKEN, modifiedAt: null, camera: "X", uploadedFrom: null }));
     renderPanel(makeFile({ isFolder: true, name: "Camera", arionHash: "" }));
-    expect(screen.getByText("Folder Details")).toBeInTheDocument();
+    expect(screen.getByText("Folder details")).toBeInTheDocument();
     await new Promise((r) => setTimeout(r, 0));
     expect(sourceCalls()).toHaveLength(0);
-    expect(screen.queryByText("Date Taken")).not.toBeInTheDocument();
+    expect(screen.queryByText("Date taken")).not.toBeInTheDocument();
   });
 
   it("never asks for a file still uploading or with no server id yet", async () => {
@@ -216,5 +226,11 @@ describe("FileDetailsPanel source details", () => {
     renderPanel(makeFile({ arionHash: "", fileId: undefined }));
     await new Promise((r) => setTimeout(r, 0));
     expect(sourceCalls()).toHaveLength(0);
+  });
+
+  it("shows the drive's name, not its internal label", async () => {
+    renderPanel(makeFile({ label: "default" }), { default: "Hippius" });
+    expect(await screen.findByText("Hippius")).toBeInTheDocument();
+    expect(screen.queryByText("default")).not.toBeInTheDocument();
   });
 });

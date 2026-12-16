@@ -1,7 +1,7 @@
 "use client";
 
 import { FC } from "react";
-import TimeAgo from "react-timeago";
+import TimeAgo, { type Formatter } from "react-timeago";
 
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,10 @@ import { Wallet } from "@/components/ui/icons";
 import { useUserCredits } from "@/app/lib/hooks/api/useUserCredits";
 import { formatBalanceUsd } from "@/lib/utils/formatBalanceUsd";
 import { openLinkByKey } from "@/app/lib/utils/links";
+
+/** "Just now" for the first minute, the usual "5 minutes ago" after. */
+const justNowFormatter: Formatter = (value, unit, suffix, epochMs, next, now) =>
+  unit === "second" ? "just now" : next(value, unit, suffix, epochMs, next, now);
 
 interface CreditsWidgetProps {
   className?: string;
@@ -90,7 +94,7 @@ const CreditsWidget: FC<CreditsWidgetProps> = ({ className }) => {
               ariaLabel="Refresh account balance"
             />
             <span className="whitespace-nowrap text-body-04 text-drive-text-stat">
-              Last updated <TimeAgo date={dataUpdatedAt} />
+              Last updated <TimeAgo date={dataUpdatedAt} formatter={justNowFormatter} />
             </span>
           </>
         )}
