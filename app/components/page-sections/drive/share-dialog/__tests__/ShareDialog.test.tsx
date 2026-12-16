@@ -1669,7 +1669,7 @@ describe("People with access lines up on the right", () => {
     const row = remove.parentElement!;
     expect(row.lastElementChild).toBe(remove);
     expect(remove.previousElementSibling).toHaveClass("w-[98px]", "justify-end");
-    expect(remove).toHaveClass("text-error-70");
+    expect(remove).toHaveClass("text-drive-danger");
     expect(remove.className).not.toMatch(/(^|\s)border(\s|$)|rounded/);
   });
 });
