@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
  */
 export default function DialogFooter({ children }: { children: ReactNode }) {
   return (
-    <div className="sticky -bottom-[11px] z-10 -mx-[11px] -mb-[11px] mt-auto flex flex-wrap items-center justify-end gap-2.5 bg-drive-overlay px-[11px] pb-[11px] pt-1">
+    <div className="sticky -bottom-[11px] z-10 -mx-[11px] -mb-[11px] -mt-2 flex flex-wrap items-center justify-end gap-2.5 bg-drive-overlay px-[11px] pb-[11px] pt-3">
       {children}
     </div>
   );

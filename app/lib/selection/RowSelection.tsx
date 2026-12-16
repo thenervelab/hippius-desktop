@@ -60,7 +60,8 @@ const ownControl = (target: EventTarget | null): boolean => {
  * and Escape or a click on the empty page lets go.
  *
  * Rows say what they are with `useSelectableRow`; their order is the page's.
- * The row the keys are on shows by being picked.
+ * The row the arrow keys are on has a ring; a click, also one with Shift or
+ * Cmd held, shows the selection alone (`[data-row-keys]` in globals.css).
  */
 export function RowSelectionArea({
   layout = "list",
@@ -172,6 +173,7 @@ export function RowSelectionArea({
         event.preventDefault();
         cursor.current = next;
         const row = shown[order.indexOf(next)];
+        areaRef.current?.setAttribute("data-row-keys", "");
         row.focus({ preventScroll: true });
         row.scrollIntoView({ block: "nearest" });
         if (event.shiftKey) {
@@ -202,7 +204,12 @@ export function RowSelectionArea({
 
   return (
     <RowSelectionContext.Provider value={api}>
-      <div ref={areaRef} className={className} onMouseDown={keepTextUnmarked}>
+      <div
+        ref={areaRef}
+        className={className}
+        onPointerDown={() => areaRef.current?.removeAttribute("data-row-keys")}
+        onMouseDown={keepTextUnmarked}
+      >
         {children}
       </div>
     </RowSelectionContext.Provider>

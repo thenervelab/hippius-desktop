@@ -511,6 +511,30 @@ html {
   }
 }
 
+/* The row or card the arrow keys are on (`lib/selection/RowSelection.tsx` sets
+   the attribute). A table row's cells cover its outline, so they draw it. */
+[data-row-keys] [data-row-key]:focus:not(tr) {
+  outline: 2px solid var(--drive-accent);
+  outline-offset: -2px;
+}
+[data-row-keys] tr[data-row-key]:focus > td {
+  --ring: var(--drive-accent);
+  box-shadow:
+    inset 0 1.5px var(--ring),
+    inset 0 -1.5px var(--ring);
+
+  &:first-child {
+    box-shadow:
+      inset 1.5px 1.5px var(--ring),
+      inset 1.5px -1.5px var(--ring);
+  }
+  &:last-child {
+    box-shadow:
+      inset -1.5px 1.5px var(--ring),
+      inset -1.5px -1.5px var(--ring);
+  }
+}
+
 .custom-scrollbar-thin {
   &::-webkit-scrollbar {
     padding: 0 5px;
