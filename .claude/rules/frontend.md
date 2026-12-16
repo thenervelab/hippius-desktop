@@ -60,12 +60,8 @@ Generic key-value store in SQLite (`user_preferences` table) accessed via `get_u
 - **One list of sections**: `SETTINGS_SECTIONS` in `sidebar/settingsNavGating.ts`. The page and the sidebar both read the open one through `useSettingsSection`, so the marked entry is always the drawn section. An old `?section=` name goes in `RENAMED_SETTINGS_SECTIONS` (`appearance`, `customize-rpc`), a section that became a page in `MOVED_SETTINGS_SECTIONS` (`billing`); `sync` is Synced folders. General is the default and holds the short everyday choices; "Skip Trash when deleting" must stay on it, because nobody found it under a list of drives. Pinned by `settingsSections.test.tsx` and `settingsNavGating.test.ts`.
 - **Back in Settings is never `router.back()`**: history also holds Settings links opened from inside Settings. `SettingsReturnTracker` (shell) notes every other page as it is shown and Back opens the last one, or the Overview (`lib/settings/settingsReturn.ts`).
 
-- **Every section is built from `SettingRow.tsx`**: `SettingGroup` (a small label over its rows, ruled off across the page) and `SettingRow` (name and one line on the left, control on the right, in a 720px column), with `SettingLoadError` and `SettingRowsSkeleton` for a setting that is not there yet. No cards inside Settings; Synced folders is the one exception.
+- **Every section is built from `SettingRow.tsx`**: `SettingGroup` (a small label over its rows, ruled off across the page) and `SettingRow` (name and one line on the left, control on the right, in a 720px column), with `SettingLoadError` and `SettingRowsSkeleton` for a setting that is not there yet. No cards inside Settings; Synced folders is the one exception. A warning about a setting (the recovery seed, the API token) is that row's one line, not a notice beside it.
 - **Notifications saves in two ways**: the in-app and email switches with Save changes (a bar that sticks to the bottom of the window), the share link emails one by one. Email settings that could not be read are never written back, or Save would turn every email off. Pinned by `NotificationSection.test.tsx`.
-
-## Settings standing notices
-
-`SettingsWarningNotice` is a **full-width settings card** (same chrome as `SecurityRow` / `SettingsCard`) with an amber icon chip — never a content-hugging highlighter-yellow box. Pinned by `settings/__tests__/SettingsWarningNotice.test.tsx`.
 
 ## Tauri event listeners in effects
 
