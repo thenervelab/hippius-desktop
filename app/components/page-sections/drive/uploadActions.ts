@@ -15,8 +15,8 @@
 
 import { cn } from "@/lib/utils";
 
-export const UPLOAD_FILE_LABEL = "Upload File";
-export const UPLOAD_FOLDER_LABEL = "Upload Folder";
+export const UPLOAD_FILE_LABEL = "Upload files";
+export const UPLOAD_FOLDER_LABEL = "Upload folder";
 
 // Figma white pill style of a toolbar's secondary actions (Capture). Here
 // rather than in DriveHeader so a toolbar control in its own file can use it

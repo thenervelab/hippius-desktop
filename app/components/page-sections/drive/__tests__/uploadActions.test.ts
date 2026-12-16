@@ -39,8 +39,8 @@ describe("upload action labels", () => {
   // Neither action creates anything — both send something that already
   // exists on disk. "New Folder" claimed a feature the app does not have.
   it("names both actions as uploads", () => {
-    expect(UPLOAD_FILE_LABEL).toBe("Upload File");
-    expect(UPLOAD_FOLDER_LABEL).toBe("Upload Folder");
+    expect(UPLOAD_FILE_LABEL).toBe("Upload files");
+    expect(UPLOAD_FOLDER_LABEL).toBe("Upload folder");
   });
 
   it("keeps sync-folder setup worded apart from the uploads", () => {

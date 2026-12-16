@@ -33,7 +33,7 @@ type Bucket = "view" | "open" | "share" | "rename" | "star" | "move" | "select" 
 const titleOf = (item: ActionItem): string => (typeof item.itemTitle === "string" ? item.itemTitle : "");
 
 const SHARE_TITLES = new Set(["Copy link", "Unlock to copy link", "Share via link", "View insights", "Share folder", "Manage access"]);
-const OPEN_TITLES = new Set(["Open", "Expand Folder", "Collapse Folder", "Edit image"]);
+const OPEN_TITLES = new Set(["Open", "Expand folder", "Collapse folder", "Expand Folder", "Collapse Folder", "Edit image"]);
 
 function bucketOf(item: ActionItem): Bucket {
   const title = titleOf(item);
@@ -46,7 +46,7 @@ function bucketOf(item: ActionItem): Bucket {
   if (title.startsWith("Move to")) return "move";
   if (title === "Select") return "select";
   if (title === "Download" || title === "Save to Desktop" || /^(Reveal|Show) in /.test(title)) return "save";
-  if (/^(File|Folder|Drive) Details$/.test(title)) return "details";
+  if (/^(File|Folder|Drive) [Dd]etails$/.test(title)) return "details";
   return "extra";
 }
 
