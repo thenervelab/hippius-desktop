@@ -1,9 +1,9 @@
 // "Shared with me" — drives other accounts invited this one into, fed by
-// `list_my_drive_memberships`. Rendered in BOTH MultiFolderSyncManager
-// (settings) and the Shared Drives page, flag-gated. In Settings it is
-// silent in every non-rows state; on the Shared Drives page (`alwaysShow`)
-// it is always there, with skeleton rows while loading and the page's empty
-// text when nothing is shared (see `sharedWithMeState.ts::getSharedWithMeView`).
+// `list_my_drive_memberships`. The Shared Drives page is the one place that
+// lists them, flag-gated; Settings shows only what is synced here. With
+// `alwaysShow` the section is always there, with skeleton rows while loading
+// and the page's empty text when nothing is shared, and without it silent in
+// every non-rows state (see `sharedWithMeState.ts::getSharedWithMeView`).
 // The Shared Drives page draws only its rows (`variant="rows"`), inside the
 // page's one list, from the page's memberships fetch and in the slice the
 // page's pager asks for. Never a toast.
@@ -30,7 +30,7 @@ import FolderRowSkeleton from "./FolderRowSkeleton";
 import AccountLabel from "@/components/page-sections/drive/AccountLabel";
 import { frozenNotice } from "@/app/lib/shared-drives/writeRefusal";
 import { formatBytes } from "@/lib/utils/formatBytes";
-import { formatRowDate } from "@/components/page-sections/drive/folder-list/formatRowDate";
+import { formatDate } from "@/app/lib/utils/formatters/formatDate";
 import DriveListCard from "@/components/page-sections/drive/folder-list/DriveListCard";
 import DriveRow, {
   DriveRowFacts,
@@ -350,9 +350,9 @@ export function SharedWithMeSection({
                 <DriveRowFacts
                   size={{ text: formatBytes(stats.totalBytes) }}
                   files={{ text: fileCountLabel(stats.fileCount) }}
-                  // The wire is SECONDS; the formatter takes ms.
+                  // The wire is seconds.
                   date={
-                    stats.updatedAt > 0 ? { text: formatRowDate(stats.updatedAt * 1000) } : undefined
+                    stats.updatedAt > 0 ? { text: formatDate(new Date(stats.updatedAt * 1000)) } : undefined
                   }
                 />
               )

@@ -21,20 +21,21 @@
  * not be able to hide the gesture from this.
  */
 
-let pointerWasLast = false;
+/** Null until the user has touched anything: the app just opened. */
+let last: "pointer" | "keyboard" | null = null;
 
 if (typeof document !== "undefined") {
   document.addEventListener(
     "pointerdown",
     () => {
-      pointerWasLast = true;
+      last = "pointer";
     },
     true,
   );
   document.addEventListener(
     "keydown",
     () => {
-      pointerWasLast = false;
+      last = "keyboard";
     },
     true,
   );
@@ -47,5 +48,15 @@ if (typeof document !== "undefined") {
  * is that it changes between a menu opening and the same menu closing.
  */
 export function lastInputWasPointer(): boolean {
-  return pointerWasLast;
+  return last === "pointer";
+}
+
+/**
+ * True when the most recent interaction was a key. Not the opposite of
+ * `lastInputWasPointer`: before the first interaction both are false, so
+ * focus moved by itself then (the app opening on a page) is nobody's and
+ * should draw no ring.
+ */
+export function lastInputWasKeyboard(): boolean {
+  return last === "keyboard";
 }

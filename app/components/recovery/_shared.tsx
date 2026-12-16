@@ -35,7 +35,7 @@ export const UNLOCK_PASSWORD_DOCS_URL =
 export interface SeedWords {
   /** Mid-sentence name: "recovery seed" / "access key". */
   name: string;
-  /** Field label in Title Case: "Recovery Seed" / "Access Key". */
+  /** Field label: "Recovery seed" / "Access key". */
   title: string;
   placeholder: string;
 }
@@ -44,12 +44,12 @@ export function seedWordsFor(authType: "mnemonic" | "oauth" | null | undefined):
   return authType === "mnemonic"
     ? {
         name: "access key",
-        title: "Access Key",
+        title: "Access key",
         placeholder: "Enter or paste your 12-word access key",
       }
     : {
         name: "recovery seed",
-        title: "Recovery Seed",
+        title: "Recovery seed",
         placeholder: "Enter or paste your 12-word recovery seed",
       };
 }
@@ -225,6 +225,7 @@ export const MnemonicField: React.FC<{
           aria-invalid={isInvalid}
           aria-describedby={isInvalid ? errorId : undefined}
           autoComplete="off"
+          autoCorrect="off"
           autoCapitalize="off"
           spellCheck={false}
           className={cn(

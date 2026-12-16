@@ -113,7 +113,7 @@ describe("notification settings", () => {
   it("asks an access-key account to sign in for emails", () => {
     h.session = { token: "t", provider: "mnemonic" };
     render(<NotificationSection />);
-    expect(screen.getByText(/Sign in with Google, GitHub, or Email/)).toBeInTheDocument();
+    expect(screen.getByText(/Sign in with Apple, Google or GitHub/)).toBeInTheDocument();
     expect(screen.queryByRole("switch", { name: "Email notifications" })).toBeNull();
   });
 });

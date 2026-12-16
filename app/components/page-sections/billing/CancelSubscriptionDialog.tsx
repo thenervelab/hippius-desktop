@@ -1,12 +1,11 @@
 "use client";
 
 import { FC, useState } from "react";
-import { CloseCircle } from "@/components/ui/icons";
 import { toast } from "sonner";
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useWalletAuth } from "@/lib/wallet-auth-context";
-import { FramedDialog } from "@/components/ui/FramedDialog";
+import Dialog from "@/components/ui/Dialog";
 import { Button } from "@/components/ui/button";
 import { DRIVE_BILLING_URL } from "@/app/lib/driveOrigin";
 
@@ -68,41 +67,35 @@ const CancelSubscriptionDialog: FC<CancelSubscriptionDialogProps> = ({
   };
 
   return (
-    <FramedDialog
+    <Dialog
       open={open}
       onClose={handleClose}
       title="Cancel Subscription?"
-      icon={<CloseCircle className="size-5 text-white" />}
-      iconBgClassName="bg-[#FC7D73]"
-      borderClassName="bg-[#FC7D73]"
-      maxWidth="max-w-[560px]"
-    >
-      <p className="text-center text-[14px] font-medium leading-5 tracking-[-0.28px] text-[#52525c] dark:text-[#a3a3a3] mb-6">
-        You&apos;ll be redirected to the Stripe customer portal where you can
-        manage or cancel your subscription. Are you sure you want to proceed?
-      </p>
-
-      <div className="flex flex-col gap-2 sm:flex-row">
-        <Button
-          variant="primary"
-          size="auto"
-          className="flex-1 h-[38px] rounded-[8px] text-[14px] font-medium tracking-[-0.28px]"
-          onClick={handleClose}
-          disabled={isCancelling}
-        >
-          Keep Subscription
-        </Button>
-        <Button
-          variant="destructive"
-          size="auto"
-          className="flex-1 h-[38px] rounded-[8px] text-[14px] font-medium tracking-[-0.28px] !bg-[#FC7D73] hover:!bg-[#fb695e] !text-white"
-          onClick={handleCancelSubscription}
-          loading={isCancelling}
-        >
-          Yes, Cancel
-        </Button>
-      </div>
-    </FramedDialog>
+      layer="gate"
+      description="You'll be redirected to the Stripe customer portal where you can manage or cancel your subscription. Are you sure you want to proceed?"
+      footer={
+        <>
+          <Button
+            type="button"
+            variant="primary"
+            size="compact"
+            onClick={handleClose}
+            disabled={isCancelling}
+          >
+            Keep Subscription
+          </Button>
+          <Button
+            type="button"
+            variant="destructiveSolid"
+            size="compact"
+            onClick={handleCancelSubscription}
+            loading={isCancelling}
+          >
+            Yes, Cancel
+          </Button>
+        </>
+      }
+    />
   );
 };
 
