@@ -21,9 +21,14 @@ import { AuthCard, AuthLegal } from "./AuthCard";
 
 interface AccessKeyLoginFormProps {
   onBack: () => void;
+  /** What the way back is called: where `onBack` goes. */
+  backLabel?: string;
 }
 
-export function AccessKeyLoginForm({ onBack }: AccessKeyLoginFormProps) {
+export function AccessKeyLoginForm({
+  onBack,
+  backLabel = "Back to sign-in options",
+}: AccessKeyLoginFormProps) {
   const [mnemonic, setMnemonic] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [logginIn, setLoggingIn] = useState(false);
@@ -61,7 +66,13 @@ export function AccessKeyLoginForm({ onBack }: AccessKeyLoginFormProps) {
       router.replace(redirectPath);
     } catch (error) {
       console.error("Failed to login with access key:", error);
-      setError(walletLoginErrorText(error));
+      // Rust's refusal does not say whether the key or the connection was at
+      // fault, so an offline computer is asked first: the key may be right.
+      setError(
+        navigator.onLine
+          ? walletLoginErrorText(error)
+          : "You're offline. Connect to the internet and try again.",
+      );
       setLoggingIn(false);
     }
   };
@@ -118,7 +129,7 @@ export function AccessKeyLoginForm({ onBack }: AccessKeyLoginFormProps) {
               onClick={onBack}
               disabled={logginIn}
             >
-              Back to sign-in options
+              {backLabel}
             </Button>
           </div>
         </form>
