@@ -1,0 +1,73 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import "@testing-library/jest-dom";
+
+const tauri = await vi.hoisted(async () => {
+  const { makeTauriMock } = await import("@/app/lib/test-utils/tauriMock");
+  return makeTauriMock();
+});
+vi.mock("@tauri-apps/api/core", () => tauri.core);
+vi.mock("@tauri-apps/api/event", () => tauri.event);
+vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
+
+import LinkExpirySetting from "../LinkExpirySetting";
+
+/** The rest of what Rust keeps with it, which a change must not touch. */
+const REST = { copyLink: true, microphoneDevice: "usb-mic" };
+let stored: Record<string, unknown>;
+
+beforeEach(() => {
+  tauri.reset();
+  tauri.onInvoke("capture_get_options", () => stored);
+  tauri.onInvoke("capture_set_options", (args) => {
+    stored = { ...(args as { options: Record<string, unknown> }).options };
+    return { options: stored };
+  });
+});
+
+const pressed = (name: string) =>
+  within(screen.getByRole("group", { name: "Links expire after" })).getByRole("button", { name });
+
+// F-31: one-click links expire after Rust's default (30 days) unless the
+// user chose otherwise; "Never" stays a choice.
+describe("how long one-click links last", () => {
+  it("shows Rust's default as selected when nothing was chosen", async () => {
+    stored = { ...REST, linkExpiry: null, defaultLinkExpiry: "30d" };
+    render(<LinkExpirySetting />);
+    await screen.findByRole("group", { name: "Links expire after" });
+    expect(pressed("30 days")).toHaveAttribute("aria-pressed", "true");
+    expect(pressed("Never")).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("shows a saved Never as chosen, and saves a new choice with the rest of the options", async () => {
+    stored = { ...REST, linkExpiry: "never", defaultLinkExpiry: "30d" };
+    render(<LinkExpirySetting />);
+    await screen.findByRole("group", { name: "Links expire after" });
+    expect(pressed("Never")).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(pressed("7 days"));
+    await waitFor(() =>
+      expect(tauri.core.invoke).toHaveBeenCalledWith("capture_set_options", {
+        options: { ...REST, linkExpiry: "7d", defaultLinkExpiry: "30d" },
+      }),
+    );
+    await waitFor(() => expect(pressed("7 days")).toHaveAttribute("aria-pressed", "true"));
+  });
+
+  it("shows nothing for a backend that names no default", async () => {
+    stored = { ...REST };
+    const { container } = render(<LinkExpirySetting />);
+    await waitFor(() => expect(container).toBeEmptyDOMElement());
+  });
+
+  it("says when it could not be read, and reads it again", async () => {
+    stored = { ...REST, linkExpiry: null, defaultLinkExpiry: "30d" };
+    tauri.onInvoke("capture_get_options", () => {
+      throw new Error("locked");
+    });
+    render(<LinkExpirySetting />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't load how long links last.");
+    tauri.onInvoke("capture_get_options", () => stored);
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("group", { name: "Links expire after" })).toBeInTheDocument();
+  });
+});

@@ -22,7 +22,7 @@ import { useCreditCheck } from "@/app/lib/hooks/useCreditCheck";
 import { cn } from "@/app/lib/utils";
 
 const NO_DRIVE_TO_UPLOAD_TO =
-  "Set up a sync folder in Settings → Sync & Storage before uploading.";
+  "Set up a sync folder in Settings → Synced folders before uploading.";
 
 const ITEM_CLASS =
   "flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2 text-[14px] font-medium leading-[18px] tracking-[-0.28px] text-drive-text-menu outline-none transition-colors hover:bg-drive-method-hover focus:bg-drive-method-hover";

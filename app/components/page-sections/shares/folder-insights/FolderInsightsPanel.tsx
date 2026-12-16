@@ -172,7 +172,7 @@ function PanelFor({ target, onClose }: { target: FolderInsightsTarget; onClose: 
             </p>
             {target.paused === true && !target.revoked && (
               <span
-                className="mt-1.5 inline-flex items-center rounded-[4px] bg-grey-90 px-2 py-0.5 text-xs font-medium text-grey-30 dark:bg-black-400 dark:text-grey-dark-500"
+                className="mt-1.5 inline-flex items-center rounded-[4px] bg-drive-muted px-2 py-0.5 text-xs font-medium text-drive-text-body"
                 title={pausedTooltip(target)}
                 data-testid="folder-link-paused"
               >
@@ -390,7 +390,7 @@ function FolderInsightsSwitch({
           <p className={cn("text-xs", MUTED)}>{SWITCH_NEEDS_PLAN}</p>
           <Button
             variant="primary"
-            size="sm"
+            size="compact"
             onClick={() => {
               onLeave();
               router.push(BILLING_ROUTE);

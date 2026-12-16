@@ -1,9 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Camera, CircleDot, Keyboard } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { SKELETON_CLASS } from "@/components/ui/SkeletonLoader";
 import {
   acceleratorKeys,
   isMacPlatform,
@@ -23,12 +23,16 @@ import {
 } from "@/app/lib/tauri/capture";
 import { errorMessage } from "@/app/lib/utils/errorUtils";
 import { isLinuxPlatform } from "@/app/lib/utils/isMacPlatform";
+import { cn } from "@/lib/utils";
 
 const KBD =
-  "rounded-[6px] border border-grey-dark-100 bg-grey-light-200 px-2 py-1 font-geist text-[13px] font-medium text-grey-10 dark:border-black-300 dark:bg-black-500 dark:text-white";
+  "rounded-md border border-drive-border bg-drive-muted px-2 py-1 font-geist text-body-03 text-drive-text";
 
 /** The shortcut row's rarer actions (Reset, Turn off): text buttons, not filled ones. */
-const QUIET = "text-grey-50 hover:text-grey-10 dark:text-grey-dark-600 dark:hover:text-white";
+const QUIET = "text-drive-text-muted hover:text-drive-text";
+
+/** Where the keys will be while they are read or the desktop is answering. */
+const KEYS_PENDING = `h-7 w-24 rounded-md ${SKELETON_CLASS}`;
 
 /** Each shortcut's row: its name and what it does, in the user's words. */
 const COPY: Record<CaptureShortcutKind, { title: string; does: string; portal: string; commandTestId: string }> = {
@@ -53,12 +57,12 @@ export const SHORTCUT_TITLE: Record<CaptureShortcutKind, string> = {
 };
 
 /**
- * One system-wide shortcut's card: the screenshot one or the Record one.
+ * One system-wide shortcut's row: the screenshot one or the Record one.
  * Rust validates, registers and stores each (`capture::shortcut`), refuses
  * one shortcut the other's keys, and says why in its own words; this only
  * records the keys and shows what Rust answered.
  *
- * The card follows Rust's route for that shortcut (`support.via`): the key
+ * The row follows Rust's route for that shortcut (`support.via`): the key
  * recorder where Hippius grabs the keys (`plugin`); the desktop's own
  * description and dialog where Wayland's shortcut portal binds it
  * (`portal`, the screenshot shortcut only); and where neither can, Rust's
@@ -176,7 +180,7 @@ export default function CaptureShortcutSetting({
 
   const alert = (text: string | null | undefined) =>
     text ? (
-      <p role="alert" className="mt-1 text-sm text-error-50">
+      <p role="alert" className="mt-1 text-body-03 text-drive-danger">
         {text}
       </p>
     ) : null;
@@ -185,19 +189,17 @@ export default function CaptureShortcutSetting({
     return (
       <SettingRow
         group
-        tone="muted"
-        icon={<Keyboard className="size-[18px]" strokeWidth={2} />}
         title={copy.title}
         description={unavailable}
         below={
           <>
             {desktopCommand && (
-              <code data-testid={copy.commandTestId} className={`${KBD} mt-2 block select-all break-all font-mono text-[12px]`}>
+              <code data-testid={copy.commandTestId} className={cn(KBD, "mt-2 block select-all break-all font-mono text-body-04")}>
                 {desktopCommand}
               </code>
             )}
             {setting?.addedToDesktop && (
-              <p className="mt-2 text-sm text-[#7D7D7D] dark:text-grey-dark-600">
+              <p className="mt-2 text-body-03 text-drive-text-muted">
                 Added to your desktop&apos;s keyboard shortcuts. Change the keys there.
               </p>
             )}
@@ -208,13 +210,13 @@ export default function CaptureShortcutSetting({
           desktopCommand && (
             <>
               {setting?.addedToDesktop === false && (
-                <Button variant="defaultStable" size="sm" onClick={() => void run(addCaptureDesktopShortcut)}>
+                <Button variant="secondary" size="xs" onClick={() => void run(addCaptureDesktopShortcut)}>
                   Add for me
                 </Button>
               )}
               <Button
-                variant="defaultStable"
-                size="sm"
+                variant="secondary"
+                size="xs"
                 onClick={() => void navigator.clipboard?.writeText(desktopCommand).catch(() => undefined)}
               >
                 Copy command
@@ -226,43 +228,37 @@ export default function CaptureShortcutSetting({
     );
   }
 
-  const Icon = kind === "record" ? CircleDot : Camera;
-  const icon = <Icon className="size-[18px]" strokeWidth={2} />;
-  const tone = kind === "record" ? "record" : "brand";
-
   if (viaPortal) {
     return (
       <SettingRow
         group
-        tone={tone}
-        icon={icon}
         title={copy.title}
         description={copy.portal || copy.does}
         below={alert(error ?? setting?.problem)}
         control={
           <>
             {!setting ? (
-              <span aria-hidden className="h-7 w-24 animate-pulse rounded-[6px] bg-grey-light-200 motion-reduce:animate-none dark:bg-black-500" />
+              <span aria-hidden className={KEYS_PENDING} />
             ) : !setting.accelerator ? (
-              <span className="text-sm text-grey-50 dark:text-grey-dark-600">Off</span>
+              <span className="text-body-03 text-drive-text-muted">Off</span>
             ) : setting.desktopTrigger ? (
               <span className={KBD}>{setting.desktopTrigger}</span>
             ) : awaitingDesktop ? (
               <span
                 role="status"
                 aria-label="Waiting for your desktop"
-                className="h-7 w-24 animate-pulse rounded-[6px] bg-grey-light-200 motion-reduce:animate-none dark:bg-black-500"
+                className={KEYS_PENDING}
               />
             ) : null}
             {setting?.accelerator && setting.canChangeInDesktop && (
-              <Button variant="defaultStable" size="sm" onClick={() => void run(configureCaptureShortcut)}>
+              <Button variant="secondary" size="xs" onClick={() => void run(configureCaptureShortcut)}>
                 Change
               </Button>
             )}
             {setting && (
               <Button
                 variant="ghost"
-                size="sm"
+                size="xs"
                 className={QUIET}
                 onClick={() => void save(setting.accelerator ? null : setting.defaultAccelerator)}
               >
@@ -299,7 +295,7 @@ export default function CaptureShortcutSetting({
     ) : current ? (
       <ShortcutKeys keys={current} size="md" />
     ) : (
-      <span className="text-sm text-grey-50 dark:text-grey-dark-600">Off</span>
+      <span className="text-body-03 text-drive-text-muted">Off</span>
     );
 
   // The keys, then Change; Reset and Turn off stay quiet beside it, since
@@ -307,8 +303,6 @@ export default function CaptureShortcutSetting({
   return (
     <SettingRow
       group
-      tone={tone}
-      icon={icon}
       title={copy.title}
       description={recording ? prompt : copy.does}
       below={alert(error ?? problem)}
@@ -316,8 +310,8 @@ export default function CaptureShortcutSetting({
         <>
           <span className="mr-1">{keysShown}</span>
           <Button
-            variant="defaultStable"
-            size="sm"
+            variant="secondary"
+            size="xs"
             onClick={() => {
               setError(null);
               setRecording((r) => !r);
@@ -326,12 +320,12 @@ export default function CaptureShortcutSetting({
             {recording ? "Cancel" : "Change"}
           </Button>
           {!recording && !isDefault && (
-            <Button variant="ghost" size="sm" className={QUIET} onClick={() => void save(setting?.defaultAccelerator ?? null)}>
+            <Button variant="ghost" size="xs" className={QUIET} onClick={() => void save(setting?.defaultAccelerator ?? null)}>
               Reset
             </Button>
           )}
           {!recording && current && (
-            <Button variant="ghost" size="sm" className={QUIET} onClick={() => void save(null)}>
+            <Button variant="ghost" size="xs" className={QUIET} onClick={() => void save(null)}>
               Turn off
             </Button>
           )}
