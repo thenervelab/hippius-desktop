@@ -1,13 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { BarChart3, ExternalLink, Image as ImageIcon, Link2, MonitorDown, Timer, Video, Volume2 } from "lucide-react";
 import { useAtomValue } from "jotai";
 import { useRouter } from "next/navigation";
 
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
+import ToggleSwitch from "@/components/ui/ToggleSwitch";
 import { RECORD_COUNTDOWN_OPTIONS } from "@/app/capture-overlay/barText";
-import { SettingsToggle } from "./SettingsToggle";
 import { SettingRow } from "./SettingRow";
 import { useCaptureChoices, type CaptureChoices } from "./useCaptureChoices";
 import { shareInsightsEnabledAtom } from "@/app/lib/global-atoms/sharesAtoms";
@@ -24,12 +23,10 @@ const TRACK_TITLE = "Track views, comments and reactions";
  * viewers are not identified.
  */
 const TRACK_DESCRIPTION =
-  "See how many people view a link and for how long, and let them comment and react. You can turn it off for any link.";
+  "See how many people view a link and for how long, and let them comment and react.";
 /** The tracking card's line on the free plan, where Rust gives new links none of the three. */
 export const TRACK_LOCKED_DESCRIPTION =
   "Links to your screenshots and recordings count how many people view them and for how long, and let viewers comment and react. On paid Drive plans.";
-
-const ICON = "size-[18px]";
 
 /**
  * Saving: a copy on the Desktop, with recordings as a choice of its own
@@ -41,28 +38,26 @@ export function DesktopCopyOptions({ choices, recording }: { choices: CaptureCho
   return (
     <>
       <SettingRow
-        icon={<MonitorDown className={ICON} strokeWidth={2} />}
         title="Also save a copy to the Desktop"
-        description="Like the system screenshot tool. The capture in your drive and its link stay the same."
+        description="As well as the one in your drive."
         control={
-          <SettingsToggle
+          <ToggleSwitch
             ariaLabel="Also save a copy to the Desktop"
             checked={options.desktopCopy === true}
-            onCheckedChange={(desktopCopy) => void change({ desktopCopy })}
+            onChange={(desktopCopy) => void change({ desktopCopy })}
           />
         }
       />
       {recording && options.desktopCopy === true && (
         <SettingRow
           sub
-          icon={<Video className={ICON} strokeWidth={2} />}
           title="Include recordings"
           description="Recordings can be large."
           control={
-            <SettingsToggle
+            <ToggleSwitch
               ariaLabel="Save a copy of recordings to the Desktop"
               checked={options.desktopCopyRecordings === true}
-              onCheckedChange={(desktopCopyRecordings) => void change({ desktopCopyRecordings })}
+              onChange={(desktopCopyRecordings) => void change({ desktopCopyRecordings })}
             />
           }
         />
@@ -100,14 +95,13 @@ export function SharingOptions({ choices }: { choices: CaptureChoices }) {
   return (
     <>
       <SettingRow
-        icon={<Link2 className={ICON} strokeWidth={2} />}
         title="Copy a share link after capture"
-        description="Anyone with the link can view. Off, captures are only saved to your drive."
+        description="Anyone with the link can view it."
         control={
-          <SettingsToggle
+          <ToggleSwitch
             ariaLabel="Copy a share link after capture"
             checked={options.copyLink}
-            onCheckedChange={(copyLink) => void change({ copyLink })}
+            onChange={(copyLink) => void change({ copyLink })}
           />
         }
       />
@@ -116,14 +110,13 @@ export function SharingOptions({ choices }: { choices: CaptureChoices }) {
       {options.copyLink && (
         <SettingRow
           sub
-          icon={<ExternalLink className={ICON} strokeWidth={2} />}
           title="Open the link in your browser"
-          description="As soon as it's ready, to check it or paste it."
+          description="As soon as it's ready."
           control={
-            <SettingsToggle
+            <ToggleSwitch
               ariaLabel="Open the link in your browser"
               checked={options.openLink}
-              onCheckedChange={(openLink) => void change({ openLink })}
+              onChange={(openLink) => void change({ openLink })}
             />
           }
         />
@@ -132,14 +125,13 @@ export function SharingOptions({ choices }: { choices: CaptureChoices }) {
       {/* Always shown: besides the links made after a capture, it is where
           the share dialog's preview switch starts for a capture. */}
       <SettingRow
-        icon={<ImageIcon className={ICON} strokeWidth={2} />}
         title="Show a preview in chats"
         description="A pasted link shows the picture. The preview picture and file name aren't encrypted."
         control={
-          <SettingsToggle
+          <ToggleSwitch
             ariaLabel="Show a preview in chats"
             checked={options.chatPreview}
-            onCheckedChange={(chatPreview) => void change({ chatPreview })}
+            onChange={(chatPreview) => void change({ chatPreview })}
           />
         }
       />
@@ -148,14 +140,13 @@ export function SharingOptions({ choices }: { choices: CaptureChoices }) {
 
       {insightsAvailable && switchesInPlan !== false && (
         <SettingRow
-          icon={<BarChart3 className={ICON} strokeWidth={2} />}
           title={TRACK_TITLE}
           description={TRACK_DESCRIPTION}
           control={
-            <SettingsToggle
+            <ToggleSwitch
               ariaLabel={TRACK_TITLE}
               checked={options.linkInsights}
-              onCheckedChange={(linkInsights) => void change({ linkInsights })}
+              onChange={(linkInsights) => void change({ linkInsights })}
             />
           }
         />
@@ -182,9 +173,6 @@ export function RecordingOptions({
     <>
       {recordCountdown && (
         <SettingRow
-          wide
-          icon={<Timer className={ICON} strokeWidth={2} />}
-          tone="record"
           title="Countdown"
           description="Time to get ready after you press Record."
           control={
@@ -193,23 +181,19 @@ export function RecordingOptions({
               options={COUNTDOWN_OPTIONS}
               value={String(options.recordCountdownSecs)}
               onChange={(secs) => void change({ recordCountdownSecs: Number(secs) })}
-              fullWidth
-              showActiveIndicator={false}
             />
           }
         />
       )}
       {systemAudio && (
         <SettingRow
-          icon={<Volume2 className={ICON} strokeWidth={2} />}
-          tone="record"
           title="Record system audio"
           description="What your computer plays. Use headphones so your voice isn't recorded twice."
           control={
-            <SettingsToggle
+            <ToggleSwitch
               ariaLabel="Record system audio"
               checked={options.systemAudio}
-              onCheckedChange={(on) => void change({ systemAudio: on })}
+              onChange={(on) => void change({ systemAudio: on })}
             />
           }
         />
@@ -234,7 +218,7 @@ export default function CaptureOptionsSetting({
 }) {
   const choices = useCaptureChoices();
   return (
-    <div className="divide-y divide-grey-dark-100 dark:divide-black-300">
+    <div className="divide-y divide-drive-border">
       <SharingOptions choices={choices} />
       <DesktopCopyOptions choices={choices} recording={recording} />
       {recording && <RecordingOptions choices={choices} recordCountdown={recordCountdown} systemAudio={systemAudio} />}
@@ -253,7 +237,6 @@ function LockedTrackingRow() {
   const [asking, setAsking] = useState(false);
   return (
     <SettingRow
-      icon={<BarChart3 className={ICON} strokeWidth={2} />}
       title={TRACK_TITLE}
       description={TRACK_LOCKED_DESCRIPTION}
       below={
@@ -261,7 +244,7 @@ function LockedTrackingRow() {
           {asking && <SwitchesUpgradeNotice onUpgrade={() => router.push(BILLING_ROUTE)} className="mt-3" />}
         </div>
       }
-      control={<SettingsToggle ariaLabel={TRACK_TITLE} checked={false} onCheckedChange={(on) => on && setAsking(true)} />}
+      control={<ToggleSwitch ariaLabel={TRACK_TITLE} checked={false} onChange={(on) => on && setAsking(true)} />}
     />
   );
 }
