@@ -116,7 +116,7 @@ const Sidebar: React.FC = () => {
           ref={ref}
           className="flex min-h-0 flex-1 flex-col overflow-hidden bg-transparent"
         >
-            <div className="shrink-0 px-3 pt-0.5 pb-2">
+            <div className="shrink-0 px-3 pb-1">
               <SidebarNewButton collapsed={collapsed} />
             </div>
 
@@ -125,24 +125,27 @@ const Sidebar: React.FC = () => {
               onScroll={navScroll.onScroll}
               data-more-below={navScroll.moreBelow || undefined}
               className={cn(
-                "flex flex-col flex-1 min-h-0 overflow-y-auto px-3 pt-0.5 pb-2 overflow-x-hidden border-b border-transparent transition-colors",
+                // The design's 44px from row to row, and less of it on a short
+                // window, so the whole list stays on screen.
+                "flex flex-col flex-1 min-h-0 overflow-y-auto px-3 pt-[13px] pb-3 overflow-x-hidden border-b border-transparent transition-colors",
+                "gap-y-4 [--nav-gap:12px] [@media(max-height:900px)]:gap-y-2.5 [@media(max-height:900px)]:[--nav-gap:4px]",
                 navScroll.moreBelow && "border-drive-border",
               )}
             >
               {visibleSections.map((section) => (
                 <div
                   key={section.key}
-                  className="flex flex-col gap-y-1.5 w-full pt-[10px]"
+                  className="flex w-full flex-col gap-y-1.5 first:gap-y-[17px] first:[--nav-gap:10px] [@media(max-height:900px)]:first:gap-y-2.5 [@media(max-height:900px)]:first:[--nav-gap:4px]"
                 >
                   {!collapsed && section.label && (
-                    <div className="flex items-center justify-start px-2.5 py-1.5">
-                      <span className="font-mono text-[10px] font-medium leading-3 tracking-[-0.2px] text-drive-text-label uppercase whitespace-nowrap overflow-hidden text-ellipsis">
+                    <div className="flex items-center justify-start px-2">
+                      <span className="font-mono text-[10px] font-medium leading-3 tracking-[-0.2px] text-drive-text/40 dark:text-drive-text-label uppercase whitespace-nowrap overflow-hidden text-ellipsis">
                         {section.label}
                       </span>
                     </div>
                   )}
 
-                  <div className="flex flex-col w-full gap-y-0.5">
+                  <div className="flex w-full flex-col gap-y-[var(--nav-gap)]">
                     {section.items.map((item) => {
                       // Only the most specific entry looks active; see
                       // `isNavItemActive` (sub-items, home, alsoActiveOn).
@@ -176,7 +179,7 @@ const Sidebar: React.FC = () => {
                   the pinned footer, so on a short window it never hides the
                   footer; with room it rests at the bottom, above it. */}
               {giftCardShown ? (
-                <div className="mt-auto pt-4">
+                <div className="mt-auto pt-2">
                   <GoldenHippoSidebarCard />
                 </div>
               ) : null}

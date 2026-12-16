@@ -8,19 +8,6 @@ import type { EmptyRemoteDrives } from "@/app/lib/emptyRemote/drives";
 // Drives sync at the same time, so each one's review is kept apart.
 export const pendingConflictsAtom = atom<Map<string, StagedChanges>>(new Map());
 
-/**
- * UI-only flag: the user closed the sync status panel with its ✕. This is pure
- * presentation state (the same category as whether the panel's file list is
- * open), so it lives in the frontend rather than Rust.
- *
- * `true` → the panel leaves the page and the sidebar shows {@link SyncStatusMini}
- * (a percentage ring) above the account row. Clicking the ring, or a new sync
- * session starting, clears it. It deliberately does NOT call
- * `sp_dismiss_sync_widget`: the status stays reachable, whereas dismissing
- * tells Rust to hide it entirely (still used by the `hcfs_sync_stopped` path).
- */
-export const syncWidgetMinimizedAtom = atom<boolean>(false);
-
 // Connectivity health state from periodic backend health checks
 export type ConnectivityStatusType =
   | "connected"
