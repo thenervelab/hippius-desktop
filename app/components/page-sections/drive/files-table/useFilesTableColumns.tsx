@@ -2,7 +2,6 @@ import React, { useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { createColumnHelper, type Row } from "@tanstack/react-table";
 
-import { PreviewTrigger } from "@/app/components/page-sections/drive/file-preview";
 import type { ActionItem } from "@/app/components/ui/alt-table/TableActionMenu";
 import type { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
 import { isPreviewableFileName } from "@/app/lib/utils/filePreviewType";
@@ -11,9 +10,8 @@ import { macosNameCmp } from "@/lib/utils/fileSort";
 import { getFilePartsFromFileName } from "@/lib/utils/getFilePartsFromFileName";
 import { getFileTypeFromExtension } from "@/lib/utils/getTileTypeFromExtension";
 
-import { SelectionColumn } from "../SelectionColumn";
 import { canExpandFolderRow } from "./folderExpansion";
-import { NameCellExpander, NameCellRail, RailCheckbox } from "./FolderRail";
+import { NameCellExpander, NameCellRail } from "./FolderRail";
 import NameCell from "./NameCell";
 import RowActionMenu from "./RowActionMenu";
 import { DateCell, RowMenuButton, SizeCell, typeLabel } from "./rowCells";
@@ -45,11 +43,9 @@ export interface FilesTableCellCtx {
 }
 
 export function useFilesTableColumns({
-  isSelectionMode,
   showUploadedBy,
   cellCtx,
 }: {
-  isSelectionMode: boolean;
   showUploadedBy: boolean;
   cellCtx: FilesTableCellCtx;
 }) {
@@ -72,14 +68,12 @@ export function useFilesTableColumns({
   const cellCtxRef = useRef(cellCtx);
   cellCtxRef.current = cellCtx;
 
-  // Stable columns: `isSelectionMode` / `showUploadedBy` change STRUCTURE
-  // (the rail's checkbox, the Added by column): rare explicit context
-  // switches where a one-off cell remount is fine.
+  // Stable columns: `showUploadedBy` changes STRUCTURE (the Added by column),
+  // a rare switch where a one-off cell remount is fine.
   return useMemo(() => {
     // Mirrors the row layout used by ExpandedFolderRows so top-level
     // and nested rows align icon-to-icon: a fixed-width rail slot (a
-    // folder's chevron, a file's empty spacer, or the checkbox while
-    // selecting) followed by the existing NameCell or dialog-trigger content.
+    // folder's chevron, a file's empty spacer) followed by the NameCell.
     // Runs at cell render time, so reading the ref here is always fresh.
     const renderNameCellWithExpander = (
       row: Row<FormattedUserFile>,
@@ -92,7 +86,6 @@ export function useFilesTableColumns({
         drivePaths,
         enableFolderExpander,
         toggleFolderExpanded,
-        normalizedSubfolderPath,
       } = cellCtxRef.current;
       const folderKey = file.isFolder ? getFolderKey(file) : "";
       const isExpanded = file.isFolder
@@ -108,33 +101,18 @@ export function useFilesTableColumns({
       return (
         <NameCellRail
           rail={
-            isSelectionMode ? (
-              <RailCheckbox>
-                {/* A folder is selected by its path, as the row's own click and
-                    its menu select it. */}
-                <SelectionColumn
-                  row={
-                    file.isFolder
-                      ? { original: { ...file, parentRelativePath: normalizedSubfolderPath } }
-                      : row
-                  }
-                />
-              </RailCheckbox>
-            ) : (
-              <NameCellExpander
-                expanded={isExpanded}
-                interactive={canExpand}
-                isFolder={Boolean(file.isFolder)}
-                onToggle={canExpand ? () => toggleFolderExpanded(folderKey) : undefined}
-              />
-            )
+            <NameCellExpander
+              expanded={isExpanded}
+              interactive={canExpand}
+              isFolder={Boolean(file.isFolder)}
+              onToggle={canExpand ? () => toggleFolderExpanded(folderKey) : undefined}
+            />
           }
         >
           {children}
         </NameCellRail>
       );
     };
-    const triggerClass = "min-w-0 px-0 py-0";
     const uploaderColumn = !showUploadedBy
       ? []
       : [
@@ -180,7 +158,6 @@ export function useFilesTableColumns({
         minSize: 200,
         maxSize: 1000,
         cell: (info) => {
-          const { handleSetSelectedFile } = cellCtxRef.current;
           const file = info.row.original;
           const { fileFormat } = getFilePartsFromFileName(info.getValue());
           const fileType = getFileTypeFromExtension(fileFormat || null);
@@ -192,7 +169,9 @@ export function useFilesTableColumns({
               arionHash={file.arionHash}
               isAssigned={file.isAssigned}
               fileType={fileType || "document"}
-              isPreviewable={!isSelectionMode}
+              // One way to open every previewable type: the row says "open this
+              // file", the viewer decides what draws it.
+              onOpen={isPreviewableFileName(file.name) ? () => cellCtxRef.current.handleSetSelectedFile(file) : undefined}
               isFolder={file.isFolder}
               source={file.source}
               mainReqHash={file.mainReqHash}
@@ -202,21 +181,7 @@ export function useFilesTableColumns({
             />
           );
 
-          // One trigger for every previewable type: the row says "open this
-          // file", the unified dialog decides what renders it.
-          let content: React.ReactNode = nameNode;
-          if (!isSelectionMode && !file.isFolder && isPreviewableFileName(file.name)) {
-            content = (
-              <PreviewTrigger
-                onClick={() => handleSetSelectedFile(file)}
-                className={triggerClass}
-              >
-                {nameNode}
-              </PreviewTrigger>
-            );
-          }
-
-          return renderNameCellWithExpander(info.row, content);
+          return renderNameCellWithExpander(info.row, nameNode);
         },
       }),
       columnHelper.accessor("size", {
@@ -291,5 +256,5 @@ export function useFilesTableColumns({
     // Everything volatile is read through cellCtxRef at render time (see
     // the comment above) — adding it here would defeat the stable cell
     // identity this memo exists to provide.
-  }, [isSelectionMode, showUploadedBy, cellCtxRef]);
+  }, [showUploadedBy, cellCtxRef, router]);
 }

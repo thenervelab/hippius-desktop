@@ -4,16 +4,13 @@ import { selectionKey, removeDescendantsFromSelection } from './fileSelectionLog
 import { isSelectableRow } from '../lib/utils/selectableRow';
 
 interface FileSelectionContextProps {
-    isSelectionMode: boolean;
     selectedFiles: FormattedUserFile[];
-    toggleSelectionMode: () => void;
     toggleFileSelection: (file: FormattedUserFile) => void;
     toggleFolderSelection: (folder: FormattedUserFile) => void;
     isFileSelected: (file: FormattedUserFile) => boolean;
     clearSelection: () => void;
-    selectAllFiles: (files: FormattedUserFile[]) => void;
-    unselectAllFiles: () => void;
-    enterSelectionModeAndSelectFile: (file: FormattedUserFile) => void;
+    /** These and nothing else: a click, a range, a menu that asks about one row. */
+    replaceSelection: (files: readonly FormattedUserFile[]) => void;
     addFilesToSelection: (files: FormattedUserFile[]) => void;
     removeFileFromSelection: (file: FormattedUserFile) => void;
     removeFilesFromSelection: (files: FormattedUserFile[]) => void;
@@ -24,8 +21,6 @@ interface FileSelectionContextProps {
      * after the user clicks a single descendant.
      */
     removeDescendantsOf: (folder: FormattedUserFile) => void;
-    /** A menu's Select: turns the checkboxes on and ticks `file`, keeping any ticked already. */
-    selectFromMenu: (file: FormattedUserFile) => void;
     /**
      * Moves one row to Trash at once. Set by the drive view on screen
      * (`TrashNowHost`); `null` where there is none.
@@ -45,20 +40,21 @@ export const useFileSelection = () => {
 
 interface FileSelectionProviderProps {
     children: ReactNode;
+    /**
+     * The folder on screen. Going to another one lets go of the selection: a
+     * double click picks the folder it opens, and a picked folder covers
+     * everything in it, so the folder would open with every row picked.
+     */
+    place?: string;
 }
 
-export const FileSelectionProvider: React.FC<FileSelectionProviderProps> = ({ children }) => {
-    const [isSelectionMode, setIsSelectionMode] = useState(false);
+export const FileSelectionProvider: React.FC<FileSelectionProviderProps> = ({ children, place = "" }) => {
     const [selectedFiles, setSelectedFiles] = useState<FormattedUserFile[]>([]);
-
-    const toggleSelectionMode = useCallback(() => {
-        setIsSelectionMode(prev => {
-            if (prev) {
-                setSelectedFiles([]);
-            }
-            return !prev;
-        });
-    }, []);
+    const [selectedAt, setSelectedAt] = useState(place);
+    if (selectedAt !== place) {
+        setSelectedAt(place);
+        setSelectedFiles([]);
+    }
 
     const toggleFileSelection = useCallback((file: FormattedUserFile) => {
         if (!isSelectableRow(file)) {
@@ -104,25 +100,11 @@ export const FileSelectionProvider: React.FC<FileSelectionProviderProps> = ({ ch
     }, [selectedFiles]);
 
     const clearSelection = useCallback(() => {
-        setSelectedFiles([]);
-        setIsSelectionMode(false);
+        setSelectedFiles(prevSelected => (prevSelected.length === 0 ? prevSelected : []));
     }, []);
 
-    const selectAllFiles = useCallback((files: FormattedUserFile[]) => {
-        const deletableFiles = files.filter(isSelectableRow);
-        setSelectedFiles(deletableFiles);
-    }, []);
-
-    const unselectAllFiles = useCallback(() => {
-        setSelectedFiles([]);
-    }, []);
-
-    const enterSelectionModeAndSelectFile = useCallback((file: FormattedUserFile) => {
-        if (!isSelectableRow(file)) {
-            return;
-        }
-        setIsSelectionMode(true);
-        setSelectedFiles([file]);
+    const replaceSelection = useCallback((files: readonly FormattedUserFile[]) => {
+        setSelectedFiles(files.filter(isSelectableRow));
     }, []);
 
     const addFilesToSelection = useCallback((files: FormattedUserFile[]) => {
@@ -150,55 +132,31 @@ export const FileSelectionProvider: React.FC<FileSelectionProviderProps> = ({ ch
         setSelectedFiles(prevSelected => removeDescendantsFromSelection(prevSelected, folder));
     }, []);
 
-    const selectFromMenu = useCallback((file: FormattedUserFile) => {
-        if (!isSelectableRow(file)) {
-            return;
-        }
-        const key = selectionKey(file);
-        setIsSelectionMode(true);
-        setSelectedFiles(prevSelected => {
-            if (prevSelected.some(f => selectionKey(f) === key)) return prevSelected;
-            // A folder stands for what is in it, as in `toggleFolderSelection`.
-            const kept = file.isFolder ? removeDescendantsFromSelection(prevSelected, file) : prevSelected;
-            return [...kept, file];
-        });
-    }, []);
-
     const trashNowRef = useRef<((file: FormattedUserFile) => void) | null>(null);
 
     const contextValue = useMemo(() => ({
-        isSelectionMode,
         selectedFiles,
-        toggleSelectionMode,
         toggleFileSelection,
         toggleFolderSelection,
         isFileSelected,
         clearSelection,
-        selectAllFiles,
-        unselectAllFiles,
-        enterSelectionModeAndSelectFile,
+        replaceSelection,
         addFilesToSelection,
         removeFileFromSelection,
         removeFilesFromSelection,
         removeDescendantsOf,
-        selectFromMenu,
         trashNowRef
     }), [
-        isSelectionMode,
         selectedFiles,
-        toggleSelectionMode,
         toggleFileSelection,
         toggleFolderSelection,
         isFileSelected,
         clearSelection,
-        selectAllFiles,
-        unselectAllFiles,
-        enterSelectionModeAndSelectFile,
+        replaceSelection,
         addFilesToSelection,
         removeFileFromSelection,
         removeFilesFromSelection,
-        removeDescendantsOf,
-        selectFromMenu
+        removeDescendantsOf
     ]);
 
     return (

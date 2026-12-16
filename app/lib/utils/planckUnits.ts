@@ -1,13 +1,12 @@
 /**
  * BigInt base-unit math for token amounts (display/input side only — the
- * authoritative balance/affordability gates stay in Rust, same rule as
- * `formatPlanckToHip`).
+ * authoritative balance/affordability gates stay in Rust).
  *
  * Why not `Number(planck) / 1e18`: realistic balances exceed
  * `Number.MAX_SAFE_INTEGER`, so the float path rounds to the nearest double
  * BEFORE truncating — a value the client showed as affordable could clear an
- * inline guard yet be rejected by the authoritative Rust validator (audit
- * R-26 / W-21). `decimals` is the token's base-unit exponent, 18 for HIP.
+ * inline guard yet be rejected by the authoritative Rust validator.
+ * `decimals` is the token's base-unit exponent, 18 for HIP.
  */
 
 /**

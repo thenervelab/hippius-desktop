@@ -75,8 +75,7 @@ export function useViewableFileUrl(
     // names its file only by drive and relative path: no `source`, no server
     // id. Its file was uploaded from a drive synced here, so Rust says where
     // it is on disk (`resolve_drive_file_source`, which refuses a path that
-    // leaves the drive). These rows used to fail with "can't be previewed"
-    // until the page was left and the feed rebuilt from the server.
+    // leaves the drive).
     if (!file.fileId && file.label && file.actualFileName) {
       setState({ ...EMPTY, isLoading: true });
       invoke<string | null>("resolve_drive_file_source", {

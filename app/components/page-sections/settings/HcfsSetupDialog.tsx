@@ -19,19 +19,26 @@ interface HcfsSetupDialogProps {
   loading?: boolean;
 }
 
-export function HcfsSetupDialog({
-  open,
+/**
+ * Asks for the drive password once. Mounted only while it is open, so nothing
+ * that was typed, nor that it was shown, is kept after it closes.
+ */
+export function HcfsSetupDialog({ open, ...props }: HcfsSetupDialogProps) {
+  return open ? <OpenHcfsSetupDialog {...props} /> : null;
+}
+
+function OpenHcfsSetupDialog({
   onClose,
   onComplete,
   loading = false,
-}: HcfsSetupDialogProps) {
+}: Omit<HcfsSetupDialogProps, "open">) {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   // A shown password stays out of screenshots and screen sharing.
-  useMainWindowCaptureProtection(open && (showPassword || showConfirmPassword));
+  useMainWindowCaptureProtection(showPassword || showConfirmPassword);
 
   const handleSubmit = () => {
     setError("");
@@ -61,7 +68,7 @@ export function HcfsSetupDialog({
 
   return (
     <Dialog
-      open={open}
+      open
       onClose={handleClose}
       title="Setup Sync Encryption"
       layer="gate"
@@ -109,7 +116,7 @@ export function HcfsSetupDialog({
             />
             <button
               type="button"
-              tabIndex={-1}
+              aria-label={showPassword ? "Hide password" : "Show password"}
               onClick={(e) => {
                 e.preventDefault();
                 setShowPassword((v) => !v);
@@ -149,7 +156,7 @@ export function HcfsSetupDialog({
             />
             <button
               type="button"
-              tabIndex={-1}
+              aria-label={showConfirmPassword ? "Hide password" : "Show password"}
               onClick={(e) => {
                 e.preventDefault();
                 setShowConfirmPassword((v) => !v);
