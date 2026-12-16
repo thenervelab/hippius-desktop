@@ -4,10 +4,9 @@ import { useState } from "react";
 import { AlertCircle, Eye, EyeOff, HelpCircle, OctagonAlert } from "lucide-react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 
-import { FramedDialog } from "@/components/ui/FramedDialog";
-import { Button, Icons, Input } from "@/components/ui";
+import Dialog from "@/components/ui/Dialog";
+import { Button, Input } from "@/components/ui";
 import { HCFS_CONFIG } from "@/app/lib/config";
-import { cn } from "@/lib/utils";
 import { useMainWindowCaptureProtection } from "@/app/lib/hooks/useMainWindowCaptureProtection";
 
 const ENCRYPTION_DOCS_URL =
@@ -61,21 +60,39 @@ export function HcfsSetupDialog({
   };
 
   return (
-    <FramedDialog
+    <Dialog
       open={open}
       onClose={handleClose}
       title="Setup Sync Encryption"
-      icon={<Icons.Lock className="size-5 text-white" />}
-      maxWidth="max-w-[680px]"
+      layer="gate"
+      description="Your files are encrypted on this device before they are uploaded. Choose a strong, memorable password to keep your data secure."
+      footer={
+        <>
+          <Button
+            type="button"
+            variant="plain"
+            size="compact"
+            onClick={onClose}
+            disabled={loading}
+          >
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            variant="primary"
+            size="compact"
+            onClick={handleSubmit}
+            disabled={loading || !password || !confirmPassword}
+            loading={loading}
+          >
+            {loading ? "Setting up..." : "Setup Sync"}
+          </Button>
+        </>
+      }
     >
-      <p className="mb-5 text-center text-sm text-[#7D7D7D] dark:text-grey-dark-600">
-        Your files are encrypted on this device before they are uploaded.
-        Choose a strong, memorable password to keep your data secure.
-      </p>
-
       <div className="flex flex-col gap-4">
         <label className="flex flex-col gap-1">
-          <span className="text-xs text-grey-40 dark:text-grey-dark-600">
+          <span className="text-body-04 text-drive-text-muted">
             Encryption Password
           </span>
           <div className="relative">
@@ -109,7 +126,7 @@ export function HcfsSetupDialog({
         </label>
 
         <label className="flex flex-col gap-1">
-          <span className="text-xs text-grey-40 dark:text-grey-dark-600">
+          <span className="text-body-04 text-drive-text-muted">
             Confirm Password
           </span>
           <div className="relative">
@@ -158,7 +175,7 @@ export function HcfsSetupDialog({
         <button
           type="button"
           onClick={() => openUrl(ENCRYPTION_DOCS_URL)}
-          className="self-start flex items-center gap-1.5 text-xs text-primary-50 hover:text-primary-40 transition-colors"
+          className="self-start flex items-center gap-1.5 text-xs text-drive-accent-link hover:underline"
         >
           <HelpCircle className="size-3.5" />
           Learn how encryption works
@@ -167,43 +184,16 @@ export function HcfsSetupDialog({
         <div className="flex flex-col gap-1.5">
           <div className="flex items-center gap-1.5">
             <OctagonAlert className="size-4 text-[#feb101]" />
-            <p className="font-geist text-[14px] leading-[1.109] tracking-[-0.28px] font-medium text-black dark:text-white">
+            <p className="text-body-03 text-drive-text">
               Important
             </p>
           </div>
-          <p className="font-geist text-[14px] leading-[1.4] tracking-[-0.28px] text-[#7d7d7d] dark:text-grey-dark-600">
+          <p className="text-body-03 text-drive-text-muted">
             This password cannot be recovered. If you forget it, you will need
             your recovery seed or access key to restore access to your files.
           </p>
         </div>
-
-        <div className="flex gap-3">
-          <Button
-            variant="defaultStable"
-            size="auto"
-            onClick={onClose}
-            disabled={loading}
-            className="h-[42px] w-full rounded-[6px] text-sm font-medium"
-          >
-            Cancel
-          </Button>
-          <Button
-            variant="primary"
-            size="auto"
-            onClick={handleSubmit}
-            disabled={loading || !password || !confirmPassword}
-            loading={loading}
-            className={cn(
-              "h-[42px] w-full rounded-[6px] border text-sm font-medium",
-              "border-[#3167DD] bg-[#3167DD] text-white",
-              "hover:bg-[#2454c4] hover:border-[#2454c4]",
-              "dark:hover:bg-[#2a5ad0] dark:hover:border-[#2a5ad0]"
-            )}
-          >
-            {loading ? "Setting up..." : "Setup Sync"}
-          </Button>
-        </div>
       </div>
-    </FramedDialog>
+    </Dialog>
   );
 }

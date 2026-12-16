@@ -36,6 +36,11 @@ interface UsageBarsProps {
   isError: boolean;
   /** Names the chart for a screen reader. */
   ariaLabel: string;
+  /**
+   * How many bars the row holds. A wide card passes more, so its bars stay as
+   * thin as on the Overview card.
+   */
+  barCount?: number;
 }
 
 const BAR = "h-full min-w-px flex-1";
@@ -56,10 +61,11 @@ const UsageBars: FC<UsageBarsProps> = ({
   isLoading,
   isError,
   ariaLabel,
+  barCount = USAGE_BAR_COUNT,
 }) => {
   const [hovered, setHovered] = useState<string | null>(null);
   const active = useMemo(() => buckets.filter((b) => b.count > 0), [buckets]);
-  const bars = useMemo(() => allocateBars(active, USAGE_BAR_COUNT), [active]);
+  const bars = useMemo(() => allocateBars(active, barCount), [active, barCount]);
 
   if (isError && !isLoading) {
     return (
@@ -89,7 +95,7 @@ const UsageBars: FC<UsageBarsProps> = ({
             onMouseLeave={() => setHovered(null)}
           >
             {active.length === 0
-              ? Array.from({ length: USAGE_BAR_COUNT }).map((_, i) => (
+              ? Array.from({ length: barCount }).map((_, i) => (
                   <span key={i} className={cn(BAR, "rounded-[2px] bg-drive-usage-others")} />
                 ))
               : active.map((bucket, index) => (
