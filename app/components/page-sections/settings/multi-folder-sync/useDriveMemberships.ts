@@ -10,6 +10,7 @@ import { useCallback, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 
 import { SHARED_DRIVES_ENABLED } from "@/app/lib/featureFlags";
+import { useAccountAddress } from "@/app/lib/hooks/useAccountAddress";
 import { sharedDriveMembershipsQueryOptions } from "@/app/lib/hooks/useSharedDriveRoles";
 import { isSharedDrivesUnavailable } from "@/app/lib/tauri/sharedDrives";
 import { sharedWithMeDataFrom, type SharedWithMeData } from "./sharedWithMeState";
@@ -29,8 +30,9 @@ export interface DriveMemberships {
  */
 export function useDriveMemberships(enabled = true): DriveMemberships {
   const on = SHARED_DRIVES_ENABLED && enabled;
+  const account = useAccountAddress();
   const { data, error, isError, isFetching, refetch } = useQuery({
-    ...sharedDriveMembershipsQueryOptions,
+    ...sharedDriveMembershipsQueryOptions(account),
     enabled: on,
     refetchOnMount: "always",
   });
