@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { Provider, createStore } from "jotai";
 import { serverCapabilitiesAtom } from "@/app/lib/global-atoms/sharesAtoms";
@@ -109,6 +109,15 @@ function setup({
   );
 }
 
+/** A store where this computer captures but does not record. */
+function readyStore() {
+  const store = createStore();
+  store.set(captureSupportedAtom, true);
+  store.set(captureRecordingAtom, false);
+  store.set(captureSurfacesAtom, MAC);
+  return store;
+}
+
 const card = (name: string) => screen.findByRole("group", { name });
 
 beforeEach(() => {
@@ -150,16 +159,35 @@ describe("the Screenshots & Recording tab", () => {
   });
 
   // A dependent row is indented under its parent but drawn like every other
-  // row: its own icon chip, no background of its own.
-  it("draws the dependent rows with an icon like the rows they belong to", async () => {
+  // row, with no background of its own.
+  it("indents the dependent rows under the rows they belong to", async () => {
     stored = { ...OPTIONS, desktopCopy: true };
     setup();
     for (const name of ["Save a copy of recordings to the Desktop", "Open the link in your browser"]) {
       const row = (await screen.findByRole("switch", { name })).closest("[data-setting-row]") as HTMLElement;
       expect(row).toHaveAttribute("data-setting-row", "sub");
-      expect(row.querySelector("[aria-hidden] svg")).not.toBeNull();
       expect(row.className).not.toMatch(/\bbg-|dark:bg-/);
     }
+  });
+
+  // The whole group used to be missing, as if there were nothing to choose.
+  it("says when the options could not be read, and reads them again", async () => {
+    setup();
+    tauri.onInvoke("capture_get_options", () => {
+      throw new Error("locked");
+    });
+    // The first read ran before the failure was mocked: start over.
+    cleanup();
+    render(
+      <Provider store={readyStore()}>
+        <CaptureSettings />
+      </Provider>,
+    );
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Couldn't load your capture options.");
+    tauri.onInvoke("capture_get_options", () => stored);
+    fireEvent.click(within(alert).getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("switch", { name: "Copy a share link after capture" })).toBeInTheDocument();
   });
 
   it("has no Recording group where this computer cannot record", async () => {
@@ -374,40 +402,11 @@ describe("the capture bar's options, here as well", () => {
   });
 });
 
-// F-31: capture and quick links expire after Rust's default (30 days) unless
-// the user chose otherwise; "Never" stays a choice.
-describe("how long capture and quick links last", () => {
-  const pressed = (name: string) =>
-    within(screen.getByRole("group", { name: "Links expire after" })).getByRole("button", { name });
-
-  it("shows Rust's default as selected when nothing was chosen, and says it", async () => {
-    stored = { ...OPTIONS, linkExpiry: null, defaultLinkExpiry: "30d" };
-    setup();
-    await screen.findByRole("group", { name: "Links expire after" });
-    expect(within(screen.getByRole("region", { name: "Sharing" })).getByRole("group", { name: "Links expire after" })).toBeInTheDocument();
-    expect(pressed("30 days")).toHaveAttribute("aria-pressed", "true");
-    expect(pressed("Never")).toHaveAttribute("aria-pressed", "false");
-    expect(screen.getByText(/Unless you choose, links expire after 30 days\./)).toBeInTheDocument();
-  });
-
-  it("shows a saved Never as chosen, and saves a new choice with the rest of the options", async () => {
-    stored = { ...OPTIONS, linkExpiry: "never", defaultLinkExpiry: "30d" };
-    setup();
-    await screen.findByRole("group", { name: "Links expire after" });
-    expect(pressed("Never")).toHaveAttribute("aria-pressed", "true");
-    expect(pressed("30 days")).toHaveAttribute("aria-pressed", "false");
-    fireEvent.click(pressed("7 days"));
-    await waitFor(() =>
-      expect(tauri.core.invoke).toHaveBeenCalledWith("capture_set_options", {
-        options: { ...OPTIONS, linkExpiry: "7d", defaultLinkExpiry: "30d" },
-      }),
-    );
-    await waitFor(() => expect(pressed("7 days")).toHaveAttribute("aria-pressed", "true"));
-  });
-
-  it("offers no row to a backend that names no default", async () => {
-    setup();
-    await screen.findByRole("switch", { name: "Copy a share link after capture" });
-    expect(screen.queryByRole("group", { name: "Links expire after" })).toBeNull();
-  });
+// The link lifetime is in General, where it also covers links made without a
+// capture. Offered twice, the two could be read as two settings.
+it("leaves how long links last to General", async () => {
+  stored = { ...OPTIONS, linkExpiry: null, defaultLinkExpiry: "30d" };
+  setup();
+  await screen.findByRole("switch", { name: "Copy a share link after capture" });
+  expect(screen.queryByRole("group", { name: "Links expire after" })).toBeNull();
 });

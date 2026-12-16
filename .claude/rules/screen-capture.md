@@ -1882,22 +1882,23 @@ trigger, so no menu opens. The reason is `capture_support.recordingUnavailable`
 disable it. The capture bar's Record modes and Settings show the same line. The tray popover has its labelled Capture button
 (`TrayCaptureButton`, opens the bar on the last mode; its slot is held while
 support is asked). Mode names and icons come from `app/lib/capture/modes.ts`.
-Settings › Screenshots & Recording (section `capture`, after Sync & Storage,
+Settings › Screenshots & Recording (section `capture`, after Synced folders,
 shown where `useCaptureAvailability` is `available`, kept while `unknown`) holds every
 capture setting: `CaptureShortcutSetting` per kind, the captures folder,
 `EditedImageSetting`, and `CaptureOptionsSetting` (copy link, open link,
 recording countdown, system audio, read fresh through `capture_get_options`
-before each `capture_set_options`, once for the tab by `useCaptureChoices`). Layout:
-four labelled groups (`SettingGroup` = `SettingsCard` + hairline rows,
-`SettingRow` = icon chip, title, one line, control at the right edge), in
+before each `capture_set_options`, once for the section by `useCaptureChoices`).
+How long links last is the one that is not there: it is in General
+(`LinkExpirySetting`), because it also covers links made without a capture. Layout:
+four labelled groups of rows (`SettingGroup`, `SettingRow`), in
 order Shortcuts (Record's row first), Saving (captures folder with "Show in
 Finder" / "Show in folder" only for a drive synced here, Desktop copy,
 `EditedImageSetting`), Sharing (copy link, preview, tracking), Recording
 (countdown, system audio; absent where this computer cannot record). A
 setting that only means something while another is on ("Include
 recordings", "Open the link in your browser") is a `sub` row: indented
-under its parent's words, with its own icon and the same background as
-every row (a bare, tinted row read as broken in dark mode). A grid of equal cards was tried and read as having no
+under its parent, with the same background as every row (a tinted row
+read as broken in dark mode). A grid of equal cards was tried and read as having no
 starting point. Pinned by `CaptureSettingsTab.test.tsx` ("puts every
 setting in its group") and
 `CaptureButtons.test.tsx`, `drive/__tests__/captureButtonsPlacement.test.tsx`,
