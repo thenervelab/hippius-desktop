@@ -19,10 +19,7 @@ const readCode = (rel: string) =>
 /** Every surface that renders an upload BUTTON, not a menu row. */
 const BUTTON_SURFACES = [
   ["the shared upload-file CTA", "../AddFileButton.tsx"],
-  ["the drive header", "../DriveHeader.tsx"],
   ["the folder list toolbar", "../DriveOnboarding.tsx"],
-  ["the remote file button", "../RemoteUploadButton.tsx"],
-  ["the remote folder button", "../RemoteFolderUploadButton.tsx"],
 ] as const;
 
 describe("upload buttons carry the verb in the icon", () => {

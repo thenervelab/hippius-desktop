@@ -134,7 +134,7 @@ export default function DriveView({
   } = openDrive;
   const { isStorageFull, indexerBannerError } = room;
   const {
-    addButtonRef,
+    uploadFileRef,
     isFolderUploadOpen,
     folderUploadInitialPath,
     handleFolderUploadOpenChange,
@@ -265,7 +265,7 @@ export default function DriveView({
       activeFilters={activeFilters}
       handleRemoveFilter={handleRemoveFilter}
       refetchUserFiles={handleManualRefresh}
-      addButtonRef={addButtonRef}
+      uploadFileRef={uploadFileRef}
       privateFileCount={privateFileCount}
       isSyncPathEmpty={effectiveSyncPathEmpty}
       // A browsed shared drive is no longer excluded: its wire
@@ -274,18 +274,6 @@ export default function DriveView({
       // Whether the viewer MAY write is the role's business, and
       // that is `isReadOnlyDrive`.
       hideUploads={isRemoteView}
-      remoteUpload={
-        // The label the remote listing itself reads, so the
-        // upload lands in the folder on screen rather than in
-        // whichever drive happened to be active before.
-        isRemoteView && remoteUploadLabel
-          ? {
-              label: remoteUploadLabel,
-              parentPath: isNested ? (urlSubFolderPath || undefined) : undefined,
-              onUploaded: refreshNestedListing,
-            }
-          : undefined
-      }
       onStartSyncing={handleStartSyncing}
       hasNoSyncPaths={hasNoSyncPaths}
       isStorageFull={isStorageFull}

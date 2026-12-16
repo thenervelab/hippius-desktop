@@ -10,11 +10,7 @@ const read = (rel: string) => readFileSync(join(here, rel), "utf8");
 
 /** Every button in the upload/sync toolbar family. */
 const FAMILY = [
-  "../DriveHeader.tsx",
   "../AddFileButton.tsx",
-  "../RemoteUploadButton.tsx",
-  "../RemoteFolderUploadButton.tsx",
-  "../RemoteNewFolderButton.tsx",
 ];
 
 /**
@@ -46,9 +42,7 @@ describe("upload toolbar button spacing", () => {
  */
 describe("the compact folder-list toolbar", () => {
   const page = read("../DriveOnboarding.tsx");
-  // The JSX element, not `useRef<AddButtonRef>` — a bare "<AddButton"
-  // matches the type parameter too, and then this window lands on the
-  // hooks at the top of the file instead of the toolbar.
+  // The JSX element, so the window lands on the toolbar and nowhere else.
   const at = page.indexOf("<AddButton\n");
   const toolbar = page.slice(Math.max(0, at - 2000), at + 600);
 

@@ -219,7 +219,7 @@ const DriveContent: FC<DriveContentProps> = ({
   // A browsed drive has no local sync root, so the local upload handlers
   // are withheld from this view — which left its menu with nothing but
   // New Folder. Its uploads go straight to the server instead, through
-  // the same actions the remote toolbar buttons run.
+  // `useRemoteUploadActions`, as the New menus' do.
   const remoteTarget = newFolderTarget?.kind === "remote" ? newFolderTarget : null;
   const remoteFile = useRemoteFileUpload({
     label: remoteTarget?.label ?? null,
