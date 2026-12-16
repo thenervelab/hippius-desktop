@@ -225,6 +225,7 @@ export const MnemonicField: React.FC<{
           aria-invalid={isInvalid}
           aria-describedby={isInvalid ? errorId : undefined}
           autoComplete="off"
+          autoCorrect="off"
           autoCapitalize="off"
           spellCheck={false}
           className={cn(
