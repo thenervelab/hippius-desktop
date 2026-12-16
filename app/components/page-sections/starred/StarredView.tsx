@@ -21,11 +21,13 @@ import { useAtomValue, useSetAtom } from "jotai";
 import { Star } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { RefreshButton, SearchInput } from "@/components/ui";
 import DriveContainer from "@/components/page-sections/drive/DriveContainer";
 import DriveContent from "@/components/page-sections/drive/DriveContent";
 import { isDriveOpenInUrl } from "@/components/page-sections/drive/driveTrail";
-import ViewModeToggle, { type ViewMode } from "@/components/page-sections/drive/ViewModeToggle";
+import FilesToolbar from "@/components/page-sections/drive/FilesToolbar";
+import FolderSearch from "@/components/page-sections/drive/FolderSearch";
+import OpenFolderMenu from "@/components/page-sections/drive/OpenFolderMenu";
+import type { ViewMode } from "@/components/page-sections/drive/ViewModeToggle";
 import { DriveRouteContext, type DriveRoute } from "@/components/page-sections/drive/driveRoute";
 import { FileSelectionProvider } from "@/app/contexts/FileSelectionContext";
 import FilesPanel from "@/components/page-sections/drive/FilesPanel";
@@ -187,33 +189,19 @@ function StarredList() {
     <div className="flex min-w-0 flex-col">
       <DriveRouteContext.Provider value={route}>
         <FileSelectionProvider>
-          <div className="relative w-full px-3 pb-10">
+          <div className="relative w-full px-3 pb-3">
+            {/* The top bar shows the page's name; the card says what is in it. */}
+            <h1 className="sr-only">{STARRED_TITLE}</h1>
             <SelectionToolbarProvider>
               <FilesPanel
-                title={STARRED_TITLE}
-                lead={
-                  hasList ? (
-                    <SearchInput
-                      value={query}
-                      onChange={setQuery}
-                      placeholder="Search Starred"
-                      className="-ml-2.5 w-[240px]"
-                    />
-                  ) : null
+                title="Files"
+                titleAction={
+                  <div className="flex items-center gap-1">
+                    <FolderSearch value={query} onChange={setQuery} placeholder="Search Starred" />
+                    <OpenFolderMenu onRefresh={() => void listing.refetch()} />
+                  </div>
                 }
-                controls={
-                  <>
-                    <RefreshButton
-                      ariaLabel="Refresh"
-                      refetching={listing.isFetching}
-                      ariaLabel="Refresh"
-                      className="size-8 border-drive-chip-border bg-drive-raised hover:bg-drive-row-active dark:border-drive-chip-border dark:bg-drive-raised dark:hover:bg-drive-row-active"
-                      iconClassName="size-4"
-                      onClick={() => void listing.refetch()}
-                    />
-                    {hasList && <ViewModeToggle viewMode={viewMode} setViewMode={changeViewMode} />}
-                  </>
-                }
+                controls={<FilesToolbar viewMode={viewMode} onViewModeChange={changeViewMode} />}
               >
                 {body}
               </FilesPanel>

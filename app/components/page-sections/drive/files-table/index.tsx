@@ -34,7 +34,8 @@ import SelectionActionBar from "../SelectionActionBar";
 import { SelectionHeaderColumn } from "../SelectionColumn";
 import DriveFileRow, { type DriveRowCtx } from "./DriveFileRow";
 import { FolderRowsSkeleton } from "./FilesTableSkeleton";
-import { FILE_TABLE_HEADER_CELL_CLASS } from "./fileTableStyles";
+import FileTableFrame from "./FileTableFrame";
+import { FILE_TABLE_HEADER_CELL_CLASS, FILE_TABLE_NAME_START_PX } from "./fileTableStyles";
 import { canExpandFolderRow } from "./folderExpansion";
 import { RailCheckbox } from "./FolderRail";
 import { useColumnWidths } from "./useColumnWidths";
@@ -163,13 +164,14 @@ const FilesTable: FC<FilesTableProps> = memo(
       useState<SortingState>([]);
     const sorting = controlledSorting ?? uncontrolledSorting;
     const sortBy = useMemo<
-      "name" | "size" | "date_uploaded" | undefined
+      "name" | "size" | "date_uploaded" | "type" | undefined
     >(() => {
       const activeSort = sorting[0];
       if (!activeSort) return undefined;
       if (activeSort.id === "name") return "name";
       if (activeSort.id === "size") return "size";
       if (activeSort.id === "date_uploaded") return "date_uploaded";
+      if (activeSort.id === "type") return "type";
       return undefined;
     }, [sorting]);
     const sortDir = useMemo<"asc" | "desc" | undefined>(() => {
@@ -275,7 +277,7 @@ const FilesTable: FC<FilesTableProps> = memo(
       },
     });
 
-    const { columnWidths, justResized, handleResizeStart } = useColumnWidths({
+    const { columnIds, widths, justResized, handleResizeStart } = useColumnWidths({
       showUploadedBy,
     });
 
@@ -307,6 +309,8 @@ const FilesTable: FC<FilesTableProps> = memo(
         data: enrichedAllFiles || [],
         state: {
           sorting,
+          // Sorted by, never drawn (see the column).
+          columnVisibility: { type: false },
         },
         onSortingChange: handleSortingChange,
         getCoreRowModel: getCoreRowModel(),
@@ -392,15 +396,15 @@ const FilesTable: FC<FilesTableProps> = memo(
           <TableModule.Tr
             key={headerGroup.id}
             draggable={false}
-            className="border-b-drive-border"
           >
             {headerGroup.headers.map((header) => (
               <TableModule.Th
                 key={header.id}
                 header={header}
                 align="left"
-                columnWidth={columnWidths[header.id]}
                 onResizeStart={handleResizeStart}
+                // Nothing after it to trade room with.
+                disableResize={header.id === "date_uploaded"}
                 preventSort={justResized}
                 disableUppercase
                 sortIcon="rotating"
@@ -408,7 +412,7 @@ const FilesTable: FC<FilesTableProps> = memo(
                 // Select all, in the rail above the rows' checkboxes.
                 leading={
                   header.id === "name" && isSelectionMode ? (
-                    <span className="absolute left-2 top-1/2 -translate-y-1/2">
+                    <span className="absolute left-0 top-0.5">
                       <RailCheckbox>
                         <SelectionHeaderColumn files={selectableFiles} />
                       </RailCheckbox>
@@ -417,55 +421,24 @@ const FilesTable: FC<FilesTableProps> = memo(
                 }
                 className={cn(
                   FILE_TABLE_HEADER_CELL_CLASS,
-                  // Past the rail the rows keep at the start of the name cell
-                  // (slot 20px + gap 8px), so the label lines up with them.
-                  header.id === "name" && "pl-9",
+                  "hover:bg-drive-surface hover:text-drive-text-subtle",
                 )}
+                // Past the rail, over the icons.
+                style={
+                  header.id === "name" ? { paddingLeft: FILE_TABLE_NAME_START_PX } : undefined
+                }
               />
             ))}
           </TableModule.Tr>
         )),
       [
         table,
-        columnWidths,
         handleResizeStart,
         justResized,
         sorting,
         isSelectionMode,
         selectableFiles,
       ],
-    );
-
-    // Canonical column order shared by the outer table's <colgroup> and
-    // by ExpandedFolderRows so child <tr>s render with the same leading
-    // rail cells as the header. Because child rows are rendered as flat
-    // siblings of parent rows in the same <tbody> (no nested <table>),
-    // every row inherits the colgroup directly and column borders line
-    // up exactly regardless of nesting depth or resize state.
-    const orderedColumnIds = useMemo(() => {
-      const baseOrder = [
-        "name",
-        "size",
-        "added_by",
-        "date_uploaded",
-        "type",
-        "actions",
-      ];
-      return baseOrder.filter((id) => columnWidths[id] !== undefined);
-    }, [columnWidths]);
-
-    const tableColgroup = useMemo(
-      () => (
-        <colgroup>
-          {orderedColumnIds.map((id) => (
-            <col
-              key={id}
-              style={{ width: `${columnWidths[id]}%` }}
-            />
-          ))}
-        </colgroup>
-      ),
-      [orderedColumnIds, columnWidths],
     );
 
     const {
@@ -493,7 +466,7 @@ const FilesTable: FC<FilesTableProps> = memo(
         router.push(url);
       },
       accountId: polkadotAddress,
-      orderedColumnIds,
+      orderedColumnIds: columnIds,
       sortBy,
       sortDir,
       cascadeAncestorChain,
@@ -563,7 +536,6 @@ const FilesTable: FC<FilesTableProps> = memo(
               isSelectedRow={isSelectedRow}
               canSelectRow={canSelectRow}
               isSelectionMode={isSelectionMode}
-              columnWidths={columnWidths}
               normalizedSubfolderPath={normalizedSubfolderPath}
               ctxRef={rowCtxRef}
             />
@@ -572,7 +544,6 @@ const FilesTable: FC<FilesTableProps> = memo(
       [
         visibleRows,
         isSelectionMode,
-        columnWidths,
         expandedFolders,
         getFolderKey,
         drivePaths,
@@ -584,46 +555,24 @@ const FilesTable: FC<FilesTableProps> = memo(
       ],
     );
 
-    // The inline FileDetailsPanel is mounted at the FilesPage level and
-    // reads from the global atom — no local dialog mount needed here.
-    const dialogComponent = null;
-
     return (
-      <div className="flex flex-col gap-y-8 relative">
-        <div className="w-full relative">
-          <TableModule.TableWrapper
-            // Flush inside the files panel, which draws the border and corners.
-            className="rounded-none border-0 bg-transparent"
-          >
-            <TableModule.Table
-              className="w-full table-fixed border-collapse"
-              style={{ borderSpacing: 0 }}
-            >
-              {tableColgroup}
-              <TableModule.THead className="!bg-transparent">
-                {headerRows}
-              </TableModule.THead>
-              <TableModule.TBody>
-                {tableBody}
-                {/* Placeholder rows while the next remote page is on the
-                    wire. Rendered INSIDE the tbody so they inherit the
-                    colgroup: widths, striping (nth-child continues from the
-                    real rows) and the chevron gutter all line up. */}
-                {isLoadingMore && (
-                  <FolderRowsSkeleton
-                    rows={3}
-                    orderedColumnIds={orderedColumnIds}
-                    nameIndentPx={36}
-                  />
-                )}
-              </TableModule.TBody>
-            </TableModule.Table>
-          </TableModule.TableWrapper>
-          {/* Sentinel element for infinite scroll */}
-          <div ref={sentinelRef} className="h-1 -mt-1" />
-        </div>
+      <div className="relative w-full">
+        <FileTableFrame
+          columnIds={columnIds}
+          widths={widths}
+          head={<thead>{headerRows}</thead>}
+        >
+          <tbody>
+            {tableBody}
+            {/* Placeholder rows while the next remote page is on the wire, in
+                the same body so the stripes carry on. */}
+            {isLoadingMore && <FolderRowsSkeleton rows={3} orderedColumnIds={columnIds} />}
+          </tbody>
+        </FileTableFrame>
+        {/* Sentinel element for infinite scroll */}
+        <div ref={sentinelRef} className="-mt-1 h-1" />
 
-        {/* Selection action bar positioned above pagination */}
+        {/* Drawn on the toolbar's line while rows are picked. */}
         {(isSelectionMode || selectedFiles.length > 0) && (
           <SelectionActionBar
             onDelete={handleDeleteSelectedFiles}
@@ -631,8 +580,6 @@ const FilesTable: FC<FilesTableProps> = memo(
             basePath={normalizedSubfolderPath}
           />
         )}
-
-        {dialogComponent}
       </div>
     );
   },

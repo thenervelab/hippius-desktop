@@ -92,7 +92,7 @@ export function useDriveHeaderStats({
   //   - fallback (no active folder, e.g. mid-bootstrap): keep the indexer
   //     value so it stays consistent with the Home page / Available
   //     Credits numbers.
-  // Label is "Drive size:" vs "Storage Used:" — see `storageLabel` above.
+  // Label is "Drive size:" vs "Total Storage:" — see `storageLabel` above.
   const formattedStorageSize = useMemo(() => {
     if (activeSyncFolderLabel) {
       const bytes =

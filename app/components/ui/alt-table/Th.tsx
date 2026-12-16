@@ -9,7 +9,8 @@ export interface ThProps<TData, TValue>
   align?: "center" | "left" | "right";
   activeSortClassName?: string;
   columnWidth?: number; // percentage
-  onResizeStart?: (columnId: string, startX: number) => void;
+  /** `heading` is this cell, for a caller that measures the columns. */
+  onResizeStart?: (columnId: string, startX: number, heading: HTMLElement | null) => void;
   preventSort?: boolean;
   /**
    * Hide the resize handle entirely — used by tables that don't want
@@ -68,6 +69,9 @@ export function Th<TData, TValue>(props: ThProps<TData, TValue>) {
 
   return (
     <th
+      aria-sort={
+        canSort ? (sortOrder === "asc" ? "ascending" : sortOrder === "desc" ? "descending" : "none") : undefined
+      }
       className={cn(
         "font-semibold text-xs px-2.5 border-x first:border-l-transparent last:border-r-transparent border-b py-3 text-grey-70 relative",
         canSort && "cursor-pointer hover:bg-gray-50/30",
@@ -146,7 +150,7 @@ export function Th<TData, TValue>(props: ThProps<TData, TValue>) {
           onMouseDown={(e) => {
             e.preventDefault();
             e.stopPropagation(); // avoid toggling sort
-            onResizeStart?.(header.id, e.clientX);
+            onResizeStart?.(header.id, e.clientX, e.currentTarget.closest("th"));
           }}
         />
       )}
