@@ -22,6 +22,7 @@ const SelectionColumnComponent: React.FC<SelectionColumnProps> = ({ row }) => {
                 selected={isFileSelected(file)}
                 onChange={() => toggleFileSelection(file)}
                 disabled={!file.isAssigned}
+                ariaLabel={`Select ${file.name}`}
             />
         </div>
     );
@@ -64,6 +65,7 @@ const SelectionHeaderColumnComponent: React.FC<{
             <FileCheckbox
                 selected={allSelected}
                 onChange={toggleSelectAll}
+                ariaLabel="Select all"
             />
         </div>
     );

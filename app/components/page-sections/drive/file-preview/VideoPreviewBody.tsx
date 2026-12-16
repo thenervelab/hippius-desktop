@@ -236,7 +236,7 @@ const VideoPreviewBody: React.FC<{
       {converted?.notice ? (
         <p
           role="status"
-          className="mt-3 w-full shrink-0 px-4 text-center text-sm text-white/70"
+          className="mt-3 w-full shrink-0 px-4 text-center text-sm text-drive-text-muted"
         >
           {converted.notice}
         </p>
@@ -244,7 +244,7 @@ const VideoPreviewBody: React.FC<{
       {stuttered && localPath ? (
         <div
           role="status"
-          className="mt-3 flex w-full shrink-0 flex-wrap items-center justify-center gap-x-3 gap-y-2 px-4 text-center text-sm text-white/70"
+          className="mt-3 flex w-full shrink-0 flex-wrap items-center justify-center gap-x-3 gap-y-2 px-4 text-center text-sm text-drive-text-muted"
         >
           <span>{STUTTER_LINE}</span>
           <button

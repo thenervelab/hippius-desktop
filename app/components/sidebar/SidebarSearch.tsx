@@ -3,6 +3,7 @@ import { Icons } from "@/components/ui";
 import { useCallback, useEffect, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import SearchShortcutHint from "./SearchShortcutHint";
+import { isOtherModalOpen } from "./isOtherModalOpen";
 import SidebarSearchModal from "./SidebarSearchModal";
 import { useWalletAuth } from "@/app/lib/wallet-auth-context";
 import type { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
@@ -29,12 +30,15 @@ const SidebarSearch: React.FC = () => {
 
   const { polkadotAddress } = useWalletAuth();
 
-  // ⌘/Ctrl+F opens the palette from anywhere.
+  // ⌘/Ctrl+F opens the palette from anywhere, except over another dialog or
+  // the file viewer: the palette would open behind them, take focus and eat
+  // the keys.
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key.toLowerCase() !== "f") return;
       if (!event.ctrlKey && !event.metaKey) return;
       event.preventDefault();
+      if (isOtherModalOpen(document)) return;
       setSearchOpen(true);
     };
     window.addEventListener("keydown", handleKeyDown);
