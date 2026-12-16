@@ -34,11 +34,14 @@ describe("redesign classes that must reach the stylesheet", () => {
     expect(css).toMatch(/background-color:\s*rgb\(0 0 0 \/ 0\.5\)/);
   });
 
-  // `black` was a scale with no plain value, so these were silently nothing.
+  // The palette uses the app's one backdrop colour, which each theme sets.
   it("dims the page behind the search palette, in both themes", async () => {
     const palette = await compile("components/sidebar/SidebarSearchModal.tsx");
-    expect(palette).toMatch(/background-color:\s*rgb\(0 0 0 \/ 0\.4\)/);
-    expect(palette).toMatch(/background-color:\s*rgb\(0 0 0 \/ 0\.7\)/);
+    expect(palette).toMatch(/\.bg-drive-backdrop\s*\{[^}]*background-color:[^;]*var\(--drive-backdrop\)/);
+    const globals = readFileSync(path.resolve(__dirname, "../..", "globals.css"), "utf8");
+    const backdrops = [...globals.matchAll(/--drive-backdrop:\s*rgba\(0, 0, 0, (0\.\d+)\)/g)].map((m) => Number(m[1]));
+    expect(backdrops).toHaveLength(2);
+    for (const alpha of backdrops) expect(alpha).toBeGreaterThanOrEqual(0.4);
   });
 
   it("puts a video on black, and shades its play mark on a card", async () => {

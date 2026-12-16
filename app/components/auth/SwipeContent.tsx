@@ -56,6 +56,11 @@ export const SHARE_TRACK_SLIDE: SwipeSlide = {
   cropX: -6,
 };
 
+/**
+ * Shown only while the app offers Referrals (REFERRALS_FEATURE_ENABLED). Its
+ * clips wait in the same parked folder; move 5-light.gif and 5-dark.gif into
+ * public/assets/signin/ when that flag is turned on.
+ */
 export const REFERRALS_SLIDE: SwipeSlide = {
   title: "Referrals",
   description:

@@ -100,13 +100,13 @@ describe("PaymentMethodChoice", () => {
 
   it("shows the shortfall and a Top up link only when short", () => {
     renderChoice({ creditsBalance: 0.19, creditsShort: true });
-    expect(screen.getByText("0.19 available")).toBeTruthy();
+    expect(screen.getByText("$0.19 available")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Top up" })).toBeTruthy();
   });
 
   it("offers no Top up link when the balance covers the plan", () => {
     renderChoice({ creditsBalance: 20, creditsShort: false });
-    expect(screen.getByText("20.00 available")).toBeTruthy();
+    expect(screen.getByText("$20.00 available")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Top up" })).toBeNull();
   });
 

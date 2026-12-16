@@ -6,9 +6,11 @@ describe("notificationCategoryLabel", () => {
     expect(notificationCategoryLabel("Files")).toBe("Drive");
   });
 
+  it("surfaces the 'Credits' category as 'Account Balance'", () => {
+    expect(notificationCategoryLabel("Credits")).toBe("Account Balance");
+  });
+
   it("returns the category key unchanged when it has no display override", () => {
-    // Credits keeps its name; the filter key must stay identical to the data key.
-    expect(notificationCategoryLabel("Credits")).toBe("Credits");
     expect(notificationCategoryLabel("Hippius")).toBe("Hippius");
   });
 });

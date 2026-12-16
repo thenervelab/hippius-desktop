@@ -14,7 +14,7 @@ import { MnemonicBackupDialog } from "../MnemonicBackupDialog";
 import { COPIED_SECRET_TTL_MS } from "@/app/lib/utils/copiedSecret";
 
 const PHRASE = "alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima";
-const writeText = vi.fn(async (_text: string) => undefined);
+const writeText = vi.fn<(_text: string) => Promise<void>>(async () => undefined);
 
 beforeEach(() => {
   vi.useFakeTimers();
