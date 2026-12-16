@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Trash2 } from "lucide-react";
 import ConfirmationDialog from "@/app/components/ConfirmationDialog";
 import { useDeleteFile } from "@/app/lib/hooks/use-delete-file";
 import type { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
@@ -92,8 +91,6 @@ export default function DeleteFileConfirmDialog({
       // The box says what happens to the links when there are any to find.
       helperText={links.length > 0 ? undefined : deleteShareLinksNote([file])}
       button={isDeleting ? "Deleting..." : forever ? DELETE_FOREVER_BUTTON : "Delete File"}
-      icon={<Trash2 className="size-[18px] text-white" strokeWidth={2.5} />}
-      iconBgColor="bg-[#fc7d73]"
       confirmVariant="destructive"
       disableButton={isDeleting}
       disableBackButton={isDeleting}
