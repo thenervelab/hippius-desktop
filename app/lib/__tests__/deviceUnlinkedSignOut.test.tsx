@@ -40,6 +40,7 @@ import DeviceUnlinkedNotice, {
   DEVICE_UNLINKED_TITLE,
 } from "@/app/components/auth/DeviceUnlinkedNotice";
 import { THIS_DEVICE_UNLINKED_EVENT } from "@/app/lib/tauri/devices";
+import { activeRecoveryCheckAtom } from "@/app/lib/global-atoms/recoveryAtoms";
 
 const ACCOUNT = "5SignedInAccount";
 
@@ -109,6 +110,26 @@ describe("this computer unlinked from another device", () => {
     // The sign-in screen will say why, now and after a reload.
     expect(appStore.get(deviceUnlinkedNoticeAtom)).toBe(true);
     expect(window.localStorage.getItem(DEVICE_UNLINKED_NOTICE_KEY)).toBe("1");
+  });
+
+  // It would ask the next account to sign in for this one's unlock password.
+  it("takes an open recovery dialog away with the session", async () => {
+    renderSignedIn();
+    await waitFor(() => expect(screen.getByTestId("session")).toHaveTextContent(`true:${ACCOUNT}`));
+    await listening();
+    act(() =>
+      appStore.set(activeRecoveryCheckAtom, {
+        hasServerBlob: true,
+        hasLocalMnemonic: false,
+        canDecryptLocal: false,
+        updatedAt: null,
+        recommendedFlow: "unlock",
+      }),
+    );
+
+    await act(() => tauri.emitEvent(THIS_DEVICE_UNLINKED_EVENT, { accountId: ACCOUNT }));
+
+    await waitFor(() => expect(appStore.get(activeRecoveryCheckAtom)).toBeNull());
   });
 
   it("ignores the event for an account that is not the one signed in here", async () => {

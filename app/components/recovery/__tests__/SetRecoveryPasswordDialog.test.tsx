@@ -28,10 +28,10 @@ import { toast } from "sonner";
 const STRONG = "correct horse battery staple extra";
 
 async function fillAndCreate() {
-  fireEvent.change(screen.getByPlaceholderText("Create a Strong Password"), {
+  fireEvent.change(screen.getByPlaceholderText("Create a strong password"), {
     target: { value: STRONG },
   });
-  fireEvent.change(screen.getByPlaceholderText("Confirm Your Password"), {
+  fireEvent.change(screen.getByPlaceholderText("Confirm your password"), {
     target: { value: STRONG },
   });
   await waitFor(() =>
@@ -117,10 +117,10 @@ describe("SetRecoveryPasswordDialog — strength meter", () => {
     );
 
     const almost = "violet octopus hammer";
-    fireEvent.change(screen.getByPlaceholderText("Create a Strong Password"), {
+    fireEvent.change(screen.getByPlaceholderText("Create a strong password"), {
       target: { value: almost },
     });
-    fireEvent.change(screen.getByPlaceholderText("Confirm Your Password"), {
+    fireEvent.change(screen.getByPlaceholderText("Confirm your password"), {
       target: { value: almost },
     });
 

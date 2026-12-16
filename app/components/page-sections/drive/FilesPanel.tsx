@@ -17,12 +17,18 @@ import { useSelectionToolbarSlot } from "./SelectionToolbarSlot";
  */
 export default function FilesPanel({
   title,
+  lead,
   controls,
   chips,
   children,
   className,
 }: {
   title: string;
+  /**
+   * What starts the line where the title is the page's own name, which the top
+   * bar already shows (Starred, Trash): the title is then only read out.
+   */
+  lead?: ReactNode;
   /** Right-aligned on the title's line; wraps under it when there is no room. */
   controls?: ReactNode;
   /** The applied filters, on a line of their own under the controls. */
@@ -45,7 +51,10 @@ export default function FilesPanel({
             selection?.docked && "invisible",
           )}
         >
-          <h2 className="shrink-0 text-[18px] font-medium leading-8 text-drive-text">{title}</h2>
+          <h2 className={lead === undefined ? "shrink-0 text-[18px] font-medium leading-8 text-drive-text" : "sr-only"}>
+            {title}
+          </h2>
+          {lead}
           <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-2">
             {controls}
           </div>

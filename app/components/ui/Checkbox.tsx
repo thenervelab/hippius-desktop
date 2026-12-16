@@ -47,12 +47,12 @@ const Checkbox: React.FC<CheckboxProps> = React.memo(
           borderRadius,
           filled
             ? "border border-primary-50 bg-primary-50 text-grey-light-100"
-            : "border-grey-10/[0.27] bg-grey-10/[0.07] text-transparent dark:border-white/[0.27] dark:bg-white/[0.07]",
+            : // Dark enough to be seen as a box on white (3:1), in both themes.
+              "border border-drive-text-subtle/80 bg-drive-surface text-transparent",
           disabled && "opacity-50 cursor-not-allowed",
           onChange && !disabled && "cursor-pointer",
           className,
         )}
-        style={filled ? undefined : { borderWidth: "0.875px" }}
         onClick={
           interactive
             ? (e) => {
