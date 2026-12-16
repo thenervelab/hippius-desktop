@@ -190,7 +190,6 @@ const StagedChangesDialog: FC<StagedChangesDialogProps> = ({
                 {/* Bulk resolver. `value` is derived from the rows, so it
                     shows no active segment while they disagree instead of
                     asserting a selection that isn't real. */}
-                {conflictCount > 1 ? (
                 <div className="mb-2">
                   <SegmentedControl
                     ariaLabel={`Apply one resolution to all ${conflictCount} conflicts`}
@@ -204,7 +203,6 @@ const StagedChangesDialog: FC<StagedChangesDialogProps> = ({
                     disabled={isSyncing}
                   />
                 </div>
-                ) : null}
 
                 <div className="divide-y divide-drive-border overflow-hidden rounded-lg border border-drive-border bg-drive-surface">
                   {conflicts.map((conflict) => (
