@@ -298,7 +298,7 @@ const FileCard: React.FC<FileCardProps> = ({
     pageHref ??
     `${basePath}?folderCid=${file.arionHash}&folderName=${encodeURIComponent(file.name)}&folderActualName=${encodeURIComponent(file.actualFileName ?? "")}&mainFolderCid=${encodeURIComponent(newMainFolderHash)}&mainFolderActualName=${encodeURIComponent(newMainFolder)}&subFolderPath=${encodeURIComponent(newSubFolderPath)}&folderSource=${file.source}&mainReqHash=${file.mainReqHash}`;
   const folderName = nameActivation(() => router.push(folderHref));
-  const fileName = onOpen ? nameActivation(onOpen) : undefined;
+  const openName = onOpen ? nameActivation(onOpen) : undefined;
   const nameOpens = "cursor-pointer decoration-1 underline-offset-2 hover:underline focus-visible:underline outline-none";
 
   return (
@@ -379,8 +379,8 @@ const FileCard: React.FC<FileCardProps> = ({
           >
             {displayName}
           </Link>
-        ) : fileName ? (
-          <button type="button" title={displayName} data-row-name className={cn(nameClass, nameOpens)} {...fileName}>
+        ) : openName ? (
+          <button type="button" title={displayName} data-row-name className={cn(nameClass, nameOpens)} {...openName}>
             {displayName}
           </button>
         ) : (
