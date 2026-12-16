@@ -23,7 +23,7 @@ export default function DriveListCard({
 }) {
   return (
     <section className="overflow-hidden rounded-lg border border-drive-border bg-drive-row-unread">
-      <div className="flex min-h-10 flex-wrap items-center gap-x-2 gap-y-1.5 py-1 pl-2.5 pr-2">
+      <div className="flex min-h-10 flex-wrap items-center gap-x-2 gap-y-1.5 px-2.5 py-1">
         {icon && <span className="inline-flex shrink-0 text-drive-accent-link">{icon}</span>}
         <h2 className="truncate font-mono text-mono-label uppercase text-drive-accent-link">
           {label}

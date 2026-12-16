@@ -7,7 +7,6 @@ import type { AccountDevice } from "@/app/lib/tauri/devices";
 import { formatDay } from "@/app/lib/utils/formatters/formatDate";
 
 export const DEVICES_TITLE = "Devices";
-export const DEVICES_DESCRIPTION = "Phones and computers linked to your account.";
 export const DEVICES_EMPTY = "No devices yet. A phone or computer shows here once it signs in.";
 export const DEVICES_LOAD_ERROR = "Couldn't load your devices.";
 export const DEVICES_UNAVAILABLE = "Devices aren't available on this account yet.";

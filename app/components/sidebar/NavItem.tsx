@@ -14,12 +14,12 @@ import { useSetAtom } from "jotai";
 // Every row takes 32px of the list. The page you are on is drawn as the
 // design's 40px pill, reaching 4px past its row on both sides, so going from
 // page to page never moves the rows.
-const ACTIVE_PILL =
+export const ACTIVE_PILL =
   "isolate before:absolute before:inset-x-0 before:-inset-y-1 before:-z-[1] before:rounded-xl before:border before:border-white/50 before:bg-white/60 before:content-[''] dark:before:border-white/10 dark:before:bg-white/15";
-const IDLE_PILL = "hover:bg-white/30 dark:hover:bg-white/10";
+export const IDLE_PILL = "hover:bg-white/30 dark:hover:bg-white/10";
 
 /** The link or button around a row, with its keyboard focus on the row itself. */
-const FOCUS_ROW =
+export const FOCUS_ROW =
   "group relative w-full rounded-lg text-left outline-none transition-colors duration-200 focus-visible:ring-2 focus-visible:ring-drive-accent focus-visible:ring-offset-2 focus-visible:ring-offset-transparent";
 
 interface NavItemProps {
