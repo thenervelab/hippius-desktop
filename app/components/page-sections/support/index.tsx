@@ -3,10 +3,8 @@
 import React, { useState, useMemo, useRef, useEffect } from "react";
 import { toast } from "sonner";
 import { errorMessage } from "@/app/lib/utils/errorUtils";
-import { openUrl } from "@tauri-apps/plugin-opener";
 import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
-import { getDiagonalTextureSvgBackgroundImage } from "@/app/lib/ui-textures";
 
 import TicketsTable from "./TicketsTable";
 import CreateTicketModal, {
@@ -16,8 +14,6 @@ import CreateTicketModal, {
 import { useWalletAuth } from "@/lib/wallet-auth-context";
 import TicketMessagesDialog from "./TicketMessagesDialog";
 import { RefreshButton, SearchInput } from "../../ui";
-import { BackgroundContainer } from "@/components/ui/BackgroundContainer";
-import { LogoMark } from "@/components/ui/LogoMark";
 import useCreateSupportTicket from "@/app/lib/hooks/useCreateSupportTicket";
 import useUploadTicketAttachment from "@/app/lib/hooks/useUploadTicketAttachment";
 import useSupportTickets, {
@@ -27,6 +23,7 @@ import useUpdateSupportTicket from "@/app/lib/hooks/useUpdateSupportTicket";
 import { Button } from "@/components/ui/button";
 import HelpLinks from "./HelpLinks";
 import ConfirmModal from "./SupportConfirmModal";
+import { AuthCard, AuthLegal } from "../../auth/AuthCard";
 import { OAuthButtonsGroup } from "../../auth/OAuthButtons";
 
 // Single-page tickets fetch — the help-and-support page now lists all
@@ -342,24 +339,9 @@ const Support: React.FC = () => {
 
 export default Support;
 
-// Pre-computed diagonal SVG textures used for the corner backdrops
-// around the login card. Lifted from NoEntriesBackgroundContainer so
-// the visual matches the rest of the framed-dialog surfaces (and the
-// hippius-web VM beta-access state that inspired this design).
-const cornerTextureLight = getDiagonalTextureSvgBackgroundImage({
-  opacity: 0.21,
-});
-const cornerTextureDark = getDiagonalTextureSvgBackgroundImage({
-  color: "white",
-  opacity: 0.1,
-});
-
-// Access-key login gate.
-//
-// Renders the BackgroundContainer "framed dialog" frame (matching the Figma
-// blue-bordered card) with the Sign In to Hippius card content inside —
-// minus the Access Key button, since the user is *already* on access-key
-// and needs to switch to an OAuth provider to access tickets.
+// Tickets belong to a provider sign-in, so an account signed in with an
+// access key gets the sign-in card here instead, without the access key
+// button it has already used.
 const AccessKeyLoginGate: React.FC = () => {
   const [version, setVersion] = useState<string>("");
 
@@ -370,92 +352,14 @@ const AccessKeyLoginGate: React.FC = () => {
   }, []);
 
   return (
-    <div className="flex flex-1 w-full items-center justify-center px-4 py-6 overflow-hidden">
-      <div className="relative">
-        {/* Diagonal-texture backdrop tiles sitting OUTSIDE the dialog
-            at the top-left and bottom-right corners. The tiles are
-            sized to the viewport (w-screen h-screen) — not to the
-            card — so on very wide displays the texture still reaches
-            the viewport edges instead of leaving large blank
-            quadrants beside a relatively small card. Positioning is
-            anchored to the card via right-full bottom-full (top-left)
-            and left-full top-full (bottom-right), and the parent flex
-            container's overflow-hidden clips any overflow. */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute right-full bottom-full w-screen h-screen bg-[rgba(242,242,242,0.42)] dark:hidden"
-          style={{ backgroundImage: cornerTextureLight }}
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute left-full top-full w-screen h-screen bg-[rgba(242,242,242,0.42)] dark:hidden"
-          style={{ backgroundImage: cornerTextureLight }}
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute right-full bottom-full w-screen h-screen bg-[#1A1A1A] hidden dark:block"
-          style={{ backgroundImage: cornerTextureDark }}
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute left-full top-full w-screen h-screen bg-[#1A1A1A] hidden dark:block"
-          style={{ backgroundImage: cornerTextureDark }}
-        />
-
-      <BackgroundContainer
-        className="relative w-full max-w-[613px]"
-        fillClassName="fill-[#f9f9f9] dark:fill-[#262626]"
-        hippoIconClassName="fill-[#989898] dark:fill-[#5e5e5e]"
-        contentClassName="flex justify-center"
-        shellClassName="w-full min-w-0 max-w-[613px]"
-        cardClassName="w-full min-w-0 max-w-full p-[min(1rem,16px)] gap-[min(0.75rem,12px)] items-center"
+    <div className="flex w-full flex-1 items-center justify-center px-4 py-10">
+      <AuthCard
+        title="Sign in to see your tickets"
+        description="Support tickets aren't available with an access key. Continue with one of these instead."
       >
-        <LogoMark />
-
-        <h1 className="w-full text-center text-grey-10 dark:text-grey-light-100 font-medium text-[min(1.75rem,28px)] leading-[min(2.25rem,36px)] tracking-[-0.03em]">
-          Log In to Hippius Drive
-        </h1>
-
-        <p className="self-stretch text-center text-grey-50 dark:text-grey-dark-600 font-medium text-[16px] leading-[22px] tracking-[-0.32px]">
-          Support tickets are not available with Access Key login. Please sign
-          in with one of the following providers to access this feature.
-        </p>
-
-        <div className="flex flex-col gap-[min(1rem,16px)] items-center w-full">
-          <OAuthButtonsGroup onAccessKeyClick={() => {}} hideAccessKey />
-
-          <div className="h-px w-full bg-grey-80 dark:bg-[#494949]" />
-
-          <p className="w-full text-center text-[min(0.75rem,12px)] leading-[min(1.125rem,18px)] tracking-[-0.02em] text-grey-dark-800 font-medium">
-            By continuing you agree to our
-            <br />
-            <button
-              type="button"
-              onClick={() =>
-                openUrl("https://hippius.com/terms-and-conditions")
-              }
-              className="font-semibold text-primary-50 dark:text-primary-65 hover:text-primary-60 transition-colors cursor-pointer"
-            >
-              Terms and Conditions
-            </button>{" "}
-            and{" "}
-            <button
-              type="button"
-              onClick={() => openUrl("https://hippius.com/privacy-policy")}
-              className="font-semibold text-primary-50 dark:text-primary-65 hover:text-primary-60 transition-colors cursor-pointer"
-            >
-              Privacy Policy
-            </button>
-          </p>
-
-          {version && (
-            <p className="text-[min(0.75rem,12px)] leading-[min(1.125rem,18px)] tracking-[-0.02em] text-grey-dark-600 font-medium">
-              Version {version}
-            </p>
-          )}
-        </div>
-      </BackgroundContainer>
-      </div>
+        <OAuthButtonsGroup onAccessKeyClick={() => {}} hideAccessKey />
+        <AuthLegal version={version || undefined} />
+      </AuthCard>
     </div>
   );
 };

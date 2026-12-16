@@ -131,9 +131,9 @@ describe("the Settings capture section", () => {
     expect(screen.getByText("capture settings")).toBeInTheDocument();
   });
 
-  it("falls back to Sync & Storage where it cannot", () => {
+  it("falls back to General where it cannot", () => {
     renderWith(<SettingsPage />, false);
-    expect(heading()).not.toBe("Screenshots & Recording");
+    expect(heading()).toBe("General");
     expect(screen.queryByText("capture settings")).not.toBeInTheDocument();
   });
 

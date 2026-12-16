@@ -22,7 +22,7 @@ interface MemberProfilePanelProps {
 }
 
 const ACTION =
-  "inline-flex items-center gap-2 rounded-md border border-grey-80 px-3 py-1.5 text-sm font-medium text-grey-10 hover:bg-grey-light-600 disabled:opacity-50 dark:border-black-500 dark:text-grey-light-100 dark:hover:bg-black-primary-bg";
+  "inline-flex items-center gap-2 rounded-md border border-drive-border px-3 py-1.5 text-sm font-medium text-drive-text hover:bg-drive-row-active disabled:opacity-50";
 
 /** Right column: one person — avatar, presence, message, remove. */
 export default function MemberProfilePanel({ client, room, summary, userId }: MemberProfilePanelProps) {
@@ -95,21 +95,21 @@ export default function MemberProfilePanel({ client, room, summary, userId }: Me
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5">
         <div className="flex flex-col items-center text-center">
           <UserAvatar client={client} seed={userId} avatarMxc={avatarMxc} size={96} presence={info.state} />
-          <h3 className="mt-3 text-lg font-semibold text-grey-10 dark:text-grey-light-100">{displayName}</h3>
-          <button type="button" onClick={() => void copyId()} className="mt-0.5 inline-flex items-center gap-1 font-mono text-xs text-grey-60 hover:text-grey-10 dark:text-grey-dark-700 dark:hover:text-grey-light-100">
+          <h3 className="mt-3 text-lg font-semibold text-drive-text">{displayName}</h3>
+          <button type="button" onClick={() => void copyId()} className="mt-0.5 inline-flex items-center gap-1 font-mono text-xs text-drive-text-muted hover:text-drive-text">
             {userId}
             {copied ? <Check className="size-3" aria-hidden /> : <Copy className="size-3" aria-hidden />}
           </button>
-          <p className="mt-2 text-sm text-grey-60 dark:text-grey-dark-700">
+          <p className="mt-2 text-sm text-drive-text-muted">
             {presenceLabel(info)}
             {info.statusMsg ? ` · ${info.statusMsg}` : ""}
           </p>
           {member && member.powerLevel >= 50 ? (
-            <span className="mt-2 rounded bg-grey-90 px-2 py-0.5 text-[10px] font-medium uppercase text-grey-60 dark:bg-black-500 dark:text-grey-dark-700">
+            <span className="mt-2 rounded bg-drive-muted px-2 py-0.5 text-[10px] font-medium uppercase text-drive-text-muted">
               {member.powerLevel >= 100 ? "Admin" : "Moderator"}
             </span>
           ) : null}
-          {!member ? <p className="mt-2 text-xs text-grey-60 dark:text-grey-dark-700">Not in this channel</p> : null}
+          {!member ? <p className="mt-2 text-xs text-drive-text-muted">Not in this channel</p> : null}
         </div>
 
         {userId !== me ? (
@@ -119,7 +119,7 @@ export default function MemberProfilePanel({ client, room, summary, userId }: Me
               Message
             </button>
             {canKick ? (
-              <button type="button" onClick={() => void kick()} disabled={busy === "kick"} className={`${ACTION} text-error-50 dark:text-error-50`}>
+              <button type="button" onClick={() => void kick()} disabled={busy === "kick"} className={`${ACTION} text-drive-danger`}>
                 <UserMinus className="size-4" aria-hidden />
                 Remove from channel
               </button>

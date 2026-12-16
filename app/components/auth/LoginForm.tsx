@@ -12,10 +12,10 @@ import { useState, useEffect } from "react";
 import { OAuthButtonsGroup } from "./OAuthButtons";
 import { AccessKeyLoginForm } from "./AccessKeyLoginForm";
 import { RecoverAccountDialog } from "./RecoverAccountDialog";
-import { openUrl } from "@tauri-apps/plugin-opener";
 import { getVersion } from "@tauri-apps/api/app";
 import { useRouter, useSearchParams } from "next/navigation";
-import { LogoMark } from "@/components/ui/LogoMark";
+import { AuthCard, AuthLegal } from "./AuthCard";
+import { Button } from "@/components/ui/button";
 
 export function LoginForm({
   onHideHeaderChange,
@@ -132,92 +132,55 @@ export function LoginForm({
 
   return (
     <div className="opacity-0 animate-fade-in-0.5 w-full flex justify-center">
-      <div
-        className="w-full max-w-[495px] bg-[#fffdff]  dark:bg-[#161416] rounded-[8px] p-[min(1rem,16px)] flex flex-col gap-[min(0.75rem,12px)] items-center overflow-hidden"
-        style={{
-          boxShadow:
-            "0px 14px 31px 0px rgba(0,0,0,0.06), 0px 56px 56px 0px rgba(0,0,0,0.05), 0px 126px 76px 0px rgba(0,0,0,0.03), 0px 224px 90px 0px rgba(0,0,0,0.01)",
-        }}
-      >
-        <LogoMark />
+      <AuthCard title="Sign in to Hippius Drive">
+        <OAuthButtonsGroup
+          onAccessKeyClick={() => setShowAccessKeyForm(true)}
+        />
 
-        <h1 className="w-full text-center text-grey-10 dark:text-grey-light-100 font-medium text-[min(1.75rem,28px)] leading-[min(2.25rem,36px)] tracking-[-0.03em]">
-          Sign In to Hippius Drive
-        </h1>
-
-        <div className="flex flex-col gap-[min(1rem,16px)] items-center w-full">
-          <OAuthButtonsGroup
-            onAccessKeyClick={() => setShowAccessKeyForm(true)}
-          />
-
-          {showDevOAuthInjector && (
-            <div className="w-full rounded-lg border border-dashed border-grey-80 bg-grey-light-500 p-3">
-              <p className="mb-2 text-xs font-semibold text-grey-20">
-                Dev: inject OAuth callback URL
-              </p>
-              <p className="mb-2 text-[10px] text-grey-40">
-                Paste the <code>hippiusapp://auth/callback?...</code> URL.
-              </p>
-              <textarea
-                value={devOAuthUrl}
-                onChange={(e) => setDevOAuthUrl(e.target.value)}
-                placeholder="hippiusapp://auth/callback?code=...&state=...&username=...&id=..."
-                className="mb-2 h-20 w-full rounded border border-grey-80 bg-white p-2 font-mono text-[11px] text-grey-10"
-              />
-              <div className="flex items-center justify-between gap-2">
-                <button
-                  type="button"
-                  onClick={handleDevInjectOAuthUrl}
-                  className="rounded bg-primary-50 px-3 py-1 text-xs font-medium text-white hover:bg-primary-60"
-                >
-                  Inject
-                </button>
-                {devOAuthStatus && (
-                  <span className="text-[10px] text-grey-40">
-                    {devOAuthStatus}
-                  </span>
-                )}
-              </div>
+        {showDevOAuthInjector && (
+          <div className="w-full rounded-lg border border-dashed border-drive-border-strong bg-drive-muted p-3">
+            <p className="mb-2 text-body-04 text-drive-text">
+              Dev: inject OAuth callback URL
+            </p>
+            <p className="mb-2 text-body-04 text-drive-text-muted">
+              Paste the <code>hippiusapp://auth/callback?...</code> URL.
+            </p>
+            <textarea
+              value={devOAuthUrl}
+              onChange={(e) => setDevOAuthUrl(e.target.value)}
+              placeholder="hippiusapp://auth/callback?code=...&state=...&username=...&id=..."
+              className="mb-2 h-20 w-full rounded-md border border-drive-border bg-drive-surface p-2 font-mono text-[11px] text-drive-text"
+            />
+            <div className="flex items-center justify-between gap-2">
+              <Button
+                type="button"
+                variant="primary"
+                size="mini"
+                onClick={handleDevInjectOAuthUrl}
+              >
+                Inject
+              </Button>
+              {devOAuthStatus && (
+                <span className="text-body-04 text-drive-text-muted">
+                  {devOAuthStatus}
+                </span>
+              )}
             </div>
-          )}
+          </div>
+        )}
 
-          <button
-            type="button"
-            onClick={() => setShowRecover(true)}
-            className="w-full text-center text-[min(0.875rem,14px)] font-medium text-primary-50 dark:text-primary-65 hover:text-primary-60 transition-colors cursor-pointer"
-          >
-            Recover an account with your recovery seed
-          </button>
+        <Button
+          type="button"
+          variant="link"
+          size="compact"
+          className="self-center"
+          onClick={() => setShowRecover(true)}
+        >
+          Recover an account with your recovery seed
+        </Button>
 
-          <div className="h-px w-full bg-grey-80 dark:bg-[#494949]" />
-
-          <p className="w-full text-center text-[min(0.75rem,12px)] leading-[min(1.125rem,18px)] tracking-[-0.02em] text-grey-dark-800 font-medium">
-            By continuing you agree to our
-            <br />
-            <button
-              type="button"
-              onClick={() =>
-                openUrl("https://hippius.com/terms-and-conditions")
-              }
-              className="font-semibold text-primary-50 dark:text-primary-65 hover:text-primary-60 transition-colors cursor-pointer"
-            >
-              Terms and Conditions
-            </button>{" "}
-            and{" "}
-            <button
-              type="button"
-              onClick={() => openUrl("https://hippius.com/privacy-policy")}
-              className="font-semibold text-primary-50 dark:text-primary-65 hover:text-primary-60 transition-colors cursor-pointer"
-            >
-              Privacy Policy
-            </button>
-          </p>
-
-          <p className="text-[min(0.75rem,12px)] leading-[min(1.125rem,18px)] tracking-[-0.02em] text-grey-dark-600 font-medium">
-            Version {version}
-          </p>
-        </div>
-      </div>
+        <AuthLegal version={version} />
+      </AuthCard>
 
       <RecoverAccountDialog open={showRecover} onClose={() => setShowRecover(false)} />
     </div>

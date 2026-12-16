@@ -17,13 +17,6 @@ vi.mock("sonner", () => ({
   },
 }));
 
-// The dialog shell renders its children inline in tests; we only care about the
-// exclusion list behaviour, not the frame chrome.
-vi.mock("@/components/ui/FramedDialog", () => ({
-  default: ({ open, children }: { open: boolean; children: React.ReactNode }) =>
-    open ? <div>{children}</div> : null,
-}));
-
 function renderDialog() {
   return render(<ExclusionsDialog open label="tags" onClose={() => {}} />);
 }

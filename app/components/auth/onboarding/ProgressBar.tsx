@@ -1,4 +1,5 @@
 import React from "react";
+import { cn } from "@/lib/utils";
 
 interface ProgressBarProps {
   totalSteps: number;
@@ -7,17 +8,17 @@ interface ProgressBarProps {
 
 const ProgressBar: React.FC<ProgressBarProps> = ({ totalSteps, currentStep }) => {
   return (
-    <div className="flex gap-3">
-      {Array.from({ length: totalSteps }).map((_, idx) => {
-        const filled = idx < currentStep;
-        return (
-          <div
-            key={idx}
-            className="h-[4px] flex-1 rounded-[23px] transition-opacity duration-500 bg-grey-10 dark:bg-[#EBEBEB]"
-            style={{ opacity: filled ? 1 : 0.1 }}
-          />
-        );
-      })}
+    // The "Step 2 of 5" line beside it says the same in words.
+    <div aria-hidden className="flex gap-1.5">
+      {Array.from({ length: totalSteps }).map((_, idx) => (
+        <div
+          key={idx}
+          className={cn(
+            "h-1 flex-1 rounded-full transition-colors duration-500",
+            idx < currentStep ? "bg-drive-accent" : "bg-drive-border",
+          )}
+        />
+      ))}
     </div>
   );
 };

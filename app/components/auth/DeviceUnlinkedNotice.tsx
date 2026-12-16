@@ -4,11 +4,10 @@
 // computer was unlinked from another device. One button: there is nothing to
 // decide, only something to know.
 
-import { useEffect, useId, useState } from "react";
+import { useEffect, useState } from "react";
 import { useAtomValue } from "jotai";
-import { Unlink } from "lucide-react";
 
-import { FramedDialog } from "@/components/ui/FramedDialog";
+import Dialog from "@/components/ui/Dialog";
 import { Button } from "@/components/ui/button";
 import {
   deviceUnlinkedNoticeAtom,
@@ -22,7 +21,6 @@ export const DEVICE_UNLINKED_BODY =
 
 export default function DeviceUnlinkedNotice() {
   const flagged = useAtomValue(deviceUnlinkedNoticeAtom);
-  const bodyId = useId();
   // Read after mount: storage is not there during the static prerender, and
   // reading it in render would make the two disagree.
   const [stored, setStored] = useState(false);
@@ -36,27 +34,17 @@ export default function DeviceUnlinkedNotice() {
   };
 
   return (
-    <FramedDialog
+    <Dialog
       open={flagged || stored}
       onClose={close}
+      layer="gate"
       title={DEVICE_UNLINKED_TITLE}
-      icon={<Unlink className="size-[18px] text-white" strokeWidth={2.5} />}
-      maxWidth="max-w-[585px]"
-      contentClassName="sm:w-[405px]"
-      cardClassName="bg-white dark:bg-[#161616]"
-      describedBy={bodyId}
-    >
-      <div className="font-geist">
-        <p
-          id={bodyId}
-          className="mb-4 text-center text-base font-medium leading-[22px] tracking-[-0.32px] text-grey-20 dark:text-grey-dark-700"
-        >
-          {DEVICE_UNLINKED_BODY}
-        </p>
-        <Button variant="primary" className="h-[52px] w-full" onClick={close}>
+      description={DEVICE_UNLINKED_BODY}
+      footer={
+        <Button type="button" variant="primary" size="compact" onClick={close}>
           OK
         </Button>
-      </div>
-    </FramedDialog>
+      }
+    />
   );
 }
