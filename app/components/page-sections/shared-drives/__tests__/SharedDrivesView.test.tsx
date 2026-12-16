@@ -317,7 +317,7 @@ describe("the filter", () => {
   });
 
   it("are drawn with only drives you shared, and the empty tab says what goes there", async () => {
-    folders.value = { local: [local("Team")], remote: [] };
+    folders.value = { local: [local("Team", { totalBytes: 1 * GB, fileCount: 10 })], remote: [] };
     sharing.byLabel = new Map([["Team", shared(2)]]);
     renderPage();
     await screen.findByText("Team");

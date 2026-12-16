@@ -83,8 +83,9 @@ describe("OverviewFiles", () => {
     expect(screen.getByText("Work")).toBeInTheDocument();
     expect(screen.getByText("Photos")).toBeInTheDocument();
     expect(screen.getByTestId("table")).toHaveAttribute("data-paths", '{"work":"/Users/me/Work"}');
-    expect(screen.getByText("2.4 GB")).toBeInTheDocument();
     expect(screen.getByText("12")).toBeInTheDocument();
+    // The size used is in the storage card beside the list, not here too.
+    expect(screen.queryByText("2.4 GB")).not.toBeInTheDocument();
   });
 
   it("holds the table's placeholder while the first read runs", () => {

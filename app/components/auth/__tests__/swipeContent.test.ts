@@ -1,7 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { REFERRALS_FEATURE_ENABLED } from "@/app/lib/featureFlags";
 import {
+  REFERRALS_SLIDE,
   SHARE_TRACK_SLIDE,
   SHARE_TRACK_SLIDE_ENABLED,
   SWIPE_CONTENT,
@@ -20,7 +22,7 @@ describe("sign-in slides", () => {
       "Distributed storage",
       "Encrypted on your device",
       "Screen recording",
-      "Referrals",
+      ...(REFERRALS_FEATURE_ENABLED ? ["Referrals"] : []),
     ]);
   });
 
@@ -30,9 +32,8 @@ describe("sign-in slides", () => {
   });
 
   it("call the referral reward Account Balance, not credits", () => {
-    const referrals = SWIPE_CONTENT.find((s) => s.title === "Referrals");
-    expect(referrals?.description).toContain("Account Balance");
-    expect(referrals?.description).not.toMatch(/credit/i);
+    expect(REFERRALS_SLIDE.description).toContain("Account Balance");
+    expect(REFERRALS_SLIDE.description).not.toMatch(/credit/i);
   });
 
   it.each(SWIPE_CONTENT.map((s) => [s.title, s] as const))(
@@ -69,6 +70,19 @@ describe("sign-in slides", () => {
         const name = path.basename(src);
         expect(fs.existsSync(path.join(parkedClips, name))).toBe(true);
         expect(fs.existsSync(path.join(publicDir, src))).toBe(false);
+      }
+    });
+  });
+  describe("Referrals, hidden with the page it talks about", () => {
+    it("is on the carousel only while the app offers Referrals", () => {
+      expect(SWIPE_CONTENT.includes(REFERRALS_SLIDE)).toBe(REFERRALS_FEATURE_ENABLED);
+    });
+
+    it("keeps its clips in the repo, and in the app only while it is shown", () => {
+      for (const src of [REFERRALS_SLIDE.gif, REFERRALS_SLIDE.gifDark]) {
+        const parked = path.join(parkedClips, path.basename(src));
+        expect(fs.existsSync(path.join(publicDir, src))).toBe(REFERRALS_FEATURE_ENABLED);
+        expect(fs.existsSync(parked)).toBe(!REFERRALS_FEATURE_ENABLED);
       }
     });
   });

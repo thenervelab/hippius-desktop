@@ -27,7 +27,10 @@ function Host() {
 
 const field = () => screen.getByLabelText("New password");
 
-beforeEach(() => resume.mockReset());
+// Braces on purpose: vitest runs a function returned here as a clean-up.
+beforeEach(() => {
+  resume.mockReset();
+});
 
 describe("Finish password change", () => {
   it("keeps nothing that was typed, and no refusal, after it is closed", async () => {
