@@ -207,7 +207,7 @@ describe("StarredView", () => {
     // No stats row: the search, the list/cards switch and refresh sit on the
     // title's line, and the rows right under it.
     expect(screen.queryByText("Total size:")).toBeNull();
-    expect(screen.getByPlaceholderText("Search starred")).toBeTruthy();
+    expect(screen.getByPlaceholderText("Search Starred")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Card View" })).toBeTruthy();
   });
 
@@ -238,7 +238,7 @@ describe("StarredView", () => {
     listing = { available: true, items: [item({ name: "Q3 tax report.pdf" }), item({ name: "budget.xlsx", fileId: "cd".repeat(32) })] };
     renderView();
     await screen.findByText("budget.xlsx");
-    fireEvent.change(screen.getByPlaceholderText("Search starred"), { target: { value: "report q3" } });
+    fireEvent.change(screen.getByPlaceholderText("Search Starred"), { target: { value: "report q3" } });
     await waitFor(() => expect(screen.queryByText("budget.xlsx")).toBeNull());
     expect(screen.getByText("Q3 tax report.pdf")).toBeTruthy();
     expect(screen.getByTestId("drive-content").getAttribute("data-search")).toBe("report q3");
@@ -280,6 +280,6 @@ describe("StarredView", () => {
     expect(drive.textContent).toBe("Starred");
     // The list gives way to the drive.
     expect(screen.queryByTestId("drive-content")).toBeNull();
-    expect(screen.queryByPlaceholderText("Search starred")).toBeNull();
+    expect(screen.queryByPlaceholderText("Search Starred")).toBeNull();
   });
 });

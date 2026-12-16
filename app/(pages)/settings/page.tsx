@@ -18,6 +18,7 @@ import ApiTokenSection from "@/components/page-sections/settings/ApiTokenSection
 import VPNSettings from "@/components/page-sections/settings/VPNSettings";
 import CustomizeRPC from "@/components/page-sections/settings/CustomizeRPC";
 import NotificationSection from "@/components/page-sections/settings/NotificationSection";
+import { SettingGroup } from "@/components/page-sections/settings/SettingRow";
 import { Button } from "@/components/ui/button";
 import { VPN_FEATURE_ENABLED, API_TOKEN_FEATURE_ENABLED } from "@/app/lib/featureFlags";
 import { CAPTURE_SETTINGS_SECTION, type SettingsSection } from "@/app/components/sidebar/settingsNavGating";
@@ -96,9 +97,10 @@ function SettingsContent() {
       <div className={cn("flex w-full min-w-0 flex-col", section === "sync" && "gap-4 px-4")}>
         {/* The short everyday choices, the ones people look for first, all on
             the first screen: how the app looks, what Delete does, how long
-            links last, Finder, and this computer's name. */}
+            links last, Finder, and this computer's name. One plain row each:
+            a row that is not there yet, or never, leaves no gap. */}
         {section === "general" && (
-          <>
+          <SettingGroup label="General" hideLabel>
             <AppearanceSettings />
             <SkipTrashSetting />
             <LinkExpirySetting />
@@ -107,7 +109,7 @@ function SettingsContent() {
                 `unsupported`), so a dev binary shows nothing here. */}
             {isMacPlatform() && <FinderExtensionSetting />}
             <DeviceNameSetting />
-          </>
+          </SettingGroup>
         )}
 
         {section === "notifications" && <NotificationSection />}
