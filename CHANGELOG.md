@@ -314,6 +314,11 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 
 ### Fixed
 
+- **Sharing a drive always shares the one you picked.** With two synced folders of the same name, Share and Manage access could open the other one; the Share a drive list now also says where each of the two is.
+- Closing the update message while the app is starting no longer makes it start over.
+- A sync notification no longer counts files from the account that was signed in before.
+- "Copied" and "Saved to your Desktop" on a new screenshot or recording always belong to that capture, not the one before it.
+- The capture bar says so when an option could not be saved or a capture could not be cancelled, and stays on the mode you chose last when you switch quickly.
 - **Closing the Share link dialog while a link is being made no longer mixes up links.** The link is never shown or copied under another file's name, and a message tells you which file's link was still created.
 - **The Share link dialog always names the item being shared.** Choosing Share with Hippius in Finder while the dialog is open on another file, or the other way round, now switches the dialog to the newest one.
 - Revoking a folder link right after making it now works.
