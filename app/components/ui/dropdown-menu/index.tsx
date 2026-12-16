@@ -18,7 +18,7 @@ export const MENU_SURFACE_CLASS =
 
 /** One row of that menu: 14px label, 16px icon, 8px radius highlight. */
 export const MENU_ITEM_CLASS =
-  "relative flex cursor-pointer select-none items-center gap-2.5 rounded-lg px-2.5 py-2 text-[14px] font-medium leading-[18px] tracking-[-0.28px] text-drive-text-menu outline-none transition-colors focus:bg-drive-method-hover data-[highlighted]:bg-drive-method-hover data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0";
+  "relative flex cursor-pointer select-none items-center gap-2.5 rounded-lg px-2.5 py-2 text-[14px] font-medium leading-[18px] tracking-[-0.28px] text-drive-text-menu outline-none transition-colors focus:bg-drive-method-hover data-[highlighted]:bg-drive-method-hover data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0 [&_.lucide]:stroke-[1.75]";
 
 /** The red row at the foot of the menu (Move to Trash, Delete, Revoke). */
 export const MENU_ITEM_DESTRUCTIVE_CLASS =
@@ -70,7 +70,7 @@ const DropdownMenuSubTrigger = React.forwardRef<
     {...props}
   >
     {children}
-    <ChevronRight aria-hidden className="ml-auto !size-3 text-drive-text-subtle" />
+    <ChevronRight aria-hidden className="-mr-1 ml-auto !size-3 text-drive-text-subtle" />
   </DropdownMenuPrimitive.SubTrigger>
 ));
 DropdownMenuSubTrigger.displayName =

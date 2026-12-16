@@ -84,13 +84,13 @@ describe("buildFolderActions — local rows", () => {
     const items = titles(localRow());
     expect(items).toContain("Pause syncing");
     expect(items.some((t) => t.startsWith("Open in "))).toBe(true);
-    expect(items).toContain("Sync exclusions…");
+    expect(items).toContain("Sync exclusions");
     expect(items).toContain("Delete from Hippius");
     expect(items).toContain("Stop syncing on this device");
   });
 
   /**
-   * "Choose what syncs…" opens the selective-sync picker, which answers
+   * "Choose what syncs" opens the selective-sync picker, which answers
    * "which parts of this do I want on this computer?". A drive already
    * synced here has answered it — Open shows the files, and a second
    * item that sounds like "look inside" but is really a sync setting was
@@ -99,7 +99,7 @@ describe("buildFolderActions — local rows", () => {
    * It stays on REMOTE rows, where the question is still open.
    */
   it("does not offer the selective-sync picker on a drive already synced here", () => {
-    expect(titles(localRow())).not.toContain("Choose what syncs…");
+    expect(titles(localRow())).not.toContain("Choose what syncs");
   });
 
   it("offers Resume on a paused drive", () => {
@@ -132,11 +132,11 @@ describe("buildFolderActions — remote rows", () => {
   it("offers the remote actions and none of the local ones", () => {
     const items = titles(remoteRow());
     expect(items).toContain("Sync to this computer");
-    expect(items).toContain("Choose what syncs…");
+    expect(items).toContain("Choose what syncs");
     expect(items).toContain("Delete from Hippius");
     // Nothing on disk to pause, exclude from, or reveal.
     expect(items).not.toContain("Pause syncing");
-    expect(items).not.toContain("Sync exclusions…");
+    expect(items).not.toContain("Sync exclusions");
     expect(items.some((t) => t.startsWith("Open in "))).toBe(false);
   });
 });
@@ -146,7 +146,7 @@ describe("buildFolderActions — unwired handlers", () => {
   // items that do nothing when clicked.
   it("omits an action whose handler is absent", () => {
     const items = buildFolderActions(localRow(), {}).map((i) => String(i.itemTitle));
-    expect(items).not.toContain("Choose what syncs…");
+    expect(items).not.toContain("Choose what syncs");
     expect(items).not.toContain("Delete from Hippius");
   });
 });
@@ -193,7 +193,7 @@ describe("Share drive reachability", () => {
       onShareDrive: vi.fn(),
       planSupportsSharedDrives: true,
     });
-    expect(items.map((i) => i.itemTitle)).toContain("Share drive…");
+    expect(items.map((i) => i.itemTitle)).toContain("Share drive");
   });
 
   // A drive owned on the server but not synced HERE -- synced from another
@@ -203,7 +203,7 @@ describe("Share drive reachability", () => {
       onShareRemoteDrive: vi.fn(),
       planSupportsSharedDrives: true,
     });
-    expect(items.map((i) => i.itemTitle)).toContain("Share drive…");
+    expect(items.map((i) => i.itemTitle)).toContain("Share drive");
   });
 
   // Hiding it hid the feature's existence from exactly the people who would
@@ -218,7 +218,7 @@ describe("Share drive reachability", () => {
       onShareRemoteDrive: vi.fn(),
       planSupportsSharedDrives: false,
     });
-    expect(local.map((i) => i.itemTitle)).toContain("Share drive…");
-    expect(remote.map((i) => i.itemTitle)).toContain("Share drive…");
+    expect(local.map((i) => i.itemTitle)).toContain("Share drive");
+    expect(remote.map((i) => i.itemTitle)).toContain("Share drive");
   });
 });

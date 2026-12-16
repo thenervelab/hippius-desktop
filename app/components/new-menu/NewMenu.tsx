@@ -117,7 +117,7 @@ export default function NewMenu({
         >
           {variant === "full" && <DropdownMenuLabel>Create</DropdownMenuLabel>}
           <DropdownMenuItem onSelect={newFolder}>
-            <FolderPlus aria-hidden className="size-4 shrink-0" strokeWidth={1.5} />
+            <FolderPlus aria-hidden className="size-4 shrink-0" />
             New folder
           </DropdownMenuItem>
           {variant === "full" && (
@@ -127,11 +127,11 @@ export default function NewMenu({
             </>
           )}
           <DropdownMenuItem onSelect={uploadFiles}>
-            <Upload aria-hidden className="size-4 shrink-0" strokeWidth={1.5} />
+            <Upload aria-hidden className="size-4 shrink-0" />
             Upload files
           </DropdownMenuItem>
           <DropdownMenuItem onSelect={() => void uploadFolder()}>
-            <FolderUp aria-hidden className="size-4 shrink-0" strokeWidth={1.5} />
+            <FolderUp aria-hidden className="size-4 shrink-0" />
             Upload folder
           </DropdownMenuItem>
           {variant === "full" && (
