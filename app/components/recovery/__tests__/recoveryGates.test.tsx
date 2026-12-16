@@ -104,23 +104,22 @@ describe("a recovery gate", () => {
 });
 
 describe("where a password dialog starts", () => {
-  const inSecretField = () => /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName ?? "");
-
-  it("is not a field in the first password gate", () => {
+  // Not a field, where typing meant for another window would land, and not a
+  // link or button, which would open with a focus ring and answer to Return.
+  it("is the card itself in the first password gate", () => {
     openGate("signup");
-    expect(screen.getByRole("dialog")).toContainElement(document.activeElement as HTMLElement);
-    expect(inSecretField()).toBe(false);
+    expect(screen.getByRole("dialog")).toHaveFocus();
   });
 
-  it("is not a field in Set and Change unlock password, which can be closed", () => {
+  it("is the card itself in Set and Change unlock password, which can be closed", () => {
     const onOpenChange = vi.fn();
     const set = render(<SetRecoveryPasswordDialog open onOpenChange={onOpenChange} />);
-    expect(inSecretField()).toBe(false);
+    expect(screen.getByRole("dialog")).toHaveFocus();
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(onOpenChange).toHaveBeenCalledWith(false);
     set.unmount();
 
     render(<ChangeRecoveryPasswordDialog open onOpenChange={onOpenChange} />);
-    expect(inSecretField()).toBe(false);
+    expect(screen.getByRole("dialog")).toHaveFocus();
   });
 });
