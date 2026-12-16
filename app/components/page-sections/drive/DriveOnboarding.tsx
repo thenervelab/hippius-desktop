@@ -41,7 +41,8 @@ import CaptureButtons from "@/app/components/capture/CaptureButtons";
 import FolderListEmptyState from "./folder-list/FolderListEmptyState";
 import DriveStatusBanner from "./service-status/DriveStatusBanner";
 import FreshAccountPlans from "./FreshAccountPlans";
-import AddButton, { type AddButtonRef } from "./AddFileButton";
+import AddButton from "./AddFileButton";
+import type { UploadFileHostRef } from "./UploadFileHost";
 import usePageContextActions from "@/app/lib/hooks/usePageContextActions";
 import FolderUploadDialog from "./FolderUploadDialog";
 import { toFolderRows, type FolderRow } from "./folder-list/folderRows";
@@ -142,7 +143,7 @@ const DriveOnboarding: React.FC<DriveOnboardingProps> = ({
   // Drive label whose exclusions are being edited, or null when closed.
   const [exclusionsLabel, setExclusionsLabel] = useState<string | null>(null);
   const [isFolderUploadOpen, setIsFolderUploadOpen] = useState(false);
-  const addButtonRef = useRef<AddButtonRef>(null);
+  const addButtonRef = useRef<UploadFileHostRef>(null);
 
   // The drive list is the one view with no folder open, so New Folder is
   // left to its default — the main drive's root — while the three actions

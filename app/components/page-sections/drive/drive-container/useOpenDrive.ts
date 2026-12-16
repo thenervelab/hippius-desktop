@@ -68,7 +68,7 @@ export function useOpenDrive({
     return {
       kind: remote ? "remote" : "local",
       label,
-      parentPath: isNested ? (urlSubFolderPath ?? undefined) : undefined,
+      parentPath: isNested ? (urlSubFolderPath || undefined) : undefined,
     };
   }, [
     isRecentFiles,

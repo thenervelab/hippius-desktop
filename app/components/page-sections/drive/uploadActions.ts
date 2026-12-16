@@ -39,7 +39,7 @@ export const UPLOAD_FOLDER_BUTTON_LABEL = "Folder";
  * One constant because these buttons sit side by side in the same row and
  * a per-button value drifts: the family had 10px, 8px and 7px at once,
  * and the widest of them read as a gap rather than as spacing. Shared by
- * the drive header, the folder-list toolbar, and the remote buttons.
+ * the folder-list toolbar and its upload button.
  */
 export const TOOLBAR_BUTTON_GAP = "gap-1.5";
 
