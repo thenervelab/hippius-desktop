@@ -4,6 +4,8 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
+import { fireEvent, render, screen } from "@testing-library/react";
+import TableActionMenu from "@/app/components/ui/alt-table/TableActionMenu";
 import { buildFolderActions } from "../buildFolderActions";
 import type { FolderRow } from "../folderRows";
 import type { SyncFolder, RemoteFolder } from "@/app/lib/types/sync-folder";
@@ -154,27 +156,48 @@ describe("buildFolderActions — unwired handlers", () => {
 /**
  * Choosing a menu item must not also count as a click on the row.
  *
- * The menu content is portalled, but React bubbles SYNTHETIC events
- * through the React tree rather than the DOM one — so the row's `onClick`
- * saw every menu click, and on the folder list that opens the drive.
- * Every action "just opened the folder": Pause ran and the navigation
- * immediately replaced the dialog it had opened.
- *
- * A source pin because the bug lives in the event plumbing, not in any
- * value these builders return.
+ * The menu content is portalled, but React bubbles synthetic events through
+ * the React tree, so the row's `onClick` saw every menu click, and on the
+ * folder list that opens the drive: Pause ran and the navigation immediately
+ * replaced the dialog it had opened.
  */
 describe("a menu click stays in the menu", () => {
-  const menu = readFileSync(
-    join(here, "../../../../ui/alt-table/TableActionMenu.tsx"),
-    "utf8",
-  );
-
-  it("stops an enabled item's click propagating", () => {
-    const onClick = menu.slice(menu.indexOf("onClick={(e) => {"));
-    const enabled = onClick.slice(onClick.indexOf("return false;"));
-    expect(enabled.slice(0, enabled.indexOf("item.onItemClick"))).toContain(
-      "e.stopPropagation()",
+  const openMenu = () => {
+    const onRow = vi.fn();
+    const pause = vi.fn();
+    const remove = vi.fn();
+    render(
+      <div onClick={onRow}>
+        <TableActionMenu
+          dropdownTitle=""
+          open
+          items={[
+            { icon: null, itemTitle: "Pause syncing", onItemClick: pause },
+            { icon: null, itemTitle: "Delete", onItemClick: remove, disabled: true, tooltip: "Not yet" },
+          ]}
+        >
+          <button type="button">More</button>
+        </TableActionMenu>
+      </div>,
     );
+    return { onRow, pause, remove };
+  };
+
+  it("runs the item without clicking the row", () => {
+    const { onRow, pause } = openMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Pause syncing" }));
+    expect(pause).toHaveBeenCalledOnce();
+    expect(onRow).not.toHaveBeenCalled();
+  });
+
+  // A disabled item takes no pointer, so the click lands on the wrapper that
+  // carries its reason.
+  it("does nothing on a disabled item, nor on the row under it", () => {
+    const { onRow, remove } = openMenu();
+    fireEvent.click(screen.getByTitle("Not yet"));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
+    expect(remove).not.toHaveBeenCalled();
+    expect(onRow).not.toHaveBeenCalled();
   });
 
   // The row still guards on the trigger, for the click that opens the menu
