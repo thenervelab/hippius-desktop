@@ -232,6 +232,7 @@ const SidebarSearchModal: FC<SidebarSearchModalProps> = ({
       <div
         role="dialog"
         aria-modal="true"
+        data-search-palette=""
         aria-label="Search files"
         onMouseDown={(event) => event.stopPropagation()}
         className={cn(
