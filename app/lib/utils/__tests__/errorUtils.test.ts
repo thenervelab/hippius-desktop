@@ -5,6 +5,7 @@ import {
   isLoadError,
   loadFailureCopy,
   hasUserFacingCopy,
+  userFacingErrorOr,
   GENERIC_LOAD_FAILURE,
 } from "../errorUtils";
 
@@ -120,5 +121,27 @@ describe("loadFailureCopy", () => {
     expect(hasUserFacingCopy(KEYCHAIN_UNAVAILABLE)).toBe(true);
     expect(hasUserFacingCopy({ kind: "Auth", message: "x" })).toBe(false);
     expect(hasUserFacingCopy(null)).toBe(false);
+  });
+});
+
+describe("userFacingErrorOr", () => {
+  const FALLBACK = "Failed to open the payment page.";
+
+  it("shows Rust's sentence for a refused payment link", () => {
+    const refused = {
+      kind: "UntrustedPaymentLink",
+      message: "This payment page could not be verified as Stripe's, so it was not opened.",
+    };
+    expect(userFacingErrorOr(refused, FALLBACK)).toBe(refused.message);
+  });
+
+  it("keeps the caller's fallback for any other kind or a bare string", () => {
+    expect(
+      userFacingErrorOr({ kind: "Api", message: "API error (HTTP 502)" }, FALLBACK),
+    ).toBe(FALLBACK);
+    expect(userFacingErrorOr("UntrustedPaymentLink", FALLBACK)).toBe(FALLBACK);
+    expect(userFacingErrorOr({ kind: "UntrustedPaymentLink", message: " " }, FALLBACK)).toBe(
+      FALLBACK,
+    );
   });
 });

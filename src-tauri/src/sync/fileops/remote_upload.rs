@@ -115,16 +115,16 @@ fn stamped(capture_backup: bool, row: RemoteUploadProgress) -> RemoteUploadProgr
 /// batch exactly then. The frontend cannot derive that boundary itself: a
 /// small file can finish before the next file's first event arrives,
 /// which looks identical to a fresh upload starting.
-pub(crate) struct UploadBatch {
-    app: tauri::AppHandle,
+pub(crate) struct UploadBatch<R: tauri::Runtime = tauri::Wry> {
+    app: tauri::AppHandle<R>,
     id: u64,
     /// A capture's drive copy whose link is already out: its rows say
     /// "Backing up to Drive" ([`stamped`]).
     capture_backup: bool,
 }
 
-impl UploadBatch {
-    pub(crate) fn new(app: tauri::AppHandle) -> Self {
+impl<R: tauri::Runtime> UploadBatch<R> {
+    pub(crate) fn new(app: tauri::AppHandle<R>) -> Self {
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
         Self {
             app,
@@ -135,7 +135,7 @@ impl UploadBatch {
 
     /// The batch for a capture's copy saved into the drive after its link
     /// made the capture's own copy: every row is worded as a backup.
-    pub(crate) fn capture_backup(app: tauri::AppHandle) -> Self {
+    pub(crate) fn capture_backup(app: tauri::AppHandle<R>) -> Self {
         Self {
             capture_backup: true,
             ..Self::new(app)
@@ -220,8 +220,8 @@ fn encrypt_to_temp(source: &Path, dest: &Path, key: &FileKey) -> Result<String> 
 /// [`PROGRESS_EMIT_INTERVAL`] is all a bar can show; the terminal states
 /// are emitted separately and unthrottled, so a row always settles even
 /// if its last transfer frame was dropped.
-fn transfer_progress(
-    app: tauri::AppHandle,
+fn transfer_progress<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
     batch_id: u64,
     capture_backup: bool,
     relative_path: &str,
@@ -354,7 +354,7 @@ pub(crate) fn signed_manifest(req: ManifestFields<'_>) -> Manifest {
         timestamp: chrono::Utc::now().timestamp(),
         signature: signature.to_bytes(),
         signing_key: req.signing_key.verifying_key().to_bytes(),
-        path_hash: req.path_hash,
+        path_hash: hcfs_shared::path_hash::PathHash::from_bytes(req.path_hash),
         salted_hash: req.salted_hash,
         // A first upload of this path has no base revision; the server
         // treats it as a new file and rejects a stale one on conflict.
@@ -585,11 +585,11 @@ pub async fn upload_to_remote_folder(
 ) -> Result<()> {
     let mnemonic = crate::sync::fileops::remote::session_mnemonic(state)?;
     let keys = crate::sync::fileops::remote::drive_key_material_for_label(state, account_id, label, &mnemonic, identity).await?;
-    upload_to_remote_folder_with_progress(pool, account_id, label, parent_path, source, identity, &keys, None, None).await
+    upload_to_remote_folder_with_progress(pool, account_id, label, parent_path, source, identity, &keys, None::<&UploadBatch>, None).await
 }
 
 #[allow(clippy::too_many_arguments)] // one file's worth of context, not a call site's
-pub(crate) async fn upload_to_remote_folder_with_progress(
+pub(crate) async fn upload_to_remote_folder_with_progress<R: tauri::Runtime>(
     pool: &SqlitePool,
     account_id: &str,
     label: &str,
@@ -602,7 +602,7 @@ pub(crate) async fn upload_to_remote_folder_with_progress(
     // seconds each, so a fifty-file upload spent over a minute re-deriving
     // the same key.
     keys: &crate::sync::fileops::remote::DriveKeyMaterial,
-    batch: Option<&UploadBatch>,
+    batch: Option<&UploadBatch<R>>,
     capture: Option<hcfs_shared::network::Capture>,
 ) -> Result<()> {
     let file_name = source
@@ -738,9 +738,9 @@ pub(crate) async fn upload_to_remote_folder_with_progress(
 /// file rather than as a single error.
 #[tauri::command]
 #[allow(clippy::too_many_arguments)] // the IPC payload's shape, not a call site's
-pub async fn upload_files_to_remote_folder(
+pub async fn upload_files_to_remote_folder<R: tauri::Runtime>(
     state: tauri::State<'_, AppState>,
-    app: tauri::AppHandle,
+    app: tauri::AppHandle<R>,
     account_id: String,
     label: String,
     parent_path: Option<String>,
@@ -775,9 +775,9 @@ pub async fn upload_files_to_remote_folder(
 /// the drive after its link made the capture's own copy, and words its rows
 /// as a backup ([`UploadBatch::capture_backup`]).
 #[allow(clippy::too_many_arguments)] // the IPC payload's shape, passed through
-pub(crate) async fn upload_files_to_remote_folder_inner(
+pub(crate) async fn upload_files_to_remote_folder_inner<R: tauri::Runtime>(
     state: &AppState,
-    app: tauri::AppHandle,
+    app: tauri::AppHandle<R>,
     account_id: &str,
     label: &str,
     parent_path: Option<String>,
@@ -799,6 +799,11 @@ pub(crate) async fn upload_files_to_remote_folder_inner(
     // caller's own allowance instead.
     let identity = crate::sync::fileops::remote::upload_target_identity(pool, &account_id, &label, owner_ss58, folder_hash).await?;
 
+    // A picked link is refused (F-24), never followed out of what was
+    // picked: it is reported as that file's failure and nothing else about
+    // it is read, sized or uploaded.
+    let (file_paths, mut failures) = screen_picked_files(file_paths).await;
+    let file_paths = file_paths.as_slice();
     let total_bytes: u64 = file_paths.iter().filter_map(|p| std::fs::metadata(p).ok()).map(|m| m.len()).sum();
     crate::billing::eligibility::require_eligible_for_drive(
         state,
@@ -847,7 +852,6 @@ pub(crate) async fn upload_files_to_remote_folder_inner(
         });
     }
 
-    let mut failures = Vec::new();
     for path in file_paths {
         let source = std::path::Path::new(path);
         let sent = upload_to_remote_folder_with_progress(pool, &account_id, &label, &parent, source, &identity, &keys, Some(&batch), capture).await;
@@ -963,9 +967,9 @@ fn too_deep(root: &Path, folder_name: &str, dir: &Path) -> AppError {
 /// files are independent and one failure must not discard the rest.
 #[tauri::command]
 #[allow(clippy::too_many_arguments)] // the IPC payload's shape, not a call site's
-pub async fn upload_folder_to_remote_folder(
+pub async fn upload_folder_to_remote_folder<R: tauri::Runtime>(
     state: tauri::State<'_, AppState>,
-    app: tauri::AppHandle,
+    app: tauri::AppHandle<R>,
     account_id: String,
     label: String,
     parent_path: Option<String>,
@@ -975,9 +979,7 @@ pub async fn upload_folder_to_remote_folder(
 ) -> Result<Vec<RemoteUploadFailure>> {
     let account_id = state.require_session_account(&account_id)?;
     let root = std::path::Path::new(&folder_path);
-    if !root.is_dir() {
-        return Err(AppError::Validation("That is not a folder.".into()));
-    }
+    check_picked_folder(root).await?;
 
     // Relative to what the user is looking at; a folder grant is browsed
     // rooted at its folder, so the grant goes in front (`rooted_path`).
@@ -1072,6 +1074,39 @@ pub struct RemoteUploadFailure {
     /// it by kind (a capture's card). Not sent to the UI.
     #[serde(skip)]
     pub cause: AppError,
+}
+
+/// Split the picked files into those to upload and a failure for each one
+/// that is a symbolic link (or Windows junction): the same refusal and
+/// wording as adding to a drive synced here (`refuse_picked_link`, F-24).
+async fn screen_picked_files(file_paths: &[String]) -> (Vec<String>, Vec<RemoteUploadFailure>) {
+    let mut allowed = Vec::with_capacity(file_paths.len());
+    let mut refused = Vec::new();
+    for path in file_paths {
+        match crate::sync::fileops::files::refuse_picked_link(std::path::Path::new(path)).await {
+            Ok(()) => allowed.push(path.clone()),
+            Err(e) => refused.push(RemoteUploadFailure {
+                name: std::path::Path::new(path)
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or(path)
+                    .to_string(),
+                error: failure_text(&e),
+                cause: e,
+            }),
+        }
+    }
+    (allowed, refused)
+}
+
+/// The picked folder of a folder upload: refused when it is a link (F-24),
+/// before anything under it is listed or sized, then required to be a folder.
+async fn check_picked_folder(root: &std::path::Path) -> Result<()> {
+    crate::sync::fileops::files::refuse_picked_link(root).await?;
+    if !root.is_dir() {
+        return Err(AppError::Validation("That is not a folder.".into()));
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -1270,6 +1305,64 @@ mod tests {
         let planned = plan_folder_upload(&root, "").expect("plan");
         assert_eq!(planned.len(), 1);
         assert_eq!(planned[0].source.file_name().unwrap(), "a.jpg");
+    }
+
+    /// A picked folder link is refused before its target is listed, with
+    /// the same wording as adding it to a drive synced here (F-24).
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_picked_folder_link_is_refused_for_a_remote_upload() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let target = dir.path().join("Elsewhere");
+        std::fs::create_dir_all(&target).expect("dir");
+        std::fs::write(target.join("secret.txt"), b"s").expect("file");
+        let link = dir.path().join("Photos");
+        std::os::unix::fs::symlink(&target, &link).expect("folder link");
+
+        let err = check_picked_folder(&link).await.expect_err("a folder link is refused");
+        assert!(matches!(err, AppError::Validation(ref m) if m.contains("Photos")), "{err:?}");
+        for spelled in [format!("{}/", link.display()), format!("{}/.", link.display())] {
+            assert!(check_picked_folder(std::path::Path::new(&spelled)).await.is_err(), "{spelled}");
+        }
+        check_picked_folder(&target).await.expect("a real folder is allowed");
+    }
+
+    /// A picked file link becomes that file's failure; the other files go on.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_picked_file_link_is_reported_and_the_rest_upload() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let real = dir.path().join("a.jpg");
+        std::fs::write(&real, b"a").expect("file");
+        let link = dir.path().join("link.jpg");
+        std::os::unix::fs::symlink(&real, &link).expect("file link");
+        let picked = vec![real.display().to_string(), link.display().to_string()];
+
+        let (allowed, refused) = screen_picked_files(&picked).await;
+        assert_eq!(allowed, vec![real.display().to_string()]);
+        assert_eq!(refused.len(), 1);
+        assert_eq!(refused[0].name, "link.jpg");
+        assert!(matches!(refused[0].cause, AppError::Validation(_)));
+    }
+
+    /// Both upload commands run the check before reading anything.
+    #[test]
+    fn both_remote_upload_commands_refuse_picked_links_first() {
+        let src = include_str!("remote_upload.rs");
+        let files = &src[src
+            .find("pub(crate) async fn upload_files_to_remote_folder_inner<R: tauri::Runtime>(")
+            .expect("files")..];
+        assert!(
+            files.find("screen_picked_files(").expect("files screened") < files.find("metadata(p)").expect("sizing"),
+            "files are screened before they are sized"
+        );
+        let folder = &src[src
+            .find("pub async fn upload_folder_to_remote_folder<R: tauri::Runtime>(")
+            .expect("folder")..];
+        assert!(
+            folder.find("check_picked_folder(root)").expect("folder checked") < folder.find("plan_folder_upload(").expect("walk"),
+            "the folder is checked before it is walked"
+        );
     }
 
     /// A wide folder is not a deep one: more subfolders than the depth cap,
@@ -1483,7 +1576,7 @@ mod tests {
             folder_hash: "0123456789abcdef".to_string(),
             ciphertext_hash: "aa".to_string(),
             size_bytes: 5,
-            path_hash: [7u8; 32],
+            path_hash: hcfs_shared::path_hash::PathHash::from_bytes([7u8; 32]),
             salted_hash: SaltedHash::from_bytes([3u8; 32]),
             revision_seq: 0,
             relative_path: Some("docs/big.bin".to_string()),

@@ -1,0 +1,17 @@
+{
+  "subscribeOk": {
+    "session_id": "cs_1",
+    "checkout_url": "https://checkout.stripe.com/c/pay/cs_live_1"
+  },
+  "portalOk": {
+    "portal_url": "https://billing.stripe.com/p/session/live_1"
+  },
+  "refusedLink": {
+    "kind": "UntrustedPaymentLink",
+    "message": "This payment page could not be verified as Stripe's, so it was not opened. Try again, or contact support if this keeps happening."
+  },
+  "serverError": {
+    "kind": "Api",
+    "message": "API error (HTTP 502): bad gateway"
+  }
+}

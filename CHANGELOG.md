@@ -48,6 +48,7 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 - **A recording's link is copied the moment you stop recording.** You can paste it in chat straight away while the recording finishes uploading, and the chat shows its preview picture right away; the card shows how far the upload has got, and if the upload fails the card and the notification tell you the copied link won't open, and the card offers Retry. Long recordings also upload faster.
 - **Word, PowerPoint and web page previews work better.** Word previews show which page you are on and fit the window, numbered lists, drawings and slide pictures show correctly, links open in your browser from a Links button, and Escape and the arrow keys keep working after you click inside a preview.
 - **Signing in with Google, GitHub or Apple only finishes the sign-in you started.** Hippius Drive accepts the browser's answer only for a sign-in it opened in the last ten minutes, and if that sign-in is for a different account from the one on this computer, it asks "Sign in as ...?" before switching.
+- **Exclude rules match the way you write them.** A rule that starts with `/` now matches only at the top of the drive (before, it matched nothing), and a rule with accented letters matches those names however your computer stores them. Files a rule newly matches stop syncing; nothing is deleted on either side.
 
 ### Removed
 
@@ -123,6 +124,7 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 - **Markdown previews no longer load pictures from the internet.** Pictures stored inside the file still show; any other picture appears as its description instead.
 - **Signing in with your recovery phrase uses an updated signing library that fixes a timing weakness.**
 - **Signing in with your recovery phrase only signs a real Hippius sign-in request.** If the server sends anything unexpected, Hippius refuses to sign it and says plainly that sign-in couldn't be completed, instead of saying your recovery phrase is wrong.
+- **Payment pages only open when they are genuine Stripe pages.** Before Hippius opens a checkout or subscription-management page in your browser, it checks the link points to Stripe, and shows a message instead of opening anything else.
 - **Signing in with your recovery phrase now proves the whole wallet is yours.** Hippius checks this so nobody else can claim your wallet's account, and will soon require it, so update before then to keep signing in from the app.
 - **Your recovery phrase and shown passwords stay out of screenshots and screen sharing.** On macOS and Windows, while your recovery phrase or a password you chose to show is on screen, the Hippius window is hidden from screenshots, recordings and screen sharing, and shows again once you hide it.
 - **Share link addresses stay out of error messages and support logs.** When Insights or a chat preview can't reach Hippius, the message no longer shows the link's address, and logs you attach to a support ticket hide share links and their keys.
@@ -136,6 +138,7 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 - **New screenshot, recording and Copy link links now expire after 30 days.** You can choose a different time, or Never, in Settings (under Screenshots & Recording, or Sync & Storage where screen capture is not available).
 - **"Mentioned you" only shows when a comment really mentions you.** A comment can no longer claim to mention you without your name in its text, and drive and link details are checked before Hippius sends them.
 - **Only the main window can create links or invite people.** Creating or changing share links, inviting people to a drive, approving invitations, resolving sync conflicts and starting or stopping virtual machines now work only from the main Hippius window. The menu bar's Copy link still makes a link for the file you pick.
+- **Adding or uploading a linked folder to a drive is refused, like a linked file, so nothing outside what you picked is uploaded.** Hippius says the folder is a shortcut and asks you to add the folder it points to instead.
 
 ### Changed
 
@@ -647,6 +650,7 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 - Setting an unlock password no longer stops drives from opening on this computer.
 - A recovery phrase pasted with extra spaces, line breaks or capital letters now works everywhere it is used.
 - Changing a capture option in the capture bar no longer undoes a link lifetime, or any other choice, you just set in Settings.
+- Plan and cancellation screens now say why a payment page wasn't opened, instead of a general error.
 
 ### Added
 
