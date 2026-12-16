@@ -935,9 +935,13 @@ describe("ShareFileModal", () => {
 
   it("offers a copy button on the password field of the create form", async () => {
     const { writeText } = installClipboard();
+    invokeMock.mockImplementation((cmd: string) =>
+      cmd === "hcfs_generate_share_password" ? Promise.resolve("generated-one-here") : Promise.resolve(undefined),
+    );
     render(withProvider(<ShareFileModal />, { name: "doc.pdf", actualFileName: "doc.pdf", label: "Drive" }));
     fireEvent.click(await screen.findByRole("switch", { name: "Require a password" }));
-    const field = await screen.findByLabelText("Password");
+    // The generated default fills the field first; then the sender types their own.
+    const field = await screen.findByDisplayValue("generated-one-here");
     fireEvent.change(field, { target: { value: "plum-otter-41" } });
     fireEvent.click(screen.getByRole("button", { name: "Copy password" }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith("plum-otter-41"));
