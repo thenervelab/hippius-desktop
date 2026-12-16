@@ -104,7 +104,7 @@ describe("shared drives in the list", () => {
     expect(screen.getByText("Manager")).toBeInTheDocument();
   });
 
-  // Rows and roles come from different sources. Showing "Shared" alone beats
+  // Rows and roles come from different sources. Showing "Shared with you" alone beats
   // withholding the badge until a second request lands, which would make the
   // row flicker between two meanings.
   it("still marks the drive when its role has not arrived", () => {
@@ -114,7 +114,7 @@ describe("shared drives in the list", () => {
         rolesByLabel={new Map()}
       />,
     );
-    expect(screen.getByText("Shared")).toBeInTheDocument();
+    expect(screen.getByText("Shared with you")).toBeInTheDocument();
   });
 
   // The join is by local label, which both sides agree on: a row's folderName
@@ -126,7 +126,7 @@ describe("shared drives in the list", () => {
         rolesByLabel={new Map([["a-different-drive", "manager" as const]])}
       />,
     );
-    expect(screen.getByText("Shared")).toBeInTheDocument();
+    expect(screen.getByText("Shared with you")).toBeInTheDocument();
     expect(screen.queryByText(/Manager/)).not.toBeInTheDocument();
   });
 
@@ -181,6 +181,58 @@ describe("a drive the owner has shared", () => {
     );
     expect(screen.getByText("Editor")).toBeInTheDocument();
     expect(screen.queryByText(/Shared with 9/)).not.toBeInTheDocument();
+  });
+});
+
+describe("where a drive is", () => {
+  const remoteRow = (over: Partial<FolderRow> = {}): FolderRow => ({
+    id: "Photos",
+    folderName: "Photos",
+    presence: "other-device",
+    deviceName: "iPhone",
+    lastModified: 1,
+    ...over,
+  });
+
+  it("gives a drive on this computer its sync state and its path", () => {
+    render(<FolderList rows={[localRow({ status: "paused" })]} />);
+    expect(screen.getByText("Paused")).toBeInTheDocument();
+    expect(screen.getByText("/Users/me/Drive")).toBeInTheDocument();
+  });
+
+  it("says where a drive that is only on the server is, with no sync state", () => {
+    render(
+      <FolderList
+        rows={[
+          remoteRow(),
+          remoteRow({ id: "Old", folderName: "Old", presence: "not-synced-here", deviceName: undefined }),
+        ]}
+      />,
+    );
+    expect(screen.getByText("On iPhone")).toBeInTheDocument();
+    expect(screen.getByText("Not synced here")).toBeInTheDocument();
+    expect(screen.queryByText("Syncing")).not.toBeInTheDocument();
+  });
+});
+
+describe("opening a row", () => {
+  it("opens from its name, which the keyboard reaches, and from the row", () => {
+    const onOpenRow = vi.fn();
+    render(<FolderList rows={[localRow()]} onOpenRow={onOpenRow} />);
+    fireEvent.click(screen.getByRole("button", { name: "Open Drive" }));
+    expect(onOpenRow).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByText("/Users/me/Drive"));
+    expect(onOpenRow).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("a list that could not be read", () => {
+  it("says so and tries again, rather than claiming there are no drives", () => {
+    const onRetry = vi.fn();
+    render(<FolderList rows={[]} emptyState={<p>No folders yet</p>} onRetry={onRetry} />);
+    expect(screen.queryByText("No folders yet")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
   });
 });
 

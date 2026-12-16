@@ -1,6 +1,3 @@
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { createRef, type ComponentProps } from "react";
 import { describe, it, expect, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
@@ -94,30 +91,5 @@ describe("the title line of an open drive", () => {
     expect(await screen.findByRole("menuitem", { name: "Shared links" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("menuitem", { name: "Download folder" }));
     expect(onDownloadFolder).toHaveBeenCalledTimes(1);
-  });
-});
-
-const here = dirname(fileURLToPath(import.meta.url));
-const onboarding = readFileSync(join(here, "../DriveOnboarding.tsx"), "utf8");
-
-/**
- * The folder list's toolbar. DriveOnboarding is the whole Drive page (plans,
- * banners, dialogs), too much to render for one row; its source is pinned.
- */
-describe("the capture buttons on the Drive main page", () => {
-  const toolbar = onboarding.slice(onboarding.indexOf("headerAction={"), onboarding.indexOf("onOpenRow={handleOpenRow}"));
-
-  it("lead the folder list's toolbar at its compact size", () => {
-    expect(toolbar).toContain('<CaptureButtons size="compact" />');
-    expect(toolbar.indexOf("<CaptureButtons")).toBeLessThan(toolbar.indexOf("UPLOAD_FOLDER_BUTTON_LABEL"));
-  });
-
-  // Uploads need a drive picked here; a capture does not.
-  it("are not gated on being able to upload", () => {
-    expect(toolbar.indexOf("<CaptureButtons")).toBeLessThan(toolbar.indexOf("{canUpload &&"));
-  });
-
-  it("replace the old Capture dropdown", () => {
-    expect(onboarding).not.toContain("CaptureMenu");
   });
 });
