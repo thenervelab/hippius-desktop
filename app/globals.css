@@ -515,7 +515,6 @@ html {
    the attribute). A table row's cells cover its outline, so they draw it. */
 [data-row-keys] [data-row-key]:focus:not(tr) {
   outline: 2px solid var(--drive-accent);
-  outline-offset: -2px;
 }
 [data-row-keys] tr[data-row-key]:focus > td {
   --ring: var(--drive-accent);

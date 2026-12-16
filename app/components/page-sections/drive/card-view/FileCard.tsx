@@ -300,7 +300,11 @@ const FileCard: React.FC<FileCardProps> = ({
         ? { label: accountDisplayName(file.uploadedBy, file.uploadedByName), seed: file.uploadedBy }
         : null;
 
-  const nameClass = "line-clamp-2 max-w-[170px] break-words text-center text-body-03 text-drive-text-body";
+  const nameClass = cn(
+    "line-clamp-2 max-w-[170px] text-center text-body-03 text-drive-text-body",
+    // A long name fills its first line to the end, so its last letters fit the second.
+    Array.from(displayName).length > 30 ? "break-all" : "break-words",
+  );
   const folderHref =
     pageHref ??
     `${basePath}?folderCid=${file.arionHash}&folderName=${encodeURIComponent(file.name)}&folderActualName=${encodeURIComponent(file.actualFileName ?? "")}&mainFolderCid=${encodeURIComponent(newMainFolderHash)}&mainFolderActualName=${encodeURIComponent(newMainFolder)}&subFolderPath=${encodeURIComponent(newSubFolderPath)}&folderSource=${file.source}&mainReqHash=${file.mainReqHash}`;
