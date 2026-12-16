@@ -20,7 +20,7 @@ import { useNestedFolderListing } from "@/app/lib/hooks/use-nested-folder-listin
 import { useCreateFolder } from "@/app/lib/hooks/useCreateFolder";
 import { parseSharedDriveLabel } from "@/app/lib/shared-drives/sharedDriveLabel";
 import { notifyFilesMutated } from "@/app/lib/utils/fileMutationEvents";
-import { errorMessage } from "@/app/lib/utils/errorUtils";
+import { errorMessage, isLoadError } from "@/app/lib/utils/errorUtils";
 import {
   basenameOf,
   isSameOrInside,
@@ -146,6 +146,9 @@ export default function MoveDialog({
   useEffect(() => {
     setFilter("");
   }, [path]);
+
+  const couldNotList =
+    !listing.isLoading && folders.length === 0 && isLoadError(Boolean(listing.error), listing.error);
 
   const query = filter.trim().toLocaleLowerCase();
   const shownFolders = query
@@ -415,7 +418,15 @@ export default function MoveDialog({
             </button>
           </li>
         )}
-        {!listing.isLoading && shownFolders.length === 0 && !naming && (
+        {couldNotList && !naming && (
+          <li role="alert" className="flex flex-1 flex-col items-center justify-center gap-3 text-body-03 text-drive-text-muted">
+            Couldn&apos;t load the folders here.
+            <Button type="button" variant="secondary" size="compact" onClick={listing.refresh} disabled={listing.isRefreshing}>
+              Try again
+            </Button>
+          </li>
+        )}
+        {!listing.isLoading && !couldNotList && shownFolders.length === 0 && !naming && (
           <li className="flex flex-1 items-center justify-center text-body-03 text-drive-text-muted">
             {query ? "No folders match" : "No folders here"}
           </li>

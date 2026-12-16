@@ -10,6 +10,9 @@ const mocks = vi.hoisted(() => ({
   notifyFilesMutated: vi.fn(),
   // Folder listings by drive-relative path.
   listings: {} as Record<string, string[]>,
+  // Why the folders could not be listed.
+  listingError: null as unknown,
+  refreshListing: vi.fn(),
   // What the last listing was asked for.
   lastListing: null as null | { label: string; remote: boolean; subfolder: string | null },
 }));
@@ -29,6 +32,9 @@ vi.mock("@/app/lib/hooks/use-nested-folder-listing", () => ({
       (name) => ({ name, actualFileName: name, isFolder: true }) as FormattedUserFile,
     ),
     isLoading: false,
+    isRefreshing: false,
+    error: mocks.listingError,
+    refresh: mocks.refreshListing,
     hasMore: false,
     isLoadingMore: false,
     loadMore: vi.fn(),
@@ -55,6 +61,19 @@ function renderDialog(overrides: Partial<React.ComponentProps<typeof MoveDialog>
 }
 
 const nameField = () => screen.getByRole("textbox", { name: "New folder name" });
+
+describe("MoveDialog folders that could not be listed", () => {
+  it("says so with Try again, and never that there are none", () => {
+    mocks.listings = {};
+    mocks.listingError = new Error("offline");
+    renderDialog();
+    mocks.listingError = null;
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load the folders here.");
+    expect(screen.queryByText("No folders here")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(mocks.refreshListing).toHaveBeenCalledTimes(1);
+  });
+});
 
 describe("MoveDialog new folder", () => {
   beforeEach(() => {

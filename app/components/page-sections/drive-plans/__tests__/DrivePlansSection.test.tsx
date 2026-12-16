@@ -37,10 +37,14 @@ const reads = vi.hoisted(() => ({
     refetch: vi.fn(),
   },
   intent: undefined as Partial<DriveCheckoutIntent> | undefined,
+  plansFailed: false,
+  refetchPlans: vi.fn(),
 }));
 type Done = { onSuccess?: (out: unknown) => void; onError?: (err: Error) => void };
 const writes = vi.hoisted(() => ({ subscribe: vi.fn(), change: vi.fn(), cancel: vi.fn(), card: vi.fn() }));
-vi.mock("@/lib/hooks/api/useDrivePlans", () => ({ default: () => ({ data: plans, isLoading: false }) }));
+vi.mock("@/lib/hooks/api/useDrivePlans", () => ({
+  default: () => ({ data: reads.plansFailed ? undefined : plans, isLoading: false, refetch: reads.refetchPlans }),
+}));
 vi.mock("@/lib/hooks/api/useUserCredits", () => ({ useUserCredits: () => ({ data: { planck: "100000000000000000000" } }) }));
 vi.mock("@/lib/hooks/api/useStorageOverview", () => ({ useStorageOverview: () => ({ data: { freeTierEntitled: true } }) }));
 vi.mock("@/lib/hooks/api/useDriveSubscription", () => ({
@@ -75,6 +79,7 @@ beforeEach(() => {
   reads.subscription.data = { active: false };
   reads.subscription.isLoading = false;
   reads.intent = undefined;
+  reads.plansFailed = false;
 });
 
 describe("Try again after a failed payment", () => {
@@ -159,5 +164,16 @@ describe("while the account's plan is not known", () => {
     expect(screen.queryByRole("button", { name: /Subscribe/ })).not.toBeInTheDocument();
     press("Try again");
     expect(reads.subscription.refetch).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("plans that could not be read", () => {
+  it("says so and reads them again, not that there are none", () => {
+    reads.plansFailed = true;
+    renderSection();
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load the plans right now.");
+    press("Try again");
+    expect(reads.refetchPlans).toHaveBeenCalledTimes(1);
+    expect(reads.subscription.refetch).not.toHaveBeenCalled();
   });
 });
