@@ -540,7 +540,7 @@ const CardView: FC<CardViewProps> = ({
                             [
                             {
                               icon: <Icons.InfoCircle className="size-4" />,
-                              itemTitle: `${file?.isFolder ? "Folder" : "File"} Details`,
+                              itemTitle: `${file?.isFolder ? "Folder" : "File"} details`,
                               onItemClick: (e?: React.MouseEvent) => {
                                 // Prevent event bubbling to avoid triggering card's onClick
                                 if (e) {
