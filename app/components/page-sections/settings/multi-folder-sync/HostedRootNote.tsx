@@ -29,11 +29,11 @@ export default function HostedRootNote({
     <p
       role="note"
       className={cn(
-        "flex items-start gap-1.5 text-xs leading-snug text-grey-50 dark:text-grey-dark-600",
+        "flex items-start gap-1.5 text-body-04 text-drive-text-muted",
         className
       )}
     >
-      <Info className="mt-0.5 size-3.5 flex-shrink-0 text-warning-50" aria-hidden="true" />
+      <Info className="mt-0.5 size-3.5 shrink-0 text-drive-warning" aria-hidden="true" />
       <span>{hostedRootMessage(host)}</span>
     </p>
   );
