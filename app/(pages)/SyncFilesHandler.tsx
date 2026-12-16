@@ -27,8 +27,8 @@ const SyncFilesHandler: React.FC = () => {
     <div className="pointer-events-none relative z-chrome h-0 shrink-0">
       <div
         className={cn(
-          "absolute inset-x-4 flex justify-end",
-          aboveComposer ? "bottom-28" : "bottom-3",
+          "absolute inset-x-5 flex justify-end",
+          aboveComposer ? "bottom-28" : "bottom-[13px]",
         )}
       >
         <SyncStatusHandler />
