@@ -2,15 +2,15 @@
 
 import React, { useEffect, useState, useMemo, useCallback } from "react";
 import { Button } from "@/components/ui/button";
+import IconButton from "@/components/ui/IconButton";
 import SegmentedControl from "@/components/ui/SegmentedControl";
 import UnderlineTabs from "@/components/ui/tabs/UnderlineTabs";
-import { Settings } from "lucide-react";
+import { Bell, Settings } from "lucide-react";
 import DashboardTitleWrapper from "@/components/dashboard-title-wrapper";
 import NotificationList from "./NotificationList";
 import NotificationDetailView from "./NotificationDetailView";
 import NoNotificationsFound from "./NoNotificationsFound";
 import NoNotificationsEnabled from "./NoNotificationsEnabled";
-import NotificationsSettingsDialog from "./NotificationsSettingsDialog";
 import { toast } from "sonner";
 import { useSetAtom, useAtom } from "jotai";
 import {
@@ -18,9 +18,10 @@ import {
   enabledNotificationTypesAtom,
   refreshEnabledTypesAtom,
 } from "@/components/page-sections/notifications/notificationStore";
+import type { IconComponent } from "@/app/lib/types";
 import { UiNotification } from "./types";
 import { useNotifications } from "@/lib/hooks/useNotifications";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { iconMap } from "@/app/lib/helpers/notificationIcons";
 import { notificationCategoryLabel } from "@/app/lib/helpers/notificationCategories";
 import { deleteAllNotifications } from "@/app/lib/helpers/notificationsDb";
@@ -39,7 +40,8 @@ const Notifications = () => {
   const [onlyUnread, setOnlyUnread] = useState(false);
   const [isArchiveDialogOpen, setIsArchiveDialogOpen] = useState(false);
   const [isArchiving, setIsArchiving] = useState(false);
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const router = useRouter();
+  const openSettings = () => router.push("/settings?section=notifications");
   const [enabledTypes] = useAtom(enabledNotificationTypesAtom);
   const refreshEnabledTypes = useSetAtom(refreshEnabledTypesAtom);
 
@@ -94,7 +96,7 @@ const Notifications = () => {
 
   const items: UiNotification[] = notifications.map((n) => ({
     ...n,
-    icon: iconMap[n.type] ?? (() => null),
+    icon: iconMap[n.type] ?? (Bell as IconComponent),
   }));
 
   const visible = items
@@ -167,66 +169,55 @@ const Notifications = () => {
     <DashboardTitleWrapper mainText="Notifications">
       <div className="flex min-h-0 flex-1 flex-col px-3 pb-3">
         <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-drive-border bg-drive-row-unread">
-          {/* The top bar names the page, so the line starts with the filter. */}
           <h1 className="sr-only">Notifications</h1>
+          {/* One line: the kinds on the left, what to do with them on the
+              right. In a narrow window the kinds drop under the buttons. */}
           {tabs.length > 0 && (
-            <div className="flex min-h-[52px] flex-wrap items-center gap-x-3 gap-y-2 p-2.5">
-              <SegmentedControl
-                ariaLabel="Show notifications"
-                size="compact"
-                value={onlyUnread ? "unread" : "all"}
-                onChange={(value) => setOnlyUnread(value === "unread")}
-                options={READ_FILTER_OPTIONS}
+            <div className="flex shrink-0 flex-wrap-reverse items-end justify-between gap-x-4 pl-2.5 pr-2">
+              <UnderlineTabs
+                ariaLabel="Notification categories"
+                className="before:hidden"
+                value={activeTab}
+                onChange={setActiveTab}
+                tabs={tabs.map((tab) => ({ key: tab.tabName, label: tab.displayName ?? tab.tabName }))}
               />
-              <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-2">
+              <div className="ml-auto flex h-[51px] items-center gap-2">
+                <SegmentedControl
+                  ariaLabel="Show notifications"
+                  size="compact"
+                  value={onlyUnread ? "unread" : "all"}
+                  onChange={(value) => setOnlyUnread(value === "unread")}
+                  options={READ_FILTER_OPTIONS}
+                />
                 <Button
                   variant="secondary"
-                  size="sm"
-                  className="h-8 whitespace-nowrap px-3 text-sm"
+                  size="xs"
                   onClick={handleAllRead}
                   disabled={!notifications.some((n) => n.unread)}
                 >
                   Mark all as read
                 </Button>
-                {/* Opens a confirmation before `deleteAllNotifications`.
-                 *  Disabled when there is nothing to clear. */}
+                {/* Asks before it deletes; nothing to clear, nothing to press. */}
                 <Button
                   variant="secondary"
-                  size="sm"
-                  className="h-8 whitespace-nowrap px-3 text-sm"
+                  size="xs"
                   onClick={() => setIsArchiveDialogOpen(true)}
                   disabled={notifications.length === 0 || isArchiving}
                 >
                   Clear all
                 </Button>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  className="h-8 gap-1.5 whitespace-nowrap px-3 text-sm"
-                  onClick={() => setIsSettingsOpen(true)}
-                >
-                  <Settings className="size-4" aria-hidden />
-                  Notification settings
-                </Button>
+                <IconButton label="Notification settings" showTitle onClick={openSettings}>
+                  <Settings />
+                </IconButton>
               </div>
             </div>
           )}
 
-          {tabs.length > 0 && (
-            <UnderlineTabs
-              ariaLabel="Notification categories"
-              className="px-3"
-              value={activeTab}
-              onChange={setActiveTab}
-              tabs={tabs.map((tab) => ({ key: tab.tabName, label: tab.displayName ?? tab.tabName }))}
-            />
-          )}
-
           {/* Notification list + detail panel */}
-          <div className="flex min-h-0 flex-1 overflow-hidden border-t border-drive-border bg-drive-surface">
+          <div className="flex min-h-0 flex-1 overflow-hidden rounded-t-lg border-t border-drive-border bg-drive-surface">
             {enabledTypes.length === 0 ? (
               <div className="flex flex-1 items-center justify-center">
-                <NoNotificationsEnabled onOpenSettings={() => setIsSettingsOpen(true)} />
+                <NoNotificationsEnabled onOpenSettings={openSettings} />
               </div>
             ) : visible.length === 0 ? (
               <div className="flex flex-1 items-center justify-center">
@@ -234,7 +225,7 @@ const Notifications = () => {
               </div>
             ) : (
               <>
-                <div className="w-1/2 flex-shrink-0 overflow-hidden border-r border-drive-border">
+                <div className="w-1/2 max-w-[560px] flex-shrink-0 overflow-hidden border-r border-drive-border">
                   <NotificationList
                     notifications={visible}
                     selectedNotificationId={selectedId}
@@ -243,7 +234,7 @@ const Notifications = () => {
                     onRefresh={handleRefreshNotifications}
                   />
                 </div>
-                <div className="w-1/2 flex-shrink-0 overflow-hidden">
+                <div className="min-w-0 flex-1 overflow-hidden">
                   {detail ? (
                     <NotificationDetailView selectedNotification={detail} onReadStatusChange={onReadToggle} />
                   ) : (
@@ -263,11 +254,6 @@ const Notifications = () => {
         onClose={() => setIsArchiveDialogOpen(false)}
         onConfirm={handleArchiveAllConfirm}
         loading={isArchiving}
-      />
-
-      <NotificationsSettingsDialog
-        open={isSettingsOpen}
-        onClose={() => setIsSettingsOpen(false)}
       />
     </DashboardTitleWrapper>
   );

@@ -3,9 +3,8 @@
 import { FC } from "react";
 import TimeAgo, { type Formatter } from "react-timeago";
 
-import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { RefreshButton } from "@/components/ui";
+import Panel, { PANEL_FIGURE_CLASS, PanelRefresh } from "@/components/ui/Panel";
 import { Wallet } from "@/components/ui/icons";
 import { useUserCredits } from "@/app/lib/hooks/api/useUserCredits";
 import { formatBalanceUsd } from "@/lib/utils/formatBalanceUsd";
@@ -35,71 +34,43 @@ const CreditsWidget: FC<CreditsWidgetProps> = ({ className }) => {
   } = useUserCredits();
 
   return (
-    <section
-      aria-labelledby="account-balance-title"
-      className={cn(
-        "flex min-w-0 flex-col justify-between gap-4 rounded-lg border border-drive-border bg-drive-surface p-4 shadow-bevel",
-        className,
-      )}
+    <Panel
+      label="Account Balance"
+      icon={<Wallet />}
+      stretch
+      className={className}
+      action={
+        <Button variant="secondary" size="xs" onClick={() => openLinkByKey("CREDITS")}>
+          Top up
+        </Button>
+      }
     >
-      <div className="flex flex-col gap-2">
-        <div className="flex items-center justify-between gap-3">
-          <h2
-            id="account-balance-title"
-            className="flex min-w-0 items-center gap-2 text-body-03 text-drive-text-menu"
-          >
-            <Wallet
-              aria-hidden
-              className="size-4 shrink-0 text-drive-accent"
-            />
-            <span className="truncate">Account Balance</span>
-          </h2>
-          <Button
-            variant="secondary"
-            size="compact"
-            className="shrink-0"
-            onClick={() => openLinkByKey("CREDITS")}
-          >
-            Top up
-          </Button>
-        </div>
-
+      <div className="flex min-h-[104px] flex-col gap-1 px-2.5 py-3">
         {isLoading ? (
-          <div
-            aria-hidden
-            className="h-[34px] w-[120px] animate-pulse rounded bg-drive-skeleton motion-reduce:animate-none"
-          />
-        ) : (
-          // No unit beside the figure: the dollar sign is the unit.
-          <p
-            data-testid="account-balance"
-            className="text-[28px] font-semibold leading-[34px] tracking-[-0.56px] tabular-nums text-drive-text-menu"
-          >
-            {formatBalanceUsd(credits?.planck)}
-          </p>
-        )}
-      </div>
-
-      <div className="flex items-center gap-2">
-        {isLoading ? (
-          <div
-            aria-hidden
-            className="h-4 w-36 animate-pulse rounded bg-drive-skeleton motion-reduce:animate-none"
-          />
+          <div aria-hidden className="flex flex-col gap-3">
+            <div className="h-8 w-[120px] animate-pulse rounded bg-drive-skeleton motion-reduce:animate-none" />
+            <div className="h-4 w-36 animate-pulse rounded bg-drive-skeleton motion-reduce:animate-none" />
+          </div>
         ) : (
           <>
-            <RefreshButton
-              onClick={() => void refetch()}
-              refetching={isFetching}
-              ariaLabel="Refresh account balance"
-            />
-            <span className="whitespace-nowrap text-body-04 text-drive-text-stat">
-              Last updated <TimeAgo date={dataUpdatedAt} formatter={justNowFormatter} />
-            </span>
+            {/* No unit beside the figure: the dollar sign is the unit. */}
+            <p data-testid="account-balance" className={PANEL_FIGURE_CLASS}>
+              {formatBalanceUsd(credits?.planck)}
+            </p>
+            <div className="-ml-1.5 flex items-center gap-0.5">
+              <PanelRefresh
+                onClick={() => void refetch()}
+                refetching={isFetching}
+                ariaLabel="Refresh account balance"
+              />
+              <span className="whitespace-nowrap text-body-04 text-drive-text-muted">
+                Last updated <TimeAgo date={dataUpdatedAt} formatter={justNowFormatter} />
+              </span>
+            </div>
           </>
         )}
       </div>
-    </section>
+    </Panel>
   );
 };
 

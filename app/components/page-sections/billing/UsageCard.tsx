@@ -66,7 +66,7 @@ const UsageCard: React.FC<{ className?: string }> = ({ className }) => {
     <section
       aria-label="Storage used"
       className={cn(
-        "flex min-w-0 flex-col gap-4 rounded-lg border border-drive-border bg-drive-surface px-5 py-5 shadow-bevel",
+        "flex min-w-0 flex-col gap-4 rounded-lg border border-drive-border bg-drive-surface px-5 py-5",
         className,
       )}
     >

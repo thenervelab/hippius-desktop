@@ -425,9 +425,8 @@ export default function TrashView() {
         />
       )}
       <Button
-        variant="destructiveSolid"
-        size="sm"
-        className="h-8 whitespace-nowrap px-3 text-sm"
+        variant="destructiveSoft"
+        size="xs"
         disabled={busy || emptiable.length === 0}
         onClick={() => setConfirm({ kind: "empty" })}
       >
@@ -470,7 +469,7 @@ export default function TrashView() {
                 <StateCard
                   title="Couldn't load Trash"
                   action={
-                    <Button variant="raised" size="sm" className="h-8 px-3 text-sm" onClick={() => void query.refetch()}>
+                    <Button variant="secondary" size="xs" onClick={() => void query.refetch()}>
                       Try again
                     </Button>
                   }
@@ -481,7 +480,7 @@ export default function TrashView() {
                 <StateCard
                   title="Nothing in Trash matches"
                   action={
-                    <Button variant="raised" size="sm" className="h-8 px-3 text-sm" onClick={() => setSearch("")}>
+                    <Button variant="secondary" size="xs" onClick={() => setSearch("")}>
                       Clear search
                     </Button>
                   }
