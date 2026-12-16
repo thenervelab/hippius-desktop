@@ -31,7 +31,7 @@ const SyncStatusHeader: React.FC<SyncStatusHeaderProps> = ({
       className={cn(
         "flex h-[45px] shrink-0 items-center gap-3 pl-[15px] pr-[14px] shadow-inset-bevel",
         canExpand && "cursor-pointer",
-        isOpen && "h-[46px] border-b border-drive-border",
+        isOpen && "border-b border-drive-border",
       )}
     >
       <CustomTooltip2 side="top" className="!flex min-w-0 flex-1 items-center justify-between gap-3" tooltipContent={details}>

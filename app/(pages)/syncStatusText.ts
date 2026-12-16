@@ -46,8 +46,9 @@ export function isDeletedRow(file: FileProgress): boolean {
 
 /**
  * The size under a row's name: "20.53" of "29.21 GB" while the file waits or
- * moves, both in the total's unit so they read as one fraction, and the total
- * alone (`done` null) once it has settled.
+ * moves, both in the total's unit so they read as one fraction, and how
+ * far a failed one got. The total alone (`done` null) once it is done, and for
+ * a failure that moved nothing.
  */
 export function getFileSizeText(
   file: FileProgress,
@@ -55,13 +56,14 @@ export function getFileSizeText(
   if (file.totalBytes <= 0) return null;
 
   const total = formatBytes(file.totalBytes);
-  if (file.status === "completed" || file.status === "error") {
+  const processed = getFileProcessedBytes(file);
+  if (file.status === "completed" || (file.status === "error" && processed === 0)) {
     return { done: null, total };
   }
 
   // The unit `formatBytes` picks for the total.
   const unit = 1000 ** Math.max(0, Math.floor(Math.log(file.totalBytes) / Math.log(1000)));
-  const done = parseFloat((getFileProcessedBytes(file) / unit).toFixed(2));
+  const done = parseFloat((processed / unit).toFixed(2));
   return { done: String(done), total };
 }
 
