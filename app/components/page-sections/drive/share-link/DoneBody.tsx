@@ -58,7 +58,7 @@ export default function DoneBody({
   chatPreview: boolean;
   /** The link's switches, when the dialog showed them: they can be changed here. */
   engagement: Engagement | null;
-  onCopy: () => void | Promise<void>;
+  onCopy: () => Promise<boolean>;
   onOpen: () => void | Promise<void>;
   onClose: () => void;
   onUpgrade: () => void;

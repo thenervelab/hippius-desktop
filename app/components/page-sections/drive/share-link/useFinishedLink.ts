@@ -35,7 +35,8 @@ export function useFinishedLink({
   chatPreview: boolean;
   engagement: Engagement | null;
   expiry: ExpiryEdit;
-  onCopy: () => void | Promise<void>;
+  /** Resolves `true` only once the link is on the clipboard. */
+  onCopy: () => Promise<boolean>;
 }) {
   const [copied, setCopied] = useState(false);
   const [copiedPw, setCopiedPw] = useState(false);
@@ -209,7 +210,7 @@ export function useFinishedLink({
 
   const handleCopy = async () => {
     if (copied) return;
-    await onCopy();
+    if (!(await onCopy())) return;
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };

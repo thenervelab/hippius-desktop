@@ -58,7 +58,7 @@ function plural(n: number, one: string, many: string): string {
 
 const ROW = cn(
   "flex w-full min-w-0 items-center gap-3 rounded-[8px] px-2 py-2.5 text-left",
-  "hover:bg-grey-90/70 dark:hover:bg-white/[0.06]",
+  "hover:bg-drive-row-active",
   FOCUS,
 );
 
@@ -121,7 +121,7 @@ function FileItem({ file, expanded, onToggle }: { file: FolderFile; expanded: bo
           {body}
         </button>
       ) : (
-        <div className={cn(ROW, "hover:bg-transparent dark:hover:bg-transparent")}>{body}</div>
+        <div className={cn(ROW, "hover:bg-transparent")}>{body}</div>
       )}
       {expanded && expandable ? <FileDetail file={file} /> : null}
     </li>
@@ -336,7 +336,7 @@ export function FolderLocked({ notCounting, onUpgrade }: { notCounting: boolean;
   return (
     <div
       data-testid="folder-insights-locked"
-      className={cn("relative grid overflow-hidden rounded-[12px] border bg-white dark:bg-[#1c1c1c]", HAIRLINE)}
+      className={cn("relative grid overflow-hidden rounded-[12px] border bg-drive-surface", HAIRLINE)}
     >
       <div aria-hidden="true" inert className="pointer-events-none col-start-1 row-start-1 select-none opacity-60 blur-[5px]">
         <div className="flex flex-col gap-2 p-3.5 pt-10">
@@ -354,27 +354,27 @@ export function FolderLocked({ notCounting, onUpgrade }: { notCounting: boolean;
       <div
         className={cn(
           "col-start-1 row-start-1 flex items-center justify-center p-4",
-          "bg-gradient-to-b from-white/30 via-white/85 to-white dark:from-[#1c1c1c]/30 dark:via-[#1c1c1c]/85 dark:to-[#1c1c1c]",
+          "bg-gradient-to-b from-drive-surface/30 via-drive-surface/85 to-drive-surface",
         )}
       >
-        <span className="absolute left-3 top-3 inline-flex h-5 items-center rounded-full border border-grey-80 bg-white px-2 text-[11px] font-medium text-grey-30 dark:border-[#494949] dark:bg-[#262626] dark:text-grey-dark-700">
+        <span className="absolute left-3 top-3 inline-flex h-5 items-center rounded-full border border-drive-border bg-drive-surface px-2 text-[11px] font-medium text-drive-text-body">
           {SAMPLE_LABEL}
         </span>
         <div className="flex max-w-[290px] flex-col items-center gap-2 text-center">
           <span
             aria-hidden
-            className="mb-1 flex size-[38px] items-center justify-center rounded-[11px] bg-primary-50/10 text-primary-50 dark:bg-primary-50/20 dark:text-primary-brand-dark"
+            className="mb-1 flex size-[38px] items-center justify-center rounded-[11px] bg-drive-accent/10 text-drive-accent-link"
           >
             <BarChart3 className="size-[18px]" />
           </span>
           <p className={cn("text-[14px] font-semibold", STRONG)}>{FOLDER_LOCK_TITLE}</p>
-          <p className="text-[12.5px] leading-5 text-grey-30 dark:text-grey-dark-700">
+          <p className="text-[12.5px] leading-5 text-drive-text-body">
             {notCounting ? FOLDER_LOCK_BODY_OFF : FOLDER_LOCK_BODY}
           </p>
           <div className="mt-1 flex flex-wrap justify-center gap-2">
             <Button
               variant="primary"
-              size="sm"
+              size="compact"
               className="gap-1.5"
               onClick={() => {
                 onUpgrade();
@@ -385,8 +385,8 @@ export function FolderLocked({ notCounting, onUpgrade }: { notCounting: boolean;
               {UPGRADE_PLAN}
             </Button>
             <Button
-              variant="defaultStable"
-              size="sm"
+              variant="secondary"
+              size="compact"
               onClick={() => void openUrl(PRICING_URL).catch(() => toast.error("Couldn't open the plans page."))}
             >
               {COMPARE_PLANS}

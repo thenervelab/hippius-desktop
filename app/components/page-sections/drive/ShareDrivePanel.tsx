@@ -488,19 +488,19 @@ function AccessPanelBody({ target, onClose }: { target: ShareDriveModalTarget; o
 
   return (
     <div className="@container flex h-full min-h-0 flex-col font-geist">
-      <header className="shrink-0 border-b border-grey-80 px-4 pb-3.5 pt-4 dark:border-white/10">
+      <header className="shrink-0 border-b border-drive-border px-4 pb-3.5 pt-4">
         <div className="flex items-start gap-2.5">
           <span
             aria-hidden
-            className="flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-primary-50/10 text-primary-50 dark:bg-primary-50/15 dark:text-primary-brand-dark"
+            className="flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-drive-accent/10 text-drive-accent-link"
           >
             {folder ? <Folder className="size-[18px]" /> : <HardDrive className="size-[18px]" />}
           </span>
           <div className="min-w-0 flex-1">
-            <h2 className="break-words text-base font-semibold leading-5 text-grey-10 [overflow-wrap:anywhere] dark:text-white">
+            <h2 className="break-words text-base font-semibold leading-5 text-drive-text [overflow-wrap:anywhere]">
               {title}
             </h2>
-            <p className="mt-0.5 min-h-[18px] break-words text-xs text-grey-50 dark:text-grey-dark-600">
+            <p className="mt-0.5 min-h-[18px] break-words text-xs text-drive-text-muted">
               {subline ?? <span className="sr-only">Loading</span>}
             </p>
           </div>
@@ -508,7 +508,7 @@ function AccessPanelBody({ target, onClose }: { target: ShareDriveModalTarget; o
             type="button"
             aria-label="Close"
             onClick={onClose}
-            className="flex size-[30px] shrink-0 items-center justify-center rounded-lg text-grey-50 transition-colors hover:bg-grey-90 hover:text-grey-10 dark:text-grey-dark-600 dark:hover:bg-white/10 dark:hover:text-white"
+            className="flex size-[30px] shrink-0 items-center justify-center rounded-lg text-drive-text-muted transition-colors hover:bg-drive-row-active hover:text-drive-text"
           >
             <X className="size-4" />
           </button>
@@ -561,7 +561,7 @@ function AccessPanelBody({ target, onClose }: { target: ShareDriveModalTarget; o
 
       {leaveConfirm.asking ? (
         // Leaving asks here, in the footer, in place of its buttons.
-        <footer className="shrink-0 border-t border-grey-80 px-4 py-1 dark:border-white/10">
+        <footer className="shrink-0 border-t border-drive-border px-4 py-1">
           <RowConfirm
             question={`Leave “${title}”?`}
             detail={
@@ -581,23 +581,23 @@ function AccessPanelBody({ target, onClose }: { target: ShareDriveModalTarget; o
         <footer
           ref={leaveConfirm.rowRef as React.RefObject<HTMLElement>}
           tabIndex={-1}
-          className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-grey-80 px-4 py-3 outline-none dark:border-white/10"
+          className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-drive-border px-4 py-3 outline-none"
         >
           {sharedWithMe ? (
             <Button
               type="button"
-              variant="defaultStable"
+              variant="secondary"
               size="auto"
               disabled={leaving === "busy"}
               onClick={() => leaveConfirm.ask("leave")}
-              className="h-[38px] gap-1.5 rounded-[8px] px-3.5 text-sm font-medium text-error-70 dark:text-error-70"
+              className="h-[38px] gap-1.5 rounded-[8px] px-3.5 text-sm font-medium text-drive-danger"
               {...ROW_TRIGGER}
             >
               <LogOut className="size-4" aria-hidden />
               {leaving === "busy" ? "Leaving…" : folder ? "Leave folder" : "Leave drive"}
             </Button>
           ) : (
-            <span className="hidden text-xs text-grey-50 @[340px]:inline dark:text-grey-dark-600">
+            <span className="hidden text-xs text-drive-text-muted @[340px]:inline">
               {ACCESS_PANEL_COPY.changesApply}
             </span>
           )}
@@ -713,7 +713,7 @@ function PanelContent({
         action={
           <Button
             type="button"
-            variant="defaultStable"
+            variant="secondary"
             size="auto"
             onClick={retry}
             className="h-8 rounded-[6px] px-3 text-xs font-medium"
@@ -771,7 +771,7 @@ function PanelContent({
         />
       ) : null}
       {nothing ? (
-        <p role="status" className="px-1 py-8 text-center text-sm text-grey-50 dark:text-grey-dark-600">
+        <p role="status" className="px-1 py-8 text-center text-sm text-drive-text-muted">
           {noMatchLine(query)}
         </p>
       ) : null}
@@ -799,7 +799,7 @@ function PanelContent({
               list says what to do instead of offering a control the server
               would refuse. */}
           {panel.canManage && folder && panel.folderHolders.length > 0 ? (
-            <p className="mt-1 px-0.5 text-xs text-grey-50 dark:text-grey-dark-600">{FOLDER_ACCESS_HINT}</p>
+            <p className="mt-1 px-0.5 text-xs text-drive-text-muted">{FOLDER_ACCESS_HINT}</p>
           ) : null}
         </section>
       ) : null}

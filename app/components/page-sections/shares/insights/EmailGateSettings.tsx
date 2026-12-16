@@ -237,7 +237,7 @@ export default function EmailGateSettings({
       <div
         className={cn(
           "flex flex-col gap-2.5",
-          row ? "px-3 py-2.5" : list && "rounded-[12px] border border-grey-80 px-3 py-2.5 dark:border-[#494949]",
+          row ? "px-3 py-2.5" : list && "rounded-[12px] border border-drive-border px-3 py-2.5",
         )}
       >
         {showSwitch && (
@@ -246,7 +246,7 @@ export default function EmailGateSettings({
             <p
               className={cn(
                 "font-medium",
-                list ? "text-[13px] text-grey-10 dark:text-white" : "text-xs text-grey-30 dark:text-grey-dark-700",
+                list ? "text-[13px] text-drive-text" : "text-xs text-drive-text-body",
               )}
             >
               <span className="inline-flex items-center gap-1.5">
@@ -255,7 +255,7 @@ export default function EmailGateSettings({
                 {driveLocked && !gate.on && !locked && <LockMark />}
               </span>
             </p>
-            <p className="text-xs text-grey-50 dark:text-grey-dark-600">
+            <p className="text-xs text-drive-text-muted">
               {locked ? GATE_LOCKED_DESCRIPTION : GATE_DESCRIPTION}
             </p>
           </div>
@@ -273,7 +273,7 @@ export default function EmailGateSettings({
         </div>
         )}
         {part !== "switch" && gate.on && gate.lists === null && (
-          <p className="text-xs text-grey-50 dark:text-grey-dark-600" data-testid="email-gate-counts">
+          <p className="text-xs text-drive-text-muted" data-testid="email-gate-counts">
             {gateCountsLine(gate)}
           </p>
         )}
@@ -307,12 +307,12 @@ export default function EmailGateSettings({
               placeholder={LIST_PLACEHOLDER}
               disabled={busy}
             />
-            <p className="text-xs text-grey-50 dark:text-grey-dark-600">
+            <p className="text-xs text-drive-text-muted">
               {DOMAIN_HINT}
               {!gate.on && ` ${SAVE_TURNS_GATE_ON}`}
             </p>
             {listError && (
-              <p role="alert" className="break-words text-xs text-error-50 dark:text-error-70">
+              <p role="alert" className="break-words text-xs text-drive-danger">
                 {listError}
               </p>
             )}
