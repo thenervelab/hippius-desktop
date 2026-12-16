@@ -27,21 +27,32 @@ const PROVIDER_CONFIG: Record<
   {
     icon: React.ComponentType<{ className?: string }>;
     label: string;
+    /** The provider on its own, for a message. */
+    name: string;
   }
 > = {
   apple: {
     icon: Icons.Apple,
     label: "Continue with Apple",
+    name: "Apple",
   },
   google: {
     icon: Icons.Google,
     label: "Continue with Google",
+    name: "Google",
   },
   github: {
     icon: Icons.Github,
     label: "Continue with GitHub",
+    name: "GitHub",
   },
 };
+
+/**
+ * How long a button spins for a browser that never came to the front. Past
+ * it the page can be asked for again; coming back to the app clears it sooner.
+ */
+const OPENING_TIMEOUT_MS = 15_000;
 
 /**
  * One method: the flat grey `method` button, icon then label. While the
@@ -90,6 +101,14 @@ export function OAuthButton({
   disabled,
 }: OAuthButtonProps) {
   const [isLoading, setIsLoading] = useState(false);
+  // The page did not open: said under the button that was pressed.
+  const [failed, setFailed] = useState(false);
+
+  React.useEffect(() => {
+    if (!isLoading) return;
+    const timer = setTimeout(() => setIsLoading(false), OPENING_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [isLoading]);
 
   React.useEffect(() => {
     const handleVisibilityChange = () => {
@@ -116,6 +135,7 @@ export function OAuthButton({
   const handleClick = async () => {
     if (disabled) return;
 
+    setFailed(false);
     try {
       setIsLoading(true);
 
@@ -133,20 +153,29 @@ export function OAuthButton({
     } catch (error) {
       console.error(`Failed to initiate ${provider} login:`, error);
       setIsLoading(false);
+      setFailed(true);
     }
   };
 
   const config = PROVIDER_CONFIG[provider];
 
   return (
-    <AuthButton
-      icon={config.icon}
-      label={config.label}
-      onClick={handleClick}
-      disabled={disabled}
-      isLoading={isLoading}
-      className={className}
-    />
+    <>
+      <AuthButton
+        icon={config.icon}
+        label={config.label}
+        onClick={handleClick}
+        disabled={disabled}
+        isLoading={isLoading}
+        className={className}
+      />
+      {failed && (
+        <p role="alert" className="text-center text-body-04 text-drive-danger">
+          Couldn&apos;t open the {config.name} sign-in page. Check that this computer has a
+          default browser, then try again.
+        </p>
+      )}
+    </>
   );
 }
 

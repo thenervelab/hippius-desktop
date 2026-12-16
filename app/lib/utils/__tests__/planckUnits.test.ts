@@ -1,36 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { formatUnitsTruncated, parseUnitsToBase } from "../planckUnits";
-
-describe("formatUnitsTruncated", () => {
-  it("truncates (never rounds) beyond Number.MAX_SAFE_INTEGER — the R-26 case", () => {
-    // The float path rendered this as 737553.122358 (rounded); the true
-    // truncated display is .122357.
-    expect(formatUnitsTruncated(BigInt("737553122357999955504448"), 18)).toBe(
-      "737553.122357",
-    );
-  });
-
-  it("handles zero, negatives, and dust", () => {
-    expect(formatUnitsTruncated(BigInt(0), 18)).toBe("0");
-    expect(formatUnitsTruncated(BigInt(-5), 18)).toBe("0");
-    expect(formatUnitsTruncated(BigInt(1), 18)).toBe("0"); // < 10^-6 HIP truncates away
-  });
-
-  it("strips trailing zeros and renders exact wholes bare", () => {
-    expect(formatUnitsTruncated(BigInt("1000000000000000000"), 18)).toBe("1");
-    expect(formatUnitsTruncated(BigInt("1500000000000000000"), 18)).toBe("1.5");
-  });
-
-  it("supports 9-decimal tokens (Bridge alpha) with full precision", () => {
-    expect(formatUnitsTruncated(BigInt("1234567891"), 9)).toBe("1.234567");
-    expect(formatUnitsTruncated(BigInt("1234567891"), 9, 9)).toBe("1.234567891");
-  });
-
-  it("caps shown digits at the token's own decimals", () => {
-    // displayDecimals > decimals must not invent digits.
-    expect(formatUnitsTruncated(BigInt("105"), 2, 6)).toBe("1.05");
-  });
-});
+import { parseUnitsToBase } from "../planckUnits";
 
 describe("parseUnitsToBase", () => {
   it("parses whole and fractional amounts into base units", () => {

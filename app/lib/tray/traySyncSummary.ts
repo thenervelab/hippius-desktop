@@ -211,5 +211,3 @@ export function getTraySyncLine(snapshot: SyncSnapshot): TraySyncLine {
     detail: summary.detail,
   };
 }
-
-export default getTraySyncSummary;

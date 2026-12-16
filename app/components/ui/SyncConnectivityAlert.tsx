@@ -150,5 +150,3 @@ export const SyncConnectivityAlert: React.FC<SyncConnectivityAlertProps> = ({
     </div>
   );
 };
-
-export default SyncConnectivityAlert;

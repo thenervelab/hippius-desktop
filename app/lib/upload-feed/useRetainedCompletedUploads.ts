@@ -95,5 +95,3 @@ export function useRetainedCompletedUploads(
     return [...cache.values()];
   }, [snapshotFiles, recentUploads]);
 }
-
-export default useRetainedCompletedUploads;
