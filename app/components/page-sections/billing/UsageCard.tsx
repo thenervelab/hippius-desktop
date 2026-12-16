@@ -134,8 +134,6 @@ const UsageCard: React.FC<{ className?: string }> = ({ className }) => {
             isError={types.isError}
             ariaLabel="Files by type"
             usedShare={overview.usedPending ? 0 : overview.percent / 100}
-            // The card is twice as wide as the Overview's: more bars keep each as thin.
-            barCount={60}
           />
 
           <p className="truncate text-body-04 text-drive-text-muted">
