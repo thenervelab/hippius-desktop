@@ -918,11 +918,29 @@ describe("ShareFileModal", () => {
 
     await screen.findByDisplayValue(/tok-rev/);
 
-    fireEvent.click(screen.getByRole("button", { name: /revoke/i }));
+    // Revoke asks first: nothing is revoked until the question is answered.
+    fireEvent.click(screen.getByRole("button", { name: /revoke share/i }));
+    expect(screen.getByText("Revoke this link?")).toBeInTheDocument();
+    expect(invokeMock).not.toHaveBeenCalledWith("hcfs_revoke_share", expect.anything());
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByText("Revoke this link?")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: /revoke share/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Revoke link" }));
 
     await waitFor(() => {
       expect(invokeMock).toHaveBeenCalledWith("hcfs_revoke_share", { shareToken: "tok-rev" });
     });
+  });
+
+  it("offers a copy button on the password field of the create form", async () => {
+    const { writeText } = installClipboard();
+    render(withProvider(<ShareFileModal />, { name: "doc.pdf", actualFileName: "doc.pdf", label: "Drive" }));
+    fireEvent.click(await screen.findByRole("switch", { name: "Require a password" }));
+    const field = await screen.findByLabelText("Password");
+    fireEvent.change(field, { target: { value: "plum-otter-41" } });
+    fireEvent.click(screen.getByRole("button", { name: "Copy password" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith("plum-otter-41"));
   });
 
   it("ticks the copy button only once the link is on the clipboard", async () => {

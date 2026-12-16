@@ -618,7 +618,7 @@ export default function PresentationPreview({
                   "w-4 shrink-0 pt-0.5 text-right text-[11px] font-medium tabular-nums",
                   index === current
                     ? "text-primary-50"
-                    : "text-white/60",
+                    : "text-drive-text-muted",
                 )}
               >
                 {index + 1}
@@ -636,7 +636,7 @@ export default function PresentationPreview({
             </button>
           ))}
           {data.truncated ? (
-            <p className="shrink-0 text-center text-[11px] text-white/60">
+            <p className="shrink-0 text-center text-[11px] text-drive-text-muted">
               First {MAX_PREVIEW_SLIDES} slides only.
             </p>
           ) : null}

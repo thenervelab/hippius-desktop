@@ -137,7 +137,7 @@ const DrivePlanFlowDialog: FC<DrivePlanFlowDialogProps> = ({
         open
         onClose={onBack}
         header="center"
-        title="Encountered an error"
+        title="Something went wrong"
         size="lg"
         footer={
           <>
@@ -145,7 +145,7 @@ const DrivePlanFlowDialog: FC<DrivePlanFlowDialogProps> = ({
               Back
             </Button>
             <Button
-              variant="destructiveSolid"
+              variant="primary"
               size="compact"
               onClick={onRetry}
             >

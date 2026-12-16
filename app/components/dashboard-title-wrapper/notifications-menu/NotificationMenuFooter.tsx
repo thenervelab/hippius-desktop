@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { Icons } from "@/components/ui";
 
 interface NotificationMenuFooterProps {
   onClose?: () => void;
@@ -14,12 +13,10 @@ const NotificationMenuFooter: React.FC<NotificationMenuFooterProps> = ({
     <Link
       href="/notifications"
       onClick={onClose}
-      className="flex items-center gap-[4px] h-[32px] px-[16px] border-t border-grey-dark-100 dark:border-[#313131] bg-grey-light-400 dark:bg-[#1e1e1e] shadow-[inset_0px_2px_0px_0px_white] dark:shadow-none hover:brightness-95 dark:hover:brightness-110 transition-all overflow-hidden w-full shrink-0"
+      className="flex h-8 w-full shrink-0 items-center border-t border-drive-border bg-drive-canvas px-4 text-body-04 text-drive-text-muted shadow-inset-bevel transition-colors hover:bg-drive-row-active focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-drive-accent/40"
     >
-      <span className="flex-1 min-w-0 font-medium text-[12px] leading-[18px] text-grey-dark-800 dark:text-grey-dark-600 tracking-[-0.24px] truncate">
-        View More
-      </span>
-      <Icons.ArrowRightFill className="size-[9px] text-grey-dark-800 dark:text-grey-dark-600 shrink-0" />
+      <span className="min-w-0 flex-1 truncate">View more</span>
+      <span aria-hidden>{"\u2192"}</span>
     </Link>
   );
 };

@@ -168,6 +168,9 @@ describe("StarredView", () => {
     expect(screen.getByRole("heading", { name: "Starred" })).toBeTruthy();
     expect(await screen.findByText("No starred items yet")).toBeTruthy();
     expect(screen.getByText("Star files, folders and drives to find them here.")).toBeTruthy();
+    // No toolbar band above an empty list.
+    expect(screen.queryByRole("button", { name: "Refresh" })).toBeNull();
+    expect(screen.queryByPlaceholderText("Search Starred")).toBeNull();
   });
 
   it("says Starred is not available on an older server, with no error and no retry", async () => {
@@ -186,6 +189,7 @@ describe("StarredView", () => {
     listing = { available: true, items: [item()] };
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByText("plan.pdf")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Refresh" })).toBeTruthy();
   });
 
   it("shows the starred items in the Drive's own view, as Drive rows", async () => {

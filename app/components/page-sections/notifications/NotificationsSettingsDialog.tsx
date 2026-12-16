@@ -7,7 +7,7 @@ import Dialog from "@/components/ui/Dialog";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { useNotificationPreferences } from "@/app/lib/hooks/useNotificationPreferences";
-import { notificationCategoryLabel } from "@/app/lib/helpers/notificationCategories";
+import { notificationCategoryDescription, notificationCategoryLabel } from "@/app/lib/helpers/notificationCategories";
 import { useSetAtom } from "jotai";
 import {
   refreshEnabledTypesAtom,
@@ -104,9 +104,11 @@ const NotificationsSettingsDialog: React.FC<NotificationsSettingsDialogProps> = 
               <span className="block text-body-03 text-drive-text">
                 {notificationCategoryLabel(item.label)}
               </span>
-              <p className="text-body-04 text-drive-text-muted">
-                {item.description}
-              </p>
+              {notificationCategoryDescription(item.label, item.description) ? (
+                <p className="text-body-04 text-drive-text-muted">
+                  {notificationCategoryDescription(item.label, item.description)}
+                </p>
+              ) : null}
             </div>
           </label>
         ))}

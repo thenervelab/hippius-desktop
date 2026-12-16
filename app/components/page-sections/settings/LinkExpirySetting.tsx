@@ -9,7 +9,7 @@ const TITLE = "Links expire after";
 
 /** The lifetimes a quick link can be given, in the share dialog's order. */
 const LINK_EXPIRY_OPTIONS: { value: ShareTtl; label: string }[] = [
-  { value: "24h", label: "24 hours" },
+  { value: "24h", label: "1 day" },
   { value: "7d", label: "7 days" },
   { value: "30d", label: "30 days" },
   { value: "never", label: "Never" },

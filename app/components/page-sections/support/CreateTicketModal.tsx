@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/input";
 import { DocumentUpload } from "@/components/ui/icons";
 import { Select } from "@/components/ui/select/Select";
+import Checkbox from "@/components/ui/Checkbox";
 import { cn } from "@/lib/utils";
 import { getFilePartsFromFileName } from "@/app/lib/utils/getFilePartsFromFileName";
 import { toast } from "sonner";
@@ -146,7 +147,7 @@ const CreateTicketModal = forwardRef<CreateTicketModalRef, Props>(
         onClose={handleClose}
         header="band"
         size="lg"
-        title="Create a Ticket"
+        title="New ticket"
         footer={
           <>
             <Button
@@ -165,7 +166,7 @@ const CreateTicketModal = forwardRef<CreateTicketModalRef, Props>(
               onClick={handleSubmit}
               disabled={isSubmitDisabled}
             >
-              {isLoading ? "Submitting..." : "Submit Ticket"}
+              {isLoading ? "Submitting..." : "Submit ticket"}
             </Button>
           </>
         }
@@ -174,7 +175,7 @@ const CreateTicketModal = forwardRef<CreateTicketModalRef, Props>(
           <Input
             type="text"
             fieldSize="compact"
-            label="Ticket Subject"
+            label="Subject"
             value={subject}
             onChange={(e) => setSubject(e.target.value)}
             placeholder="Choose a subject for this ticket"
@@ -184,7 +185,7 @@ const CreateTicketModal = forwardRef<CreateTicketModalRef, Props>(
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="flex flex-col gap-1.5">
               <label htmlFor="ticket-category" className={labelClassName}>
-                Ticket Category
+                Category
               </label>
               <Select
                 id="ticket-category"
@@ -194,13 +195,13 @@ const CreateTicketModal = forwardRef<CreateTicketModalRef, Props>(
                 options={ticketCategories}
                 placeholder="Choose category"
                 disabled={isLoading}
-                ariaLabel="Ticket category"
+                ariaLabel="Category"
               />
             </div>
 
             <div className="flex flex-col gap-1.5">
               <label htmlFor="ticket-severity" className={labelClassName}>
-                Ticket Severity
+                Priority
               </label>
               <Select
                 id="ticket-severity"
@@ -210,16 +211,16 @@ const CreateTicketModal = forwardRef<CreateTicketModalRef, Props>(
                   setSeverity(value as CreateTicketData["priority"])
                 }
                 options={severities}
-                placeholder="Choose severity"
+                placeholder="Choose priority"
                 disabled={isLoading}
-                ariaLabel="Ticket severity"
+                ariaLabel="Priority"
               />
             </div>
           </div>
 
           <div className="flex flex-col gap-1.5">
             <label htmlFor="ticket-description" className={labelClassName}>
-              Ticket Description
+              Description
             </label>
             <div
               className={cn(
@@ -255,7 +256,7 @@ const CreateTicketModal = forwardRef<CreateTicketModalRef, Props>(
             )}
           >
             <span className="min-w-0 flex-1 truncate text-left text-body-03">
-              {attachment ? truncateFilename(attachment.name) : "Attach a File"}
+              {attachment ? truncateFilename(attachment.name) : "Attach a file"}
             </span>
 
             {attachment ? (
@@ -280,19 +281,25 @@ const CreateTicketModal = forwardRef<CreateTicketModalRef, Props>(
 
           {/* Consent for sending logs. Default on; the backend redacts secrets
               (mnemonics, tokens, keys) before the bundle is uploaded. */}
-          <label className="flex cursor-pointer items-start gap-2.5">
-            <input
-              type="checkbox"
+          <div
+            className="flex cursor-pointer items-start gap-2.5"
+            onClick={() => {
+              if (!isLoading) setIncludeLogs((on) => !on);
+            }}
+          >
+            <Checkbox
               checked={includeLogs}
-              onChange={(e) => setIncludeLogs(e.target.checked)}
+              onChange={() => setIncludeLogs((on) => !on)}
               disabled={isLoading}
-              className="mt-0.5 size-4 shrink-0 cursor-pointer accent-drive-accent disabled:cursor-not-allowed"
+              size="md"
+              ariaLabel="Include application logs"
+              className="mt-0.5"
             />
             <span className="text-body-04 text-drive-text-muted">
               Include application logs to help us debug (recommended). Secrets
               are removed before they are sent.
             </span>
-          </label>
+          </div>
         </div>
       </Dialog>
     );

@@ -12,24 +12,19 @@ import { getVersion } from "@tauri-apps/api/app";
 import { isVersionGreaterOrEqual } from "@/lib/utils/versionCompare";
 import { IconComponent } from "@/app/lib/types";
 import { deleteNotification } from "@/app/lib/helpers/notificationsDb";
-import { notificationCategoryLabel } from "@/app/lib/helpers/notificationCategories";
 
-const TYPE_COLORS: Record<string, string> = {
-  Subscription: "bg-error-50",
-  Files: "bg-primary-50",
-  Balance: "bg-warning-50",
-  Credits: "bg-warning-50",
-  Blockchain: "bg-success-50",
-  Storage: "bg-primary-50",
-  Hippius: "bg-primary-50",
-};
+/** The line and dot beside an unread notification: red for money, blue for the rest. */
+const WARNING_TYPES = new Set(["Subscription", "Balance", "Credits"]);
 
 interface NotificationItemProps {
   id?: number;
   icon: IconComponent;
   notificationType: string;
   notificationSubType?: string;
+  /** The event ("Sync finished"). */
   notificationText: string;
+  /** Its message ("214 files are up to date"), shown under the event. */
+  notificationDescription?: string;
   notificationTime: string | number;
   timestamp?: number;
   buttonText?: string;
@@ -46,6 +41,7 @@ const NotificationMenuItem: React.FC<NotificationItemProps> = ({
   notificationType,
   notificationSubType,
   notificationText,
+  notificationDescription,
   notificationTime,
   timestamp,
   buttonText,
@@ -102,7 +98,7 @@ const NotificationMenuItem: React.FC<NotificationItemProps> = ({
     }
   };
 
-  const typeColor = TYPE_COLORS[notificationType] ?? "bg-grey-dark-200";
+  const typeColor = WARNING_TYPES.has(notificationType) ? "bg-drive-danger" : "bg-drive-accent";
   const hasTime = Boolean(timestamp || notificationTime);
   const showRightColumn = unread || !!shouldShowButton || hasTime;
 
@@ -110,9 +106,9 @@ const NotificationMenuItem: React.FC<NotificationItemProps> = ({
     <>
       <div
         className={cn(
-          "flex gap-[10px] items-start px-[10px] py-[12px] rounded-[8px] cursor-pointer transition-colors relative",
-          "hover:bg-grey-light-300 dark:hover:bg-[#252525]",
-          unread && "bg-grey-light-300 dark:bg-[#1e1e1e]",
+          "relative flex cursor-pointer items-start gap-2.5 rounded-lg px-2.5 py-3 transition-colors",
+          "hover:bg-drive-row-active",
+          unread && "bg-drive-row-unread",
           isArchiving && "opacity-0 scale-[0.98] transition-all duration-150"
         )}
         onClick={onClick}
@@ -122,18 +118,21 @@ const NotificationMenuItem: React.FC<NotificationItemProps> = ({
         <div
           className={cn(
             "w-[2px] self-stretch rounded-full flex-shrink-0 mt-[2px]",
-            unread ? typeColor : "bg-grey-dark-100 dark:bg-[#3a3a3a]"
+            unread ? typeColor : "bg-drive-border-strong"
           )}
         />
 
         {/* Content */}
         <div className="flex-1 min-w-0 flex flex-col gap-[2px]">
-          <p className="text-[14px] font-medium text-[#0a0a0a] dark:text-white leading-normal truncate">
-            {notificationCategoryLabel(notificationType)}
+          <p className="line-clamp-2 text-body-03 leading-[18px] text-drive-text [overflow-wrap:anywhere]">
+            {unread ? <span className="sr-only">New: </span> : null}
+            <bdi>{notificationText}</bdi>
           </p>
-          <p className="text-[13px] font-medium text-[#0a0a0a] dark:text-white opacity-40 leading-normal line-clamp-2">
-            {notificationText}
-          </p>
+          {notificationDescription ? (
+            <p className="line-clamp-2 text-[13px] leading-[17px] tracking-[-0.26px] text-drive-text-muted">
+              {notificationDescription}
+            </p>
+          ) : null}
         </div>
 
         {/* Right: time + badge dot (top) + view button (bottom) */}
@@ -147,12 +146,12 @@ const NotificationMenuItem: React.FC<NotificationItemProps> = ({
                *  for legacy rows without one. Sits directly left of the
                *  unread dot, mirroring the page layout. */}
               {hasTime && (
-                <span className="text-[11px] font-medium leading-[16px] tracking-[-0.22px] text-grey-50 dark:text-grey-dark-700 whitespace-nowrap">
+                <span className="text-[11px] font-medium leading-[16px] tracking-[-0.22px] text-drive-text-subtle whitespace-nowrap">
                   {timestamp ? <TimeAgo date={timestamp} /> : notificationTime}
                 </span>
               )}
               {unread && (
-                <div className={cn("size-[13px] rounded-full flex-shrink-0", typeColor)} />
+                <div aria-hidden className={cn("size-2 flex-shrink-0 rounded-full", typeColor)} />
               )}
             </div>
             {shouldShowButton ? (
@@ -161,7 +160,7 @@ const NotificationMenuItem: React.FC<NotificationItemProps> = ({
                   e.stopPropagation();
                   onClick?.();
                 }}
-                className="px-[9px] py-[5px] rounded-[21px] bg-white dark:bg-[#222] border border-grey-dark-100 dark:border-[#313131] text-[10px] font-medium text-[#111] dark:text-white tracking-[-0.2px] whitespace-nowrap shadow-[0px_1px_1.9px_0px_rgba(0,0,0,0.14),0px_0px_1px_0px_rgba(0,0,0,0.16)] dark:shadow-[0_0_0_1px_#000] hover:opacity-80 transition-opacity"
+                className="whitespace-nowrap rounded-full border border-drive-border bg-drive-raised px-2 py-1 text-[10px] leading-[11px] tracking-[-0.2px] text-drive-text shadow-raised-bevel transition-colors hover:bg-drive-row-active focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent/40"
               >
                 <span className="flex items-center gap-[3px]">
                   View

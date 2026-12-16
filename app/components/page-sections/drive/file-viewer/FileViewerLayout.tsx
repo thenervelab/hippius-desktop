@@ -156,6 +156,27 @@ const FileViewerLayout: React.FC<FileViewerLayoutProps> = ({
   // The screenshot editor is offered where capture is.
   const imageEditorEnabled = useCaptureAvailability() === "available";
 
+  // What had focus when the viewer opened (the row, a search result). Closing
+  // hands focus back there, so the keyboard picks up where it left off
+  // instead of starting again from the page.
+  const [opener] = useState<HTMLElement | null>(() => {
+    if (typeof document === "undefined") return null;
+    const active = document.activeElement;
+    return active instanceof HTMLElement && active !== document.body ? active : null;
+  });
+  const returnFocusToOpener = useCallback(
+    (event: Event) => {
+      // Something else already took focus (a dialog the viewer handed over
+      // to, such as Share or Rename): leave it there.
+      const active = document.activeElement;
+      if (active && active !== document.body) return;
+      if (!opener?.isConnected) return;
+      event.preventDefault();
+      opener.focus({ preventScroll: true });
+    },
+    [opener],
+  );
+
   const [isMac] = useState(() => {
     if (typeof navigator === "undefined") return false;
     const platform = (navigator.platform || "").toLowerCase();
@@ -385,6 +406,7 @@ const FileViewerLayout: React.FC<FileViewerLayoutProps> = ({
         >
           <Dialog.Content
             aria-describedby={undefined}
+            onCloseAutoFocus={returnFocusToOpener}
             className="fixed inset-0 flex flex-col overflow-hidden bg-drive-backdrop backdrop-blur-drive focus:outline-none"
           >
             <div className="relative z-10 flex h-full flex-col">

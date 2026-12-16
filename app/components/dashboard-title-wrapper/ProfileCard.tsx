@@ -515,7 +515,7 @@ const ProfileCard: React.FC<ProfileCardProps> = ({
 
         <DropdownMenuItem onSelect={handleOpenUpdate} className={menuItemClass}>
           <TrendUp className="size-4 shrink-0" />
-          <span>Update App</span>
+          <span>Check for updates</span>
         </DropdownMenuItem>
 
         {/* Hidden on the internal lane, which cannot switch: it publishes no

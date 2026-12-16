@@ -272,6 +272,8 @@ export default function EditorApp({ onClose }: Props) {
     if (context.savePreference === "ask") {
       setDialogMode(mode ?? "copy");
       setSaveError(null);
+      // The style popover would stay open behind the dialog.
+      setStyleOpen(false);
       setSaveOpen(true);
       return;
     }
