@@ -85,7 +85,7 @@ export function AccessKeyLoginForm({
             id="accessKey"
             label="Access key"
             fieldSize="gate"
-            placeholder="Enter or paste seed words here"
+            placeholder="Your 12-word access key"
             type={showSecret ? "text" : "password"}
             value={mnemonic}
             onChange={(e: React.ChangeEvent<HTMLInputElement>) =>

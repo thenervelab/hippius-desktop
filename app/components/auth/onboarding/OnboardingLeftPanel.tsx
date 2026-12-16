@@ -146,9 +146,15 @@ const OnboardingLeftPanel = ({
               type="button"
               variant="ghost"
               size="gate"
-              onClick={isFirstPanel ? handleOnBoardingDone : handlePrevious}
+              onClick={handlePrevious}
+              // Skip lives top right on every step; the first step keeps the
+              // row's height so Get started does not move.
+              disabled={isFirstPanel}
+              aria-hidden={isFirstPanel || undefined}
+              tabIndex={isFirstPanel ? -1 : undefined}
+              className={isFirstPanel ? "invisible" : undefined}
             >
-              {isFirstPanel ? "Skip" : "Back"}
+              Back
             </Button>
           </div>
         </div>

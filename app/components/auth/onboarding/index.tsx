@@ -91,7 +91,7 @@ const Onboarding: React.FC<{
           <div className="relative shrink-0">
             <AuthTitleBar />
 
-            {!isFirstPanel && (
+            {(
               <Button
                 type="button"
                 variant="ghost"

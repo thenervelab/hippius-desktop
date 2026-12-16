@@ -37,7 +37,7 @@ describe("CreateTicketModal attachment", () => {
     tauri.onInvoke("pick_ticket_attachment", () => null);
     fireEvent.click(renderModal());
     await waitFor(() => expect(tauri.core.invoke).toHaveBeenCalledWith("pick_ticket_attachment"));
-    expect(screen.getByText("Attach a File")).toBeTruthy();
+    expect(screen.getByText("Attach a file")).toBeTruthy();
     expect(toast.error).not.toHaveBeenCalled();
   });
 
@@ -48,6 +48,6 @@ describe("CreateTicketModal attachment", () => {
     });
     fireEvent.click(renderModal());
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(message));
-    expect(screen.getByText("Attach a File")).toBeTruthy();
+    expect(screen.getByText("Attach a file")).toBeTruthy();
   });
 });

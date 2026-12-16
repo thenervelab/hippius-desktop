@@ -33,7 +33,7 @@ function channelLine(status: ChannelStatus | null): string {
   }
   // Rust leaves the version empty rather than erroring when the manifest
   // cannot be read, so say that plainly instead of hiding the control.
-  return "The beta channel gets new features first, before they are fully stabilized. Could not reach it just now.";
+  return "The beta channel gets new features first, before they are fully stabilized.";
 }
 
 /**
@@ -111,7 +111,14 @@ export default function ReleaseChannelSettings() {
       ) : (
         <SettingRow
           title="Release channel"
-          description={channelLine(status)}
+          description={
+            <>
+              {channelLine(status)}
+              {status && !status.blockedReason && status.current !== "staging" && !status.targetVersion ? (
+                <span className="mt-1 block text-drive-text-muted">Couldn&apos;t check the channel. Try again.</span>
+              ) : null}
+            </>
+          }
           control={
             <SegmentedControl<ReleaseChannel>
               ariaLabel="Release channel"

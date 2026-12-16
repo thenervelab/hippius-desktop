@@ -31,7 +31,7 @@ function Host() {
   );
 }
 
-const words = () => screen.getByPlaceholderText("Enter or paste your 12 words");
+const words = () => screen.getByPlaceholderText("Your 12-word recovery seed");
 const ACCOUNT = { ownerAddress: "5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty", scope: "read" };
 
 /** Opens the dialog and starts a run, which ends when the returned call is made. */

@@ -67,11 +67,10 @@ describe("OnboardingLeftPanel", () => {
     expect(back).toHaveBeenCalledTimes(1);
     expect(done).not.toHaveBeenCalled();
 
-    // The first step has nothing before it: its second button leaves the tour.
+    // The first step has nothing before it: no Back, and Skip lives top right.
     rerender(panel(0));
     expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Skip" }));
-    expect(done).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("button", { name: "Skip" })).toBeNull();
     expect(next).not.toHaveBeenCalled();
   });
 

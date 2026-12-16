@@ -36,7 +36,7 @@ it("takes the words as typed in every field that asks for them", () => {
   signIn.unmount();
 
   const recover = render(<RecoverAccountDialog open onClose={vi.fn()} />);
-  expectPlain(screen.getByLabelText("Recovery seed or access key"));
+  expectPlain(screen.getByLabelText("Recovery seed"));
   recover.unmount();
 
   render(<MnemonicField label="Words" value="" onChange={vi.fn()} />);

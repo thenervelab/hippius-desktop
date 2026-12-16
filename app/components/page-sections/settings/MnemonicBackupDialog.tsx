@@ -30,7 +30,7 @@ interface MnemonicBackupDialogProps {
 const MIN_PASSWORD_LENGTH = 8;
 
 const SECURITY_TIPS: { icon: IconComponent; text: string }[] = [
-  { icon: Icons.Pencil, text: "Write it on paper — never take a digital photo" },
+  { icon: Icons.Pencil, text: "Write it on paper. Never take a digital photo" },
   { icon: Icons.LockClosed, text: "Store in a fireproof and waterproof safe" },
   { icon: Icons.EyeOutline, text: "Never share it with anyone, including support staff" },
   { icon: Icons.Files, text: "Keep copies in multiple secure locations" },
@@ -201,7 +201,7 @@ export function MnemonicBackupDialog({
     <Dialog
       open={open}
       onClose={handleClose}
-      title={step === 1 ? "Secure Your Recovery Seed" : "Your Recovery Seed"}
+      title={step === 1 ? "Secure your recovery seed" : "Your recovery seed"}
       eyebrow={<StepIndicator current={step} onSelect={goToStep} />}
       layer="gate"
       size="lg"
@@ -292,7 +292,7 @@ function Step1Warning({
           size="gate"
           onClick={onNext}
         >
-          I Understand, Show My Recovery Seed
+          I understand, show my recovery seed
         </Button>
       </div>
     </>
