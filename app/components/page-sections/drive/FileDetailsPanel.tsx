@@ -1,11 +1,12 @@
 "use client";
 
 import React, { useCallback } from "react";
-import { useAtom } from "jotai";
+import { useAtom, useAtomValue } from "jotai";
 import { X, FolderOpen, ArrowUpRight } from "lucide-react";
 import { toast } from "sonner";
 import { openUrl } from "@tauri-apps/plugin-opener";
 
+import { driveStatusesAtom } from "@/app/lib/global-atoms/unpinAtoms";
 import { fileDetailsPanelAtom } from "@/app/lib/global-atoms/fileDetailsAtoms";
 import { isCloudOnlyRow } from "@/app/lib/utils/cloudOnly";
 import { useWalletAuth } from "@/app/lib/wallet-auth-context";
@@ -67,6 +68,10 @@ const PanelBody: React.FC<PanelBodyProps> = ({ file, onClose }) => {
   // cost a line on every file they open.
   const { isShared: driveIsShared } = useDriveSharing(file.label);
   const { membership } = useSharedDriveMembership(file.label);
+  // The drive as the lists name it; the label is internal ("default").
+  const driveStatuses = useAtomValue(driveStatusesAtom);
+  const driveName =
+    driveStatuses.get(file.label)?.folderName || membership?.displayLabel || file.label;
   // Member drive → owner from membership; own shared drive → the viewer.
   const driveOwnerSs58 =
     membership?.ownerSs58 ??
@@ -101,7 +106,7 @@ const PanelBody: React.FC<PanelBodyProps> = ({ file, onClose }) => {
     <div className="flex w-full flex-col gap-3 px-3 pb-3">
       <div className="flex items-center justify-between gap-2 px-1 pt-1">
         <p className="text-body-02 text-drive-text">
-          {file.isFolder ? "Folder" : "File"} Details
+          {file.isFolder ? "Folder" : "File"} details
         </p>
         <button
           type="button"
@@ -113,11 +118,11 @@ const PanelBody: React.FC<PanelBodyProps> = ({ file, onClose }) => {
         </button>
       </div>
 
-      <DetailCard label="File Name" strong>
+      <DetailCard label="Name" strong>
         {file.name}
       </DetailCard>
 
-      <DetailCard label="File Type">
+      <DetailCard label="Type">
         <div className="flex items-center gap-1.5">
           <TypeIcon className={cn("size-5 shrink-0", color)} />
           <span>
@@ -126,7 +131,7 @@ const PanelBody: React.FC<PanelBodyProps> = ({ file, onClose }) => {
         </div>
       </DetailCard>
 
-      <DetailCard label="Date Uploaded">
+      <DetailCard label="Date added">
         {file.createdAt === 0 ? (
           "—"
         ) : (
@@ -135,18 +140,18 @@ const PanelBody: React.FC<PanelBodyProps> = ({ file, onClose }) => {
       </DetailCard>
 
       {source?.takenAt != null && (
-        <DetailCard label="Date Taken">
+        <DetailCard label="Date taken">
           <SourceDate seconds={source.takenAt} />
         </DetailCard>
       )}
 
       {source?.modifiedAt != null && (
-        <DetailCard label="Date Modified">
+        <DetailCard label="Date modified">
           <SourceDate seconds={source.modifiedAt} />
         </DetailCard>
       )}
 
-      <DetailCard label="File Size">
+      <DetailCard label="Size">
         <div className="flex items-center gap-1.5">
           <Icons.File className="size-5 shrink-0 text-drive-text-muted" />
           <span>{fileSize}</span>
@@ -175,8 +180,8 @@ const PanelBody: React.FC<PanelBodyProps> = ({ file, onClose }) => {
       )}
 
       {file.label && (
-        <DetailCard label="Sync Folder">
-          <div className="break-words">{file.label}</div>
+        <DetailCard label="Drive">
+          <div className="break-words">{driveName}</div>
           {/* Nothing on disk to reveal for a cloud-only row (remote-drive
               browsing, cloud search hits, pending downloads): hidden,
               matching the table/card/context-menu gating. */}
@@ -278,7 +283,7 @@ const FileDetailsPanel: React.FC = () => {
       open={file !== null}
       onClose={onClose}
       width={PANEL_WIDTH_PX}
-      label={`${file?.isFolder ? "Folder" : "File"} Details`}
+      label={`${file?.isFolder ? "Folder" : "File"} details`}
       sheetClassName="pt-4"
     >
       <div className="h-full overflow-y-auto">{file && <PanelBody file={file} onClose={onClose} />}</div>
