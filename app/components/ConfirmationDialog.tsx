@@ -1,27 +1,19 @@
 "use client";
 
-import React, { useId } from "react";
-import { ArrowRight } from "lucide-react";
+import React from "react";
 
 import { Button, type ButtonProps } from "@/components/ui/button";
-import FramedDialog from "@/components/ui/FramedDialog";
-import { cn } from "@/lib/utils";
+import Dialog from "@/components/ui/Dialog";
 
 /**
- * Generic FramedDialog-based confirmation modal — the canonical
- * confirm/delete dialog for the whole app.
+ * Generic confirmation modal: the question with a close button, what it
+ * means in grey under it, then Cancel beside the answer. It is the `Dialog`
+ * card on the same layer as the older framed dialogs (60 / 61), so it can be
+ * asked from inside another dialog.
  *
- * Mirrors the visual recipe of `page-sections/drive/DeleteConfirmationDialog`:
- *   - `maxWidth="max-w-[585px]"` and `contentClassName="sm:w-[405px]"` so
- *     FramedDialog's gray-ring + coloured-border + card padding chrome
- *     (~104px per side on `sm+`) leaves enough room for a 405px content area
- *     without `overflow-hidden` clipping the body text.
- *   - destructive flows get a coral pill (`bg-[#fc7d73]`) with white text +
- *     `ArrowRight` icon; primary flows get the standard blue Button.
- *   - cancel button is a transparent / grey-border ghost.
- *
- * `iconBgColor` doubles as the dialog frame's border colour so the badge,
- * border, and Button accent all share a tint.
+ * `onClose` runs for Escape, the close button and a click on the page
+ * behind; `onBack` runs for the Cancel button. Both are the caller's to
+ * guard while busy, as before.
  */
 export interface ConfirmationDialogProps {
   open: boolean;
@@ -33,25 +25,28 @@ export interface ConfirmationDialogProps {
   heading: string;
   disableButton?: boolean;
   disableBackButton?: boolean;
-  /** Semantic icon for the action — Trash for delete, PlayCircle for start, etc. */
-  icon: React.ReactNode;
-  /** Background of the icon badge AND (by default) the dialog frame border.
-   * Use `bg-[#fc7d73]` for destructive actions; defaults to `bg-primary-50`. */
+  /** @deprecated The card has no icon badge; callers still pass one. */
+  icon?: React.ReactNode;
+  /** @deprecated The card has no icon badge; callers still pass one. */
   iconBgColor?: string;
+  /** @deprecated The card has no coloured frame. */
   borderClassName?: string;
   helperText?: React.ReactNode;
-  /** Free-form content slot rendered between the helperText/text block and
-   * the action buttons. Use this for things that don't fit the centered
-   * helperText paragraph — e.g. drive's bullet list of files-to-delete. */
+  /** Free-form content between the text and the buttons: a list of files to
+   * delete, a "turn off its links" tick box. */
   children?: React.ReactNode;
   confirmVariant?: NonNullable<ButtonProps["variant"]>;
+  /** @deprecated The answer has no trailing icon. */
   confirmIcon?: React.ReactNode;
   cancelLabel?: React.ReactNode;
-  /** Override classes appended to the confirm Button. */
+  /** @deprecated Colours come from the button's variant. */
   confirmButtonClassName?: string;
   cancelButtonClassName?: string;
+  /** @deprecated The card has one width. */
   contentClassName?: string;
+  /** @deprecated The card has one width. */
   cardClassName?: string;
+  /** @deprecated The card has one width. */
   maxWidth?: string;
 }
 
@@ -65,94 +60,59 @@ const ConfirmationDialog: React.FC<ConfirmationDialogProps> = ({
   heading,
   disableButton = false,
   disableBackButton = false,
-  icon,
-  iconBgColor = "bg-primary-50",
-  borderClassName,
   helperText,
   children,
   confirmVariant = "primary",
-  confirmIcon = <ArrowRight className="ml-1.5 size-4" />,
   cancelLabel = "Cancel",
-  confirmButtonClassName,
   cancelButtonClassName,
-  contentClassName = "sm:w-[405px]",
-  cardClassName,
-  maxWidth = "max-w-[585px]",
 }) => {
-  // The destructive Button variant (`bg-[#fc7d73]`) has no baked-in text
-  // colour — drive's DeleteConfirmationDialog overrides with `text-white`,
-  // which is the canonical look for coral pills in this app.
-  const isDestructive = confirmVariant === "destructive";
-  // The question and its helper line describe the dialog; the buttons and
-  // any list below them do not.
-  const textId = useId();
-  const helperId = useId();
-  const destructiveTextClass = isDestructive ? "text-white" : undefined;
+  // The destructive answer is the solid red one, as in `ConfirmDialog`.
+  const answerVariant =
+    confirmVariant === "destructive" ? "destructiveSolid" : confirmVariant;
 
   return (
-    <FramedDialog
+    <Dialog
       open={open}
       onClose={onClose}
       title={heading}
-      icon={icon}
-      borderClassName={borderClassName ?? iconBgColor}
-      iconBgClassName={iconBgColor}
-      maxWidth={maxWidth}
-      cardClassName={cn("bg-white dark:bg-[#161616]", cardClassName)}
-      contentClassName={contentClassName}
-      describedBy={helperText ? `${textId} ${helperId}` : textId}
+      layer="gate"
+      // Nothing is armed on opening: a stray Return or Space answers nothing.
+      onOpenAutoFocus={(event) => {
+        event.preventDefault();
+        (event.currentTarget as HTMLElement | null)?.focus();
+      }}
+      description={
+        <>
+          <p className="text-drive-text">{text}</p>
+          {helperText ? <div className="mt-2">{helperText}</div> : null}
+        </>
+      }
+      footer={
+        <>
+          <Button
+            type="button"
+            variant="plain"
+            size="compact"
+            className={cancelButtonClassName}
+            onClick={onBack}
+            disabled={disableBackButton}
+          >
+            {cancelLabel}
+          </Button>
+          <Button
+            type="button"
+            variant={answerVariant}
+            size="compact"
+            onClick={onConfirm}
+            disabled={disableButton}
+          >
+            {button}
+          </Button>
+        </>
+      }
     >
-      <div className="font-geist">
-        <p
-          id={textId}
-          className={cn(
-            "text-center text-base font-medium leading-[22px] tracking-[-0.32px] text-grey-20 dark:text-grey-dark-700",
-            helperText ? "mb-2" : "mb-4",
-          )}
-        >
-          {text}
-        </p>
-
-        {helperText ? (
-          <div id={helperId} className="mb-4 text-center text-sm font-medium leading-5 text-grey-50 dark:text-grey-dark-700">
-            {helperText}
-          </div>
-        ) : null}
-
-        {children}
-
-        <Button
-          variant={confirmVariant}
-          className={cn(
-            "h-[52px] w-full",
-            destructiveTextClass,
-            confirmButtonClassName,
-          )}
-          onClick={onConfirm}
-          disabled={disableButton}
-        >
-          {button}
-          {confirmIcon}
-        </Button>
-
-        <Button
-          // `defaultStable` keeps the rounded-md shape on hover — the
-          // `default` variant morphs to a pill (hover:rounded-[52px])
-          // which reads as a bug on a full-width cancel button.
-          variant="defaultStable"
-          className={cn(
-            "mt-3 h-[52px] w-full border border-[#e3e3e3] !bg-transparent text-grey-10",
-            "hover:!bg-grey-90",
-            "dark:border-[#494949] dark:!bg-transparent dark:text-white dark:hover:!bg-[#2c2c2c]",
-            cancelButtonClassName,
-          )}
-          onClick={onBack}
-          disabled={disableBackButton}
-        >
-          {cancelLabel}
-        </Button>
-      </div>
-    </FramedDialog>
+      {children}
+    </Dialog>
   );
 };
 

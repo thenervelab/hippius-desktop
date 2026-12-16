@@ -72,7 +72,7 @@ export interface OnboardingScreen {
  * Each screen is about one thing the desktop app does best: privacy, folder
  * sync, capture, sharing, then one security step. There is no body paragraph:
  * the heading, subtitle and feature line carry the message and the preview
- * shows the rest. Plans stay one click away in the app, under Plans & Billing,
+ * shows the rest. Plans stay one click away in the app, under Storage & Plan,
  * so the tour has no billing screen; plans are billed monthly and the copy
  * never offers another term.
  */
@@ -137,8 +137,8 @@ export const ONBOARDING_SCREENS: OnboardingScreen[] = [
     id: 4,
     badges: [{ text: "Sharing" }],
     heading: "Share it your way.",
-    // Email, NDA and insights depend on the plan; the preview tags them
-    // "Plan" and nothing here calls them free.
+    // Email, NDA and insights depend on the plan; nothing here calls them
+    // free.
     subtitle:
       "Set an expiry or a password, ask for an email or an NDA, and see who opened it.",
     featureLink: "Insights show every view",

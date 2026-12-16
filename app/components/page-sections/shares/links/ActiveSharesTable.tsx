@@ -196,12 +196,12 @@ export default function ActiveSharesTable({
               enableSorting: true,
               cell: (info) => {
                 const row = info.row.original;
-                if (row.kind !== "file") return null;
-                const n = row.file[which];
+                // A folder link is counted in its Insights, not in the listing.
+                const n = row.kind === "file" ? row.file[which] : undefined;
                 return typeof n === "number" ? (
                   <span className={cn(META, "tabular-nums text-drive-text-body")}>{n}</span>
                 ) : (
-                  <span className={META}>None</span>
+                  <span className={META}>—</span>
                 );
               },
             }),

@@ -176,15 +176,15 @@ const SignupBranch: React.FC<{
       </RecoveryNote>
 
       <PasswordField
-        label="Create Unlock Password"
+        label="Create unlock password"
         value={password}
         onChange={setPassword}
-        placeholder="Create a Strong Password"
+        placeholder="Create a strong password"
       />
       <StrengthMeter strength={strength} />
       <PasswordField
-        label="Confirm Password"
-        placeholder="Confirm Your Password"
+        label="Confirm password"
+        placeholder="Confirm your password"
         value={confirm}
         onChange={setConfirm}
         errorMessage={mismatch ? "Passwords do not match." : undefined}
@@ -297,7 +297,7 @@ const UnlockBranch: React.FC<{ onDone: () => void }> = ({ onDone }) => {
       ) : (
         <>
           <PasswordField
-            label="Unlock Password"
+            label="Unlock password"
             value={password}
             onChange={(v) => {
               setPassword(v);
@@ -426,19 +426,19 @@ const PhraseRestoreForm: React.FC<{
         disabled={submitting}
       />
       <PasswordField
-        label="New Unlock Password"
+        label="New unlock password"
         value={next}
         onChange={setNext}
-        placeholder="Enter a Strong Password"
+        placeholder="Enter a strong password"
       />
       <StrengthMeter strength={strength} />
       <PasswordField
-        label="Confirm Password"
+        label="Confirm password"
         value={confirm}
         onChange={setConfirm}
         errorMessage={mismatch ? "Passwords do not match." : undefined}
         onSubmit={handleSubmit}
-        placeholder="Confirm Your Password"
+        placeholder="Confirm your password"
       />
       <Button
         type="button"
@@ -491,10 +491,15 @@ const UnknownBranch: React.FC<{ onRetry: () => Promise<void> }> = ({
   onRetry,
 }) => {
   const [retrying, setRetrying] = useState(false);
+  // A try that reached nothing again leaves this same dialog up, so it says so.
+  const [stillNoAnswer, setStillNoAnswer] = useState(false);
   const handleRetry = useCallback(async () => {
     setRetrying(true);
+    setStillNoAnswer(false);
     try {
       await onRetry();
+      // An answer takes this branch away, and this goes with it.
+      setStillNoAnswer(true);
     } catch (err) {
       // The common offline case resolves to flow "unknown" without
       // throwing; a THROWN retry is an IPC-level failure and used to
@@ -528,6 +533,11 @@ const UnknownBranch: React.FC<{ onRetry: () => Promise<void> }> = ({
       >
         {retrying ? "Retrying..." : "Try again"}
       </Button>
+      {stillNoAnswer && (
+        <p role="status" className="text-center text-body-04 text-drive-text-muted">
+          Still no answer. Check your connection, or try again in a minute.
+        </p>
+      )}
     </Dialog>
   );
 };

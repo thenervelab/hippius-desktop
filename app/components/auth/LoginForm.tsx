@@ -14,6 +14,7 @@ import { AccessKeyLoginForm } from "./AccessKeyLoginForm";
 import { RecoverAccountDialog } from "./RecoverAccountDialog";
 import { getVersion } from "@tauri-apps/api/app";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useWalletAuth } from "@/app/lib/wallet-auth-context";
 import { AuthCard, AuthLegal } from "./AuthCard";
 import { Button } from "@/components/ui/button";
 
@@ -32,6 +33,7 @@ export function LoginForm({
   const [showRecover, setShowRecover] = useState(false);
   const [version, setVersion] = useState<string>("");
   const router = useRouter();
+  const { isAuthenticated } = useWalletAuth();
 
   // Dev OAuth callback URL injector. In `pnpm tauri:dev` / `pnpm tauri:static`
   // builds the macOS deep-link routing to `hippiusapp://` usually points at the
@@ -125,6 +127,15 @@ export function LoginForm({
   // this page was NOT mounted (the /auth/callback error screen, the
   // splash, the home page) was silently dropped (audit M-3).
 
+
+  // Still signed in: the form was opened from the app to unlock this computer.
+  // The way back is the app, not the sign-in options, whose callbacks are
+  // ignored while a session is live (DeepLinkListener).
+  if (showAccessKeyForm && isAuthenticated) {
+    return (
+      <AccessKeyLoginForm onBack={() => router.replace("/")} backLabel="Back to Hippius" />
+    );
+  }
 
   if (showAccessKeyForm) {
     return <AccessKeyLoginForm onBack={() => setShowAccessKeyForm(false)} />;

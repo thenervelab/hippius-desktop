@@ -73,16 +73,6 @@ export const folderShareRevokeByHashEnabledAtom = atom((get) => {
 });
 
 /**
- * Derived: does the connected server support folder grants (share one folder
- * of a shared drive, read-only)? Hidden until `capabilities.folder_grants`
- * is confirmed — `null` capabilities collapse to false.
- */
-export const folderGrantsFeatureEnabledAtom = atom((get) => {
-  const caps = get(serverCapabilitiesAtom);
-  return caps?.folder_grants === true;
-});
-
-/**
  * Whether an Editor or Manager may share a folder by link inside a drive
  * somebody else owns (`capabilities.member_folder_shares`, hcfs #458).
  * `null` capabilities collapse to `false`.

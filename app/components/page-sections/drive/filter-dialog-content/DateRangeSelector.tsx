@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import { Icons } from "@/components/ui";
 import { FILTER_PILL_TRIGGER } from "@/components/ui/filter-pill";
 import type { DateRange } from "@/app/lib/types/dateRange";
+import { formatDay } from "@/app/lib/utils/formatters/formatDate";
 
 /**
  * Console-equivalent Date Range picker for the desktop drive filters.
@@ -21,21 +22,6 @@ import type { DateRange } from "@/app/lib/types/dateRange";
  * filter pills already use it) instead of Menubar so the dropdown
  * closes consistently and doesn't conflict with the other selectors.
  */
-const MONTHS_SHORT = [
-  "Jan",
-  "Feb",
-  "Mar",
-  "Apr",
-  "May",
-  "Jun",
-  "Jul",
-  "Aug",
-  "Sep",
-  "Oct",
-  "Nov",
-  "Dec",
-];
-
 const MONTHS_LONG = [
   "January",
   "February",
@@ -50,9 +36,6 @@ const MONTHS_LONG = [
   "November",
   "December",
 ];
-
-const formatDate = (date: Date): string =>
-  `${MONTHS_SHORT[date.getMonth()]} ${date.getDate()}, ${date.getFullYear()}`;
 
 const formatMonthYear = (date: Date): string =>
   `${MONTHS_LONG[date.getMonth()]} ${date.getFullYear()}`;
@@ -112,9 +95,9 @@ const DateRangeSelector: React.FC<DateRangeSelectorProps> = ({
     const fromDate = stringToDate(selectedRange.from);
     const toDate = selectedRange.to ? stringToDate(selectedRange.to) : fromDate;
     if (selectedRange.from === selectedRange.to) {
-      return formatDate(fromDate);
+      return formatDay(fromDate);
     }
-    return `${formatDate(fromDate)} - ${formatDate(toDate)}`;
+    return `${formatDay(fromDate)} - ${formatDay(toDate)}`;
   };
 
   const handleDateClick = (date: Date) => {

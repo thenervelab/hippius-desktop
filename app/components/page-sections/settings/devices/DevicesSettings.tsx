@@ -198,7 +198,7 @@ export default function DevicesSettings() {
         // The dialog's text is a <p>, so the bullets are block spans, not a list.
         text={
           confirmBody && confirmBody.bullets.length > 0 ? (
-            <span className="mx-auto flex w-fit flex-col gap-1 text-left">
+            <span className="flex flex-col gap-1 text-left">
               {confirmBody.bullets.map((line) => (
                 <span key={line} className="flex gap-2">
                   <span aria-hidden>•</span>

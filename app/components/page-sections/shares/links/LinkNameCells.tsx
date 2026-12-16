@@ -4,6 +4,7 @@ import { Folder as FolderIcon } from "lucide-react";
 
 import FolderShareScope from "@/app/(pages)/shares/FolderShareScope";
 import {
+  folderScopeIsName,
   folderShareRowPlan,
   OLD_LINK_BADGE,
   OLD_LINK_TOOLTIP,
@@ -26,7 +27,7 @@ export function ActiveNameCell({ row }: { row: ShareSummary }) {
 /**
  * Name cell for a folder-share row: display name on top, the scope line
  * underneath (the shared subtree, "Whole drive", "Folder link", or "Uploaded
- * copy"; see `folderShareScope`). Dead rows keep their name readable; the
+ * copy"; see `folderShareScope`), unless it is only the name again. Dead rows keep their name readable; the
  * dead state itself lives in the Expires column.
  */
 export function FolderNameCell({ row }: { row: FolderShareSummary }) {
@@ -46,7 +47,7 @@ export function FolderNameCell({ row }: { row: FolderShareSummary }) {
             ) : undefined
           }
         />
-        <FolderShareScope row={row} />
+        {!folderScopeIsName(row) && <FolderShareScope row={row} />}
       </div>
     </div>
   );
