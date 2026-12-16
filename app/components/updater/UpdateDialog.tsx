@@ -494,9 +494,9 @@ export default function UpdateDialog() {
       case "waiting":
         return { label: "Restart when done", onClick: handleRestartWhenDone };
       case "complete":
-        return { label: "Restart App", onClick: handleRestart };
+        return { label: "Restart app", onClick: handleRestart };
       case "no-update":
-        return { label: "Check Again", onClick: handleRetryCheck };
+        return { label: "Check again", onClick: handleRetryCheck };
       case "error":
         return { label: "Try again", onClick: handleRetryCheck };
       default:

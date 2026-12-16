@@ -81,7 +81,7 @@ const VideoPlayerError: React.FC<VideoPlayerErrorProps> = ({
               className="flex items-center justify-center gap-x-2 bg-success-40 hover:bg-success-60 transition-colors px-4 py-2 rounded-md font-medium text-white"
             >
               <RefreshCw className="size-5" />
-              <span>Try Loading Again</span>
+              <span>Try again</span>
             </button>
           )}
 
@@ -95,7 +95,7 @@ const VideoPlayerError: React.FC<VideoPlayerErrorProps> = ({
               )}
             >
               <Icons.DocumentDownload className="size-5" />
-              <span>Download File</span>
+              <span>Download</span>
             </button>
           )}
         </div>

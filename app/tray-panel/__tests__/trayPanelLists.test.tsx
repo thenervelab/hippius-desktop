@@ -175,7 +175,7 @@ describe("the Captures | All files tabs", () => {
     window.localStorage.setItem(TRAY_TAB_STORAGE_KEY, "captures");
     render(<TrayPanelPage />);
     expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Your Uploads" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Your uploads" })).toBeInTheDocument();
     expect(screen.getAllByRole("listitem")).toHaveLength(2);
   });
 

@@ -126,7 +126,7 @@ export function PreviewFallback({
           className={offersExternal ? ACTION_SECONDARY_CLASS : ACTION_PRIMARY_CLASS}
         >
           <Icons.DocumentDownload className="size-5" />
-          <span>Download File</span>
+          <span>Download</span>
         </button>
       </div>
     </div>

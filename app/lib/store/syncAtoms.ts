@@ -36,9 +36,9 @@ export const CONNECTIVITY_STATUS_LABELS: Record<
   string
 > = {
   network_offline: "Offline",
-  server_unreachable: "Server Unreachable",
-  auth_expired: "Session Expired",
-  degraded: "Connection Issues",
+  server_unreachable: "Server unreachable",
+  auth_expired: "Session expired",
+  degraded: "Connection issues",
 };
 
 export const DEFAULT_SYNC_ENGINE_HEALTH: SyncEngineHealthState = {

@@ -90,7 +90,7 @@ const CancelSubscriptionDialog: FC<CancelSubscriptionDialogProps> = ({
             onClick={handleClose}
             disabled={isCancelling}
           >
-            Keep Subscription
+            Keep subscription
           </Button>
           <Button
             type="button"
