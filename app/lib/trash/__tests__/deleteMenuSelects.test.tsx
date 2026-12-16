@@ -35,7 +35,9 @@ vi.mock("@/app/lib/hooks/use-delete-file", () => ({
 vi.mock("@/app/lib/capture/shortcutLabel", () => ({ isMacPlatform: () => true }));
 
 import TrashNowHost from "@/app/components/page-sections/drive/TrashNowHost";
-import SelectionActionBar, { SelectionBarRoom } from "@/app/components/page-sections/drive/SelectionActionBar";
+import FilesPanel from "@/app/components/page-sections/drive/FilesPanel";
+import SelectionActionBar from "@/app/components/page-sections/drive/SelectionActionBar";
+import { SelectionToolbarProvider } from "@/app/components/page-sections/drive/SelectionToolbarSlot";
 
 const file = (name: string): FormattedUserFile =>
   ({ name, actualFileName: name, label: "docs", isAssigned: true, source: `/Users/me/docs/${name}` }) as FormattedUserFile;
@@ -68,11 +70,14 @@ function renderView({ skipTrash = false, listed = true } = {}) {
   render(
     <Provider store={store}>
       <FileSelectionProvider>
-        <Row row={A} />
-        <Row row={B} />
-        <SelectionActionBar onDelete={onDelete} />
-        <SelectionBarRoom />
-        <TrashNowHost />
+        <SelectionToolbarProvider>
+          <FilesPanel title="Files">
+            <Row row={A} />
+            <Row row={B} />
+            <SelectionActionBar onDelete={onDelete} />
+            <TrashNowHost />
+          </FilesPanel>
+        </SelectionToolbarProvider>
       </FileSelectionProvider>
     </Provider>,
   );
@@ -98,7 +103,7 @@ describe("Move to Trash from a file's menu", () => {
     renderView();
     fireEvent.click(screen.getByText("Move to Trash a.txt"));
     expect(await started()).toEqual([{ files: ["a.txt"], options: { mode: "trash" } }]);
-    expect(screen.queryByText(/selected/)).toBeNull();
+    expect(screen.queryByText(/\d selected/)).toBeNull();
   });
 
   it("moves a second file while the first is still going, each on its own", async () => {
@@ -121,14 +126,14 @@ describe("Move to Trash from a file's menu", () => {
     fireEvent.click(screen.getByText("Tick b.txt"));
     fireEvent.click(screen.getByText("Move to Trash a.txt"));
     expect((await started()).map((c) => c.files)).toEqual([["a.txt"]]);
-    expect(screen.getByText("1 file selected")).toBeInTheDocument();
+    expect(screen.getByText("1 selected")).toBeInTheDocument();
   });
 
   // A folder shared on its own: its Trash is not this account's to open.
   it("only ticks the file in a drive Rust lists no rules for", async () => {
     renderView({ listed: false });
     fireEvent.click(screen.getByText("Move to Trash a.txt"));
-    expect(screen.getByText("1 file selected")).toBeInTheDocument();
+    expect(screen.getByText("1 selected")).toBeInTheDocument();
     expect(await started()).toEqual([]);
   });
 });
@@ -137,15 +142,12 @@ describe("Select from a file's menu", () => {
   it("opens the checkboxes with it ticked, and the bar moves all of them together", () => {
     const onDelete = renderView();
     fireEvent.click(screen.getByText("Select a.txt"));
-    // The page makes room under the file box for the floating bar.
-    expect(document.querySelector("[data-selection-bar-room]")).not.toBeNull();
     fireEvent.click(screen.getByText("Select b.txt"));
-    expect(screen.getByText("2 files selected")).toBeInTheDocument();
+    expect(screen.getByText("2 selected")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Move to Trash" }));
     expect(onDelete).toHaveBeenCalledTimes(1);
     expect(onDelete).toHaveBeenCalledWith([A, B], undefined, "trash");
-    expect(screen.queryByText(/selected/)).toBeNull();
-    expect(document.querySelector("[data-selection-bar-room]")).toBeNull();
+    expect(screen.queryByText(/\d selected/)).toBeNull();
   });
 });
 
@@ -164,7 +166,7 @@ describe("Delete forever from a file's menu (Skip Trash on)", () => {
   it("selects the file without asking yet, and asks once from the bar", async () => {
     const onDelete = renderView({ skipTrash: true });
     fireEvent.click(screen.getByText("Delete forever a.txt"));
-    expect(screen.getByText("1 file selected")).toBeInTheDocument();
+    expect(screen.getByText("1 selected")).toBeInTheDocument();
     expect(screen.queryByText("Delete forever?")).toBeNull();
     fireEvent.click(screen.getByText("Tick b.txt"));
     fireEvent.click(screen.getByRole("button", { name: "Delete forever" }));
