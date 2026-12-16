@@ -32,6 +32,14 @@ const FinishRotationDialog: React.FC<Props> = ({ open, onOpenChange }) => {
     setError(null);
   };
 
+  // Closing drops what was typed and any refusal, so opening it again starts
+  // empty. It stays up while the answer is out: closing then would hide it.
+  const handleClose = () => {
+    if (submitting) return;
+    reset();
+    onOpenChange(false);
+  };
+
   const handleSubmit = useCallback(async () => {
     if (!password || submitting) return;
     setSubmitting(true);
@@ -51,7 +59,7 @@ const FinishRotationDialog: React.FC<Props> = ({ open, onOpenChange }) => {
   return (
     <Dialog
       open={open}
-      onClose={() => onOpenChange(false)}
+      onClose={handleClose}
       title="Finish password change"
       subtitle="Your new password was saved, but this computer didn't finish updating. Enter it again to finish."
       footer={
