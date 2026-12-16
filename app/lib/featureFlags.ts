@@ -37,7 +37,7 @@ export const DRIVE_SCOPED_CREDITS_ENABLED = true;
 /**
  * VPN feature. When `false`, every VPN UI surface is hidden:
  *   - the top-bar VPN menu/button (`TopBarActions`),
- *   - the "VPN Settings" item in the settings sidebar (`SettingsSidebar`),
+ *   - the "VPN" item in the settings sidebar (`SettingsSidebar`),
  *   - the VPN section on the settings page (`app/(pages)/settings/page.tsx`).
  *
  * No VPN code is deleted — all components, atoms and styles remain under

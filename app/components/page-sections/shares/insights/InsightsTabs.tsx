@@ -62,7 +62,7 @@ export function InsightsTabs({
       aria-label="Insights"
       onKeyDown={onKeyDown}
       className={cn(
-        "flex gap-4 overflow-x-auto border-b border-grey-80 [scrollbar-width:none] dark:border-white/10",
+        "flex gap-4 overflow-x-auto border-b border-drive-border [scrollbar-width:none]",
         "[&::-webkit-scrollbar]:hidden",
       )}
     >
@@ -88,7 +88,7 @@ export function InsightsTabs({
               FOCUS,
               // The row scrolls, which clips anything drawn outside a tab.
               "focus-visible:ring-inset",
-              on ? STRONG : cn(MUTED, "hover:text-grey-10 dark:hover:text-white"),
+              on ? STRONG : cn(MUTED, "hover:text-drive-text"),
             )}
           >
             <span>{t.label}</span>
@@ -102,7 +102,7 @@ export function InsightsTabs({
               aria-hidden
               className={cn(
                 "absolute inset-x-0 -bottom-px h-[2px] rounded-full",
-                on ? "bg-grey-10 dark:bg-white" : "bg-transparent",
+                on ? "bg-drive-text" : "bg-transparent",
               )}
             />
           </button>
