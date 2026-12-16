@@ -1,14 +1,12 @@
 import React, { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { useAtomValue, useSetAtom } from "jotai";
-import { Button } from "@/components/ui/button/NewButton";
 import { useFileSelection } from "@/app/contexts/FileSelectionContext";
 import { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
-import { FolderSymlink, Link2, MoreHorizontal, Trash2, X } from "lucide-react";
-import TableActionMenu from "@/components/ui/alt-table/TableActionMenu";
+import { FolderSymlink, Link2, Trash2, X } from "lucide-react";
 import { rowLabels, useStars } from "@/app/lib/starred/useStars";
 import { canStar } from "@/app/lib/starred/starState";
-import { starMenuItem, starMenuLabel, StarMenuIcon } from "@/app/lib/starred/starMenu";
+import { starMenuLabel, StarMenuIcon } from "@/app/lib/starred/starMenu";
 import { useDriveMove } from "./move/DriveMoveProvider";
 import { MOVE_DISABLED_TOOLTIP } from "@/app/lib/utils/renameGating";
 import DeleteConfirmationDialog from "./DeleteConfirmationDialog";
@@ -247,99 +245,8 @@ const SelectionActionBar: React.FC<SelectionActionBarProps> = ({
     );
   }
 
-  // A page whose toolbar gives the selection no line (Starred).
-  return (
-    <>
-      <div className="fixed bottom-8 left-1/2 transform -translate-x-1/2 z-50 w-full max-w-lg">
-        <div className="bg-primary-50 text-grey-100 rounded-full shadow-lg px-4 py-2 flex items-center justify-between">
-          <div className="font-medium text-sm">
-            {selectedFiles.length}{" "}
-            {selectedFiles.length === 1 ? "file" : "files"} selected
-          </div>
-          <div className="flex gap-2">
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={clearSelection}
-              className="hover:!text-grey-90 !text-grey-100"
-              disabled={isDeleting}
-            >
-              Cancel
-            </Button>
-            {offersMove && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => driveMove?.openMoveDialog(selectedFiles)}
-                disabled={!canMove || isDeleting}
-                title={!canMove ? MOVE_DISABLED_TOOLTIP : undefined}
-                className="flex items-center gap-1 hover:!text-grey-90 !text-grey-100"
-              >
-                <FolderSymlink className="w-4 h-4" />
-                <span>Move</span>
-              </Button>
-            )}
-            {starrable.length > 0 && (
-              <TableActionMenu
-                dropdownTitle=""
-                items={[
-                  starMenuItem(
-                    selectionStarred,
-                    () => void stars.toggleRows(starrable, basePath),
-                    isDeleting,
-                  ),
-                ]}
-              >
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  aria-label="More actions"
-                  title="More actions"
-                  disabled={isDeleting}
-                  className="flex items-center hover:!text-grey-90 !text-grey-100"
-                >
-                  <MoreHorizontal className="w-4 h-4" />
-                </Button>
-              </TableActionMenu>
-            )}
-            {offersDelete && (
-            <Button
-              variant="destructive"
-              size="sm"
-              onClick={handleDeleteClick}
-              disabled={selectedFiles.length === 0 || isDeleting}
-              className="flex items-center gap-1 whitespace-nowrap hover:!text-error-70 !text-grey-100"
-              aria-label={mode === "legacy" ? undefined : deleteLabel(mode)}
-              title={deleteTitle}
-            >
-              <Trash2 className="w-4 h-4" />
-              {/* "Move to Trash" and "Delete forever" are longer than the
-                  narrowest window has room for beside Cancel and Move: there
-                  the button is its icon, named by its label and tooltip. */}
-              <span className={mode === "legacy" ? undefined : "max-sm:hidden"}>
-                {deleteText}
-              </span>
-            </Button>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {dialog}
-    </>
-  );
+  // A page whose toolbar gives the selection no line has no bar.
+  return dialog;
 };
 
 export default SelectionActionBar;
-
-/**
- * Room at the foot of a page whose selection bar floats over it, so
- * the last row can scroll clear of the bar. It goes AFTER the file box,
- * never inside it: room inside drew an empty band under the last row, which
- * read as the box running on past the files.
- */
-export function SelectionBarRoom() {
-  const { isSelectionMode, selectedFiles } = useFileSelection();
-  if (!isSelectionMode && selectedFiles.length === 0) return null;
-  return <div aria-hidden="true" data-selection-bar-room className="h-20" />;
-}

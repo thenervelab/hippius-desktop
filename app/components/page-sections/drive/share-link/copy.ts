@@ -86,6 +86,13 @@ export function shareReplaced(name: string): string {
   return `Sharing \u201c${name}\u201d was stopped to open the new share.`;
 }
 
+/** A share whose dialog was closed or replaced finished anyway. */
+export function linkMadeAfterClose(name: string): string {
+  return `A link for \u201c${name}\u201d was created`;
+}
+/** Opens Shared Links at that link. */
+export const VIEW_LINK = "View";
+
 // ---- Done
 
 /** Under the finished link's switches when one asked for did not turn on. */
