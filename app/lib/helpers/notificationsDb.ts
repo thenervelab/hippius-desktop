@@ -111,31 +111,20 @@ export async function listNotifications(limit = 50) {
   }
 }
 
-export async function markRead(id: number) {
-  try {
-    await invoke("mark_notification_read", { id });
-  } catch (error) {
-    console.error("Failed to mark notification as read:", error);
-  }
+// The writes below reject when Rust refuses them, so the caller never says
+// something was done that was not.
+
+export function markRead(id: number): Promise<void> {
+  return invoke("mark_notification_read", { id });
 }
 
-export async function markUnread(id: number) {
-  try {
-    await invoke("mark_notification_unread", { id });
-  } catch (error) {
-    console.error("Failed to mark notification as unread:", error);
-  }
+export function markUnread(id: number): Promise<void> {
+  return invoke("mark_notification_unread", { id });
 }
 
 // Session-scoped in Rust; no caller address needed.
-export async function markAllRead() {
-  try {
-    await invoke("mark_all_notifications_read");
-    return true;
-  } catch (error) {
-    console.error("Failed to mark all notifications as read:", error);
-    return false;
-  }
+export function markAllRead(): Promise<void> {
+  return invoke("mark_all_notifications_read");
 }
 
 // Session-scoped in Rust; no caller address needed. Deliberately rethrows on
@@ -145,25 +134,13 @@ export async function unreadCount(): Promise<number> {
   return await invoke<number>("get_unread_count");
 }
 
-export async function deleteNotification(id: number) {
-  try {
-    await invoke("delete_notification", { id });
-    return true;
-  } catch (error) {
-    console.error("Failed to delete notification:", error);
-    return false;
-  }
+export function deleteNotification(id: number): Promise<void> {
+  return invoke("delete_notification", { id });
 }
 
 // Session-scoped in Rust; no caller address needed.
-export async function deleteAllNotifications() {
-  try {
-    await invoke("delete_all_notifications");
-    return true;
-  } catch (error) {
-    console.error("Failed to delete all notifications:", error);
-    return false;
-  }
+export function deleteAllNotifications(): Promise<void> {
+  return invoke("delete_all_notifications");
 }
 
 export async function clearAllNotifications() {
