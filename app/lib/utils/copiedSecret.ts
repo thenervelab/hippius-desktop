@@ -15,6 +15,11 @@ export const COPIED_SECRET_TTL_MS = 30_000;
 interface Copied {
   digest: Promise<string | null>;
   timer: ReturnType<typeof setTimeout> | null;
+  /**
+   * The clipboard turned out unreadable. Retries then clear at once, inside
+   * the click that set them off, which is the only time WebKit lets them.
+   */
+  unreadable: boolean;
 }
 
 let copied: Copied | null = null;
@@ -47,24 +52,29 @@ function retry() {
 }
 
 /** Whether the clipboard holds something else now; false when it cannot be told. */
-async function holdsSomethingElse(digest: Promise<string | null>): Promise<boolean> {
+async function holdsSomethingElse(target: Copied): Promise<boolean> {
   try {
     const permission = await navigator.permissions.query({ name: "clipboard-read" as PermissionName });
-    if (permission.state !== "granted") return false;
-    const [was, now] = await Promise.all([digest, navigator.clipboard.readText().then(digestOf)]);
-    return was !== null && now !== null && was !== now;
+    if (permission.state === "granted") {
+      const [was, now] = await Promise.all([target.digest, navigator.clipboard.readText().then(digestOf)]);
+      return was !== null && now !== null && was !== now;
+    }
   } catch {
-    return false;
+    // Not readable, or no way to ask.
   }
+  target.unreadable = true;
+  return false;
 }
 
 async function clear(target: Copied) {
-  const other = await holdsSomethingElse(target.digest);
-  // Copied again while that was read.
-  if (copied !== target) return;
-  if (other) {
-    forget();
-    return;
+  if (!target.unreadable) {
+    const other = await holdsSomethingElse(target);
+    // Copied again while that was read.
+    if (copied !== target) return;
+    if (other) {
+      forget();
+      return;
+    }
   }
   try {
     await navigator.clipboard.writeText("");
@@ -81,7 +91,7 @@ async function clear(target: Copied) {
 export async function copySecret(secret: string, ttlMs: number = COPIED_SECRET_TTL_MS): Promise<void> {
   await navigator.clipboard.writeText(secret);
   forget();
-  const target: Copied = { digest: digestOf(secret), timer: null };
+  const target: Copied = { digest: digestOf(secret), timer: null, unreadable: false };
   target.timer = setTimeout(() => void clear(target), ttlMs);
   copied = target;
 }

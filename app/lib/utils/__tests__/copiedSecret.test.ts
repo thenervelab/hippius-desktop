@@ -78,6 +78,9 @@ describe("a copied secret", () => {
 
     clipboard.refuseWrites = false;
     window.dispatchEvent(new Event("pointerdown"));
+    // At once, while the click still counts as one.
+    expect(navigator.clipboard.writeText).toHaveBeenLastCalledWith("");
+    expect(navigator.clipboard.writeText).toHaveBeenCalledTimes(4);
     await vi.waitFor(() => expect(clipboard.text).toBe(""));
   });
 
