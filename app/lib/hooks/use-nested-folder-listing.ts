@@ -17,9 +17,9 @@ interface SyncFileEntry {
   sync_status?: string;
   /** SS58 of whoever uploaded this revision, when the server attributes it. */
   uploaded_by?: string | null;
-  /** Display name beside uploaded_by (hcfs #455). */
+  /** Display name beside uploaded_by. */
   uploaded_by_name?: string | null;
-  /** Uploader email beside uploaded_by (hcfs #455); absent when unknown. */
+  /** Uploader email beside uploaded_by; absent when unknown. */
   uploaded_by_email?: string | null;
   /** The caller's star, on a `/browse` row; absent/null when the server did not say. */
   favorite?: boolean | null;

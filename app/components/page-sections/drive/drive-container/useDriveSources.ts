@@ -67,7 +67,8 @@ export function useDriveSources() {
     regularFilesData,
     isRegularFilesLoading,
     refetchUserFiles,
-    error,
+    // A list already loaded stays up when reading it again fails.
+    error: regularFilesData === undefined ? error : null,
     syncFolderLabels,
     refreshUserFilesCallback,
   };
