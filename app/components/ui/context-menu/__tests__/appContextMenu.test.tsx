@@ -80,7 +80,7 @@ describe("the right-click menu only appears where files live", () => {
     expect(screen.getByText("Upload File")).toBeInTheDocument();
     expect(screen.getByText("New Folder")).toBeInTheDocument();
     expect(screen.queryByText("Upload Folder")).not.toBeInTheDocument();
-    expect(screen.queryByText("Sync a Folder")).not.toBeInTheDocument();
+    expect(screen.queryByText("Sync a folder")).not.toBeInTheDocument();
   });
 
   it("disables upload items when uploadsBlocked without running them", () => {

@@ -1865,10 +1865,10 @@ kind's last mode)
 and "Captures folder…" (the captures drive dialog). The modes come from `offeredModes(kind,
 captureModesAtom)`: Rust's `capture_support.modes` (`supportedModesOf`, set
 by `CaptureHost`), else all three until it has answered. Rendered in
-the folder list's toolbar (`DriveOnboarding`, `size="compact"`, 26px), the
-in-drive toolbar (`DriveHeader`, every drive, a Viewer's shared drive included:
-a capture is filed in the capture drive, not the open one) and the sidebar's New
-menu, which is where Overview has it (`NewMenuCapture`; never in the
+the toolbar over the captures themselves on the Captures page (`DriveHeader` on
+a pinned page) and its empty states. My Drive has no capture buttons of its own,
+in its list or in an open drive: the sidebar's New menu offers both
+kinds on every page (`NewMenuCapture`; never in the
 shared home `PageHeader`, which Billing, Referrals and Plans use too). Labels show at `@[52rem]` of the app's scroll
 `@container`; below it the buttons are an icon and the chevron, named by
 `aria-label` + `title`.
@@ -1882,22 +1882,23 @@ trigger, so no menu opens. The reason is `capture_support.recordingUnavailable`
 disable it. The capture bar's Record modes and Settings show the same line. The tray popover has its labelled Capture button
 (`TrayCaptureButton`, opens the bar on the last mode; its slot is held while
 support is asked). Mode names and icons come from `app/lib/capture/modes.ts`.
-Settings › Screenshots & Recording (section `capture`, after Sync & Storage,
+Settings › Screenshots & Recording (section `capture`, after Synced folders,
 shown where `useCaptureAvailability` is `available`, kept while `unknown`) holds every
 capture setting: `CaptureShortcutSetting` per kind, the captures folder,
 `EditedImageSetting`, and `CaptureOptionsSetting` (copy link, open link,
 recording countdown, system audio, read fresh through `capture_get_options`
-before each `capture_set_options`, once for the tab by `useCaptureChoices`). Layout:
-four labelled groups (`SettingGroup` = `SettingsCard` + hairline rows,
-`SettingRow` = icon chip, title, one line, control at the right edge), in
+before each `capture_set_options`, once for the section by `useCaptureChoices`).
+How long links last is the one that is not there: it is in General
+(`LinkExpirySetting`), because it also covers links made without a capture. Layout:
+four labelled groups of rows (`SettingGroup`, `SettingRow`), in
 order Shortcuts (Record's row first), Saving (captures folder with "Show in
 Finder" / "Show in folder" only for a drive synced here, Desktop copy,
 `EditedImageSetting`), Sharing (copy link, preview, tracking), Recording
 (countdown, system audio; absent where this computer cannot record). A
 setting that only means something while another is on ("Include
 recordings", "Open the link in your browser") is a `sub` row: indented
-under its parent's words, with its own icon and the same background as
-every row (a bare, tinted row read as broken in dark mode). A grid of equal cards was tried and read as having no
+under its parent, with the same background as every row (a tinted row
+read as broken in dark mode). A grid of equal cards was tried and read as having no
 starting point. Pinned by `CaptureSettingsTab.test.tsx` ("puts every
 setting in its group") and
 `CaptureButtons.test.tsx`, `drive/__tests__/captureButtonsPlacement.test.tsx`,

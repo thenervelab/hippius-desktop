@@ -37,7 +37,7 @@ import { useCopyLinkItem } from "../useCopyExistingLink";
 import { linkPathFor } from "../existingLink";
 import SelectionActionBar from "../SelectionActionBar";
 import TableActionMenu, { menuGroups } from "@/app/components/ui/alt-table/TableActionMenu";
-import { editImageItems } from "../fileMenuItems";
+import { editImageItems, selectMenuItems } from "../fileMenuItems";
 import { useCaptureAvailability } from "@/app/lib/capture/useCaptureAvailability";
 import MoveCard from "../move/MoveCard";
 import { useDriveMove } from "../move/DriveMoveProvider";
@@ -130,7 +130,7 @@ const CardView: FC<CardViewProps> = ({
   const { getParam } = useUrlParams();
   const driveRoute = useDriveRoute();
   const { basePath } = driveRoute;
-  const { isSelectionMode, selectedFiles } = useFileSelection();
+  const { isSelectionMode, selectedFiles, selectFromMenu } = useFileSelection();
   const { onCardClick } = useCardModifierSelect(files);
   const driveMove = useDriveMove();
   const currentFolder = normalizePath(currentSubfolderPath);
@@ -441,6 +441,10 @@ const CardView: FC<CardViewProps> = ({
                               },
                             }]
                               : []),
+                            ...selectMenuItems(file, () => {
+                              setOpenMenuIndex(null);
+                              selectFromMenu(file);
+                            }),
                             ],
                             [
                             // Cloud-only FOLDER rows have no zip-export source;
@@ -578,8 +582,9 @@ const CardView: FC<CardViewProps> = ({
 
                                       // Close the menu
                                       setOpenMenuIndex(null);
-                                      // Ticks the card; the selection bar
-                                      // deletes (`useDeleteMenuAction`).
+                                      // To Trash at once, or ticks the card
+                                      // where the delete is permanent
+                                      // (`useDeleteMenuAction`).
                                       deleteMenu.run(file);
                                     },
                                     variant: "destructive" as const,

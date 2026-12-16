@@ -173,7 +173,7 @@ export const navSections: NavSection[] = [
       // Last, as in the design. It opens Settings where the account menu does.
       {
         label: "Settings",
-        path: "/settings?section=sync",
+        path: "/settings",
         icon: <Settings2 className={ICON_CLASS} strokeWidth={1.5} />,
       },
     ],

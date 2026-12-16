@@ -110,7 +110,7 @@ export default function CreateWorkspaceForm({ client, onCreated, onCancel, idPre
 
       <div>
         <label htmlFor={`${idPrefix}-topic`} className={dialogLabelClassName}>
-          Description <span className="font-normal text-grey-60 dark:text-grey-dark-700">(optional)</span>
+          Description <span className="font-normal text-drive-text-muted">(optional)</span>
         </label>
         <Input
           id={`${idPrefix}-topic`}
@@ -131,16 +131,16 @@ export default function CreateWorkspaceForm({ client, onCreated, onCancel, idPre
           {channels.map((channel) => (
             <li
               key={channel}
-              className="inline-flex h-7 items-center gap-1 rounded-md border border-grey-80 bg-grey-light-600 pl-2 pr-1 text-xs font-medium text-grey-10 dark:border-black-300 dark:bg-black-primary-bg dark:text-grey-light-100"
+              className="inline-flex h-7 items-center gap-1 rounded-md border border-drive-border bg-drive-muted pl-2 pr-1 text-xs font-medium text-drive-text"
             >
-              <Hash className="size-3 text-grey-60 dark:text-grey-dark-700" aria-hidden />
+              <Hash className="size-3 text-drive-text-muted" aria-hidden />
               {channel}
               <button
                 type="button"
                 onClick={() => setChannels((list) => list.filter((c) => c !== channel))}
                 disabled={submitting || channels.length === 1}
                 aria-label={`Remove #${channel}`}
-                className="ml-0.5 inline-flex size-4 items-center justify-center rounded text-grey-60 outline-none hover:bg-grey-80 hover:text-grey-10 focus-visible:ring-2 focus-visible:ring-primary-50 disabled:opacity-40 dark:text-grey-dark-700 dark:hover:bg-black-500 dark:hover:text-grey-light-100 dark:focus-visible:ring-primary-40"
+                className="ml-0.5 inline-flex size-4 items-center justify-center rounded text-drive-text-muted outline-none hover:bg-drive-border hover:text-drive-text focus-visible:ring-2 focus-visible:ring-drive-accent disabled:opacity-40"
               >
                 <X className="size-3" aria-hidden />
               </button>
@@ -164,13 +164,13 @@ export default function CreateWorkspaceForm({ client, onCreated, onCancel, idPre
             maxLength={64}
             disabled={submitting}
             wrapperClassName="min-h-9 flex-1 items-center"
-            startAdornment={<Hash className="size-3.5 text-grey-60 dark:text-grey-dark-700" aria-hidden />}
+            startAdornment={<Hash className="size-3.5 text-drive-text-muted" aria-hidden />}
           />
           <Button
             type="button"
             variant="ghost"
             size="icon"
-            className="size-9 shrink-0 text-grey-60 hover:text-grey-10 dark:text-grey-dark-700 dark:hover:text-grey-light-100"
+            className="size-9 shrink-0 text-drive-text-muted hover:text-drive-text"
             aria-label="Add channel"
             onClick={commitDraft}
             disabled={submitting || !channelDraft.trim()}
@@ -187,7 +187,7 @@ export default function CreateWorkspaceForm({ client, onCreated, onCancel, idPre
           {!submitting ? <ArrowRight className="size-[18px]" strokeWidth={2} aria-hidden /> : null}
         </Button>
         {status ? (
-          <p role="status" className="text-center text-xs text-grey-60 dark:text-grey-dark-700">
+          <p role="status" className="text-center text-xs text-drive-text-muted">
             {status}
           </p>
         ) : null}

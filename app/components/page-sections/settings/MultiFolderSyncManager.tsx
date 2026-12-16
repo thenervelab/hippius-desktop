@@ -13,6 +13,7 @@ import { useRefreshWhileSyncing } from "@/app/lib/hooks/useRefreshWhileSyncing";
 import { toast } from "sonner";
 import { useWalletAuth } from "@/app/lib/wallet-auth-context";
 import type { SyncFolder, RemoteFolder } from "@/app/lib/types/sync-folder";
+import { fetchSyncFoldersWithStats } from "@/app/lib/tauri/syncFolders";
 import { AddLocalFolderDialog } from "./AddLocalFolderDialog";
 import { removeSyncPath } from "@/app/lib/utils/syncPathUtils";
 import { errorMessage } from "@/app/lib/utils/errorUtils";
@@ -41,6 +42,7 @@ import {
 } from "@/app/lib/global-atoms/unpinAtoms";
 import { appStore } from "@/lib/store/jotaiStore";
 import { useRouter } from "next/navigation";
+import { RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import FolderList from "@/components/page-sections/drive/folder-list/FolderList";
 import FolderListEmptyState from "@/components/page-sections/drive/folder-list/FolderListEmptyState";
@@ -61,10 +63,6 @@ import {
   ExclusionsDialog,
 } from "./multi-folder-sync";
 
-export default function MultiFolderSyncManager() {
-  const { polkadotAddress, getMnemonic } = useWalletAuth();
-  const queryClient = useQueryClient();
-  const driveStatuses = useAtomValue(driveStatusesAtom);
 /**
  * The identifier the Drive page opens a row by.
  *
@@ -77,6 +75,11 @@ function openTarget(row: FolderRow): string {
   return row.local?.id ?? row.folderName;
 }
 
+/** The drives on this computer and on the account: Settings > Synced folders. */
+export default function MultiFolderSyncManager() {
+  const { polkadotAddress, getMnemonic } = useWalletAuth();
+  const queryClient = useQueryClient();
+  const driveStatuses = useAtomValue(driveStatusesAtom);
   const router = useRouter();
   const sharedDriveRoles = useSharedDriveRoles();
   const sharedDrivesInPlan = useSharedDrivesInPlan();
@@ -119,6 +122,9 @@ function openTarget(row: FolderRow): string {
     ),
   );
   const [isLoading, setIsLoading] = useState(true);
+  // The last read failed, the server's half of it included: an empty list is
+  // then "not known", never "no drives".
+  const [loadFailed, setLoadFailed] = useState(false);
   const [showAddDialog, setShowAddDialog] = useState(false);
 
   // Remove folder dialog state. `mode: "leave"` is the member-drive
@@ -197,54 +203,14 @@ function openTarget(row: FolderRow): string {
       // poll. Only the initial / user-action loads show the skeleton.
       if (!opts?.silent) setIsLoading(true);
 
-      // Single Rust call: fetches local paths + remote folders, joins data,
-      // determines status, filters, and sorts. No business logic in TypeScript.
-      const result = await invoke<{
-        local: Array<{
-          id: string;
-          folderName: string;
-          localPath: string;
-          status: string;
-          fileCount: number | null;
-          totalBytes: number | null;
-          lastModified: number | null;
-          ownerSs58: string | null;
-        }>;
-        remote: Array<{
-          folderName: string;
-          deviceName: string;
-          fileCount: number;
-          totalBytes: number;
-          lastModified: number;
-          origin: { kind: "locallyRemoved" } | { kind: "otherDevice" };
-        }>;
-      }>("get_sync_folders_with_stats", { accountId: polkadotAddress });
-
-      const localFolders: SyncFolder[] = result.local.map((f) => ({
-        id: f.id,
-        folderName: f.folderName,
-        localPath: f.localPath,
-        isLocal: true,
-        status: f.status as "syncing" | "paused",
-        fileCount: f.fileCount ?? undefined,
-        totalBytes: f.totalBytes ?? undefined,
-        lastModified: f.lastModified ?? undefined,
-        ownerSs58: f.ownerSs58 ?? undefined,
-      }));
-
-      const remoteFoldersData: RemoteFolder[] = result.remote.map((f) => ({
-        folderName: f.folderName,
-        deviceName: f.deviceName,
-        fileCount: f.fileCount,
-        totalBytes: f.totalBytes,
-        lastModified: f.lastModified,
-        origin: f.origin,
-      }));
-
-      setSyncFolders(localFolders);
-      setRemoteFolders(remoteFoldersData);
+      // One Rust call for both halves, the same read as the Drive page's list.
+      const { local, remote, remoteFailed } = await fetchSyncFoldersWithStats(polkadotAddress);
+      setSyncFolders(local);
+      setRemoteFolders(remote);
+      setLoadFailed(remoteFailed);
     } catch (error) {
       console.error("Failed to load folders:", error);
+      setLoadFailed(true);
       // A background poll failure must stay quiet — only the visible
       // initial / user-action load surfaces a toast.
       if (!opts?.silent) toast.error("Failed to load sync folders");
@@ -570,10 +536,8 @@ function openTarget(row: FolderRow): string {
   return (
     <>
       <div className="flex flex-col gap-4 w-full">
-        {/* The same list the Drive page shows — one component so the two
-            cannot drift while it is still open whether Settings keeps a
-            folder list at all. Opening a row leaves Settings for the Drive
-            page, which is where a folder's contents live. */}
+        {/* The same list the Drive page shows. Opening a row leaves Settings
+            for the Drive page, which is where a folder's contents live. */}
         <FolderList
           rolesByLabel={sharedDriveRoles}
           sharingByLabel={ownDriveSharing}
@@ -586,12 +550,8 @@ function openTarget(row: FolderRow): string {
           rows={folderRows}
           isLoading={isLoading}
           headerAction={
-            <Button
-              variant="defaultStable"
-              size="auto"
-              onClick={() => setShowAddDialog(true)}
-              className="h-[26px] rounded-[6px] px-2.5 text-[12px] font-medium"
-            >
+            <Button variant="secondary" size="xs" onClick={() => setShowAddDialog(true)}>
+              <RefreshCw className="size-4" strokeWidth={1.75} />
               {SYNC_FOLDER_LABEL}
             </Button>
           }
@@ -636,6 +596,7 @@ function openTarget(row: FolderRow): string {
               onBrowseRemote: (folder) => void handleBrowseFolder(folder),
             })
           }
+          onRetry={loadFailed ? () => void loadFolders() : undefined}
           emptyState={
             <FolderListEmptyState onSyncFolder={() => setShowAddDialog(true)} />
           }
