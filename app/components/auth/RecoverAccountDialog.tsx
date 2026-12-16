@@ -62,7 +62,7 @@ type Step = "input" | "select" | "running" | "done";
 /** The line under the title on each step; the last two say it in the body. */
 const STEP_SUBTITLE: Record<Step, string | undefined> = {
   input:
-    "Paste the 12 words you backed up: your recovery seed or access key. We'll find the account and download its files to a folder you choose.",
+    "Enter your 12-word recovery seed. We'll find the account and download its files to a folder you choose.",
   select: "Choose the account to recover and where to save its files.",
   running: undefined,
   done: undefined,
@@ -141,7 +141,7 @@ export function RecoverAccountDialog({
   const handleFindAccounts = async () => {
     const phrase = mnemonic.trim();
     if (!phrase) {
-      setError("Enter your recovery seed or access key.");
+      setError("Enter your recovery seed.");
       return;
     }
     const asked = session.current;
@@ -152,7 +152,7 @@ export function RecoverAccountDialog({
       if (asked !== session.current) return;
       if (found.length === 0) {
         setError(
-          "We found no account to recover with these words. If they are your access key, close this and choose Continue with access key. If they are your recovery seed, open Hippius on a computer where you're still signed in, then try again here."
+          "No account found for these words. If they are your access key, close this and choose Continue with access key. If they are your recovery seed, open Hippius on a computer where you're still signed in, then try again here."
         );
         return;
       }
@@ -240,8 +240,8 @@ export function RecoverAccountDialog({
             <textarea
               value={mnemonic}
               onChange={(e) => setMnemonic(e.target.value)}
-              placeholder="Enter or paste your 12 words"
-              aria-label="Recovery seed or access key"
+              placeholder="Your 12-word recovery seed"
+              aria-label="Recovery seed"
               rows={3}
               autoComplete="off"
               autoCorrect="off"
