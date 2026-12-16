@@ -14,11 +14,11 @@ const key = (k: string, mods: Partial<Record<"metaKey" | "ctrlKey" | "altKey" | 
 });
 
 describe("delete shortcuts", () => {
-  it("are Finder's on a Mac", () => {
+  it("are Finder's on a Mac, and Delete", () => {
     expect(shortcutAction(key("Backspace", { metaKey: true }), true)).toBe("trash");
     expect(shortcutAction(key("Backspace", { metaKey: true, altKey: true }), true)).toBe("forever");
     expect(shortcutAction(key("Backspace"), true)).toBeNull();
-    expect(shortcutAction(key("Delete"), true)).toBeNull();
+    expect(shortcutAction(key("Delete"), true)).toBe("trash");
   });
 
   it("are Delete and Shift+Delete elsewhere", () => {

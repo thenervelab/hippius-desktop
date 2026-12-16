@@ -20,8 +20,8 @@ const COLUMN_LINES =
 export const FILE_TABLE_HEADER_CELL_CLASS = `sticky top-0 z-10 h-9 bg-drive-surface px-2 pb-0 pt-1.5 align-top ${COLUMN_LINES} text-body-04 font-medium text-drive-text-faint after:pointer-events-none after:absolute after:inset-x-0 after:top-[30px] after:h-px after:bg-drive-border`;
 
 /**
- * Where a name starts in its cell: past the 17px rail (a folder's chevron, or
- * the checkbox while picking rows) and its 8px gap. The heading's label lines
+ * Where a name starts in its cell: past the 17px rail of a folder's chevron and
+ * its 8px gap. The heading's label lines
  * up with the icons under it.
  */
 export const FILE_TABLE_NAME_START_PX = 25;
@@ -40,8 +40,12 @@ const ROW_FILL =
 /** The two bands rows alternate between, on through the rows of an open folder. */
 export const FILE_TABLE_STRIPE_CLASS = `odd:[--row-fill:var(--drive-overlay)] even:[--row-fill:var(--drive-canvas)] ${ROW_FILL}`;
 
-/** Body row: striped, with the hover fill. `group/row` shows the menu's dots. */
-export const FILE_TABLE_ROW_CLASS = `group/row border-b-0 ${FILE_TABLE_STRIPE_CLASS} hover:[--row-fill:var(--drive-method-hover)]`;
+/**
+ * Body row: striped, with the hover fill. `group/row` shows the menu's dots,
+ * a row the keyboard is on and has not picked is filled like a hovered one, and
+ * a row scrolled to stops below the headings.
+ */
+export const FILE_TABLE_ROW_CLASS = `group/row scroll-mt-9 rounded-lg border-b-0 outline-none ${FILE_TABLE_STRIPE_CLASS} hover:[--row-fill:var(--drive-method-hover)] focus-visible:[--row-fill:var(--drive-method-hover)]`;
 
 /** A picked row. Important because the stripes and the hover outrank it. */
 export const FILE_TABLE_ROW_SELECTED_CLASS = "![--row-fill:var(--drive-row-selected)]";

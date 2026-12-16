@@ -24,7 +24,7 @@ vi.mock("@/app/lib/wallet-auth-context", () => ({ useWalletAuth: () => ({ polkad
 const selectFile = vi.hoisted(() => vi.fn());
 const trashNow = vi.hoisted(() => vi.fn());
 vi.mock("@/app/contexts/FileSelectionContext", () => ({
-  useFileSelection: () => ({ enterSelectionModeAndSelectFile: selectFile, trashNowRef: { current: trashNow } }),
+  useFileSelection: () => ({ replaceSelection: selectFile, trashNowRef: { current: trashNow } }),
 }));
 vi.mock("../FileViewerThumbnailStrip", () => ({ default: () => null }));
 vi.mock("../FileViewerTitle", () => ({ default: () => null }));
@@ -108,7 +108,7 @@ describe("the viewer's delete", () => {
     show(true, onClose, true);
     chooseFromMoreMenu("Delete forever");
     expect(onClose).toHaveBeenCalled();
-    expect(selectFile).toHaveBeenCalledWith(remoteFile);
+    expect(selectFile).toHaveBeenCalledWith([remoteFile]);
     expect(trashNow).not.toHaveBeenCalled();
     expect(vi.mocked(invoke).mock.calls.map(([cmd]) => cmd)).not.toContain("move_to_trash");
   });

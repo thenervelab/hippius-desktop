@@ -31,9 +31,10 @@ export default function ResponsiveContent({
     // to the shell's MainColumn around this, so the top bar moves with it.
     <div className="flex min-h-0 w-full flex-1 overflow-hidden">
       <main className="flex h-full w-full flex-col overflow-hidden">
-        {/* System alerts: sticky so they stay visible while scrolling, with
-            room under the last one when there is any. */}
-        <div className="sticky top-0 z-30 px-3 [&:has(section)]:pb-3">
+        {/* System alerts: sticky so they stay visible while scrolling. 14px
+            between them and to the page, the gap its cards have; nothing at
+            all while there is none. */}
+        <div className="sticky top-0 z-30 flex flex-col gap-3.5 px-3 [&:has(section)]:pb-3.5">
           <OfflineBanner />
           <ConflictsBanner />
           <MassDeleteBanner />
@@ -46,7 +47,7 @@ export default function ResponsiveContent({
               the sticky toolbar makes it visible on every authenticated
               route — the previous FilesContainer-only mount missed
               users whose last-visited page was /wallet, /billing, etc. */}
-          <SyncReauthRequiredAlert className="mt-2" />
+          <SyncReauthRequiredAlert />
         </div>
 
         {/* Scrollable content area — serves as container query context */}
