@@ -28,7 +28,12 @@ import { cn } from "@/lib/utils";
  * Sections made of `SettingGroup`s, which run their rules across the page
  * and bring their own padding. The others still bring cards.
  */
-const RULED_SECTIONS: ReadonlySet<SettingsSection> = new Set<SettingsSection>(["general"]);
+const RULED_SECTIONS: ReadonlySet<SettingsSection> = new Set<SettingsSection>([
+  "general",
+  "notifications",
+  "security",
+  "devices",
+]);
 
 /**
  * Each section's heading, the same name as its sidebar entry, with at most

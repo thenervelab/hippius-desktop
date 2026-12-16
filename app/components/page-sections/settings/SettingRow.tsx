@@ -49,7 +49,9 @@ export function SettingGroup({
   );
 }
 
-const ROW_CLASS = "flex w-full min-w-0 flex-wrap items-center justify-between gap-x-6 gap-y-3 py-3.5 first:pt-0 last:pb-0";
+/** A row's box, for a list that draws its own rows (Devices). */
+export const SETTING_ROW_CLASS =
+  "flex w-full min-w-0 flex-wrap items-center justify-between gap-x-6 gap-y-3 py-3.5 first:pt-0 last:pb-0";
 
 /**
  * A setting: its name over one line of what it does, and its control at the
@@ -88,7 +90,7 @@ export function SettingRow({
       role={group ? "group" : undefined}
       aria-label={group && typeof title === "string" ? title : undefined}
       data-setting-row={sub ? "sub" : "top"}
-      className={cn(ROW_CLASS, sub && "pl-6")}
+      className={cn(SETTING_ROW_CLASS, sub && "pl-6")}
     >
       <div className="flex min-w-0 flex-1 basis-[240px] items-start gap-3">
         {icon && <SettingIcon tone={tone}>{icon}</SettingIcon>}
@@ -129,7 +131,7 @@ export function SettingLoadError({
   retrying?: boolean;
 }) {
   return (
-    <div role="alert" className={ROW_CLASS}>
+    <div role="alert" className={SETTING_ROW_CLASS}>
       <p className="text-body-03 text-drive-text">{children}</p>
       <Button type="button" variant="secondary" size="xs" onClick={onRetry} disabled={retrying}>
         <RotateCw aria-hidden className={cn("size-3.5", retrying && "animate-spin motion-reduce:animate-none")} />
@@ -144,7 +146,7 @@ export function SettingRowsSkeleton({ rows = 1, label = "Loading" }: { rows?: nu
   return (
     <div role="status" aria-busy="true" aria-label={label} className="divide-y divide-drive-border">
       {Array.from({ length: rows }, (_, i) => (
-        <div key={i} className={ROW_CLASS}>
+        <div key={i} className={SETTING_ROW_CLASS}>
           <div className="flex min-w-0 flex-col gap-2 py-1">
             <SkeletonBlock className="h-4 w-44 max-w-full" />
             <SkeletonBlock className="h-3 w-64 max-w-full" />
