@@ -50,7 +50,8 @@ export function isExpectedNoSessionError(e: unknown): boolean {
 /**
  * Error kinds whose Rust `message` is written as user-facing copy
  * (`AppError::SessionRejected`, `AppError::KeychainUnavailable`,
- * `AppError::UntrustedPaymentLink` in `src-tauri/src/error.rs`), so a screen
+ * `AppError::UntrustedPaymentLink`, `AppError::PaymentLinkMissing`,
+ * `AppError::PlanRefused` in `src-tauri/src/error.rs`), so a screen
  * can show it as is. A kind added here must have a `#[error]` string that is
  * a full sentence for the user, not a technical description.
  */
@@ -58,6 +59,8 @@ const USER_COPY_KINDS: ReadonlySet<string> = new Set([
   "SessionRejected",
   "KeychainUnavailable",
   "UntrustedPaymentLink",
+  "PaymentLinkMissing",
+  "PlanRefused",
 ]);
 
 /** Copy for any other failed load: no cause the user can act on. */
@@ -66,7 +69,7 @@ export const GENERIC_LOAD_FAILURE =
 
 /**
  * True when the error names something the user can act on (sign in again,
- * unlock the keychain, retry a refused payment page) and its Rust `message`
+ * unlock the keychain, retry a refused or missing payment page) and its Rust `message`
  * says so. By `kind` only.
  */
 export function hasUserFacingCopy(e: unknown): boolean {

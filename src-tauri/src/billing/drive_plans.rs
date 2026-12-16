@@ -9,7 +9,9 @@
 //!
 //! Every command forwards the API's JSON as-is, except that the catalogue
 //! gains `included_people` per sharing plan ([`with_included_people`]) and
-//! the card checkout's `checkout_url` must pass the payment-link check. The
+//! the card checkout's `checkout_url` must pass the payment-link check. A
+//! refused write reaches the frontend as its reason only
+//! ([`plan_write_error`]), never as the raw status line and body. The
 //! shapes are owned by the frontend's `drive-plans.ts`, the same file the
 //! console uses, so the two clients cannot drift on what a plan or a
 //! subscription looks like.
@@ -84,8 +86,19 @@ pub async fn subscribe_drive_plan(
     plan: String,
     period: Option<String>,
 ) -> Result<Value, AppError> {
+    subscribe_drive_plan_with(&client(&state)?, &account_id, plan, period).await
+}
+
+/// [`subscribe_drive_plan`] against a given client, so a refusal's path to
+/// the screen is testable against a mock API without a Tauri runtime.
+pub async fn subscribe_drive_plan_with(
+    client: &ApiClient,
+    account_id: &SessionAccount,
+    plan: String,
+    period: Option<String>,
+) -> Result<Value, AppError> {
     let body = json!({ "plan": plan, "period": period.unwrap_or_else(|| "monthly".into()) });
-    Ok(client(&state)?.post::<Value, _>(SUBSCRIPTION, &body, &account_id).await?)
+    client.post::<Value, _>(SUBSCRIPTION, &body, account_id).await.map_err(plan_write_error)
 }
 
 /// Upgrade or downgrade an existing plan. Refused if usage exceeds the target.
@@ -96,16 +109,30 @@ pub async fn change_drive_plan(
     plan: String,
     period: Option<String>,
 ) -> Result<Value, AppError> {
+    change_drive_plan_with(&client(&state)?, &account_id, plan, period).await
+}
+
+/// [`change_drive_plan`] against a given client (see [`subscribe_drive_plan_with`]).
+pub async fn change_drive_plan_with(
+    client: &ApiClient,
+    account_id: &SessionAccount,
+    plan: String,
+    period: Option<String>,
+) -> Result<Value, AppError> {
     let body = json!({ "plan": plan, "period": period.unwrap_or_else(|| "monthly".into()) });
-    Ok(client(&state)?.patch::<Value, _>(SUBSCRIPTION, &body, &account_id).await?)
+    client.patch::<Value, _>(SUBSCRIPTION, &body, account_id).await.map_err(plan_write_error)
 }
 
 /// Cancel, returning the account to the free plan. Store-billed plans are
 /// refused with a 409 and have to be cancelled where they were bought.
 #[tauri::command]
 pub async fn cancel_drive_subscription(state: tauri::State<'_, AppState>, account_id: SessionAccount) -> Result<(), AppError> {
-    client(&state)?.delete(SUBSCRIPTION, &account_id).await?;
-    Ok(())
+    cancel_drive_subscription_with(&client(&state)?, &account_id).await
+}
+
+/// [`cancel_drive_subscription`] against a given client (see [`subscribe_drive_plan_with`]).
+pub async fn cancel_drive_subscription_with(client: &ApiClient, account_id: &SessionAccount) -> Result<(), AppError> {
+    client.delete(SUBSCRIPTION, account_id).await.map_err(plan_write_error)
 }
 
 /// Pay a plan by card. The API answers with a Stripe Checkout URL; the plan
@@ -145,9 +172,45 @@ pub async fn start_drive_card_checkout_with(
         "payment": "card",
         "return_to": return_to,
     });
-    let mut out = client.post::<Value, _>(SUBSCRIPTION, &body, account_id).await?;
+    let mut out = client.post::<Value, _>(SUBSCRIPTION, &body, account_id).await.map_err(plan_write_error)?;
     crate::billing::payment_link::check_payment_link_field(&mut out, "checkout_url")?;
     Ok(out)
+}
+
+/// Statuses on which the Drive API refuses a plan write for a reason of the
+/// account's own: 400 (a stale or invalid request), 402 (the balance does not
+/// cover the plan), 409 (a plan already exists, files do not fit a smaller
+/// plan, or the plan is billed by a store), 422. 401 and 403 are left to the
+/// session rule in `From<ApiError> for AppError`; 5xx stays a server failure.
+const PLAN_REFUSAL_STATUSES: [u16; 4] = [400, 402, 409, 422];
+
+/// Longest refusal reason passed to the screen; anything longer is not a
+/// sentence written for the user.
+const MAX_REFUSAL_CHARS: usize = 300;
+
+/// The error a plan write reaches the frontend as. A refusal whose body
+/// carries the API's `detail` sentence becomes [`AppError::PlanRefused`]
+/// with that sentence, the reason the console shows for the same answer.
+/// Every other failure converts as usual, so the screen keeps its own
+/// generic text and never shows a status line or a raw body.
+pub(crate) fn plan_write_error(err: ApiError) -> AppError {
+    if let ApiError::Http { status, body } = &err
+        && PLAN_REFUSAL_STATUSES.contains(status)
+        && let Some(reason) = refusal_detail(body)
+    {
+        return AppError::PlanRefused(reason);
+    }
+    err.into()
+}
+
+/// The `detail` of a refusal body (`{"detail": "..."}`) when it reads as
+/// one plain sentence: non-empty, at most [`MAX_REFUSAL_CHARS`], no control
+/// characters, not markup.
+fn refusal_detail(body: &str) -> Option<String> {
+    let parsed: Value = serde_json::from_str(body).ok()?;
+    let detail = parsed.get("detail")?.as_str()?.trim();
+    let plain = !detail.is_empty() && detail.chars().count() <= MAX_REFUSAL_CHARS && !detail.chars().any(char::is_control) && !detail.contains('<');
+    plain.then(|| detail.to_owned())
 }
 
 /// Progress of a card checkout: pending, paid (minting), fulfilled or failed.
@@ -175,6 +238,51 @@ pub async fn get_drive_subscription_history(state: tauri::State<'_, AppState>, a
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn http(status: u16, body: &str) -> ApiError {
+        ApiError::Http {
+            status,
+            body: body.to_owned(),
+        }
+    }
+
+    /// The API's own reason for refusing a plan write reaches the screen, as
+    /// it does in the console: a short balance, files that do not fit.
+    #[test]
+    fn a_refusal_with_a_reason_carries_only_that_reason() {
+        for status in PLAN_REFUSAL_STATUSES {
+            let err = plan_write_error(http(status, r#"{"detail": "  Your usage exceeds the target plan.  "}"#));
+            match err {
+                AppError::PlanRefused(reason) => assert_eq!(reason, "Your usage exceeds the target plan."),
+                other => panic!("{status}: {other:?}"),
+            }
+        }
+    }
+
+    /// No readable sentence, a session problem, a 403 or a server failure:
+    /// never `PlanRefused`, so the screen keeps its own text.
+    #[test]
+    fn anything_else_is_not_a_plan_refusal() {
+        let long = format!(r#"{{"detail": "{}"}}"#, "x".repeat(MAX_REFUSAL_CHARS + 1));
+        for body in [
+            "",
+            "not json",
+            r#"{"detail": ""}"#,
+            r#"{"detail": 42}"#,
+            r#"{"plan": ["Unknown plan."]}"#,
+            r#"{"detail": "line one\nline two"}"#,
+            r#"{"detail": "<html>bad gateway</html>"}"#,
+            long.as_str(),
+        ] {
+            let err = plan_write_error(http(409, body));
+            assert!(matches!(err, AppError::Api { status: 409, .. }), "{body}: {err:?}");
+        }
+        let reason = r#"{"detail": "Nope."}"#;
+        assert!(matches!(plan_write_error(http(401, reason)), AppError::SessionRejected));
+        assert!(matches!(plan_write_error(http(403, reason)), AppError::Api { status: 403, .. }));
+        assert!(matches!(plan_write_error(http(502, reason)), AppError::Api { status: 502, .. }));
+        assert!(matches!(plan_write_error(ApiError::NoToken), AppError::SessionRejected));
+    }
 
     #[test]
     fn each_sharing_plan_says_how_many_people_it_includes() {

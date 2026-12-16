@@ -81,15 +81,26 @@ fn is_payment_host(host: &str) -> bool {
 /// Check the payment link at `body[field]` in an API response that is
 /// otherwise forwarded as-is, and replace it with its checked form.
 ///
-/// An absent or `null` field passes untouched: the frontend already treats a
-/// response without a link as "nothing to open". Any other non-string value
-/// is refused, since the frontend would otherwise coerce it to a string.
+/// Every caller asked the API for a page to open, so an answer without one
+/// (no field, `null`, an empty or blank string, or no JSON object at all) is
+/// [`AppError::PaymentLinkMissing`]: passed through, the button the user
+/// pressed would do nothing and say nothing. Any other non-string value is
+/// refused as untrusted, since the frontend would otherwise coerce it to a
+/// string.
 pub fn check_payment_link_field(body: &mut Value, field: &str) -> Result<(), AppError> {
     let Some(obj) = body.as_object_mut() else {
-        return Ok(());
+        warn!(field, reason = "not an object", "The billing API answered without a payment link");
+        return Err(AppError::PaymentLinkMissing);
     };
     match obj.get(field) {
-        None | Some(Value::Null) => Ok(()),
+        None | Some(Value::Null) => {
+            warn!(field, reason = "absent", "The billing API answered without a payment link");
+            Err(AppError::PaymentLinkMissing)
+        }
+        Some(Value::String(raw)) if raw.trim().is_empty() => {
+            warn!(field, reason = "empty", "The billing API answered without a payment link");
+            Err(AppError::PaymentLinkMissing)
+        }
         Some(Value::String(raw)) => {
             let checked = checked_payment_url(raw)?;
             obj.insert(field.to_string(), Value::String(checked.into()));
@@ -192,12 +203,24 @@ mod tests {
         ));
     }
 
+    /// An answer with no page to open is its own error, never a silent `Ok`
+    /// the frontend would read as "nothing to do".
     #[test]
-    fn a_response_without_a_link_passes_untouched() {
-        for body in [json!({}), json!({ "checkout_url": null }), json!([]), json!("x")] {
+    fn a_response_without_a_link_is_missing() {
+        for body in [
+            json!({}),
+            json!({ "intent_id": "i1" }),
+            json!({ "checkout_url": null }),
+            json!({ "checkout_url": "" }),
+            json!({ "checkout_url": "   " }),
+            json!([]),
+            json!("x"),
+        ] {
             let mut forwarded = body.clone();
-            check_payment_link_field(&mut forwarded, "checkout_url").unwrap();
-            assert_eq!(forwarded, body);
+            match check_payment_link_field(&mut forwarded, "checkout_url") {
+                Err(AppError::PaymentLinkMissing) => {}
+                other => panic!("{body} must be PaymentLinkMissing, got {other:?}"),
+            }
         }
     }
 }

@@ -97,6 +97,22 @@ pub enum AppError {
     #[error("This payment page could not be verified as Stripe's, so it was not opened. Try again, or contact support if this keeps happening.")]
     UntrustedPaymentLink,
 
+    /// The billing API answered a checkout or portal request without a link
+    /// to open, so there is no payment page to send the user to. Its own kind
+    /// (`kind: "PaymentLinkMissing"`) with the user copy as its message, so
+    /// the button that asked for the page says why nothing opened.
+    #[error("The payment page couldn't be started. Try again, or contact support if this keeps happening.")]
+    PaymentLinkMissing,
+
+    /// The Drive plans API refused a plan write (subscribe, change, cancel,
+    /// card checkout) with a reason it writes for the user, such as a balance
+    /// that does not cover the plan or files that do not fit a smaller one.
+    /// Carries that reason only (`billing::drive_plans::plan_write_error`
+    /// vets it), never the status line or the raw body, so the screen can show
+    /// it as the console does. Kind `"PlanRefused"`.
+    #[error("{0}")]
+    PlanRefused(String),
+
     #[error("{0}")]
     NotReady(NotReadyKind),
 
@@ -482,7 +498,7 @@ impl AppError {
     /// forces a decision about its logging tier.
     fn is_expected_precondition(&self) -> bool {
         match self {
-            Self::NotReady(_) | Self::Validation(_) | Self::WrongUnlockPassword | Self::NotFound(_) => true,
+            Self::NotReady(_) | Self::Validation(_) | Self::WrongUnlockPassword | Self::NotFound(_) | Self::PlanRefused(_) => true,
             // `Auth` splits. The boot-gap rejection fires several times on
             // every launch before `restore_session` hydrates, and the
             // frontend documents it as such (`isExpectedNoSessionError`) —
@@ -496,6 +512,7 @@ impl AppError {
             Self::SessionRejected
             | Self::KeychainUnavailable
             | Self::UntrustedPaymentLink
+            | Self::PaymentLinkMissing
             | Self::Db(_)
             | Self::Io(_)
             | Self::Http(_)
@@ -632,6 +649,8 @@ impl Serialize for AppError {
             Self::SessionRejected => "SessionRejected",
             Self::KeychainUnavailable => "KeychainUnavailable",
             Self::UntrustedPaymentLink => "UntrustedPaymentLink",
+            Self::PaymentLinkMissing => "PaymentLinkMissing",
+            Self::PlanRefused(_) => "PlanRefused",
             Self::NotReady(_) => "NotReady",
             Self::Progress(_) => "Progress",
             Self::Lock(_) => "Lock",
@@ -726,11 +745,21 @@ impl From<Box<dyn std::error::Error + Send + Sync>> for AppError {
 }
 
 /// Bridge from the existing [`crate::api::client::ApiError`] type.
+///
+/// A session problem gets the same kinds the indexer gives it, so billing and
+/// every other `ApiClient` screen ask the user to sign in again (or unlock
+/// the keychain) instead of showing a status code: HTTP 401 and a missing
+/// token are `SessionRejected`, a locked keychain is `KeychainUnavailable`.
+/// A 403 stays `Api`: it is a refusal of this request, not of the session,
+/// and reading it as one would send the user round a re-login loop.
 impl From<crate::api::client::ApiError> for AppError {
     fn from(err: crate::api::client::ApiError) -> Self {
+        use crate::api::client::ApiError;
         match err {
-            crate::api::client::ApiError::Http { status, body } => Self::Api { status, body },
-            crate::api::client::ApiError::Other(msg) => Self::Other(msg),
+            ApiError::Http { status: 401, .. } | ApiError::NoToken => Self::SessionRejected,
+            ApiError::KeychainLocked => Self::KeychainUnavailable,
+            ApiError::Http { status, body } => Self::Api { status, body },
+            ApiError::Other(msg) => Self::Other(msg),
         }
     }
 }
@@ -882,6 +911,34 @@ mod tests {
         };
         let app_err = AppError::from(api_err);
         assert!(matches!(app_err, AppError::Api { status: 502, body: _ }));
+    }
+
+    /// An expired or missing session reads as `SessionRejected` on every
+    /// `ApiClient` screen, as it does on the indexer's.
+    #[test]
+    fn api_error_bridge_session_problems_are_session_rejected() {
+        let expired = AppError::from(crate::api::client::ApiError::Http {
+            status: 401,
+            body: "{\"detail\":\"Invalid token.\"}".into(),
+        });
+        assert!(matches!(expired, AppError::SessionRejected), "401: {expired:?}");
+        assert_eq!(serde_json::to_value(&expired).unwrap()["kind"], "SessionRejected");
+
+        let missing = AppError::from(crate::api::client::ApiError::NoToken);
+        assert!(matches!(missing, AppError::SessionRejected), "no token: {missing:?}");
+
+        let locked = AppError::from(crate::api::client::ApiError::KeychainLocked);
+        assert!(matches!(locked, AppError::KeychainUnavailable), "keychain: {locked:?}");
+    }
+
+    /// A 403 or a server failure is not a session problem: it keeps its
+    /// status and never asks the user to sign in again.
+    #[test]
+    fn api_error_bridge_other_statuses_stay_api() {
+        for status in [400u16, 402, 403, 404, 409, 500, 502, 503] {
+            let err = AppError::from(crate::api::client::ApiError::Http { status, body: "x".into() });
+            assert!(matches!(err, AppError::Api { status: s, .. } if s == status), "{status}: {err:?}");
+        }
     }
 
     #[test]
@@ -1120,6 +1177,8 @@ mod tests {
             AppError::SessionRejected,
             AppError::KeychainUnavailable,
             AppError::UntrustedPaymentLink,
+            AppError::PaymentLinkMissing,
+            AppError::PlanRefused("Your balance does not cover this plan.".into()),
             AppError::NotReady(NotReadyKind::ConfigMissing),
             AppError::Progress("tracker".into()),
             AppError::Lock("poisoned".into()),
@@ -1143,6 +1202,8 @@ mod tests {
             "SessionRejected",
             "KeychainUnavailable",
             "UntrustedPaymentLink",
+            "PaymentLinkMissing",
+            "PlanRefused",
             "NotReady",
             "Progress",
             "Lock",

@@ -25,7 +25,17 @@ pub async fn update_notification_settings(
     settings: serde_json::Value,
 ) -> Result<serde_json::Value, AppError> {
     let client = ApiClient::new(state.api_client.clone(), state.pool()?.clone());
+    update_notification_settings_with(&client, &account_id, settings).await
+}
+
+/// [`update_notification_settings`] against a given client, so the error a
+/// failed save reaches the settings screen as is testable against a mock API.
+pub async fn update_notification_settings_with(
+    client: &ApiClient,
+    account_id: &crate::app_state::SessionAccount,
+    settings: serde_json::Value,
+) -> Result<serde_json::Value, AppError> {
     Ok(client
-        .patch::<serde_json::Value, _>("/api/notifications/settings/", &settings, &account_id)
+        .patch::<serde_json::Value, _>("/api/notifications/settings/", &settings, account_id)
         .await?)
 }

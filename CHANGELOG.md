@@ -648,6 +648,7 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 - Setting an unlock password no longer stops drives from opening on this computer.
 - A recovery phrase pasted with extra spaces, line breaks or capital letters now works everywhere it is used.
 - Plan and cancellation screens now say why a payment page wasn't opened, instead of a general error.
+- Billing screens now tell you when a payment page couldn't be started, ask you to sign in again when your session has expired, and no longer show raw server errors.
 
 ### Added
 
