@@ -19,7 +19,7 @@ describe("UploadFileDialog", () => {
   it("is titled Upload File, says the upload is private, and uploads to a drive's root", () => {
     render(<UploadFileDialog open onClose={() => {}} initialPaths={["/Users/me/a.png"]} defaultFolderLabel="Docs" />);
     const dialog = screen.getByRole("dialog");
-    expect(within(dialog).getAllByText("Upload File").length).toBeGreaterThan(0);
+    expect(within(dialog).getAllByText("Upload files").length).toBeGreaterThan(0);
     expect(within(dialog).getByText("Private")).toBeInTheDocument();
     const flow = within(dialog).getByTestId("upload-flow");
     expect(flow).toHaveAttribute("data-mode", "root");

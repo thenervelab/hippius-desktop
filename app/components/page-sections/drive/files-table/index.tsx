@@ -7,6 +7,7 @@ import React, {
   memo,
   useRef,
 } from "react";
+import { foldersFirst } from "./foldersFirst";
 import {
   getCoreRowModel,
   useReactTable,
@@ -355,18 +356,24 @@ const FilesTable: FC<FilesTableProps> = memo(
     // is on screen. The start matters as much as the length once the window
     // is a page: sorting the level and then always rendering its first page
     // is what made sorting look broken from page two onwards.
+    // A column sort keeps folders above files; the default order and a
+    // server-sorted level already do.
+    const sortedRows = () => {
+      const rows = table.getRowModel().rows;
+      return !serverSorted && sorting.length > 0 ? foldersFirst(rows) : rows;
+    };
+
     useEffect(() => {
       if (!onSortedLevel) return;
       onSortedLevel(
         allFiles,
-        table.getRowModel().rows.map((row) => row.original),
+        sortedRows().map((row) => row.original),
       );
+      // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [onSortedLevel, allFiles, table, enrichedAllFiles, sorting]);
 
     const visibleRows = useMemo(() => {
-      return table
-        .getRowModel()
-        .rows.slice(windowStart, windowStart + files.length);
+      return sortedRows().slice(windowStart, windowStart + files.length);
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [table, enrichedAllFiles, sorting, files.length, windowStart]);
 

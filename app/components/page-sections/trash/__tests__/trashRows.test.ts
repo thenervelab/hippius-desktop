@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { matchesTrashSearch, trashViewState, visibleTrashRows } from "../trashRows";
+import { matchesTrashSearch, sizeLabel, trashViewState, visibleTrashRows } from "../trashRows";
 import { moreFilesLabel } from "../TrashFolderRows";
 
 const r = (label: string, itemId: string, name: string) => ({ label, itemId, name });
@@ -32,5 +32,12 @@ describe("Trash rows", () => {
   it("counts the files a folder holds beyond those listed", () => {
     expect(moreFilesLabel(1)).toBe("1 more file");
     expect(moreFilesLabel(1204)).toBe("1,204 more files");
+  });
+
+  it("shows a folder's size in bytes, not its file count", () => {
+    const bytes = (n: number) => `${n} B`;
+    expect(sizeLabel({ isFolder: true, fileCount: 14, totalBytes: 2048 }, bytes)).toBe("2048 B");
+    expect(sizeLabel({ isFolder: true, fileCount: 0, totalBytes: 0 }, bytes)).toBe("Empty");
+    expect(sizeLabel({ isFolder: false, fileCount: 0, totalBytes: 10 }, bytes)).toBe("10 B");
   });
 });

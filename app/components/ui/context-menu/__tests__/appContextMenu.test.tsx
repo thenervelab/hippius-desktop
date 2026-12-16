@@ -77,9 +77,9 @@ describe("the right-click menu only appears where files live", () => {
   it("lists only what the surface registered", () => {
     mount({ onUploadFile: () => {} });
     rightClickBackground();
-    expect(screen.getByText("Upload File")).toBeInTheDocument();
+    expect(screen.getByText("Upload files")).toBeInTheDocument();
     expect(screen.getByText("New Folder")).toBeInTheDocument();
-    expect(screen.queryByText("Upload Folder")).not.toBeInTheDocument();
+    expect(screen.queryByText("Upload folder")).not.toBeInTheDocument();
     expect(screen.queryByText("Sync a folder")).not.toBeInTheDocument();
   });
 
@@ -98,7 +98,7 @@ describe("the right-click menu only appears where files live", () => {
       uploadsBlocked: true,
     });
     rightClickBackground();
-    const uploadFile = screen.getByRole("menuitem", { name: /Upload File/i });
+    const uploadFile = screen.getByRole("menuitem", { name: /Upload files/i });
     expect(uploadFile).toBeDisabled();
     fireEvent.click(uploadFile);
     expect(ran).toBe(false);

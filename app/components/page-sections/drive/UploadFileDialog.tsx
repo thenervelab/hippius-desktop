@@ -57,6 +57,12 @@ export default function UploadFileDialog({
       </div>
 
       {nestedUpload ? (
+        <p className="mb-3 text-sm text-drive-text-muted">
+          Files go to {nestedUpload.subfolder?.split("/").filter(Boolean).pop() ?? nestedUpload.folderName}
+        </p>
+      ) : null}
+
+      {nestedUpload ? (
         <UploadFilesFlow
           key="upload-file-nested"
           mode="folder"

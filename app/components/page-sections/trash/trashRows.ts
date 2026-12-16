@@ -7,11 +7,10 @@ export function rowKey(row: Pick<TrashRow, "label" | "itemId">): string {
   return `${row.label}::${row.itemId}`;
 }
 
-/** The size column: a file's bytes; a folder's files, or "Empty". */
+/** The size column: the bytes a row holds, or "Empty" for a folder with no files. */
 export function sizeLabel(row: Pick<TrashRow, "isFolder" | "fileCount" | "totalBytes">, formatBytes: (n: number) => string): string {
-  if (!row.isFolder) return formatBytes(row.totalBytes);
-  if (row.fileCount === 0) return "Empty";
-  return `${row.fileCount.toLocaleString("en-US")} ${row.fileCount === 1 ? "file" : "files"}`;
+  if (row.isFolder && row.fileCount === 0) return "Empty";
+  return formatBytes(row.totalBytes);
 }
 
 /**

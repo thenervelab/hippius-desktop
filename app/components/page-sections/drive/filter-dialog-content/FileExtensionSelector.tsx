@@ -2,7 +2,6 @@
 
 import React from "react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import * as Checkbox from "@radix-ui/react-checkbox";
 import { Check, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
@@ -127,28 +126,28 @@ const FileExtensionSelector: React.FC<FileExtensionSelectorProps> = ({
               {exts.map((ext) => {
                 const IconComponent = ICON_BY_NAME[ext.icon];
                 return (
-                  <DropdownMenu.Item
+                  <DropdownMenu.CheckboxItem
                     key={ext.value}
                     className={FILTER_PILL_ITEM}
+                    checked={selectedExtension === ext.value}
                     onSelect={(e) => {
                       e.preventDefault();
                       handleToggle(ext.value);
                     }}
                   >
-                    <Checkbox.Root
-                      className="flex size-4 items-center justify-center rounded border border-drive-text-subtle/80 bg-drive-surface transition-colors data-[state=checked]:border-drive-accent data-[state=checked]:bg-drive-accent"
-                      checked={selectedExtension === ext.value}
-                      onCheckedChange={() => handleToggle(ext.value)}
+                    {/* Drawn only: the item itself is the checkbox. */}
+                    <span
+                      aria-hidden
+                      data-state={selectedExtension === ext.value ? "checked" : "unchecked"}
+                      className="flex size-4 shrink-0 items-center justify-center rounded border border-drive-text-subtle/80 bg-drive-surface transition-colors data-[state=checked]:border-drive-accent data-[state=checked]:bg-drive-accent"
                     >
-                      <Checkbox.Indicator>
-                        <Check className="size-4 text-drive-on-accent" />
-                      </Checkbox.Indicator>
-                    </Checkbox.Root>
+                      {selectedExtension === ext.value && <Check className="size-4 text-drive-on-accent" />}
+                    </span>
                     {IconComponent && (
                       <IconComponent className="size-4 text-drive-icon" />
                     )}
                     <span>{ext.label}</span>
-                  </DropdownMenu.Item>
+                  </DropdownMenu.CheckboxItem>
                 );
               })}
             </div>

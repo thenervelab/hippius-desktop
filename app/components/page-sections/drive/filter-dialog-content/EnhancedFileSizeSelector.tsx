@@ -2,7 +2,6 @@
 
 import React, { useState } from "react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import * as Checkbox from "@radix-ui/react-checkbox";
 import * as Dialog from "@radix-ui/react-dialog";
 import { Icons } from "@/components/ui";
 import { Check, X } from "lucide-react";
@@ -144,38 +143,56 @@ const EnhancedFileSizeSelector: React.FC<EnhancedFileSizeSelectorProps> = ({
                 <div className="my-1 border-t border-drive-border" />
               </>
             )}
-            {fileSizeOptions.map((option) => (
-              <DropdownMenu.Item
-                key={option.value}
-                className={FILTER_PILL_ITEM}
-                onSelect={(e) => {
-                  e.preventDefault();
-                  handleSizeToggle(option.value);
-                }}
-              >
-                {option.value !== -1 ? (
-                  <Checkbox.Root
-                    className="flex size-4 items-center justify-center rounded border border-drive-text-subtle/80 bg-drive-surface transition-colors data-[state=checked]:border-drive-accent data-[state=checked]:bg-drive-accent"
-                    checked={selectedSizes.includes(option.value)}
-                    onCheckedChange={() => handleSizeToggle(option.value)}
-                  >
-                    <Checkbox.Indicator>
-                      <Check className="size-4 text-drive-on-accent" />
-                    </Checkbox.Indicator>
-                  </Checkbox.Root>
-                ) : (
-                  <div className="h-5 w-5 flex items-center justify-center">
-                    <Icons.Setting className="size-5 text-drive-accent-link" />
+            {fileSizeOptions.map((option) => {
+              const isCheckbox = option.value !== -1;
+              const checked = selectedSizes.includes(option.value);
+              const body = (
+                <>
+                  {isCheckbox ? (
+                    // Drawn only: the item itself is the checkbox.
+                    <span
+                      aria-hidden
+                      data-state={checked ? "checked" : "unchecked"}
+                      className="flex size-4 shrink-0 items-center justify-center rounded border border-drive-text-subtle/80 bg-drive-surface transition-colors data-[state=checked]:border-drive-accent data-[state=checked]:bg-drive-accent"
+                    >
+                      {checked && <Check className="size-4 text-drive-on-accent" />}
+                    </span>
+                  ) : (
+                    <div className="h-5 w-5 flex items-center justify-center">
+                      <Icons.Setting className="size-5 text-drive-accent-link" />
+                    </div>
+                  )}
+                  <div className="flex flex-col flex-1">
+                    <span>{option.label}</span>
+                    <span className="text-[11px] text-drive-text-subtle">
+                      {option.description}
+                    </span>
                   </div>
-                )}
-                <div className="flex flex-col flex-1">
-                  <span>{option.label}</span>
-                  <span className="text-[11px] text-drive-text-subtle">
-                    {option.description}
-                  </span>
-                </div>
-              </DropdownMenu.Item>
-            ))}
+                </>
+              );
+              const onSelect = (e: Event) => {
+                e.preventDefault();
+                handleSizeToggle(option.value);
+              };
+              return isCheckbox ? (
+                <DropdownMenu.CheckboxItem
+                  key={option.value}
+                  className={FILTER_PILL_ITEM}
+                  checked={checked}
+                  onSelect={onSelect}
+                >
+                  {body}
+                </DropdownMenu.CheckboxItem>
+              ) : (
+                <DropdownMenu.Item
+                  key={option.value}
+                  className={FILTER_PILL_ITEM}
+                  onSelect={onSelect}
+                >
+                  {body}
+                </DropdownMenu.Item>
+              );
+            })}
           </DropdownMenu.Content>
         </DropdownMenu.Portal>
       </DropdownMenu.Root>
