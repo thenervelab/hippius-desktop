@@ -4,7 +4,7 @@
 // lifecycle is independent of sync drive state — old code paths
 // shouldn't accidentally couple to the share UI.
 
-import { atom } from "jotai";
+import { atom, type Getter, type SetStateAction, type WritableAtom } from "jotai";
 import type { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
 import type { ServerCapabilities, ShareRefusal } from "@/app/lib/tauri/shares";
 import { insightsPanelTargetAtom, shareDrivePanelTargetAtom } from "./sidePanelAtoms";
@@ -200,8 +200,6 @@ export type ShareModalTarget = {
   relativePath: string;
 };
 
-export const shareModalFileAtom = atom<ShareModalTarget | null>(null);
-
 /**
  * A pending "Share with Hippius" request from the macOS Finder right-click, as
  * seen by `ShareFileModal`. `null` means no Finder share is open.
@@ -243,7 +241,48 @@ export type FinderShareState = {
   refusal: ShareRefusal | null;
 };
 
-export const finderShareAtom = atom<FinderShareState | null>(null);
+/**
+ * The one share `ShareFileModal` is open on, from either entry point. A single
+ * value, so the dialog can never draw one item while it acts on another.
+ */
+type OpenShare =
+  | { from: "app"; share: ShareModalTarget }
+  | { from: "finder"; share: FinderShareState };
+
+const openShareAtom = atom<OpenShare | null>(null);
+
+type EntryAtom<T> = WritableAtom<T | null, [SetStateAction<T | null>], void>;
+
+/**
+ * One entry point's view of the open share: `null` while the dialog is closed
+ * or open on the other entry point's item. Setting a share takes the dialog
+ * over, whatever it was open on: the newest request wins. Setting `null`
+ * closes only this entry point's own share.
+ */
+function shareFrom<T extends OpenShare["share"]>(
+  read: (open: OpenShare | null) => T | null,
+  wrap: (share: T) => OpenShare,
+): EntryAtom<T> {
+  const own = (get: Getter) => read(get(openShareAtom));
+  return atom(own, (get, set, next: SetStateAction<T | null>) => {
+    const before = own(get);
+    const share = typeof next === "function" ? (next as (prev: T | null) => T | null)(before) : next;
+    if (share !== null) set(openShareAtom, wrap(share));
+    else if (before !== null) set(openShareAtom, null);
+  });
+}
+
+/** The share opened from the app's own menus. */
+export const shareModalFileAtom = shareFrom<ShareModalTarget>(
+  (open) => (open?.from === "app" ? open.share : null),
+  (share) => ({ from: "app", share }),
+);
+
+/** The share opened from Finder (see {@link FinderShareState}). */
+export const finderShareAtom = shareFrom<FinderShareState>(
+  (open) => (open?.from === "finder" ? open.share : null),
+  (share) => ({ from: "finder", share }),
+);
 
 /**
  * What `ShareDriveModal` (invite + members management for an OWN shared
