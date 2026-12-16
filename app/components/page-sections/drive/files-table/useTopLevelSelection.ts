@@ -1,15 +1,14 @@
-import { useCallback, useMemo, useRef } from "react";
+import { useCallback, useMemo } from "react";
 import type { Row } from "@tanstack/react-table";
 
-import { selectionKey, useFileSelection } from "@/app/contexts/FileSelectionContext";
+import { useFileSelection } from "@/app/contexts/FileSelectionContext";
 import { coveringFolder, selectionWithoutRow } from "@/app/contexts/fileSelectionLogic";
-import { rangeBetween } from "@/app/lib/drive-move/moveLogic";
 import type { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
 import { useFolderAggregateSelection } from "@/app/lib/hooks/use-folder-aggregate-selection";
 
 const NO_FOLDERS: FormattedUserFile[] = [];
 
-/** Selecting the table's own rows: the checkbox, and Cmd or Shift clicks. */
+/** Which of the table's own rows are picked, and taking one in or out. */
 export function useTopLevelSelection({
   normalizedSubfolderPath,
   visibleRows,
@@ -18,14 +17,11 @@ export function useTopLevelSelection({
   visibleRows: Row<FormattedUserFile>[];
 }) {
   const {
-    isSelectionMode,
     selectedFiles,
     toggleFileSelection,
     toggleFolderSelection,
     removeFileFromSelection,
     addFilesToSelection,
-    selectAllFiles,
-    unselectAllFiles,
   } = useFileSelection();
   const {
     isVisuallySelected,
@@ -92,31 +88,9 @@ export function useTopLevelSelection({
     ],
   );
 
-  // Shift-click extends from the last Cmd/Ctrl-clicked row, over the
-  // rows in the order they are shown.
-  const selectionAnchorRef = useRef<string | null>(null);
-  const modifierSelect = (file: FormattedUserFile, range: boolean) => {
-    const annotated = annotateTopLevel(file);
-    const key = selectionKey(annotated);
-    if (range) {
-      const rows = (visibleRows ?? []).map((row) => annotateTopLevel(row.original));
-      selectAllFiles(rangeBetween(rows, selectionKey, selectionAnchorRef.current, key));
-      return;
-    }
-    selectionAnchorRef.current = key;
-    if (annotated.isFolder) toggleFolderSelection(annotated);
-    else toggleFileSelection(annotated);
-  };
-  const clearModifierSelection = () => {
-    selectionAnchorRef.current = null;
-    if (!isSelectionMode && selectedFiles.length > 0) unselectAllFiles();
-  };
-
   return {
     isVisuallySelected,
     cascadeAncestorChain,
     handleToggleTopLevelRow,
-    modifierSelect,
-    clearModifierSelection,
   };
 }
