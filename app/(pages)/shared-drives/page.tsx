@@ -46,8 +46,8 @@ const SharedDrivesPage: FC = () => {
           className={driveOpen ? "hidden" : "contents"}
         >
           <SharedDrivesView
-            // The head is drawn by the view so "Share a drive" can sit beside
-            // the title and open the view's own picker.
+            // The head is drawn by the view so "Share a drive" can open the
+            // view's own picker.
             renderHeader={(actions, controls) => (
               <SharedPageHead tab="drives" actions={actions} controls={controls} />
             )}
