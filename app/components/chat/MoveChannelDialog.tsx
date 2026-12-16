@@ -7,10 +7,10 @@ import { Check, FolderInput, Hash } from "lucide-react";
 import { toast } from "sonner";
 
 import { moveChannelAtom } from "@/components/chat/chat-ui-atoms";
-import { dialogContentClassName, dialogListClassName, dialogSecondaryButtonClassName, dialogTitleClassName } from "@/components/chat/dialog-styles";
+import { dialogListClassName } from "@/components/chat/dialog-styles";
 import type { WorkspacesState } from "@/components/chat/hooks/useWorkspaces";
 import { Button } from "@/components/ui/button";
-import FramedDialog from "@/components/ui/FramedDialog";
+import Dialog from "@/components/ui/Dialog";
 import { moveChannelToCategory } from "@/lib/chat/spaces";
 import { cn } from "@/lib/utils";
 
@@ -55,16 +55,18 @@ export default function MoveChannelDialog({ client, workspaces }: { client: Matr
   const currentId = currentCategory?.id ?? active?.id ?? null;
 
   return (
-    <FramedDialog
+    <Dialog
       open={open}
       onClose={close}
       title={channel ? <span title={channel.name}>Move #{channel.name} to…</span> : "Move channel"}
-      icon={<FolderInput className="size-[17px] text-white" aria-hidden />}
-      maxWidth="max-w-[480px]"
-      contentClassName={dialogContentClassName}
-      titleClassName={dialogTitleClassName}
+      layer="gate"
+      footer={
+        <Button type="button" variant="plain" size="compact" onClick={close} disabled={moving !== null}>
+          Cancel
+        </Button>
+      }
     >
-      <div className="mt-4 flex flex-col gap-4 font-geist">
+      <div className="flex flex-col gap-4 font-geist">
         <ul aria-label="Categories" className={cn(dialogListClassName, "h-auto max-h-60")}>
           {options.map((option) => {
             const current = option.id === currentId;
@@ -92,10 +94,7 @@ export default function MoveChannelDialog({ client, workspaces }: { client: Matr
             );
           })}
         </ul>
-        <Button type="button" size="auto" onClick={close} disabled={moving !== null} className={dialogSecondaryButtonClassName}>
-          Cancel
-        </Button>
       </div>
-    </FramedDialog>
+    </Dialog>
   );
 }

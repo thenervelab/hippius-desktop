@@ -27,6 +27,7 @@ import {
 } from "@/app/lib/tauri/shareInsights";
 import { deleteShareComment } from "@/app/lib/tauri/shareLinkWrites";
 import { useIsOnline } from "@/app/lib/hooks/useIsOnline";
+import { formatDate } from "@/app/lib/utils/formatters/formatDate";
 import { InsightsAvatar } from "./InsightsAvatar";
 import { DriveLockedLine, useDriveLocked } from "./DriveUnlock";
 import { commentsQueryKey, insightsQueryKey, PANEL_MUTATION, PANEL_QUERY } from "./queryKeys";
@@ -390,7 +391,7 @@ function When({ at }: { at: string }) {
   return (
     <time
       dateTime={at}
-      title={Number.isNaN(date.getTime()) ? undefined : date.toLocaleString()}
+      title={Number.isNaN(date.getTime()) ? undefined : formatDate(date)}
       className={cn("shrink-0 whitespace-nowrap text-xs", MUTED)}
     >
       {formatAgo(at)}

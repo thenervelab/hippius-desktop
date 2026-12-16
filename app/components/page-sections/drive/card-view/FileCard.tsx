@@ -25,6 +25,7 @@ import { folderShareRelativePath } from "@/app/lib/utils/folderShareGating";
 import { resolveRowRelativePath } from "@/app/lib/utils/rowRelativePath";
 import { useUrlParams } from '@/app/utils/hooks/useUrlParams';
 import { getFileUrl } from "@/app/lib/utils/fileUrlResolver";
+import { formatShortDay } from "@/app/lib/utils/formatters/formatDate";
 import { sharesPageHref } from "@/app/lib/utils/sharesPageLink";
 import { useThumbnail, evictResolvedThumbnailUrl } from "@/app/lib/hooks/useThumbnail";
 import { useInView } from "@/app/lib/hooks/useInView";
@@ -45,12 +46,7 @@ export function cardDate(createdAt: number | undefined): string | null {
   if (!createdAt) return null;
   const date = new Date(createdAt < 4_102_444_800 ? createdAt * 1000 : createdAt);
   if (Number.isNaN(date.getTime()) || date.getFullYear() < 2000) return null;
-  const sameYear = date.getFullYear() === new Date().getFullYear();
-  return date.toLocaleDateString(undefined, {
-    month: "short",
-    day: "numeric",
-    ...(sameYear ? {} : { year: "numeric" }),
-  });
+  return formatShortDay(date);
 }
 
 interface FileCardProps {

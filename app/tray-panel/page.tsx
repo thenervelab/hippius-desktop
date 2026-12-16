@@ -32,7 +32,7 @@ import {
 } from "@/app/lib/upload-feed/mergeUploadFeed";
 import { groupUploadFeed } from "@/app/lib/upload-feed/groupUploadFeed";
 import Button from "@/app/components/ui/button";
-import HippiusBrandMark from "@/app/components/ui/HippiusBrandMark";
+import { HippiusFlatLogo } from "@/components/ui/icons";
 import Search from "@/app/components/ui/icons/Search";
 import Command from "@/app/components/ui/icons/Command";
 import ArrowRight from "@/app/components/ui/icons/ArrowRight";
@@ -297,17 +297,22 @@ function Header({
 }) {
   return (
     <header className="flex items-center justify-between gap-3 px-5 pt-5">
-      {/* The Hippius mark with the app's name beside it, so the popover says
-          which app it is: the main window's own lockup (`HippiusBrandMark`),
-          at the popover's larger logo size and in its colours, with no badge
-          box behind it. Only the name may give way (`min-w-0`, `truncate`);
-          the pill never shrinks, so the balance and the menu stay in view
-          whatever the balance's length. */}
-      <div className="flex min-w-0 items-center gap-2.5">
-        <HippiusBrandMark
-          logoClassName="size-11 shrink-0"
-          textClassName="min-w-0 truncate text-[20px] leading-6"
-        />
+      {/* The main sidebar's lockup: the blue tile with the white mark, then
+          "Hippius" and "Drive". Only the name may give way (`min-w-0`,
+          `truncate`); the pill never shrinks, so the balance and the menu
+          stay in view whatever the balance's length. */}
+      <div className="flex min-w-0 items-center gap-2">
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-drive-accent text-drive-on-accent">
+          <HippiusFlatLogo aria-hidden className="h-[18px] w-5" />
+        </span>
+        <span className="flex min-w-0 items-baseline gap-1.5 overflow-hidden whitespace-nowrap">
+          <span className="min-w-0 truncate text-[15.65px] font-medium leading-5 text-drive-text">
+            Hippius
+          </span>
+          <span className="shrink-0 font-mono text-[12.17px] font-medium uppercase leading-4 text-drive-wordmark">
+            Drive
+          </span>
+        </span>
       </div>
 
       {/* Explicit rgba fill, not the `bg-black/[0.06]` opacity-modifier, which

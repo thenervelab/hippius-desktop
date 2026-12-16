@@ -33,9 +33,8 @@ vi.mock("@/components/ui/plan-chip", () => ({ default: () => <div data-testid="p
 vi.mock("@/components/ui/plan-chip/PlanActionButton", () => ({ default: () => null }));
 vi.mock("@/components/ui/plan-chip/usePlanActionView", () => ({ usePlanActionView: () => null }));
 
-import Billing, { BILLING_DOCS_URL } from "..";
-
-const SUBTITLE = "Your plan, your account balance, and what you have been charged.";
+import Billing from "..";
+import PaymentGuide, { BILLING_DOCS_URL } from "../PaymentGuide";
 
 function renderPage() {
   const store = createStore();
@@ -65,10 +64,9 @@ describe("the Storage & Plan page", () => {
     expect(store.get(dashboardPageHeaderAtom).mainText).not.toBe("Storage & Plan");
   });
 
-  it("carries the heading, the subtitle and the billing body", () => {
+  it("carries the billing body, named for a screen reader", () => {
     renderPage();
-    expect(screen.getByText("Storage & Plan")).toBeInTheDocument();
-    expect(screen.getByText(SUBTITLE)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Storage & Plan" })).toHaveClass("sr-only");
     expect(screen.getByTestId("billing-sections")).toBeInTheDocument();
   });
 
@@ -80,15 +78,12 @@ describe("the Storage & Plan page", () => {
   });
 });
 
-/**
- * The tooltip falls back to nothing here: it is a guide of its own. With no
- * tooltip of its own the hint behind the icon was the subtitle again.
- */
-describe("the Storage & Plan tooltip is a guide, not the subtitle again", () => {
+/** Beside the plans, where a way to pay is chosen. */
+describe("the guide to paying for a plan", () => {
   const tooltip = () => screen.getByTestId("tooltip");
 
   it("explains both ways to pay: by card, or from the account balance", () => {
-    renderPage();
+    render(<PaymentGuide />);
     expect(tooltip()).toHaveTextContent("Two ways to pay for a plan");
     expect(tooltip()).toHaveTextContent(/Card: pick a plan/);
     expect(tooltip()).toHaveTextContent(/Account Balance: top up your balance first/);
@@ -97,29 +92,22 @@ describe("the Storage & Plan tooltip is a guide, not the subtitle again", () => 
 
   // The balance is the account balance, in dollars, as on the console and
   // the balance card: "credits" asked the reader to learn an exchange rate.
-  it("never speaks of credits, in the guide or the subtitle", () => {
-    renderPage();
+  it("never speaks of credits", () => {
+    render(<PaymentGuide />);
     expect(tooltip().textContent).not.toMatch(/credit/i);
-    expect(SUBTITLE).not.toMatch(/credit/i);
-    expect(screen.getByText(SUBTITLE)).toBeInTheDocument();
-  });
-
-  it("does not repeat the subtitle", () => {
-    renderPage();
-    expect(tooltip()).not.toHaveTextContent(SUBTITLE);
   });
 
   // Plain punctuation: the tooltip is a short guide, and em dashes read as
   // an aside inside instructions.
   it("uses no em dashes", () => {
-    renderPage();
+    render(<PaymentGuide />);
     expect(tooltip().textContent).not.toContain("—");
   });
 
   // Documentation opens in the user's browser through Tauri, never in the
   // app webview.
   it("links to the desktop billing docs, opened outside the app", () => {
-    renderPage();
+    render(<PaymentGuide />);
     fireEvent.click(screen.getByRole("button", { name: "Learn More" }));
     expect(openUrlMock).toHaveBeenCalledWith(BILLING_DOCS_URL);
     expect(BILLING_DOCS_URL).toBe("https://docs.hippius.com/use/desktop/billing");

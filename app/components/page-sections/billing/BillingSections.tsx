@@ -5,13 +5,14 @@ import React, { Suspense } from "react";
 import PlanRenewalNotice from "@/components/ui/plan-chip/PlanRenewalNotice";
 import CreditsWidget from "./CreditsWidget";
 import NextChargeCard from "./NextChargeCard";
+import PaymentGuide from "./PaymentGuide";
 import UsageCard from "./UsageCard";
 import DrivePlansSection from "@/components/page-sections/drive-plans/DrivePlansSection";
 import DriveSubscriptionHistory from "@/components/page-sections/drive-plans/DriveSubscriptionHistory";
 
 /**
  * Everything on the Storage & Plan page except the page chrome, which
- * (DashboardTitleWrapper + PageHeader) stays with the route in `./index.tsx`.
+ * (`DashboardTitleWrapper`) stays with the route in `./index.tsx`.
  *
  * The plans here are the Drive plans, not the credit-reload packages, and
  * the history is the Drive plan's own, so it lists the charges for the plans
@@ -19,7 +20,7 @@ import DriveSubscriptionHistory from "@/components/page-sections/drive-plans/Dri
  */
 export default function BillingSections() {
   return (
-    <div className="@container mt-4 flex flex-col gap-4">
+    <div className="@container mt-2 flex flex-col gap-4">
       {/* Above the cards, because topping up the balance is the fix. Renders
           nothing unless the balance will not cover the next renewal. */}
       <PlanRenewalNotice />
@@ -34,7 +35,7 @@ export default function BillingSections() {
 
       {/* Suspense because the section reads search params. */}
       <Suspense fallback={null}>
-        <DrivePlansSection />
+        <DrivePlansSection titleInfo={<PaymentGuide />} />
       </Suspense>
 
       <DriveSubscriptionHistory />

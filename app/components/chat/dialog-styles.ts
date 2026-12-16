@@ -17,15 +17,6 @@ export const dialogSecondaryButtonClassName =
   "h-12 w-full rounded-field px-4 text-base font-medium leading-5 tracking-[-0.32px]";
 
 /**
- * Padding only. The width comes from FramedDialog's `maxWidth` prop; a
- * width class here would silently override it.
- */
-export const dialogContentClassName = "px-4 pb-4 pt-4 sm:px-4 sm:pb-4 sm:pt-4";
-
-export const dialogTitleClassName =
-  "mb-0 truncate text-[18px] font-medium leading-[22px] tracking-[-0.36px] sm:text-[18px] sm:leading-[22px]";
-
-/**
  * A picker's result list: a fixed height of about six 40 px rows that scrolls,
  * so the dialog does not grow and shrink with every keystroke and the buttons
  * under it stay where the pointer expects them. `shrink` + `min-h-0` let it
