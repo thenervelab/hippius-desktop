@@ -51,6 +51,7 @@ vi.mock("@/app/lib/hooks/useSharedDriveRoles", async (importOriginal) => {
 });
 
 import FileContextMenu from "../index";
+import { openSubmenu } from "./openSubmenu";
 import type { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
 
 const shot = {
@@ -79,7 +80,7 @@ describe("right-click Save to Desktop", () => {
   it("copies the file through Rust and says where it went", async () => {
     invoke.mockResolvedValue("Saved to your Desktop as Screenshot 2026-11-02 at 10.00.00.png.");
     const onClose = open(shot);
-    fireEvent.click(await screen.findByRole("button", { name: "Save" }));
+    await openSubmenu("Save");
     fireEvent.click(screen.getByText("Save to Desktop"));
     await waitFor(() =>
       expect(toast.success).toHaveBeenCalledWith("Saved to your Desktop as Screenshot 2026-11-02 at 10.00.00.png."),
@@ -90,7 +91,7 @@ describe("right-click Save to Desktop", () => {
 
   it("is not offered for a folder", async () => {
     open({ ...shot, name: "Trips", actualFileName: "Trips", isFolder: true } as FormattedUserFile);
-    await screen.findByText(/Details/);
+    await screen.findByText(/details/);
     expect(screen.queryByText("Save to Desktop")).toBeNull();
   });
 });

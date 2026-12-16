@@ -19,7 +19,7 @@ import {
   type DriveSharing,
 } from "@/app/lib/hooks/useOwnedDriveSharing";
 import type { DriveRole } from "@/app/lib/shared-drives/roles";
-import FolderCardContextMenu from "@/app/components/ui/context-menu/FolderCardContextMenu";
+import PointerMenu from "@/app/components/ui/context-menu/PointerMenu";
 import FolderRowSkeleton from "@/components/page-sections/settings/multi-folder-sync/FolderRowSkeleton";
 import HostedRootNote from "@/components/page-sections/settings/multi-folder-sync/HostedRootNote";
 import { formatBytes } from "@/lib/utils/formatBytes";
@@ -151,8 +151,9 @@ const FolderList: React.FC<FolderListProps> = ({
 
   const rowProps = (row: FolderRow) => {
     const { local } = row;
-    const role = rolesByLabel?.get(row.folderName);
-    const sharing = sharingByLabel?.get(row.folderName);
+    const driveLabel = folderRowLabel(row);
+    const role = rolesByLabel?.get(driveLabel);
+    const sharing = sharingByLabel?.get(driveLabel);
     // A shared drive's most likely next action is deciding who has it, so it
     // gets a control of its own: on an own drive that has been shared, and on
     // somebody else's this account manages. A Viewer or Editor gets the role
@@ -163,7 +164,7 @@ const FolderList: React.FC<FolderListProps> = ({
       onThisComputer: !isCloudOnly(row.presence),
       marks: (
         <>
-          <DriveStarMark label={folderRowLabel(row)} />
+          <DriveStarMark label={driveLabel} />
           <SyncStateMark row={row} />
           <PresenceMark row={row} />
           {markOwned && !row.ownerSs58 && <OwnerChip />}
@@ -182,14 +183,15 @@ const FolderList: React.FC<FolderListProps> = ({
           {local.localPath}
         </span>
       ) : undefined,
-      notes: (
-        <>
-          {local?.hostedBy && <HostedRootNote host={local.hostedBy} className="mt-1.5" />}
-          {row.status === "error" && local?.errorMessage && (
-            <p className="mt-1 text-body-04 text-drive-danger">{local.errorMessage}</p>
-          )}
-        </>
-      ),
+      notes:
+        local?.hostedBy || (row.status === "error" && local?.errorMessage) ? (
+          <>
+            {local?.hostedBy && <HostedRootNote host={local.hostedBy} />}
+            {row.status === "error" && local?.errorMessage && (
+              <p className="text-body-04 text-drive-danger">{local.errorMessage}</p>
+            )}
+          </>
+        ) : undefined,
       action:
         onManageAccess && canManageAccess ? (
           <Button variant="secondary" size="mini" onClick={() => onManageAccess(row)}>
@@ -202,7 +204,7 @@ const FolderList: React.FC<FolderListProps> = ({
   const body = (
     <>
       {isLoading ? (
-        <div className="flex flex-col divide-y divide-drive-border">
+        <div className="flex flex-col">
           {/* Five, not three: three left a short stub of a card that read as
               "you have three folders" mid-load and then jumped. Five fills
               the space a typical list occupies, so the swap to real rows is
@@ -221,7 +223,7 @@ const FolderList: React.FC<FolderListProps> = ({
       ) : rows.length === 0 ? (
         <div className="px-3 py-6">{emptyState}</div>
       ) : (
-        <div className="flex flex-col divide-y divide-drive-border">
+        <div className="flex flex-col">
           {visibleRows.map((row) => (
             <DriveRow
               key={`${row.presence}:${row.id}`}
@@ -238,7 +240,7 @@ const FolderList: React.FC<FolderListProps> = ({
           {/* Only once the list outgrows a page: a pager that can only say
               "1 of 1" is a control with nothing to do. */}
           {pageView.showPager && (
-            <div className="px-3 py-3">
+            <div className="border-t border-drive-border px-3 py-2.5">
               <Pagination
                 currentPage={pageView.page}
                 totalPages={pageView.totalPages}
@@ -249,19 +251,12 @@ const FolderList: React.FC<FolderListProps> = ({
         </div>
       )}
       {contextMenu && buildActions && (
-        <FolderCardContextMenu
+        <PointerMenu
           x={contextMenu.x}
           y={contextMenu.y}
+          label={`Actions for ${contextMenu.row.folderName}`}
+          items={buildActions(contextMenu.row)}
           onClose={() => setContextMenu(null)}
-          items={buildActions(contextMenu.row).map((item) => ({
-            icon: item.icon,
-            label: String(item.itemTitle),
-            onClick: () => item.onItemClick?.(),
-            ...(item.variant ? { variant: item.variant } : {}),
-            ...(item.separatorBefore ? { separatorBefore: true } : {}),
-            ...(item.disabled ? { disabled: true } : {}),
-            ...(item.tooltip ? { tooltip: item.tooltip } : {}),
-          }))}
         />
       )}
     </>

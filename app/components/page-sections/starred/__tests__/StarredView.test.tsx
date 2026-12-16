@@ -143,13 +143,14 @@ function renderView(syncedDrives: Record<string, string> = {}) {
     driveStatusesAtom,
     new Map(Object.entries(syncedDrives).map(([label, path]) => [label, { folderName: label, path, status: "active" } as never])),
   );
-  return render(
+  const view = render(
     <QueryClientProvider client={queryClient}>
       <Provider store={store}>
         <StarredView />
       </Provider>
     </QueryClientProvider>,
   );
+  return { ...view, queryClient };
 }
 
 beforeEach(() => {
@@ -261,6 +262,20 @@ describe("StarredView", () => {
     fireEvent.click(screen.getByRole("button", { name: "List View" }));
     expect(screen.getByTestId("drive-content").getAttribute("data-view")).toBe("list");
     expect(viewPrefs.saved).toEqual(["list"]);
+  });
+
+  it("keeps the list when reading it again fails", async () => {
+    listing = { available: true, items: [item()] };
+    const { queryClient } = renderView();
+    await screen.findByText("plan.pdf");
+    listing = () => {
+      throw { kind: "Api", message: "no answer" };
+    };
+    await act(async () => {
+      await queryClient.refetchQueries();
+    });
+    expect(screen.getByText("plan.pdf")).toBeTruthy();
+    expect(screen.queryByText("Couldn't load Starred.")).toBeNull();
   });
 
   it("drops an item at once when the Drive's menu unstars it", async () => {
