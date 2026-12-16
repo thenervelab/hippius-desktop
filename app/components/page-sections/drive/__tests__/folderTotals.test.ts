@@ -23,6 +23,11 @@ describe("folderTotals", () => {
     expect(folderTotals([row({ size: undefined }), row({ size: 5 })], true)).toEqual({ files: 2 });
   });
 
+  it("counts an empty file as nothing, and a folder that says 0 as unknown", () => {
+    expect(folderTotals([row({ size: 0 }), row({ size: 5 })], true)).toEqual({ size: "5 B", files: 2 });
+    expect(folderTotals([row({ isFolder: true, size: 0 }), row({ size: 5 })], true)).toEqual({});
+  });
+
   it("says nothing about a folder it holds one page of, or an empty one", () => {
     expect(folderTotals([row({ size: 5 })], false)).toEqual({});
     expect(folderTotals([], true)).toEqual({});
