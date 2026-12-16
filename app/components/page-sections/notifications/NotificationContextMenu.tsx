@@ -65,10 +65,10 @@ const NotificationContextMenu: React.FC<NotificationContextMenuProps> = ({
       style={{ top, left }}
       onClick={(e) => e.stopPropagation()}
     >
-      <div className="bg-white dark:bg-[#1e1e1e] border border-[#e3e3e3] dark:border-[#313131] shadow-[0px_8px_24px_0px_rgba(0,0,0,0.12)] dark:shadow-[0px_8px_24px_0px_rgba(0,0,0,0.4)] rounded-lg overflow-hidden min-w-[13.75rem]">
+      <div className="bg-drive-surface border border-drive-border shadow-popover rounded-lg overflow-hidden min-w-[13.75rem]">
         <div className="flex flex-col p-1">
           <button
-            className="flex items-center gap-2.5 px-3 py-2 rounded-md text-[13px] font-medium text-[#0a0a0a] dark:text-[#f8f8f8] hover:bg-[#f5f5f5] dark:hover:bg-[#2a2a2a] transition-colors"
+            className="flex items-center gap-2.5 px-3 py-2 rounded-md text-[13px] font-medium text-drive-text hover:bg-drive-row-active transition-colors"
             onClick={() => {
               onToggleReadStatus();
               onClose();
@@ -89,7 +89,7 @@ const NotificationContextMenu: React.FC<NotificationContextMenuProps> = ({
 
           {typeof notificationId === "number" && (
             <button
-              className="flex items-center gap-2.5 px-3 py-2 rounded-md text-[13px] font-medium text-[#ff6d61] hover:bg-[#ff6d61]/10 dark:hover:bg-[#ff6d61]/10 transition-colors"
+              className="flex items-center gap-2.5 px-3 py-2 rounded-md text-[13px] font-medium text-drive-danger hover:bg-drive-danger-soft transition-colors"
               onClick={async () => {
                 try {
                   onArchiveStart?.();
