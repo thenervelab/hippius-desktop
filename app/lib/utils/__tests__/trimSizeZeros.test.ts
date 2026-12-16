@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { trimSizeZeros } from "../formatBytes";
+import { trimSizeZeros } from "../trimSizeZeros";
 
 describe("trimSizeZeros", () => {
   it.each([

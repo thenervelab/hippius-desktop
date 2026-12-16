@@ -9,7 +9,7 @@ import { ArrowRight, ChevronDown, ChevronUp } from "lucide-react";
 import ChartSquare from "@/components/ui/icons/ChartSquare";
 import { useStorageOverview } from "@/app/lib/hooks/api/useStorageOverview";
 import { BILLING_ROUTE } from "@/app/lib/routes";
-import { trimSizeZeros } from "@/app/lib/utils/formatBytes";
+import { trimSizeZeros } from "@/app/lib/utils/trimSizeZeros";
 import { storageCardCollapsedAtom } from "./sideBarAtoms";
 import { nextSkeletonState } from "@/lib/utils/skeletonGate";
 import { getPlanActionView } from "@/components/ui/plan-chip/planActionView";
@@ -27,6 +27,8 @@ export const SHORT_WINDOW_HEIGHT = 950;
 
 /** The most characters of "2.4 GB of 10 GB used" the card holds at full size. */
 const LONG_USAGE = 22;
+/** The same for the folded card's "2.4 GB of 10 GB". */
+const LONG_FOLDED_USAGE = 19;
 
 function useIsShortWindow(): boolean {
   const [short, setShort] = useState(false);
@@ -85,6 +87,12 @@ const SidebarStorageCard: React.FC<{ collapsed: boolean }> = ({ collapsed }) => 
         ? `${usedLabel} used`
         : `${usedLabel} of ${capacityLabel} used`;
 
+  const foldedUsage = isError
+    ? "Couldn\u2019t load storage"
+    : used?.kind === "pending" || noCapacity
+      ? usage
+      : `${usedLabel} of ${capacityLabel}`;
+
   let planLine: string;
   if (planView === "free") planLine = "Free plan";
   else if (planView === "plan") planLine = plan?.name ? `${plan.name} plan` : "Your plan";
@@ -106,14 +114,15 @@ const SidebarStorageCard: React.FC<{ collapsed: boolean }> = ({ collapsed }) => 
               <ChartSquare aria-hidden className="size-[14.4px]" />
             </span>
             {folded && planView !== "skeleton" ? (
-              <span className="truncate text-[14px] font-medium leading-5 tracking-[-0.28px] text-drive-text">
-                {isError
-                  ? "Couldn\u2019t load storage"
-                  : used?.kind === "pending"
-                    ? usedLabel
-                    : noCapacity
-                      ? usage
-                      : `${usedLabel} of ${capacityLabel}`}
+              <span
+                className={cn(
+                  "truncate font-medium leading-5 text-drive-text",
+                  !isError && foldedUsage.length > LONG_FOLDED_USAGE
+                    ? "text-[12px] tracking-[-0.24px]"
+                    : "text-[14px] tracking-[-0.28px]",
+                )}
+              >
+                {foldedUsage}
               </span>
             ) : null}
           </span>
