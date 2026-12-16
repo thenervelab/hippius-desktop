@@ -19,18 +19,18 @@ describe("FilesNoEntriesFound", () => {
   it("renders a plain folder-empty notice with no upload CTA in remote views", () => {
     render(<FilesNoEntriesFound isRemoteView />);
 
-    expect(screen.getByText("This Folder Is Empty")).toBeInTheDocument();
-    expect(screen.queryByText("Upload a File")).not.toBeInTheDocument();
+    expect(screen.getByText("This folder is empty")).toBeInTheDocument();
+    expect(screen.queryByText("Upload files")).not.toBeInTheDocument();
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
     expect(
-      screen.queryByText("No Entries in Your Storage"),
+      screen.queryByText("Upload files to get started."),
     ).not.toBeInTheDocument();
   });
 
   it("keeps the upload CTA for local views", () => {
     render(<FilesNoEntriesFound />);
 
-    expect(screen.getByText("No Entries in Your Storage")).toBeInTheDocument();
-    expect(screen.getByText("Upload a File")).toBeInTheDocument();
+    expect(screen.getByText("This folder is empty")).toBeInTheDocument();
+    expect(screen.getByText("Upload files")).toBeInTheDocument();
   });
 });
