@@ -7,14 +7,14 @@ import { createStore, Provider } from "jotai";
 import type { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
 import { serverCapabilitiesAtom, shareModalFileAtom } from "@/app/lib/global-atoms/sharesAtoms";
 
-const h = vi.hoisted(() => ({ selected: [] as FormattedUserFile[], mode: true, clear: vi.fn() }));
+const h = vi.hoisted(() => ({ selected: [] as FormattedUserFile[], clear: vi.fn() }));
 const none = vi.hoisted(() => new Set<string>());
 vi.mock("@/app/lib/hooks/useSharedDriveRoles", () => ({
   useMemberDriveLabels: () => none,
   useWritableMemberDriveLabels: () => none,
 }));
 vi.mock("@/app/contexts/FileSelectionContext", () => ({
-  useFileSelection: () => ({ isSelectionMode: h.mode, selectedFiles: h.selected, clearSelection: h.clear }),
+  useFileSelection: () => ({ selectedFiles: h.selected, clearSelection: h.clear }),
 }));
 vi.mock("../useCaptureInsightsItem", () => ({ useCaptureLinkTokens: () => () => [] }));
 vi.mock("../move/DriveMoveProvider", () => ({ useDriveMove: () => null }));
@@ -59,7 +59,6 @@ const slot = () => screen.getByTestId("selection-toolbar-slot");
 const toolbarLine = () => slot().previousElementSibling as HTMLElement;
 
 beforeEach(() => {
-  h.mode = true;
   h.selected = [file("a.pdf", 1_000_000), file("b.pdf", 500_000)];
   h.clear.mockReset();
 });
@@ -79,7 +78,6 @@ describe("the docked selection", () => {
 
   it("gives the line back when the selection ends", () => {
     const { rerender } = renderPage();
-    h.mode = false;
     h.selected = [];
     rerender();
     expect(slot()).toHaveClass("hidden");
@@ -93,9 +91,9 @@ describe("the docked selection", () => {
     expect(h.clear).toHaveBeenCalled();
   });
 
-  it("shares one item, and says why not for two", () => {
+  it("offers a link for one item, and leaves it out for two", () => {
     const { rerender, store } = renderPage();
-    expect(screen.getByRole("button", { name: "Share via link" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Share via link" })).toBeNull();
     h.selected = [file("a.pdf", 1)];
     rerender();
     fireEvent.click(screen.getByRole("button", { name: "Share via link" }));
