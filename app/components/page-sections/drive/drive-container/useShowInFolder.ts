@@ -17,7 +17,6 @@ import type { DriveRouteState } from "./useDriveRouteState";
 // view shows the level unsorted; a server-paged level is the page in hand
 // and Rust walks the server's pages to find the one that lists it.
 export function useShowInFolder({
-  isRecentFiles,
   polkadotAddress,
   viewMode,
   route,
@@ -31,7 +30,6 @@ export function useShowInFolder({
   refreshNestedListing,
   refetchUserFiles,
 }: {
-  isRecentFiles: boolean;
   polkadotAddress: string | null | undefined;
   viewMode: "list" | "card";
   route: DriveRouteState;
@@ -110,7 +108,7 @@ export function useShowInFolder({
   useDriveHighlight({
     request: highlightRequest,
     onDone: clearHighlightRequest,
-    level: { label: filterDriveLabel, folder: isRecentFiles || isOnLocalView ? null : highlightSubfolder },
+    level: { label: filterDriveLabel, folder: isOnLocalView ? null : highlightSubfolder },
     ready: !isLoading && tableOrderReady && pendingSubfolderRef.current === null,
     ordered: highlightOrdered,
     rendered,

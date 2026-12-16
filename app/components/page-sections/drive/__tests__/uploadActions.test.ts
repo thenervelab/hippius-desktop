@@ -9,8 +9,6 @@ import {
 
 const gates = (over: Partial<UploadActionGates> = {}): UploadActionGates => ({
   hideUploads: false,
-  isRecentFiles: false,
-  hasNoSyncPaths: false,
   isSyncPathEmpty: false,
   ...over,
 });
@@ -27,39 +25,13 @@ describe("resolveUploadAction", () => {
     expect(resolveUploadAction(gates({ hideUploads: true }))).toBe("hidden");
   });
 
-  it("disables them on Recent Files with nothing configured yet", () => {
-    expect(
-      resolveUploadAction(gates({ isRecentFiles: true, hasNoSyncPaths: true })),
-    ).toBe("disabled");
-  });
-
   it("hides them when the active drive has no sync path", () => {
     expect(resolveUploadAction(gates({ isSyncPathEmpty: true }))).toBe("hidden");
   });
 
-  // The regression this resolver exists to prevent. The file button keyed
-  // off `hideUploads` first; the folder button's disabled fallback did not
-  // consult it at all, so this combination rendered a dead folder button
-  // next to no file button.
-  it("hides BOTH actions when a remote view also has no sync paths", () => {
-    const remoteRecent = gates({
-      hideUploads: true,
-      isRecentFiles: true,
-      hasNoSyncPaths: true,
-    });
-    expect(resolveUploadAction(remoteRecent)).toBe("hidden");
-  });
-
   it("treats hideUploads as the strongest gate", () => {
     // Whatever else is true, a view that cannot accept uploads offers none.
-    for (const over of [
-      { isRecentFiles: true },
-      { isSyncPathEmpty: true },
-      { hasNoSyncPaths: true },
-      { isRecentFiles: true, hasNoSyncPaths: true, isSyncPathEmpty: true },
-    ]) {
-      expect(resolveUploadAction(gates({ ...over, hideUploads: true }))).toBe("hidden");
-    }
+    expect(resolveUploadAction(gates({ isSyncPathEmpty: true, hideUploads: true }))).toBe("hidden");
   });
 });
 
@@ -84,22 +56,6 @@ describe("a drive the viewer may only read", () => {
     expect(
       resolveUploadAction({
         hideUploads: false,
-        isRecentFiles: false,
-        hasNoSyncPaths: false,
-        isSyncPathEmpty: false,
-        isReadOnlyDrive: true,
-      }),
-    ).toBe("hidden");
-  });
-
-  // Hidden, never disabled: a disabled button says "not now", where the
-  // truthful statement is that this drive is not theirs to add to.
-  it("never merely disables it", () => {
-    expect(
-      resolveUploadAction({
-        hideUploads: false,
-        isRecentFiles: true,
-        hasNoSyncPaths: true,
         isSyncPathEmpty: false,
         isReadOnlyDrive: true,
       }),
@@ -111,8 +67,6 @@ describe("a drive the viewer may only read", () => {
     expect(
       resolveUploadAction({
         hideUploads: false,
-        isRecentFiles: false,
-        hasNoSyncPaths: false,
         isSyncPathEmpty: false,
         isReadOnlyDrive: false,
       }),

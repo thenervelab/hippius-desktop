@@ -46,13 +46,6 @@ function formatPercentage(current: number, total: number): string {
   return ((current / total) * 100).toFixed(1);
 }
 
-// Store the current update for dialog access
-let currentUpdateObject: AvailableUpdate | null = null;
-
-export function getCurrentUpdate(): AvailableUpdate | null {
-  return currentUpdateObject;
-}
-
 export async function checkForUpdates(notifyOnce = false) {
   let downloadToastId: string | number | undefined;
 
@@ -90,15 +83,10 @@ export async function checkForUpdates(notifyOnce = false) {
       console.log("Update available but already notified");
     }
 
-    // Store the update object for dialog access
-    currentUpdateObject = update;
     console.log("Opening update dialog for version:", update.version);
 
-    // Open the update dialog with the update info
-    openUpdateDialog({
-      version: update.version,
-      body: update.notes,
-    });
+    // The dialog asks Rust for the update itself.
+    openUpdateDialog();
 
     // Whoever got here first owns the answer to "has the user seen this
     // version?". The background check reads it, so a dismissed dialog is not
@@ -229,33 +217,4 @@ function handleUpdateError(err: any, downloadToastId?: string | number) {
     description: tauriErrorDetail(err) || UPDATE_FAILED_FALLBACK,
     duration: 8000,
   });
-}
-
-/**
- * Returns the available update if there's a newer version on this build's own
- * channel, or null if you're already up to date.
- */
-export async function getAvailableUpdate(): Promise<AvailableUpdate | null> {
-  try {
-    return await checkForUpdate();
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Start the update process for a given update
- */
-export async function startUpdateProcess(update?: AvailableUpdate) {
-  const updateToUse = update || currentUpdateObject;
-  if (!updateToUse) {
-    console.error("No update object available");
-    return;
-  }
-
-  try {
-    await performUpdate(updateToUse);
-  } catch (err) {
-    handleUpdateError(err);
-  }
 }

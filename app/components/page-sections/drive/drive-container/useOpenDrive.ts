@@ -29,11 +29,9 @@ import type { DriveRouteState } from "./useDriveRouteState";
  * The open drive's name, what this account may do in it, and its breadcrumb.
  */
 export function useOpenDrive({
-  isRecentFiles,
   route,
   navigation,
 }: {
-  isRecentFiles: boolean;
   route: DriveRouteState;
   navigation: DriveNavigation;
 }) {
@@ -61,7 +59,7 @@ export function useOpenDrive({
   // `undefined` on Recent Files: there is no folder open there, and the
   // menu falls back to the main drive's root.
   const openFolderTarget = useMemo<NewFolderTarget | undefined>(() => {
-    if (isRecentFiles || isOnLocalView) return undefined;
+    if (isOnLocalView) return undefined;
     const label = isNested ? nestedDrive?.label : (activeRemoteLabel ?? activeSyncFolderLabel);
     if (!label) return undefined;
     const remote = isNested ? Boolean(nestedDrive?.remote) : Boolean(activeRemoteLabel);
@@ -71,7 +69,6 @@ export function useOpenDrive({
       parentPath: isNested ? (urlSubFolderPath || undefined) : undefined,
     };
   }, [
-    isRecentFiles,
     isOnLocalView,
     isNested,
     nestedDrive,
@@ -84,12 +81,11 @@ export function useOpenDrive({
   // segment itself is built from, so the header's shared badge can never
   // describe a different drive from the one the crumb points at.
   const openDriveLabel = useMemo(() => {
-    if (isRecentFiles || isOnLocalView) return null;
+    if (isOnLocalView) return null;
     return isNested
       ? (nestedDrive?.label ?? null)
       : (activeRemoteLabel ?? activeSyncFolderLabel ?? null);
   }, [
-    isRecentFiles,
     isOnLocalView,
     isNested,
     nestedDrive,
@@ -215,7 +211,7 @@ export function useOpenDrive({
   // folder down to the one on screen. The root crumb itself is the page the
   // drive was opened from, drawn by the breadcrumb.
   const breadcrumbSegments = useMemo<BreadcrumbSegment[]>(() => {
-    if (isRecentFiles || isOnLocalView) return [];
+    if (isOnLocalView) return [];
     const topIsRemote = isNested
       ? Boolean(nestedDrive?.remote)
       : Boolean(activeRemoteLabel);
@@ -250,7 +246,6 @@ export function useOpenDrive({
         : undefined,
     }));
   }, [
-    isRecentFiles,
     isOnLocalView,
     isNested,
     nestedDrive,

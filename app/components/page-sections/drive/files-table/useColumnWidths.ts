@@ -70,7 +70,6 @@ const normalizeBaseColumnWidths = (
 };
 
 const getStoredBaseColumnWidths = (
-  isRecentFiles: boolean,
   showUploadedBy: boolean,
 ): Record<string, number> => {
   const defaults = showUploadedBy
@@ -79,7 +78,7 @@ const getStoredBaseColumnWidths = (
   if (typeof window === "undefined") return { ...defaults };
   try {
     // v5: the redesign's defaults, with room for a whole date at 1280 wide.
-    const key = `filesTable_baseColumnWidths_v5_${isRecentFiles ? "recent" : "main"}`;
+    const key = "filesTable_baseColumnWidths_v5_main";
     const stored = localStorage.getItem(key);
     if (stored) {
       return normalizeBaseColumnWidths(JSON.parse(stored), showUploadedBy);
@@ -90,13 +89,10 @@ const getStoredBaseColumnWidths = (
   }
 };
 
-const saveBaseColumnWidths = (
-  columnWidths: Record<string, number>,
-  isRecentFiles: boolean,
-) => {
+const saveBaseColumnWidths = (columnWidths: Record<string, number>) => {
   if (typeof window === "undefined") return;
   try {
-    const key = `filesTable_baseColumnWidths_v5_${isRecentFiles ? "recent" : "main"}`;
+    const key = "filesTable_baseColumnWidths_v5_main";
     localStorage.setItem(key, JSON.stringify(columnWidths));
   } catch {}
 };
@@ -105,15 +101,9 @@ const saveBaseColumnWidths = (
  * The table's column widths in percent: remembered per view and dragged by
  * the header edges.
  */
-export function useColumnWidths({
-  isRecentFiles,
-  showUploadedBy,
-}: {
-  isRecentFiles: boolean;
-  showUploadedBy: boolean;
-}) {
+export function useColumnWidths({ showUploadedBy }: { showUploadedBy: boolean }) {
   const [columnWidths, setColumnWidths] = useState(() =>
-    getStoredBaseColumnWidths(isRecentFiles, showUploadedBy),
+    getStoredBaseColumnWidths(showUploadedBy),
   );
 
   const [isResizing, setIsResizing] = useState(false);
@@ -128,15 +118,15 @@ export function useColumnWidths({
 
   // Load base widths when file context or Added by visibility changes
   useEffect(() => {
-    setColumnWidths(getStoredBaseColumnWidths(isRecentFiles, showUploadedBy));
-  }, [isRecentFiles, showUploadedBy]);
+    setColumnWidths(getStoredBaseColumnWidths(showUploadedBy));
+  }, [showUploadedBy]);
 
   useEffect(() => {
     const timeoutId = setTimeout(() => {
-      saveBaseColumnWidths(columnWidths, isRecentFiles);
+      saveBaseColumnWidths(columnWidths);
     }, 300);
     return () => clearTimeout(timeoutId);
-  }, [columnWidths, isRecentFiles]);
+  }, [columnWidths]);
 
   const handleResizeStart = useCallback(
     (columnId: string, startX: number) => {

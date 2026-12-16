@@ -28,18 +28,3 @@ export async function getHcfsConfig(
 ): Promise<HcfsConfigResult> {
   return invoke<HcfsConfigResult>("get_hcfs_config", { accountId });
 }
-
-
-
-
-export async function initializeSync(
-  accountId: string,
-  label: string,
-  existingMnemonic?: string
-): Promise<InitSyncResult> {
-  return invoke<InitSyncResult>("initialize_sync", {
-    accountId,
-    label,
-    existingMnemonic: existingMnemonic ?? null,
-  });
-}

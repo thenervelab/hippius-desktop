@@ -27,13 +27,11 @@ import type { DriveSetup } from "./useDriveSetup";
  * cards and breadcrumb call, and the effects that open what a link asked for.
  */
 export function useDriveNavigation({
-  isRecentFiles,
   syncFolderLabels,
   route,
   listing,
   setup,
 }: {
-  isRecentFiles: boolean;
   syncFolderLabels: string[];
   route: DriveRouteState;
   listing: DriveListing;
@@ -337,7 +335,7 @@ export function useDriveNavigation({
   // and the capture was never shown.
   const headingToRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!pinnedFolderUrl || isRecentFiles || !pinned) return;
+    if (!pinnedFolderUrl || !pinned) return;
     // "Show in folder" into the pinned folder or a folder under it: go
     // there, built the way the root's own URL is, and point the file out
     // once it is listed. The page never shows the drive's root to step in
@@ -359,7 +357,7 @@ export function useDriveNavigation({
     router.replace(headingToRef.current ?? pinnedFolderUrl);
     // `highlightRequest`: a new "Show in folder" while the page is already
     // inside its folder changes nothing else this effect reads.
-  }, [pinnedFolderUrl, isRecentFiles, pinned, isNested, urlSubFolderPath, router, basePath, drivePathsByLabel, highlightRequest, pendingSubfolderRef]);
+  }, [pinnedFolderUrl, pinned, isNested, urlSubFolderPath, router, basePath, drivePathsByLabel, highlightRequest, pendingSubfolderRef]);
 
   // The Drive page always opens on the full folder list.
   //
@@ -372,7 +370,7 @@ export function useDriveNavigation({
   // fallback effect below waits on.
   useEffect(() => {
     setActiveFolderHydrated(true);
-  }, [isRecentFiles]);
+  }, []);
 
   // Auto-fill / reconcile the active folder against the live label list.
   //   - On first hydration with no saved label: pick the first available.
@@ -381,7 +379,6 @@ export function useDriveNavigation({
   //     (the parent then shows DriveOnboarding via isSyncPathConfigured).
   // The chosen fallback IS persisted so it stays stable across sessions.
   useEffect(() => {
-    if (isRecentFiles) return;
     // A pinned page shows its own drive whatever the list says.
     if (pinned) return;
     if (!activeFolderHydrated) return;
@@ -410,7 +407,6 @@ export function useDriveNavigation({
     const fallback = syncFolderLabels[0];
     setActiveSyncFolderLabel(fallback);
   }, [
-    isRecentFiles,
     pinned,
     activeFolderHydrated,
     syncFolderLabels,

@@ -5,7 +5,6 @@ import { listen } from "@tauri-apps/api/event";
 import { useAtomValue } from "jotai";
 import { toast } from "sonner";
 import { hasConfiguredDrivesAtom } from "@/app/lib/global-atoms/unpinAtoms";
-import { uploadToIpfsAndSubmitToBlockcahinRequestStateAtom } from "@/app/components/page-sections/drive/atoms/query-atoms";
 import { useCreditCheck } from "@/app/lib/hooks/useCreditCheck";
 import { TRAY_OPEN_UPLOAD_EVENT } from "@/app/lib/tray/trayDrop";
 import { OPEN_UPLOAD_DIALOG_EVENT } from "@/app/lib/drive/uploadDialogRequest";
@@ -14,9 +13,6 @@ import UploadFileDialog from "@/app/components/page-sections/drive/UploadFileDia
 /** Said when there is no drive to upload into yet (the Upload button's words). */
 export const NO_DRIVE_TO_UPLOAD_TO =
   "Set up a sync folder in Settings → Synced folders before uploading.";
-/** Said when an upload from this dialog is still running. */
-export const UPLOAD_ALREADY_RUNNING =
-  "An upload is still running. Try again when it has finished.";
 
 /**
  * Opens the "Upload File" dialog over whatever page the main window shows
@@ -31,23 +27,17 @@ export const UPLOAD_ALREADY_RUNNING =
 export default function TrayUploadDialogHost() {
   const [open, setOpen] = useState(false);
   const hasConfiguredDrives = useAtomValue(hasConfiguredDrivesAtom);
-  const uploading =
-    useAtomValue(uploadToIpfsAndSubmitToBlockcahinRequestStateAtom) !== "idle";
   const { requireUploadRoom } = useCreditCheck();
 
   const request = useCallback(async () => {
     if (open) return;
-    if (uploading) {
-      toast.info(UPLOAD_ALREADY_RUNNING);
-      return;
-    }
     if (!(await requireUploadRoom("file-upload"))) return;
     if (!hasConfiguredDrives) {
       toast.warning(NO_DRIVE_TO_UPLOAD_TO);
       return;
     }
     setOpen(true);
-  }, [open, uploading, requireUploadRoom, hasConfiguredDrives]);
+  }, [open, requireUploadRoom, hasConfiguredDrives]);
 
   // Registered once; the latest gates are read through a ref so a change in
   // them never re-subscribes (an event sent meanwhile would be lost).

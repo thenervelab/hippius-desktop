@@ -124,7 +124,7 @@ describe("a browsed drive can upload from the menu", () => {
 describe("Sync a Folder is offered only where drives are chosen", () => {
   it("is withheld inside a drive", () => {
     expect(read("../DriveContent.tsx")).toMatch(
-      /onSyncFolder:\s*isRecentFiles \|\| listsDrives\s*\?\s*onAddSyncFolder\s*:\s*undefined/,
+      /onSyncFolder:\s*listsDrives\s*\?\s*onAddSyncFolder\s*:\s*undefined/,
     );
   });
 

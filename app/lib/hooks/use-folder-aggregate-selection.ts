@@ -111,5 +111,3 @@ export function useFolderAggregateSelection(): FolderAggregateSelection {
         computeLogicalSelection,
     };
 }
-
-export { fullPathOf };

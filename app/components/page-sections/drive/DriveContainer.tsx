@@ -20,23 +20,20 @@ import { useOpenDrive } from "./drive-container/useOpenDrive";
 
 /**
  * A drive, its folders and its files, for every page that hosts one: Drive,
- * Captures, Shared Drives, and Recent Files on Overview (`isRecentFiles`).
+ * Captures and Shared Drives.
  *
  * The hooks below run in this order because each reads the ones before it:
  * what the account has, which folder is on screen, its rows, the sync setup,
  * moving around, and what may be done there.
  */
-const DriveContainer: FC<{ isRecentFiles?: boolean }> = ({
-  isRecentFiles = false,
-}) => {
+const DriveContainer: FC = () => {
   const { polkadotAddress } = useWalletAuth();
 
-  const sources = useDriveSources(isRecentFiles);
+  const sources = useDriveSources();
   const { viewMode, handleViewModeChange } = useDriveViewMode();
-  const route = useDriveRouteState(isRecentFiles);
-  const browsedDrive = useBrowsedDrive({ isRecentFiles, polkadotAddress, route });
+  const route = useDriveRouteState();
+  const browsedDrive = useBrowsedDrive({ polkadotAddress, route });
   const listing = useDriveListing({
-    isRecentFiles,
     polkadotAddress,
     viewMode,
     sources,
@@ -44,25 +41,22 @@ const DriveContainer: FC<{ isRecentFiles?: boolean }> = ({
     browsedDrive,
   });
   const { formattedStorageSize, displayedFileCount } = useDriveHeaderStats({
-    isRecentFiles,
     activeSyncFolderLabel: route.activeSyncFolderLabel,
     sources,
   });
-  const setup = useDriveSetup({ isRecentFiles, sources, route });
+  const setup = useDriveSetup({ sources, route });
   const navigation = useDriveNavigation({
-    isRecentFiles,
     syncFolderLabels: sources.syncFolderLabels,
     route,
     listing,
     setup,
   });
-  const openDrive = useOpenDrive({ isRecentFiles, route, navigation });
+  const openDrive = useOpenDrive({ route, navigation });
   const room = useDriveUploadRoom({
     driveStatsError: sources.driveStatsError,
     uploadsGoToSharedDrive: browsedDrive.uploadsGoToSharedDrive,
   });
   const actions = useDriveActions({
-    isRecentFiles,
     polkadotAddress,
     route,
     listing,
@@ -75,7 +69,6 @@ const DriveContainer: FC<{ isRecentFiles?: boolean }> = ({
   return (
     <>
       <DriveGate
-        isRecentFiles={isRecentFiles}
         viewMode={viewMode}
         showUploadedBy={browsedDrive.showAddedByFilter}
         error={sources.error}
@@ -86,7 +79,6 @@ const DriveContainer: FC<{ isRecentFiles?: boolean }> = ({
         navigation={navigation}
       >
         <DriveView
-          isRecentFiles={isRecentFiles}
           viewMode={viewMode}
           onViewModeChange={handleViewModeChange}
           formattedStorageSize={formattedStorageSize}
