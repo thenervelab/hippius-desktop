@@ -209,7 +209,7 @@ export function useWritableMemberDriveLabels(): ReadonlySet<string> {
 /**
  * Labels of the drives this account MANAGES in somebody else's name
  * (Manager, not frozen). Whole drives only: a folder is never managed by
- * its holder, since Manager is not a folder role (HCFS #475).
+ * its holder, since Manager is not a folder role.
  */
 export function useManageableMemberDriveLabels(): ReadonlySet<string> {
   const memberships = useSharedDriveMemberships();

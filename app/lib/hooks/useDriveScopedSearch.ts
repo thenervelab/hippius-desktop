@@ -31,10 +31,7 @@ export interface UseDriveScopedSearchResult {
  * Search one drive on the SERVER, for a drive this device does not sync —
  * and for shared-drive filters that only the server can answer (Added by).
  *
- * The recursive search walks local disk, which a browsed drive has none
- * of — so searching one could previously only filter the rows already on
- * screen, and anything inside a subfolder was invisible. That made search
- * look broken next to a local drive, where it spans the whole tree.
+ * The recursive search walks local disk, which a browsed drive has none of.
  *
  * Scoping is Rust's job (`search_files_in_drive` resolves the drive's
  * identity): the server wants a folder hash, and deriving one from a

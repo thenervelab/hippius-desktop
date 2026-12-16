@@ -226,13 +226,13 @@ const UnlockBranch: React.FC<{ onDone: () => void }> = ({ onDone }) => {
   // unlock password in settings). Unlike OAuth users they hold a second,
   // fully independent recovery path (signing in again with their access
   // key), so this gate must not be a dead end for them when
-  // the unlock password is forgotten (PR #124 review).
+  // the unlock password is forgotten.
   const canEscapeToSeedPhrase = authType === "mnemonic";
   const seedWords = seedWordsFor(authType);
 
   const handleSeedPhraseEscape = useCallback(() => {
     // `?reauth=1` keeps the login page from bouncing an authenticated
-    // user home (audit R-13). Close the dialog first so it doesn't sit
+    // user home. Close the dialog first so it doesn't sit
     // over the login form.
     onDone();
     router.push("/login?reauth=1");
@@ -246,12 +246,7 @@ const UnlockBranch: React.FC<{ onDone: () => void }> = ({ onDone }) => {
     setError(null);
     try {
       await recoverMnemonic(password);
-      // A successful unlock invalidates the reauth banner's premise —
-      // the mnemonic is now cached and files decrypt again. Without
-      // this, the banner raised by a mnemonic-labelled restore (the
-      // pre-#102 mislabelled-row path) or by the OAuth banner's own
-      // CTA would linger until the next restart. Clearing when the
-      // banner isn't up is a no-op.
+      // The files open again, so the re-auth banner has nothing left to ask.
       setSyncRequiresReauth(false);
       toast.success("Account unlocked.");
       onDone();
@@ -509,9 +504,8 @@ const UnknownBranch: React.FC<{ onRetry: () => Promise<void> }> = ({
       // An answer takes this branch away, and this goes with it.
       setStillNoAnswer(true);
     } catch (err) {
-      // The common offline case resolves to flow "unknown" without
-      // throwing; a THROWN retry is an IPC-level failure and used to
-      // surface only as an unhandled rejection with no user feedback.
+      // Being offline answers "unknown" without throwing; this is the call
+      // itself failing.
       console.error("[AccountRecoveryDialog] recovery retry failed:", err);
       toast.error(
         "Couldn't reach the recovery service. Check your connection and try again."
