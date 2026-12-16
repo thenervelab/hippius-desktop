@@ -523,6 +523,49 @@ describe("answers that arrive out of order", () => {
   });
 });
 
+// Each of these used to fail without a word, so the bar looked broken.
+describe("what the bar could not do", () => {
+  const refuse = (message: string) => () => {
+    throw { kind: "Other", message };
+  };
+
+  it("says why when Rust refuses to cancel, from Escape and from Close", async () => {
+    setup();
+    await screen.findByRole("toolbar", { name: "Capture" });
+    tauri.onInvoke("capture_cancel", refuse("The recording is already being saved."));
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("The recording is already being saved."));
+    tauri.onInvoke("capture_cancel", refuse("Still being saved."));
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Still being saved."));
+  });
+
+  it("says when an option could not be saved, until one is", async () => {
+    tauri.onInvoke("capture_set_options", refuse("database is locked"));
+    setup();
+    fireEvent.click(await screen.findByRole("button", { name: /Options/ }));
+    fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: "Show a preview in chats" }));
+    // Plain words, never the system's own.
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Couldn't save that change. Try again."));
+    tauri.onInvoke("capture_set_options", () => ({
+      options: { ...context().options, chatPreview: false },
+      countdownSecs: 0,
+      cameraFilmed: true,
+      seq: 1,
+    }));
+    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "Show a preview in chats" }));
+    await waitFor(() => expect(screen.getByRole("status")).not.toHaveTextContent("Couldn't save"));
+  });
+
+  it("says when the plans could not be opened", async () => {
+    tauri.onInvoke("capture_plan_status", () => ({ state: "refused", message: "Choose a plan.", action: "upgrade" }));
+    tauri.onInvoke("capture_limit_upgrade", refuse("The plans could not be opened."));
+    setup();
+    fireEvent.click(await screen.findByRole("button", { name: "Upgrade" }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("The plans could not be opened."));
+  });
+});
+
 describe("skipping the countdown", () => {
   it("takes the capture at once on Return while counting", async () => {
     setup({ countdownSecs: 3 });

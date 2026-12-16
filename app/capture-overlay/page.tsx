@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { onTauriEvent } from "@/app/lib/utils/tauriListeners";
-import { Camera, Video } from "lucide-react";
 import "@/app/lib/capture/floating-window.css";
 import {
   cancelCapture,
@@ -31,7 +30,6 @@ import {
 import { errorMessage } from "@/app/lib/utils/errorUtils";
 import { useCaptureCamera } from "@/app/lib/capture/captureState";
 import { answerOrder } from "@/app/lib/capture/useRustState";
-import { CAPTURE_ACCENT, GLASS_FOCUS } from "@/app/lib/capture/glass";
 import { enterKeyName } from "@/app/lib/capture/shortcutLabel";
 import { disabledRecordingNote, supportedModesOf } from "@/app/lib/capture/modes";
 import { isFromControl } from "@/app/lib/capture/keyNav";
@@ -52,12 +50,14 @@ import {
   type PendingChange,
   type Point,
 } from "@/app/lib/capture/areaSelection";
-import { AreaHandles, SizeBadge } from "@/app/components/capture/AreaSelection";
+import { AreaHandles } from "@/app/components/capture/AreaSelection";
 import CaptureBar from "./CaptureBar";
+import { CountdownButton, DIM, ScreenFrame, SelectionFrame } from "./OverlayHighlight";
 import SharePicker from "./SharePicker";
 import RecordingLimitPanel from "./RecordingLimitPanel";
 import { barHint, instantHint, LAST_AREA_KEY, panelHint } from "./barText";
 import { selectionFor, type SharePick } from "./sharePickerState";
+import { useCountdown } from "./useCountdown";
 import { pollWindows } from "./windowRefresh";
 import { usePanelFit } from "./panelFit";
 import { captureCursor, isClickToCapture, spaceToggleMode } from "./clickCapture";
@@ -90,9 +90,6 @@ import { captureCursor, isClickToCapture, spaceToggleMode } from "./clickCapture
  * Rust takes a fresh still when it ends.
  */
 
-const DIM = "rgba(0, 0, 0, 0.38)";
-const FRAME = CAPTURE_ACCENT;
-
 /** Rust opened this overlay for the shortcut's one-step screenshot: a crosshair before the context loads. */
 function instantFromLocation(): boolean {
   return new URLSearchParams(window.location.search).get("instant") === "1";
@@ -121,6 +118,11 @@ function saveLastArea(displayId: number, rect: LogicalRect) {
   }
 }
 
+/** Close an overlay that has nothing to show, so a refusal has nowhere to be said either. */
+function standDown() {
+  void cancelCapture().catch(() => undefined);
+}
+
 export default function CaptureOverlayPage() {
   const displayId = useMemo(() => (typeof window === "undefined" ? null : displayIdFromLocation()), []);
   const instantRequested = useMemo(() => (typeof window === "undefined" ? false : instantFromLocation()), []);
@@ -131,7 +133,6 @@ export default function CaptureOverlayPage() {
   const [drag, setDrag] = useState<AreaDrag | null>(null);
   const [hovered, setHovered] = useState<CaptureWindowTarget | null>(null);
   const [pointerHere, setPointerHere] = useState(false);
-  const [countdown, setCountdown] = useState<number | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   // The camera window Rust is showing; a "stage" means the camera alone is
   // recorded, so there is nothing on the screen to choose.
@@ -143,12 +144,6 @@ export default function CaptureOverlayPage() {
   // Rust refused Record: the free plan's recordings are used up. The panel
   // owns the keyboard while it is up.
   const [limitOpen, setLimitOpen] = useState(false);
-  // The capture itself is running (the countdown ended, or there was none):
-  // Rust closes this window when it is done, or answers a refusal.
-  const [inFlight, setInFlight] = useState(false);
-  const pendingAction = useRef<(() => Promise<void>) | null>(null);
-  const submitted = useRef(false);
-  const inFlightRef = useRef(false);
   const restored = useRef(false);
   // The area this overlay last handed to Rust, drawn again when Rust says
   // this display holds the pending area (see `applyPending`).
@@ -214,12 +209,12 @@ export default function CaptureOverlayPage() {
 
   useEffect(() => {
     if (displayId === null) {
-      void cancelCapture();
+      standDown();
       return;
     }
     // No session waiting (it ended while this window was opening): nothing
     // to select, so stand down rather than sit over the screen.
-    load().catch(() => void cancelCapture());
+    load().catch(standDown);
   }, [displayId, load]);
 
   // Read once: the still does not change for the session, and the context
@@ -263,66 +258,28 @@ export default function CaptureOverlayPage() {
     };
   }, [displayId, load, applySaved]);
 
+  /** Close the bar or stop the capture; a refusal (the recording is being saved) is said on the bar. */
+  const cancel = useCallback(() => void cancelCapture().catch((error) => setNotice(errorMessage(error))), []);
+
+  // A refusal of either kind: the limit panel for a recording the free plan
+  // has no room for, Rust's line on the bar for anything else (nothing drawn
+  // yet, say), and the user can carry on.
+  const onRefused = useCallback((error: unknown) => {
+    if (isRecordingLimitReached(error)) setLimitOpen(true);
+    else setNotice(errorMessage(error));
+  }, []);
+  const { count: countdown, inFlight, start, skip: skipCountdown, stop: stopCountdown, isBusy } = useCountdown(onRefused);
   /** Run `action` after the countdown, if there is one. */
   const withCountdown = useCallback(
     (action: () => Promise<void>) => {
-      if (submitted.current || !context) return;
-      submitted.current = true;
-      setNotice(null);
-      // A refusal of either kind: the limit panel for a recording the free
-      // plan has no room for, Rust's line on the bar for anything else.
-      const refused = (error: unknown) => {
-        if (isRecordingLimitReached(error)) setLimitOpen(true);
-        else setNotice(errorMessage(error));
-        submitted.current = false;
-      };
-      // `submitted` stays set until the action settles: a second Return
-      // while Rust is taking the capture must not start another countdown.
-      const run = () => {
-        inFlightRef.current = true;
-        setInFlight(true);
-        setCountdown(null);
-        return action()
-          // Rust has already reported a capture failure; a refusal (nothing
-          // drawn yet) is shown here and the user can carry on.
-          .catch(refused)
-          .finally(() => {
-            inFlightRef.current = false;
-            setInFlight(false);
-          });
-      };
-      const begin = () => {
-        if (context.countdownSecs > 0) {
-          pendingAction.current = run;
-          setCountdown(context.countdownSecs);
-        } else {
-          void run();
-        }
-      };
+      if (!context) return;
       // A recording asks Rust's gate first, so a refused Record says so at
       // once rather than after its countdown. Record asks it again.
-      if (context.kind === "recording") void checkRecordingStart().then(begin, refused);
-      else begin();
+      const gate = context.kind === "recording" ? checkRecordingStart : undefined;
+      if (start(action, context.countdownSecs, gate)) setNotice(null);
     },
-    [context],
+    [context, start],
   );
-
-  useEffect(() => {
-    if (countdown === null) return;
-    if (countdown === 0) {
-      const action = pendingAction.current;
-      pendingAction.current = null;
-      void action?.();
-      return;
-    }
-    const t = window.setTimeout(() => setCountdown((c) => (c === null ? null : c - 1)), 1000);
-    return () => window.clearTimeout(t);
-  }, [countdown]);
-
-  /** Go now: the numeral clicked, or Return while counting. The effect above runs the waiting action. */
-  const skipCountdown = useCallback(() => {
-    setCountdown((c) => (c !== null && c > 0 ? 0 : c));
-  }, []);
 
   // Window mode: ask Rust for this display's windows again while the bar is
   // up, so a window that moved or opened highlights where it is now. Stops
@@ -382,16 +339,10 @@ export default function CaptureOverlayPage() {
     // first and marks it handled.
     if (picker !== null || limitOpen || e.defaultPrevented) return;
     if (e.key === "Escape") {
-      if (countdown !== null && !inFlightRef.current) {
-        // Esc during the countdown stops it, not the whole capture.
-        pendingAction.current = null;
-        setCountdown(null);
-        submitted.current = false;
-        return;
-      }
-      // Nothing to stop short of the capture itself, including one Rust
-      // is already taking: cancel it.
-      void cancelCapture();
+      // Esc during the countdown stops it, not the whole capture. With
+      // nothing to stop short of the capture itself, including one Rust is
+      // already taking, it cancels that.
+      if (!stopCountdown()) cancel();
       return;
     }
     // Return on a focused bar button is that button's (Options opens its
@@ -399,10 +350,10 @@ export default function CaptureOverlayPage() {
     if (isFromControl(e.target)) return;
     if (e.key === "Enter") {
       if (countdown === null) confirm();
-      else if (!inFlightRef.current) skipCountdown();
+      else skipCountdown();
       return;
     }
-    if (countdown !== null || inFlightRef.current) return;
+    if (isBusy()) return;
     // Held while a new area is dragged, Space moves the area instead.
     if (e.key === " " && latest.current.creating) {
       e.preventDefault();
@@ -602,7 +553,6 @@ export default function CaptureOverlayPage() {
       : countdown === context.countdownSecs
         ? `${kind === "recording" ? "Recording" : "Capturing"} in ${countdown}`
         : String(countdown);
-  const KindIcon = kind === "recording" ? Video : Camera;
 
   const captureBar = (barHintText: string, panel = false) => (
     <CaptureBar
@@ -634,9 +584,10 @@ export default function CaptureOverlayPage() {
         setPicker(tab);
       }}
       onConfirm={confirm}
-      onCancel={() => void cancelCapture()}
+      onCancel={cancel}
       layout={panel ? "panel" : "overlay"}
       onOptionsSaved={applySaved}
+      onNotice={setNotice}
     />
   );
 
@@ -696,47 +647,12 @@ export default function CaptureOverlayPage() {
         onContextMenu={(e) => e.preventDefault()}
       >
         {highlight && (
-          <div
-            className="pointer-events-none absolute"
-            style={{
-              left: highlight.x,
-              top: highlight.y,
-              width: highlight.width,
-              height: highlight.height,
-              // The dim is a shadow spread from the selection, so everything
-              // outside it darkens and the selection itself stays clear.
-              boxShadow: `0 0 0 100vmax ${DIM}`,
-              outline: mode === "area" ? "1px dashed rgba(255,255,255,0.95)" : `2px solid ${FRAME}`,
-              background: mode === "window" ? "rgba(49,103,221,0.16)" : "transparent",
-            }}
-          >
-            {mode === "area" && isRealDrag(highlight) && !counting && <SizeBadge rect={highlight} />}
-            {mode === "window" && hovered && !counting && (
-              <span className="absolute left-1/2 top-1/2 flex max-w-[80%] -translate-x-1/2 -translate-y-1/2 items-center gap-2 rounded-full bg-black/75 px-3.5 py-2 text-sm font-medium text-white shadow-lg">
-                <KindIcon className="size-4 shrink-0" />
-                <span className="truncate">{hovered.appName || hovered.title || "Window"}</span>
-              </span>
-            )}
-          </div>
+          <SelectionFrame rect={highlight} target={mode === "window" ? hovered : null} kind={kind} quiet={counting} />
         )}
 
         {mode === "area" && rect && !drag && !counting && <AreaHandles rect={rect} />}
 
-        {screenLit && (
-          <div
-            className="pointer-events-none absolute inset-0"
-            // A light tint as well as the frame: the display under the pointer
-            // is the one a click (or Return) takes.
-            style={{ outline: `3px solid ${FRAME}`, outlineOffset: -3, background: "rgba(49,103,221,0.08)" }}
-          >
-            {!counting && (
-              <span className="absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 items-center gap-2 rounded-full bg-black/70 px-4 py-2 text-sm font-medium text-white shadow-lg">
-                <KindIcon className="size-4" />
-                {kind === "recording" ? "Click to record this screen" : "Click to capture this screen"}
-              </span>
-            )}
-          </div>
-        )}
+        {screenLit && <ScreenFrame kind={kind} quiet={counting} />}
 
         {/* Always mounted: a live region that appears with its first number
             is often not announced at all. */}
@@ -745,24 +661,18 @@ export default function CaptureOverlayPage() {
         </p>
 
         {countdown !== null && countdown > 0 && (
-          // Clicking the count goes at once, as Return does.
-          <button
-            type="button"
-            aria-label={`${kind === "recording" ? "Record" : "Capture"} now`}
-            title={`${kind === "recording" ? "Record" : "Capture"} now (${enterKey})`}
-            onClick={skipCountdown}
-            onPointerDown={(e) => e.stopPropagation()}
-            onPointerUp={(e) => e.stopPropagation()}
-            className={`absolute grid size-24 -translate-x-1/2 -translate-y-1/2 cursor-pointer place-items-center rounded-full bg-black/60 text-5xl font-semibold tabular-nums text-white hover:bg-black/75 ${GLASS_FOCUS}`}
-            style={{
+          <CountdownButton
+            count={countdown}
+            kind={kind}
+            enterKey={enterKey}
+            at={{
               left: highlight ? highlight.x + highlight.width / 2 : "50%",
               // Camera only: the stage fills the middle and sits above this
               // window, so the count goes above it.
               top: highlight ? highlight.y + highlight.height / 2 : cameraOnly ? "11%" : "50%",
             }}
-          >
-            <span aria-hidden>{countdown}</span>
-          </button>
+            onSkip={skipCountdown}
+          />
         )}
 
         {context.hostsBar && !counting && !instant && (

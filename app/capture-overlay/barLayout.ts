@@ -35,6 +35,8 @@ export interface BarClasses {
   optionsMenu: string;
   /** A camera or microphone menu, placed against its row. */
   deviceMenu: string;
+  /** How wide a line of text under the toolbar may get. */
+  line: string;
 }
 
 export function barClasses(layout: BarLayout): BarClasses {
@@ -45,6 +47,7 @@ export function barClasses(layout: BarLayout): BarClasses {
       sources: `relative z-20 w-[300px] ${GLASS_PILL}`,
       optionsMenu: `absolute top-[calc(100%+10px)] right-0 max-h-[360px] w-64 ${GLASS_PANEL_TIGHT}`,
       deviceMenu: `absolute top-[calc(100%+6px)] left-2 right-2 z-10 max-h-[280px] ${GLASS_PANEL_TIGHT}`,
+      line: "max-w-[420px]",
     };
   }
   return {
@@ -53,5 +56,6 @@ export function barClasses(layout: BarLayout): BarClasses {
     sources: `w-[300px] max-w-[calc(100vw-32px)] ${GLASS_BAR}`,
     optionsMenu: `absolute bottom-[calc(100%+10px)] right-0 max-h-[60vh] w-64 ${GLASS_PANEL}`,
     deviceMenu: `absolute bottom-[calc(100%+6px)] left-2 right-2 z-10 max-h-[50vh] ${GLASS_PANEL}`,
+    line: "max-w-[min(560px,calc(100vw-32px))]",
   };
 }

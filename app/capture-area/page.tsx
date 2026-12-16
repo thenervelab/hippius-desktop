@@ -72,6 +72,9 @@ export default function CaptureAreaPage() {
       .catch(() => undefined);
   }, []);
 
+  /** Give up on the area; a refusal is said on the bar. */
+  const cancel = useCallback(() => void cancelCapture().catch((error) => setNotice(errorMessage(error))), []);
+
   const record = useCallback(() => {
     const { rect: area, sending: busy } = latest.current;
     const shown = shownBox(imgRef.current);
@@ -94,7 +97,7 @@ export default function CaptureAreaPage() {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.preventDefault();
-        void cancelCapture();
+        cancel();
         return;
       }
       // Return on a focused bar button is that button's.
@@ -113,7 +116,7 @@ export default function CaptureAreaPage() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [record]);
+  }, [record, cancel]);
 
   const pointFrom = (e: React.PointerEvent): Point => ({ x: e.clientX, y: e.clientY });
 
@@ -242,7 +245,7 @@ export default function CaptureAreaPage() {
           <div className="flex shrink-0 items-center gap-2">
             <button
               type="button"
-              onClick={() => void cancelCapture()}
+              onClick={cancel}
               className={`inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-[13px] ${GLASS_BUTTON}`}
             >
               <X className="size-3.5" aria-hidden />
