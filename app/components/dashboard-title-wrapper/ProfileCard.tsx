@@ -53,7 +53,7 @@ interface ProfileCardProps {
 /**
  * Light, dark and system, in the account menu.
  *
- * The switch lived only in Settings -> Appearance, which is two clicks and a
+ * The switch lived only in Settings -> General, which is two clicks and a
  * page away from wherever somebody notices the theme is wrong. It stays there
  * too: this is the same preference read through the same context, not a
  * second one, so the two can never disagree.
@@ -243,7 +243,7 @@ const ProfileCard: React.FC<ProfileCardProps> = ({
   };
 
   const handleOpenSettings = () => {
-    router.push("/settings?section=sync");
+    router.push("/settings");
   };
 
   const handleSignOut = () => {

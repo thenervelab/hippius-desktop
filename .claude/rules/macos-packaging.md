@@ -116,7 +116,7 @@ MEGA's post-update step, and the fix for "updated macOS and it is off again");
 wanted + off in steady state → register only, and the nudge asks ONCE per launch;
 `unwanted` → nothing, ever. The user's answer is `FinderExtensionPreference`
 (`wanted` / `unwanted`), written by a verified Enable, by "Don't ask again" on
-the nudge, and by the Settings › Sync & Storage switch (`set_finder_extension_preference`,
+the nudge, and by the Settings › General switch (`set_finder_extension_preference`,
 which also runs `use`/`ignore`). `Disabled` + `unwanted` reports as **`muted`**:
 the nudge treats it as silence, the switch renders it as off so there is a way
 back. `finder_extension_state` waits (≤ `LAUNCH_CHECK_CAP`) on
