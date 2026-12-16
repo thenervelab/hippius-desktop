@@ -247,6 +247,13 @@ const DriveHeader: FC<DriveHeaderProps> = ({
     />
   );
 
+  const folderMenu = (
+    <OpenFolderMenu
+      onDownloadFolder={isNested ? onDownloadFolder : undefined}
+      isDownloadingFolder={isDownloadingFolder}
+    />
+  );
+
   const viewModeToggle = <ViewModeToggle viewMode={viewMode} setViewMode={setViewMode} />;
 
   return (
@@ -294,12 +301,7 @@ const DriveHeader: FC<DriveHeaderProps> = ({
                   className="mt-0 mb-0"
                 />
               )}
-              {(!atPinnedRoot || (isNested && onDownloadFolder)) && (
-                <OpenFolderMenu
-                  onDownloadFolder={isNested ? onDownloadFolder : undefined}
-                  isDownloadingFolder={isDownloadingFolder}
-                />
-              )}
+              {!atPinnedRoot && folderMenu}
               <DriveSharingHeaderMark
                 label={openDriveLabel}
                 displayName={openDriveDisplayName}
@@ -320,6 +322,9 @@ const DriveHeader: FC<DriveHeaderProps> = ({
                 {/* The Captures page is where captures are taken, so it keeps
                     its own buttons. */}
                 {hideBreadcrumbRoot && <CaptureButtons />}
+                {/* At the root of Captures the menu sits with those buttons,
+                    so no row holds only the menu. */}
+                {atPinnedRoot && isNested && onDownloadFolder && folderMenu}
                 {startSyncing}
               </div>
             ) : null}

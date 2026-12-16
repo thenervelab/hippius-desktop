@@ -1,7 +1,6 @@
 "use client";
 
 import { ReactNode } from "react";
-import { ParallaxProvider } from "react-scroll-parallax";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Provider as JotaiProvider } from "jotai";
 import { useHydrateAtoms } from "jotai/react/utils";
@@ -25,7 +24,7 @@ const Providers: React.FC<{ children: ReactNode }> = ({ children }) => {
       <JotaiProvider store={appStore}>
         <HydrateAtoms>
           <PolkadotApiProvider>
-            <ParallaxProvider>{children}</ParallaxProvider>
+            {children}
             <UpdateDialogWrapper />
             <ReleaseChannelDialog />
           </PolkadotApiProvider>

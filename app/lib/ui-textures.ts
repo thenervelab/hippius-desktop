@@ -1,30 +1,9 @@
-export interface DiagonalTextureOptions {
-  color?: string;
-  gap?: number;
-  lineWidth?: number;
-}
-
 export interface DiagonalTextureSvgOptions {
   color?: string;
   opacity?: number;
   size?: number;
   lineWidth?: number;
 }
-
-export const DEFAULT_DIAGONAL_TEXTURE_LINE_GAP = 10;
-export const DEFAULT_DIAGONAL_TEXTURE_LINE_WIDTH = 0.5;
-
-export const getDiagonalTextureBackgroundImage = ({
-  color = "rgba(0, 0, 0, 0.13)",
-  gap = DEFAULT_DIAGONAL_TEXTURE_LINE_GAP,
-  lineWidth = DEFAULT_DIAGONAL_TEXTURE_LINE_WIDTH,
-}: DiagonalTextureOptions = {}) => {
-  const safeLineWidth = Math.max(lineWidth, 0.5);
-  const safeGap = Math.max(gap, 0);
-  const patternSize = safeLineWidth + safeGap;
-
-  return `repeating-linear-gradient(135deg, ${color} 0px, ${color} ${safeLineWidth}px, transparent ${safeLineWidth}px, transparent ${patternSize}px)`;
-};
 
 const buildDiagonalTextureSvg = ({
   color = "black",
