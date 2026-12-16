@@ -413,12 +413,11 @@ describe("the totals", () => {
     expect(within(totals()).getByText("30")).toBeInTheDocument();
   });
 
-  it("show a dash, not a zero, when no drive in the list could be sized", async () => {
+  it("say nothing, rather than a zero, when no drive in the list could be sized", async () => {
     withMe.data = { kind: "ready", memberships: [membership("Design", "aa".repeat(8))] };
     renderPage();
     await screen.findByText("Design");
-    expect(within(totals()).getAllByText("\u2014")).toHaveLength(2);
-    expect(within(totals()).queryByText("0 B")).not.toBeInTheDocument();
+    expect(totals()).toHaveTextContent(/^$/);
   });
 
   it("count a shared folder by its own size", async () => {

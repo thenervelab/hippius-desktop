@@ -9,7 +9,6 @@ import { useOsDropTarget } from "@/app/lib/drive/useOsDropTarget";
 import type { PageContextActions } from "@/app/lib/global-atoms/contextMenuAtoms";
 import { fileDetailsPanelAtom } from "@/app/lib/global-atoms/fileDetailsAtoms";
 import { useDriveStorageStats } from "@/app/lib/hooks/api/useDriveStorageStats";
-import { useStorageOverview } from "@/app/lib/hooks/api/useStorageOverview";
 import { useDriveList } from "@/app/lib/hooks/useDriveList";
 import usePageContextActions from "@/app/lib/hooks/usePageContextActions";
 import { useTriggerSync } from "@/app/lib/hooks/useTriggerSync";
@@ -21,10 +20,7 @@ import { SelectionToolbarProvider } from "@/components/page-sections/drive/Selec
 import ViewModeToggle from "@/components/page-sections/drive/ViewModeToggle";
 import { useDriveUploadRoom } from "@/components/page-sections/drive/drive-container/useDriveUploadRoom";
 import { useDriveViewMode } from "@/components/page-sections/drive/drive-container/useDriveViewMode";
-import {
-  DriveIndexerBanner,
-  STATS_UNAVAILABLE,
-} from "@/components/page-sections/drive/driveIndexerStatus";
+import { DriveIndexerBanner } from "@/components/page-sections/drive/driveIndexerStatus";
 import {
   DRIVE_PAGE_ROUTE,
   DriveRouteContext,
@@ -39,7 +35,6 @@ import { SyncConnectivityAlert } from "@/components/ui/SyncConnectivityAlert";
 import { Button } from "@/components/ui/button";
 
 import { overviewDriveRow, overviewFolderHref } from "./overviewDriveRows";
-import { getUsedBytesDisplay } from "./storage-overview/storageOverviewState";
 
 /** The Drive page's own place, with each row opening in its own drive. */
 const OVERVIEW_DRIVE_ROUTE: DriveRoute = {
@@ -67,15 +62,8 @@ export default function OverviewFiles() {
   const { viewMode, handleViewModeChange } = useDriveViewMode();
   const triggerSync = useTriggerSync();
 
-  // The account's totals. The size is the storage card's own reading, in its
-  // own words, so the two figures on this page cannot differ.
+  // The account's file count. Its size is on the storage card above.
   const stats = useDriveStorageStats();
-  const { data: overview } = useStorageOverview();
-  const storageUsed = !overview
-    ? STATS_UNAVAILABLE
-    : getUsedBytesDisplay(overview.usedPending, overview.usedBytes).kind === "pending"
-      ? "Updating…"
-      : overview.usedDisplay;
 
   const { isStorageFull, requireUploadRoom, indexerBannerError } = useDriveUploadRoom({
     driveStatsError: stats.error,
@@ -164,10 +152,7 @@ export default function OverviewFiles() {
             title="Files"
             controls={
               <>
-                <StorageStateList
-                  storageUsed={storageUsed}
-                  numberOfFiles={stats.data?.fileCount ?? STATS_UNAVAILABLE}
-                />
+                <StorageStateList numberOfFiles={stats.data?.fileCount} />
                 <RefreshButton
                   ariaLabel="Refresh files"
                   className="size-8 border-drive-chip-border bg-drive-raised hover:bg-drive-row-active dark:border-drive-chip-border dark:bg-drive-raised dark:hover:bg-drive-row-active"
