@@ -53,7 +53,7 @@ describe("Delete a drive from Hippius", () => {
     expect(screen.getByText("Delete Folder from Server")).toBeInTheDocument();
     expect(screen.getByText(/This will permanently delete all files for/)).toBeInTheDocument();
     expect(screen.queryByText(/go to Trash/)).toBeNull();
-    expect(screen.getByRole("button", { name: "Delete Permanently" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Delete forever" })).toBeInTheDocument();
   });
 
   it("is one short sentence pair, no helper paragraph", () => {
