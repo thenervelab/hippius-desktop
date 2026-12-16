@@ -8,7 +8,6 @@ import {
   phaseCommandRunningAtom,
   isUpdateCheckPhaseAtom,
   phaseInternalProgressAtom,
-  splashCompleteAtom,
 } from "./atoms";
 import {
   updateCheckCompleteAtom,
@@ -70,7 +69,6 @@ export default function SplashWrapper({
   // this loader is still covering the app, which lets route/auth guards settle
   // without showing another full-screen loader after the splash.
   const [outroDone, setOutroDone] = useState(false);
-  const setSplashComplete = useSetAtom(splashCompleteAtom);
   const setupStartedRef = useRef(false);
 
   // Pixel grid dimension for the intro/outro transitions; recomputed on resize
@@ -272,20 +270,9 @@ export default function SplashWrapper({
       setPhaseInternalProgress(100);
 
       // If an update dialog opened, wait for the user to resolve it
-      // (install / skip / cancel) before continuing to the main
-      // phases. The PRIOR code did `return;` here, which left
-      // `setupStartedRef.current` permanently `true` so `runSetupPhases`
-      // never resumed — `setSplashComplete(true)` at the bottom was
-      // never called, and any consumer gated on the atom (historically
-      // `wallet-auth-context.tsx`'s `initSync`) was stranded forever.
-      // Spinning here resumes naturally once `updateDialogOpenRef`
-      // flips, after which the main phases run and the splash
-      // completes normally. The interval is cheap (a single ref read
-      // every 100ms); the cap is a safety net in case the dialog
-      // state somehow gets stuck — at that point we proceed anyway
-      // because the cost of an orphaned splash overlay is worse than
-      // the cost of the main phases running concurrently with a
-      // visible dialog.
+      // (install / skip / cancel), then go on with the main phases. The
+      // cap is for a dialog whose state got stuck: phases running behind
+      // a dialog are better than a splash that never leaves.
       const DIALOG_WAIT_CAP_MS = 60_000;
       const dialogWaitStart = Date.now();
       while (
@@ -390,7 +377,6 @@ export default function SplashWrapper({
 
       if (cancelled) return;
       setIsFullyComplete(true);
-      setSplashComplete(true);
     };
 
     runSetupPhases();
@@ -414,7 +400,6 @@ export default function SplashWrapper({
     setPhaseCommandRunning,
     setIsUpdateCheckPhase,
     setPhaseInternalProgress,
-    setSplashComplete,
   ]);
 
   // `isReady` flips when setup finishes (unless the splash is pinned open via
