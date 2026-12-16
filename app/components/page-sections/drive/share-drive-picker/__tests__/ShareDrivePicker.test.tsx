@@ -30,7 +30,10 @@ import {
   driveSharingMeta,
   filterDrives,
   selectedDrive,
+  type ShareableDrive,
 } from "../shareDrivePickerState";
+
+const drivesNamed = (...names: string[]): ShareableDrive[] => names.map((name) => ({ label: name, name }));
 
 const sharing = (memberCount: number, totalInviteCount = 0): DriveSharing => ({
   memberCount,
@@ -46,7 +49,7 @@ function renderFlow(
   render(
     <Provider store={store}>
       <ShareDriveFlow
-        drives={["Photos", "Work"]}
+        drives={drivesNamed("Photos", "Work")}
         sharingByLabel={new Map([["Work", sharing(3)], ["Photos", sharing(0)]])}
         loading={false}
         onClose={onClose}
@@ -72,10 +75,11 @@ describe("picker rules", () => {
   });
 
   it("searches by name and never keeps a pick the search hid", () => {
-    expect(filterDrives(["Photos", "Work"], " wo ")).toEqual(["Work"]);
-    expect(filterDrives(["Photos", "Work"], "")).toEqual(["Photos", "Work"]);
-    expect(selectedDrive(["Photos", "Work"], "Work")).toBe("Work");
-    expect(selectedDrive(["Work"], "Photos")).toBe("Work");
+    const [photos, work] = drivesNamed("Photos", "Work");
+    expect(filterDrives([photos, work], " wo ")).toEqual([work]);
+    expect(filterDrives([photos, work], "")).toEqual([photos, work]);
+    expect(selectedDrive([photos, work], "Work")).toBe(work);
+    expect(selectedDrive([work], "Photos")).toBe(work);
     expect(selectedDrive([], "Photos")).toBeNull();
   });
 });
@@ -100,6 +104,23 @@ describe("Share a drive picker", () => {
     expect(store.get(shareDialogAtom)).toEqual({ label: "Work", folderName: "Work" });
   });
 
+  it("shares the drive picked when two have one name, and says where each one is", () => {
+    const { store } = renderFlow({
+      drives: [
+        { label: "tags", name: "tags", path: "/Users/me/one/tags" },
+        { label: "tags-2", name: "tags", path: "/Users/me/two/tags" },
+      ],
+      sharingByLabel: new Map([["tags-2", sharing(3)]]),
+    });
+    const second = screen.getByRole("radio", { name: /two\/tags/ });
+    expect(second).toHaveTextContent("Shared with 3");
+    fireEvent.click(second);
+    expect(second).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("radio", { name: /one\/tags/ })).toHaveAttribute("aria-checked", "false");
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(store.get(shareDialogAtom)).toEqual({ label: "tags-2", folderName: "tags" });
+  });
+
   it("moves the choice with the arrow keys", () => {
     renderFlow();
     const photos = screen.getByRole("radio", { name: /Photos/ });
@@ -113,7 +134,7 @@ describe("Share a drive picker", () => {
   });
 
   it("searches a long list", () => {
-    const drives = ["A1", "A2", "A3", "A4", "A5", "A6", "Budget"];
+    const drives = drivesNamed("A1", "A2", "A3", "A4", "A5", "A6", "Budget");
     renderFlow({ drives, sharingByLabel: new Map() });
     const search = screen.getByPlaceholderText("Search your drives");
     fireEvent.change(search, { target: { value: "bud" } });
@@ -174,7 +195,7 @@ describe("Share a drive picker", () => {
   });
 
   it("offers New drive beside the search, after it in tab order, and before the list", () => {
-    const drives = ["A1", "A2", "A3", "A4", "A5", "A6", "Budget"];
+    const drives = drivesNamed("A1", "A2", "A3", "A4", "A5", "A6", "Budget");
     const { onClose, store } = renderFlow({ drives, sharingByLabel: new Map() });
     const toolbar = screen.getByTestId("picker-toolbar");
     const search = within(toolbar).getByPlaceholderText("Search your drives");
@@ -349,7 +370,7 @@ describe("the New drive step", () => {
     const store = createStore();
     const { unmount } = render(
       <Provider store={store}>
-        <ShareDriveFlow drives={["Photos"]} sharingByLabel={new Map()} loading={false} onClose={vi.fn()} />
+        <ShareDriveFlow drives={drivesNamed("Photos")} sharingByLabel={new Map()} loading={false} onClose={vi.fn()} />
       </Provider>,
     );
     fireEvent.click(screen.getByRole("button", { name: "New drive" }));

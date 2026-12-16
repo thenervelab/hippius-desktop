@@ -38,7 +38,7 @@ import type { ActionItem } from "@/components/ui/alt-table/TableActionMenu";
 import FolderList from "@/components/page-sections/drive/folder-list/FolderList";
 import { useDriveStars } from "@/components/page-sections/drive/folder-list/useDriveStars";
 import { starMenuItem, withStarItem } from "@/app/lib/starred/starMenu";
-import { toFolderRows, type FolderRow } from "@/components/page-sections/drive/folder-list/folderRows";
+import { folderRowShareTarget, toFolderRows, type FolderRow } from "@/components/page-sections/drive/folder-list/folderRows";
 import { resolveFolderListPage } from "@/components/page-sections/drive/folder-list/folderListPaging";
 import { sharingGate } from "@/components/page-sections/drive/share-dialog/shareDialogState";
 import StorageStateList from "@/components/page-sections/drive/storage-stats";
@@ -74,9 +74,9 @@ import {
   formatSharedDriveListTotals,
   joinedDriveRoute,
   ownDriveRoute,
-  ownDriveRows,
   ownDriveStatRow,
   resolveSharedDrivesContent,
+  shareableDrives,
   sharedByMeRows,
   sharedByYouStatus,
   sharedDriveListTotals,
@@ -150,7 +150,8 @@ export default function SharedDrivesView({ renderHeader }: SharedDrivesViewProps
 
   // Shared by you: own drives shared as a whole.
   const rows = useMemo(() => toFolderRows(folders.local, folders.remote), [folders]);
-  const ownLabels = useMemo(() => ownDriveRows(rows).map((r) => r.folderName), [rows]);
+  const ownDrives = useMemo(() => shareableDrives(rows), [rows]);
+  const ownLabels = useMemo(() => ownDrives.map((d) => d.label), [ownDrives]);
   const {
     byLabel: sharingByLabel,
     isPending: sharingPending,
@@ -299,9 +300,9 @@ export default function SharedDrivesView({ renderHeader }: SharedDrivesViewProps
   }, [online, anyFailed, retry]);
 
   const shareDrive = (row: FolderRow) =>
-    openShareDialog({ label: row.folderName, folderName: row.folderName });
+    openShareDialog(folderRowShareTarget(row));
   const manageAccess = (row: FolderRow) =>
-    openManageAccess({ label: row.folderName, folderName: row.folderName });
+    openManageAccess(folderRowShareTarget(row));
 
   const buildActions = (row: FolderRow): ActionItem[] => withStarItem([
     {
@@ -435,7 +436,7 @@ export default function SharedDrivesView({ renderHeader }: SharedDrivesViewProps
 
       {pickerOpen && (
         <ShareDriveFlow
-          drives={ownLabels}
+          drives={ownDrives}
           sharingByLabel={sharingByLabel}
           loading={foldersLoading}
           onClose={() => setPickerOpen(false)}
