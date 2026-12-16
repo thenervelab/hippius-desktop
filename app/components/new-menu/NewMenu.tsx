@@ -27,9 +27,6 @@ import { cn } from "@/app/lib/utils";
 const NO_DRIVE_TO_UPLOAD_TO =
   "Set up a sync folder in Settings → Synced folders before uploading.";
 
-const ITEM_CLASS =
-  "flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2 text-[14px] font-medium leading-[18px] tracking-[-0.28px] text-drive-text-menu outline-none transition-colors hover:bg-drive-method-hover focus:bg-drive-method-hover";
-
 /**
  * The "+ New" menu: a new folder, or an upload of files or of a folder.
  *
@@ -116,18 +113,11 @@ export default function NewMenu({
         <DropdownMenuContent
           align={align}
           sideOffset={6}
-          className={cn(
-            variant === "full" ? "w-[288px]" : "w-[220px]",
-            "rounded-xl border-drive-border bg-drive-overlay p-1.5 shadow-popover",
-            contentClassName,
-          )}
+          className={cn(variant === "full" ? "w-[288px]" : "w-[220px]", contentClassName)}
         >
           {variant === "full" && <DropdownMenuLabel>Create</DropdownMenuLabel>}
-          <DropdownMenuItem
-            className={ITEM_CLASS}
-            onSelect={newFolder}
-          >
-            <FolderPlus aria-hidden className="size-4 shrink-0" strokeWidth={1.5} />
+          <DropdownMenuItem onSelect={newFolder}>
+            <FolderPlus aria-hidden className="size-4 shrink-0" />
             New folder
           </DropdownMenuItem>
           {variant === "full" && (
@@ -136,12 +126,12 @@ export default function NewMenu({
               <DropdownMenuLabel>Upload</DropdownMenuLabel>
             </>
           )}
-          <DropdownMenuItem className={ITEM_CLASS} onSelect={uploadFiles}>
-            <Upload aria-hidden className="size-4 shrink-0" strokeWidth={1.5} />
+          <DropdownMenuItem onSelect={uploadFiles}>
+            <Upload aria-hidden className="size-4 shrink-0" />
             Upload files
           </DropdownMenuItem>
-          <DropdownMenuItem className={ITEM_CLASS} onSelect={() => void uploadFolder()}>
-            <FolderUp aria-hidden className="size-4 shrink-0" strokeWidth={1.5} />
+          <DropdownMenuItem onSelect={() => void uploadFolder()}>
+            <FolderUp aria-hidden className="size-4 shrink-0" />
             Upload folder
           </DropdownMenuItem>
           {variant === "full" && (

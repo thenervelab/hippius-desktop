@@ -318,7 +318,7 @@ export default function SharedDrivesView({ renderHeader }: SharedDrivesViewProps
     },
     {
       icon: <UserPlus className="size-4" />,
-      itemTitle: "Share drive…",
+      itemTitle: "Share drive",
       onItemClick: () => shareDrive(row),
     },
     {
