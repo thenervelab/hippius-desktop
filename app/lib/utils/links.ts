@@ -1,5 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
-
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import { checkForUpdates } from "@/components/updater/checkForUpdates";
@@ -15,14 +13,14 @@ import {
 } from "@/app/lib/emptyRemote/notificationLink";
 import { DRIVE_BILLING_URL, DRIVE_TOP_UP_URL } from "@/app/lib/driveOrigin";
 
-// Centralized object containing all application links. Billing lives in the
-// Drive web app, whose Billing page holds the plans too.
-export const APP_LINKS: any = {
+/** The app's own links, all in the Drive web app. Its Billing page holds the plans too. */
+export const APP_LINKS = {
   BILLING: DRIVE_BILLING_URL,
   CREDITS: DRIVE_TOP_UP_URL,
   PLANS: DRIVE_BILLING_URL,
-  // Add more links as needed
-};
+} as const;
+
+export type AppLinkKey = keyof typeof APP_LINKS;
 
 /** Whether the app may open `url` as one of its own links: https only. */
 export function isAppLinkAllowed(url: unknown): url is string {
@@ -34,10 +32,7 @@ export function isAppLinkAllowed(url: unknown): url is string {
   }
 }
 
-/**
- * Opens a URL using Tauri's opener plugin
- * @param url The URL to open
- */
+/** Open one of the app's links in the browser. */
 export const openAppLink = async (url: string): Promise<void> => {
   // A link the app itself opens is always https: a plain-http one could be
   // read or rewritten on the way (the opener plugin allows http for links
@@ -53,18 +48,12 @@ export const openAppLink = async (url: string): Promise<void> => {
   }
 };
 
-/**
- * Opens a predefined application link by key
- * @param linkKey The key of the link in APP_LINKS
- */
-export const openLinkByKey = async (
-  linkKey: keyof typeof APP_LINKS | string,
-): Promise<void> => {
-  await openAppLink(APP_LINKS[linkKey]);
-};
+export const openLinkByKey = (linkKey: AppLinkKey): Promise<void> =>
+  openAppLink(APP_LINKS[linkKey]);
 
 /**
- * Handles button link clicks with proper routing behavior
+ * Follow a notification's link. Besides an in-app path it can be one of the
+ * words Rust and older rows use: "Install ..." or "BILLING".
  */
 export const handleButtonLink = (
   e: React.MouseEvent,
@@ -87,9 +76,9 @@ export const handleButtonLink = (
       showHeldDelete(heldDelete);
       router.push(HELD_DELETE_PAGE);
     } else if (buttonLink.includes("Install")) {
-      checkForUpdates();
+      void checkForUpdates();
     } else if (buttonLink.includes("BILLING")) {
-      openLinkByKey(buttonLink);
+      void openLinkByKey("BILLING");
     } else {
       router.push(buttonLink);
     }

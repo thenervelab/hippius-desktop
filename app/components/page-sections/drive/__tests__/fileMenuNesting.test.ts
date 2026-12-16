@@ -25,7 +25,7 @@ const FULL = menuGroups(
   [item("Copy link"), item("Share via link"), item("View insights")],
   [item("Star"), item("Rename"), item("Move to…")],
   [item("Download"), item("Save to Desktop"), item("Reveal in Finder")],
-  [item("Dismiss"), item("File Details")],
+  [item("Dismiss"), item("File details")],
   [item("Move to Trash", { variant: "destructive" })],
 );
 
@@ -41,7 +41,7 @@ describe("nestFileMenu", () => {
       "Move to…",
       "Save > (Download, Save to Desktop, Reveal in Finder)",
       "Dismiss",
-      "File Details",
+      "File details",
       "---",
       "Move to Trash",
     ]);
@@ -57,10 +57,10 @@ describe("nestFileMenu", () => {
   });
 
   it("makes no submenu for a single item", () => {
-    expect(outline(nestFileMenu([item("Share via link"), item("Download"), item("File Details")]))).toEqual([
+    expect(outline(nestFileMenu([item("Share via link"), item("Download"), item("File details")]))).toEqual([
       "Share via link",
       "Download",
-      "File Details",
+      "File details",
     ]);
   });
 

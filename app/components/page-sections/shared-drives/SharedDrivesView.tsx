@@ -33,12 +33,14 @@ import { useAtomValue, useSetAtom } from "jotai";
 import { UserPlus, Users } from "lucide-react";
 
 import { Icons, Skeleton } from "@/components/ui";
+import Panel from "@/components/ui/Panel";
 import { Pagination } from "@/components/ui/table";
 import type { ActionItem } from "@/components/ui/alt-table/TableActionMenu";
 import FolderList from "@/components/page-sections/drive/folder-list/FolderList";
 import { useDriveStars } from "@/components/page-sections/drive/folder-list/useDriveStars";
 import { starMenuItem, withStarItem } from "@/app/lib/starred/starMenu";
-import { toFolderRows, type FolderRow } from "@/components/page-sections/drive/folder-list/folderRows";
+import { folderRowShareTarget, toFolderRows, type FolderRow } from "@/components/page-sections/drive/folder-list/folderRows";
+import { refuseSharedName } from "@/components/page-sections/drive/folder-list/refuseSharedName";
 import { resolveFolderListPage } from "@/components/page-sections/drive/folder-list/folderListPaging";
 import { sharingGate } from "@/components/page-sections/drive/share-dialog/shareDialogState";
 import StorageStateList from "@/components/page-sections/drive/storage-stats";
@@ -65,7 +67,6 @@ import { formatBytes } from "@/lib/utils/formatBytes";
 import ShareADriveButton from "./ShareADriveButton";
 import ShareADriveEmptyState, { SharedDrivesLoadError } from "./ShareADriveEmptyState";
 import SharedDrivesFilterMenu from "./SharedDrivesFilterMenu";
-import { SHARED_LIST_CARD } from "./SharedState";
 import { sharedDrivesEmptyCopy, sharedDrivesPartialErrorLine } from "./sharedDrivesCopy";
 import {
   SHARED_DRIVES_PAGE_SIZE,
@@ -74,9 +75,9 @@ import {
   formatSharedDriveListTotals,
   joinedDriveRoute,
   ownDriveRoute,
-  ownDriveRows,
   ownDriveStatRow,
   resolveSharedDrivesContent,
+  shareableDrives,
   sharedByMeRows,
   sharedByYouStatus,
   sharedDriveListTotals,
@@ -91,13 +92,19 @@ import {
 
 export const TOTAL_SIZE_LABEL = "Total size:";
 
+/** What the panel is called, after the filter picked in it. */
+const LIST_LABEL: Record<SharedDrivesFilter, string> = {
+  all: "Shared drives",
+  "with-you": "Shared with you",
+  "by-you": "Shared by you",
+};
+
 export interface SharedDrivesViewProps {
   /**
-   * Draws the page's head around its action ("Share a drive") and the list's
-   * own controls (the totals and the filter). The page passes
-   * `SharedPageHead`; without it they render on a row of their own.
+   * Draws the page's head around its action ("Share a drive"). The page
+   * passes `SharedPageHead`; without it the action has a row of its own.
    */
-  renderHeader?: (_actions: React.ReactNode, _controls: React.ReactNode) => React.ReactNode;
+  renderHeader?: (_actions: React.ReactNode) => React.ReactNode;
 }
 
 export default function SharedDrivesView({ renderHeader }: SharedDrivesViewProps = {}) {
@@ -150,7 +157,8 @@ export default function SharedDrivesView({ renderHeader }: SharedDrivesViewProps
 
   // Shared by you: own drives shared as a whole.
   const rows = useMemo(() => toFolderRows(folders.local, folders.remote), [folders]);
-  const ownLabels = useMemo(() => ownDriveRows(rows).map((r) => r.folderName), [rows]);
+  const ownDrives = useMemo(() => shareableDrives(rows), [rows]);
+  const ownLabels = useMemo(() => ownDrives.map((d) => d.label), [ownDrives]);
   const {
     byLabel: sharingByLabel,
     isPending: sharingPending,
@@ -298,10 +306,12 @@ export default function SharedDrivesView({ renderHeader }: SharedDrivesViewProps
     }
   }, [online, anyFailed, retry]);
 
-  const shareDrive = (row: FolderRow) =>
-    openShareDialog({ label: row.folderName, folderName: row.folderName });
-  const manageAccess = (row: FolderRow) =>
-    openManageAccess({ label: row.folderName, folderName: row.folderName });
+  const shareDrive = (row: FolderRow) => {
+    if (!refuseSharedName(row)) openShareDialog(folderRowShareTarget(row));
+  };
+  const manageAccess = (row: FolderRow) => {
+    if (!refuseSharedName(row)) openManageAccess(folderRowShareTarget(row));
+  };
 
   const buildActions = (row: FolderRow): ActionItem[] => withStarItem([
     {
@@ -311,7 +321,7 @@ export default function SharedDrivesView({ renderHeader }: SharedDrivesViewProps
     },
     {
       icon: <UserPlus className="size-4" />,
-      itemTitle: "Share drive…",
+      itemTitle: "Share drive",
       onItemClick: () => shareDrive(row),
     },
     {
@@ -362,12 +372,9 @@ export default function SharedDrivesView({ renderHeader }: SharedDrivesViewProps
   return (
     <>
       {renderHeader ? (
-        renderHeader(shareButton, controls)
+        renderHeader(shareButton)
       ) : (
-        <div className="flex items-center justify-end gap-3 px-3 py-3">
-          {controls}
-          {shareButton}
-        </div>
+        <div className="flex items-center justify-end gap-3 px-3 pb-3">{shareButton}</div>
       )}
 
       <div className="flex w-full flex-col gap-3 px-3 pb-6">
@@ -378,7 +385,7 @@ export default function SharedDrivesView({ renderHeader }: SharedDrivesViewProps
             onRetry={retry}
           />
         )}
-        <div className={SHARED_LIST_CARD}>
+        <Panel label={LIST_LABEL[applied]} icon={<Users />} action={controls}>
           {content.kind === "empty" ? (
             <ShareADriveEmptyState
               scope={content.scope}
@@ -430,12 +437,12 @@ export default function SharedDrivesView({ renderHeader }: SharedDrivesViewProps
               )}
             </div>
           )}
-        </div>
+        </Panel>
       </div>
 
       {pickerOpen && (
         <ShareDriveFlow
-          drives={ownLabels}
+          drives={ownDrives}
           sharingByLabel={sharingByLabel}
           loading={foldersLoading}
           onClose={() => setPickerOpen(false)}

@@ -1,10 +1,6 @@
 import React, { useEffect } from "react";
 import { createPortal } from "react-dom";
 import { Icons } from "@/components/ui";
-import { deleteNotification } from "@/app/lib/helpers/notificationsDb";
-import { useNotifications } from "@/lib/hooks/useNotifications";
-import { useSetAtom } from "jotai";
-import { refreshUnreadCountAtom } from "@/components/page-sections/notifications/notificationStore";
 
 interface NotificationContextMenuProps {
   x: number;
@@ -12,9 +8,8 @@ interface NotificationContextMenuProps {
   isUnread: boolean;
   onClose: () => void;
   onToggleReadStatus: () => void;
-  notificationId?: number;
-  onArchived?: () => void;
-  onArchiveStart?: () => void;
+  /** Deletes the notification; without it there is nothing to delete. */
+  onDelete?: () => void;
 }
 
 const NotificationContextMenu: React.FC<NotificationContextMenuProps> = ({
@@ -23,13 +18,8 @@ const NotificationContextMenu: React.FC<NotificationContextMenuProps> = ({
   isUnread,
   onClose,
   onToggleReadStatus,
-  notificationId,
-  onArchived,
-  onArchiveStart,
+  onDelete,
 }) => {
-  const { refresh } = useNotifications();
-  const refreshUnread = useSetAtom(refreshUnreadCountAtom);
-
   useEffect(() => {
     // Close menu on any click outside
     const handleClickOutside = () => onClose();
@@ -87,20 +77,12 @@ const NotificationContextMenu: React.FC<NotificationContextMenuProps> = ({
             )}
           </button>
 
-          {typeof notificationId === "number" && (
+          {onDelete && (
             <button
               className="flex items-center gap-2.5 px-3 py-2 rounded-md text-[13px] font-medium text-drive-danger hover:bg-drive-danger-soft transition-colors"
-              onClick={async () => {
-                try {
-                  onArchiveStart?.();
-                  await new Promise((r) => setTimeout(r, 160));
-                  await deleteNotification(notificationId);
-                  await refresh();
-                  await refreshUnread();
-                  onArchived?.();
-                } finally {
-                  onClose();
-                }
+              onClick={() => {
+                onDelete();
+                onClose();
               }}
             >
               <Icons.Trash className="size-[15px] opacity-80" />
