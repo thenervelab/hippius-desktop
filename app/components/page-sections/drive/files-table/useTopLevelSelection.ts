@@ -2,8 +2,11 @@ import { useCallback, useMemo } from "react";
 import type { Row } from "@tanstack/react-table";
 
 import { useFileSelection } from "@/app/contexts/FileSelectionContext";
+import { coveringFolder, selectionWithoutRow } from "@/app/contexts/fileSelectionLogic";
 import type { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
 import { useFolderAggregateSelection } from "@/app/lib/hooks/use-folder-aggregate-selection";
+
+const NO_FOLDERS: FormattedUserFile[] = [];
 
 /** Which of the table's own rows are picked, and taking one in or out. */
 export function useTopLevelSelection({
@@ -26,100 +29,42 @@ export function useTopLevelSelection({
     clearAggregateSelection,
   } = useFolderAggregateSelection();
 
-  /**
-   * Cascade ancestor (singular) — the top-level folder row that is
-   * currently selected and contains every visible row at this level.
-   * The console supports an arbitrary-depth chain; on desktop the
-   * top-level table only ever renders one level (drilling deeper
-   * happens inside `ExpandedFolderRows`), so a single optional
-   * ancestor is enough here. Deeper chains are propagated into the
-   * expanded rows separately.
-   */
-  const cascadeAncestor = useMemo<FormattedUserFile | null>(() => {
-    for (const sel of selectedFiles) {
-      if (!sel.isFolder) continue;
-      if ((sel.parentRelativePath ?? "") === normalizedSubfolderPath) {
-        // A folder rendered at this level is selected — every row
-        // below it that's a strict descendant should cascade-render.
-        return sel;
-      }
-    }
-    return null;
-  }, [selectedFiles, normalizedSubfolderPath]);
+  // The selected folders: a row inside one of them shows as ticked. Usually a
+  // row in an expanded folder, but a flat list (Starred, Recent) can also hold
+  // a folder and something inside it.
+  const cascadeAncestorChain = useMemo(() => {
+    const folders = selectedFiles.filter((file) => file.isFolder);
+    return folders.length > 0 ? folders : NO_FOLDERS;
+  }, [selectedFiles]);
 
-  const cascadeAncestorChain = useMemo<FormattedUserFile[]>(
-    () => (cascadeAncestor ? [cascadeAncestor] : []),
-    [cascadeAncestor],
+  // Every row carries its parent folder, so two folders of one name differ.
+  const annotateTopLevel = useCallback(
+    (file: FormattedUserFile): FormattedUserFile => ({
+      ...file,
+      parentRelativePath: file.isFolder ? normalizedSubfolderPath : file.parentRelativePath,
+    }),
+    [normalizedSubfolderPath],
   );
 
-  /**
-   * Cascade-aware toggle for top-level rows. Branches by why the row
-   * currently renders checked:
-   *   - "direct": row itself is in selectedFiles → just remove it (and
-   *     wipe any straggling individual descendant selections if it's
-   *     a folder, so the visual is fully clean).
-   *   - "cascade": an ancestor folder is selected and this row is
-   *     visually checked through that → split the ancestor out into
-   *     its visible siblings minus the clicked path.
-   *   - "none": fresh selection. Folders use `toggleFolderSelection`
-   *     (subsumes existing descendants); files use
-   *     `toggleFileSelection`.
-   */
+  /** Ticks or unticks a row, by why it shows as it does. */
   const handleToggleTopLevelRow = useCallback(
     (file: FormattedUserFile) => {
-      // Always annotate with the parent path of the row so the
-      // selection identity is unambiguous downstream.
-      const annotated: FormattedUserFile = {
-        ...file,
-        parentRelativePath: file.isFolder
-          ? normalizedSubfolderPath
-          : file.parentRelativePath,
-      };
+      const annotated = annotateTopLevel(file);
       const kind = classifyVisualSelection(annotated, cascadeAncestorChain);
 
-      if (kind === "cascade" && cascadeAncestor) {
-        // Replace the ancestor folder selection with the visible
-        // siblings (other than the clicked row). Past this level we
-        // can't enumerate descendants the user hasn't expanded, so
-        // those branches stay collapsed under the ancestor's
-        // disappearance — same trade-off as the console.
-        const visibleAtThisLevel = visibleRows
-          .map((row) => row.original)
-          .filter((other) => {
-            const sameLabel =
-              (other.label ?? "") === (cascadeAncestor.label ?? "");
-            return sameLabel;
-          });
-        removeFileFromSelection(cascadeAncestor);
-        const siblings = visibleAtThisLevel
-          .filter((other) => {
-            if (other === file) return false;
-            if (other.isFolder && file.isFolder) {
-              return (
-                (other.actualFileName ?? other.name) !==
-                (file.actualFileName ?? file.name)
-              );
-            }
-            return (
-              (other.actualFileName ?? other.name) !==
-              (file.actualFileName ?? file.name)
-            );
-          })
-          .map((other) => ({
-            ...other,
-            parentRelativePath: other.isFolder
-              ? normalizedSubfolderPath
-              : other.parentRelativePath,
-          }));
-        addFilesToSelection(siblings);
+      if (kind === "cascade") {
+        const folder = coveringFolder(annotated, cascadeAncestorChain);
+        if (!folder) return;
+        removeFileFromSelection(folder);
+        addFilesToSelection(
+          selectionWithoutRow(annotated, folder, visibleRows.map((row) => annotateTopLevel(row.original))),
+        );
         return;
       }
 
       if (kind === "direct") {
         removeFileFromSelection(annotated);
-        if (annotated.isFolder) {
-          clearAggregateSelection(annotated);
-        }
+        if (annotated.isFolder) clearAggregateSelection(annotated);
         return;
       }
 
@@ -131,10 +76,9 @@ export function useTopLevelSelection({
       }
     },
     [
+      annotateTopLevel,
       classifyVisualSelection,
-      cascadeAncestor,
       cascadeAncestorChain,
-      normalizedSubfolderPath,
       visibleRows,
       addFilesToSelection,
       removeFileFromSelection,
