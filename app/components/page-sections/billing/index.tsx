@@ -10,23 +10,20 @@ import InfoTooltip from "@/components/ui/info-tooltip";
 export const BILLING_DOCS_URL = "https://docs.hippius.com/use/desktop/billing";
 
 /** The page's name, in the top bar and the heading, as in the sidebar. */
-export const BILLING_PAGE_TITLE = "Plans & Billing";
+export const BILLING_PAGE_TITLE = "Storage & Plan";
 
-// The balance is "account balance", in dollars, as on the console and the
-// balance card below: never "credits", which asked the reader to learn an
-// exchange rate.
 export const BILLING_PAGE_SUBTITLE =
-  "Your plan, your account balance, and everything you have been charged for.";
+  "Your plan, your account balance, and what you have been charged.";
 
 /**
- * Plans & Billing (`/billing`): a page of its own under the main sidebar,
+ * Storage & Plan (`/billing`): a page of its own under the main sidebar,
  * as in the console, rather than a section inside Settings. Every money
  * prompt in the app lands here through `BILLING_ROUTE`.
  */
 export default function Billing() {
   return (
     <DashboardTitleWrapper mainText={BILLING_PAGE_TITLE}>
-      <div className="flex flex-col px-4 pb-6">
+      <div className="flex flex-col px-3 pb-10">
         <PageHeader
           title={BILLING_PAGE_TITLE}
           subtitle={BILLING_PAGE_SUBTITLE}
@@ -36,32 +33,23 @@ export default function Billing() {
           showPlanCard={false}
           showTopUpCredits={false}
           infoButton={
-            // The subtitle says what the page IS; the tooltip says how to
-            // use it. Both routes are laid out because the choice is not
-            // obvious from the page: the plan cards show a price, and
-            // nothing on them explains that the account balance is an
-            // alternative to a card. The balance route does not name the
-            // checkout's tile, so the guide stays true whatever that tile
-            // is called. The default 260px is sized for one sentence; three
-            // short blocks need the extra room or every line wraps twice.
             <InfoTooltip
-              ariaLabel="Plans and billing information"
+              ariaLabel="Storage and plan information"
               learnMoreUrl={BILLING_DOCS_URL}
               contentClassName="max-w-[320px]"
             >
-              <span className="mb-1 block font-semibold text-grey-10 dark:text-white">
-                Two ways to pay for a storage plan
+              <span className="mb-1 block text-drive-text">
+                Two ways to pay for a plan
               </span>
               <span className="mb-1 block">
-                <span className="font-semibold">By card:</span> pick a plan,
+                <span className="text-drive-text">Card:</span> pick a plan,
                 choose Card, and Stripe opens in your browser. Your card then
                 funds each renewal.
               </span>
               <span className="block">
-                <span className="font-semibold">From your account balance:</span>{" "}
-                top up your balance first, then pick a plan and pay from it.
-                Renewals come out of your balance in dollars, so keep it
-                topped up.
+                <span className="text-drive-text">Account Balance:</span> top
+                up your balance first, then pick a plan and pay from it.
+                Renewals come out of your balance, so keep it topped up.
               </span>
             </InfoTooltip>
           }

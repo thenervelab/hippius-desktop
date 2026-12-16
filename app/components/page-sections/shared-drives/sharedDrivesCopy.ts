@@ -10,6 +10,8 @@
 
 import type { SharedDrivesFilter } from "./sharedDrivesState";
 
+export const SHARED_DRIVES_DOCS_URL = "https://docs.hippius.com/use/desktop/shared-drives";
+
 export const SHARE_A_DRIVE_LABEL = "Share a drive";
 export const UPGRADE_PLAN_LABEL = "Upgrade plan";
 export const TRY_AGAIN_LABEL = "Try again";
