@@ -1,4 +1,5 @@
 import { driveRoleLabel, type DriveRole } from "./roles";
+import { formatDay } from "@/app/lib/utils/formatters/formatDate";
 
 /**
  * Why a write into this drive will not happen, in words the reader can act on.
@@ -38,12 +39,7 @@ export function driveWriteRefusal(
 export function frozenNotice(frozenUntil?: string | null): string {
   const until = frozenUntil ? new Date(frozenUntil) : null;
   if (until && !Number.isNaN(until.getTime())) {
-    const date = until.toLocaleDateString("en-US", {
-      day: "numeric",
-      month: "short",
-      year: "numeric",
-    });
-    return `Frozen until ${date}. Files can be opened but not changed.`;
+    return `Frozen until ${formatDay(until)}. Files can be opened but not changed.`;
   }
   return "This drive is frozen. Files can be opened but not changed.";
 }

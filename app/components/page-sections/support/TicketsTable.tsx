@@ -22,6 +22,7 @@ import StatusBadge from "./StatusBadge";
 import CategoryBadge from "./CategoryBadge";
 import PriorityBadge from "./PriorityBadge";
 import { SupportTicket } from "@/app/lib/hooks/useSupportTickets";
+import { formatDate } from "@/app/lib/utils/formatters/formatDate";
 import Menu, { type MenuItem } from "@/components/ui/Menu";
 import IconButton from "@/components/ui/IconButton";
 import { Button } from "@/components/ui/button";
@@ -37,19 +38,6 @@ const statusOrder: { [key: string]: number } = {
   in_progress: 1,
   resolved: 2,
   closed: 3,
-};
-
-const formatDate = (dateString: string): string => {
-  const d = new Date(dateString);
-  if (isNaN(d.getTime())) return "—";
-  const dd = String(d.getDate()).padStart(2, "0");
-  const mm = String(d.getMonth() + 1).padStart(2, "0");
-  const yy = String(d.getFullYear()).slice(-2);
-  let hours = d.getHours();
-  const minutes = String(d.getMinutes()).padStart(2, "0");
-  const ampm = hours >= 12 ? "pm" : "am";
-  hours = hours % 12 || 12;
-  return `${dd}/${mm}/${yy} ${hours}:${minutes}${ampm}`;
 };
 
 const col = createColumnHelper<SupportTicket>();
@@ -137,7 +125,7 @@ const TicketsTable: React.FC<TicketsTableProps> = ({
         header: "Date created",
         enableSorting: true,
         cell: (d) => (
-          <span className="font-mono text-body-04 text-drive-text-body">
+          <span className="whitespace-nowrap text-body-04 text-drive-text-body">
             {formatDate(d.getValue())}
           </span>
         ),

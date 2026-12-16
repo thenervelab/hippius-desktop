@@ -5,6 +5,7 @@ import { Paperclip } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { TicketMessage } from "@/app/lib/hooks/useSupportTickets";
 import { openExternalLink } from "@/app/lib/utils/tauri";
+import { formatDate } from "@/app/lib/utils/formatters/formatDate";
 
 type MessageAttachment = {
   id: number;
@@ -18,19 +19,6 @@ interface TicketMessageProps {
   showContainer?: boolean;
   className?: string;
 }
-
-const formatDate = (dateString: string): string => {
-  const d = new Date(dateString);
-  if (isNaN(d.getTime())) return dateString;
-  const dd = String(d.getDate()).padStart(2, "0");
-  const mm = String(d.getMonth() + 1).padStart(2, "0");
-  const yy = String(d.getFullYear()).slice(-2);
-  let hours = d.getHours();
-  const minutes = String(d.getMinutes()).padStart(2, "0");
-  const ampm = hours >= 12 ? "pm" : "am";
-  hours = hours % 12 || 12;
-  return `${dd}/${mm}/${yy} ${hours}:${minutes}${ampm}`;
-};
 
 const isImageFile = (filename: string): boolean => {
   const imageExtensions = [".jpg", ".jpeg", ".png", ".gif", ".webp", ".svg"];
