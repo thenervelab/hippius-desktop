@@ -496,6 +496,7 @@ describe("TrashView", () => {
     it("narrows the list by name, any case", async () => {
       renderView();
       await screen.findByText("report.pdf");
+      fireEvent.click(screen.getByRole("button", { name: "Search Trash" }));
       fireEvent.change(screen.getByPlaceholderText("Search Trash"), { target: { value: "HOLI" } });
       expect(shownNames()).toEqual(["Holiday.jpg"]);
     });
@@ -503,6 +504,7 @@ describe("TrashView", () => {
     it("says nothing matches, and Clear search shows every row again", async () => {
       renderView();
       await screen.findByText("report.pdf");
+      fireEvent.click(screen.getByRole("button", { name: "Search Trash" }));
       fireEvent.change(screen.getByPlaceholderText("Search Trash"), { target: { value: "zzz" } });
       expect(screen.getByText("Nothing in Trash matches")).toBeTruthy();
       expect(screen.queryByText("Trash is empty")).toBeNull();
