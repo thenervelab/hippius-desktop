@@ -4,6 +4,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
+import { toast } from "sonner";
 import { buildFolderActions } from "../buildFolderActions";
 import type { FolderRow } from "../folderRows";
 import type { SyncFolder, RemoteFolder } from "@/app/lib/types/sync-folder";
@@ -220,5 +221,31 @@ describe("Share drive reachability", () => {
     });
     expect(local.map((i) => i.itemTitle)).toContain("Share drive…");
     expect(remote.map((i) => i.itemTitle)).toContain("Share drive…");
+  });
+});
+
+// An online drive is named to Rust by its name alone, so with two of one name
+// every change could land on the other.
+describe("an online drive whose name another one has", () => {
+  it("can be opened, and refuses everything else with a reason", () => {
+    const handlers = {
+      onOpen: vi.fn(),
+      onSyncRemote: vi.fn(),
+      onBrowseRemote: vi.fn(),
+      onShareRemoteDrive: vi.fn(),
+      onDeleteFromServer: vi.fn(),
+    };
+    const run = (row: FolderRow) =>
+      buildFolderActions(row, handlers).forEach((item) => item.onItemClick?.());
+
+    run({ ...remoteRow(), sharesItsName: true });
+    const { onOpen, ...changes } = handlers;
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    for (const change of Object.values(changes)) expect(change).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledTimes(4);
+    expect(toast.error).toHaveBeenLastCalledWith("You have two drives called “Camera Uploads”", expect.anything());
+
+    run(remoteRow());
+    for (const change of Object.values(changes)) expect(change).toHaveBeenCalledTimes(1);
   });
 });
