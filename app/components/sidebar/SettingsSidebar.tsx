@@ -1,11 +1,23 @@
 "use client";
 
-import { useRouter, useSearchParams } from "next/navigation";
-import { useAtom, useAtomValue } from "jotai";
+import { useEffect, useRef } from "react";
+import { useRouter } from "next/navigation";
+import { useAtomValue } from "jotai";
+import {
+  Bell,
+  Camera,
+  ChevronLeft,
+  CloudDownload,
+  FolderSync,
+  KeyRound,
+  MonitorSmartphone,
+  Network,
+  Settings2,
+  Shield,
+  ShieldCheck,
+} from "lucide-react";
 import { sidebarCollapsedAtom } from "./sideBarAtoms";
 import cn from "@/app/lib/utils/cn";
-import { Icons } from "@/components/ui";
-import { Camera, ChevronLeft, MonitorSmartphone, SunMoon } from "lucide-react";
 import SidebarFooter from "./SidebarFooter";
 import CustomTooltip2 from "@/components/ui/CustomTooltip2";
 import {
@@ -14,162 +26,203 @@ import {
   SCREEN_CAPTURE_ENABLED,
 } from "@/app/lib/featureFlags";
 import { captureSupportedAtom } from "@/app/lib/capture/captureFlow";
-import { CAPTURE_SETTINGS_SECTION, filterSettingsNavItems } from "./settingsNavGating";
+import { pageBeforeSettings } from "@/app/lib/settings/settingsReturn";
+import { lastInputWasPointer } from "@/app/lib/utils/input-modality";
+import {
+  CAPTURE_SETTINGS_SECTION,
+  filterSettingsNavItems,
+  type SettingsSection,
+} from "./settingsNavGating";
+import { useSettingsSection } from "./useSettingsSection";
 
 const ICON_CLASS = "size-[18px]";
 
-// Exported so the nav-shape tests can assert the order. One plain list, with
-// no dividers, still ordered by topic: this computer's files, then how the
-// app tells and looks, then keys and access (Devices: what is signed in to
-// the account, beside Security), then the app itself. Billing is
-// not here: it is Plans & Billing in the main sidebar's Account section, as
-// in the console.
-export const settingsNavItems = [
+/** The sidebar's groups, in order, labelled like the main sidebar's. */
+export const SETTINGS_NAV_GROUPS = [
+  { key: "general", label: "GENERAL" },
+  { key: "account", label: "ACCOUNT" },
+  { key: "app", label: "APP" },
+] as const;
+
+export interface SettingsNavItem {
+  label: string;
+  section: SettingsSection;
+  group: (typeof SETTINGS_NAV_GROUPS)[number]["key"];
+  icon: React.ReactNode;
+}
+
+// Exported so the nav-shape tests can assert the order. What people change
+// most comes first, then the account's keys and devices, then the app
+// itself. Billing is not here: it is Storage & Plan in the main sidebar.
+export const settingsNavItems: SettingsNavItem[] = [
   {
-    label: "Sync & Storage",
-    section: "sync",
-    icon: <Icons.Folder className={ICON_CLASS} />,
-  },
-  {
-    label: "Screenshots & Recording",
-    section: CAPTURE_SETTINGS_SECTION,
-    icon: <Camera className={ICON_CLASS} strokeWidth={2} />,
+    label: "General",
+    section: "general",
+    group: "general",
+    icon: <Settings2 className={ICON_CLASS} strokeWidth={1.5} />,
   },
   {
     label: "Notifications",
     section: "notifications",
-    icon: <Icons.Notification className={ICON_CLASS} />,
+    group: "general",
+    icon: <Bell className={ICON_CLASS} strokeWidth={1.5} />,
   },
   {
-    label: "Appearance",
-    section: "appearance",
-    icon: <SunMoon className={ICON_CLASS} strokeWidth={2} />,
+    label: "Synced folders",
+    section: "sync",
+    group: "general",
+    icon: <FolderSync className={ICON_CLASS} strokeWidth={1.5} />,
   },
   {
-    label: "Devices",
-    section: "devices",
-    icon: <MonitorSmartphone className={ICON_CLASS} strokeWidth={2} />,
+    label: "Screenshots & Recording",
+    section: CAPTURE_SETTINGS_SECTION,
+    group: "general",
+    icon: <Camera className={ICON_CLASS} strokeWidth={1.5} />,
   },
   {
     label: "Security",
     section: "security",
-    icon: <Icons.KeySquare className={ICON_CLASS} />,
+    group: "account",
+    icon: <ShieldCheck className={ICON_CLASS} strokeWidth={1.5} />,
   },
   {
-    label: "API Token",
-    section: "api-key",
-    icon: <Icons.Key className={ICON_CLASS} />,
+    label: "Devices",
+    section: "devices",
+    group: "account",
+    icon: <MonitorSmartphone className={ICON_CLASS} strokeWidth={1.5} />,
   },
   {
     label: "Updates",
     section: "updates",
-    icon: <Icons.Star className={ICON_CLASS} />,
+    group: "app",
+    icon: <CloudDownload className={ICON_CLASS} strokeWidth={1.5} />,
   },
   {
-    label: "VPN Settings",
+    label: "Network",
+    section: "network",
+    group: "app",
+    icon: <Network className={ICON_CLASS} strokeWidth={1.5} />,
+  },
+  {
+    label: "API Token",
+    section: "api-key",
+    group: "app",
+    icon: <KeyRound className={ICON_CLASS} strokeWidth={1.5} />,
+  },
+  {
+    label: "VPN",
     section: "vpn",
-    icon: <Icons.ShieldSecurity className={ICON_CLASS} />,
-  },
-  {
-    label: "Customize RPC",
-    section: "customize-rpc",
-    icon: <Icons.SquareDashedKanban className={ICON_CLASS} />,
+    group: "app",
+    icon: <Shield className={ICON_CLASS} strokeWidth={1.5} />,
   },
 ];
 
+/**
+ * The sidebar while Settings is open: Back, then the sections.
+ *
+ * It fills the shell's sidebar slot, which owns the column's position, width
+ * and the title band above it, and fades this in over the main sidebar
+ * (`components/shell/SidebarSlot`). Back sits where "+ New" does there.
+ */
 const SettingsSidebar: React.FC = () => {
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const activeSection = searchParams.get("section") ?? "sync";
-  const [collapsed] = useAtom(sidebarCollapsedAtom);
-  // Rust's answer, set by CaptureHost: the tab shows where the capture
+  const activeSection = useSettingsSection();
+  const collapsed = useAtomValue(sidebarCollapsedAtom);
+  // Rust's answer, set by CaptureHost: the entry shows where the capture
   // cards would, never on a computer that cannot capture.
   const captureSupported = useAtomValue(captureSupportedAtom);
+  const backRef = useRef<HTMLButtonElement>(null);
+
+  // What opened Settings (a sidebar link, the page under Cmd+,) is gone or
+  // going, so someone on the keyboard would start again from the top of the
+  // window. A mouse user's focus is left alone.
+  useEffect(() => {
+    if (lastInputWasPointer()) return;
+    const focused = document.activeElement;
+    const lost = !focused || focused === document.body || focused.closest("[inert]") !== null;
+    if (lost) backRef.current?.focus({ preventScroll: true });
+  }, []);
+
+  // VPN and API Token are hidden behind feature flags (entries kept in the
+  // array); Screenshots & Recording behind the capture flag and Rust's
+  // support for this computer.
+  const visibleItems = filterSettingsNavItems(settingsNavItems, {
+    vpnEnabled: VPN_FEATURE_ENABLED,
+    apiTokenEnabled: API_TOKEN_FEATURE_ENABLED,
+    captureEnabled: SCREEN_CAPTURE_ENABLED && captureSupported,
+  });
 
   return (
-    <div
-      // Fills the shell's sidebar slot, which owns the column's position,
-      // width and the title band above it (`components/shell/SidebarSlot`).
-      className="flex min-h-0 flex-1 flex-col overflow-hidden bg-transparent"
-    >
-      <div className="flex flex-col flex-1 min-h-0 overflow-y-auto px-3 pt-0 pb-2 overflow-x-hidden">
-        {/* Go Back */}
-        <div className="flex flex-col w-full mt-[10px]">
-          <CustomTooltip2
-            tooltipContent="Go Back"
-            side="right"
-            disabled={!collapsed}
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-transparent">
+      <div className="shrink-0 px-3 pb-2 pt-0.5">
+        <CustomTooltip2 className="w-full" tooltipContent="Back" side="right" disabled={!collapsed}>
+          <button
+            ref={backRef}
+            type="button"
+            aria-label={collapsed ? "Back" : undefined}
+            // Replaces the Settings entry in the history, so going back from
+            // that page does not open Settings again.
+            onClick={() => router.replace(pageBeforeSettings())}
+            className={cn(
+              // Glass in every state, not only on hover: it is the way out.
+              "flex w-full items-center gap-1.5 rounded-xl border border-white/60 bg-white/60 p-[9px] text-left text-[16px] font-medium leading-[22px] tracking-[-0.32px] text-drive-text shadow-bevel backdrop-blur-drive transition-colors",
+              "hover:bg-white/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent/40",
+              "dark:border-white/10 dark:bg-white/10 dark:hover:bg-white/15",
+              collapsed && "justify-center",
+            )}
           >
-            <button
-              type="button"
-              onClick={() => router.back()}
-              className={cn(
-                "flex items-center gap-2 p-[10px] w-full rounded-[12px]",
-                "bg-[#0000000F] dark:bg-[#0000000F]",
-                "hover:bg-[#00000014] dark:hover:bg-white/10 transition-colors duration-200",
-              )}
-            >
-              <span className="size-[18px] flex-shrink-0 flex items-center justify-center text-[#606060] dark:text-grey-dark-600">
-                <ChevronLeft className="size-[18px]" strokeWidth={2} />
-              </span>
+            <ChevronLeft aria-hidden className="size-[18px] shrink-0 opacity-70" strokeWidth={1.5} />
+            {!collapsed && <span className="opacity-70">Back</span>}
+          </button>
+        </CustomTooltip2>
+      </div>
+
+      <nav
+        aria-label="Settings"
+        className="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden px-3 pb-2 pt-0.5"
+      >
+        {SETTINGS_NAV_GROUPS.map((group) => {
+          const items = visibleItems.filter((item) => item.group === group.key);
+          if (items.length === 0) return null;
+          return (
+            <div key={group.key} className="flex w-full flex-col gap-y-1.5 pt-[10px]">
               {!collapsed && (
-                <span className="text-[14px] font-medium leading-5 tracking-[-0.28px] text-[#606060] dark:text-grey-dark-600 whitespace-nowrap overflow-hidden text-ellipsis">
-                  Go Back
-                </span>
+                <div className="flex items-center justify-start px-2.5 py-1.5">
+                  <span className="overflow-hidden text-ellipsis whitespace-nowrap font-mono text-mono-group uppercase text-drive-text-label">
+                    {group.label}
+                  </span>
+                </div>
               )}
-            </button>
-          </CustomTooltip2>
-        </div>
-
-        {/* Settings nav */}
-        <div className="flex flex-col gap-y-1.5 w-full pt-[10px]">
-          {!collapsed && (
-            <div className="flex items-center py-1.5 justify-start px-2.5">
-              <span className="text-[10px] font-medium tracking-[-0.2px] text-[#000]/40 dark:text-white/40 uppercase">
-                SETTINGS
-              </span>
-            </div>
-          )}
-
-          <div className="flex flex-col w-full gap-y-0.5">
-            {/* VPN and API Token are hidden behind feature flags
-                (entries kept in the array); Screenshots & Recording behind
-                the capture flag and Rust's support for this computer. */}
-            {filterSettingsNavItems(settingsNavItems, {
-              vpnEnabled: VPN_FEATURE_ENABLED,
-              apiTokenEnabled: API_TOKEN_FEATURE_ENABLED,
-              captureEnabled: SCREEN_CAPTURE_ENABLED && captureSupported,
-            })
-              .map((item) => {
-                const isActive = activeSection === item.section;
-                return (
-                  <CustomTooltip2
-                    key={item.section}
-                    tooltipContent={item.label}
-                    side="right"
-                    disabled={!collapsed}
-                  >
-                    <button
-                      type="button"
-                      onClick={() =>
-                        router.replace(`/settings?section=${item.section}`)
-                      }
-                      className="transition-all duration-300 relative group w-full text-left"
+              <div className="flex w-full flex-col gap-y-0.5">
+                {items.map((item) => {
+                  const active = activeSection === item.section;
+                  return (
+                    <CustomTooltip2
+                      key={item.section}
+                      className="w-full"
+                      tooltipContent={item.label}
+                      side="right"
+                      disabled={!collapsed}
                     >
-                      <div
+                      <button
+                        type="button"
+                        aria-current={active ? "page" : undefined}
+                        aria-label={collapsed ? item.label : undefined}
+                        onClick={() => router.replace(`/settings?section=${item.section}`)}
                         className={cn(
-                          "flex items-center gap-2 p-[10px] w-full overflow-hidden transition-colors duration-200",
-                          isActive
-                            ? "bg-white/60 dark:bg-white/20 rounded-[12px]"
-                            : "rounded-[6px] hover:bg-white/30 dark:hover:bg-white/10",
+                          // The main sidebar's rows (`NavItem`).
+                          "flex w-full items-center overflow-hidden text-left transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-drive-accent/40",
+                          active
+                            ? "gap-2 rounded-xl bg-white/60 p-[10px] dark:bg-white/20"
+                            : "min-h-8 gap-2.5 rounded-lg px-2 py-1.5 hover:bg-white/30 dark:hover:bg-white/10",
+                          collapsed && "justify-center",
                         )}
                       >
                         <span
+                          aria-hidden
                           className={cn(
-                            "size-[18px] flex-shrink-0 flex items-center justify-center",
-                            isActive
-                              ? "text-primary-50 dark:text-primary-brand-dark"
-                              : "text-[#606060] dark:text-grey-dark-600",
+                            "flex size-[18px] flex-shrink-0 items-center justify-center",
+                            active ? "text-drive-accent-link" : "text-drive-icon",
                           )}
                         >
                           {item.icon}
@@ -177,23 +230,22 @@ const SettingsSidebar: React.FC = () => {
                         {!collapsed && (
                           <span
                             className={cn(
-                              "text-[14px] font-medium leading-5 tracking-[-0.28px] whitespace-nowrap overflow-hidden text-ellipsis",
-                              isActive
-                                ? "text-[#0a0a0a] dark:text-grey-light-100"
-                                : "text-[#606060] dark:text-grey-dark-600",
+                              "truncate text-body-03",
+                              active ? "text-drive-text" : "text-drive-text-nav",
                             )}
                           >
                             {item.label}
                           </span>
                         )}
-                      </div>
-                    </button>
-                  </CustomTooltip2>
-                );
-              })}
-          </div>
-        </div>
-      </div>
+                      </button>
+                    </CustomTooltip2>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })}
+      </nav>
 
       <SidebarFooter collapsed={collapsed} />
     </div>
