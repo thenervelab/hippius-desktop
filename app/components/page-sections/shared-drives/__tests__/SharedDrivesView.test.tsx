@@ -117,11 +117,11 @@ vi.mock("@/components/ui/alt-table/TableActionMenu", () => ({
 const pickerProps = vi.hoisted(() => ({ value: null as null | Record<string, unknown> }));
 vi.mock("@/components/page-sections/drive/share-drive-picker/ShareDriveFlow", () => ({
   __esModule: true,
-  default: (props: { drives: string[]; onClose: () => void }) => {
+  default: (props: { drives: { label: string }[]; onClose: () => void }) => {
     pickerProps.value = props as unknown as Record<string, unknown>;
     return (
       <div role="dialog" aria-label="Share a drive picker">
-        <span data-testid="picker-drives">{props.drives.join(",")}</span>
+        <span data-testid="picker-drives">{props.drives.map((d) => d.label).join(",")}</span>
         <button type="button" onClick={props.onClose}>
           Picker close
         </button>
@@ -297,6 +297,20 @@ describe("your own shared drives", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Share drive…" }));
     expect(store.get(shareDialogAtom)).toEqual({ label: "Team", folderName: "Team" });
+  });
+
+  it("shares and manages the drive picked when two have one name", async () => {
+    folders.value = { local: [local("tags"), local("tags-2", { folderName: "tags" })], remote: [] };
+    sharing.byLabel = new Map([
+      ["tags", shared(0)],
+      ["tags-2", shared(2)],
+    ]);
+    const { store } = renderPage();
+    // Only the second is shared, so its row is the only one listed.
+    fireEvent.click(await screen.findByRole("button", { name: "Share drive…" }));
+    expect(store.get(shareDialogAtom)).toEqual({ label: "tags-2", folderName: "tags" });
+    fireEvent.click(screen.getAllByRole("button", { name: "Manage access" })[0]);
+    expect(store.get(shareDriveModalAtom)).toEqual({ label: "tags-2", folderName: "tags" });
   });
 });
 
