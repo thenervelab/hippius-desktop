@@ -196,17 +196,18 @@ export function formatPlanPrice(
 }
 
 /**
- * Plan sizes are decimal (the free plan is 10,000,000,000 bytes), the same
- * scale as the storage card, so a 10 GB plan reads "10 GB" in both places.
- * Dividing by 1024 printed "9.31 GB" for it.
+ * Plan sizes are exact powers of 1024 (10 GiB, 1 TiB, 3 TiB, 10 TiB) but the
+ * plans are sold in the marketing units, so they are rendered as GB and TB.
+ * `formatBinaryBytes` would print "10 GiB" on a card that the pricing page,
+ * the mobile app and the plan name all call 10 GB.
  */
 export function formatPlanStorage(bytes: number): string {
   if (!bytes || bytes <= 0) return "0 GB";
   const units = ["B", "KB", "MB", "GB", "TB", "PB"];
   let value = bytes;
   let i = 0;
-  while (value >= 1000 && i < units.length - 1) {
-    value /= 1000;
+  while (value >= 1024 && i < units.length - 1) {
+    value /= 1024;
     i++;
   }
   return `${parseFloat(value.toFixed(2))} ${units[i]}`;

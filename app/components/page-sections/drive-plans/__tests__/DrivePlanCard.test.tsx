@@ -13,7 +13,7 @@ const plan = (over: Partial<DrivePlan> = {}): DrivePlan =>
   ({
     code: "duo",
     name: "Plus",
-    storage_bytes: 2_000_000_000_000,
+    storage_bytes: 2 * 1024 ** 4,
     price_credits_monthly: 7,
     price_credits_annual: 7,
     is_free: false,
@@ -186,7 +186,7 @@ describe("DrivePlanCard Most popular badge", () => {
   });
 
   it("quotes the free plan as $0/mo, with plan sizes in the same decimal unit as the storage card", () => {
-    renderCard(plan({ is_free: true, price_credits_monthly: 0, storage_bytes: 10_000_000_000 }));
+    renderCard(plan({ is_free: true, price_credits_monthly: 0, storage_bytes: 10 * 1024 ** 3 }));
     expect(screen.getByText("$0")).toBeTruthy();
     expect(screen.getByText("/mo")).toBeTruthy();
     expect(screen.getByText("10 GB storage")).toBeTruthy();

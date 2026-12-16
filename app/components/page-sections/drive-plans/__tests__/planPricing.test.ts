@@ -13,7 +13,7 @@ const plan = (over: Partial<DrivePlan> = {}): DrivePlan =>
   ({
     code: "duo",
     name: "Plus",
-    storage_bytes: 2_000_000_000_000,
+    storage_bytes: 2 * 1024 ** 4,
     price_credits_monthly: 7,
     price_credits_annual: 6,
     is_free: false,
