@@ -130,12 +130,14 @@ vi.mock("@/lib/utils/fileTypeUtils", () => ({
 vi.mock("@/components/ui/MiddleTruncatedName", () => ({
   default: ({
     name,
+    textClassName,
     suffix,
   }: {
     name: string;
+    textClassName?: string;
     suffix?: React.ReactNode;
   }) => (
-    <span>
+    <span className={textClassName}>
       {name}
       {suffix}
     </span>
