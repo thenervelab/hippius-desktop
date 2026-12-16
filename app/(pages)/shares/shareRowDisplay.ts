@@ -166,6 +166,15 @@ export function folderShareScope(row: ScopedFolderRow): FolderShareScopeText {
   return { label: row.pathPrefix };
 }
 
+/**
+ * Whether the scope line would only say the row's name again: a link to a
+ * folder at the top of its drive, whose path is its name.
+ */
+export function folderScopeIsName(row: ScopedFolderRow & Pick<FolderShareSummary, "displayName">): boolean {
+  const { label, description } = folderShareScope(row);
+  return description === undefined && label.replace(/^\/+|\/+$/g, "") === row.displayName;
+}
+
 export type FolderShareRowState = "live" | "expired" | "revoked";
 
 /** Revocation wins over expiry: a revoked link stays revoked forever. */
