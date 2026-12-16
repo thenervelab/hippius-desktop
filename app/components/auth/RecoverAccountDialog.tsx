@@ -76,6 +76,10 @@ const stayOpen = () => {};
 /** "1 file", "12 files". */
 const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
+/** Rust's reason, or that there is no connection, which its reason hides. */
+const failureText = (err: unknown) =>
+  navigator.onLine ? errorMessage(err) : "You're offline. Connect to the internet and try again.";
+
 function shortAddr(addr: string): string {
   return addr.length > 16 ? `${addr.slice(0, 8)}…${addr.slice(-6)}` : addr;
 }
@@ -156,7 +160,7 @@ export function RecoverAccountDialog({
       setSelected(found[0]?.ownerAddress ?? null);
       setStep("select");
     } catch (err) {
-      if (asked === session.current) setError(errorMessage(err));
+      if (asked === session.current) setError(failureText(err));
     } finally {
       if (asked === session.current) setBusy(false);
     }
@@ -193,7 +197,7 @@ export function RecoverAccountDialog({
       setSummary(result);
       setStep("done");
     } catch (err) {
-      setError(errorMessage(err));
+      setError(failureText(err));
       setStep("select");
     } finally {
       setBusy(false);
