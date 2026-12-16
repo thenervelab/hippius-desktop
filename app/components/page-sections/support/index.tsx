@@ -3,7 +3,6 @@
 import React, { useState, useMemo, useRef, useEffect } from "react";
 import { toast } from "sonner";
 import { errorMessage } from "@/app/lib/utils/errorUtils";
-import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
 
 import TicketsTable from "./TicketsTable";
@@ -23,8 +22,6 @@ import useUpdateSupportTicket from "@/app/lib/hooks/useUpdateSupportTicket";
 import { Button } from "@/components/ui/button";
 import HelpLinks from "./HelpLinks";
 import ConfirmModal from "./SupportConfirmModal";
-import { AuthCard, AuthLegal } from "../../auth/AuthCard";
-import { OAuthButtonsGroup } from "../../auth/OAuthButtons";
 
 // Single-page tickets fetch — the help-and-support page now lists all
 // tickets in one shot rather than paginating. 1000 is a safe ceiling
@@ -339,27 +336,14 @@ const Support: React.FC = () => {
 
 export default Support;
 
-// Tickets belong to a provider sign-in, so an account signed in with an
-// access key gets the sign-in card here instead, without the access key
-// button it has already used.
-const AccessKeyLoginGate: React.FC = () => {
-  const [version, setVersion] = useState<string>("");
-
-  useEffect(() => {
-    getVersion()
-      .then((v) => setVersion(v))
-      .catch(() => setVersion(""));
-  }, []);
-
-  return (
-    <div className="flex w-full flex-1 items-center justify-center px-4 py-10">
-      <AuthCard
-        title="Sign in to see your tickets"
-        description="Support tickets aren't available with an access key. Continue with one of these instead."
-      >
-        <OAuthButtonsGroup onAccessKeyClick={() => {}} hideAccessKey />
-        <AuthLegal version={version || undefined} />
-      </AuthCard>
-    </div>
-  );
-};
+// Tickets belong to a provider sign-in. An account signed in with an access
+// key gets the one sentence that says so, and the places that still help.
+const AccessKeyLoginGate: React.FC = () => (
+  <div className="flex w-full flex-col gap-6 px-3 pb-10 pt-2">
+    <h1 className="sr-only">Help</h1>
+    <p className="text-body-02 text-drive-text-muted">
+      Support tickets need an account signed in with Apple, Google or GitHub.
+    </p>
+    <HelpLinks />
+  </div>
+);
