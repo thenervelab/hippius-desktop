@@ -1,6 +1,8 @@
 // Link activity across windows: Rust's events and the route that opens a
 // link's Insights. Provider-free, so the tray popover can import it.
 
+import { formatShortDay } from "@/app/lib/utils/formatters/formatDate";
+
 /** Rust (a notification's click) and the tray popover: open a link's Insights. */
 export const OPEN_LINK_INSIGHTS_EVENT = "hippius:open-link-insights";
 /** Rust saved a new link activity row. */
@@ -47,5 +49,5 @@ export function activityAgo(at: number, now: number): string {
   const hours = Math.floor(mins / 60);
   if (hours < 24) return `${hours} h ago`;
   if (hours < 48) return "Yesterday";
-  return new Date(at).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  return formatShortDay(new Date(at), now);
 }

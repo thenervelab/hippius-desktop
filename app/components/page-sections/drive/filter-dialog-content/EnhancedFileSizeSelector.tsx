@@ -155,7 +155,7 @@ const EnhancedFileSizeSelector: React.FC<EnhancedFileSizeSelectorProps> = ({
               >
                 {option.value !== -1 ? (
                   <Checkbox.Root
-                    className="flex size-4 items-center justify-center rounded border border-drive-border-strong bg-drive-surface transition-colors data-[state=checked]:border-drive-accent data-[state=checked]:bg-drive-accent"
+                    className="flex size-4 items-center justify-center rounded border border-drive-text-subtle/80 bg-drive-surface transition-colors data-[state=checked]:border-drive-accent data-[state=checked]:bg-drive-accent"
                     checked={selectedSizes.includes(option.value)}
                     onCheckedChange={() => handleSizeToggle(option.value)}
                   >

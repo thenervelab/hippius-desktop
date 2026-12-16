@@ -411,7 +411,9 @@ export default function TrashView() {
       >
         Trash settings
       </Link>
-      <SearchInput value={search} onChange={setSearch} placeholder="Search Trash" className="w-[180px]" />
+      {viewState !== "empty" && (
+        <SearchInput value={search} onChange={setSearch} placeholder="Search Trash" className="w-[180px]" />
+      )}
       {drivesWithItems.length > 1 && (
         <FilterPillSelect
           ariaLabel="Drive"
@@ -435,8 +437,7 @@ export default function TrashView() {
     </>
   );
 
-  // The top bar names the page, as on My Drive and Starred; without it the
-  // bar kept the default "Welcome to Hippius Drive".
+  // The top bar names the page; the panel starts with what happens here.
   return (
     <DashboardTitleWrapper mainText={TRASH_TITLE}>
       <div className="flex min-w-0 flex-col">
@@ -457,12 +458,12 @@ export default function TrashView() {
           <SelectionToolbarProvider>
             <FilesPanel
               title={TRASH_TITLE}
-              controls={controls}
-              chips={
+              lead={
                 rows.length > 0 ? (
-                  <p className="text-body-04 text-drive-text-subtle">{retentionNotice(retention)}</p>
+                  <p className="text-body-03 text-drive-text-subtle">{retentionNotice(retention)}</p>
                 ) : null
               }
+              controls={controls}
             >
               {viewState === "loading" ? (
                 <TrashSkeleton />

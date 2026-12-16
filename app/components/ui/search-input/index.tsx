@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useRef } from "react";
+import React, { useEffect, useRef } from "react";
 import { Icons } from "@/components/ui";
 import { cn } from "@/app/lib/utils";
+import { isTypingTarget } from "@/app/lib/hooks/useTrashShortcuts";
 
 interface SearchInputProps {
   value?: string;
@@ -24,6 +25,23 @@ export const SearchInput: React.FC<SearchInputProps> = ({
   // Matches the Figma pill search styling and exposes a clear button when populated.
   const inputRef = useRef<HTMLInputElement>(null);
   const hasValue = value.trim().length > 0;
+
+  // The field shows "/" as its key, so the key works: it goes to this list's
+  // search, as Cmd or Ctrl and F goes to the one in the top bar. Not while
+  // typing, and not behind an open dialog (which hides the page it covers).
+  useEffect(() => {
+    if (disabled) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "/" || event.defaultPrevented) return;
+      if (event.metaKey || event.ctrlKey || event.altKey || isTypingTarget(event.target)) return;
+      const input = inputRef.current;
+      if (!input || input.closest('[aria-hidden="true"], [inert], [hidden]')) return;
+      event.preventDefault();
+      input.focus();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [disabled]);
 
   return (
     <div
@@ -58,6 +76,7 @@ export const SearchInput: React.FC<SearchInputProps> = ({
           value={value}
           onChange={(e) => onChange?.(e.target.value)}
           placeholder={placeholder}
+          aria-label={placeholder}
           disabled={disabled}
           autoComplete="new-password"
           className={cn(
@@ -88,6 +107,7 @@ export const SearchInput: React.FC<SearchInputProps> = ({
         )}
         {!hasValue && (
           <span
+            aria-hidden
             className={cn(
               "mr-[6px] flex items-center justify-center size-[20px] rounded-full",
               "border border-drive-border bg-drive-surface text-drive-text-body dark:bg-drive-raised",
