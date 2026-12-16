@@ -4,6 +4,7 @@ import React from "react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { Check, X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { MENU_GROUP_LABEL_CLASS, MENU_SEPARATOR_CLASS } from "@/components/ui/dropdown-menu";
 import {
   FILTER_PILL_CONTENT,
   FILTER_PILL_ITEM,
@@ -115,12 +116,12 @@ const FileExtensionSelector: React.FC<FileExtensionSelectorProps> = ({
                 <X className="size-3.5" />
                 <span>Clear Type Filter</span>
               </DropdownMenu.Item>
-              <div className="my-1 border-t border-drive-border" />
+              <div className={MENU_SEPARATOR_CLASS} />
             </>
           )}
           {Object.entries(grouped).map(([category, exts]) => (
-            <div key={category}>
-              <div className="px-2 py-1 font-mono text-mono-group uppercase text-drive-text-label">
+            <div key={category} className="flex flex-col gap-0.5">
+              <div className={MENU_GROUP_LABEL_CLASS}>
                 {category}
               </div>
               {exts.map((ext) => {

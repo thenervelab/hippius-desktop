@@ -122,15 +122,15 @@ function menuGroupsOf(relativePath: string, marker: string): string[] {
 }
 
 const EXPECTED: [string, string[], string[]][] = [
-  ["open", ['itemTitle:"View"', "...editImageItems("], ['"Download"', "Details`"]],
+  ["open", ['itemTitle:"View"', "...editImageItems("], ['"Download"', "details`"]],
   ["share", ["copyLinkItem(", 'itemTitle:"Sharevialink"', "fileInsightsItem("], ['"View"', '"Rename"']],
   ["organize", ['itemTitle:"Rename"', 'itemTitle:"Moveto\\u2026"'], ['"Download"', '"Sharevialink"']],
-  ["local", ['itemTitle:"Download"', 'itemTitle:"SavetoDesktop"', "itemTitle:revealMenuLabel()"], ["Details`", '"Rename"']],
-  ["info", ["Details`"], ['"Download"', '"Rename"']],
+  ["local", ['itemTitle:"Download"', 'itemTitle:"SavetoDesktop"', "itemTitle:revealMenuLabel()"], ["details`", '"Rename"']],
+  ["info", ["details`"], ['"Download"', '"Rename"']],
 ];
 
 describe.each([
-  ["files table rows", "app/components/page-sections/drive/files-table/useRowMenu.tsx", "returnmenuGroups([...expandItems,"],
+  ["files table rows", "app/components/page-sections/drive/files-table/useRowMenu.tsx", "returnmenuGroups([...openItems,"],
   ["cards", "app/components/page-sections/drive/card-view/index.tsx", "menuGroups([...(file.isFolder&&folderUrl"],
 ])("the %s menu", (_name, path, marker) => {
   const groups = menuGroupsOf(path, marker);

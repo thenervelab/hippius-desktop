@@ -87,7 +87,7 @@ const commands = () => calls.map(([cmd]) => cmd);
 
 /** Opens a row's menu and picks an item, as a keyboard user would. */
 async function chooseFromMenu(name: string, item: string) {
-  const trigger = await screen.findByRole("button", { name: `More for ${name}` });
+  const trigger = await screen.findByRole("button", { name: `Actions for ${name}` });
   fireEvent.keyDown(trigger, { key: "Enter" });
   fireEvent.click(await screen.findByRole("menuitem", { name: item }));
 }
@@ -496,6 +496,7 @@ describe("TrashView", () => {
     it("narrows the list by name, any case", async () => {
       renderView();
       await screen.findByText("report.pdf");
+      fireEvent.click(screen.getByRole("button", { name: "Search Trash" }));
       fireEvent.change(screen.getByPlaceholderText("Search Trash"), { target: { value: "HOLI" } });
       expect(shownNames()).toEqual(["Holiday.jpg"]);
     });
@@ -503,6 +504,7 @@ describe("TrashView", () => {
     it("says nothing matches, and Clear search shows every row again", async () => {
       renderView();
       await screen.findByText("report.pdf");
+      fireEvent.click(screen.getByRole("button", { name: "Search Trash" }));
       fireEvent.change(screen.getByPlaceholderText("Search Trash"), { target: { value: "zzz" } });
       expect(screen.getByText("Nothing in Trash matches")).toBeTruthy();
       expect(screen.queryByText("Trash is empty")).toBeNull();
