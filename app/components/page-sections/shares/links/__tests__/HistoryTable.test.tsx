@@ -15,7 +15,7 @@ const rows: ShareHistoryEntry[] = [
     createdAt: "2026-01-01T00:00:00Z",
     expiresAt: "2026-01-08T00:00:00Z",
     endedAt: "2026-01-02T00:00:00Z",
-    endReason: "revoked",
+    endReason: "revoked_here",
   },
 ];
 
