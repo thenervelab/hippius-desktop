@@ -123,12 +123,12 @@ const SyncFolderBreadcrumb: FC<SyncFolderBreadcrumbProps> = ({
           aria-label={back.label}
           title={back.label}
           className={cn(
-            "mr-1 inline-flex size-8 shrink-0 items-center justify-center rounded-md text-drive-icon transition-colors",
+            "-ml-[7px] mr-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-md text-drive-text-muted transition-colors",
             "hover:bg-drive-row-active hover:text-drive-text",
             "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent/40",
           )}
         >
-          <ArrowLeft className="size-[19px]" />
+          <ArrowLeft aria-hidden strokeWidth={1.5} className="size-6" />
         </button>
       )}
       {!hideRoot && (

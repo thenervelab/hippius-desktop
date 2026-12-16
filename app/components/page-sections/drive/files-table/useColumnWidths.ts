@@ -1,227 +1,139 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-const DEFAULT_COLUMN_WIDTHS = {
-  name: 58,
-  size: 10,
-  date_uploaded: 18,
-  type: 10,
-  actions: 4,
+export type FileTableColumnId = "name" | "size" | "added_by" | "date_uploaded" | "actions";
+
+/** The columns in the order they are drawn, with Added by in a shared drive. */
+const COLUMNS: readonly FileTableColumnId[] = ["name", "size", "date_uploaded", "actions"];
+const COLUMNS_WITH_UPLOADER: readonly FileTableColumnId[] = [
+  "name",
+  "size",
+  "added_by",
+  "date_uploaded",
+  "actions",
+];
+
+export function fileTableColumnIds(showUploadedBy: boolean): readonly FileTableColumnId[] {
+  return showUploadedBy ? COLUMNS_WITH_UPLOADER : COLUMNS;
+}
+
+/** The columns that can be dragged, and how far. The name takes the rest. */
+const MIN_PX: Partial<Record<FileTableColumnId, number>> = {
+  name: 200,
+  size: 72,
+  added_by: 88,
+  date_uploaded: 104,
 };
+const MAX_PX = 480;
 
-/** Shared-drive listing: carve room for Added by between Size and Date.
- *  `added_by` ~17% ≈ console's `w-40` (10rem) so You/Owner/names and a
- *  middle-truncated ss58 aren't cramped; header "Added by" stays fully visible. */
-const DEFAULT_COLUMN_WIDTHS_WITH_UPLOADER = {
-  name: 41,
-  size: 10,
-  added_by: 17,
-  date_uploaded: 18,
-  type: 10,
-  actions: 4,
-};
+type ColumnWidths = Partial<Record<FileTableColumnId, number>>;
 
-const MIN_COLUMN_WIDTHS = {
-  name: 23,
-  size: 8,
-  added_by: 14,
-  date_uploaded: 12,
-  type: 8,
-  actions: 4,
-};
+/** Pixels, and only the columns somebody dragged: older keys held a percentage of every column. */
+const STORAGE_KEY = "filesTable_columnPx_v6";
 
-const normalizeBaseColumnWidths = (
-  value: Record<string, number>,
-  showUploadedBy: boolean,
-) => {
-  const defaults = showUploadedBy
-    ? DEFAULT_COLUMN_WIDTHS_WITH_UPLOADER
-    : DEFAULT_COLUMN_WIDTHS;
-  const merged = {
-    ...defaults,
-    ...value,
-  };
-  // An older build stored the checkbox column it added while selecting.
-  delete (merged as Record<string, number | undefined>).selection;
-  // Drop the legacy `folder` column from stored widths so users who already
-  // had the column persisted in localStorage don't keep its slice after it's
-  // been collapsed into the Name column.
-  delete (merged as Record<string, number | undefined>).folder;
-  if (!showUploadedBy) {
-    delete (merged as Record<string, number | undefined>).added_by;
-  }
-  // Strip keys that are not part of this mode's defaults (e.g. a stored
-  // Added by width when browsing an own drive).
-  for (const key of Object.keys(merged)) {
-    if (!(key in defaults)) {
-      delete (merged as Record<string, number | undefined>)[key];
-    }
-  }
-  const total = Object.values(merged).reduce((sum, width) => sum + width, 0);
-  if (total <= 0) {
-    return { ...defaults };
-  }
-  if (Math.abs(total - 100) < 0.5) {
-    return merged;
-  }
-  const scale = 100 / total;
-  return Object.fromEntries(
-    Object.entries(merged).map(([key, width]) => [key, width * scale]),
-  ) as Record<string, number>;
-};
-
-const getStoredBaseColumnWidths = (
-  showUploadedBy: boolean,
-): Record<string, number> => {
-  const defaults = showUploadedBy
-    ? DEFAULT_COLUMN_WIDTHS_WITH_UPLOADER
-    : DEFAULT_COLUMN_WIDTHS;
-  if (typeof window === "undefined") return { ...defaults };
+const readStored = (): ColumnWidths => {
+  if (typeof window === "undefined") return {};
   try {
-    // v5: the redesign's defaults, with room for a whole date at 1280 wide.
-    const key = "filesTable_baseColumnWidths_v5_main";
-    const stored = localStorage.getItem(key);
-    if (stored) {
-      return normalizeBaseColumnWidths(JSON.parse(stored), showUploadedBy);
+    const stored: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}");
+    if (!stored || typeof stored !== "object") return {};
+    const out: ColumnWidths = {};
+    for (const id of ["size", "added_by", "date_uploaded"] as const) {
+      const px = (stored as Record<string, unknown>)[id];
+      if (typeof px === "number" && Number.isFinite(px)) {
+        out[id] = Math.min(MAX_PX, Math.max(MIN_PX[id] ?? 0, px));
+      }
     }
-    return { ...defaults };
+    return out;
   } catch {
-    return { ...defaults };
+    return {};
   }
 };
 
-const saveBaseColumnWidths = (columnWidths: Record<string, number>) => {
-  if (typeof window === "undefined") return;
+const store = (widths: ColumnWidths) => {
   try {
-    const key = "filesTable_baseColumnWidths_v5_main";
-    localStorage.setItem(key, JSON.stringify(columnWidths));
-  } catch {}
+    if (Object.keys(widths).length === 0) localStorage.removeItem(STORAGE_KEY);
+    else localStorage.setItem(STORAGE_KEY, JSON.stringify(widths));
+  } catch {
+    // A private window has nowhere to remember it.
+  }
 };
 
 /**
- * The table's column widths in percent: remembered per view and dragged by
- * the header edges.
+ * What dragging the line after `column` by `dx` does: that column and the one
+ * after it trade room, each down to its least width. Returns the new widths of
+ * the two, or null when there is no column after it.
+ */
+export function dragColumns(
+  columns: readonly FileTableColumnId[],
+  start: Readonly<Record<string, number>>,
+  column: FileTableColumnId,
+  dx: number,
+): ColumnWidths | null {
+  const next = columns[columns.indexOf(column) + 1];
+  if (!next || next === "actions") return null;
+  const room = (id: FileTableColumnId) => Math.max(0, (start[id] ?? 0) - (MIN_PX[id] ?? 0));
+  const by = Math.min(room(next), Math.max(-room(column), dx));
+  const out: ColumnWidths = {};
+  // The name has no width of its own; it takes what the others leave.
+  if (column !== "name") out[column] = Math.round((start[column] ?? 0) + by);
+  out[next] = Math.round((start[next] ?? 0) - by);
+  return out;
+}
+
+/**
+ * The column widths somebody chose, remembered on this computer. A column
+ * nobody dragged has none, and keeps the design's.
  */
 export function useColumnWidths({ showUploadedBy }: { showUploadedBy: boolean }) {
-  const [columnWidths, setColumnWidths] = useState(() =>
-    getStoredBaseColumnWidths(showUploadedBy),
-  );
-
-  const [isResizing, setIsResizing] = useState(false);
-  const [resizeData, setResizeData] = useState<{
-    columnId: string;
-    startX: number;
-    startWidth: number;
-    nextColumnId: string;
-    nextStartWidth: number;
-  } | null>(null);
+  const columnIds = fileTableColumnIds(showUploadedBy);
+  const [widths, setWidths] = useState<ColumnWidths>(readStored);
   const [justResized, setJustResized] = useState(false);
-
-  // Load base widths when file context or Added by visibility changes
-  useEffect(() => {
-    setColumnWidths(getStoredBaseColumnWidths(showUploadedBy));
-  }, [showUploadedBy]);
-
-  useEffect(() => {
-    const timeoutId = setTimeout(() => {
-      saveBaseColumnWidths(columnWidths);
-    }, 300);
-    return () => clearTimeout(timeoutId);
-  }, [columnWidths]);
+  const stop = useRef<(() => void) | null>(null);
+  useEffect(() => () => stop.current?.(), []);
 
   const handleResizeStart = useCallback(
-    (columnId: string, startX: number) => {
-      const columnIds = Object.keys(columnWidths);
-      const currentIndex = columnIds.indexOf(columnId);
-      const nextColumnId = columnIds[currentIndex + 1];
-
-      if (nextColumnId && columnId !== "actions") {
-        setIsResizing(true);
-        setResizeData({
-          columnId,
-          startX,
-          startWidth: columnWidths[columnId],
-          nextColumnId,
-          nextStartWidth: columnWidths[nextColumnId],
-        });
-      }
-    },
-    [columnWidths],
-  );
-
-  const handleResizeMove = useCallback(
-    (clientX: number) => {
-      if (!resizeData || !isResizing) return;
-
-      // Use requestAnimationFrame for smoother updates
-      requestAnimationFrame(() => {
-        const diff = clientX - resizeData.startX;
-        // Increase sensitivity by using a more responsive calculation
-        // Base the percentage on a standard table width for consistent feel
-        const standardTableWidth = 1200; // Standard table width for calculation
-        const sensitivity = 2.2; // Multiplier for increased responsiveness
-        const diffPercent = (diff / standardTableWidth) * 100 * sensitivity;
-
-        const proposedCurrentWidth = resizeData.startWidth + diffPercent;
-        const proposedNextWidth = resizeData.nextStartWidth - diffPercent;
-
-        const currentMinWidth =
-          MIN_COLUMN_WIDTHS[
-            resizeData.columnId as keyof typeof MIN_COLUMN_WIDTHS
-          ] || 5;
-        const nextMinWidth =
-          MIN_COLUMN_WIDTHS[
-            resizeData.nextColumnId as keyof typeof MIN_COLUMN_WIDTHS
-          ] || 5;
-
-        // Only apply minimum constraints if the proposed width would be below minimum
-        const newCurrentWidth =
-          proposedCurrentWidth < currentMinWidth
-            ? currentMinWidth
-            : Math.min(80, proposedCurrentWidth);
-        const newNextWidth =
-          proposedNextWidth < nextMinWidth
-            ? nextMinWidth
-            : Math.min(80, proposedNextWidth);
-
-        // Only update if both columns respect their minimums
-        if (
-          newCurrentWidth >= currentMinWidth &&
-          newNextWidth >= nextMinWidth
-        ) {
-          setColumnWidths((prev: Record<string, number>) => ({
-            ...prev,
-            [resizeData.columnId]: newCurrentWidth,
-            [resizeData.nextColumnId]: newNextWidth,
-          }));
-        }
+    (columnId: string, startX: number, heading: HTMLElement | null) => {
+      const cells = heading?.closest("tr")?.children;
+      if (!cells) return;
+      const start: Record<string, number> = {};
+      columnIds.forEach((id, i) => {
+        start[id] = (cells[i] as HTMLElement | undefined)?.offsetWidth ?? 0;
       });
+      let latest: ColumnWidths | null = null;
+      const onMove = (event: MouseEvent) => {
+        const changed = dragColumns(columnIds, start, columnId as FileTableColumnId, event.clientX - startX);
+        if (!changed) return;
+        latest = changed;
+        setWidths((current) => ({ ...current, ...changed }));
+      };
+      const onUp = () => {
+        stop.current?.();
+        if (!latest) return;
+        setWidths((current) => {
+          store(current);
+          return current;
+        });
+        // The click that ends a drag lands on the heading and must not sort.
+        setJustResized(true);
+        setTimeout(() => setJustResized(false), 100);
+      };
+      stop.current = () => {
+        document.removeEventListener("mousemove", onMove);
+        document.removeEventListener("mouseup", onUp);
+        stop.current = null;
+      };
+      document.addEventListener("mousemove", onMove);
+      document.addEventListener("mouseup", onUp);
     },
-    [resizeData, isResizing],
+    [columnIds],
   );
-  const handleResizeEnd = useCallback(() => {
-    setIsResizing(false);
-    setResizeData(null);
-    setJustResized(true);
-    // Clear the flag after a short delay to allow normal clicking
-    setTimeout(() => {
-      setJustResized(false);
-    }, 100);
-  }, []);
 
-  useEffect(() => {
-    if (!isResizing) return;
+  // Added by's own width only where the column is.
+  const shown = useMemo(() => {
+    if (showUploadedBy || widths.added_by === undefined) return widths;
+    const rest = { ...widths };
+    delete rest.added_by;
+    return rest;
+  }, [widths, showUploadedBy]);
 
-    const handleMouseMove = (e: MouseEvent) => handleResizeMove(e.clientX);
-    const handleMouseUp = () => handleResizeEnd();
-
-    document.addEventListener("mousemove", handleMouseMove);
-    document.addEventListener("mouseup", handleMouseUp);
-
-    return () => {
-      document.removeEventListener("mousemove", handleMouseMove);
-      document.removeEventListener("mouseup", handleMouseUp);
-    };
-  }, [isResizing, handleResizeMove, handleResizeEnd]);
-
-  return { columnWidths, justResized, handleResizeStart };
+  return { columnIds, widths: shown, justResized, handleResizeStart };
 }
