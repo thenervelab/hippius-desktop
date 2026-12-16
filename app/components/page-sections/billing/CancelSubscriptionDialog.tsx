@@ -8,6 +8,7 @@ import { useWalletAuth } from "@/lib/wallet-auth-context";
 import Dialog from "@/components/ui/Dialog";
 import { Button } from "@/components/ui/button";
 import { DRIVE_BILLING_URL } from "@/app/lib/driveOrigin";
+import { userFacingErrorOr } from "@/lib/utils/errorUtils";
 
 export interface Plan {
   name: string;
@@ -60,7 +61,14 @@ const CancelSubscriptionDialog: FC<CancelSubscriptionDialogProps> = ({
       }
     } catch (error) {
       console.error("Error getting customer portal:", error);
-      toast.error("Failed to open subscription management portal");
+      // A refused portal link carries Rust's own sentence saying why
+      // (`UntrustedPaymentLink`); anything else keeps the generic one.
+      toast.error(
+        userFacingErrorOr(
+          error,
+          "Failed to open subscription management portal",
+        ),
+      );
     } finally {
       setIsCancelling(false);
     }

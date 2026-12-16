@@ -26,6 +26,7 @@ import { barClasses, type BarClasses, type BarLayout } from "./barLayout";
 import {
   barGroups,
   CAMERA_NOT_FILMED,
+  changedOptions,
   chooseLabel,
   confirmLabel,
   isDeviceInUse,
@@ -819,8 +820,10 @@ export default function CaptureBar(props: Props) {
     return () => window.removeEventListener("pointerdown", onDown, true);
   }, [menu, triggerFor]);
 
+  // Sends only what the control changed: the bar's copy of the rest may be
+  // older than a save made in Settings.
   const saveOptions = (next: CaptureOptions) => {
-    saveCaptureOptions(next)
+    saveCaptureOptions(changedOptions(options, next))
       .then(props.onOptionsSaved)
       .catch(() => undefined);
   };
