@@ -106,5 +106,3 @@ export const Pagination: React.FC<TablePaginationProps> = ({
     </div>
   );
 };
-
-export default Pagination;

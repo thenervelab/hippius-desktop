@@ -109,15 +109,15 @@ const SetRecoveryPasswordDialog: React.FC<Props> = ({
       }
     >
       <PasswordField
-        label="Create Unlock Password"
+        label="Create unlock password"
         value={password}
         onChange={setPassword}
-        placeholder="Create a Strong Password"
+        placeholder="Create a strong password"
       />
       <StrengthMeter strength={strength} />
       <PasswordField
-        label="Confirm Password"
-        placeholder="Confirm Your Password"
+        label="Confirm password"
+        placeholder="Confirm your password"
         value={confirm}
         onChange={setConfirm}
         errorMessage={mismatch ? "Passwords do not match." : undefined}

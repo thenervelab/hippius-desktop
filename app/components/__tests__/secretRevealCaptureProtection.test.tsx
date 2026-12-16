@@ -98,17 +98,17 @@ describe("PasswordField (every recovery and unlock dialog)", () => {
 describe("MnemonicField (phrase typed in clear text)", () => {
   it("protects while it holds any text and lets go when emptied or unmounted", async () => {
     const { rerender, unmount } = render(
-      <MnemonicField label="Recovery Seed" value="" onChange={() => {}} />
+      <MnemonicField label="Recovery seed" value="" onChange={() => {}} />
     );
     await settle();
     expect(protectCalls()).toEqual([]);
-    rerender(<MnemonicField label="Recovery Seed" value="alpha" onChange={() => {}} />);
+    rerender(<MnemonicField label="Recovery seed" value="alpha" onChange={() => {}} />);
     await settle();
     expect(protectCalls()).toEqual([true]);
-    rerender(<MnemonicField label="Recovery Seed" value="" onChange={() => {}} />);
+    rerender(<MnemonicField label="Recovery seed" value="" onChange={() => {}} />);
     await settle();
     expect(protectCalls()).toEqual([true, false]);
-    rerender(<MnemonicField label="Recovery Seed" value="alpha bravo" onChange={() => {}} />);
+    rerender(<MnemonicField label="Recovery seed" value="alpha bravo" onChange={() => {}} />);
     await settle();
     unmount();
     await settle();

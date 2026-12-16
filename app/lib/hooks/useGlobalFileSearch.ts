@@ -116,5 +116,3 @@ export function useGlobalFileSearch(
     refetch: () => void refetch(),
   };
 }
-
-export default useGlobalFileSearch;

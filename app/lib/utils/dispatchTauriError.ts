@@ -1,4 +1,3 @@
-import { toast } from "sonner";
 
 /**
  * SCREAMING_SNAKE_CASE names of the Rust `NotReadyKind` variants, mirrored
@@ -64,40 +63,6 @@ interface TauriError {
 }
 
 /**
- * Detect the `NotReady(SigningKeyUnavailable)` error and show a focused
- * "re-authenticate" toast with an action button instead of the generic
- * `${operation} failed: ${message}` toast.
- *
- * Returns `true` if the error was handled (the caller should NOT show
- * its own toast). Returns `false` for any other error so the caller
- * can fall through to its existing handling.
- *
- * Usage:
- * ```ts
- * try { await invoke("bond", ...); }
- * catch (err) {
- *   toast.dismiss(loadingToast);
- *   if (!dispatchSigningError(err, () => logout("/"))) {
- *     toast.error(`Staking failed: ${err instanceof Error ? err.message : "Unknown error"}`);
- *   }
- * }
- * ```
- */
-/**
- * Match a Tauri-serialized `AppError` against the structured
- * `{ kind: "NotReady", message: <substring> }` shape. Use this in catch
- * blocks instead of ad-hoc `err.message.includes(...)` checks — `err`
- * from `invoke()` failures is a plain object (not an `Error` instance),
- * so substring matching against `err.message` is brittle and easy to
- * get wrong.
- *
- * Pass the stable `NotReadyKind` discriminant (e.g. `"INSUFFICIENT_CREDITS"`)
- * to detect a specific variant via the serialized `subkind` field. Omit it
- * (or pass `undefined`) to match any `NotReady` variant. This deliberately
- * does NOT look at `message` (the Display text) — that string is presentation
- * and may be reworded without breaking control flow.
- */
-/**
  * Extract a human-readable message from a Tauri command rejection.
  *
  * `invoke()` rejects with the serialized `AppError` — a plain `{ kind, message }`
@@ -126,6 +91,20 @@ export function tauriErrorDetail(error: unknown): string {
   return typeof message === "string" ? message : "";
 }
 
+/**
+ * Match a Tauri-serialized `AppError` against the structured
+ * `{ kind: "NotReady", message: <substring> }` shape. Use this in catch
+ * blocks instead of ad-hoc `err.message.includes(...)` checks — `err`
+ * from `invoke()` failures is a plain object (not an `Error` instance),
+ * so substring matching against `err.message` is brittle and easy to
+ * get wrong.
+ *
+ * Pass the stable `NotReadyKind` discriminant (e.g. `"INSUFFICIENT_CREDITS"`)
+ * to detect a specific variant via the serialized `subkind` field. Omit it
+ * (or pass `undefined`) to match any `NotReady` variant. This deliberately
+ * does NOT look at `message` (the Display text) — that string is presentation
+ * and may be reworded without breaking control flow.
+ */
 export function isNotReady(error: unknown, expected?: NotReadyKind): boolean {
   const e = error as TauriError | null;
   if (e?.kind !== "NotReady") return false;
@@ -143,15 +122,6 @@ export function isValidationError(error: unknown): boolean {
 }
 
 /**
- * `AppError::Io` — typically `canonicalize` of a missing path. Match the
- * `kind` discriminant, never a substring of `message` (`xdg-open was not
- * found` would otherwise look like a missing file).
- */
-export function isIoError(error: unknown): boolean {
-  return (error as TauriError | null)?.kind === "Io";
-}
-
-/**
  * Structural match against `NotReady(MasterMnemonicUnrecoverable)`.
  * Surfaced by `ensure_sync_mnemonic` when encrypted state exists but
  * the mnemonic can't be recovered (OS keychain evicted the entry, or
@@ -162,23 +132,4 @@ export function isMasterMnemonicUnrecoverable(error: unknown): boolean {
   return (
     (error as TauriError | null)?.subkind === "MASTER_MNEMONIC_UNRECOVERABLE"
   );
-}
-
-export function dispatchSigningError(
-  error: unknown,
-  onReAuth: () => void,
-): boolean {
-  const e = error as TauriError | null;
-  if (e?.kind === "NotReady" && e.subkind === "SIGNING_KEY_UNAVAILABLE") {
-    toast.error("Re-authentication required", {
-      description:
-        "This action needs your access key. Log out and sign in again to continue.",
-      action: {
-        label: "Re-authenticate",
-        onClick: onReAuth,
-      },
-    });
-    return true;
-  }
-  return false;
 }

@@ -20,5 +20,3 @@ export function hasActionableFailures(
 ): boolean {
   return snapshot.failedFiles > 0 && snapshot.statusVariant !== "success";
 }
-
-export default hasActionableFailures;
