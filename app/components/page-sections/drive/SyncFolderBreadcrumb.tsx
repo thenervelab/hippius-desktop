@@ -1,7 +1,7 @@
 "use client";
 
 import { FC, Fragment } from "react";
-import { ArrowLeft, ChevronLeft, ChevronRight } from "lucide-react";
+import { ArrowLeft, ChevronRight } from "lucide-react";
 import { resolveBreadcrumbBack } from "./breadcrumbBack";
 import { cn } from "@/lib/utils";
 import { dropStateClass, useMoveDropTarget } from "./move/useMoveDnd";
@@ -47,11 +47,6 @@ interface SyncFolderBreadcrumbProps {
    * Drive page's folder list.
    */
   rootLabel?: string;
-  /**
-   * The trail stands as the page's title, in its type and with a bare back
-   * arrow. Otherwise it is a small line under a page that has its own title.
-   */
-  asPageTitle?: boolean;
 }
 
 /**
@@ -67,19 +62,18 @@ interface SyncFolderBreadcrumbProps {
  */
 const ROOT_LABEL = "My Drive";
 
-const SEGMENT_BASE = "whitespace-nowrap font-medium";
-const SEGMENT_LINE = "text-body-03";
-const SEGMENT_TITLE = "text-title";
+// The trail stands as the page's title wherever a drive is open.
+const SEGMENT_BASE = "whitespace-nowrap text-title font-medium";
 
 const SEGMENT_INACTIVE =
   "text-drive-text-muted transition-colors hover:text-drive-text cursor-pointer";
 
 const SEGMENT_ACTIVE = "text-drive-text";
 
-const CHEVRON_CLASSES = "shrink-0 text-drive-text-subtle";
+const CHEVRON_CLASSES = "size-[18px] shrink-0 text-drive-text-subtle";
 
 /** An ancestor crumb: navigates on click, and takes a drop mid-drag. */
-const CrumbButton: FC<{ segment: BreadcrumbSegment; type: string }> = ({ segment, type }) => {
+const CrumbButton: FC<{ segment: BreadcrumbSegment }> = ({ segment }) => {
   const drop = useMoveDropTarget(segment.dropPath ?? null, segment.label, "crumb");
   return (
     <button
@@ -88,7 +82,6 @@ const CrumbButton: FC<{ segment: BreadcrumbSegment; type: string }> = ({ segment
       onClick={segment.onClick}
       className={cn(
         SEGMENT_BASE,
-        type,
         SEGMENT_INACTIVE,
         "bg-transparent border-0 p-0 m-0 truncate max-w-[16rem] rounded-[4px]",
         drop.state && "px-1 text-drive-text",
@@ -107,11 +100,8 @@ const SyncFolderBreadcrumb: FC<SyncFolderBreadcrumbProps> = ({
   className,
   hideRoot = false,
   rootLabel,
-  asPageTitle = false,
 }) => {
   const hasSegments = segments.length > 0;
-  const type = asPageTitle ? SEGMENT_TITLE : SEGMENT_LINE;
-  const BackIcon = asPageTitle ? ArrowLeft : ChevronLeft;
   const back = resolveBreadcrumbBack(segments, onLocalClick, { hideRoot, rootLabel });
 
   return (
@@ -133,13 +123,12 @@ const SyncFolderBreadcrumb: FC<SyncFolderBreadcrumbProps> = ({
           aria-label={back.label}
           title={back.label}
           className={cn(
-            "mr-1 inline-flex shrink-0 items-center justify-center rounded-md text-drive-icon transition-colors",
+            "mr-1 inline-flex size-8 shrink-0 items-center justify-center rounded-md text-drive-icon transition-colors",
             "hover:bg-drive-row-active hover:text-drive-text",
             "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent/40",
-            asPageTitle ? "size-8" : "size-[26px] border border-drive-border",
           )}
         >
-          <BackIcon className={asPageTitle ? "size-[19px]" : "size-4"} />
+          <ArrowLeft className="size-[19px]" />
         </button>
       )}
       {!hideRoot && (
@@ -148,7 +137,6 @@ const SyncFolderBreadcrumb: FC<SyncFolderBreadcrumbProps> = ({
           onClick={onLocalClick}
           className={cn(
             SEGMENT_BASE,
-            type,
             hasSegments ? SEGMENT_INACTIVE : SEGMENT_ACTIVE,
             "bg-transparent border-0 p-0 m-0 shrink-0",
           )}
@@ -161,25 +149,18 @@ const SyncFolderBreadcrumb: FC<SyncFolderBreadcrumbProps> = ({
         return (
           <Fragment key={`${index}-${segment.label}`}>
             {(!hideRoot || index > 0) && (
-              <ChevronRight
-                aria-hidden
-                className={cn(CHEVRON_CLASSES, asPageTitle ? "size-[18px]" : "size-[14px]")}
-              />
+              <ChevronRight aria-hidden className={CHEVRON_CLASSES} />
             )}
             {isLast ? (
-              <span
-                className={cn(
-                  SEGMENT_BASE,
-                  type,
-                  SEGMENT_ACTIVE,
-                  "truncate max-w-[20rem]",
-                )}
+              <h1
+                aria-current="page"
+                className={cn(SEGMENT_BASE, SEGMENT_ACTIVE, "truncate max-w-[20rem]")}
                 title={segment.title ?? segment.label}
               >
                 {segment.label}
-              </span>
+              </h1>
             ) : (
-              <CrumbButton segment={segment} type={type} />
+              <CrumbButton segment={segment} />
             )}
           </Fragment>
         );

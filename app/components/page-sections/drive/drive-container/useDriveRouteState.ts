@@ -15,7 +15,7 @@ import {
 import { isDriveFolderListView, isNestedFolderView } from "@/lib/utils/filesViewMode";
 
 import { useDriveRoute } from "../driveRoute";
-import { initialDriveView } from "../driveTrail";
+import { initialDriveView, isPathInside } from "../driveTrail";
 import type { HighlightRequest } from "../highlightEntry";
 import type { PendingFolder } from "../openFolderPath";
 
@@ -167,7 +167,7 @@ export function useDriveRouteState(isRecentFiles: boolean) {
     }
     if (urlFolderSource) {
       for (const [label, entry] of driveStatuses) {
-        if (entry.path && urlFolderSource.startsWith(entry.path)) {
+        if (entry.path && isPathInside(urlFolderSource, entry.path)) {
           return { label, syncPath: entry.path, remote: false };
         }
       }

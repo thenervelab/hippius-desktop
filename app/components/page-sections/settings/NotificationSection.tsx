@@ -28,7 +28,7 @@ import ShareLinkEmailsSetting from "./ShareLinkEmailsSetting";
  * heading above already says.
  */
 const PREFERENCE_LINES: Record<string, string> = {
-  credits: "Low balance warnings and added credits.",
+  credits: "Low balance warnings and completed top ups.",
   files: "Finished syncs and failures.",
   chat: "New messages and mentions in team chat.",
   link_activity: "New views on your shared links.",
@@ -162,7 +162,7 @@ export default function NotificationSection() {
 
         <SettingGroup label="Email" icon={<Mail aria-hidden strokeWidth={1.5} />}>
           {requiresOAuthLogin ? (
-            <SettingNote>Sign in with Google, GitHub, or Email to manage email notifications.</SettingNote>
+            <SettingNote>Sign in with Apple, Google or GitHub to manage email notifications.</SettingNote>
           ) : settings ? (
             <>
               <SettingRow

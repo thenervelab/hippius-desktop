@@ -40,7 +40,7 @@ NewButton.displayName = "NewButton";
 const TopBarActions = () => {
   return (
     <div className="flex items-center gap-3" data-tauri-drag-region>
-      <SidebarSearch variant="topbar" />
+      <SidebarSearch />
       <NewMenu align="end">
         <NewButton />
       </NewMenu>
