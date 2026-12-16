@@ -72,6 +72,9 @@ vi.mock("@/components/page-sections/drive/CaptureInsightsButton", () => ({
   },
 }));
 
+// Asks the server who the folder is shared with; not what these tests are about.
+vi.mock("@/components/page-sections/drive/FolderSharingMark", () => ({ default: () => null }));
+
 // The file-status badge subscribes to the sync snapshot. The hook's only
 // job here is to merge the live snapshot status with the static prop —
 // returning an empty result mirrors a row that isn't in the live cycle,

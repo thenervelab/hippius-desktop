@@ -108,7 +108,7 @@ describe("the viewer's delete", () => {
     show(true, onClose, true);
     chooseFromMoreMenu("Delete forever");
     expect(onClose).toHaveBeenCalled();
-    expect(selectFile).toHaveBeenCalledWith(remoteFile);
+    expect(selectFile).toHaveBeenCalledWith([remoteFile]);
     expect(trashNow).not.toHaveBeenCalled();
     expect(vi.mocked(invoke).mock.calls.map(([cmd]) => cmd)).not.toContain("move_to_trash");
   });

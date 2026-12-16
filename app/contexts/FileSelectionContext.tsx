@@ -40,10 +40,21 @@ export const useFileSelection = () => {
 
 interface FileSelectionProviderProps {
     children: ReactNode;
+    /**
+     * The folder on screen. Going to another one lets go of the selection: a
+     * double click picks the folder it opens, and a picked folder covers
+     * everything in it, so the folder would open with every row picked.
+     */
+    place?: string;
 }
 
-export const FileSelectionProvider: React.FC<FileSelectionProviderProps> = ({ children }) => {
+export const FileSelectionProvider: React.FC<FileSelectionProviderProps> = ({ children, place = "" }) => {
     const [selectedFiles, setSelectedFiles] = useState<FormattedUserFile[]>([]);
+    const [selectedAt, setSelectedAt] = useState(place);
+    if (selectedAt !== place) {
+        setSelectedAt(place);
+        setSelectedFiles([]);
+    }
 
     const toggleFileSelection = useCallback((file: FormattedUserFile) => {
         if (!isSelectableRow(file)) {
