@@ -82,10 +82,10 @@ function renderSignupDialog() {
 }
 
 async function fillAndSave() {
-  fireEvent.change(screen.getByPlaceholderText("Create a Strong Password"), {
+  fireEvent.change(screen.getByPlaceholderText("Create a strong password"), {
     target: { value: STRONG },
   });
-  fireEvent.change(screen.getByPlaceholderText("Confirm Your Password"), {
+  fireEvent.change(screen.getByPlaceholderText("Confirm your password"), {
     target: { value: STRONG },
   });
   await waitFor(() =>
@@ -160,7 +160,7 @@ describe("AccountRecoveryDialog — Signup branch after a refused seal", () => {
     );
     expect(screen.getByText("Check your connection")).toBeInTheDocument();
     expect(
-      screen.queryByPlaceholderText("Create a Strong Password")
+      screen.queryByPlaceholderText("Create a strong password")
     ).not.toBeInTheDocument();
   });
 
@@ -177,7 +177,7 @@ describe("AccountRecoveryDialog — Signup branch after a refused seal", () => {
     );
     expect(store.get(activeRecoveryCheckAtom)).toEqual(signupCheck);
     expect(
-      screen.getByPlaceholderText("Create a Strong Password")
+      screen.getByPlaceholderText("Create a strong password")
     ).toBeInTheDocument();
   });
 });

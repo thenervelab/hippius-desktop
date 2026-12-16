@@ -82,7 +82,8 @@ const DrivePlanCard: FC<DrivePlanCardProps> = ({
   // line reads as available, and says how many people a drive can hold
   // when Rust sent the number.
   const features: { label: string; pending?: boolean }[] = [
-    { label: "Automatic renewal" },
+    // A free plan never renews, so it does not claim to.
+    ...(plan.is_free ? [] : [{ label: "Automatic renewal" }]),
     ...(hasSharedTeamDrive(plan) ? [{ label: sharedDriveLine(plan.included_people) }] : []),
     {
       label: plan.is_free

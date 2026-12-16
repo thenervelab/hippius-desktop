@@ -18,13 +18,13 @@ const NoNotificationsEnabled: React.FC<NoNotificationsEnabledProps> = ({
       <span className="mb-3 flex size-10 items-center justify-center rounded-full bg-drive-accent/10 text-drive-accent-link">
         <Settings className="size-5" aria-hidden />
       </span>
-      <h3 className="text-body-02 text-drive-text">Notifications Disabled</h3>
+      <h3 className="text-body-02 text-drive-text">Notifications are off</h3>
       <p className="mb-4 mt-1 max-w-sm text-body-03 text-drive-text-subtle">
-        You have not enabled any notification preferences. Enable notifications to stay updated.
+        Choose what you want to hear about.
       </p>
       <Button variant="secondary" size="sm" className="h-8 gap-1.5 px-3 text-sm" onClick={onOpenSettings}>
         <Settings className="size-4" aria-hidden />
-        Notification Settings
+        Notification settings
       </Button>
     </div>
   );

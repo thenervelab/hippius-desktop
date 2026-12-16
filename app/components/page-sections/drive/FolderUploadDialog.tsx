@@ -13,8 +13,7 @@ import { isNotReady } from "@/lib/utils/dispatchTauriError";
 import { insufficientCreditsDialogOpenAtom } from "@/app/components/page-sections/drive/atoms/query-atoms";
 
 import { Button, Icons } from "@/components/ui";
-import { FramedDialog } from "@/components/ui/FramedDialog";
-import GraphSheetContainer from "@/components/ui/graphsheet";
+import Dialog from "@/components/ui/Dialog";
 import PrivacyBadge from "@/components/ui/PrivacyBadge";
 import { cn } from "@/lib/utils";
 
@@ -308,16 +307,16 @@ export default function FolderUploadDialog({
   };
 
   return (
-    <FramedDialog
+    <Dialog
       open={open}
       onClose={handleClose}
       title={UPLOAD_FOLDER_LABEL}
-      icon={<Icons.FolderPlus className="size-5 text-white" />}
-      maxWidth="max-w-[653px]"
+      layer="gate"
+      size="lg"
     >
       {/* Section label row — mirrors the AddFile dialog's "Upload File" + Private layout. */}
-      <div className="mb-2.5 flex items-center justify-between gap-2">
-        <span className="font-geist text-sm font-medium text-grey-60 dark:text-grey-dark-700 tracking-[-0.28px]">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-body-03 text-drive-text-muted">
           Folder Location
         </span>
         <PrivacyBadge variant="folder" />
@@ -328,22 +327,11 @@ export default function FolderUploadDialog({
         <div className="flex flex-col gap-2">
           <div
             className={cn(
-              "rounded-[8px] border bg-white p-2 transition-[border-color,box-shadow] duration-200",
-              "border-grey-80 shadow-[0px_0px_0px_4px_rgba(10,10,10,0.05)]",
-              "dark:border-[#333] dark:bg-[#171717] dark:shadow-[0px_0px_0px_4px_rgba(255,255,255,0.03)]",
-              isDragging &&
-                "border-primary-50 shadow-[0px_0px_0px_4px_rgba(49,103,221,0.12)] dark:border-primary-65 dark:shadow-[0px_0px_0px_4px_rgba(97,140,232,0.15)]",
+              "rounded-lg border-[1.5px] border-dashed border-drive-border-strong bg-drive-surface transition-colors",
+              isDragging && "border-drive-accent bg-drive-accent-soft",
+              isSubmitting && "opacity-60",
             )}
           >
-            <div
-              className={cn(
-                "rounded-[8px] border-[1.5px] border-dashed bg-white transition-colors",
-                "border-grey-70 dark:border-[#444] dark:bg-[#1e1e1e]",
-                isDragging &&
-                  "border-primary-50 bg-primary-50/5 dark:border-primary-50 dark:bg-primary-50/10",
-                isSubmitting && "opacity-60",
-              )}
-            >
               {folderPath ? (
                 <div className="flex w-full items-center gap-2 px-3 py-3">
                   <button
@@ -351,10 +339,10 @@ export default function FolderUploadDialog({
                     onClick={handleSelectFolder}
                     disabled={isSubmitting}
                     title="Click to change folder"
-                    className="flex flex-1 min-w-0 items-center gap-3 rounded-md px-2 py-1.5 -mx-2 -my-1.5 text-left transition-colors hover:bg-grey-light-400 dark:hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-60"
+                    className="flex flex-1 min-w-0 items-center gap-3 rounded-md px-2 py-1.5 -mx-2 -my-1.5 text-left transition-colors hover:bg-drive-row-active disabled:cursor-not-allowed disabled:opacity-60"
                   >
-                    <Folder className="size-5 text-primary-50 flex-shrink-0" />
-                    <p className="font-mono text-xs text-grey-40 dark:text-grey-dark-300 break-all">
+                    <Folder className="size-5 text-drive-accent flex-shrink-0" />
+                    <p className="font-mono text-body-04 text-drive-text break-all">
                       {folderPath}
                     </p>
                   </button>
@@ -364,7 +352,7 @@ export default function FolderUploadDialog({
                     disabled={isSubmitting}
                     aria-label="Clear selected folder"
                     title="Clear selection"
-                    className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-md text-grey-60 hover:text-grey-30 hover:bg-grey-90 dark:text-grey-dark-600 dark:hover:text-white dark:hover:bg-white/10 transition-colors disabled:cursor-not-allowed disabled:opacity-60"
+                    className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-md text-drive-text-muted hover:text-drive-text hover:bg-drive-row-active transition-colors disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     <X className="size-4" />
                   </button>
@@ -376,54 +364,22 @@ export default function FolderUploadDialog({
                   disabled={isSubmitting}
                   className={cn(
                     "flex w-full flex-col items-center justify-center gap-4 rounded-[8px] px-4 py-[22px] transition-colors",
-                    "hover:bg-[#fafafa] dark:hover:bg-[#252525]",
+                    "hover:bg-drive-row-active",
                     isSubmitting && "cursor-not-allowed",
                   )}
                 >
-                  {/* Decorative grid + blue badge — mirrors the FramedDialog icon at 40px */}
-                  <div className="relative flex size-10 items-center justify-center overflow-hidden rounded-[4px] dark:rounded-full">
-                    <GraphSheetContainer
-                      majorCell={{
-                        lineColor: [31, 80, 189, 1.0],
-                        lineWidth: 2,
-                        cellDim: 200,
-                      }}
-                      minorCell={{
-                        lineColor: [49, 103, 211, 1.0],
-                        lineWidth: 1,
-                        cellDim: 20,
-                      }}
-                      className="absolute inset-0 size-full opacity-30 dark:hidden"
-                    />
-                    <div
-                      className="absolute inset-0 size-full hidden dark:block"
-                      style={{
-                        backgroundImage:
-                          "linear-gradient(to right, rgba(31,80,189,0.85) 1px, transparent 1px), linear-gradient(to bottom, rgba(31,80,189,0.85) 1px, transparent 1px)",
-                        backgroundSize: "17px 17px",
-                        maskImage:
-                          "radial-gradient(55% 70% at 50% 50%, black 0%, transparent 100%)",
-                        WebkitMaskImage:
-                          "radial-gradient(55% 70% at 50% 50%, black 0%, transparent 100%)",
-                      }}
-                    />
-                    <div className="bg-gradient-to-b from-white/80 via-white/40 to-transparent absolute inset-0 dark:hidden" />
-                    <div className="relative flex size-[22.857px] items-center justify-center rounded-[5.714px] bg-[#3167dd]">
-                      <Icons.FolderPlus className="size-3 text-white" />
-                    </div>
-                  </div>
+                  <Icons.FolderPlus className="size-6 text-drive-accent" />
 
                   <div className="flex flex-col items-center gap-0.5">
-                    <p className="font-geist text-[16px] font-medium leading-[22px] tracking-[-0.32px] text-grey-10 dark:text-white">
+                    <p className="text-body-02 text-drive-text">
                       Select Folder
                     </p>
-                    <p className="font-geist w-[262px] max-w-full text-[14px] font-medium leading-5 tracking-[-0.28px] text-[#7D7D7D] dark:text-grey-dark-600 text-center">
+                    <p className="w-[262px] max-w-full text-center text-body-03 text-drive-text-muted">
                       Drag and drop or click to add folder here to upload
                     </p>
                   </div>
                 </button>
               )}
-            </div>
           </div>
 
           {folderError && (
@@ -448,34 +404,27 @@ export default function FolderUploadDialog({
           }}
         />
 
-        <div className="mt-2 flex flex-col gap-3">
-          <Button
-            type="submit"
-            variant="primary"
-            size="auto"
-            disabled={isSubmitting}
-            loading={isSubmitting}
-            className={cn(
-              "h-[52px] w-full rounded-[6px] border text-base font-normal tracking-[-0.36px]",
-              "border-[#3167DD] bg-[#3167DD] text-white",
-              "hover:bg-[#2454c4] hover:border-[#2454c4]",
-              "dark:hover:bg-[#2a5ad0] dark:hover:border-[#2a5ad0]",
-            )}
-          >
-            Upload Folder
-          </Button>
+        <div className="flex items-center justify-end gap-2.5">
           <Button
             type="button"
-            variant="defaultStable"
-            size="auto"
+            variant="plain"
+            size="compact"
             onClick={handleClose}
             disabled={isSubmitting}
-            className="h-[52px] w-full rounded-[6px] text-base font-normal tracking-[-0.36px]"
           >
             Cancel
           </Button>
+          <Button
+            type="submit"
+            variant="primary"
+            size="compact"
+            disabled={isSubmitting}
+            loading={isSubmitting}
+          >
+            Upload Folder
+          </Button>
         </div>
       </form>
-    </FramedDialog>
+    </Dialog>
   );
 }

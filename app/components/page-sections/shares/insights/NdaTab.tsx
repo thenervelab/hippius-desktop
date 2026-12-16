@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { getNdaAccepts, type NdaAccept, type NdaAccepts } from "@/app/lib/tauri/shareNda";
 import type { LinkKind } from "@/app/lib/tauri/shareGate";
+import { formatDate } from "@/app/lib/utils/formatters/formatDate";
 import { EmptyLine } from "./EmptyLine";
 import { ViewerIdentity, viewerIdentity } from "./ViewerIdentity";
 import { DriveLockedLine, useDriveLocked } from "./DriveUnlock";
@@ -25,11 +26,11 @@ export const NDA_TEXT_LOCKED = "Unlock your Drive to see the text.";
 export const EXPORT_ACCEPTS = "Export";
 export const RECORD = "Record";
 
-/** "Nov 10, 2026, 12:03 PM" in the owner's own zone. */
+/** "Nov 10, 2026 at 12:03 pm" in the owner's own zone. */
 export function formatAcceptedAt(rfc3339: string): string {
   const t = Date.parse(rfc3339);
   if (Number.isNaN(t)) return "";
-  return new Date(t).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+  return formatDate(new Date(t));
 }
 
 /** Every accept the pages hold, newest first. The server lists them oldest first. */

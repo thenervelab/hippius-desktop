@@ -91,6 +91,8 @@ export function AccessKeyLoginForm({
             onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
               setMnemonic(e.target.value)
             }
+            autoComplete="off"
+            spellCheck={false}
             disabled={logginIn}
             aria-invalid={Boolean(error)}
             endAdornment={

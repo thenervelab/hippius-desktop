@@ -11,8 +11,9 @@ import { SHARED_DRIVES_DOCS_URL } from "./sharedDrivesCopy";
 export const SHARED_TITLE = "Shared";
 
 /**
- * The head of either Shared page, as on the Drive web app: the title with the
- * page's action, then the two tabs with the list's own controls on the right.
+ * The head of either Shared page, one line: the two tabs, then the list's own
+ * controls and the page's action on the right. The top bar names the section,
+ * so it is not written again here.
  */
 export function SharedPageHead({
   tab,
@@ -20,32 +21,26 @@ export function SharedPageHead({
   controls,
 }: {
   tab: SharedSectionTab;
-  /** At the right of the title, such as "Share a drive". */
+  /** The page's main action, such as "Share a drive". */
   actions?: ReactNode;
-  /** At the right of the tabs: a filter, totals, refresh. */
+  /** Before it: a filter, totals, refresh. */
   controls?: ReactNode;
 }) {
   return (
-    <div className="flex w-full flex-col px-3">
-      <div className="flex min-h-14 flex-wrap items-center justify-between gap-3 py-2 pl-1">
-        <div className="flex items-center gap-2">
-          <h1 className="text-title text-drive-text">{SHARED_TITLE}</h1>
-          <InfoTooltip
-            ariaLabel="About shared drives and links"
-            align="start"
-            contentClassName="max-w-[280px]"
-            learnMoreUrl={SHARED_DRIVES_DOCS_URL}
-          >
-            Drives you shared, drives shared with you, and the links you made to files and folders.
-          </InfoTooltip>
-        </div>
+    <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-2 px-3 pb-3 pt-2">
+      <h1 className="sr-only">{SHARED_TITLE}</h1>
+      <SharedSectionTabs current={tab} />
+      <InfoTooltip
+        ariaLabel="About shared drives and links"
+        align="start"
+        contentClassName="max-w-[280px]"
+        learnMoreUrl={SHARED_DRIVES_DOCS_URL}
+      >
+        Drives you shared, drives shared with you, and the links you made to files and folders.
+      </InfoTooltip>
+      <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-2">
+        {controls}
         {actions}
-      </div>
-      <div className="mb-3 mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
-        <SharedSectionTabs current={tab} />
-        {controls ? (
-          <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-2">{controls}</div>
-        ) : null}
       </div>
     </div>
   );

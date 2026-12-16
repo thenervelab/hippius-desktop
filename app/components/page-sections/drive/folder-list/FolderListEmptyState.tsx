@@ -19,13 +19,14 @@ import { SYNC_FOLDER_LABEL } from "../uploadActions";
  * picker with nothing in it.
  */
 const FolderListEmptyState: React.FC<{
+  /** Settings lists only what is synced here, so it says that. */
+  title?: string;
   onSyncFolder: () => void | Promise<void>;
   /** No plan / over capacity: Sync button disabled, no dialog on click. */
   disabled?: boolean;
-}> = ({ onSyncFolder, disabled = false }) => (
-
+}> = ({ title = "No folders yet", onSyncFolder, disabled = false }) => (
   <NoEntriesFound
-    title="No folders yet"
+    title={title}
     description="Pick a folder on this computer to sync. Its files are encrypted here before they upload, and stay up to date on every device you sign in to."
     buttonText={SYNC_FOLDER_LABEL}
     onButtonClick={onSyncFolder}
