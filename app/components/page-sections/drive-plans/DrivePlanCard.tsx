@@ -3,8 +3,7 @@
 import type { FC } from "react";
 
 import { Button } from "@/components/ui/button";
-import { ArrowRight } from "@/components/ui/icons";
-import GripIcon from "@/components/page-sections/home/GripIcon";
+import { CheckCircle2 } from "lucide-react";
 import {
   formatPlanPrice,
   formatPlanStorage,
@@ -63,8 +62,8 @@ const BUSY_LABEL: Record<DrivePlanAction, string> = {
 };
 
 /**
- * One plan as a card: a grey header strip with the name, a white body with
- * the price, what it holds, what it does, and one button.
+ * One plan as a card: the name, the price, what it holds, what it does, and
+ * one button.
  */
 const DrivePlanCard: FC<DrivePlanCardProps> = ({
   plan,
@@ -95,126 +94,119 @@ const DrivePlanCard: FC<DrivePlanCardProps> = ({
   return (
     <article
       aria-current={isCurrent ? "true" : undefined}
+      aria-label={`${plan.name} plan`}
       className={cn(
-        "flex min-w-0 flex-col overflow-hidden rounded-[8px] border border-grey-dark-100 bg-grey-light-300",
-        "dark:border-black-300 dark:bg-black-primary-bg",
+        "flex min-w-0 flex-col gap-3 rounded-panel border bg-drive-surface p-4",
+        // The popular plan's heavier line is drawn inside the 1px border, so
+        // its content starts where every other card's does.
+        plan.code === MOST_POPULAR_PLAN_CODE
+          ? "border-drive-accent ring-[0.5px] ring-inset ring-drive-accent"
+          : "border-drive-border",
       )}
     >
-      <div className="flex items-center gap-2 px-2 py-[8.84px]">
-        {/* Same 3×3 dot grip that labels the console's and home's cards. */}
-        <GripIcon className="size-[18px] shrink-0 text-primary-50 dark:text-primary-brand-dark" />
-        <p className="min-w-0 flex-1 truncate text-[14px] font-medium tracking-[-0.28px] text-black-700 dark:text-white">
+      {/* A fixed height: a pill beside the name never pushes this card's
+          price below its neighbours'. */}
+      <div className="flex h-6 items-center justify-between gap-2">
+        <p className="min-w-0 truncate text-body-03 text-drive-text-menu">
           {plan.name}
         </p>
         {plan.code === MOST_POPULAR_PLAN_CODE ? (
-          <span className="shrink-0 whitespace-nowrap rounded-full bg-primary-50 px-2 py-0.5 text-[10px] font-semibold uppercase leading-4 tracking-[0.2px] text-white dark:bg-primary-brand-dark dark:text-black-primary-bg">
+          <span className="shrink-0 whitespace-nowrap rounded-full bg-drive-accent/10 px-2 py-[3px] text-body-04 text-drive-accent-link">
             Most popular
           </span>
         ) : null}
       </div>
 
-      {/* Inner panel: border-t only — the left/right/bottom edges are the
-          outer card's border (billing's CreditsWidget pattern), so the two
-          never draw side by side as a double line. */}
-      <div className="flex flex-1 flex-col justify-between gap-4 rounded-t-[8px] border-t border-grey-dark-100 bg-white py-3 dark:border-black-300 dark:bg-black-600">
-        <div className="flex flex-col gap-4 px-2">
-          <p className="flex items-center gap-1 font-mono text-[24px] font-medium leading-[30px] tracking-[-0.96px] text-[#111] dark:text-white">
-            {formatPlanPrice(plan)}
-            {plan.is_free ? null : (
-              <span className="text-[12px] tracking-[-0.48px] opacity-50">
-                /Mo
+      <p className="flex items-baseline gap-1">
+        <span className="text-[28px] font-semibold leading-[34px] tracking-[-0.56px] tabular-nums text-drive-text-menu">
+          {formatPlanPrice(plan)}
+        </span>
+        {plan.is_free ? null : (
+          <span className="text-[13px] leading-[18px] text-drive-text-stat">
+            /Mo
+          </span>
+        )}
+      </p>
+
+      {/* Storage only: the price above already states the cost. */}
+      <p className="font-mono text-mono-stat uppercase text-drive-text-account">
+        {storage} storage
+      </p>
+
+      <hr className="border-drive-border" />
+
+      <ul className="flex flex-1 flex-col gap-1.5">
+        {features.map((line) => {
+          const body = (
+            <>
+              <CheckCircle2
+                aria-hidden
+                className={cn(
+                  "mt-px size-3.5 shrink-0",
+                  line.pending ? "text-drive-text-stat" : "text-drive-success",
+                )}
+              />
+              <span
+                className={cn(
+                  "min-w-0 text-[13px] leading-[17px]",
+                  line.pending
+                    ? "text-drive-text-stat"
+                    : "text-drive-text-account",
+                )}
+              >
+                {line.label}
               </span>
-            )}
-          </p>
+            </>
+          );
 
-          {/* Storage only. The price line above already states the cost —
-              a second line restating it in credits said the same thing
-              twice, in a different unit, directly under the figure. */}
-          <p className="text-[12px] leading-[18px] tracking-[-0.36px]">
-            <span className="font-bold text-primary-50 dark:text-primary-brand-dark">
-              {storage}
-            </span>
-            <span className="font-medium text-black-900 dark:text-white">
-              {" "}
-              storage on Hippius
-            </span>
-          </p>
+          if (!line.pending) {
+            return (
+              <li key={line.label} className="flex items-start gap-2">
+                {body}
+              </li>
+            );
+          }
 
-          <div className="flex flex-col gap-1">
-            <p className="font-mono text-[12px] font-medium uppercase leading-[19.45px] tracking-[-0.24px] text-grey-dark-800">
-              Features
-            </p>
-            {features.map((line) => {
-              const body = (
-                <>
-                  <ArrowRight
-                    className={cn(
-                      "size-[14px] shrink-0",
-                      line.pending
-                        ? "text-grey-70 dark:text-grey-dark-800"
-                        : "text-grey-dark-600",
-                    )}
-                  />
-                  <span
-                    className={cn(
-                      "min-w-0 text-[12px] font-medium leading-5 tracking-[-0.24px]",
-                      line.pending
-                        ? "text-grey-70 dark:text-grey-dark-800"
-                        : "text-black-900 dark:text-white",
-                    )}
-                  >
-                    {line.label}
-                  </span>
-                </>
-              );
+          // Grey alone does not say why the line is dimmed, so the row is
+          // the tooltip trigger, focusable so the reason is reachable by
+          // keyboard.
+          return (
+            <li key={line.label}>
+              <CustomTooltip2 tooltipContent="Coming soon">
+                <span
+                  tabIndex={0}
+                  className="flex cursor-help items-start gap-2"
+                >
+                  {body}
+                  <span className="sr-only">, coming soon</span>
+                </span>
+              </CustomTooltip2>
+            </li>
+          );
+        })}
+      </ul>
 
-              if (!line.pending) {
-                return (
-                  <p key={line.label} className="flex items-center gap-2">
-                    {body}
-                  </p>
-                );
-              }
-
-              // Grey alone does not say why the line is dimmed, so the row
-              // is the tooltip trigger. Focusable so the reason is reachable
-              // by keyboard: this tooltip has no click handler to fight the
-              // focus that a tab brings, unlike the console's.
-              return (
-                <CustomTooltip2 key={line.label} tooltipContent="Coming soon">
-                  <span
-                    tabIndex={0}
-                    className="flex cursor-help items-center gap-2"
-                  >
-                    {body}
-                    <span className="sr-only">, coming soon</span>
-                  </span>
-                </CustomTooltip2>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="px-2">
-          <Button
-            variant={
-              action === "subscribe" || action === "upgrade"
-                ? "primary"
-                : "raised"
-            }
-            size="auto"
-            className={cn(
-              "h-[30px] w-full rounded-[6px] px-[10px] text-[14px] font-medium tracking-[-0.28px]",
-              isCancel && "text-[#d9564b] dark:text-[#fc7d73]",
-            )}
-            title={disabledReason}
-            onClick={onAction}
-            disabled={isInert || isBusy || disabled || !!disabledReason}
-          >
-            {isBusy ? BUSY_LABEL[action] : ACTION_LABEL[action]}
-          </Button>
-        </div>
-      </div>
+      <Button
+        variant={
+          action === "subscribe" || action === "upgrade"
+            ? "primary"
+            : isInert
+              ? "soft"
+              : "secondary"
+        }
+        size="compact"
+        className={cn(
+          "w-full",
+          isCancel && "text-drive-danger",
+          // A state, not an action (Current Plan): flat grey, quiet text.
+          isInert && "text-drive-text-stat shadow-none disabled:opacity-100",
+        )}
+        title={disabledReason}
+        onClick={onAction}
+        disabled={isInert || isBusy || disabled || !!disabledReason}
+      >
+        {isBusy ? BUSY_LABEL[action] : ACTION_LABEL[action]}
+      </Button>
     </article>
   );
 };
