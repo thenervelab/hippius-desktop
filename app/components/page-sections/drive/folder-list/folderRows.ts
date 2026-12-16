@@ -58,6 +58,17 @@ export function folderRowLabel(row: Pick<FolderRow, "local" | "folderName">): st
   return row.local?.id ?? row.folderName;
 }
 
+/**
+ * What the Share dialog and the Manage access panel open on for this row: the
+ * label the calls use, and the name to show. The two differ when two synced
+ * folders have one name ("tags" and "tags-2") or a drive keeps an older label.
+ */
+export function folderRowShareTarget(
+  row: Pick<FolderRow, "local" | "folderName">,
+): { label: string; folderName: string } {
+  return { label: folderRowLabel(row), folderName: row.folderName };
+}
+
 /** Whether this folder needs the cloud mark — i.e. is not on this machine. */
 export function isCloudOnly(presence: FolderPresence): boolean {
   return presence !== "on-this-device";

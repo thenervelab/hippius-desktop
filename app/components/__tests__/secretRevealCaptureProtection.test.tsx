@@ -119,7 +119,7 @@ describe("MnemonicField (phrase typed in clear text)", () => {
 describe("AccessKeyLoginForm", () => {
   it("protects while the typed access key is shown", async () => {
     const { unmount } = render(<AccessKeyLoginForm onBack={() => {}} />);
-    fireEvent.change(screen.getByPlaceholderText(/seed words/i), {
+    fireEvent.change(screen.getByPlaceholderText(/12-word access key/i), {
       target: { value: "alpha bravo" },
     });
     await settle();
@@ -142,7 +142,7 @@ describe("RecoverAccountDialog", () => {
   it("protects while a pasted phrase is on screen and lets go on close, also after a failed on", async () => {
     failEnable();
     const { rerender } = render(<RecoverAccountDialog open onClose={() => {}} />);
-    fireEvent.change(screen.getByPlaceholderText(/your 12 words/i), {
+    fireEvent.change(screen.getByPlaceholderText(/12-word recovery seed/i), {
       target: { value: "alpha bravo" },
     });
     await settle();

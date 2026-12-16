@@ -3,7 +3,6 @@
 import React, { useCallback, useState } from "react";
 import { useAtomValue } from "jotai";
 
-import CustomTooltip2 from "@/components/ui/CustomTooltip2";
 import StatusPill, { type StatusPillState } from "@/components/ui/StatusPill";
 
 import { hasActionableFailures } from "../lib/sync/actionableFailures";
@@ -12,18 +11,15 @@ import {
   CONNECTIVITY_STATUS_LABELS,
 } from "../lib/store/syncAtoms";
 import type { FileProgress, SyncSnapshot } from "../lib/types/syncSnapshot";
-import SyncStatusFooter from "./SyncStatusFooter";
 import SyncStatusHeader from "./SyncStatusHeader";
 import SyncStatusList from "./SyncStatusList";
-import SyncStatusMini from "./SyncStatusMini";
-import SyncStatusTooltip from "./SyncStatusTooltip";
+import SyncStatusDetails from "./SyncStatusDetails";
 import { selectLiveTransferBytes } from "./syncStatusDialogLogic";
 import {
   formatCompactBytes,
   getHeaderBadgeText,
   getPanelTitle,
   getPreparingText,
-  getStatusTone,
 } from "./syncStatusText";
 import { useShowQueuedFileInFolder } from "./useShowQueuedFileInFolder";
 import { useSyncStatusProgress } from "./useSyncStatusProgress";
@@ -31,34 +27,23 @@ import { useSyncStatusProgress } from "./useSyncStatusProgress";
 interface SyncStatusDialogProps {
   snapshot: SyncSnapshot;
   open: boolean;
-  onClose?: () => void;
-  /**
-   * Render the compact ring ({@link SyncStatusMini}) instead of the panel:
-   * what the sidebar shows once the user has closed the panel with the ✕.
-   * See {@link syncWidgetMinimizedAtom}.
-   */
-  minimized?: boolean;
-  /** Invoked when the ring is clicked: brings the panel back. */
-  onExpand?: () => void;
+  /** The file list was closed again by the person looking at it. */
+  onListClosed?: () => void;
 }
 
 /**
  * The sync status panel: works out the state from the snapshot and hands it
- * to its parts (`SyncStatusHeader`, `SyncStatusList`, `SyncStatusFooter`, or
- * `SyncStatusMini` while minimized). Where it sits is up to the hosts of
- * `SyncStatusHandler`.
+ * to its parts (`SyncStatusHeader`, `SyncStatusList`).
  *
- * Collapsed it is the 46px header with the overall state as a pill. Open, the
- * files are listed and the pill moves to the footer, beside the bytes, speed
- * and time left. Once the sync has ended the title says how, and an open panel
- * has no footer.
+ * Collapsed it is the 46px header: the title and the overall state as a pill.
+ * Open, it is the title over the files, each with a pill of its own. The
+ * counts, bytes, speed and time left are what pointing at the title says, and
+ * a screen reader always has them.
  */
 const SyncStatusDialog: React.FC<SyncStatusDialogProps> = ({
   snapshot,
   open,
-  onClose,
-  minimized = false,
-  onExpand,
+  onListClosed,
 }) => {
   const [isExpanded, setIsExpanded] = useState(false);
   const engineHealth = useAtomValue(syncEngineHealthAtom);
@@ -81,11 +66,6 @@ const SyncStatusDialog: React.FC<SyncStatusDialogProps> = ({
   const effectiveCompleted = snapshot.effectiveCompleted;
   const effectiveInProgress = snapshot.effectiveInProgress;
   const isPreparing = snapshot.widgetState === "preparing";
-  const tone = getStatusTone({
-    isUnhealthy,
-    hasFailed,
-    isComplete: effectiveCompleted || isCompleted,
-  });
   const canExpand = snapshot.files.length > 0 || Boolean(snapshot.lastError);
 
   const { smoothedPercent, etaSeconds, speedBytesPerSec, retryCountdown } =
@@ -93,8 +73,9 @@ const SyncStatusDialog: React.FC<SyncStatusDialogProps> = ({
 
   const toggleExpanded = useCallback(() => {
     if (!canExpand) return;
-    setIsExpanded((previous) => !previous);
-  }, [canExpand]);
+    if (isExpanded) onListClosed?.();
+    setIsExpanded(!isExpanded);
+  }, [canExpand, isExpanded, onListClosed]);
 
   if (!open) return null;
 
@@ -126,20 +107,6 @@ const SyncStatusDialog: React.FC<SyncStatusDialogProps> = ({
     retryCountdown,
     isUnhealthy ? connectivityLabel : "Connected",
   );
-
-  // Built from the same percentage, tone and text as the panel, so the ring
-  // and the panel can never disagree.
-  if (minimized) {
-    return (
-      <SyncStatusMini
-        percentage={displayPercentage}
-        tone={tone}
-        indeterminate={displayPercentage === null}
-        statusText={statusText}
-        onExpand={onExpand}
-      />
-    );
-  }
 
   const isOpen = isExpanded && canExpand;
   const showLastError = isRetrying || hasFailed;
@@ -209,27 +176,21 @@ const SyncStatusDialog: React.FC<SyncStatusDialogProps> = ({
   })();
 
   const status = (
-    <CustomTooltip2
-      side="top"
-      className="inline-flex shrink-0"
-      tooltipContent={
-        <SyncStatusTooltip
-          statusText={statusText}
-          lastError={showLastError ? snapshot.lastError : null}
-          transferText={[transferText, speedText].filter(Boolean).join(", ") || null}
-          etaSeconds={etaLeft}
-          isPreparing={isPreparing}
-        />
-      }
-    >
-      <span className="inline-flex tabular-nums" data-testid="overall-progress-label">
-        <StatusPill state={pill.state} label={pill.label} />
-      </span>
-    </CustomTooltip2>
+    <span className="inline-flex shrink-0 tabular-nums" data-testid="overall-progress-label">
+      <StatusPill state={pill.state} label={pill.label} />
+    </span>
   );
 
-  // Once it has ended, well or not, the title says all the footer would.
-  const showFooter = isUnhealthy || isRetrying || !(hasFailed || isDone);
+  const details = (
+    <SyncStatusDetails
+      statusText={statusText}
+      lastError={showLastError ? snapshot.lastError : null}
+      transferText={transferText}
+      activityText={speedText ?? phaseText}
+      etaSeconds={etaLeft}
+      isPreparing={isPreparing}
+    />
+  );
 
   return (
     <section
@@ -240,24 +201,20 @@ const SyncStatusDialog: React.FC<SyncStatusDialogProps> = ({
       <SyncStatusHeader
         title={getPanelTitle(snapshot, { isRetrying, hasFailed, isDone, isPreparing })}
         status={status}
+        details={details}
         canExpand={canExpand}
         isOpen={isOpen}
         onToggle={toggleExpanded}
-        onClose={onClose}
       />
+      <div data-testid="sync-status-details" className="sr-only">
+        {isOpen ? status : null}
+        {details}
+      </div>
       {isOpen && (
         <SyncStatusList
           snapshot={snapshot}
           showLastError={showLastError}
           onShowInFolder={showInFolder}
-        />
-      )}
-      {isOpen && showFooter && (
-        <SyncStatusFooter
-          status={status}
-          transferText={transferText}
-          activityText={speedText ?? phaseText}
-          etaSeconds={etaLeft}
         />
       )}
     </section>
