@@ -1,3 +1,5 @@
+import type { CaptureDevice } from "@/app/lib/tauri/capture";
+
 /**
  * A device name as it is compared: the same Unicode form, straight quotes,
  * single spaces, lower case. The helper and the webview both read the name
@@ -48,4 +50,15 @@ export function deviceIdByName(
     listed.find((d) => deviceNameKey(withoutUsbId(d.label)) === wanted);
   const loose = exact ?? listed.find((d) => deviceNameKey(d.label).includes(wanted));
   return loose?.deviceId ?? null;
+}
+
+/**
+ * Whether `device` is the one in use, for its menu's check mark: the chosen
+ * one, or with none chosen (or the chosen one unplugged) the system default,
+ * else the first listed.
+ */
+export function isDeviceInUse(device: CaptureDevice, chosen: string | null, devices: CaptureDevice[]): boolean {
+  if (chosen && devices.some((d) => d.id === chosen)) return device.id === chosen;
+  const fallback = devices.find((d) => d.isDefault) ?? devices[0];
+  return fallback?.id === device.id;
 }

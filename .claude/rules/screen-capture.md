@@ -397,7 +397,7 @@ a crosshair before its context loads) means no bar, no area seeded (Rust's
 (`instant::countdown_secs`), and the drag's pointer-up calls
 `capture_select` with the area at once. A click without a drag does
 nothing; Escape cancels; Space before a drag swaps to window click, and
-Space HELD during a drag moves the area (`overlaySelection::shiftDrag`,
+Space HELD during a drag moves the area (`areaSelection::shiftDrag`,
 both flows). The size label shows while dragging. It never moves the bar's
 last kind/mode (`StartChoice.remember`, `remembers_mode_switch`). On
 Wayland the shortcut opens the desktop's own tool, already one step. The buttons
@@ -1750,7 +1750,7 @@ window forward (`show_main_window`) and emits `capture_editor_open` (the
 session id) to it. `ScreenshotEditorHost` (mounted in `app/(pages)/layout.tsx`
 next to `CaptureHost`) listens, also asks `capture_editor_context` on mount
 so a reload shows the open picture again, and renders `EditorApp` (its own
-`next/dynamic` chunk) as a Radix modal at `z-[1000]` over whatever page is up,
+`next/dynamic` chunk) as a Radix modal at `z-editor` over whatever page is up,
 so closing leaves the user where they were; focus is trapped and returns on
 close. Ways in: the card's Edit (`actions.edit`, decided in
 `PreviewCard::decide_actions`: a placed PNG/JPEG screenshot whose link is not

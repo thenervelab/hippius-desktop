@@ -27,7 +27,8 @@ import { isLive, useCaptureCamera, useCapturePhase } from "@/app/lib/capture/cap
 import { useRustState } from "@/app/lib/capture/useRustState";
 import { GLASS_BUTTON, GLASS_FOCUS, GLASS_PILL, GLASS_PRIMARY } from "@/app/lib/capture/glass";
 import { mmss } from "@/app/lib/capture/time";
-import { acceleratorKeys, isMacPlatform } from "@/app/lib/capture/shortcutLabel";
+import { acceleratorKeys } from "@/app/lib/capture/shortcutLabel";
+import { isMacPlatform } from "@/app/lib/utils/isMacPlatform";
 import { discardNeedsConfirm } from "./discard";
 import { PillMenu, type PillMenuKind } from "./PillMenu";
 import { usePillTips } from "./pillTips";
@@ -88,12 +89,12 @@ const PILL = `flex items-center rounded-full ${GLASS_PILL}`;
 const FILL = "fixed inset-0 flex items-center justify-center";
 /** The pill's own row: the window's height when no menu is open (Rust's `CONTROLS_HEIGHT`). */
 const PILL_ROW = "flex h-[60px] w-full shrink-0 items-center justify-center";
-/** The small button beside the microphone and the camera that opens their menu. */
 /**
  * Lit while Rust says the pointer is on it (`usePillTips`): `:hover` never
  * happens in a window that is not key.
  */
 const POINTED = "data-[hover=true]:bg-white/10 data-[hover=true]:text-white";
+/** The small button beside the microphone and the camera that opens their menu. */
 const MENU_BUTTON = `grid h-7 w-4 place-items-center rounded-full ${GLASS_BUTTON} ${POINTED}`;
 /** How long the one-time "filmed" line stays before the pill folds up. */
 const NOTE_MS = 8000;
@@ -500,7 +501,8 @@ export default function CaptureControlsPage() {
   const cameraMenu = !!camera && (camera.switchFromPill || camera.resizeFromPill);
   const Chevron = menuAbove ? ChevronUp : ChevronDown;
   const menuPanel = menu && (
-    <PillMenu kind={menu} microphone={mic} camera={camera} onMicrophone={setMic} onClose={closeMenu} />
+    // By kind: going straight from one menu to the other starts it afresh.
+    <PillMenu key={menu} kind={menu} microphone={mic} camera={camera} onMicrophone={setMic} onClose={closeMenu} />
   );
 
   // The room for a menu above and below the pill. Fixed (macOS): both are

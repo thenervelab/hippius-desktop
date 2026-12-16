@@ -77,7 +77,7 @@ async function decode(bytes: ArrayBuffer, mime: string): Promise<Loaded> {
 }
 
 /** The editor layer sits over every page and every other dialog of the app. */
-const LAYER = "dark fixed inset-0 z-[1000] flex flex-col bg-drive-canvas text-drive-text outline-none";
+const LAYER = "dark fixed inset-0 z-editor flex flex-col bg-drive-canvas text-drive-text outline-none";
 
 interface Props {
   /**

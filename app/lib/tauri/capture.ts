@@ -1076,10 +1076,6 @@ export function getCaptureSupport(): Promise<CaptureSupport> {
   return invoke("capture_support");
 }
 
-export function openScreenRecordingSettings(): Promise<void> {
-  return invoke("capture_open_permission_settings");
-}
-
 /** The permission dialog's button: macOS's prompt the first time, System Settings after. */
 export function requestScreenRecordingPermission(): Promise<CapturePermissionRequest> {
   return invoke("capture_request_permission");

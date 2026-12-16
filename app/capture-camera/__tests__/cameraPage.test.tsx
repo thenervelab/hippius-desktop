@@ -11,7 +11,8 @@ vi.mock("@tauri-apps/api/core", () => tauri.core);
 vi.mock("@tauri-apps/api/event", () => tauri.event);
 
 import CaptureCameraPage from "../page";
-import { cameraCloseLabel, NO_FRAMES_MS, nextRoundSize, sizeControls, stripShown } from "../cameraDevices";
+import { nextRoundSize, sizeControls } from "@/app/lib/capture/cameraSizes";
+import { cameraCloseLabel, NO_FRAMES_MS, stripShown } from "../cameraDevices";
 
 const BUBBLE: CaptureCameraState = {
   shape: "bubble",

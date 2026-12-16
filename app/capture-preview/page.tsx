@@ -49,7 +49,8 @@ import { GLASS_BUTTON, GLASS_FOCUS, GLASS_MUTED, GLASS_PANEL, GLASS_PRIMARY } fr
 import { fileManagerLabel } from "@/app/lib/utils/isMacPlatform";
 import { markedAt } from "@/app/lib/capture/rustHover";
 import { useRustState } from "@/app/lib/capture/useRustState";
-import { useBarTooltip } from "@/app/capture-overlay/BarTooltip";
+import { focusFromKeyboard } from "@/app/lib/capture/keyNav";
+import { useBarTooltip } from "@/app/components/capture/BarTooltip";
 import { AUTO_HIDE_MS, DRAG_THRESHOLD_PX, cardView, destinationText, wantsProgress } from "./previewCard";
 import { barOffsetMs, nextCountdown, timeLeft, type Countdown } from "./autoHide";
 
@@ -67,20 +68,6 @@ const DESKTOP_FAILED = "Couldn't save to your Desktop.";
 function desktopFailureText(error: unknown): string {
   const e = error as { kind?: unknown; message?: unknown } | null;
   return e?.kind === "Validation" && typeof e.message === "string" && e.message ? e.message : DESKTOP_FAILED;
-}
-
-/**
- * Focus the keyboard put there, the kind that draws the focus ring. A
- * button's focus after a click does not hold the card, or it would stay up
- * until the window lost focus. A WebView that cannot read the selector
- * holds on any focus, so the keyboard is never raced.
- */
-function isKeyboardFocus(el: Element): boolean {
-  try {
-    return el.matches(":focus-visible");
-  } catch {
-    return true;
-  }
 }
 
 // Every label stays on one line (`whitespace-nowrap`): the card is 316 pt
@@ -157,7 +144,8 @@ export default function CapturePreviewPage() {
   // button offers to try again.
   const [copyFailed, setCopyFailed] = useState(false);
   const [hovered, setHovered] = useState(false);
-  // Keyboard focus in the card holds it the way the pointer does.
+  // Keyboard focus in the card holds it the way the pointer does. A click's
+  // focus does not, or the card would stay up until its window lost focus.
   const [keyboardIn, setKeyboardIn] = useState(false);
   // The settled card's countdown before it slides away (`autoHide.ts`).
   const [countdown, setCountdown] = useState<Countdown | null>(null);
@@ -344,7 +332,7 @@ export default function CapturePreviewPage() {
   // though the button stays the page's active element.
   const readKeyboard = useCallback(() => {
     const el = document.activeElement;
-    setKeyboardIn(document.hasFocus() && !!el && !!cardBox.current?.contains(el) && isKeyboardFocus(el));
+    setKeyboardIn(document.hasFocus() && !!el && !!cardBox.current?.contains(el) && focusFromKeyboard(el));
   }, []);
   useLayoutEffect(readKeyboard);
 
@@ -516,13 +504,13 @@ export default function CapturePreviewPage() {
             </div>
           )}
           {card.kind === "recording" && (
-            <span className="absolute bottom-1.5 left-1.5 flex items-center gap-1 rounded-full bg-[#000]/60 px-2 py-0.5 text-[11px] font-medium">
+            <span className="absolute bottom-1.5 left-1.5 flex items-center gap-1 rounded-full bg-black/60 px-2 py-0.5 text-[11px] font-medium">
               <Video className="size-3" /> Recording
             </span>
           )}
           {!failed && (
-            <span className="pointer-events-none absolute inset-0 grid place-items-center bg-[#000]/0 opacity-0 transition duration-150 group-hover:bg-[#000]/35 group-hover:opacity-100 group-data-[hover=true]:bg-[#000]/35 group-data-[hover=true]:opacity-100 motion-reduce:transition-none">
-              <span className="flex items-center gap-1.5 whitespace-nowrap rounded-full bg-[#000]/70 px-3 py-1 text-[12px] font-medium">
+            <span className="pointer-events-none absolute inset-0 grid place-items-center bg-black/0 opacity-0 transition duration-150 group-hover:bg-black/35 group-hover:opacity-100 group-data-[hover=true]:bg-black/35 group-data-[hover=true]:opacity-100 motion-reduce:transition-none">
+              <span className="flex items-center gap-1.5 whitespace-nowrap rounded-full bg-black/70 px-3 py-1 text-[12px] font-medium">
                 {canEdit ? (
                   <>
                     <Pencil className="size-3.5" /> Edit

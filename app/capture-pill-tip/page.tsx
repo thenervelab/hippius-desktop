@@ -4,8 +4,8 @@ import { useLayoutEffect, useRef } from "react";
 import "@/app/lib/capture/floating-window.css";
 import { PILL_TIP_EVENT, getCapturePillTipNow } from "@/app/lib/tauri/capture";
 import { hasNewerSeq, useRustState } from "@/app/lib/capture/useRustState";
-import { TIP_BOX, TipLines } from "@/app/capture-overlay/BarTooltip";
-import { placeTooltip } from "@/app/capture-overlay/tooltipPlacement";
+import { TIP_BOX, TipLines } from "@/app/components/capture/BarTooltip";
+import { placeTooltip } from "@/app/lib/capture/tooltipPlacement";
 
 /**
  * The recording pill's tooltip, in a window of its own beside the pill.

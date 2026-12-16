@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type Annotation, type Doc, type Point, bounds as boxOf, findAnnotation, handlesFor, isRedaction, rectHandles } from "@/app/lib/capture/editor/model";
 import { type Bounds, type Gesture, type Style, cursorAt, drag, press, release } from "@/app/lib/capture/editor/gesture";
+import { CAPTURE_ACCENT } from "@/app/lib/capture/glass";
 import { drawAnnotation, fontFor, redactRegions } from "@/app/lib/capture/editor/render";
 import { type View, fitView, pannedCenter, toImage, toScreen, zoomOf, zoomedView } from "@/app/lib/capture/editor/view";
 import type { ToolId } from "@/app/lib/capture/editor/model";
@@ -361,7 +362,7 @@ export default function EditorCanvas(props: Props) {
             }
           }}
           rows={Math.max(1, textEdit.text.split("\n").length)}
-          className="absolute resize-none overflow-hidden whitespace-pre border border-dashed border-[#3167DD] bg-transparent p-0 leading-[1.25] outline-none"
+          className="absolute resize-none overflow-hidden whitespace-pre border border-dashed border-drive-accent bg-transparent p-0 leading-[1.25] outline-none"
           style={{
             left: editAt.x,
             top: editAt.y,
@@ -412,7 +413,7 @@ function drawHandles(ctx: CanvasRenderingContext2D, points: Point[], px: number)
     ctx.fillStyle = "#FFFFFF";
     ctx.fill();
     ctx.lineWidth = 1.5 * px;
-    ctx.strokeStyle = "#3167DD";
+    ctx.strokeStyle = CAPTURE_ACCENT;
     ctx.stroke();
   }
   ctx.restore();
@@ -423,7 +424,7 @@ function outline(ctx: CanvasRenderingContext2D, a: Annotation, px: number) {
   ctx.save();
   ctx.setLineDash([4 * px, 3 * px]);
   ctx.lineWidth = 1.5 * px;
-  ctx.strokeStyle = "#3167DD";
+  ctx.strokeStyle = CAPTURE_ACCENT;
   ctx.strokeRect(r.x - 4 * px, r.y - 4 * px, r.w + 8 * px, r.h + 8 * px);
   ctx.restore();
 }

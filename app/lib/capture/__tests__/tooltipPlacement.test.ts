@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { placeTooltip, TIP_EDGE, TIP_GAP } from "@/app/capture-overlay/tooltipPlacement";
+import { placeTooltip, TIP_EDGE, TIP_GAP } from "@/app/lib/capture/tooltipPlacement";
 
 const SCREEN = { width: 1440, height: 900 };
 const TIP = { width: 160, height: 28 };

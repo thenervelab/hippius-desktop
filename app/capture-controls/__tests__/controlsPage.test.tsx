@@ -337,6 +337,23 @@ describe("the camera mid-recording", () => {
     expect(await screen.findByRole("menuitemradio", { name: /iPhone Camera/ })).toBeInTheDocument();
   });
 
+  it("starts afresh when the microphone menu gives way to the camera's", async () => {
+    tauri.onInvoke("capture_controls_menu", () => ({ above: true }));
+    tauri.onInvoke("capture_microphone_state", () => ({ recorded: true, muted: false, deviceId: null, canMute: true, canSwitch: true }));
+    tauri.onInvoke("capture_microphones", () => [{ id: "mic", name: "MacBook Pro Microphone", isDefault: true }]);
+    tauri.onInvoke("capture_cameras", () => new Promise(() => undefined));
+    tauri.onInvoke("capture_state", () => ({ phase: "recording", elapsedSecs: 4, microphone: true, seq: 1 }));
+    tauri.onInvoke("capture_camera_context", () => BUBBLE);
+    render(<CaptureControlsPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Choose a microphone" }));
+    await screen.findByRole("menuitemradio", { name: /MacBook Pro Microphone/ });
+    fireEvent.click(screen.getByRole("button", { name: "Camera options" }));
+    await screen.findByRole("menu", { name: "Camera options" });
+    // The cameras are still being read: no microphone is offered as one.
+    expect(screen.queryByRole("menuitemradio", { name: /MacBook Pro Microphone/ })).toBeNull();
+    expect(screen.getByText("Looking for cameras…")).toBeInTheDocument();
+  });
+
   it("offers no camera menu where Rust offers none", async () => {
     withCamera({ ...BUBBLE, switchFromPill: false, resizeFromPill: false });
     await screen.findByRole("button", { name: "Hide camera" });

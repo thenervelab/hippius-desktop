@@ -1,10 +1,11 @@
 import type { CaptureWindowTarget, LogicalRect } from "@/app/lib/tauri/capture";
 
 /**
- * Presentation maths for the capture overlay: turning pointer positions into
- * the rectangle it draws, and the window under the cursor into a highlight.
- * The CAPTURE maths — logical points to pixels, clamping, what counts as
- * nothing selected — is Rust's (`capture::geometry`); this only draws.
+ * Presentation maths for choosing an area, on the capture overlay and on
+ * Wayland's area page: turning pointer positions into the rectangle drawn,
+ * and the window under the cursor into a highlight. The CAPTURE maths
+ * (logical points to pixels, clamping, what counts as nothing selected) is
+ * Rust's (`capture::geometry`); this only draws.
  */
 
 export interface Point {
@@ -77,6 +78,30 @@ export function sizeLabel(rect: LogicalRect): string {
 export type Handle = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
 
 export const HANDLES: readonly Handle[] = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
+
+/** The pointer over (or dragging) each handle. */
+export const HANDLE_CURSOR: Record<Handle, string> = {
+  nw: "nwse-resize",
+  se: "nwse-resize",
+  ne: "nesw-resize",
+  sw: "nesw-resize",
+  n: "ns-resize",
+  s: "ns-resize",
+  e: "ew-resize",
+  w: "ew-resize",
+};
+
+/** What a pointer held down is doing to the area. */
+export type AreaDrag =
+  // `last`: where the pointer was, for a hold-Space move (`shiftDrag`).
+  | { op: "create"; start: Point; current: Point; last?: Point }
+  | { op: "move"; last: Point }
+  | { op: "resize"; handle: Handle };
+
+/** The page's size: what an area is kept inside. */
+export function viewportBounds(): { width: number; height: number } {
+  return { width: window.innerWidth, height: window.innerHeight };
+}
 
 /** How far from a handle's centre, in points, a press still grabs it. */
 const HANDLE_GRAB = 9;

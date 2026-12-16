@@ -7,7 +7,7 @@ import {
   moveRect,
   nudgeRect,
   resizeRect,
-} from "@/app/capture-overlay/overlaySelection";
+} from "@/app/lib/capture/areaSelection";
 
 const DISPLAY = { width: 1440, height: 900 };
 const AREA = { x: 100, y: 100, width: 400, height: 300 };

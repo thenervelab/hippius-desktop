@@ -1,14 +1,7 @@
 /**
- * Where the capture bar's tooltip goes, decided without the DOM so it can be
- * tested.
- *
- * The bar's buttons used native `title` tooltips. macOS draws those in a
- * window of their own, below the overlay window, which sits at the screen
- * saver level, so they showed behind the toolbar, and only after the
- * system's hover delay. The bar draws its own tooltip in the page instead
- * (`BarTooltip.tsx`), and this places it: above the button, centred on it,
- * below only when there is no room above, and always kept inside the
- * window.
+ * Where the capture bar's tooltip (`BarTooltip.tsx`) goes, decided without the
+ * DOM so it can be tested: above the button, centred on it, below only when
+ * there is no room above, and always kept inside the window.
  */
 
 /** Space between the button and the tooltip. */

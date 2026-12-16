@@ -11,22 +11,22 @@ import {
   type LogicalRect,
 } from "@/app/lib/tauri/capture";
 import { errorMessage } from "@/app/lib/utils/errorUtils";
-import { GLASS_BAR, GLASS_BUTTON, GLASS_PRIMARY, GLASS_MUTED } from "@/app/lib/capture/glass";
+import { GLASS_BAR, GLASS_BUTTON, GLASS_PLACEHOLDER, GLASS_PRIMARY, GLASS_MUTED } from "@/app/lib/capture/glass";
 import { enterKeyName } from "@/app/lib/capture/shortcutLabel";
 import { preselectedRect } from "@/app/lib/capture/areaPreselect";
 import {
   dragRect,
-  HANDLES,
-  handlePoint,
+  HANDLE_CURSOR,
   hitTest,
   isRealDrag,
   moveRect,
   nudgeRect,
   resizeRect,
-  sizeLabel,
-  type Handle,
+  viewportBounds,
+  type AreaDrag,
   type Point,
-} from "@/app/capture-overlay/overlaySelection";
+} from "@/app/lib/capture/areaSelection";
+import { AreaHandles, SizeBadge } from "@/app/components/capture/AreaSelection";
 
 /**
  * Wayland's area selection (`capture-area`, opened by Rust's `draw_area`).
@@ -46,24 +46,6 @@ import {
 
 const DIM = "rgba(0, 0, 0, 0.45)";
 
-type Drag =
-  | { op: "create"; start: Point; current: Point }
-  | { op: "move"; last: Point }
-  | { op: "resize"; handle: Handle };
-
-const CURSOR: Record<Handle, string> = {
-  nw: "nwse-resize",
-  se: "nwse-resize",
-  ne: "nesw-resize",
-  sw: "nesw-resize",
-  n: "ns-resize",
-  s: "ns-resize",
-  e: "ew-resize",
-  w: "ew-resize",
-};
-
-const bounds = () => ({ width: window.innerWidth, height: window.innerHeight });
-
 /** Where the picture is on the page: the image element is sized to the picture, never letterboxed inside itself. */
 function shownBox(img: HTMLImageElement | null): LogicalRect | null {
   if (!img) return null;
@@ -71,12 +53,11 @@ function shownBox(img: HTMLImageElement | null): LogicalRect | null {
   return r.width > 0 && r.height > 0 ? { x: r.left, y: r.top, width: r.width, height: r.height } : null;
 }
 
-
 export default function CaptureAreaPage() {
   const [context, setContext] = useState<CaptureAreaContext | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [rect, setRect] = useState<LogicalRect | null>(null);
-  const [drag, setDrag] = useState<Drag | null>(null);
+  const [drag, setDrag] = useState<AreaDrag | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const imgRef = useRef<HTMLImageElement | null>(null);
@@ -124,7 +105,7 @@ export default function CaptureAreaPage() {
         return;
       }
       const area = latest.current.rect;
-      const next = area ? nudgeRect(area, e.key, e.shiftKey, bounds()) : null;
+      const next = area ? nudgeRect(area, e.key, e.shiftKey, viewportBounds()) : null;
       if (next) {
         e.preventDefault();
         setRect(next);
@@ -151,10 +132,10 @@ export default function CaptureAreaPage() {
     const p = pointFrom(e);
     if (drag.op === "create") setDrag({ ...drag, current: p });
     else if (drag.op === "move" && rect) {
-      setRect(moveRect(rect, p.x - drag.last.x, p.y - drag.last.y, bounds()));
+      setRect(moveRect(rect, p.x - drag.last.x, p.y - drag.last.y, viewportBounds()));
       setDrag({ op: "move", last: p });
     } else if (drag.op === "resize" && rect) {
-      setRect(resizeRect(rect, drag.handle, p, bounds()));
+      setRect(resizeRect(rect, drag.handle, p, viewportBounds()));
     }
   };
 
@@ -173,14 +154,14 @@ export default function CaptureAreaPage() {
 
   const live = drag?.op === "create" ? dragRect(drag.start, drag.current) : rect;
   const cursor =
-    drag?.op === "resize" ? CURSOR[drag.handle] : drag?.op === "move" ? "grabbing" : sending ? "default" : "crosshair";
+    drag?.op === "resize" ? HANDLE_CURSOR[drag.handle] : drag?.op === "move" ? "grabbing" : sending ? "default" : "crosshair";
   const ready = Boolean(rect && isRealDrag(rect));
   const enterKey = enterKeyName();
   const hint = notice ?? (ready ? `Press Record or ${enterKey} to start` : "Drag to choose the area to record");
 
   return (
     <div
-      className="fixed inset-0 select-none overflow-hidden bg-[#000]"
+      className="fixed inset-0 select-none overflow-hidden bg-black"
       style={{ cursor }}
       data-testid="capture-area"
       onPointerDown={onPointerDown}
@@ -194,7 +175,7 @@ export default function CaptureAreaPage() {
         <div
           data-testid="capture-area-skeleton"
           aria-hidden
-          className="absolute inset-0 animate-pulse bg-gradient-to-br from-[#2a2c33] to-[#1c1d21] motion-reduce:animate-none"
+          className={`absolute inset-0 animate-pulse ${GLASS_PLACEHOLDER} motion-reduce:animate-none`}
         />
       )}
       {context && (
@@ -233,25 +214,11 @@ export default function CaptureAreaPage() {
             outline: "1px dashed rgba(255,255,255,0.95)",
           }}
         >
-          {isRealDrag(live) && (
-            <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-md bg-[#000]/60 px-2 py-0.5 text-xs font-medium tabular-nums text-white">
-              {sizeLabel(live)}
-            </span>
-          )}
+          {isRealDrag(live) && <SizeBadge rect={live} />}
         </div>
       )}
 
-      {loaded && rect && !drag &&
-        HANDLES.map((h) => {
-          const p = handlePoint(rect, h);
-          return (
-            <span
-              key={h}
-              className="pointer-events-none absolute size-[9px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow-[0_0_0_1px_rgba(0,0,0,0.35)]"
-              style={{ left: p.x, top: p.y }}
-            />
-          );
-        })}
+      {loaded && rect && !drag && <AreaHandles rect={rect} />}
 
       <div
         className="absolute inset-x-0 bottom-6 flex justify-center px-4"
