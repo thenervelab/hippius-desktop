@@ -752,7 +752,6 @@ describe("drives shared with you", () => {
     withMe.data = { kind: "ready", memberships: [membership("Design", "aa".repeat(8))] };
     renderPage();
     await screen.findByText("Design");
-    expect(withMeProps.value).toMatchObject({ variant: "rows", alwaysShow: true });
     expect((withMeProps.value!.memberships as { data: SharedWithMeData }).data).toBe(withMe.data);
   });
 

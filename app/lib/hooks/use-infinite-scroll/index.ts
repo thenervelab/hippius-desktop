@@ -110,5 +110,3 @@ export const useInfiniteScroll = <T>(
 
   return { visibleData, hasMore, loadMore, resetScroll };
 };
-
-export default useInfiniteScroll;

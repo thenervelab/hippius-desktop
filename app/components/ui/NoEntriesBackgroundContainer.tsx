@@ -223,5 +223,3 @@ export function NoEntriesBackgroundContainer({
     </div>
   );
 }
-
-export default NoEntriesBackgroundContainer;

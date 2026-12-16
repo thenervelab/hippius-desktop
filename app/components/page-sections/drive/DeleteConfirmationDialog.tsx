@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Trash2 } from "lucide-react";
 
 import ConfirmationDialog from "@/app/components/ConfirmationDialog";
 import { useFileSelection } from "@/app/contexts/FileSelectionContext";
@@ -38,8 +37,6 @@ interface DeleteConfirmationDialogProps {
  * destructive pill, ghost cancel) to the canonical `ConfirmationDialog`
  * so style fixes propagate everywhere from one component.
  */
-const DESTRUCTIVE_BG = "bg-[#fc7d73]";
-
 const DeleteConfirmationDialog: React.FC<DeleteConfirmationDialogProps> = ({
   open,
   onOpenChange,
@@ -103,8 +100,6 @@ const DeleteConfirmationDialog: React.FC<DeleteConfirmationDialogProps> = ({
       // The box says what happens to the links when there are any to find.
       helperText={linkCount > 0 ? undefined : deleteShareLinksNote(selectedFiles)}
       button={confirmLabel}
-      icon={<Trash2 className="size-[18px] text-white" strokeWidth={2.5} />}
-      iconBgColor={DESTRUCTIVE_BG}
       confirmVariant="destructive"
       disableButton={isLoading || fileCount === 0}
       disableBackButton={isLoading}

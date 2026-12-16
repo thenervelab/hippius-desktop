@@ -362,30 +362,6 @@ export async function listAccessPanel(
   });
 }
 
-/** One folder grant on a drive (owner/manager view). */
-export interface DriveFolderGrantInfo {
-  memberSs58: string;
-  pathPrefix: string;
-  role: string;
-  createdAt: string;
-  memberName?: string;
-  memberEmail?: string;
-}
-
-/**
- * Folder grants on a drive this account owns or manages. Empty when the
- * server does not advertise `folder_grants`.
- */
-export async function listDriveFolderGrants(
-  label: string,
-  target?: DriveTarget,
-): Promise<DriveFolderGrantInfo[]> {
-  return invoke<DriveFolderGrantInfo[]>("list_drive_folder_grants", {
-    label,
-    ...targetArgs(target),
-  });
-}
-
 /** A holder's folders after a replace, as the server stored them. */
 export interface ReplacedFolderGrants {
   memberSs58: string;
@@ -524,17 +500,6 @@ export interface DriveInviteInfo {
 }
 
 export type EmailInviteStatus = "sent" | "awaiting_seal" | "sealed";
-
-/** The live invites for an OWN drive. */
-export async function listDriveInvites(
-  label: string,
-  target?: DriveTarget,
-): Promise<DriveInviteInfo[]> {
-  return invoke<DriveInviteInfo[]>("list_drive_invites", {
-    label,
-    ...targetArgs(target),
-  });
-}
 
 /**
  * What one drive row needs to know about its own sharing, folded in Rust.

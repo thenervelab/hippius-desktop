@@ -4,11 +4,11 @@ import cn from "@/app/lib/utils/cn";
 import { RevealTextLine } from "@/components/ui";
 import { ArrowUpRight, ChevronDown } from "lucide-react";
 import { SubMenuItemData } from "./NavData";
-import { activeSubMenuItemAtom, sidebarCollapsedAtom, navReclickAtom } from "./sideBarAtoms";
+import { sidebarCollapsedAtom, navReclickAtom } from "./sideBarAtoms";
 import { nextReclick } from "./navReclick";
 import { usePathname } from "next/navigation";
 
-import { useState, useEffect, useMemo, useRef } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useSetAtom } from "jotai";
 
 interface NavItemProps {
@@ -40,11 +40,9 @@ const NavItem: React.FC<NavItemProps> = ({
   external,
 }) => {
   const hasSubMenu = subMenuItems.length > 0;
-  const setActiveSubMenuItem = useSetAtom(activeSubMenuItemAtom);
   const setSidebarCollapsed = useSetAtom(sidebarCollapsedAtom);
   const setNavReclick = useSetAtom(navReclickAtom);
   const pathname = usePathname();
-  const pendingClearRef = useRef<string | null>(null);
 
   // A child being active should auto-expand the submenu, but must NOT cause
   // the parent row itself to render as active.
@@ -67,13 +65,6 @@ const NavItem: React.FC<NavItemProps> = ({
   useEffect(() => {
     if (collapsed) setSubmenuOpen(false);
   }, [collapsed]);
-
-  useEffect(() => {
-    if (pendingClearRef.current && pathname === pendingClearRef.current) {
-      setActiveSubMenuItem("");
-      pendingClearRef.current = null;
-    }
-  }, [pathname, setActiveSubMenuItem]);
 
   const itemContent = (
     <RevealTextLine
@@ -280,10 +271,7 @@ const NavItem: React.FC<NavItemProps> = ({
       aria-current={active ? "page" : undefined}
       className={cn("transition-all duration-300 relative group", className)}
       onClick={() => {
-        if (pathname !== href) {
-          pendingClearRef.current = href;
-          return;
-        }
+        if (pathname !== href) return;
         // Already here. The Link will not remount the page, so announce
         // the click for any page that holds its own view state.
         setNavReclick((prev) => nextReclick(prev, href));
