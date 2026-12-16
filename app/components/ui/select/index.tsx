@@ -8,6 +8,11 @@ import React from "react";
 import * as RadixSelect from "@radix-ui/react-select";
 import { Icons } from "@/components/ui";
 import { cn } from "@/app/lib/utils";
+import {
+  SELECT_CONTENT_CLASS,
+  SELECT_ITEM_CLASS,
+  SELECT_SCROLL_BUTTON_CLASS,
+} from "./selectClasses";
 
 export type Option = {
   value: string;
@@ -45,7 +50,7 @@ const Select: React.FC<RadixSelectProps> = ({
   return (
     <div className={cn("inline-block relative", className)}>
       {label && (
-        <label className="block mb-1 text-sm font-medium">{label}</label>
+        <label className="mb-1 block text-body-04 text-drive-text-muted">{label}</label>
       )}
       <RadixSelect.Root
         value={value}
@@ -54,7 +59,7 @@ const Select: React.FC<RadixSelectProps> = ({
       >
         <RadixSelect.Trigger
           className={cn(
-            "flex justify-center cursor-pointer group items-center gap-2 p-2 h-9 text-sm font-medium font-grotesk border border-grey-80 rounded text-grey-10 bg-grey-100 focus:outline-none focus:ring-1 focus:ring-gray-300 focus:border-gray-300 whitespace-nowrap",
+            "group flex h-9 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-drive-border bg-drive-raised px-2.5 text-body-03 text-drive-text outline-none focus-visible:ring-2 focus-visible:ring-drive-accent/40",
             triggerClassName,
           )}
           aria-label={label}
@@ -62,7 +67,7 @@ const Select: React.FC<RadixSelectProps> = ({
           <RadixSelect.Value placeholder={placeholder}>
             {displayLabel}
           </RadixSelect.Value>
-          <RadixSelect.Icon className="h-4 w-4 text-grey-10 font-grotesk ">
+          <RadixSelect.Icon className="size-4 text-drive-icon">
             <Icons.ChevronDown className="transition-transform duration-200 group-data-[state=open]:rotate-180" />
           </RadixSelect.Icon>
         </RadixSelect.Trigger>
@@ -74,42 +79,27 @@ const Select: React.FC<RadixSelectProps> = ({
             sideOffset={4}
             avoidCollisions={true}
             className={cn(
-              "mt-1 overflow-hidden rounded-md bg-white shadow-lg border border-grey-80 w-[6.875rem] z-[100]",
-              "dark:bg-black-600 dark:border-black-300 dark:shadow-[0px_20px_50px_-20px_rgba(0,0,0,0.6)]",
+              "z-[100] mt-1 w-[6.875rem]",
+              SELECT_CONTENT_CLASS,
               contentClassName,
             )}
           >
-            <RadixSelect.ScrollUpButton className={cn(
-              "flex items-center justify-center text-grey-50 rotate-180 bg-white border-b border-grey-80 py-1",
-              "dark:bg-black-600 dark:border-black-300 dark:text-white/50",
-            )}>
+            <RadixSelect.ScrollUpButton className={cn(SELECT_SCROLL_BUTTON_CLASS, "rotate-180")}>
               <Icons.ChevronDown className="h-4 w-4" />
             </RadixSelect.ScrollUpButton>
-            <RadixSelect.Viewport className="py-1 max-h-80 overflow-auto min-w-[11.25rem]">
-              {options.map((opt) => {
-                const isSelected = opt.value === value;
-                return (
-                  <RadixSelect.Item
-                    key={opt.value}
-                    value={opt.value}
-                    disabled={opt.disabled}
-                    className={cn(
-                      "flex items-center p-2 text-[12px] cursor-pointer text-grey-10 hover:bg-grey-95 focus:bg-grey-95 data-[disabled]:opacity-50 transition-colors duration-150 focus:outline-none select-none data-[highlighted]:bg-grey-95",
-                      "dark:text-white dark:hover:bg-black-300 dark:focus:bg-black-300 dark:data-[highlighted]:bg-black-300",
-                      isSelected
-                        ? "bg-grey-80 font-medium dark:bg-black-300"
-                        : "bg-white dark:bg-transparent",
-                    )}
-                  >
-                    <RadixSelect.ItemText>{opt.label}</RadixSelect.ItemText>
-                  </RadixSelect.Item>
-                );
-              })}
+            <RadixSelect.Viewport className="max-h-80 min-w-[11.25rem] overflow-auto p-1">
+              {options.map((opt) => (
+                <RadixSelect.Item
+                  key={opt.value}
+                  value={opt.value}
+                  disabled={opt.disabled}
+                  className={cn(SELECT_ITEM_CLASS, "px-2.5 py-2 text-body-04")}
+                >
+                  <RadixSelect.ItemText>{opt.label}</RadixSelect.ItemText>
+                </RadixSelect.Item>
+              ))}
             </RadixSelect.Viewport>
-            <RadixSelect.ScrollDownButton className={cn(
-              "flex items-center justify-center text-grey-50 bg-white border-t border-grey-80 py-1",
-              "dark:bg-black-600 dark:border-black-300 dark:text-white/50",
-            )}>
+            <RadixSelect.ScrollDownButton className={SELECT_SCROLL_BUTTON_CLASS}>
               <Icons.ChevronDown className="h-4 w-4" />
             </RadixSelect.ScrollDownButton>
           </RadixSelect.Content>
