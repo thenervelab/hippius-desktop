@@ -108,5 +108,3 @@ export function useGlobalFileSearch(
     isFetching: isFetching || isDebouncing,
   };
 }
-
-export default useGlobalFileSearch;
