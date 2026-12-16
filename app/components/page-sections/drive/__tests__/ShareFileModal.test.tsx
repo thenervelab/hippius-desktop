@@ -878,6 +878,25 @@ describe("ShareFileModal", () => {
     });
   });
 
+  it("ticks the copy button only once the link is on the clipboard", async () => {
+    invokeMock.mockResolvedValueOnce({
+      shareToken: "tok-copy",
+      shareUrl: "https://drive.hippius.com/share/tok-copy#k=K",
+      expiresAt: null,
+    });
+    const { writeText } = installClipboard();
+    render(withProvider(<ShareFileModal />, { name: "doc.pdf", actualFileName: "doc.pdf", label: "Drive" }));
+    confirmChooser();
+    await screen.findByDisplayValue(/tok-copy/);
+    const button = screen.getByRole("button", { name: "Copy link" });
+
+    writeText.mockRejectedValueOnce(new Error("denied"));
+    await act(async () => void fireEvent.click(button));
+    expect(button).not.toHaveAttribute("title", "Copied!");
+    await act(async () => void fireEvent.click(button));
+    expect(button).toHaveAttribute("title", "Copied!");
+  });
+
   it("mints a cloud-only file through hcfs_create_remote_share, not the local command", async () => {
     // A remote-drive row (fileId, no local source) must take the
     // download→re-encrypt→upload pipeline — the local command resolves
@@ -1474,6 +1493,17 @@ describe("ShareFileModal on a file that already has a link", () => {
     expect(copyExisting).toHaveBeenCalledTimes(2);
     expect(copyExisting).toHaveBeenCalledWith(READY, expect.objectContaining({ relativePath: FILE.actualFileName }));
     expect(invokeMock).not.toHaveBeenCalled();
+  });
+
+  it("says Copied only when the copy worked", async () => {
+    existing.link = READY;
+    copyExisting.mockResolvedValueOnce(false);
+    render(withProvider(<ShareFileModal />, FILE));
+    await act(async () => void fireEvent.click(screen.getAllByRole("button", { name: "Copy link" })[1]));
+    expect(screen.queryByText("Copied")).toBeNull();
+    copyExisting.mockResolvedValueOnce(true);
+    await act(async () => void fireEvent.click(screen.getAllByRole("button", { name: "Copy link" })[1]));
+    expect(screen.getByText("Copied")).toBeInTheDocument();
   });
 
   it("shows the full link only when asked", () => {
