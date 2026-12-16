@@ -712,12 +712,14 @@ describe("a list that could not load", () => {
 });
 
 describe("Share a drive", () => {
-  it("sits in the page header and opens the picker of the account's own drives", async () => {
+  it("is offered once on an empty page, in the card, and opens the picker of the account's own drives", async () => {
     folders.value = { local: [local("Mine"), local("Theirs", { ownerSs58: OWNER })], remote: [] };
     sharing.byLabel = new Map([["Mine", shared(0)]]);
     renderPage({ renderHeader: (actions) => <header data-testid="page-header">{actions}</header> });
     await screen.findByText(SHARE_A_DRIVE_EMPTY_TITLE);
-    fireEvent.click(within(screen.getByTestId("page-header")).getByRole("button", { name: "Share a drive" }));
+    expect(screen.getAllByRole("button", { name: "Share a drive" })).toHaveLength(1);
+    expect(within(screen.getByTestId("page-header")).queryByRole("button")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Share a drive" }));
     expect(screen.getByRole("dialog", { name: "Share a drive picker" })).toBeInTheDocument();
     expect(screen.getByTestId("picker-drives")).toHaveTextContent(/^Mine$/);
   });
