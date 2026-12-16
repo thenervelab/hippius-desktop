@@ -17,7 +17,6 @@ import {
 } from "../osDrop";
 
 const view = (over: Partial<DriveViewForDrop>): DriveViewForDrop => ({
-  isRecentFiles: false,
   showsDriveList: false,
   remote: null,
   local: null,
@@ -25,10 +24,7 @@ const view = (over: Partial<DriveViewForDrop>): DriveViewForDrop => ({
 });
 
 describe("where a drop on a drive view goes", () => {
-  it("asks which drive on Recent Files and on the drive list", () => {
-    expect(resolveDriveDropDestination(view({ isRecentFiles: true })).destination).toEqual({
-      kind: "choose",
-    });
+  it("asks which drive on the drive list", () => {
     // Even with a drive remembered as active: the list is what is on screen.
     expect(
       resolveDriveDropDestination(

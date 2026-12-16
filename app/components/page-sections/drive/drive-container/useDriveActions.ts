@@ -26,7 +26,6 @@ import type { OpenDrive } from "./useOpenDrive";
  * folder, download the open folder, and where a drop from the OS goes.
  */
 export function useDriveActions({
-  isRecentFiles,
   polkadotAddress,
   route,
   listing,
@@ -35,7 +34,6 @@ export function useDriveActions({
   room,
   filterDriveLabel,
 }: {
-  isRecentFiles: boolean;
   polkadotAddress: string | null | undefined;
   route: DriveRouteState;
   listing: DriveListing;
@@ -183,13 +181,11 @@ export function useDriveActions({
   // Recent Files and the drive list ask which drive; inside a drive or a
   // folder of one the drop goes there, local or remote alike.
   const dropShowsDriveList =
-    isRecentFiles ||
     !(isNested || isRemoteRoot || isLocalDriveOpen) ||
     (showCurrentStartSyncingSelector && !isNested && !isRemoteRoot);
   const dropLocalLabel = isNested ? (nestedDrive?.label ?? null) : activeSyncFolderLabel;
   const { destination: dropDestination, blockedReason: dropBlockedReason } =
     resolveDriveDropDestination({
-      isRecentFiles,
       showsDriveList: dropShowsDriveList,
       remote:
         isRemoteView && remoteUploadLabel

@@ -127,8 +127,6 @@ export const DROP_FIRST_FOLDER_ONLY = "Only the first dropped folder will be use
 
 /** What a drive view knows about where it is. */
 export interface DriveViewForDrop {
-  /** Recent Files on Overview. */
-  isRecentFiles: boolean;
   /** The drive list (or its onboarding) is on screen rather than a drive. */
   showsDriveList: boolean;
   /** The open drive when it is not synced here. */
@@ -143,7 +141,7 @@ export interface DriveViewForDrop {
 }
 
 /**
- * Where a drop on a drive view goes. Recent Files and the drive list ask
+ * Where a drop on a drive view goes. The drive list asks
  * for a drive; inside a drive the drive (and folder) on screen is the
  * answer, so nothing is asked.
  */
@@ -151,7 +149,7 @@ export function resolveDriveDropDestination(view: DriveViewForDrop): {
   destination: OsDropDestination | null;
   blockedReason: string | null;
 } {
-  if (view.isRecentFiles || view.showsDriveList) {
+  if (view.showsDriveList) {
     return { destination: { kind: "choose" }, blockedReason: null };
   }
   if (view.remote) {

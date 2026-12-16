@@ -23,11 +23,6 @@ describe("the browse pager", () => {
     );
   });
 
-  // Recent Files is a synthetic cross-drive merge with no level to page.
-  it("is hidden on Recent Files", () => {
-    expect(container).toMatch(/browsePagingActive =[\s\S]{0,120}!isRecentFiles/);
-  });
-
   // The drive ROOT was excluded from paging, which is why the main Drive
   // page had no pager and kept growing as the reader scrolled.
   it("covers the drive root, not only folders", () => {

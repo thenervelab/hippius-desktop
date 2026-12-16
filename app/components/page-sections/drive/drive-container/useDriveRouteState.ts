@@ -24,7 +24,7 @@ import type { PendingFolder } from "../openFolderPath";
  * folder list) plus the nested folder the URL names, and what follows from
  * them. Moving between them is `useDriveNavigation`.
  */
-export function useDriveRouteState(isRecentFiles: boolean) {
+export function useDriveRouteState() {
   // Active sync folder for the breadcrumb-based drive view. Replaces the
   // legacy "All / per-folder tabs" flow with a single-folder-at-a-time
   // model where the user navigates back to a "Local" cards view via the
@@ -127,7 +127,6 @@ export function useDriveRouteState(isRecentFiles: boolean) {
   const [highlightRequest, setHighlightRequest] = useState<HighlightRequest | null>(null);
   const urlMainReqHash = getParam("mainReqHash");
   const isNested =
-    !isRecentFiles &&
     isNestedFolderView({
       folderName: urlFolderName,
       subFolderPath: urlSubFolderPath,
@@ -143,7 +142,6 @@ export function useDriveRouteState(isRecentFiles: boolean) {
   const atFolderList = isDriveFolderListView({
     isOnLocalView,
     isNested,
-    isRecentFiles,
   });
   useEffect(() => {
     setAtFolderList(atFolderList);
@@ -206,7 +204,7 @@ export function useDriveRouteState(isRecentFiles: boolean) {
     initialView.remoteLabel,
   );
   const isRemoteRoot =
-    !isRecentFiles && !isNested && !isOnLocalView && Boolean(activeRemoteLabel);
+    !isNested && !isOnLocalView && Boolean(activeRemoteLabel);
   const isRemoteView = isRemoteRoot || Boolean(nestedDrive?.remote);
 
   // One hook serves all three browse shapes: local nested, remote nested,
@@ -222,7 +220,7 @@ export function useDriveRouteState(isRecentFiles: boolean) {
   // them re-rendered that same branch, which is what made those rows look
   // unclickable while remote rows worked.
   const isLocalDriveOpen =
-    !isRecentFiles && !isNested && !isOnLocalView && Boolean(activeSyncFolderLabel);
+    !isNested && !isOnLocalView && Boolean(activeSyncFolderLabel);
 
   const remoteUploadLabel = nestedDrive?.label ?? (isRemoteRoot ? activeRemoteLabel : null);
 

@@ -5,7 +5,7 @@ import { useColumnWidths } from "../useColumnWidths";
 
 const KEY = "filesTable_baseColumnWidths_v5_main";
 const widths = (showUploadedBy = false) =>
-  renderHook(() => useColumnWidths({ isRecentFiles: false, showUploadedBy })).result.current.columnWidths;
+  renderHook(() => useColumnWidths({ showUploadedBy })).result.current.columnWidths;
 const total = (w: Record<string, number>) => Object.values(w).reduce((sum, n) => sum + n, 0);
 
 beforeEach(() => localStorage.clear());
