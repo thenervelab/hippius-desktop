@@ -1209,12 +1209,9 @@ a stop, the pill has Stop) and the popover opens content-protected except on
 macOS, where the helper leaves it out of the video (`own_windows`). A
 signed-out click goes to the main window, or only to the pill mid-recording. Pinned
 by `tray_status` unit tests, the `commands.rs` session tests and
-`tests/capture_wiring.rs`. **Every capture page reads a Rust state through `useRustState`**
-(`app/lib/capture/useRustState.ts`; `useCapturePhase` / `useCaptureCamera` in
-`captureState.ts`): listener first, then the read, and an older answer never
-replaces a newer one (by `seq` where Rust numbers the state, else by the
-order things were asked for). The overlay's context, read again on every mode
-switch, uses the same `answerOrder`.
+`tests/capture_wiring.rs`. The camera and card
+pages keep the "an event beats a late first read" rule; the pill compares
+`seq`.
 
 **Sync queue Show in folder:** each row's folder button fires
 `requestOpenDriveFolder(syncQueueFolderRoute(...))` (a window event, so the
