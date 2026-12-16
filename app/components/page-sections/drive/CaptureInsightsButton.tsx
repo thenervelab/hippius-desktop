@@ -208,21 +208,20 @@ export const InsightsButton: FC<{
               collapsible
                 ? "w-[30px] justify-center px-0 @[26rem]:w-auto @[26rem]:justify-start @[26rem]:pl-2 @[26rem]:pr-2.5"
                 : "pl-2 pr-2.5",
-              "border-grey-80 bg-white text-grey-10 hover:bg-grey-90",
-              "dark:border-black-300 dark:bg-black-600 dark:text-white dark:hover:bg-black-400",
+              "border-drive-border bg-drive-surface text-drive-text hover:bg-drive-row-active",
               view.off &&
-                "border-dashed border-grey-70 font-medium text-grey-60 dark:border-black-100 dark:text-grey-dark-800",
+                "border-dashed border-drive-border-strong font-medium text-drive-text-muted",
               // No link yet: the same pill, quieter, so the rows that have
               // numbers to show still stand out.
-              noLink && "font-medium text-grey-60 dark:text-grey-dark-800",
-              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-50",
+              noLink && "font-medium text-drive-text-muted",
+              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent",
               className,
             )}
           >
             <BarChart3
               className={cn(
                 "size-[15px] shrink-0",
-                view.off || noLink ? "text-grey-60 dark:text-grey-dark-800" : "text-primary-50 dark:text-primary-60",
+                view.off || noLink ? "text-drive-text-muted" : "text-drive-accent-link",
               )}
               aria-hidden
             />
@@ -233,7 +232,7 @@ export const InsightsButton: FC<{
               <span
                 aria-hidden
                 data-testid="insights-new-dot"
-                className="absolute -right-[3px] -top-[3px] size-[9px] rounded-full bg-primary-50 ring-2 ring-white dark:bg-primary-60 dark:ring-black-600"
+                className="absolute -right-[3px] -top-[3px] size-[9px] rounded-full bg-drive-accent ring-2 ring-drive-surface"
               />
             )}
           </span>
@@ -244,13 +243,11 @@ export const InsightsButton: FC<{
             sideOffset={4}
             // The link badge's tooltip treatment, so the two read as a pair.
             className={cn(
-              "z-50 rounded-[0.5rem] border border-grey-80 bg-white px-3 py-2 text-xs font-medium text-grey-40 shadow-lg",
-              "dark:border-white/10 dark:bg-[#1c1c1e] dark:text-grey-dark-100",
-              "dark:shadow-[0_8px_28px_-8px_rgba(0,0,0,0.55)] dark:ring-1 dark:ring-inset dark:ring-white/[0.04]",
+              "z-50 rounded-lg border border-drive-border bg-drive-overlay px-3 py-2 text-xs font-medium text-drive-text-muted shadow-popover",
             )}
           >
             {tooltip}
-            <Tooltip.Arrow className="fill-white dark:fill-[#1c1c1e]" />
+            <Tooltip.Arrow className="fill-drive-overlay" />
           </Tooltip.Content>
         </Tooltip.Portal>
       </Tooltip.Root>

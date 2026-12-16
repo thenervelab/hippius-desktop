@@ -79,7 +79,7 @@ export function ViewerVisits({ shareToken, viewerId }: { shareToken: string; vie
       <ul className="flex flex-col gap-1.5" aria-label="Visits">
         {visits.map((v) => (
           <li key={`${v.startedAt}-${v.lastSeenAt}`} className="flex items-center justify-between gap-3 text-xs">
-            <span className="min-w-0 truncate text-grey-20 dark:text-grey-dark-800">{formatVisitAt(v.startedAt)}</span>
+            <span className="min-w-0 truncate text-drive-text-body">{formatVisitAt(v.startedAt)}</span>
             <span className={cn("shrink-0 tabular-nums", MUTED)}>{visitLine(v, pages ? pages.length : null)}</span>
           </li>
         ))}
