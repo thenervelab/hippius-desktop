@@ -34,6 +34,36 @@ describe("OpenFolderMenu", () => {
     expect(onDownloadFolder).not.toHaveBeenCalled();
   });
 
+  it("reads the list again, from the menu and from Cmd or Ctrl and R", async () => {
+    const onRefresh = vi.fn();
+    renderMenu({ onRefresh });
+    open("Folder actions");
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Refresh" }));
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(window, { key: "r" });
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+    const reload = new KeyboardEvent("keydown", { key: "r", ctrlKey: true, metaKey: true, cancelable: true });
+    window.dispatchEvent(reload);
+    expect(onRefresh).toHaveBeenCalledTimes(2);
+    // Or the window itself would reload.
+    expect(reload.defaultPrevented).toBe(true);
+  });
+
+  it("orders by the type of file, which has no column of its own, and turns it around", async () => {
+    const onSortingChange = vi.fn();
+    const { rerender } = renderMenu({ sorting: [], onSortingChange });
+    const pick = async () => {
+      open("Folder actions");
+      fireEvent.keyDown(await screen.findByRole("menuitem", { name: "Sort by" }), { key: "ArrowRight" });
+      fireEvent.click(await screen.findByRole("menuitemradio", { name: "File Type" }));
+    };
+    await pick();
+    expect(onSortingChange).toHaveBeenLastCalledWith([{ id: "type", desc: false }]);
+    rerender(<OpenFolderMenu sorting={[{ id: "type", desc: false }]} onSortingChange={onSortingChange} />);
+    await pick();
+    expect(onSortingChange).toHaveBeenLastCalledWith([{ id: "type", desc: true }]);
+  });
+
   it("offers no download where the folder cannot be packed", async () => {
     renderMenu({});
     open("Folder actions");
