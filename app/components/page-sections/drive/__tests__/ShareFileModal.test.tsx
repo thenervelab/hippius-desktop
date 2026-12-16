@@ -1403,7 +1403,7 @@ describe("ShareFileModal link switches", () => {
       expect(screen.getByRole("switch", { name: "Comments" })).toHaveAttribute("aria-checked", "false"),
     );
     expect(getLinkMock).toHaveBeenCalledWith("share_get_link_settings", { shareToken: "tok-rec" });
-    expect(screen.getByRole("status")).toHaveTextContent(SWITCHES_NOT_ON);
+    expect(screen.getByText(SWITCHES_NOT_ON)).toHaveAttribute("role", "status");
   });
 
   it("on the free plan, starts every switch off and shows the upgrade prompt instead of turning one on", async () => {

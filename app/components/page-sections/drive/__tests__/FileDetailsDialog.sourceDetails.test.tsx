@@ -100,7 +100,7 @@ function renderPanel(file: FormattedUserFile, driveNames: Record<string, string>
   );
 }
 
-const ROW_LABELS = /^(Name|Type|Date added|Date taken|Date modified|Size|Camera|Uploaded from|Drive)$/;
+const ROW_LABELS = /^(File name|File type|Date added|Date taken|Date modified|File size|Camera|Uploaded from|Drive)$/;
 
 function rowOrder(): string[] {
   return screen.getAllByText(ROW_LABELS).map((el) => el.textContent ?? "");
@@ -133,8 +133,8 @@ describe("FileDetailsDialog source details", () => {
     expect(screen.getByText(formatDate(new Date(TAKEN * 1000)))).toBeInTheDocument();
     expect(screen.getByText(formatDate(new Date(MODIFIED * 1000)))).toBeInTheDocument();
     expect(rowOrder()).toEqual([
-      "Name",
-      "Type",
+      "File name",
+      "File type",
       "Date added",
       "Date taken",
       "Date modified",
@@ -159,8 +159,8 @@ describe("FileDetailsDialog source details", () => {
 
     expect(await screen.findByText("Canon EOS R5")).toBeInTheDocument();
     expect(rowOrder()).toEqual([
-      "Name",
-      "Type",
+      "File name",
+      "File type",
       "Date added",
       "Date modified",
       "File size",
