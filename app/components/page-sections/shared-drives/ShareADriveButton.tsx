@@ -22,9 +22,6 @@ import type { SharingGate } from "@/components/page-sections/drive/share-dialog/
 
 import { SHARE_A_DRIVE_LABEL, SHARING_PLAN_PILL, SHARING_UPGRADE_HINT } from "./sharedDrivesCopy";
 
-const FOCUS_RING =
-  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-50 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-primary-brand-dark dark:focus-visible:ring-offset-black-primary-bg";
-
 export default function ShareADriveButton({
   gate,
   onShare,
@@ -37,14 +34,14 @@ export default function ShareADriveButton({
   if (gate === "loading") {
     return (
       <span role="status" aria-label="Loading sharing options" data-testid="share-a-drive-placeholder">
-        <Skeleton width={132} height={32} className="rounded-md" />
+        <Skeleton width={148} height={36} className="rounded-lg" />
       </span>
     );
   }
 
   if (gate === "allowed") {
     return (
-      <Button type="button" variant="primary" size="sm" onClick={onShare} className={`gap-1.5 px-3.5 font-medium ${FOCUS_RING}`}>
+      <Button type="button" variant="primary" size="regular" onClick={onShare}>
         <Plus className="size-4" aria-hidden />
         {SHARE_A_DRIVE_LABEL}
       </Button>
@@ -57,20 +54,19 @@ export default function ShareADriveButton({
         <TooltipTrigger asChild>
           <Button
             type="button"
-            variant="primaryOutline"
-            size="sm"
+            variant="accent"
+            size="regular"
             onClick={onUpgrade}
             // The accessible name says the requirement and where the click
             // goes, since the pill alone reads as just "Plus".
             aria-label={`${SHARE_A_DRIVE_LABEL}. ${SHARING_UPGRADE_HINT}`}
             data-testid="share-a-drive-upgrade"
-            className={`gap-1.5 px-3 font-medium ${FOCUS_RING}`}
           >
             <Sparkles className="size-4" aria-hidden />
             {SHARE_A_DRIVE_LABEL}
             <span
               aria-hidden
-              className="ml-0.5 rounded-full bg-primary-50 px-1.5 py-px text-[11px] font-semibold leading-4 text-white dark:bg-primary-brand-dark dark:text-black-primary-bg"
+              className="ml-0.5 rounded-full bg-drive-accent px-1.5 py-px text-[11px] font-semibold leading-4 text-drive-on-accent"
             >
               {SHARING_PLAN_PILL}
             </span>
@@ -79,7 +75,7 @@ export default function ShareADriveButton({
         <TooltipContent
           side="bottom"
           align="end"
-          className="max-w-[260px] bg-grey-10 text-white dark:bg-white dark:text-grey-10"
+          className="max-w-[260px]"
         >
           {SHARING_UPGRADE_HINT}
         </TooltipContent>

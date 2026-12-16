@@ -8,7 +8,7 @@ export const metadata: Metadata = {
 };
 
 const SupportPage: React.FC = () => (
-  <DashboardTitleWrapper mainText="Help and Support">
+  <DashboardTitleWrapper mainText="Help">
     <Support />
   </DashboardTitleWrapper>
 );

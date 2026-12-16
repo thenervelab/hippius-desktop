@@ -10,7 +10,7 @@
 // level (`/shared-drives?openLabel=…` at its root, the nested folder params
 // below it), so a reload lands in the same place with the same trail.
 
-import { useEffect, type ReactNode } from "react";
+import { useEffect } from "react";
 import { useSetAtom } from "jotai";
 
 import DriveContainer from "@/components/page-sections/drive/DriveContainer";
@@ -27,18 +27,15 @@ export const SHARED_DRIVES_DRIVE_ROUTE: DriveRoute = {
   parent: { label: SHARED_DRIVES_ROOT_LABEL, href: SHARED_DRIVES_ROUTE },
 };
 
-export default function SharedDriveOpenView({ header }: { header?: ReactNode }) {
+export default function SharedDriveOpenView() {
   // A file's details belong to the drive they were opened in; the panel is
   // mounted at the layout level, so leaving the drive has to close it.
   const setFileDetails = useSetAtom(fileDetailsPanelAtom);
   useEffect(() => () => setFileDetails(null), [setFileDetails]);
 
   return (
-    <>
-      {header}
-      <DriveRouteContext.Provider value={SHARED_DRIVES_DRIVE_ROUTE}>
-        <DriveContainer />
-      </DriveRouteContext.Provider>
-    </>
+    <DriveRouteContext.Provider value={SHARED_DRIVES_DRIVE_ROUTE}>
+      <DriveContainer />
+    </DriveRouteContext.Provider>
   );
 }

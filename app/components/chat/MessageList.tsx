@@ -189,12 +189,12 @@ export default function MessageList({ client, room, summary, searchQuery, timeli
         {!canLoadOlder && !searchQuery ? <RoomIntro summary={summary} /> : null}
         {loadingOlder ? (
           <div className="flex justify-center py-3" aria-label="Loading older messages">
-            <span className="size-4 animate-spin rounded-full border-2 border-grey-80 border-t-primary-50 dark:border-black-500 dark:border-t-primary-40" />
+            <span className="size-4 animate-spin rounded-full border-2 border-drive-border border-t-drive-accent" />
           </div>
         ) : null}
 
         {empty && searchQuery ? (
-          <p className="px-4 py-10 text-center text-sm text-grey-60 dark:text-grey-dark-700">No messages match “{searchQuery}”.</p>
+          <p className="px-4 py-10 text-center text-sm text-drive-text-muted">No messages match “{searchQuery}”.</p>
         ) : null}
 
         {visibleItems.map((item) => {
@@ -202,23 +202,23 @@ export default function MessageList({ client, room, summary, searchQuery, timeli
             case "day":
               return (
                 <div key={item.key} className="sticky top-0 z-[5] my-2 flex items-center gap-3 px-4" role="separator" aria-label={formatDayLabel(item.ts)}>
-                  <span className="h-px flex-1 bg-grey-80 dark:bg-black-500" />
-                  <span className="rounded-full border border-grey-80 bg-white px-3 py-0.5 text-xs font-medium text-grey-10 dark:border-black-500 dark:bg-black-300 dark:text-grey-light-100">
+                  <span className="h-px flex-1 bg-drive-border" />
+                  <span className="rounded-full border border-drive-border bg-drive-surface px-3 py-0.5 text-xs font-medium text-drive-text">
                     {formatDayLabel(item.ts)}
                   </span>
-                  <span className="h-px flex-1 bg-grey-80 dark:bg-black-500" />
+                  <span className="h-px flex-1 bg-drive-border" />
                 </div>
               );
             case "new-line":
               return (
                 <div key={item.key} className="my-1 flex items-center gap-2 px-4" role="separator" aria-label="New messages">
-                  <span className="h-px flex-1 bg-error-50 dark:bg-error-50" />
-                  <span className="text-[11px] font-semibold uppercase tracking-wide text-error-50 dark:text-error-50">New</span>
+                  <span className="h-px flex-1 bg-drive-danger-solid" />
+                  <span className="text-[11px] font-semibold uppercase tracking-wide text-drive-danger">New</span>
                 </div>
               );
             case "state":
               return (
-                <p key={item.key} className="px-4 py-1 pl-16 text-xs text-grey-60 dark:text-grey-dark-700">
+                <p key={item.key} className="px-4 py-1 pl-16 text-xs text-drive-text-muted">
                   {item.text}
                 </p>
               );
@@ -247,8 +247,8 @@ export default function MessageList({ client, room, summary, searchQuery, timeli
           type="button"
           onClick={scrollToBottom}
           className={cn(
-            "absolute bottom-3 left-1/2 z-10 inline-flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-grey-80 bg-white px-3 py-1 text-xs font-medium text-grey-10 shadow-dialog hover:bg-grey-90 dark:border-black-500 dark:bg-black-300 dark:text-grey-light-100 dark:hover:bg-black-500",
-            newBelow > 0 && "border-primary-50 text-primary-50 dark:border-primary-40 dark:text-primary-40",
+            "absolute bottom-3 left-1/2 z-10 inline-flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-drive-border bg-drive-surface px-3 py-1 text-xs font-medium text-drive-text shadow-dialog hover:bg-drive-row-active",
+            newBelow > 0 && "border-drive-accent text-drive-accent-link",
           )}
         >
           <ArrowDown className="size-3.5" aria-hidden />
@@ -262,13 +262,13 @@ export default function MessageList({ client, room, summary, searchQuery, timeli
 function RoomIntro({ summary }: { summary: RoomSummary }) {
   return (
     <div className="px-4 pb-4 pt-8">
-      <div className="mb-3 inline-flex size-12 items-center justify-center rounded-lg bg-grey-90 text-grey-10 dark:bg-black-500 dark:text-grey-light-100">
+      <div className="mb-3 inline-flex size-12 items-center justify-center rounded-lg bg-drive-muted text-drive-text">
         {summary.isPublic ? <Hash className="size-6" aria-hidden /> : <Lock className="size-6" aria-hidden />}
       </div>
-      <h2 className="text-xl font-bold text-grey-10 dark:text-grey-light-100">
+      <h2 className="text-xl font-bold text-drive-text">
         {summary.kind === "dm" ? summary.name : `Welcome to #${summary.name}`}
       </h2>
-      <p className="mt-1 text-sm text-grey-60 dark:text-grey-dark-700">
+      <p className="mt-1 text-sm text-drive-text-muted">
         {summary.kind === "dm"
           ? "This is the very beginning of your direct message history."
           : summary.topic
@@ -295,7 +295,7 @@ function TypingLine({ client, room }: { client: MatrixClient; room: Room }) {
   const text =
     names.length === 1 ? `${names[0]} is typing…` : names.length === 2 ? `${names[0]} and ${names[1]} are typing…` : "Several people are typing…";
   return (
-    <p className="h-5 px-4 pl-16 text-xs text-grey-60 dark:text-grey-dark-700" aria-live="polite">
+    <p className="h-5 px-4 pl-16 text-xs text-drive-text-muted" aria-live="polite">
       {text}
     </p>
   );

@@ -1,7 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { filterNavSections, navSections } from "../NavData";
 import type { NavSection } from "../NavData";
-import { settingsNavItems } from "../SettingsSidebar";
+import { SETTINGS_NAV_GROUPS, settingsNavItems } from "../SettingsSidebar";
+import { SETTINGS_SECTIONS } from "../settingsNavGating";
 import {
   REFERRALS_FEATURE_ENABLED,
   SCREEN_CAPTURE_ENABLED,
@@ -243,36 +244,30 @@ describe("filterNavSections", () => {
     expect(settingsNavItems.map((i) => i.label)).not.toContain("Billing");
   });
 
-  // One plain list, still ordered by topic: this computer's files, how the
-  // app tells and looks, keys and access, then the app itself.
-  it("orders the settings nav by topic, as one list", () => {
-    expect(settingsNavItems.map((i) => i.label)).toEqual([
-      "Sync & Storage",
-      "Screenshots & Recording",
-      "Notifications",
-      "Appearance",
-      "Devices",
-      "Security",
-      "API Token",
-      "Updates",
-      "VPN Settings",
-      "Customize RPC",
+  // What people change most, then the account's keys and devices, then the
+  // app itself, under labels like this sidebar's own.
+  it("groups the settings nav: general, account, app", () => {
+    expect(
+      SETTINGS_NAV_GROUPS.map((g) => [
+        g.label,
+        ...settingsNavItems.filter((i) => i.group === g.key).map((i) => i.label),
+      ]),
+    ).toEqual([
+      ["GENERAL", "General", "Notifications", "Synced folders", "Screenshots & Recording"],
+      ["ACCOUNT", "Security", "Devices"],
+      ["APP", "Updates", "Network", "API Token", "VPN"],
     ]);
   });
 
-  // What is signed in to the account sits with keys and access, just above
-  // Security, and opens the Devices section.
-  it("puts Devices right before Security", () => {
-    const labels = settingsNavItems.map((i) => i.label);
-    expect(labels.indexOf("Devices")).toBe(labels.indexOf("Security") - 1);
-    expect(settingsNavItems.find((i) => i.label === "Devices")?.section).toBe("devices");
+  // An entry whose section the page does not know would open General.
+  it("offers every section once", () => {
+    expect(settingsNavItems.map((i) => i.section).sort()).toEqual([...SETTINGS_SECTIONS].sort());
   });
 
-  // Every capture setting has its own tab, right after Sync & Storage,
-  // where they used to sit at the bottom.
-  it("puts Screenshots & Recording right after Sync & Storage", () => {
-    const labels = settingsNavItems.map((i) => i.label);
-    expect(labels.indexOf("Screenshots & Recording")).toBe(labels.indexOf("Sync & Storage") + 1);
-    expect(settingsNavItems.find((i) => i.label === "Screenshots & Recording")?.section).toBe("capture");
+  // General is the default, so the plain address is enough and a later
+  // change of default needs no change here.
+  it("opens Settings on its first section", () => {
+    const settings = navSections.flatMap((s) => s.items).find((i) => i.label === "Settings");
+    expect(settings?.path).toBe("/settings");
   });
 });

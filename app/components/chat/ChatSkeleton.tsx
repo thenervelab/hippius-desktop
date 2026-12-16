@@ -9,11 +9,11 @@ import Skeleton from "@/components/ui/skeleton";
 export default function ChatSkeleton() {
   return (
     <div
-      className="flex h-full min-h-[480px] w-full overflow-hidden bg-white dark:bg-black-300"
+      className="flex h-full min-h-[480px] w-full overflow-hidden bg-drive-surface"
       aria-busy="true"
       aria-label="Loading chat"
     >
-      <div className="hidden w-64 shrink-0 flex-col gap-3 border-r border-grey-80 p-4 dark:border-black-300 md:flex">
+      <div className="hidden w-64 shrink-0 flex-col gap-3 border-r border-drive-border p-4 md:flex">
         <Skeleton height="1.5rem" width="60%" />
         <div className="mt-2 flex flex-col gap-2">
           {Array.from({ length: 8 }).map((_, i) => (
@@ -22,7 +22,7 @@ export default function ChatSkeleton() {
         </div>
       </div>
       <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex items-center gap-3 border-b border-grey-80 px-5 py-4 dark:border-black-300">
+        <div className="flex items-center gap-3 border-b border-drive-border px-5 py-4">
           <Skeleton variant="circle" width="2rem" height="2rem" />
           <Skeleton height="1.25rem" width="30%" />
         </div>
@@ -37,7 +37,7 @@ export default function ChatSkeleton() {
             </div>
           ))}
         </div>
-        <div className="border-t border-grey-80 p-4 dark:border-black-300">
+        <div className="border-t border-drive-border p-4">
           <Skeleton height="2.75rem" />
         </div>
       </div>
