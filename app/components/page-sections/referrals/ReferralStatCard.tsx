@@ -6,10 +6,7 @@ import MiniBarChart, { type ChartDataPoint } from "./MiniBarChart";
 import Skeleton from "@/components/ui/SkeletonLoader";
 import HomepageChartSelect from "@/components/ui/HomepageChartSelect";
 
-/* Single stat card on the referrals dashboard. Restyled to match the
- * desktop card shell used by the wallet / billing widget cards:
- * rounded-[8px] outer border + mono uppercase header strip in
- * primary-40 + inner white panel with rounded top corners. */
+/* Single stat card on the referrals dashboard, in the Drive web card look. */
 
 const TIME_RANGE_OPTIONS = [
   { value: "last7days", label: "THIS WEEK" },
@@ -132,26 +129,24 @@ const ReferralStatCard: React.FC<ReferralStatCardProps> = ({
   );
 
   return (
-    <div
+    <section
+      aria-label={label}
       className={cn(
-        "flex flex-col items-center w-full rounded-[8px] border overflow-hidden",
-        "bg-grey-light-300 border-grey-dark-100",
-        "dark:bg-black-primary-bg dark:border-black-300",
-        "shadow-[0px_1px_1.1px_rgba(0,0,0,0.04)]",
+        "flex w-full min-w-0 flex-col gap-4 rounded-lg border border-drive-border bg-drive-surface p-4 shadow-bevel",
         className,
       )}
     >
-      {/* Header strip — icon + uppercase label + range filter on the
-          right. Mirrors the SettingsCard header dimensions. */}
-      <div className="flex h-[38px] w-full items-center justify-between gap-2 pl-[14px] pr-[10px]">
-        <div className="flex items-center gap-1 min-w-0">
-          <span className="text-primary-40 dark:text-primary-brand-dark flex-shrink-0 inline-flex [&>svg]:size-[14px]">
+      {/* Icon and label on the left, range filter on the right. */}
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="flex min-w-0 items-center gap-2 text-body-03 text-drive-text-menu">
+          <span
+            aria-hidden
+            className="inline-flex shrink-0 text-drive-accent [&>svg]:size-4"
+          >
             {icon}
           </span>
-          <p className="font-mono font-medium text-[12px] leading-[18px] tracking-[-0.24px] text-primary-40 dark:text-primary-brand-dark uppercase truncate">
-            {label}
-          </p>
-        </div>
+          <span className="truncate">{label}</span>
+        </h2>
         <HomepageChartSelect
           options={TIME_RANGE_OPTIONS}
           value={timeRange}
@@ -159,30 +154,22 @@ const ReferralStatCard: React.FC<ReferralStatCardProps> = ({
         />
       </div>
 
-      {/* Inner white panel — number on the left, sparkline on the
-          right, both aligned to the bottom edge so the headline reads
-          like the wallet/billing balance cards. */}
-      <div
-        className={cn(
-          "flex w-full flex-1 items-end justify-between gap-3",
-          "rounded-tl-[8px] rounded-tr-[8px] border-t border-grey-dark-100",
-          "bg-white dark:bg-black-600 dark:border-black-300",
-          "p-3",
-        )}
-      >
-        <div className="flex flex-col items-start justify-end gap-[2px] shrink-0">
+      {/* The figure on the left, the sparkline on the right, both on the
+          bottom edge. */}
+      <div className="flex w-full flex-1 items-end justify-between gap-3">
+        <div className="flex shrink-0 flex-col items-start justify-end gap-0.5">
           {isLoading ? (
-            <div className="flex h-[79px] flex-col justify-end gap-[6px]">
+            <div className="flex h-[79px] flex-col justify-end gap-1.5">
               <Skeleton width={72} height={16} className="rounded-md" />
               <Skeleton width={100} height={36} className="rounded-md" />
             </div>
           ) : value !== null && value !== undefined && value !== "" ? (
-            <div className="relative">
-              <span className="font-mono font-medium text-[40px] leading-[48px] tracking-[-0.8px] text-grey-10 dark:text-white">
+            <div className="flex items-baseline gap-1.5">
+              <span className="text-[28px] font-semibold leading-[34px] tracking-[-0.56px] tabular-nums text-drive-text-menu">
                 {value}
               </span>
               {unit && (
-                <span className="ml-1 font-mono font-medium text-[12px] leading-[18px] tracking-[-0.48px] text-grey-10/50 dark:text-white/50">
+                <span className="text-body-04 text-drive-text-stat">
                   {unit}
                 </span>
               )}
@@ -198,7 +185,7 @@ const ReferralStatCard: React.FC<ReferralStatCardProps> = ({
           className="max-w-[55%] flex-1"
         />
       </div>
-    </div>
+    </section>
   );
 };
 
