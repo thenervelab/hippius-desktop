@@ -29,6 +29,13 @@ export const DIALOG_WIDTHS = {
 
 export type DialogSize = keyof typeof DIALOG_WIDTHS;
 
+/** Backdrop and card classes of each `layer` (the --z-* scale). */
+const LAYER_CLASSES = {
+  dialog: { backdrop: "z-backdrop", card: "z-dialog" },
+  gate: { backdrop: "z-raised", card: "z-raised-above" },
+  top: { backdrop: "z-raised-top", card: "z-raised-top" },
+} as const;
+
 export interface DialogProps {
   open: boolean;
   onClose: () => void;
@@ -83,14 +90,16 @@ export interface DialogProps {
   raised?: boolean;
   /**
    * The layer the dialog and its backdrop sit on. `dialog` (the default) is
-   * the modal layer; `top` is `z-raised-top`, above FramedDialog and
+   * the modal layer; `gate` is FramedDialog and ConfirmDialog's (60/61), for
+   * the sign-in and recovery dialogs, so whichever of them opened last is in
+   * front; `top` is `z-raised-top`, above FramedDialog and
    * ConfirmDialog (60/61), for a dialog that can be opened from outside the
    * page while another is already open (Share link, from the Finder). It
    * stays under the file viewer, sheets, selects, toasts and tooltips. A
    * ConfirmDialog opened from a `top` dialog would sit under it, so give that
    * dialog a layer prop too before adding one.
    */
-  layer?: "dialog" | "top";
+  layer?: keyof typeof LAYER_CLASSES;
   /**
    * Where the focus goes back to on close, when the dialog opens later than
    * the click that asked for it (after the unlock dialog, say), so the
@@ -162,7 +171,7 @@ export default function Dialog({
         <RadixDialog.Overlay
           className={cn(
             "fixed inset-0 bg-drive-backdrop backdrop-blur-drive",
-            layer === "top" ? "z-raised-top" : raised ? "z-dialog" : "z-backdrop",
+            layer === "dialog" && raised ? "z-dialog" : LAYER_CLASSES[layer].backdrop,
           )}
         />
         <RadixDialog.Content
@@ -170,7 +179,7 @@ export default function Dialog({
           data-app-dialog=""
           className={cn(
             "fixed left-0 right-0 top-0 flex h-[100dvh] flex-col p-4 focus:outline-none sm:p-6",
-            layer === "top" ? "z-raised-top" : "z-dialog",
+            LAYER_CLASSES[layer].card,
           )}
           onClick={onClose}
           onOpenAutoFocus={(event) => {
