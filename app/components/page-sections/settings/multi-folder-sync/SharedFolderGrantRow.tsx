@@ -80,7 +80,7 @@ export default function SharedFolderGrantRow({
           <div
             role="status"
             aria-label="Loading folder size"
-            className="mt-1 flex h-[18px] items-center"
+            className="flex h-3.5 items-center"
           >
             <Skeleton width={96} height={12} className="rounded-full" />
           </div>

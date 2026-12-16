@@ -476,6 +476,9 @@ const NameCell: FC<NameCellProps> = ({
               }
             />
           </div>
+          {/* Before the state, so the states line up at the cell's end whatever
+              the place is called. */}
+          {location}
           <FileStatusBadge
             status={badgeStatus}
             progressPercent={live.progressPercent}
@@ -492,7 +495,7 @@ const NameCell: FC<NameCellProps> = ({
             }
             retrying={retryFile.isPending}
           />
-          <div data-testid="name-cell-trailing" className="flex shrink-0 items-center gap-2">
+          <div data-testid="name-cell-trailing" className="flex shrink-0 items-center gap-2 empty:hidden">
             {/* Captures page only: opens the link's Insights. */}
             <CaptureInsightsButton
               label={label}
@@ -505,7 +508,6 @@ const NameCell: FC<NameCellProps> = ({
               className="-my-[3px]"
             />
           </div>
-          {location}
         </div>
       )}
     </div>

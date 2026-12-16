@@ -45,6 +45,12 @@ export interface FolderRow {
   lastModified: number;
   /** Present only on a local row, and only for shared (member) drives. */
   ownerSs58?: string;
+  /**
+   * Online only, and its name also answers to another drive: two online drives
+   * have it, or it is the label of one synced here. Calls about an online
+   * drive name it by that name, so nothing may be changed through this row.
+   */
+  sharesItsName?: boolean;
   /** The underlying row, for menus that still need the original shape. */
   local?: SyncFolder;
   remote?: RemoteFolder;
@@ -132,6 +138,9 @@ export function toFolderRows(
   }));
 
   const taken = new Set(rows.map((r) => r.folderName));
+  const syncedLabels = new Set(syncFolders.map((folder) => folder.id));
+  const online = new Map<string, number>();
+  for (const { folderName } of remoteFolders) online.set(folderName, (online.get(folderName) ?? 0) + 1);
   for (const folder of remoteFolders) {
     if (taken.has(folder.folderName)) continue;
     taken.add(folder.folderName);
@@ -143,6 +152,9 @@ export function toFolderRows(
       fileCount: folder.fileCount,
       totalBytes: folder.totalBytes,
       lastModified: folder.lastModified,
+      ...((online.get(folder.folderName) ?? 0) > 1 || syncedLabels.has(folder.folderName)
+        ? { sharesItsName: true }
+        : {}),
       remote: folder,
     });
   }

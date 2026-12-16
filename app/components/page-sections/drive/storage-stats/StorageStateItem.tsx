@@ -21,7 +21,7 @@ const StorageStateItem: FC<StorageStateItemProps> = ({
         className,
       )}
     >
-      <div className="flex items-center text-drive-accent-link">{icon}</div>
+      <div className="flex items-center text-drive-accent-deep">{icon}</div>
       <span className="text-[10px] font-medium leading-none tracking-[-0.2px] text-drive-text-nav">
         {label}
       </span>

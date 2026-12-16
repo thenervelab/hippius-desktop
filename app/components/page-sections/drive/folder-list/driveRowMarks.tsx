@@ -28,7 +28,7 @@ export function DriveRowPill({
     <span
       title={title}
       className={cn(
-        "inline-flex h-5 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 text-[11px] font-medium leading-none",
+        "inline-flex h-[19px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-[7px] text-[10px] font-semibold leading-none tracking-[-0.2px]",
         tone === "accent"
           ? "bg-drive-accent/10 text-drive-accent-link"
           : "bg-drive-method text-drive-text-account",
@@ -105,7 +105,7 @@ const SYNC_STATE: Record<NonNullable<FolderRow["status"]>, { state: StatusPillSt
 export function SyncStateMark({ row }: { row: FolderRow }) {
   if (row.presence !== "on-this-device" || !row.status) return null;
   const { state, label } = SYNC_STATE[row.status];
-  return <StatusPill state={state} label={label} />;
+  return <StatusPill tinted state={state} label={label} />;
 }
 
 /** The chip on an own drive where ownership needs saying. Same pill as the role chips. */
