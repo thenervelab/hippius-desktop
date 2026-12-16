@@ -400,7 +400,9 @@ export default function UpdateDialog() {
       const detail = tauriErrorDetail(err);
       setErrorDetail(detail);
       setStatus("error");
-      // The dialog now says it (title and sentence), so no toast repeats it.
+      toast.error("Update failed", {
+        description: detail || UPDATE_FAILED_FALLBACK,
+      });
     }
   };
 
@@ -535,10 +537,7 @@ export default function UpdateDialog() {
       // the progress; Escape and a click outside do nothing either.
       header={isInProgress ? "center" : "start"}
       title={title}
-      // The failure's sentence is the body, so the card has no empty gap under
-      // its title.
-      subtitle={effectiveStatus === "error" ? undefined : subtitle}
-      description={effectiveStatus === "error" ? subtitle : undefined}
+      subtitle={subtitle}
       footer={footer}
       layer="top"
       onEscapeKeyDown={(e) => {

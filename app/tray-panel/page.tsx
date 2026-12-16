@@ -32,7 +32,7 @@ import {
 } from "@/app/lib/upload-feed/mergeUploadFeed";
 import { groupUploadFeed } from "@/app/lib/upload-feed/groupUploadFeed";
 import Button from "@/app/components/ui/button";
-import { HippiusFlatLogo } from "@/components/ui/icons";
+import HippiusBrandMark from "@/app/components/ui/HippiusBrandMark";
 import Search from "@/app/components/ui/icons/Search";
 import Command from "@/app/components/ui/icons/Command";
 import ArrowRight from "@/app/components/ui/icons/ArrowRight";
@@ -297,13 +297,18 @@ function Header({
 }) {
   return (
     <header className="flex items-center justify-between gap-3 px-5 pt-5">
-      {/* The bare Hippius mark, no name beside it: the popover is the app's
-          own, and the pill never shrinks, so the balance and the menu stay in
-          view whatever the balance's length. */}
-      <HippiusFlatLogo
-        aria-label="Hippius"
-        className="size-11 shrink-0 text-primary-50 dark:text-primary-60"
-      />
+      {/* The Hippius mark with the app's name beside it, so the popover says
+          which app it is: the main window's own lockup (`HippiusBrandMark`),
+          at the popover's larger logo size and in its colours, with no badge
+          box behind it. Only the name may give way (`min-w-0`, `truncate`);
+          the pill never shrinks, so the balance and the menu stay in view
+          whatever the balance's length. */}
+      <div className="flex min-w-0 items-center gap-2.5">
+        <HippiusBrandMark
+          logoClassName="size-11 shrink-0"
+          textClassName="min-w-0 truncate text-[20px] leading-6"
+        />
+      </div>
 
       {/* Explicit rgba fill, not the `bg-black/[0.06]` opacity-modifier, which
           rendered no box in light mode (same issue fixed on the footer). */}
