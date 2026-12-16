@@ -110,7 +110,7 @@ export default function FolderToFolderUploadDialog({
 
         if (!hasConfiguredDrives) {
             toast.warning(
-                "Set up a sync folder in Settings → Sync & Storage before uploading."
+                "Set up a sync folder in Settings → Synced folders before uploading."
             );
             return;
         }
