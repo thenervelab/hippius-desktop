@@ -176,15 +176,15 @@ const SignupBranch: React.FC<{
       </RecoveryNote>
 
       <PasswordField
-        label="Create Unlock Password"
+        label="Create unlock password"
         value={password}
         onChange={setPassword}
-        placeholder="Create a Strong Password"
+        placeholder="Create a strong password"
       />
       <StrengthMeter strength={strength} />
       <PasswordField
-        label="Confirm Password"
-        placeholder="Confirm Your Password"
+        label="Confirm password"
+        placeholder="Confirm your password"
         value={confirm}
         onChange={setConfirm}
         errorMessage={mismatch ? "Passwords do not match." : undefined}
@@ -297,7 +297,7 @@ const UnlockBranch: React.FC<{ onDone: () => void }> = ({ onDone }) => {
       ) : (
         <>
           <PasswordField
-            label="Unlock Password"
+            label="Unlock password"
             value={password}
             onChange={(v) => {
               setPassword(v);
@@ -426,19 +426,19 @@ const PhraseRestoreForm: React.FC<{
         disabled={submitting}
       />
       <PasswordField
-        label="New Unlock Password"
+        label="New unlock password"
         value={next}
         onChange={setNext}
-        placeholder="Enter a Strong Password"
+        placeholder="Enter a strong password"
       />
       <StrengthMeter strength={strength} />
       <PasswordField
-        label="Confirm Password"
+        label="Confirm password"
         value={confirm}
         onChange={setConfirm}
         errorMessage={mismatch ? "Passwords do not match." : undefined}
         onSubmit={handleSubmit}
-        placeholder="Confirm Your Password"
+        placeholder="Confirm your password"
       />
       <Button
         type="button"
