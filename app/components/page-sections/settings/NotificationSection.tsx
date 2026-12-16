@@ -1,18 +1,15 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import * as Checkbox from "@radix-ui/react-checkbox";
-import { InView } from "react-intersection-observer";
-import { Button } from "@/components/ui/button";
-import { SettingsCard } from "./SettingsCard";
-import { SettingsToggle } from "./SettingsToggle";
-import { cn } from "@/lib/utils";
+import { useEffect, useState } from "react";
+import { useAtomValue, useSetAtom } from "jotai";
+import { AppWindow, Mail } from "lucide-react";
 import { toast } from "sonner";
+
+import { Button } from "@/components/ui/button";
+import ToggleSwitch from "@/components/ui/ToggleSwitch";
 import { useNotificationPreferences } from "@/app/lib/hooks/useNotificationPreferences";
 import { notificationCategoryLabel } from "@/app/lib/helpers/notificationCategories";
-import { useAtomValue, useSetAtom } from "jotai";
 import { shareNotificationsEnabledAtom } from "@/app/lib/global-atoms/sharesAtoms";
-import ShareLinkEmailsSetting from "./ShareLinkEmailsSetting";
 import {
   refreshEnabledTypesAtom,
   refreshNotificationsAtom,
@@ -21,6 +18,21 @@ import useNotificationSettings, {
   type NotificationSettings as EmailSettings,
 } from "@/lib/hooks/api/useNotificationSettings";
 import { useWalletAuth } from "@/lib/wallet-auth-context";
+import { cn } from "@/lib/utils";
+import { SettingGroup, SettingLoadError, SettingNote, SettingRow, SettingRowsSkeleton } from "./SettingRow";
+import ShareLinkEmailsSetting from "./ShareLinkEmailsSetting";
+
+/**
+ * What each kind of notification is about, in a few words. Rust's own line
+ * (the fallback) starts every row with "Notifications for", which the
+ * heading above already says.
+ */
+const PREFERENCE_LINES: Record<string, string> = {
+  credits: "Low balance warnings and added credits.",
+  files: "Finished syncs and failures.",
+  chat: "New messages and mentions in team chat.",
+  link_activity: "New views on your shared links.",
+};
 
 const EMAIL_ITEMS: { key: keyof EmailSettings; label: string }[] = [
   { key: "low_credit_alerts", label: "Low account balance alerts" },
@@ -36,86 +48,20 @@ const EMPTY_EMAIL: EmailSettings = {
   marketing_emails: false,
 };
 
-// Square checkbox — solid fill, no checkmark
-function SquareCheck({
-  id,
-  checked,
-  onCheckedChange,
-  disabled,
-}: {
-  id?: string;
-  checked: boolean;
-  onCheckedChange: (v: boolean) => void;
-  disabled?: boolean;
-}) {
-  return (
-    <Checkbox.Root
-      id={id}
-      checked={checked}
-      onCheckedChange={(v) => onCheckedChange(v === true)}
-      disabled={disabled}
-      className={cn(
-        "flex-shrink-0 outline-none cursor-pointer transition-colors",
-        checked ? "bg-[#3167DD]" : "bg-[#F0F0F0] dark:bg-white/10"
-      )}
-      style={{ width: 18, height: 18, borderRadius: 5 }}
-    />
-  );
-}
-
-function ToggleRow({
-  checked,
-  onCheckedChange,
-  label,
-  description,
-  id,
-}: {
-  checked: boolean;
-  onCheckedChange: (checked: boolean) => void;
-  label: string;
-  description: string;
-  id?: string;
-}) {
-  return (
-    <div className="px-4 py-3">
-      {/* Top row: checkbox + label + badge all vertically centered together */}
-      <div className="flex items-center gap-2 flex-wrap">
-        <SquareCheck id={id} checked={checked} onCheckedChange={onCheckedChange} />
-        <label htmlFor={id} className="text-sm font-medium text-grey-10 dark:text-white cursor-pointer">
-          {label}
-        </label>
-        {checked ? (
-          <span className="flex items-center gap-[5px] px-[8.8px] py-[5px] rounded-full bg-[rgba(4,200,112,0.2)] flex-shrink-0">
-            <svg width="12" height="12" viewBox="0 0 9.5 9.5" fill="none" className="flex-shrink-0">
-              <circle cx="4.75" cy="4.75" r="4.75" fill="#04C870" fillOpacity="0.2" />
-              <circle cx="4.75" cy="4.75" r="2.375" fill="#04C870" />
-            </svg>
-            <span className="text-[10px] font-semibold leading-none tracking-[-0.2px]" style={{ color: "#04c870" }}>On</span>
-          </span>
-        ) : (
-          <span className="flex items-center gap-[5px] px-[8.8px] py-[5px] rounded-full bg-[#f0f0f0] dark:bg-white/10 flex-shrink-0 text-[#b6b6b6] dark:text-grey-dark-500">
-            <svg width="12" height="12" viewBox="0 0 9.5 9.5" fill="none" className="flex-shrink-0">
-              <circle cx="4.75" cy="4.75" r="4.75" fill="currentColor" fillOpacity="0.2" />
-              <circle cx="4.75" cy="4.75" r="2.375" fill="currentColor" />
-            </svg>
-            <span className="text-[10px] font-semibold leading-none tracking-[-0.2px]">Off</span>
-          </span>
-        )}
-      </div>
-      {/* Description sits below, indented to align with the label (18px checkbox + 12px gap) */}
-      <p className="text-sm text-grey-60 dark:text-grey-70 mt-1 pl-[30px]">{description}</p>
-    </div>
-  );
-}
-
+/**
+ * In the app and by email: changed together and saved with Save changes.
+ * The bar with that button stays at the bottom of the window while these two
+ * are on screen, so a change made at the top never looks saved when it is
+ * not. Emails about share links save as they change, so they sit below it.
+ */
 export default function NotificationSection() {
-  const { preferences, savePreferences } = useNotificationPreferences();
+  const { preferences, loading: preferencesLoading, loadPreferences, savePreferences } = useNotificationPreferences();
   const refreshEnabledTypes = useSetAtom(refreshEnabledTypesAtom);
   const refreshNotifications = useSetAtom(refreshNotificationsAtom);
   const [localPrefs, setLocalPrefs] = useState<Record<string, boolean>>({});
 
   const { oauthSession } = useWalletAuth();
-  const { settings, updateSettings, isUpdating } = useNotificationSettings();
+  const { settings, error: emailError, refetch, updateSettings, isUpdating } = useNotificationSettings();
   const [localEmail, setLocalEmail] = useState<EmailSettings>(EMPTY_EMAIL);
 
   const [isSaving, setIsSaving] = useState(false);
@@ -141,7 +87,7 @@ export default function NotificationSection() {
   }, [settings]);
 
   const hasChanged =
-    preferences.some((p) => localPrefs[p.id] !== p.enabled) ||
+    preferences.some((p) => p.id in localPrefs && localPrefs[p.id] !== p.enabled) ||
     (!requiresOAuthLogin &&
       settings != null &&
       (Object.keys(EMPTY_EMAIL) as (keyof EmailSettings)[]).some(
@@ -166,7 +112,9 @@ export default function NotificationSection() {
         toast.error("Failed to save notification preferences");
         return;
       }
-      if (!requiresOAuthLogin) {
+      // Only what was read can be written back: with the email settings not
+      // loaded, `localEmail` is all off and would switch every email off.
+      if (!requiresOAuthLogin && settings) {
         await updateSettings(localEmail);
       }
       await refreshEnabledTypes();
@@ -182,161 +130,103 @@ export default function NotificationSection() {
   const busy = isSaving || isUpdating;
 
   return (
-    <InView triggerOnce>
-      {({ inView, ref }) => (
-        <div ref={ref} className="flex flex-col gap-4">
-          {/* Notification Preferences card — no separators between rows */}
-          <div
-            className={cn(
-              "transition-all duration-500 ease-out",
-              inView ? "opacity-100 translate-y-0" : "opacity-0 translate-y-3"
-            )}
-          >
-            <SettingsCard label="Notification Preferences">
-        {preferences.length === 0 ? (
-          <div className="px-4 py-6 flex flex-col gap-3">
-            {[1, 2, 3].map((i) => (
-              <div
-                key={i}
-                className="h-12 rounded-lg bg-grey-light-700 dark:bg-grey-dark-200 animate-pulse"
-              />
-            ))}
-          </div>
-        ) : (
-          preferences.map((item) => (
-            <ToggleRow
-              key={item.id}
-              id={`pref-${item.id}`}
-              checked={localPrefs[item.id] ?? false}
-              onCheckedChange={(checked) =>
-                setLocalPrefs((prev) => ({ ...prev, [item.id]: checked }))
-              }
-              label={notificationCategoryLabel(item.label)}
-              description={item.description}
-            />
-          ))
-        )}
-            </SettingsCard>
-          </div>
+    <>
+      <div className="flex w-full min-w-0 flex-col">
+        <SettingGroup label="In the app" icon={<AppWindow aria-hidden strokeWidth={1.5} />}>
+          {preferences.length > 0 ? (
+            preferences.map((item) => {
+              const title = notificationCategoryLabel(item.label);
+              return (
+                <SettingRow
+                  key={item.id}
+                  title={title}
+                  description={PREFERENCE_LINES[item.id] ?? item.description}
+                  control={
+                    <ToggleSwitch
+                      ariaLabel={`${title} notifications`}
+                      checked={localPrefs[item.id] ?? false}
+                      onChange={(checked) => setLocalPrefs((prev) => ({ ...prev, [item.id]: checked }))}
+                    />
+                  }
+                />
+              );
+            })
+          ) : preferencesLoading ? (
+            <SettingRowsSkeleton rows={4} label="Loading notification settings" />
+          ) : (
+            <SettingLoadError onRetry={() => void loadPreferences()}>
+              Couldn&apos;t load your notification settings.
+            </SettingLoadError>
+          )}
+        </SettingGroup>
 
-          {/* Email Notification card */}
-          <div
-            className={cn(
-              "transition-all duration-500 ease-out delay-150",
-              inView ? "opacity-100 translate-y-0" : "opacity-0 translate-y-3"
-            )}
-          >
-            <SettingsCard label="Email Notification">
-        {requiresOAuthLogin ? (
-          <p className="px-4 py-4 text-sm text-grey-60 dark:text-grey-70">
-            Sign in with Google, GitHub, or Email to manage email notifications.
-          </p>
-        ) : (
-          <>
-            {/* Master toggle row */}
-            <div className="flex items-start gap-3 px-4 py-3">
-              <SettingsToggle
-                checked={localEmail.email_enabled}
-                onCheckedChange={(checked) =>
-                  setLocalEmail((prev) => ({ ...prev, email_enabled: checked }))
+        <SettingGroup label="Email" icon={<Mail aria-hidden strokeWidth={1.5} />}>
+          {requiresOAuthLogin ? (
+            <SettingNote>Sign in with Google, GitHub, or Email to manage email notifications.</SettingNote>
+          ) : settings ? (
+            <>
+              <SettingRow
+                title="Email notifications"
+                control={
+                  <ToggleSwitch
+                    ariaLabel="Email notifications"
+                    checked={localEmail.email_enabled}
+                    onChange={(checked) => setLocalEmail((prev) => ({ ...prev, email_enabled: checked }))}
+                  />
                 }
               />
-              <div className="flex-1 min-w-0">
-                <p className="text-sm font-medium text-grey-10 dark:text-white">
-                  Receive Email Notifications
-                </p>
-                <p className="text-sm text-grey-60 dark:text-grey-70 mt-1">
-                  Get emails on everything from us
-                </p>
+              {EMAIL_ITEMS.map(({ key, label }) => (
+                <SettingRow
+                  key={key}
+                  sub
+                  title={<span className={cn(!localEmail.email_enabled && "opacity-50")}>{label}</span>}
+                  control={
+                    <ToggleSwitch
+                      ariaLabel={label}
+                      checked={localEmail[key]}
+                      disabled={!localEmail.email_enabled}
+                      onChange={(checked) => setLocalEmail((prev) => ({ ...prev, [key]: checked }))}
+                    />
+                  }
+                />
+              ))}
+            </>
+          ) : emailError ? (
+            <SettingLoadError onRetry={() => void refetch()}>Couldn&apos;t load your email settings.</SettingLoadError>
+          ) : (
+            <SettingRowsSkeleton rows={4} label="Loading email settings" />
+          )}
+        </SettingGroup>
 
-                {/* Sub-items aligned with text column above (no extra left padding needed) */}
-                <div
-                  className={cn(
-                    "mt-3 flex flex-col gap-4",
-                    !localEmail.email_enabled && "opacity-40 pointer-events-none"
-                  )}
-                >
-                  {EMAIL_ITEMS.map(({ key, label }) => (
-                    <div key={key} className="flex items-center gap-2">
-                      <SquareCheck
-                        id={key}
-                        checked={localEmail[key] as boolean}
-                        onCheckedChange={(checked) =>
-                          setLocalEmail((prev) => ({ ...prev, [key]: checked }))
-                        }
-                        disabled={!localEmail.email_enabled}
-                      />
-                      <label
-                        htmlFor={key}
-                        className={cn(
-                          "text-sm font-medium text-grey-50 dark:text-grey-60 select-none",
-                          localEmail.email_enabled ? "cursor-pointer" : "cursor-not-allowed"
-                        )}
-                      >
-                        {label}
-                      </label>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </>
-        )}
-            </SettingsCard>
-          </div>
-
-          {/* Action buttons */}
-          <div
-            className={cn(
-              "flex items-center gap-3 transition-all duration-500 ease-out delay-300",
-              inView ? "opacity-100 translate-y-0" : "opacity-0 translate-y-3"
-            )}
+        {/* On the page's own colour, so the rows pass under it. On the left,
+            clear of the sync panel in the bottom right corner. */}
+        <div className="sticky bottom-0 z-1 flex flex-wrap items-center gap-2 border-t border-drive-border bg-grey-light-200 px-4 py-3 dark:bg-black-900">
+          <Button
+            type="button"
+            variant="secondary"
+            size="xs"
+            onClick={handleCancel}
+            disabled={busy || !hasChanged}
           >
-        <Button
-          variant="defaultStable"
-          size="auto"
-          onClick={handleCancel}
-          disabled={busy || !hasChanged}
-          className={cn(
-            "h-[30px] px-3 py-2 gap-[7px] rounded-[6px] border text-sm font-medium",
-            "border-grey-dark-100 bg-[#FEFEFE] text-[#4F4F4F]",
-            "shadow-[0_5px_2.3px_rgba(0,0,0,0.03),0_1px_1.9px_rgba(0,0,0,0.14),0_0_1px_rgba(0,0,0,0.16),inset_0_1px_0_#FFF]",
-            "hover:bg-[#F5F5F5] hover:rounded-[6px]",
-            "dark:border-black-300 dark:bg-black-600 dark:text-grey-dark-700 dark:shadow-[0_1px_2px_rgba(0,0,0,0.4)] dark:hover:bg-black-500"
-          )}
-        >
-          Cancel
-        </Button>
-        <Button
-          variant="primary"
-          size="auto"
-          onClick={handleSave}
-          disabled={busy || !hasChanged}
-          loading={busy}
-          className={cn(
-            "h-[30px] px-3 py-[10px] gap-[10px] rounded-[6px] border text-sm font-medium",
-            "border-[#3167DD] bg-[#3167DD] text-white",
-            "hover:bg-[#2454c4] hover:border-[#2454c4]",
-            "dark:border-[#3167DD] dark:bg-[#3167DD] dark:hover:bg-[#2a5ad0] dark:hover:border-[#2a5ad0]"
-          )}
-        >
-              {busy ? "Saving..." : "Save Changes"}
-            </Button>
-          </div>
-
-          {/* Share link emails save as they change, so they sit apart from the Save button above. */}
-          {shareEmails && (
-            <div
-              className={cn(
-                "transition-all duration-500 ease-out delay-200",
-                inView ? "opacity-100 translate-y-0" : "opacity-0 translate-y-3"
-              )}
-            >
-              <ShareLinkEmailsSetting />
-            </div>
-          )}
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            variant="primary"
+            size="xs"
+            onClick={() => void handleSave()}
+            disabled={busy || !hasChanged}
+            loading={busy}
+          >
+            {busy ? "Saving..." : "Save changes"}
+          </Button>
+          <span role="status" className="text-body-03 text-drive-text-muted">
+            {hasChanged && !busy ? "You have unsaved changes." : ""}
+          </span>
         </div>
-      )}
-    </InView>
+      </div>
+
+      {shareEmails && <ShareLinkEmailsSetting />}
+    </>
   );
 }

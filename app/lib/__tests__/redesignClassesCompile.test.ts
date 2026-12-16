@@ -34,6 +34,13 @@ describe("redesign classes that must reach the stylesheet", () => {
     expect(css).toMatch(/background-color:\s*rgb\(0 0 0 \/ 0\.5\)/);
   });
 
+  // `black` was a scale with no plain value, so these were silently nothing.
+  it("dims the page behind the search palette, in both themes", async () => {
+    const palette = await compile("components/sidebar/SidebarSearchModal.tsx");
+    expect(palette).toMatch(/background-color:\s*rgb\(0 0 0 \/ 0\.4\)/);
+    expect(palette).toMatch(/background-color:\s*rgb\(0 0 0 \/ 0\.7\)/);
+  });
+
   it("puts a video on black, and shades its play mark on a card", async () => {
     const player = await compile("components/page-sections/drive/file-preview/VideoPreviewBody.tsx");
     expect(player).toMatch(/background-color:\s*rgb\(0 0 0 \/ var\(--tw-bg-opacity/);

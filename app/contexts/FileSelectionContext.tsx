@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, ReactNode, useMemo, useCallback } from 'react';
+import React, { createContext, useContext, useState, ReactNode, useMemo, useCallback, useRef, type MutableRefObject } from 'react';
 import { FormattedUserFile } from '../lib/hooks/use-user-files';
 import { selectionKey, removeDescendantsFromSelection } from './fileSelectionLogic';
 import { isSelectableRow } from '../lib/utils/selectableRow';
@@ -24,6 +24,13 @@ interface FileSelectionContextProps {
      * after the user clicks a single descendant.
      */
     removeDescendantsOf: (folder: FormattedUserFile) => void;
+    /** A menu's Select: turns the checkboxes on and ticks `file`, keeping any ticked already. */
+    selectFromMenu: (file: FormattedUserFile) => void;
+    /**
+     * Moves one row to Trash at once. Set by the drive view on screen
+     * (`TrashNowHost`); `null` where there is none.
+     */
+    trashNowRef: MutableRefObject<((file: FormattedUserFile) => void) | null>;
 }
 
 const FileSelectionContext = createContext<FileSelectionContextProps | undefined>(undefined);
@@ -143,6 +150,22 @@ export const FileSelectionProvider: React.FC<FileSelectionProviderProps> = ({ ch
         setSelectedFiles(prevSelected => removeDescendantsFromSelection(prevSelected, folder));
     }, []);
 
+    const selectFromMenu = useCallback((file: FormattedUserFile) => {
+        if (!isSelectableRow(file)) {
+            return;
+        }
+        const key = selectionKey(file);
+        setIsSelectionMode(true);
+        setSelectedFiles(prevSelected => {
+            if (prevSelected.some(f => selectionKey(f) === key)) return prevSelected;
+            // A folder stands for what is in it, as in `toggleFolderSelection`.
+            const kept = file.isFolder ? removeDescendantsFromSelection(prevSelected, file) : prevSelected;
+            return [...kept, file];
+        });
+    }, []);
+
+    const trashNowRef = useRef<((file: FormattedUserFile) => void) | null>(null);
+
     const contextValue = useMemo(() => ({
         isSelectionMode,
         selectedFiles,
@@ -157,7 +180,9 @@ export const FileSelectionProvider: React.FC<FileSelectionProviderProps> = ({ ch
         addFilesToSelection,
         removeFileFromSelection,
         removeFilesFromSelection,
-        removeDescendantsOf
+        removeDescendantsOf,
+        selectFromMenu,
+        trashNowRef
     }), [
         isSelectionMode,
         selectedFiles,
@@ -172,7 +197,8 @@ export const FileSelectionProvider: React.FC<FileSelectionProviderProps> = ({ ch
         addFilesToSelection,
         removeFileFromSelection,
         removeFilesFromSelection,
-        removeDescendantsOf
+        removeDescendantsOf,
+        selectFromMenu
     ]);
 
     return (

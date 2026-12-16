@@ -114,7 +114,7 @@ export function ExpiryEditor({
     <div className={cn("flex flex-col gap-2.5", label && "px-3 py-2.5")}>
       {label ? (
         <div className="flex items-center justify-between gap-3">
-          <span className="text-[13px] font-medium text-grey-10 dark:text-white">{label}</span>
+          <span className="text-[13px] font-medium text-drive-text">{label}</span>
           <div className="w-[160px] shrink-0">{select}</div>
         </div>
       ) : (
@@ -141,11 +141,11 @@ export function ExpiryEditor({
             onChange={(e) => setDay(e.target.value)}
             className={cn(
               "h-9 min-w-0 flex-1 rounded-[8px] border px-3 text-[13px] outline-none",
-              "border-grey-80 bg-white text-grey-10 focus:border-primary-50",
-              "dark:border-[#494949] dark:bg-[#1f1f1f] dark:text-white dark:[color-scheme:dark] dark:focus:border-primary-65",
+              "border-drive-border bg-drive-surface text-drive-text focus:border-drive-accent",
+              "dark:[color-scheme:dark]",
             )}
           />
-          <Button type="submit" variant="primary" size="sm" disabled={!inRange || expiry.saving} className="shrink-0">
+          <Button type="submit" variant="primary" size="compact" disabled={!inRange || expiry.saving} className="shrink-0">
             {SAVE_DATE}
           </Button>
         </form>

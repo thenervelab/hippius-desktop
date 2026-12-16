@@ -77,7 +77,7 @@ import { saveFileToDesktop } from "@/lib/utils/saveFileToDesktop";
 
 import { pageFolderHref, useDriveRoute } from "../driveRoute";
 import { linkPathFor } from "../existingLink";
-import { editImageItems } from "../fileMenuItems";
+import { editImageItems, selectMenuItems } from "../fileMenuItems";
 import { useDriveMove } from "../move/DriveMoveProvider";
 import { useFileInsightsItem } from "../useCaptureInsightsItem";
 import { useCopyLinkItem } from "../useCopyExistingLink";
@@ -96,6 +96,7 @@ export function useRowMenu({
   handleSetSelectedFile,
   localHandleShowFileDetails,
   handleDeleteFile,
+  handleSelectRow,
   deleteMenuLabelFor,
   isItemDeleting,
 }: {
@@ -107,6 +108,8 @@ export function useRowMenu({
   handleSetSelectedFile: (file: FormattedUserFile, previewSiblings?: FormattedUserFile[]) => void;
   localHandleShowFileDetails: (file: FormattedUserFile) => void;
   handleDeleteFile: (file: FormattedUserFile, parentSubFolderPath?: string) => void;
+  /** The menu's Select: the checkboxes, with this row ticked. */
+  handleSelectRow: (file: FormattedUserFile, parentSubFolderPath?: string) => void;
   deleteMenuLabelFor: (file: FormattedUserFile) => string;
   isItemDeleting: (file: FormattedUserFile, parentPath: string) => boolean;
 }) {
@@ -459,6 +462,9 @@ export function useRowMenu({
                 },
               ]
             : []),
+          ...(itemDeleting
+            ? []
+            : selectMenuItems(file, () => handleSelectRow(file, parentSubFolderPath))),
         ],
         [
           // Cloud-only FOLDER rows have no zip-export source (the pack walks
@@ -594,6 +600,7 @@ export function useRowMenu({
       handleSetSelectedFile,
       localHandleShowFileDetails,
       handleDeleteFile,
+      handleSelectRow,
       deleteMenuLabelFor,
       trashEnabled,
       getParam,
