@@ -202,11 +202,21 @@ export function RowSelectionArea({
 
   return (
     <RowSelectionContext.Provider value={api}>
-      <div ref={areaRef} className={className}>
+      <div ref={areaRef} className={className} onMouseDown={keepTextUnmarked}>
         {children}
       </div>
     </RowSelectionContext.Provider>
   );
+}
+
+/**
+ * A Shift click marks the text from the last click to this one, and a double
+ * click the word under it, both painted on the press. Here they pick and open.
+ */
+function keepTextUnmarked(event: ReactMouseEvent) {
+  if (!event.shiftKey && event.detail < 2) return;
+  if ((event.target as Element).closest?.('input, textarea, [contenteditable="true"]')) return;
+  event.preventDefault();
 }
 
 /** How many cards are on the first line. */

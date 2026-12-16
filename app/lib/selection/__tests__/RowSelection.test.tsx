@@ -70,6 +70,15 @@ describe("picking rows", () => {
     expect(picked()).toBe("bc");
   });
 
+  it("marks no text on a Shift click or a double click", () => {
+    render(<List />);
+    const row = screen.getByTestId("a");
+    // fireEvent answers false once the default is prevented.
+    expect(fireEvent.mouseDown(row, { detail: 1 })).toBe(true);
+    expect(fireEvent.mouseDown(row, { detail: 1, shiftKey: true })).toBe(false);
+    expect(fireEvent.mouseDown(row, { detail: 2 })).toBe(false);
+  });
+
   it("leaves a row's own controls, and a row that is on its way out, alone", () => {
     render(<List />);
     fireEvent.click(screen.getByText("menu a"));
