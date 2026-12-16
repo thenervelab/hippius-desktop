@@ -43,6 +43,7 @@ import TrashFolderRows from "./TrashFolderRows";
 
 export const NO_DELETE_REASON = "Only the drive's owner or a manager can delete forever.";
 
+/**
  * Column widths in px. "Deleted forever" is sized so its header never wraps;
  * Name and Location share what is left, down to the 900px window.
  */

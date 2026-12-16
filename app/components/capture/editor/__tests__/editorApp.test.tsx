@@ -174,11 +174,11 @@ describe("screenshot editor layout", () => {
 
     const arrow = within(toolbar).getByRole("button", { name: "Arrow (A)" });
     expect(arrow).toHaveAttribute("aria-pressed", "true");
-    expect(arrow.className).toContain("bg-primary-50");
+    expect(arrow.className).toContain("bg-drive-accent");
     fireEvent.click(within(toolbar).getByRole("button", { name: "Rectangle (R)" }));
     expect(within(toolbar).getByRole("button", { name: "Rectangle (R)" })).toHaveAttribute("aria-pressed", "true");
     expect(arrow).toHaveAttribute("aria-pressed", "false");
-    expect(arrow.className).not.toContain("bg-primary-50");
+    expect(arrow.className).not.toContain("bg-drive-accent");
     expect(screen.getByTestId("canvas-tool")).toHaveTextContent("rect");
   });
 

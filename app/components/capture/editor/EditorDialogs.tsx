@@ -7,10 +7,11 @@ import type { SaveMode } from "@/app/lib/tauri/captureEditor";
 import { FOCUS } from "./EditorToolbar";
 
 const BUTTON = `flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-field px-4 text-[13px] font-medium disabled:opacity-50 ${FOCUS}`;
-export const SECONDARY = `${BUTTON} border border-drive-border bg-drive-raised text-drive-text hover:bg-drive-raised`;
+export const SECONDARY = `${BUTTON} border border-drive-border bg-drive-raised text-drive-text hover:bg-drive-row-active`;
 export const PRIMARY = `${BUTTON} bg-drive-accent text-drive-on-accent hover:bg-drive-accent/90`;
+// `color-scheme` too: the native radio and checkbox read it, not the class.
 const PANEL =
-  "dark fixed left-1/2 top-1/2 z-[1002] w-[min(26rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 rounded-card border border-drive-border bg-drive-overlay p-5 text-drive-text shadow-overlay focus:outline-none";
+  "dark [color-scheme:dark] fixed left-1/2 top-1/2 z-[1002] w-[min(26rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 rounded-card border border-drive-border bg-drive-overlay p-5 text-drive-text shadow-overlay focus:outline-none";
 const SCRIM = "dark fixed inset-0 z-[1001] bg-drive-backdrop";
 
 /**

@@ -242,6 +242,6 @@ describe("the sync line", () => {
     render(<TrayPanelPage />);
     expect(line()).toHaveAttribute("data-tone", "failed");
     expect(line()).toHaveTextContent("2 failed");
-    expect(line().className).toContain("text-[#FF6D61]");
+    expect(line().className).toContain("text-drive-danger");
   });
 });

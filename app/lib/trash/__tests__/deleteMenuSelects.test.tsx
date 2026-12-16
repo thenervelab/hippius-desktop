@@ -57,9 +57,9 @@ function Row({ row }: { row: FormattedUserFile }) {
   );
 }
 
-function renderView({ skipTrash = false, listed = true } = {}) {
+function renderView({ skipTrash = false, listed = true, trash = true } = {}) {
   const store = createStore();
-  store.set(serverCapabilitiesAtom, { drive_trash: true } as never);
+  store.set(serverCapabilitiesAtom, { drive_trash: trash } as never);
   store.set(deleteRulesAtom, {
     address: "5Me",
     skipTrash,
@@ -171,6 +171,31 @@ describe("Delete forever from a file's menu (Skip Trash on)", () => {
     fireEvent.click(screen.getByText("Tick b.txt"));
     fireEvent.click(screen.getByRole("button", { name: "Delete forever" }));
     expect(screen.getByText("Delete forever?")).toBeInTheDocument();
+    expect(onDelete).not.toHaveBeenCalled();
+    expect(await started()).toEqual([]);
+  });
+});
+
+describe("the other permanent deletes from a file's menu", () => {
+  it("with Option held, ticks the file and asks from the bar", async () => {
+    const onDelete = renderView();
+    act(() => {
+      fireEvent.keyDown(window, { key: "Alt", altKey: true });
+    });
+    fireEvent.click(screen.getByText("Delete forever a.txt"));
+    expect(screen.getByText("1 selected")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Delete forever" }));
+    expect(screen.getByText("Delete forever?")).toBeInTheDocument();
+    expect(onDelete).not.toHaveBeenCalled();
+    expect(await started()).toEqual([]);
+  });
+
+  it("with Trash off, ticks the file and asks from the bar", async () => {
+    const onDelete = renderView({ trash: false });
+    fireEvent.click(screen.getByText("Delete a.txt"));
+    expect(screen.getByText("1 selected")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    expect(screen.getAllByText("Delete File").length).toBeGreaterThan(0);
     expect(onDelete).not.toHaveBeenCalled();
     expect(await started()).toEqual([]);
   });

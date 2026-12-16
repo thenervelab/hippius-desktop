@@ -30,7 +30,6 @@ import {
   type ReferralEvent,
 } from "@/lib/hooks/api/useUserReferrals";
 import { formatDate } from "@/app/lib/utils/formatters/formatDate";
-import { cn } from "@/lib/utils";
 
 /* "Referral History" table: the Th/Td primitives on the Drive web surface tokens,
  * SkeletonTableRow on load, NoEntriesFound when empty, and the

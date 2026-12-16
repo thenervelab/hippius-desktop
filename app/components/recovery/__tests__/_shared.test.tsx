@@ -19,13 +19,13 @@ describe("MnemonicField", () => {
     const field = screen.getByPlaceholderText(/12-word recovery seed/i);
     expect(field.tagName).toBe("TEXTAREA");
     expect(field.className).toContain("resize-none");
-    expect(field.parentElement?.className).toContain("rounded-[8px]");
-    expect(field.parentElement?.className).toContain("dark:border-[#494949]");
-    expect(field.parentElement?.className).toContain("dark:bg-[#1f1f1f]");
+    expect(field.parentElement?.className).toContain("rounded-field");
+    expect(field.parentElement?.className).toContain("border-drive-border");
+    expect(field.parentElement?.className).toContain("bg-drive-surface");
     expect(field.parentElement?.className).not.toContain("rounded-md");
   });
 
-  it("paints the Input invalid ring and error-60 copy on error", () => {
+  it("paints the invalid border and the error in the danger colour", () => {
     render(
       <MnemonicField
         label="Recovery Seed"
@@ -38,9 +38,9 @@ describe("MnemonicField", () => {
 
     const field = screen.getByPlaceholderText(/12-word recovery seed/i);
     expect(field).toHaveAttribute("aria-invalid", "true");
-    expect(field.parentElement?.className).toContain("border-error-70");
+    expect(field.parentElement?.className).toContain("border-drive-danger");
     const error = screen.getByText(/don't match this account's files/i);
-    expect(error.className).toContain("text-error-60");
+    expect(error.className).toContain("text-drive-danger");
     expect(error).toHaveAttribute("role", "alert");
     expect(field.getAttribute("aria-describedby")).toBe(error.id);
     expect(screen.getByLabelText("Recovery Seed")).toBe(field);
@@ -136,10 +136,10 @@ describe("StrengthMeter", () => {
 
   it("fills one segment per verdict, in the verdict's colour", () => {
     const cases = [
-      { verdict: "too_short", label: "Too short", filled: 1, colour: "bg-grey-70" },
-      { verdict: "weak", label: "Weak", filled: 2, colour: "bg-error-60" },
-      { verdict: "ok", label: "Almost there", filled: 3, colour: "bg-warning-50" },
-      { verdict: "strong", label: "Strong", filled: 4, colour: "bg-success-50" },
+      { verdict: "too_short", label: "Too short", filled: 1, colour: "bg-drive-text-subtle" },
+      { verdict: "weak", label: "Weak", filled: 2, colour: "bg-drive-danger" },
+      { verdict: "ok", label: "Almost there", filled: 3, colour: "bg-drive-warning" },
+      { verdict: "strong", label: "Strong", filled: 4, colour: "bg-drive-success" },
     ] as const;
     for (const c of cases) {
       const { unmount } = render(
@@ -149,7 +149,7 @@ describe("StrengthMeter", () => {
       expect(segments).toHaveLength(4);
       segments.forEach((el, i) => {
         if (i < c.filled) expect(el.className).toContain(c.colour);
-        else expect(el.className).toContain("bg-grey-90");
+        else expect(el.className).toContain("bg-drive-border");
       });
       expect(filledSegments().filter(Boolean)).toHaveLength(c.filled);
       unmount();

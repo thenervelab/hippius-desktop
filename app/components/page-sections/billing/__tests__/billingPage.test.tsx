@@ -35,7 +35,7 @@ vi.mock("@/components/ui/plan-chip/usePlanActionView", () => ({ usePlanActionVie
 
 import Billing, { BILLING_DOCS_URL } from "..";
 
-const SUBTITLE = "Your plan, your account balance, and everything you have been charged for.";
+const SUBTITLE = "Your plan, your account balance, and what you have been charged.";
 
 function renderPage() {
   const store = createStore();
@@ -50,24 +50,24 @@ function renderPage() {
 beforeEach(() => openUrlMock.mockReset());
 
 /**
- * Plans & Billing is a page of its own under the main sidebar, as in the
+ * Storage & Plan is a page of its own under the main sidebar, as in the
  * console. Inside Settings the top bar read "Settings" over it.
  */
-describe("the Plans & Billing page", () => {
+describe("the Storage & Plan page", () => {
   it("names itself in the top bar as the sidebar does, not Settings", () => {
     const { store } = renderPage();
-    expect(store.get(dashboardPageHeaderAtom).mainText).toBe("Plans & Billing");
+    expect(store.get(dashboardPageHeaderAtom).mainText).toBe("Storage & Plan");
   });
 
   it("gives the top bar back when it is left", () => {
     const { store, unmount } = renderPage();
     unmount();
-    expect(store.get(dashboardPageHeaderAtom).mainText).not.toBe("Plans & Billing");
+    expect(store.get(dashboardPageHeaderAtom).mainText).not.toBe("Storage & Plan");
   });
 
   it("carries the heading, the subtitle and the billing body", () => {
     renderPage();
-    expect(screen.getByText("Plans & Billing")).toBeInTheDocument();
+    expect(screen.getByText("Storage & Plan")).toBeInTheDocument();
     expect(screen.getByText(SUBTITLE)).toBeInTheDocument();
     expect(screen.getByTestId("billing-sections")).toBeInTheDocument();
   });
@@ -84,15 +84,15 @@ describe("the Plans & Billing page", () => {
  * The tooltip falls back to nothing here: it is a guide of its own. With no
  * tooltip of its own the hint behind the icon was the subtitle again.
  */
-describe("the Plans & Billing tooltip is a guide, not the subtitle again", () => {
+describe("the Storage & Plan tooltip is a guide, not the subtitle again", () => {
   const tooltip = () => screen.getByTestId("tooltip");
 
   it("explains both ways to pay: by card, or from the account balance", () => {
     renderPage();
-    expect(tooltip()).toHaveTextContent("Two ways to pay for a storage plan");
-    expect(tooltip()).toHaveTextContent(/By card:/);
-    expect(tooltip()).toHaveTextContent(/From your account balance:/);
-    expect(tooltip()).toHaveTextContent(/in dollars/);
+    expect(tooltip()).toHaveTextContent("Two ways to pay for a plan");
+    expect(tooltip()).toHaveTextContent(/Card: pick a plan/);
+    expect(tooltip()).toHaveTextContent(/Account Balance: top up your balance first/);
+    expect(tooltip()).toHaveTextContent(/Renewals come out of your balance/);
   });
 
   // The balance is the account balance, in dollars, as on the console and

@@ -236,7 +236,7 @@ describe("AccountRecoveryDialog — Unlock branch", () => {
     fireEvent.click(screen.getByRole("button", { name: /forgot your password/i }));
     fireEvent.click(screen.getByRole("button", { name: /set a new password/i }));
 
-    expect(screen.getByText("Restore Access")).toBeInTheDocument();
+    expect(screen.getByText("Restore access")).toBeInTheDocument();
     expect(screen.getByLabelText("Access Key")).toBe(
       screen.getByPlaceholderText(/12-word access key/i)
     );
@@ -258,12 +258,12 @@ describe("AccountRecoveryDialog — Unlock branch", () => {
     fireEvent.click(screen.getByRole("button", { name: /forgot your password/i }));
     fireEvent.click(screen.getByRole("button", { name: /use your recovery seed/i }));
 
-    expect(screen.getByText("Restore Access")).toBeInTheDocument();
+    expect(screen.getByText("Restore access")).toBeInTheDocument();
     const seedField = screen.getByPlaceholderText(/12-word recovery seed/i);
     expect(seedField).toBeInTheDocument();
     expect(seedField.tagName).toBe("TEXTAREA");
-    expect(seedField.parentElement?.className).toContain("rounded-[8px]");
-    expect(seedField.parentElement?.className).toContain("dark:border-[#494949]");
+    expect(seedField.parentElement?.className).toContain("rounded-field");
+    expect(seedField.parentElement?.className).toContain("border-drive-border");
     expect(screen.getByLabelText("Recovery Seed")).toBe(seedField);
     expect(
       screen.queryByRole("button", { name: /sign in with your access key/i })

@@ -26,7 +26,7 @@ describe("getNextChargeView", () => {
       amount: "$7",
       cadence: "per month",
       whenText: "in 22 days",
-      fundingLabel: "Account balance",
+      fundingLabel: "Account Balance",
     });
   });
 
@@ -76,7 +76,7 @@ describe("getNextChargeView", () => {
   });
 
   it("names the rail the way the rest of the app names it", () => {
-    expect(fundingLabelFor("credits")).toBe("Account balance");
+    expect(fundingLabelFor("credits")).toBe("Account Balance");
     expect(fundingLabelFor("card")).toBe("Card");
     // The legacy Stripe subscription reports no rail; saying "Card" would
     // be a guess, even though it is card-backed.

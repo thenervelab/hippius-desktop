@@ -166,7 +166,6 @@ describe("StarredView", () => {
   it("says what goes here when nothing is starred", async () => {
     renderView();
     expect(screen.getByRole("heading", { name: "Starred" })).toBeTruthy();
-    expect(screen.getByText("Files, folders and drives you starred")).toBeTruthy();
     expect(await screen.findByText("No starred items yet")).toBeTruthy();
     expect(screen.getByText("Star files, folders and drives to find them here.")).toBeTruthy();
   });

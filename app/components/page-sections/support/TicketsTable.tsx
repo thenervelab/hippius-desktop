@@ -17,7 +17,6 @@ import {
   Td,
   SkeletonTableRow,
 } from "@/components/ui/table";
-import { cn } from "@/lib/utils";
 import NoEntriesFound from "@/components/ui/NoEntriesFound";
 import StatusBadge from "./StatusBadge";
 import CategoryBadge from "./CategoryBadge";
@@ -89,6 +88,10 @@ const TicketsTable: React.FC<TicketsTableProps> = ({
       col.accessor("subject", {
         header: "Subject",
         enableSorting: false,
+        // Takes what the other columns leave and cuts a long subject there:
+        // sized by its words, it pushed the date and the row's menu off the
+        // edge.
+        meta: { cellClassName: "w-full max-w-0" },
         cell: ({ getValue, row }) => {
           const subject = getValue();
           const ticket = row.original;

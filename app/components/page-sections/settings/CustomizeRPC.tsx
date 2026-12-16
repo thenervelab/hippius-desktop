@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 
 import { Button, Input } from "@/components/ui";
@@ -16,13 +16,12 @@ const TITLE = "RPC endpoint";
  */
 export default function CustomizeRPC() {
   const { current, failed, testing, saving, load, test, save } = useRpcEndpoint();
-  const [endpoint, setEndpoint] = useState("");
+  // What was typed; null while the field shows the saved one, so it is never
+  // drawn empty first.
+  const [typed, setTyped] = useState<string | null>(null);
+  const endpoint = typed ?? current ?? "";
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
-
-  useEffect(() => {
-    if (current !== null) setEndpoint(current);
-  }, [current]);
 
   const changed = endpoint !== current && endpoint.trim() !== "";
   const busy = saving || testing;
@@ -73,7 +72,7 @@ export default function CustomizeRPC() {
                 aria-label={TITLE}
                 value={endpoint}
                 onChange={(event) => {
-                  setEndpoint(event.target.value);
+                  setTyped(event.target.value);
                   setError(null);
                 }}
                 error={error}
@@ -86,7 +85,7 @@ export default function CustomizeRPC() {
                   variant="secondary"
                   size="xs"
                   onClick={() => {
-                    setEndpoint(current);
+                    setTyped(null);
                     setError(null);
                   }}
                   disabled={busy || !changed}

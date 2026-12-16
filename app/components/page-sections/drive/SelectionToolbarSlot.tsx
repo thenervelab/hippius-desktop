@@ -39,7 +39,7 @@ export function useSelectionToolbarSlot(): SelectionToolbarSlot | null {
 
 /**
  * The actions' side: takes the toolbar's line while `active`. Returns the
- * slot, or `null` on a page without one, where the actions float instead.
+ * slot, or `null` on a page without one, where no actions are drawn.
  *
  * A layout effect, so the toolbar's controls and the selection's swap in the
  * same paint.

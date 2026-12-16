@@ -12,7 +12,7 @@ vi.mock("@tauri-apps/api/event", () => tauri.event);
 import MicMeter from "../MicMeter";
 
 const calls = (cmd: string) => tauri.core.invoke.mock.calls.filter(([c]) => c === cmd).map(([, args]) => args);
-const lit = (container: HTMLElement) => container.querySelectorAll(".bg-\\[\\#30D158\\]").length;
+const lit = (container: HTMLElement) => container.querySelectorAll(".bg-drive-success").length;
 
 describe("the capture bar's microphone meter", () => {
   let generation = 0;

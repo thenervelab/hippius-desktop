@@ -158,7 +158,7 @@ describe("AccountRecoveryDialog — Signup branch after a refused seal", () => {
     await waitFor(() =>
       expect(store.get(activeRecoveryCheckAtom)).toEqual(unknownCheck)
     );
-    expect(screen.getByText("Check Your Connection")).toBeInTheDocument();
+    expect(screen.getByText("Check your connection")).toBeInTheDocument();
     expect(
       screen.queryByPlaceholderText("Create a Strong Password")
     ).not.toBeInTheDocument();

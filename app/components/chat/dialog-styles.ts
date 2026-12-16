@@ -1,5 +1,5 @@
 /**
- * Class recipes shared by the chat dialogs, shared by the chat dialogs so they look like every other
+ * Class recipes shared by the chat dialogs, so they look like every other
  * dialog in the app (and so the palette rules are applied in one place).
  */
 
@@ -23,7 +23,7 @@ export const dialogSecondaryButtonClassName =
 export const dialogContentClassName = "px-4 pb-4 pt-4 sm:px-4 sm:pb-4 sm:pt-4";
 
 export const dialogTitleClassName =
-  "mb-0 truncate text-[18px] font-medium leading-[22px] tracking-[-0.36px]";
+  "mb-0 truncate text-[18px] font-medium leading-[22px] tracking-[-0.36px] sm:text-[18px] sm:leading-[22px]";
 
 /**
  * A picker's result list: a fixed height of about six 40 px rows that scrolls,

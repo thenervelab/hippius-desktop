@@ -177,10 +177,11 @@ describe("a menu click stays in the menu", () => {
     );
   });
 
-  // The row still guards on the trigger, for the click that opens the menu.
+  // The row still guards on the trigger, for the click that opens the menu
+  // (`DriveRow.test.tsx` clicks it).
   it("the row does not treat the trigger as an open", () => {
-    const list = readFileSync(join(here, "../FolderList.tsx"), "utf8");
-    expect(list).toContain("action-menu-area");
+    const row = readFileSync(join(here, "../DriveRow.tsx"), "utf8");
+    expect(row).toContain("closest(`.${ROW_ACTION_AREA}`)");
   });
 });
 
