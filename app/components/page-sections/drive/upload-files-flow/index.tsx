@@ -30,13 +30,11 @@ import { UPLOAD_PROCESSING_TOAST_ID } from "@/lib/hooks/useUploadProcessing";
 interface FilePathInfo {
   path: string;
   name: string;
-  file?: File;
 }
 
 // ── Discriminated-union props ──────────────────────────────────────────────────
 
 interface BaseProps {
-  initialFiles?: FileList | null;
   initialPaths?: string[] | null;
 }
 
@@ -66,7 +64,7 @@ export type UploadFilesFlowProps = RootUploadProps | FolderUploadProps;
 // ── Component ──────────────────────────────────────────────────────────────────
 
 const UploadFilesFlow: FC<UploadFilesFlowProps> = (props) => {
-  const { initialFiles, initialPaths } = props;
+  const { initialPaths } = props;
   const isFolder = props.mode === "folder";
 
   const [revealFiles, setRevealFiles] = useState(false);
@@ -114,18 +112,6 @@ const UploadFilesFlow: FC<UploadFilesFlowProps> = (props) => {
   // ── Shared: populate file list from initial values ─────────────────────────
 
   useEffect(() => {
-    if (initialFiles && initialFiles.length > 0) {
-      const fileInfos = Array.from(initialFiles).map((file) => ({
-        path: "",
-        name: file.name,
-        file: file,
-      }));
-      setFiles(fileInfos);
-      if (fileInfos.length > 1) setRevealFiles(true);
-    }
-  }, [initialFiles]);
-
-  useEffect(() => {
     if (initialPaths && initialPaths.length > 0) {
       (async () => {
         try {
@@ -148,37 +134,22 @@ const UploadFilesFlow: FC<UploadFilesFlowProps> = (props) => {
   // ── Shared: add files from dropzone / dialog ──────────────────────────────
 
   const handleFiles = useCallback(
-    async (paths: string[], browserFiles?: File[]) => {
+    async (paths: string[]) => {
       try {
-        let newPathInfos: FilePathInfo[] = [];
-
-        if (paths.length > 0) {
-          newPathInfos = await Promise.all(
-            paths.map(async (path) => ({
-              path,
-              name: await basename(path),
-            })),
-          );
-        }
-
-        if (browserFiles && browserFiles.length > 0) {
-          const browserFileInfos = browserFiles.map((file) => ({
-            path: "",
-            name: file.name,
-            file: file,
-          }));
-          newPathInfos = [...newPathInfos, ...browserFileInfos];
-        }
+        const newPathInfos: FilePathInfo[] = await Promise.all(
+          paths.map(async (path) => ({
+            path,
+            name: await basename(path),
+          })),
+        );
 
         if (newPathInfos.length === 0) return;
 
         setFiles((prev) => {
           if (!prev.length) return newPathInfos;
 
-          const seen = new Set(prev.map((f) => f.path || f.name));
-          const unique = newPathInfos.filter(
-            (f) => !seen.has(f.path || f.name),
-          );
+          const seen = new Set(prev.map((f) => f.path));
+          const unique = newPathInfos.filter((f) => !seen.has(f.path));
           if (unique.length === 0) return prev;
 
           const combined = [...prev, ...unique];
@@ -202,40 +173,6 @@ const UploadFilesFlow: FC<UploadFilesFlowProps> = (props) => {
     [files],
   );
 
-  // ── Shared: write browser File objects to temp disk ────────────────────────
-
-  const writeBrowserFilesToDisk = async (
-    fileList: FilePathInfo[],
-  ): Promise<string[]> => {
-    const processedPaths: string[] = [];
-
-    const { tempDir } = await import("@tauri-apps/api/path");
-    const baseTmpDir = await tempDir();
-    const tmpDir = `${baseTmpDir}hippius_upload_${Date.now()}/`;
-
-    for (const fileInfo of fileList) {
-      if (fileInfo.file) {
-        try {
-          const arrayBuffer = await fileInfo.file.arrayBuffer();
-          const tempPath = `${tmpDir}${fileInfo.name}`;
-          const { writeFile: tauriWriteFile } =
-            await import("@tauri-apps/plugin-fs");
-          await tauriWriteFile(tempPath, new Uint8Array(arrayBuffer));
-          processedPaths.push(tempPath);
-        } catch (error) {
-          console.error(`Error processing file ${fileInfo.name}:`, error);
-          toast.error(
-            `Failed to process file: ${formatDisplayName(fileInfo.name)}`,
-          );
-        }
-      } else if (fileInfo.path) {
-        processedPaths.push(fileInfo.path);
-      }
-    }
-
-    return processedPaths;
-  };
-
   // ── Root-mode upload ───────────────────────────────────────────────────────
 
   const uploadFilesRoot = async () => {
@@ -258,13 +195,7 @@ const UploadFilesFlow: FC<UploadFilesFlowProps> = (props) => {
     toast.loading(`Preparing ${firstFileName} for upload...`, { id: toastId });
 
     try {
-      const processedPaths = await writeBrowserFilesToDisk(files);
-
-      if (processedPaths.length === 0) {
-        toast.error("No valid files to upload", { id: toastId });
-        setIsUploading(false);
-        return;
-      }
+      const filePaths = files.map((file) => file.path);
 
       toast.loading(`Adding ${firstFileName} to sync folder\u2026`, {
         id: toastId,
@@ -280,14 +211,14 @@ const UploadFilesFlow: FC<UploadFilesFlowProps> = (props) => {
         const failures = await uploadFilesToRemoteFolder(
           polkadotAddress as string,
           selectedFolderLabel,
-          processedPaths,
+          filePaths,
         );
-        reportRemoteUploadOutcome(processedPaths.length, failures);
+        reportRemoteUploadOutcome(filePaths.length, failures);
         setIsUploading(false);
         return;
       }
 
-      upload(processedPaths, { toastId }, selectedSyncPath ?? undefined);
+      upload(filePaths, { toastId }, selectedSyncPath ?? undefined);
     } catch (error) {
       console.error("Error preparing files:", error);
       toast.error(
@@ -342,15 +273,6 @@ const UploadFilesFlow: FC<UploadFilesFlowProps> = (props) => {
     );
 
     try {
-      // Reuse the shared helper for browser File → temp disk conversion
-      const processedPaths = await writeBrowserFilesToDisk(files);
-      if (processedPaths.length === 0) {
-        toast.error("No valid files to process", { id: loadingToastId });
-        setIsUploading(false);
-        unlisten();
-        return;
-      }
-
       const baseSyncPath =
         syncBasePath ||
         ((await getPrivateSyncPath(polkadotAddress ?? undefined))?.path ?? "");
@@ -364,7 +286,7 @@ const UploadFilesFlow: FC<UploadFilesFlowProps> = (props) => {
         failed: Array<{ name: string; error: string }>;
       }>("add_files", {
         syncPath: baseSyncPath,
-        filePaths: processedPaths,
+        filePaths: files.map((file) => file.path),
         subfolder: props.subfolder ?? null,
         forFolder: true,
       });
@@ -486,7 +408,7 @@ const UploadFilesFlow: FC<UploadFilesFlowProps> = (props) => {
               <div className="flex w-full flex-col gap-y-1 px-2 pb-1 font-medium text-grey-10 dark:text-white">
                 {files.slice(1).map((file, i) => (
                   <div
-                    key={file.path || file.name}
+                    key={file.path}
                     className="flex w-full items-center justify-between"
                   >
                     <div className="w-0 grow truncate">{file.name}</div>

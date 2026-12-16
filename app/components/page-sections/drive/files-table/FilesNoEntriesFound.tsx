@@ -1,14 +1,12 @@
 import NoEntriesFound from "@/components/ui/NoEntriesFound";
 import React, { useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { toast } from "sonner";
 import { BILLING_ROUTE } from "@/app/lib/routes";
 import { useStorageOverview } from "@/app/lib/hooks/api/useStorageOverview";
 import { getUploadBlockReason } from "@/app/components/page-sections/drive/uploadRoomState";
 import { NO_PLAN_RETENTION_DAYS } from "@/app/components/page-sections/drive/service-status/driveStatusBannerState";
 
 // Custom events for communicating with AddButton
-const HIPPIUS_DROP_EVENT = "hippius:file-drop";
 const HIPPIUS_OPEN_MODAL_EVENT = "hippius:open-modal";
 
 interface FilesNoEntriesFoundProps {
@@ -40,31 +38,6 @@ const FilesNoEntriesFound: React.FC<FilesNoEntriesFoundProps> = ({
   // else is actionable, so this CTA wins over upload and start-syncing.
   const showStorageFullVariant = isStorageFull;
   const isNoPlan = blockReason === "no-plan" || overview?.source === "none";
-  const handleFiles = useCallback(
-    (files: FileList) => {
-      if (files.length === 0) {
-        toast.error("No Files Found");
-        return;
-      }
-
-      if (!isSyncPathConfigured) {
-        toast.error("Please select a sync path before uploading.");
-        return;
-      }
-
-      if (typeof window !== "undefined") {
-        const event = new CustomEvent(HIPPIUS_DROP_EVENT, {
-          detail: { files },
-        });
-        window.dispatchEvent(event);
-        toast.success(
-          `${files.length} ${files.length === 1 ? "file" : "files"} ready to upload`,
-        );
-      }
-    },
-    [isSyncPathConfigured],
-  );
-
   const handlePrimaryClick = useCallback(() => {
     // Out of room, so send the user to the plans page. Checked FIRST so
     // the button copy matches the click destination even when sync isn't
@@ -114,14 +87,6 @@ const FilesNoEntriesFound: React.FC<FilesNoEntriesFoundProps> = ({
       ? "You need to select a sync path for your files before uploading."
       : "You currently do not have any entries uploaded to Hippius. Drop files here or use the button.";
 
-  const dragDescription = showStorageFullVariant
-    ? isNoPlan
-      ? "Subscribe to a plan to upload files"
-      : "Upgrade your plan to upload more files"
-    : !isSyncPathConfigured
-      ? "Please set up sync path first"
-      : "Drop files here to upload";
-
   const buttonText = showStorageFullVariant
     ? isNoPlan
       ? "Subscribe"
@@ -135,10 +100,8 @@ const FilesNoEntriesFound: React.FC<FilesNoEntriesFoundProps> = ({
       variant={showStorageFullVariant ? "noCredits" : "default"}
       title={title}
       description={description}
-      dragDescription={dragDescription}
       buttonText={buttonText}
       onButtonClick={handlePrimaryClick}
-      onFileDrop={showStorageFullVariant ? undefined : handleFiles}
       isLoading={isCheckingSyncPath}
       className="p-4 sm:p-8 2xl:p-16"
     />

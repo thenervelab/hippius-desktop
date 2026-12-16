@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useAtomValue } from "jotai";
 import { toast } from "sonner";
 
@@ -158,28 +158,9 @@ export function useDriveActions({
     urlFolderSource,
   ]);
 
-  // Handle file drop events
-  useEffect(() => {
-    const handleFileDrop = (event: Event) => {
-      const customEvent = event as CustomEvent;
-      if (customEvent.detail?.files && uploadFileRef.current) {
-        console.log(
-          "Handling files via global event",
-          customEvent.detail.files,
-        );
-        uploadFileRef.current.openWithFiles(customEvent.detail.files);
-      }
-    };
-
-    window.addEventListener("hippius:file-drop", handleFileDrop);
-    return () => {
-      window.removeEventListener("hippius:file-drop", handleFileDrop);
-    };
-  }, []);
-
   // Where a file dropped from the OS goes on this view (`OsDropHost`).
-  // Recent Files and the drive list ask which drive; inside a drive or a
-  // folder of one the drop goes there, local or remote alike.
+  // The drive list asks which drive; inside a drive or a folder of one the
+  // drop goes there, local or remote alike.
   const dropShowsDriveList =
     !(isNested || isRemoteRoot || isLocalDriveOpen) ||
     (showCurrentStartSyncingSelector && !isNested && !isRemoteRoot);
