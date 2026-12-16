@@ -18,6 +18,7 @@ import type { DriveSharing } from "@/app/lib/hooks/useOwnedDriveSharing";
 import { useSharedDrivesInPlan } from "@/app/lib/hooks/useSharedDrivesInPlan";
 import { BILLING_ROUTE } from "@/app/lib/routes";
 import { useWalletAuth } from "@/app/lib/wallet-auth-context";
+import { refuseSharedName } from "../folder-list/refuseSharedName";
 import { sharingGate } from "../share-dialog/shareDialogState";
 import type { ShareableDrive } from "./shareDrivePickerState";
 import ShareDrivePicker from "./ShareDrivePicker";
@@ -44,6 +45,7 @@ export default function ShareDriveFlow({
 
   const shareDrive = useCallback(
     (drive: ShareableDrive) => {
+      if (refuseSharedName({ folderName: drive.name, sharesItsName: drive.sharesItsName })) return;
       onClose();
       openShareDialog({ label: drive.label, folderName: drive.name });
     },
