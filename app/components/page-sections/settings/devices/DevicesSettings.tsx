@@ -44,8 +44,8 @@ export function accountDevicesQueryKey(accountId: string | null | undefined) {
 
 const SKELETON_ROWS = 3;
 
-/** A settings row whose icon sits under the panel's own. */
-const DEVICE_ROW_CLASS = cn(SETTING_ROW_CLASS, "pl-2.5");
+/** A settings row with an icon: the line above it starts at the words. */
+const DEVICE_ROW_CLASS = cn(SETTING_ROW_CLASS, "before:left-9");
 
 function DeviceIcon({ kind }: { kind: AccountDevice["kind"] }) {
   const Icon = kind === "phone" ? Smartphone : kind === "computer" ? Laptop : MonitorSmartphone;

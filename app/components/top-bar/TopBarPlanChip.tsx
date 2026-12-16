@@ -33,6 +33,9 @@ const TopBarPlanChip: React.FC = () => {
   });
   const action = getPlanActionView(overview?.planAction);
 
+  // A plan that could not be read is left out: any name here would be a guess.
+  if (isError && !overview) return null;
+
   return (
     <div
       className="flex h-9 min-w-[235px] shrink-0 items-center gap-3 rounded-lg border border-drive-method bg-grey-light-600 py-px pl-[9px] pr-px dark:border-drive-border dark:bg-drive-muted"
@@ -52,7 +55,7 @@ const TopBarPlanChip: React.FC = () => {
           />
         ) : (
           <span className="whitespace-nowrap font-mono text-[12px] font-medium uppercase leading-5 tracking-[-0.24px] text-[#1f51be] dark:text-drive-accent-link">
-            {getPlanHeading(planView, overview?.plan?.name)}
+            {planView === "none" ? "No plan" : getPlanHeading(planView, overview?.plan?.name)}
           </span>
         )}
       </span>

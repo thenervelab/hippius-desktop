@@ -89,6 +89,15 @@ describe("notification settings", () => {
     expect(toggle("Email notifications")).toHaveAttribute("aria-checked", "true");
   });
 
+  it("switches each email off, with the reason, while all of them are off", () => {
+    h.email.settings = { ...EMAIL, email_enabled: false };
+    render(<NotificationSection />);
+    const alerts = toggle("Low account balance alerts");
+    expect(alerts).toBeDisabled();
+    expect(alerts).toHaveAttribute("aria-checked", "false");
+    expect(screen.getAllByText("Turn on \u201cEmail notifications\u201d first.")).toHaveLength(3);
+  });
+
   // Saving then would send a stand-in and turn every email off.
   it("has no email switch to flip until the email settings were read", () => {
     h.email.settings = undefined;

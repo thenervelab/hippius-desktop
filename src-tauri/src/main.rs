@@ -28,6 +28,7 @@ pub mod finder_bridge;
 pub mod infra;
 mod ipc_guard;
 pub mod media_preview;
+mod navigation_guard;
 pub mod notifications;
 pub mod power;
 pub mod preview_archive;
@@ -392,6 +393,8 @@ fn main() {
             }
         }))
         .plugin(tauri_plugin_deep_link::init())
+        // No window loads anything but the app's own pages: see `navigation_guard`.
+        .plugin(crate::navigation_guard::plugin())
         // The tray icon's clicks reach Rust here, whatever state the webview
         // that made the icon is in (see `tray::panel::on_tray_icon_event`).
         .on_tray_icon_event(|app, event| crate::tray::panel::on_tray_icon_event(app, &event))

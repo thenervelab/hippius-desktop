@@ -9,6 +9,7 @@ import { ArrowRight, ChevronDown, ChevronUp } from "lucide-react";
 import ChartSquare from "@/components/ui/icons/ChartSquare";
 import { useStorageOverview } from "@/app/lib/hooks/api/useStorageOverview";
 import { BILLING_ROUTE } from "@/app/lib/routes";
+import { trimSizeZeros } from "@/app/lib/utils/formatBytes";
 import { storageCardCollapsedAtom } from "./sideBarAtoms";
 import { nextSkeletonState } from "@/lib/utils/skeletonGate";
 import { getPlanActionView } from "@/components/ui/plan-chip/planActionView";
@@ -23,6 +24,9 @@ import {
  * choice always wins.
  */
 export const SHORT_WINDOW_HEIGHT = 950;
+
+/** The most characters of "2.4 GB of 10 GB used" the card holds at full size. */
+const LONG_USAGE = 22;
 
 function useIsShortWindow(): boolean {
   const [short, setShort] = useState(false);
@@ -69,9 +73,17 @@ const SidebarStorageCard: React.FC<{ collapsed: boolean }> = ({ collapsed }) => 
   const used = overview
     ? getUsedBytesDisplay(overview.usedPending, overview.usedBytes)
     : null;
-  const usedLabel = used?.kind === "pending" ? "Updating…" : (overview?.usedDisplay ?? "");
-  const capacityLabel =
-    planView === "plan" && plan ? plan.storageDisplay : (overview?.totalDisplay ?? "");
+  const usedLabel = used?.kind === "pending" ? "Updating…" : trimSizeZeros(overview?.usedDisplay ?? "");
+  const capacityLabel = trimSizeZeros(
+    planView === "plan" && plan ? plan.storageDisplay : (overview?.totalDisplay ?? ""),
+  );
+  const noCapacity = overview?.source === "none";
+  const usage =
+    used?.kind === "pending"
+      ? usedLabel
+      : noCapacity
+        ? `${usedLabel} used`
+        : `${usedLabel} of ${capacityLabel} used`;
 
   let planLine: string;
   if (planView === "free") planLine = "Free plan";
@@ -99,7 +111,9 @@ const SidebarStorageCard: React.FC<{ collapsed: boolean }> = ({ collapsed }) => 
                   ? "Couldn\u2019t load storage"
                   : used?.kind === "pending"
                     ? usedLabel
-                    : `${usedLabel} of ${capacityLabel}`}
+                    : noCapacity
+                      ? usage
+                      : `${usedLabel} of ${capacityLabel}`}
               </span>
             ) : null}
           </span>
@@ -129,8 +143,17 @@ const SidebarStorageCard: React.FC<{ collapsed: boolean }> = ({ collapsed }) => 
           </p>
         ) : (
           <div className="flex flex-col gap-2">
-            <p className="text-[18px] font-medium leading-[21px] tracking-[-0.36px] text-drive-text">
-              {used?.kind === "pending" ? usedLabel : `${usedLabel} of ${capacityLabel} used`}
+            <p
+              className={cn(
+                "whitespace-nowrap font-medium leading-[21px] text-drive-text",
+                // One line always: the longest sizes ("999.99 GB of 999.99 GB
+                // used") take a smaller type rather than a second line.
+                usage.length > LONG_USAGE
+                  ? "text-[15px] tracking-[-0.3px]"
+                  : "text-[18px] tracking-[-0.36px]",
+              )}
+            >
+              {usage}
             </p>
             <p className="text-[14px] font-medium leading-[19px] tracking-[-0.28px] text-grey-dark-800 dark:text-drive-text-muted">
               {planLine}
