@@ -190,6 +190,8 @@ function StarredList() {
       <DriveRouteContext.Provider value={route}>
         <FileSelectionProvider>
           <div className="relative w-full px-3 pb-3">
+            {/* The top bar shows the page's name; the card says what is in it. */}
+            <h1 className="sr-only">{STARRED_TITLE}</h1>
             <SelectionToolbarProvider>
               <FilesPanel
                 title="Files"

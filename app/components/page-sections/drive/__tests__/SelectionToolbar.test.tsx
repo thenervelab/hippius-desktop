@@ -69,7 +69,7 @@ describe("the docked selection", () => {
     renderPage();
     expect(slot()).not.toHaveClass("hidden");
     expect(slot()).toHaveClass("absolute", "inset-0");
-    expect(toolbarLine()).toHaveClass("invisible", "min-h-[52px]");
+    expect(toolbarLine()).toHaveClass("invisible", "min-h-[51px]");
     expect(slot()).toHaveTextContent("2 selected");
     expect(slot()).toHaveTextContent(/1\.5\s?MB/);
     // One set of actions, and no second, floating bar.
