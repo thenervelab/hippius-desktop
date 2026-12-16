@@ -90,7 +90,7 @@ export default function StatusBadge({
   }
 
   return (
-    <span className="inline-flex h-5 shrink-0 items-center gap-1 rounded-full bg-drive-muted px-2">
+    <span className="inline-flex h-5 shrink-0 items-center gap-1 rounded-full bg-[#efefef] px-[7px] dark:bg-drive-raised">
       <Dot className={cfg.dotClass} />
       <span className="text-[10px] font-semibold leading-none tracking-[-0.2px] text-drive-text">
         {cfg.label}

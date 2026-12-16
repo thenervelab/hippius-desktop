@@ -19,8 +19,7 @@ const NotificationList: React.FC<NotificationListProps> = ({
 }) => {
   return (
     <div className="flex flex-col overflow-y-auto overflow-x-hidden h-full">
-      {/* Figma: inner list container gap=4, padding=4 */}
-      <div className="flex flex-col gap-1 p-1">
+      <div className="flex flex-col gap-0.5 p-1">
         {notifications.map((notification) => (
           <NotificationItem
             key={notification.id}

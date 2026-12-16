@@ -6,6 +6,7 @@ import {
   ChevronDown,
   ChevronRight,
   Download,
+  Eye,
   Folder,
   FolderInput,
   FolderOpen,
@@ -13,6 +14,7 @@ import {
   Link2,
   MonitorDown,
   Pencil,
+  Trash2,
   Users,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -223,8 +225,8 @@ export function useRowMenu({
                   <ChevronRight className="size-4" />
                 ),
                 itemTitle: folderExpansion.expanded
-                  ? "Collapse Folder"
-                  : "Expand Folder",
+                  ? "Collapse folder"
+                  : "Expand folder",
                 onItemClick: folderExpansion.onToggle,
                 disabled: itemDeleting,
               },
@@ -257,7 +259,7 @@ export function useRowMenu({
       // the drive's sync root, so every other item would act on the whole
       // drive folder.
       if (file.isDriveRoot) {
-        return menuGroups([...expandItems, ...openItems], starItem ? [starItem] : []);
+        return menuGroups([...openItems, ...expandItems], starItem ? [starItem] : []);
       }
 
       // Short groups with a divider between them, in the order every file
@@ -265,12 +267,12 @@ export function useRowMenu({
       // no divider.
       return menuGroups(
         [
-          ...expandItems,
           ...openItems,
+          ...expandItems,
           ...(!file.isFolder && isPreviewableFileName(file.name) && canPreview
             ? [
                 {
-                  icon: <Icons.Eye className="size-4" />,
+                  icon: <Eye className="size-4" />,
                   itemTitle: "View",
                   onItemClick: () =>
                     handleSetSelectedFile(file, previewSiblings),
@@ -560,7 +562,7 @@ export function useRowMenu({
           })(),
           {
             icon: <Icons.InfoCircle className="size-4" />,
-            itemTitle: `${file?.isFolder ? "Folder" : "File"} Details`,
+            itemTitle: `${file?.isFolder ? "Folder" : "File"} details`,
             onItemClick: () => localHandleShowFileDetails(file),
             disabled: itemDeleting,
           },
@@ -579,7 +581,7 @@ export function useRowMenu({
             ? []
             : [
                 {
-                  icon: <Icons.Trash className="size-4" />,
+                  icon: <Trash2 className="size-4" />,
                   itemTitle: !file.isAssigned
                     ? "Delete (Syncing in progress...)"
                     : itemDeleting

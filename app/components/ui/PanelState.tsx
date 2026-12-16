@@ -3,11 +3,11 @@ import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 /**
- * What a list on the Shared page says when it has no rows to show: nothing
- * there yet, or it could not load. An icon, a line, and the one thing to do,
- * centred in the list's own card.
+ * What a panel's list says when it has no rows to show: nothing there yet, or
+ * it could not load. An icon, a line, and the one thing to do, centred in the
+ * panel's body.
  */
-export default function SharedState({
+export default function PanelState({
   icon,
   tone = "default",
   title,
@@ -40,15 +40,12 @@ export default function SharedState({
       >
         {icon}
       </span>
-      <h3 id={titleId} className="text-body-02 text-drive-text">
+      <h3 id={titleId} className="text-body-03 text-drive-text">
         {title}
       </h3>
-      <p className="mt-1 max-w-sm text-body-03 text-drive-text-muted">{description}</p>
+      <p className="mt-1 max-w-sm text-body-04 text-drive-text-muted">{description}</p>
       {children ? <div className="mt-4">{children}</div> : null}
       {footer ? <div className="mt-4 text-body-04">{footer}</div> : null}
     </div>
   );
 }
-
-/** The card a shared list is drawn in. */
-export const SHARED_LIST_CARD = "overflow-hidden rounded-panel border border-drive-border bg-drive-surface shadow-bevel";
