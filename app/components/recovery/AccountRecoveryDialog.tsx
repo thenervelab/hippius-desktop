@@ -19,7 +19,6 @@ import {
 import { syncRequiresReauthAtom } from "@/app/lib/global-atoms/unpinAtoms";
 import { focusFirstControl } from "@/app/lib/utils/focus-first-control";
 import {
-  PassphraseStrength,
   checkRecoveryState,
   markRecoverySkipped,
   recoverMnemonic,
@@ -31,15 +30,14 @@ import {
   MnemonicField,
   RECOVERY_LINK_CLASS,
   RecoveryNote,
-  StrengthMeter,
-  errMessage,
+  NewPasswordFields,
   seedWordsFor,
   type SeedWords,
-  useLiveStrength,
+  useNewPassword,
   UNLOCK_PASSWORD_DOCS_URL,
 } from "./_shared";
-import { canSubmitPhraseRestore } from "./recoveryRotationLogic";
 import { cn } from "@/lib/utils";
+import { errorMessage } from "@/app/lib/utils/errorUtils";
 
 /**
  * A gate has no way out but its own buttons: the centred header draws no
@@ -122,18 +120,10 @@ const SignupBranch: React.FC<{
   onDone: () => void;
   onFailed: () => Promise<void>;
 }> = ({ onDone, onFailed }) => {
-  const [password, setPassword] = useState("");
-  const [confirm, setConfirm] = useState("");
-  const [strength, setStrength] = useState<PassphraseStrength | null>(null);
+  const newPassword = useNewPassword();
+  const { password } = newPassword;
   const [submitting, setSubmitting] = useState(false);
-  useLiveStrength(password, setStrength);
-
-  const mismatch = confirm.length > 0 && confirm !== password;
-  const canSubmit =
-    !submitting &&
-    strength?.acceptableForSubmit === true &&
-    !mismatch &&
-    password === confirm;
+  const canSubmit = !submitting && newPassword.ready;
 
   const handleSubmit = useCallback(async () => {
     if (!canSubmit) return;
@@ -143,7 +133,7 @@ const SignupBranch: React.FC<{
       toast.success("Unlock password set. Your account is now protected.");
       onDone();
     } catch (err) {
-      toast.error(`Could not set unlock password: ${errMessage(err)}`);
+      toast.error(`Could not set unlock password: ${errorMessage(err)}`);
       await onFailed().catch(() => {});
     } finally {
       setSubmitting(false);
@@ -175,19 +165,10 @@ const SignupBranch: React.FC<{
         Your files are encrypted with your recovery seed, not this password.
       </RecoveryNote>
 
-      <PasswordField
+      <NewPasswordFields
+        value={newPassword}
         label="Create unlock password"
-        value={password}
-        onChange={setPassword}
         placeholder="Create a strong password"
-      />
-      <StrengthMeter strength={strength} />
-      <PasswordField
-        label="Confirm password"
-        placeholder="Confirm your password"
-        value={confirm}
-        onChange={setConfirm}
-        errorMessage={mismatch ? "Passwords do not match." : undefined}
         onSubmit={handleSubmit}
       />
 
@@ -253,7 +234,7 @@ const UnlockBranch: React.FC<{ onDone: () => void }> = ({ onDone }) => {
     } catch (err) {
       // Rust words every refusal, the wrong password included
       // (`kind: "WrongUnlockPassword"`), so its message is shown as is.
-      setError(errMessage(err));
+      setError(errorMessage(err));
     } finally {
       setSubmitting(false);
     }
@@ -375,22 +356,12 @@ const PhraseRestoreForm: React.FC<{
   onBack: () => void;
 }> = ({ seedWords, onDone, onBack }) => {
   const [mnemonic, setMnemonic] = useState("");
-  const [next, setNext] = useState("");
-  const [confirm, setConfirm] = useState("");
-  const [strength, setStrength] = useState<PassphraseStrength | null>(null);
+  const newPassword = useNewPassword();
+  const next = newPassword.password;
   const [phraseError, setPhraseError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const setSyncRequiresReauth = useSetAtom(syncRequiresReauthAtom);
-  useLiveStrength(next, setStrength);
-
-  const mismatch = confirm.length > 0 && confirm !== next;
-  const canSubmit = canSubmitPhraseRestore({
-    submitting,
-    mnemonic,
-    next,
-    confirm,
-    strength,
-  });
+  const canSubmit = !submitting && mnemonic.trim().length > 0 && newPassword.ready;
 
   const handleSubmit = useCallback(async () => {
     if (!canSubmit) return;
@@ -408,7 +379,7 @@ const PhraseRestoreForm: React.FC<{
       }
       onDone();
     } catch (err) {
-      setPhraseError(errMessage(err));
+      setPhraseError(errorMessage(err));
     } finally {
       setSubmitting(false);
     }
@@ -427,20 +398,11 @@ const PhraseRestoreForm: React.FC<{
         placeholder={seedWords.placeholder}
         disabled={submitting}
       />
-      <PasswordField
+      <NewPasswordFields
+        value={newPassword}
         label="New unlock password"
-        value={next}
-        onChange={setNext}
         placeholder="Enter a strong password"
-      />
-      <StrengthMeter strength={strength} />
-      <PasswordField
-        label="Confirm password"
-        value={confirm}
-        onChange={setConfirm}
-        errorMessage={mismatch ? "Passwords do not match." : undefined}
         onSubmit={handleSubmit}
-        placeholder="Confirm your password"
       />
       <Button
         type="button"
