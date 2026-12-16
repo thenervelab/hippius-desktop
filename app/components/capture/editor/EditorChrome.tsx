@@ -30,13 +30,13 @@ export function SelectionBar({
 }) {
   const styled = annotation.kind !== "blur" && annotation.kind !== "pixelate";
   return (
-    <div role="toolbar" aria-label="Selected annotation" className={`${PILL} flex w-max max-w-[calc(100vw-2rem)] flex-wrap items-center justify-center gap-1 !rounded-[18px] px-1.5 py-1`}>
+    <div role="toolbar" aria-label="Selected annotation" className={`${PILL} flex w-max max-w-[calc(100vw-2rem)] flex-wrap items-center justify-center gap-1 !rounded-card px-1.5 py-1`}>
       {styled && (
         <>
           <ColourChoices color={color} onColor={onColor} compact />
-          <span className="mx-0.5 h-5 w-px shrink-0 bg-black-200" aria-hidden />
+          <span className="mx-0.5 h-5 w-px shrink-0 bg-drive-border" aria-hidden />
           <SizeChoices size={size} onSize={onSize} />
-          <span className="mx-0.5 h-5 w-px shrink-0 bg-black-200" aria-hidden />
+          <span className="mx-0.5 h-5 w-px shrink-0 bg-drive-border" aria-hidden />
         </>
       )}
       <button type="button" onClick={onDelete} className={ICON_BUTTON} aria-label="Delete" title="Delete (Backspace)">
@@ -85,7 +85,7 @@ export function ZoomPill({
         onClick={onFit}
         aria-label={fitted ? `Zoom ${Math.round(zoom * 100)}%, fitted to the window` : `Zoom ${Math.round(zoom * 100)}%. Fit to the window`}
         title={`Fit to the window (${modKey}0)`}
-        className={`h-8 min-w-[5.5rem] rounded-full px-2 text-[12px] font-medium tabular-nums text-grey-100 hover:bg-black-300 ${FOCUS}`}
+        className={`h-8 min-w-[5.5rem] rounded-full px-2 text-[12px] font-medium tabular-nums text-drive-text hover:bg-drive-raised ${FOCUS}`}
       >
         {zoomLabel(zoom, fitted)}
       </button>
@@ -113,9 +113,9 @@ export function saveLabel(context: Pick<EditorContext, "saveKind" | "savePrefere
   return SAVE_COPY_LABEL;
 }
 
-const SPLIT = `flex h-9 items-center justify-center gap-1.5 whitespace-nowrap bg-primary-50 text-[13px] font-medium text-grey-100 hover:bg-primary-60 disabled:opacity-50 disabled:hover:bg-primary-50 ${FOCUS}`;
+const SPLIT = `flex h-9 items-center justify-center gap-1.5 whitespace-nowrap bg-drive-accent text-[13px] font-medium text-drive-text hover:bg-drive-accent/90 disabled:opacity-50 disabled:hover:bg-drive-accent ${FOCUS}`;
 const MENU_ITEM =
-  "flex cursor-pointer select-none items-center rounded-[8px] px-2.5 py-2 text-[13px] font-medium text-grey-100 outline-none data-[highlighted]:bg-black-300";
+  "flex cursor-pointer select-none items-center rounded-lg px-2.5 py-2 text-[13px] font-medium text-drive-text outline-none data-[highlighted]:bg-drive-raised";
 
 /**
  * The top bar's right end: Copy image, then Save as a split button. The
@@ -157,7 +157,7 @@ export function SaveActions({
           type="button"
           onClick={() => onSave()}
           disabled={disabled}
-          className={`${SPLIT} px-4 ${offersChoice ? "rounded-l-[10px]" : "rounded-[10px]"}`}
+          className={`${SPLIT} px-4 ${offersChoice ? "rounded-l-field" : "rounded-field"}`}
           title={dirty ? `${label} (${modKey}S)` : "Nothing to save yet"}
         >
           {showSpinner && <Loader aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />}
@@ -170,7 +170,7 @@ export function SaveActions({
                 type="button"
                 aria-label="More ways to save"
                 title="More ways to save"
-                className={`${SPLIT} w-8 rounded-r-[10px] border-l border-primary-70/60`}
+                className={`${SPLIT} w-8 rounded-r-field border-l border-drive-on-accent/25`}
               >
                 <ChevronDown aria-hidden className="size-4" />
               </button>
@@ -180,7 +180,7 @@ export function SaveActions({
               <DropdownMenu.Content
                 align="end"
                 sideOffset={6}
-                className="z-[1003] min-w-[11rem] rounded-[12px] border border-black-200 bg-black-primary-bg p-1 shadow-[0_16px_40px_rgba(0,0,0,0.55)]"
+                className="dark z-[1003] min-w-[11rem] rounded-panel border border-drive-border bg-drive-overlay p-1 shadow-popover-strong"
               >
                 <DropdownMenu.Item className={MENU_ITEM} onSelect={() => onSave("copy")}>
                   {SAVE_COPY_LABEL}

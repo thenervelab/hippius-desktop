@@ -92,9 +92,10 @@ const NewFolderDialog: React.FC = () => {
   // Where it will land, said plainly under the field. The picker hides
   // itself when the account has only one drive, so without this the
   // dialog would not name the destination at all.
+  const driveName = destination?.driveName ?? destination?.label;
   const whereLabel = target?.parentPath
-    ? `${destination?.label ?? ""}/${target.parentPath}`.replace(/^\//, "")
-    : destination?.label;
+    ? `${driveName ?? ""}/${target.parentPath}`.replace(/^\//, "")
+    : driveName;
 
   return (
     <Dialog
