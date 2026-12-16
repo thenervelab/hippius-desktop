@@ -71,6 +71,12 @@ describe("nestFileMenu", () => {
     }
   });
 
+  it("keeps Open folder by View, where a list offers it", () => {
+    const [view, open] = nestFileMenu([item("View"), item("Open folder"), item("Rename")]);
+    expect([view.itemTitle, open.itemTitle]).toEqual(["View", "Open folder"]);
+    expect(open.separatorBefore).toBeFalsy();
+  });
+
   it("puts the file manager's item under Save on every platform", () => {
     // `revealMenuLabel` on macOS, Linux and Windows.
     for (const label of ["Reveal in Finder", "Show in folder", "Show in Explorer"]) {

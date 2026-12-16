@@ -152,8 +152,8 @@ describe("the home storage card states the plan, not its price", () => {
     expect(card).not.toMatch(/formatPlanPrice|plan\.amount|plan\.interval/);
   });
 
-  it("names the plan and the capacity it grants", () => {
-    expect(card).toContain("getCapacitySourceLabel");
+  // The plan's name is in the top bar, over this card.
+  it("says the capacity the plan grants", () => {
     expect(card).toContain("overview.totalDisplay");
   });
 
