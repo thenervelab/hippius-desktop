@@ -77,6 +77,14 @@ export function shownMenuItems(items: ActionItem[], fileMenu: boolean): ActionIt
 }
 
 /**
+ * For the content of a menu: a click inside it is never also a click on what
+ * the menu sits in. The content is portalled, but React bubbles its events
+ * through the React tree, so without this the click reached the row that owns
+ * the menu and opened the drive under the dialog just asked for.
+ */
+export const keepClickInMenu = (event: React.MouseEvent) => event.stopPropagation();
+
+/**
  * One row of the menu. Disabled items keep their normal colours (dimmed by
  * the primitive) and lose only the interactive affordances.
  */
@@ -95,9 +103,7 @@ function ActionMenuItem({ item }: { item: ActionItem }) {
   if (item.isLink && item.href) {
     return (
       <DropdownMenuItem asChild className={className}>
-        <Link href={item.href} onClick={(e) => e.stopPropagation()}>
-          {itemContent}
-        </Link>
+        <Link href={item.href}>{itemContent}</Link>
       </DropdownMenuItem>
     );
   }
@@ -108,16 +114,9 @@ function ActionMenuItem({ item }: { item: ActionItem }) {
     <div title={item.tooltip}>
       <DropdownMenuItem
         onClick={(e) => {
-          // Choosing a menu item is never also a click on whatever the menu
-          // sits inside.
-          //
-          // The menu content is portalled, but React bubbles synthetic events
-          // through the REACT tree rather than the DOM one, so without this
-          // the click reached the row that owns the trigger. On the folder
-          // list that row opens the drive, so every action appeared to "just
-          // open the folder": Pause ran, and the navigation immediately
-          // replaced the dialog it had opened.
-          e.stopPropagation();
+          // Radix keeps a disabled item from being chosen, not from being
+          // clicked by code or an assistive tool.
+          if (item.disabled) return;
           item.onItemClick?.(e);
         }}
         className={className}
@@ -195,7 +194,7 @@ const TableActionMenu = memo(function TableActionMenu({
       >
         {children}
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
+      <DropdownMenuContent align="end" onClick={keepClickInMenu}>
         {dropdownTitle && (
           <div className={cn(MENU_GROUP_LABEL_CLASS, "pt-1")}>{dropdownTitle}</div>
         )}

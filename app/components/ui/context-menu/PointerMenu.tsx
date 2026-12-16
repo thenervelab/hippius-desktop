@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef } from "react";
 
 import {
   ActionMenuItems,
+  keepClickInMenu,
   shownMenuItems,
   type ActionItem,
 } from "@/app/components/ui/alt-table/TableActionMenu";
@@ -65,6 +66,7 @@ export default function PointerMenu({
           event.preventDefault();
           if (opener.current?.isConnected) opener.current.focus({ preventScroll: true });
         }}
+        onClick={keepClickInMenu}
         onContextMenu={(event) => event.preventDefault()}
       >
         <ActionMenuItems items={shown} />
