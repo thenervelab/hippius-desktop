@@ -13,7 +13,11 @@ import ChangeRecoveryPasswordDialog from "@/components/recovery/ChangeRecoveryPa
 import SetRecoveryPasswordDialog from "@/components/recovery/SetRecoveryPasswordDialog";
 import { seedWordsFor } from "@/components/recovery/_shared";
 import { checkRecoveryState } from "@/app/lib/utils/recovery";
-import type { RecoveryCheck } from "@/app/lib/global-atoms/recoveryAtoms";
+import { useSetAtom } from "jotai";
+import {
+  activeRecoveryCheckAtom,
+  type RecoveryCheck,
+} from "@/app/lib/global-atoms/recoveryAtoms";
 import { cn } from "@/lib/utils";
 
 interface SecurityRowProps {
@@ -76,6 +80,7 @@ const RecoveryPhraseSettings: React.FC = () => {
   // Mirror of `hasServerBlob` readable from async handlers without a stale
   // closure, so a click that lands mid-probe still falls back correctly.
   const hasServerBlobRef = useRef(false);
+  const setRecoveryCheck = useSetAtom(activeRecoveryCheckAtom);
 
   // Rust answers a failed server probe with `recommendedFlow: "unknown"`
   // and `hasServerBlob: false` rather than throwing, so an offline check
@@ -144,7 +149,15 @@ const RecoveryPhraseSettings: React.FC = () => {
   const handleUnlockPasswordAction = async () => {
     let serverBlob = hasServerBlobRef.current;
     try {
-      serverBlob = adoptRecoveryState(await checkRecoveryState());
+      const check = await checkRecoveryState();
+      // This computer's key is locked and the server holds no copy: setting
+      // a password needs that key open first, so open the unlock dialog
+      // (which also offers the recovery seed) instead of the Set form.
+      if (check.recommendedFlow === "unlock_local") {
+        setRecoveryCheck(check);
+        return;
+      }
+      serverBlob = adoptRecoveryState(check);
     } catch {
       // Network hiccup — keep the last-known state.
     }

@@ -24,6 +24,7 @@ import {
   recoverMnemonic,
   restoreWithMnemonic,
   sealAndUploadMnemonic,
+  unlockWithLocalPassword,
 } from "@/app/lib/utils/recovery";
 import {
   PasswordField,
@@ -50,7 +51,8 @@ const PRIMARY_BUTTON_CLASS = cn(
 /**
  * Blocking recovery dialog shown after OAuth login when the backend
  * signals the account needs password setup (`signup`), password entry
- * (`unlock`), or a network-retry (`unknown`). The `proceed` branch is
+ * (`unlock`, or `unlock_local` when only this computer holds the key), or a
+ * network-retry (`unknown`). The `proceed` branch is
  * a fast-path that calls `mark_recovery_skipped` and auto-closes — the
  * user sees nothing.
  *
@@ -96,6 +98,8 @@ const BranchRouter: React.FC<{
       return <SignupBranch onDone={onDone} onFailed={onRetry} />;
     case "unlock":
       return <UnlockBranch onDone={onDone} />;
+    case "unlock_local":
+      return <LocalUnlockBranch onDone={onDone} />;
     case "proceed":
       return <ProceedBranch onDone={onDone} />;
     case "unknown":
@@ -376,6 +380,153 @@ const UnlockBranch: React.FC<{ onDone: () => void }> = ({ onDone }) => {
             >
               {submitting ? "Unlocking…" : "Unlock"}
             </Button>
+          </div>
+        </>
+      )}
+    </FramedDialog>
+  );
+};
+
+// ---------------------------------------------------------------------------
+// Unlock local — no copy on the server; open this computer's saved key
+// ---------------------------------------------------------------------------
+
+const LocalUnlockBranch: React.FC<{ onDone: () => void }> = ({ onDone }) => {
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [showForgot, setShowForgot] = useState(false);
+  // A forgotten password leaves the recovery seed as the only way back in
+  // (Rust proves it before anything is replaced), so the dialog keeps it.
+  const [showPhraseRestore, setShowPhraseRestore] = useState(false);
+  const forgotId = useId();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const setSyncRequiresReauth = useSetAtom(syncRequiresReauthAtom);
+  const { polkadotAddress, authType } = useWalletAuth();
+  const seedWords = seedWordsFor(authType);
+
+  const canSubmit = !submitting && password.length > 0 && !!polkadotAddress;
+
+  const handleSubmit = useCallback(async () => {
+    if (!canSubmit || !polkadotAddress) return;
+    setSubmitting(true);
+    setError(null);
+    try {
+      await unlockWithLocalPassword(polkadotAddress, password);
+      setSyncRequiresReauth(false);
+      toast.success("Account unlocked.");
+      onDone();
+    } catch (err) {
+      // Rust words every refusal (wrong password, a key that isn't this
+      // account's, nothing saved here), so its message is shown as is.
+      setError(errMessage(err));
+    } finally {
+      setSubmitting(false);
+    }
+  }, [canSubmit, polkadotAddress, password, onDone, setSyncRequiresReauth]);
+
+  // Cancel leaves sync waiting for this password. Raise the banner so its
+  // button can bring this dialog back (Rust re-decides the flow).
+  const handleCancel = useCallback(() => {
+    setSyncRequiresReauth(true);
+    onDone();
+  }, [onDone, setSyncRequiresReauth]);
+
+  useEffect(() => {
+    if (!error || submitting) return;
+    const input = inputRef.current;
+    if (!input) return;
+    input.focus();
+    input.select();
+  }, [error, submitting]);
+
+  return (
+    <FramedDialog
+      open
+      onClose={() => {}}
+      preventClose
+      title={showPhraseRestore ? "Restore Access" : "Unlock Your Account"}
+      icon={
+        showPhraseRestore ? (
+          <Icons.Key className="size-5 text-white" />
+        ) : (
+          <Icons.LockClosed className="size-5 text-white" />
+        )
+      }
+      maxWidth="max-w-[680px]"
+    >
+      {showPhraseRestore ? (
+        <PhraseRestoreForm
+          seedWords={seedWords}
+          onDone={onDone}
+          onBack={() => setShowPhraseRestore(false)}
+        />
+      ) : (
+        <>
+          <p className="mb-5 text-center text-sm text-[#7D7D7D] dark:text-grey-dark-600">
+            Enter the password you use to unlock Hippius on this computer.
+          </p>
+          <div className="flex flex-col gap-4">
+            <PasswordField
+              label="Password"
+              value={password}
+              onChange={(v) => {
+                setPassword(v);
+                setError(null);
+              }}
+              errorMessage={error ?? undefined}
+              onSubmit={handleSubmit}
+              placeholder="Enter your password"
+              autoComplete="current-password"
+              inputRef={inputRef}
+              autoFocus
+              readOnly={submitting}
+            />
+            <button
+              type="button"
+              aria-expanded={showForgot}
+              aria-controls={forgotId}
+              className="self-start text-xs text-grey-50 underline hover:text-grey-30 dark:text-grey-dark-600 dark:hover:text-grey-dark-500"
+              onClick={() => setShowForgot((v) => !v)}
+            >
+              Forgot your password?
+            </button>
+            {showForgot && (
+              <div
+                id={forgotId}
+                className="flex flex-col gap-2 rounded-lg border border-primary-80 bg-primary-95 p-3 dark:border-primary-80/40 dark:bg-primary-50/10"
+              >
+                <p className="text-xs text-primary-40 dark:text-grey-dark-600">
+                  We never see this password, so we can&apos;t reset it. If you
+                  have your recovery seed, you can use it to set a new one.
+                </p>
+                <button
+                  type="button"
+                  className={LINK_BUTTON_CLASS}
+                  onClick={() => setShowPhraseRestore(true)}
+                >
+                  Use your recovery seed
+                </button>
+              </div>
+            )}
+            <Button
+              variant="primary"
+              size="auto"
+              onClick={handleSubmit}
+              disabled={!canSubmit}
+              loading={submitting}
+              className={PRIMARY_BUTTON_CLASS}
+            >
+              {submitting ? "Unlocking…" : "Unlock"}
+            </Button>
+            <button
+              type="button"
+              onClick={handleCancel}
+              disabled={submitting}
+              className="self-center text-sm font-medium text-primary-50 underline hover:no-underline dark:text-primary-brand-dark"
+            >
+              Cancel
+            </button>
           </div>
         </>
       )}

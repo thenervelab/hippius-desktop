@@ -12,8 +12,12 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import "@testing-library/jest-dom";
 
+import { getDefaultStore } from "jotai";
 import RecoveryPhraseSettings from "../RecoveryPhraseSettings";
-import type { RecoveryCheck } from "@/app/lib/global-atoms/recoveryAtoms";
+import {
+  activeRecoveryCheckAtom,
+  type RecoveryCheck,
+} from "@/app/lib/global-atoms/recoveryAtoms";
 
 const recoveryMocks = vi.hoisted(() => ({
   checkRecoveryState: vi.fn(),
@@ -87,6 +91,28 @@ beforeEach(() => {
 });
 
 describe("RecoveryPhraseSettings — Unlock Password row", () => {
+  // Key locked on this computer, nothing on the server: "Set" would try to
+  // seal a key it cannot open, so the row opens the unlock dialog instead.
+  it("opens the unlock dialog when only this computer's locked key exists", async () => {
+    await renderWithNoBlobAtMount();
+    const localCheck: RecoveryCheck = {
+      hasServerBlob: false,
+      hasLocalMnemonic: true,
+      canDecryptLocal: false,
+      updatedAt: null,
+      recommendedFlow: "unlock_local",
+    };
+    recoveryMocks.checkRecoveryState.mockResolvedValueOnce(localCheck);
+
+    fireEvent.click(screen.getByRole("button", { name: "Set Unlock Password" }));
+
+    await waitFor(() =>
+      expect(getDefaultStore().get(activeRecoveryCheckAtom)).toEqual(localCheck)
+    );
+    expect(screen.queryByTestId("set-dialog")).not.toBeInTheDocument();
+    getDefaultStore().set(activeRecoveryCheckAtom, null);
+  });
+
   it("re-probes at click time and opens the change dialog when a blob appeared since mount", async () => {
     await renderWithNoBlobAtMount();
     recoveryMocks.checkRecoveryState.mockResolvedValueOnce(check(true));

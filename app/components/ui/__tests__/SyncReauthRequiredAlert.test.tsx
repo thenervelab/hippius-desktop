@@ -170,6 +170,19 @@ describe("SyncReauthRequiredAlert", () => {
     expect(pushMock).not.toHaveBeenCalled();
   });
 
+  it("oauth user with only this computer's saved key (unlock_local): opens the password dialog, not the login form", async () => {
+    authState.authType = "oauth";
+    const check = makeCheck("unlock_local", false);
+    checkRecoveryStateMock.mockResolvedValue(check);
+    const store = renderBanner();
+
+    fireEvent.click(screen.getByRole("button", { name: /enter unlock password/i }));
+
+    await waitFor(() => expect(store.get(activeRecoveryCheckAtom)).toEqual(check));
+    expect(pushMock).not.toHaveBeenCalled();
+    expect(store.get(syncRequiresReauthAtom)).toBe(true);
+  });
+
   it("oauth user with a failed probe (unknown): opens the retry dialog, not the login form", async () => {
     authState.authType = "oauth";
     const check = makeCheck("unknown");

@@ -726,8 +726,7 @@ pub struct MigrationFlowResult {
 #[tauri::command]
 pub async fn start_migration_flow(state: tauri::State<'_, crate::app_state::AppState>, account_id: String) -> Result<MigrationFlowResult> {
     let account_id = state.require_session_account(&account_id)?;
-    let pool = state.pool()?;
-    let config = crate::sync::config::get_hcfs_config_internal(pool, &account_id).await?;
+    let config = crate::sync::config::session_hcfs_config(&state, &account_id).await?;
 
     if config.has_password {
         Ok(MigrationFlowResult {

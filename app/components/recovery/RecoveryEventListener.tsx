@@ -84,7 +84,9 @@ const RecoveryEventListener: React.FC = () => {
   // trapping them behind the non-dismissable connection-retry modal
   // blocked the whole app for nothing (PR #124 review). `unlock`/`signup`
   // stay auth-type-blind: both are genuinely actionable for mnemonic
-  // users too (an unlock password set in settings).
+  // users too (an unlock password set in settings). `unlock_local` is
+  // OAuth-only for the same reason as `unknown`: a mnemonic user gets back
+  // in with their seed phrase, not a password they may never have chosen.
   useEffect(() => {
     if (current !== null) return;
     let cancelled = false;
@@ -100,7 +102,8 @@ const RecoveryEventListener: React.FC = () => {
           const adopt =
             check.recommendedFlow === "unlock" ||
             check.recommendedFlow === "signup" ||
-            (check.recommendedFlow === "unknown" &&
+            ((check.recommendedFlow === "unknown" ||
+              check.recommendedFlow === "unlock_local") &&
               authTypeRef.current === "oauth");
           if (adopt) {
             // Functional write so a dialog opened AFTER mount but before

@@ -33,6 +33,7 @@ import { invoke } from "@tauri-apps/api/core";
 import {
   getHcfsConfig,
   saveHcfsConfig,
+  hcfsSetupFailureMessage,
 } from "@/app/lib/utils/hcfsConfigUtils";
 import { HcfsSetupDialog } from "./HcfsSetupDialog";
 import {
@@ -489,7 +490,7 @@ function openTarget(row: FolderRow): string {
       setPendingAction(null);
     } catch (err) {
       console.error("Failed to save HCFS config:", err);
-      toast.error("Sync setup failed. Please try again.");
+      toast.error(hcfsSetupFailureMessage(err));
     }
   };
 

@@ -26,7 +26,7 @@ Deeper detail for individual subsystems lives in the sibling rules files: `sync-
 
   `tests/drive_quota_enforcement.rs` covers the gate end to end against a mocked hcfs-server + Drive API + indexer, including the case that shipped: Drive API says no plan, indexer says 60 GiB, server says yes → allowed. The credit-era `eligibility_enforcement.rs` cannot: its mock serves no `/can_upload`, so every Drive action there falls open by design.
 - **`api/`** — HTTP clients: `client.rs` (generic Hippius API client), `indexer.rs`.
-- **`crypto/`** — Encryption at rest: `store.rs` (HKDF-SHA256 key derivation, ChaCha20-Poly1305 AEAD, `migrate_if_needed` for transparent plaintext→encrypted migration of sub-account seed phrases).
+- **`crypto/`** — Encryption at rest: `store.rs` (HKDF-SHA256 key derivation, ChaCha20-Poly1305 AEAD, `migrate_if_needed` encrypts this account's plaintext `hcfs_config.drive_password` row, owner-scoped, and its UPDATE re-asserts the version it read so a row a concurrent save already encrypted is never wrapped twice; `has_plaintext_drive_password` is its matching probe).
 - **Removed Wallet tables stay on disk**: `local_wallets` (password-encrypted wallet phrases), `address_book` and `bridge_transactions` in `~/.hippius/hippius.db` are no longer created, migrated or read, and must never be dropped or rewritten: they hold users' keys from the removed Wallet page. `existing_wallet_tables_are_left_untouched` in `utils/schema.rs` pins it.
 - **`shares/`**, **`shared_drives/`** — Encrypted share links and cross-account member drives. See `shares-and-shared-drives.md`.
 - **`recovery.rs`**, **`recovery_proof.rs`**, **`recovery_binding.rs`** — See `auth-recovery.md`.

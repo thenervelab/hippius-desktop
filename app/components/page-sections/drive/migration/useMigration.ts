@@ -5,7 +5,7 @@ import { errorMessage } from "@/lib/utils/errorUtils";
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { toast } from "sonner";
-import { saveHcfsConfig } from "@/lib/utils/hcfsConfigUtils";
+import { hcfsSetupFailureMessage, saveHcfsConfig } from "@/lib/utils/hcfsConfigUtils";
 import { migrationCheckAtom, migrationLockAtom, migrationProgressAtom, RESET_MIGRATION_CHECK_STATE } from "@/lib/global-atoms/migrationAtoms";
 import { appStore } from "@/lib/store/jotaiStore";
 import { useWalletAuth } from "@/app/lib/wallet-auth-context";
@@ -289,6 +289,7 @@ export function useMigration(): UseMigrationReturn {
         await launchServerMigration(pendingAccountId);
       } catch (err) {
         console.error("[Migration] Setup failed:", err);
+        toast.error(hcfsSetupFailureMessage(err));
         setIsSettingUp(false);
         setCurrentStep("prompt");
       }

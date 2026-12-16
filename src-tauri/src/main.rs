@@ -22,6 +22,8 @@ pub mod console_access;
 pub mod crypto;
 pub mod devices;
 pub mod diagnostics;
+#[cfg(test)]
+mod drive_password_journeys;
 pub mod error;
 #[cfg(any(unix, windows))]
 pub mod finder_bridge;
@@ -52,7 +54,7 @@ pub mod vpn;
 pub mod webview_refresh;
 
 use crate::auth::login::{login_with_mnemonic, validate_mnemonic};
-use crate::auth::logout::logout_full;
+use crate::auth::logout::{logout_full, sign_out_check};
 use crate::auth::oauth::{complete_oauth_flow, parse_oauth_deep_link, start_oauth_flow};
 use crate::auth::session_restore::{is_token_valid, restore_session};
 use crate::auth::ssh_keys::{create_ssh_key, delete_ssh_key, list_ssh_keys};
@@ -93,7 +95,7 @@ use crate::notifications::crud::{
 use crate::notifications::settings::{get_notification_settings, update_notification_settings};
 use crate::recovery::{
     change_recovery_password, check_recovery_state, has_pending_rotation, mark_recovery_skipped, recover_mnemonic, reset_unlock_password,
-    restore_with_mnemonic, resume_recovery_password_rotation, seal_and_upload_mnemonic,
+    restore_with_mnemonic, resume_recovery_password_rotation, seal_and_upload_mnemonic, unlock_with_local_password,
 };
 use crate::recovery_binding::{cancel_account_recovery, list_recoverable_accounts, recover_account_files};
 use crate::sync::cloud_drive::create_cloud_drive;
@@ -693,6 +695,7 @@ fn main() {
             validate_recovery_password,
             check_recovery_state,
             recover_mnemonic,
+            unlock_with_local_password,
             seal_and_upload_mnemonic,
             mark_recovery_skipped,
             change_recovery_password,
@@ -783,6 +786,7 @@ fn main() {
             // Session lifecycle (Rust-managed; frontend gets data via these high-level commands)
             restore_session,
             logout_full,
+            sign_out_check,
             is_token_valid,
             get_tray_menu_data,
             // Tray popover panel (replaces the native tray menu)

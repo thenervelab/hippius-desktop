@@ -54,7 +54,7 @@ pub(crate) fn rehydrate_full_session(state: &crate::app_state::AppState, mnemoni
     let mut auth = state.auth.lock()?;
     auth.capabilities = crate::auth::state::AuthCapabilities::Full;
     auth.sr25519_pair = Some(sr25519_pair);
-    auth.substrate_address = Some(substrate_address.clone());
+    auth.set_active_address(&substrate_address);
     auth.eth_address = Some(eth_address.clone());
     auth.mnemonic = Some(mnemonic);
 

@@ -95,10 +95,13 @@ pub(crate) async fn seed_hcfs_server_url_if_missing(pool: &SqlitePool, account_i
 /// - `Unlock` — server blob exists but no usable local mnemonic (fresh
 ///   device returning user, or a local file we can't decrypt). User
 ///   sees "enter your recovery password".
-/// - `Proceed` — local mnemonic is already present and either openable
-///   with a server blob already in place, or unopenable (so sealing it
-///   is unsafe). Nothing to do; the dialog auto-skips and marks the gate
-///   resolved.
+/// - `UnlockLocal` — the local mnemonic is on this computer but cannot be
+///   opened without a password, and the server definitively holds no blob.
+///   The user types the password the local file is sealed with (their drive
+///   / recovery password) and [`unlock_with_local_password`] opens it.
+/// - `Proceed` — local mnemonic is already present and openable, with a
+///   server blob already in place or the probe failed. Nothing to do; the
+///   dialog auto-skips and marks the gate resolved.
 /// - `Unknown` — the server status check failed (network / auth). FE
 ///   shows a retry prompt; we never silently fall through to `Signup`
 ///   because that would upload a fresh blob and overwrite whatever
@@ -108,6 +111,7 @@ pub(crate) async fn seed_hcfs_server_url_if_missing(pool: &SqlitePool, account_i
 pub enum RecoveryFlow {
     Signup,
     Unlock,
+    UnlockLocal,
     Proceed,
     Unknown,
 }
@@ -162,7 +166,10 @@ fn has_local_mnemonic(account_id: &str) -> bool {
 /// 2. `hcfs_config.drive_password` is plaintext (`encryption_version = 0`).
 ///    In that state, `get_drive_password(..., None)` succeeds and Stage 2 of
 ///    `sync::mnemonic::get_mnemonic_for_account` opens the master file on its
-///    own.
+///    own. That state is transient: Stage 2 seals the row as it opens the
+///    master, and sign-out seals it too, so after either this returns false
+///    and the device takes the Unlock route (`UnlockLocal` when the server
+///    holds no copy).
 ///
 /// Returns false for the canonical OAuth-returning-device state: no cached
 /// mnemonic + drive_password encrypted under the mnemonic-derived key. In
@@ -170,7 +177,7 @@ fn has_local_mnemonic(account_id: &str) -> bool {
 /// drive_password, needs drive_password to decrypt the master file), so the
 /// recovery flow must route to `Unlock` and let the user supply the password
 /// explicitly rather than silently proceeding into a dead-end.
-async fn can_decrypt_local_mnemonic(state: &tauri::State<'_, crate::app_state::AppState>, account_id: &str, pool: &SqlitePool) -> bool {
+async fn can_decrypt_local_mnemonic(state: &crate::app_state::AppState, account_id: &str, pool: &SqlitePool) -> bool {
     if let Ok(auth) = state.auth.lock()
         && auth.substrate_address.as_deref() == Some(account_id)
         && auth.mnemonic.is_some()
@@ -178,6 +185,20 @@ async fn can_decrypt_local_mnemonic(state: &tauri::State<'_, crate::app_state::A
         return true;
     }
     drive_password_is_plaintext(pool, account_id).await
+}
+
+/// The two local inputs of [`decide_recovery_flow`]: is there a
+/// `master_enc_mnemonic.json` for the account, and can it be opened without
+/// asking the user? With no local file there is nothing to open, so the
+/// second answer is `true` (the decision table ignores it there).
+async fn local_mnemonic_facts(state: &crate::app_state::AppState, account_id: &str, pool: &SqlitePool) -> (bool, bool) {
+    let local = has_local_mnemonic(account_id);
+    let can_decrypt = if local {
+        can_decrypt_local_mnemonic(state, account_id, pool).await
+    } else {
+        true
+    };
+    (local, can_decrypt)
 }
 
 /// Is `hcfs_config.drive_password` stored in its pre-unification plaintext
@@ -221,12 +242,7 @@ pub(crate) async fn check_recovery_state_inner(state: &tauri::State<'_, crate::a
     let short = crate::console_access::short_ss58(&account_id);
     debug!(account = %short, "recovery: checking recovery state (probing server for sealed mnemonic blob)");
 
-    let local = has_local_mnemonic(&account_id);
-    let can_decrypt = if local {
-        can_decrypt_local_mnemonic(state, &account_id, pool).await
-    } else {
-        true
-    };
+    let (local, can_decrypt) = local_mnemonic_facts(state, &account_id, pool).await;
     let (has_server_blob, updated_at) = probe_server_blob(state).await;
 
     let recommended_flow = decide_recovery_flow(local, can_decrypt, has_server_blob);
@@ -237,7 +253,7 @@ pub(crate) async fn check_recovery_state_inner(state: &tauri::State<'_, crate::a
         can_decrypt_local = can_decrypt,
         has_server_blob = ?has_server_blob,
         flow = ?recommended_flow,
-        "recovery: state decided (Signup=will upload blob, Unlock=will download blob, Proceed=local is authoritative, Unknown=probe failed)"
+        "recovery: state decided (Signup=will upload blob, Unlock=will download blob, UnlockLocal=will open this computer's copy, Proceed=local is authoritative, Unknown=probe failed)"
     );
 
     Ok(RecoveryCheck {
@@ -270,10 +286,13 @@ pub(crate) async fn check_recovery_state_inner(state: &tauri::State<'_, crate::a
 ///   local=true,  decryptable, blob=true/None
 ///                                         → Proceed (local is authoritative)
 ///   local=true,  !decryptable, blob=Some(false)
-///                                         → Proceed (unopenable AND definitively nothing
-///                                                     to unlock — sealing it is unsafe:
-///                                                     Signup would seal a master that
-///                                                     can't reproduce the folder keys)
+///                                         → UnlockLocal (nothing on the server, but the
+///                                                     file on this computer opens with the
+///                                                     user's password. Not Signup: that
+///                                                     would seal a master it cannot open.
+///                                                     Not Proceed: gate `Skipped` sends
+///                                                     `ensure_sync_mnemonic` into
+///                                                     `MasterMnemonicUnrecoverable`)
 ///   local=true,  !decryptable, blob=None  → Unknown (probe failed on the OAuth
 ///                                                     returning-device shape; the server
 ///                                                     may well hold the blob, so the FE
@@ -285,7 +304,7 @@ pub(crate) async fn check_recovery_state_inner(state: &tauri::State<'_, crate::a
 ///                                                     overwrites server state)
 ///
 /// The legacy `Signup` arm is gated on `can_decrypt`: an undecryptable
-/// local file stays on `Proceed` because `seal_and_upload_mnemonic`
+/// local file goes to `UnlockLocal` because `seal_and_upload_mnemonic`
 /// would otherwise fall through to a freshly-minted master and either
 /// trip `validate_master_against_existing_folders` or corrupt recovery
 /// state.
@@ -299,8 +318,8 @@ pub(crate) async fn check_recovery_state_inner(state: &tauri::State<'_, crate::a
 // The two `Signup` arms are distinct decision-table rows, not an accidental
 // duplicate: `(true, true, Some(false))` seals an EXISTING legacy mnemonic
 // while `(false, _, Some(false))` mints a first-time one (see the doc table
-// above + `seal_and_upload_mnemonic`'s two paths). Same for the `Proceed`
-// and `Unknown` pairs. They are kept as separate arms to mirror that table
+// above + `seal_and_upload_mnemonic`'s two paths). Same for the `Unknown`
+// pair. They are kept as separate arms to mirror that table
 // 1:1; merging them via `|` would fold different recovery scenarios into one
 // and break the spec-to-code traceability this security-sensitive function
 // depends on.
@@ -310,7 +329,7 @@ fn decide_recovery_flow(local: bool, can_decrypt: bool, has_server_blob: Option<
         (true, false, Some(true)) | (false, _, Some(true)) => RecoveryFlow::Unlock,
         (true, true, Some(false)) => RecoveryFlow::Signup,
         (true, true, Some(true) | None) => RecoveryFlow::Proceed,
-        (true, false, Some(false)) => RecoveryFlow::Proceed,
+        (true, false, Some(false)) => RecoveryFlow::UnlockLocal,
         (true, false, None) => RecoveryFlow::Unknown,
         (false, _, Some(false)) => RecoveryFlow::Signup,
         (false, _, None) => RecoveryFlow::Unknown,
@@ -375,6 +394,12 @@ async fn probe_server_blob(state: &tauri::State<'_, crate::app_state::AppState>)
         BlobProbe::Absent => (Some(false), None),
         BlobProbe::Unknown(_) => (None, None),
     }
+}
+
+/// Does the server hold a sealed copy of the active account's master?
+/// `None` when it could not be asked. Metadata only, like the boot probe.
+pub(crate) async fn server_blob_presence(state: &tauri::State<'_, crate::app_state::AppState>) -> Option<bool> {
+    probe_server_blob(state).await.0
 }
 
 /// Where the master that [`seal_and_upload_mnemonic`] is about to seal
@@ -445,7 +470,11 @@ fn decide_seal_upload(probe: &BlobProbe, origin: SealOrigin) -> Result<()> {
 /// shouldn't happen because the blob is keyed by the bearer-resolved
 /// SS58 on the server side.
 #[tauri::command]
-pub async fn recover_mnemonic(app: tauri::AppHandle, state: tauri::State<'_, crate::app_state::AppState>, password: String) -> Result<()> {
+pub async fn recover_mnemonic<R: PostUnlockSync>(
+    app: tauri::AppHandle<R>,
+    state: tauri::State<'_, crate::app_state::AppState>,
+    password: String,
+) -> Result<()> {
     // Serialize against other recovery/rotation commands (audit R-18).
     let _recovery_guard = state.recovery_lock.lock().await;
     let password = Zeroizing::new(password);
@@ -540,11 +569,149 @@ pub async fn recover_mnemonic(app: tauri::AppHandle, state: tauri::State<'_, cra
     Ok(())
 }
 
+// ---------------------------------------------------------------------------
+// Unlock from this computer's own copy (no server blob)
+// ---------------------------------------------------------------------------
+
+/// The account has no `master_enc_mnemonic.json` on this computer.
+const NO_LOCAL_KEY: &str = "This computer has no saved key for your account, so there is nothing to unlock here.";
+/// The file exists but does not parse or open for a reason other than the
+/// password (corrupt, unreadable). Detail goes to the log only.
+const LOCAL_KEY_UNREADABLE: &str = "The key saved on this computer for your account can't be read. Nothing was changed. Contact support.";
+
+/// Open this computer's `master_enc_mnemonic.json` with the password the user
+/// types, and install it, when the server holds no copy to unlock
+/// ([`RecoveryFlow::UnlockLocal`]).
+///
+/// Accounts that never uploaded a sealed seed still have the master on this
+/// computer, sealed with their drive / recovery password. Once that password's
+/// row is encrypted (sign-out does it), nothing opens the file without the
+/// user, so this is their way back in. A separate command rather than a mode
+/// of [`recover_mnemonic`]: that one starts from the server blob and fails
+/// with "no recovery data" here, and its Console-writer reasoning does not
+/// apply to a file only this computer writes.
+///
+/// Order: open (wrong password is [`AppError::WrongUnlockPassword`], nothing
+/// written) → prove the seed is this account's ([`prove_master_for_account`],
+/// fail-closed) → folder-derivation guard → install exactly as
+/// [`recover_mnemonic`] does. Never uploads a sealed seed: the server blob has
+/// other writers, and offering an upload is a separate, explicit step.
+#[tauri::command]
+pub async fn unlock_with_local_password<R: PostUnlockSync>(
+    app: tauri::AppHandle<R>,
+    state: tauri::State<'_, crate::app_state::AppState>,
+    account_id: String,
+    password: String,
+) -> Result<()> {
+    // Serialize against other recovery/rotation commands (audit R-18).
+    let _recovery_guard = state.recovery_lock.lock().await;
+    let account_id = state.require_session_account(&account_id)?;
+    let password = Zeroizing::new(password);
+
+    unlock_with_local_password_inner(state.inner(), &account_id, &password).await?;
+
+    // Same lockout exit as `recover_mnemonic`: start sync now rather than at
+    // the next launch (the invite key is published by `adopt_local_master`).
+    spawn_post_unlock_sync_init(app, account_id.clone());
+
+    info!(
+        account = %crate::console_access::short_ss58(&account_id),
+        "recovery: unlocked from this computer's saved key (no upload performed)"
+    );
+    Ok(())
+}
+
+/// Everything [`unlock_with_local_password`] does that needs no `AppHandle`,
+/// so tests can drive it against a real sealed file.
+pub(crate) async fn unlock_with_local_password_inner(state: &crate::app_state::AppState, account_id: &str, password: &str) -> Result<()> {
+    if password.is_empty() {
+        return Err(AppError::Validation("Enter your password.".into()));
+    }
+    let master = open_local_master(account_id, password).await?;
+    adopt_local_master(state, account_id, &master, password).await
+}
+
+/// Make `master`, just opened from this computer's `master_enc_mnemonic.json`
+/// with `password`, the session's master: prove it, then install it the way
+/// [`unlock_with_local_password`] does. Shared with
+/// `sync::config::store_drive_password`, whose locked-account save opens the
+/// same file with the password typed, so both refuse and resolve alike.
+///
+/// The file sits in this account's directory, but that alone does not make
+/// its seed this account's master; installing a foreign one would re-derive
+/// every own-folder seal under it. Same proof as a typed seed phrase
+/// (identity, drive-password row, folder seals, a remote file), then the same
+/// folder guard every install path runs. Nothing is written before both pass,
+/// not even the empty config row (`seed_hcfs_server_url_if_missing`).
+///
+/// The master file is not rewritten: it already holds this seed under this
+/// password, and rewriting it would retire a `.bak` kept on purpose. The OS
+/// keychain copy is written, so the next launch opens the master without
+/// asking.
+pub(crate) async fn adopt_local_master(state: &crate::app_state::AppState, account_id: &str, master: &str, password: &str) -> Result<()> {
+    let pool = state.pool()?;
+    let method = prove_master_for_account(pool, account_id, master, &LOCAL_FILE_COPY).await?;
+    debug!(?method, "recovery: this computer's saved key proven for the account");
+    validate_master_against_existing_folders(pool, account_id, master, GuardFlow::LocalUnlock).await?;
+
+    seed_hcfs_server_url_if_missing(pool, account_id).await?;
+    // The stored URL, not a freshly raced region: this path needs no network.
+    let server_url = crate::sync::config::get_hcfs_config_internal(pool, account_id).await?.server_url;
+    cache_mnemonic_in_keychain(account_id, master);
+    // Leaves the row encrypted under the master and every own-folder seal
+    // under the password just proven, as after any other unlock.
+    align_drive_password(pool, account_id, &server_url, master, password).await?;
+
+    state.auth.lock()?.cache_session_mnemonic(account_id, master.to_string());
+    crate::auth::session_restore::repair_provider_from_recovered_master(pool, account_id, master).await;
+    state.set_recovery_state(RecoveryGateState::Resolved);
+    state.sync_bridge.emit_auth_ready();
+    state.invite_auto_seal.unlocked(account_id);
+    Ok(())
+}
+
+/// Open `master_enc_mnemonic.json` with `password` (PBKDF2, off the executor).
+///
+/// A wrong password changes nothing on disk. hcfs-client re-seals a legacy
+/// low-iteration file once the password is proven, which keeps the same seed
+/// and password, so even that write is content-neutral.
+async fn open_local_master(account_id: &str, password: &str) -> Result<Zeroizing<String>> {
+    let path = crate::sync::mnemonic::master_mnemonic_path(account_id)?;
+    if !path.exists() {
+        return Err(AppError::Validation(NO_LOCAL_KEY.into()));
+    }
+    let password_k = Zeroizing::new(password.to_string());
+    run_kdf(move || {
+        // The upstream error is a non-`Send` box; classify it here, inside
+        // the blocking task, so only an `AppError` crosses the await.
+        hcfs_client::auth::recover_mnemonic(&path, &password_k)
+            .map(|m| Zeroizing::new(m.to_string()))
+            .map_err(|e| local_open_error(&e.to_string()))
+    })
+    .await
+}
+
+/// Map hcfs-client's local-file open failure to the user-facing error.
+///
+/// hcfs-client reports an AEAD failure only through its message, so this
+/// matches that message; `open_local_master_refuses_a_wrong_password` runs
+/// a real wrong password through it, so a reworded upstream message fails
+/// that test rather than turning every typo into "can't be read".
+fn local_open_error(detail: &str) -> AppError {
+    if detail.contains("Decryption failed") {
+        AppError::WrongUnlockPassword
+    } else {
+        warn!(error = %detail, "recovery: this computer's saved key could not be opened");
+        AppError::Other(LOCAL_KEY_UNREADABLE.into())
+    }
+}
+
 /// Kick `auto_init_sync` in the background after an unlock made the
 /// mnemonic available.
 ///
-/// [`recover_mnemonic`], [`restore_with_mnemonic`], and
-/// [`reset_unlock_password`] need this: they are the lockout-exit paths.
+/// [`recover_mnemonic`], [`unlock_with_local_password`],
+/// [`restore_with_mnemonic`], and [`reset_unlock_password`] need this: they
+/// are the lockout-exit paths.
 /// The other recovery flows are never sync-wedged (`seal_and_upload_mnemonic`
 /// runs when the local mnemonic is already decryptable, and current-password
 /// rotation holds the mnemonic throughout), and the fresh-OAuth login flow
@@ -564,7 +731,28 @@ pub async fn recover_mnemonic(app: tauri::AppHandle, state: tauri::State<'_, cra
 /// Failures are logged only — per-drive `DriveStatus::Error` events and
 /// the FE's own triggers (drive add, resume, next launch) are the
 /// recovery paths, exactly as for an FE-invoked `auto_init_sync`.
-fn spawn_post_unlock_sync_init(app: tauri::AppHandle, account_id: String) {
+fn spawn_post_unlock_sync_init<R: PostUnlockSync>(app: tauri::AppHandle<R>, account_id: String) {
+    R::start_sync_after_unlock(app, account_id);
+}
+
+/// A runtime the unlock commands can run on: how it starts sync once an
+/// unlock made the master reachable ([`spawn_post_unlock_sync_init`]).
+///
+/// The app runs on Wry, where this is `auto_init_sync`. The unlock
+/// journeys run the same commands on Tauri's mock runtime, where sync init
+/// cannot start; there the request is recorded
+/// (`post_unlock_sync_requests`) so a journey can assert it was made.
+pub trait PostUnlockSync: tauri::Runtime {
+    fn start_sync_after_unlock(app: tauri::AppHandle<Self>, account_id: String);
+}
+
+impl PostUnlockSync for tauri::Wry {
+    fn start_sync_after_unlock(app: tauri::AppHandle<Self>, account_id: String) {
+        spawn_auto_init_after_unlock(app, account_id);
+    }
+}
+
+fn spawn_auto_init_after_unlock(app: tauri::AppHandle, account_id: String) {
     use tauri::Manager as _;
 
     tauri::async_runtime::spawn(async move {
@@ -652,7 +840,8 @@ async fn reseal_master_file(account_id: &str, mnemonic: &str, password: &str, re
     Ok(())
 }
 
-fn cache_mnemonic_in_keychain(account_id: &str, mnemonic: &str) {
+pub(crate) fn cache_mnemonic_in_keychain(account_id: &str, mnemonic: &str) {
+    keychain_mirror::record(account_id, mnemonic);
     // Cache the plaintext mnemonic in the OS keychain so the next app
     // launch can rehydrate `AuthInfo.mnemonic` without a server round
     // trip through `GET /v1/mnemonic-blob` + recovery-password prompt.
@@ -737,6 +926,9 @@ enum GuardFlow {
     Seal,
     /// [`recover_mnemonic`]: the candidate was opened from the server blob.
     Unlock,
+    /// [`unlock_with_local_password`]: the candidate was opened from this
+    /// computer's own `master_enc_mnemonic.json`.
+    LocalUnlock,
 }
 
 /// Why the candidate master failed the folder-derivation guard.
@@ -747,6 +939,13 @@ enum MasterMismatch {
     /// The candidate does not derive the stored seal of this folder label.
     Folder(String),
 }
+
+/// The local file opened, but its seed is not the one this account's files
+/// on this computer use. The recovery seed (the dialog's "Forgot your
+/// password?" route) is the way back from there.
+const LOCAL_UNLOCK_MASTER_MISMATCH: &str = "This password opens a different seed than the one your files on this computer were encrypted \
+                                            with. Nothing was changed on this computer. Choose \"Forgot your password?\" and enter your \
+                                            recovery seed, or contact support.";
 
 const UNLOCK_MASTER_MISMATCH: &str = "This unlock password opens a different seed than the one your files on this computer were \
                                       encrypted with. Nothing was changed on this computer. Choose \"Forgot your password?\" and enter \
@@ -759,6 +958,9 @@ const UNLOCK_MASTER_MISMATCH: &str = "This unlock password opens a different see
 fn master_mismatch_error(flow: GuardFlow, mismatch: &MasterMismatch) -> AppError {
     match (flow, mismatch) {
         (GuardFlow::Unlock, MasterMismatch::DrivePassword | MasterMismatch::Folder(_)) => AppError::Validation(UNLOCK_MASTER_MISMATCH.into()),
+        (GuardFlow::LocalUnlock, MasterMismatch::DrivePassword | MasterMismatch::Folder(_)) => {
+            AppError::Validation(LOCAL_UNLOCK_MASTER_MISMATCH.into())
+        }
         (GuardFlow::Seal, MasterMismatch::DrivePassword) => AppError::Validation(
             "Cannot seal recovery blob: the provided master mnemonic does not match this \
              account's existing encrypted drive password. Unlock with your original recovery \
@@ -924,7 +1126,7 @@ async fn validate_master_against_existing_folders(pool: &SqlitePool, account_id:
 /// `derive_folder_mnemonic(master, label)`.
 async fn align_drive_password(pool: &SqlitePool, account_id: &str, server_url: &str, master: &str, new_password: &str) -> Result<()> {
     crate::sync::mnemonic::reencrypt_all_folder_mnemonics(pool, account_id, master, new_password).await?;
-    crate::sync::config::save_hcfs_config_internal(pool, account_id, server_url, new_password, Some(master)).await?;
+    crate::sync::config::save_hcfs_config_internal(pool, account_id, server_url, new_password, master).await?;
     Ok(())
 }
 
@@ -943,7 +1145,11 @@ async fn align_drive_password(pool: &SqlitePool, account_id: &str, server_url: &
 /// backup. Requiring the user to also write down the seed phrase to
 /// tick a box is friction without added safety.
 #[tauri::command]
-pub async fn seal_and_upload_mnemonic(app: tauri::AppHandle, state: tauri::State<'_, crate::app_state::AppState>, password: String) -> Result<()> {
+pub async fn seal_and_upload_mnemonic<R: PostUnlockSync>(
+    app: tauri::AppHandle<R>,
+    state: tauri::State<'_, crate::app_state::AppState>,
+    password: String,
+) -> Result<()> {
     // Serialize against other recovery/rotation commands (audit R-18).
     let _recovery_guard = state.recovery_lock.lock().await;
     let password = Zeroizing::new(password);
@@ -1247,7 +1453,7 @@ pub async fn change_recovery_password(
     //    reproduce existing folder mnemonics.
     validate_master_against_existing_folders(pool, &account_id, &mnemonic, GuardFlow::Seal).await?;
 
-    commit_new_unlock_password(state.inner(), pool, &ctx, &account_id, &mnemonic, &new, None).await
+    commit_new_unlock_password(state.inner(), pool, &ctx, &account_id, &mnemonic, &new, None::<&tauri::AppHandle>).await
 }
 
 /// Boot-time finish for [`change_recovery_password`] partial failures.
@@ -1371,8 +1577,8 @@ const PHRASE_UNPROVEN: &str = "We can't check these words yet, because this acco
 const PHRASE_INVALID: &str = "That doesn't look like a valid recovery seed or access key. Check for typos and extra words.";
 
 #[tauri::command]
-pub async fn restore_with_mnemonic(
-    app: tauri::AppHandle,
+pub async fn restore_with_mnemonic<R: PostUnlockSync>(
+    app: tauri::AppHandle<R>,
     state: tauri::State<'_, crate::app_state::AppState>,
     mnemonic: String,
     new_password: String,
@@ -1392,7 +1598,7 @@ pub async fn restore_with_mnemonic(
     let pool = state.pool()?;
     seed_hcfs_server_url_if_missing(pool, &account_id).await?;
 
-    let method = prove_master_for_account(pool, &account_id, &mnemonic).await?;
+    let method = prove_master_for_account(pool, &account_id, &mnemonic, &TYPED_PHRASE_COPY).await?;
     info!(
         account = %crate::console_access::short_ss58(&account_id),
         ?method,
@@ -1411,8 +1617,8 @@ pub async fn restore_with_mnemonic(
 /// the proof. If the session cannot open it, the FE switches to
 /// [`restore_with_mnemonic`].
 #[tauri::command]
-pub async fn reset_unlock_password(
-    app: tauri::AppHandle,
+pub async fn reset_unlock_password<R: PostUnlockSync>(
+    app: tauri::AppHandle<R>,
     state: tauri::State<'_, crate::app_state::AppState>,
     new_password: String,
 ) -> Result<RecoveryRotationResult> {
@@ -1436,18 +1642,47 @@ pub async fn reset_unlock_password(
     commit_new_unlock_password(state.inner(), pool, &ctx, &account_id, &mnemonic, &new_password, Some(&app)).await
 }
 
-fn proof_to_result(proof: MasterProof) -> Result<ProofMethod> {
+/// The user-facing refusals of [`prove_master_for_account`], per caller: a
+/// typed seed phrase and a seed opened from this computer's own file fail
+/// the same checks but need different words.
+struct ProofCopy {
+    mismatch: &'static str,
+    unproven: &'static str,
+    invalid: &'static str,
+    unreachable: &'static str,
+}
+
+/// [`restore_with_mnemonic`]: the user typed the phrase.
+const TYPED_PHRASE_COPY: ProofCopy = ProofCopy {
+    mismatch: PHRASE_MISMATCH,
+    unproven: PHRASE_UNPROVEN,
+    invalid: PHRASE_INVALID,
+    unreachable: "Couldn't reach the server to check these words. Try again.",
+};
+
+/// [`unlock_with_local_password`]: the seed came out of this computer's
+/// `master_enc_mnemonic.json`. A file that parses as a seed but proves to be
+/// some other seed is a mismatch, never "check your typing".
+const LOCAL_FILE_COPY: ProofCopy = ProofCopy {
+    mismatch: LOCAL_UNLOCK_MASTER_MISMATCH,
+    unproven: "This password opens the key saved on this computer, but this account has nothing to check that key against yet, so \
+               it was not used. Nothing was changed. Contact support.",
+    invalid: LOCAL_UNLOCK_MASTER_MISMATCH,
+    unreachable: "Couldn't reach the server to check the key saved on this computer. Try again.",
+};
+
+fn proof_to_result(proof: MasterProof, copy: &ProofCopy) -> Result<ProofMethod> {
     match proof {
         MasterProof::Confirmed { method } => Ok(method),
-        MasterProof::Mismatch => Err(AppError::Validation(PHRASE_MISMATCH.into())),
-        MasterProof::Unproven => Err(AppError::Validation(PHRASE_UNPROVEN.into())),
+        MasterProof::Mismatch => Err(AppError::Validation(copy.mismatch.into())),
+        MasterProof::Unproven => Err(AppError::Validation(copy.unproven.into())),
     }
 }
 
-fn finished_proof(probes: ProofProbes) -> Option<Result<ProofMethod>> {
+fn finished_proof(probes: ProofProbes, copy: &ProofCopy) -> Option<Result<ProofMethod>> {
     match decide_master_proof(probes) {
         MasterProof::Unproven => None,
-        other => Some(proof_to_result(other)),
+        other => Some(proof_to_result(other, copy)),
     }
 }
 
@@ -1458,32 +1693,32 @@ fn finished_proof(probes: ProofProbes) -> Option<Result<ProofMethod>> {
 /// phrase's derived identity would mint a phantom server account for a
 /// *wrong but valid* BIP-39 (audit H-3). Binding stays in the pure table
 /// for tests; this gatherer leaves it [`Probe::Absent`].
-async fn prove_master_for_account(pool: &SqlitePool, account_id: &str, candidate: &str) -> Result<ProofMethod> {
+async fn prove_master_for_account(pool: &SqlitePool, account_id: &str, candidate: &str, copy: &ProofCopy) -> Result<ProofMethod> {
     let mut probes = ProofProbes::none();
     match crate::auth::service::derive_verified_keys(candidate, account_id) {
         Ok(_) => probes.identity_match = true,
         Err(IdentityError::Mismatch { .. }) => {}
         Err(IdentityError::DeriveFailed(e)) => {
-            debug!(error = %e, "recovery: typed words are not a valid mnemonic");
-            return Err(AppError::Validation(PHRASE_INVALID.into()));
+            debug!(error = %e, "recovery: candidate is not a valid mnemonic");
+            return Err(AppError::Validation(copy.invalid.into()));
         }
     }
-    if let Some(done) = finished_proof(probes) {
+    if let Some(done) = finished_proof(probes, copy) {
         return done;
     }
 
     probes.drive = probe_drive_password_row(pool, account_id, candidate).await?;
-    if let Some(done) = finished_proof(probes) {
+    if let Some(done) = finished_proof(probes, copy) {
         return done;
     }
 
     probes.folders = probe_local_folder_seals(pool, account_id, candidate).await?;
-    if let Some(done) = finished_proof(probes) {
+    if let Some(done) = finished_proof(probes, copy) {
         return done;
     }
 
-    probes.remote = probe_remote_decrypt(pool, account_id, candidate).await?;
-    proof_to_result(decide_master_proof(probes))
+    probes.remote = probe_remote_decrypt(pool, account_id, candidate, copy).await?;
+    proof_to_result(decide_master_proof(probes), copy)
 }
 
 async fn probe_drive_password_row(pool: &SqlitePool, account_id: &str, candidate: &str) -> Result<Probe> {
@@ -1542,7 +1777,7 @@ async fn probe_local_folder_seals(pool: &SqlitePool, account_id: &str, candidate
     if compared == 0 { Ok(Probe::Absent) } else { Ok(Probe::Confirmed) }
 }
 
-async fn probe_remote_decrypt(pool: &SqlitePool, account_id: &str, candidate: &str) -> Result<Probe> {
+async fn probe_remote_decrypt(pool: &SqlitePool, account_id: &str, candidate: &str, copy: &ProofCopy) -> Result<Probe> {
     let folders = crate::sync::folders::list_remote_folders_internal(pool, account_id).await?;
     let mut attempts = Vec::new();
     for folder in folders.iter().filter(|f| f.file_count > 0).take(3) {
@@ -1552,7 +1787,7 @@ async fn probe_remote_decrypt(pool: &SqlitePool, account_id: &str, candidate: &s
         RemoteProbeOutcome::Confirmed => Ok(Probe::Confirmed),
         RemoteProbeOutcome::Mismatch => Ok(Probe::Mismatch),
         RemoteProbeOutcome::Unproven => Ok(Probe::Absent),
-        RemoteProbeOutcome::Transport => Err(AppError::Hcfs("Couldn't reach the server to check these words. Try again.".into())),
+        RemoteProbeOutcome::Transport => Err(AppError::Hcfs(copy.unreachable.into())),
     }
 }
 
@@ -1610,14 +1845,14 @@ async fn try_decrypt_one_remote_file(
 /// Seal the master under `new_password`, POST the upsert, rewrite local
 /// wraps. `wake` is set for restore/reset so a lockout session starts
 /// sync; rotation passes `None` (session already has the mnemonic).
-async fn commit_new_unlock_password(
+async fn commit_new_unlock_password<R: PostUnlockSync>(
     state: &crate::app_state::AppState,
     pool: &SqlitePool,
     ctx: &HcfsServerCtx,
     account_id: &str,
     mnemonic: &str,
     new_password: &str,
-    wake: Option<&tauri::AppHandle>,
+    wake: Option<&tauri::AppHandle<R>>,
 ) -> Result<RecoveryRotationResult> {
     let mnemonic_k = Zeroizing::new(mnemonic.to_string());
     let new_k = Zeroizing::new(new_password.to_string());
@@ -1631,15 +1866,21 @@ async fn commit_new_unlock_password(
     apply_local_unlock_wrap(state, pool, ctx, account_id, mnemonic, new_password, wake).await
 }
 
-async fn apply_local_unlock_wrap(
+async fn apply_local_unlock_wrap<R: PostUnlockSync>(
     state: &crate::app_state::AppState,
     pool: &SqlitePool,
     ctx: &HcfsServerCtx,
     account_id: &str,
     mnemonic: &str,
     new_password: &str,
-    wake: Option<&tauri::AppHandle>,
+    wake: Option<&tauri::AppHandle<R>>,
 ) -> Result<RecoveryRotationResult> {
+    // The master is proven or session-held on every path here. A successful
+    // `align_drive_password` rewrites the row encrypted anyway; this covers
+    // the paths where it never runs or fails (sidecar retry pending), so a
+    // plaintext row from an older build does not outlive this moment.
+    crate::sync::mnemonic::seal_plaintext_drive_password(pool, account_id, mnemonic).await;
+
     // Sidecar BEFORE the master file moves: a crash between the master file
     // and the `drive_password` row would otherwise leave them under
     // different passwords with nothing to finish the job on restart. Cleared
@@ -1680,12 +1921,12 @@ async fn apply_local_unlock_wrap(
     }
 }
 
-async fn wake_after_restore(
+async fn wake_after_restore<R: PostUnlockSync>(
     state: &crate::app_state::AppState,
     pool: &SqlitePool,
     account_id: &str,
     mnemonic: &str,
-    wake: Option<&tauri::AppHandle>,
+    wake: Option<&tauri::AppHandle<R>>,
 ) {
     let Some(app) = wake else {
         return;
@@ -1696,12 +1937,12 @@ async fn wake_after_restore(
     spawn_post_unlock_sync_init(app.clone(), account_id.to_string());
 }
 
-async fn local_rewrite_failed(
+async fn local_rewrite_failed<R: PostUnlockSync>(
     state: &crate::app_state::AppState,
     pool: &SqlitePool,
     account_id: &str,
     mnemonic: &str,
-    wake: Option<&tauri::AppHandle>,
+    wake: Option<&tauri::AppHandle<R>>,
     error: AppError,
 ) -> Result<RecoveryRotationResult> {
     warn!(
@@ -1877,7 +2118,7 @@ mod tests {
     // legacy-migration cell `(local, decryptable, no blob) → Signup`,
     // which routes existing users through the same "Protect Your Account"
     // dialog as first-time users, and its safety guard
-    // `(local, !decryptable, no blob) → Proceed`, which must NOT seal an
+    // `(local, !decryptable, no blob) → UnlockLocal`, which must NOT seal an
     // unopenable master.
     #[test]
     fn decide_recovery_flow_covers_decision_table() {
@@ -1892,9 +2133,10 @@ mod tests {
         assert_eq!(decide_recovery_flow(true, true, Some(false)), RecoveryFlow::Signup);
 
         // Legacy user we CAN'T open and the server DEFINITIVELY has no
-        // blob: stay on Proceed so we never mint/seal a master that can't
-        // reproduce the on-disk folder keys.
-        assert_eq!(decide_recovery_flow(true, false, Some(false)), RecoveryFlow::Proceed);
+        // blob: ask for the password this computer's file is sealed with.
+        // Never Signup (it would seal a master it cannot open) and never
+        // Proceed (gate Skipped dead-ends `ensure_sync_mnemonic`).
+        assert_eq!(decide_recovery_flow(true, false, Some(false)), RecoveryFlow::UnlockLocal);
 
         // Local present and authoritative: blob already there, or probe failed.
         assert_eq!(decide_recovery_flow(true, true, Some(true)), RecoveryFlow::Proceed);
@@ -2291,7 +2533,7 @@ mod tests {
         let (pool, master) = setup_folder_failure("alpha", "beta", account).await;
 
         // Pre-seed the DB password under the OLD value.
-        crate::sync::config::save_hcfs_config_internal(&pool, account, "https://example.invalid", "old canonical password", Some(&master))
+        crate::sync::config::save_hcfs_config_internal(&pool, account, "https://example.invalid", "old canonical password", &master)
             .await
             .unwrap();
 
@@ -2346,7 +2588,7 @@ mod tests {
             .await
             .expect("seed sync_paths");
         // Seal an encrypted (version=1) drive password under the real master.
-        crate::sync::config::save_hcfs_config_internal(&pool, account, "https://example.invalid", "drive pw", Some(VALIDATION_MASTER))
+        crate::sync::config::save_hcfs_config_internal(&pool, account, "https://example.invalid", "drive pw", VALIDATION_MASTER)
             .await
             .expect("seal encrypted drive password");
 
@@ -2381,7 +2623,7 @@ mod tests {
         let account = "5TestValidateNoFoldersRow";
         let pool = setup_validation_pool().await;
         // No sync_paths rows at all; only the encrypted drive-password row.
-        crate::sync::config::save_hcfs_config_internal(&pool, account, "https://example.invalid", DRIVE_PW, Some(VALIDATION_MASTER))
+        crate::sync::config::save_hcfs_config_internal(&pool, account, "https://example.invalid", DRIVE_PW, VALIDATION_MASTER)
             .await
             .expect("seal encrypted drive password");
 
@@ -2538,7 +2780,7 @@ mod tests {
     async fn probe_drive_password_confirms_matching_master_and_refuses_wrong() {
         let account = "5TestProbeDrivePw";
         let pool = setup_validation_pool().await;
-        crate::sync::config::save_hcfs_config_internal(&pool, account, "", DRIVE_PW, Some(VALIDATION_MASTER))
+        crate::sync::config::save_hcfs_config_internal(&pool, account, "", DRIVE_PW, VALIDATION_MASTER)
             .await
             .expect("encrypt drive_password");
 
@@ -2556,7 +2798,7 @@ mod tests {
     async fn prove_master_identity_match_does_not_need_local_state() {
         let pool = setup_validation_pool().await;
         let (_, ss58, _, _) = crate::auth::service::derive_keys(VALIDATION_MASTER).expect("derive");
-        let method = super::prove_master_for_account(&pool, &ss58, VALIDATION_MASTER)
+        let method = super::prove_master_for_account(&pool, &ss58, VALIDATION_MASTER, &super::TYPED_PHRASE_COPY)
             .await
             .expect("identity match is Confirmed");
         assert_eq!(method, crate::recovery_proof::ProofMethod::MnemonicIdentity);
@@ -2565,7 +2807,7 @@ mod tests {
     #[tokio::test]
     async fn prove_master_rejects_garbage_phrase() {
         let pool = setup_validation_pool().await;
-        let err = super::prove_master_for_account(&pool, "5Whatever", "not a bip39 phrase")
+        let err = super::prove_master_for_account(&pool, "5Whatever", "not a bip39 phrase", &super::TYPED_PHRASE_COPY)
             .await
             .unwrap_err();
         assert!(matches!(err, AppError::Validation(ref msg) if msg == PHRASE_INVALID), "got {err:?}");
@@ -2585,7 +2827,7 @@ mod tests {
         plant_folder_seal(account, "docs", VALIDATION_MASTER, DRIVE_PW).await;
         plant_folder_seal(account, "shared", WRONG_MASTER, DRIVE_PW).await;
 
-        let method = super::prove_master_for_account(&pool, account, VALIDATION_MASTER)
+        let method = super::prove_master_for_account(&pool, account, VALIDATION_MASTER, &super::TYPED_PHRASE_COPY)
             .await
             .expect("own seal must confirm an OAuth account; member must not veto");
         assert_eq!(method, crate::recovery_proof::ProofMethod::LocalFolderSeals);
@@ -2711,11 +2953,11 @@ mod tests {
         let src = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/recovery.rs")).expect("read recovery.rs");
         for func in [
             "pub async fn change_recovery_password(",
-            "pub async fn recover_mnemonic(",
-            "pub async fn seal_and_upload_mnemonic(",
+            "pub async fn recover_mnemonic<",
+            "pub async fn seal_and_upload_mnemonic<",
             "pub async fn resume_recovery_password_rotation(",
-            "pub async fn restore_with_mnemonic(",
-            "pub async fn reset_unlock_password(",
+            "pub async fn restore_with_mnemonic<",
+            "pub async fn reset_unlock_password<",
         ] {
             let sig_idx = src.find(func).unwrap_or_else(|| panic!("{func} present"));
             let body_start = src[sig_idx..].find('{').expect("fn body opens") + sig_idx;
@@ -2752,7 +2994,7 @@ mod tests {
     #[test]
     fn recover_mnemonic_repairs_provider_and_wakes_sync() {
         let src = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/recovery.rs")).expect("read recovery.rs");
-        let sig = "pub async fn recover_mnemonic(";
+        let sig = "pub async fn recover_mnemonic<";
         let sig_idx = src.find(sig).unwrap_or_else(|| panic!("{sig} present"));
         let body_start = src[sig_idx..].find('{').expect("fn body opens") + sig_idx;
         let mut depth = 0usize;
@@ -2795,7 +3037,7 @@ mod tests {
     #[test]
     fn restore_commands_never_mint_a_master() {
         let src = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/recovery.rs")).expect("read recovery.rs");
-        for func in ["pub async fn restore_with_mnemonic(", "pub async fn reset_unlock_password("] {
+        for func in ["pub async fn restore_with_mnemonic<", "pub async fn reset_unlock_password<"] {
             let sig_idx = src.find(func).unwrap_or_else(|| panic!("{func} present"));
             let body_start = src[sig_idx..].find('{').expect("fn body opens") + sig_idx;
             let mut depth = 0usize;
@@ -2821,7 +3063,7 @@ mod tests {
                 "{func} must reseal through the shared commit helper"
             );
         }
-        let sig = "pub async fn restore_with_mnemonic(";
+        let sig = "pub async fn restore_with_mnemonic<";
         let sig_idx = src.find(sig).expect("restore_with_mnemonic present");
         let body_start = src[sig_idx..].find('{').expect("fn body opens") + sig_idx;
         let mut depth = 0usize;
@@ -2934,6 +3176,279 @@ mod tests {
         );
     }
 
+    // ─── Unlock from this computer's saved key (no server copy) ─────
+
+    const LOCAL_ACCOUNT: &str = "5LocalUnlockFromThisComputersSavedKey0000000000";
+    const LOCAL_MASTER: &str = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+    const FOREIGN_MASTER: &str = "legal winner thank year wave sausage worth useful legal winner thank yellow";
+    const LOCAL_PW: &str = "the legacy drive password";
+
+    /// Production schema on a one-connection in-memory pool, keychains off so
+    /// nothing reaches the developer's own.
+    async fn local_unlock_pool() -> SqlitePool {
+        // SAFETY: test-only, process-global flags set to a constant value —
+        // the same pattern as `auth::logout::tests`.
+        unsafe {
+            std::env::set_var("HIPPIUS_DISABLE_TOKEN_KEYCHAIN", "1");
+            std::env::set_var("HIPPIUS_DISABLE_MNEMONIC_KEYCHAIN", "1");
+        }
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .expect("in-memory pool");
+        crate::utils::schema::ensure_table_schema(&pool).await.expect("schema");
+        pool
+    }
+
+    fn signed_in(pool: &SqlitePool) -> crate::app_state::AppState {
+        let state = crate::app_state::AppState::new();
+        state.set_pool(pool.clone());
+        state
+            .set_active_account(LOCAL_ACCOUNT, crate::auth::state::AuthCapabilities::OAuthOnly)
+            .expect("active account");
+        state
+    }
+
+    /// `master_enc_mnemonic.json` holding `file_master`, sealed under
+    /// `LOCAL_PW`; the drive-password row encrypted under `LOCAL_MASTER`
+    /// (what sign-out leaves); one own folder whose seal `LOCAL_MASTER`
+    /// derives. Gate parked as boot leaves it on this flow.
+    async fn device_with_sealed_row(home: &std::path::Path, file_master: &str) -> (crate::app_state::AppState, SqlitePool) {
+        let master_path = crate::sync::mnemonic::master_mnemonic_path(LOCAL_ACCOUNT).unwrap();
+        assert!(master_path.starts_with(home), "the master must land under the test HOME");
+        std::fs::create_dir_all(master_path.parent().unwrap()).unwrap();
+        hcfs_client::auth::save_encrypted_mnemonic(&master_path, file_master, LOCAL_PW).unwrap();
+
+        let pool = local_unlock_pool().await;
+        crate::sync::config::save_hcfs_config_internal(&pool, LOCAL_ACCOUNT, "", LOCAL_PW, LOCAL_MASTER)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO sync_paths (owner, path, type, label, timestamp) VALUES (?, '/tmp/local-unlock-docs', 'private', 'docs', 0)")
+            .bind(account_key(LOCAL_ACCOUNT))
+            .execute(&pool)
+            .await
+            .expect("own sync_paths row");
+        plant_folder_seal(LOCAL_ACCOUNT, "docs", LOCAL_MASTER, LOCAL_PW).await;
+
+        let state = signed_in(&pool);
+        state.set_recovery_state(RecoveryGateState::Pending);
+        (state, pool)
+    }
+
+    async fn drive_row(pool: &SqlitePool) -> (String, i32) {
+        sqlx::query_as("SELECT drive_password, encryption_version FROM hcfs_config WHERE owner = ?")
+            .bind(account_key(LOCAL_ACCOUNT))
+            .fetch_one(pool)
+            .await
+            .unwrap()
+    }
+
+    /// Everything a refused unlock must leave exactly as it found it.
+    async fn snapshot(state: &crate::app_state::AppState, pool: &SqlitePool) -> (Vec<u8>, (String, i32), RecoveryGateState, bool) {
+        let file = std::fs::read(crate::sync::mnemonic::master_mnemonic_path(LOCAL_ACCOUNT).unwrap()).unwrap();
+        let cached = state.auth.lock().unwrap().mnemonic.is_some();
+        (file, drive_row(pool).await, state.recovery_state(), cached)
+    }
+
+    #[tokio::test]
+    async fn local_unlock_opens_the_saved_key_and_resolves_the_gate() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let _home = crate::test_helpers::set_test_home(tmp.path());
+        let (state, pool) = device_with_sealed_row(tmp.path(), LOCAL_MASTER).await;
+
+        super::unlock_with_local_password_inner(&state, LOCAL_ACCOUNT, LOCAL_PW)
+            .await
+            .expect("the right password unlocks");
+
+        assert_eq!(state.recovery_state(), RecoveryGateState::Resolved);
+        let master = crate::sync::mnemonic::get_mnemonic_for_account(&state, LOCAL_ACCOUNT).await.unwrap();
+        assert_eq!(master.as_str(), LOCAL_MASTER, "the session now holds the master");
+        let (_, version) = drive_row(&pool).await;
+        assert_eq!(version, 2, "the row is left in the current encrypted format");
+        let pw = crate::sync::config::get_drive_password(&pool, LOCAL_ACCOUNT, Some(LOCAL_MASTER))
+            .await
+            .unwrap();
+        assert_eq!(pw.as_str(), LOCAL_PW);
+        // Folder seals still match the master under the row's password.
+        super::validate_master_against_existing_folders(&pool, LOCAL_ACCOUNT, LOCAL_MASTER, super::GuardFlow::Seal)
+            .await
+            .expect("folder seals agree with the installed master");
+    }
+
+    /// Also pins `local_open_error` against hcfs-client's real wording: a
+    /// reworded upstream message would turn this into "can't be read".
+    #[tokio::test]
+    async fn open_local_master_refuses_a_wrong_password() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let _home = crate::test_helpers::set_test_home(tmp.path());
+        let (state, pool) = device_with_sealed_row(tmp.path(), LOCAL_MASTER).await;
+        let before = snapshot(&state, &pool).await;
+
+        let err = super::unlock_with_local_password_inner(&state, LOCAL_ACCOUNT, "not the password")
+            .await
+            .expect_err("a wrong password must not unlock");
+
+        assert!(matches!(err, AppError::WrongUnlockPassword), "got {err:?}");
+        assert_eq!(snapshot(&state, &pool).await, before, "a wrong password changes nothing");
+    }
+
+    /// The file opens, but holds a seed that is not this account's master
+    /// (the encrypted drive-password row does not open under it): refused
+    /// before anything is installed or re-derived.
+    #[tokio::test]
+    async fn local_unlock_refuses_a_seed_that_is_not_this_accounts() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let _home = crate::test_helpers::set_test_home(tmp.path());
+        let (state, pool) = device_with_sealed_row(tmp.path(), FOREIGN_MASTER).await;
+        let before = snapshot(&state, &pool).await;
+
+        let err = super::unlock_with_local_password_inner(&state, LOCAL_ACCOUNT, LOCAL_PW)
+            .await
+            .expect_err("a foreign seed must not be installed");
+
+        match err {
+            AppError::Validation(msg) => assert_eq!(msg, super::LOCAL_UNLOCK_MASTER_MISMATCH),
+            other => panic!("expected Validation, got {other:?}"),
+        }
+        assert_eq!(snapshot(&state, &pool).await, before, "nothing is written for a foreign seed");
+        let folder_enc = crate::sync::mnemonic::config_dir_for_folder(LOCAL_ACCOUNT, "docs")
+            .unwrap()
+            .join("enc_mnemonic.json");
+        let folder = hcfs_client::auth::recover_mnemonic(&folder_enc, LOCAL_PW).unwrap().to_string();
+        assert_eq!(
+            folder,
+            hcfs_client::drive::keys::derive_folder_mnemonic(LOCAL_MASTER, "docs").unwrap(),
+            "the folder seal is untouched"
+        );
+    }
+
+    /// The saved key already holds this seed under this password, so a
+    /// successful unlock leaves it (and the `.bak` next to it) as it was,
+    /// and still keeps the master in the OS keychain for the next launch.
+    #[tokio::test]
+    async fn local_unlock_keeps_the_saved_key_and_its_backup() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let _home = crate::test_helpers::set_test_home(tmp.path());
+        let (state, _pool) = device_with_sealed_row(tmp.path(), LOCAL_MASTER).await;
+        let master_path = crate::sync::mnemonic::master_mnemonic_path(LOCAL_ACCOUNT).unwrap();
+        // A second save leaves the first as `.bak`, as on a real install.
+        hcfs_client::auth::save_encrypted_mnemonic(&master_path, LOCAL_MASTER, LOCAL_PW).unwrap();
+        let backup = backup_of(&master_path);
+        assert!(backup.exists(), "fixture: a backup sits next to the saved key");
+        let file_before = std::fs::read(&master_path).unwrap();
+        let backup_before = std::fs::read(&backup).unwrap();
+        keychain_mirror::forget(LOCAL_ACCOUNT);
+
+        super::unlock_with_local_password_inner(&state, LOCAL_ACCOUNT, LOCAL_PW)
+            .await
+            .expect("the right password unlocks");
+
+        assert_eq!(std::fs::read(&master_path).unwrap(), file_before, "the saved key is not rewritten");
+        assert_eq!(std::fs::read(&backup).unwrap(), backup_before, "its backup is kept");
+        assert_eq!(
+            keychain_mirror::last(LOCAL_ACCOUNT).as_deref().map(String::as_str),
+            Some(LOCAL_MASTER),
+            "the master is kept in the OS keychain"
+        );
+    }
+
+    /// A wrong password on a computer with no config row yet writes nothing,
+    /// not even the empty row the unlock seeds once the key is proven.
+    #[tokio::test]
+    async fn a_wrong_local_password_writes_no_config_row() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let _home = crate::test_helpers::set_test_home(tmp.path());
+        let master_path = crate::sync::mnemonic::master_mnemonic_path(LOCAL_ACCOUNT).unwrap();
+        std::fs::create_dir_all(master_path.parent().unwrap()).unwrap();
+        hcfs_client::auth::save_encrypted_mnemonic(&master_path, LOCAL_MASTER, LOCAL_PW).unwrap();
+        let pool = local_unlock_pool().await;
+        let state = signed_in(&pool);
+
+        let err = super::unlock_with_local_password_inner(&state, LOCAL_ACCOUNT, "not the password")
+            .await
+            .expect_err("a wrong password must not unlock");
+        assert!(matches!(err, AppError::WrongUnlockPassword), "got {err:?}");
+
+        let rows: Option<(String,)> = sqlx::query_as("SELECT owner FROM hcfs_config WHERE owner = ?")
+            .bind(account_key(LOCAL_ACCOUNT))
+            .fetch_optional(&pool)
+            .await
+            .unwrap();
+        assert_eq!(rows, None, "no config row is written for a wrong password");
+    }
+
+    #[tokio::test]
+    async fn local_unlock_without_a_saved_key_says_so() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let _home = crate::test_helpers::set_test_home(tmp.path());
+        let pool = local_unlock_pool().await;
+        let state = signed_in(&pool);
+
+        let err = super::unlock_with_local_password_inner(&state, LOCAL_ACCOUNT, LOCAL_PW)
+            .await
+            .expect_err("nothing to open");
+        match err {
+            AppError::Validation(msg) => assert_eq!(msg, super::NO_LOCAL_KEY),
+            other => panic!("expected Validation, got {other:?}"),
+        }
+    }
+
+    /// The path end to end: a legacy account (plaintext row, master on disk,
+    /// no server copy) signs out, which encrypts the row; on the next sign-in
+    /// the recovery check routes to `UnlockLocal` with the gate parked, and the
+    /// password the file is sealed with brings the master back.
+    #[tokio::test]
+    async fn legacy_account_signs_out_then_unlocks_from_this_computer() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let _home = crate::test_helpers::set_test_home(tmp.path());
+        let master_path = crate::sync::mnemonic::master_mnemonic_path(LOCAL_ACCOUNT).unwrap();
+        std::fs::create_dir_all(master_path.parent().unwrap()).unwrap();
+        hcfs_client::auth::save_encrypted_mnemonic(&master_path, LOCAL_MASTER, LOCAL_PW).unwrap();
+        let pool = local_unlock_pool().await;
+        sqlx::query("INSERT INTO hcfs_config (owner, server_url, drive_password, encryption_version) VALUES (?, '', ?, 0)")
+            .bind(account_key(LOCAL_ACCOUNT))
+            .bind(LOCAL_PW)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let state = signed_in(&pool);
+
+        // Before sign-out the plaintext row still opens the file on its own.
+        assert_eq!(super::local_mnemonic_facts(&state, LOCAL_ACCOUNT, &pool).await, (true, true));
+
+        crate::auth::logout::seal_drive_password_before_sign_out(&state, LOCAL_ACCOUNT).await;
+        crate::auth::logout::auth_logout_internal(&state, LOCAL_ACCOUNT).await.unwrap();
+
+        // Signed back in (OAuth, no keychain): the file can't be opened alone,
+        // and with no server blob the check asks for this computer's password.
+        let state = signed_in(&pool);
+        let (local, can_decrypt) = super::local_mnemonic_facts(&state, LOCAL_ACCOUNT, &pool).await;
+        assert_eq!((local, can_decrypt), (true, false));
+        let flow = super::decide_recovery_flow(local, can_decrypt, Some(false));
+        assert_eq!(flow, RecoveryFlow::UnlockLocal);
+        let check = RecoveryCheck {
+            has_server_blob: false,
+            has_local_mnemonic: local,
+            can_decrypt_local: can_decrypt,
+            updated_at: None,
+            recommended_flow: flow,
+        };
+        let gate = crate::auth::session_restore::recovery_gate_target(Some(&check));
+        assert_eq!(gate, RecoveryGateState::Pending, "ensure_sync_mnemonic must wait, not dead-end");
+        state.set_recovery_state(gate);
+        assert!(crate::sync::mnemonic::get_mnemonic_for_account(&state, LOCAL_ACCOUNT).await.is_err());
+
+        super::unlock_with_local_password_inner(&state, LOCAL_ACCOUNT, LOCAL_PW)
+            .await
+            .expect("the password the file is sealed with unlocks it");
+
+        let master = crate::sync::mnemonic::get_mnemonic_for_account(&state, LOCAL_ACCOUNT).await.unwrap();
+        assert_eq!(master.as_str(), LOCAL_MASTER);
+        assert_eq!(state.recovery_state(), RecoveryGateState::Resolved);
+        assert_eq!(drive_row(&pool).await.1, 2);
+    }
+
     // ── Setting an unlock password on an account with an existing master ──
 
     const REWRAP_MASTER: &str = "legal winner thank year wave sausage worth useful legal winner thank yellow";
@@ -2960,7 +3475,7 @@ mod tests {
             insert_own_path(&pool, &owner, &format!("/tmp/{label}"), label).await;
             plant_folder_seal(account, label, REWRAP_MASTER, OLD_PW).await;
         }
-        crate::sync::config::save_hcfs_config_internal(&pool, account, "https://example.invalid", OLD_PW, Some(REWRAP_MASTER))
+        crate::sync::config::save_hcfs_config_internal(&pool, account, "https://example.invalid", OLD_PW, REWRAP_MASTER)
             .await
             .unwrap();
         let master_path = crate::sync::mnemonic::master_mnemonic_path(account).unwrap();
@@ -3190,7 +3705,7 @@ mod tests {
     #[test]
     fn seal_and_upload_moves_the_master_file_for_an_existing_master() {
         let src = include_str!("recovery.rs");
-        let sig = "pub async fn seal_and_upload_mnemonic(";
+        let sig = "pub async fn seal_and_upload_mnemonic<";
         let start = src.find(sig).expect("seal_and_upload_mnemonic present");
         let body = &src[start..start + src[start..].find("\n}\n").expect("fn end")];
         let guard = body.find("guard_master_file_holds(").expect("guard runs");
@@ -3210,7 +3725,7 @@ mod tests {
     #[test]
     fn recovery_phrases_are_canonical_before_use() {
         let src = include_str!("recovery.rs");
-        let sig = "pub async fn restore_with_mnemonic(";
+        let sig = "pub async fn restore_with_mnemonic<";
         let start = src.find(sig).expect("restore present");
         let body = &src[start..start + src[start..].find("\n}\n").expect("fn end")];
         let canon = body.find("canonical_phrase(").expect("typed phrase is canonicalised");
@@ -3232,7 +3747,7 @@ mod tests {
     fn the_sidecar_is_written_before_the_master_file_moves() {
         let src = include_str!("recovery.rs");
         for (sig, write) in [
-            ("async fn apply_local_unlock_wrap(", "install_recovered_mnemonic("),
+            ("async fn apply_local_unlock_wrap<", "install_recovered_mnemonic("),
             ("async fn rewrap_existing_master(", "reseal_master_file("),
         ] {
             let start = src.find(sig).expect("fn present");
@@ -3241,5 +3756,101 @@ mod tests {
             let moved = body.find(write).unwrap_or_else(|| panic!("{sig} rewrites the master file"));
             assert!(sidecar < moved, "{sig}: sidecar must precede the master-file rewrite");
         }
+    }
+}
+
+/// The folder guard as the journeys check it: every own drive's seal opens,
+/// under the row's password, to the folder key `master` derives.
+#[cfg(test)]
+pub(crate) async fn validate_folders_for_journey(pool: &SqlitePool, account_id: &str, master: &str) -> Result<()> {
+    validate_master_against_existing_folders(pool, account_id, master, GuardFlow::Seal).await
+}
+
+/// Every [`cache_mnemonic_in_keychain`] call in this test process, by
+/// account. Tests run with the OS keychain disabled, so this is the seam that
+/// shows a master was handed to the keychain.
+#[cfg(test)]
+pub(crate) mod keychain_mirror {
+    use std::collections::HashMap;
+    use std::sync::{Mutex, OnceLock};
+
+    fn log() -> &'static Mutex<HashMap<String, zeroize::Zeroizing<String>>> {
+        static LOG: OnceLock<Mutex<HashMap<String, zeroize::Zeroizing<String>>>> = OnceLock::new();
+        LOG.get_or_init(|| Mutex::new(HashMap::new()))
+    }
+
+    pub(crate) fn record(account_id: &str, mnemonic: &str) {
+        log()
+            .lock()
+            .unwrap()
+            .insert(account_id.to_string(), zeroize::Zeroizing::new(mnemonic.to_string()));
+    }
+
+    /// The last master handed to the keychain for `account_id`.
+    pub(crate) fn last(account_id: &str) -> Option<zeroize::Zeroizing<String>> {
+        log().lock().unwrap().get(account_id).cloned()
+    }
+
+    pub(crate) fn forget(account_id: &str) {
+        log().lock().unwrap().remove(account_id);
+    }
+
+    /// Accounts whose recorded copy stands in for the OS keychain.
+    fn serving() -> &'static Mutex<std::collections::HashSet<String>> {
+        static SERVING: OnceLock<Mutex<std::collections::HashSet<String>>> = OnceLock::new();
+        SERVING.get_or_init(|| Mutex::new(std::collections::HashSet::new()))
+    }
+
+    /// From now on, `account_id`'s recorded copy is what a restart reads
+    /// from the OS keychain (`session_restore`), and sign-out deletes it.
+    /// Opt-in per account, so no other test's restore sees a keychain hit.
+    pub(crate) fn serve_as_keychain(account_id: &str) {
+        serving().lock().unwrap().insert(account_id.to_string());
+    }
+
+    /// The copy a keychain read returns for an opted-in account.
+    pub(crate) fn keychain_read(account_id: &str) -> Option<zeroize::Zeroizing<String>> {
+        if serving().lock().unwrap().contains(account_id) {
+            last(account_id)
+        } else {
+            None
+        }
+    }
+
+    /// Sign-out deleted the keychain entry: an opted-in account's copy goes.
+    pub(crate) fn keychain_delete(account_id: &str) {
+        if serving().lock().unwrap().contains(account_id) {
+            forget(account_id);
+        }
+    }
+}
+
+/// Release builds record nothing.
+#[cfg(not(test))]
+mod keychain_mirror {
+    pub(super) fn record(_account_id: &str, _mnemonic: &str) {}
+}
+
+#[cfg(test)]
+impl PostUnlockSync for tauri::test::MockRuntime {
+    fn start_sync_after_unlock(_app: tauri::AppHandle<Self>, account_id: String) {
+        post_unlock_sync_requests::record(&account_id);
+    }
+}
+
+/// Accounts an unlock asked to start sync for, in this test process.
+#[cfg(test)]
+pub(crate) mod post_unlock_sync_requests {
+    use std::sync::Mutex;
+
+    static REQUESTS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+    pub(super) fn record(account_id: &str) {
+        REQUESTS.lock().unwrap().push(account_id.to_string());
+    }
+
+    /// How many times sync init was requested for `account_id`.
+    pub(crate) fn count(account_id: &str) -> usize {
+        REQUESTS.lock().unwrap().iter().filter(|a| *a == account_id).count()
     }
 }

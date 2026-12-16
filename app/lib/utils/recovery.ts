@@ -61,6 +61,16 @@ export async function recoverMnemonic(password: string): Promise<void> {
 }
 
 /**
+ * Open this computer's saved key for `accountId` with the password it is
+ * sealed with, for an account whose server holds no copy (`unlock_local`).
+ * Resolves the recovery gate on success. A wrong password rejects with
+ * `kind: "WrongUnlockPassword"`; every refusal carries Rust's own wording.
+ */
+export async function unlockWithLocalPassword(accountId: string, password: string): Promise<void> {
+  await invoke("unlock_with_local_password", { accountId, password });
+}
+
+/**
  * Seal the account's mnemonic under `password` and upload it to
  * hcfs-server. Used by both the OAuth signup dialog (where the
  * mnemonic is minted inside the command) and the existing-user
@@ -139,4 +149,18 @@ export async function resumeRecoveryPasswordRotation(password: string): Promise<
 /** `true` when a rotation-pending sidecar is on disk for the active account. */
 export async function hasPendingRotation(): Promise<boolean> {
   return invoke<boolean>("has_pending_rotation");
+}
+
+/**
+ * Rust's answer to "should signing out warn first?" (`sign_out_check`).
+ * The decision and its words are Rust's; the frontend only shows them.
+ */
+export interface SignOutCheck {
+  backupRecommended: boolean;
+  title: string | null;
+  message: string | null;
+}
+
+export async function signOutCheck(accountId: string): Promise<SignOutCheck> {
+  return invoke<SignOutCheck>("sign_out_check", { accountId });
 }

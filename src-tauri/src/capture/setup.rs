@@ -216,7 +216,7 @@ async fn add_drive(app: &tauri::AppHandle, state: &AppState, account_id: &str, d
     }
     // A drive cannot upload without the account's encryption password, and
     // only the user can choose that. Their captures wait in the folder.
-    match crate::sync::config::get_hcfs_config_internal(pool, account_id).await {
+    match crate::sync::config::session_hcfs_config(state, account_id).await {
         Ok(config) if config.has_password => {}
         Ok(_) => return Ok(Added::Blocked(SetupBlocked::NeedsEncryptionPassword)),
         Err(e) => {

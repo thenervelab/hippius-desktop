@@ -277,6 +277,29 @@ pub async fn migrate_if_needed(pool: &SqlitePool, mnemonic: &str, account_id: &s
     Ok(())
 }
 
+/// Does this account still hold a non-empty plaintext (`encryption_version =
+/// 0`) drive password — the row [`migrate_if_needed`] would seal?
+///
+/// Same owner scope and the same row filter as the migration's own scan, so
+/// the two can never disagree about whether there is anything to do. Lets a
+/// caller that would have to resolve the master to migrate (sign-out) skip
+/// that work when nothing is plaintext.
+///
+/// # Errors
+/// Returns the database error if the query fails.
+pub async fn has_plaintext_drive_password(pool: &SqlitePool, account_id: &str) -> Result<bool, crate::error::AppError> {
+    let owner = crate::auth::account_key::account_key(account_id);
+    let rows: Vec<(String,)> = sqlx::query_as(
+        "SELECT drive_password FROM hcfs_config \
+         WHERE owner = ? AND encryption_version = 0 AND drive_password != ''",
+    )
+    .bind(&owner)
+    .fetch_all(pool)
+    .await?;
+    // The migration skips whitespace-only values in Rust, not SQL; mirror it.
+    Ok(rows.iter().any(|(pw,)| !pw.trim().is_empty()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -366,5 +389,53 @@ mod tests {
         assert_ne!(c1, c2, "random nonce should make ciphertext unique");
         assert_eq!(&*decrypt(&key, &c1).unwrap(), "same input");
         assert_eq!(&*decrypt(&key, &c2).unwrap(), "same input");
+    }
+
+    /// `has_plaintext_drive_password` is how sign-out decides whether it has
+    /// to resolve the master at all, so it must agree with what the migration
+    /// would actually seal: this account's non-blank version-0 rows only.
+    /// Asserts only "still plaintext or not", never which version the
+    /// migration writes.
+    #[tokio::test]
+    async fn plaintext_probe_agrees_with_the_migration() {
+        const OTHER_ACCOUNT: &str = "5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty";
+        let pool = SqlitePool::connect("sqlite::memory:").await.unwrap();
+        // The columns the migration reads; `owner` is not UNIQUE here so one
+        // account can hold a blank row next to a real one.
+        sqlx::query(
+            "CREATE TABLE hcfs_config (id INTEGER PRIMARY KEY AUTOINCREMENT, owner TEXT NOT NULL DEFAULT '', \
+             drive_password TEXT NOT NULL DEFAULT '', encryption_version INTEGER NOT NULL DEFAULT 0)",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        let insert = |account: &'static str, pw: &'static str| {
+            let pool = pool.clone();
+            async move {
+                sqlx::query("INSERT INTO hcfs_config (owner, drive_password, encryption_version) VALUES (?, ?, 0)")
+                    .bind(crate::auth::account_key::account_key(account))
+                    .bind(pw)
+                    .execute(&pool)
+                    .await
+                    .unwrap();
+            }
+        };
+
+        insert(TEST_ACCOUNT, "   ").await;
+        insert(OTHER_ACCOUNT, "the other account's password").await;
+        assert!(
+            !has_plaintext_drive_password(&pool, TEST_ACCOUNT).await.unwrap(),
+            "blank values and other accounts' rows are nothing to seal"
+        );
+
+        insert(TEST_ACCOUNT, "this account's password").await;
+        assert!(has_plaintext_drive_password(&pool, TEST_ACCOUNT).await.unwrap());
+
+        migrate_if_needed(&pool, TEST_MNEMONIC, TEST_ACCOUNT).await.unwrap();
+        assert!(!has_plaintext_drive_password(&pool, TEST_ACCOUNT).await.unwrap());
+        assert!(
+            has_plaintext_drive_password(&pool, OTHER_ACCOUNT).await.unwrap(),
+            "the other account's row is untouched"
+        );
     }
 }

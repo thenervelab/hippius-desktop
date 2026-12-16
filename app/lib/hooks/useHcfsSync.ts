@@ -1,13 +1,18 @@
 "use client";
 
 import { useState, useCallback } from "react";
+import { toast } from "sonner";
 import { errorMessage, isExpectedNoSessionError } from "@/lib/utils/errorUtils";
 import {
   getHcfsConfig,
+  hcfsSetupFailureMessage,
   type InitSyncResult,
   type HcfsConfigResult,
 } from "../utils/hcfsConfigUtils";
 import { invoke } from "@tauri-apps/api/core";
+import { appStore } from "@/app/lib/store/jotaiStore";
+import { syncRequiresReauthAtom } from "@/app/lib/global-atoms/unpinAtoms";
+import { isMasterMnemonicUnrecoverable } from "../utils/dispatchTauriError";
 import { listen } from "@tauri-apps/api/event";
 import { isNotReady } from "../utils/dispatchTauriError";
 import { invokeWithTimeout } from "../utils/invokeWithTimeout";
@@ -80,6 +85,13 @@ export function useHcfsSync(): UseHcfsSyncResult {
         const errorMsg = errorMessage(err);
         console.error("[useHcfsSync] Setup failed:", errorMsg);
         setError(errorMsg);
+        // Callers close their dialog on `null`, so the outcome is shown
+        // here. A locked key raises the reauth banner (its button opens the
+        // unlock), as `saveHcfsConfig` does.
+        if (isMasterMnemonicUnrecoverable(err)) {
+          appStore.set(syncRequiresReauthAtom, true);
+        }
+        toast.error(hcfsSetupFailureMessage(err));
         return null;
       } finally {
         setIsInitializing(false);

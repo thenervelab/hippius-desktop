@@ -112,7 +112,11 @@ pub(crate) fn recovery_gate_target(check: Option<&crate::recovery::RecoveryCheck
 /// Best-effort — each path failure is logged and skipped. A missing
 /// sync-paths table or a deleted folder must not abort the session
 /// restore flow.
-async fn arm_asset_scope_for_account(app: &tauri::AppHandle, state: &tauri::State<'_, crate::app_state::AppState>, account_id: &str) {
+async fn arm_asset_scope_for_account<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    state: &tauri::State<'_, crate::app_state::AppState>,
+    account_id: &str,
+) {
     let Ok(pool) = state.pool() else {
         warn!("arm_asset_scope_for_account: pool unavailable, skipping");
         return;
@@ -250,6 +254,12 @@ fn identity_from_stored(addr: &str, stored: &str) -> KeychainIdentity {
 /// Read the OS keychain once and decide whether what it holds is this
 /// account's own identity.
 fn load_keychain_identity(addr: &str) -> KeychainIdentity {
+    // Tests run with the OS keychain disabled; a journey that needs a
+    // keychain hit opts its account in (`recovery::keychain_mirror`).
+    #[cfg(test)]
+    if let Some(stored) = crate::recovery::keychain_mirror::keychain_read(addr) {
+        return identity_from_stored(addr, &stored);
+    }
     match keychain::load_mnemonic(addr) {
         KeychainResult::Found(stored) => identity_from_stored(addr, &stored),
         KeychainResult::NotFound => {
@@ -460,7 +470,7 @@ fn rehydrate_or_restored(state: &crate::app_state::AppState, addr: &str, auth_ty
             match state.auth.lock() {
                 Ok(mut auth) => {
                     auth.capabilities = AuthCapabilities::OAuthOnly;
-                    auth.substrate_address = Some(addr.to_string());
+                    auth.set_active_address(addr);
                     auth.mnemonic = Some(mnemonic);
                     info!("OAuth session restored from OS keychain — capability = OAuthOnly, mnemonic cached");
                     return RehydrateOutcome::AlreadyWritten;
@@ -606,7 +616,10 @@ impl SessionRestoreResult {
     clippy::too_many_lines,
     reason = "Linear multi-stage auth flow (row lookup → token classification → provider repair → AuthInfo rehydrate → result build). Splitting fragments the early-return paths and has caused past regressions; the decision stages (classify_restore_token, check_provider) are extracted as pure functions and unit-tested."
 )]
-pub async fn restore_session(app: tauri::AppHandle, state: tauri::State<'_, crate::app_state::AppState>) -> Result<SessionRestoreResult, AppError> {
+pub async fn restore_session<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    state: tauri::State<'_, crate::app_state::AppState>,
+) -> Result<SessionRestoreResult, AppError> {
     let pool = state.pool()?;
     let now_ms = chrono::Utc::now().timestamp_millis();
 
@@ -896,7 +909,12 @@ mod tests {
     // Every flow that needs the recovery dialog parks the gate.
     #[test]
     fn gate_target_recovery_flows_are_pending() {
-        for flow in [RecoveryFlow::Unlock, RecoveryFlow::Signup, RecoveryFlow::Unknown] {
+        for flow in [
+            RecoveryFlow::Unlock,
+            RecoveryFlow::UnlockLocal,
+            RecoveryFlow::Signup,
+            RecoveryFlow::Unknown,
+        ] {
             let check = check_with(flow);
             assert_eq!(
                 recovery_gate_target(Some(&check)),

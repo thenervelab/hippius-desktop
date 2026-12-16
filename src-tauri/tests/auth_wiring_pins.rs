@@ -556,3 +556,143 @@ fn auth_logout_clears_persisted_credentials_before_in_memory_auth() {
         "persisted credentials must be cleared before AuthInfo is wiped"
     );
 }
+
+#[test]
+fn logout_seals_the_drive_password_before_dropping_the_master() {
+    // Sealing needs the master; `auth_logout_internal` drops the session's
+    // copy of it. Run in the other order, a plaintext drive password survives
+    // sign-out and still opens the master from disk.
+    let src = strip_rust_comments(&source("src/auth/logout.rs"));
+    let body = slice_between(&src, "pub async fn logout_full", "\n}\n");
+    let seal = body
+        .find("seal_drive_password_before_sign_out(")
+        .expect("logout_full must seal a plaintext drive password");
+    let clear = body.find("auth_logout_internal(").expect("logout_full must clear auth state");
+    assert!(seal < clear, "the seal must run before auth_logout_internal drops the master");
+}
+
+#[test]
+fn a_master_opened_from_a_plaintext_row_is_cached_before_the_row_is_sealed() {
+    // Once the row is sealed, Stages 2-4 of `get_mnemonic_for_account` can no
+    // longer open the master; a resolution running at the same time must find
+    // it in the cache instead (re-checked before Stage 5), or a healthy device
+    // reports the master as unrecoverable.
+    let src = strip_rust_comments(&source("src/sync/shared/mnemonic.rs"));
+    let adopt = slice_between(&src, "async fn adopt_master_from_plaintext_row", "\n}\n");
+    let cache = adopt.find("adopt_session_master(").expect("adopt must cache the master");
+    let seal = adopt.find("seal_plaintext_drive_password(").expect("adopt must seal the row");
+    assert!(cache < seal, "the master must be cached before the row is sealed");
+
+    let resolve = slice_between(&src, "async fn resolve_master(", "\n}\n");
+    let last_stage = resolve.rfind("candidate_is_account_master").expect("Stage 4");
+    let recheck = resolve[last_stage..]
+        .find("cached_master(")
+        .expect("the cache must be re-checked after Stage 4");
+    let unrecoverable = resolve[last_stage..].find("MasterMnemonicUnrecoverable").expect("Stage 5");
+    assert!(recheck < unrecoverable, "re-check the cache before reporting the master unrecoverable");
+}
+
+#[test]
+fn the_drive_password_is_never_written_unencrypted() {
+    // The drive password opens `master_enc_mnemonic.json`; a plaintext row
+    // rebuilds the master with nobody signed in. Every write of the row lives
+    // in `sync/drive/config.rs` and hard-codes version 2 in its SQL, so there
+    // is no value a caller could pass to get a plaintext row. Before a master
+    // exists the password is held in memory, not written.
+    let src = strip_rust_comments(&source("src/sync/drive/config.rs"));
+    let prod = &src[..src.find("#[cfg(test)]").expect("config.rs has a test module")];
+    let writes: Vec<&str> = prod.match_indices("INSERT INTO hcfs_config").map(|(i, _)| &prod[i..]).collect();
+    assert!(!writes.is_empty(), "config.rs writes the drive password");
+    for w in writes {
+        let stmt = &w[..w.find('"').expect("SQL string ends")];
+        assert!(
+            stmt.contains("VALUES (?, ?, ?, 2)") && stmt.contains("encryption_version = 2"),
+            "a drive-password write must hard-code encryption_version 2:\n{stmt}"
+        );
+    }
+    assert!(
+        !prod.contains(".bind(enc_version)"),
+        "the version must not be a bound value a caller can choose"
+    );
+
+    // No other production file inserts or replaces a drive password.
+    for entry in walk("src") {
+        if entry.ends_with("sync/drive/config.rs") {
+            continue;
+        }
+        let file = strip_rust_comments(&source(&entry));
+        // A whole-file test module (`#![cfg(test)]`) has no production part.
+        if file.contains("#![cfg(test)]") {
+            continue;
+        }
+        let prod = file.find("#[cfg(test)]").map_or(file.as_str(), |i| &file[..i]);
+        for (i, _) in prod.match_indices("INTO hcfs_config") {
+            let stmt = &prod[i..prod[i..].find('"').map_or(prod.len(), |e| i + e)];
+            assert!(
+                stmt.contains("drive_password, encryption_version") && stmt.contains("'', 0"),
+                "{entry} writes hcfs_config with a drive password; route it through sync::config:\n{stmt}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_master_adopted_without_the_user_is_kept_in_the_keychain() {
+    // Once the row is sealed only the keychain copy opens the master at the
+    // next launch without a password. Both adoptions that end in a seal (the
+    // plaintext-row open and the first-setup mint) must go through the
+    // helper that writes it; `recovery::cache_mnemonic_in_keychain` honours
+    // the keychain-disable switch and never fails the caller.
+    let src = strip_rust_comments(&source("src/sync/shared/mnemonic.rs"));
+    let helper = slice_between(&src, "async fn adopt_session_master(", "\n}\n");
+    assert!(helper.contains("cache_mnemonic_in_keychain("), "the helper must write the keychain");
+    let mint = slice_between(&src, "pub async fn ensure_sync_mnemonic(", "\n}\n");
+    let generated = mint.find("generate_mnemonic_internal(").expect("mint");
+    let kept = mint[generated..]
+        .find("adopt_session_master(")
+        .expect("the minted master must be kept in the keychain");
+    let seal = mint[generated..].find("seal_plaintext_drive_password(").expect("mint seals");
+    assert!(kept < seal, "keep the minted master before the row is sealed under it");
+}
+
+#[test]
+fn auto_init_asks_whether_a_drive_password_was_chosen_through_the_session() {
+    // A password held in memory until the master exists is written by the
+    // master resolution later in the same run; reading the stored row alone
+    // ended that run as "not set up".
+    let src = strip_rust_comments(&source("src/sync/drive/lifecycle.rs"));
+    let body = slice_between(&src, "async fn auto_init_sync_inner(", "\n}\n");
+    assert!(
+        body.contains("session_hcfs_config("),
+        "auto_init_sync must read the session's view of the config"
+    );
+    assert!(!body.contains("get_hcfs_config_internal("), "the stored row alone misses a held password");
+}
+
+#[test]
+fn sign_out_check_is_registered_main_window_only_and_bounded() {
+    let main = source("src/main.rs");
+    assert!(main.contains("sign_out_check,"), "sign_out_check must be registered");
+    let guard = source("src/ipc_guard.rs");
+    let list = slice_between(&guard, "pub const MAIN_WINDOW_ONLY", "];");
+    assert!(list.contains("\"sign_out_check\""), "sign_out_check must be main-window only");
+    let src = strip_rust_comments(&source("src/auth/logout.rs"));
+    let body = slice_between(&src, "pub async fn sign_out_check(", "\n}\n");
+    let probe = body.find("server_blob_presence(").expect("the server is asked");
+    assert!(body[..probe].contains("tokio::time::timeout("), "the server probe must be bounded");
+    assert!(body.contains("require_session_account("), "the check is for the signed-in account only");
+}
+
+fn walk(dir: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    for entry in fs::read_dir(dir).unwrap_or_else(|e| panic!("cannot read {dir}: {e}")) {
+        let path = entry.unwrap().path();
+        let p = path.to_string_lossy().replace('\\', "/");
+        if path.is_dir() {
+            out.extend(walk(&p));
+        } else if path.extension().is_some_and(|e| e == "rs") {
+            out.push(p);
+        }
+    }
+    out
+}
