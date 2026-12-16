@@ -60,7 +60,7 @@ const ownControl = (target: EventTarget | null): boolean => {
  * and Escape or a click on the empty page lets go.
  *
  * Rows say what they are with `useSelectableRow`; their order is the page's.
- * The focus ring is the browser's own, so it shows for the keyboard only.
+ * The row the keys are on shows by being picked.
  */
 export function RowSelectionArea({
   layout = "list",

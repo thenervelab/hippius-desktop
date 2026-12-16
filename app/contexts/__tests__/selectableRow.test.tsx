@@ -3,7 +3,7 @@
 // on the whole drive folder. Every way into the selection refuses it.
 import React from "react";
 import { describe, expect, it } from "vitest";
-import { act, renderHook } from "@testing-library/react";
+import { act, render, renderHook } from "@testing-library/react";
 
 import { FileSelectionProvider, useFileSelection } from "../FileSelectionContext";
 import type { FormattedUserFile } from "../../lib/hooks/use-user-files";
@@ -77,5 +77,29 @@ describe("selecting rows browsed from the server", () => {
     expect(isSelectableRow(remoteFolder)).toBe(true);
     expect(isSelectableRow(recent)).toBe(true);
     expect(isSelectableRow(uploading)).toBe(false);
+  });
+});
+
+describe("going to another folder", () => {
+  it("lets go of the selection, and staying keeps it", () => {
+    let picked: string[] = [];
+    let replace: (files: readonly FormattedUserFile[]) => void = () => {};
+    const Probe = () => {
+      const selection = useFileSelection();
+      picked = selection.selectedFiles.map((f) => f.name);
+      replace = selection.replaceSelection;
+      return null;
+    };
+    const at = (place: string) => (
+      <FileSelectionProvider place={place}>
+        <Probe />
+      </FileSelectionProvider>
+    );
+    const { rerender } = render(at("Docs/"));
+    act(() => replace([folder]));
+    rerender(at("Docs/"));
+    expect(picked).toEqual(["Work"]);
+    rerender(at("Docs/Work"));
+    expect(picked).toEqual([]);
   });
 });

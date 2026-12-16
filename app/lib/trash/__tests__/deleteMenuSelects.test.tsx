@@ -138,11 +138,11 @@ describe("Move to Trash from a file's menu", () => {
   });
 });
 
-describe("Select from a file's menu", () => {
-  it("opens the checkboxes with it ticked, and the bar moves all of them together", () => {
+describe("several files picked", () => {
+  it("are moved together by the toolbar", () => {
     const onDelete = renderView();
-    fireEvent.click(screen.getByText("Select a.txt"));
-    fireEvent.click(screen.getByText("Select b.txt"));
+    fireEvent.click(screen.getByText("Tick a.txt"));
+    fireEvent.click(screen.getByText("Tick b.txt"));
     expect(screen.getByText("2 selected")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Move to Trash" }));
     expect(onDelete).toHaveBeenCalledTimes(1);

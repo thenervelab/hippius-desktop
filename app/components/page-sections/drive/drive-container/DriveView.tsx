@@ -298,7 +298,7 @@ export default function DriveView({
   );
 
   return (
-    <FileSelectionProvider>
+    <FileSelectionProvider place={`${activeSyncFolderLabel ?? ""}/${isNested ? urlSubFolderPath : ""}`}>
       <div className="relative w-full px-3 pb-3">
         {/* Sync connectivity alert. `SyncReauthRequiredAlert` is
             mounted globally in `ResponsiveContent` so it's visible
