@@ -43,11 +43,10 @@ const PROVIDER_CONFIG: Record<
   },
 };
 
-const AUTH_BUTTON_CLASSES = cn(
-  "w-full h-[min(3.75rem,60px)] gap-[8px] px-[16px] py-[12px]",
-  "text-[min(1.125rem,18px)] leading-[min(1.5rem,24px)] tracking-[-0.02em] font-medium",
-);
-
+/**
+ * One method: the flat grey `method` button, icon then label. While the
+ * provider's page opens, a spinner takes the label's place.
+ */
 function AuthButton({
   icon: Icon,
   label,
@@ -55,8 +54,6 @@ function AuthButton({
   disabled = false,
   isLoading = false,
   className,
-  texture = false,
-  textureClassName,
 }: {
   icon: React.ComponentType<{ className?: string }>;
   label: string;
@@ -64,29 +61,22 @@ function AuthButton({
   disabled?: boolean;
   isLoading?: boolean;
   className?: string;
-  texture?: boolean;
-  textureClassName?: string;
 }) {
   return (
     <Button
       type="button"
       onClick={onClick}
       disabled={disabled || isLoading}
-      variant="default"
-      size="auto"
-      dotSize={6}
-      texture={texture}
-      textureClassName={textureClassName}
-      textureColor="rgba(53, 53, 53, 1)"
-      textureSize={5}
-      textureLineWidth={0.7}
-      className={cn(AUTH_BUTTON_CLASSES, className)}
+      variant="method"
+      size="method"
+      aria-label={isLoading ? label : undefined}
+      className={className}
     >
       {isLoading ? (
-        <LucideLoader2 className="size-4 animate-spin" />
+        <LucideLoader2 aria-hidden className="size-4 animate-spin" />
       ) : (
         <>
-          <Icon className="size-4" />
+          <Icon className="size-4 shrink-0" />
           <span>{label}</span>
         </>
       )}
@@ -156,8 +146,6 @@ export function OAuthButton({
       disabled={disabled}
       isLoading={isLoading}
       className={className}
-      texture
-      textureClassName="hidden dark:md:block"
     />
   );
 }
@@ -174,11 +162,9 @@ export function AccessKeyButton({
   return (
     <AuthButton
       icon={Icons.Key}
-      label="Continue with Access Key"
+      label="Continue with access key"
       onClick={onClick}
       disabled={disabled}
-      texture
-      textureClassName="hidden dark:md:block"
       className={className}
     />
   );
@@ -199,7 +185,7 @@ export function OAuthButtonsGroup({
 }: OAuthButtonsGroupProps) {
   return (
     <div
-      className={cn("flex flex-col gap-[min(0.5rem,8px)] w-full", className)}
+      className={cn("flex w-full flex-col gap-2.5", className)}
     >
       <OAuthButton provider="apple" disabled={disabled} />
       <OAuthButton provider="google" disabled={disabled} />

@@ -1,9 +1,10 @@
 "use client";
 
 import React, { ReactNode, Suspense } from "react";
-import { RevealTextLine } from "@/components/ui";
-import LeftCarouselPanel from "./LeftCarouselPanel";
 import { LucideLoader2 } from "lucide-react";
+import { cn } from "@/app/lib/utils";
+import { TITLEBAR_BAND_H_44 } from "@/app/lib/utils/platformChrome";
+import LeftCarouselPanel from "./LeftCarouselPanel";
 
 interface AuthLayoutProps {
   children: ReactNode;
@@ -13,33 +14,24 @@ interface AuthLayoutProps {
 
 const AuthLayout = ({ children }: AuthLayoutProps) => {
   return (
-    <main
-      className="relative h-full w-full flex items-stretch p-[min(0.25rem,4px)] overflow-y-auto no-scrollbar"
-    >
-      <div className="w-[42%] shrink-0 grow-0 h-full">
-        <RevealTextLine
-          rotate
-          reveal={true}
-          parentClassName="w-full h-full"
-          className="w-full h-full"
-        >
-          <LeftCarouselPanel />
-        </RevealTextLine>
+    <main className="no-scrollbar relative flex h-full w-full items-stretch overflow-y-auto p-1">
+      <div className="h-full w-[42%] shrink-0 grow-0">
+        <LeftCarouselPanel />
       </div>
 
-      <div className="relative w-[58%] shrink-0 grow-0 h-full flex items-center justify-center px-[min(2rem,32px)]">
+      <div className="relative flex h-full w-[58%] shrink-0 grow-0 items-center justify-center px-8">
         {/* Mirror the left panel's AuthTitleBar drag region so the window is
             draggable from the right half's title-bar strip too. Kept to the
-            top 44px (above the vertically-centered card) so it never blocks
+            title band (above the vertically-centered card) so it never blocks
             the sign-in buttons. */}
         <div
           data-tauri-drag-region
-          className="absolute inset-x-0 top-0 h-[44px] z-0"
+          className={cn("absolute inset-x-0 top-0 z-0", TITLEBAR_BAND_H_44)}
         />
         <Suspense
           fallback={
-            <div className="flex h-full w-full items-center justify-center opacity-0 grow animate-fade-in-0.5">
-              <LucideLoader2 className="animate-spin text-primary-50" />
+            <div className="flex h-full w-full grow animate-fade-in-0.5 items-center justify-center opacity-0">
+              <LucideLoader2 className="animate-spin text-drive-accent" />
             </div>
           }
         >

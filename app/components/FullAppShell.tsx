@@ -8,6 +8,7 @@ import { AppThemeProvider, useAppTheme } from "@/app/lib/theme-context";
 import { WalletAuthProvider } from "@/app/lib/wallet-auth-context";
 import PreAuthProvider from "@/app/components/auth/PreAuthProvider";
 import PageLoader from "@/app/components/PageLoader";
+import { APP_GROUND_CLASS } from "@/app/components/shell/appGround";
 import { NavigationLoaderProvider } from "@/app/lib/hooks/useNavigationLoader";
 import UpdateChecker from "@/components/updater/UpdateChecker";
 import TrayNavigationListener from "@/app/components/tray/TrayNavigationListener";
@@ -68,7 +69,11 @@ export default function FullAppShell({ children }: { children: React.ReactNode }
                 <IdleWebviewReload />
                 <SplashWrapper preventClose={false}>
                   <Suspense fallback={<PageLoader ringFill="once" />}>
-                    <div className="flex min-h-screen h-screen">{children}</div>
+                    {/* A page may draw nothing for a moment (a redirect):
+                        what shows then is the app's ground, not the body. */}
+                    <div className={`flex h-screen min-h-screen ${APP_GROUND_CLASS}`}>
+                      {children}
+                    </div>
                   </Suspense>
                 </SplashWrapper>
 

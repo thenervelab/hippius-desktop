@@ -12,7 +12,6 @@ import { DriveIndexerBanner } from "../driveIndexerStatus";
 import DriveMoveProvider from "../move/DriveMoveProvider";
 import { pagerStripeClass } from "../pagerStripe";
 import { SelectionToolbarProvider } from "../SelectionToolbarSlot";
-import UploadingHereStrip from "../UploadingHereStrip";
 import type { BrowsedDrive } from "./useBrowsedDrive";
 import type { DriveActions } from "./useDriveActions";
 import type { DriveListing } from "./useDriveListing";
@@ -62,11 +61,9 @@ export default function DriveView({
     pinned,
     parent,
     activeSyncFolderLabel,
-    isOnLocalView,
     isNested,
     nestedDrive,
     isRemoteView,
-    remoteUploadLabel,
     browsedSharedDrive,
     drivePathsByLabel,
     urlFolderName,
@@ -134,7 +131,7 @@ export default function DriveView({
   } = openDrive;
   const { isStorageFull, indexerBannerError } = room;
   const {
-    addButtonRef,
+    uploadFileRef,
     isFolderUploadOpen,
     folderUploadInitialPath,
     handleFolderUploadOpenChange,
@@ -198,6 +195,7 @@ export default function DriveView({
       windowStart={browseWindowStart}
       onSortedLevel={onSortedLevel}
       newFolderTarget={newFolderTarget}
+      readOnly={!openDriveCanWrite}
       onSyncPathConfigured={
         isRecentFiles ? handleNavigateToSettings : handleStartSyncing
       }
@@ -264,7 +262,7 @@ export default function DriveView({
       activeFilters={activeFilters}
       handleRemoveFilter={handleRemoveFilter}
       refetchUserFiles={handleManualRefresh}
-      addButtonRef={addButtonRef}
+      uploadFileRef={uploadFileRef}
       privateFileCount={privateFileCount}
       isSyncPathEmpty={effectiveSyncPathEmpty}
       // A browsed shared drive is no longer excluded: its wire
@@ -273,18 +271,6 @@ export default function DriveView({
       // Whether the viewer MAY write is the role's business, and
       // that is `isReadOnlyDrive`.
       hideUploads={isRemoteView}
-      remoteUpload={
-        // The label the remote listing itself reads, so the
-        // upload lands in the folder on screen rather than in
-        // whichever drive happened to be active before.
-        isRemoteView && remoteUploadLabel
-          ? {
-              label: remoteUploadLabel,
-              parentPath: isNested ? (urlSubFolderPath || undefined) : undefined,
-              onUploaded: refreshNestedListing,
-            }
-          : undefined
-      }
       onStartSyncing={handleStartSyncing}
       hasNoSyncPaths={hasNoSyncPaths}
       isStorageFull={isStorageFull}
@@ -337,17 +323,6 @@ export default function DriveView({
       }
       isDownloadingFolder={isDownloadingFolder}
     >
-      {!isRecentFiles && (
-        <div className="empty:hidden px-3 pt-3 sm:px-4">
-          <UploadingHereStrip
-            label={
-              remoteUploadLabel ??
-              (isOnLocalView ? null : activeSyncFolderLabel)
-            }
-            subPath={isNested ? (urlSubFolderPath ?? "") : ""}
-          />
-        </div>
-      )}
       {driveContent}
       {isRecentFiles ? null : browsePager}
     </DriveHeader>

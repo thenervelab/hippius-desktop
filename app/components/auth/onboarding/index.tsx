@@ -6,6 +6,10 @@ import { ONBOARDING_SCREENS, visibleScreens } from "./onboardingData";
 import { useOnboardingFacts } from "./useOnboardingFacts";
 import { setOnboardingDone } from "@/app/lib/helpers/onboardingDb";
 import AuthTitleBar from "@/components/auth/AuthTitleBar";
+import { AUTH_BACKDROP_CLASS } from "@/components/auth/authBackdrop";
+import { Button } from "@/components/ui/button";
+import { TITLEBAR_BAND_H_44 } from "@/app/lib/utils/platformChrome";
+import { cn } from "@/app/lib/utils";
 import OnboardingLeftPanel from "./OnboardingLeftPanel";
 import OnboardingRightPanel from "./OnboardingRightPanel";
 
@@ -74,34 +78,29 @@ const Onboarding: React.FC<{
   };
 
   return (
-    // Same outer wrapper as login/page.tsx — background image fills the whole screen
-    <div className="fixed inset-0 bg-cover bg-center bg-no-repeat
-                    bg-[url('/logged-out-app-background.png')]
-                    dark:bg-[url('/logged-out-app-background-dark.png')]">
+    // The sign-in screen's backdrop, so the tour opens on the same ground.
+    <div className={cn("fixed inset-0", AUTH_BACKDROP_CLASS)}>
 
       {/* Left panel has 4px inset on all sides; right panel is flush on right + bottom */}
-      <main className="relative h-full w-full flex items-stretch pt-[min(0.25rem,4px)] pl-[min(0.25rem,4px)] overflow-y-auto no-scrollbar">
+      <main className="no-scrollbar relative flex h-full w-full items-stretch overflow-y-auto pl-1 pt-1">
 
         {/* ── Left column — rounded to match LeftCarouselPanel ── */}
-        <div className="w-[42%] shrink-0 flex flex-col
-                        mb-[min(0.25rem,4px)]
-                        bg-grey-light-200 dark:bg-black-500 rounded-[11px] overflow-hidden">
+        <div className="mb-1 flex w-[42%] shrink-0 flex-col overflow-hidden rounded-panel bg-drive-overlay">
 
           {/* Titlebar stays fixed — only the content below it animates */}
           <div className="relative shrink-0">
             <AuthTitleBar />
 
             {!isFirstPanel && (
-              <button
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
                 onClick={handleOnBoardingDone}
-                className="absolute top-0 right-5 h-full flex items-center
-                           z-[20] pointer-events-auto
-                           text-[14px] font-medium text-grey-50 dark:text-grey-dark-700
-                           hover:text-grey-10 dark:hover:text-grey-primary-bg
-                           transition-colors"
+                className="absolute right-3 top-1/2 z-20 -translate-y-1/2"
               >
                 Skip
-              </button>
+              </Button>
             )}
           </div>
 
@@ -135,6 +134,11 @@ const Onboarding: React.FC<{
 
         {/* ── Right panel — crossfades between slides ── */}
         <div className="flex-1 relative">
+          {/* The window drags by this strip too, like the title band beside it. */}
+          <div
+            data-tauri-drag-region
+            className={cn("absolute inset-x-0 top-0 z-10", TITLEBAR_BAND_H_44)}
+          />
           <AnimatePresence mode="wait">
             <motion.div
               key={`preview-${currentScreen.id}`}

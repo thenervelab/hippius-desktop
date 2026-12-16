@@ -80,9 +80,20 @@ export function buildFolderActions(
   handlers: FolderActionHandlers,
 ): ActionItem[] {
   const star = handlers.star;
-  return withStarItem(
-    buildFolderActionsWithoutStar(row, handlers),
-    star ? starMenuItem(star.isStarred(row), () => star.onToggle(row)) : null,
+  return withGroupLines(
+    withStarItem(
+      buildFolderActionsWithoutStar(row, handlers),
+      star ? starMenuItem(star.isStarred(row), () => star.onToggle(row)) : null,
+    ),
+  );
+}
+
+/** A line after Open, and one before the delete, as the design groups them. */
+function withGroupLines(items: ActionItem[]): ActionItem[] {
+  return items.map((item, i) =>
+    item.variant === "destructive" || items[i - 1]?.itemTitle === "Open"
+      ? { ...item, separatorBefore: true }
+      : item,
   );
 }
 

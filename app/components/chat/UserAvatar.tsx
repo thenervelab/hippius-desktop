@@ -50,14 +50,14 @@ export default function UserAvatar({
       className={cn("relative inline-flex shrink-0", className)}
       style={{ width: size, height: size }}
     >
-      <span className={cn("flex size-full overflow-hidden bg-grey-90 dark:bg-black-500", radius)}>
+      <span className={cn("flex size-full overflow-hidden bg-drive-muted", radius)}>
         {media.status === "ready" ? (
           <img src={media.url} alt={alt} width={size} height={size} className="size-full object-cover" />
         ) : (
           <BoringAvatar colors={AVATAR_COLORS} name={seed} size={size} variant="pixel" square />
         )}
       </span>
-      {presence ? <PresenceDot state={presence} className="absolute -bottom-0.5 -right-0.5 ring-2 ring-white dark:ring-black-300" /> : null}
+      {presence ? <PresenceDot state={presence} className="absolute -bottom-0.5 -right-0.5 ring-2 ring-drive-surface" /> : null}
     </span>
   );
 }
@@ -65,10 +65,10 @@ export default function UserAvatar({
 export function PresenceDot({ state, className }: { state: PresenceState; className?: string }) {
   const tone =
     state === "online"
-      ? "bg-success-50 dark:bg-success-40"
+      ? "bg-drive-success"
       : state === "unavailable"
-        ? "bg-warning-50 dark:bg-warning-40"
-        : "border border-grey-60 bg-transparent dark:border-grey-dark-500";
+        ? "bg-drive-warning"
+        : "border border-drive-border-strong bg-transparent";
   const label =
     state === "online" ? "Active" : state === "unavailable" ? "Away" : state === "offline" ? "Away" : "Status unknown";
   return (

@@ -1865,10 +1865,10 @@ kind's last mode)
 and "Captures folder…" (the captures drive dialog). The modes come from `offeredModes(kind,
 captureModesAtom)`: Rust's `capture_support.modes` (`supportedModesOf`, set
 by `CaptureHost`), else all three until it has answered. Rendered in
-the folder list's toolbar (`DriveOnboarding`, `size="compact"`, 26px), the
-in-drive toolbar (`DriveHeader`, every drive, a Viewer's shared drive included:
-a capture is filed in the capture drive, not the open one) and the sidebar's New
-menu, which is where Overview has it (`NewMenuCapture`; never in the
+the toolbar over the captures themselves on the Captures page (`DriveHeader` on
+a pinned page) and its empty states. My Drive has no capture buttons of its own,
+in its list or in an open drive: the sidebar's New menu offers both
+kinds on every page (`NewMenuCapture`; never in the
 shared home `PageHeader`, which Billing, Referrals and Plans use too). Labels show at `@[52rem]` of the app's scroll
 `@container`; below it the buttons are an icon and the chevron, named by
 `aria-label` + `title`.
