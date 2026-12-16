@@ -165,9 +165,18 @@ pub(crate) enum ChallengeRefusal {
     NotBoundToChallenge,
 }
 
-/// Byte length of the `challenge` value `POST /api/auth/mnemonic/` issues:
-/// 32 random bytes as hex.
+/// Length of the challenge BOTH issuers send, 32 random bytes as hex: the
+/// login API's `POST /api/auth/mnemonic/` and hcfs-server's recovery-binding
+/// nonce. Changing it for one changes [`is_issued_challenge`] for the other.
 const CHALLENGE_HEX_LEN: usize = 64;
+
+/// True when `challenge` is what both Hippius challenge issuers send: 32 random
+/// bytes as 64 ASCII hex characters (`POST /api/auth/mnemonic/`'s `challenge`,
+/// and hcfs-server's `POST /v1/recovery-binding/challenge`). Anything else is
+/// refused before any key signs over it.
+pub(crate) fn is_issued_challenge(challenge: &str) -> bool {
+    challenge.len() == CHALLENGE_HEX_LEN && challenge.bytes().all(|b| b.is_ascii_hexdigit())
+}
 
 impl From<ChallengeRefusal> for crate::error::AppError {
     /// Its own kind, not `Validation` (nothing the user entered is wrong) and
@@ -247,6 +256,7 @@ fn is_format_character(c: char) -> bool {
 /// Validate a server-issued login challenge message before signing it.
 ///
 /// Checks, in order:
+/// - `challenge` is exactly 64 ASCII hex characters ([`is_issued_challenge`]).
 /// - Length in UTF-8 bytes (the bytes that get signed, not characters) in
 ///   `MIN_CHALLENGE_MESSAGE_BYTES..=MAX_CHALLENGE_MESSAGE_BYTES`, and non-blank.
 ///   A multi-byte character counts as its encoded length, e.g. `—` is 3.
@@ -264,14 +274,14 @@ fn is_format_character(c: char) -> bool {
 ///   requires the leading domain before `" wants you to sign in"` to be a
 ///   Hippius domain (`hippius.com`, `*.hippius.com`, `hippius.network`, or
 ///   `*.hippius.network`).
-/// - Requires `challenge` (the response's separate `challenge` field, which
-///   the app sends back to `/api/auth/verify/`) to be exactly 64 ASCII hex
-///   characters, and `message` to end with it, with nothing after it. The
+/// - Requires `message` to end with `challenge` (the response's separate
+///   `challenge` field, which the app sends back to `/api/auth/verify/`),
+///   with nothing after it. The
 ///   live message is `"Please sign this message to verify your ownership: "`
 ///   followed by the challenge, so this ties the signature to the challenge
 ///   issued for this sign-in rather than to whatever text the response carries.
 pub(crate) fn validate_challenge_message(message: &str, challenge: &str) -> Result<(), ChallengeRefusal> {
-    if challenge.len() != CHALLENGE_HEX_LEN || !challenge.bytes().all(|b| b.is_ascii_hexdigit()) {
+    if !is_issued_challenge(challenge) {
         return Err(ChallengeRefusal::MalformedChallenge(challenge.len()));
     }
 
@@ -632,6 +642,71 @@ mod tests {
     /// A 64-hex challenge as `POST /api/auth/mnemonic/` issues one. Tests that
     /// expect another refusal pass it so the binding check is not what fires.
     const CH: &str = "fccb3705abd3f828a2741fd4655fabaf130158c998d7b7166b78e9043f31ec9c";
+
+    /// A Substrate signing payload for `Balances.transfer_all(dest, keep_alive)`,
+    /// laid out as the runtime signs it: call, era, nonce, tip, metadata-hash
+    /// mode, then spec_version, transaction_version, genesis and block hash,
+    /// metadata hash. The 32-byte fields are printable only so the payload is
+    /// valid UTF-8, the form a hostile API must send it in (the `message`
+    /// field is a JSON string). Kept in step with hippius-console's
+    /// `substrate-challenge.test.ts` and with the copy in
+    /// `tests/auth_commands.rs` (an integration test cannot import this one);
+    /// both assert the 113-byte length.
+    fn transfer_all_signing_payload() -> Vec<u8> {
+        let mut p = vec![0x05, 0x04]; // pallet 5, call 4
+        p.push(0x00); // MultiAddress::Id
+        p.extend_from_slice(&[b'A'; 32]); // dest
+        p.push(0x00); // keep_alive: false
+        p.push(0x00); // immortal era
+        p.push(0x04); // compact nonce 1
+        p.push(0x00); // compact tip 0
+        p.push(0x00); // CheckMetadataHash mode: disabled
+        p.extend_from_slice(&100u32.to_le_bytes()); // spec_version
+        p.extend_from_slice(&1u32.to_le_bytes()); // transaction_version
+        p.extend_from_slice(&[b'G'; 32]); // genesis hash
+        p.extend_from_slice(&[b'B'; 32]); // block hash
+        p.push(0x00); // metadata hash: None
+        p
+    }
+
+    /// The attack in #875: the API sends a transaction's signing payload as the
+    /// challenge `message`. The login signs the message's bytes raw in the
+    /// `substrate` context, exactly as the runtime signs a payload of 256 bytes
+    /// or fewer, so that signature would authorize the transaction and the
+    /// chokepoint must refuse it. Appending the issued challenge (to pass the
+    /// binding check) must not help: the character check refuses it alone.
+    #[test]
+    fn a_transfer_all_signing_payload_sent_as_the_challenge_is_never_signed() {
+        use super::{ChallengeRefusal, SignChallengeError, sign_validated_challenge, validate_challenge_message};
+
+        let (pair, _, eth_signer, _) = derive_keys("test test test test test test test test test test test junk").expect("valid mnemonic derives");
+        let message = String::from_utf8(transfer_all_signing_payload()).expect("payload survives as a JSON string");
+        assert_eq!(message.len(), 113, "at most 256 bytes: the runtime signs it raw, not hashed");
+
+        for msg in [message.clone(), format!("{message}{CH}")] {
+            assert_eq!(validate_challenge_message(&msg, CH), Err(ChallengeRefusal::ControlCharacter(0x05)));
+            assert_eq!(
+                sign_validated_challenge(&pair, &eth_signer, &msg, CH),
+                Err(SignChallengeError::Refused(ChallengeRefusal::ControlCharacter(0x05)))
+            );
+        }
+    }
+
+    /// A payload over 256 bytes is signed as its 32-byte blake2_256 hash, which
+    /// an attacker can grind until it is valid UTF-8. Any 32-byte message is
+    /// refused, counted in bytes, not characters (the ASCII case is in
+    /// `validate_challenge_message_bounds_length`).
+    #[test]
+    fn a_32_byte_message_the_shape_of_a_payload_hash_is_never_signed() {
+        use super::{ChallengeRefusal, SignChallengeError, sign_validated_challenge, validate_challenge_message};
+
+        let (pair, _, eth_signer, _) = derive_keys("test test test test test test test test test test test junk").expect("valid mnemonic derives");
+        assert_eq!(
+            sign_validated_challenge(&pair, &eth_signer, &"\u{e9}".repeat(16), CH),
+            Err(SignChallengeError::Refused(ChallengeRefusal::TooShort(32)))
+        );
+        assert_eq!(validate_challenge_message(&"\u{e9}".repeat(16), CH), Err(ChallengeRefusal::TooShort(32)));
+    }
 
     /// Frozen derivation vectors (audit R-28). `derive_keys` turns one BIP-39
     /// mnemonic into the user's funds-bearing Substrate (sr25519) and Ethereum

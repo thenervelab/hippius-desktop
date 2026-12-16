@@ -18,6 +18,7 @@ import { LogoMark } from "@/components/ui/LogoMark";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { getVersion } from "@tauri-apps/api/app";
 import { Button } from "@/components/ui/button";
+import { useMainWindowCaptureProtection } from "@/app/lib/hooks/useMainWindowCaptureProtection";
 
 interface AccessKeyLoginFormProps {
   onBack: () => void;
@@ -29,6 +30,8 @@ export function AccessKeyLoginForm({ onBack }: AccessKeyLoginFormProps) {
   const [logginIn, setLoggingIn] = useState(false);
   const [version, setVersion] = useState<string>("");
   const [showSecret, setShowSecret] = useState(false);
+  // A shown access key stays out of screenshots and screen sharing.
+  useMainWindowCaptureProtection(showSecret && mnemonic.length > 0);
 
   const router = useRouter();
   const searchParams = useSearchParams();

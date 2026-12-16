@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
+import { errorMessage } from "@/app/lib/utils/errorUtils";
 
 import TicketMessageComponent from "./TicketMessage";
 import {
@@ -24,7 +25,7 @@ import usePostTicketMessage from "@/app/lib/hooks/usePostTicketMessage";
 import useUploadTicketAttachment from "@/app/lib/hooks/useUploadTicketAttachment";
 import { Refresh3, LinkChain } from "@/components/ui/icons";
 import SendMessage from "@/components/ui/icons/SendMessage";
-import { selectFilePath } from "@/app/lib/utils/tauri";
+import { pickTicketAttachment, type PickedAttachment } from "@/app/lib/tauri/support";
 
 interface TicketMessagesDialogProps {
   open: boolean;
@@ -114,9 +115,7 @@ const TicketMessagesDialog: React.FC<TicketMessagesDialogProps> = ({
   ticket,
 }) => {
   const [messageText, setMessageText] = useState("");
-  const [attachments, setAttachments] = useState<
-    { path: string; name: string }[]
-  >([]);
+  const [attachments, setAttachments] = useState<PickedAttachment[]>([]);
   const [isUploadingAttachments, setIsUploadingAttachments] = useState(false);
   const inputRef = React.useRef<HTMLInputElement>(null);
   const messagesContainerRef = React.useRef<HTMLDivElement>(null);
@@ -217,17 +216,12 @@ const TicketMessagesDialog: React.FC<TicketMessagesDialogProps> = ({
               uploadAttachment({
                 ticket_id: ticket.id.toString(),
                 message_id: newMessage.id.toString(),
-                filePath: att.path,
-                filename: att.name,
+                attachment: att.token,
               })
             )
           );
         } catch (uploadError) {
-          toast.error(
-            uploadError instanceof Error
-              ? uploadError.message
-              : "Failed to upload some attachments"
-          );
+          toast.error(errorMessage(uploadError));
         } finally {
           setIsUploadingAttachments(false);
         }
@@ -261,9 +255,13 @@ const TicketMessagesDialog: React.FC<TicketMessagesDialogProps> = ({
   };
 
   const handleAttachClick = async () => {
-    const result = await selectFilePath(false);
-    if (result) {
-      setAttachments((prev) => [...prev, result]);
+    try {
+      const result = await pickTicketAttachment();
+      if (result) {
+        setAttachments((prev) => [...prev, result]);
+      }
+    } catch (error) {
+      toast.error(errorMessage(error));
     }
   };
 
