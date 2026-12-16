@@ -131,11 +131,14 @@ describe("sync widget (macOS WKWebView smoke)", () => {
 
     // The card must NOT show the intent-overlay "0B" at 16% — it shows the
     // byte-granular transferred figure. ~41.6MB of 260.07MB.
-    // It is in the footer of the open panel.
+    // It is in the title's details, which are kept for screen readers and not
+    // drawn, so read the text rather than what is visible.
     await browser.$('[data-testid="sync-status-toggle"]').click();
-    const card = browser.$('[data-testid="e2e-sync-host"]');
-    await expect(card).not.toHaveText("0B/260.07MB", { containing: true });
-    await expect(card).toHaveText("41.6MB/260.07MB", { containing: true });
+    const details = await browser.execute(
+      () => document.querySelector('[data-testid="sync-status-details"]')?.textContent ?? "",
+    );
+    await expect(details).not.toContain("0B/260.07MB");
+    await expect(details).toContain("41.6MB/260.07MB");
   });
 
   it("reads Complete on completion", async () => {
