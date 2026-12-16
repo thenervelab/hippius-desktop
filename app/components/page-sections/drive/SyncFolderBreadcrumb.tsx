@@ -43,8 +43,8 @@ interface SyncFolderBreadcrumbProps {
   hideRoot?: boolean;
   /**
    * The root crumb's words when the drive was opened from another page
-   * (`DriveRoute.parent`, "Shared"). Defaults to "Drive", the Drive
-   * page's folder list.
+   * (`DriveRoute.parent`, "Shared"). Defaults to "My Drive", the
+   * Drive page's folder list.
    */
   rootLabel?: string;
   /**
@@ -55,7 +55,8 @@ interface SyncFolderBreadcrumbProps {
 }
 
 /**
- * The root segment reads "Drive" for every folder, wherever it is synced.
+ * The root segment reads "My Drive" for every folder, wherever it is synced,
+ * as the sidebar and the top bar name that page.
  *
  * It used to say "Local" or "Remote" depending on the drive, which named
  * an implementation detail the user has no reason to hold: both click
@@ -64,7 +65,7 @@ interface SyncFolderBreadcrumbProps {
  * Whether a folder is on this machine is now shown on its own row, which
  * is where it is actually useful.
  */
-const ROOT_LABEL = "Drive";
+const ROOT_LABEL = "My Drive";
 
 const SEGMENT_BASE = "whitespace-nowrap font-medium";
 const SEGMENT_LINE = "text-body-03";

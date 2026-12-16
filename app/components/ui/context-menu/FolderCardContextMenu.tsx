@@ -1,5 +1,11 @@
 import React, { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import {
+  MENU_ITEM_CLASS,
+  MENU_ITEM_DESTRUCTIVE_CLASS,
+  MENU_SEPARATOR_CLASS,
+  MENU_SURFACE_CLASS,
+} from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 
 export interface FolderCardMenuItem {
@@ -10,6 +16,8 @@ export interface FolderCardMenuItem {
   /** Renders dimmed and inert; `tooltip` (native `title`) states why. */
   disabled?: boolean;
   tooltip?: string;
+  /** A line above this item, to start a group. Ignored on the first. */
+  separatorBefore?: boolean;
 }
 
 interface FolderCardContextMenuProps {
@@ -47,48 +55,41 @@ export default function FolderCardContextMenu({
   if (!mounted || items.length === 0) return null;
 
   const menuStyle = {
-    top: `${Math.min(y, window.innerHeight - items.length * 44 - 16)}px`,
-    left: `${Math.min(x, window.innerWidth - 220)}px`,
+    top: `${Math.min(y, window.innerHeight - items.length * 38 - 32)}px`,
+    left: `${Math.min(x, window.innerWidth - 236)}px`,
   };
 
   return createPortal(
     <div
-      className="fixed z-50"
+      className="fixed z-float"
       style={menuStyle}
       onClick={(e) => e.stopPropagation()}
     >
-      <div
-        className={cn(
-          "rounded-lg overflow-hidden p-1.5 min-w-[12.5rem]",
-          "bg-white dark:bg-black-500",
-          "border border-grey-80 dark:border-black-300",
-          "shadow-[0px_12px_32px_8px_rgba(51,51,51,0.1)] dark:shadow-[0px_12px_32px_8px_rgba(0,0,0,0.3)]"
-        )}
-      >
-        <div className="flex flex-col">
-          {items.map((item, i) => {
-            const isDestructive = item.variant === "destructive";
-            return (
+      <div role="menu" className={cn(MENU_SURFACE_CLASS, "flex flex-col gap-0.5")}>
+        {items.map((item, i) => {
+          const isDestructive = item.variant === "destructive";
+          return (
+            <React.Fragment key={i}>
+              {item.separatorBefore && i > 0 && (
+                <div role="separator" className={cn(MENU_SEPARATOR_CLASS, "-mx-1.5")} />
+              )}
               <button
-                key={i}
-                // Disabled items keep the variant's text color, dimmed, and
-                // lose only the interactive affordances. Deliberately no
+                type="button"
+                role="menuitem"
+                // Disabled items keep their colour, dimmed, and lose only the
+                // interactive affordances. Deliberately no
                 // `pointer-events-none`: it would stop the element from ever
                 // being a hover target, making the `title` tooltip
                 // unreachable (the FileContextMenu Rename-row pattern).
                 className={cn(
-                  "flex items-center gap-2.5 px-1.5 py-1.5 rounded-md text-left w-full",
-                  isDestructive
-                    ? "!text-error-60 dark:!text-error-70"
-                    : "!text-[#52525C] dark:!text-grey-dark-200",
+                  MENU_ITEM_CLASS,
+                  "w-full text-left",
+                  isDestructive && MENU_ITEM_DESTRUCTIVE_CLASS,
                   item.disabled
-                    ? "opacity-50 cursor-not-allowed"
-                    : cn(
-                        "cursor-pointer",
-                        isDestructive
-                          ? "hover:!text-error-70 hover:bg-error-100/40 dark:hover:!text-error-60 dark:hover:bg-error-70/10"
-                          : "hover:!text-grey-10 hover:bg-grey-90 dark:hover:!text-grey-light-100 dark:hover:bg-white/5"
-                      )
+                    ? "cursor-not-allowed opacity-50"
+                    : isDestructive
+                      ? "hover:bg-drive-danger-soft"
+                      : "hover:bg-drive-method-hover",
                 )}
                 disabled={item.disabled}
                 title={item.tooltip}
@@ -99,15 +100,13 @@ export default function FolderCardContextMenu({
                 }}
               >
                 {item.icon}
-                <span className="font-geist text-[14px] font-medium leading-4 tracking-[-0.4px] line-clamp-1 flex-[1_0_0] overflow-hidden text-ellipsis">
-                  {item.label}
-                </span>
+                <span className="min-w-0 flex-1 truncate">{item.label}</span>
               </button>
-            );
-          })}
-        </div>
+            </React.Fragment>
+          );
+        })}
       </div>
     </div>,
-    document.body
+    document.body,
   );
 }

@@ -1,5 +1,5 @@
 // The Shared Drives page: one list of your own shared drives and the ones
-// shared with you, narrowed by underline tabs once anything is listed, with
+// shared with you, narrowed by a filter once anything is listed, with
 // the total size and file count of what the list shows; it never claims
 // "nothing shared" before both kinds are known, nor about a list that
 // failed to load (an error with Try again instead); each empty tab says what
@@ -153,7 +153,7 @@ vi.mock("@/components/page-sections/settings/multi-folder-sync", () => ({
   },
 }));
 
-import SharedDrivesView, { SHARED_DRIVES_TABS_LABEL } from "../SharedDrivesView";
+import SharedDrivesView from "../SharedDrivesView";
 import { SHARE_A_DRIVE_EMPTY_TITLE } from "../ShareADriveEmptyState";
 import { sharedDrivesEmptyCopy, sharedDrivesErrorCopy } from "../sharedDrivesCopy";
 
@@ -210,6 +210,12 @@ function renderPage(props: Parameters<typeof SharedDrivesView>[0] = {}) {
 }
 
 const totals = () => screen.getByTestId("shared-drives-totals");
+
+/** Narrow the list, the way a keyboard user does; `name` carries the count. */
+function pickFilter(name: string) {
+  fireEvent.keyDown(screen.getByTestId("shared-drives-filter"), { key: "Enter" });
+  fireEvent.click(screen.getByRole("menuitemradio", { name }));
+}
 
 beforeEach(() => {
   push.mockReset();
@@ -294,19 +300,20 @@ describe("your own shared drives", () => {
   });
 });
 
-describe("the tabs", () => {
+describe("the filter", () => {
   it("show only when both kinds exist, with a count each", async () => {
     bothKinds();
     renderPage();
-    const tablist = await screen.findByRole("tablist", { name: SHARED_DRIVES_TABS_LABEL });
-    const tabs = within(tablist).getAllByRole("tab");
-    // The accessible name is the full label and the count, at every width.
-    expect(tabs.map((t) => t.getAttribute("aria-label"))).toEqual([
+    const filter = await screen.findByTestId("shared-drives-filter");
+    expect(filter).toHaveAccessibleName("Filter shared drives: All");
+    fireEvent.keyDown(filter, { key: "Enter" });
+    const choices = screen.getAllByRole("menuitemradio");
+    expect(choices.map((c) => c.getAttribute("aria-label"))).toEqual([
       "All (3)",
       "Shared with you (2)",
       "Shared by you (1)",
     ]);
-    expect(tabs[0]).toHaveAttribute("aria-selected", "true");
+    expect(choices[0]).toHaveAttribute("aria-checked", "true");
   });
 
   it("are drawn with only drives you shared, and the empty tab says what goes there", async () => {
@@ -314,9 +321,7 @@ describe("the tabs", () => {
     sharing.byLabel = new Map([["Team", shared(2)]]);
     renderPage();
     await screen.findByText("Team");
-    expect(screen.getByRole("tab", { name: "Shared with you (0)" })).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("tab", { name: "Shared with you (0)" }));
+    pickFilter("Shared with you (0)");
     expect(screen.queryByText("Team")).not.toBeInTheDocument();
     const copy = sharedDrivesEmptyCopy("with-you", true);
     expect(screen.getByRole("region", { name: copy.title })).toBeInTheDocument();
@@ -328,7 +333,7 @@ describe("the tabs", () => {
     expect(screen.queryByText("Total size:")).not.toBeInTheDocument();
 
     // Back on a tab with rows, they return.
-    fireEvent.click(screen.getByRole("tab", { name: "Shared by you (1)" }));
+    pickFilter("Shared by you (1)");
     expect(within(totals()).getByText("Total size:")).toBeInTheDocument();
   });
 
@@ -336,7 +341,7 @@ describe("the tabs", () => {
     withMe.data = { kind: "ready", memberships: [membership("Design", "aa".repeat(8))] };
     renderPage();
     await screen.findByText("Design");
-    fireEvent.click(screen.getByRole("tab", { name: "Shared by you (0)" }));
+    pickFilter("Shared by you (0)");
     const card = screen.getByTestId("shared-drives-empty-by-you");
     expect(within(card).getByText(sharedDrivesEmptyCopy("by-you", true).title)).toBeInTheDocument();
     fireEvent.click(within(card).getByRole("button", { name: /Share a drive/ }));
@@ -346,8 +351,8 @@ describe("the tabs", () => {
   it("stay on an emptied tab after leaving its last drive, saying so", async () => {
     bothKinds();
     const { rerender } = renderPage();
-    await screen.findByRole("tablist");
-    fireEvent.click(screen.getByRole("tab", { name: "Shared with you (2)" }));
+    await screen.findByTestId("shared-drives-filter");
+    pickFilter("Shared with you (2)");
     withMe.data = { kind: "ready", memberships: [] };
     withMe.stats = new Map();
     rerender(
@@ -356,47 +361,24 @@ describe("the tabs", () => {
       </Provider>,
     );
     expect(await screen.findByTestId("shared-drives-empty-with-you")).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Shared with you (0)" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByTestId("shared-drives-filter")).toHaveTextContent("Shared with you");
   });
 
   it("narrow the list to one kind", async () => {
     bothKinds();
     renderPage();
-    await screen.findByRole("tablist");
+    await screen.findByTestId("shared-drives-filter");
     expect(screen.getByText("Team")).toBeInTheDocument();
     expect(screen.getByText("Design")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("tab", { name: "Shared by you (1)" }));
+    pickFilter("Shared by you (1)");
     expect(screen.getByText("Team")).toBeInTheDocument();
     expect(screen.queryByText("Design")).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("tab", { name: "Shared with you (2)" }));
+    pickFilter("Shared with you (2)");
     expect(screen.queryByText("Team")).not.toBeInTheDocument();
     expect(screen.getByText("Design")).toBeInTheDocument();
     expect(screen.getByText("Research")).toBeInTheDocument();
-  });
-
-  it("move with the arrow keys, Home and End, as one tab stop", async () => {
-    bothKinds();
-    renderPage();
-    const tablist = await screen.findByRole("tablist");
-    const [all, withYou, byYou] = within(tablist).getAllByRole("tab");
-    expect([all, withYou, byYou].map((t) => t!.tabIndex)).toEqual([0, -1, -1]);
-
-    fireEvent.keyDown(all!, { key: "ArrowRight" });
-    expect(withYou).toHaveAttribute("aria-selected", "true");
-    expect(withYou).toHaveFocus();
-    expect(screen.queryByText("Team")).not.toBeInTheDocument();
-
-    fireEvent.keyDown(withYou!, { key: "End" });
-    expect(byYou).toHaveAttribute("aria-selected", "true");
-    fireEvent.keyDown(byYou!, { key: "ArrowRight" });
-    expect(all).toHaveAttribute("aria-selected", "true");
-    fireEvent.keyDown(all!, { key: "ArrowLeft" });
-    expect(byYou).toHaveAttribute("aria-selected", "true");
-    fireEvent.keyDown(byYou!, { key: "Home" });
-    expect(all).toHaveAttribute("aria-selected", "true");
-    expect(all!.tabIndex).toBe(0);
   });
 });
 
@@ -404,9 +386,7 @@ describe("the totals", () => {
   it("add up every drive the list shows", async () => {
     bothKinds();
     renderPage();
-    await screen.findByRole("tablist");
-    // Drawn twice (own line in a narrow column, the tabs row from @2xl).
-    expect(screen.getAllByText("7 GB").length).toBeGreaterThan(0);
+    await screen.findByTestId("shared-drives-filter");
     expect(within(totals()).getByText("Total size:")).toBeInTheDocument();
     expect(within(totals()).getByText("7 GB")).toBeInTheDocument();
     expect(within(totals()).getByText("70")).toBeInTheDocument();
@@ -415,11 +395,11 @@ describe("the totals", () => {
   it("follow the tab", async () => {
     bothKinds();
     renderPage();
-    await screen.findByRole("tablist");
-    fireEvent.click(screen.getByRole("tab", { name: "Shared by you (1)" }));
+    await screen.findByTestId("shared-drives-filter");
+    pickFilter("Shared by you (1)");
     expect(within(totals()).getByText("1 GB")).toBeInTheDocument();
     expect(within(totals()).getByText("10")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("tab", { name: "Shared with you (2)" }));
+    pickFilter("Shared with you (2)");
     expect(within(totals()).getByText("6 GB")).toBeInTheDocument();
     expect(within(totals()).getByText("60")).toBeInTheDocument();
   });
@@ -428,7 +408,7 @@ describe("the totals", () => {
     bothKinds();
     withMe.stats = new Map([...withMe.stats].slice(0, 1));
     renderPage();
-    await screen.findByRole("tablist");
+    await screen.findByTestId("shared-drives-filter");
     expect(within(totals()).getByText("3 GB")).toBeInTheDocument();
     expect(within(totals()).getByText("30")).toBeInTheDocument();
   });
@@ -503,14 +483,14 @@ describe("paging", () => {
     fireEvent.click(screen.getByRole("button", { name: "2" }));
     expect(screen.getByText("Own 11")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("tab", { name: "Shared by you (12)" }));
+    pickFilter("Shared by you (12)");
     expect(screen.getByText("Own 01")).toBeInTheDocument();
     expect(screen.queryByText("Own 11")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "2" }));
     expect(screen.getByText("Own 12")).toBeInTheDocument();
     expect(screen.queryByText("Design")).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("tab", { name: "Shared with you (1)" }));
+    pickFilter("Shared with you (1)");
     expect(screen.getByText("Design")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "2" })).not.toBeInTheDocument();
   });
@@ -645,7 +625,7 @@ describe("a list that could not load", () => {
     expect(await screen.findByText("Design")).toBeInTheDocument();
     expect(screen.getByTestId("shared-drives-partial-error")).toHaveTextContent(/you've shared couldn't load/);
 
-    fireEvent.click(screen.getByRole("tab", { name: "Shared by you" }));
+    pickFilter("Shared by you");
     const alert = screen.getByTestId("shared-drives-error");
     expect(alert).toHaveTextContent(sharedDrivesErrorCopy("by-you", false).title);
     expect(screen.queryByText(sharedDrivesEmptyCopy("by-you", true).title)).not.toBeInTheDocument();
@@ -670,7 +650,7 @@ describe("a list that could not load", () => {
     withMe.grantsFailed = true;
     renderPage();
     expect(await screen.findByText("Team")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("tab", { name: "Shared with you" }));
+    pickFilter("Shared with you");
     expect(screen.getByTestId("shared-drives-error")).toHaveTextContent(sharedDrivesErrorCopy("with-you", false).title);
     expect(screen.queryByText(sharedDrivesEmptyCopy("with-you", true).title)).not.toBeInTheDocument();
 
@@ -702,10 +682,9 @@ describe("a list that could not load", () => {
     const line = screen.getByTestId("shared-drives-partial-error");
     expect(line).toHaveTextContent(/shared with you couldn't load/);
     // No "(0)": that would claim nothing is shared with you.
-    expect(screen.getByRole("tab", { name: "Shared with you" })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "All" })).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("tab", { name: "Shared with you" }));
+    fireEvent.keyDown(screen.getByTestId("shared-drives-filter"), { key: "Enter" });
+    expect(screen.getByRole("menuitemradio", { name: "All" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Shared with you" }));
     expect(screen.getByTestId("shared-drives-error")).toHaveTextContent(sharedDrivesErrorCopy("with-you", false).title);
     // A tab that could not load has no totals: "0 B" there would be wrong.
     expect(screen.queryByText("Total size:")).not.toBeInTheDocument();

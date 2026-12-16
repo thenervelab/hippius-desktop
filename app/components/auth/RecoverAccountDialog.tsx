@@ -21,8 +21,14 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 
-import { FramedDialog } from "@/components/ui/FramedDialog";
-import { Button, Icons } from "@/components/ui";
+import Dialog from "@/components/ui/Dialog";
+import { Button } from "@/components/ui/button";
+import {
+  inputFieldCompactControlClassName,
+  inputFieldCompactShellClassName,
+} from "@/components/ui/input";
+import { focusFirstControl } from "@/app/lib/utils/focus-first-control";
+import { cn } from "@/lib/utils";
 import { errorMessage } from "@/lib/utils/errorUtils";
 import { useMainWindowCaptureProtection } from "@/app/lib/hooks/useMainWindowCaptureProtection";
 
@@ -49,6 +55,17 @@ interface RecoveryProgress {
 }
 
 type Step = "input" | "select" | "running" | "done";
+
+/** The line under the title on each step; the last two say it in the body. */
+const STEP_SUBTITLE: Record<Step, string | undefined> = {
+  input:
+    "Paste the 12 words you backed up: your recovery seed or access key. We'll find the account and download its files to a folder you choose.",
+  select: "Choose the account to recover and where to save its files.",
+  running: undefined,
+  done: undefined,
+};
+
+const ERROR_CLASS = "text-body-04 text-drive-danger";
 
 function shortAddr(addr: string): string {
   return addr.length > 16 ? `${addr.slice(0, 8)}…${addr.slice(-6)}` : addr;
@@ -114,7 +131,7 @@ export function RecoverAccountDialog({
       const found = await invoke<RecoverableAccount[]>("list_recoverable_accounts", { mnemonic: phrase });
       if (found.length === 0) {
         setError(
-          "This mnemonic isn't registered to recover any account. On a device where you're still signed in, enable recovery in Settings → Recovery first."
+          "This mnemonic isn't registered to recover any account. On a device where you're still signed in, enable recovery in Settings → Security first."
         );
         return;
       }
@@ -176,113 +193,118 @@ export function RecoverAccountDialog({
       : 0;
 
   return (
-    <FramedDialog
+    <Dialog
       open={isOpen}
       onClose={onClose}
-      title="Recover an Account"
-      icon={<Icons.Key className="size-5 text-white" />}
-      maxWidth="max-w-[560px]"
+      layer="gate"
+      title="Recover an account"
+      subtitle={STEP_SUBTITLE[step]}
+      onOpenAutoFocus={focusFirstControl}
     >
       {step === "input" && (
-        <div className="flex flex-col gap-4">
-          <p className="text-sm text-[#7D7D7D] dark:text-grey-dark-600">
-            Paste the 12 words you backed up: your recovery seed or access key. We&apos;ll find the account they restore and download your files to a folder you choose.
-          </p>
-          <textarea
-            value={mnemonic}
-            onChange={(e) => setMnemonic(e.target.value)}
-            placeholder="Enter or paste your 12 words"
-            rows={3}
-            className="w-full rounded-md border border-grey-80 bg-white p-3 font-mono text-sm text-grey-10 dark:border-[#3a3a3a] dark:bg-[#1a1a1a] dark:text-white"
-          />
-          {error && <p className="text-sm text-error-50">{error}</p>}
-          <Button variant="primary" size="auto" onClick={handleFindAccounts} loading={busy} disabled={busy} className="h-[44px] w-full rounded-[6px]">
-            Find My Accounts
+        <>
+          <div className={cn(inputFieldCompactShellClassName, "h-auto items-start py-2.5")}>
+            <textarea
+              value={mnemonic}
+              onChange={(e) => setMnemonic(e.target.value)}
+              placeholder="Enter or paste your 12 words"
+              rows={3}
+              className={cn(inputFieldCompactControlClassName, "h-auto min-h-[60px] resize-none")}
+            />
+          </div>
+          {error && <p className={ERROR_CLASS}>{error}</p>}
+          <Button type="button" variant="primary" size="gate" onClick={handleFindAccounts} loading={busy} disabled={busy}>
+            Find my accounts
           </Button>
-        </div>
+        </>
       )}
 
       {step === "select" && (
-        <div className="flex flex-col gap-4">
-          <p className="text-sm text-[#7D7D7D] dark:text-grey-dark-600">Choose the account to recover and where to save its files.</p>
+        <>
           <div className="flex flex-col gap-2">
             {accounts.map((acc) => (
               <button
                 key={acc.ownerAddress}
                 type="button"
                 onClick={() => setSelected(acc.ownerAddress)}
-                className={`flex items-center justify-between rounded-md border p-3 text-left text-sm ${
+                className={cn(
+                  "flex items-center justify-between gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent/40",
                   selected === acc.ownerAddress
-                    ? "border-[#3167DD] bg-[#3167dd]/5"
-                    : "border-grey-80 dark:border-[#3a3a3a]"
-                }`}
+                    ? "border-drive-accent bg-drive-accent/5"
+                    : "border-drive-border hover:bg-drive-row-active",
+                )}
               >
-                <span className="font-mono text-grey-10 dark:text-white">{shortAddr(acc.ownerAddress)}</span>
-                <span className="text-xs text-grey-40 dark:text-grey-dark-600">{acc.scope}</span>
+                <span className="font-mono text-body-03 text-drive-text">{shortAddr(acc.ownerAddress)}</span>
+                <span className="text-body-04 text-drive-text-muted">{acc.scope}</span>
               </button>
             ))}
           </div>
-          <div className="flex items-center gap-2">
-            <Button variant="defaultStable" size="auto" onClick={handleChooseFolder} className="h-[40px] rounded-md px-3 text-sm">
-              Choose Folder
+          <div className="flex items-center gap-2.5">
+            <Button type="button" variant="plain" size="compact" onClick={handleChooseFolder}>
+              Choose folder
             </Button>
-            <span className="flex-1 truncate rounded-md border border-grey-80 px-3 py-2 text-sm text-grey-40 dark:border-[#3a3a3a] dark:text-grey-dark-600">
+            <span
+              className={cn(
+                "min-w-0 flex-1 truncate text-body-04",
+                destDir ? "text-drive-text" : "text-drive-text-muted",
+              )}
+            >
               {destDir ?? "No folder selected"}
             </span>
           </div>
-          {error && <p className="text-sm text-error-50">{error}</p>}
+          {error && <p className={ERROR_CLASS}>{error}</p>}
           <Button
+            type="button"
             variant="primary"
-            size="auto"
+            size="gate"
             onClick={handleRecover}
             disabled={!selected || !destDir || busy}
             loading={busy}
-            className="h-[44px] w-full rounded-[6px]"
           >
-            Recover Files
+            Recover files
           </Button>
-        </div>
+        </>
       )}
 
       {step === "running" && (
-        <div className="flex flex-col gap-4">
-          <p className="text-sm font-medium text-grey-10 dark:text-white">Recovering your files…</p>
-          <div className="h-2 w-full overflow-hidden rounded-full bg-grey-80 dark:bg-[#3a3a3a]">
-            <div className="h-full bg-[#3167DD] transition-[width] duration-300" style={{ width: `${pct}%` }} />
+        <>
+          <p className="text-body-03 text-drive-text">Recovering your files…</p>
+          <div className="h-1 w-full overflow-hidden rounded-full bg-drive-border">
+            <div className="h-full rounded-full bg-drive-accent transition-[width] duration-300" style={{ width: `${pct}%` }} />
           </div>
-          <p className="text-xs text-grey-40 dark:text-grey-dark-600">
+          <p className="truncate text-body-04 text-drive-text-muted">
             {progress ? `${progress.filesDone} of ${progress.filesTotal} files · ${progress.file}` : "Preparing…"}
           </p>
-          <Button variant="defaultStable" size="auto" onClick={handleCancel} className="h-[40px] self-start rounded-md px-3 text-sm">
+          <Button type="button" variant="plain" size="compact" onClick={handleCancel} className="self-end">
             Cancel
           </Button>
-        </div>
+        </>
       )}
 
       {step === "done" && summary && (
-        <div className="flex flex-col gap-4">
-          <p className="text-sm font-medium text-grey-10 dark:text-white">
-            {summary.cancelled ? "Recovery cancelled (partial)" : "Recovery complete"}
-          </p>
-          <div className="rounded-md border border-grey-80 bg-[#fafafa] p-3 text-sm dark:border-[#3a3a3a] dark:bg-[#2a2a2a]">
-            <p className="text-grey-10 dark:text-white">{summary.filesRecovered} files recovered across {summary.folders} folders</p>
-            {summary.filesFailed > 0 && <p className="text-error-50">{summary.filesFailed} files could not be recovered</p>}
+        <>
+          <div className="flex flex-col gap-1">
+            <p className="text-body-03 text-drive-text">
+              {summary.cancelled ? "Recovery cancelled (partial)" : "Recovery complete"}
+            </p>
+            <p className="text-body-03 text-drive-text-muted">{summary.filesRecovered} files recovered across {summary.folders} folders</p>
+            {summary.filesFailed > 0 && <p className="text-body-03 text-drive-danger">{summary.filesFailed} files could not be recovered</p>}
           </div>
           {summary.errors.length > 0 && (
-            <details className="text-xs text-grey-40 dark:text-grey-dark-600">
+            <details className="text-body-04 text-drive-text-muted">
               <summary className="cursor-pointer">Show {summary.errors.length} issue(s)</summary>
-              <ul className="mt-2 list-disc pl-4">
+              <ul className="mt-2 list-disc break-words pl-4">
                 {summary.errors.map((e, i) => (
                   <li key={i}>{e}</li>
                 ))}
               </ul>
             </details>
           )}
-          <Button variant="primary" size="auto" onClick={onClose} className="h-[44px] w-full rounded-[6px]">
+          <Button type="button" variant="primary" size="gate" onClick={onClose}>
             Done
           </Button>
-        </div>
+        </>
       )}
-    </FramedDialog>
+    </Dialog>
   );
 }

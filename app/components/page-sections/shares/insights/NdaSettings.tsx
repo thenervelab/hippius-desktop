@@ -30,8 +30,7 @@ export const NDA_UNLOCK_TO_SEE = "Unlock your Drive to see or change the text.";
 
 const TEXTAREA = cn(
   "min-h-[96px] w-full resize-y rounded-[8px] border px-3 py-2 text-xs outline-none disabled:opacity-60",
-  "border-grey-80 bg-white text-grey-10 placeholder:text-grey-60 focus:border-primary-50",
-  "dark:border-[#494949] dark:bg-[#1f1f1f] dark:text-grey-dark-800 dark:placeholder:text-grey-dark-600",
+  "border-drive-border bg-drive-surface text-drive-text placeholder:text-drive-text-subtle focus:border-drive-accent",
 );
 
 /**
@@ -221,25 +220,25 @@ export default function NdaSettings({
 
   return (
     <div className={cn("flex flex-col", !list && "mt-3")} data-testid="nda-settings">
-      <div className={cn("flex flex-col gap-2.5", list && "rounded-[12px] border border-grey-80 px-3 py-2.5 dark:border-[#494949]")}>
+      <div className={cn("flex flex-col gap-2.5", list && "rounded-[12px] border border-drive-border px-3 py-2.5")}>
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
             <p
               className={cn(
                 "font-medium",
-                list ? "text-[13px] text-grey-10 dark:text-white" : "text-xs text-grey-30 dark:text-grey-dark-700",
+                list ? "text-[13px] text-drive-text" : "text-xs text-drive-text-body",
               )}
             >
               {NDA_LABEL}
             </p>
-            <p className="text-xs text-grey-50 dark:text-grey-dark-600">{locked ? NDA_LOCKED_DESCRIPTION : NDA_DESCRIPTION}</p>
+            <p className="text-xs text-drive-text-muted">{locked ? NDA_LOCKED_DESCRIPTION : NDA_DESCRIPTION}</p>
           </div>
           <SettingsToggle ariaLabel={NDA_LABEL} checked={on} disabled={busy} onCheckedChange={(v) => void flip(v)} />
         </div>
         {nda.on && saved === null && !writing && (driveLocked ? (
           <DriveLockedLine text={NDA_UNLOCK_TO_SEE} />
         ) : (
-          <p className="text-xs text-grey-50 dark:text-grey-dark-600" data-testid="nda-not-here">
+          <p className="text-xs text-drive-text-muted" data-testid="nda-not-here">
             {NDA_NOT_HERE}
           </p>
         ))}
@@ -273,7 +272,7 @@ export default function NdaSettings({
               className={TEXTAREA}
             />
             {textError && (
-              <p role="alert" className="break-words text-xs text-error-50 dark:text-error-70">
+              <p role="alert" className="break-words text-xs text-drive-danger">
                 {textError}
               </p>
             )}

@@ -8,11 +8,11 @@
 import React, { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Laptop, Loader2, MonitorSmartphone, RotateCw, Smartphone, Unlink } from "lucide-react";
+import { Laptop, MonitorSmartphone, Smartphone, Unlink } from "lucide-react";
 
 import ConfirmationDialog from "@/app/components/ConfirmationDialog";
-import { Skeleton } from "@/components/ui";
-import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { SkeletonBlock } from "@/components/ui/SkeletonLoader";
 import { useWalletAuth } from "@/app/lib/wallet-auth-context";
 import {
   listAccountDevices,
@@ -20,8 +20,7 @@ import {
   type AccountDevice,
   type DeviceListing,
 } from "@/app/lib/tauri/devices";
-import { SettingsCard } from "../SettingsCard";
-import { SettingIcon } from "../SettingIcon";
+import { SETTING_ROW_CLASS, SettingGroup, SettingLoadError, SettingNote } from "../SettingRow";
 import {
   DEVICES_EMPTY,
   DEVICES_LOAD_ERROR,
@@ -46,9 +45,8 @@ export function accountDevicesQueryKey(accountId: string | null | undefined) {
 const SKELETON_ROWS = 3;
 
 function DeviceIcon({ kind }: { kind: AccountDevice["kind"] }) {
-  if (kind === "phone") return <Smartphone className="size-4" strokeWidth={2} />;
-  if (kind === "computer") return <Laptop className="size-4" strokeWidth={2} />;
-  return <MonitorSmartphone className="size-4" strokeWidth={2} />;
+  const Icon = kind === "phone" ? Smartphone : kind === "computer" ? Laptop : MonitorSmartphone;
+  return <Icon aria-hidden className="mt-0.5 size-[18px] shrink-0 text-drive-icon" strokeWidth={1.5} />;
 }
 
 function DeviceRow({
@@ -63,44 +61,35 @@ function DeviceRow({
   onUnlink: (device: AccountDevice) => void;
 }) {
   return (
-    <li
-      aria-label={device.label}
-      data-testid="device-row"
-      className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3.5"
-    >
-      <div className="flex min-w-0 flex-1 basis-[220px] items-start gap-3">
-        <SettingIcon tone={device.isThisDevice ? "brand" : "muted"}>
-          <DeviceIcon kind={device.kind} />
-        </SettingIcon>
-        <div className="min-w-0 pt-[1px]">
+    <li aria-label={device.label} data-testid="device-row" className={SETTING_ROW_CLASS}>
+      <div className="flex min-w-0 flex-1 basis-[240px] items-start gap-3">
+        <DeviceIcon kind={device.kind} />
+        <div className="flex min-w-0 flex-1 flex-col">
           <div className="flex min-w-0 items-center gap-2">
-            <p className="truncate text-sm font-medium text-grey-10 dark:text-white">{device.label}</p>
+            <p title={device.label} className="truncate text-body-02 text-drive-text">
+              {device.label}
+            </p>
             {device.isThisDevice && (
-              <span className="flex-shrink-0 rounded-full bg-primary-50/10 px-2 py-[1px] text-[11px] font-medium leading-[18px] text-primary-50 dark:bg-primary-brand-dark/15 dark:text-primary-brand-dark">
+              <span className="shrink-0 rounded-full bg-drive-accent-soft px-2 text-body-04 text-drive-accent-link">
                 {THIS_DEVICE_PILL}
               </span>
             )}
           </div>
-          <p className="mt-0.5 text-[13px] leading-snug text-[#7D7D7D] dark:text-grey-dark-600">
-            {deviceSubtitle(device)}
-          </p>
+          <p className="text-body-03 text-drive-text-muted">{deviceSubtitle(device)}</p>
         </div>
       </div>
       {!device.isThisDevice && (
-        <button
+        <Button
           type="button"
+          variant="secondary"
+          size="xs"
           onClick={() => onUnlink(device)}
           disabled={unlinkDisabled}
+          loading={unlinking}
           aria-label={`${UNLINK_BUTTON} ${device.label}`}
-          className={cn(
-            "inline-flex flex-shrink-0 items-center gap-1.5 rounded-[6px] px-2 py-1 text-sm font-medium",
-            "text-error-70 hover:bg-error-50/10 dark:text-error-50",
-            "disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent",
-          )}
         >
-          {unlinking && <Loader2 className="size-3.5 animate-spin" aria-hidden />}
           {UNLINK_BUTTON}
-        </button>
+        </Button>
       )}
     </li>
   );
@@ -108,25 +97,20 @@ function DeviceRow({
 
 function SkeletonRows() {
   return (
-    <ul aria-busy="true" aria-label="Loading devices" className="divide-y divide-grey-dark-100 dark:divide-black-300">
+    <ul aria-busy="true" aria-label="Loading devices" className="divide-y divide-drive-border">
       {Array.from({ length: SKELETON_ROWS }, (_, i) => (
-        <li key={i} data-testid="device-row-skeleton" className="flex items-center gap-3 px-4 py-3.5">
-          <Skeleton width={32} height={32} className="rounded-[8px]" />
-          <div className="flex flex-col gap-1.5">
-            <Skeleton width={160} height={14} />
-            <Skeleton width={120} height={12} />
+        <li key={i} data-testid="device-row-skeleton" className={SETTING_ROW_CLASS}>
+          <div className="flex items-start gap-3">
+            <SkeletonBlock className="mt-0.5 size-[18px]" />
+            <div className="flex flex-col gap-2 py-1">
+              <SkeletonBlock className="h-4 w-40" />
+              <SkeletonBlock className="h-3 w-32" />
+            </div>
           </div>
+          <SkeletonBlock className="h-[30px] w-[66px]" />
         </li>
       ))}
     </ul>
-  );
-}
-
-function Message({ children, role }: { children: React.ReactNode; role?: "alert" | "status" }) {
-  return (
-    <div role={role} className="px-4 py-4 text-sm font-medium text-[#7D7D7D] dark:text-grey-dark-600">
-      {children}
-    </div>
   );
 }
 
@@ -169,31 +153,17 @@ export default function DevicesSettings() {
     body = <SkeletonRows />;
   } else if (query.isError) {
     body = (
-      <div role="alert" className="flex flex-wrap items-center justify-between gap-3 px-4 py-4">
-        <p className="text-sm font-medium text-grey-10 dark:text-white">{DEVICES_LOAD_ERROR}</p>
-        <button
-          type="button"
-          onClick={() => void query.refetch()}
-          disabled={query.isFetching}
-          className={cn(
-            "inline-flex items-center gap-1.5 rounded-[6px] border px-3 h-[30px] text-sm font-medium",
-            "border-grey-dark-100 bg-[#FEFEFE] text-[#4F4F4F] hover:bg-[#F5F5F5]",
-            "dark:border-black-300 dark:bg-black-600 dark:text-grey-dark-700 dark:hover:bg-black-500",
-            "disabled:opacity-60",
-          )}
-        >
-          <RotateCw className={cn("size-3.5", query.isFetching && "animate-spin")} aria-hidden />
-          Try again
-        </button>
-      </div>
+      <SettingLoadError onRetry={() => void query.refetch()} retrying={query.isFetching}>
+        {DEVICES_LOAD_ERROR}
+      </SettingLoadError>
     );
   } else if (query.data && !query.data.available) {
-    body = <Message role="status">{DEVICES_UNAVAILABLE}</Message>;
+    body = <SettingNote role="status">{DEVICES_UNAVAILABLE}</SettingNote>;
   } else if (!query.data || query.data.devices.length === 0) {
-    body = <Message role="status">{DEVICES_EMPTY}</Message>;
+    body = <SettingNote role="status">{DEVICES_EMPTY}</SettingNote>;
   } else {
     body = (
-      <ul className="divide-y divide-grey-dark-100 dark:divide-black-300">
+      <ul className="divide-y divide-drive-border">
         {query.data.devices.map((device) => (
           <DeviceRow
             key={device.deviceId}
@@ -210,10 +180,10 @@ export default function DevicesSettings() {
   const confirmBody = confirming ? unlinkBody(confirming.kind) : null;
 
   return (
-    <section aria-label={DEVICES_TITLE}>
-      <SettingsCard label="Linked devices" icon={<MonitorSmartphone className="size-4" />}>
+    <>
+      <SettingGroup label={DEVICES_TITLE} hideLabel>
         {body}
-      </SettingsCard>
+      </SettingGroup>
 
       <ConfirmationDialog
         open={confirming !== null}
@@ -248,6 +218,6 @@ export default function DevicesSettings() {
         confirmVariant="destructive"
         disableButton={unlinkingId !== null}
       />
-    </section>
+    </>
   );
 }

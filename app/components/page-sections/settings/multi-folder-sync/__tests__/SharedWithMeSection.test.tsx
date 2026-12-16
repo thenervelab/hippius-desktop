@@ -314,7 +314,9 @@ describe("managing access from a shared drive's row", () => {
     }
     expect(onOpenDrive).not.toHaveBeenCalled();
 
-    fireEvent.keyDown(screen.getByRole("button", { name: "Open team-docs" }), { key: " " });
+    // The name is a real button, so the browser turns its Enter and Space
+    // into the click.
+    fireEvent.click(screen.getByRole("button", { name: "Open team-docs" }));
     expect(onOpenDrive).toHaveBeenCalledTimes(1);
   });
 
@@ -418,8 +420,11 @@ describe("opening a shared drive without syncing it", () => {
     listMyDriveMembershipsMock.mockResolvedValue([membership()]);
     render(<SharedWithMeSection onOpenDrive={onOpenDrive} />);
 
-    const row = await screen.findByRole("button", { name: "Open team-docs" });
-    fireEvent.keyDown(row, { key: "Enter" });
+    // A real button: Tab reaches it, and Enter and Space click it.
+    const name = await screen.findByRole("button", { name: "Open team-docs" });
+    expect(name.tagName).toBe("BUTTON");
+    expect(name).not.toHaveAttribute("tabindex", "-1");
+    fireEvent.click(name);
     expect(onOpenDrive).toHaveBeenCalledTimes(1);
   });
 
@@ -545,16 +550,16 @@ describe("folders shared with me (folder roles)", () => {
     expect(screen.queryByText("Sync to this computer")).not.toBeInTheDocument();
   });
 
-  it("opens from the keyboard only when the key is pressed on the row itself", async () => {
+  it("opens from its name, and not from a key pressed on its other controls", async () => {
     const onOpenFolderGrant = vi.fn();
     render(<SharedWithMeSection onOpenFolderGrant={onOpenFolderGrant} />);
-    const row = await screen.findByRole("button", { name: "Open ACME" });
-    for (const name of ["Actions for ACME", "Leave folder"]) {
-      fireEvent.keyDown(screen.getByRole("button", { name }), { key: "Enter" });
+    const name = await screen.findByRole("button", { name: "Open ACME" });
+    for (const control of ["Actions for ACME", "Leave folder"]) {
+      fireEvent.keyDown(screen.getByRole("button", { name: control }), { key: "Enter" });
     }
     expect(onOpenFolderGrant).not.toHaveBeenCalled();
 
-    fireEvent.keyDown(row, { key: "Enter" });
+    fireEvent.click(name);
     expect(onOpenFolderGrant).toHaveBeenCalledTimes(1);
   });
 
@@ -607,8 +612,10 @@ describe("folders shared with me (folder roles)", () => {
     await screen.findByText("ACME");
     expect(await screen.findByText("whole-drive")).toBeInTheDocument();
     expect(screen.getAllByText("Folder in a drive")).toHaveLength(1);
-    const driveRow = screen.getByRole("button", { name: "Open whole-drive" });
-    expect(driveRow).not.toHaveTextContent("Folder in a drive");
+    const folderName = screen.getByRole("button", { name: "Open ACME" });
+    expect(folderName.parentElement).toHaveTextContent("Folder in a drive");
+    const driveName = screen.getByRole("button", { name: "Open whole-drive" });
+    expect(driveName.parentElement).not.toHaveTextContent("Folder in a drive");
   });
 
   it("draws no member count from a zero", async () => {
