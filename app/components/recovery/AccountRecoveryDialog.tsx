@@ -491,10 +491,15 @@ const UnknownBranch: React.FC<{ onRetry: () => Promise<void> }> = ({
   onRetry,
 }) => {
   const [retrying, setRetrying] = useState(false);
+  // A try that reached nothing again leaves this same dialog up, so it says so.
+  const [stillNoAnswer, setStillNoAnswer] = useState(false);
   const handleRetry = useCallback(async () => {
     setRetrying(true);
+    setStillNoAnswer(false);
     try {
       await onRetry();
+      // An answer takes this branch away, and this goes with it.
+      setStillNoAnswer(true);
     } catch (err) {
       // The common offline case resolves to flow "unknown" without
       // throwing; a THROWN retry is an IPC-level failure and used to
@@ -528,6 +533,11 @@ const UnknownBranch: React.FC<{ onRetry: () => Promise<void> }> = ({
       >
         {retrying ? "Retrying..." : "Try again"}
       </Button>
+      {stillNoAnswer && (
+        <p role="status" className="text-center text-body-04 text-drive-text-muted">
+          Still no answer. Check your connection, or try again in a minute.
+        </p>
+      )}
     </Dialog>
   );
 };
