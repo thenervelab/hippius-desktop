@@ -127,7 +127,7 @@ const Sidebar: React.FC = () => {
               className={cn(
                 // The design's 44px from row to row, and less of it on a short
                 // window, so the whole list stays on screen.
-                "flex flex-col flex-1 min-h-0 overflow-y-auto px-3 pt-3 pb-3 overflow-x-hidden border-b border-transparent transition-colors",
+                "flex flex-col flex-1 min-h-0 overflow-y-auto px-3 pt-[13px] pb-3 overflow-x-hidden border-b border-transparent transition-colors",
                 "gap-y-4 [--nav-gap:12px] [@media(max-height:900px)]:gap-y-2.5 [@media(max-height:900px)]:[--nav-gap:4px]",
                 navScroll.moreBelow && "border-drive-border",
               )}
@@ -135,7 +135,7 @@ const Sidebar: React.FC = () => {
               {visibleSections.map((section) => (
                 <div
                   key={section.key}
-                  className="flex w-full flex-col first:gap-y-3 [@media(max-height:900px)]:first:gap-y-2 gap-y-1.5"
+                  className="flex w-full flex-col gap-y-1.5 first:gap-y-[17px] first:[--nav-gap:10px] [@media(max-height:900px)]:first:gap-y-2.5 [@media(max-height:900px)]:first:[--nav-gap:4px]"
                 >
                   {!collapsed && section.label && (
                     <div className="flex items-center justify-start px-2">

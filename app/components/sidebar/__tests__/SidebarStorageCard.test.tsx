@@ -48,6 +48,25 @@ describe("SidebarStorageCard", () => {
     expect(screen.getByRole("link", { name: /Manage plan/ })).toHaveAttribute("href", "/billing");
   });
 
+  it("keeps the figures on one line, whole numbers without zeros", () => {
+    query.data = overviewFixture({ source: "free", plan: null, usedDisplay: "321.53 GB", totalDisplay: "500.00 GB" });
+    const { unmount } = render(<SidebarStorageCard collapsed={false} />);
+    const line = screen.getByText("321.53 GB of 500 GB used");
+    expect(line).toHaveClass("whitespace-nowrap", "text-[15px]");
+    unmount();
+
+    query.data = overviewFixture({ source: "free", plan: null, usedDisplay: "2.40 GB", totalDisplay: "10.00 GB" });
+    render(<SidebarStorageCard collapsed={false} />);
+    expect(screen.getByText("2.4 GB of 10 GB used")).toHaveClass("text-[18px]");
+  });
+
+  it("says only what is stored when there is no plan to hold it", () => {
+    query.data = overviewFixture({ source: "none", plan: null, totalDisplay: "0 B" });
+    render(<SidebarStorageCard collapsed={false} />);
+    expect(card()).toHaveTextContent("2.4 GB used");
+    expect(card()).not.toHaveTextContent("of 0 B");
+  });
+
   it("says Free plan and the free allowance on the free tier", () => {
     query.data = overviewFixture({ source: "free", plan: null, totalDisplay: "5 GB" });
     render(<SidebarStorageCard collapsed={false} />);
