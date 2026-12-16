@@ -29,7 +29,7 @@ vi.mock("../../useCaptureInsightsItem", () => ({
   useCaptureLinkTokens: () => () => [],
 }));
 vi.mock("../../useCopyExistingLink", () => ({ useCopyLinkItem: () => () => [] }));
-vi.mock("../../move/DriveMoveProvider", () => ({ useDriveMove: () => ({ available: false, canMove: () => false }) }));
+vi.mock("../../move/DriveMoveProvider", () => ({ useDriveMove: () => ({ offersMove: () => false, canMove: () => false }) }));
 vi.mock("../../move/MoveCard", () => ({ default: ({ children }: { children: ReactNode }) => <div>{children}</div> }));
 vi.mock("../../SelectionActionBar", () => ({ default: () => null }));
 vi.mock("../FileCard", () => ({
