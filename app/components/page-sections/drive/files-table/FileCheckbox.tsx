@@ -25,7 +25,7 @@ const FileCheckbox: React.FC<FileCheckboxProps> = ({
     return (
         <Checkbox.Root
             ref={checkboxRef}
-            className="flex size-4 items-center justify-center rounded border border-drive-border-strong bg-drive-surface transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent/40 disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:border-drive-accent data-[state=indeterminate]:border-drive-accent data-[state=checked]:bg-drive-accent data-[state=indeterminate]:bg-drive-accent"
+            className="flex size-4 items-center justify-center rounded border border-drive-text-subtle/80 bg-drive-surface transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent/40 disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:border-drive-accent data-[state=indeterminate]:border-drive-accent data-[state=checked]:bg-drive-accent data-[state=indeterminate]:bg-drive-accent"
             checked={state}
             aria-label={ariaLabel}
             onCheckedChange={() => {

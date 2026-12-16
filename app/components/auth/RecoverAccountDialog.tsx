@@ -241,7 +241,12 @@ export function RecoverAccountDialog({
               value={mnemonic}
               onChange={(e) => setMnemonic(e.target.value)}
               placeholder="Enter or paste your 12 words"
+              aria-label="Recovery seed or access key"
               rows={3}
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="off"
+              spellCheck={false}
               className={cn(inputFieldCompactControlClassName, "h-auto min-h-[60px] resize-none")}
             />
           </div>

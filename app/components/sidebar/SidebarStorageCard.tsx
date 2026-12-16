@@ -17,10 +17,11 @@ import {
 } from "@/components/page-sections/home/storage-overview/storageOverviewState";
 
 /**
- * Below this window height the card starts folded, so Help and Settings stay
- * on screen (the 1280x800 window). The person's own choice always wins.
+ * Below this window height the card starts folded, so the whole list of pages
+ * stays on screen (the 1280x800 and 1440x900 windows). The person's own
+ * choice always wins.
  */
-export const SHORT_WINDOW_HEIGHT = 900;
+export const SHORT_WINDOW_HEIGHT = 950;
 
 function useIsShortWindow(): boolean {
   const [short, setShort] = useState(false);
