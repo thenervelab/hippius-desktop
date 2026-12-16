@@ -227,11 +227,7 @@ const DriveFileRow = memo(function DriveFileRow({
           onOpenFolder={ctx.onOpenFolder}
           sortBy={ctx.sortBy}
           sortDir={ctx.sortDir}
-          ancestorChain={
-            isSelectedRow
-              ? [...ctx.cascadeAncestorChain, annotatedRow]
-              : ctx.cascadeAncestorChain
-          }
+          ancestorChain={ctx.cascadeAncestorChain}
           isItemDeleting={ctx.isItemDeleting}
           showUploadedBy={ctx.showUploadedBy}
           driveOwnerSs58={ctx.driveOwnerSs58}
