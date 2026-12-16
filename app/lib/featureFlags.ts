@@ -63,8 +63,7 @@ export const VM_VPN_ENABLED = false;
  *     3-dot `TableActionMenu` and the right-click `FolderCardContextMenu`),
  *   - `ShareDriveModal` (mounted in `app/(pages)/layout.tsx` beside
  *     `ShareFileModal` — renders nothing while the flag is off),
- *   - the "Shared with me" section in `MultiFolderSyncManager` (settings)
- *     and `DriveOnboarding` (files page),
+ *   - the "Shared with me" rows of the Shared page,
  *   - the cosmetic owner badge on member rows in `LocalFoldersSection`.
  *
  * Deliberately NOT flag-gated: the member-row menu protections

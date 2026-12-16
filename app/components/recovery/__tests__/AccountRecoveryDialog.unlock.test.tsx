@@ -237,7 +237,7 @@ describe("AccountRecoveryDialog — Unlock branch", () => {
     fireEvent.click(screen.getByRole("button", { name: /set a new password/i }));
 
     expect(screen.getByText("Restore access")).toBeInTheDocument();
-    expect(screen.getByLabelText("Access Key")).toBe(
+    expect(screen.getByLabelText("Access key")).toBe(
       screen.getByPlaceholderText(/12-word access key/i)
     );
     expect(screen.getByText("Enter your access key and choose a new unlock password.")).toBeInTheDocument();
@@ -264,7 +264,7 @@ describe("AccountRecoveryDialog — Unlock branch", () => {
     expect(seedField.tagName).toBe("TEXTAREA");
     expect(seedField.parentElement?.className).toContain("rounded-field");
     expect(seedField.parentElement?.className).toContain("border-drive-border");
-    expect(screen.getByLabelText("Recovery Seed")).toBe(seedField);
+    expect(screen.getByLabelText("Recovery seed")).toBe(seedField);
     expect(
       screen.queryByRole("button", { name: /sign in with your access key/i })
     ).not.toBeInTheDocument();
@@ -272,10 +272,10 @@ describe("AccountRecoveryDialog — Unlock branch", () => {
     fireEvent.change(screen.getByPlaceholderText(/12-word recovery seed/i), {
       target: { value: "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about" },
     });
-    fireEvent.change(screen.getByPlaceholderText("Enter a Strong Password"), {
+    fireEvent.change(screen.getByPlaceholderText("Enter a strong password"), {
       target: { value: "correct horse battery staple extra" },
     });
-    fireEvent.change(screen.getByPlaceholderText("Confirm Your Password"), {
+    fireEvent.change(screen.getByPlaceholderText("Confirm your password"), {
       target: { value: "correct horse battery staple extra" },
     });
 
@@ -317,10 +317,10 @@ describe("AccountRecoveryDialog — Unlock branch", () => {
     fireEvent.change(screen.getByPlaceholderText(/12-word recovery seed/i), {
       target: { value: "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about" },
     });
-    fireEvent.change(screen.getByPlaceholderText("Enter a Strong Password"), {
+    fireEvent.change(screen.getByPlaceholderText("Enter a strong password"), {
       target: { value: "correct horse battery staple extra" },
     });
-    fireEvent.change(screen.getByPlaceholderText("Confirm Your Password"), {
+    fireEvent.change(screen.getByPlaceholderText("Confirm your password"), {
       target: { value: "correct horse battery staple extra" },
     });
     await waitFor(() =>
@@ -356,10 +356,10 @@ describe("AccountRecoveryDialog — Unlock branch", () => {
     fireEvent.change(screen.getByPlaceholderText(/12-word recovery seed/i), {
       target: { value: "legal winner thank year wave sausage worth useful legal winner thank yellow" },
     });
-    fireEvent.change(screen.getByPlaceholderText("Enter a Strong Password"), {
+    fireEvent.change(screen.getByPlaceholderText("Enter a strong password"), {
       target: { value: "correct horse battery staple extra" },
     });
-    fireEvent.change(screen.getByPlaceholderText("Confirm Your Password"), {
+    fireEvent.change(screen.getByPlaceholderText("Confirm your password"), {
       target: { value: "correct horse battery staple extra" },
     });
     await waitFor(() =>

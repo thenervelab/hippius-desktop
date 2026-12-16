@@ -1,10 +1,8 @@
 "use client";
 
-import { Link2 } from "lucide-react";
-
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import type { ShareTtl } from "@/app/lib/tauri/shares";
-import { SettingGroup, SettingLoadError, SettingRow, SettingRowsSkeleton } from "./SettingRow";
+import { SettingLoadError, SettingRow, SettingRowSkeleton } from "./SettingRow";
 import { useCaptureChoices } from "./useCaptureChoices";
 
 const TITLE = "Links expire after";
@@ -28,26 +26,22 @@ const LINK_EXPIRY_OPTIONS: { value: ShareTtl; label: string }[] = [
 export default function LinkExpirySetting() {
   const { options, failed, retry, change } = useCaptureChoices();
   if (options && !options.defaultLinkExpiry) return null;
-  return (
-    <SettingGroup label="Links" icon={<Link2 aria-hidden strokeWidth={1.5} />}>
-      {options ? (
-        <SettingRow
-          title={TITLE}
-          description="For links made with Copy link or after a capture."
-          control={
-            <SegmentedControl
-              ariaLabel={TITLE}
-              options={LINK_EXPIRY_OPTIONS}
-              value={options.linkExpiry ?? options.defaultLinkExpiry ?? null}
-              onChange={(linkExpiry) => void change({ linkExpiry })}
-            />
-          }
-        />
-      ) : failed ? (
-        <SettingLoadError onRetry={retry}>Couldn&apos;t load how long links last.</SettingLoadError>
-      ) : (
-        <SettingRowsSkeleton label="Loading how long links last" />
-      )}
-    </SettingGroup>
-  );
+  if (options) {
+    return (
+      <SettingRow
+        title={TITLE}
+        description="For links made with Copy link or after a capture."
+        control={
+          <SegmentedControl
+            ariaLabel={TITLE}
+            options={LINK_EXPIRY_OPTIONS}
+            value={options.linkExpiry ?? options.defaultLinkExpiry ?? null}
+            onChange={(linkExpiry) => void change({ linkExpiry })}
+          />
+        }
+      />
+    );
+  }
+  if (failed) return <SettingLoadError onRetry={retry}>Couldn&apos;t load how long links last.</SettingLoadError>;
+  return <SettingRowSkeleton label="Loading how long links last" />;
 }
