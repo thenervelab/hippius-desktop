@@ -33,6 +33,7 @@ export default function LinkExpirySetting() {
         description="For links made with Copy link or after a capture."
         control={
           <SegmentedControl
+            size="compact"
             ariaLabel={TITLE}
             options={LINK_EXPIRY_OPTIONS}
             value={options.linkExpiry ?? options.defaultLinkExpiry ?? null}

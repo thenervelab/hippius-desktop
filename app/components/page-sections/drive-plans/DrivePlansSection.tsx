@@ -4,9 +4,11 @@ import { useEffect, useMemo, useRef, useState, type FC, type ReactNode } from "r
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { openUrl } from "@tauri-apps/plugin-opener";
+import { HardDrive } from "lucide-react";
 import { toast } from "sonner";
 
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import Panel from "@/components/ui/Panel";
 import useDrivePlans from "@/lib/hooks/api/useDrivePlans";
 import {
   useCancelDriveSubscription,
@@ -29,7 +31,6 @@ import {
   type DrivePlan,
   type DrivePlanCode,
 } from "@/lib/types/drive-plans";
-import { cn } from "@/lib/utils";
 
 import type { DrivePlanAction } from "./DrivePlanCard";
 import DrivePlanFlowDialog, { type DrivePlanFlow } from "./DrivePlanFlowDialog";
@@ -304,43 +305,38 @@ const DrivePlansSection: FC<{
   const visiblePlans = offeredPlans(plans, overview?.freeTierEntitled) ?? [];
 
   return (
-    <section
-      aria-labelledby="drive-plans-title"
-      className={cn("flex w-full flex-col gap-3", className)}
-    >
-      <div className="flex items-center gap-1">
-        <h2 id="drive-plans-title" className="text-body-02 text-drive-text">
-          Plans
-        </h2>
-        {titleInfo}
-      </div>
-      {isPlansLoading || (!plans && isSubLoading) ? (
-        <div
-          aria-label="Loading plans"
-          className="grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(200px,1fr))]"
-        >
-          {Array.from({ length: 4 }).map((_, i) => (
+    <>
+      <Panel label="Plans" icon={<HardDrive />} info={titleInfo} className={className}>
+        <div className="p-2.5">
+          {isPlansLoading || (!plans && isSubLoading) ? (
             <div
-              key={i}
-              className="h-[305px] animate-pulse rounded-panel bg-drive-skeleton motion-reduce:animate-none"
+              aria-label="Loading plans"
+              className="grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(200px,1fr))]"
+            >
+              {Array.from({ length: 4 }).map((_, i) => (
+                <div
+                  key={i}
+                  className="h-[305px] animate-pulse rounded-panel bg-drive-skeleton motion-reduce:animate-none"
+                />
+              ))}
+            </div>
+          ) : !plans || plans.length === 0 ? (
+            <p className="px-0.5 py-2 text-body-03 text-drive-text-muted">
+              No plans available right now.
+            </p>
+          ) : (
+            <DrivePlansGrid
+              plans={visiblePlans}
+              currentCode={code}
+              actionFor={actionFor}
+              disabledReasonFor={disabledReasonFor}
+              busyPlanCode={busyPlanCode}
+              disabled={isWriting || pending !== null}
+              onAction={onAction}
             />
-          ))}
+          )}
         </div>
-      ) : !plans || plans.length === 0 ? (
-        <p className="rounded-panel border border-drive-border bg-drive-surface p-6 text-body-03 text-drive-text-muted">
-          No plans available right now.
-        </p>
-      ) : (
-        <DrivePlansGrid
-          plans={visiblePlans}
-          currentCode={code}
-          actionFor={actionFor}
-          disabledReasonFor={disabledReasonFor}
-          busyPlanCode={busyPlanCode}
-          disabled={isWriting || pending !== null}
-          onAction={onAction}
-        />
-      )}
+      </Panel>
 
       <DriveSubscribeDialog
         open={confirm !== null}
@@ -436,7 +432,7 @@ const DrivePlansSection: FC<{
             setConfirm({ plan: flow.plan, action });
         }}
       />
-    </section>
+    </>
   );
 };
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense, useEffect, useRef } from "react";
+import { Laptop, Link2, SunMoon } from "lucide-react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import AppearanceSettings from "@/components/page-sections/settings/AppearanceSettings";
 import CaptureSettings from "@/components/page-sections/settings/CaptureSettings";
@@ -9,7 +10,7 @@ import ReleaseChannelSettings from "@/components/page-sections/settings/ReleaseC
 import MultiFolderSyncManager from "@/components/page-sections/settings/MultiFolderSyncManager";
 import DeviceNameSetting from "@/components/page-sections/settings/DeviceNameSetting";
 import DevicesSettings from "@/components/page-sections/settings/devices/DevicesSettings";
-import { DEVICES_DESCRIPTION, DEVICES_TITLE } from "@/components/page-sections/settings/devices/deviceCopy";
+import { DEVICES_TITLE } from "@/components/page-sections/settings/devices/deviceCopy";
 import FinderExtensionSetting from "@/components/page-sections/settings/FinderExtensionSetting";
 import SkipTrashSetting from "@/components/page-sections/settings/SkipTrashSetting";
 import { isMacPlatform } from "@/app/lib/utils/isMacPlatform";
@@ -18,16 +19,15 @@ import ApiTokenSection from "@/components/page-sections/settings/ApiTokenSection
 import VPNSettings from "@/components/page-sections/settings/VPNSettings";
 import CustomizeRPC from "@/components/page-sections/settings/CustomizeRPC";
 import NotificationSection from "@/components/page-sections/settings/NotificationSection";
-import { SettingGroup } from "@/components/page-sections/settings/SettingRow";
+import { SETTINGS_PAGE_CLASS, SettingGroup } from "@/components/page-sections/settings/SettingRow";
 import { Button } from "@/components/ui/button";
 import { VPN_FEATURE_ENABLED, API_TOKEN_FEATURE_ENABLED } from "@/app/lib/featureFlags";
 import { CAPTURE_SETTINGS_SECTION, type SettingsSection } from "@/app/components/sidebar/settingsNavGating";
 import { useSettingsSection } from "@/app/components/sidebar/useSettingsSection";
-import { cn } from "@/lib/utils";
 
 /**
- * Each section's heading, the same name as its sidebar entry, with at most
- * one short line under it. What a setting does is said beside the setting.
+ * Each section's heading, the same name as its sidebar entry. What a
+ * setting does is said beside the setting.
  * Billing is not a section: it is its own page (`/billing`), and the layout
  * sends an old `?section=billing` there.
  */
@@ -35,7 +35,6 @@ const SECTION_META: Record<
   SettingsSection,
   {
     title: string;
-    description?: string;
     /** Opened externally through Tauri, never in the app webview. */
     learnMoreUrl?: string;
   }
@@ -45,7 +44,7 @@ const SECTION_META: Record<
   sync: { title: "Synced folders" },
   [CAPTURE_SETTINGS_SECTION]: { title: "Screenshots & Recording" },
   security: { title: "Security" },
-  devices: { title: DEVICES_TITLE, description: DEVICES_DESCRIPTION },
+  devices: { title: DEVICES_TITLE },
   updates: { title: "Updates" },
   network: { title: "Network" },
   "api-key": {
@@ -63,7 +62,7 @@ function SettingsContent() {
   // section comes from the query string, so a hidden sidebar entry does not
   // make it unreachable. See `resolveSettingsSection`.
   const section = useSettingsSection();
-  const { title, description, learnMoreUrl } = SECTION_META[section];
+  const { title, learnMoreUrl } = SECTION_META[section];
 
   // The page scrolls in the shell, which keeps its place between sections:
   // picking one from halfway down a long one opened it halfway down.
@@ -76,40 +75,38 @@ function SettingsContent() {
   }, [section]);
 
   return (
-    <div ref={rootRef} className="flex w-full min-w-0 flex-col pb-8">
-      <header className="flex flex-col gap-0.5 p-4">
+    <div ref={rootRef} className={SETTINGS_PAGE_CLASS}>
+      <header className="flex items-center justify-between gap-3.5 px-3 pb-3">
         <h1 className="text-title text-drive-text">{title}</h1>
-        {description && <p className="text-body-03 text-drive-text-muted">{description}</p>}
         {learnMoreUrl && (
-          <Button
-            variant="link"
-            size="compact"
-            className="self-start"
-            onClick={() => void openUrl(learnMoreUrl)}
-          >
+          <Button variant="link" size="compact" onClick={() => void openUrl(learnMoreUrl)}>
             Learn more
           </Button>
         )}
       </header>
 
-      {/* Every section but Synced folders is made of `SettingGroup`s, which
-          run their rules across the page and bring their own padding. */}
-      <div className={cn("flex w-full min-w-0 flex-col", section === "sync" && "gap-4 px-4")}>
+      {/* On My Drive's edges: every section is made of the same panels. */}
+      <div className="flex w-full min-w-0 flex-col gap-3.5 px-3">
         {/* The short everyday choices, the ones people look for first, all on
             the first screen: how the app looks, what Delete does, how long
-            links last, Finder, and this computer's name. One plain row each:
-            a row that is not there yet, or never, leaves no gap. */}
+            links last, Finder, and this computer's name. */}
         {section === "general" && (
-          <SettingGroup label="General" hideLabel>
-            <AppearanceSettings />
-            <SkipTrashSetting />
-            <LinkExpirySetting />
-            {/* Finder Sync exists only on macOS; the row also hides itself
-                when this build carries no extension (Rust answers
-                `unsupported`), so a dev binary shows nothing here. */}
-            {isMacPlatform() && <FinderExtensionSetting />}
-            <DeviceNameSetting />
-          </SettingGroup>
+          <>
+            <SettingGroup label="Appearance" icon={<SunMoon />}>
+              <AppearanceSettings />
+            </SettingGroup>
+            <SettingGroup label="Files and links" icon={<Link2 />}>
+              <SkipTrashSetting />
+              <LinkExpirySetting />
+            </SettingGroup>
+            <SettingGroup label="This computer" icon={<Laptop />}>
+              {/* Finder Sync exists only on macOS; the row also hides itself
+                  when this build carries no extension (Rust answers
+                  `unsupported`), so a dev binary shows nothing here. */}
+              {isMacPlatform() && <FinderExtensionSetting />}
+              <DeviceNameSetting />
+            </SettingGroup>
+          </>
         )}
 
         {section === "notifications" && <NotificationSection />}

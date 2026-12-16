@@ -16,7 +16,7 @@ export default function ListPager({
   if (!view.showPager) return null;
   return (
     <Pagination
-      className="pt-3"
+      className="border-t border-drive-border px-2.5 py-2.5"
       currentPage={view.page}
       totalPages={view.totalPages}
       setPage={setPage}

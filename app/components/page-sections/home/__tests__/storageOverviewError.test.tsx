@@ -21,11 +21,6 @@ vi.mock("@/app/lib/hooks/api/useDriveSummaries", () => ({
     isLoading: false,
     isError: false,
   }),
-  useSourceSummary: () => ({
-    data: { desktop: 4, console: 0, mobile: 0, other: 0, total: 4 },
-    isLoading: false,
-    isError: false,
-  }),
 }));
 
 import StorageOverviewCard from "../storage-overview";
@@ -67,7 +62,7 @@ describe("the storage card when the overview fails", () => {
     failure.error = { kind: "Api", message: "API error (HTTP 502)" };
     failure.refetch.mockReset().mockResolvedValue({});
     render(<StorageOverviewCard />);
-    fireEvent.click(screen.getByRole("button", { name: "Refresh storage" }));
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(failure.refetch).toHaveBeenCalledTimes(1);
   });
 

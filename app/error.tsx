@@ -54,7 +54,7 @@ export default function Error({
     };
 
     return (
-        <div className="flex min-h-screen items-center justify-center bg-drive-canvas p-8">
+        <div className="flex h-screen w-full flex-1 items-center justify-center overflow-y-auto bg-drive-canvas p-8">
             <div className="flex w-full max-w-md flex-col gap-6 rounded-panel border border-drive-border bg-drive-overlay p-6 shadow-overlay">
                 <div className="flex flex-col gap-1">
                     <h2 className="text-[18px] font-medium leading-[22px] tracking-[-0.36px] text-drive-text">

@@ -2,15 +2,13 @@
 
 import { useEffect, useState } from "react";
 import { useAtomValue } from "jotai";
-import { Camera } from "lucide-react";
+import { Camera, MonitorDot } from "lucide-react";
 
 import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
-import { RecordGlyph } from "@/components/capture/CaptureButtons";
-import ShortcutKeys from "@/components/capture/ShortcutKeys";
 import { SCREEN_CAPTURE_ENABLED } from "@/app/lib/featureFlags";
 import {
   captureSupportedAtom,
@@ -22,8 +20,27 @@ import { useStartCapture } from "@/app/lib/capture/useStartCapture";
 import { getCaptureShortcut } from "@/app/lib/tauri/capture";
 import { cn } from "@/app/lib/utils";
 
-const ITEM_CLASS =
-  "flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2 text-[14px] font-medium leading-[18px] tracking-[-0.28px] text-drive-text-menu outline-none transition-colors hover:bg-drive-method-hover focus:bg-drive-method-hover";
+interface Shortcuts {
+  screenshot: string[];
+  recording: string[];
+}
+const NO_SHORTCUTS: Shortcuts = { screenshot: [], recording: [] };
+
+/**
+ * The keys at the end of a row. In the system's own font: Geist draws ⇧ ⌘ ⌥ ⌃
+ * too small and thin to read.
+ */
+function Shortcut({ keys }: { keys: string[] }) {
+  if (keys.length === 0) return null;
+  return (
+    <kbd
+      aria-label={`Shortcut ${keys.join(" ")}`}
+      className="font-[system-ui,-apple-system,'Segoe_UI',sans-serif] text-[12px] font-medium tracking-[1px] text-drive-text-subtle"
+    >
+      {keys.join("")}
+    </kbd>
+  );
+}
 
 /**
  * The CAPTURE group of the sidebar's New menu: Record screen and Take
@@ -40,23 +57,38 @@ export default function NewMenuCapture() {
   const surfaces = useAtomValue(captureSurfacesAtom);
   const record = useRecordAvailability();
   const startCapture = useStartCapture();
-  const [shortcut, setShortcut] = useState<string[]>([]);
+  const [shortcuts, setShortcuts] = useState<Shortcuts>(NO_SHORTCUTS);
 
-  const shortcutWorks = surfaces
-    ? surfaces.shortcut.supported && surfaces.shortcut.via === "plugin"
-    : true;
+  // Shown only where Hippius itself holds the keys.
+  const works = (setting: { supported: boolean; via: string | null } | undefined) =>
+    surfaces ? Boolean(setting?.supported && setting.via === "plugin") : true;
+  const screenshotWorks = works(surfaces?.shortcut);
+  const recordWorks = works(surfaces?.recordShortcut);
 
   useEffect(() => {
-    if (!SCREEN_CAPTURE_ENABLED || !supported || !shortcutWorks) {
-      setShortcut([]);
+    if (!SCREEN_CAPTURE_ENABLED || !supported) {
+      setShortcuts(NO_SHORTCUTS);
       return;
     }
-    getCaptureShortcut()
-      .then((s) =>
-        setShortcut(s.accelerator ? acceleratorKeys(s.accelerator, isMacPlatform()) : []),
-      )
-      .catch(() => setShortcut([]));
-  }, [supported, shortcutWorks]);
+    let cancelled = false;
+    const read = async (kind: "record" | "screenshot", shown: boolean): Promise<string[]> => {
+      if (!shown) return [];
+      try {
+        const { accelerator } = await getCaptureShortcut(kind);
+        return accelerator ? acceleratorKeys(accelerator, isMacPlatform()) : [];
+      } catch {
+        return [];
+      }
+    };
+    void Promise.all([read("screenshot", screenshotWorks), read("record", recordWorks)]).then(
+      ([screenshot, recording]) => {
+        if (!cancelled) setShortcuts({ screenshot, recording });
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [supported, screenshotWorks, recordWorks]);
 
   if (!SCREEN_CAPTURE_ENABLED || !supported) return null;
 
@@ -68,7 +100,7 @@ export default function NewMenuCapture() {
       <DropdownMenuLabel>Capture</DropdownMenuLabel>
       {record.state !== "hidden" && (
         <DropdownMenuItem
-          className={cn(ITEM_CLASS, recordDisabled && "cursor-not-allowed opacity-50 hover:bg-transparent")}
+          className={cn(recordDisabled && "cursor-not-allowed opacity-50")}
           aria-disabled={recordDisabled || undefined}
           title={record.state === "disabled" ? record.reason : undefined}
           onSelect={(event) => {
@@ -79,14 +111,15 @@ export default function NewMenuCapture() {
             void startCapture("recording");
           }}
         >
-          <RecordGlyph className="size-4" />
-          Record screen
+          <MonitorDot aria-hidden className="size-4 shrink-0" />
+          <span className="flex-1">Record screen</span>
+          <Shortcut keys={shortcuts.recording} />
         </DropdownMenuItem>
       )}
-      <DropdownMenuItem className={ITEM_CLASS} onSelect={() => void startCapture("screenshot")}>
+      <DropdownMenuItem onSelect={() => void startCapture("screenshot")}>
         <Camera aria-hidden className="size-4 shrink-0" strokeWidth={1.5} />
         <span className="flex-1">Take screenshot</span>
-        <ShortcutKeys keys={shortcut} />
+        <Shortcut keys={shortcuts.screenshot} />
       </DropdownMenuItem>
     </>
   );
