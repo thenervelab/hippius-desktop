@@ -11,7 +11,6 @@ import type { DriveRouteState } from "./useDriveRouteState";
 import type { DriveSetup } from "./useDriveSetup";
 
 interface DriveGateProps {
-  isRecentFiles: boolean;
   viewMode: "list" | "card";
   /** The drive table's Added by column, so the skeleton lines up with it. */
   showUploadedBy: boolean;
@@ -30,7 +29,6 @@ interface DriveGateProps {
  * folder list with its sync setup. Otherwise the files (`children`).
  */
 export default function DriveGate({
-  isRecentFiles,
   viewMode,
   showUploadedBy,
   error,
@@ -60,15 +58,12 @@ export default function DriveGate({
 
   if (shouldShowLoading) {
     return viewMode === "card" ? (
-      <CardViewSkeleton isRecentFiles={isRecentFiles} />
+      <CardViewSkeleton />
     ) : (
-      <FilesTableSkeleton
-        isRecentFiles={isRecentFiles}
-        showUploadedBy={showUploadedBy}
-      />
+      <FilesTableSkeleton showUploadedBy={showUploadedBy} />
     );
   }
-  if (error && !isRecentFiles && !isNested) {
+  if (error && !isNested) {
     // `useUserFiles` exposes a terminal error (after TanStack Query's
     // retry budget is exhausted or the 15 s wall-clock cap in the
     // query fires). Without an explicit branch here the page stayed
@@ -78,7 +73,6 @@ export default function DriveGate({
   }
   if (
     isSyncPathConfigured === false &&
-    !isRecentFiles &&
     !isNested &&
     !isRemoteRoot &&
     !isLocalDriveOpen
@@ -98,7 +92,6 @@ export default function DriveGate({
   }
   if (
     showCurrentStartSyncingSelector &&
-    !isRecentFiles &&
     !isNested &&
     !isRemoteRoot
   ) {
@@ -115,7 +108,7 @@ export default function DriveGate({
       />
     );
   }
-  if (isOnLocalView && !isRecentFiles && !isNested && !isRemoteRoot) {
+  if (isOnLocalView && !isNested && !isRemoteRoot) {
     // User clicked the "Local" breadcrumb segment. Reuses DriveOnboarding
     // for the cards view, but here we also pass `onSelectFolder` so a
     // card click switches the active folder instead of just opening the

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAtomValue, useSetAtom } from "jotai";
 import { toast } from "sonner";
@@ -21,11 +21,9 @@ import type { DriveSources } from "./useDriveSources";
  * the Start Syncing selector, HCFS setup and the recovery phrase backup.
  */
 export function useDriveSetup({
-  isRecentFiles,
   sources,
   route,
 }: {
-  isRecentFiles: boolean;
   sources: DriveSources;
   route: DriveRouteState;
 }) {
@@ -125,11 +123,6 @@ export function useDriveSetup({
 
   // Check if sync path is configured
   useEffect(() => {
-    if (isRecentFiles) {
-      setIsCheckingSyncPath(false);
-      return;
-    }
-
     const checkSyncPath = async () => {
       try {
         setIsCheckingSyncPath(true);
@@ -151,7 +144,7 @@ export function useDriveSetup({
     };
 
     checkSyncPath();
-  }, [selectedPrivateFolderPath, isRecentFiles, isLoadingPrivatePath]);
+  }, [selectedPrivateFolderPath, isLoadingPrivatePath]);
 
   // Reload sync paths when settings are updated
   useEffect(() => {
@@ -283,44 +276,13 @@ export function useDriveSetup({
 
   // Handle start syncing button click
   const handleStartSyncing = useCallback(() => {
-    // If not on /files page, navigate to settings instead
-    if (isRecentFiles) {
-      handleNavigateToSettings();
-      return;
-    }
-
-    // If on /files page, show the sync folder selector
     setShowPrivateStartSyncingSelector(true);
-  }, [isRecentFiles, handleNavigateToSettings]);
+  }, []);
 
   // Computed values for current view (always private)
   const currentSyncPath = selectedPrivateFolderPath;
   const isCurrentSyncPathEmpty = !currentSyncPath;
   const showCurrentStartSyncingSelector = showPrivateStartSyncingSelector;
-
-  // Recent files specific logic - check if private path is available.
-  // While path is still loading, treat as "has paths" to avoid flashing
-  // the Start Syncing button before the async load completes.
-  const hasNoSyncPaths = useMemo(() => {
-    if (!isRecentFiles) return false;
-    if (isLoadingPrivatePath) return false;
-    return (
-      selectedPrivateFolderPath === null ||
-      selectedPrivateFolderPath === undefined
-    );
-  }, [isRecentFiles, selectedPrivateFolderPath, isLoadingPrivatePath]);
-
-  // For recent files, check if sync path is available (not empty).
-  // While loading, optimistically assume path exists to prevent button flash.
-  const hasAnySyncPath = useMemo(() => {
-    if (!isRecentFiles) return false;
-    if (isLoadingPrivatePath) return true;
-    const hasPrivate =
-      selectedPrivateFolderPath !== null &&
-      selectedPrivateFolderPath !== undefined &&
-      selectedPrivateFolderPath !== "";
-    return hasPrivate;
-  }, [isRecentFiles, selectedPrivateFolderPath, isLoadingPrivatePath]);
 
   return {
     isSyncPathConfigured,
@@ -329,8 +291,6 @@ export function useDriveSetup({
     showCurrentStartSyncingSelector,
     setShowPrivateStartSyncingSelector,
     isCurrentSyncPathEmpty,
-    hasNoSyncPaths,
-    hasAnySyncPath,
     handleOnboardingSyncStarted,
     handleNavigateToSettings,
     handleStartSyncing,

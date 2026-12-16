@@ -25,29 +25,16 @@ export interface ConfirmationDialogProps {
   heading: string;
   disableButton?: boolean;
   disableBackButton?: boolean;
-  /** @deprecated The card has no icon badge; callers still pass one. */
+  /** @deprecated Not drawn: the card has no icon badge. The VM dialogs still pass one. */
   icon?: React.ReactNode;
-  /** @deprecated The card has no icon badge; callers still pass one. */
+  /** @deprecated Not drawn, as `icon`. */
   iconBgColor?: string;
-  /** @deprecated The card has no coloured frame. */
-  borderClassName?: string;
   helperText?: React.ReactNode;
   /** Free-form content between the text and the buttons: a list of files to
    * delete, a "turn off its links" tick box. */
   children?: React.ReactNode;
   confirmVariant?: NonNullable<ButtonProps["variant"]>;
-  /** @deprecated The answer has no trailing icon. */
-  confirmIcon?: React.ReactNode;
   cancelLabel?: React.ReactNode;
-  /** @deprecated Colours come from the button's variant. */
-  confirmButtonClassName?: string;
-  cancelButtonClassName?: string;
-  /** @deprecated The card has one width. */
-  contentClassName?: string;
-  /** @deprecated The card has one width. */
-  cardClassName?: string;
-  /** @deprecated The card has one width. */
-  maxWidth?: string;
 }
 
 const ConfirmationDialog: React.FC<ConfirmationDialogProps> = ({
@@ -64,7 +51,6 @@ const ConfirmationDialog: React.FC<ConfirmationDialogProps> = ({
   children,
   confirmVariant = "primary",
   cancelLabel = "Cancel",
-  cancelButtonClassName,
 }) => {
   // The destructive answer is the solid red one, as in `ConfirmDialog`.
   const answerVariant =
@@ -93,7 +79,6 @@ const ConfirmationDialog: React.FC<ConfirmationDialogProps> = ({
             type="button"
             variant="plain"
             size="compact"
-            className={cancelButtonClassName}
             onClick={onBack}
             disabled={disableBackButton}
           >

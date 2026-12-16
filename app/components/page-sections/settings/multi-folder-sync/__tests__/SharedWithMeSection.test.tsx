@@ -68,6 +68,11 @@ const render = (ui: React.ReactElement) =>
 
 import type { DriveMembershipInfo } from "@/app/lib/tauri/sharedDrives";
 
+/** The rows as the Shared Drives page mounts them: with its own memberships fetch. */
+function Section(props: Omit<React.ComponentProps<typeof SharedWithMeSection>, "memberships">) {
+  return <SharedWithMeSection {...props} memberships={useDriveMemberships()} />;
+}
+
 const flagState = vi.hoisted(() => ({ sharedDrivesEnabled: true }));
 const folderRolesFlag = vi.hoisted(() => ({ on: false }));
 vi.mock("@/app/lib/featureFlags", () => ({
@@ -153,20 +158,20 @@ beforeEach(() => {
 describe("silent non-rows states", () => {
   it("renders nothing while the flag is off — the fetch never even fires", () => {
     flagState.sharedDrivesEnabled = false;
-    const { container } = render(<SharedWithMeSection />);
+    const { container } = render(<Section />);
     expect(container).toBeEmptyDOMElement();
     expect(listMyDriveMembershipsMock).not.toHaveBeenCalled();
   });
 
   it("renders nothing while loading", () => {
     listMyDriveMembershipsMock.mockReturnValue(new Promise(() => undefined));
-    const { container } = render(<SharedWithMeSection />);
+    const { container } = render(<Section />);
     expect(container).toBeEmptyDOMElement();
   });
 
   it("renders nothing on a feature-off server, without a toast", async () => {
     listMyDriveMembershipsMock.mockRejectedValue(UNAVAILABLE);
-    const { container } = render(<SharedWithMeSection />);
+    const { container } = render(<Section />);
     await waitFor(() => expect(listMyDriveMembershipsMock).toHaveBeenCalled());
     expect(container).toBeEmptyDOMElement();
     expect(toastErrorMock).not.toHaveBeenCalled();
@@ -175,7 +180,7 @@ describe("silent non-rows states", () => {
   it("renders nothing on a real fetch error, without a toast (passive mount fetch)", async () => {
     const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
     listMyDriveMembershipsMock.mockRejectedValue({ kind: "Hcfs", message: "boom" });
-    const { container } = render(<SharedWithMeSection />);
+    const { container } = render(<Section />);
     await waitFor(() => expect(consoleSpy).toHaveBeenCalled());
     expect(container).toBeEmptyDOMElement();
     expect(toastErrorMock).not.toHaveBeenCalled();
@@ -184,58 +189,8 @@ describe("silent non-rows states", () => {
 
   it("renders nothing with zero memberships", async () => {
     listMyDriveMembershipsMock.mockResolvedValue([]);
-    const { container } = render(<SharedWithMeSection />);
+    const { container } = render(<Section />);
     await waitFor(() => expect(listMyDriveMembershipsMock).toHaveBeenCalled());
-    expect(container).toBeEmptyDOMElement();
-  });
-});
-
-// The Shared Drives page keeps the section up with nothing in it, under its
-// own heading and with its own empty text. Sharing starts in that page's
-// other card, so the section offers none.
-describe("on the Shared Drives page (alwaysShow)", () => {
-  it("shows its own heading and empty text once nothing turns out to be shared", async () => {
-    listMyDriveMembershipsMock.mockResolvedValue([]);
-    render(
-      <SharedWithMeSection
-        label="Shared with Me"
-        alwaysShow
-        emptyState={<p>Nothing shared with you yet</p>}
-      />,
-    );
-    expect(await screen.findByText("Nothing shared with you yet")).toBeInTheDocument();
-    expect(screen.getByText("Shared with Me")).toBeInTheDocument();
-    expect(screen.queryByText("A place for teamwork")).not.toBeInTheDocument();
-  });
-
-  it("holds skeleton rows, not the empty text, while the listing is out", () => {
-    listMyDriveMembershipsMock.mockReturnValue(new Promise(() => undefined));
-    render(<SharedWithMeSection alwaysShow emptyState={<p>Nothing shared with you yet</p>} />);
-    expect(screen.getByLabelText("Loading drives shared with you")).toBeInTheDocument();
-    expect(screen.queryByText("Nothing shared with you yet")).not.toBeInTheDocument();
-  });
-
-  it("names its card as asked when there are rows, with no button in its header", async () => {
-    listMyDriveMembershipsMock.mockResolvedValue([membership()]);
-    render(<SharedWithMeSection label="Shared with you" alwaysShow />);
-    expect(await screen.findByText("Shared with you")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Share a drive/ })).not.toBeInTheDocument();
-  });
-
-  it("stays hidden on a feature-off server", async () => {
-    listMyDriveMembershipsMock.mockRejectedValue(UNAVAILABLE);
-    const { container } = render(
-      <SharedWithMeSection alwaysShow emptyState={<p>Nothing shared with you yet</p>} />,
-    );
-    await waitFor(() => expect(listMyDriveMembershipsMock).toHaveBeenCalled());
-    await waitFor(() => expect(container).toBeEmptyDOMElement());
-  });
-
-  it("stays hidden with the flag off", () => {
-    flagState.sharedDrivesEnabled = false;
-    const { container } = render(
-      <SharedWithMeSection alwaysShow emptyState={<p>Nothing shared with you yet</p>} />,
-    );
     expect(container).toBeEmptyDOMElement();
   });
 });
@@ -243,7 +198,7 @@ describe("on the Shared Drives page (alwaysShow)", () => {
 describe("rows", () => {
   it("shows an unsynced membership as a folder with its label, role and actions", async () => {
     listMyDriveMembershipsMock.mockResolvedValue([membership()]);
-    render(<SharedWithMeSection />);
+    render(<Section />);
 
     await screen.findByText("team-docs");
     // The owner's identicon used to sit here, which made a shared drive look
@@ -261,7 +216,7 @@ describe("rows", () => {
     listMyDriveMembershipsMock.mockResolvedValue([
       membership({ syncedLocally: true, localLabel: "team-docs-2" }),
     ]);
-    render(<SharedWithMeSection />);
+    render(<Section />);
 
     await screen.findByText(/Synced here/);
     // Already here: syncing again would either no-op or re-install it at a
@@ -278,7 +233,7 @@ describe("managing access from a shared drive's row", () => {
     const onManageAccess = vi.fn();
     const onOpenDrive = vi.fn();
     listMyDriveMembershipsMock.mockResolvedValue([membership({ role: "manager" })]);
-    render(<SharedWithMeSection onManageAccess={onManageAccess} onOpenDrive={onOpenDrive} />);
+    render(<Section onManageAccess={onManageAccess} onOpenDrive={onOpenDrive} />);
 
     const buttons = await screen.findAllByRole("button", { name: "Manage access" });
     expect(buttons).toHaveLength(2);
@@ -301,7 +256,7 @@ describe("managing access from a shared drive's row", () => {
     const onManageAccess = vi.fn();
     const onOpenDrive = vi.fn();
     listMyDriveMembershipsMock.mockResolvedValue([membership({ role: "manager" })]);
-    render(<SharedWithMeSection onManageAccess={onManageAccess} onOpenDrive={onOpenDrive} />);
+    render(<Section onManageAccess={onManageAccess} onOpenDrive={onOpenDrive} />);
 
     const [manage] = await screen.findAllByRole("button", { name: "Manage access" });
     const leave = screen.getByRole("button", { name: "Leave drive" });
@@ -325,7 +280,7 @@ describe("managing access from a shared drive's row", () => {
     listMyDriveMembershipsMock.mockResolvedValue([
       membership({ role: "manager", syncedLocally: true, localLabel: "team-docs-2" }),
     ]);
-    render(<SharedWithMeSection onManageAccess={onManageAccess} />);
+    render(<Section onManageAccess={onManageAccess} />);
 
     fireEvent.click((await screen.findAllByRole("button", { name: "Manage access" }))[0]);
     expect(onManageAccess).toHaveBeenCalledWith({ label: "team-docs-2", folderName: "team-docs" });
@@ -333,7 +288,7 @@ describe("managing access from a shared drive's row", () => {
 
   it.each(["writer", "reader", "admin"])("offers a %s no Manage access", async (role) => {
     listMyDriveMembershipsMock.mockResolvedValue([membership({ role })]);
-    render(<SharedWithMeSection onManageAccess={vi.fn()} />);
+    render(<Section onManageAccess={vi.fn()} />);
 
     await screen.findByText("team-docs");
     expect(screen.queryByRole("button", { name: "Manage access" })).not.toBeInTheDocument();
@@ -350,7 +305,7 @@ describe("sync locally", () => {
     addSharedDriveMock.mockResolvedValue({ label: "team-docs" });
     const onDriveAdded = vi.fn();
 
-    render(<SharedWithMeSection onDriveAdded={onDriveAdded} />);
+    render(<Section onDriveAdded={onDriveAdded} />);
     fireEvent.click(await screen.findByRole("button", { name: "Sync to this computer" }));
 
     await waitFor(() =>
@@ -368,7 +323,7 @@ describe("sync locally", () => {
     listMyDriveMembershipsMock.mockResolvedValue([membership()]);
     openDialogMock.mockResolvedValue(null);
 
-    render(<SharedWithMeSection />);
+    render(<Section />);
     fireEvent.click(await screen.findByRole("button", { name: "Sync to this computer" }));
 
     await waitFor(() => expect(openDialogMock).toHaveBeenCalled());
@@ -381,7 +336,7 @@ describe("sync locally", () => {
     const message = "This shared drive is already set up as 'team-docs' at /Users/me/Team";
     addSharedDriveMock.mockRejectedValue({ kind: "Validation", message });
 
-    render(<SharedWithMeSection />);
+    render(<Section />);
     fireEvent.click(await screen.findByRole("button", { name: "Sync to this computer" }));
 
     await waitFor(() => expect(toastErrorMock).toHaveBeenCalledWith(message));
@@ -396,7 +351,7 @@ describe("opening a shared drive without syncing it", () => {
   it("opens the drive by its wire identity when the row is clicked", async () => {
     const onOpenDrive = vi.fn();
     listMyDriveMembershipsMock.mockResolvedValue([membership()]);
-    render(<SharedWithMeSection onOpenDrive={onOpenDrive} />);
+    render(<Section onOpenDrive={onOpenDrive} />);
 
     fireEvent.click(await screen.findByText("team-docs"));
     expect(onOpenDrive).toHaveBeenCalledWith(
@@ -409,7 +364,7 @@ describe("opening a shared drive without syncing it", () => {
   it("does not open the drive when a menu action is pressed", async () => {
     const onOpenDrive = vi.fn();
     listMyDriveMembershipsMock.mockResolvedValue([membership()]);
-    render(<SharedWithMeSection onOpenDrive={onOpenDrive} />);
+    render(<Section onOpenDrive={onOpenDrive} />);
 
     fireEvent.click(await screen.findByRole("button", { name: /Sync to this computer/ }));
     expect(onOpenDrive).not.toHaveBeenCalled();
@@ -418,7 +373,7 @@ describe("opening a shared drive without syncing it", () => {
   it("is reachable from the keyboard", async () => {
     const onOpenDrive = vi.fn();
     listMyDriveMembershipsMock.mockResolvedValue([membership()]);
-    render(<SharedWithMeSection onOpenDrive={onOpenDrive} />);
+    render(<Section onOpenDrive={onOpenDrive} />);
 
     // A real button: Tab reaches it, and Enter and Space click it.
     const name = await screen.findByRole("button", { name: "Open team-docs" });
@@ -428,10 +383,9 @@ describe("opening a shared drive without syncing it", () => {
     expect(onOpenDrive).toHaveBeenCalledTimes(1);
   });
 
-  // Settings has nowhere to browse to, so the row stays a plain row there.
   it("stays inert on a surface that cannot browse", async () => {
     listMyDriveMembershipsMock.mockResolvedValue([membership()]);
-    render(<SharedWithMeSection />);
+    render(<Section />);
     await screen.findByText("team-docs");
     expect(screen.queryByRole("button", { name: /Open team-docs/ })).not.toBeInTheDocument();
   });
@@ -458,7 +412,7 @@ describe("a shared drive's size and counts", () => {
       ]),
     );
     listMyDriveMembershipsMock.mockResolvedValue([membership()]);
-    render(<SharedWithMeSection />);
+    render(<Section />);
 
     await screen.findByText("team-docs");
     expect(screen.getByText((_t, el) => el?.textContent?.trim() === "5 files")).toBeInTheDocument();
@@ -468,7 +422,7 @@ describe("a shared drive's size and counts", () => {
   it("shows nothing at all while the drive's size is unknown", async () => {
     listSharedDriveStatsMock.mockReturnValue(new Map());
     listMyDriveMembershipsMock.mockResolvedValue([membership()]);
-    render(<SharedWithMeSection />);
+    render(<Section />);
 
     await screen.findByText("team-docs");
     // Never "0 B" or "0 files": an unknown is not an empty drive.
@@ -493,7 +447,7 @@ describe("a shared drive's size and counts", () => {
       ]),
     );
     listMyDriveMembershipsMock.mockResolvedValue([membership()]);
-    render(<SharedWithMeSection />);
+    render(<Section />);
 
     await screen.findByText("team-docs");
     expect(screen.getByText((_t, el) => el?.textContent?.trim() === "0 files")).toBeInTheDocument();
@@ -532,7 +486,7 @@ describe("folders shared with me (folder roles)", () => {
   });
 
   it("lists a shared folder as its own row, marked as a folder in a drive, naming its owner", async () => {
-    render(<SharedWithMeSection />);
+    render(<Section />);
     expect(await screen.findByText("ACME")).toBeInTheDocument();
     // Marked as one folder of somebody's drive, not a whole shared drive.
     const chip = screen.getByText("Folder in a drive");
@@ -552,7 +506,7 @@ describe("folders shared with me (folder roles)", () => {
 
   it("opens from its name, and not from a key pressed on its other controls", async () => {
     const onOpenFolderGrant = vi.fn();
-    render(<SharedWithMeSection onOpenFolderGrant={onOpenFolderGrant} />);
+    render(<Section onOpenFolderGrant={onOpenFolderGrant} />);
     const name = await screen.findByRole("button", { name: "Open ACME" });
     for (const control of ["Actions for ACME", "Leave folder"]) {
       fireEvent.keyDown(screen.getByRole("button", { name: control }), { key: "Enter" });
@@ -565,7 +519,7 @@ describe("folders shared with me (folder roles)", () => {
 
   it("opens the folder rooted at itself", async () => {
     const onOpenFolderGrant = vi.fn();
-    render(<SharedWithMeSection onOpenFolderGrant={onOpenFolderGrant} />);
+    render(<Section onOpenFolderGrant={onOpenFolderGrant} />);
     fireEvent.click(await screen.findByRole("button", { name: "Open ACME" }));
     expect(onOpenFolderGrant).toHaveBeenCalledWith({
       ownerSs58: OWNER,
@@ -583,7 +537,7 @@ describe("folders shared with me (folder roles)", () => {
       // The DRIVE's totals, which must never stand in for the folder's.
       new Map([[`${OWNER}:0123456789abcdef`, { totalBytes: 999_999_999, fileCount: 500, updatedAt: 0 }]]),
     );
-    render(<SharedWithMeSection />);
+    render(<Section />);
     await screen.findByText("ACME");
     expect(await screen.findByText("3 files")).toBeInTheDocument();
     expect(screen.getByText("2 KB")).toBeInTheDocument();
@@ -597,7 +551,7 @@ describe("folders shared with me (folder roles)", () => {
     [1, "· 1 member"],
   ])("shows the folder's own member count (%i)", async (memberCount, text) => {
     listMyFolderGrantsMock.mockResolvedValue([{ ...GRANT, memberCount }]);
-    render(<SharedWithMeSection />);
+    render(<Section />);
     await screen.findByText("ACME");
     const count = screen.getByText((_t, el) => el?.tagName === "SPAN" && el.textContent === text);
     // The count leaves the owner out, so the hover names them apart.
@@ -608,7 +562,7 @@ describe("folders shared with me (folder roles)", () => {
     listMyDriveMembershipsMock.mockResolvedValue([
       membership({ displayLabel: "whole-drive", folderHash: "fedcba9876543210" }),
     ]);
-    render(<SharedWithMeSection onOpenDrive={vi.fn()} onOpenFolderGrant={vi.fn()} />);
+    render(<Section onOpenDrive={vi.fn()} onOpenFolderGrant={vi.fn()} />);
     await screen.findByText("ACME");
     expect(await screen.findByText("whole-drive")).toBeInTheDocument();
     expect(screen.getAllByText("Folder in a drive")).toHaveLength(1);
@@ -620,7 +574,7 @@ describe("folders shared with me (folder roles)", () => {
 
   it("draws no member count from a zero", async () => {
     listMyFolderGrantsMock.mockResolvedValue([{ ...GRANT, memberCount: 0 }]);
-    render(<SharedWithMeSection />);
+    render(<Section />);
     await screen.findByText("ACME");
     expect(screen.getByText("Grace")).toBeInTheDocument();
     expect(screen.queryByText(/member/)).not.toBeInTheDocument();
@@ -628,14 +582,14 @@ describe("folders shared with me (folder roles)", () => {
 
   it("holds a skeleton while the folder's size loads", async () => {
     folderGrantStatsMock.mockReturnValue(new Promise(() => undefined));
-    render(<SharedWithMeSection />);
+    render(<Section />);
     await screen.findByText("ACME");
     expect(screen.getByRole("status", { name: "Loading folder size" })).toBeInTheDocument();
   });
 
   it("shows a dash when the folder's size cannot be read", async () => {
     folderGrantStatsMock.mockRejectedValue({ kind: "Hcfs", message: "boom" });
-    render(<SharedWithMeSection />);
+    render(<Section />);
     await screen.findByText("ACME");
     // One retry first (the hook's), so allow for its back-off.
     expect(
@@ -646,14 +600,14 @@ describe("folders shared with me (folder roles)", () => {
 
   it("offers no Manage access on a shared folder", async () => {
     listMyFolderGrantsMock.mockResolvedValue([{ ...GRANT, role: "manager" }]);
-    render(<SharedWithMeSection onManageAccess={vi.fn()} />);
+    render(<Section onManageAccess={vi.fn()} />);
     await screen.findByText("ACME");
     expect(screen.queryByRole("button", { name: "Manage access" })).not.toBeInTheDocument();
   });
 
   it("leaves the folder after a confirmation", async () => {
     leaveSharedDriveByIdentityMock.mockResolvedValue(undefined);
-    render(<SharedWithMeSection />);
+    render(<Section />);
     await screen.findByText("ACME");
     // The row menu's item opens the confirmation; nothing is left yet.
     fireEvent.click(screen.getByRole("button", { name: "Leave folder" }));
@@ -679,8 +633,6 @@ describe("as rows of the Shared Drives page's list", () => {
   it("uses the page's fetch and never asks again", async () => {
     render(
       <SharedWithMeSection
-        variant="rows"
-        alwaysShow
         memberships={controller([membership({ displayLabel: "Design" })])}
       />,
     );
@@ -688,31 +640,16 @@ describe("as rows of the Shared Drives page's list", () => {
     expect(listMyDriveMembershipsMock).not.toHaveBeenCalled();
   });
 
-  it("draws only the rows, with no card heading", async () => {
-    render(
-      <SharedWithMeSection
-        variant="rows"
-        alwaysShow
-        label="Shared with Me"
-        memberships={controller([membership({ displayLabel: "Design" })])}
-      />,
-    );
-    await screen.findByText("Design");
-    expect(screen.queryByText("Shared with Me")).not.toBeInTheDocument();
-  });
-
   it("draws nothing while loading or empty: the page owns those states", () => {
     const { container, rerender } = render(
       <SharedWithMeSection
-        variant="rows"
-        alwaysShow
         memberships={{ data: { kind: "loading" }, reload: vi.fn(), markUnavailable: vi.fn() }}
       />,
     );
     expect(container).toBeEmptyDOMElement();
     rerender(
       <QueryClientProvider client={new QueryClient()}>
-        <SharedWithMeSection variant="rows" alwaysShow memberships={controller([])} />
+        <SharedWithMeSection memberships={controller([])} />
       </QueryClientProvider>,
     );
     expect(container).toBeEmptyDOMElement();
@@ -723,7 +660,7 @@ describe("as rows of the Shared Drives page's list", () => {
       membership({ displayLabel, folderHash: `${i}`.repeat(16) }),
     );
     render(
-      <SharedWithMeSection variant="rows" alwaysShow memberships={controller(drives)} slice={{ start: 1, end: 3 }} />,
+      <SharedWithMeSection memberships={controller(drives)} slice={{ start: 1, end: 3 }} />,
     );
     expect(await screen.findByText("Two")).toBeInTheDocument();
     expect(screen.getByText("Three")).toBeInTheDocument();
@@ -733,8 +670,6 @@ describe("as rows of the Shared Drives page's list", () => {
   it("draws nothing for an empty slice", () => {
     const { container } = render(
       <SharedWithMeSection
-        variant="rows"
-        alwaysShow
         memberships={controller([membership({ displayLabel: "Design" })])}
         slice={{ start: 0, end: 0 }}
       />,
@@ -747,7 +682,7 @@ describe("as rows of the Shared Drives page's list", () => {
   it("takes a drive left from its row off the page's list", async () => {
     function Page() {
       const memberships = useDriveMemberships();
-      return <SharedWithMeSection variant="rows" alwaysShow memberships={memberships} />;
+      return <SharedWithMeSection memberships={memberships} />;
     }
     listMyDriveMembershipsMock.mockResolvedValue([membership({ displayLabel: "Design" })]);
     leaveSharedDriveByIdentityMock.mockResolvedValue(undefined);
@@ -789,7 +724,7 @@ describe("folders after drives, in the page's slice", () => {
       reload: vi.fn(async () => {}),
       markUnavailable: vi.fn(),
     };
-    render(<SharedWithMeSection variant="rows" alwaysShow memberships={memberships} slice={{ start: 1, end: 2 }} />);
+    render(<SharedWithMeSection memberships={memberships} slice={{ start: 1, end: 2 }} />);
     expect(await screen.findByText("ACME")).toBeInTheDocument();
     expect(screen.queryByText("Design")).not.toBeInTheDocument();
   });

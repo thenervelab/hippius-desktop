@@ -40,5 +40,3 @@ export function useCaptureDriveStatus(enabled = true) {
 
   return query;
 }
-
-export default useCaptureDriveStatus;

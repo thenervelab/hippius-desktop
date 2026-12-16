@@ -56,6 +56,7 @@ import {
   chatGetSession,
   isChatKeyringUnavailable,
 } from "@/app/lib/tauri/chat";
+import { clearMediaCache } from "@/app/lib/chat/media";
 import { errorMessage } from "@/app/lib/utils/errorUtils";
 import { openExternalLink } from "@/app/lib/utils/tauri";
 
@@ -528,7 +529,13 @@ export function ChatProvider({
   }, [connection]);
 
   // Nothing derived from the account outlives the client.
-  useEffect(() => () => clearSecretStorageKey(), []);
+  useEffect(
+    () => () => {
+      clearSecretStorageKey();
+      clearMediaCache();
+    },
+    [],
+  );
 
   const value = useMemo<ChatContextValue>(
     () => ({
