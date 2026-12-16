@@ -168,6 +168,21 @@ function StarredList() {
     );
   }
 
+  // Nothing to refresh, search or switch with an empty list: no toolbar
+  // band, only the message in the panel.
+  if (!hasList) {
+    return (
+      <div className="flex min-w-0 flex-col">
+        <div className="relative w-full px-3 pb-10">
+          <section className="flex w-full flex-col overflow-hidden rounded-lg border border-drive-border bg-drive-surface">
+            <h2 className="sr-only">{STARRED_TITLE}</h2>
+            {body}
+          </section>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="flex min-w-0 flex-col">
       <DriveRouteContext.Provider value={route}>
@@ -189,6 +204,7 @@ function StarredList() {
                 controls={
                   <>
                     <RefreshButton
+                      ariaLabel="Refresh"
                       refetching={listing.isFetching}
                       ariaLabel="Refresh"
                       className="size-8 border-drive-chip-border bg-drive-raised hover:bg-drive-row-active dark:border-drive-chip-border dark:bg-drive-raised dark:hover:bg-drive-row-active"
