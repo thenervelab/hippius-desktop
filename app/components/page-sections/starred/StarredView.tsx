@@ -190,6 +190,7 @@ function StarredList() {
                   <>
                     <RefreshButton
                       refetching={listing.isFetching}
+                      ariaLabel="Refresh"
                       className="size-8 border-drive-chip-border bg-drive-raised hover:bg-drive-row-active dark:border-drive-chip-border dark:bg-drive-raised dark:hover:bg-drive-row-active"
                       iconClassName="size-4"
                       onClick={() => void listing.refetch()}

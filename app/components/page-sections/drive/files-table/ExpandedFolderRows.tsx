@@ -669,6 +669,7 @@ const ExpandedFolderRows: React.FC<ExpandedFolderRowsProps> = ({
                         selected={isSelected}
                         onChange={handleToggleChild}
                         disabled={!canSelect}
+                        ariaLabel={`Select ${childFile.name}`}
                       />
                     </RailCheckbox>
                   ) : (
@@ -727,6 +728,7 @@ const ExpandedFolderRows: React.FC<ExpandedFolderRowsProps> = ({
                     <Button
                       variant="ghost"
                       size="auto"
+                      aria-label={`Actions for ${childFile.name}`}
                       className="action-menu-area size-6 p-0 text-drive-icon"
                     >
                       <MoreVertical className="size-4" />
