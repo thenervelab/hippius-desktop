@@ -13,7 +13,6 @@ use crate::auth::state::AuthInfo;
 use crate::blockchain::state::{BlockSubscriptionState, BlockchainState};
 use crate::recovery::RecoveryGateState;
 use crate::sync::drive_status::DriveStatus;
-use crate::sync::migration::MigrationState;
 use crate::sync::tauri_bridge::TauriSyncBridge;
 use hcfs_client::engine::runner::SyncRunner;
 
@@ -101,7 +100,6 @@ pub struct AppState {
     /// Previews for videos the webview cannot play (`video_engine/`): the
     /// bundled engine and every open preview.
     pub video_engine: crate::video_engine::VideoEngineState,
-    pub migration: MigrationState,
     /// Tracks the disk-copy + encryption window for user-initiated
     /// uploads. Drives the top-of-page processing banner. See
     /// `crate::sync::upload_processing`.
@@ -439,7 +437,6 @@ impl AppState {
             main_window_protection: crate::capture::main_window_protection::MainWindowProtectionState::default(),
             video_stream: crate::video_stream::VideoStreams::default(),
             video_engine: crate::video_engine::VideoEngineState::default(),
-            migration: MigrationState::new(),
             upload_processing: std::sync::Arc::new(crate::sync::upload_processing::UploadProcessingState::new()),
             preparing: std::sync::Arc::new(crate::sync::preparing::PreparingState::new()),
             credits_exhausted: std::sync::Arc::new(crate::sync::credits_exhausted::CreditsExhaustedState::new()),

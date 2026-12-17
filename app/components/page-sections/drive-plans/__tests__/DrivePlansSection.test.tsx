@@ -119,6 +119,18 @@ describe("Try again after a failed payment", () => {
     expect(writes.subscribe).not.toHaveBeenCalled();
   });
 
+  it("pays from the balance again after a failed balance payment, never by card", () => {
+    writes.subscribe.mockImplementation((_input: unknown, done: Done) => done.onError?.(new Error("The network is busy.")));
+    renderSection();
+    press(/Subscribe/);
+    fireEvent.click(screen.getByRole("radio", { name: /Account Balance/ }));
+    press("Pay");
+    expect(screen.getByText("The network is busy.")).toBeInTheDocument();
+    press("Try again");
+    expect(writes.subscribe).toHaveBeenCalledTimes(2);
+    expect(writes.card).not.toHaveBeenCalled();
+  });
+
   it("only looks again for a change that was accepted but has not shown up", () => {
     vi.useFakeTimers();
     try {

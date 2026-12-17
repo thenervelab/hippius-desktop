@@ -86,7 +86,7 @@ async fn validate_no_path_overlap(canonical_new: &Path, new_label: &str, existin
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum LabelMode<'a> {
     /// Use this exact label, upserting the path if an `(owner, label)` row
-    /// already exists — the set/update path (default drive, migration restore,
+    /// already exists — the set/update path (default drive,
     /// explicit folder re-point).
     ///
     /// `Exact` deliberately carries NO member identity: it is an UPSERT, so
@@ -465,15 +465,15 @@ mod label_tests {
     }
 }
 
-/// All configured drive roots for an account as `(label, on-disk path)`,
-/// skipping the internal `migration` pseudo-drive. Used by the file-manager
+/// All configured drive roots for an account as `(label, on-disk path)`.
+/// Used by the file-manager
 /// bridge to register monitored roots and to resolve a clicked path to its
 /// drive — `unix`-gated because that bridge (macOS + Linux) is its only caller
 /// (un-gated it would be dead code on the Windows build).
 #[cfg(any(unix, windows))]
 pub(crate) async fn list_drive_roots(pool: &SqlitePool, account_id: &str) -> Result<Vec<(String, std::path::PathBuf)>> {
     let owner = account_key(account_id);
-    let rows = sqlx::query("SELECT label, path FROM sync_paths WHERE owner = ? AND label != 'migration' ORDER BY label")
+    let rows = sqlx::query("SELECT label, path FROM sync_paths WHERE owner = ? ORDER BY label")
         .bind(&owner)
         .fetch_all(pool)
         .await?;
@@ -581,7 +581,7 @@ mod set_path_tests {
     // macOS + Linux file-manager bridge); on Windows the fn does not exist.
     #[cfg(any(unix, windows))]
     #[tokio::test]
-    async fn list_drive_roots_skips_migration_and_returns_label_path() {
+    async fn list_drive_roots_returns_every_label_and_path() {
         let dir = tempfile::tempdir().expect("tempdir");
         let pool = make_file_pool(dir.path()).await;
         let acct = "5roots";
@@ -591,6 +591,8 @@ mod set_path_tests {
         set_sync_path_internal(&pool, acct, "/a/pics", false, LabelMode::Exact("pics"))
             .await
             .expect("pics");
+        // A drive named "migration" was hidden while the S3 migration
+        // existed (#976); it is an ordinary drive now.
         set_sync_path_internal(&pool, acct, "/a/mig", false, LabelMode::Exact("migration"))
             .await
             .expect("migration");
@@ -600,9 +602,10 @@ mod set_path_tests {
             roots,
             vec![
                 ("docs".to_string(), std::path::PathBuf::from("/a/docs")),
+                ("migration".to_string(), std::path::PathBuf::from("/a/mig")),
                 ("pics".to_string(), std::path::PathBuf::from("/a/pics")),
             ],
-            "the migration pseudo-drive is skipped; rows are (label, path), label-sorted"
+            "every drive is a root, a drive named migration too; rows are (label, path), label-sorted"
         );
     }
 

@@ -20,7 +20,6 @@ import { tryAutoInitSync } from "./hooks/useHcfsSync";
 import { AUTH_RELOGIN_TOAST_ID } from "./hooks/useSyncEvents";
 import { appStore } from "./store/jotaiStore";
 import { resetSyncSession } from "./store/resetSyncSession";
-import { migrationCheckAtom, DEFAULT_MIGRATION_CHECK_STATE } from "./global-atoms/migrationAtoms";
 import { syncRequiresReauthAtom } from "./global-atoms/unpinAtoms";
 import { activeRecoveryCheckAtom } from "./global-atoms/recoveryAtoms";
 import { scheduleOAuthSyncInit } from "./auth/scheduleOAuthSyncInit";
@@ -37,11 +36,6 @@ import type { OAuthSession } from "./types/oAuth";
 import { onTauriEvent } from "./utils/tauriListeners";
 import { THIS_DEVICE_UNLINKED_EVENT, type ThisDeviceUnlinked } from "./tauri/devices";
 import { rememberDeviceUnlinkedNotice } from "./global-atoms/deviceUnlinkedAtoms";
-
-/** Signal MigrationChecker to run the single authoritative check_migration call. */
-function triggerMigrationCheck() {
-  appStore.set(migrationCheckAtom, { ...DEFAULT_MIGRATION_CHECK_STATE, shouldCheck: true });
-}
 
 /** What Rust found when the app started (`restore_session`). */
 interface RestoredSession {
@@ -255,7 +249,6 @@ export function WalletAuthProvider({
           console.error("[WalletAuth] Failed to start sync:", err)
         );
       });
-    triggerMigrationCheck();
   }
 
   // Boot: restore the session from the Rust `auth_session` row (the single

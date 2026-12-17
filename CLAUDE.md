@@ -142,7 +142,6 @@ These hold everywhere; the subsystem rules files carry the reasoning.
 cargo test                               # All tests
 cargo test --test auth_commands          # Auth/mnemonic tests
 cargo test --test crypto_migration       # Encryption-at-rest migration tests
-cargo test --test migration_server_mock  # Server migration mock tests
 
 # Frontend
 pnpm test                                # Vitest
@@ -156,7 +155,7 @@ The `*_real_backend.rs` suites are `#[ignore]`d and skip quietly without their e
 
 | File | Covers | Loads when touching |
 |---|---|---|
-| `sync-engine.md` | multi-drive sync, per-drive status, chunk reclaim, folder entities, keep-awake, rename, migration, conflict sync, failure gating | `src-tauri/src/sync/**` |
+| `sync-engine.md` | multi-drive sync, per-drive status, chunk reclaim, folder entities, keep-awake, rename, conflict sync, failure gating | `src-tauri/src/sync/**` |
 | `auth-recovery.md` | identity guard, OAuth, deep links, session restore, recovery + unlock flows | `src-tauri/src/auth/**`, `recovery*.rs`, `app/lib/auth/**` |
 | `shares-and-shared-drives.md` | file/folder share links, shared drives, DriveIdentity resolver, grant crypto, revocation | `src-tauri/src/shares/**`, `shared_drives/**` |
 | `sync-widget.md` | widget anti-flicker, data-correctness invariants, upload feed, Review Changes dialog | `app/(pages)/Sync*`, `app/lib/upload-feed/**` |
