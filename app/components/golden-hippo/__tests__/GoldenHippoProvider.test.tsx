@@ -1038,11 +1038,14 @@ describe("an upload still not counted well past the few minutes", () => {
     answer(mockState("needs-upload"));
     renderHippo();
     await waitFor(async () => expect(within(await banner()).getByText("Your gift is still locked")).toBeInTheDocument());
+    const before = await readsSettle();
     act(() => {
       requestUnlockRecheck("upload");
     });
     await act(async () => new Promise((r) => setTimeout(r, 100)));
     expect(within(await banner()).getByText("Your gift is still locked")).toBeInTheDocument();
     expect(Number(localStorage.getItem(UPLOADED_KEY))).toBe(first);
+    // One read for the upload, not a stretch of them.
+    expect(await readsSettle()).toBe(before + 1);
   });
 });

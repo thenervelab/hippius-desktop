@@ -317,11 +317,17 @@ export function GoldenHippoProviderLive({ children, autoOpen = false }: GoldenHi
     (reason: RecheckReason) => {
       if (!client) return;
       const current = stateRef.current;
-      if (reason === "upload" && current?.ineligible_reason === "needs_upload" && current.current_round) {
-        markUploaded(account, current.current_round.number);
+      const round = current?.current_round?.number ?? null;
+      const earlier = round === null ? null : uploadedAt(account, round);
+      if (reason === "upload" && current?.ineligible_reason === "needs_upload" && round !== null) {
+        markUploaded(account, round);
         setUploadedTick((t) => t + 1);
       }
-      if (isLocked(stateRef.current)) watch.start();
+      // An earlier upload this round is long past counting: one more read,
+      // not another stretch of reads on a timer for every file a busy drive
+      // syncs.
+      const stuck = uploadPhase(earlier, Date.now(), UPLOAD_COUNT_WINDOW_MS) === "stuck";
+      if (isLocked(current) && !stuck) watch.start();
       else void refresh();
     },
     [client, account, watch, refresh],
