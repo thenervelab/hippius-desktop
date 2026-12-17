@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { useAtomValue, useSetAtom } from "jotai";
-import { useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSetAtom } from "jotai";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CloudUploadIcon, HardDrive } from "lucide-react";
 import { toast } from "sonner";
 
@@ -11,17 +11,25 @@ import UploadFileDialog, {
 } from "@/app/components/page-sections/drive/UploadFileDialog";
 import FolderUploadDialog from "@/app/components/page-sections/drive/FolderUploadDialog";
 import { insufficientCreditsDialogOpenAtom } from "@/app/components/page-sections/drive/atoms/query-atoms";
-import { NO_DRIVE_TO_UPLOAD_TO } from "@/app/components/tray/TrayUploadDialogHost";
+import MoveDialog from "@/app/components/page-sections/drive/move/MoveDialog";
 import {
   currentOsDropTarget,
   onOsDropTargetRegistered,
   osDropsClaimed,
   planClassifiedDrop,
   refusalBeforeReading,
+  type DropPlan,
   type OsDropTarget,
 } from "@/app/lib/drive/osDrop";
+import {
+  addFilesToSyncedDrive,
+  addFolderToSyncedDrive,
+  listUploadDestinations,
+  startingDrive,
+} from "@/app/lib/drive/uploadDestination";
+import type { MoveDestination } from "@/app/lib/drive-move/driveMoves";
 import { isInAppDragActive } from "@/app/lib/drive-move/inAppDrag";
-import { hasConfiguredDrivesAtom } from "@/app/lib/global-atoms/unpinAtoms";
+import { errorMessage } from "@/app/lib/utils/errorUtils";
 import { useCreditCheck } from "@/app/lib/hooks/useCreditCheck";
 import {
   uploadFolderPathToRemoteFolder,
@@ -41,6 +49,18 @@ type FileDialog = {
 
 type FolderDialog = { path: string; defaultFolderLabel: string | null };
 
+/** A drop outside a drive, waiting for the person to say where it goes. */
+type Pick = { plan: Extract<DropPlan, { action: "files" | "folder" }>; target: OsDropTarget };
+
+export const NO_DRIVE_FOR_DROP = "There is no drive to upload to yet. Make one on My Drive first.";
+
+/** "Upload 3 files", or "Upload "Holiday.jpg"" for one. */
+export function dropTitle(plan: Pick["plan"]): string {
+  const name = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
+  if (plan.action === "folder") return `Upload "${name(plan.folder)}"`;
+  return plan.files.length === 1 ? `Upload "${name(plan.files[0])}"` : `Upload ${plan.files.length} files`;
+}
+
 /**
  * Every file or folder dropped on the main window from the OS, on every
  * page. The view on screen says where its drops go (`useOsDropTarget`);
@@ -52,8 +72,9 @@ type FolderDialog = { path: string; defaultFolderLabel: string | null };
  * - inside a drive that is not synced here, straight to the server, as its
  *   Upload buttons do once something is picked;
  * - where no drive is on screen (Recent Files, the drive list, Shared
- *   Drives), the "Upload File" or "Upload Folder" dialog, which asks which
- *   drive.
+ *   Drives), a picker of every drive and its folders, synced here or not
+ *   (the Move to… picker, in its upload form); the files then go where the
+ *   person chose, by the same commands. Nothing needs a folder synced here.
  *
  * It listens through `getCurrentWebview().onDragDropEvent`, which hears
  * this window only: a plain `listen("tauri://drag-drop")` also hears drops
@@ -64,8 +85,8 @@ export default function OsDropHost() {
   const [overlayName, setOverlayName] = useState<string | null>(null);
   const [fileDialog, setFileDialog] = useState<FileDialog | null>(null);
   const [folderDialog, setFolderDialog] = useState<FolderDialog | null>(null);
+  const [pick, setPick] = useState<Pick | null>(null);
 
-  const hasConfiguredDrives = useAtomValue(hasConfiguredDrivesAtom);
   const setInsufficient = useSetAtom(insufficientCreditsDialogOpenAtom);
   const { requireUploadRoom } = useCreditCheck();
   const { polkadotAddress } = useWalletAuth();
@@ -83,10 +104,6 @@ export default function OsDropHost() {
         return;
       }
       const destination = target.destination!;
-      if (destination.kind === "choose" && !hasConfiguredDrives) {
-        toast.warning(NO_DRIVE_TO_UPLOAD_TO);
-        return;
-      }
 
       const plan = planClassifiedDrop(await filterDroppedPaths(paths));
       if (plan.action === "refuse") {
@@ -95,12 +112,22 @@ export default function OsDropHost() {
       }
       if (plan.note) toast.info(plan.note);
 
+      // No drive on screen: ask where, then upload there (`uploadPicked`).
+      // The plan is asked about once the drive is known, since a drive
+      // shared with this account is judged on its owner's room.
+      const reason = plan.action === "files" ? "file-upload" : "folder-upload";
+      if (destination.kind === "choose") {
+        // Already known to be full: the plan dialog now, not a picker first.
+        if (target.storageBlocked && !(await requireUploadRoom(reason, true, null))) return;
+        setPick({ plan, target });
+        return;
+      }
+
       // No plan or no room: the same plan dialog as the Upload buttons,
       // never a picker or an upload.
-      const reason = plan.action === "files" ? "file-upload" : "folder-upload";
       // The drive it lands in, so a drive shared with this account is judged
       // on its owner's room rather than this account's plan.
-      const driveLabel = destination.kind === "choose" ? null : destination.label;
+      const driveLabel = destination.label;
       if (!(await requireUploadRoom(reason, Boolean(target.storageBlocked), driveLabel))) return;
 
       const uploaded = () => {
@@ -132,7 +159,7 @@ export default function OsDropHost() {
         return;
       }
 
-      const label = destination.kind === "local" ? destination.label : null;
+      const label = destination.label;
       if (plan.action === "folder") {
         // A drive's own folder dialog knows where in the drive it is.
         if (target.openFolder) target.openFolder(plan.folder);
@@ -140,7 +167,7 @@ export default function OsDropHost() {
         return;
       }
 
-      const folder = destination.kind === "local" ? destination.folder : undefined;
+      const folder = destination.folder;
       setFileDialog({
         paths: plan.files,
         defaultFolderLabel: label,
@@ -155,7 +182,52 @@ export default function OsDropHost() {
           : undefined,
       });
     },
-    [hasConfiguredDrives, requireUploadRoom, queryClient, polkadotAddress, setInsufficient],
+    [requireUploadRoom, queryClient, polkadotAddress, setInsufficient],
+  );
+
+  // The drives a picked drop can go to, read when one is waiting.
+  const destinations = useQuery({
+    queryKey: ["upload-destinations", polkadotAddress],
+    queryFn: () => listUploadDestinations(polkadotAddress as string),
+    enabled: pick !== null && Boolean(polkadotAddress),
+    staleTime: 30_000,
+    retry: false,
+  });
+  const drives = destinations.data;
+  const start = useMemo(() => (drives ? startingDrive(drives) : null), [drives]);
+  useEffect(() => {
+    if (!pick) return;
+    if (destinations.isError) {
+      toast.error(`Couldn't list your drives: ${errorMessage(destinations.error)}`);
+      setPick(null);
+    } else if (drives && !start) {
+      toast.warning(NO_DRIVE_FOR_DROP);
+      setPick(null);
+    }
+  }, [pick, destinations.isError, destinations.error, drives, start]);
+
+  const uploadPicked = useCallback(
+    async (waiting: Pick, drive: MoveDestination, folder: string) => {
+      const { plan, target } = waiting;
+      const reason = plan.action === "files" ? "file-upload" : "folder-upload";
+      if (!(await requireUploadRoom(reason, Boolean(target.storageBlocked), drive.label))) return;
+      const uploaded = () => {
+        target.onUploaded?.();
+        void notifyFilesMutated(queryClient, polkadotAddress);
+      };
+      const onStorageFull = () => setInsufficient(reason);
+      if (drive.remote || !drive.syncPath) {
+        if (!polkadotAddress) return;
+        const common = { account: polkadotAddress, label: drive.label, parentPath: folder || undefined, onUploaded: uploaded, onStorageFull };
+        if (plan.action === "files") await uploadPathsToRemoteFolder({ ...common, paths: plan.files });
+        else await uploadFolderPathToRemoteFolder({ ...common, folderPath: plan.folder });
+        return;
+      }
+      const common = { syncPath: drive.syncPath, subfolder: folder, onUploaded: uploaded, onStorageFull };
+      if (plan.action === "files") await addFilesToSyncedDrive({ ...common, paths: plan.files });
+      else await addFolderToSyncedDrive({ ...common, folderPath: plan.folder });
+    },
+    [requireUploadRoom, queryClient, polkadotAddress, setInsufficient],
   );
 
   // Read through a ref so the listener is registered once: re-subscribing
@@ -163,7 +235,7 @@ export default function OsDropHost() {
   const dispatchRef = useRef(dispatch);
   dispatchRef.current = dispatch;
   const dialogOpenRef = useRef(false);
-  dialogOpenRef.current = fileDialog !== null || folderDialog !== null;
+  dialogOpenRef.current = fileDialog !== null || folderDialog !== null || pick !== null;
 
   const handleDrop = useCallback((paths: string[]) => {
     // A row dragged inside the app is a move, never an upload.
@@ -264,6 +336,31 @@ export default function OsDropHost() {
           </div>
         </div>
       )}
+
+      {pick && start ? (
+        <MoveDialog
+          items={null}
+          upload={{ title: dropTitle(pick.plan) }}
+          target={{
+            label: start.label,
+            remote: start.remote,
+            parentPath: "",
+            driveName: start.name,
+            syncPath: start.syncPath,
+            readOnlyReason: null,
+          }}
+          destinations={drives ?? []}
+          onClose={() => setPick(null)}
+          onMove={(folder, _name, other) => {
+            const waiting = pick;
+            setPick(null);
+            void uploadPicked(waiting, other ?? start, folder).catch((err) => {
+              console.error("[OsDrop] upload to the picked folder failed:", err);
+              toast.error("Couldn't start the upload. Try again.");
+            });
+          }}
+        />
+      ) : null}
 
       <UploadFileDialog
         open={fileDialog !== null}
