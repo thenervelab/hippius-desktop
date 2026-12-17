@@ -78,7 +78,7 @@ export default function ShareDrivePicker({
   newDrive,
 }: ShareDrivePickerProps) {
   const [query, setQuery] = useState("");
-  const [pickedLabel, setPickedLabel] = useState<string | null>(null);
+  const [pickedId, setPickedId] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
   const newDriveRef = useRef<HTMLButtonElement>(null);
@@ -107,7 +107,7 @@ export default function ShareDrivePicker({
   }, [naming]);
 
   const shown = useMemo(() => filterDrives(drives, query), [drives, query]);
-  const selected = selectedDrive(shown, pickedLabel);
+  const selected = selectedDrive(shown, pickedId);
 
   // Arrow keys move the choice, as in any radio group; the chosen drive is
   // the one tab stop.
@@ -121,7 +121,7 @@ export default function ShareDrivePicker({
     else if (e.key === "End") next = shown.length - 1;
     else return;
     e.preventDefault();
-    setPickedLabel(shown[next].label);
+    setPickedId(shown[next].id);
     listRef.current?.querySelectorAll<HTMLElement>('[role="radio"]')[next]?.focus();
   };
 
@@ -310,16 +310,16 @@ export default function ShareDrivePicker({
             >
               {shown.map((drive) => {
                 const meta = driveSharingMeta(sharingByLabel.get(drive.label));
-                const on = !upgrade && drive.label === selected?.label;
+                const on = !upgrade && drive.id === selected?.id;
                 return (
                   <button
-                    key={drive.label}
+                    key={drive.id}
                     type="button"
                     role="radio"
                     aria-checked={on}
                     disabled={upgrade}
                     tabIndex={on ? 0 : -1}
-                    onClick={() => setPickedLabel(drive.label)}
+                    onClick={() => setPickedId(drive.id)}
                     className={cn(
                       "flex min-h-11 w-full min-w-0 items-center gap-2.5 rounded-[8px] border px-3 py-2 text-left transition-colors",
                       "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent/40 disabled:cursor-not-allowed",
