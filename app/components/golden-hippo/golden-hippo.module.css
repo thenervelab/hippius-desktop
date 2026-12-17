@@ -747,10 +747,10 @@
   gap: 6px;
 }
 
-/* On a short window the sidebar has no room for the picture over the words,
-   and the card pushed the pages out of view. There it is one row: a small
-   picture, the title and the link. */
-@media (max-height: 900px) {
+/* Until the window is very tall the sidebar has no room for the picture over
+   the words beside the open storage card, and the gift pushed the pages out of
+   view. There it is one row: a small picture, the title and the link. */
+@media (max-height: 1200px) {
   .side {
     display: grid;
     grid-template-columns: 52px minmax(0, 1fr);
