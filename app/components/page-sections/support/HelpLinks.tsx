@@ -81,7 +81,7 @@ function StatusLine() {
  */
 export default function HelpLinks() {
   return (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+    <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
       <HelpLinkCard href={DOCS_URL} icon={<BookOpen />} title="Docs" description="Guides for upload, sharing and sync." />
       <HelpLinkCard
         href={COMMUNITY_URL}
