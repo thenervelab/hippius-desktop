@@ -20,7 +20,7 @@ describe("the Storage & Plan page's order", () => {
     const usage = sections.indexOf("<UsageCard />");
     const balance = sections.indexOf("<BalanceCard />");
     const plans = sections.indexOf("<DrivePlansSection");
-    const payments = sections.indexOf("<PaymentsCard />");
+    const payments = sections.indexOf("<PaymentsCard");
     expect(usage).toBeGreaterThan(-1);
     expect(usage).toBeLessThan(balance);
     // The row is handed to the plans section as its summary, so it renders
@@ -31,6 +31,10 @@ describe("the Storage & Plan page's order", () => {
 
   it("splits the row two to one, with room for the balance, and stacks before it squeezes", () => {
     expect(sections).toMatch(/grid-cols-1[\s\S]{0,40}@3xl:grid-cols-\[minmax\(0,2fr\)_minmax\(300px,1fr\)\]/);
+  });
+
+  it("gives the payments card Drive web's three tabs", () => {
+    expect(sections).toMatch(/<PaymentsCard[\s\S]*value: "invoices"[\s\S]*value: "details"/);
   });
 
   it("keeps the old cards off the page", () => {
