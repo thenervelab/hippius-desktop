@@ -56,7 +56,8 @@ describe("SplashWrapper", () => {
     await advance(2500);
     expect(screen.queryByText("The app")).toBeNull();
 
-    await advance(2500);
+    await advance(1500);
+    await advance(1000);
     expect(screen.getByText("The app").parentElement).toHaveAttribute("aria-hidden", "false");
   });
 
