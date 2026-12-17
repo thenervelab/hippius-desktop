@@ -729,8 +729,7 @@ fn encrypted_backup_zip(mnemonic: &str, password: &str) -> Result<Vec<u8>> {
 /// 02191cc, and that wording is exactly what hid the `.bak` this function
 /// now has to retire (see [`retire_key_backup`]).
 ///
-/// Skips the internal `migration` pseudo-drive label (see
-/// `sync::drive_status` filters). Folders whose `enc_mnemonic.json` does
+/// Folders whose `enc_mnemonic.json` does
 /// not exist yet are created under the new password as part of this call
 /// — rotation brings every folder that has a `sync_paths` row up to date,
 /// whether or not it had been realised on disk before.
@@ -795,7 +794,7 @@ pub(crate) async fn reencrypt_all_folder_mnemonics(
     let master_mnemonic = std::sync::Arc::new(zeroize::Zeroizing::new(master_mnemonic.to_string()));
     let new_password = std::sync::Arc::new(zeroize::Zeroizing::new(new_password.to_string()));
 
-    let futures = labels.iter().filter(|l| l.as_str() != "migration").map(|label| {
+    let futures = labels.iter().map(|label| {
         let label = label.clone();
         let account_id = account_id.to_string();
         let master_mnemonic = std::sync::Arc::clone(&master_mnemonic);
@@ -1170,7 +1169,7 @@ mod tests {
 
         let account = "5TestReencryptAccount";
         let owner = account_key(account);
-        for label in ["alpha", "beta", "migration"] {
+        for label in ["alpha", "beta"] {
             sqlx::query("INSERT INTO sync_paths (owner, path, label) VALUES (?, ?, ?)")
                 .bind(&owner)
                 .bind(format!("/tmp/{label}"))
@@ -1234,10 +1233,6 @@ mod tests {
         let beta_expected = hcfs_client::drive::keys::derive_folder_mnemonic(master, "beta").unwrap();
         let beta_recovered = hcfs_client::auth::recover_mnemonic(&beta_enc, new_password).unwrap();
         assert_eq!(beta_recovered.to_string(), beta_expected);
-
-        // migration: must be skipped entirely — no file created.
-        let migration_enc = config_dir_for_folder(account, "migration").unwrap().join("enc_mnemonic.json");
-        assert!(!migration_enc.exists(), "migration pseudo-drive must be skipped");
 
         // Idempotence: a second call is a no-op on disk (same bytes because
         // derivation is deterministic) and returns Ok.

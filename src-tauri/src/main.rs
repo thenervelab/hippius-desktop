@@ -640,6 +640,8 @@ fn main() {
             crate::shares::commands::hcfs_remove_share_history,
             crate::shares::commands::hcfs_clear_share_history,
             crate::shares::capabilities::hcfs_get_capabilities,
+            // The Help page's System status card.
+            crate::api::service_status::get_service_status,
             // Shared drives (owner invites/members + member add/leave).
             crate::shared_drives::commands::create_drive_invite,
             crate::shared_drives::commands::list_drive_members,
@@ -679,15 +681,6 @@ fn main() {
             // Device settings
             get_device_name,
             set_device_name,
-            // Migration
-            crate::sync::migration::check_migration,
-            crate::sync::migration::dismiss_migration,
-            crate::sync::migration::get_default_migration_path,
-            crate::sync::migration::complete_migration_transition,
-            crate::sync::migration::start_migration_flow,
-            crate::sync::migration::start_server_migration,
-            crate::sync::migration::start_migration_polling,
-            crate::sync::migration::stop_migration_polling,
             // Referrals (on-chain)
             get_referral_links,
             generate_referral_link,
