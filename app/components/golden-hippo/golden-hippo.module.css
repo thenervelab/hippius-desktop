@@ -746,3 +746,64 @@
 .boardUi .cardFooter .dbody > div {
   gap: 6px;
 }
+
+/* On a short window the sidebar has no room for the picture over the words,
+   and the card pushed the pages out of view. There it is one row: a small
+   picture, the title and the link. */
+@media (max-height: 900px) {
+  .side {
+    display: grid;
+    grid-template-columns: 52px minmax(0, 1fr);
+    column-gap: 10px;
+    row-gap: 2px;
+    padding: 4px;
+  }
+
+  /* The close button belongs to the card, not to the small picture. */
+  .side > :first-child {
+    position: static;
+    grid-row: 1 / span 2;
+  }
+
+  .sideArt {
+    height: 52px;
+  }
+
+  .side .artClose {
+    top: 4px;
+    right: 4px;
+    background: transparent;
+    color: inherit;
+  }
+
+  .side .artClose:hover {
+    background: rgba(128, 128, 128, 0.18);
+  }
+
+  .side .artClose:focus-visible {
+    outline-color: currentColor;
+  }
+
+  .sideText {
+    align-self: end;
+    padding: 0 28px 0 0;
+  }
+
+  .sideTitle {
+    font-size: 14px;
+    line-height: 20px;
+    letter-spacing: -0.28px;
+  }
+
+  .sideLine {
+    display: none;
+  }
+
+  .side .sideLink {
+    align-self: start;
+    justify-self: start;
+    margin: 0;
+    font-size: 12px;
+    line-height: 18px;
+  }
+}
