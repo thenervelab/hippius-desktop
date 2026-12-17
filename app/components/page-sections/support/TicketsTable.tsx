@@ -40,7 +40,7 @@ import { Eye, TickSquare } from "../../ui/icons";
 
 const HEADERS = ["Subject", "Status", "Category", "Priority", "Date created", ""];
 const SKEL_WIDTHS = ["220px", "80px", "140px", "60px", "120px", "20px"];
-const MIN_W = "min-w-[640px] sm:min-w-[820px]";
+const MIN_W = "min-w-[760px]";
 
 const statusOrder: { [key: string]: number } = {
   open: 0,
