@@ -21,7 +21,7 @@ export default function SettingRow({
 }) {
   return (
     <div
-      className={cn("flex min-h-[38px] items-center justify-between gap-x-3 gap-y-2 py-2", wide && "flex-wrap")}
+      className={cn("flex min-h-[34px] items-center justify-between gap-x-3 gap-y-2 py-[5px]", wide && "flex-wrap")}
       data-testid={testId}
     >
       <div className={cn("text-body-03 text-drive-text-menu", wide ? "shrink-0" : "min-w-0 flex-1")}>{label}</div>

@@ -4,7 +4,6 @@ import { createColumnHelper, type Row } from "@tanstack/react-table";
 
 import type { ActionItem } from "@/app/components/ui/alt-table/TableActionMenu";
 import type { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
-import { isPreviewableFileName } from "@/app/lib/utils/filePreviewType";
 import { sharesPageHref } from "@/app/lib/utils/sharesPageLink";
 import { macosNameCmp } from "@/lib/utils/fileSort";
 import { getFilePartsFromFileName } from "@/lib/utils/getFilePartsFromFileName";
@@ -169,9 +168,9 @@ export function useFilesTableColumns({
               arionHash={file.arionHash}
               isAssigned={file.isAssigned}
               fileType={fileType || "document"}
-              // One way to open every previewable type: the row says "open this
-              // file", the viewer decides what draws it.
-              onOpen={isPreviewableFileName(file.name) ? () => cellCtxRef.current.handleSetSelectedFile(file) : undefined}
+              // One way to open every file: the row says "open this file", the
+              // viewer decides what draws it.
+              onOpen={file.isFolder ? undefined : () => cellCtxRef.current.handleSetSelectedFile(file)}
               isFolder={file.isFolder}
               source={file.source}
               mainReqHash={file.mainReqHash}

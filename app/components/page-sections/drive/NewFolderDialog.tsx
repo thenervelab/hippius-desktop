@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { useAtom } from "jotai";
+import { useRouter } from "next/navigation";
+import { useAtom, useAtomValue } from "jotai";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
@@ -10,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import SyncFolderSelect from "@/components/ui/SyncFolderSelect";
 import { useWalletAuth } from "@/app/lib/wallet-auth-context";
+import { hasConfiguredDrivesAtom } from "@/app/lib/global-atoms/unpinAtoms";
 import { useCreateFolder } from "@/app/lib/hooks/useCreateFolder";
 import { errorMessage } from "@/app/lib/utils/errorUtils";
 import { notifyFilesMutated } from "@/app/lib/utils/fileMutationEvents";
@@ -54,6 +56,11 @@ const NewFolderDialog: React.FC = () => {
   // open, so there is nothing to ask.
   const needsDrive = open && !target?.label;
   const destination = needsDrive ? picked : target;
+  // Nothing to choose from: the picker shows nothing then, and Create would
+  // stay off without a word.
+  const hasDrives = useAtomValue(hasConfiguredDrivesAtom);
+  const noDrive = needsDrive && !picked && !hasDrives;
+  const router = useRouter();
 
   useEffect(() => {
     if (!target) return;
@@ -89,9 +96,9 @@ const NewFolderDialog: React.FC = () => {
   };
 
   const canCreate = Boolean(name.trim()) && destination !== null;
-  // Where it will land, said plainly under the field. The picker hides
-  // itself when the account has only one drive, so without this the
-  // dialog would not name the destination at all.
+  // Where it will land, said under the field when no folder is open. The
+  // picker hides itself when the account has only one drive, so without this
+  // the dialog would not name the drive at all.
   const driveName = destination?.driveName ?? destination?.label;
   const whereLabel = target?.parentPath
     ? `${driveName ?? ""}/${target.parentPath}`.replace(/^\//, "")
@@ -115,16 +122,30 @@ const NewFolderDialog: React.FC = () => {
           >
             Cancel
           </Button>
-          <Button
-            type="button"
-            variant="primary"
-            size="xs"
-            loading={busy}
-            disabled={!canCreate}
-            onClick={() => void create()}
-          >
-            Create
-          </Button>
+          {noDrive ? (
+            <Button
+              type="button"
+              variant="primary"
+              size="xs"
+              onClick={() => {
+                close();
+                router.push("/files");
+              }}
+            >
+              Go to My Drive
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              variant="primary"
+              size="xs"
+              loading={busy}
+              disabled={!canCreate}
+              onClick={() => void create()}
+            >
+              Create
+            </Button>
+          )}
         </>
       }
     >
@@ -143,21 +164,27 @@ const NewFolderDialog: React.FC = () => {
         />
       )}
 
-      <Input
-        id="new-folder-name"
-        fieldSize="compact"
-        autoFocus
-        value={name}
-        placeholder="Untitled folder"
-        aria-label="Folder name"
-        autoComplete="off"
-        spellCheck={false}
-        onChange={(e) => setName(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") void create();
-        }}
-      />
-      {whereLabel && (
+      {noDrive ? (
+        <p className="text-body-03 text-drive-text-muted">
+          You have no drive to put a folder in yet. Sync a folder first.
+        </p>
+      ) : (
+        <Input
+          id="new-folder-name"
+          fieldSize="dialog"
+          autoFocus
+          value={name}
+          placeholder="Untitled folder"
+          aria-label="Folder name"
+          autoComplete="off"
+          spellCheck={false}
+          onChange={(e) => setName(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") void create();
+          }}
+        />
+      )}
+      {needsDrive && whereLabel && (
         <p className="text-body-04 text-drive-text-muted">
           Created in <span className="font-medium">{whereLabel}</span>
         </p>

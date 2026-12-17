@@ -9,10 +9,11 @@ import MigrationBanner from "@/components/ui/MigrationBanner";
 import CreditsExhaustedBanner from "@/components/billing/CreditsExhaustedBanner";
 import OfflineBanner from "@/components/ui/OfflineBanner";
 import { SyncReauthRequiredAlert } from "@/components/ui/SyncReauthRequiredAlert";
-import FileDetailsPanel from "../components/page-sections/drive/FileDetailsPanel";
+import FileDetailsDialog from "../components/page-sections/drive/FileDetailsDialog";
 import ShareDrivePanel from "../components/page-sections/drive/ShareDrivePanel";
 import ShareInsightsSheet from "../components/page-sections/shares/insights/ShareInsightsSheet";
 import FolderInsightsPanel from "../components/page-sections/shares/folder-insights/FolderInsightsPanel";
+import TicketPanel from "../components/page-sections/support/TicketPanel";
 import ShareDialog from "../components/page-sections/drive/share-dialog/ShareDialog";
 import GoldenHippoBanner from "@/components/golden-hippo/GoldenHippoBanner";
 import { sidebarShowsGiftCard } from "@/components/golden-hippo/giftPlacement";
@@ -70,12 +71,13 @@ export default function ResponsiveContent({
         </div>
         <SyncFilesHandler />
       </main>
+      <FileDetailsDialog />
       {/* The side panels share one slot: opening one closes the others
           (`global-atoms/sidePanelAtoms`). */}
-      <FileDetailsPanel />
       <ShareInsightsSheet />
       <FolderInsightsPanel />
       <ShareDrivePanel />
+      <TicketPanel />
       <ShareDialog />
     </div>
   );

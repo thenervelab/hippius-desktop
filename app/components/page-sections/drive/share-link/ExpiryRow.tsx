@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { dayOf, SAVE_DATE } from "@/components/page-sections/shares/rules/ExpiryEditor";
+import { useStepBack } from "@/components/page-sections/shares/rules/stepBack";
 import { expirySummary } from "@/components/page-sections/shares/rules/ruleSummaries";
 import { serverCapabilitiesAtom } from "@/app/lib/global-atoms/sharesAtoms";
 import { getExpiryDayRange, type ExpiryDayRange, type ShareTtl } from "@/app/lib/tauri/shares";
@@ -22,8 +23,9 @@ const EXPIRY_CHOICES: ReadonlyArray<{ value: ShareTtl; label: string }> = [
   { value: "30d", label: "30 days" },
 ];
 
-/** A touch tighter than its default, so four choices fit beside "Expires". */
-const SEGMENT_CLASS = "[&>button]:min-w-0 [&>button]:px-2.5";
+/** The design's 30px track, its choices tight enough for four beside "Expires". */
+const SEGMENT_CLASS =
+  "py-0.5 [&>button]:h-6 [&>button]:min-w-0 [&>button]:px-2.5 [&>span]:bottom-0.5 [&>span]:top-0.5";
 
 /** "Expires" for a link that is not made yet. */
 export function NewLinkExpiryRow({ value, onChange }: { value: ShareTtl; onChange: (next: ShareTtl) => void }) {
@@ -83,6 +85,11 @@ export function FinishedLinkExpiryRow({
   // The day a dated link ends on, so the picker opens on it.
   const savedDay = ttl === null ? dayOf(expiresAt) : "";
   const [picking, setPicking] = useState(false);
+  useStepBack(picking, (closing) => {
+    if (closing) return false;
+    setPicking(false);
+    return true;
+  });
   const [day, setDay] = useState(savedDay);
   useEffect(() => {
     if (!savedDay) return;
@@ -150,7 +157,7 @@ export function FinishedLinkExpiryRow({
             max={days.max}
             disabled={saving}
             onChange={(event) => setDay(event.target.value)}
-            fieldSize="compact"
+            fieldSize="dialog"
             wrapperClassName="min-w-0 flex-1"
           />
           <Button type="submit" variant="primary" size="xs" loading={saving} disabled={!canSave}>

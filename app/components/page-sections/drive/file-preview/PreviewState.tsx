@@ -1,9 +1,9 @@
 "use client";
 
 import React from "react";
-import { AlertCircle, ExternalLink, FileQuestion, Loader2 } from "lucide-react";
+import { AlertCircle, Download, ExternalLink, FileQuestion, Loader2 } from "lucide-react";
 
-import { Icons } from "@/components/ui";
+import { Button } from "@/components/ui/button";
 import { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
 import { useWalletAuth } from "@/app/lib/wallet-auth-context";
 import { cn } from "@/lib/utils";
@@ -23,7 +23,7 @@ export function PreviewLoading({ title }: { title: string }) {
       aria-live="polite"
       className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-6 text-center text-drive-text"
     >
-      <Loader2 className="size-6 animate-spin text-primary-50" />
+      <Loader2 className="size-6 animate-spin text-drive-accent-link" />
       <p className="text-sm">{title}</p>
     </div>
   );
@@ -47,10 +47,39 @@ export function PreviewEmpty({
   );
 }
 
-const ACTION_PRIMARY_CLASS =
-  "flex items-center gap-x-2 whitespace-nowrap rounded-md bg-primary-50 px-4 py-2 font-medium text-white transition-colors hover:bg-primary-70";
-const ACTION_SECONDARY_CLASS =
-  "flex items-center gap-x-2 whitespace-nowrap rounded-md bg-grey-10 px-4 py-2 font-medium text-white transition-colors hover:bg-grey-20 dark:bg-grey-20 dark:hover:bg-grey-30";
+/** The card of a preview that cannot be shown, in the viewer and over a player. */
+export function PreviewCardState({
+  icon,
+  title,
+  description,
+  children,
+}: {
+  icon?: React.ReactNode;
+  title: string;
+  description?: string;
+  /** The buttons. */
+  children: React.ReactNode;
+}) {
+  return (
+    <div
+      role="alert"
+      className="mx-auto flex w-full max-w-[440px] flex-col items-center rounded-panel border border-drive-border bg-drive-overlay px-6 py-7 text-center font-geist"
+    >
+      <span
+        aria-hidden
+        className={cn(
+          "mb-3 flex size-10 items-center justify-center rounded-full [&>svg]:size-5",
+          icon ? "bg-drive-accent/10 text-drive-accent-link" : "bg-drive-danger-soft text-drive-danger",
+        )}
+      >
+        {icon ?? <AlertCircle />}
+      </span>
+      <p className="text-body-02 text-drive-text">{title}</p>
+      {description ? <p className="mt-1 text-body-03 text-drive-text-muted">{description}</p> : null}
+      <div className="mt-5 flex flex-wrap justify-center gap-2.5">{children}</div>
+    </div>
+  );
+}
 
 /**
  * The one error surface for a preview that cannot be shown, always carrying
@@ -69,7 +98,7 @@ export function PreviewFallback({
   file,
   handleFileDownload,
   onOpenExternally,
-  openExternallyLabel = "Open with System Viewer",
+  openExternallyLabel = "Open with system viewer",
   openExternallyPending = false,
   icon,
 }: {
@@ -86,50 +115,30 @@ export function PreviewFallback({
   const { polkadotAddress } = useWalletAuth();
 
   return (
-    <div
-      role="alert"
-      className={cn(
-        "mx-auto flex w-full max-w-xl flex-col items-center justify-center rounded-[12px] p-6 text-center",
-        "border border-grey-dark-100 bg-white/80 backdrop-blur-sm",
-        "text-grey-10 dark:border-black-300 dark:bg-black-primary-bg/80 dark:text-grey-light-100",
-      )}
-    >
-      {icon ?? <AlertCircle className="mx-auto mb-3 size-12 text-red-400" />}
-      <p className="mb-2 text-lg font-medium">{title}</p>
-      {description ? (
-        <p className="mb-6 text-sm text-grey-50 dark:text-grey-light-300">
-          {description}
-        </p>
-      ) : (
-        <div className="mb-6" />
-      )}
-      <div className="flex flex-row flex-wrap justify-center gap-3">
-        {offersExternal ? (
-          <button
-            type="button"
-            onClick={onOpenExternally}
-            disabled={!onOpenExternally}
-            aria-busy={openExternallyPending || undefined}
-            className={cn(ACTION_PRIMARY_CLASS, !onOpenExternally && "cursor-wait opacity-60")}
-          >
-            {onOpenExternally ? (
-              <ExternalLink className="size-5" />
-            ) : (
-              <Loader2 className="size-5 animate-spin motion-reduce:animate-none" />
-            )}
-            <span>{openExternallyLabel}</span>
-          </button>
-        ) : null}
-        <button
+    <PreviewCardState icon={icon} title={title} description={description}>
+      {offersExternal ? (
+        <Button
           type="button"
-          onClick={() => handleFileDownload(file, polkadotAddress ?? "")}
-          className={offersExternal ? ACTION_SECONDARY_CLASS : ACTION_PRIMARY_CLASS}
+          variant="primary"
+          size="compact"
+          onClick={onOpenExternally}
+          disabled={!onOpenExternally}
+          loading={openExternallyPending}
         >
-          <Icons.DocumentDownload className="size-5" />
-          <span>Download File</span>
-        </button>
-      </div>
-    </div>
+          {onOpenExternally ? <ExternalLink aria-hidden className="size-4" /> : null}
+          {openExternallyLabel}
+        </Button>
+      ) : null}
+      <Button
+        type="button"
+        variant={offersExternal ? "secondary" : "primary"}
+        size="compact"
+        onClick={() => handleFileDownload(file, polkadotAddress ?? "")}
+      >
+        <Download aria-hidden className="size-4" />
+        Download
+      </Button>
+    </PreviewCardState>
   );
 }
 
@@ -151,7 +160,7 @@ export function PreviewError({
       role="alert"
       className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 px-6 text-center text-drive-text-muted"
     >
-      <AlertCircle className="size-7 text-red-400" />
+      <AlertCircle className="size-7 text-drive-danger" />
       <p className="text-sm font-medium text-drive-text">
         {title}
       </p>

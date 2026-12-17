@@ -23,7 +23,7 @@ vi.mock("@/components/page-sections/drive/CaptureInsightsButton", () => empty);
 vi.mock("@/components/page-sections/drive/FolderSharingMark", () => empty);
 vi.mock("@/components/page-sections/drive/StarMark", () => ({ StarMark: () => null }));
 
-import FileCard, { cardDate } from "../FileCard";
+import FileCard, { cardDate, cardName } from "../FileCard";
 
 const YEAR = new Date().getFullYear();
 const inMarch = (year: number) => new Date(year, 2, 5, 12).getTime();
@@ -80,6 +80,13 @@ describe("who a card says changed it", () => {
 });
 
 describe("a card's name", () => {
+  it("keeps a short name whole, and the start and the end of a long one", () => {
+    expect(cardName("TheArtOfCriticismByMe.S01E01.mp4")).toBe("TheArtOfCriticismByMe.S01E01.mp4");
+    const long = cardName("Q4 2026 customer research interviews, transcripts and forms (signed).pdf");
+    expect(long).toHaveLength(40);
+    expect(long).toMatch(/^Q4 2026 customer researc….*\(signed\)\.pdf$/);
+  });
+
   it("opens the file, and the rest of the card does not", () => {
     const onOpen = vi.fn();
     const { tile } = card(doc(), { onOpen });
@@ -97,5 +104,18 @@ describe("a card's name", () => {
 
   it("shows that the card is picked", () => {
     expect(card(doc(), { selected: true }).tile).toHaveAttribute("data-selected", "true");
+  });
+});
+
+describe("a folder's card", () => {
+  it("links to the folder whatever its name and path hold", () => {
+    const name = "Q&A #1 + 100%";
+    const source = `/Users/me/Drive/${name}`;
+    card(doc({ name, actualFileName: name, isFolder: true, source }));
+    const href = screen.getByRole("link").getAttribute("href")!;
+    const params = new URL(href, "app://x").searchParams;
+    expect(params.get("folderName")).toBe(name);
+    expect(params.get("folderSource")).toBe(source);
+    expect(() => decodeURI(href)).not.toThrow();
   });
 });

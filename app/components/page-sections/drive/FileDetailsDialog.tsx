@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useCallback } from "react";
+import React from "react";
 import { useAtom, useAtomValue } from "jotai";
-import { X, FolderOpen, ArrowUpRight } from "lucide-react";
+import { FolderOpen, ArrowUpRight } from "lucide-react";
 import { toast } from "sonner";
 import { openUrl } from "@tauri-apps/plugin-opener";
 
@@ -13,9 +13,6 @@ import { useWalletAuth } from "@/app/lib/wallet-auth-context";
 import { cn } from "@/app/lib/utils";
 import { CopyText, FormattedTimestamp, Icons } from "@/app/components/ui";
 import type { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
-import { formatBytesFromBigInt } from "@/lib/utils/formatBytes";
-import { isKnownEmptyFolder } from "@/lib/utils/emptyFolder";
-import { omitsBilledSize } from "@/lib/utils/syncStatusDisplay";
 import { getFilePartsFromFileName } from "@/lib/utils/getFilePartsFromFileName";
 import {
   getFileTypeFromExtension,
@@ -29,15 +26,14 @@ import { arionContentHash, fileTrackerUrl } from "@/lib/utils/arionContentHash";
 import { useDriveSharing } from "@/app/lib/hooks/useDriveSharing";
 import { useSharedDriveMembership } from "@/app/lib/hooks/useSharedDriveRoles";
 import UploaderCell from "@/app/components/page-sections/drive/files-table/UploaderCell";
-import { SidePanel } from "@/app/components/ui/SidePanel";
+import { sizeText } from "@/app/components/page-sections/drive/files-table/rowCells";
+import Dialog from "@/app/components/ui/Dialog";
 import { useFilePartHashes } from "@/app/lib/hooks/useFilePartHashes";
 import DetailCard from "./file-details/DetailCard";
 import ArionHashInfo from "./file-details/ArionHashInfo";
 import ArionHashParts, { HASH_LINK, shortHash } from "./file-details/ArionHashParts";
 import { useFileSourceDetails } from "@/app/lib/hooks/useFileSourceDetails";
 import { formatDate } from "@/app/lib/utils/formatters/formatDate";
-
-const PANEL_WIDTH_PX = 305;
 
 // A capture or modification date from the file's upload origin, in Unix
 // seconds Rust already checked are believable (1990 to a day from now). Not
@@ -47,12 +43,7 @@ const SourceDate: React.FC<{ seconds: number }> = ({ seconds }) => (
   <span>{formatDate(new Date(seconds * 1000))}</span>
 );
 
-interface PanelBodyProps {
-  file: FormattedUserFile;
-  onClose: () => void;
-}
-
-const PanelBody: React.FC<PanelBodyProps> = ({ file, onClose }) => {
+const Details: React.FC<{ file: FormattedUserFile }> = ({ file }) => {
   const { polkadotAddress } = useWalletAuth();
   const arionCid = arionContentHash(file);
   // A file over 8 MB is stored in parts, each with its own File Tracker
@@ -84,15 +75,6 @@ const PanelBody: React.FC<PanelBodyProps> = ({ file, onClose }) => {
     !!file.isFolder,
   );
 
-  // An excluded/hidden row contributes nothing to the folder's billed
-  // totals, so showing its bytes here would disagree with the header and
-  // the table, which both render "—" for it.
-  const fileSize = omitsBilledSize(file.syncStatus)
-    ? "—"
-    : file.size || isKnownEmptyFolder(file)
-      ? formatBytesFromBigInt(BigInt(file.size ?? 0))
-      : "—";
-
   const handleViewOnExplorer = async () => {
     try {
       if (!arionCid) return;
@@ -103,26 +85,12 @@ const PanelBody: React.FC<PanelBodyProps> = ({ file, onClose }) => {
   };
 
   return (
-    <div className="flex w-full flex-col gap-3 px-3 pb-3">
-      <div className="flex items-center justify-between gap-2 px-1 pt-1">
-        <p className="text-body-02 text-drive-text">
-          {file.isFolder ? "Folder" : "File"} details
-        </p>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close"
-          className="-mr-1 flex size-7 shrink-0 items-center justify-center rounded-md text-drive-text transition-colors hover:bg-drive-row-active focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent/40"
-        >
-          <X className="size-5" strokeWidth={1.5} />
-        </button>
-      </div>
-
-      <DetailCard label="Name" strong>
+    <>
+      <DetailCard label={file.isFolder ? "Folder name" : "File name"} strong>
         {file.name}
       </DetailCard>
 
-      <DetailCard label="Type">
+      <DetailCard label={file.isFolder ? "Type" : "File type"}>
         <div className="flex items-center gap-1.5">
           <TypeIcon className={cn("size-5 shrink-0", color)} />
           <span>
@@ -151,10 +119,10 @@ const PanelBody: React.FC<PanelBodyProps> = ({ file, onClose }) => {
         </DetailCard>
       )}
 
-      <DetailCard label="Size">
+      <DetailCard label={file.isFolder ? "Size" : "File size"}>
         <div className="flex items-center gap-1.5">
           <Icons.File className="size-5 shrink-0 text-drive-text-muted" />
-          <span>{fileSize}</span>
+          <span>{sizeText(file)}</span>
         </div>
       </DetailCard>
 
@@ -237,9 +205,9 @@ const PanelBody: React.FC<PanelBodyProps> = ({ file, onClose }) => {
                   onClick={handleViewOnExplorer}
                   title={arionCid}
                   aria-label="Open the Arion Hash on File Tracker"
-                  className={cn("truncate font-mono text-body-03", HASH_LINK)}
+                  className={cn("truncate text-body-03", HASH_LINK)}
                 >
-                  {shortHash(arionCid)}
+                  {shortHash(arionCid, 12)}
                 </button>
               </CopyText>
 
@@ -264,31 +232,25 @@ const PanelBody: React.FC<PanelBodyProps> = ({ file, onClose }) => {
           )}
         </DetailCard>
       )}
-    </div>
+    </>
   );
 };
 
-const FileDetailsPanel: React.FC = () => {
+/**
+ * What is known about a file or folder, as the design's dialog. Opened by
+ * setting `fileDetailsPanelAtom`; mounted once, for every page.
+ */
+export default function FileDetailsDialog() {
   const [file, setFile] = useAtom(fileDetailsPanelAtom);
-
-  const onClose = useCallback(() => {
-    setFile(null);
-  }, [setFile]);
-
-  // The shared side panel: inline beside the page from `xl` up (xl AND 2xl),
-  // pinned to the window's height so it never scrolls with page content; a
-  // slide-in sheet over the page below that.
   return (
-    <SidePanel
+    <Dialog
+      header="band"
+      size="panel"
       open={file !== null}
-      onClose={onClose}
-      width={PANEL_WIDTH_PX}
-      label={`${file?.isFolder ? "Folder" : "File"} details`}
-      sheetClassName="pt-4"
+      onClose={() => setFile(null)}
+      title={file?.isFolder ? "Folder details" : "File details"}
     >
-      <div className="h-full overflow-y-auto">{file && <PanelBody file={file} onClose={onClose} />}</div>
-    </SidePanel>
+      {file && <Details file={file} />}
+    </Dialog>
   );
-};
-
-export default FileDetailsPanel;
+}

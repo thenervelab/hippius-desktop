@@ -210,13 +210,13 @@ const Referrals: React.FC = () => {
           />
         </div>
 
-        {/* Referral Links section */}
+        {/* Referral links section */}
         <div className={SECTION_SHELL_CLASS}>
           <div className={SECTION_HEADER_CLASS}>
             <div className="flex items-center gap-1 min-w-0">
               <LinkIcon className="size-4 shrink-0 text-drive-accent" />
               <p className={cn(SECTION_HEADER_LABEL_CLASS, "truncate")}>
-                Referral Links
+                Referral links
               </p>
             </div>
             <div className="flex items-center gap-3 shrink-0">
@@ -244,13 +244,13 @@ const Referrals: React.FC = () => {
           </div>
         </div>
 
-        {/* Referral History section */}
+        {/* Referral history section */}
         <div className={SECTION_SHELL_CLASS}>
           <div className={SECTION_HEADER_CLASS}>
             <div className="flex items-center gap-1 min-w-0">
               <Clock className="size-4 shrink-0 text-drive-accent" />
               <p className={cn(SECTION_HEADER_LABEL_CLASS, "truncate")}>
-                Referral History
+                Referral history
               </p>
             </div>
             <div className="flex items-center gap-3 shrink-0">

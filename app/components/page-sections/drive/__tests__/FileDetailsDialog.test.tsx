@@ -9,7 +9,7 @@ import "@testing-library/jest-dom";
 import { Provider, createStore } from "jotai";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
-import FileDetailsPanel from "../FileDetailsPanel";
+import FileDetailsDialog from "../FileDetailsDialog";
 import { fileDetailsPanelAtom } from "@/app/lib/global-atoms/fileDetailsAtoms";
 import type { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
 import { arionContentHash, fileTrackerUrl } from "@/lib/utils/arionContentHash";
@@ -102,13 +102,13 @@ function renderPanel(file: FormattedUserFile | null) {
   return render(
     <QueryClientProvider client={new QueryClient()}>
       <Provider store={store}>
-        <FileDetailsPanel />
+        <FileDetailsDialog />
       </Provider>
     </QueryClientProvider>,
   );
 }
 
-describe("FileDetailsPanel Arion hash", () => {
+describe("FileDetailsDialog Arion hash", () => {
   beforeEach(() => {
     openUrl.mockReset();
     Object.assign(navigator, {
@@ -164,7 +164,7 @@ describe("FileDetailsPanel Arion hash", () => {
   });
 });
 
-describe("FileDetailsPanel upload attribution", () => {
+describe("FileDetailsDialog upload attribution", () => {
   beforeEach(() => {
     driveSharing.isShared = false;
   });
@@ -209,7 +209,7 @@ describe("FileDetailsPanel upload attribution", () => {
 const part = (n: number) => n.toString(16).padStart(64, "0");
 const BIG = 196_950_000;
 
-describe("FileDetailsPanel file stored in parts", () => {
+describe("FileDetailsDialog file stored in parts", () => {
   beforeEach(() => {
     openUrl.mockReset();
     ipc.parts = [];

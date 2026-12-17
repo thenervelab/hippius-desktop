@@ -83,6 +83,13 @@ describe("useRecentFiles", () => {
     expect(offsets()).toEqual([0, RECENT_FILES_PAGE_SIZE, 2 * RECENT_FILES_PAGE_SIZE]);
   });
 
+  it("lists a file of the same path in another drive, also of the same name", async () => {
+    const photo = (label: string, source: string) => ({ ...file("a"), label, source });
+    pages.set(0, [photo("Photos", "/p/a"), photo("Work", "/w/a"), photo("Photos", "")]);
+    const { result } = mount();
+    await waitFor(() => expect(result.current.files).toHaveLength(3));
+  });
+
   it("reads on past a page with nothing of the sizes chosen", async () => {
     pages.set(0, [file("middling", 5e7)]);
     pages.set(RECENT_FILES_PAGE_SIZE, [file("small", 10), file("huge", 2e9), file("middling2", 5e7)]);

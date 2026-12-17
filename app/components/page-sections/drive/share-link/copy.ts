@@ -18,6 +18,7 @@ export const PASSWORD = "Password";
 export const PASSWORD_NOTE = "Send this separately. It can't be recovered or changed later.";
 export const CREATE_LINK = "Create share link";
 export const CANCEL = "Cancel";
+export const BACK = "Back";
 export const MEASURING = "Measuring…";
 
 export function passwordTooShortNote(minLength: number): string {
@@ -111,6 +112,8 @@ export const COPIED = "Copied!";
 export const SEND_PASSWORD_SEPARATELY = "Send this password separately. The link can't be opened without it.";
 export const OPEN_IN_BROWSER = "Open in browser";
 export const DONE = "Done";
+/** The finished link's rules, links per person and emails. */
+export const MORE_SETTINGS = "More settings";
 export const REVOKE = "Revoke share";
 export const REVOKE_QUESTION = "Revoke this link?";
 export const REVOKE_WARNING = "Anyone with the link will lose access immediately. This can't be undone.";
