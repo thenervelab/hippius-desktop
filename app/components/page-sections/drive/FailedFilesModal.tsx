@@ -27,6 +27,7 @@ import Dialog from "@/components/ui/Dialog";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import MiddleTruncatedName from "@/components/ui/MiddleTruncatedName";
 import { failedFilesAtom, type FailedFileInfo } from "@/lib/store/syncAtoms";
+import { errorMessage } from "@/app/lib/utils/errorUtils";
 import { isRetryableFailedFile } from "@/app/lib/utils/failureMessage";
 import { getFileIcon } from "@/lib/utils/fileTypeUtils";
 import { getFileTypeFromExtension } from "@/lib/utils/getTileTypeFromExtension";
@@ -89,7 +90,7 @@ export default function FailedFilesModal() {
         toast.success(ACTION_TO_TOAST[action], { duration: 4000 });
         removeFromList((f) => f.label === file.label && f.path === file.path);
       } catch (err) {
-        toast.error(`Failed to ${action} file: ${err}`);
+        toast.error(`Failed to ${action} file: ${errorMessage(err)}`);
       } finally {
         setInFlight((prev) => {
           const next = new Set(prev);

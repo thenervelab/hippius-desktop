@@ -4,6 +4,7 @@ import React from "react";
 
 import { useStorageOverview } from "@/app/lib/hooks/api/useStorageOverview";
 import { nextSkeletonState } from "@/lib/utils/skeletonGate";
+import { isLoadError } from "@/app/lib/utils/errorUtils";
 import Panel, { PANEL_FIGURE_CLASS } from "@/components/ui/Panel";
 import { CalendarNew } from "@/components/ui/icons";
 
@@ -21,7 +22,7 @@ import { getNextChargeView } from "./nextChargeState";
  * Same fetch as the storage card, so the two cannot quote different plans.
  */
 const NextChargeCard: React.FC<{ className?: string }> = ({ className }) => {
-  const { data: overview, isLoading, isError } = useStorageOverview();
+  const { data: overview, isLoading, isError, error } = useStorageOverview();
 
   // Latch to the first settle, the storage card's rule: never flash "no
   // recurring charge" at an account whose plan is merely still loading.
@@ -31,7 +32,8 @@ const NextChargeCard: React.FC<{ className?: string }> = ({ className }) => {
 
   const view = getNextChargeView({
     showSkeleton: gate.showSkeleton,
-    source: isError ? undefined : overview?.source,
+    failed: !overview && isLoadError(isError, error),
+    source: overview?.source,
     plan: overview?.plan,
   });
 
@@ -43,6 +45,15 @@ const NextChargeCard: React.FC<{ className?: string }> = ({ className }) => {
             <div className="h-8 w-[140px] animate-pulse rounded bg-drive-skeleton motion-reduce:animate-none" />
             <div className="h-4 w-40 animate-pulse rounded bg-drive-skeleton motion-reduce:animate-none" />
           </div>
+        )}
+
+        {view.kind === "unknown" && (
+          <>
+            <span className={PANEL_FIGURE_CLASS}>---</span>
+            <span role="alert" className="flex h-7 items-center text-body-04 text-drive-text-muted">
+              Couldn&apos;t load your next charge right now.
+            </span>
+          </>
         )}
 
         {view.kind === "none" && (
