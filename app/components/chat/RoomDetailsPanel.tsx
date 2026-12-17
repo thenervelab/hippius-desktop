@@ -10,6 +10,7 @@ import { chatServerNameAtom, rightPanelAtom, selectedRoomIdAtom } from "@/compon
 import { useClientTick } from "@/components/chat/hooks/useClientTick";
 import { usePresence } from "@/components/chat/hooks/usePresence";
 import PanelHeader from "@/components/chat/PanelHeader";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import ToggleSwitch from "@/components/chat/ToggleSwitch";
 import UserAvatar from "@/components/chat/UserAvatar";
 import { presenceLabel } from "@/lib/chat/presence";
@@ -40,6 +41,7 @@ export default function RoomDetailsPanel({ client, room, summary }: RoomDetailsP
   const [editingName, setEditingName] = useState(false);
   const [nameDraft, setNameDraft] = useState(summary.name);
   const [copied, setCopied] = useState(false);
+  const [confirmingLeave, setConfirmingLeave] = useState(false);
 
   const members = useMemo(
     () => room.getJoinedMembers().sort((a, b) => b.powerLevel - a.powerLevel || a.name.localeCompare(b.name)),
@@ -75,7 +77,6 @@ export default function RoomDetailsPanel({ client, room, summary }: RoomDetailsP
   };
 
   const leave = async () => {
-    if (!window.confirm(`Leave ${roomLabel(summary)}?`)) return;
     setBusy("leave");
     try {
       await client.leave(room.roomId);
@@ -304,12 +305,22 @@ export default function RoomDetailsPanel({ client, room, summary }: RoomDetailsP
 
         {/* Leave */}
         <section className="py-2">
-          <button type="button" onClick={() => void leave()} disabled={busy === "leave"} className={cn(ROW, "text-error-50 dark:text-error-50")}>
+          <button type="button" onClick={() => setConfirmingLeave(true)} disabled={busy === "leave"} className={cn(ROW, "text-error-50 dark:text-error-50")}>
             <LogOut className="size-4" aria-hidden />
             {isDm ? "Close conversation" : "Leave channel"}
           </button>
         </section>
       </div>
+
+      <ConfirmDialog
+        open={confirmingLeave}
+        onOpenChange={setConfirmingLeave}
+        title={isDm ? `Close your conversation with ${summary.name}?` : `Leave ${roomLabel(summary)}?`}
+        description={isDm ? "You leave the conversation and it goes from your list." : "You stop getting its messages."}
+        confirmText={isDm ? "Close conversation" : "Leave channel"}
+        onConfirm={leave}
+        variant="danger"
+      />
     </div>
   );
 }
