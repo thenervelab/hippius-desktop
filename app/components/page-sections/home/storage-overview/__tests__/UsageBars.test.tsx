@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom";
 
-import UsageBars, { USAGE_BAR_COUNT, usedBarCount, type UsageBucket } from "../UsageBars";
+import UsageBars, { USAGE_BAR_COUNT, type UsageBucket } from "../UsageBars";
 import { barsThatFit } from "../useBarRow";
 
 const BUCKETS: UsageBucket[] = [
@@ -54,30 +54,6 @@ describe("UsageBars", () => {
     } finally {
       vi.useRealTimers();
     }
-  });
-
-  it("colours as much of the row as the plan is full, and leaves the rest grey", () => {
-    show({ usedShare: 0.25 });
-    const coloured = screen.getAllByRole("button").reduce((sum, kind) => sum + kind.children.length, 0);
-    expect(coloured).toBe(USAGE_BAR_COUNT / 4);
-    const row = screen.getByRole("group", { name: "Files by type" });
-    expect(row.querySelectorAll(".bg-drive-usage-free")).toHaveLength(USAGE_BAR_COUNT - coloured);
-  });
-
-  it("keeps a legend for a kind too small to have a bar", () => {
-    show({ usedShare: 0.001 });
-    expect(screen.getAllByRole("button")).toHaveLength(1);
-    expect(screen.getAllByRole("listitem")).toHaveLength(2);
-  });
-
-  it.each([
-    [0, 0],
-    [0.001, 1],
-    [0.5, 18],
-    [1, 36],
-    [1.4, 36],
-  ])("a plan %s full colours %s of 36 bars", (share, bars) => {
-    expect(usedBarCount(share, 36)).toBe(bars);
   });
 
   it("puts in as many bars as the row has room for", () => {

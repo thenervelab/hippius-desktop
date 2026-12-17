@@ -46,12 +46,6 @@ interface UsageBarsProps {
   isError: boolean;
   /** Names the chart for a screen reader. */
   ariaLabel: string;
-  /**
-   * How full the plan is, 0 to 1. The kinds then share that part of the row,
-   * and the rest is grey: the room that is left. Left out, they share the
-   * whole row.
-   */
-  usedShare?: number;
 }
 
 const BAR = "h-full w-[7px] shrink-0";
@@ -59,22 +53,14 @@ const BAR = "h-full w-[7px] shrink-0";
 const GAP = "gap-[var(--usage-gap)]";
 const ROW = cn("flex h-[61px] items-center", GAP);
 
-/** The bars in colour: at least one once anything is stored. */
-export function usedBarCount(usedShare: number, barCount: number): number {
-  if (usedShare <= 0) return 0;
-  return Math.min(barCount, Math.max(1, Math.round(usedShare * barCount)));
-}
-
 /**
  * A row of thin bars, as many as the card has room for, split between the
  * kinds of file in proportion to how many there are, with a legend under it.
  * Pointing at a kind (bar or legend entry) dims the others and names the count.
  *
  * As on Drive web, the whole row is what the drive is made of, by number of
- * files; how full the plan is, is the figure above the row. (`usedShare`, the
- * older way that coloured only the used part of the row, is left for the
- * Storage & Plan card until it moves over too.) An empty drive is a row of grey
- * bars and no legend.
+ * files; how full the plan is, is the figure above the row. An empty drive is
+ * a row of grey bars and no legend.
  *
  * The bars grow in from the left once the counts arrive, and not again on a
  * background refresh; with reduced motion they are simply there.
@@ -84,12 +70,11 @@ const UsageBars: FC<UsageBarsProps> = ({
   isLoading,
   isError,
   ariaLabel,
-  usedShare,
 }) => {
   const { ref: rowRef, count: barCount, gap } = useBarRow(BAR_WIDTH, BAR_GAP, USAGE_BAR_COUNT);
   const [hovered, setHovered] = useState<string | null>(null);
   const active = useMemo(() => buckets.filter((b) => b.count > 0), [buckets]);
-  const coloured = active.length === 0 ? 0 : usedShare === undefined ? barCount : usedBarCount(usedShare, barCount);
+  const coloured = active.length === 0 ? 0 : barCount;
   const bars = useMemo(() => allocateBars(active, coloured), [active, coloured]);
 
   // The entrance plays once, when the row first has its counts. Dropping the
