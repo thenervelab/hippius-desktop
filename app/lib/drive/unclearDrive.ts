@@ -30,13 +30,20 @@ export function unclearDriveLabels(
  * without their ids: whatever asks for one finds nothing, never the other
  * drive's file. A file of a drive synced here has its place on disk
  * (`source`), and its label is that drive's own.
+ *
+ * Every other file with no place here is in a drive that is not synced here
+ * (`unclear` holds every synced label) and the only one by its name, so it is
+ * marked as that drive's (`remoteDriveLabel`): Rename and the other server
+ * calls act on it there, as on a row of a drive browsed from the server.
  */
 export function withClearDrives<T extends FormattedUserFile>(files: readonly T[], unclear: ReadonlySet<string>): T[] {
-  return files.map((file) =>
-    !file.source && file.label && unclear.has(file.label)
-      ? { ...file, label: `${UNCLEAR_PREFIX}${file.label}`, fileId: undefined, arionHash: "", arionCid: "" }
-      : file,
-  );
+  return files.map((file) => {
+    if (file.source || !file.label) return file;
+    if (unclear.has(file.label)) {
+      return { ...file, label: `${UNCLEAR_PREFIX}${file.label}`, fileId: undefined, arionHash: "", arionCid: "" };
+    }
+    return file.fileId && !file.isFolder && !file.remoteDriveLabel ? { ...file, remoteDriveLabel: file.label } : file;
+  });
 }
 
 /** The name two drives share, for a file that could be in either. */

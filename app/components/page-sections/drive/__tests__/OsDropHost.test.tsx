@@ -45,11 +45,17 @@ const drives = vi.hoisted(() => ({
 }));
 const folder = vi.hoisted(() => ({ path: "" }));
 const synced = vi.hoisted(() => ({ files: vi.fn(async () => {}), folder: vi.fn(async () => {}) }));
+// The system's own file dialog, for an upload from a New menu.
+const chosen = vi.hoisted(() => ({ paths: null as string[] | null, kinds: [] as string[] }));
 vi.mock("@/app/lib/drive/uploadDestination", async (actual) => ({
   ...(await actual<typeof import("@/app/lib/drive/uploadDestination")>()),
   listUploadDestinations: vi.fn(),
   addFilesToSyncedDrive: synced.files,
   addFolderToSyncedDrive: synced.folder,
+  chooseLocalPaths: vi.fn(async (kind: string) => {
+    chosen.kinds.push(kind);
+    return chosen.paths;
+  }),
 }));
 vi.mock("@/app/components/page-sections/drive/move/MoveDialog", () => ({
   default: (props: {
@@ -131,6 +137,7 @@ vi.mock("@/app/components/page-sections/drive/FolderUploadDialog", () => ({
 }));
 
 import OsDropHost, { NO_DRIVE_FOR_DROP } from "../OsDropHost";
+import { requestUploadPicker } from "@/app/lib/drive/uploadDialogRequest";
 import { claimOsDrops, registerOsDropTarget, type OsDropTarget } from "@/app/lib/drive/osDrop";
 import { setInAppDragActive } from "@/app/lib/drive-move/inAppDrag";
 import { parkTrayDrop } from "@/app/lib/tray/trayDrop";
@@ -177,6 +184,8 @@ beforeEach(() => {
   synced.files.mockClear();
   synced.folder.mockClear();
   folder.path = "";
+  chosen.paths = null;
+  chosen.kinds = [];
   drives.list = [
     { label: "Photos", name: "Photos", remote: true, syncPath: null, shared: false },
     { label: "default", name: "Hippius", remote: false, syncPath: "/Users/me/Hippius", shared: false },
@@ -386,6 +395,47 @@ describe("a drop that cannot upload says why", () => {
     expect(toast.info).toHaveBeenCalledWith(
       'Folders were skipped. Use "Upload Folder" to upload a folder.',
     );
+  });
+});
+
+// Upload files and Upload folder outside a drive folder (the New menus,
+// the right-click menus, the empty states): the same picker, then the
+// system's dialog for what to upload. No folder synced here is needed.
+describe("an upload from a New menu", () => {
+  it("asks where, then which files, and uploads them to the folder picked online", async () => {
+    drives.list = [{ label: "Photos", name: "Photos", remote: true, syncPath: null, shared: false }];
+    await mount();
+    await act(async () => requestUploadPicker("files"));
+    expect(screen.getByRole("dialog", { name: "Upload files" })).toHaveAttribute("data-start", "Photos");
+    chosen.paths = ["/Users/me/a.png", "/Users/me/b.pdf"];
+    folder.path = "2026";
+    await act(async () => screen.getByRole("button", { name: "to Photos" }).click());
+    expect(chosen.kinds).toEqual(["files"]);
+    expect(room.calls).toEqual([["file-upload", false, "Photos"]]);
+    expect(remote.files).toHaveBeenCalledWith(
+      expect.objectContaining({ label: "Photos", parentPath: "2026", paths: ["/Users/me/a.png", "/Users/me/b.pdf"] }),
+    );
+  });
+
+  it("copies a chosen folder into a drive synced here", async () => {
+    await mount();
+    await act(async () => requestUploadPicker("folder"));
+    expect(screen.getByRole("dialog", { name: "Upload a folder" })).toBeInTheDocument();
+    chosen.paths = ["/Users/me/Trip"];
+    await act(async () => screen.getByRole("button", { name: "to default" }).click());
+    expect(chosen.kinds).toEqual(["folder"]);
+    expect(synced.folder).toHaveBeenCalledWith(
+      expect.objectContaining({ syncPath: "/Users/me/Hippius", subfolder: "", folderPath: "/Users/me/Trip" }),
+    );
+  });
+
+  it("uploads nothing when the system dialog is closed", async () => {
+    await mount();
+    await act(async () => requestUploadPicker("files"));
+    await act(async () => screen.getByRole("button", { name: "to default" }).click());
+    expect(room.calls).toEqual([]);
+    expect(synced.files).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 });
 

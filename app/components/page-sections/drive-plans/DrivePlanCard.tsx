@@ -1,55 +1,45 @@
 "use client";
 
 import type { FC } from "react";
+import { ArrowRightLeft, CheckCircle2, CreditCard, MoreVertical, XCircle } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { CheckCircle2 } from "lucide-react";
+import IconButton from "@/components/ui/IconButton";
+import Menu, { type MenuItem } from "@/components/ui/Menu";
 import {
+  drivePlanLabel,
   formatPlanPrice,
   formatPlanStorage,
-  hasSharedTeamDrive,
-  MOST_POPULAR_PLAN_CODE,
+  isMostPopularDrivePlan,
   type DrivePlan,
+  type DrivePlanCode,
 } from "@/lib/types/drive-plans";
-import CustomTooltip2 from "@/components/ui/CustomTooltip2";
 import { cn } from "@/lib/utils";
 
-/** What the button on a card does, decided by the section and passed down. */
-export type DrivePlanAction =
-  | "current"
-  | "subscribe"
-  | "upgrade"
-  | "downgrade"
-  | "cancel"
-  /**
-   * The free tier, for an account that is on a PAID plan. Not "current" —
-   * that would put two cards on the page both claiming to be the one in
-   * use — and not an action either: the way back to free is cancelling
-   * the paid plan, on the paid plan's own card.
-   */
-  | "default"
-  | "none";
+import type { DrivePlanAction } from "./planActions";
+import { planFeatures } from "./planFeatures";
+
+export type { DrivePlanAction } from "./planActions";
 
 export interface DrivePlanCardProps {
   plan: DrivePlan;
+  /** The row of plans the card sits in, to name the plan below ("Everything in Free, plus:"). */
+  plans?: readonly DrivePlan[];
   action: DrivePlanAction;
   isCurrent: boolean;
   isBusy: boolean;
+  /** Blocks the action without a reason, e.g. while another write settles. */
   disabled?: boolean;
   /** Disables the action and says why, on hover. */
   disabledReason?: string;
+  /** A short status beside the name: "Ends Dec 16", "From Dec 16". */
+  badge?: string;
+  badgeTone?: "warning" | "neutral" | "accent";
   onAction: () => void;
+  /** The paid plan's menu: Switch payment and Update card, when offered. Cancel plan is always there. */
+  onSwitchPayment?: () => void;
+  onUpdateCard?: () => void;
 }
-
-const ACTION_LABEL: Record<DrivePlanAction, string> = {
-  current: "Current plan",
-  subscribe: "Subscribe",
-  upgrade: "Upgrade",
-  downgrade: "Downgrade",
-  cancel: "Cancel subscription",
-  default: "Default plan",
-  none: "Current plan",
-};
 
 const BUSY_LABEL: Record<DrivePlanAction, string> = {
   current: "Current plan",
@@ -57,166 +47,209 @@ const BUSY_LABEL: Record<DrivePlanAction, string> = {
   upgrade: "Upgrading…",
   downgrade: "Downgrading…",
   cancel: "Cancelling…",
-  default: "Default plan",
+  resume: "Resuming…",
+  keep: "Working…",
+  scheduled: "Scheduled",
   none: "Current plan",
 };
 
 /**
- * One plan as a card: the name, the price, what it holds, what it does, and
- * one button.
+ * The button's words, as on Drive web: every plan the account can move to
+ * says Choose; the plan held keeps its own state (Current plan, or Resume
+ * while it is ending).
+ */
+function actionLabel(action: DrivePlanAction, plan: DrivePlan, isCurrent: boolean): string {
+  switch (action) {
+    case "subscribe":
+    case "upgrade":
+    case "downgrade":
+    case "keep":
+      return "Choose";
+    case "cancel":
+      return isCurrent ? "Current plan" : "Choose";
+    case "resume":
+      return `Resume ${drivePlanLabel(plan)}`;
+    case "scheduled":
+      return "Scheduled";
+    default:
+      return "Current plan";
+  }
+}
+
+/** One line under the storage on each card, saying who the plan is for. */
+const PLAN_BLURB: Partial<Record<DrivePlanCode, string>> = {
+  free: "For trying Hippius.",
+  solo: "For personal files.",
+  duo: "For small teams.",
+  max: "For big video libraries.",
+  scale: "For studios and teams.",
+};
+
+/** A card's rows (name, price, storage, blurb, list, button) as a subgrid, so they line up across cards. */
+const PLAN_CARD_ROWS = "row-span-6 grid grid-rows-subgrid gap-y-2.5";
+
+const Pill: FC<{ tone: "accent" | "warning" | "neutral"; children: string }> = ({ tone, children }) => (
+  <span
+    className={cn(
+      "shrink-0 whitespace-nowrap rounded-full px-2 py-[3px] text-body-04",
+      tone === "accent" && "bg-drive-accent/10 text-drive-accent-link",
+      tone === "warning" && "bg-drive-warning/15 text-drive-text-menu",
+      tone === "neutral" && "bg-drive-muted text-drive-text-menu",
+    )}
+  >
+    {children}
+  </span>
+);
+
+/**
+ * One plan, as Drive web draws it: name, price, storage, who it is for,
+ * what it adds to the plan below, and the one thing this account can do
+ * with it. The paid plan held says Current plan, and its menu (the dots by
+ * its name) holds Switch payment, Update card and Cancel plan.
  */
 const DrivePlanCard: FC<DrivePlanCardProps> = ({
   plan,
+  plans,
   action,
   isCurrent,
   isBusy,
   disabled,
   disabledReason,
+  badge,
+  badgeTone = "warning",
   onAction,
+  onSwitchPayment,
+  onUpdateCard,
 }) => {
-  const isInert = action === "current" || action === "none" || action === "default";
-  const isCancel = action === "cancel";
-  const storage = formatPlanStorage(plan.storage_bytes);
-  // `pending` greys a line and explains it as coming soon, for a perk a
-  // plan includes before it can be used. Shared drives are live, so their
-  // line reads as available, and says how many people a drive can hold
-  // when Rust sent the number.
-  const features: { label: string; pending?: boolean }[] = [
-    // A free plan never renews, so it does not claim to.
-    ...(plan.is_free ? [] : [{ label: "Automatic renewal" }]),
-    ...(hasSharedTeamDrive(plan) ? [{ label: sharedDriveLine(plan.included_people) }] : []),
+  const ownPaidPlan = action === "cancel" && isCurrent;
+  const isInert = ownPaidPlan || action === "current" || action === "none" || action === "scheduled";
+  const popular = isMostPopularDrivePlan(plan);
+  const features = planFeatures(plan, plans);
+  const leads = action === "resume" || (popular && (action === "subscribe" || action === "upgrade"));
+  const label = actionLabel(action, plan, isCurrent);
+  const name = drivePlanLabel(plan);
+
+  const menuBlocked = isBusy || !!disabled || !!disabledReason;
+  // Each item opens a dialog once the menu has finished closing: a dialog
+  // opened while the menu still holds the pointer lock inherits it.
+  const afterMenu = (run?: () => void) => (run ? () => window.setTimeout(run, 0) : undefined);
+  const menuItems: MenuItem[] = [
     {
-      label: plan.is_free
-        ? "Upgrade anytime"
-        : "Change or cancel anytime",
+      label: "Switch payment",
+      icon: <ArrowRightLeft aria-hidden className="size-4" />,
+      onSelect: afterMenu(onSwitchPayment),
+      hidden: !onSwitchPayment,
+      disabled: menuBlocked,
+      disabledReason,
+    },
+    {
+      label: "Update card",
+      icon: <CreditCard aria-hidden className="size-4" />,
+      onSelect: onUpdateCard,
+      hidden: !onUpdateCard,
+      disabled: menuBlocked,
+      disabledReason,
+    },
+    {
+      label: "Cancel plan",
+      icon: <XCircle aria-hidden className="size-4" />,
+      onSelect: afterMenu(onAction),
+      destructive: true,
+      disabled: menuBlocked,
+      disabledReason,
     },
   ];
 
   return (
     <article
       aria-current={isCurrent ? "true" : undefined}
-      aria-label={`${plan.name} plan`}
+      aria-label={`${name} plan`}
       className={cn(
-        "flex min-w-0 flex-col gap-3 rounded-lg border bg-drive-surface p-4",
+        PLAN_CARD_ROWS,
+        "min-w-0 rounded-panel border bg-drive-surface p-4",
         // The popular plan's heavier line is drawn inside the 1px border, so
         // its content starts where every other card's does.
-        plan.code === MOST_POPULAR_PLAN_CODE
-          ? "border-drive-accent ring-[0.5px] ring-inset ring-drive-accent"
-          : "border-drive-border",
+        popular ? "border-drive-accent ring-[0.5px] ring-inset ring-drive-accent" : "border-drive-border",
       )}
     >
-      {/* A fixed height: a pill beside the name never pushes this card's
-          price below its neighbours'. */}
+      {/* A fixed height: a pill or the menu never pushes the price down. */}
       <div className="flex h-6 items-center justify-between gap-2">
-        <p className="min-w-0 truncate text-body-03 text-drive-text-menu">
-          {plan.name}
-        </p>
-        {plan.code === MOST_POPULAR_PLAN_CODE ? (
-          <span className="shrink-0 whitespace-nowrap rounded-full bg-drive-accent/10 px-2 py-[3px] text-body-04 text-drive-accent-link">
-            Most popular
-          </span>
-        ) : null}
+        <span className="truncate text-body-03 text-drive-text-menu">{name}</span>
+        <span className="flex shrink-0 items-center gap-1">
+          {badge ? <Pill tone={badgeTone}>{badge}</Pill> : popular && !isCurrent ? <Pill tone="accent">Popular</Pill> : null}
+          {ownPaidPlan ? (
+            <Menu label={`${name} plan options`} items={menuItems} align="end">
+              <IconButton
+                label={`${name} plan options`}
+                variant="ghost"
+                size="xs"
+                className="-my-1 -mr-1.5 text-drive-text-stat"
+              >
+                <MoreVertical aria-hidden />
+              </IconButton>
+            </Menu>
+          ) : null}
+        </span>
       </div>
 
       <p className="flex items-baseline gap-1">
-        <span className="text-title tabular-nums text-drive-text">
+        <span className="text-[28px] font-semibold leading-[34px] tracking-[-0.56px] text-drive-text-menu tabular-nums">
           {plan.is_free ? "$0" : formatPlanPrice(plan)}
         </span>
-        <span className="text-[13px] leading-[18px] text-drive-text-stat">
-          /mo
-        </span>
+        <span className="text-[13px] leading-[18px] text-drive-text-stat">/ month</span>
       </p>
-
-      {/* Storage only: the price above already states the cost. */}
       <p className="font-mono text-mono-stat uppercase text-drive-text-account">
-        {storage} storage
+        {formatPlanStorage(plan.storage_bytes)} Storage
       </p>
+      {/* Every row is drawn, empty or not, so the cards keep the same rows. */}
+      <p className="text-[13px] leading-[17px] text-drive-text-stat">{PLAN_BLURB[plan.code] ?? ""}</p>
 
-      <hr className="border-drive-border" />
-
-      <ul className="flex flex-1 flex-col gap-1.5">
-        {features.map((line) => {
-          const body = (
-            <>
-              <CheckCircle2
-                aria-hidden
-                className={cn(
-                  "mt-px size-3.5 shrink-0",
-                  line.pending ? "text-drive-text-stat" : "text-drive-success",
-                )}
-              />
-              <span
-                className={cn(
-                  "min-w-0 text-[13px] leading-[17px]",
-                  line.pending
-                    ? "text-drive-text-stat"
-                    : "text-drive-text-account",
-                )}
-              >
-                {line.label}
-              </span>
-            </>
-          );
-
-          if (!line.pending) {
-            return (
-              <li key={line.label} className="flex items-start gap-2">
-                {body}
-              </li>
-            );
-          }
-
-          // Grey alone does not say why the line is dimmed, so the row is
-          // the tooltip trigger, focusable so the reason is reachable by
-          // keyboard.
-          return (
-            <li key={line.label}>
-              <CustomTooltip2 tooltipContent="Coming soon">
-                <span
-                  tabIndex={0}
-                  className="flex cursor-help items-start gap-2"
+      {features.items.length > 0 ? (
+        <div className="flex flex-col gap-2.5">
+          <hr className="border-drive-border" />
+          <div className="flex flex-col gap-1.5">
+            {features.base ? (
+              <p className="text-[12px] leading-[17px] text-drive-text-stat">{features.base}</p>
+            ) : null}
+            <ul className="flex flex-col gap-1.5">
+              {features.items.map((feature) => (
+                <li
+                  key={feature}
+                  className="flex items-start gap-2 text-[13px] leading-[17px] text-drive-text-account"
                 >
-                  {body}
-                  <span className="sr-only">, coming soon</span>
-                </span>
-              </CustomTooltip2>
-            </li>
-          );
-        })}
-      </ul>
+                  <CheckCircle2 aria-hidden className="mt-px size-3.5 shrink-0 text-drive-success" />
+                  <span className="min-w-0">{feature}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      ) : (
+        <div />
+      )}
 
-      <Button
-        variant={
-          action === "subscribe" || action === "upgrade"
-            ? "primary"
-            : isInert
-              ? "soft"
-              : "secondary"
-        }
-        size="compact"
-        className={cn(
-          "w-full",
-          isCancel && "text-drive-danger",
-          // A state, not an action (Current Plan): flat grey, quiet text.
-          isInert && "text-drive-text-stat shadow-none disabled:opacity-100",
-        )}
-        title={disabledReason}
-        onClick={onAction}
-        disabled={isInert || isBusy || disabled || !!disabledReason}
-      >
-        {isBusy ? BUSY_LABEL[action] : ACTION_LABEL[action]}
-      </Button>
+      {/* Free beside a paid plan already ending has nothing to offer: no
+          button at all, since any word on a disabled one reads as a status. */}
+      {action === "none" && !isCurrent ? (
+        <div />
+      ) : (
+        <Button
+          variant={leads ? "primary" : "secondary"}
+          size="compact"
+          className={cn(
+            "w-full self-end",
+            // A state, not an action: flat grey with quiet text.
+            isInert && "border-transparent bg-drive-muted text-drive-text-stat/60 shadow-none disabled:opacity-100",
+          )}
+          onClick={isInert ? undefined : onAction}
+          disabled={isInert || isBusy || disabled || !!disabledReason}
+          title={!isInert ? disabledReason : undefined}
+        >
+          {isBusy ? BUSY_LABEL[action] : label}
+        </Button>
+      )}
     </article>
   );
 };
-
-/**
- * The shared drive perk, with the people a drive holds when known: "Share a
- * drive with up to 8 people". The owner is not one of them.
- */
-export function sharedDriveLine(includedPeople: number | undefined): string {
-  if (!includedPeople || includedPeople <= 0) return "Shared team drive";
-  return `Share a drive with up to ${includedPeople} ${includedPeople === 1 ? "person" : "people"}`;
-}
 
 export default DrivePlanCard;

@@ -8,6 +8,9 @@ import { useFileTypeSummary } from "@/app/lib/hooks/api/useDriveSummaries";
 import { isLoadError, loadFailureCopy } from "@/app/lib/utils/errorUtils";
 import { nextSkeletonState } from "@/lib/utils/skeletonGate";
 import { cn } from "@/app/lib/utils";
+import useDrivePlans from "@/lib/hooks/api/useDrivePlans";
+import { useDriveSubscription } from "@/lib/hooks/api/useDriveSubscription";
+import { STORAGE_PLAN_CARD, scrollToPlans, usageOffer } from "./storagePlan";
 import UsageBars, {
   type UsageBucket,
 } from "@/components/page-sections/home/storage-overview/UsageBars";
@@ -21,8 +24,9 @@ import {
 
 /**
  * How full the plan is and what the drive is made of: the used figure, the
- * file type bars and the plan the capacity comes from. The way to a plan is
- * the plans below, so this card carries no upgrade button of its own.
+ * file type bars and the plan the capacity comes from. As on Drive web, its
+ * button (Subscribe, or Upgrade while a bigger plan exists) scrolls to the
+ * plans below rather than opening anything of its own.
  */
 const UsageCard: React.FC<{ className?: string }> = ({ className }) => {
   const {
@@ -34,6 +38,14 @@ const UsageCard: React.FC<{ className?: string }> = ({ className }) => {
     refetch,
   } = useStorageOverview();
   const types = useFileTypeSummary();
+  const { data: subscription } = useDriveSubscription();
+  const { data: plans } = useDrivePlans();
+  const offer = usageOffer(subscription, plans);
+  const offerButton = offer ? (
+    <Button variant="accent" size="mini" className="shrink-0" onClick={scrollToPlans}>
+      {offer}
+    </Button>
+  ) : null;
 
   // The skeleton latches to the first settle, as on the Overview card.
   const settledRef = useRef(false);
@@ -66,7 +78,8 @@ const UsageCard: React.FC<{ className?: string }> = ({ className }) => {
     <section
       aria-label="Storage used"
       className={cn(
-        "flex min-w-0 flex-col gap-4 rounded-lg border border-drive-border bg-drive-overlay px-5 pb-[14px] pt-[18px] shadow-bevel",
+        STORAGE_PLAN_CARD,
+        "flex min-w-0 flex-col justify-between gap-5 px-4 pb-3 pt-4 sm:px-5",
         className,
       )}
     >
@@ -100,32 +113,39 @@ const UsageCard: React.FC<{ className?: string }> = ({ className }) => {
       )}
 
       {view === "no-plan" && (
-        <div className="flex flex-col gap-1">
-          <p className="text-body-02 text-drive-text">{NO_PLAN_TITLE}</p>
-          <p className="text-body-04 text-drive-text-muted">
-            {NO_PLAN_DESCRIPTION}
-          </p>
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex min-w-0 flex-col gap-1">
+            <p className="text-body-02 text-drive-text">{NO_PLAN_TITLE}</p>
+            <p className="text-body-04 text-drive-text-muted">
+              {NO_PLAN_DESCRIPTION}
+            </p>
+          </div>
+          {offerButton}
         </div>
       )}
 
       {view === "usage" && overview && (
         <>
-          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+          <div className="flex min-h-[30px] flex-wrap items-center justify-between gap-x-3 gap-y-1">
             <div className="flex min-w-0 items-baseline gap-1.5">
-              <span className="whitespace-nowrap text-title text-drive-text">
+              {/* Drive web's quota line: the figure at 16px, the rest quiet. */}
+              <span className="whitespace-nowrap text-body-02 text-drive-text">
                 {usedDisplay?.kind === "pending"
                   ? "Updating…"
                   : overview.usedDisplay}
               </span>
-              <span className="whitespace-nowrap text-body-03 text-grey-dark-800 dark:text-drive-text-muted">
+              <span className="whitespace-nowrap text-body-03 text-drive-text-muted">
                 of {overview.totalDisplay} used
               </span>
             </div>
-            {overview.overDisplay ? (
-              <span className="whitespace-nowrap text-body-04 text-drive-danger">
-                {overview.overDisplay}
-              </span>
-            ) : null}
+            <div className="ml-auto flex items-center gap-2">
+              {overview.overDisplay ? (
+                <span className="whitespace-nowrap text-body-04 text-drive-danger">
+                  {overview.overDisplay}
+                </span>
+              ) : null}
+              {offerButton}
+            </div>
           </div>
 
           <UsageBars

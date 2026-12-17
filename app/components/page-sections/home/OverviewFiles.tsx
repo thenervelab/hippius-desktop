@@ -12,7 +12,7 @@ import {
   withoutPendingRemovals,
 } from "@/app/lib/drive/pendingRemovals";
 import { withClearDrives } from "@/app/lib/drive/unclearDrive";
-import { requestUploadDialog } from "@/app/lib/drive/uploadDialogRequest";
+import { requestUploadDialog, requestUploadPicker } from "@/app/lib/drive/uploadDialogRequest";
 import { useOsDropTarget } from "@/app/lib/drive/useOsDropTarget";
 import type { PageContextActions } from "@/app/lib/global-atoms/contextMenuAtoms";
 import { fileDetailsPanelAtom } from "@/app/lib/global-atoms/fileDetailsAtoms";
@@ -27,7 +27,6 @@ import { trimSizeZeros } from "@/app/lib/utils/trimSizeZeros";
 import DriveContent from "@/components/page-sections/drive/DriveContent";
 import FilesPanel from "@/components/page-sections/drive/FilesPanel";
 import FilesToolbar from "@/components/page-sections/drive/FilesToolbar";
-import FolderUploadDialog from "@/components/page-sections/drive/FolderUploadDialog";
 import { SelectionToolbarProvider } from "@/components/page-sections/drive/SelectionToolbarSlot";
 import {
   DRIVE_PAGE_ROUTE,
@@ -98,10 +97,10 @@ export default function OverviewFiles() {
   });
 
   const drives = useAtomValue(driveStatusesAtom);
-  const { drivePathsByLabel, firstLocalLabel } = useMemo(() => {
+  const drivePathsByLabel = useMemo(() => {
     const paths: Record<string, string> = {};
     for (const [label, drive] of drives) if (drive?.path) paths[label] = drive.path;
-    return { drivePathsByLabel: paths, firstLocalLabel: Object.keys(paths)[0] ?? null };
+    return paths;
   }, [drives]);
 
   // Files dropped here ask which drive, as on the Drive page's list.
@@ -115,12 +114,12 @@ export default function OverviewFiles() {
   const setFileDetails = useSetAtom(fileDetailsPanelAtom);
   useEffect(() => () => setFileDetails(null), [setFileDetails]);
 
-  const [folderUploadOpen, setFolderUploadOpen] = useState(false);
   const [syncFolderOpen, setSyncFolderOpen] = useState(false);
+  // Where it goes is asked in the upload picker: any drive, online or here.
   const uploadFolder = useCallback(async () => {
     if (isStorageFull) return;
     if (!(await requireUploadRoom("folder-upload", false))) return;
-    setFolderUploadOpen(true);
+    requestUploadPicker("folder");
   }, [isStorageFull, requireUploadRoom]);
   const syncFolder = useCallback(async () => {
     if (isStorageFull) return;
@@ -154,7 +153,7 @@ export default function OverviewFiles() {
     !recent.isLoading && !recent.error && !filtered && rows.length === 0 && !recent.hasMore;
   let body: ReactNode;
   if (isNew) {
-    body = <NoFiles hasDrive={Boolean(firstLocalLabel)} onSyncFolder={syncFolder} blocked={isStorageFull} />;
+    body = <NoFiles onSyncFolder={syncFolder} blocked={isStorageFull} />;
   } else {
     body = (
       <DriveContent
@@ -175,8 +174,8 @@ export default function OverviewFiles() {
         sorting={sorting}
         onSortingChange={setSorting}
         serverSorted
-        // With no drive synced here there is nothing to upload into.
-        isSyncPathEmpty={!firstLocalLabel}
+        // Uploads go through the upload picker, which needs no drive synced here.
+        isSyncPathEmpty={false}
         isStorageFull={isStorageFull}
         onUploadFile={requestUploadDialog}
         onAddFolder={uploadFolder}
@@ -227,12 +226,6 @@ export default function OverviewFiles() {
         </SelectionToolbarProvider>
       </FileSelectionProvider>
 
-      <FolderUploadDialog
-        open={folderUploadOpen}
-        onClose={() => setFolderUploadOpen(false)}
-        onRefresh={() => void recent.refetch()}
-        defaultFolderLabel={firstLocalLabel}
-      />
       <AddLocalFolderDialog
         open={syncFolderOpen}
         onClose={() => setSyncFolderOpen(false)}
@@ -246,26 +239,24 @@ export default function OverviewFiles() {
 }
 
 /**
- * A new account: one line, and the way to the first file. With no folder
- * synced here there is nothing to upload into, so that comes first.
+ * A new account: one line, and the way to the first file. Uploading needs no
+ * folder synced here: the upload picker offers the drives online too.
  */
 function NoFiles({
-  hasDrive,
   onSyncFolder,
   blocked,
 }: {
-  hasDrive: boolean;
   onSyncFolder: () => Promise<void>;
   blocked: boolean;
 }) {
   // The right-click menu keeps its uploads and Sync a Folder while there are no rows.
   const actions = useMemo<PageContextActions>(
     () => ({
-      onUploadFile: hasDrive ? requestUploadDialog : undefined,
+      onUploadFile: requestUploadDialog,
       onSyncFolder: () => void onSyncFolder(),
       uploadsBlocked: blocked,
     }),
-    [hasDrive, onSyncFolder, blocked],
+    [onSyncFolder, blocked],
   );
   usePageContextActions(actions);
   return (
@@ -275,9 +266,9 @@ function NoFiles({
         variant="primary"
         size="compact"
         disabled={blocked}
-        onClick={hasDrive ? requestUploadDialog : () => void onSyncFolder()}
+        onClick={requestUploadDialog}
       >
-        {hasDrive ? "Upload files" : "Sync a folder"}
+        Upload files
       </Button>
     </div>
   );
