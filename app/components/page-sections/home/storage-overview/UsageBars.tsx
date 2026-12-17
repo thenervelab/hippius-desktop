@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type CSSProperties, type FC } from "react";
+import { useEffect, useMemo, useState, type CSSProperties, type FC } from "react";
 
 import { cn } from "@/app/lib/utils";
 import {
@@ -12,6 +12,7 @@ import {
 
 import { allocateBars } from "./allocateBars";
 import { useBarRow } from "./useBarRow";
+import styles from "./UsageBars.module.css";
 
 /** One kind of file on the bar: images, or files from one app. */
 export interface UsageBucket {
@@ -30,6 +31,11 @@ const BAR_WIDTH = 7;
 const BAR_GAP = 6.5;
 /** The bars of the design's own card, until the row has been measured. */
 export const USAGE_BAR_COUNT = 36;
+
+/** Each bar starts this long after the one before it as the row grows in. */
+const BAR_STAGGER_MS = 14;
+/** The longest the row's entrance can take: its last bar's delay plus the grow. */
+const entranceMs = (bars: number) => bars * BAR_STAGGER_MS + 420;
 
 const countLabel = (count: number) =>
   `${count.toLocaleString()} ${count === 1 ? "file" : "files"}`;
@@ -64,9 +70,14 @@ export function usedBarCount(usedShare: number, barCount: number): number {
  * kinds of file in proportion to how many there are, with a legend under it.
  * Pointing at a kind (bar or legend entry) dims the others and names the count.
  *
- * The split is by number of files; how many bars are in colour at all is how
- * full the plan is (`usedShare`). An empty drive is a row of grey bars and no
- * legend.
+ * As on Drive web, the whole row is what the drive is made of, by number of
+ * files; how full the plan is, is the figure above the row. (`usedShare`, the
+ * older way that coloured only the used part of the row, is left for the
+ * Storage & Plan card until it moves over too.) An empty drive is a row of grey
+ * bars and no legend.
+ *
+ * The bars grow in from the left once the counts arrive, and not again on a
+ * background refresh; with reduced motion they are simply there.
  */
 const UsageBars: FC<UsageBarsProps> = ({
   buckets,
@@ -80,6 +91,20 @@ const UsageBars: FC<UsageBarsProps> = ({
   const active = useMemo(() => buckets.filter((b) => b.count > 0), [buckets]);
   const coloured = active.length === 0 ? 0 : usedShare === undefined ? barCount : usedBarCount(usedShare, barCount);
   const bars = useMemo(() => allocateBars(active, coloured), [active, coloured]);
+
+  // The entrance plays once, when the row first has its counts. Dropping the
+  // class afterwards keeps a refresh that moves a bar from one kind to another
+  // from growing it in again.
+  const [entering, setEntering] = useState(true);
+  useEffect(() => {
+    if (isLoading || !entering) return;
+    const timer = setTimeout(() => setEntering(false), entranceMs(barCount));
+    return () => clearTimeout(timer);
+  }, [isLoading, entering, barCount]);
+  const grow = (index: number): { className?: string; style?: CSSProperties } =>
+    entering ? { className: styles.barIn, style: { animationDelay: `${index * BAR_STAGGER_MS}ms` } } : {};
+  // Where each kind's first bar sits in the row, for its bars' delays.
+  const starts = bars.reduce<number[]>((acc, n, i) => [...acc, (acc[i] ?? 0) + n], [0]);
 
   if (isError && !isLoading) {
     return (
@@ -127,17 +152,22 @@ const UsageBars: FC<UsageBarsProps> = ({
                         onFocus={() => setHovered(bucket.key)}
                         onBlur={() => setHovered(null)}
                       >
-                        {Array.from({ length: bars[index] }).map((_, i) => (
-                          <span
-                            key={i}
-                            className={cn(
-                              BAR,
-                              "rounded-[2px] transition-opacity duration-150",
-                              bucket.colorClass,
-                              hovered !== null && hovered !== bucket.key && "opacity-30",
-                            )}
-                          />
-                        ))}
+                        {Array.from({ length: bars[index] }).map((_, i) => {
+                          const entrance = grow(starts[index] + i);
+                          return (
+                            <span
+                              key={i}
+                              style={entrance.style}
+                              className={cn(
+                                BAR,
+                                "rounded-[2px] transition-opacity duration-150",
+                                bucket.colorClass,
+                                entrance.className,
+                                hovered !== null && hovered !== bucket.key && "opacity-30",
+                              )}
+                            />
+                          );
+                        })}
                       </button>
                     </TooltipTrigger>
                     <TooltipContent side="top" sideOffset={8}>
@@ -153,9 +183,17 @@ const UsageBars: FC<UsageBarsProps> = ({
                   </Tooltip>
               ),
             )}
-            {Array.from({ length: barCount - coloured }).map((_, i) => (
-              <span key={`free-${i}`} aria-hidden className={cn(BAR, "rounded-[2px] bg-drive-usage-free")} />
-            ))}
+            {Array.from({ length: barCount - coloured }).map((_, i) => {
+              const entrance = grow(coloured + i);
+              return (
+                <span
+                  key={`free-${i}`}
+                  aria-hidden
+                  style={entrance.style}
+                  className={cn(BAR, "rounded-[2px] bg-drive-usage-free", entrance.className)}
+                />
+              );
+            })}
           </div>
         )}
 

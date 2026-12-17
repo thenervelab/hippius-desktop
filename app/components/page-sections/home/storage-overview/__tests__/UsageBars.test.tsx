@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom";
 
 import UsageBars, { USAGE_BAR_COUNT, usedBarCount, type UsageBucket } from "../UsageBars";
@@ -21,6 +21,39 @@ describe("UsageBars", () => {
     const videos = screen.getByRole("button", { name: "videos: 1 file" });
     expect(images.children.length + videos.children.length).toBe(USAGE_BAR_COUNT);
     expect(videos.children.length).toBeGreaterThan(0);
+  });
+
+  // A 10 TB plan with 180 GB in it: the kinds still fill the row, so a drive of
+  // mostly images reads as mostly images, not as one bar of one colour.
+  it("draws what the drive is made of across the whole row, however empty the plan", () => {
+    show({
+      buckets: [
+        { key: "images", label: "Images", colorClass: "bg-drive-usage-images", count: 20906 },
+        { key: "videos", label: "Videos", colorClass: "bg-drive-usage-videos", count: 4068 },
+        { key: "docs", label: "Docs", colorClass: "bg-drive-usage-docs", count: 71 },
+        { key: "others", label: "Others", colorClass: "bg-drive-usage-others", count: 29016 },
+      ],
+    });
+    const bars = (name: RegExp) => screen.getByRole("button", { name }).children.length;
+    expect(bars(/^images/) + bars(/^videos/) + bars(/^docs/) + bars(/^others/)).toBe(USAGE_BAR_COUNT);
+    expect(bars(/^images/)).toBe(14);
+    expect(bars(/^docs/)).toBe(1);
+    expect(screen.getByRole("group", { name: "Files by type" }).querySelectorAll(".bg-drive-usage-free")).toHaveLength(0);
+  });
+
+  it("grows the bars in once, from the left, and not again", () => {
+    vi.useFakeTimers();
+    try {
+      show();
+      const all = () => [...screen.getByRole("group", { name: "Files by type" }).querySelectorAll("span")];
+      const delays = all().map((bar) => bar.style.animationDelay);
+      expect(delays[0]).toBe("0ms");
+      expect(delays[delays.length - 1]).toBe(`${(USAGE_BAR_COUNT - 1) * 14}ms`);
+      act(() => vi.advanceTimersByTime(2000));
+      expect(all().every((bar) => bar.style.animationDelay === "")).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("colours as much of the row as the plan is full, and leaves the rest grey", () => {
