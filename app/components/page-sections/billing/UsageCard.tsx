@@ -8,6 +8,7 @@ import { useFileTypeSummary } from "@/app/lib/hooks/api/useDriveSummaries";
 import { isLoadError, loadFailureCopy } from "@/app/lib/utils/errorUtils";
 import { nextSkeletonState } from "@/lib/utils/skeletonGate";
 import { cn } from "@/app/lib/utils";
+import { trimSizeZeros } from "@/app/lib/utils/trimSizeZeros";
 import useDrivePlans from "@/lib/hooks/api/useDrivePlans";
 import { useDriveSubscription } from "@/lib/hooks/api/useDriveSubscription";
 import { STORAGE_PLAN_CARD, scrollToPlans, usageOffer } from "./storagePlan";
@@ -24,7 +25,9 @@ import {
 
 /**
  * How full the plan is and what the drive is made of: the used figure, the
- * file type bars and the plan the capacity comes from. As on Drive web, its
+ * file type bars (the whole row is the drive's files by kind, as on the
+ * Overview and Drive web; the figure says how full the plan is) and the plan
+ * the capacity comes from. As on Drive web, its
  * button (Subscribe, or Upgrade while a bigger plan exists) scrolls to the
  * plans below rather than opening anything of its own.
  */
@@ -132,10 +135,10 @@ const UsageCard: React.FC<{ className?: string }> = ({ className }) => {
               <span className="whitespace-nowrap text-body-02 text-drive-text">
                 {usedDisplay?.kind === "pending"
                   ? "Updating…"
-                  : overview.usedDisplay}
+                  : trimSizeZeros(overview.usedDisplay)}
               </span>
               <span className="whitespace-nowrap text-body-03 text-drive-text-muted">
-                of {overview.totalDisplay} used
+                of {trimSizeZeros(overview.totalDisplay)} used
               </span>
             </div>
             <div className="ml-auto flex items-center gap-2">
@@ -153,7 +156,6 @@ const UsageCard: React.FC<{ className?: string }> = ({ className }) => {
             isLoading={types.isLoading}
             isError={types.isError}
             ariaLabel="Files by type"
-            usedShare={overview.usedPending ? 0 : overview.percent / 100}
           />
 
           <p className="truncate text-body-04 text-drive-text-muted">
