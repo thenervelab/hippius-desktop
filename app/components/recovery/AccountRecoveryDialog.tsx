@@ -17,7 +17,7 @@ import {
   activeRecoveryCheckAtom,
 } from "@/app/lib/global-atoms/recoveryAtoms";
 import { syncRequiresReauthAtom } from "@/app/lib/global-atoms/unpinAtoms";
-import { focusFirstControl } from "@/app/lib/utils/focus-first-control";
+import { focusDialogCard } from "@/app/lib/utils/focus-dialog-card";
 import {
   checkRecoveryState,
   markRecoverySkipped,
@@ -149,7 +149,7 @@ const SignupBranch: React.FC<{
       title="Protect your account"
       subtitle="Set an unlock password to open your files on other computers and in Hippius Console."
       icon={<Icons.ShieldTick />}
-      onOpenAutoFocus={focusFirstControl}
+      onOpenAutoFocus={focusDialogCard}
     >
       <RecoveryNote
         action={
@@ -486,7 +486,7 @@ const UnknownBranch: React.FC<{ onRetry: () => Promise<void> }> = ({
       title="Check your connection"
       subtitle="We couldn't reach the recovery service. Make sure you're online and try again."
       icon={<WifiOff />}
-      onOpenAutoFocus={focusFirstControl}
+      onOpenAutoFocus={focusDialogCard}
     >
       <Button
         type="button"
