@@ -296,7 +296,7 @@ export function SegmentedControl<T extends string>({
           aria-selected={tabs ? option.value === value : undefined}
           aria-pressed={tabs ? undefined : option.value === value}
         >
-          <span className="inline-flex min-w-0 items-center gap-1.5 truncate">
+          <span className="inline-flex min-w-0 items-center gap-1.5 truncate leading-[18px]">
             {option.label}
           </span>
         </button>
