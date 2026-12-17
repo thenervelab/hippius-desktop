@@ -637,14 +637,14 @@ function Footer({
               variant="pixel"
             />
           </span>
-          <div className="flex min-w-0 flex-1 flex-col items-start gap-0.5">
+          <div className="flex min-w-0 flex-1 flex-col items-start">
             {accountLabel ? (
               <MiddleTruncate
                 text={accountLabel}
-                className="font-inter text-[14px] font-medium leading-none tracking-[-0.4px] text-drive-text"
+                className="font-inter text-[14px] font-medium leading-[18px] tracking-[-0.4px] text-drive-text"
               />
             ) : (
-              <span className="truncate font-inter text-[14px] font-medium leading-none tracking-[-0.4px] text-drive-text">
+              <span className="truncate font-inter text-[14px] font-medium leading-[18px] tracking-[-0.4px] text-drive-text">
                 {shortenAddress(address)}
               </span>
             )}

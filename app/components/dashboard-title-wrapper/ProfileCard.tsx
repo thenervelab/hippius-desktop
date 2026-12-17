@@ -287,7 +287,7 @@ const ProfileCard: React.FC<ProfileCardProps> = ({
             count cannot know the window, the zoom or the font. */}
         <MiddleTruncate
           text={identity.primary}
-          className="text-sm font-medium font-inter leading-none text-zinc-800 dark:text-grey-light-600 tracking-[-0.4px] text-left"
+          className="text-sm font-medium font-inter leading-[18px] text-zinc-800 dark:text-grey-light-600 tracking-[-0.4px] text-left"
         />
       </span>
       {/* The address, under the sign-in identity — the console's layout.
@@ -296,7 +296,7 @@ const ProfileCard: React.FC<ProfileCardProps> = ({
           height is gone rather than relocated: it is a node-health
           reading, not an account fact, and this card answers "who am I
           signed in as". */}
-      <span className="flex items-center gap-1 mt-1 w-full min-w-0">
+      <span className="flex items-center gap-1 w-full min-w-0">
         <BoxSimple className="size-[13px] text-black-700 dark:text-grey-light-600 flex-shrink-0" />
         <MiddleTruncate
           text={identity.address}
