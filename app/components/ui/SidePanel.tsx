@@ -8,7 +8,7 @@ import { useBreakpoint } from "@/app/lib/hooks";
 import { cn } from "@/app/lib/utils";
 
 /**
- * The right-hand side panel File Details, Insights and Manage access share.
+ * The right-hand side panel Insights and Manage access share.
  *
  * From `xl` up it is an inline column beside the page (a sibling of `<main>`
  * in `ResponsiveContent`): it slides its width open, pushes the page over

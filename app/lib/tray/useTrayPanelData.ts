@@ -12,6 +12,7 @@ import {
   type UploadFeedItem,
 } from "@/app/lib/upload-feed/mergeUploadFeed";
 import { useRetainedCompletedUploads } from "@/app/lib/upload-feed/useRetainedCompletedUploads";
+import { storedUnclearDrives, withClearDrives } from "@/app/lib/drive/unclearDrive";
 import { singleFlight } from "@/app/lib/utils/singleFlight";
 import {
   applyRemoteUpload,
@@ -156,12 +157,13 @@ export function useTrayPanelData(capturesEnabled: boolean) {
         const sameAccount = shownAddressRef.current === address;
         shownAddressRef.current = address;
         const keep = <T,>(fallback: T) => (shown: T) => (sameAccount ? shown : fallback);
+        const unclear = storedUnclearDrives();
         // Recent uploads + unread are keyed by the active account address.
         const [uploads, captures, count] = await Promise.all([
           invoke<FormattedUserFile[]>("get_recent_uploads", {
             accountId: address,
             limit: FEED_LIMIT,
-          }).catch((error) => {
+          }).then((files) => withClearDrives(files, unclear)).catch((error) => {
             console.error("[TrayPanel] Failed to load recent uploads:", error);
             return keep<FormattedUserFile[]>([]);
           }),
@@ -170,7 +172,7 @@ export function useTrayPanelData(capturesEnabled: boolean) {
             ? invoke<RecentCaptures>("get_recent_captures", {
                 accountId: address,
                 limit: FEED_LIMIT,
-              }).catch((error) => {
+              }).then((recent) => recent && { ...recent, files: withClearDrives(recent.files, unclear) }).catch((error) => {
                 console.error("[TrayPanel] Failed to load recent captures:", error);
                 return keep<RecentCaptures>(NO_CAPTURES);
               })

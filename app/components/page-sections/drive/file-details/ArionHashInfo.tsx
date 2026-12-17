@@ -61,7 +61,7 @@ const ArionHashInfo: React.FC<{ inParts: boolean }> = ({ inParts }) => {
   useEffect(() => {
     if (!open) return;
     // Capture phase on the window, so this Escape closes only the
-    // explanation and not the side panel around it.
+    // explanation and not the dialog around it.
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       e.preventDefault();
@@ -102,7 +102,7 @@ const ArionHashInfo: React.FC<{ inParts: boolean }> = ({ inParts }) => {
 
   return (
     // Not `relative`: the explanation is placed against the Arion Hash
-    // block, so it spans the panel's width instead of running off its edge.
+    // block, above it, so it spans its width and is never cut off by the dialog's end.
     <span
       ref={wrapRef}
       className="inline-flex"
@@ -120,7 +120,7 @@ const ArionHashInfo: React.FC<{ inParts: boolean }> = ({ inParts }) => {
           if (!refocusing.current) show();
         }}
         onBlur={onBlur}
-        className="flex size-[14px] items-center justify-center rounded-full border border-drive-text-subtle text-[9px] font-semibold leading-none text-drive-text-muted hover:border-drive-accent hover:text-drive-accent focus-visible:border-drive-accent focus-visible:text-drive-accent focus-visible:outline-none"
+        className="relative flex size-[14px] items-center justify-center rounded-full border border-drive-text-subtle text-[9px] font-semibold leading-none text-drive-text-muted before:absolute before:-inset-[6px] before:content-[''] hover:border-drive-accent hover:text-drive-accent focus-visible:border-drive-accent focus-visible:text-drive-accent focus-visible:outline-none"
       >
         i
       </button>
@@ -131,7 +131,7 @@ const ArionHashInfo: React.FC<{ inParts: boolean }> = ({ inParts }) => {
           aria-label="How your file is stored"
           onMouseEnter={show}
           onMouseLeave={closeSoon}
-          className="absolute left-2 right-2 top-[38px] z-20 flex flex-col gap-2 rounded-lg border border-drive-border bg-drive-overlay px-3 py-2.5 text-body-04 normal-case text-drive-text-muted shadow-overlay"
+          className="absolute bottom-full left-0 right-0 mb-1 z-20 flex flex-col gap-2 rounded-lg border border-drive-border bg-drive-overlay px-3 py-2.5 text-body-04 normal-case text-drive-text-muted shadow-overlay"
         >
           {inParts ? (
             <>

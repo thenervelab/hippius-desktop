@@ -113,7 +113,7 @@ export default function RenameDialog() {
     >
       <Input
         ref={inputRef}
-        fieldSize="compact"
+        fieldSize="dialog"
         value={newName}
         onChange={(e) => setNewName(e.target.value)}
         onKeyDown={(e) => {

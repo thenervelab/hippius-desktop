@@ -46,6 +46,12 @@ describe("selectionKey", () => {
     );
   });
 
+  it("keys a folder that carries its whole path the same, however its row was annotated", () => {
+    const key = "folder:default::trips/photos";
+    expect(selectionKey(folder("trips/photos", { parent: "trips" }))).toBe(key);
+    expect(selectionKey(folder("trips/photos"))).toBe(key);
+  });
+
   it("disambiguates same-named folders in different locations", () => {
     expect(selectionKey(folder("photos", { parent: "a" }))).not.toBe(
       selectionKey(folder("photos", { parent: "b" }))

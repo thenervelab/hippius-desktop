@@ -111,7 +111,7 @@ describe("UnifiedFilePreview: fallbacks", () => {
   it("offers download for a format nothing can render", () => {
     render(<UnifiedFilePreview file={fileNamed("bundle.zip")} handleFileDownload={noop} />);
     expect(screen.getByText("This file can't be previewed")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /download file/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^download$/i })).toBeInTheDocument();
   });
 
   it("explains a legacy Office file instead of showing the generic state", () => {
@@ -133,7 +133,7 @@ describe("UnifiedFilePreview: fallbacks", () => {
     };
     render(<UnifiedFilePreview file={fileNamed("contract.docx")} handleFileDownload={noop} />);
     expect(screen.getByText("This file couldn't be opened")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /download file/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^download$/i })).toBeInTheDocument();
   });
 
   it("waits on the cloud decrypt instead of rendering an empty document", () => {
@@ -182,7 +182,7 @@ describe("UnifiedFilePreview: the Office archive check", () => {
         format,
       });
 
-      screen.getByRole("button", { name: /download file/i }).click();
+      screen.getByRole("button", { name: /^download$/i }).click();
       expect(download).toHaveBeenCalledWith(file, "5Test");
     },
   );

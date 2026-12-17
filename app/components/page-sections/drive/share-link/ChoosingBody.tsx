@@ -170,7 +170,7 @@ export default function ChoosingBody({
               onChange={(e) => setPassword(e.target.value)}
               spellCheck={false}
               autoComplete="off"
-              fieldSize="compact"
+              fieldSize="dialog"
               className="font-mono"
               endAdornment={
                 password ? (
