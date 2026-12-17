@@ -13,6 +13,7 @@ export type SidebarSearchView =
   | "recent-loading" // empty query, recent uploads loading with nothing cached
   | "recent" // empty query, show the recent-uploads list
   | "recent-empty" // empty query, recent uploads settled but empty
+  | "recent-failed" // empty query, the recent uploads could not be read
   | "query-too-short" // something typed, but below the server's minimum
   | "skeleton" // active query, fetching, no results yet
   | "results" // active query, has results to show
@@ -36,6 +37,8 @@ export interface SidebarSearchViewInput {
   resultCount: number;
   /** True while the recent-uploads query is loading with nothing cached. */
   recentLoading: boolean;
+  /** True when the recent uploads could not be read. */
+  recentFailed?: boolean;
   /** Number of recent-upload entries currently available. */
   recentCount: number;
 }
@@ -57,12 +60,14 @@ export function getSidebarSearchView(
     searchFailed = false,
     resultCount,
     recentLoading,
+    recentFailed = false,
     recentCount,
   } = input;
 
   if (!hasQuery) {
     if (recentCount > 0) return "recent";
     if (recentLoading) return "recent-loading";
+    if (recentFailed) return "recent-failed";
     return "recent-empty";
   }
 
