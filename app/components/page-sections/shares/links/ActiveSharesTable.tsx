@@ -40,6 +40,7 @@ import {
   PANEL_TABLE_WRAPPER,
 } from "@/components/ui/panelTable";
 import { Table, TableWrapper, THead, TBody, Tr, Th, Td } from "@/components/ui/table";
+import Skeleton from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { formatBytes } from "@/lib/utils/formatBytes";
 
@@ -84,7 +85,14 @@ interface ActiveSharesTableProps {
   /** Row ids from the drive's link badge. The first one on screen is
    *  pointed out once, so the file's link is found without hunting. */
   highlightedRowIds: ReadonlySet<string>;
+  /**
+   * The list is still being read: the headings stay and bars stand in for
+   * the rows under them, so the rows never sit where the headings will be.
+   */
+  loading?: boolean;
 }
+
+const LOADING_ROWS = 8;
 
 /** Expiry sort rank shared by both kinds: never-expiring links sort after
  *  every dated one rather than collapsing to NaN. */
@@ -115,6 +123,7 @@ export default function ActiveSharesTable({
   onReshareFolder,
   busyToken,
   highlightedRowIds,
+  loading = false,
 }: ActiveSharesTableProps) {
   const [sorting, setSorting] = React.useState<SortingState>([]);
   const { view, setPage } = useListPage(rows.length);
@@ -402,7 +411,24 @@ export default function ActiveSharesTable({
                 </Tr>
               ))}
             </THead>
-            <TBody>
+            <TBody aria-busy={loading || undefined}>
+              {loading
+                ? Array.from({ length: LOADING_ROWS }).map((_, i) => (
+                    <Tr key={`loading-${i}`} aria-hidden className={PANEL_TABLE_ROW}>
+                      {table.getVisibleLeafColumns().map((column) => (
+                        <td key={column.id} className={PANEL_TABLE_CELL}>
+                          {column.id === "actions" ? null : (
+                            <Skeleton
+                              height="0.5rem"
+                              width={column.id === "name" ? "55%" : "60%"}
+                              className="animate-pulse rounded-full bg-drive-skeleton"
+                            />
+                          )}
+                        </td>
+                      ))}
+                    </Tr>
+                  ))
+                : null}
               {table.getRowModel().rows.map((row) => (
                 <Tr
                   key={row.id}
@@ -420,7 +446,7 @@ export default function ActiveSharesTable({
           </Table>
         </div>
       </TableWrapper>
-      <ListPager view={view} total={rows.length} setPage={setPage} />
+      {loading ? null : <ListPager view={view} total={rows.length} setPage={setPage} />}
     </>
   );
 }

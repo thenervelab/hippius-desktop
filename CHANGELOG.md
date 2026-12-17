@@ -856,6 +856,7 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 
 ### Fixed
 
+- While a list loads, its column names stay at the top and the loading rows sit under them, in Trash, Shared Links, Help, Invoices and Billing history.
 - **A notification you click far down the list opens in view.** The list and the open notification now scroll on their own, so you never scroll back up to read it. The up and down arrows show the next one, and Delete removes it. In a narrow window the notification opens in place of the list, with a way back.
 - The close button on the sidebar's gift card shows in dark mode.
 - **Trash and "Skip Trash when deleting" no longer disappear after a slow start.** If the network was not ready when Hippius opened, Trash, its setting and sharing stayed hidden until the next launch. Hippius now asks again until the server answers.

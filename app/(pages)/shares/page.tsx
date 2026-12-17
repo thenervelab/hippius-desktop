@@ -26,7 +26,6 @@ import { Icons } from "@/components/ui";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import Panel, { PanelRefresh } from "@/components/ui/Panel";
-import { SkeletonTableRow, Table, TBody } from "@/components/ui/table";
 
 // `useSearchParams` needs a Suspense boundary in a static export.
 export default function MySharesPage() {
@@ -128,12 +127,20 @@ function MySharesContent() {
                   highlightedRowIds={highlightedRowIds}
                 />
               ) : isLoading ? (
-                <div aria-busy="true" aria-label="Loading shared links">
-                  <Table className="table-fixed">
-                    <TBody>
-                      <SkeletonTableRow rows={8} columns={5} showBorders={false} />
-                    </TBody>
-                  </Table>
+                // The table's own headings over loading rows, so nothing
+                // moves when the links arrive.
+                <div aria-label="Loading shared links">
+                  <ActiveSharesTable
+                    rows={[]}
+                    loading
+                    onCopy={onCopy}
+                    onRevoke={() => {}}
+                    onChangeExpiry={onChangeExpiry}
+                    onChangeFolderExpiry={onChangeFolderExpiry}
+                    onReshareFolder={onReshareFolder}
+                    busyToken={busyToken}
+                    highlightedRowIds={highlightedRowIds}
+                  />
                 </div>
               ) : problem.kind === "blank" ? (
                 <div role="alert">

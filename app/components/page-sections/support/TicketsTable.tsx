@@ -16,8 +16,8 @@ import {
   Tr,
   Th,
   Td,
-  SkeletonTableRow,
 } from "@/components/ui/table";
+import { PanelSkeletonRows } from "@/components/ui/PanelSkeletonRows";
 import {
   PANEL_TABLE,
   PANEL_TABLE_CELL,
@@ -42,7 +42,6 @@ import { ticketStatusRank, ticketTime, ticketUpdatedAt } from "./ticketsView";
 // The Drive web app's columns, in its order: what the ticket is about, then
 // its kind, how urgent, where it stands and when it last moved.
 const HEADERS = ["Subject", "Category", "Priority", "Status", "Updated", ""];
-const SKEL_WIDTHS = ["220px", "140px", "60px", "80px", "120px", "20px"];
 const MIN_W = "min-w-[760px]";
 
 const col = createColumnHelper<SupportTicket>();
@@ -238,12 +237,7 @@ const TicketsTable: React.FC<TicketsTableProps> = ({
               </Tr>
             </THead>
             <TBody>
-              <SkeletonTableRow
-                rows={LOADING_SKELETON_ROWS}
-                columns={HEADERS.length}
-                columnWidths={SKEL_WIDTHS}
-                showBorders={false}
-              />
+              <PanelSkeletonRows rows={LOADING_SKELETON_ROWS} columns={HEADERS.length} />
             </TBody>
           </Table>
         </div>
