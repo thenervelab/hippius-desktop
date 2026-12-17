@@ -8,21 +8,25 @@ import {
   useReactTable,
   type SortingState,
 } from "@tanstack/react-table";
-import { ChevronRight, RotateCcw, Trash2 } from "lucide-react";
+import { RotateCcw, Trash2 } from "lucide-react";
 
 import TableActionMenu, { type ActionItem } from "@/app/components/ui/alt-table/TableActionMenu";
 import * as TableModule from "@/app/components/ui/alt-table";
 import MiddleTruncatedName from "@/components/ui/MiddleTruncatedName";
+import { Button } from "@/components/ui/button";
+import FormattedTimestamp from "@/components/ui/formatted-timestamp";
+import Skeleton from "@/components/ui/skeleton";
 import { RowMenuButton } from "@/components/page-sections/drive/files-table/rowCells";
-import FileCheckbox from "@/components/page-sections/drive/files-table/FileCheckbox";
-import { FolderRowsSkeleton } from "@/components/page-sections/drive/files-table/FilesTableSkeleton";
+import { NameCellExpander, NameCellRail } from "@/components/page-sections/drive/files-table/FolderRail";
 import {
   FILE_TABLE_CELL_CLASS,
   FILE_TABLE_HEADER_CELL_CLASS,
+  FILE_TABLE_META_COLOR,
   FILE_TABLE_META_TEXT_CLASS,
+  FILE_TABLE_NAME_START_PX,
   FILE_TABLE_ROW_CLASS,
   FILE_TABLE_ROW_SELECTED_CLASS,
-  SELECTION_COLUMN_WIDTH_PX,
+  FILE_TABLE_STRIPE_CLASS,
 } from "@/components/page-sections/drive/files-table/fileTableStyles";
 import { useLatestRef } from "@/app/lib/hooks/useLatestRef";
 import { macosNameCmp } from "@/app/lib/utils/fileSort";
@@ -36,25 +40,27 @@ import {
   DELETE_FOREVER_BUTTON,
   daysUntilDeleted,
   deletedExact,
-  deletedForeverIn,
+  deletedInLabel,
   locationOf,
 } from "@/app/lib/trash/copy";
-import { NO_LINE_CLASS, restoreLabel, rowKey, rowStatus, sizeLabel } from "./trashRows";
+import { restoreLabel, rowKey, rowStatus, sizeLabel } from "./trashRows";
 import TrashFolderRows from "./TrashFolderRows";
+import { TRASH_COLUMNS, TRASH_COLUMN_ORDER, type TrashColumnId } from "./trashColumns";
 
 export const NO_DELETE_REASON = "Only the drive's owner or a manager can delete forever.";
 
-/**
- * Column widths in px. "Deleted forever" is sized so its header never wraps;
- * Name and Location share what is left, down to the 900px window.
- */
-const COLUMN_PX: Record<string, number> = {
-  selection: SELECTION_COLUMN_WIDTH_PX,
-  deleted: 136,
-  size: 114,
-  actions: 24,
+const HEADINGS: Record<TrashColumnId, string> = {
+  name: "Name",
+  location: "Location",
+  size: "Size",
+  deleted: "Deleted",
+  purge: "Deleted in",
+  row_actions: "",
 };
-const COLUMN_ORDER = ["selection", "name", "location", "deleted", "size", "actions"] as const;
+
+/** The row's own buttons are not a column of their own: no line before them. */
+const NO_LINE = "border-l-0";
+
 const columnHelper = createColumnHelper<TrashRow>();
 
 export type TrashTableProps = {
@@ -64,19 +70,22 @@ export type TrashTableProps = {
   onToggleExpanded: (row: TrashRow) => void;
   rows: TrashRow[];
   retention: number;
-  selected: Set<string>;
+  selected: ReadonlySet<string>;
   busy: boolean;
+  /** The selection becomes exactly these rows (a click, a Shift-click). */
+  onSelect: (rows: TrashRow[]) => void;
+  /** Cmd or Ctrl and a click: the row goes in or out of the selection. */
   onToggle: (row: TrashRow) => void;
-  onToggleAll: () => void;
-  /** Shift-click: the rows from the anchor to the clicked one become the selection. */
-  onSelectRange: (rows: TrashRow[]) => void;
   onRestore: (row: TrashRow) => void;
   onDeleteForever: (row: TrashRow) => void;
 };
 
 /**
- * The Trash list, built from the same table parts as Drive's files table so
- * the two look the same. Unlike Drive, the checkbox column is always shown.
+ * The Trash list as Drive web draws it, in the desktop files table's look
+ * (heading, 26px striped rows, column lines). Rows are picked as files are,
+ * without boxes: a click picks one, Cmd or Ctrl adds or takes away, Shift
+ * takes the rows in between. The chevron rail before the names is only there
+ * while a folder is listed.
  */
 export function TrashTable({
   accountId,
@@ -86,111 +95,83 @@ export function TrashTable({
   retention,
   selected,
   busy,
+  onSelect,
   onToggle,
-  onToggleAll,
-  onSelectRange,
   onRestore,
   onDeleteForever,
 }: TrashTableProps) {
   const [sorting, setSorting] = useState<SortingState>([]);
-  // Shift-click extends from the last row clicked on its own, over the rows
-  // in the order they are shown, as on Drive.
+  // Shift-click extends from the last row clicked without Shift, over the
+  // rows in the order they are shown, as on Drive.
   const anchorRef = useRef<string | null>(null);
-  const toggleRow = useCallback(
-    (row: TrashRow) => {
-      anchorRef.current = rowKey(row);
-      onToggle(row);
-    },
-    [onToggle],
-  );
-  const selectedCount = rows.filter((r) => selected.has(rowKey(r))).length;
-  const allSelected = rows.length > 0 && selectedCount === rows.length;
-  // Files keep a chevron-wide spacer only when a folder is shown, so their names line up with the folders'.
-  const hasFolder = rows.some((r) => r.isFolder);
+  const showRail = rows.some((r) => r.isFolder);
 
-  const latest = useLatestRef({
-    selected, busy, expanded, hasFolder, allSelected, selectedCount, toggleRow, onToggleAll, onToggleExpanded, onRestore, onDeleteForever,
-  });
+  const latest = useLatestRef({ busy, expanded, showRail, retention, onToggleExpanded, onRestore, onDeleteForever });
   const columns = useMemo(
     () => [
-      columnHelper.display({
-        id: "selection",
-        enableSorting: false,
-        header: () => {
-          const { allSelected, selectedCount, onToggleAll } = latest.current;
-          return (
-            <div className="flex h-full items-center justify-center">
-              <FileCheckbox
-                selected={allSelected}
-                indeterminate={selectedCount > 0}
-                onChange={onToggleAll}
-                ariaLabel={allSelected ? "Clear selection" : "Select all"}
-              />
-            </div>
-          );
-        },
-        cell: ({ row }) => (
-          <div className="flex h-full items-center justify-center">
-            <FileCheckbox
-              selected={latest.current.selected.has(rowKey(row.original))}
-              onChange={() => latest.current.toggleRow(row.original)}
-              ariaLabel={`Select ${row.original.name}`}
-            />
-          </div>
-        ),
-      }),
       columnHelper.accessor("name", {
         id: "name",
-        header: "Name",
+        header: HEADINGS.name,
         sortingFn: (a, b, id) => macosNameCmp(a.getValue<string>(id), b.getValue<string>(id)),
         cell: ({ row }) => {
-          const { hasFolder, expanded, onToggleExpanded } = latest.current;
+          const { showRail, expanded, onToggleExpanded, busy } = latest.current;
           return (
-            <TrashNameCell row={row.original} spacer={hasFolder} open={expanded.has(rowKey(row.original))} onToggleOpen={onToggleExpanded} />
+            <TrashNameCell
+              row={row.original}
+              showRail={showRail}
+              open={expanded.has(rowKey(row.original))}
+              busy={busy}
+              onToggleOpen={onToggleExpanded}
+            />
           );
         },
       }),
       columnHelper.accessor((r) => locationOf(r.driveName, r.parentPath), {
         id: "location",
-        header: "Location",
-        sortingFn: (a, b, id) => macosNameCmp(a.getValue<string>(id), b.getValue<string>(id)),
+        header: HEADINGS.location,
+        enableSorting: false,
         cell: ({ getValue }) => (
           <div className={FILE_TABLE_META_TEXT_CLASS} title={getValue()}>
             {getValue()}
           </div>
         ),
       }),
-      // Sorted by when the server deletes it forever, soonest first.
-      columnHelper.accessor((r) => r.purgeAt || r.trashedAt + retention * 86_400, {
+      columnHelper.accessor("totalBytes", {
+        id: "size",
+        header: HEADINGS.size,
+        cell: ({ row }) => <div className={FILE_TABLE_META_TEXT_CLASS}>{sizeLabel(row.original, formatBytes)}</div>,
+      }),
+      columnHelper.accessor("trashedAt", {
         id: "deleted",
-        header: "Deleted forever",
-        sortDescFirst: false,
+        header: HEADINGS.deleted,
+        cell: ({ row }) => (
+          <div className="truncate">
+            <FormattedTimestamp timestamp={row.original.trashedAt} className={`text-body-04 ${FILE_TABLE_META_COLOR}`} />
+          </div>
+        ),
+      }),
+      columnHelper.display({
+        id: "purge",
+        header: HEADINGS.purge,
         cell: ({ row }) => {
-          const status = rowStatus(row.original);
           const exact = `Moved to Trash ${deletedExact(row.original.trashedAt)}`;
           return (
-            <div className={FILE_TABLE_META_TEXT_CLASS} title={status ? `${status}. ${exact}` : exact}>
-              {status ?? deletedForeverIn(daysUntilDeleted(row.original, retention))}
+            <div className={FILE_TABLE_META_TEXT_CLASS} title={exact}>
+              {deletedInLabel(daysUntilDeleted(row.original, latest.current.retention))}
             </div>
           );
         },
       }),
-      columnHelper.accessor("totalBytes", {
-        id: "size",
-        header: "Size",
-        cell: ({ row }) => <div className={FILE_TABLE_META_TEXT_CLASS}>{sizeLabel(row.original, formatBytes)}</div>,
-      }),
       columnHelper.display({
-        id: "actions",
+        id: "row_actions",
         header: "",
-        enableSorting: false,
         cell: ({ row }) => {
           const { busy, onRestore, onDeleteForever } = latest.current;
-          return <TrashRowMenu row={row.original} busy={busy} onRestore={onRestore} onDeleteForever={onDeleteForever} />;
+          return <TrashRowActions row={row.original} busy={busy} onRestore={onRestore} onDeleteForever={onDeleteForever} />;
         },
       }),
     ],
-    [latest, retention],
+    [latest],
   );
 
   const table = useReactTable({
@@ -203,86 +184,103 @@ export function TrashTable({
     getRowId: rowKey,
   });
 
+  const pick = useCallback(
+    (e: React.MouseEvent, row: TrashRow) => {
+      const key = rowKey(row);
+      if (e.shiftKey) {
+        const shown = table.getRowModel().rows.map((r) => r.original);
+        onSelect(rangeBetween(shown, rowKey, anchorRef.current ?? key, key));
+        return;
+      }
+      anchorRef.current = key;
+      if (e.metaKey || e.ctrlKey) onToggle(row);
+      else onSelect([row]);
+    },
+    [onSelect, onToggle, table],
+  );
+
   return (
-    <TrashTableFrame>
+    <TrashTableFrame label="Trash">
       <thead>
         {table.getHeaderGroups().map((group) => (
-          <TableModule.Tr key={group.id}>
+          <tr key={group.id}>
             {group.headers.map((header) => (
               <TableModule.Th
                 key={header.id}
                 header={header}
-                align={header.id === "selection" ? "center" : "left"}
+                align="left"
                 disableUppercase
                 disableResize
-                // Over the icons, past the room a folder's chevron takes.
-                style={header.id === "name" && hasFolder ? { paddingLeft: 34 } : undefined}
-                className={cn(FILE_TABLE_HEADER_CELL_CLASS, header.id === "name" && NO_LINE_CLASS)}
+                sortIcon="rotating"
+                activeSortClassName="text-drive-text"
+                aria-label={header.id === "row_actions" ? "Actions" : undefined}
+                // Over the icons, past the rail when there is one.
+                style={header.id === "name" ? { paddingLeft: showRail ? FILE_TABLE_NAME_START_PX : undefined } : undefined}
+                className={cn(
+                  FILE_TABLE_HEADER_CELL_CLASS,
+                  "hover:bg-drive-surface hover:text-drive-text-muted",
+                  TRASH_COLUMNS[header.id as TrashColumnId].cell,
+                  header.id === "row_actions" && NO_LINE,
+                )}
               />
             ))}
-          </TableModule.Tr>
+          </tr>
         ))}
       </thead>
-      <TableModule.TBody>
+      <tbody>
         {table.getRowModel().rows.map((row) => {
           const isSelected = selected.has(row.id);
           const isOpen = row.original.isFolder && expanded.has(row.id);
           return (
             <React.Fragment key={row.id}>
-            <TableModule.Tr
-              rowHover
-              transparent
-              aria-selected={isSelected}
-              // Keeps a Shift-click from selecting the rows' text.
-              onMouseDown={(e) => {
-                if (e.shiftKey) e.preventDefault();
-              }}
-              onClick={(e) => {
-                if ((e.target as HTMLElement).closest("button, [role='menu']")) return;
-                if (e.shiftKey) {
-                  const shown = table.getRowModel().rows.map((r) => r.original);
-                  onSelectRange(rangeBetween(shown, rowKey, anchorRef.current, row.id));
-                  return;
-                }
-                // A plain click and a Cmd/Ctrl-click both add or remove the row.
-                toggleRow(row.original);
-              }}
-              className={cn(FILE_TABLE_ROW_CLASS, isSelected && FILE_TABLE_ROW_SELECTED_CLASS)}
-            >
-              {row.getVisibleCells().map((cell) => (
-                <TableModule.Td
-                  key={cell.id}
-                  cell={cell}
-                  className={cn(
-                    FILE_TABLE_CELL_CLASS,
-                    (cell.column.id === "selection" || cell.column.id === "actions") && "p-0",
-                    cell.column.id === "name" && NO_LINE_CLASS,
-                  )}
-                />
-              ))}
-            </TableModule.Tr>
-            {isOpen && <TrashFolderRows row={row.original} accountId={accountId} />}
+              <tr
+                aria-selected={isSelected}
+                data-testid="trash-row"
+                // Keeps a Shift-click from selecting the rows' text.
+                onMouseDown={(e) => {
+                  if (e.shiftKey) e.preventDefault();
+                }}
+                onClick={(e) => {
+                  if ((e.target as HTMLElement).closest("button, a, [role='button'], [role='menu']")) return;
+                  pick(e, row.original);
+                }}
+                className={cn(FILE_TABLE_ROW_CLASS, "cursor-default", isSelected && FILE_TABLE_ROW_SELECTED_CLASS)}
+              >
+                {row.getVisibleCells().map((cell) => (
+                  <TableModule.Td
+                    key={cell.id}
+                    cell={cell}
+                    className={cn(
+                      FILE_TABLE_CELL_CLASS,
+                      TRASH_COLUMNS[cell.column.id as TrashColumnId].cell,
+                      (cell.column.id === "name" || cell.column.id === "row_actions") && "p-0",
+                      cell.column.id === "row_actions" && NO_LINE,
+                    )}
+                  />
+                ))}
+              </tr>
+              {isOpen && <TrashFolderRows row={row.original} accountId={accountId} />}
             </React.Fragment>
           );
         })}
-      </TableModule.TBody>
+      </tbody>
     </TrashTableFrame>
   );
 }
 
-/** The files table's frame with the Trash columns. */
-function TrashTableFrame({ children, ...rest }: { children: React.ReactNode } & React.AriaAttributes) {
+/** The files table's frame (its insets and column lines) with Trash's columns. */
+function TrashTableFrame({ children, label }: { children: React.ReactNode; label?: string }) {
   return (
-    // The files table's insets and column lines (`FileTableFrame`).
-    <div data-files-table className="w-full pb-[5px] pl-[7px] pr-[9px]">
+    <div data-files-table className="w-full pb-[5px] pl-[7px] pr-[9px] @container">
       <table
-        aria-label="Trash"
-        className="w-full min-w-[680px] table-fixed border-separate border-spacing-0 whitespace-nowrap"
-        {...rest}
+        role={label ? "grid" : undefined}
+        aria-multiselectable={label ? true : undefined}
+        aria-label={label}
+        className="w-full table-fixed border-separate border-spacing-0 whitespace-nowrap"
       >
         <colgroup>
-          {COLUMN_ORDER.map((id) => (
-            <col key={id} style={COLUMN_PX[id] ? { width: `${COLUMN_PX[id]}px` } : undefined} />
+          {TRASH_COLUMN_ORDER.map((id) => (
+            <col key={id} className={TRASH_COLUMNS[id].col || undefined} />
           ))}
         </colgroup>
         {children}
@@ -291,35 +289,55 @@ function TrashTableFrame({ children, ...rest }: { children: React.ReactNode } & 
   );
 }
 
-function TrashNameCell({ row, open, spacer, onToggleOpen }: { row: TrashRow; open: boolean; spacer: boolean; onToggleOpen: (row: TrashRow) => void }) {
+function TrashNameCell({
+  row,
+  open,
+  showRail,
+  busy,
+  onToggleOpen,
+}: {
+  row: TrashRow;
+  open: boolean;
+  showRail: boolean;
+  busy: boolean;
+  onToggleOpen: (row: TrashRow) => void;
+}) {
   const type = row.isFolder ? undefined : getFileTypeFromExtension(row.name.includes(".") ? (row.name.split(".").pop() ?? null) : null);
   const { icon: Icon, color } = getFileIcon(type ?? undefined, row.isFolder);
-  return (
+  const status = rowStatus(row);
+  const content = (
     <div className="flex min-w-0 items-center">
-      {/* A folder opens in place to show what it holds; files keep the same indent while a folder is in the list. */}
-      {row.isFolder ? (
-        <button
-          type="button"
-          onClick={() => onToggleOpen(row)}
-          aria-expanded={open}
-          aria-label={open ? `Close ${row.name}` : `Open ${row.name}`}
-          className="mr-0.5 flex size-6 shrink-0 items-center justify-center rounded text-drive-text-subtle transition-colors hover:text-drive-text focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-drive-accent"
-        >
-          <ChevronRight
-            className={cn("size-3 transition-transform duration-150 motion-reduce:transition-none", open && "rotate-90")}
-            strokeWidth={2}
-          />
-        </button>
-      ) : spacer ? (
-        <span aria-hidden data-testid="trash-name-spacer" className="mr-0.5 size-6 shrink-0" />
-      ) : null}
-      <Icon className={cn("mr-1.5 size-5 shrink-0", color)} />
-      <MiddleTruncatedName name={row.name} className="text-drive-text" />
+      <Icon aria-hidden className={cn("mr-2 size-4 shrink-0", color)} />
+      <MiddleTruncatedName name={row.name} className="text-body-04 text-drive-text-body" />
+      {status ? <span className={cn("ml-2 shrink-0 text-body-04", FILE_TABLE_META_COLOR)}>{status}</span> : null}
     </div>
+  );
+  // No folder listed, no rail: the names start where the heading does.
+  if (!showRail) return <div className="flex h-[26px] min-w-0 items-center px-2">{content}</div>;
+  // The files table's rail: the chevron's slot from the cell's edge, the icon
+  // at `FILE_TABLE_NAME_START_PX`, under the heading's label.
+  return (
+    <NameCellRail
+      rail={
+        <NameCellExpander
+          isFolder={row.isFolder}
+          expanded={open}
+          interactive={!busy}
+          onToggle={() => onToggleOpen(row)}
+        />
+      }
+    >
+      {content}
+    </NameCellRail>
   );
 }
 
-function TrashRowMenu({
+/**
+ * Delete forever and Restore, as Drive web has them on every row; Restore is
+ * always last, so it stays in one column whether or not Delete forever is
+ * offered. In a narrow panel the two are the row's menu instead.
+ */
+function TrashRowActions({
   row,
   busy,
   onRestore,
@@ -347,21 +365,89 @@ function TrashRowMenu({
     },
   ];
   return (
-    <div className="flex items-center justify-center">
-      <TableActionMenu dropdownTitle="" items={items}>
-        <RowMenuButton name={row.name} />
-      </TableActionMenu>
-    </div>
+    <>
+      <div className="hidden h-[26px] items-center justify-end gap-1.5 pr-1 @[44rem]:flex">
+        {row.canDeleteForever ? (
+          <Button
+            variant="destructiveSoft"
+            size="mini"
+            className={ROW_BUTTON}
+            disabled={busy}
+            aria-haspopup="dialog"
+            aria-label={`Delete ${row.name} forever`}
+            onClick={() => onDeleteForever(row)}
+          >
+            {DELETE_FOREVER_BUTTON}
+          </Button>
+        ) : null}
+        <Button
+          variant="soft"
+          size="mini"
+          className={ROW_BUTTON}
+          disabled={busy}
+          aria-label={`${restoreLabel(row)} ${row.name}`}
+          onClick={() => onRestore(row)}
+        >
+          {restoreLabel(row)}
+        </Button>
+      </div>
+      <div className="flex h-[26px] items-center justify-center @[44rem]:hidden">
+        <TableActionMenu dropdownTitle="" items={items}>
+          <RowMenuButton name={row.name} />
+        </TableActionMenu>
+      </div>
+    </>
   );
 }
 
+/** Drive's mini row buttons, cut to fit a 26px row. */
+const ROW_BUTTON = "h-5 rounded-[5px] px-2 text-[11px] leading-none";
+
+/**
+ * Trash while its list is read: the real headings over rows of bars in the
+ * columns' places, so the rows never sit where the headings will be.
+ */
 export function TrashSkeleton() {
   return (
     <div aria-busy="true" aria-label="Loading Trash">
-      <TrashTableFrame aria-hidden>
-        <TableModule.TBody>
-          <FolderRowsSkeleton rows={6} orderedColumnIds={COLUMN_ORDER} />
-        </TableModule.TBody>
+      <TrashTableFrame>
+        <thead aria-hidden>
+          <tr>
+            {TRASH_COLUMN_ORDER.map((id) => (
+              <th
+                key={id}
+                className={cn(
+                  FILE_TABLE_HEADER_CELL_CLASS,
+                  "text-left",
+                  TRASH_COLUMNS[id].cell,
+                  id === "row_actions" && NO_LINE,
+                )}
+              >
+                {HEADINGS[id]}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody aria-hidden>
+          {Array.from({ length: 6 }).map((_, i) => (
+            <tr key={i} className={cn("border-b-0", FILE_TABLE_STRIPE_CLASS)}>
+              {TRASH_COLUMN_ORDER.map((id) => (
+                <td
+                  key={id}
+                  className={cn(FILE_TABLE_CELL_CLASS, TRASH_COLUMNS[id].cell, id === "row_actions" && NO_LINE)}
+                >
+                  {id === "row_actions" ? null : (
+                    <Skeleton
+                      height="0.5rem"
+                      width={id === "name" ? "40%" : "60%"}
+                      className="animate-pulse rounded-full bg-drive-skeleton"
+                    />
+                  )}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
       </TrashTableFrame>
     </div>
   );

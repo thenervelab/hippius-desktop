@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import DashboardTitleWrapper from "@/components/dashboard-title-wrapper";
 import Link from "next/link";
 import FolderSearch from "@/components/page-sections/drive/FolderSearch";
+import FilterPills from "@/components/page-sections/drive/FilterPills";
 import FilesPanel from "@/components/page-sections/drive/FilesPanel";
 import { SelectionToolbarProvider } from "@/components/page-sections/drive/SelectionToolbarSlot";
 import { Button } from "@/components/ui/button";
@@ -46,7 +47,15 @@ import {
   retentionDays,
   retentionNotice,
 } from "@/app/lib/trash/copy";
-import { clashDestinationName, rowKey, trashViewState, visibleTrashRows } from "./trashRows";
+import {
+  activeTrashFilterCount,
+  clashDestinationName,
+  matchesTrashFilters,
+  rowKey,
+  trashViewState,
+  visibleTrashRows,
+  type TrashFilters,
+} from "./trashRows";
 import { NO_DELETE_REASON, StateCard, TrashSkeleton, TrashTable } from "./TrashTable";
 import TrashSelectionToolbar from "./TrashSelectionToolbar";
 
@@ -74,6 +83,8 @@ export default function TrashView() {
   const [clashes, setClashes] = useState<{ rows: TrashRow[]; request: { clashes: Clash[]; destinationName: string; noReplace: boolean } } | null>(null);
   const [busy, setBusy] = useState(false);
   const [search, setSearch] = useState("");
+  const [filters, setFilters] = useState<TrashFilters>({});
+  const filterCount = activeTrashFilterCount(filters);
   // Rows an action here has taken away, gone at once and back if it fails;
   // cleared when the list is read again after it.
   const [leaving, setLeaving] = useState<ReadonlySet<string>>(new Set());
@@ -108,13 +119,16 @@ export default function TrashView() {
     [listing, drive, leaving],
   );
   const rows = useMemo(
-    () => visibleTrashRows(driveRows, { drive: ALL_DRIVES, allDrives: ALL_DRIVES, search, leaving }),
-    [driveRows, search, leaving],
+    () =>
+      visibleTrashRows(driveRows, { drive: ALL_DRIVES, allDrives: ALL_DRIVES, search, leaving }).filter((r) =>
+        matchesTrashFilters(r, filters),
+      ),
+    [driveRows, search, leaving, filters],
   );
   const selectedRows = useMemo(() => rows.filter((r) => selected.has(rowKey(r))), [rows, selected]);
   // A row that left the list (restored elsewhere, deleted) leaves the
-  // selection and stops being open. A search only hides rows, so it keeps
-  // both.
+  // selection and stops being open. A search or a filter only hides rows, so
+  // it keeps both; an action acts only on the rows shown (`selectedRows`).
   useEffect(() => {
     const live = new Set(driveRows.map(rowKey));
     const prune = (prev: ReadonlySet<string>) => {
@@ -150,7 +164,6 @@ export default function TrashView() {
   // Empty trash empties the chosen drive's Trash, whatever the search shows.
   const emptiable = driveRows.filter((r) => r.canDeleteForever);
   const retention = retentionDays(listing?.retentionDays);
-  const allSelected = rows.length > 0 && selectedRows.length === rows.length;
 
   const refresh = useCallback(async () => {
     await queryClient.invalidateQueries({ queryKey: [TRASH_QUERY_KEY] });
@@ -366,11 +379,7 @@ export default function TrashView() {
     [busy],
   );
 
-  const toggleAll = useCallback(
-    () => setSelected(allSelected ? new Set() : new Set(rows.map(rowKey))),
-    [allSelected, rows],
-  );
-  const selectRange = useCallback((range: TrashRow[]) => setSelected(new Set(range.map(rowKey))), []);
+  const select = useCallback((picked: TrashRow[]) => setSelected(new Set(picked.map(rowKey))), []);
   const restoreOne = useCallback((row: TrashRow) => void restore([row]), [restore]);
   const askDeleteForeverOne = useCallback((row: TrashRow) => askDeleteForever([row]), [askDeleteForever]);
 
@@ -402,14 +411,10 @@ export default function TrashView() {
     shown: rows.length,
   });
 
+  // Drive web's toolbar: the drive, then the file type, size and date
+  // filters, then Empty Trash.
   const controls = (
     <>
-      <Link
-        href="/settings?section=general"
-        className="rounded text-body-03 text-drive-accent-link hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent"
-      >
-        Trash settings
-      </Link>
       {drivesWithItems.length > 1 && (
         <FilterPillSelect
           ariaLabel="Drive"
@@ -421,14 +426,35 @@ export default function TrashView() {
           ]}
         />
       )}
-      <Button
-        variant="destructiveSoft"
-        size="xs"
-        disabled={busy || emptiable.length === 0}
-        onClick={() => setConfirm({ kind: "empty" })}
-      >
-        Empty trash
-      </Button>
+      {viewState !== "empty" && viewState !== "error" && (
+        <FilterPills
+          selectedFileExtension={filters.fileExtension}
+          selectedFileSizes={filters.fileSizes ?? []}
+          selectedDateRange={filters.deletedBetween}
+          onFileExtensionChange={(fileExtension) => setFilters((f) => ({ ...f, fileExtension }))}
+          onFileSizesChange={(fileSizes) => setFilters((f) => ({ ...f, fileSizes }))}
+          onDateRangeChange={(deletedBetween) => setFilters((f) => ({ ...f, deletedBetween }))}
+        />
+      )}
+      {filterCount > 0 && (
+        <button
+          type="button"
+          onClick={() => setFilters({})}
+          className="rounded text-body-03 text-drive-accent-link hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent"
+        >
+          Clear filters
+        </button>
+      )}
+      {viewState !== "empty" && (
+        <Button
+          variant="destructiveSolid"
+          size="compact"
+          disabled={busy || emptiable.length === 0 || viewState === "loading"}
+          onClick={() => setConfirm({ kind: "empty" })}
+        >
+          {EMPTY_TRASH_BUTTON}
+        </Button>
+      )}
     </>
   );
 
@@ -455,8 +481,16 @@ export default function TrashView() {
               title={TRASH_TITLE}
               lead={
                 <div className="flex min-w-0 items-center gap-2">
-                  {rows.length > 0 && (
-                    <p className="text-body-03 text-drive-text-muted">{retentionNotice(retention)}</p>
+                  {driveRows.length > 0 && (
+                    <p className="text-body-03 text-drive-text-muted">
+                      {retentionNotice(retention)}{" "}
+                      <Link
+                        href="/settings?section=general"
+                        className="rounded text-drive-accent-link hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent"
+                      >
+                        Trash settings
+                      </Link>
+                    </p>
                   )}
                   {viewState !== "empty" && viewState !== "loading" && (
                     <FolderSearch value={search} onChange={setSearch} placeholder="Search Trash" />
@@ -482,26 +516,40 @@ export default function TrashView() {
                 <StateCard
                   title="Nothing in Trash matches"
                   action={
-                    <Button variant="secondary" size="xs" onClick={() => setSearch("")}>
-                      Clear search
+                    <Button
+                      variant="secondary"
+                      size="xs"
+                      onClick={() => {
+                        setSearch("");
+                        setFilters({});
+                      }}
+                    >
+                      {filterCount > 0 ? "Clear search and filters" : "Clear search"}
                     </Button>
                   }
                 />
               ) : (
-                <TrashTable
-                  accountId={polkadotAddress ?? ""}
-                  expanded={expanded}
-                  onToggleExpanded={toggleExpanded}
-                  rows={rows}
-                  retention={retention}
-                  selected={selected}
-                  busy={busy}
-                  onToggle={toggle}
-                  onToggleAll={toggleAll}
-                  onSelectRange={selectRange}
-                  onRestore={restoreOne}
-                  onDeleteForever={askDeleteForeverOne}
-                />
+                // A click on the panel past the last row lets the selection go.
+                <div
+                  className="min-h-full"
+                  onClick={(e) => {
+                    if (!(e.target as HTMLElement).closest("tr, button, a, [role='menu']")) setSelected(new Set());
+                  }}
+                >
+                  <TrashTable
+                    accountId={polkadotAddress ?? ""}
+                    expanded={expanded}
+                    onToggleExpanded={toggleExpanded}
+                    rows={rows}
+                    retention={retention}
+                    selected={selected}
+                    busy={busy}
+                    onSelect={select}
+                    onToggle={toggle}
+                    onRestore={restoreOne}
+                    onDeleteForever={askDeleteForeverOne}
+                  />
+                </div>
               )}
             </FilesPanel>
             <TrashSelectionToolbar
