@@ -11,6 +11,7 @@ import { useClientTick } from "@/components/chat/hooks/useClientTick";
 import { usePresence } from "@/components/chat/hooks/usePresence";
 import PanelHeader from "@/components/chat/PanelHeader";
 import UserAvatar from "@/components/chat/UserAvatar";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { presenceLabel } from "@/lib/chat/presence";
 import { type RoomSummary, openDirectRoom } from "@/lib/chat/rooms";
 
@@ -36,6 +37,7 @@ export default function MemberProfilePanel({ client, room, summary, userId }: Me
   const [profile, setProfile] = useState<{ displayname?: string; avatar_url?: string } | null>(null);
   const [busy, setBusy] = useState<"dm" | "kick" | null>(null);
   const [copied, setCopied] = useState(false);
+  const [confirmingRemove, setConfirmingRemove] = useState(false);
 
   // Members not in this room (e.g. a mention of someone who left) still get a profile.
   useEffect(() => {
@@ -67,7 +69,6 @@ export default function MemberProfilePanel({ client, room, summary, userId }: Me
   };
 
   const kick = async () => {
-    if (!window.confirm(`Remove ${displayName} from #${summary.name}?`)) return;
     setBusy("kick");
     try {
       await client.kick(room.roomId, userId);
@@ -119,7 +120,7 @@ export default function MemberProfilePanel({ client, room, summary, userId }: Me
               Message
             </button>
             {canKick ? (
-              <button type="button" onClick={() => void kick()} disabled={busy === "kick"} className={`${ACTION} text-drive-danger`}>
+              <button type="button" onClick={() => setConfirmingRemove(true)} disabled={busy === "kick"} className={`${ACTION} text-drive-danger`}>
                 <UserMinus className="size-4" aria-hidden />
                 Remove from channel
               </button>
@@ -127,6 +128,16 @@ export default function MemberProfilePanel({ client, room, summary, userId }: Me
           </div>
         ) : null}
       </div>
+
+      <ConfirmDialog
+        open={confirmingRemove}
+        onOpenChange={setConfirmingRemove}
+        title={`Remove ${displayName} from #${summary.name}?`}
+        description="They leave the channel and stop getting its messages."
+        confirmText="Remove"
+        onConfirm={kick}
+        variant="danger"
+      />
     </div>
   );
 }
