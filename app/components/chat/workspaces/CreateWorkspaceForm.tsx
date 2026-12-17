@@ -94,7 +94,7 @@ export default function CreateWorkspaceForm({ client, onCreated, onCancel, idPre
           Workspace name
         </label>
         <Input
-          fieldSize="compact"
+          fieldSize="dialog"
           id={`${idPrefix}-name`}
           autoFocus
           value={name}
@@ -112,7 +112,7 @@ export default function CreateWorkspaceForm({ client, onCreated, onCancel, idPre
           Description <span className="font-normal text-drive-text-muted">(optional)</span>
         </label>
         <Input
-          fieldSize="compact"
+          fieldSize="dialog"
           id={`${idPrefix}-topic`}
           value={topic}
           onChange={(e) => setTopic(e.target.value)}
@@ -149,7 +149,7 @@ export default function CreateWorkspaceForm({ client, onCreated, onCancel, idPre
         </ul>
         <div className="mt-2 flex items-center gap-2">
           <Input
-            fieldSize="compact"
+            fieldSize="dialog"
             id={`${idPrefix}-channel-draft`}
             aria-label="Add a channel"
             value={channelDraft}
@@ -171,7 +171,7 @@ export default function CreateWorkspaceForm({ client, onCreated, onCancel, idPre
             type="button"
             variant="ghost"
             size="icon"
-            className="size-[34px] shrink-0 text-drive-text-muted hover:text-drive-text"
+            className="size-[38px] shrink-0 text-drive-text-muted hover:text-drive-text"
             aria-label="Add channel"
             onClick={commitDraft}
             disabled={submitting || !channelDraft.trim()}
