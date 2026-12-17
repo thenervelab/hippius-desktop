@@ -129,6 +129,12 @@ beforeEach(() => {
   stored = { ...OPTIONS };
 });
 
+/** Each group band's name, as a screen reader hears it (its label). */
+const groupNames = () =>
+  screen
+    .getAllByRole("region")
+    .map((r) => document.getElementById(r.getAttribute("aria-labelledby") ?? "")?.textContent ?? null);
+
 describe("the Screenshots & Recording tab", () => {
   it("lists the shortcuts first, Record before Screenshot, then the folder, then the editor's save", async () => {
     const { container } = setup();
@@ -147,7 +153,7 @@ describe("the Screenshots & Recording tab", () => {
   it("puts every setting in its group: Shortcuts, Saving, Sharing, Recording", async () => {
     setup();
     await screen.findByRole("switch", { name: "Copy a share link after capture" });
-    const groups = screen.getAllByRole("region").map((r) => r.getAttribute("aria-label"));
+    const groups = groupNames();
     expect(groups).toEqual(["Shortcuts", "Saving", "Sharing", "Recording"]);
     const group = (name: string) => screen.getByRole("region", { name });
     expect(within(group("Shortcuts")).getByRole("group", { name: "Recording shortcut" })).toBeInTheDocument();
@@ -196,7 +202,7 @@ describe("the Screenshots & Recording tab", () => {
   it("has no Recording group where this computer cannot record", async () => {
     setup({ recording: false });
     await screen.findByRole("switch", { name: "Copy a share link after capture" });
-    expect(screen.getAllByRole("region").map((r) => r.getAttribute("aria-label"))).toEqual(["Shortcuts", "Saving", "Sharing"]);
+    expect(groupNames()).toEqual(["Shortcuts", "Saving", "Sharing"]);
   });
 
   it("offers no recording shortcut where this computer cannot record", async () => {
