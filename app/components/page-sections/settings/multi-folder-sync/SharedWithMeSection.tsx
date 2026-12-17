@@ -371,11 +371,10 @@ export function SharedWithMeSection({
           setLeaveGrant(null);
           if (target) void leaveFolderGrant(target);
         }}
-        heading="Leave shared folder"
+        heading={`Leave “${leaveGrant ? folderGrantRowView(leaveGrant).folderName : ""}”?`}
         confirmVariant="destructive"
         button="Leave folder"
-        text={`Leave "${leaveGrant ? folderGrantRowView(leaveGrant).folderName : ""}"?`}
-        helperText="You lose access to it, and to any other folder of the same drive shared with you. The owner can invite you again."
+        text="You lose access to it, and to any other folder of the same drive shared with you. The owner can invite you again."
       />
 
       <ConfirmationDialog
@@ -387,11 +386,10 @@ export function SharedWithMeSection({
           setLeaveTarget(null);
           if (target) void leaveDrive(target);
         }}
-        heading="Leave shared drive"
+        heading={`Leave “${leaveTarget?.displayLabel ?? ""}”?`}
         confirmVariant="destructive"
         button="Leave drive"
-        text={`Leave "${leaveTarget?.displayLabel ?? ""}"?`}
-        helperText="You lose access to its files. Anything already downloaded to this computer stays, and the owner can invite you again."
+        text="You lose access to its files. Anything already downloaded to this computer stays, and the owner can invite you again."
       />
     </>
   );
