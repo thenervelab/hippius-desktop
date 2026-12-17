@@ -4,6 +4,7 @@ import React, { type ReactNode, useEffect, useId, useRef } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { swallowDoubleClickTail } from "@/lib/utils/doubleClickTail";
 import { focusReturnTarget, returnFocus } from "@/lib/utils/focus-return";
 import { BackgroundContainer } from "@/components/ui/BackgroundContainer";
 import { Decoration } from "@/components/ui/icons";
@@ -171,10 +172,14 @@ export function FramedDialog({
           onClick={preventClose ? undefined : onClose}
           onEscapeKeyDown={preventClose ? (e) => e.preventDefault() : onEscapeKeyDown}
           onOpenAutoFocus={(event) => {
+            swallowDoubleClickTail();
             returnFocusTo.current = focusReturnTarget();
             onOpenAutoFocus?.(event);
           }}
-          onCloseAutoFocus={(event) => returnFocus(returnFocusTo.current, event)}
+          onCloseAutoFocus={(event) => {
+            swallowDoubleClickTail();
+            returnFocus(returnFocusTo.current, event);
+          }}
           onPointerDownOutside={
             preventClose ? (e) => e.preventDefault() : undefined
           }
