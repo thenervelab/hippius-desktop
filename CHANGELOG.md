@@ -839,6 +839,7 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 
 ### Fixed
 
+- **Trash and "Skip Trash when deleting" no longer disappear after a slow start.** If the network was not ready when Hippius opened, Trash, its setting and sharing stayed hidden until the next launch. Hippius now asks again until the server answers.
 - **Try again after a failed card payment opens the card payment again.** It never pays from your account balance instead.
 - Storage & Plan offers a plan only once it knows which one you have, and shows a card payment you finished in the browser when you come back.
 - A new account sees the same plans under an empty Drive as on Storage & Plan, and the plan you pick there opens right away.
