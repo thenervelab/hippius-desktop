@@ -8,7 +8,6 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import {
   PLANS_SECTION_ID,
   STORAGE_PLAN_HEADING,
@@ -28,15 +27,25 @@ import { isFreeTierEntitled, offeredPlans } from "./planVisibility";
 import {
   chargeAmount,
   currentPlanCode,
-  formatPlanStorage,
   isManagedByConsole,
-  isUpgrade,
+  drivePlanLabel,
+  planAllowsSharedDrives,
   managedByLabel,
   type DrivePlan,
   type DrivePlanCode,
 } from "@/lib/types/drive-plans";
 
-import type { DrivePlanAction } from "./DrivePlanCard";
+import DriveCancelPlanDialog from "./DriveCancelPlanDialog";
+import {
+  drivePlanAction,
+  drivePlanWriteIsSubscribe,
+  drivePlanWriteOutcome,
+  isBackendBilled,
+  pendingPaymentPlan,
+  planBadge,
+  type DrivePlanAction,
+} from "./planActions";
+import { formatBillingDate } from "@/components/page-sections/billing/storagePlan";
 import DrivePlanFlowDialog, { type DrivePlanFlow } from "./DrivePlanFlowDialog";
 import DrivePlansGrid from "./DrivePlansGrid";
 import DriveSubscribeDialog from "./DriveSubscribeDialog";
@@ -90,6 +99,8 @@ const DrivePlansSection: FC<{
   const [flow, setFlow] = useState<DrivePlanFlow | null>(null);
   const [rail, setRail] = useState<PaymentRail>("card");
   const [pendingIntent, setPendingIntent] = useState<string | null>(null);
+  // The plan a Resume or Keep write is under way for.
+  const [keepTarget, setKeepTarget] = useState<string | null>(null);
 
   const { data: plans, isLoading: isPlansLoading, refetch: refetchPlans } = useDrivePlans();
   const {
@@ -124,9 +135,14 @@ const DrivePlansSection: FC<{
     cancel.isPending ||
     cardCheckout.isPending;
   const busyPlanCode =
-    pending?.kind === "plan"
+    keepTarget ??
+    (pending?.kind === "plan"
       ? (pending.target ?? null)
-      : (confirm?.plan.code ?? null);
+      : cancel.isPending || pending?.kind === "cancel"
+        ? code
+        : (confirm?.plan.code ?? null));
+  const backendBilled = isBackendBilled(subscription);
+  const paymentPending = pendingPaymentPlan(subscription);
 
   const refresh = () => {
     for (const key of REFRESH_KEYS)
@@ -214,22 +230,23 @@ const DrivePlansSection: FC<{
     if (confirm?.action === "subscribe") setRail("card");
   }, [confirm?.plan.code, confirm?.action]);
 
+  // Drive web's rules (`planActions.ts`). Free beside a paid plan that can
+  // still be cancelled says Choose, and choosing it is cancelling; beside a
+  // plan already ending it offers nothing.
+  const currentPlan = plans?.find((p) => p.code === code);
+  const currentAction = currentPlan ? drivePlanAction(subscription, plans, currentPlan) : null;
   const actionFor = (plan: DrivePlan): DrivePlanAction => {
-    if (plan.code === code) return plan.is_free ? "none" : "cancel";
-    // The free card used to return "none" here for every account, and
-    // "none" is labelled "Current Plan" — so it said so even next to a
-    // paid plan showing "Cancel subscription", two cards claiming to be
-    // the one in use. It is the plan UNDERNEATH a subscription: what
-    // cancelling returns you to, not what you are on.
-    if (plan.is_free) return "default";
-    if (!subscription?.active) return "subscribe";
-    const current = plans?.find((p) => p.code === code);
-    return isUpgrade(current, plan) ? "upgrade" : "downgrade";
+    const own = drivePlanAction(subscription, plans, plan);
+    if (plan.is_free && own === "none" && plan.code !== code && currentAction === "cancel") return "cancel";
+    return own;
   };
 
   const disabledReasonFor = (plan: DrivePlan, action: DrivePlanAction) => {
-    if (action === "current" || action === "none" || action === "default") return undefined;
+    if (action === "current" || action === "none" || action === "scheduled") return undefined;
     if (managedElsewhere) return `Managed in ${managedByLabel(subscription)}`;
+    // The backend refuses a plan change while a fee is still being charged;
+    // cancelling stays open.
+    if (paymentPending && action !== "cancel") return "A plan payment is still being charged";
     return undefined;
   };
 
@@ -237,12 +254,41 @@ const DrivePlansSection: FC<{
     const target = plan.code as Exclude<DrivePlanCode, "free">;
     setConfirm(null);
     setFlow({ stage: "processing", plan });
-    const write = action === "subscribe" ? subscribe : change;
+    // From an active Free row a paid plan is a change of that row.
+    const write = drivePlanWriteIsSubscribe(subscription, action) ? subscribe : change;
     write.mutate(
       { plan: target, period: "monthly" },
       {
-        onSuccess: () =>
-          setPending({ kind: "plan", target, startedAt: Date.now() }),
+        onSuccess: (out) => {
+          const outcome = drivePlanWriteOutcome(out, plan);
+          switch (outcome.kind) {
+            case "awaiting-chain":
+              // Accepted: from here on it is only waited for, never sent again.
+              setPending({ kind: "plan", target, startedAt: Date.now() });
+              return;
+            case "granted":
+              refresh();
+              setFlow({ stage: "success", plan });
+              return;
+            case "payment-pending":
+              // Not the success card yet: the plan starts once its fee is charged.
+              refresh();
+              setFlow(null);
+              toast.info(outcome.message);
+              return;
+            case "scheduled":
+              // Nothing was bought: the move is booked for the period's end.
+              refresh();
+              setFlow(null);
+              toast.success(outcome.message);
+              return;
+            case "unchanged":
+              // The answer says nothing changed, so nothing was charged.
+              refresh();
+              setFlow({ stage: "error", plan, message: outcome.message, retry: "balance" });
+              return;
+          }
+        },
         onError: (err) =>
           setFlow({
             stage: "error",
@@ -284,8 +330,23 @@ const DrivePlansSection: FC<{
   };
 
   const runCancel = () => {
+    // Read before the answer moves the plan: a backend plan runs to the end
+    // of its period, so there is no chain write to wait for.
+    const endsOn = backendBilled ? formatBillingDate(subscription?.period_end) : null;
     cancel.mutate(undefined, {
-      onSuccess: () => setPending({ kind: "cancel", startedAt: Date.now() }),
+      onSuccess: () => {
+        if (backendBilled) {
+          setConfirmCancel(false);
+          refresh();
+          toast.success(
+            endsOn
+              ? `Your plan ends on ${endsOn}. Choose it again before then to keep it.`
+              : "Your plan ends at the end of this period. Choose it again before then to keep it.",
+          );
+          return;
+        }
+        setPending({ kind: "cancel", startedAt: Date.now() });
+      },
       onError: (err) => {
         setConfirmCancel(false);
         toast.error(err.message || "Could not cancel the subscription");
@@ -293,8 +354,35 @@ const DrivePlansSection: FC<{
     });
   };
 
+  // Resume a backend plan set to end, or undo its booked move down: both
+  // are choosing the current plan again. Nothing is charged.
+  const runKeepPlan = (plan: DrivePlan, action: DrivePlanAction) => {
+    setKeepTarget(plan.code);
+    change.mutate(
+      { plan: plan.code as Exclude<DrivePlanCode, "free">, period: "monthly" },
+      {
+        onSuccess: () => {
+          refresh();
+          toast.success(
+            action === "resume"
+              ? `${drivePlanLabel(plan)} is back on. It renews as before.`
+              : `You stay on the ${drivePlanLabel(plan)} plan.`,
+          );
+        },
+        onError: (err) => {
+          // A stale read (already resumed elsewhere) is refused; reading
+          // again shows the real state either way.
+          refresh();
+          toast.error(err.message || "Could not change your plan");
+        },
+        onSettled: () => setKeepTarget(null),
+      },
+    );
+  };
+
   const onAction = (plan: DrivePlan, action: DrivePlanAction) => {
     if (action === "cancel") setConfirmCancel(true);
+    else if (action === "resume" || action === "keep") runKeepPlan(plan, action);
     else if (
       action === "subscribe" ||
       action === "upgrade" ||
@@ -328,6 +416,14 @@ const DrivePlansSection: FC<{
   }, [requestedPlan, plans, subscription]);
 
   const freePlan = plans?.find((p) => p.is_free);
+  // What the account stores against Free: over it, the smallest paid plan
+  // that fits is where an automatic move would land (Drive web's dialog).
+  const fitPlan =
+    overview && !overview.usedPending && freePlan && overview.usedBytes > freePlan.storage_bytes
+      ? ([...(plans ?? [])]
+          .filter((p) => !p.is_free && p.storage_bytes >= overview.usedBytes)
+          .sort((a, b) => a.storage_bytes - b.storage_bytes)[0] ?? null)
+      : null;
 
   const visiblePlans = offeredPlans(plans, overview?.freeTierEntitled) ?? [];
 
@@ -389,6 +485,10 @@ const DrivePlansSection: FC<{
               busyPlanCode={busyPlanCode}
               disabled={isWriting || pending !== null}
               onAction={onAction}
+              extraFor={(plan) => {
+                const badge = planBadge(subscription, plan, drivePlanAction(subscription, plans, plan), currentAction);
+                return { badge: badge?.text, badgeTone: badge?.tone };
+              }}
             />
           )}
         </div>
@@ -423,34 +523,21 @@ const DrivePlansSection: FC<{
         onClose={() => setConfirm(null)}
       />
 
-      <ConfirmDialog
+      <DriveCancelPlanDialog
         open={confirmCancel}
-        title="Cancel subscription"
-        description={
-          // An unentitled account has no free tier to fall back to, so
-          // cancelling leaves it with no storage at all rather than with a
-          // smaller allowance. Promising the Free plan there would be the
-          // one sentence that matters being wrong.
-          !isFreeTierEntitled(overview?.freeTierEntitled)
-            ? "You will be left without a storage plan. Uploads stop, and files already stored are removed after 30 days without a plan."
-            : `You will go back to the Free plan${
-                freePlan
-                  ? ` with ${formatPlanStorage(freePlan.storage_bytes)} of storage`
-                  : ""
-              }. If you are storing more than that, uploads pause until you are under the limit again.`
-        }
-        confirmText={
-          cancel.isPending || pending?.kind === "cancel"
-            ? "Cancelling…"
-            : "Cancel subscription"
-        }
-        cancelText="Keep my plan"
-        variant="danger"
-        isLoading={cancel.isPending || pending?.kind === "cancel"}
-        confirmDisabled={cancel.isPending || pending !== null}
-        onOpenChange={(open) => {
-          if (!open && !cancel.isPending && pending?.kind !== "cancel")
-            setConfirmCancel(false);
+        planName={currentPlan ? drivePlanLabel(currentPlan) : (subscription?.plan_name ?? "this plan")}
+        endsOn={backendBilled ? formatBillingDate(subscription?.period_end) : null}
+        // An unentitled account has no free tier to fall back to, so
+        // cancelling leaves it with no storage at all: promising the Free
+        // plan there would be the one sentence that matters being wrong.
+        freePlan={isFreeTierEntitled(overview?.freeTierEntitled) ? (freePlan ?? null) : null}
+        usedBytes={overview && !overview.usedPending ? overview.usedBytes : null}
+        fitPlan={fitPlan}
+        losesSharedDrives={currentPlan ? planAllowsSharedDrives(currentPlan.code) : false}
+        busy={cancel.isPending || pending?.kind === "cancel"}
+        blocked={pending !== null || subscribe.isPending || change.isPending || cardCheckout.isPending}
+        onKeep={() => {
+          if (!cancel.isPending && pending?.kind !== "cancel") setConfirmCancel(false);
         }}
         onConfirm={runCancel}
       />
