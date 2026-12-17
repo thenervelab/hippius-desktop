@@ -8,8 +8,8 @@ import {
   useState,
 } from "react";
 import { useAtomValue } from "jotai";
-import { toast } from "sonner";
 
+import { requestUploadPicker } from "@/app/lib/drive/uploadDialogRequest";
 import { hasConfiguredDrivesAtom } from "@/app/lib/global-atoms/unpinAtoms";
 import { useCreditCheck } from "@/lib/hooks/useCreditCheck";
 
@@ -17,9 +17,6 @@ import UploadFileDialog, { type NestedUploadTarget } from "./UploadFileDialog";
 
 // An empty folder's "Upload a File" asks for the dialog with this.
 const HIPPIUS_OPEN_MODAL_EVENT = "hippius:open-modal";
-
-export const NO_DRIVE_TO_UPLOAD_TO =
-  "Set up a sync folder in Settings \u2192 Synced folders before uploading.";
 
 interface UploadFileHostProps {
   /**
@@ -74,32 +71,30 @@ const UploadFileHost = forwardRef<UploadFileHostRef, UploadFileHostProps>(
     useImperativeHandle(
       ref,
       () => ({
-        // Eligibility first, then a configured drive. When blocked the menus
-        // say why themselves, so this must not open the subscribe dialog.
-        // Drop paths use openWith*.
+        // Eligibility first. When blocked the menus say why themselves, so
+        // this must not open the subscribe dialog. With no drive synced here
+        // there is no drive folder to upload into, so the upload picker asks
+        // where (any drive, online or here): never a "sync a folder first".
         open: async () => {
           if (storageBlocked) return;
           if (!(await requireUploadRoom("file-upload", false, driveLabel))) return;
-          if (!hasConfiguredDrives) {
-            toast.warning(NO_DRIVE_TO_UPLOAD_TO);
+          if (!hasConfiguredDrives && !nestedUpload) {
+            requestUploadPicker("files");
             return;
           }
           setDroppedPaths(null);
           setIsOpen(true);
         },
-        // Drag-and-drop: still explain via the dialog when blocked.
+        // Drag-and-drop: still explain via the dialog when blocked. The
+        // dialog's drive list has the drives online too.
         openWithPaths: async (paths: string[]) => {
           if (!(await requireUploadRoom("file-upload", storageBlocked, driveLabel))) return;
-          if (!hasConfiguredDrives) {
-            toast.warning(NO_DRIVE_TO_UPLOAD_TO);
-            return;
-          }
           setDroppedPaths(paths);
           setIsOpen(true);
         },
         isDialogOpen: () => isOpen,
       }),
-      [isOpen, hasConfiguredDrives, requireUploadRoom, storageBlocked, driveLabel],
+      [isOpen, hasConfiguredDrives, requireUploadRoom, storageBlocked, driveLabel, nestedUpload],
     );
 
     // Close and reset everything - use useCallback to prevent re-renders
