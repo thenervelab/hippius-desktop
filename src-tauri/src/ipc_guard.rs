@@ -66,6 +66,11 @@ pub const MAIN_WINDOW_ONLY: &[&str] = &[
     "change_drive_plan",
     "cancel_drive_subscription",
     "start_drive_card_checkout",
+    "start_card_top_up",
+    "set_drive_funding",
+    // What the invoices print, and invoice files written to disk.
+    "update_billing_profile",
+    "save_invoice_pdf",
     // Opens the account's one gift of the round; only the main window's dialog asks.
     "golden_hippo_unwrap",
     // Deletes, revokes and leaving shared drives.
