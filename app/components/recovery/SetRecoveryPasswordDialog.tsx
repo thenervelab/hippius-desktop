@@ -5,18 +5,10 @@ import { toast } from "sonner";
 
 import Dialog from "@/components/ui/Dialog";
 import { Button } from "@/components/ui/button";
-import { focusFirstControl } from "@/app/lib/utils/focus-first-control";
-import {
-  PassphraseStrength,
-  sealAndUploadMnemonic,
-} from "@/app/lib/utils/recovery";
-import {
-  PasswordField,
-  RecoveryNote,
-  StrengthMeter,
-  errMessage,
-  useLiveStrength,
-} from "./_shared";
+import { focusDialogCard } from "@/app/lib/utils/focus-dialog-card";
+import { sealAndUploadMnemonic } from "@/app/lib/utils/recovery";
+import { errorMessage } from "@/app/lib/utils/errorUtils";
+import { NewPasswordFields, RecoveryNote, useNewPassword } from "./_shared";
 
 interface Props {
   open: boolean;
@@ -43,30 +35,16 @@ const SetRecoveryPasswordDialog: React.FC<Props> = ({
   onSuccess,
   onError,
 }) => {
-  const [password, setPassword] = useState("");
-  const [confirm, setConfirm] = useState("");
-  const [strength, setStrength] = useState<PassphraseStrength | null>(null);
+  const newPassword = useNewPassword();
+  const { password, reset } = newPassword;
   const [submitting, setSubmitting] = useState(false);
-
-  useLiveStrength(password, setStrength);
-
-  const reset = () => {
-    setPassword("");
-    setConfirm("");
-    setStrength(null);
-  };
 
   const handleClose = () => {
     reset();
     onOpenChange(false);
   };
 
-  const mismatch = confirm.length > 0 && confirm !== password;
-  const canSubmit =
-    !submitting &&
-    strength?.acceptableForSubmit === true &&
-    !mismatch &&
-    password === confirm;
+  const canSubmit = !submitting && newPassword.ready;
 
   const handleSubmit = useCallback(async () => {
     if (!canSubmit) return;
@@ -80,12 +58,12 @@ const SetRecoveryPasswordDialog: React.FC<Props> = ({
       onOpenChange(false);
       onSuccess?.();
     } catch (err) {
-      toast.error(`Could not save unlock password: ${errMessage(err)}`);
+      toast.error(`Could not save unlock password: ${errorMessage(err)}`);
       onError?.();
     } finally {
       setSubmitting(false);
     }
-  }, [canSubmit, password, onOpenChange, onSuccess, onError]);
+  }, [canSubmit, password, reset, onOpenChange, onSuccess, onError]);
 
   return (
     <Dialog
@@ -94,7 +72,7 @@ const SetRecoveryPasswordDialog: React.FC<Props> = ({
       layer="gate"
       title="Protect your account"
       subtitle="Set an unlock password to open your files on other computers and in Hippius Console."
-      onOpenAutoFocus={focusFirstControl}
+      onOpenAutoFocus={focusDialogCard}
       footer={
         <Button
           type="button"
@@ -108,19 +86,10 @@ const SetRecoveryPasswordDialog: React.FC<Props> = ({
         </Button>
       }
     >
-      <PasswordField
+      <NewPasswordFields
+        value={newPassword}
         label="Create unlock password"
-        value={password}
-        onChange={setPassword}
         placeholder="Create a strong password"
-      />
-      <StrengthMeter strength={strength} />
-      <PasswordField
-        label="Confirm password"
-        placeholder="Confirm your password"
-        value={confirm}
-        onChange={setConfirm}
-        errorMessage={mismatch ? "Passwords do not match." : undefined}
         onSubmit={handleSubmit}
       />
 

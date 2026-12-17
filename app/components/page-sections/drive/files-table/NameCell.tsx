@@ -1,8 +1,8 @@
 import { FC, useEffect, useRef, useState } from "react";
-import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { FileTypes } from "@/lib/types/fileTypes";
 import { getFileIcon } from "@/lib/utils/fileTypeUtils";
-import { isPreviewableFileName } from "@/app/lib/utils/filePreviewType";
+import { nameActivation } from "@/app/lib/selection/nameActivation";
 import { cn } from "@/lib/utils";
 import { useUrlParams } from "@/app/utils/hooks/useUrlParams";
 import { pageFolderHref, useDriveRoute } from "@/components/page-sections/drive/driveRoute";
@@ -51,8 +51,8 @@ type NameCellProps = {
   className?: string;
   isAssigned: boolean;
   fileType?: FileTypes;
-  onShowDetails?: () => void;
-  isPreviewable?: boolean;
+  /** Opens the file, from its name. Left out where there is nothing to open it in. */
+  onOpen?: () => void;
   isFolder?: boolean;
   source?: string;
   mainReqHash?: string;
@@ -282,10 +282,7 @@ const FileStatusBadge: FC<{
 };
 
 /** A name that opens something says so with a thin line, and keeps its colour. */
-const NAME_OPENS_CLASS = {
-  folder: "decoration-1 underline-offset-2 hover:underline",
-  file: "cursor-pointer decoration-1 underline-offset-2 group-hover:underline",
-};
+const NAME_OPENS_CLASS = "decoration-1 underline-offset-2 hover:underline";
 
 const NameCell: FC<NameCellProps> = ({
   rawName,
@@ -293,7 +290,7 @@ const NameCell: FC<NameCellProps> = ({
   arionHash,
   className,
   fileType,
-  isPreviewable = false,
+  onOpen,
   isFolder = false,
   source,
   mainReqHash,
@@ -305,12 +302,10 @@ const NameCell: FC<NameCellProps> = ({
   file,
 }) => {
   const { icon: Icon, color } = getFileIcon(fileType, isFolder);
-  // The same classifier the row's trigger asks, so a name never looks as if it
-  // opens when it does not.
-  const opensPreview = isPreviewable && !isFolder && isPreviewableFileName(rawName);
   const { getParam } = useUrlParams();
   // A folder opens on the page this list is on (Drive, or Captures).
   const driveRoute = useDriveRoute();
+  const router = useRouter();
   // Folder rows never carry their own sync state — the badge only renders
   // for files, so skip the snapshot subscription work for folders.
   const live = useFileLiveProgress(actualName, rawName, label);
@@ -382,6 +377,12 @@ const NameCell: FC<NameCellProps> = ({
   // A page whose rows come from many drives (Starred) says where a folder
   // opens; elsewhere the Drive's own link above.
   const pageHref = isFolder && file ? pageFolderHref(driveRoute, file, parentSubFolderPath) : null;
+  // The icon opens with the name: they read as one thing.
+  const folderHref = pageHref ?? `${folderUrl.pathname}?${new URLSearchParams(
+    Object.entries(folderUrl.query).map(([key, value]) => [key, value ?? ""]),
+  )}`;
+  const folderName = nameActivation(() => router.push(folderHref));
+  const fileName = onOpen && !isFolder ? nameActivation(onOpen) : undefined;
   // Where the row lives, on a list that mixes drives (Starred). Beside the
   // name rather than in its suffix: the suffix's width comes off the name's.
   const location = file?.location ? (
@@ -399,66 +400,64 @@ const NameCell: FC<NameCellProps> = ({
     // name cell's width to choose between words and an icon.
     <div className={cn("@container w-full min-w-0", className)} draggable={false}>
       {isFolder ? (
-        <Link
-          href={pageHref ?? folderUrl}
-          prefetch={false}
-          draggable={false}
-          className="cursor-pointer"
-        >
-          <div className="flex items-center min-w-0">
-            <Icon className={cn("mr-2 size-4 flex-shrink-0", color)} />
-            <MiddleTruncatedName
-              name={rawName}
-              className="text-body-04 text-drive-text transition"
-              textClassName={NAME_OPENS_CLASS.folder}
-              suffix={
-                <>
-                  {/* A whole drive's row (Starred) has no folder path to
-                      look a link or a folder share up by. */}
-                  {!file?.isDriveRoot && (
-                    <>
-                      <SharedLinkBadge
-                        label={label}
-                        actualName={actualName}
-                        isFolder
-                        // `subFolderPath` already folds `parentSubFolderPath` in
-                        // (see above), so this resolves the same drive-relative
-                        // path the share menu item mints with.
-                        folderRelativePath={folderRelativePath}
-                        onManageShare={onManageShare}
-                        className="ml-1.5"
-                      />
-                      {/* Shared on its own (a folder invite or grant): the same
-                          path the "Share folder" item invites to. */}
-                      <FolderSharingMark
-                        label={label}
-                        folderPath={folderRelativePath}
-                        folderName={rawName}
-                        className="ml-1.5"
-                      />
-                    </>
-                  )}
-                  {file && <StarMark file={file} basePath={subFolderPath} className="ml-1.5" />}
-                </>
-              }
-            />
-            {location}
-          </div>
-        </Link>
+        <div className="flex items-center min-w-0">
+          <Icon className={cn("mr-2 size-4 flex-shrink-0 cursor-pointer", color)} {...folderName} />
+          <MiddleTruncatedName
+            name={rawName}
+            className="text-body-04 text-drive-text"
+            textClassName={NAME_OPENS_CLASS}
+            action={{ href: folderHref, ...folderName }}
+            suffix={
+              <>
+                {/* A whole drive's row (Starred) has no folder path to
+                    look a link or a folder share up by. */}
+                {!file?.isDriveRoot && (
+                  <>
+                    <SharedLinkBadge
+                      label={label}
+                      actualName={actualName}
+                      isFolder
+                      // `subFolderPath` already folds `parentSubFolderPath` in
+                      // (see above), so this resolves the same drive-relative
+                      // path the share menu item mints with.
+                      folderRelativePath={folderRelativePath}
+                      onManageShare={onManageShare}
+                      className="ml-1.5"
+                    />
+                    {/* Shared on its own (a folder invite or grant): the same
+                        path the "Share folder" item invites to. */}
+                    <FolderSharingMark
+                      label={label}
+                      folderPath={folderRelativePath}
+                      folderName={rawName}
+                      className="ml-1.5"
+                    />
+                  </>
+                )}
+                {file && <StarMark file={file} basePath={subFolderPath} className="ml-1.5" />}
+              </>
+            }
+          />
+          {location}
+        </div>
       ) : (
         // One layout for every file row, in Drive, Captures and Recent Files:
         // type icon, the name (middle-truncated, full name in its tooltip),
         // the link icon right after it, then a trailing group at the cell's
         // right edge. The Insights pill ends that group, so every row's pill
         // lines up in one column whatever the name's length; the sync status
-        // badge comes before the group. `group` comes from the trigger button.
+        // badge comes before the group.
         <div className="flex items-center min-w-0 w-full gap-2">
           <div className="flex items-center min-w-0 flex-1">
-            <Icon className={cn("mr-2 size-4 flex-shrink-0", color)} />
+            <Icon
+              className={cn("mr-2 size-4 flex-shrink-0", fileName && "cursor-pointer", color)}
+              {...fileName}
+            />
             <MiddleTruncatedName
               name={rawName}
               className="text-body-04 text-drive-text"
-              textClassName={opensPreview ? NAME_OPENS_CLASS.file : undefined}
+              textClassName={fileName && NAME_OPENS_CLASS}
+              action={fileName}
               suffix={
                 // Looks the file's links up by its drive-relative path, as
                 // its menu does: a row inside a folder carries only its own
@@ -476,6 +475,9 @@ const NameCell: FC<NameCellProps> = ({
               }
             />
           </div>
+          {/* Before the state, so the states line up at the cell's end whatever
+              the place is called. */}
+          {location}
           <FileStatusBadge
             status={badgeStatus}
             progressPercent={live.progressPercent}
@@ -492,7 +494,7 @@ const NameCell: FC<NameCellProps> = ({
             }
             retrying={retryFile.isPending}
           />
-          <div data-testid="name-cell-trailing" className="flex shrink-0 items-center gap-2">
+          <div data-testid="name-cell-trailing" className="flex shrink-0 items-center gap-2 empty:hidden">
             {/* Captures page only: opens the link's Insights. */}
             <CaptureInsightsButton
               label={label}
@@ -505,7 +507,6 @@ const NameCell: FC<NameCellProps> = ({
               className="-my-[3px]"
             />
           </div>
-          {location}
         </div>
       )}
     </div>

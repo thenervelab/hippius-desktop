@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useUserFiles } from "@/app/lib/hooks/use-user-files";
 import { useWalletAuth } from "@/lib/wallet-auth-context";
@@ -20,20 +19,9 @@ export type UploadFilesHandlers = {
   onError?: (err: Error | unknown) => void;
 };
 
-// New: upload options to accept external toast id
 export type UploadOptions = {
+  /** A toast already on screen for this upload, to go on with. */
   toastId?: string | number;
-  // future-proof overrides (optional)
-  messages?: {
-    startSingle?: string;
-    startMultiple?: (count: number) => string;
-    uploadingSingle?: (percent: number) => string;
-    uploadingMultiple?: (count: number, percent: number) => string;
-    successSingle?: string;
-    successMultiple?: (count: number) => string;
-    errorSingle?: string;
-    errorMultiple?: (count: number) => string;
-  };
 };
 
 export function useFilesUpload(handlers: UploadFilesHandlers) {
@@ -41,10 +29,6 @@ export function useFilesUpload(handlers: UploadFilesHandlers) {
   const { refetch: refetchUserFiles } = useUserFiles();
   const { polkadotAddress } = useWalletAuth();
   const queryClient = useAtomValue(queryClientAtom);
-
-  const [requestState, setRequestState] = useState<
-    "idle" | "uploading" | "submitting"
-  >("idle");
 
   async function upload(
     filePaths: string[],
@@ -55,30 +39,16 @@ export function useFilesUpload(handlers: UploadFilesHandlers) {
       throw new Error("Wallet not connected. Please log in first.");
     }
 
-    const fileNames = await Promise.all(
-      filePaths.map(async (path) => {
-        const name = await basename(path);
-        return name;
-      })
-    );
-
-    const firstFileName = fileNames[0]
-      ? formatDisplayName(fileNames[0])
-      : "file";
-
-    const msgs = options?.messages;
-    const startText =
-      filePaths.length > 1
-        ? msgs?.startMultiple?.(filePaths.length) ??
-        `Adding ${filePaths.length} files to sync folder…`
-        : msgs?.startSingle ?? `Adding ${firstFileName} to sync folder…`;
+    const what =
+      filePaths.length === 1
+        ? formatDisplayName(await basename(filePaths[0]))
+        : `${filePaths.length} files`;
 
     // Use the shared UPLOAD_PROCESSING_TOAST_ID so the toast persists
     // until Rust's `hcfs_upload_processing { active: false }` event
     // (handled in `useUploadProcessing`). `duration: Infinity` keeps
     // it visible across the disk-copy + encryption + sync-prep window
-    // — much longer than Sonner's default ~4s. Caller-provided
-    // `toastId` (rare path used to update an in-flight toast) wins.
+    // — much longer than Sonner's default ~4s. A caller's own toast wins.
     const localToastId = options?.toastId ?? UPLOAD_PROCESSING_TOAST_ID;
     if (options?.toastId !== undefined && options.toastId !== UPLOAD_PROCESSING_TOAST_ID) {
       // A caller passed a non-shared toastId. The
@@ -91,23 +61,13 @@ export function useFilesUpload(handlers: UploadFilesHandlers) {
         { toastId: options.toastId },
       );
     }
-    toast.loading(startText, {
+    toast.loading(`Adding ${what} to sync folder…`, {
       id: localToastId,
       closeButton: true,
       duration: Infinity,
     });
 
-    setRequestState("uploading");
-
     try {
-      // NOTE: there used to be TS-side credit checks here that read from a
-      // `staleTime: Infinity` `useUserCredits` cache and threw on
-      // `credits <= 0n`. Both are gone — `useCreditCheck` (live Rust call)
-      // now gates at the click handler, AND the Rust `add_files` IPC
-      // enforces eligibility internally via `require_eligible(...)?` so
-      // any bypass surfaces a structured `NotReady(InsufficientCredits)`
-      // error in the catch block below.
-
       const syncPath = syncPathOverride ?? (await getPrivateSyncPath(polkadotAddress))?.path ?? "";
       if (!syncPath) {
         throw new Error("Sync path not configured. Please set a sync folder first.");
@@ -142,25 +102,16 @@ export function useFilesUpload(handlers: UploadFilesHandlers) {
       refetchUserFiles();
       queryClient.invalidateQueries({ queryKey: [DRIVE_STORAGE_STATS_QUERY_KEY] });
 
-      // finish up
-      setRequestState("idle");
       onSuccess?.();
     } catch (err) {
-      setRequestState("idle");
       onError?.(err);
-
-      const errorText =
-        filePaths.length === 1
-          ? msgs?.errorSingle ?? `Failed to add ${firstFileName}`
-          : msgs?.errorMultiple?.(filePaths.length) ??
-          `Failed to add ${filePaths.length} files`;
 
       // Reuse the same toast id so the error overwrites the loading
       // toast instead of stacking — matches the partial-failure path.
       // A refusal Rust worded (a shared drive that is full or frozen) says
       // why underneath; any other error's text is not for the user.
       const reason = isValidationError(err) ? tauriErrorDetail(err) : "";
-      toast.error(errorText, {
+      toast.error(`Failed to add ${what}`, {
         id: localToastId,
         closeButton: true,
         ...(reason ? { description: reason } : {}),
@@ -168,7 +119,7 @@ export function useFilesUpload(handlers: UploadFilesHandlers) {
     }
   }
 
-  return { upload, requestState };
+  return { upload };
 }
 
 export default useFilesUpload;

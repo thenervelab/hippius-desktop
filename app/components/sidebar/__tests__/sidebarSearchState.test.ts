@@ -34,6 +34,11 @@ describe("getSidebarSearchView", () => {
     expect(getSidebarSearchView(base)).toBe("recent-empty");
   });
 
+  it("says the recents could not be read, unless earlier ones are still here", () => {
+    expect(getSidebarSearchView({ ...base, recentFailed: true })).toBe("recent-failed");
+    expect(getSidebarSearchView({ ...base, recentFailed: true, recentCount: 3 })).toBe("recent");
+  });
+
   // --- active query → search branch ---
   it("shows results when a query has matches", () => {
     expect(

@@ -19,6 +19,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import ConfirmationDialog from "@/components/ConfirmationDialog";
 import { buildSharedDriveActions } from "./sharedDriveRowActions";
+import { SHARED_DRIVES_UNAVAILABLE_COPY } from "@/components/page-sections/drive/share-dialog/shareDialogState";
 import AccountLabel from "@/components/page-sections/drive/AccountLabel";
 import { frozenNotice } from "@/app/lib/shared-drives/writeRefusal";
 import { formatBytes } from "@/lib/utils/formatBytes";
@@ -104,6 +105,10 @@ interface SharedWithMeSectionProps {
   slice?: { start: number; end: number };
 }
 
+/** Why a Leave the person confirmed did not happen; never nothing. */
+const leaveProblem = (err: unknown) =>
+  isSharedDrivesUnavailable(err) ? SHARED_DRIVES_UNAVAILABLE_COPY : errorMessage(err);
+
 export function SharedWithMeSection({
   onDriveAdded,
   onOpenDrive,
@@ -154,8 +159,7 @@ export function SharedWithMeSection({
         // also go from every other list and badge that reads them.
         await refreshSharedWithMe(queryClient);
       } catch (err) {
-        if (isSharedDrivesUnavailable(err)) return;
-        toast.error(`Could not leave the drive: ${errorMessage(err)}`);
+        toast.error(`Could not leave the drive: ${leaveProblem(err)}`);
       }
     },
     [queryClient],
@@ -211,8 +215,7 @@ export function SharedWithMeSection({
       toast.success(`Left "${folderGrantRowView(grant).folderName}"`);
       await refreshSharedWithMe(queryClient);
     } catch (err) {
-      if (isSharedDrivesUnavailable(err)) return;
-      toast.error(`Could not leave the folder: ${errorMessage(err)}`);
+      toast.error(`Could not leave the folder: ${leaveProblem(err)}`);
     }
   };
 
