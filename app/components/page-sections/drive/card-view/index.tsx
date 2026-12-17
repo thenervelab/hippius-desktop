@@ -607,7 +607,7 @@ const CardView: FC<CardViewProps> = ({
                                       // (`useDeleteMenuAction`).
                                       deleteMenu.run(file);
                                     },
-                                    variant: "destructive" as const,
+                                    variant: deleteMenu.toneFor(file),
                                   },
                                 ]),
                             ],

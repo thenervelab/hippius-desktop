@@ -33,10 +33,13 @@ const titleOf = (item: ActionItem): string => (typeof item.itemTitle === "string
 
 const SHARE_TITLES = new Set(["Copy link", "Unlock to copy link", "Share via link", "View insights", "Share folder", "Manage access"]);
 const OPEN_TITLES = new Set(["Open", "Open folder", "Expand folder", "Collapse folder", "Edit image"]);
+// The delete row by its words too: Move to Trash is drawn neutral, so its
+// colour no longer says what it is (and "Move to Trash" is not Move to...).
+const DELETE_TITLE = /^(Move to Trash|Delete\b|Deleting)/;
 
 function bucketOf(item: ActionItem): Bucket {
   const title = titleOf(item);
-  if (item.variant === "destructive") return "delete";
+  if (item.variant === "destructive" || DELETE_TITLE.test(title)) return "delete";
   if (title === "View") return "view";
   if (OPEN_TITLES.has(title)) return "open";
   if (SHARE_TITLES.has(title)) return "share";

@@ -193,6 +193,7 @@ const FilesTable: FC<FilesTableProps> = memo(
       isDeleting,
       isItemDeleting,
       deleteMenuLabelFor,
+      deleteMenuToneFor,
       handleDeleteFile,
       handleDeleteSelectedFiles,
     } = useRowDeletion(normalizedSubfolderPath);
@@ -271,6 +272,7 @@ const FilesTable: FC<FilesTableProps> = memo(
       localHandleShowFileDetails,
       handleDeleteFile,
       deleteMenuLabelFor,
+      deleteMenuToneFor,
       isItemDeleting,
     });
 
