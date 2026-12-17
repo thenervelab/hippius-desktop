@@ -1,6 +1,7 @@
 "use client";
 
 import cn from "@/app/lib/utils/cn";
+import AppVersion from "@/components/ui/AppVersion";
 import ProfileCard from "@/components/dashboard-title-wrapper/ProfileCard";
 
 interface SidebarFooterProps {
@@ -8,8 +9,9 @@ interface SidebarFooterProps {
 }
 
 /**
- * The sidebar's last line: who is signed in. The app's version is in the
- * account menu, beside Check for updates, and on Settings' Updates page.
+ * The sidebar's last lines: who is signed in, and under it the app's version,
+ * small and grey (Settings' Updates page has it too). On the rail only the
+ * number is left, centred under the avatar.
  */
 const SidebarFooter: React.FC<SidebarFooterProps> = ({ collapsed }) => {
   return (
@@ -27,6 +29,17 @@ const SidebarFooter: React.FC<SidebarFooterProps> = ({ collapsed }) => {
       )}
     >
       <ProfileCard collapsed={collapsed} />
+      {/* A fixed line height, so the footer does not grow when the number
+          arrives a moment after the first paint. */}
+      <p
+        className={cn(
+          "h-4 truncate text-[11px] font-medium leading-4 tabular-nums text-drive-text-subtle",
+          collapsed ? "w-full text-center text-[10px]" : "pl-px",
+        )}
+      >
+        {!collapsed && <span>Version </span>}
+        <AppVersion />
+      </p>
     </div>
   );
 };
