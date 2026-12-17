@@ -2,6 +2,7 @@
 
 import { useState, useCallback } from "react";
 import { useAtom } from "jotai";
+import { refuseUnclearDrive } from "@/app/lib/drive/unclearDrive";
 import { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
 import useDeleteFile from "@/app/lib/hooks/use-delete-file";
 import { getFilePartsFromFileName } from "@/lib/utils/getFilePartsFromFileName";
@@ -77,12 +78,13 @@ export function useFileViewShared(): FileViewSharedState {
       file: FormattedUserFile | null,
       previewList: FormattedUserFile[] | null = null,
     ) => {
+      if (file && refuseUnclearDrive(file)) return;
       setViewerSelection(nextViewerSelection(file, previewList));
     },
     [],
   );
-  // File-details state lives in a global atom so the inline FileDetailsPanel
-  // mounted on the page (sibling of <Drive />) can read it. Every consumer —
+  // File-details state lives in a global atom so the one
+  // FileDetailsDialog of the layout can read it. Every consumer —
   // table rows, card view, context menus — flips this single source of truth.
   const [fileDetailsFile, setFileDetailsFile] = useAtom(fileDetailsPanelAtom);
   const [contextMenu, setContextMenu] = useState<FileViewContextMenu | null>(

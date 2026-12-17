@@ -57,14 +57,14 @@ export default function ToggleSwitch({
         aria-hidden
         className={cn(
           "flex h-[19px] w-[22px] items-center rounded-[4px] border-[1.2px] p-[2px] transition-colors",
-          checked ? "border-drive-accent" : "border-drive-text-subtle",
+          checked ? "border-drive-accent-deep" : "border-drive-text-subtle",
         )}
       >
         <span
           className={cn(
             "h-[13px] w-[8.5px] rounded-[2px] transition-[transform,background-color] duration-150 motion-reduce:transition-none",
             checked
-              ? "translate-x-[7.1px] bg-drive-accent"
+              ? "translate-x-[7.1px] bg-drive-accent-deep"
               : "translate-x-0 bg-drive-text-subtle",
           )}
         />

@@ -78,7 +78,7 @@ const getInlineStatus = (status: string): InlineStatusConfig => {
     // the Open/Pending split shipped.
     case "in_progress":
       return {
-        label: "In Progress",
+        label: "In progress",
         Icon: Loader2,
         iconClassName: "text-drive-warning",
         textClassName: "text-drive-text",

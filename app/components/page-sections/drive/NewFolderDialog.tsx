@@ -89,9 +89,9 @@ const NewFolderDialog: React.FC = () => {
   };
 
   const canCreate = Boolean(name.trim()) && destination !== null;
-  // Where it will land, said plainly under the field. The picker hides
-  // itself when the account has only one drive, so without this the
-  // dialog would not name the destination at all.
+  // Where it will land, said under the field when no folder is open. The
+  // picker hides itself when the account has only one drive, so without this
+  // the dialog would not name the drive at all.
   const driveName = destination?.driveName ?? destination?.label;
   const whereLabel = target?.parentPath
     ? `${driveName ?? ""}/${target.parentPath}`.replace(/^\//, "")
@@ -145,7 +145,7 @@ const NewFolderDialog: React.FC = () => {
 
       <Input
         id="new-folder-name"
-        fieldSize="compact"
+        fieldSize="dialog"
         autoFocus
         value={name}
         placeholder="Untitled folder"
@@ -157,7 +157,7 @@ const NewFolderDialog: React.FC = () => {
           if (e.key === "Enter") void create();
         }}
       />
-      {whereLabel && (
+      {needsDrive && whereLabel && (
         <p className="text-body-04 text-drive-text-muted">
           Created in <span className="font-medium">{whereLabel}</span>
         </p>

@@ -93,7 +93,7 @@ import {
   type SharingGate,
 } from "./share-dialog/shareDialogState";
 import { NotEntitledNotice, SharingActionsSkeleton } from "./share-dialog/SectionNoticeView";
-import { driveDisplayName, findMembership } from "./share-dialog/ShareDialog";
+import { findMembership, useDriveDisplayName } from "./share-dialog/ShareDialog";
 import { useAccessPanel, type AccessPanelState } from "./access-panel/useAccessPanel";
 import { EmptyAccess, EndedLinks, GroupHeader, PanelSkeleton, ShowAllGroup } from "./access-panel/AccessPanelRows";
 import {
@@ -131,7 +131,7 @@ import {
   type PanelPerson,
 } from "./access-panel/accessPanelView";
 
-/** Wider than File Details' 305: this panel holds lists, not labels. */
+/** Wide enough for the lists this panel holds. */
 const PANEL_WIDTH_PX = 360;
 
 /**
@@ -166,7 +166,7 @@ export default function ShareDrivePanel() {
     </RowConfirmProvider>
   ) : null;
 
-  // Same shell as File Details: inline beside the page on large screens so
+  // The side panels' shell: inline beside the page on large screens so
   // the drive list stays visible beside it -- managing access is something
   // you do WHILE looking at your drives -- and a slide-in sheet below that,
   // where there is no room for both.
@@ -241,7 +241,7 @@ function AccessPanelBody({ target, onClose }: { target: ShareDriveModalTarget; o
   }, [recoveryCheck, reload]);
 
   const membership = findMembership(target, memberships);
-  const driveName = driveDisplayName({ ...target, pathPrefix: undefined }, membership);
+  const driveName = useDriveDisplayName(target, membership);
   const title = folder ? folderPath || "this folder" : driveName;
 
   const onChanged = useCallback(() => {

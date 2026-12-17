@@ -28,6 +28,7 @@ export function useFinishedLink({
   chatPreview,
   engagement,
   expiry,
+  autoCopied,
   onCopy,
 }: {
   link: ShareLink;
@@ -35,6 +36,8 @@ export function useFinishedLink({
   chatPreview: boolean;
   engagement: Engagement | null;
   expiry: ExpiryEdit;
+  /** The link was put on the clipboard when it was made. */
+  autoCopied: boolean;
   /** Resolves `true` only once the link is on the clipboard. */
   onCopy: () => Promise<boolean>;
 }) {
@@ -210,10 +213,18 @@ export function useFinishedLink({
 
   const handleCopy = async () => {
     if (copied) return;
-    if (!(await onCopy())) return;
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    if (await onCopy()) setCopied(true);
   };
+
+  // The button says so, for the copy made with the link too.
+  useEffect(() => {
+    if (autoCopied) setCopied(true);
+  }, [autoCopied]);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 2000);
+    return () => clearTimeout(timer);
+  }, [copied]);
 
   return {
     copied,

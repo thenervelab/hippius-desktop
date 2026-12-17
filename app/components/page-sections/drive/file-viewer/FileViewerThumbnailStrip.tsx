@@ -4,6 +4,7 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "re
 import { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
 import { getFilePartsFromFileName } from "@/lib/utils/getFilePartsFromFileName";
 import { getFileTypeFromExtension } from "@/lib/utils/getTileTypeFromExtension";
+import { getFileIdentifier } from "@/app/lib/utils/mediaNavigation";
 import { getFileIcon } from "@/app/lib/utils/fileTypeUtils";
 import { useThumbnail, evictResolvedThumbnailUrl } from "@/app/lib/hooks/useThumbnail";
 import { useInView } from "@/app/lib/hooks/useInView";
@@ -42,9 +43,6 @@ const OVERSCAN_PX = 600;
  * covers a real screen.
  */
 const FALLBACK_VIEWPORT_PX = 1600;
-
-const fileKey = (f: FormattedUserFile) =>
-  f.actualFileName ?? `${f.arionHash}:${f.name}`;
 
 const isImageFile = (f: FormattedUserFile): boolean => {
   const { fileFormat } = getFilePartsFromFileName(f.name);
@@ -97,7 +95,7 @@ const FileViewerThumbnailStrip: React.FC<FileViewerThumbnailStripProps> = ({
   onSelect,
 }) => {
   const scrollRef = useRef<HTMLDivElement>(null);
-  const currentKey = fileKey(currentFile);
+  const currentKey = getFileIdentifier(currentFile);
 
   const offsets = useMemo(() => buildOffsets(files), [files]);
   const [viewport, setViewport] = useState(FALLBACK_VIEWPORT_PX);
@@ -138,7 +136,7 @@ const FileViewerThumbnailStrip: React.FC<FileViewerThumbnailStripProps> = ({
   geometry.current = { offsets, files };
   useEffect(() => {
     const { offsets, files } = geometry.current;
-    const index = files.findIndex((f) => fileKey(f) === currentKey);
+    const index = files.findIndex((f) => getFileIdentifier(f) === currentKey);
     if (index < 0) return;
     const target = Math.max(
       0,
@@ -219,9 +217,9 @@ const FileViewerThumbnailStrip: React.FC<FileViewerThumbnailStripProps> = ({
         )}
         {files.slice(start, end).map((f) => (
           <StripThumbnail
-            key={fileKey(f)}
+            key={getFileIdentifier(f)}
             file={f}
-            isActive={fileKey(f) === currentKey}
+            isActive={getFileIdentifier(f) === currentKey}
             onSelect={onSelect}
           />
         ))}

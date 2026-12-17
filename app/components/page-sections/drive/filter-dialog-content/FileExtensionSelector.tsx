@@ -34,7 +34,7 @@ import {
  * UI shape mirrors `hippius-console`'s `FileExtensionSelector`: a single
  * "File Type" trigger, a dropdown grouped by category (Video, Image,
  * Document, Spreadsheet, Presentation, Code, Database), and a single-
- * select model with a "Clear Type Filter" item at the top when something
+ * select model with a "Clear type filter" item at the top when something
  * is already selected. This replaces the desktop's previous coarse
  * multi-select category list so a search/filter session matches whatever
  * the user is used to from the web app.
@@ -114,7 +114,7 @@ const FileExtensionSelector: React.FC<FileExtensionSelectorProps> = ({
                 }}
               >
                 <X className="size-3.5" />
-                <span>Clear Type Filter</span>
+                <span>Clear type filter</span>
               </DropdownMenu.Item>
               <div className={MENU_SEPARATOR_CLASS} />
             </>

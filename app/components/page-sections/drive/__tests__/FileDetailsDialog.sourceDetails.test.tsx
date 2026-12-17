@@ -48,7 +48,7 @@ vi.mock("@/app/lib/hooks/useDriveSharing", () => ({
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
-import FileDetailsPanel from "../FileDetailsPanel";
+import FileDetailsDialog from "../FileDetailsDialog";
 import { fileDetailsPanelAtom } from "@/app/lib/global-atoms/fileDetailsAtoms";
 import { driveStatusesAtom } from "@/app/lib/global-atoms/unpinAtoms";
 import { formatDate } from "@/app/lib/utils/formatters/formatDate";
@@ -94,13 +94,13 @@ function renderPanel(file: FormattedUserFile, driveNames: Record<string, string>
   return render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <Provider store={store}>
-        <FileDetailsPanel />
+        <FileDetailsDialog />
       </Provider>
     </QueryClientProvider>,
   );
 }
 
-const ROW_LABELS = /^(Name|Type|Date added|Date taken|Date modified|Size|Camera|Uploaded from|Drive)$/;
+const ROW_LABELS = /^(File name|File type|Date added|Date taken|Date modified|File size|Camera|Uploaded from|Drive)$/;
 
 function rowOrder(): string[] {
   return screen.getAllByText(ROW_LABELS).map((el) => el.textContent ?? "");
@@ -117,7 +117,7 @@ beforeEach(() => {
   tauri.setInvokeFallback(() => new Promise(() => {}));
 });
 
-describe("FileDetailsPanel source details", () => {
+describe("FileDetailsDialog source details", () => {
   it("adds every row Rust answers, in their places", async () => {
     tauri.onInvoke("get_file_source_details", (): FileSourceDetails => ({
       takenAt: TAKEN,
@@ -133,12 +133,12 @@ describe("FileDetailsPanel source details", () => {
     expect(screen.getByText(formatDate(new Date(TAKEN * 1000)))).toBeInTheDocument();
     expect(screen.getByText(formatDate(new Date(MODIFIED * 1000)))).toBeInTheDocument();
     expect(rowOrder()).toEqual([
-      "Name",
-      "Type",
+      "File name",
+      "File type",
       "Date added",
       "Date taken",
       "Date modified",
-      "Size",
+      "File size",
       "Camera",
       "Uploaded from",
       "Drive",
@@ -159,11 +159,11 @@ describe("FileDetailsPanel source details", () => {
 
     expect(await screen.findByText("Canon EOS R5")).toBeInTheDocument();
     expect(rowOrder()).toEqual([
-      "Name",
-      "Type",
+      "File name",
+      "File type",
       "Date added",
       "Date modified",
-      "Size",
+      "File size",
       "Camera",
       "Drive",
     ]);
@@ -175,7 +175,7 @@ describe("FileDetailsPanel source details", () => {
     renderPanel(makeFile());
 
     expect(screen.getByText("Date added")).toBeInTheDocument();
-    expect(screen.getByText("Size")).toBeInTheDocument();
+    expect(screen.getByText("File size")).toBeInTheDocument();
     fail({ kind: "Other", message: "no" });
     await vi.waitFor(() => expect(sourceCalls()).toHaveLength(1));
     // Let the rejection settle before checking nothing was added.
