@@ -435,7 +435,7 @@ const NameCell: FC<NameCellProps> = ({
                     />
                   </>
                 )}
-                {file && <StarMark file={file} basePath={subFolderPath} className="ml-1.5" />}
+                {file && <StarMark file={file} basePath={subFolderPath} className="ml-2" />}
               </>
             }
           />
@@ -471,7 +471,7 @@ const NameCell: FC<NameCellProps> = ({
                     fileSize={file?.size}
                     className="ml-1.5"
                   />
-                  {file && <StarMark file={file} basePath={subFolderPath} className="ml-1.5" />}
+                  {file && <StarMark file={file} basePath={subFolderPath} className="ml-2" />}
                 </>
               }
             />
