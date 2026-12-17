@@ -220,7 +220,7 @@ const MiddleTruncatedName: FC<MiddleTruncatedNameProps> = ({
               )}
             </Tooltip.Trigger>
             {suffix && (
-              <span ref={suffixRef} className="inline-flex flex-shrink-0">
+              <span ref={suffixRef} className="inline-flex flex-shrink-0 items-center">
                 {suffix}
               </span>
             )}

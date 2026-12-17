@@ -661,16 +661,14 @@ function Footer({
                   className="font-geist text-[10px] font-medium leading-[14px] tracking-[-0.2px] text-drive-accent-link"
                 />
               </span>
-            ) : (
+            ) : isConnected && blockNumber !== null ? (
               <span className="flex items-center gap-1">
                 <BoxSimple className="size-[13px] shrink-0 text-drive-text-muted" />
-                {isConnected && blockNumber !== null && (
-                  <span className="font-geist text-[10px] font-medium leading-[14px] tracking-[-0.2px] text-drive-accent-link">
-                    #&nbsp;{blockNumber}
-                  </span>
-                )}
+                <span className="font-geist text-[10px] font-medium leading-[14px] tracking-[-0.2px] text-drive-accent-link">
+                  #&nbsp;{blockNumber}
+                </span>
               </span>
-            )}
+            ) : null}
           </div>
         </button>
         <Button
