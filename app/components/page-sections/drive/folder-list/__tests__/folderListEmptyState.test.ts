@@ -38,9 +38,8 @@ describe("FolderListEmptyState", () => {
     expect(src).not.toMatch(/UPLOAD_FILE_LABEL|UPLOAD_FOLDER_LABEL/);
   });
 
-  // The list card already draws the border and surface; a second one
-  // would read as a panel inside a panel.
-  it("draws no card of its own", () => {
-    expect(src).toMatch(/cardView=\{false\}/);
+  // With no room left the button is off, and the line under the title says why.
+  it("says why syncing is off", () => {
+    expect(src).toMatch(/disabled\s*\?\s*"Your storage is full/);
   });
 });
