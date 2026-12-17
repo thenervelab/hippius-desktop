@@ -25,6 +25,7 @@ import type { RemoteFolder, SyncFolder } from "@/app/lib/types/sync-folder";
 import { starMenuItem, withStarItem } from "@/app/lib/starred/starMenu";
 
 import type { FolderRow } from "./folderRows";
+import { refuseSharedName } from "./refuseSharedName";
 
 export interface FolderActionHandlers {
   onOpen?: (row: FolderRow) => void;
@@ -164,6 +165,10 @@ function buildFolderActionsWithoutStar(
 
   const folder = row.remote;
   if (!folder) return [];
+  /** Nothing but opening may reach a drive whose name is not its alone. */
+  const unlessSharedName = (act: () => void) => () => {
+    if (!refuseSharedName(row)) act();
+  };
   const items: ActionItem[] = [];
   if (handlers.onOpen) {
     items.push({
@@ -176,14 +181,14 @@ function buildFolderActionsWithoutStar(
     items.push({
       icon: <CloudDownload className="size-4" />,
       itemTitle: "Sync to this computer",
-      onItemClick: () => handlers.onSyncRemote?.(folder),
+      onItemClick: unlessSharedName(() => handlers.onSyncRemote?.(folder)),
     });
   }
   if (handlers.onBrowseRemote) {
     items.push({
       icon: <FolderSearch className="size-4" />,
       itemTitle: "Choose what syncs…",
-      onItemClick: () => handlers.onBrowseRemote?.(folder),
+      onItemClick: unlessSharedName(() => handlers.onBrowseRemote?.(folder)),
     });
   }
   // A drive listed here is one this account owns on the server that is not
@@ -199,7 +204,7 @@ function buildFolderActionsWithoutStar(
     items.push({
       icon: <UserPlus className="size-4" />,
       itemTitle: "Share drive…",
-      onItemClick: () => handlers.onShareRemoteDrive?.(folder),
+      onItemClick: unlessSharedName(() => handlers.onShareRemoteDrive?.(folder)),
     });
   }
   if (handlers.onDeleteFromServer) {
@@ -207,7 +212,7 @@ function buildFolderActionsWithoutStar(
       icon: <Icons.Trash className="size-4" />,
       itemTitle: "Delete from Hippius",
       variant: "destructive",
-      onItemClick: () => handlers.onDeleteFromServer?.(folder.folderName),
+      onItemClick: unlessSharedName(() => handlers.onDeleteFromServer?.(folder.folderName)),
     });
   }
   return items;

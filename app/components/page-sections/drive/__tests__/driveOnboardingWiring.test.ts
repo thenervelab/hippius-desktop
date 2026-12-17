@@ -202,7 +202,7 @@ describe.each([
     for (const handler of ["onShareDrive", "onShareRemoteDrive"]) {
       expect(source).toContain(`${handler}: () => setInviteDialogTarget(folderRowShareTarget(row))`);
     }
-    expect(source).toContain("onManageAccess={(row) => setShareDriveTarget(folderRowShareTarget(row))}");
+    expect(source).toContain("if (!refuseSharedName(row)) setShareDriveTarget(folderRowShareTarget(row));");
   });
 
   it("looks up sharing and roles by label", () => {

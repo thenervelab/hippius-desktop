@@ -13,6 +13,8 @@ const plan = vi.hoisted(() => ({ allows: true as boolean | undefined }));
 vi.mock("@/app/lib/hooks/useSharedDrivesInPlan", () => ({
   useSharedDrivesInPlan: () => plan.allows,
 }));
+const toastError = vi.hoisted(() => vi.fn());
+vi.mock("sonner", () => ({ toast: { error: toastError } }));
 const push = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 vi.mock("@/app/lib/wallet-auth-context", () => ({
@@ -119,6 +121,31 @@ describe("Share a drive picker", () => {
     expect(screen.getByRole("radio", { name: /one\/tags/ })).toHaveAttribute("aria-checked", "false");
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     expect(store.get(shareDialogAtom)).toEqual({ label: "tags-2", folderName: "tags" });
+  });
+
+  // The online "tags" goes by its name, which is the label of the synced
+  // "Labels": the choice must be the row pressed, never the other one.
+  it("refuses an online drive whose name is another's label, and shares that other one when it is picked", () => {
+    const { store, onClose } = renderFlow({
+      drives: [
+        { id: "synced", label: "tags", name: "Labels" },
+        { id: "online", label: "tags", name: "tags", sharesItsName: true },
+      ],
+      sharingByLabel: new Map(),
+    });
+    const synced = screen.getByRole("radio", { name: "Labels" });
+    const online = screen.getByRole("radio", { name: "tags" });
+    fireEvent.click(online);
+    expect(online).toHaveAttribute("aria-checked", "true");
+    expect(synced).toHaveAttribute("aria-checked", "false");
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(store.get(shareDialogAtom)).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(toastError).toHaveBeenCalledWith("You have two drives called “tags”", expect.anything());
+
+    fireEvent.click(synced);
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(store.get(shareDialogAtom)).toEqual({ label: "tags", folderName: "Labels" });
   });
 
   it("moves the choice with the arrow keys", () => {

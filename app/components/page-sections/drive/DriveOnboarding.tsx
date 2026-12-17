@@ -50,6 +50,7 @@ import {
   toFolderRows,
   type FolderRow,
 } from "./folder-list/folderRows";
+import { refuseSharedName } from "./folder-list/refuseSharedName";
 import { useDriveStars } from "./folder-list/useDriveStars";
 import { buildFolderActions } from "./folder-list/buildFolderActions";
 import {
@@ -640,7 +641,9 @@ const DriveOnboarding: React.FC<DriveOnboardingProps> = ({
         <FolderList
           rolesByLabel={sharedDriveRoles}
           sharingByLabel={ownDriveSharing}
-          onManageAccess={(row) => setShareDriveTarget(folderRowShareTarget(row))}
+          onManageAccess={(row) => {
+            if (!refuseSharedName(row)) setShareDriveTarget(folderRowShareTarget(row));
+          }}
           rows={folderRows}
           isLoading={isLoading}
           // Ten a page, like Shared Drives: drives shared with you moved
