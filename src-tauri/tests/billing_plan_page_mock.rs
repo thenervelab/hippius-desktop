@@ -76,7 +76,12 @@ async fn invoice_pdf(State(m): State<Mock>, Path(id): Path<u64>) -> Response {
     if id == 404 {
         return (StatusCode::NOT_FOUND, "missing").into_response();
     }
-    (StatusCode::OK, [("content-type", "application/pdf")], Bytes::from(m.pdf.lock().unwrap().clone())).into_response()
+    (
+        StatusCode::OK,
+        [("content-type", "application/pdf")],
+        Bytes::from(m.pdf.lock().unwrap().clone()),
+    )
+        .into_response()
 }
 
 async fn profile(State(m): State<Mock>, Json(body): Json<Value>) -> Response {
@@ -199,13 +204,9 @@ async fn the_storage_and_plan_commands_send_what_drive_web_sends_and_refuse_what
     assert_eq!(mock.last().2, json!({ "page": "2", "page_size": "100" }));
 
     // The invoice details: only the printed fields, trimmed.
-    let out = update_billing_profile_with(
-        &client,
-        &account,
-        &json!({ "company_name": " Acme ", "country": "de", "is_staff": true }),
-    )
-    .await
-    .unwrap();
+    let out = update_billing_profile_with(&client, &account, &json!({ "company_name": " Acme ", "country": "de", "is_staff": true }))
+        .await
+        .unwrap();
     assert_eq!(out["company_name"], "Acme");
     let sent = mock.last().2;
     assert_eq!(sent["country"], "DE");
@@ -218,19 +219,32 @@ async fn the_storage_and_plan_commands_send_what_drive_web_sends_and_refuse_what
     *mock.pdf.lock().unwrap() = PDF.to_vec();
     save_invoice_pdf_with(&client, &account, 7, dest.to_str().unwrap()).await.unwrap();
     assert_eq!(std::fs::read(&dest).unwrap(), PDF);
-    assert_eq!(kind(save_invoice_pdf_with(&client, &account, 7, dest.to_str().unwrap()).await.unwrap_err()), "Validation");
+    assert_eq!(
+        kind(save_invoice_pdf_with(&client, &account, 7, dest.to_str().unwrap()).await.unwrap_err()),
+        "Validation"
+    );
 
     let not_pdf = dir.path().join("not.pdf");
     *mock.pdf.lock().unwrap() = b"<html>login</html>".to_vec();
-    assert_eq!(kind(save_invoice_pdf_with(&client, &account, 7, not_pdf.to_str().unwrap()).await.unwrap_err()), "Validation");
+    assert_eq!(
+        kind(save_invoice_pdf_with(&client, &account, 7, not_pdf.to_str().unwrap()).await.unwrap_err()),
+        "Validation"
+    );
     assert!(!not_pdf.exists(), "nothing is left behind");
 
     let before = mock.count();
     for bad in ["relative.pdf", "/tmp/../etc/x.pdf"] {
-        assert_eq!(kind(save_invoice_pdf_with(&client, &account, 7, bad).await.unwrap_err()), "Validation", "{bad}");
+        assert_eq!(
+            kind(save_invoice_pdf_with(&client, &account, 7, bad).await.unwrap_err()),
+            "Validation",
+            "{bad}"
+        );
     }
     let txt = dir.path().join("invoice.txt");
-    assert_eq!(kind(save_invoice_pdf_with(&client, &account, 7, txt.to_str().unwrap()).await.unwrap_err()), "Validation");
+    assert_eq!(
+        kind(save_invoice_pdf_with(&client, &account, 7, txt.to_str().unwrap()).await.unwrap_err()),
+        "Validation"
+    );
     assert_eq!(mock.count(), before, "a refused destination downloads nothing");
 
     let missing = dir.path().join("missing.pdf");

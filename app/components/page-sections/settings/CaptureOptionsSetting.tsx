@@ -38,6 +38,7 @@ export function DesktopCopyOptions({ choices, recording }: { choices: CaptureCho
   return (
     <>
       <SettingRow
+        settingId="desktop-copy"
         title="Also save a copy to the Desktop"
         description="As well as the one in your drive."
         control={
@@ -51,6 +52,7 @@ export function DesktopCopyOptions({ choices, recording }: { choices: CaptureCho
       {recording && (
         <SettingRow
           sub
+          settingId="desktop-copy-recordings"
           title="Include recordings"
           description="Recordings can be large."
           offReason={options.desktopCopy === true ? null : turnOnFirst("Also save a copy to the Desktop")}
@@ -97,6 +99,7 @@ export function SharingOptions({ choices }: { choices: CaptureChoices }) {
   return (
     <>
       <SettingRow
+        settingId="copy-link"
         title="Copy a share link after capture"
         description="Anyone with the link can view it."
         control={
@@ -111,6 +114,7 @@ export function SharingOptions({ choices }: { choices: CaptureChoices }) {
       {/* It opens the link it just copied, so it only means something while links are made. */}
       <SettingRow
         sub
+        settingId="open-link"
         title="Open the link in your browser"
         description="As soon as it's ready."
         offReason={options.copyLink ? null : turnOnFirst("Copy a share link after capture")}
@@ -127,6 +131,7 @@ export function SharingOptions({ choices }: { choices: CaptureChoices }) {
       {/* Always shown: besides the links made after a capture, it is where
           the share dialog's preview switch starts for a capture. */}
       <SettingRow
+        settingId="chat-preview"
         title="Show a preview in chats"
         description="A pasted link shows the picture. The preview picture and file name aren't encrypted."
         control={
@@ -142,6 +147,7 @@ export function SharingOptions({ choices }: { choices: CaptureChoices }) {
 
       {insightsAvailable && switchesInPlan !== false && (
         <SettingRow
+          settingId="track-views"
           title={TRACK_TITLE}
           description={TRACK_DESCRIPTION}
           control={
@@ -175,6 +181,7 @@ export function RecordingOptions({
     <>
       {recordCountdown && (
         <SettingRow
+          settingId="countdown"
           title="Countdown"
           description="Time to get ready after you press Record."
           control={
@@ -190,6 +197,7 @@ export function RecordingOptions({
       )}
       {systemAudio && (
         <SettingRow
+          settingId="system-audio"
           title="Record system audio"
           description="What your computer plays. Use headphones so your voice isn't recorded twice."
           control={
@@ -240,6 +248,7 @@ function LockedTrackingRow() {
   const [asking, setAsking] = useState(false);
   return (
     <SettingRow
+      settingId="track-views"
       title={TRACK_TITLE}
       description={TRACK_LOCKED_DESCRIPTION}
       below={

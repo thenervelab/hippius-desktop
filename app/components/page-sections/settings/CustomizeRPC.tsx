@@ -46,6 +46,7 @@ export default function CustomizeRPC() {
         <SettingRowsSkeleton label="Loading your RPC endpoint" />
       ) : (
         <SettingRow
+          settingId="rpc-endpoint"
           title={TITLE}
           description="The address Hippius uses to reach the blockchain. Changing it restarts the app."
           control={

@@ -47,7 +47,12 @@ pub async fn get_invoices(
     get_invoices_with(&client(&state)?, &account_id, page, page_size).await
 }
 
-pub async fn get_invoices_with(client: &ApiClient, account_id: &SessionAccount, page: Option<u32>, page_size: Option<u32>) -> Result<Value, AppError> {
+pub async fn get_invoices_with(
+    client: &ApiClient,
+    account_id: &SessionAccount,
+    page: Option<u32>,
+    page_size: Option<u32>,
+) -> Result<Value, AppError> {
     let page = page.unwrap_or(1).max(1).to_string();
     let size = page_size.unwrap_or(10).clamp(1, MAX_PAGE_SIZE).to_string();
     Ok(client

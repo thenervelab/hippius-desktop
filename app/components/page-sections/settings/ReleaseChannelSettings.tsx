@@ -94,6 +94,7 @@ export default function ReleaseChannelSettings() {
   return (
     <SettingGroup label="App updates" icon={<CloudDownload />}>
       <SettingRow
+        settingId="app-version"
         title={version ? `Version ${version}` : "Version"}
         control={
           current !== "staging" && (
@@ -112,6 +113,7 @@ export default function ReleaseChannelSettings() {
         <SettingLoadError onRetry={load}>Couldn&apos;t check this computer&apos;s release channel.</SettingLoadError>
       ) : (
         <SettingRow
+          settingId="release-channel"
           title="Release channel"
           description={
             <>

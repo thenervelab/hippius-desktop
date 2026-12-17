@@ -43,6 +43,7 @@ export default function EditedImageSetting() {
 
   return (
     <SettingRow
+      settingId="edited-image"
       title="When saving an edited image"
       description="What Save does in the screenshot editor."
       control={

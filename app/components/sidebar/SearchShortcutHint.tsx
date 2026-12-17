@@ -16,7 +16,10 @@ import { isMacPlatform } from "@/app/lib/utils/isMacPlatform";
  * title-bar components' approach. It is presentation-only: the ⌘/Ctrl
  * shortcut handlers accept both modifiers regardless of what we show.
  */
-const SearchShortcutHint: FC<{ className?: string }> = ({ className }) => {
+const SearchShortcutHint: FC<{ className?: string; /** The key after the modifier: F opens file search, K settings search. */ letter?: string }> = ({
+  className,
+  letter = "F",
+}) => {
   const [isMac] = useState(isMacPlatform);
 
   return (
@@ -31,7 +34,7 @@ const SearchShortcutHint: FC<{ className?: string }> = ({ className }) => {
       ) : (
         <span>Ctrl</span>
       )}
-      <span>F</span>
+      <span>{letter}</span>
     </span>
   );
 };

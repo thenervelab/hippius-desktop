@@ -81,6 +81,7 @@ function InAppGroup() {
           return (
             <SettingRow
               key={item.id}
+              settingId={`notify-${item.id}`}
               title={title}
               description={PREFERENCE_LINES[item.id] ?? item.description}
               control={
@@ -127,6 +128,7 @@ function EmailGroup() {
       ) : shown ? (
         <>
           <SettingRow
+            settingId="email-enabled"
             title="Email notifications"
             control={
               <ToggleSwitch
@@ -139,6 +141,7 @@ function EmailGroup() {
           {EMAIL_ITEMS.map(({ key, label }) => (
             <SettingRow
               key={key}
+              settingId={`email-${key}`}
               sub
               title={label}
               offReason={shown.email_enabled ? null : turnOnFirst("Email notifications")}

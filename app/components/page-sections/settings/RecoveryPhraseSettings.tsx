@@ -116,6 +116,7 @@ const RecoveryPhraseSettings: React.FC = () => {
     <>
       <SettingGroup label="Encryption" icon={<KeyRound />}>
         <SettingRow
+          settingId="recovery-seed"
           title="Recovery seed"
           description="If you lose it, you lose your encrypted files for good. Nobody can recover it for you."
           control={
@@ -131,6 +132,7 @@ const RecoveryPhraseSettings: React.FC = () => {
           }
         />
         <SettingRow
+          settingId="unlock-password"
           title="Unlock password"
           description={
             !passwordKnown

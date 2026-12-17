@@ -3,19 +3,7 @@
 import { useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { useAtomValue } from "jotai";
-import {
-  Bell,
-  Camera,
-  ChevronLeft,
-  CloudDownload,
-  FolderSync,
-  KeyRound,
-  MonitorSmartphone,
-  Network,
-  Settings2,
-  Shield,
-  ShieldCheck,
-} from "lucide-react";
+import { ChevronLeft } from "lucide-react";
 import { sidebarCollapsedAtom } from "./sideBarAtoms";
 import cn from "@/app/lib/utils/cn";
 import { ACTIVE_PILL, FOCUS_ROW, IDLE_PILL } from "./NavItem";
@@ -29,94 +17,15 @@ import {
 import { captureSupportedAtom } from "@/app/lib/capture/captureFlow";
 import { pageBeforeSettings } from "@/app/lib/settings/settingsReturn";
 import { lastInputWasKeyboard } from "@/app/lib/utils/input-modality";
-import {
-  CAPTURE_SETTINGS_SECTION,
-  filterSettingsNavItems,
-  type SettingsSection,
-} from "./settingsNavGating";
+import { filterSettingsNavItems } from "./settingsNavGating";
+import { SETTINGS_NAV_GROUPS, settingsNavItems } from "./settingsNavItems";
 import { useSettingsSection } from "./useSettingsSection";
+import SettingsSearchField from "@/components/page-sections/settings/search/SettingsSearchField";
+import { useSettingsSearch } from "@/components/page-sections/settings/search/settingsSearchState";
+import { settingsCount } from "@/app/lib/settings/settingsSearch";
 
-const ICON_CLASS = "size-[18px]";
-
-/** The sidebar's groups, in order, labelled like the main sidebar's. */
-export const SETTINGS_NAV_GROUPS = [
-  { key: "general", label: "GENERAL" },
-  { key: "account", label: "ACCOUNT" },
-  { key: "app", label: "APP" },
-] as const;
-
-export interface SettingsNavItem {
-  label: string;
-  section: SettingsSection;
-  group: (typeof SETTINGS_NAV_GROUPS)[number]["key"];
-  icon: React.ReactNode;
-}
-
-// Exported so the nav-shape tests can assert the order. What people change
-// most comes first, then the account's keys and devices, then the app
-// itself. Billing is not here: it is Storage & Plan in the main sidebar.
-export const settingsNavItems: SettingsNavItem[] = [
-  {
-    label: "General",
-    section: "general",
-    group: "general",
-    icon: <Settings2 className={ICON_CLASS} strokeWidth={2} />,
-  },
-  {
-    label: "Notifications",
-    section: "notifications",
-    group: "general",
-    icon: <Bell className={ICON_CLASS} strokeWidth={2} />,
-  },
-  {
-    label: "Synced folders",
-    section: "sync",
-    group: "general",
-    icon: <FolderSync className={ICON_CLASS} strokeWidth={2} />,
-  },
-  {
-    label: "Screenshots & Recording",
-    section: CAPTURE_SETTINGS_SECTION,
-    group: "general",
-    icon: <Camera className={ICON_CLASS} strokeWidth={2} />,
-  },
-  {
-    label: "Security",
-    section: "security",
-    group: "account",
-    icon: <ShieldCheck className={ICON_CLASS} strokeWidth={2} />,
-  },
-  {
-    label: "Devices",
-    section: "devices",
-    group: "account",
-    icon: <MonitorSmartphone className={ICON_CLASS} strokeWidth={2} />,
-  },
-  {
-    label: "Updates",
-    section: "updates",
-    group: "app",
-    icon: <CloudDownload className={ICON_CLASS} strokeWidth={2} />,
-  },
-  {
-    label: "Network",
-    section: "network",
-    group: "app",
-    icon: <Network className={ICON_CLASS} strokeWidth={2} />,
-  },
-  {
-    label: "API Token",
-    section: "api-key",
-    group: "app",
-    icon: <KeyRound className={ICON_CLASS} strokeWidth={2} />,
-  },
-  {
-    label: "VPN",
-    section: "vpn",
-    group: "app",
-    icon: <Shield className={ICON_CLASS} strokeWidth={2} />,
-  },
-];
+// Kept here too: the nav-shape tests and older callers import them from the sidebar.
+export { SETTINGS_NAV_GROUPS, settingsNavItems, type SettingsNavItem } from "./settingsNavItems";
 
 /**
  * The sidebar while Settings is open: Back, the account, then the sections.
@@ -144,6 +53,11 @@ const SettingsSidebar: React.FC = () => {
     const lost = !focused || focused === document.body || focused.closest("[inert]") !== null;
     if (lost) backRef.current?.focus({ preventScroll: true });
   }, []);
+
+  // While searching, each section says how many settings it has that match,
+  // and one with none steps back.
+  const { searching, groups, clear } = useSettingsSearch();
+  const matches = new Map(groups.map((g) => [g.section, g.hits.length]));
 
   // VPN and API Token are hidden behind feature flags (entries kept in the
   // array); Screenshots & Recording behind the capture flag and Rust's
@@ -185,6 +99,11 @@ const SettingsSidebar: React.FC = () => {
         <ProfileCard collapsed={collapsed} />
       </div>
 
+      {/* Search across every section, over the sections it searches. */}
+      <div className="shrink-0 px-3 pt-2">
+        <SettingsSearchField />
+      </div>
+
       <nav
         aria-label="Settings"
         // The main sidebar's spacing, tighter on a short window.
@@ -202,7 +121,9 @@ const SettingsSidebar: React.FC = () => {
               )}
               <div className="flex w-full flex-col gap-y-[var(--nav-gap)]">
                 {items.map((item) => {
-                  const active = activeSection === item.section;
+                  // No section is the one on screen while results are.
+                  const active = !searching && activeSection === item.section;
+                  const count = searching ? (matches.get(item.section) ?? 0) : null;
                   return (
                     <CustomTooltip2
                       key={item.section}
@@ -214,14 +135,24 @@ const SettingsSidebar: React.FC = () => {
                       <button
                         type="button"
                         aria-current={active ? "page" : undefined}
-                        aria-label={collapsed ? item.label : undefined}
-                        onClick={() => router.replace(`/settings?section=${item.section}`)}
+                        aria-label={
+                          collapsed || count !== null
+                            ? count
+                              ? `${item.label}, ${settingsCount(count)} found`
+                              : item.label
+                            : undefined
+                        }
+                        onClick={() => {
+                          clear();
+                          router.replace(`/settings?section=${item.section}`);
+                        }}
                         // The main sidebar's rows (`NavItem`).
                         className={cn(
                           FOCUS_ROW,
                           "flex h-8 items-center",
                           active ? cn(ACTIVE_PILL, "gap-2 px-2.5") : cn(IDLE_PILL, "gap-2.5 px-2"),
                           collapsed && "justify-center",
+                          count === 0 && "opacity-50",
                         )}
                       >
                         <span
@@ -243,6 +174,14 @@ const SettingsSidebar: React.FC = () => {
                             {item.label}
                           </span>
                         )}
+                        {!collapsed && count ? (
+                          <span
+                            aria-hidden
+                            className="ml-auto inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-drive-accent-soft px-1.5 text-[11px] font-semibold tabular-nums text-drive-accent-link"
+                          >
+                            {count}
+                          </span>
+                        ) : null}
                       </button>
                     </CustomTooltip2>
                   );

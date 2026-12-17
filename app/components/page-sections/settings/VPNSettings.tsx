@@ -20,6 +20,7 @@ export default function VPNSettings() {
         <SettingRowsSkeleton label="Loading your VPN settings" />
       ) : (
         <SettingRow
+          settingId="vpn-autoconnect"
           title={TITLE}
           description="Connect to the VPN when Hippius starts."
           control={
