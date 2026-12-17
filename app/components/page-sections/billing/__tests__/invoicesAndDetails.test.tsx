@@ -129,7 +129,7 @@ describe("the Billing details tab", () => {
     routes({ get_billing_profile: () => PROFILE });
     renderWith(<BillingDetails />);
     const info = await screen.findByRole("region", { name: "Billing information" });
-    expect(within(info).getByText("Your account email")).toBeInTheDocument();
+    expect(await within(info).findByText("Your account email")).toBeInTheDocument();
     expect(within(info).getByText("Street 1, Berlin 10115, DE")).toBeInTheDocument();
     expect(within(info).getByText("Not added")).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Payment method" })).toHaveTextContent("No card saved");
