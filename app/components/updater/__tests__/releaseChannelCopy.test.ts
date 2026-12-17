@@ -171,7 +171,7 @@ describe("wiring", () => {
   });
 
   it("registers the settings section", () => {
-    expect(read("app", "components", "sidebar", "SettingsSidebar.tsx")).toContain(
+    expect(read("app", "components", "sidebar", "settingsNavItems.tsx")).toContain(
       'section: "updates"',
     );
     expect(read("app", "(pages)", "settings", "page.tsx")).toContain(
