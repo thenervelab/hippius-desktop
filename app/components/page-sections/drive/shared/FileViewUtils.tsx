@@ -83,8 +83,8 @@ export function useFileViewShared(): FileViewSharedState {
     },
     [],
   );
-  // File-details state lives in a global atom so the inline FileDetailsPanel
-  // mounted on the page (sibling of <Drive />) can read it. Every consumer —
+  // File-details state lives in a global atom so the one
+  // FileDetailsDialog of the layout can read it. Every consumer —
   // table rows, card view, context menus — flips this single source of truth.
   const [fileDetailsFile, setFileDetailsFile] = useAtom(fileDetailsPanelAtom);
   const [contextMenu, setContextMenu] = useState<FileViewContextMenu | null>(

@@ -4,6 +4,7 @@ import React, { useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { swallowDoubleClickTail } from "@/lib/utils/doubleClickTail";
 import { focusReturnTarget, returnFocus } from "@/lib/utils/focus-return";
 
 export interface ConfirmDialogProps {
@@ -38,6 +39,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   const cancelRef = useRef<HTMLButtonElement | HTMLAnchorElement>(null);
   // What opened the confirm, to give the focus back to on close.
   const returnFocusTo = useRef<HTMLElement | null>(null);
+  const openedAt = useRef(0);
 
   const handleConfirm = async () => {
     if (confirmDisabled) return;
@@ -70,12 +72,21 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
         <Dialog.Overlay className="fixed inset-0 z-[60] bg-drive-backdrop backdrop-blur-drive" />
         <Dialog.Content
           className="fixed left-1/2 top-1/2 z-[61] w-[calc(100vw-32px)] max-w-[440px] -translate-x-1/2 -translate-y-1/2 focus:outline-none"
+          // The second half of the double click that asked is not an answer.
+          onPointerDownOutside={(event) => {
+            if (performance.now() - openedAt.current < 400) event.preventDefault();
+          }}
           onOpenAutoFocus={(event) => {
+            swallowDoubleClickTail();
+            openedAt.current = performance.now();
             returnFocusTo.current = focusReturnTarget();
             event.preventDefault();
             cancelRef.current?.focus();
           }}
-          onCloseAutoFocus={(event) => returnFocus(returnFocusTo.current, event)}
+          onCloseAutoFocus={(event) => {
+            swallowDoubleClickTail();
+            returnFocus(returnFocusTo.current, event);
+          }}
         >
           <div className="w-full rounded-panel border border-drive-border bg-drive-overlay p-3 shadow-overlay">
             <div className="flex items-start gap-4">
