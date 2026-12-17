@@ -35,19 +35,24 @@ const QUIET = "text-drive-text-muted hover:text-drive-text";
 const KEYS_PENDING = `h-7 w-24 rounded-md ${SKELETON_CLASS}`;
 
 /** Each shortcut's row: its name and what it does, in the user's words. */
-const COPY: Record<CaptureShortcutKind, { title: string; does: string; portal: string; commandTestId: string }> = {
+const COPY: Record<
+  CaptureShortcutKind,
+  { title: string; does: string; portal: string; commandTestId: string; /** In the Settings search. */ settingId: string }
+> = {
   screenshot: {
     title: "Screenshot shortcut",
     does: "From any app, drag over an area to capture it and copy its link.",
     portal:
       "Takes a screenshot from any app and copies its link. Your desktop keeps this shortcut and may ask you to confirm it.",
     commandTestId: "capture-shortcut-command",
+    settingId: "shortcut-screenshot",
   },
   record: {
     title: "Recording shortcut",
     does: "From any app, open the capture bar ready to record. Press again to stop.",
     portal: "",
     commandTestId: "record-shortcut-command",
+    settingId: "shortcut-record",
   },
 };
 
@@ -184,6 +189,7 @@ export default function CaptureShortcutSetting({
     return (
       <SettingRow
         group
+        settingId={copy.settingId}
         title={copy.title}
         description={unavailable}
         below={
@@ -227,6 +233,7 @@ export default function CaptureShortcutSetting({
     return (
       <SettingRow
         group
+        settingId={copy.settingId}
         title={copy.title}
         description={copy.portal || copy.does}
         below={alert(error ?? setting?.problem)}
@@ -298,6 +305,7 @@ export default function CaptureShortcutSetting({
   return (
     <SettingRow
       group
+      settingId={copy.settingId}
       title={copy.title}
       description={recording ? prompt : copy.does}
       below={alert(error ?? problem)}

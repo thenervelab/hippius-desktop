@@ -17,6 +17,7 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 
 ### Added
 
+- **Search Settings.** Type in the field at the top of the Settings sidebar, or press Cmd K (Ctrl K on Windows and Linux), to find any setting by its name or a word you would use for it, like "dark" or "password". Pick a result to go straight to it.
 - **Help shows whether Hippius is up.** A System status card beside Docs and Community says if all systems are normal, slow or down, and opens the status page. Your tickets can be filtered to open or solved ones and sorted by status or by when they were last updated.
 - **The December gift is in the app.** Each week you can unwrap one gift from the sidebar, the banner at the top of the page or the bell: scratch the card to find a standard, silver or golden hippo. If your account still needs an email or a first upload, the gift tells you what to do and unlocks by itself once that is done.
 - **Saved NDAs.** Save an NDA text once and choose it again when you ask people to accept an NDA on any file or folder link. Rename or delete saved NDAs from the same place. The list follows your account, so NDAs saved in the web console show here too.
@@ -434,6 +435,7 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 
 ### Changed
 
+- **Settings look like Settings on drive.hippius.com.** Each group is an open band with its name in blue over it, and every switch or button sits right beside what it changes instead of across the window.
 - **Storage & Plan looks like it does on drive.hippius.com.** How full your plan is sits beside your Account Balance, which says how long it keeps your plan going, then the plans, then your payments with how your plan is paid and when it renews.
 - **Plans work as they do on drive.hippius.com.** Every plan says Choose, the plan you hold has its own menu with Cancel plan, and a plan set to end can be resumed in one click. A move down or a cancel that waits for the end of your billing period now says so straight away instead of showing a long wait.
 - **Turn on auto top up from the app.** The Account Balance card says whether a monthly card top up is on, and its switch lets you pick an amount, change it or manage it on Stripe. A plan paid by card has Update card in its menu.

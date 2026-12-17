@@ -19,7 +19,14 @@ import ApiTokenSection from "@/components/page-sections/settings/ApiTokenSection
 import VPNSettings from "@/components/page-sections/settings/VPNSettings";
 import CustomizeRPC from "@/components/page-sections/settings/CustomizeRPC";
 import NotificationSection from "@/components/page-sections/settings/NotificationSection";
-import { SETTINGS_PAGE_CLASS, SettingGroup } from "@/components/page-sections/settings/SettingRow";
+import {
+  SETTINGS_HEAD_CLASS,
+  SETTINGS_PAGE_CLASS,
+  SettingGroup,
+} from "@/components/page-sections/settings/SettingRow";
+import SettingsSearchResults from "@/components/page-sections/settings/search/SettingsSearchResults";
+import { useSettingsSearch } from "@/components/page-sections/settings/search/settingsSearchState";
+import { useSettingSpotlight } from "@/components/page-sections/settings/search/useSettingSpotlight";
 import { Button } from "@/components/ui/button";
 import { VPN_FEATURE_ENABLED, API_TOKEN_FEATURE_ENABLED } from "@/app/lib/featureFlags";
 import { CAPTURE_SETTINGS_SECTION, type SettingsSection } from "@/app/components/sidebar/settingsNavGating";
@@ -67,6 +74,9 @@ function SettingsContent() {
   // The page scrolls in the shell, which keeps its place between sections:
   // picking one from halfway down a long one opened it halfway down.
   const rootRef = useRef<HTMLDivElement>(null);
+  const { searching } = useSettingsSearch();
+  // A search result opened: its row, once drawn, scrolls into view and lights up.
+  useSettingSpotlight(rootRef, !searching);
   const shownSection = useRef(section);
   useEffect(() => {
     if (shownSection.current === section) return;
@@ -74,10 +84,21 @@ function SettingsContent() {
     rootRef.current?.scrollIntoView?.({ block: "start" });
   }, [section]);
 
+  // While something is typed in the search (top of the settings sidebar),
+  // what it found takes the section's place.
+  if (searching) {
+    return (
+      <div ref={rootRef} className={SETTINGS_PAGE_CLASS}>
+        <SettingsSearchResults />
+      </div>
+    );
+  }
+
   return (
     <div ref={rootRef} className={SETTINGS_PAGE_CLASS}>
-      <header className="flex items-center justify-between gap-3.5 px-3 pb-3">
-        <h1 className="text-title text-drive-text">{title}</h1>
+      {/* Drive's page head: the section's name over one hairline, 61px. */}
+      <header className={SETTINGS_HEAD_CLASS}>
+        <h1 className="min-w-0 truncate text-title text-drive-text">{title}</h1>
         {learnMoreUrl && (
           <Button variant="link" size="compact" onClick={() => void openUrl(learnMoreUrl)}>
             Learn more
@@ -85,8 +106,8 @@ function SettingsContent() {
         )}
       </header>
 
-      {/* On My Drive's edges: every section is made of the same panels. */}
-      <div className="flex w-full min-w-0 flex-col gap-3.5 px-3">
+      {/* Every section is made of the same bands, edge to edge. */}
+      <div className="flex w-full min-w-0 flex-col">
         {/* The short everyday choices, the ones people look for first, all on
             the first screen: how the app looks, what Delete does, how long
             links last, Finder, and this computer's name. */}

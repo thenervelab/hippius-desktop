@@ -28,8 +28,11 @@ function TokenRow({
   description,
   copiedToast,
   copyFailedToast,
+  settingId,
 }: {
   token: string;
+  /** In the Settings search. */
+  settingId?: string;
   /** What comes before the token, shown and copied with it. */
   prefix?: string;
   title: string;
@@ -55,6 +58,7 @@ function TokenRow({
   return (
     <SettingRow
       group
+      settingId={settingId}
       title={title}
       description={description}
       below={
@@ -88,6 +92,7 @@ export default function ApiTokenSection() {
         <>
           <TokenRow
             token={token}
+            settingId="api-token"
             title="API token"
             description="Full access to your account. Treat it like a password and never share it."
             copiedToast="Token copied to clipboard!"
