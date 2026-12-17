@@ -100,6 +100,31 @@ pub async fn change_drive_plan(
     Ok(client(&state)?.patch::<Value, _>(SUBSCRIPTION, &body, &account_id).await?)
 }
 
+/// How a plan's renewals are paid, as the API names it: from the account
+/// balance (`credits`) or by the card saved at Stripe (`card`). Anything
+/// else is refused here rather than sent.
+pub fn funding_value(funding: &str) -> Result<&'static str, AppError> {
+    match funding {
+        "credits" => Ok("credits"),
+        "card" => Ok("card"),
+        _ => Err(AppError::Validation("Choose card or Account Balance.".into())),
+    }
+}
+
+/// Switch how the plan's renewals are paid. Not a plan change: nothing is
+/// bought. The API refuses a switch to card with a 409 while no card is
+/// saved at Stripe, which the frontend reads as "add a card first".
+#[tauri::command]
+pub async fn set_drive_funding(state: tauri::State<'_, AppState>, account_id: SessionAccount, funding: String) -> Result<Value, AppError> {
+    set_drive_funding_with(&client(&state)?, &account_id, &funding).await
+}
+
+/// [`set_drive_funding`] against a given client, testable without Tauri.
+pub async fn set_drive_funding_with(client: &ApiClient, account_id: &SessionAccount, funding: &str) -> Result<Value, AppError> {
+    let body = json!({ "funding": funding_value(funding)? });
+    Ok(client.patch::<Value, _>(SUBSCRIPTION, &body, account_id).await?)
+}
+
 /// Cancel, returning the account to the free plan. Store-billed plans are
 /// refused with a 409 and have to be cancelled where they were bought.
 #[tauri::command]
@@ -189,6 +214,15 @@ mod tests {
             .map(|p| p.get("included_people").and_then(Value::as_u64))
             .collect();
         assert_eq!(people, vec![None, None, Some(3), Some(8), Some(20)]);
+    }
+
+    #[test]
+    fn funding_is_card_or_the_balance_and_nothing_else() {
+        assert_eq!(funding_value("credits").unwrap(), "credits");
+        assert_eq!(funding_value("card").unwrap(), "card");
+        for bad in ["", "Card", "stripe", "credits ", "apple"] {
+            assert!(funding_value(bad).is_err(), "{bad:?}");
+        }
     }
 
     #[test]
