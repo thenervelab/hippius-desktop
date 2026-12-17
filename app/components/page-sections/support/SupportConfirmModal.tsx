@@ -41,8 +41,8 @@ export default function ConfirmModal({
         <>
           <Button
             type="button"
-            variant="plain"
-            size="compact"
+            variant="secondary"
+            size="xs"
             onClick={handleClose}
             disabled={loading}
           >
@@ -51,7 +51,7 @@ export default function ConfirmModal({
           <Button
             type="button"
             variant="primary"
-            size="compact"
+            size="xs"
             onClick={onConfirm}
             disabled={loading}
           >

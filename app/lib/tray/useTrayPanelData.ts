@@ -50,8 +50,8 @@ export interface TrayMenuData {
   sessionReady: boolean;
 }
 
-/** Max upload-feed rows the popover shows (product cap 2026-08-27: every
- *  per-file surface — sync widget, Recent Files, this feed — shows ≤ 10). */
+/** Max upload-feed rows the popover shows, the same as the sync widget and
+ *  Recent Files. */
 const FEED_LIMIT = 10;
 
 /** Background refresh cadence for the server-backed slices (credits, recent
@@ -62,7 +62,7 @@ const REFRESH_INTERVAL_MS = 5000;
  *  boot-gap skeleton before giving up and showing the empty state. One grace
  *  poll covers the normal restore_session hydration gap; beyond that the
  *  session is effectively stuck (e.g. a slow/blocked keychain restore) and an
- *  infinite skeleton is worse than an empty state (F-3). */
+ *  infinite skeleton is worse than an empty state. */
 const MAX_NOT_READY_POLLS = 2;
 
 /**
@@ -131,7 +131,7 @@ export function useTrayPanelData(capturesEnabled: boolean) {
   // visibility 1:1.
   const isShownRef = useRef(false);
   // Consecutive refreshes that ran logged-in but without a hydrated session.
-  // Caps the boot-gap skeleton so a stuck session can't hang it forever (F-3).
+  // Caps the boot-gap skeleton so a stuck session can't hang it forever.
   const notReadyPollsRef = useRef(0);
   // Whose lists are on screen.
   const shownAddressRef = useRef<string | null>(null);

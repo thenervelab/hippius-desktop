@@ -271,7 +271,8 @@ export default function Dialog({
               ref={bodyRef}
               className={cn(
                 "flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-3",
-                header === "start" ? "pt-6" : "pt-3",
+                // A message reads as one block with its heading; a form stands off it.
+                header === "start" && !description ? "pt-6" : "pt-3",
                 footer && header !== "band" ? "pb-6" : "pb-3",
                 header === "band" && "gap-3",
                 bodyClassName,

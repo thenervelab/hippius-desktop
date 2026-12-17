@@ -19,8 +19,8 @@ const Home: React.FC = () => {
             {/* Above the cards, not inside one: it is the only thing on the
                 page worth interrupting for. Renders nothing for an account that has
                 storage. */}
-            <NoStoragePlanBanner className="mb-3" />
-            <OverQuotaBanner className="mb-3" />
+            <NoStoragePlanBanner className="mb-3.5" />
+            <OverQuotaBanner className="mb-3.5" />
 
             {/* Two cards of one width and one height, over each other when
                 there is no room for both. */}

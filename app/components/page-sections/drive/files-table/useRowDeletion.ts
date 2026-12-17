@@ -1,7 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 
 import type { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
-import { useFileSelection } from "@/app/contexts/FileSelectionContext";
 import useDeleteFile from "@/app/lib/hooks/use-delete-file";
 import { useDeleteMenuAction, type DeleteMode } from "@/app/lib/trash/deleteMode";
 
@@ -85,8 +84,8 @@ export function useRowDeletion(normalizedSubfolderPath: string) {
     files: filesToDelete,
   });
 
-  // Delete in the row menu: to Trash at once, or the checkboxes with this row
-  // ticked where the delete is permanent (`useDeleteMenuAction`).
+  // Delete in the row menu: to Trash at once, or this row picked where
+  // the delete is permanent (`useDeleteMenuAction`).
   const { run: runDeleteMenu, labelFor: deleteMenuLabelFor } = useDeleteMenuAction();
   const handleDeleteFile = useCallback(
     (file: FormattedUserFile, parentSubFolderPath?: string) => {
@@ -104,19 +103,6 @@ export function useRowDeletion(normalizedSubfolderPath: string) {
       });
     },
     [isItemDeleting, normalizedSubfolderPath, runDeleteMenu],
-  );
-
-  // Select in the row menu, with the folder's place as above.
-  const { selectFromMenu } = useFileSelection();
-  const handleSelectRow = useCallback(
-    (file: FormattedUserFile, parentSubFolderPath?: string) =>
-      selectFromMenu({
-        ...file,
-        parentRelativePath: file.isFolder
-          ? (parentSubFolderPath ?? normalizedSubfolderPath)
-          : file.parentRelativePath,
-      }),
-    [selectFromMenu, normalizedSubfolderPath],
   );
 
   // Handle file deletion with captured files from confirmation dialog
@@ -179,7 +165,6 @@ export function useRowDeletion(normalizedSubfolderPath: string) {
     isItemDeleting,
     deleteMenuLabelFor,
     handleDeleteFile,
-    handleSelectRow,
     handleDeleteSelectedFiles,
   };
 }

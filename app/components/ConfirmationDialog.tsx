@@ -69,7 +69,7 @@ const ConfirmationDialog: React.FC<ConfirmationDialogProps> = ({
       }}
       description={
         <>
-          <p className="text-drive-text">{text}</p>
+          <p>{text}</p>
           {helperText ? <div className="mt-2">{helperText}</div> : null}
         </>
       }
@@ -77,8 +77,8 @@ const ConfirmationDialog: React.FC<ConfirmationDialogProps> = ({
         <>
           <Button
             type="button"
-            variant="plain"
-            size="compact"
+            variant="secondary"
+            size="xs"
             onClick={onBack}
             disabled={disableBackButton}
           >
@@ -87,7 +87,7 @@ const ConfirmationDialog: React.FC<ConfirmationDialogProps> = ({
           <Button
             type="button"
             variant={answerVariant}
-            size="compact"
+            size="xs"
             onClick={onConfirm}
             disabled={disableButton}
           >

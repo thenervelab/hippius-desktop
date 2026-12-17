@@ -152,10 +152,11 @@ export default function ShareDrivePicker({
           }}
         >
           <div className="flex min-w-0 flex-col gap-1.5">
-            <label htmlFor={nameId} className="text-sm font-medium text-drive-text">
+            <label htmlFor={nameId} className="text-body-04 text-drive-text-muted">
               Drive name
             </label>
             <Input
+              fieldSize="compact"
               ref={nameRef}
               id={nameId}
               type="text"
@@ -168,7 +169,6 @@ export default function ShareDrivePicker({
               disabled={busy}
               aria-invalid={error ? true : undefined}
               aria-describedby={error ? `${nameErrorId} ${noteId}` : noteId}
-              wrapperClassName="min-h-11 py-2.5 sm:min-h-11"
             />
             {error ? (
               <p id={nameErrorId} role="alert" className="break-words text-xs leading-[18px] text-drive-danger">
@@ -183,7 +183,7 @@ export default function ShareDrivePicker({
             <Button
               type="button"
               variant="secondary"
-              size="compact"
+              size="xs"
               disabled={busy}
               onClick={newDrive.onBack}
             >
@@ -193,7 +193,7 @@ export default function ShareDrivePicker({
             <Button
               type="submit"
               variant="primary"
-              size="compact"
+              size="xs"
               loading={busy}
               disabled={busy || !newDrive.name.trim()}
             >
@@ -216,12 +216,12 @@ export default function ShareDrivePicker({
       bodyClassName="overflow-x-hidden"
       footer={
         <>
-          <Button type="button" variant="secondary" size="compact" onClick={onClose}>
+          <Button type="button" variant="secondary" size="xs" onClick={onClose}>
             Cancel
           </Button>
           {empty ? (
             canCreate ? (
-              <Button ref={newDriveRef} type="button" variant="primary" size="compact" onClick={newDrive?.onOpen}>
+              <Button ref={newDriveRef} type="button" variant="primary" size="xs" onClick={newDrive?.onOpen}>
                 <Plus aria-hidden className="size-4" />
                 {NEW_DRIVE_LABEL}
               </Button>
@@ -230,7 +230,7 @@ export default function ShareDrivePicker({
             <Button
               type="button"
               variant="primary"
-              size="compact"
+              size="xs"
               disabled={settling || !selected}
               onClick={() => selected && onContinue(selected)}
             >

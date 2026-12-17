@@ -33,9 +33,7 @@ interface DeleteConfirmationDialogProps {
  * Drive-specific delete confirm.
  *
  * Owns the FileSelection -> filesToDelete mapping and the multi-file
- * bullet-list rendering; defers all chrome (FramedDialog frame, coral
- * destructive pill, ghost cancel) to the canonical `ConfirmationDialog`
- * so style fixes propagate everywhere from one component.
+ * list of names; the card and its buttons are `ConfirmationDialog`'s.
  */
 const DeleteConfirmationDialog: React.FC<DeleteConfirmationDialogProps> = ({
   open,
@@ -105,29 +103,28 @@ const DeleteConfirmationDialog: React.FC<DeleteConfirmationDialogProps> = ({
       disableBackButton={isLoading}
     >
       {selectedFiles.length > 0 && (
-        <div className="mb-6 max-h-32 overflow-y-auto rounded-md border border-grey-80 bg-grey-95/40 px-3 py-2 dark:border-[#2c2c2c] dark:bg-[#1f1f1f]/60">
-          <div className="mb-1.5 text-xs font-medium text-grey-50 dark:text-grey-dark-600">
-            {forever ? "Deleting:" : "Files to delete:"}
-          </div>
-          <ul className="space-y-1 text-sm">
+        <ul
+            aria-label="Files to delete"
+            className="max-h-40 divide-y divide-drive-border overflow-y-auto rounded-lg border border-drive-border bg-drive-surface"
+          >
             {selectedFiles.slice(0, 5).map((file, index) => (
               <li
                 key={
                   file.arionHash ||
                   `${file.actualFileName || file.name}-${index}`
                 }
-                className="truncate text-grey-20 dark:text-grey-dark-800"
+                className="truncate px-3 py-2 text-body-03 text-drive-text"
+                title={names[index]}
               >
-                • {file.actualFileName || file.name}
+                {names[index]}
               </li>
             ))}
             {selectedFiles.length > 5 && (
-              <li className="text-xs text-grey-50 dark:text-grey-dark-600">
-                ... and {selectedFiles.length - 5} more
+              <li className="px-3 py-2 text-body-04 text-drive-text-muted">
+                and {selectedFiles.length - 5} more
               </li>
             )}
           </ul>
-        </div>
       )}
       <TurnOffLinksOption
         checked={turnOff}
