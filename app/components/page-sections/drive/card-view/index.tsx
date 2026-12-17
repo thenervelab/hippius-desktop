@@ -264,9 +264,7 @@ const CardView: FC<CardViewProps> = ({
                 ? () => {
                     if (folderUrl) router.push(folderUrl);
                   }
-                : isPreviewableFileName(file.name)
-                  ? () => setSelectedFile?.(file)
-                  : undefined;
+                : () => setSelectedFile?.(file);
               const mayRename =
                 !file.isDriveRoot &&
                 offersWriteAction(file, memberDriveLabels, writableMemberDriveLabels) &&

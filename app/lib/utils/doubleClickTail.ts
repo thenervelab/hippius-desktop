@@ -1,3 +1,5 @@
+import { useLayoutEffect } from "react";
+
 /**
  * How long the rest of a double click is waited for. Comfortably above the OS
  * double-click interval, which rarely exceeds 500ms.
@@ -24,4 +26,14 @@ export function swallowDoubleClickTail() {
   window.setTimeout(() => {
     types.forEach((type) => window.removeEventListener(type, swallow, true));
   }, FOLLOW_UP_WINDOW_MS);
+}
+
+/**
+ * For a dialog: the double click that opens it counts once. Not in the
+ * dialog's auto focus handler, which a button with `autoFocus` skips.
+ */
+export function useOpensOnOneClick(open: boolean) {
+  useLayoutEffect(() => {
+    if (open) swallowDoubleClickTail();
+  }, [open]);
 }

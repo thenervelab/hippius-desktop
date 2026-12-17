@@ -39,10 +39,10 @@ export function PreviewEmpty({
   return (
     <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 px-6 text-center text-drive-text-muted">
       <FileQuestion className="size-7" />
-      <p className="text-sm font-medium text-drive-text">
+      <p className="text-body-03 text-drive-text">
         {title}
       </p>
-      {description ? <p className="max-w-md text-xs">{description}</p> : null}
+      {description ? <p className="max-w-md text-body-04 text-drive-text">{description}</p> : null}
     </div>
   );
 }
@@ -161,10 +161,10 @@ export function PreviewError({
       className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 px-6 text-center text-drive-text-muted"
     >
       <AlertCircle className="size-7 text-drive-danger" />
-      <p className="text-sm font-medium text-drive-text">
+      <p className="text-body-03 text-drive-text">
         {title}
       </p>
-      {description ? <p className="max-w-md text-xs">{description}</p> : null}
+      {description ? <p className="max-w-md text-body-04 text-drive-text">{description}</p> : null}
     </div>
   );
 }

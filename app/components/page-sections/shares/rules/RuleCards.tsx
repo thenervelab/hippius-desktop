@@ -1,12 +1,15 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { ArrowLeft, ChevronRight } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { DIVIDE, FOCUS, HAIRLINE, ICON_BUTTON, MUTED, STRONG } from "@/components/page-sections/shares/insights/panelStyles";
 import { LockMark, useDriveUnlock } from "@/components/page-sections/shares/insights/DriveUnlock";
+import { RowConfirm } from "@/components/page-sections/drive/share-dialog/RowConfirm";
 import { useRuleStack } from "./ruleStack";
+import { DISCARD, DISCARD_DETAIL, DISCARD_QUESTION } from "./ruleSummaries";
+import { useStepBack } from "./stepBack";
 
 export interface LinkRule {
   id: string;
@@ -59,10 +62,13 @@ function LockedCardButton({ rule, onOpen, children }: { rule: LinkRule; onOpen: 
 export function RuleCards({
   rules,
   onPushedChange,
+  unsaved,
   className,
 }: {
   rules: readonly LinkRule[];
   onPushedChange?: (pushed: boolean) => void;
+  /** Which editors hold changes not saved yet, where the cards keep the open one. */
+  unsaved?: RefObject<Record<string, boolean>>;
   className?: string;
 }) {
   const stack = useRuleStack();
@@ -93,6 +99,22 @@ export function RuleCards({
       returnTo.current = null;
     }
   }, [isPushed, shownId]);
+  // Leaving an editor with changes that are not saved asks first.
+  const [asking, setAsking] = useState(false);
+  const leave = () => {
+    setAsking(false);
+    returnTo.current = shownId;
+    setOwnPushedId(null);
+  };
+  const isUnsaved = () => shownId !== null && Boolean(unsaved?.current[shownId]);
+  const back = () => (isUnsaved() ? setAsking(true) : leave());
+  useStepBack(isPushed && !stack, (closing) => {
+    if (closing && !isUnsaved()) return false;
+    if (asking && !closing) setAsking(false);
+    else back();
+    return true;
+  });
+
   // Gone with the cards (the view closed): nothing of theirs is drawn.
   useEffect(() => () => stackRef.current?.shown(null), []);
 
@@ -114,16 +136,23 @@ export function RuleCards({
             ref={backRef}
             type="button"
             aria-label="Back"
-            onClick={() => {
-              returnTo.current = pushed.id;
-              setOwnPushedId(null);
-            }}
+            onClick={back}
             className={cn(ICON_BUTTON, "-ml-1.5 size-7")}
           >
             <ArrowLeft className="size-4" aria-hidden />
           </button>
           <h4 className={cn("text-[13px] font-semibold", STRONG)}>{pushed.label}</h4>
         </div>
+        {asking && (
+          <RowConfirm
+            className="mb-3"
+            question={DISCARD_QUESTION}
+            detail={DISCARD_DETAIL}
+            confirmLabel={DISCARD}
+            onConfirm={leave}
+            onCancel={() => setAsking(false)}
+          />
+        )}
         {pushed.editor}
       </div>
     );

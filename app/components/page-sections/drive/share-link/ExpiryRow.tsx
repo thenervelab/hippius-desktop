@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { dayOf, SAVE_DATE } from "@/components/page-sections/shares/rules/ExpiryEditor";
+import { useStepBack } from "@/components/page-sections/shares/rules/stepBack";
 import { expirySummary } from "@/components/page-sections/shares/rules/ruleSummaries";
 import { serverCapabilitiesAtom } from "@/app/lib/global-atoms/sharesAtoms";
 import { getExpiryDayRange, type ExpiryDayRange, type ShareTtl } from "@/app/lib/tauri/shares";
@@ -84,6 +85,11 @@ export function FinishedLinkExpiryRow({
   // The day a dated link ends on, so the picker opens on it.
   const savedDay = ttl === null ? dayOf(expiresAt) : "";
   const [picking, setPicking] = useState(false);
+  useStepBack(picking, (closing) => {
+    if (closing) return false;
+    setPicking(false);
+    return true;
+  });
   const [day, setDay] = useState(savedDay);
   useEffect(() => {
     if (!savedDay) return;

@@ -53,7 +53,7 @@ const MigrationConfirmSkipDialog: React.FC<MigrationConfirmSkipDialogProps> = ({
       }
     >
       <Input
-        fieldSize="compact"
+        fieldSize="dialog"
         label="Type DELETE to confirm"
         value={confirmText}
         onChange={(e) => setConfirmText(e.target.value)}

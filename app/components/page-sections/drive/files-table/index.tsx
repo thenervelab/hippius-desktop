@@ -26,7 +26,6 @@ import { renameModalFileAtom } from "@/app/lib/global-atoms/renameAtoms";
 import { useFolderAggregateSelection } from "@/app/lib/hooks/use-folder-aggregate-selection";
 import { useMemberDriveLabels, useWritableMemberDriveLabels } from "@/app/lib/hooks/useSharedDriveRoles";
 import { RowSelectionArea } from "@/app/lib/selection/RowSelection";
-import { isPreviewableFileName } from "@/app/lib/utils/filePreviewType";
 import { offersWriteAction } from "@/app/lib/utils/folderShareGating";
 import { canRenameFile } from "@/app/lib/utils/renameGating";
 import { isSelectableRow } from "@/app/lib/utils/selectableRow";
@@ -456,7 +455,8 @@ const FilesTable: FC<FilesTableProps> = memo(
       handleToggleTopLevelRow,
       openRow: (file, parentPath, siblings) => {
         if (file.isFolder) openFolder(file, parentPath);
-        else if (isPreviewableFileName(file.name)) handleSetSelectedFile(file, siblings);
+        // With no preview for it, the viewer says so and offers Open and Download.
+        else handleSetSelectedFile(file, siblings);
       },
       renameRow: (file) =>
         !file.isDriveRoot &&

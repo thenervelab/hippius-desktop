@@ -15,6 +15,7 @@ import { useInfiniteScroll } from "@/lib/hooks/use-infinite-scroll";
 import { useNestedFolderListing } from "@/app/lib/hooks/use-nested-folder-listing";
 import { expandedFolderPath, resolveFolderExpansion } from "./folderExpansion";
 import { FILES_MUTATED_EVENT } from "@/app/lib/utils/fileMutationEvents";
+import { macosNameCmp } from "@/app/lib/utils/fileSort";
 import { useAtomValue } from "jotai";
 import {
   pendingRemovalsAtom,
@@ -33,7 +34,6 @@ import TableActionMenu, {
 import { NameCellExpander, NameCellRail } from "./FolderRail";
 import NameCell from "./NameCell";
 import UploaderCell from "./UploaderCell";
-import { isPreviewableFileName } from "@/app/lib/utils/filePreviewType";
 import { sharesPageHref } from "@/app/lib/utils/sharesPageLink";
 import { FolderRowsSkeleton } from "./FilesTableSkeleton";
 import { DateCell, RowMenuButton, SizeCell, typeLabel } from "./rowCells";
@@ -316,7 +316,8 @@ const ExpandedFolderRows: React.FC<ExpandedFolderRowsProps> = ({
     return [...shownRows].sort((a, b) => {
       if (a.isFolder !== b.isFolder) return a.isFolder ? -1 : 1;
       if (sortBy === "name") {
-        return (a.name || "").localeCompare(b.name || "") * direction;
+        // As the table around it: file2 before file10.
+        return macosNameCmp(a.name || "", b.name || "") * direction;
       }
       if (sortBy === "size") {
         return ((a.size ?? 0) - (b.size ?? 0)) * direction;
@@ -548,9 +549,7 @@ const ExpandedFolderRows: React.FC<ExpandedFolderRowsProps> = ({
             // the viewer's rail and prev/next scoped to the folder the file
             // lives in rather than the page's top-level rows.
             onOpen={
-              isPreviewableFileName(childFile.name)
-                ? () => onSelectFile(childFile, sortedChildRows)
-                : undefined
+              childFile.isFolder ? undefined : () => onSelectFile(childFile, sortedChildRows)
             }
             isFolder={childFile.isFolder}
             source={childFile.source}

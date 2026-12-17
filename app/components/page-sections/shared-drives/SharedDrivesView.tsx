@@ -402,7 +402,7 @@ export default function SharedDrivesView({ renderHeader }: SharedDrivesViewProps
               ))}
             </div>
           ) : (
-            <div className="flex flex-col [&>*+*]:border-t [&>*+*]:border-drive-border">
+            <div className="flex flex-col">
               {pageRows.length > 0 && (
                 <FolderList
                   bare
