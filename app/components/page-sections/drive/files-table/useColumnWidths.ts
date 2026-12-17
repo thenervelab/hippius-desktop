@@ -89,6 +89,11 @@ export function useColumnWidths({ showUploadedBy }: { showUploadedBy: boolean })
   const [justResized, setJustResized] = useState(false);
   const stop = useRef<(() => void) | null>(null);
   useEffect(() => () => stop.current?.(), []);
+  useEffect(() => {
+    if (!justResized) return;
+    const timer = setTimeout(() => setJustResized(false), 100);
+    return () => clearTimeout(timer);
+  }, [justResized]);
 
   const handleResizeStart = useCallback(
     (columnId: string, startX: number, heading: HTMLElement | null) => {
@@ -114,7 +119,6 @@ export function useColumnWidths({ showUploadedBy }: { showUploadedBy: boolean })
         });
         // The click that ends a drag lands on the heading and must not sort.
         setJustResized(true);
-        setTimeout(() => setJustResized(false), 100);
       };
       stop.current = () => {
         document.removeEventListener("mousemove", onMove);
