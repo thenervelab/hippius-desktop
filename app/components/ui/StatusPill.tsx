@@ -72,7 +72,9 @@ export default function StatusPill({
           />
         </span>
       )}
-      <span className="truncate">{text}</span>
+      {/* Taller than the letters: at the pill's own line height the cut that
+          `truncate` makes took the foot off a g, p or y. */}
+      <span className="truncate leading-[14px]">{text}</span>
     </span>
   );
 }

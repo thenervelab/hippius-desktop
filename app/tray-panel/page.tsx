@@ -505,7 +505,7 @@ function SyncLine({ snapshot }: { snapshot: SyncSnapshot }) {
       ) : (
         <ProgressRing value={line.percent} />
       )}
-      <span className="truncate">{line.text}</span>
+      <span className="truncate leading-4">{line.text}</span>
       <span className="sr-only">. {line.detail}</span>
     </span>
   );
