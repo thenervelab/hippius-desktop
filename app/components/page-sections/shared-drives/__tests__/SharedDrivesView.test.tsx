@@ -306,6 +306,17 @@ describe("your own shared drives", () => {
     fireEvent.click(screen.getAllByRole("button", { name: "Manage access" })[0]);
     expect(store.get(shareDriveModalAtom)).toEqual({ label: "tags-2", folderName: "tags" });
   });
+
+  it("shares and manages nothing on an online drive when two have its name", async () => {
+    const online = { folderName: "tags", deviceName: "Studio", fileCount: 1, totalBytes: 1, lastModified: 1 };
+    folders.value = { local: [], remote: [online, online] };
+    sharing.byLabel = new Map([["tags", shared(2)]]);
+    const { store } = renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Share drive…" }));
+    for (const button of screen.getAllByRole("button", { name: "Manage access" })) fireEvent.click(button);
+    expect(store.get(shareDialogAtom)).toBeNull();
+    expect(store.get(shareDriveModalAtom)).toBeNull();
+  });
 });
 
 describe("the tabs", () => {

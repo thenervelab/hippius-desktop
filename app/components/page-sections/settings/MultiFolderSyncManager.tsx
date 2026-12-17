@@ -50,6 +50,7 @@ import {
   toFolderRows,
   type FolderRow,
 } from "@/components/page-sections/drive/folder-list/folderRows";
+import { refuseSharedName } from "@/components/page-sections/drive/folder-list/refuseSharedName";
 import { useDriveStars } from "@/components/page-sections/drive/folder-list/useDriveStars";
 import { buildFolderActions } from "@/components/page-sections/drive/folder-list/buildFolderActions";
 import { SYNC_FOLDER_LABEL } from "@/components/page-sections/drive/uploadActions";
@@ -582,7 +583,9 @@ function openTarget(row: FolderRow): string {
         <FolderList
           rolesByLabel={sharedDriveRoles}
           sharingByLabel={ownDriveSharing}
-          onManageAccess={(row) => setShareDriveTarget(folderRowShareTarget(row))}
+          onManageAccess={(row) => {
+            if (!refuseSharedName(row)) setShareDriveTarget(folderRowShareTarget(row));
+          }}
           rows={folderRows}
           isLoading={isLoading}
           headerAction={
