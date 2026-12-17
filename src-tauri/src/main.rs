@@ -63,7 +63,7 @@ use crate::billing::credits::{check_sync_eligibility, get_user_credits};
 use crate::billing::drive_credits::{get_drive_credits_chart, get_drive_credits_total};
 use crate::billing::drive_plans::{
     cancel_drive_subscription, change_drive_plan, get_drive_checkout_intent, get_drive_plans, get_drive_subscription, get_drive_subscription_history,
-    start_drive_card_checkout, subscribe_drive_plan,
+    set_drive_funding, start_drive_card_checkout, subscribe_drive_plan,
 };
 use crate::billing::drive_storage::get_drive_storage_chart;
 use crate::billing::eligibility::check_action_eligibility;
@@ -740,6 +740,12 @@ fn main() {
             start_drive_card_checkout,
             get_drive_checkout_intent,
             get_drive_subscription_history,
+            set_drive_funding,
+            crate::billing::top_up::start_card_top_up,
+            crate::billing::invoices::get_invoices,
+            crate::billing::invoices::get_billing_profile,
+            crate::billing::invoices::update_billing_profile,
+            crate::billing::invoices::save_invoice_pdf,
             // Golden Hippo, the December gift campaign
             crate::billing::golden_hippo::golden_hippo_state,
             crate::billing::golden_hippo::golden_hippo_unwrap,
