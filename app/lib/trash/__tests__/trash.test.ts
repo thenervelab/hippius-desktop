@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   daysUntilDeleted,
   deleteForeverText,
-  deletedForeverIn,
+  deletedInLabel,
   emptyTrashNote,
   emptyTrashText,
   locationOf,
@@ -129,17 +129,17 @@ describe("Trash copy", () => {
     const left = (purgeAt: Date | null) => daysUntilDeleted({ trashedAt, purgeAt: purgeAt ? at(purgeAt) : null }, 30, now);
 
     expect(left(new Date(2026, 10, 18, 20))).toBe(0);
-    expect(deletedForeverIn(0)).toBe("Today");
+    expect(deletedInLabel(0)).toBe("Today");
 
     expect(left(new Date(2026, 10, 19, 1))).toBe(1);
-    expect(deletedForeverIn(1)).toBe("In 1 day");
+    expect(deletedInLabel(1)).toBe("1 day");
 
     expect(left(new Date(2026, 10, 30, 9))).toBe(12);
-    expect(deletedForeverIn(12)).toBe("In 12 days");
+    expect(deletedInLabel(12)).toBe("12 days");
 
     // The time has passed and the server has not got to it yet.
     expect(left(new Date(2026, 10, 18, 11))).toBeNull();
-    expect(deletedForeverIn(null)).toBe("Soon");
+    expect(deletedInLabel(null)).toBe("Soon");
   });
 
   it("counts from when it was trashed when the server sends no purge time", () => {

@@ -94,10 +94,11 @@ async function chooseFromMenu(name: string, item: string) {
 
 /** The names in the order the table shows them. */
 const shownNames = () =>
-  screen
-    .getAllByRole("row")
-    .slice(1)
-    .map((tr) => within(tr).getByRole("checkbox").getAttribute("aria-label")!.replace(/^Select /, ""));
+  screen.getAllByTestId("trash-row").map((tr) => within(tr).getByRole("button", { name: /^Actions for / }).getAttribute("aria-label")!.replace(/^Actions for /, ""));
+
+/** A row by the name in it. */
+const rowOf = (name: string) => screen.getByText(name).closest("tr")!;
+const isSelected = (name: string) => rowOf(name).getAttribute("aria-selected");
 
 describe("TrashView", () => {
   beforeEach(() => {
@@ -122,12 +123,46 @@ describe("TrashView", () => {
     expect(store.get(dashboardPageHeaderAtom).mainText).toBe("Trash");
   });
 
-  it("says Trash is empty, and Empty trash is off", async () => {
+  it("says Trash is empty, with no Empty Trash and no filters", async () => {
     listing.items = [];
     renderView();
     expect(await screen.findByText("Trash is empty")).toBeTruthy();
     expect(screen.getByText("Items moved to Trash are deleted forever after 30 days.")).toBeTruthy();
-    expect((screen.getByRole("button", { name: "Empty trash" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: "Empty Trash" })).toBeNull();
+  });
+
+  // Drive web's table: no boxes to tick, its column names, and each row's
+  // own Delete forever and Restore.
+  it("draws Drive web's columns and each row's buttons, with no checkboxes", async () => {
+    renderView();
+    await screen.findByText("report.pdf");
+    const headings = screen.getAllByRole("columnheader").map((th) => th.textContent?.trim());
+    expect(headings).toEqual(["Name", "Location", "Size", "Deleted", "Deleted in", ""]);
+    expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
+    expect(screen.getByRole("button", { name: "Delete report.pdf forever" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Restore report.pdf" })).toBeTruthy();
+  });
+
+  it("deletes forever from the row's own button, after asking", async () => {
+    renderView();
+    fireEvent.click(await screen.findByRole("button", { name: "Delete report.pdf forever" }));
+    expect(await screen.findByText("Delete forever?")).toBeTruthy();
+    expect(commands()).not.toContain("delete_trash_items_forever");
+  });
+
+  it("restores from the row's own button", async () => {
+    restoreAnswers = [[{ label: "hippius", itemId: "i1", status: "restored", error: null, path: "Legal/report.pdf" }]];
+    renderView();
+    fireEvent.click(await screen.findByRole("button", { name: "Restore report.pdf" }));
+    await waitFor(() => expect(commands()).toContain("restore_trash_items"));
+  });
+
+  it("offers no Delete forever button where only an owner or manager can delete", async () => {
+    listing.items = [row({ canDeleteForever: false, shared: true })];
+    renderView();
+    await screen.findByText("report.pdf");
+    expect(screen.queryByRole("button", { name: "Delete report.pdf forever" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Restore report.pdf" })).toBeTruthy();
   });
 
   it("lists an item with where it was, when it is deleted forever, and its size", async () => {
@@ -135,10 +170,8 @@ describe("TrashView", () => {
     expect(await screen.findByText("report.pdf")).toBeTruthy();
     expect(screen.getByText("Items in Trash are deleted forever after 30 days.")).toBeTruthy();
     expect(screen.getAllByText(/My Drive \/ Legal/).length).toBeGreaterThan(0);
-    expect(screen.getByText("In 12 days")).toBeTruthy();
+    expect(screen.getByText("12 days")).toBeTruthy();
     expect(screen.getByText("2.05 KB")).toBeTruthy();
-    // One line per row at every width: no folded second line.
-    expect(screen.queryByText(/Deleted in 12 days/)).toBeNull();
   });
 
   it("uses the server's retention and each item's own purge time", async () => {
@@ -146,7 +179,7 @@ describe("TrashView", () => {
     listing.items = [row({ purgeAt: Math.floor(Date.now() / 1000) + 5 * 86_400 + 60 })];
     renderView();
     expect(await screen.findByText("Items in Trash are deleted forever after 7 days.")).toBeTruthy();
-    expect(screen.getByText("In 5 days")).toBeTruthy();
+    expect(screen.getByText("5 days")).toBeTruthy();
   });
 
   it("finishes a restore that stopped part way, the way it started", async () => {
@@ -209,7 +242,7 @@ describe("TrashView", () => {
 
   it("asks before deleting forever, then deletes the selection", async () => {
     renderView();
-    fireEvent.click(await screen.findByRole("checkbox", { name: "Select report.pdf" }));
+    fireEvent.click(await screen.findByText("report.pdf"));
     const toolbar = screen.getByRole("toolbar", { name: "Selected items" });
     fireEvent.click(within(toolbar).getByRole("button", { name: "Delete forever" }));
     expect(await screen.findByText("Delete forever?")).toBeTruthy();
@@ -224,46 +257,38 @@ describe("TrashView", () => {
   it("does not let an Editor delete forever", async () => {
     listing.items = [row({ canDeleteForever: false, shared: true })];
     renderView();
-    fireEvent.click(await screen.findByRole("checkbox", { name: "Select report.pdf" }));
+    fireEvent.click(await screen.findByText("report.pdf"));
     const toolbar = screen.getByRole("toolbar", { name: "Selected items" });
     const button = within(toolbar).getByRole("button", { name: "Delete forever" }) as HTMLButtonElement;
     expect(button.disabled).toBe(true);
-    expect((screen.getByRole("button", { name: "Empty trash" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Empty Trash" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("empties Trash after asking", async () => {
     listing.items = [row(), row({ itemId: "i2", name: "b.txt", path: "b.txt", parentPath: "" })];
     renderView();
     await screen.findByText("b.txt");
-    fireEvent.click(screen.getByRole("button", { name: "Empty trash" }));
-    expect(await screen.findByText("All 2 items in Trash will be deleted. This can't be undone.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Empty Trash" }));
+    expect(await screen.findByText("All 2 items in Trash will be deleted. This can't be undone.")).toBeTruthy();
+    const confirm = screen.getAllByRole("button", { name: "Empty Trash" });
+    fireEvent.click(confirm[confirm.length - 1]);
     await waitFor(() => expect(commands()).toContain("empty_trash"));
     expect(calls.find(([cmd]) => cmd === "empty_trash")![1].labels).toEqual(["hippius"]);
   });
 
-  it("keeps the keyboard on the checkbox that was ticked", async () => {
-    listing = { ...listing, items: [row(), row({ itemId: "i2", name: "a.txt", path: "Legal/a.txt" })] };
-    renderView();
-    const box = await screen.findByRole("checkbox", { name: "Select report.pdf" });
-    box.focus();
-    fireEvent.click(box);
-    expect(box.getAttribute("aria-checked")).toBe("true");
-    expect(document.activeElement).toBe(box);
-  });
-
-  it("selects every row with the header box", async () => {
+  it("selects every row with Cmd A, and a click on the empty panel lets go", async () => {
     listing.items = [row(), row({ itemId: "i2", name: "b.txt" })];
     renderView();
-    fireEvent.click(await screen.findByRole("checkbox", { name: "Select all" }));
+    await screen.findByText("b.txt");
+    fireEvent.keyDown(window, { key: "a", metaKey: true });
     expect(screen.getByText("2 selected")).toBeTruthy();
+    fireEvent.click(screen.getByRole("grid", { name: "Trash" }).parentElement!.parentElement!);
+    expect(screen.queryByRole("toolbar", { name: "Selected items" })).toBeNull();
   });
 
-  it("offers Restore from the row menu and the selection bar, not on the row itself", async () => {
+  it("offers Restore in the selection bar", async () => {
     renderView();
-    await screen.findByText("report.pdf");
-    expect(screen.queryByRole("button", { name: "Restore report.pdf" })).toBeNull();
-    fireEvent.click(screen.getByRole("checkbox", { name: "Select report.pdf" }));
+    fireEvent.click(await screen.findByText("report.pdf"));
     const toolbar = screen.getByRole("toolbar", { name: "Selected items" });
     expect(within(toolbar).getByRole("button", { name: "Restore" })).toBeTruthy();
   });
@@ -278,7 +303,7 @@ describe("TrashView", () => {
     expect(screen.getByText("1 selected")).toBeTruthy();
   });
 
-  it("sorts by each column from its header", async () => {
+  it("sorts by name, size and when it was deleted, from the headers", async () => {
     const now = Math.floor(Date.now() / 1000);
     listing.items = [
       row({ itemId: "a", name: "b-middle.txt", parentPath: "Zeta", totalBytes: 500, purgeAt: now + 20 * 86_400 }),
@@ -298,12 +323,9 @@ describe("TrashView", () => {
     fireEvent.click(header("Name"));
     expect(shownNames()).toEqual(["file 10.txt", "file 9.txt", "b-middle.txt", "a-small.txt"]);
 
+    // Location and Deleted in are not sorted by, as on Drive web.
     fireEvent.click(header("Location"));
-    expect(shownNames()).toEqual(["a-small.txt", "file 9.txt", "file 10.txt", "b-middle.txt"]);
-
-    // Soonest deleted first.
-    fireEvent.click(header("Deleted forever"));
-    expect(shownNames()).toEqual(["a-small.txt", "file 10.txt", "b-middle.txt", "file 9.txt"]);
+    expect(shownNames()).toEqual(["file 10.txt", "file 9.txt", "b-middle.txt", "a-small.txt"]);
 
     // Largest first, as Drive's size column does.
     fireEvent.click(header("Size"));
@@ -313,11 +335,11 @@ describe("TrashView", () => {
   it("keeps the selection when the order changes", async () => {
     listing.items = [row(), row({ itemId: "i2", name: "a.txt", path: "a.txt", parentPath: "" })];
     renderView();
-    fireEvent.click(await screen.findByRole("checkbox", { name: "Select report.pdf" }));
+    fireEvent.click(await screen.findByText("report.pdf"));
     fireEvent.click(screen.getByRole("columnheader", { name: /Name/ }));
     expect(shownNames()).toEqual(["a.txt", "report.pdf"]);
-    expect(screen.getByRole("checkbox", { name: "Select report.pdf" }).getAttribute("aria-checked")).toBe("true");
-    expect(screen.getByRole("checkbox", { name: "Select a.txt" }).getAttribute("aria-checked")).toBe("false");
+    expect(isSelected("report.pdf")).toBe("true");
+    expect(isSelected("a.txt")).toBe("false");
   });
 
   describe("selecting many", () => {
@@ -327,19 +349,15 @@ describe("TrashView", () => {
       row({ itemId: "c", name: "c.txt", path: "c.txt", parentPath: "" }),
       row({ itemId: "d", name: "d.txt", path: "d.txt", parentPath: "", canDeleteForever: false }),
     ];
-    const isChecked = (name: string) => screen.getByRole("checkbox", { name: `Select ${name}` }).getAttribute("aria-checked");
-    const rowOf = (name: string) => screen.getByText(name).closest("tr")!;
+    const isChecked = isSelected;
 
-    it("selects every row from the header box, shows a part selection, and clears it", async () => {
+    it("picks one row with a click, as Finder does, and clears with Clear selection", async () => {
       listing.items = four();
       renderView();
-      fireEvent.click(await screen.findByRole("checkbox", { name: "Select b.txt" }));
-      // Some but not all: the header box shows a dash and still offers Select all.
-      expect(screen.getByRole("checkbox", { name: "Select all" }).getAttribute("aria-checked")).toBe("mixed");
-      fireEvent.click(screen.getByRole("checkbox", { name: "Select all" }));
-      expect(screen.getByText("4 selected")).toBeTruthy();
-      expect(["a.txt", "b.txt", "c.txt", "d.txt"].map(isChecked)).toEqual(["true", "true", "true", "true"]);
-      fireEvent.click(screen.getByRole("checkbox", { name: "Clear selection" }));
+      fireEvent.click(await screen.findByText("b.txt"));
+      fireEvent.click(rowOf("c.txt"));
+      expect(["a.txt", "b.txt", "c.txt", "d.txt"].map(isChecked)).toEqual(["false", "false", "true", "false"]);
+      fireEvent.click(within(screen.getByRole("toolbar", { name: "Selected items" })).getByRole("button", { name: "Clear selection" }));
       expect(screen.queryByRole("toolbar", { name: "Selected items" })).toBeNull();
     });
 
@@ -354,7 +372,6 @@ describe("TrashView", () => {
       fireEvent.click(screen.getByRole("columnheader", { name: /Name/ }));
       fireEvent.click(screen.getByRole("columnheader", { name: /Name/ }));
       fireEvent.click(rowOf("d.txt"));
-      fireEvent.click(rowOf("d.txt"));
       fireEvent.click(rowOf("a.txt"), { shiftKey: true });
       expect(screen.getByText("4 selected")).toBeTruthy();
     });
@@ -367,6 +384,9 @@ describe("TrashView", () => {
       expect(["a.txt", "b.txt", "c.txt", "d.txt"].map(isChecked)).toEqual(["true", "false", "true", "false"]);
       fireEvent.click(rowOf("d.txt"), { shiftKey: true });
       expect(["a.txt", "b.txt", "c.txt", "d.txt"].map(isChecked)).toEqual(["false", "false", "true", "true"]);
+      // Cmd-click on a picked row takes it out again.
+      fireEvent.click(rowOf("d.txt"), { metaKey: true });
+      expect(["a.txt", "b.txt", "c.txt", "d.txt"].map(isChecked)).toEqual(["false", "false", "true", "false"]);
     });
 
     it("restores the whole selection in one call, with one toast that counts what came back", async () => {
@@ -416,7 +436,8 @@ describe("TrashView", () => {
     it("does not offer Delete forever for a selection holding an item only an owner or manager can delete", async () => {
       listing.items = four();
       renderView();
-      fireEvent.click(await screen.findByRole("checkbox", { name: "Select all" }));
+      await screen.findByText("a.txt");
+      fireEvent.keyDown(window, { key: "a", metaKey: true });
       const toolbar = screen.getByRole("toolbar", { name: "Selected items" });
       expect((within(toolbar).getByRole("button", { name: "Delete forever" }) as HTMLButtonElement).disabled).toBe(true);
       expect((within(toolbar).getByRole("button", { name: "Restore" }) as HTMLButtonElement).disabled).toBe(false);
@@ -523,18 +544,42 @@ describe("TrashView", () => {
     });
   });
 
-  describe("name alignment", () => {
-    it("gives file rows no spacer when the list has no folder", async () => {
-      renderView();
-      await screen.findByText("report.pdf");
-      expect(screen.queryAllByTestId("trash-name-spacer")).toHaveLength(0);
+  describe("filters", () => {
+    beforeEach(() => {
+      const day = 86_400;
+      const now = Math.floor(Date.now() / 1000);
+      listing.items = [
+        row({ itemId: "a", name: "big.mov", totalBytes: 300_000_000, trashedAt: now - 20 * day }),
+        row({ itemId: "b", name: "notes.pdf", totalBytes: 4_000, trashedAt: now }),
+        row({ itemId: "c", name: "Old", isFolder: true, totalBytes: 9_000, trashedAt: now }),
+      ];
     });
 
-    it("keeps the spacer on file rows when a folder is listed", async () => {
+    it("draws the File type, Size and Date range filters", async () => {
+      renderView();
+      await screen.findByText("big.mov");
+      const pills = screen
+        .getAllByRole("button")
+        .filter((b) => b.getAttribute("aria-haspopup") === "menu" || b.getAttribute("aria-haspopup") === "dialog")
+        .map((b) => b.textContent?.trim().toLowerCase());
+      expect(pills).toEqual(expect.arrayContaining(["file type", "size", "date range"]));
+    });
+  });
+
+  describe("name alignment", () => {
+    it("starts names at the heading when no folder is listed: no chevron rail", async () => {
+      renderView();
+      await screen.findByText("report.pdf");
+      expect(screen.queryByRole("button", { name: /Expand folder|Collapse folder/ })).toBeNull();
+      expect((screen.getByRole("columnheader", { name: /Name/ }) as HTMLElement).style.paddingLeft).toBe("");
+    });
+
+    it("gives every row the chevron's rail when a folder is listed", async () => {
       listing.items = [row(), row({ itemId: "i2", isFolder: true, name: "Trip", path: "Work/Trip", storedPath: "Work/Trip", parentPath: "Work", fileCount: 5 })];
       renderView();
       await screen.findByText("report.pdf");
-      expect(screen.getAllByTestId("trash-name-spacer")).toHaveLength(1);
+      expect(screen.getAllByRole("button", { name: "Expand folder" })).toHaveLength(1);
+      expect((screen.getByRole("columnheader", { name: /Name/ }) as HTMLElement).style.paddingLeft).toBe("25px");
     });
   });
 
@@ -546,7 +591,7 @@ describe("TrashView", () => {
 
     it("opens in place to show what it holds, and closes again", async () => {
       renderView();
-      fireEvent.click(await screen.findByRole("button", { name: "Open Trip" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Expand folder" }));
       expect(await screen.findByText("day1/a.jpg")).toBeTruthy();
       expect(screen.getByText("notes.txt")).toBeTruthy();
       expect(screen.getByText("3 more files")).toBeTruthy();
@@ -558,14 +603,14 @@ describe("TrashView", () => {
       });
       // Opening it selects nothing.
       expect(screen.queryByRole("toolbar", { name: "Selected items" })).toBeNull();
-      fireEvent.click(screen.getByRole("button", { name: "Close Trip" }));
+      fireEvent.click(screen.getByRole("button", { name: "Collapse folder" }));
       expect(screen.queryByText("day1/a.jpg")).toBeNull();
     });
 
     it("is restored as a whole from its own row while open", async () => {
       restoreAnswers = [[{ label: "hippius", itemId: "i1", status: "restored", error: null, path: "Work/Trip" }]];
       renderView();
-      fireEvent.click(await screen.findByRole("button", { name: "Open Trip" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Expand folder" }));
       await screen.findByText("day1/a.jpg");
       await chooseFromMenu("Trip", "Restore");
       await waitFor(() => expect(commands()).toContain("restore_trash_items"));
@@ -576,7 +621,7 @@ describe("TrashView", () => {
     it("says when it is empty", async () => {
       itemFiles = { files: [], more: false };
       renderView();
-      fireEvent.click(await screen.findByRole("button", { name: "Open Trip" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Expand folder" }));
       expect(await screen.findByText("This folder is empty.")).toBeTruthy();
     });
   });

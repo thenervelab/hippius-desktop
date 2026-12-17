@@ -123,11 +123,11 @@ export function daysUntilDeleted(
   return Math.max(0, Math.round((startOf(purgeAt) - startOf(now)) / DAY));
 }
 
-/** The Trash column under "Deleted forever": "In 12 days", "Today", "Soon". */
-export function deletedForeverIn(days: number | null): string {
+/** Trash's "Deleted in" column, as Drive web words it: "12 days", "Today", "Soon". */
+export function deletedInLabel(days: number | null): string {
   if (days === null) return "Soon";
   if (days === 0) return "Today";
-  return `In ${dayCount(days)}`;
+  return dayCount(days);
 }
 
 /** The full date and time it was moved to Trash, for a tooltip. */

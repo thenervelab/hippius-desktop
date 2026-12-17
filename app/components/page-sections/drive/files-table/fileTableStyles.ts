@@ -74,5 +74,3 @@ export const FILE_TABLE_META_TEXT_CLASS = `truncate text-body-04 ${FILE_TABLE_ME
 export const FILE_TABLE_ROW_MENU_CLASS =
   "action-menu-area size-6 rounded-md p-0 text-drive-icon opacity-0 transition-opacity hover:text-drive-text focus-visible:opacity-100 group-hover/row:opacity-100 group-has-[:focus-visible]/row:opacity-100 data-[state=open]:opacity-100 [@media(hover:none)]:opacity-100";
 
-/** The fixed width of Trash's checkbox column. */
-export const SELECTION_COLUMN_WIDTH_PX = 40;

@@ -90,5 +90,76 @@ export function trashViewState({
   return "table";
 }
 
-/** On the name's cells: the checkbox before it is not a column of its own. */
-export const NO_LINE_CLASS = "border-l-0";
+/** Trash's filters, as Drive web's: file type, size and the day it was deleted. */
+export interface TrashFilters {
+  /** One extension, as the File type pill gives it ("pdf"). */
+  fileExtension?: string;
+  /** The Size pill's buckets (`EnhancedFileSizeSelector`); several are one or the other. */
+  fileSizes?: number[];
+  /** When it went to Trash, as whole local days, `YYYY-MM-DD`. */
+  deletedBetween?: { from: string; to: string };
+}
+
+const DAY_MS = 86_400_000;
+
+/** Midnight at the start of a `YYYY-MM-DD` day, local time. */
+function dayStart(day: string): number {
+  const [year, month, date] = day.split("-").map(Number);
+  return new Date(year, (month || 1) - 1, date || 1).getTime();
+}
+
+/**
+ * Whether a size falls in one of the Size pill's buckets, by the same rule
+ * Rust applies to the drive's files (`filter_file_entries`), so the pill
+ * means the same thing on every page.
+ */
+function inSizeBucket(size: number, bucket: number): boolean {
+  switch (bucket) {
+    case 1:
+      return size < 1_000_000;
+    case 1_000_000:
+      return size >= 1_000_000 && size <= 100_000_000;
+    case 100_000_000:
+      return size > 100_000_000 && size <= 1_000_000_000;
+    case 1_000_000_000:
+      return size > 1_000_000_000;
+    default:
+      return size >= bucket;
+  }
+}
+
+/**
+ * Pure: whether a row passes Trash's filters. A folder has no extension, so a
+ * file type leaves folders out; the size is the row's total and the day is
+ * the one it went to Trash. No filter set passes every row.
+ */
+export function matchesTrashFilters(
+  row: Pick<TrashRow, "name" | "isFolder" | "totalBytes" | "trashedAt">,
+  filters: TrashFilters,
+): boolean {
+  if (filters.fileExtension) {
+    if (row.isFolder) return false;
+    const dot = row.name.lastIndexOf(".");
+    const ext = dot > 0 ? row.name.slice(dot + 1).toLowerCase() : "";
+    if (ext !== filters.fileExtension.toLowerCase()) return false;
+  }
+  if (filters.fileSizes && filters.fileSizes.length > 0) {
+    if (!filters.fileSizes.some((bucket) => inSizeBucket(row.totalBytes, bucket))) return false;
+  }
+  if (filters.deletedBetween?.from) {
+    const from = dayStart(filters.deletedBetween.from);
+    const to = dayStart(filters.deletedBetween.to || filters.deletedBetween.from) + DAY_MS;
+    const at = row.trashedAt * 1000;
+    if (at < from || at >= to) return false;
+  }
+  return true;
+}
+
+/** Pure: how many of Trash's filters are set, for "Clear filters". */
+export function activeTrashFilterCount(filters: TrashFilters): number {
+  return (
+    (filters.fileExtension ? 1 : 0) +
+    (filters.fileSizes && filters.fileSizes.length > 0 ? 1 : 0) +
+    (filters.deletedBetween?.from ? 1 : 0)
+  );
+}
