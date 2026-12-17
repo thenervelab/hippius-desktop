@@ -502,9 +502,9 @@ const NameCell: FC<NameCellProps> = ({
               fileName={actualName || rawName}
               file={file}
               collapsible
-              // The pill is the web app's 30px; the row keeps its height
-              // (the cell's padding has the room), as with the old 24px one.
-              className="-my-[3px]"
+              // Smaller than the web app's 30px pill: the rows here are 26px
+              // high, and a taller one is cut by the row below.
+              className="h-[22px] gap-[5px] rounded-[6px] text-[11px] [&_svg]:size-[13px]"
             />
           </div>
         </div>

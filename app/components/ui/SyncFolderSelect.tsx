@@ -234,7 +234,7 @@ const SyncFolderSelect: FC<SyncFolderSelectProps> = ({
           aria-haspopup="listbox"
           aria-expanded={open}
           aria-labelledby={`${labelId} ${labelId}-value`}
-          className={cn(SELECT_TRIGGER_CLASS, "h-[34px] cursor-pointer px-2 text-drive-text-menu focus-visible:ring-2 focus-visible:ring-drive-accent/40")}
+          className={cn(SELECT_TRIGGER_CLASS, "h-[38px] cursor-pointer rounded-panel px-2 text-drive-text-menu focus-visible:ring-2 focus-visible:ring-drive-accent/40")}
         >
           <span id={`${labelId}-value`} className="truncate">
             {selectedLabel ?? "Choose a drive"}

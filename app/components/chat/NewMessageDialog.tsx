@@ -107,7 +107,7 @@ export default function NewMessageDialog({ client }: { client: MatrixClient }) {
             To
           </label>
           <Input
-            fieldSize="compact"
+            fieldSize="dialog"
             id="chat-new-message-to"
             autoFocus
             value={query}

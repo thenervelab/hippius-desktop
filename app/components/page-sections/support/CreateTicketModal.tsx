@@ -176,7 +176,7 @@ const CreateTicketModal = forwardRef<CreateTicketModalRef, Props>(
         <div className="flex flex-col gap-3">
           <Input
             type="text"
-            fieldSize="compact"
+            fieldSize="dialog"
             label="Subject"
             value={subject}
             onChange={(e) => setSubject(e.target.value)}
@@ -191,7 +191,7 @@ const CreateTicketModal = forwardRef<CreateTicketModalRef, Props>(
               </label>
               <Select
                 id="ticket-category"
-                size="compact"
+                triggerClassName="h-[38px] rounded-panel px-2"
                 value={category}
                 onValueChange={setCategory}
                 options={ticketCategories}
@@ -207,7 +207,7 @@ const CreateTicketModal = forwardRef<CreateTicketModalRef, Props>(
               </label>
               <Select
                 id="ticket-severity"
-                size="compact"
+                triggerClassName="h-[38px] rounded-panel px-2"
                 value={severity}
                 onValueChange={(value) =>
                   setSeverity(value as CreateTicketData["priority"])
@@ -227,7 +227,7 @@ const CreateTicketModal = forwardRef<CreateTicketModalRef, Props>(
             <div
               className={cn(
                 inputFieldCompactShellClassName,
-                "h-auto min-h-[110px] items-start py-2",
+                "h-auto min-h-[110px] items-start rounded-panel px-2 py-2",
                 isLoading && "cursor-not-allowed opacity-60",
               )}
             >
@@ -253,7 +253,7 @@ const CreateTicketModal = forwardRef<CreateTicketModalRef, Props>(
             onClick={handlePickAttachment}
             disabled={isLoading}
             className={cn(
-              "flex h-10 w-full items-center justify-between rounded-field bg-drive-muted px-3 text-drive-text-menu transition-colors hover:bg-drive-nav-active focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent/40",
+              "flex h-[38px] w-full items-center justify-between rounded-panel bg-drive-muted px-2 text-drive-text-menu transition-colors hover:bg-drive-nav-active focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent/40",
               isLoading && "pointer-events-none opacity-60",
             )}
           >
