@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom";
-import { afterEach } from "vitest";
+import { afterAll, afterEach }, vi } from "vitest";
 import { cleanup, configure } from "@testing-library/react";
 
 // How long `findBy*` and `waitFor` wait before failing. Testing Library's
@@ -16,6 +16,14 @@ configure({ asyncUtilTimeout: 5000 });
 // `test.setupFiles` so individual specs no longer repeat this boilerplate.
 afterEach(() => {
   cleanup();
+});
+
+// A dialog or menu gives its focus back a tick after it is gone. Let that run
+// while the file's document is still there: after it, the tick throws, and one
+// such error fails the whole run although every test passed.
+afterAll(async () => {
+  vi.useRealTimers();
+  await new Promise((resolve) => setTimeout(resolve, 0));
 });
 
 // jsdom is missing the layout/pointer APIs Radix popover-style components
