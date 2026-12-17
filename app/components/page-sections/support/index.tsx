@@ -6,6 +6,7 @@ import { useAtom } from "jotai";
 import { toast } from "sonner";
 import { errorMessage } from "@/app/lib/utils/errorUtils";
 import { invoke } from "@tauri-apps/api/core";
+import { openUrl } from "@tauri-apps/plugin-opener";
 
 import TicketsTable from "./TicketsTable";
 import CreateTicketModal, {
@@ -25,6 +26,9 @@ import useUpdateSupportTicket from "@/app/lib/hooks/useUpdateSupportTicket";
 import { Button } from "@/components/ui/button";
 import HelpLinks from "./HelpLinks";
 import ConfirmModal from "./SupportConfirmModal";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
+import { DRIVE_ORIGIN } from "@/app/lib/driveOrigin";
+import { ticketsView, TICKET_FILTER_OPTIONS, type TicketFilter } from "./ticketsView";
 
 // Single-page tickets fetch — the help-and-support page now lists all
 // tickets in one shot rather than paginating. 1000 is a safe ceiling
@@ -81,28 +85,10 @@ const Support: React.FC = () => {
       },
     });
 
-  // Sort tickets by status: open > in progress > closed > resolved
-  const sortedTickets = useMemo(() => {
-    if (!data?.results) return [];
-
-    // Bubble the most actionable tickets to the top: Open (needs first
-    // staff response) → Pending (in flight) → Resolved (done well) →
-    // Closed (archived). in_progress is kept at the Pending slot so any
-    // legacy rows interleave sensibly.
-    const statusOrder: { [key: string]: number } = {
-      open: 0,
-      pending: 1,
-      in_progress: 1,
-      resolved: 2,
-      closed: 3,
-    };
-
-    return [...data.results].sort((a, b) => {
-      const statusA = statusOrder[a.status.toLowerCase()] ?? 999;
-      const statusB = statusOrder[b.status.toLowerCase()] ?? 999;
-      return statusA - statusB;
-    });
-  }, [data?.results]);
+  // Open first, then in progress, then resolved, then closed, unless a
+  // column header picks another order; the filter keeps the ones asked for.
+  const [filter, setFilter] = useState<TicketFilter>("all");
+  const visibleTickets = useMemo(() => ticketsView(data?.results ?? [], filter), [data?.results, filter]);
 
   const handleCreateTicket = () => {
     setIsModalOpen(true);
@@ -220,8 +206,8 @@ const Support: React.FC = () => {
   };
 
   // With no ticket yet, the list's own empty state offers the first one.
-  const isSearching = debouncedSearchTerm.trim() !== "";
-  const offersNewTicket = sortedTickets.length > 0 || isSearching || Boolean(error);
+  const isFiltered = filter !== "all" || debouncedSearchTerm.trim() !== "";
+  const offersNewTicket = (data?.results?.length ?? 0) > 0 || isFiltered || Boolean(error);
 
   // Check if user is logged in with mnemonic (access key)
   const isAccessKeyLogin = oauthSession?.provider === "mnemonic";
@@ -244,6 +230,13 @@ const Support: React.FC = () => {
               <>
                 <FolderSearch value={searchTerm} onChange={setSearchTerm} placeholder="Search tickets" />
                 <PanelRefresh refetching={isRefetching} onClick={handleRefresh} ariaLabel="Refresh tickets" />
+                <SegmentedControl
+                  ariaLabel="Show tickets"
+                  size="compact"
+                  options={TICKET_FILTER_OPTIONS}
+                  value={filter}
+                  onChange={setFilter}
+                />
                 {offersNewTicket && (
                   <Button variant="secondary" size="xs" onClick={handleCreateTicket}>
                     + New ticket
@@ -253,7 +246,7 @@ const Support: React.FC = () => {
             }
           >
             <TicketsTable
-              data={sortedTickets}
+              data={visibleTickets}
               isLoading={isLoading}
               isError={!!error}
               isRefreshing={isRefetching}
@@ -262,7 +255,7 @@ const Support: React.FC = () => {
               onCloseTicket={handleCloseTicket}
               onCreateTicket={handleCreateTicket}
               onRetry={() => void refetch()}
-              isSearching={isSearching}
+              isFiltered={isFiltered}
             />
           </Panel>
         </div>
@@ -299,14 +292,31 @@ const Support: React.FC = () => {
 
 export default Support;
 
+/** Where the Drive web app adds a sign-in method to an account. */
+export const SIGN_IN_METHODS_URL = `${DRIVE_ORIGIN}/settings?section=sign-in-methods#sign-in-methods`;
+
 // Tickets belong to a provider sign-in. An account signed in with an access
-// key gets the one sentence that says so, and the places that still help.
+// key gets the docs, community and status first, as everyone does, then a
+// card that says how to open a ticket, as the Drive web app has it.
 const AccessKeyLoginGate: React.FC = () => (
   <div className="flex w-full flex-col gap-3.5 px-3 pb-10">
     <h1 className="sr-only">Help</h1>
-    <p className="text-body-02 text-drive-text-muted">
-      Support tickets need an account signed in with Apple, Google or GitHub.
-    </p>
     <HelpLinks />
+    <section
+      aria-labelledby="tickets-heading"
+      className="flex flex-col items-start gap-3 rounded-panel border border-drive-border bg-drive-surface p-4 shadow-bevel sm:flex-row sm:items-center sm:justify-between"
+    >
+      <div className="flex min-w-0 flex-col gap-1">
+        <h2 id="tickets-heading" className="text-body-02 text-drive-text">
+          Tickets need a Google, Apple or GitHub sign-in
+        </h2>
+        <p className="text-body-03 text-drive-text-muted">
+          Add one to this account, then sign in with it to open a ticket.
+        </p>
+      </div>
+      <Button variant="secondary" size="compact" onClick={() => void openUrl(SIGN_IN_METHODS_URL)}>
+        Add a sign-in method
+      </Button>
+    </section>
   </div>
 );

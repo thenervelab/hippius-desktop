@@ -17,6 +17,7 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 
 ### Added
 
+- **Help shows whether Hippius is up.** A System status card beside Docs and Community says if all systems are normal, slow or down, and opens the status page. Your tickets can be filtered to open or solved ones and sorted by status or by when they were last updated.
 - **The December gift is in the app.** Each week you can unwrap one gift from the sidebar, the banner at the top of the page or the bell: scratch the card to find a standard, silver or golden hippo. If your account still needs an email or a first upload, the gift tells you what to do and unlocks by itself once that is done.
 - **Saved NDAs.** Save an NDA text once and choose it again when you ask people to accept an NDA on any file or folder link. Rename or delete saved NDAs from the same place. The list follows your account, so NDAs saved in the web console show here too.
 - Open a folder in Trash to see what is inside before you restore or delete it.
