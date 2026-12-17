@@ -17,9 +17,9 @@ import {
 
 const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 
-function start() {
+function start({ updateChecked = true } = {}) {
   const store = createStore();
-  store.set(updateCheckCompleteAtom, true);
+  store.set(updateCheckCompleteAtom, updateChecked);
   render(
     <Provider store={store}>
       <SplashWrapper>
@@ -39,16 +39,26 @@ afterEach(() => {
 describe("SplashWrapper", () => {
   it("mounts the app under the loader first, then takes the splash away", async () => {
     start();
-    await advance(5000);
+    await advance(1500);
     expect(screen.queryByText("The app")).toBeNull();
 
-    await advance(3000);
+    await advance(500);
     expect(screen.getByText("The app").parentElement).toHaveAttribute("aria-hidden", "true");
     expect(screen.getByTestId("loader")).toBeTruthy();
 
-    await advance(1500);
+    await advance(1000);
     expect(screen.getByText("The app").parentElement).toHaveAttribute("aria-hidden", "false");
     expect(screen.queryByTestId("splash")).toBeNull();
+  });
+
+  it("does not let a slow update check hold the app back", async () => {
+    start({ updateChecked: false });
+    await advance(2500);
+    expect(screen.queryByText("The app")).toBeNull();
+
+    await advance(1500);
+    await advance(1000);
+    expect(screen.getByText("The app").parentElement).toHaveAttribute("aria-hidden", "false");
   });
 
   it("waits for an open update dialog, and goes on when it closes", async () => {

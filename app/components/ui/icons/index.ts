@@ -50,7 +50,6 @@ export { default as TickCircle } from "./TickCircle";
 export { default as Folder2 } from "./Folder2";
 export { default as SyncData } from "./SyncData";
 export { default as CentralizedDataBase } from "./CentralizedDatabase";
-export { default as CheckingIPFS } from "./CheckingIpfs";
 export { default as Home } from "./Home";
 export { default as DocumentText } from "./DocumentText";
 export { default as Notification } from "./Notification";
