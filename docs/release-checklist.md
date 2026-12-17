@@ -72,20 +72,14 @@ Run from a **real installed build**, not `pnpm tauri:dev`: a dev binary is in no
 - [ ] Login as a **different** account after logout: no data from the previous account appears anywhere (files, shares, notifications, tray).
 - [ ] Wrong password / malformed mnemonic shows a clear inline error, not a crash or silent failure.
 
-## 3. Migration (legacy S3 accounts only)
-
-- [ ] On an account with legacy S3 data: the migration prompt appears with the default folder pre-filled (`~/Hippius-Migration-YYYY-MM-DD`).
-- [ ] Picking a custom folder in the prompt is respected; migration completes and files appear in the drive.
-- [ ] Accounts with nothing to migrate never see the prompt.
-
-## 4. Overview (home page)
+## 3. Overview (home page)
 
 - [ ] Available credits tile shows the live balance.
 - [ ] Storage usage bars render and match the files actually stored.
 - [ ] Credit usage chart renders (currently drive-scoped — `DRIVE_SCOPED_CREDITS_ENABLED = true`); the info tooltip explains the scope.
 - [ ] Recent files list shows this device's recent sync activity; clicking a row opens/previews it.
 
-## 5. Drive — sync folders (lifecycle)
+## 4. Drive — sync folders (lifecycle)
 
 - [ ] Fresh account: Files page shows the drive onboarding; "Start syncing" configures the first folder.
 - [ ] Fresh device, existing account: onboarding offers to **restore drives that already exist on the server**; restoring one downloads its content.
@@ -101,7 +95,7 @@ Run from a **real installed build**, not `pnpm tauri:dev`: a dev binary is in no
 - [ ] **Remove** a drive: row disappears everywhere, local files on disk are untouched; re-adding the same folder later does NOT delete local files.
 - [ ] Drive init failure (e.g. sync root folder deleted on disk) surfaces an error status with a retry affordance, not a silent dead drive.
 
-## 6. Drive — file operations
+## 5. Drive — file operations
 
 - [ ] Upload a file via the Add button; it appears in the table, syncs, and shows in the web console.
 - [ ] Upload a **folder** (folder-to-folder dialog); nested structure is preserved server-side.
@@ -118,7 +112,7 @@ Run from a **real installed build**, not `pnpm tauri:dev`: a dev binary is in no
 - [ ] Create an **empty folder** on this device: it appears in the console; create one in the console: it materializes on disk here.
 - [ ] Rename a file to a name that already exists: blocked with a clear message (nothing silently overwritten).
 
-## 7. Drive — browsing, preview & download
+## 6. Drive — browsing, preview & download
 
 - [ ] Table view and card view both render; switching preserves the file set.
 - [ ] Expand a folder inline (expander rows): children page in with infinite scroll and stay aligned.
@@ -133,7 +127,7 @@ Run from a **real installed build**, not `pnpm tauri:dev`: a dev binary is in no
 - [ ] Thumbnails render in card view and the viewer's thumbnail rail (images/videos).
 - [ ] The refresh button re-lists without a full-page flash, including while a sync is running.
 
-## 8. Search
+## 7. Search
 
 - [ ] ⌘/Ctrl-F (or clicking the sidebar search pill) opens the centered search palette from any page.
 - [ ] Empty query shows account-wide **last uploads** (includes uploads from other devices).
@@ -142,7 +136,7 @@ Run from a **real installed build**, not `pnpm tauri:dev`: a dev binary is in no
 - [ ] Opening a result previews it; downloading a cloud-only result works.
 - [ ] Result rows show sensible sync status: files on disk or on-server-only show "synced"; only genuinely queued-for-download files show "pending".
 
-## 9. Sync progress UI
+## 8. Sync progress UI
 
 - [ ] Start a large sync: the sidebar widget appears with per-file rows, byte progress, speed, and ETA; the header "X of Y bytes" matches the ring percentage (no 0B-vs-16% divergence).
 - [ ] Percent/ETA move smoothly — no lurching backwards mid-plan, no sticking at a stale high-water mark when files are added.
@@ -161,7 +155,7 @@ Failed files:
 - [ ] Per-file **Retry**, **Skip**, and **Exclude** each do what they say; **Retry all** re-queues everything.
 - [ ] An **excluded** file stops being retried and stays excluded across restarts; the rest of the drive keeps syncing.
 
-## 10. Conflicts & Review Changes
+## 9. Conflicts & Review Changes
 
 - [ ] Provoke a conflict (edit the same file on two devices between syncs): the conflicts banner appears.
 - [ ] Review Changes dialog: conflicts listed first; plan sections are collapsible with counts; destructive sections are visually flagged.
@@ -170,7 +164,7 @@ Failed files:
 - [ ] "Skip for now" defers (banner returns next cycle); an all-skip submission warns explicitly.
 - [ ] Submitting closes the dialog immediately and hands progress to the sync widget; if a sync cycle is already running, the click gets a "retry shortly" toast (never a frozen spinner).
 
-## 11. Sharing
+## 10. Sharing
 
 In-app:
 
@@ -199,7 +193,7 @@ Finder extension **[mac]**:
 - [ ] Cancelling the chooser aborts (nothing uploaded, no orphan link).
 - [ ] Folder share from Finder: a folder inside a synced drive mints a live browsable link (opens on the console's `/share/folder` page); a folder outside every drive is refused with the in-drive-only message.
 
-## 12. Tray
+## 11. Tray
 
 - [ ] **[mac]** **[win]** Left-click the tray icon: popover opens anchored to the icon; clicking outside dismisses; clicking the icon again toggles (no instant re-open).
 - [ ] Popover shows account identicon, address, live block number, credits; "Open Hippius" reveals the main window.
@@ -212,23 +206,23 @@ Finder extension **[mac]**:
 - [ ] **[linux]** Tray click opens the menu; "Open Hippius" reveals the main window (no popover expected).
 - [ ] Tray icon reflects sync state (active / complete / error) and the completed state doesn't flicker away when the engine goes idle.
 
-## 13. Notifications
+## 12. Notifications
 
 - [ ] Top-bar bell badge counts unread; opening the menu lists them; mark-as-read updates the badge.
 - [ ] Notifications page (`/notifications`) lists, filters, and clears.
-- [ ] Sync Complete and Sync Failed rows appear under the right conditions (see §9); credits-exhausted notification fires when balance runs out.
+- [ ] Sync Complete and Sync Failed rows appear under the right conditions (see §8); credits-exhausted notification fires when balance runs out.
 - [ ] **Low-credit warning** fires once when the balance drops below the threshold (half), and does not re-fire on every check.
 - [ ] After an app update, the **version / what's-new notification** appears exactly once.
 - [ ] User-initiated pause/remove/logout never produces a "Sync Failed" notification.
 
-## 14. Billing
+## 13. Billing
 
 - [ ] Billing page shows balance, charts, and history; numbers agree with the console.
 - [ ] Plan/subscription section loads without errors.
 
-## 15. Settings
+## 14. Settings
 
-- [ ] **Sync & Storage**: folder manager lists every drive with status; pause/resume/remove work from here (cross-check §5).
+- [ ] **Sync & Storage**: folder manager lists every drive with status; pause/resume/remove work from here (cross-check §4).
 - [ ] **Appearance**: System / Light / Dark switch applies instantly app-wide (main window **and** tray popover), persists across relaunch, and there is no wrong-theme flash at boot.
 - [ ] **Security**: recovery phrase reveal (with confirmation); **change recovery password** completes, and afterwards login/unlock on a second device works with the new password only. Interrupt the rotation mid-way (quit): boot-time resume completes it.
 - [ ] **Encrypted mnemonic backup**: export via the backup dialog produces a password-protected file; the password is required to use it (spot-check the file is not plaintext).
@@ -237,13 +231,13 @@ Finder extension **[mac]**:
 - [ ] **Customize RPC**: setting a custom endpoint takes effect; resetting restores the default.
 - [ ] **Device name**: renaming persists and shows on uploads from this device.
 
-## 16. Support
+## 15. Support
 
 - [ ] Open a support ticket from `/support`; it arrives with the entered content.
 - [ ] "Attach logs": the bundle contains recent logs with secrets/identity **redacted** (spot-check: no mnemonics, tokens, wallet addresses, usernames, or email addresses in the zip).
 - [ ] Documentation link in the sidebar opens the docs site in the system browser.
 
-## 17. Feature flags — verify the gates hold
+## 16. Feature flags — verify the gates hold
 
 Current expected state (`app/lib/featureFlags.ts`) — update this section when a flag flips:
 
@@ -253,7 +247,7 @@ Current expected state (`app/lib/featureFlags.ts`) — update this section when 
 - [ ] **Referrals** (`REFERRALS_FEATURE_ENABLED = false`): no sidebar entry, `/referrals` redirects.
 - [ ] Direct navigation to every gated route lands on the overview (static export = client-side redirect; make sure no blank page).
 
-## 18. Window & shell basics
+## 17. Window & shell basics
 
 - [ ] Resize, minimize, maximize, fullscreen all behave; layout has no broken breakpoints at narrow widths.
 - [ ] Sidebar collapse/expand works and persists sensibly; collapsed rail keeps working nav.
@@ -266,7 +260,7 @@ Current expected state (`app/lib/featureFlags.ts`) — update this section when 
 
 ## Appendix A — flagged-off feature packs
 
-Skip these while the flags are off (§17 only verifies they stay hidden). When a
+Skip these while the flags are off (§16 only verifies they stay hidden). When a
 flag flips ON for a release, pull the matching pack into the main run:
 
 - **VM** (`VM_FEATURE_ENABLED`): flavors/images/applications lists, create,
@@ -292,8 +286,8 @@ flag flips ON for a release, pull the matching pack into the main run:
 | --- | --- | --- | --- |
 | Fresh install + new account | ✔ | ✔ | ✔ |
 | Update from previous release | ✔ | ✔ | — |
-| Seeded account, full pass §5–§13 | ✔ | ✔ | ✔ (skip popover/Finder) |
-| Finder extension §11 | ✔ | — | — |
+| Seeded account, full pass §4–§12 | ✔ | ✔ | ✔ (skip popover/Finder) |
+| Finder extension §10 | ✔ | — | — |
 
 Sign-off: every unchecked box either passes, or is filed as an issue linked next
 to the box before the release ships.

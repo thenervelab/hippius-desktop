@@ -24,7 +24,6 @@ import { tryAutoInitSync } from "./hooks/useHcfsSync";
 import { AUTH_RELOGIN_TOAST_ID } from "./hooks/useSyncEvents";
 import { appStore } from "./store/jotaiStore";
 import { resetSyncSession } from "./store/resetSyncSession";
-import { migrationCheckAtom, DEFAULT_MIGRATION_CHECK_STATE } from "./global-atoms/migrationAtoms";
 import { splashCompleteAtom } from "./global-atoms/splashAtoms";
 import { syncRequiresReauthAtom } from "./global-atoms/unpinAtoms";
 import { scheduleOAuthSyncInit } from "./auth/scheduleOAuthSyncInit";
@@ -40,11 +39,6 @@ import { useAtomValue } from "jotai";
 import { onTauriEvent } from "./utils/tauriListeners";
 import { THIS_DEVICE_UNLINKED_EVENT, type ThisDeviceUnlinked } from "./tauri/devices";
 import { rememberDeviceUnlinkedNotice } from "./global-atoms/deviceUnlinkedAtoms";
-
-/** Signal MigrationChecker to run the single authoritative check_migration call. */
-function triggerMigrationCheck() {
-  appStore.set(migrationCheckAtom, { ...DEFAULT_MIGRATION_CHECK_STATE, shouldCheck: true });
-}
 
 interface WalletContextType {
   isAuthenticated: boolean;
@@ -266,7 +260,6 @@ export function WalletAuthProvider({
           console.error("[WalletAuth] Failed to start sync:", err)
         );
       });
-    triggerMigrationCheck();
   }
 
   // Safety net: if any code path stashes a pending init in

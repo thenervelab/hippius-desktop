@@ -29,7 +29,7 @@ pub use fileops::{
     remote, remote_move, remote_rename, remote_upload, trash,
 };
 pub use migrate::{
-    folder_entries_backfill, folder_entries_materialize, folder_entries_reconcile, migration, relative_path_backfill, relative_path_backfill_reset,
+    folder_entries_backfill, folder_entries_materialize, folder_entries_reconcile, relative_path_backfill, relative_path_backfill_reset,
     user_stopped_migration, user_stopped_reversal,
 };
 pub use projection::{events, intent, logic, preparing, progress, status, tauri_bridge, upload_processing};

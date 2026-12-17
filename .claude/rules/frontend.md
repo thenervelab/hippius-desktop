@@ -11,11 +11,11 @@ Path aliases (tsconfig.json): `@/components/*` → `app/components/*`, `@/lib/*`
 
 ## Layout
 
-- **`app/(pages)/`** — Next.js route groups: files, vm, billing, notifications, support, referrals. Also contains invisible event-listener components mounted in the layout: `SyncEventLogger`, `ConflictEventListener`, `MigrationChecker`, `SyncFilesHandler`.
+- **`app/(pages)/`** — Next.js route groups: files, vm, billing, notifications, support, referrals. Also contains invisible event-listener components mounted in the layout: `SyncEventLogger`, `ConflictEventListener`, `SyncFilesHandler`.
 - **`app/lib/wallet-auth-context.tsx`** — Central auth provider (login, session restore, logout, token refresh). Wraps the entire app.
 - **`app/components/AppShell.tsx`**: top-level shell that branches the provider tree by route: the full app for the main window, but a minimal provider-free tree for the `/tray-panel`, `/e2e` and capture routes so those windows never boot a second tray/auth/updater stack. Branches on `usePathname()` so the decision is identical between static-export prerender and hydration. The full tree is `FullAppShell.tsx`, loaded with `next/dynamic` (server-rendered as before). **`AppShell`, `app/layout.tsx` and `app/not-found.tsx` must not statically import the app tree or any barrel (`@/components/ui`, `@/app/lib/hooks`, `@/app/lib/utils`)**: they are in every window's first chunk list, and one such import is how each capture overlay came to parse 1.4 MB of polkadot, react-query and framer-motion. Pinned by `app/components/__tests__/appShellSplit.test.ts`.
 - **`app/components/auth/LeftCarouselPanel.tsx`** — Auth carousel panel. Uses `carouselCrop.ts` to lock the video crop to the initial frame size so window resizing does not reveal more or less of the clip.
-- **`app/lib/global-atoms/`** — Jotai atoms for global state (polkadot API, sync status, migration).
+- **`app/lib/global-atoms/`** — Jotai atoms for global state (polkadot API, sync status).
 - **`app/lib/store/jotaiStore.ts`** — Standalone Jotai store (`appStore`) used outside React (e.g. tray sync).
 - **`app/lib/hooks/`** — `useHcfsSync` (sync init), `useSyncEvents` (event listeners), `useSyncProgress`, `useStagedChanges` (conflict review), `useTraySync`.
 - **`app/lib/utils/`** — including `hcfsConfigUtils.ts` (sync config) and `syncPathUtils.ts` (path CRUD).

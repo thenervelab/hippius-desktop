@@ -458,8 +458,7 @@ async fn local_bytes_for_paths(paths: &[std::path::PathBuf]) -> u64 {
     total
 }
 
-/// Own-drive roots for the lag probe: skip the migration pseudo-drive
-/// and member slots. Member files live in the owner's indexer row, so
+/// Own-drive roots for the lag probe: skip member slots. Member files live in the owner's indexer row, so
 /// counting them here would flash "Updating…" on a genuinely empty
 /// account that only has Shared-with-me data.
 ///
@@ -475,7 +474,6 @@ async fn own_drive_paths(pool: &sqlx::SqlitePool, account_id: &str) -> Result<Ve
     let rows = sqlx::query(
         "SELECT path FROM sync_paths
          WHERE owner = ?
-           AND label != 'migration'
            AND owner_ss58 IS NULL
            AND wire_folder_hash IS NULL
            AND is_paused = 0",
@@ -1434,7 +1432,6 @@ mod tests {
 
         let rows = [
             own("/tmp/own", "default"),
-            own("/tmp/mig", "migration"),
             Seed {
                 owner: owner.as_str(),
                 path: "/tmp/team",
@@ -1480,7 +1477,7 @@ mod tests {
         assert_eq!(
             paths,
             vec![std::path::PathBuf::from("/tmp/own")],
-            "lag probe must count only this account's active, non-migration, non-member drives"
+            "lag probe must count only this account's active, non-member drives"
         );
     }
 

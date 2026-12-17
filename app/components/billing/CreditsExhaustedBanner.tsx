@@ -27,7 +27,7 @@ import { openLinkByKey } from "@/lib/utils/links";
  *                        next 402 event re-raises it)
  *   - `hcfs_sync_started` for any drive → atom cleared by the hook
  *
- * Design parity with `ConflictsBanner` / `MigrationBanner` —
+ * Design parity with `ConflictsBanner` / `MassDeleteBanner` —
  * intentionally so: same horizontal toolbar slot, same dismissal
  * affordance, same visual weight.
  */

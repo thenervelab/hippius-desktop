@@ -15,7 +15,7 @@
  *
  * Mount this exactly once, at the protected layout root, alongside the
  * other invisible event-listener components (SyncEventLogger,
- * ConflictEventListener, MigrationChecker). It also flips
+ * ConflictEventListener). It also flips
  * `driveStatusesLoadedAtom` to `true` after the initial fetch, so
  * gating components can distinguish "loading" from "loaded with no
  * drives".

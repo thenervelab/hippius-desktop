@@ -1,8 +1,7 @@
 "use client";
 
 // One inline message recipe for the Share dialog's two sections, in the three
-// tones it needs. The amber is the dialogs' existing "coming soon" note (the
-// migration prompt's), the red is the old invite dialog's error box, and the
+// tones it needs. The amber is the dialogs' existing "coming soon" note, the red is the old invite dialog's error box, and the
 // green is the success chip's palette, so none of them is new to the app.
 
 import React from "react";
