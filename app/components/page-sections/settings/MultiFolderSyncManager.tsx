@@ -240,7 +240,6 @@ export default function MultiFolderSyncManager() {
         label="On this computer"
         settingId="synced-folders"
         icon={<FolderSync />}
-        wide
         className="gap-3"
         action={
           <Button variant="secondary" size="xs" onClick={() => setShowAddDialog(true)}>
