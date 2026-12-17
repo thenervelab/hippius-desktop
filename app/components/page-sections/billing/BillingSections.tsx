@@ -5,6 +5,8 @@ import React, { Suspense } from "react";
 import PlanRenewalNotice from "@/components/ui/plan-chip/PlanRenewalNotice";
 import BalanceCard from "./BalanceCard";
 import PaymentGuide from "./PaymentGuide";
+import BillingDetails from "./BillingDetails";
+import Invoices from "./Invoices";
 import PaymentsCard from "./PaymentsCard";
 import UsageCard from "./UsageCard";
 import DrivePlansSection from "@/components/page-sections/drive-plans/DrivePlansSection";
@@ -40,7 +42,14 @@ export default function BillingSections() {
         />
       </Suspense>
 
-      <PaymentsCard />
+      {/* History, then what Drive web's card also holds: the invoices and
+          what they carry. */}
+      <PaymentsCard
+        extraTabs={[
+          { value: "invoices", label: "Invoices", note: "Invoices are also emailed to you", body: <Invoices /> },
+          { value: "details", label: "Billing details", note: "Shown on your invoices", body: <BillingDetails /> },
+        ]}
+      />
     </div>
   );
 }
