@@ -276,10 +276,7 @@ pub async fn resolve_drive_file_source(
 ) -> Result<Option<String>> {
     let account_id = state.current_account_id()?;
     let sync_paths = crate::sync::folders::get_all_sync_paths_internal(state.pool()?, &account_id).await?;
-    let Some(root) = sync_paths
-        .iter()
-        .find(|sp| sp.label == label && !sp.path.is_empty() && sp.label != "migration")
-    else {
+    let Some(root) = sync_paths.iter().find(|sp| sp.label == label && !sp.path.is_empty()) else {
         return Ok(None);
     };
     let root = PathBuf::from(&root.path);
