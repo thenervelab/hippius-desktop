@@ -1,6 +1,6 @@
 "use client";
 
-import { FC, useCallback, useEffect, useState, useRef, useMemo } from "react";
+import { FC, useCallback, useEffect, useId, useState, useRef, useMemo } from "react";
 import { createPortal } from "react-dom";
 import { Check, Cloud, Folder } from "lucide-react";
 import { useAtomValue } from "jotai";
@@ -9,6 +9,7 @@ import {
   driveStatusesLoadedAtom,
 } from "@/app/lib/global-atoms/unpinAtoms";
 import { useQuery } from "@tanstack/react-query";
+import { SELECT_CONTENT_CLASS, SELECT_TRIGGER_CLASS } from "@/components/ui/select/selectClasses";
 import { cn } from "@/lib/utils";
 import { Icons } from "@/components/ui";
 import { listRemoteFolders } from "@/app/lib/utils/restoreUtils";
@@ -74,7 +75,7 @@ const SyncFolderSelect: FC<SyncFolderSelectProps> = ({
   defaultLabel,
   className,
   includeRemote = false,
-  label = "Upload to folder",
+  label = "Upload to",
 }) => {
   // Read configured drives from the per-drive status atom (single source
   // of truth, hydrated by `useDriveStatuses`). No DB round-trip needed —
@@ -122,6 +123,7 @@ const SyncFolderSelect: FC<SyncFolderSelectProps> = ({
     [localPaths, remotePaths],
   );
 
+  const labelId = useId();
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -221,20 +223,25 @@ const SyncFolderSelect: FC<SyncFolderSelectProps> = ({
 
   return (
     <div className={cn("flex flex-col gap-1.5", className)} ref={containerRef}>
-      <label className="text-sm font-medium text-grey-50 dark:text-grey-dark-700">
+      <span id={labelId} className="text-body-04 text-drive-text-muted">
         {label}
-      </label>
+      </span>
       <div className="relative">
         <button
           ref={triggerRef}
           type="button"
           onClick={openMenu}
-          className="flex w-full justify-between cursor-pointer items-center gap-2 px-4 h-[3rem] text-sm font-medium border border-grey-80 rounded-lg text-grey-10 bg-grey-100 focus:outline-none dark:border-[#494949] dark:bg-[#1f1f1f] dark:text-white dark:hover:bg-[#252525]"
+          aria-haspopup="listbox"
+          aria-expanded={open}
+          aria-labelledby={`${labelId} ${labelId}-value`}
+          className={cn(SELECT_TRIGGER_CLASS, "h-[34px] cursor-pointer px-2 text-drive-text-menu focus-visible:ring-2 focus-visible:ring-drive-accent/40")}
         >
-          <span className="truncate">{selectedLabel ?? "Select folder"}</span>
+          <span id={`${labelId}-value`} className="truncate">
+            {selectedLabel ?? "Choose a drive"}
+          </span>
           <Icons.ChevronDown
             className={cn(
-              "h-5 w-5 text-grey-50 shrink-0 transition-transform duration-200 dark:text-[#7d7d7d]",
+              "size-4 shrink-0 text-drive-icon transition-transform duration-200",
               open && "rotate-180"
             )}
           />
@@ -256,9 +263,9 @@ const SyncFolderSelect: FC<SyncFolderSelectProps> = ({
               top: anchor.bottom + 4,
               width: anchor.width,
             }}
-            className="z-[2000] overflow-hidden rounded-lg border border-grey-80 bg-white shadow-[0px_12px_32px_8px_rgba(51,51,51,0.12)] dark:border-[#494949] dark:bg-[#1f1f1f] dark:shadow-[0px_12px_32px_8px_rgba(0,0,0,0.4)]"
+            className={cn("z-[2000]", SELECT_CONTENT_CLASS)}
           >
-            <div className="custom-scrollbar-thin flex max-h-[288px] flex-col gap-0.5 overflow-y-auto p-1.5">
+            <div className="flex max-h-[228px] flex-col gap-0.5 overflow-y-auto p-1">
               {syncPaths.map((sp) => {
                 const isSelected = sp.label === value;
                 return (
@@ -272,49 +279,24 @@ const SyncFolderSelect: FC<SyncFolderSelectProps> = ({
                     }}
                     title={optionTitle(sp)}
                     className={cn(
-                      "group flex cursor-pointer select-none items-center gap-3 rounded-md px-3 py-2.5 transition-colors duration-150",
-                      isSelected
-                        ? "bg-primary-50/10 dark:bg-primary-50/15"
-                        : "hover:bg-grey-90 dark:hover:bg-[#2c2c2c]",
+                      "flex h-[34px] shrink-0 cursor-pointer select-none items-center gap-2 rounded-lg px-2 text-drive-text-menu transition-colors hover:bg-drive-method-hover",
+                      isSelected && "bg-drive-method-hover",
                     )}
                   >
-                    {/* The icon says which KIND of drive this is at a
-                        glance, which the old badge said only in words and
-                        only for one of the two. */}
-                    <span
-                      className={cn(
-                        "flex size-8 shrink-0 items-center justify-center rounded-[7px] transition-colors",
-                        isSelected
-                          ? "bg-primary-50 text-white"
-                          : "bg-grey-90 text-grey-50 group-hover:bg-grey-80 dark:bg-[#2c2c2c] dark:text-grey-dark-600 dark:group-hover:bg-[#353535]",
-                      )}
-                    >
-                      {sp.remote ? (
-                        <Cloud className="size-4" />
-                      ) : (
-                        <Folder className="size-4" />
-                      )}
-                    </span>
-
-                    <span className="flex min-w-0 flex-1 flex-col">
-                      <span
-                        className={cn(
-                          "truncate text-[15px] leading-5 tracking-[-0.3px]",
-                          isSelected
-                            ? "font-semibold text-primary-50 dark:text-primary-brand-dark"
-                            : "font-medium text-grey-10 dark:text-white",
-                        )}
-                      >
-                        {sp.name}
-                      </span>
-                      <span className="truncate text-[12px] leading-4 text-grey-50 dark:text-grey-dark-600">
-                        {sp.remote ? "Remote folder" : "On this computer"}
-                      </span>
-                    </span>
-
-                    {isSelected && (
-                      <Check className="size-4 shrink-0 text-primary-50 dark:text-primary-brand-dark" />
+                    {/* The icon says which kind of drive this is at a glance. */}
+                    {sp.remote ? (
+                      <Cloud aria-hidden className="size-4 shrink-0 text-drive-icon" />
+                    ) : (
+                      <Folder aria-hidden className="size-4 shrink-0 text-drive-icon" />
                     )}
+                    <span className="min-w-0 flex-1 truncate text-body-03">{sp.name}</span>
+                    <span className="shrink-0 text-body-04 text-drive-text-muted">
+                      {sp.remote ? "Remote folder" : "On this computer"}
+                    </span>
+                    <Check
+                      aria-hidden
+                      className={cn("size-4 shrink-0 text-drive-accent-link", !isSelected && "invisible")}
+                    />
                   </div>
                 );
               })}

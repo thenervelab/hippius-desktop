@@ -386,9 +386,9 @@ export default function UpdateDialog() {
       case "waiting":
         return { label: "Restart when done", onClick: handleRestartWhenDone };
       case "complete":
-        return { label: "Restart App", onClick: () => void restartNow() };
+        return { label: "Restart app", onClick: () => void restartNow() };
       case "no-update":
-        return { label: "Check Again", onClick: () => void check() };
+        return { label: "Check again", onClick: () => void check() };
       case "error":
         return { label: "Try again", onClick: () => void check() };
       default:
@@ -401,8 +401,8 @@ export default function UpdateDialog() {
       {status === "waiting" && (
         <Button
           type="button"
-          variant="plain"
-          size="compact"
+          variant="secondary"
+          size="xs"
           onClick={() => void restartNow()}
         >
           Restart now
@@ -411,7 +411,7 @@ export default function UpdateDialog() {
       <Button
         type="button"
         variant="primary"
-        size="compact"
+        size="xs"
         onClick={cta.onClick}
       >
         {cta.label}

@@ -211,8 +211,9 @@ function chooseExpiry(name: string) {
   fireEvent.click(expiryChoices().getByRole("button", { name }));
 }
 
-/** Opens a rule card on the finished link: its editor is pushed in its place. */
+/** Opens a rule card under the finished link's More settings: its editor is pushed in its place. */
 async function openRule(id: string) {
+  fireEvent.click(await screen.findByRole("button", { name: "More settings" }));
   const card = await screen.findByTestId(`rule-${id}`);
   fireEvent.click(within(card).getByRole("button"));
 }
@@ -947,6 +948,22 @@ describe("ShareFileModal", () => {
     await waitFor(() => expect(writeText).toHaveBeenCalledWith("plum-otter-41"));
   });
 
+  it("says the new link was copied on its button, not over the dialog", async () => {
+    invokeMock.mockResolvedValueOnce({
+      shareToken: "tok-auto",
+      shareUrl: "https://drive.hippius.com/share/tok-auto#k=K",
+      expiresAt: null,
+    });
+    installClipboard();
+    vi.mocked(toast.success).mockClear();
+    render(withProvider(<ShareFileModal />, { name: "doc.pdf", actualFileName: "doc.pdf", label: "Drive" }));
+    confirmChooser();
+    await screen.findByDisplayValue(/tok-auto/);
+    expect(await screen.findByText("Link copied to clipboard")).toHaveAttribute("role", "status");
+    expect(screen.getByRole("button", { name: "Copy link" })).toHaveAttribute("title", "Copied!");
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
   it("ticks the copy button only once the link is on the clipboard", async () => {
     invokeMock.mockResolvedValueOnce({
       shareToken: "tok-copy",
@@ -954,10 +971,13 @@ describe("ShareFileModal", () => {
       expiresAt: null,
     });
     const { writeText } = installClipboard();
+    // The copy made with the link can be refused too.
+    writeText.mockRejectedValueOnce(new Error("denied"));
     render(withProvider(<ShareFileModal />, { name: "doc.pdf", actualFileName: "doc.pdf", label: "Drive" }));
     confirmChooser();
     await screen.findByDisplayValue(/tok-copy/);
     const button = screen.getByRole("button", { name: "Copy link" });
+    expect(button).not.toHaveAttribute("title", "Copied!");
 
     writeText.mockRejectedValueOnce(new Error("denied"));
     await act(async () => void fireEvent.click(button));
@@ -1383,7 +1403,7 @@ describe("ShareFileModal link switches", () => {
       expect(screen.getByRole("switch", { name: "Comments" })).toHaveAttribute("aria-checked", "false"),
     );
     expect(getLinkMock).toHaveBeenCalledWith("share_get_link_settings", { shareToken: "tok-rec" });
-    expect(screen.getByRole("status")).toHaveTextContent(SWITCHES_NOT_ON);
+    expect(screen.getByText(SWITCHES_NOT_ON)).toHaveAttribute("role", "status");
   });
 
   it("on the free plan, starts every switch off and shows the upgrade prompt instead of turning one on", async () => {

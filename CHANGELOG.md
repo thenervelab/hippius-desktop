@@ -433,6 +433,8 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 
 ### Changed
 
+- **Pick files with a click, and open them by name.** A click picks a file or folder, Cmd or Ctrl adds more and Shift takes everything in between; a click on the name or a double click opens it. The arrow keys, Enter, F2 and Delete work too, and a right click acts on everything you picked. The "Select" menu item is gone, as a click does it.
+- **My Drive's lists are easier to read.** Folders show their size, files and date on one line, every menu in the app looks the same, and file details and the share dialog are short cards in the middle of the window. A new link's rules, links per person and emails are under More settings.
 - **Pick files with a click, and open them by name or with a double click.** Cmd or Ctrl adds to the selection and Shift takes everything in between. While something is picked, the line above the files shows how many, their size and what you can do with all of them. The arrow keys, Enter, F2 and Delete work too.
 - My Drive shows each folder's size, number of files and date on one line, then where it is on this computer.
 - The messages at the top of a page look the same everywhere and use fewer words: amber needs an answer, red is a stop, blue is under way.

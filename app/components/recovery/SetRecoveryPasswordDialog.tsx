@@ -77,7 +77,7 @@ const SetRecoveryPasswordDialog: React.FC<Props> = ({
         <Button
           type="button"
           variant="primary"
-          size="compact"
+          size="xs"
           onClick={handleSubmit}
           disabled={!canSubmit}
           loading={submitting}

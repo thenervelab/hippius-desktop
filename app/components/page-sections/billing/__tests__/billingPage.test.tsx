@@ -108,7 +108,7 @@ describe("the guide to paying for a plan", () => {
   // app webview.
   it("links to the desktop billing docs, opened outside the app", () => {
     render(<PaymentGuide />);
-    fireEvent.click(screen.getByRole("button", { name: "Learn More" }));
+    fireEvent.click(screen.getByRole("button", { name: "Learn more" }));
     expect(openUrlMock).toHaveBeenCalledWith(BILLING_DOCS_URL);
     expect(BILLING_DOCS_URL).toBe("https://docs.hippius.com/use/desktop/billing");
   });

@@ -20,7 +20,7 @@ describe("UploadFileDialog", () => {
     render(<UploadFileDialog open onClose={() => {}} initialPaths={["/Users/me/a.png"]} defaultFolderLabel="Docs" />);
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).getAllByText("Upload files").length).toBeGreaterThan(0);
-    expect(within(dialog).getByText("Private")).toBeInTheDocument();
+    expect(dialog).toHaveAccessibleDescription(/encrypted on this computer/i);
     const flow = within(dialog).getByTestId("upload-flow");
     expect(flow).toHaveAttribute("data-mode", "root");
     expect(flow).toHaveAttribute("data-label", "Docs");
@@ -29,6 +29,7 @@ describe("UploadFileDialog", () => {
 
   it("uploads into the open folder when given one", () => {
     render(<UploadFileDialog open onClose={() => {}} nestedUpload={{ folderName: "Photos", subfolder: "Photos" }} />);
+    expect(screen.getByRole("dialog")).toHaveAccessibleDescription(/Photos/);
     const flow = screen.getByTestId("upload-flow");
     expect(flow).toHaveAttribute("data-mode", "folder");
     expect(flow).toHaveAttribute("data-folder", "Photos");

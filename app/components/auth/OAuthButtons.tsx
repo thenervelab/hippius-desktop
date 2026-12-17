@@ -86,10 +86,12 @@ function AuthButton({
       {isLoading ? (
         <LucideLoader2 aria-hidden className="size-4 animate-spin" />
       ) : (
-        <>
+        // One width for every method, the longest label's, so the icons and
+        // the words start on the same lines down the stack.
+        <span className="flex w-[190px] items-center gap-3">
           <Icon className="size-4 shrink-0" />
           <span>{label}</span>
-        </>
+        </span>
       )}
     </Button>
   );
