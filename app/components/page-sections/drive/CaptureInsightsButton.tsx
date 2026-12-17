@@ -88,7 +88,12 @@ interface CaptureInsightsButtonProps {
    * the accessible name and the tooltip.
    */
   collapsible?: boolean;
+  /** `icon`: the chart alone in a 24px button, its words in the tooltip and the name (`CaptureLinkActions`). */
+  variant?: InsightsButtonVariant;
 }
+
+/** `pill`: the bordered button with its words (Shared Links). `icon`: the chart alone. */
+export type InsightsButtonVariant = "pill" | "icon";
 
 /**
  * Off the Captures page, or on a server without Insights, nothing is looked
@@ -101,7 +106,7 @@ const CaptureInsightsButton: FC<CaptureInsightsButtonProps> = (props) => {
   return <InsightsButtonForLink {...props} />;
 };
 
-const InsightsButtonForLink: FC<CaptureInsightsButtonProps> = ({ label, actualName, fileName, file, className, collapsible }) => {
+const InsightsButtonForLink: FC<CaptureInsightsButtonProps> = ({ label, actualName, fileName, file, className, collapsible, variant }) => {
   const shareFor = useCaptureInsightsShare();
   const { offered, share } = shareFor(label, actualName, false, file?.size);
   if (!offered) return null;
@@ -119,6 +124,7 @@ const InsightsButtonForLink: FC<CaptureInsightsButtonProps> = ({ label, actualNa
       file={file}
       className={className}
       collapsible={collapsible}
+      variant={variant}
     />
   );
 };
@@ -142,7 +148,9 @@ export const InsightsButton: FC<{
   onOpen?: () => void;
   /** Off where a Views column already says it: the button keeps "Insights". */
   showCount?: boolean;
-}> = ({ share, capture, fileName, file, className, collapsible = false, onOpen, showCount = true }) => {
+  variant?: InsightsButtonVariant;
+}> = ({ share, capture, fileName, file, className, collapsible = false, onOpen, showCount = true, variant = "pill" }) => {
+  const icon = variant === "icon";
   const open = useSetAtom(insightsSheetAtom);
   const listingCounts = useAtomValue(shareListingCountsEnabledAtom);
   const insightsSeen = useAtomValue(shareInsightsSeenEnabledAtom);
@@ -173,10 +181,19 @@ export const InsightsButton: FC<{
     else open({ shareToken, fileName, file, ...(capture ? { capture } : {}) });
   };
 
-  const tooltip = noLink ? NO_LINK_TOOLTIP : view.off ? "Insights are off for this link" : VIEW_INSIGHTS_LABEL;
+  // The icon has no words, so its tooltip carries the count the pill shows.
+  const tooltip = noLink
+    ? NO_LINK_TOOLTIP
+    : view.off
+      ? "Insights are off for this link"
+      : icon && view.label !== "Insights"
+        ? `${view.label}. ${VIEW_INSIGHTS_LABEL}`
+        : VIEW_INSIGHTS_LABEL;
   // The visible words lead the name, so a voice user can say what they see.
+  // The icon names its file too: a list has one on every row.
+  const lead = view.off ? `${view.label}, view insights` : view.label === "Insights" ? VIEW_INSIGHTS_LABEL : `${view.label}, view insights`;
   const name = [
-    view.off ? `${view.label}, view insights` : view.label === "Insights" ? VIEW_INSIGHTS_LABEL : `${view.label}, view insights`,
+    icon ? `${lead} for ${fileName}` : lead,
     noLink ? "no link yet" : null,
     view.newSinceSeen ? "new since you last looked" : null,
   ]
@@ -201,38 +218,49 @@ export const InsightsButton: FC<{
               if (e.key === "Enter" || e.key === " ") activate(e);
             }}
             className={cn(
-              // The web console's row pill, to the pixel: height, radius,
-              // padding, type and focus ring, so the two apps read as one.
-              "relative inline-flex h-[30px] flex-shrink-0 cursor-pointer items-center gap-[7px] whitespace-nowrap rounded-[8px] border",
-              "text-[12.5px] font-semibold tabular-nums transition-colors",
-              collapsible
-                ? "w-[30px] justify-center px-0 @[26rem]:w-auto @[26rem]:justify-start @[26rem]:pl-2 @[26rem]:pr-2.5"
-                : "pl-2 pr-2.5",
-              "border-drive-border bg-drive-surface text-drive-text hover:bg-drive-row-active",
-              view.off &&
-                "border-dashed border-drive-border-strong font-medium text-drive-text-muted",
-              // No link yet: the same pill, quieter, so the rows that have
-              // numbers to show still stand out.
-              noLink && "font-medium text-drive-text-muted",
-              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent",
+              icon
+                ? // The chart alone, in the same 24px ghost button as the
+                  // link beside it (`CaptureLinkActions`).
+                  CAPTURE_ICON_BUTTON
+                : [
+                    // The web console's row pill, to the pixel: height, radius,
+                    // padding, type and focus ring, so the two apps read as one.
+                    "relative inline-flex h-[30px] flex-shrink-0 cursor-pointer items-center gap-[7px] whitespace-nowrap rounded-[8px] border",
+                    "text-[12.5px] font-semibold tabular-nums transition-colors",
+                    collapsible
+                      ? "w-[30px] justify-center px-0 @[26rem]:w-auto @[26rem]:justify-start @[26rem]:pl-2 @[26rem]:pr-2.5"
+                      : "pl-2 pr-2.5",
+                    "border-drive-border bg-drive-surface text-drive-text hover:bg-drive-row-active",
+                    view.off &&
+                      "border-dashed border-drive-border-strong font-medium text-drive-text-muted",
+                    // No link yet: the same pill, quieter, so the rows that have
+                    // numbers to show still stand out.
+                    noLink && "font-medium text-drive-text-muted",
+                    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent",
+                  ],
               className,
             )}
           >
             <BarChart3
               className={cn(
-                "size-[15px] shrink-0",
+                icon ? "size-4 shrink-0" : "size-[15px] shrink-0",
                 view.off || noLink ? "text-drive-text-muted" : "text-drive-accent-link",
               )}
               aria-hidden
             />
-            <span aria-hidden className={cn(collapsible && "hidden @[26rem]:inline")}>
-              {view.label}
-            </span>
+            {icon ? null : (
+              <span aria-hidden className={cn(collapsible && "hidden @[26rem]:inline")}>
+                {view.label}
+              </span>
+            )}
             {view.newSinceSeen && (
               <span
                 aria-hidden
                 data-testid="insights-new-dot"
-                className="absolute -right-[3px] -top-[3px] size-[9px] rounded-full bg-drive-accent ring-2 ring-drive-surface"
+                className={cn(
+                  "absolute rounded-full bg-drive-accent ring-2 ring-drive-surface",
+                  icon ? "right-0.5 top-0.5 size-[7px]" : "-right-[3px] -top-[3px] size-[9px]",
+                )}
               />
             )}
           </span>
@@ -254,5 +282,12 @@ export const InsightsButton: FC<{
     </Tooltip.Provider>
   );
 };
+
+/**
+ * The 24px ghost button a capture's link and Insights icons share: no fill
+ * until hovered, a ring for the keyboard, and room for the 16px icon.
+ */
+export const CAPTURE_ICON_BUTTON =
+  "relative inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md transition-colors hover:bg-drive-row-active focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent";
 
 export default CaptureInsightsButton;

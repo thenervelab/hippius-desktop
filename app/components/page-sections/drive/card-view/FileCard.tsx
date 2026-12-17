@@ -13,7 +13,8 @@ import { Play } from "lucide-react";
 import Link from "next/link";
 import { getFileIcon } from "@/lib/utils/fileTypeUtils";
 import SharedLinkBadge from "@/components/page-sections/drive/SharedLinkBadge";
-import CaptureInsightsButton from "@/components/page-sections/drive/CaptureInsightsButton";
+import CaptureLinkActions from "@/components/page-sections/drive/CaptureLinkActions";
+import { CAPTURES_ROUTE } from "@/app/lib/routes";
 import FolderSharingMark from "@/components/page-sections/drive/FolderSharingMark";
 import { StarMark } from "@/components/page-sections/drive/StarMark";
 import { folderShareRelativePath } from "@/app/lib/utils/folderShareGating";
@@ -449,20 +450,24 @@ const FileCard: React.FC<FileCardProps> = ({
             <>
               {/* Both look the file's links up by its drive-relative path, as
                   its menu does: a card inside a folder carries only its own
-                  name in `actualFileName`. */}
-              <SharedLinkBadge
-                label={file.label}
-                actualName={fileRelativePath}
-                onManageShare={(ids) => router.push(sharesPageHref(ids))}
-                fileSize={file.size}
-              />
-              {/* Captures page only: opens the link's Insights. */}
-              <CaptureInsightsButton
-                label={file.label}
-                actualName={fileRelativePath}
-                fileName={file.actualFileName || file.name}
-                file={file}
-              />
+                  name in `actualFileName`. On Captures the link and its
+                  Insights are the same two icons as on the list's rows. */}
+              {basePath === CAPTURES_ROUTE ? (
+                <CaptureLinkActions
+                  label={file.label}
+                  actualName={fileRelativePath}
+                  fileName={file.actualFileName || file.name}
+                  file={file}
+                  onManageShare={(ids) => router.push(sharesPageHref(ids))}
+                />
+              ) : (
+                <SharedLinkBadge
+                  label={file.label}
+                  actualName={fileRelativePath}
+                  onManageShare={(ids) => router.push(sharesPageHref(ids))}
+                  fileSize={file.size}
+                />
+              )}
             </>
           )}
           <StarMark file={file} basePath={subFolderPath} />
