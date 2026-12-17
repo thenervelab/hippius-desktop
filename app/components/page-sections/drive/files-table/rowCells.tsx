@@ -17,7 +17,7 @@ import {
 import { omitsBilledSize } from "@/lib/utils/syncStatusDisplay";
 import { cn } from "@/lib/utils";
 
-import { FILE_TABLE_META_TEXT_CLASS, FILE_TABLE_ROW_MENU_CLASS } from "./fileTableStyles";
+import { FILE_TABLE_META_COLOR, FILE_TABLE_META_TEXT_CLASS, FILE_TABLE_ROW_MENU_CLASS } from "./fileTableStyles";
 
 /** A fact nobody knows: a dash, never an empty cell or a 0. */
 const UNKNOWN = "—";
@@ -43,7 +43,7 @@ export function DateCell({ file }: { file: FormattedUserFile }) {
   if (!file.createdAt) return <div className={FILE_TABLE_META_TEXT_CLASS}>{UNKNOWN}</div>;
   return (
     <div className="truncate">
-      <FormattedTimestamp timestamp={file.createdAt} className="text-body-04 text-drive-text-subtle" />
+      <FormattedTimestamp timestamp={file.createdAt} className={`text-body-04 ${FILE_TABLE_META_COLOR}`} />
     </div>
   );
 }

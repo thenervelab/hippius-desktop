@@ -417,7 +417,7 @@ const FilesTable: FC<FilesTableProps> = memo(
                 activeSortClassName="text-drive-text"
                 className={cn(
                   FILE_TABLE_HEADER_CELL_CLASS,
-                  "hover:bg-drive-surface hover:text-drive-text-subtle",
+                  "hover:bg-drive-surface hover:text-drive-text-muted",
                 )}
                 // Past the rail, over the icons.
                 style={
