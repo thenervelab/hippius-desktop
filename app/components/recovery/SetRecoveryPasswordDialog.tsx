@@ -5,7 +5,7 @@ import { toast } from "sonner";
 
 import Dialog from "@/components/ui/Dialog";
 import { Button } from "@/components/ui/button";
-import { focusFirstControl } from "@/app/lib/utils/focus-first-control";
+import { focusDialogCard } from "@/app/lib/utils/focus-dialog-card";
 import { sealAndUploadMnemonic } from "@/app/lib/utils/recovery";
 import { errorMessage } from "@/app/lib/utils/errorUtils";
 import { NewPasswordFields, RecoveryNote, useNewPassword } from "./_shared";
@@ -72,12 +72,12 @@ const SetRecoveryPasswordDialog: React.FC<Props> = ({
       layer="gate"
       title="Protect your account"
       subtitle="Set an unlock password to open your files on other computers and in Hippius Console."
-      onOpenAutoFocus={focusFirstControl}
+      onOpenAutoFocus={focusDialogCard}
       footer={
         <Button
           type="button"
           variant="primary"
-          size="compact"
+          size="xs"
           onClick={handleSubmit}
           disabled={!canSubmit}
           loading={submitting}

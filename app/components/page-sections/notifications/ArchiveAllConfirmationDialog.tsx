@@ -31,8 +31,8 @@ const ArchiveAllConfirmationDialog: React.FC<ArchiveAllConfirmationProps> = ({
         <>
           <Button
             type="button"
-            variant="plain"
-            size="compact"
+            variant="secondary"
+            size="xs"
             onClick={onClose}
             disabled={loading}
           >
@@ -41,7 +41,7 @@ const ArchiveAllConfirmationDialog: React.FC<ArchiveAllConfirmationProps> = ({
           <Button
             type="button"
             variant="destructiveSolid"
-            size="compact"
+            size="xs"
             onClick={onConfirm}
             disabled={loading}
           >

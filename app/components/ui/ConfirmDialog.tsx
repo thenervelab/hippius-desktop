@@ -100,8 +100,8 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
               <Button
                 ref={cancelRef}
                 type="button"
-                variant="plain"
-                size="compact"
+                variant="secondary"
+                size="xs"
                 className="max-sm:flex-1"
                 onClick={() => onOpenChange(false)}
                 disabled={busy}
@@ -111,7 +111,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
               <Button
                 type="button"
                 variant={confirmVariant}
-                size="compact"
+                size="xs"
                 className="max-sm:flex-1"
                 onClick={handleConfirm}
                 loading={busy}

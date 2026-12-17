@@ -13,6 +13,7 @@ import {
 import { FormattedTimestamp, Skeleton } from "@/components/ui";
 import * as TableModule from "@/components/ui/alt-table";
 import Checkbox from "@/components/ui/Checkbox";
+import { useLatestRef } from "@/app/lib/hooks/useLatestRef";
 import { cn } from "@/lib/utils";
 import { getFileIcon } from "@/lib/utils/fileTypeUtils";
 import { formatBytes } from "@/lib/utils/formatBytes";
@@ -106,6 +107,7 @@ export default function RemoteFilesTable({
   onToggle: (node: TreeNode) => void;
   onEnterFolder: (node: TreeNode) => void;
 }) {
+  const latest = useLatestRef({ selected, onToggle });
   const columns = useMemo(
     () => [
       columnHelper.accessor("name", {
@@ -120,7 +122,7 @@ export default function RemoteFilesTable({
         },
         cell: ({ row }) => {
           const node = row.original;
-          const state = getNodeCheckState(node, selected);
+          const state = getNodeCheckState(node, latest.current.selected);
           const { fileFormat } = getFilePartsFromFileName(node.name);
           const { icon: Icon, color } = getFileIcon(
             getFileTypeFromExtension(fileFormat || null) ?? undefined,
@@ -133,7 +135,7 @@ export default function RemoteFilesTable({
                 size="md"
                 checked={state === "checked"}
                 indeterminate={state === "indeterminate"}
-                onChange={() => onToggle(node)}
+                onChange={() => latest.current.onToggle(node)}
                 ariaLabel={`Select ${node.name}`}
                 className="shrink-0"
               />
@@ -191,7 +193,7 @@ export default function RemoteFilesTable({
         cell: ({ getValue }) => <div className="truncate">{getValue()}</div>,
       }),
     ],
-    [selected, onToggle],
+    [latest],
   );
 
   const table = useReactTable({

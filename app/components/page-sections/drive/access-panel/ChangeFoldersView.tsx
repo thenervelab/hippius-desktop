@@ -122,6 +122,7 @@ export default function ChangeFoldersView({
           <div className="flex flex-col gap-2 @[300px]:flex-row">
             <div className="min-w-0 flex-1">
               <Input
+                fieldSize="compact"
                 aria-label="Folder to add"
                 placeholder="Clients/ACME"
                 value={added}
@@ -129,8 +130,6 @@ export default function ChangeFoldersView({
                   setAdded(e.target.value);
                   setNotice(null);
                 }}
-                wrapperClassName="min-h-[40px] py-2 sm:min-h-[40px]"
-                className="text-sm"
               />
             </div>
             <Select
@@ -141,9 +140,8 @@ export default function ChangeFoldersView({
                 setNotice((n) => (n?.kind === "folderEditor" ? null : n));
               }}
               options={FOLDER_INVITE_ROLES.map((r) => ({ label: driveRoleLabel(r), value: r }))}
+              size="compact"
               className="@[300px]:w-[116px] @[300px]:shrink-0"
-              triggerClassName="min-h-[40px] py-2 sm:min-h-[40px] px-3"
-              valueClassName="text-sm"
             />
           </div>
           <p className="mt-1.5 text-xs text-drive-text-muted">

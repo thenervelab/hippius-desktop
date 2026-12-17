@@ -96,8 +96,8 @@ const InsufficientCreditsDialog: React.FC = () => {
           {needsPlan ? (
             <Button
               type="button"
-              variant="plain"
-              size="compact"
+              variant="secondary"
+              size="xs"
               onClick={handleClose}
             >
               Not now
@@ -105,8 +105,8 @@ const InsufficientCreditsDialog: React.FC = () => {
           ) : (
             <Button
               type="button"
-              variant="plain"
-              size="compact"
+              variant="secondary"
+              size="xs"
               onClick={handleOpenTopUp}
             >
               Top up
@@ -115,7 +115,7 @@ const InsufficientCreditsDialog: React.FC = () => {
           <Button
             type="button"
             variant="primary"
-            size="compact"
+            size="xs"
             onClick={handlePrimary}
           >
             {needsPlan ? primaryLabel : "Subscribe"}
