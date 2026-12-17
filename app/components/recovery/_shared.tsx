@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useId, useState } from "react";
+import React, { useCallback, useEffect, useId, useState } from "react";
 
 import { Input, Icons } from "@/components/ui";
 import IconButton from "@/components/ui/IconButton";
@@ -14,6 +14,7 @@ import {
 } from "@/app/lib/utils/recovery";
 import { cn } from "@/lib/utils";
 import { useMainWindowCaptureProtection } from "@/app/lib/hooks/useMainWindowCaptureProtection";
+import { isNewPasswordReady, isPasswordMismatch } from "./recoveryRotationLogic";
 
 /** Documentation URL explaining unlock-password and encryption flow. */
 export const UNLOCK_PASSWORD_DOCS_URL =
@@ -332,11 +333,62 @@ export function useLiveStrength(password: string, setStrength: (s: PassphraseStr
   }, [password, setStrength]);
 }
 
-/** Best-effort coercion of an unknown error to a user-facing string. */
-export function errMessage(err: unknown): string {
-  if (err instanceof Error) return err.message;
-  if (typeof err === "object" && err !== null && "message" in err) {
-    return String((err as { message: unknown }).message);
-  }
-  return String(err);
+/**
+ * A new unlock password being chosen: typed twice, with Rust's score of it.
+ * `ready` is when it may be saved.
+ */
+export function useNewPassword() {
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [strength, setStrength] = useState<PassphraseStrength | null>(null);
+  useLiveStrength(password, setStrength);
+
+  const reset = useCallback(() => {
+    setPassword("");
+    setConfirm("");
+    setStrength(null);
+  }, []);
+
+  return {
+    password,
+    confirm,
+    strength,
+    ready: isNewPasswordReady({ next: password, confirm, strength }),
+    setPassword,
+    setConfirm,
+    reset,
+  };
 }
+
+/** The two fields and the meter for {@link useNewPassword}. */
+export const NewPasswordFields: React.FC<{
+  value: ReturnType<typeof useNewPassword>;
+  label: string;
+  placeholder: string;
+  confirmLabel?: string;
+  /** What is wrong with the password itself, besides its strength. */
+  errorMessage?: string;
+  /** Enter in the second field. */
+  onSubmit: () => void;
+}> = ({ value, label, placeholder, confirmLabel = "Confirm password", errorMessage, onSubmit }) => (
+  <>
+    <PasswordField
+      label={label}
+      value={value.password}
+      onChange={value.setPassword}
+      errorMessage={errorMessage}
+      placeholder={placeholder}
+    />
+    <StrengthMeter strength={value.strength} />
+    <PasswordField
+      label={confirmLabel}
+      value={value.confirm}
+      onChange={value.setConfirm}
+      errorMessage={
+        isPasswordMismatch(value.password, value.confirm) ? "Passwords do not match." : undefined
+      }
+      onSubmit={onSubmit}
+      placeholder="Confirm your password"
+    />
+  </>
+);

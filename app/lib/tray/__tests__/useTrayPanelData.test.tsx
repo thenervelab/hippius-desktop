@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { renderHook, waitFor, act } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { EMPTY_SNAPSHOT } from "@/app/lib/types/syncSnapshot";
@@ -26,6 +26,11 @@ let updateSeed: string | null = null;
 
 let capturesResult: unknown = { label: null, files: [] };
 
+// Answers for the polled lists; an Error makes the call fail.
+let uploadsResult: unknown = [];
+let unreadResult: unknown = 0;
+const answer = (result: unknown) => (result instanceof Error ? Promise.reject(result) : Promise.resolve(result));
+
 // The Captures list is fetched only where capture is on for this computer
 // (the flag AND Rust's support), which the popover passes in.
 const flags = { capture: true };
@@ -38,13 +43,13 @@ vi.mock("@tauri-apps/api/core", () => ({
       case "sp_get_snapshot":
         return Promise.resolve(EMPTY_SNAPSHOT);
       case "get_recent_uploads":
-        return Promise.resolve([]);
+        return answer(uploadsResult);
       case "get_recent_captures":
         return capturesResult instanceof Error
           ? Promise.reject(capturesResult)
           : Promise.resolve(capturesResult);
       case "get_unread_count":
-        return Promise.resolve(0);
+        return answer(unreadResult);
       case "chat_get_unread_count":
         return Promise.resolve(chatUnreadSeed);
       case "get_block_status":
@@ -117,6 +122,38 @@ describe("useTrayPanelData loading gate (F-3)", () => {
     const { result } = renderHook(() => useTrayPanelData(flags.capture));
 
     await waitFor(() => expect(result.current.loading).toBe(false));
+  });
+});
+
+describe("useTrayPanelData when one poll fails", () => {
+  const signedInAs = (substrateAddress: string) => {
+    menuResult = { loggedIn: true, credits: 5, substrateAddress, sessionReady: true };
+  };
+  beforeEach(() => {
+    signedInAs("5First");
+    uploadsResult = [{ name: "a.txt", actualFileName: "a.txt", label: "Work", createdAt: 1 }];
+    unreadResult = 3;
+  });
+  afterEach(() => {
+    uploadsResult = [];
+    unreadResult = 0;
+  });
+
+  it("keeps what was shown, and drops it for another account", async () => {
+    const { result } = renderHook(() => useTrayPanelData(flags.capture));
+    await waitFor(() => expect(result.current.feed).toHaveLength(1));
+    expect(result.current.unreadCount).toBe(3);
+
+    uploadsResult = new Error("offline");
+    unreadResult = new Error("offline");
+    await act(async () => void (await result.current.refresh()));
+    expect(result.current.feed).toHaveLength(1);
+    expect(result.current.unreadCount).toBe(3);
+
+    signedInAs("5Second");
+    await act(async () => void (await result.current.refresh()));
+    expect(result.current.feed).toHaveLength(0);
+    expect(result.current.unreadCount).toBe(0);
   });
 });
 

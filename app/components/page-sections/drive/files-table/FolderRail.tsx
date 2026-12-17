@@ -14,8 +14,8 @@ const SLOT = "flex h-[26px] w-[17px] shrink-0 items-center justify-center";
 
 /**
  * What is inside a name cell, for a row of the table and for one in an
- * expanded folder alike: the slot (a folder's chevron, a file's empty one, or
- * the checkbox while picking rows), then the name. `level` moves the whole of
+ * expanded folder alike: the slot (a folder's chevron, or a file's empty one),
+ * then the name. `level` moves the whole of
  * it, so chevron, icon and name of a row always share one line.
  */
 export function NameCellRail({
@@ -89,11 +89,3 @@ export const NameCellExpander = ({
     </button>
   );
 };
-
-/**
- * The same slot holding a row's checkbox while selecting, in the chevron's
- * place. A folder can still be opened in place from its menu.
- */
-export const RailCheckbox = ({ children }: { children: React.ReactNode }) => (
-  <div className={cn("checkbox-container", SLOT)}>{children}</div>
-);

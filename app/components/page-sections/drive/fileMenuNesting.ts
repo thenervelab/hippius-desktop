@@ -7,7 +7,6 @@
 //   Rename
 //   Star
 //   Move to…
-//   Select
 //   Save >    Download, Save to Desktop, Reveal in Finder
 //   (anything else the row offers: Retry sync, Dismiss, ...)
 //   File details
@@ -28,7 +27,7 @@ import type { ActionItem } from "@/app/components/ui/alt-table/TableActionMenu";
 import { createElement } from "react";
 import { Save, Share2 } from "lucide-react";
 
-type Bucket = "view" | "open" | "share" | "rename" | "star" | "move" | "select" | "save" | "extra" | "details" | "delete";
+type Bucket = "view" | "open" | "share" | "rename" | "star" | "move" | "save" | "extra" | "details" | "delete";
 
 const titleOf = (item: ActionItem): string => (typeof item.itemTitle === "string" ? item.itemTitle : "");
 
@@ -44,7 +43,6 @@ function bucketOf(item: ActionItem): Bucket {
   if (title === "Rename") return "rename";
   if (title === "Star" || title === "Unstar") return "star";
   if (title.startsWith("Move to")) return "move";
-  if (title === "Select") return "select";
   if (title === "Download" || title === "Save to Desktop" || /^(Reveal|Show) in /.test(title)) return "save";
   if (/^(File|Folder|Drive) details$/.test(title)) return "details";
   return "extra";
@@ -78,7 +76,6 @@ export function nestFileMenu(items: ActionItem[]): ActionItem[] {
     ...get("rename"),
     ...get("star"),
     ...get("move"),
-    ...get("select"),
     ...submenu("Save", createElement(Save, { className: "size-4" }), get("save")),
     ...get("extra"),
     ...get("details"),
