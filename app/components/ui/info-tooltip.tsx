@@ -65,7 +65,7 @@ const InfoTooltip = ({
                 onClick={() => void openUrl(learnMoreUrl)}
                 className="font-medium text-drive-accent-link underline underline-offset-2"
               >
-                Learn More
+                Learn more
               </button>
             </>
           )}

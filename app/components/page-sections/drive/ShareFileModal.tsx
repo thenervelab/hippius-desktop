@@ -85,6 +85,7 @@ export default function ShareFileModal() {
           chatPreview={state.chatPreview}
           engagement={state.engagement}
           expiry={state.expiry}
+          autoCopied={flow.autoCopied}
           onCopy={flow.onCopy}
           onOpen={flow.onOpenInBrowser}
           onClose={close}

@@ -37,7 +37,7 @@ const STATUS_CONFIG: Record<string, Config> = {
   // does not fight the green "done" states.
   pending: { dotClass: "text-drive-text-subtle", label: "Pending" },
   // Legacy mid-conversation state, treated like Pending.
-  in_progress: { dotClass: "text-drive-text-subtle", label: "In Progress" },
+  in_progress: { dotClass: "text-drive-text-subtle", label: "In progress" },
   // Resolved and Closed both read as "the ticket is done".
   resolved: { dotClass: "text-drive-success", label: "Resolved" },
   closed: { dotClass: "text-drive-success", label: "Closed" },
