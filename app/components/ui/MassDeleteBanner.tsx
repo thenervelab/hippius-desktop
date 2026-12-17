@@ -131,7 +131,6 @@ function MassDeleteBannerRow({ holdKey, hold }: { holdKey: string; hold: MassDel
         titleId={titleId}
         aria-labelledby={titleId}
         data-mass-delete-banner=""
-        className="mt-2"
         actions={
           progress === null ? (
             <BannerActions

@@ -134,7 +134,7 @@ const StorageOverviewCard: React.FC<{ className?: string }> = ({
               </p>
             </div>
             <Button asLink href={BILLING_ROUTE} variant="accent" size="mini" className="shrink-0">
-              Get Storage
+              Get storage
             </Button>
           </div>
         )}

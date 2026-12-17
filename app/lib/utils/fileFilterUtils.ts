@@ -78,7 +78,7 @@ export function generateActiveFilters(
             1: 'Small (< 1 MB)',
             [1_000_000]: 'Medium (1 MB - 100 MB)',
             [100_000_000]: 'Large (100 MB - 1 GB)',
-            [1_000_000_000]: 'Very Large (> 1 GB)'
+            [1_000_000_000]: 'Very large (> 1 GB)'
         };
 
         fileSizes.forEach(size => {

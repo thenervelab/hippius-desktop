@@ -163,21 +163,21 @@ const TicketsTable: React.FC<TicketsTableProps> = ({
           if (onViewMessages) {
             items.push({
               icon: <Eye className="size-4" />,
-              label: "View Messages",
+              label: "View messages",
               onSelect: () => onViewMessages(ticket),
             });
           }
           if (onCloseTicket && ticket.status !== "closed") {
             items.push({
               icon: <TickSquare className="size-4" />,
-              label: "Close Ticket",
+              label: "Close ticket",
               onSelect: () => onCloseTicket(ticket),
             });
           }
           if (items.length === 0) return null;
           return (
             <div className="flex justify-center">
-              <Menu label="Ticket Options" items={items}>
+              <Menu label="Ticket actions" items={items}>
                 <RowMenuButton name={ticket.subject} />
               </Menu>
             </div>

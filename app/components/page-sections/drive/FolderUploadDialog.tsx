@@ -2,8 +2,8 @@
 
 import React, { useEffect, useState } from "react";
 import { errorMessage } from "@/lib/utils/errorUtils";
-import { AlertCircle, Folder, X } from "lucide-react";
-import { UPLOAD_FOLDER_LABEL } from "./uploadActions";
+import { Folder, FolderPlus } from "lucide-react";
+import { UPLOAD_FOLDER_LABEL, uploadDescription } from "./uploadActions";
 import { toast } from "sonner";
 import { open as openSelection } from "@tauri-apps/plugin-dialog";
 import { invoke } from "@tauri-apps/api/core";
@@ -12,10 +12,9 @@ import { queryClientAtom } from "jotai-tanstack-query";
 import { isNotReady } from "@/lib/utils/dispatchTauriError";
 import { insufficientCreditsDialogOpenAtom } from "@/app/components/page-sections/drive/atoms/query-atoms";
 
-import { Button, Icons } from "@/components/ui";
+import { Button } from "@/components/ui";
 import Dialog from "@/components/ui/Dialog";
-import PrivacyBadge from "@/components/ui/PrivacyBadge";
-import { cn } from "@/lib/utils";
+import PickArea from "@/components/ui/PickArea";
 
 import { useWalletAuth } from "@/app/lib/wallet-auth-context";
 import { getPrivateSyncPath } from "@/lib/utils/syncPathUtils";
@@ -61,7 +60,6 @@ export default function FolderUploadDialog({
   const { checkEligibility } = useCreditCheck();
 
   const [folderPath, setFolderPath] = useState<string>(initialFolderPath ?? "");
-  const [folderError, setFolderError] = useState<string | null>(null);
 
   // When the dialog is opened (or reopened) with a different
   // `initialFolderPath`, replace whatever path was left from a previous
@@ -69,7 +67,6 @@ export default function FolderUploadDialog({
   useEffect(() => {
     if (open && initialFolderPath) {
       setFolderPath(initialFolderPath);
-      setFolderError(null);
     }
   }, [open, initialFolderPath]);
   const [selectedFolderLabel, setSelectedFolderLabel] = useState<string | null>(
@@ -95,7 +92,6 @@ export default function FolderUploadDialog({
 
       if (selectedFolder && typeof selectedFolder === "string") {
         setFolderPath(selectedFolder.trim());
-        setFolderError(null);
         saveLastBrowseDirectory(selectedFolder.trim());
       }
     } catch (error) {
@@ -106,7 +102,6 @@ export default function FolderUploadDialog({
 
   const handleClearSelection = () => {
     setFolderPath("");
-    setFolderError(null);
   };
 
   // Tauri native drag-drop: accept exactly one dropped directory.
@@ -177,7 +172,6 @@ export default function FolderUploadDialog({
             }
 
             setFolderPath(first);
-            setFolderError(null);
             saveLastBrowseDirectory(first);
           },
         );
@@ -199,10 +193,7 @@ export default function FolderUploadDialog({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (!folderPath) {
-      setFolderError("Please select a folder");
-      return;
-    }
+    if (!folderPath) return;
 
     // The drive chosen, so a shared drive is judged on its owner's room.
     if (!(await checkEligibility("folder-upload", selectedFolderLabel))) {
@@ -299,7 +290,6 @@ export default function FolderUploadDialog({
 
   const handleClose = () => {
     setFolderPath("");
-    setFolderError(null);
     setIsDragging(false);
     setSelectedFolderLabel(defaultFolderLabel ?? null);
     setSelectedSyncPath(null);
@@ -312,83 +302,18 @@ export default function FolderUploadDialog({
       onClose={handleClose}
       title={UPLOAD_FOLDER_LABEL}
       layer="gate"
-      size="lg"
+      description={uploadDescription(null)}
     >
-      {/* Section label row — mirrors the AddFile dialog's "Upload File" + Private layout. */}
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-body-03 text-drive-text-muted">
-          Folder Location
-        </span>
-        <PrivacyBadge variant="folder" />
-      </div>
-
-      <form onSubmit={handleSubmit} className="flex flex-col gap-3">
-        {/* Folder dropzone — same styling as AddLocalFolderDialog */}
-        <div className="flex flex-col gap-2">
-          <div
-            className={cn(
-              "rounded-lg border-[1.5px] border-dashed border-drive-border-strong bg-drive-surface transition-colors",
-              isDragging && "border-drive-accent bg-drive-accent-soft",
-              isSubmitting && "opacity-60",
-            )}
-          >
-              {folderPath ? (
-                <div className="flex w-full items-center gap-2 px-3 py-3">
-                  <button
-                    type="button"
-                    onClick={handleSelectFolder}
-                    disabled={isSubmitting}
-                    title="Click to change folder"
-                    className="flex flex-1 min-w-0 items-center gap-3 rounded-md px-2 py-1.5 -mx-2 -my-1.5 text-left transition-colors hover:bg-drive-row-active disabled:cursor-not-allowed disabled:opacity-60"
-                  >
-                    <Folder className="size-5 text-drive-accent flex-shrink-0" />
-                    <p className="font-mono text-body-04 text-drive-text break-all">
-                      {folderPath}
-                    </p>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleClearSelection}
-                    disabled={isSubmitting}
-                    aria-label="Clear selected folder"
-                    title="Clear selection"
-                    className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-md text-drive-text-muted hover:text-drive-text hover:bg-drive-row-active transition-colors disabled:cursor-not-allowed disabled:opacity-60"
-                  >
-                    <X className="size-4" />
-                  </button>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={handleSelectFolder}
-                  disabled={isSubmitting}
-                  className={cn(
-                    "flex w-full flex-col items-center justify-center gap-4 rounded-[8px] px-4 py-[22px] transition-colors",
-                    "hover:bg-drive-row-active",
-                    isSubmitting && "cursor-not-allowed",
-                  )}
-                >
-                  <Icons.FolderPlus className="size-6 text-drive-accent" />
-
-                  <div className="flex flex-col items-center gap-0.5">
-                    <p className="text-body-02 text-drive-text">
-                      Select Folder
-                    </p>
-                    <p className="w-[262px] max-w-full text-center text-body-03 text-drive-text-muted">
-                      Drag and drop or click to add folder here to upload
-                    </p>
-                  </div>
-                </button>
-              )}
-          </div>
-
-          {folderError && (
-            <div className="flex items-center gap-2 text-sm font-medium text-error-70">
-              <AlertCircle className="size-4 !relative" />
-              <span>{folderError}</span>
-            </div>
-          )}
-        </div>
+      <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+        <PickArea
+          icon={folderPath ? Folder : FolderPlus}
+          label="Choose a folder, or drop one here"
+          path={folderPath}
+          onPick={handleSelectFolder}
+          onClear={handleClearSelection}
+          dragging={isDragging}
+          disabled={isSubmitting}
+        />
 
         <SyncFolderSelect
           value={selectedFolderLabel}
@@ -404,11 +329,11 @@ export default function FolderUploadDialog({
           }}
         />
 
-        <div className="flex items-center justify-end gap-2.5">
+        <div className="mt-2 flex items-center justify-end gap-2.5">
           <Button
             type="button"
-            variant="plain"
-            size="compact"
+            variant="secondary"
+            size="xs"
             onClick={handleClose}
             disabled={isSubmitting}
           >
@@ -417,11 +342,11 @@ export default function FolderUploadDialog({
           <Button
             type="submit"
             variant="primary"
-            size="compact"
-            disabled={isSubmitting}
+            size="xs"
+            disabled={!folderPath || isSubmitting}
             loading={isSubmitting}
           >
-            Upload Folder
+            Upload
           </Button>
         </div>
       </form>

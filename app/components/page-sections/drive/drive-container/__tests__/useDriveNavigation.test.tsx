@@ -1,10 +1,12 @@
 import { useRef } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { renderHook } from "@testing-library/react";
+import { act, renderHook } from "@testing-library/react";
+import { getDefaultStore } from "jotai";
 
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
+import { navReclickAtom } from "@/app/components/sidebar/sideBarAtoms";
 import { useDriveNavigation } from "../useDriveNavigation";
 import type { DriveListing } from "../useDriveListing";
 import type { DriveRouteState } from "../useDriveRouteState";
@@ -82,5 +84,20 @@ describe("Show in folder on a Captures page kept in a folder of another drive", 
     router.replace.mockClear();
     rerender({ isNested: false, urlSubFolderPath: "", highlightRequest: null });
     expect(lastFolder()).toBe("Captures");
+  });
+});
+
+describe("a drive opened from Shared, after a click on Shared in the sidebar", () => {
+  const SHARED = { basePath: "/shared-drives", pinned: null, parent: { href: "/shared-drives", label: "Shared" } };
+  const url = { driveRoute: SHARED, basePath: SHARED.basePath, pinned: null, parent: SHARED.parent };
+
+  it("stays open, and closes on the next click", () => {
+    const store = getDefaultStore();
+    store.set(navReclickAtom, { href: "/shared-drives", nonce: 3 });
+    renderHook(useCapturesPage, { initialProps: url as Record<string, unknown> });
+    expect(router.push).not.toHaveBeenCalled();
+    act(() => store.set(navReclickAtom, { href: "/shared-drives", nonce: 4 }));
+    expect(router.push).toHaveBeenCalledWith("/shared-drives");
+    store.set(navReclickAtom, null);
   });
 });

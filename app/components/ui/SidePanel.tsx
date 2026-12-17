@@ -102,7 +102,7 @@ export function SidePanel({
   return (
     <Dialog.Root open={open} onOpenChange={(next) => !next && onClose()}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-[1002] bg-white/72 backdrop-blur-[5.75px] dark:bg-[rgba(4,4,4,0.4)] dark:backdrop-blur-[11.5px] animate-fade-in-0.2" />
+        <Dialog.Overlay className="fixed inset-0 z-[1002] animate-fade-in-0.2 bg-drive-backdrop backdrop-blur-drive" />
         <Dialog.Content
           ref={sheetRef}
           aria-describedby={undefined}
@@ -124,8 +124,8 @@ export function SidePanel({
           }}
           className={cn(
             "fixed bottom-0 right-0 top-0 z-[1003] flex w-full flex-col overflow-hidden font-geist animate-panel-in",
+            "border-l border-drive-border bg-grey-light-200 shadow-overlay dark:bg-black-900",
             sheetClassName,
-            "bg-cover bg-fixed bg-center bg-no-repeat bg-[url('/logged-in-app-background.png')] dark:bg-[url('/logged-in-app-background-dark.png')]",
           )}
         >
           {/* Names the sheet only: the panel draws its own heading. */}
