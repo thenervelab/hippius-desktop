@@ -50,3 +50,15 @@ export function returnFocus(target: HTMLElement | null, event: Event): void {
   event.preventDefault();
   target.focus({ preventScroll: true });
 }
+
+/**
+ * For a menu's `onCloseAutoFocus`: an item that opened a dialog has given the
+ * focus away. Taking it back as the menu fades makes the dialog fetch it
+ * again, with everything in its field selected: typing a new name then
+ * replaced the extension too.
+ */
+export function leaveFocusInDialog(event: Event): boolean {
+  const inDialog = Boolean(document.activeElement?.closest('[role="dialog"], [role="alertdialog"]'));
+  if (inDialog) event.preventDefault();
+  return inDialog;
+}

@@ -115,3 +115,33 @@ describe.each(Object.entries(MENUS))("a dialog opened from %s", (_menu, menu) =>
     expect(document.body.style.pointerEvents).not.toBe("none");
   });
 });
+
+describe("a name field in a dialog opened from a menu", () => {
+  it("keeps what is selected in it when the menu has faded", async () => {
+    function Rename() {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <TableActionMenu dropdownTitle="" items={[{ icon: null, itemTitle: "Rename", onItemClick: () => setOpen(true) }]}>
+            <button>Menu</button>
+          </TableActionMenu>
+          <Dialog open={open} onClose={() => setOpen(false)} title="Rename">
+            <input aria-label="Name" defaultValue="Plan.pdf" />
+          </Dialog>
+        </>
+      );
+    }
+    render(<Rename />);
+    fireEvent.keyDown(screen.getByRole("button", { name: "Menu" }), { key: "Enter" });
+    const list = screen.getByRole("menu");
+    fireEvent.click(screen.getByRole("menuitem", { name: "Rename" }));
+    const field = screen.getByLabelText<HTMLInputElement>("Name");
+    field.focus();
+    field.setSelectionRange(0, 4);
+
+    act(() => void fireEvent(list, Object.assign(new Event("animationend"), { animationName: "exit" })));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    expect(document.activeElement).toBe(field);
+    expect([field.selectionStart, field.selectionEnd]).toEqual([0, 4]);
+  });
+});

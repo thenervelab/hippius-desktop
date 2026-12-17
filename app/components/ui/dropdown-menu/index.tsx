@@ -5,6 +5,7 @@ import * as DropdownMenuPrimitive from "@radix-ui/react-dropdown-menu";
 import { Check, ChevronRight, Circle } from "lucide-react";
 
 import { cn } from "@/lib/utils";
+import { leaveFocusInDialog } from "@/lib/utils/focus-return";
 
 /**
  * The design's item menu: a 220px overlay card, 12px radius, 6px padding and
@@ -106,10 +107,13 @@ DropdownMenuSubContent.displayName =
 const DropdownMenuContent = React.forwardRef<
   React.ElementRef<typeof DropdownMenuPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.Content>
->(({ className, sideOffset = 4, ...props }, ref) => (
+>(({ className, sideOffset = 4, onCloseAutoFocus, ...props }, ref) => (
   <DropdownMenuPrimitive.Portal>
     <DropdownMenuPrimitive.Content
       ref={ref}
+      onCloseAutoFocus={(event) => {
+        if (!leaveFocusInDialog(event)) onCloseAutoFocus?.(event);
+      }}
       sideOffset={sideOffset}
       collisionPadding={COLLISION_PADDING}
       className={cn(
