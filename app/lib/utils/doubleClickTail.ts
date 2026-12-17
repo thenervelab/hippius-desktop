@@ -22,9 +22,11 @@ export function swallowDoubleClickTail() {
     event.stopPropagation();
   };
   const types = ["mousedown", "mouseup", "click", "dblclick"] as const;
+  // Held from the start: the timer may end after the page it was set on.
+  const stopListening = window.removeEventListener.bind(window);
   types.forEach((type) => window.addEventListener(type, swallow, true));
   window.setTimeout(() => {
-    types.forEach((type) => window.removeEventListener(type, swallow, true));
+    types.forEach((type) => stopListening(type, swallow, true));
   }, FOLLOW_UP_WINDOW_MS);
 }
 
