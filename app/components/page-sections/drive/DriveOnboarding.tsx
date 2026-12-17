@@ -44,7 +44,13 @@ import FreshAccountPlans from "./FreshAccountPlans";
 import AddButton, { type AddButtonRef } from "./AddFileButton";
 import usePageContextActions from "@/app/lib/hooks/usePageContextActions";
 import FolderUploadDialog from "./FolderUploadDialog";
-import { toFolderRows, type FolderRow } from "./folder-list/folderRows";
+import {
+  folderRowLabel,
+  folderRowShareTarget,
+  toFolderRows,
+  type FolderRow,
+} from "./folder-list/folderRows";
+import { refuseSharedName } from "./folder-list/refuseSharedName";
 import { useDriveStars } from "./folder-list/useDriveStars";
 import { buildFolderActions } from "./folder-list/buildFolderActions";
 import {
@@ -558,7 +564,7 @@ const DriveOnboarding: React.FC<DriveOnboardingProps> = ({
       // meant a drive synced only from another device -- which is most of
       // them on a second machine -- never had its members counted, so the
       // badge could not appear on the drives most likely to be shared.
-      () => folderRows.filter((r) => !r.ownerSs58).map((r) => r.folderName),
+      () => folderRows.filter((r) => !r.ownerSs58).map(folderRowLabel),
       [folderRows],
     ),
   );
@@ -590,20 +596,12 @@ const DriveOnboarding: React.FC<DriveOnboardingProps> = ({
       star: driveStars,
       // A manager reaches the mint on a drive they do not own; the row's
       // own `ownerSs58` cannot say which member drives those are.
-      role: sharedDriveRoles.get(row.folderName),
+      role: sharedDriveRoles.get(folderRowLabel(row)),
       // Nothing to manage until a drive has been shared, so the first
       // share goes straight to the mint. Once it has members or a live
       // link the row offers Manage access, which opens the panel.
-      onShareDrive: (folder) =>
-        setInviteDialogTarget({
-          label: folder.folderName,
-          folderName: folder.folderName,
-        }),
-      onShareRemoteDrive: (folder) =>
-        setInviteDialogTarget({
-          label: folder.folderName,
-          folderName: folder.folderName,
-        }),
+      onShareDrive: () => setInviteDialogTarget(folderRowShareTarget(row)),
+      onShareRemoteDrive: () => setInviteDialogTarget(folderRowShareTarget(row)),
       onOpen: handleOpenRow,
       onPause: (folder) => setPauseDialog({ open: true, folder }),
       onResume: (folder) => void handleResumeSync(folder),
@@ -643,12 +641,9 @@ const DriveOnboarding: React.FC<DriveOnboardingProps> = ({
         <FolderList
           rolesByLabel={sharedDriveRoles}
           sharingByLabel={ownDriveSharing}
-          onManageAccess={(row) =>
-            setShareDriveTarget({
-              label: row.folderName,
-              folderName: row.folderName,
-            })
-          }
+          onManageAccess={(row) => {
+            if (!refuseSharedName(row)) setShareDriveTarget(folderRowShareTarget(row));
+          }}
           rows={folderRows}
           isLoading={isLoading}
           // Ten a page, like Shared Drives: drives shared with you moved

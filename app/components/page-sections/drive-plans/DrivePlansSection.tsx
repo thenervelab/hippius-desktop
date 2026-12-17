@@ -148,7 +148,9 @@ const DrivePlansSection: FC<{ className?: string }> = ({ className }) => {
       const message =
         "Still confirming on chain. This page will catch up shortly. Refresh if it has not in a minute.";
       if (pendingKind === "plan")
-        setFlow((f) => (f ? { stage: "error", plan: f.plan, message } : f));
+        setFlow((f) =>
+          f ? { stage: "error", plan: f.plan, message, retry: "confirm" } : f,
+        );
       else {
         setConfirmCancel(false);
         toast.info(message);
@@ -176,6 +178,7 @@ const DrivePlansSection: FC<{ className?: string }> = ({ className }) => {
           stage: "error",
           plan,
           message: intentError ?? "The card payment did not go through.",
+          retry: "card",
         });
       setPendingIntent(null);
     }
@@ -228,12 +231,15 @@ const DrivePlansSection: FC<{ className?: string }> = ({ className }) => {
             stage: "error",
             plan,
             message: err.message || "The plan could not be changed.",
+            retry: "balance",
           }),
       },
     );
   };
 
-  const runCardCheckout = (plan: DrivePlan) => {
+  const runCardCheckout = (plan: DrivePlan, again = false) => {
+    // From the error card there is no confirm dialog to show the wait.
+    if (again) setFlow({ stage: "processing", plan });
     cardCheckout.mutate(
       { plan: plan.code as Exclude<DrivePlanCode, "free">, period: "monthly" },
       {
@@ -246,8 +252,11 @@ const DrivePlansSection: FC<{ className?: string }> = ({ className }) => {
           setFlow({ stage: "browser", plan });
           void openUrl(out.checkout_url);
         },
-        onError: (err) =>
-          toast.error(err.message || "Could not start the card payment"),
+        onError: (err) => {
+          const message = err.message || "Could not start the card payment";
+          if (again) setFlow({ stage: "error", plan, message, retry: "card" });
+          else toast.error(message);
+        },
       },
     );
   };
@@ -414,14 +423,26 @@ const DrivePlansSection: FC<{ className?: string }> = ({ className }) => {
           setFlow(null);
         }}
         onRetry={() => {
-          if (!flow) return;
-          const action = actionFor(flow.plan);
+          if (flow?.stage !== "error") return;
+          const { plan, retry } = flow;
+          if (retry === "confirm") {
+            // The write was accepted: sending it again could charge twice.
+            setFlow({ stage: "processing", plan });
+            setPending({ kind: "plan", target: plan.code, startedAt: Date.now() });
+            return;
+          }
+          const action = actionFor(plan);
+          if (retry === "card") {
+            if (action === "subscribe") runCardCheckout(plan, true);
+            else setFlow(null);
+            return;
+          }
           if (
             action === "subscribe" ||
             action === "upgrade" ||
             action === "downgrade"
           )
-            runPlanWrite(flow.plan, action);
+            runPlanWrite(plan, action);
           else setFlow(null);
         }}
         onBack={() => {
