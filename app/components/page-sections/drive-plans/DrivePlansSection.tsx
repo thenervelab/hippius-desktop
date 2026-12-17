@@ -36,6 +36,8 @@ import {
 } from "@/lib/types/drive-plans";
 
 import DriveCancelPlanDialog from "./DriveCancelPlanDialog";
+import DriveSwitchPaymentDialog from "./DriveSwitchPaymentDialog";
+import TopUpDialog from "@/components/page-sections/billing/TopUpDialog";
 import {
   drivePlanAction,
   drivePlanWriteIsSubscribe,
@@ -100,6 +102,9 @@ const DrivePlansSection: FC<{
   const [flow, setFlow] = useState<DrivePlanFlow | null>(null);
   const [rail, setRail] = useState<PaymentRail>("card");
   const [pendingIntent, setPendingIntent] = useState<string | null>(null);
+  // Switch payment, from the held plan's menu, and a Top up opened from it.
+  const [switchOpen, setSwitchOpen] = useState(false);
+  const [topUpUsd, setTopUpUsd] = useState<number | null>(null);
   // The plan a Resume or Keep write is under way for.
   const [keepTarget, setKeepTarget] = useState<string | null>(null);
 
@@ -493,13 +498,14 @@ const DrivePlansSection: FC<{
               onAction={onAction}
               extraFor={(plan) => {
                 const badge = planBadge(subscription, plan, drivePlanAction(subscription, plans, plan), currentAction);
-                // The plan held, paid by card: its menu changes the card.
-                const ownCardPlan =
-                  plan.code === code && currentAction === "cancel" && paysByCard(subscription) && !managedElsewhere;
+                // The plan held: its menu switches how it is paid and, paid
+                // by card, changes the card. Not while a fee is being charged.
+                const ownPlan = plan.code === code && currentAction === "cancel" && !managedElsewhere && !paymentPending;
                 return {
                   badge: badge?.text,
                   badgeTone: badge?.tone,
-                  onUpdateCard: ownCardPlan ? () => void stripe.manage() : undefined,
+                  onSwitchPayment: ownPlan ? () => setSwitchOpen(true) : undefined,
+                  onUpdateCard: ownPlan && paysByCard(subscription) ? () => void stripe.manage() : undefined,
                 };
               }}
             />
@@ -535,6 +541,30 @@ const DrivePlansSection: FC<{
         }}
         onClose={() => setConfirm(null)}
       />
+
+      {currentPlan && currentAction === "cancel" ? (
+        <DriveSwitchPaymentDialog
+          open={switchOpen && topUpUsd === null}
+          onClose={() => setSwitchOpen(false)}
+          to={paysByCard(subscription) ? "credits" : "card"}
+          plan={currentPlan}
+          subscription={subscription}
+          credits={creditsData ? creditsData.planck : null}
+          onTopUp={() => {
+            const price = currentPlan.price_credits_monthly;
+            setTopUpUsd(credits === null ? price : Math.max(price - credits, 0));
+          }}
+          onAddCard={() => void stripe.manage()}
+          addingCard={stripe.isOpeningPortal}
+          onSwitched={(to) => {
+            refresh();
+            toast.success(to === "card" ? "You now pay by card." : "You now pay from your Account Balance.");
+          }}
+        />
+      ) : null}
+      {topUpUsd !== null ? (
+        <TopUpDialog open initialAmountUsd={topUpUsd} onClose={() => setTopUpUsd(null)} />
+      ) : null}
 
       <DriveCancelPlanDialog
         open={confirmCancel}

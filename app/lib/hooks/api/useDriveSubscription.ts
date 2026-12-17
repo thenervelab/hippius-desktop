@@ -5,6 +5,7 @@ import type {
   DriveBillingPeriod,
   DriveCheckoutIntent,
   DriveCheckoutStart,
+  DriveFunding,
   DrivePlanCode,
   DriveSubscription,
 } from "@/lib/types/drive-plans";
@@ -113,5 +114,17 @@ export function useDriveCheckoutIntent(
         return st === "fulfilled" || st === "failed" ? false : pollMs;
       },
     },
+  });
+}
+
+/**
+ * Switch how the plan's renewals are paid: from the balance (`credits`) or
+ * by the card saved at Stripe (`card`). Not a plan change: nothing is bought.
+ */
+export function useSetDriveFunding() {
+  return useInvokeMutation<DriveSubscription, DriveFunding>({
+    command: "set_drive_funding",
+    params: (accountId, funding) => ({ accountId, funding }),
+    invalidateKeys: INVALIDATE,
   });
 }

@@ -42,7 +42,7 @@ const reads = vi.hoisted(() => ({
   refetchPlans: vi.fn(),
 }));
 type Done = { onSuccess?: (out: unknown) => void; onError?: (err: Error) => void };
-const writes = vi.hoisted(() => ({ subscribe: vi.fn(), change: vi.fn(), cancel: vi.fn(), card: vi.fn() }));
+const writes = vi.hoisted(() => ({ subscribe: vi.fn(), change: vi.fn(), cancel: vi.fn(), card: vi.fn(), funding: vi.fn() }));
 vi.mock("@/lib/hooks/api/useDrivePlans", () => ({
   default: () => ({ data: reads.plansFailed ? undefined : plans, isLoading: false, refetch: reads.refetchPlans }),
 }));
@@ -54,6 +54,7 @@ vi.mock("@/lib/hooks/api/useDriveSubscription", () => ({
   useChangeDrivePlan: () => ({ mutate: writes.change, isPending: false }),
   useCancelDriveSubscription: () => ({ mutate: writes.cancel, isPending: false }),
   useStartDriveCardCheckout: () => ({ mutate: writes.card, isPending: false }),
+  useSetDriveFunding: () => ({ mutate: writes.funding, isPending: false }),
   useDriveCheckoutIntent: (id: string | null) => ({ data: id ? reads.intent : undefined }),
 }));
 
