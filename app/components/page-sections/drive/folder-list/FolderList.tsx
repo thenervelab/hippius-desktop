@@ -308,8 +308,8 @@ const FolderList: React.FC<FolderListProps> = ({
                   {markOwned && !row.ownerSs58 && <OwnerChip />}
                   <SharedMark
                     row={row}
-                    role={rolesByLabel?.get(row.folderName)}
-                    sharing={sharingByLabel?.get(row.folderName)}
+                    role={rolesByLabel?.get(folderRowLabel(row))}
+                    sharing={sharingByLabel?.get(folderRowLabel(row))}
                   />
                   <PresenceMark row={row} />
                   <StatusPill row={row} />
@@ -370,8 +370,8 @@ const FolderList: React.FC<FolderListProps> = ({
                 // this account manages. A Viewer or Editor gets the role badge
                 // and nothing to press.
                 (row.ownerSs58
-                  ? rolesByLabel?.get(row.folderName) === "manager"
-                  : isDriveShared(sharingByLabel?.get(row.folderName))) && (
+                  ? rolesByLabel?.get(folderRowLabel(row)) === "manager"
+                  : isDriveShared(sharingByLabel?.get(folderRowLabel(row)))) && (
                   <Button
                     variant="ghost"
                     size="auto"

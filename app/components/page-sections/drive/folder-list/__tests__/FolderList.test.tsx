@@ -83,7 +83,7 @@ describe("shared drives in the list", () => {
   it("marks a drive owned by another account", () => {
     render(
       <FolderList
-        rows={[localRow({ id: "m", folderName: "team-docs", ownerSs58: OWNER })]}
+        rows={[localRow({ id: "team-docs", folderName: "team-docs", ownerSs58: OWNER })]}
       />,
     );
     expect(screen.getByText(/Shared/)).toBeInTheDocument();
@@ -97,7 +97,7 @@ describe("shared drives in the list", () => {
   it("names the role when the membership listing has arrived", () => {
     render(
       <FolderList
-        rows={[localRow({ id: "m", folderName: "team-docs", ownerSs58: OWNER })]}
+        rows={[localRow({ id: "team-docs", folderName: "team-docs", ownerSs58: OWNER })]}
         rolesByLabel={new Map([["team-docs", "manager" as const]])}
       />,
     );
@@ -110,19 +110,42 @@ describe("shared drives in the list", () => {
   it("still marks the drive when its role has not arrived", () => {
     render(
       <FolderList
-        rows={[localRow({ id: "m", folderName: "team-docs", ownerSs58: OWNER })]}
+        rows={[localRow({ id: "team-docs", folderName: "team-docs", ownerSs58: OWNER })]}
         rolesByLabel={new Map()}
       />,
     );
     expect(screen.getByText("Shared")).toBeInTheDocument();
   });
 
-  // The join is by local label, which both sides agree on: a row's folderName
-  // is `sync_paths.label`, and so is a membership's localLabel.
+  // Two synced folders can have one name; only the sync label tells them apart.
+  it("reads each drive's own role and sharing when two drives have one name", () => {
+    const counts = { liveInviteCount: 0, totalInviteCount: 0 };
+    const onManageAccess = vi.fn();
+    render(
+      <FolderList
+        rows={[
+          localRow({ id: "tags", folderName: "tags" }),
+          localRow({ id: "tags-2", folderName: "tags" }),
+        ]}
+        sharingByLabel={
+          new Map([
+            ["tags", { memberCount: 0, ...counts }],
+            ["tags-2", { memberCount: 2, ...counts }],
+          ])
+        }
+        onManageAccess={onManageAccess}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Manage access" }));
+    expect(onManageAccess).toHaveBeenCalledTimes(1);
+    expect(onManageAccess.mock.calls[0][0].id).toBe("tags-2");
+  });
+
+  // The join is by sync label: the row's, and a membership's `localLabel`.
   it("does not borrow another drive's role", () => {
     render(
       <FolderList
-        rows={[localRow({ id: "m", folderName: "team-docs", ownerSs58: OWNER })]}
+        rows={[localRow({ id: "team-docs", folderName: "team-docs", ownerSs58: OWNER })]}
         rolesByLabel={new Map([["a-different-drive", "manager" as const]])}
       />,
     );
@@ -133,7 +156,7 @@ describe("shared drives in the list", () => {
   it("names the owner in the badge tooltip", () => {
     render(
       <FolderList
-        rows={[localRow({ id: "m", folderName: "team-docs", ownerSs58: OWNER })]}
+        rows={[localRow({ id: "team-docs", folderName: "team-docs", ownerSs58: OWNER })]}
       />,
     );
     expect(screen.getByTitle(`Shared with you by ${OWNER}`)).toBeInTheDocument();
@@ -146,7 +169,7 @@ describe("a drive the owner has shared", () => {
   it("says how many people an own drive reached", () => {
     render(
       <FolderList
-        rows={[localRow({ id: "own", folderName: "team-docs" })]}
+        rows={[localRow({ id: "team-docs", folderName: "team-docs" })]}
         sharingByLabel={new Map([["team-docs", { memberCount: 3, liveInviteCount: 0, totalInviteCount: 0 }]])}
       />,
     );
@@ -156,7 +179,7 @@ describe("a drive the owner has shared", () => {
   it("leaves a private own drive unmarked", () => {
     render(
       <FolderList
-        rows={[localRow({ id: "own", folderName: "team-docs" })]}
+        rows={[localRow({ id: "team-docs", folderName: "team-docs" })]}
         sharingByLabel={new Map([["team-docs", { memberCount: 0, liveInviteCount: 0, totalInviteCount: 0 }]])}
       />,
     );
@@ -166,7 +189,7 @@ describe("a drive the owner has shared", () => {
   // Not knowing must not read as "private".
   it("shows nothing while the count is still unknown", () => {
     render(
-      <FolderList rows={[localRow({ id: "own", folderName: "team-docs" })]} />,
+      <FolderList rows={[localRow({ id: "team-docs", folderName: "team-docs" })]} />,
     );
     expect(screen.queryByText(/Shared/)).not.toBeInTheDocument();
   });
@@ -174,7 +197,7 @@ describe("a drive the owner has shared", () => {
   it("prefers the with-me reading on a drive owned by someone else", () => {
     render(
       <FolderList
-        rows={[localRow({ id: "m", folderName: "team-docs", ownerSs58: OWNER })]}
+        rows={[localRow({ id: "team-docs", folderName: "team-docs", ownerSs58: OWNER })]}
         rolesByLabel={new Map([["team-docs", "writer" as const]])}
         sharingByLabel={new Map([["team-docs", { memberCount: 9, liveInviteCount: 0, totalInviteCount: 0 }]])}
       />,
@@ -203,7 +226,7 @@ describe("Manage access on the row", () => {
     const onManageAccess = vi.fn();
     render(
       <FolderList
-        rows={[localRow({ id: "own", folderName: "team-docs" })]}
+        rows={[localRow({ id: "team-docs", folderName: "team-docs" })]}
         sharingByLabel={new Map([["team-docs", { memberCount: 2, liveInviteCount: 0, totalInviteCount: 0 }]])}
         onManageAccess={onManageAccess}
       />,
@@ -218,7 +241,7 @@ describe("Manage access on the row", () => {
   it("stays hidden on a drive nobody has joined", () => {
     render(
       <FolderList
-        rows={[localRow({ id: "own", folderName: "team-docs" })]}
+        rows={[localRow({ id: "team-docs", folderName: "team-docs" })]}
         sharingByLabel={new Map([["team-docs", { memberCount: 0, liveInviteCount: 0, totalInviteCount: 0 }]])}
         onManageAccess={vi.fn()}
       />,
@@ -235,7 +258,7 @@ describe("Manage access on the row", () => {
   it("stays hidden on a drive where only folders are shared", () => {
     render(
       <FolderList
-        rows={[localRow({ id: "own", folderName: "team-docs" })]}
+        rows={[localRow({ id: "team-docs", folderName: "team-docs" })]}
         sharingByLabel={new Map([["team-docs", { memberCount: 0, liveInviteCount: 0, totalInviteCount: 0 }]])}
         onManageAccess={vi.fn()}
       />,
@@ -247,7 +270,7 @@ describe("Manage access on the row", () => {
   it("offers it on a drive with only a whole-drive invite out", () => {
     render(
       <FolderList
-        rows={[localRow({ id: "own", folderName: "team-docs" })]}
+        rows={[localRow({ id: "team-docs", folderName: "team-docs" })]}
         sharingByLabel={new Map([["team-docs", { memberCount: 0, liveInviteCount: 1, totalInviteCount: 1 }]])}
         onManageAccess={vi.fn()}
       />,
@@ -259,7 +282,7 @@ describe("Manage access on the row", () => {
   it("stays hidden on a drive owned by someone else", () => {
     render(
       <FolderList
-        rows={[localRow({ id: "m", folderName: "team-docs", ownerSs58: OWNER })]}
+        rows={[localRow({ id: "team-docs", folderName: "team-docs", ownerSs58: OWNER })]}
         sharingByLabel={new Map([["team-docs", { memberCount: 5, liveInviteCount: 0, totalInviteCount: 0 }]])}
         onManageAccess={vi.fn()}
       />,
@@ -274,7 +297,7 @@ describe("Manage access on the row", () => {
     const onOpenRow = vi.fn();
     render(
       <FolderList
-        rows={[localRow({ id: "own", folderName: "team-docs" })]}
+        rows={[localRow({ id: "team-docs", folderName: "team-docs" })]}
         sharingByLabel={new Map([["team-docs", { memberCount: 1, liveInviteCount: 0, totalInviteCount: 0 }]])}
         onManageAccess={vi.fn()}
         onOpenRow={onOpenRow}
