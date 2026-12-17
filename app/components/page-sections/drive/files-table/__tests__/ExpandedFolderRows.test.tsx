@@ -112,7 +112,7 @@ describe("ExpandedFolderRows", () => {
   it("sorts names as the table does, file2 before file10", () => {
     listing.value = { ...listing.value, data: [file("file10.txt"), file("File1.txt"), file("file2.txt")] };
     const { container } = show({ sortBy: "name", sortDir: "asc" });
-    expect([...container.querySelectorAll("tr")].map((row) => row.querySelector("span")?.textContent)).toEqual([
+    expect([...container.querySelectorAll("tr")].map((row) => /file\d+\.txt/i.exec(row.textContent ?? "")?.[0])).toEqual([
       "File1.txt",
       "file2.txt",
       "file10.txt",
