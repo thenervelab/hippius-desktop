@@ -304,7 +304,7 @@ export function officePreviewFormat(
  */
 const OPENS_IN_ITS_OWN_APP = new Set([
   "zip", "rar", "7z", "tar", "gz", "tgz", "bz2", "xz",
-  "doc", "xls", "ppt", "odt", "ods", "odp", "rtf", "pages", "numbers", "key",
+  "doc", "xls", "ppt", "odt", "ods", "odp", "rtf", "pages", "numbers",
   "mp3", "wav", "aac", "flac", "m4a", "ogg", "aiff",
   "epub", "mobi", "psd", "ai", "eps", "sketch", "fig", "indd",
 ]);

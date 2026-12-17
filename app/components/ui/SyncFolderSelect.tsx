@@ -18,6 +18,17 @@ import { useWalletAuth } from "@/app/lib/wallet-auth-context";
 /** Drives on the account that this computer does not sync. */
 export const REMOTE_UPLOAD_TARGETS_QUERY_KEY = "remoteUploadTargets";
 
+/** The account's drives as the server lists them, for the picker and what asks before it. */
+export function useRemoteUploadTargets(enabled: boolean) {
+  const { polkadotAddress } = useWalletAuth();
+  return useQuery({
+    queryKey: [REMOTE_UPLOAD_TARGETS_QUERY_KEY, polkadotAddress],
+    queryFn: () => listRemoteFolders(polkadotAddress as string),
+    enabled: enabled && Boolean(polkadotAddress),
+    staleTime: 60_000,
+  });
+}
+
 /**
  * Hover text for one option. Names what a remote folder IS rather than
  * what it lacks — the files go straight to the server, which is an
@@ -82,7 +93,6 @@ const SyncFolderSelect: FC<SyncFolderSelectProps> = ({
   // every entry already carries `label + path`.
   const driveStatuses = useAtomValue(driveStatusesAtom);
   const driveStatusesLoaded = useAtomValue(driveStatusesLoadedAtom);
-  const { polkadotAddress } = useWalletAuth();
   const localPaths = useMemo<SyncFolderOption[]>(
     () =>
       Array.from(driveStatuses.entries())
@@ -100,12 +110,7 @@ const SyncFolderSelect: FC<SyncFolderSelectProps> = ({
   // path, so they are absent from the drive-status map entirely. They are
   // still valid upload destinations — the files go straight to the server
   // — so they are fetched separately and listed under their own heading.
-  const { data: remoteFolders } = useQuery({
-    queryKey: [REMOTE_UPLOAD_TARGETS_QUERY_KEY, polkadotAddress],
-    queryFn: () => listRemoteFolders(polkadotAddress as string),
-    enabled: includeRemote && Boolean(polkadotAddress),
-    staleTime: 60_000,
-  });
+  const { data: remoteFolders } = useRemoteUploadTargets(includeRemote);
 
   const remotePaths = useMemo<SyncFolderOption[]>(() => {
     if (!includeRemote || !remoteFolders) return [];
