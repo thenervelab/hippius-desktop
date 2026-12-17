@@ -131,6 +131,9 @@ export function useRecentFiles(filters: RecentFilesFilters, sorting: SortingStat
     enabled: Boolean(polkadotAddress),
     staleTime: 10_000,
     refetchOnWindowFocus: true,
+    // Asked of Rust also without a connection: it answers with an error the
+    // list can show, where a held back question would load for ever.
+    networkMode: "always",
   });
 
   // Files that finish syncing are on the server a moment later. A running sync

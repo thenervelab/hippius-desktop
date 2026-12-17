@@ -19,6 +19,7 @@ import type {
   TrayRowAction,
   TrayRowActionId,
 } from "@/app/lib/tray/trayRowActions";
+import { swallowDoubleClickTail } from "@/app/lib/utils/doubleClickTail";
 
 export const TRAY_ACTION_ICONS: Record<TrayRowActionId, LucideIcon> = {
   preview: Eye,
@@ -78,6 +79,10 @@ export default function TrayRowMenu({
     const y = anchor.y > maxY ? Math.max(EDGE, anchor.y - height) : anchor.y;
     setPosition({ x: Math.min(Math.max(EDGE, anchor.x), maxX), y: Math.min(y, maxY) });
   }, [anchor]);
+
+  // Opened near the window's end, the menu lies over its own button: the
+  // second half of a double click would choose what is under the pointer.
+  useLayoutEffect(() => swallowDoubleClickTail(), []);
 
   useEffect(() => {
     menuRef.current

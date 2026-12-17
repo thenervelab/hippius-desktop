@@ -64,7 +64,7 @@ export default function ResponsiveContent({
                 while the sidebar's gift card is not on screen: one way in
                 at a time. Nothing when the campaign has nothing to say. */}
             {sidebarShowsGiftCard(collapsed, pathname) ? null : (
-              <GoldenHippoBanner className="mx-3 mt-3 shrink-0" />
+              <GoldenHippoBanner className="mx-3 mb-3.5 shrink-0" />
             )}
             {children}
           </div>
