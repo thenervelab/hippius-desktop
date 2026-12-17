@@ -75,7 +75,7 @@ describe("the sidebar's gift card", () => {
     renderSidebar(false);
     const card = screen.getByTestId("golden-hippo-sidebar-card");
     expect(card).toHaveAttribute("data-kind", "ready");
-    expect(card.compareDocumentPosition(screen.getByTestId("sidebar-footer"))).toBe(
+    expect(card.compareDocumentPosition(screen.getByTestId("sidebar-storage"))).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     );
     fireEvent.click(screen.getByRole("button", { name: "Unwrap" }));

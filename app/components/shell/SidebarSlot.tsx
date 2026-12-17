@@ -5,6 +5,7 @@ import { useAtom, useAtomValue } from "jotai";
 import cn from "@/app/lib/utils/cn";
 import Sidebar from "@/components/sidebar";
 import SettingsSidebar from "@/components/sidebar/SettingsSidebar";
+import SidebarFooter from "@/components/sidebar/SidebarFooter";
 import TopBarLogoMenu from "@/components/top-bar/TopBarLogoMenu";
 import { sidebarCollapsedAtom } from "@/components/sidebar/sideBarAtoms";
 import { routeSidebarAtom, type RouteSidebar } from "./routeSidebar";
@@ -87,6 +88,10 @@ type SwapState = { shown: RouteSidebar; leaving: RouteSidebar | null };
  * the main column moves with it by a transform (`MainColumn`), so a collapse
  * never reflows the page on every frame.
  *
+ * The account and the version (`SidebarFooter`) sit at the foot of the
+ * column, under whichever sidebar is shown, and are not part of the swap: they
+ * stay exactly where they are when Settings opens or closes.
+ *
  * A swap keeps the old sidebar mounted for `SIDEBAR_SWAP_MS` while it fades
  * out and the new one fades in after it. Each sidebar is keyed by its name, so the
  * main sidebar keeps its state (open submenus, scroll) across a trip to
@@ -152,6 +157,7 @@ export default function SidebarSlot() {
           );
         })}
       </div>
+      <SidebarFooter collapsed={collapsed} />
     </div>
   );
 }

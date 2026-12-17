@@ -11,7 +11,6 @@ import { useCaptureAvailability } from "@/app/lib/capture/useCaptureAvailability
 import { InView } from "react-intersection-observer";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import cn from "@/app/lib/utils/cn";
-import SidebarFooter from "./SidebarFooter";
 import SidebarNewButton from "./SidebarNewButton";
 import { GoldenHippoSidebarCard } from "@/components/golden-hippo/GoldenHippoBanner";
 import { useGoldenHippo } from "@/components/golden-hippo/GoldenHippoProvider";
@@ -80,8 +79,9 @@ function useCurrentPageInView(
 }
 
 /**
- * The main sidebar: "+ New", the nav sections, the gift card, the storage
- * card and the footer. Search is in the top bar.
+ * The main sidebar: "+ New", the nav sections, the gift card and the storage
+ * card. Search is in the top bar; the account and the version under it belong
+ * to the slot, so they stay put while Settings swaps its sidebar in.
  *
  * It fills the shell's sidebar slot (`components/shell/SidebarSlot`), which
  * owns the column's position, width, the title band above it and the
@@ -186,8 +186,6 @@ const Sidebar: React.FC = () => {
             </div>
 
           <SidebarStorageCard collapsed={collapsed} />
-
-          <SidebarFooter collapsed={collapsed} />
         </div>
       )}
     </InView>

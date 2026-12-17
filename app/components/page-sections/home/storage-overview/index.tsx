@@ -23,8 +23,10 @@ import {
 /**
  * The Overview's storage card: bytes used against the effective capacity (the
  * subscription plan's allowance, or the free tier's when there is no plan),
- * with bars for how full it is and what kind of files fill it. The decision
- * comes from Rust (`get_storage_overview.source`).
+ * and bars for what kind of files fill it. How full the plan is, is the figure
+ * ("180.69 GB of 10 TB used"): a row coloured only as far as the plan is full
+ * shows a big plan with little in it as one coloured bar, and the kinds vanish.
+ * The decision comes from Rust (`get_storage_overview.source`).
  */
 const StorageOverviewCard: React.FC<{ className?: string }> = ({
   className,
@@ -186,7 +188,6 @@ const StorageOverviewCard: React.FC<{ className?: string }> = ({
               isLoading={types.isLoading}
               isError={types.isError}
               ariaLabel={`Files by type. ${overview.freeDisplay} free`}
-              usedShare={overview.usedPending ? 0 : overview.percent / 100}
             />
           </>
         )}
