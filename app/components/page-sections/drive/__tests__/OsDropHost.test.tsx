@@ -4,7 +4,8 @@ import "@testing-library/jest-dom";
 import { Provider, createStore } from "jotai";
 
 // Files dropped on the main window from the OS, on every view that takes
-// them: Recent Files, the drive list and Shared Drives ask which drive;
+// them: Recent Files, the drive list and Shared Drives ask which drive and
+// folder, online or on this computer, with no folder synced here needed;
 // inside a drive (local or remote) and inside its folders the drop goes
 // there. The Tauri webview drop event is mocked; so are the upload dialogs
 // (each has its own tests) and the remote upload calls.
@@ -37,10 +38,36 @@ vi.mock("@/lib/utils/filterDroppedPaths", () => ({
   }),
 }));
 
-vi.mock("@/app/lib/global-atoms/unpinAtoms", async () => {
-  const { atom } = await import("jotai");
-  return { hasConfiguredDrivesAtom: atom(true) };
-});
+// The drives Rust lists for a drop, and the picker (Move to…, in its upload
+// form, which has its own tests): a button per drive, choosing `folder.path`.
+const drives = vi.hoisted(() => ({
+  list: [] as { label: string; name: string; remote: boolean; syncPath: string | null; shared: boolean }[],
+}));
+const folder = vi.hoisted(() => ({ path: "" }));
+const synced = vi.hoisted(() => ({ files: vi.fn(async () => {}), folder: vi.fn(async () => {}) }));
+vi.mock("@/app/lib/drive/uploadDestination", async (actual) => ({
+  ...(await actual<typeof import("@/app/lib/drive/uploadDestination")>()),
+  listUploadDestinations: vi.fn(),
+  addFilesToSyncedDrive: synced.files,
+  addFolderToSyncedDrive: synced.folder,
+}));
+vi.mock("@/app/components/page-sections/drive/move/MoveDialog", () => ({
+  default: (props: {
+    upload: { title: string } | null;
+    target: { label: string };
+    destinations: { label: string }[];
+    onMove: (path: string, name: string, drive: unknown) => void;
+  }) =>
+    props.upload ? (
+      <div role="dialog" aria-label={props.upload.title} data-start={props.target.label}>
+        {props.destinations.map((d) => (
+          <button key={d.label} onClick={() => props.onMove(folder.path, "x", d.label === props.target.label ? null : d)}>
+            {`to ${d.label}`}
+          </button>
+        ))}
+      </div>
+    ) : null,
+}));
 
 const room = vi.hoisted(() => ({ allowed: true, calls: [] as unknown[][] }));
 vi.mock("@/app/lib/hooks/useCreditCheck", () => ({
@@ -55,7 +82,10 @@ vi.mock("@/app/lib/hooks/useCreditCheck", () => ({
 vi.mock("@/app/lib/wallet-auth-context", () => ({
   useWalletAuth: () => ({ polkadotAddress: "5Account" }),
 }));
-vi.mock("@tanstack/react-query", () => ({ useQueryClient: () => ({}) }));
+vi.mock("@tanstack/react-query", () => ({
+  useQueryClient: () => ({}),
+  useQuery: (o: { enabled: boolean }) => ({ data: o.enabled ? drives.list : undefined, isError: false, error: null }),
+}));
 const mutated = vi.hoisted(() => vi.fn(async () => {}));
 vi.mock("@/app/lib/utils/fileMutationEvents", () => ({ notifyFilesMutated: mutated }));
 
@@ -100,7 +130,7 @@ vi.mock("@/app/components/page-sections/drive/FolderUploadDialog", () => ({
     ) : null,
 }));
 
-import OsDropHost from "../OsDropHost";
+import OsDropHost, { NO_DRIVE_FOR_DROP } from "../OsDropHost";
 import { claimOsDrops, registerOsDropTarget, type OsDropTarget } from "@/app/lib/drive/osDrop";
 import { setInAppDragActive } from "@/app/lib/drive-move/inAppDrag";
 import { parkTrayDrop } from "@/app/lib/tray/trayDrop";
@@ -144,6 +174,13 @@ beforeEach(() => {
   toast.error.mockClear();
   toast.info.mockClear();
   toast.warning.mockClear();
+  synced.files.mockClear();
+  synced.folder.mockClear();
+  folder.path = "";
+  drives.list = [
+    { label: "Photos", name: "Photos", remote: true, syncPath: null, shared: false },
+    { label: "default", name: "Hippius", remote: false, syncPath: "/Users/me/Hippius", shared: false },
+  ];
 });
 afterEach(() => {
   cleanups.splice(0).forEach((fn) => fn());
@@ -151,26 +188,67 @@ afterEach(() => {
 });
 
 describe("where no drive is on screen (Recent Files, the drive list, Shared Drives)", () => {
-  it("opens the Upload File dialog with the files and asks which drive", async () => {
+  it("asks where, opening on the drive synced here, and copies the files into the folder picked", async () => {
     onView({ destination: { kind: "choose" }, name: "Drive" });
     await mount();
     await drop(["/Users/me/a.png", "/Users/me/b.pdf"]);
-    const dialog = screen.getByRole("dialog", { name: "Upload File" });
-    expect(dialog).toHaveAttribute("data-paths", "/Users/me/a.png,/Users/me/b.pdf");
-    // No drive preselected: the dialog's drive picker asks.
-    expect(dialog).toHaveAttribute("data-drive", "");
-    expect(room.calls).toEqual([["file-upload", false, null]]);
+    const picker = screen.getByRole("dialog", { name: "Upload 2 files" });
+    expect(picker).toHaveAttribute("data-start", "default");
+    expect(room.calls).toEqual([]);
+    folder.path = "Projects/2026";
+    await act(async () => screen.getByRole("button", { name: "to default" }).click());
+    // The plan is asked about the drive the files go to.
+    expect(room.calls).toEqual([["file-upload", false, "default"]]);
+    expect(synced.files).toHaveBeenCalledWith(
+      expect.objectContaining({ syncPath: "/Users/me/Hippius", subfolder: "Projects/2026", paths: ["/Users/me/a.png", "/Users/me/b.pdf"] }),
+    );
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
-  it("opens the Upload Folder dialog for a dropped folder, still asking which drive", async () => {
+  it("needs no folder synced here: a drive online takes the files straight to the server", async () => {
+    drives.list = [{ label: "Photos", name: "Photos", remote: true, syncPath: null, shared: false }];
+    onView({ destination: { kind: "choose" }, name: "Drive" });
+    await mount();
+    await drop(["/Users/me/a.png"]);
+    expect(screen.getByRole("dialog", { name: 'Upload "a.png"' })).toHaveAttribute("data-start", "Photos");
+    folder.path = "2026";
+    await act(async () => screen.getByRole("button", { name: "to Photos" }).click());
+    expect(remote.files).toHaveBeenCalledWith(
+      expect.objectContaining({ account: "5Account", label: "Photos", parentPath: "2026", paths: ["/Users/me/a.png"] }),
+    );
+    expect(mutated).toHaveBeenCalled();
+    expect(toast.warning).not.toHaveBeenCalled();
+  });
+
+  it("uploads a dropped folder where it is picked, at a drive's top level too", async () => {
     classified.folders = new Set(["/Users/me/Trip"]);
     onView({ destination: { kind: "choose" }, name: "Drive" });
     await mount();
     await drop(["/Users/me/Trip"]);
-    const dialog = screen.getByRole("dialog", { name: "Upload Folder" });
-    expect(dialog).toHaveAttribute("data-path", "/Users/me/Trip");
-    expect(dialog).toHaveAttribute("data-drive", "");
-    expect(room.calls).toEqual([["folder-upload", false, null]]);
+    expect(screen.getByRole("dialog", { name: 'Upload "Trip"' })).toBeInTheDocument();
+    await act(async () => screen.getByRole("button", { name: "to Photos" }).click());
+    expect(room.calls).toEqual([["folder-upload", false, "Photos"]]);
+    expect(remote.folder).toHaveBeenCalledWith(
+      expect.objectContaining({ label: "Photos", parentPath: undefined, folderPath: "/Users/me/Trip" }),
+    );
+  });
+
+  it("uploads nothing when the picked drive has no room", async () => {
+    onView({ destination: { kind: "choose" }, name: "Drive" });
+    await mount();
+    await drop(["/Users/me/a.png"]);
+    room.allowed = false;
+    await act(async () => screen.getByRole("button", { name: "to default" }).click());
+    expect(synced.files).not.toHaveBeenCalled();
+  });
+
+  it("says so when the account has no drive at all", async () => {
+    drives.list = [];
+    onView({ destination: { kind: "choose" }, name: "Drive" });
+    await mount();
+    await drop(["/Users/me/a.png"]);
+    expect(toast.warning).toHaveBeenCalledWith(NO_DRIVE_FOR_DROP);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 });
 
@@ -304,10 +382,7 @@ describe("a drop that cannot upload says why", () => {
     onView({ destination: { kind: "choose" }, name: "Drive" });
     await mount();
     await drop(["/a.png", "/dir"]);
-    expect(screen.getByRole("dialog", { name: "Upload File" })).toHaveAttribute(
-      "data-paths",
-      "/a.png",
-    );
+    expect(screen.getByRole("dialog", { name: 'Upload "a.png"' })).toBeInTheDocument();
     expect(toast.info).toHaveBeenCalledWith(
       'Folders were skipped. Use "Upload Folder" to upload a folder.',
     );
@@ -372,11 +447,6 @@ describe("files dropped on the tray popover", () => {
       onView({ destination: { kind: "choose" }, name: "Drive" });
       await new Promise((r) => setTimeout(r, 0));
     });
-    await vi.waitFor(() =>
-      expect(screen.getByRole("dialog", { name: "Upload File" })).toHaveAttribute(
-        "data-paths",
-        "/Users/me/a.png",
-      ),
-    );
+    await vi.waitFor(() => expect(screen.getByRole("dialog", { name: 'Upload "a.png"' })).toBeInTheDocument());
   });
 });
