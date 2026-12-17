@@ -4,12 +4,15 @@ import { useEffect, useMemo, useRef, useState, type FC, type ReactNode } from "r
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { HardDrive } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import Panel from "@/components/ui/Panel";
+import {
+  PLANS_SECTION_ID,
+  STORAGE_PLAN_HEADING,
+} from "@/components/page-sections/billing/storagePlan";
 import useDrivePlans from "@/lib/hooks/api/useDrivePlans";
 import {
   useCancelDriveSubscription,
@@ -68,7 +71,12 @@ const DrivePlansSection: FC<{
   className?: string;
   /** An info button beside the heading. */
   titleInfo?: ReactNode;
-}> = ({ className, titleInfo }) => {
+  /**
+   * The cards between anything the account must act on and the plans
+   * (usage, balance), as Drive web orders the page.
+   */
+  summary?: ReactNode;
+}> = ({ className, titleInfo, summary }) => {
   const queryClient = useQueryClient();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -325,8 +333,20 @@ const DrivePlansSection: FC<{
 
   return (
     <>
-      <Panel label="Plans" icon={<HardDrive />} info={titleInfo} className={className}>
-        <div className="p-2.5">
+      {summary}
+
+      <section
+        id={PLANS_SECTION_ID}
+        aria-labelledby={`${PLANS_SECTION_ID}-title`}
+        className={cn("flex scroll-mt-4 flex-col gap-3", className)}
+      >
+        <div className="flex items-center gap-1.5">
+          <h2 id={`${PLANS_SECTION_ID}-title`} className={STORAGE_PLAN_HEADING}>
+            Plans
+          </h2>
+          {titleInfo}
+        </div>
+        <div>
           {isPlansLoading || isSubLoading ? (
             <div
               aria-label="Loading plans"
@@ -342,7 +362,10 @@ const DrivePlansSection: FC<{
           ) : !plans || !subscription ? (
             // While the plan the account is on is not known, no plan can be
             // offered: it may be paying for one of these already.
-            <div role="alert" className="flex flex-col items-start gap-2.5 px-0.5 py-2">
+            <div
+              role="alert"
+              className="flex flex-col items-start gap-2.5 rounded-panel border border-dashed border-drive-border p-6"
+            >
               <p className="text-body-03 text-drive-text-muted">
                 {plans ? "Couldn't load your plan right now." : "Couldn't load the plans right now."}
               </p>
@@ -354,7 +377,7 @@ const DrivePlansSection: FC<{
               </Button>
             </div>
           ) : plans.length === 0 ? (
-            <p className="px-0.5 py-2 text-body-03 text-drive-text-muted">
+            <p className="rounded-panel border border-dashed border-drive-border p-6 text-body-03 text-drive-text-muted">
               No plans available right now.
             </p>
           ) : (
@@ -369,7 +392,7 @@ const DrivePlansSection: FC<{
             />
           )}
         </div>
-      </Panel>
+      </section>
 
       <DriveSubscribeDialog
         open={confirm !== null}

@@ -434,6 +434,7 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 
 ### Changed
 
+- **Storage & Plan looks like it does on drive.hippius.com.** How full your plan is sits beside your Account Balance, which says how long it keeps your plan going, then the plans, then your payments with how your plan is paid and when it renews.
 - **Drop files anywhere and choose where they go.** Dropping files or a folder on the Overview, My Drive's list or Shared Drives asks which drive and folder they go to, online or on this computer, then uploads them there. No synced folder is needed.
 - **Upload from the New menu without a synced folder.** Upload files and Upload folder ask which drive and folder, online or on this computer, then let you choose what to upload. Inside a folder they still upload straight into it.
 - **Recent files fits the window.** The Overview shows as many recent files as fit, with no scrolling, and View all opens My Drive.
