@@ -1,12 +1,11 @@
 "use client";
 
 import React from "react";
-import { Folder, FolderPlus, X } from "lucide-react";
+import { Folder, FolderPlus } from "lucide-react";
 
 import Dialog from "@/components/ui/Dialog";
-import IconButton from "@/components/ui/IconButton";
+import PickArea from "@/components/ui/PickArea";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
 import { SYNC_FOLDER_LABEL } from "@/app/components/page-sections/drive/uploadActions";
 import { useClaimOsDrops } from "@/app/lib/drive/useOsDropTarget";
 
@@ -73,48 +72,15 @@ export const AddLocalFolderDialog: React.FC<AddLocalFolderDialogProps> = ({
           </>
         }
       >
-        <div
-          className={cn(
-            "rounded-lg border border-dashed transition-colors",
-            isDragging
-              ? "border-drive-accent bg-drive-accent/5"
-              : "border-drive-border-strong bg-drive-surface",
-            isAdding && "opacity-60",
-          )}
-        >
-          {selectedPath ? (
-            <div className="flex min-h-[52px] items-center gap-1 py-2 pl-3 pr-2">
-              <button
-                type="button"
-                onClick={handleSelectFolder}
-                disabled={isAdding}
-                title="Choose another folder"
-                className="flex min-w-0 flex-1 items-center gap-2.5 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent/40 disabled:cursor-not-allowed"
-              >
-                <Folder aria-hidden className="size-[18px] shrink-0 text-drive-accent-link" strokeWidth={1.75} />
-                <span className="min-w-0 break-all text-body-03 text-drive-text">{selectedPath}</span>
-              </button>
-              <IconButton
-                label="Clear selected folder"
-                size="xs"
-                onClick={handleClearSelection}
-                disabled={isAdding}
-              >
-                <X />
-              </IconButton>
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={handleSelectFolder}
-              disabled={isAdding}
-              className="flex w-full flex-col items-center gap-2 rounded-lg px-4 py-8 text-center transition-colors hover:bg-drive-row-unread focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent/40 disabled:cursor-not-allowed"
-            >
-              <FolderPlus aria-hidden className="size-6 text-drive-accent-link" strokeWidth={1.5} />
-              <span className="text-body-03 text-drive-text">Choose a folder, or drop one here</span>
-            </button>
-          )}
-        </div>
+        <PickArea
+          icon={selectedPath ? Folder : FolderPlus}
+          label="Choose a folder, or drop one here"
+          path={selectedPath}
+          onPick={handleSelectFolder}
+          onClear={handleClearSelection}
+          dragging={isDragging}
+          disabled={isAdding}
+        />
         {hostedBy && <HostedRootNote host={hostedBy} />}
       </Dialog>
 

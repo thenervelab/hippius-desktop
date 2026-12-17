@@ -59,13 +59,10 @@ describe("getNextChargeView", () => {
     }
   });
 
-  // An error resolves to "none" rather than a charge: the storage card
-  // beside it already reports the failure, and a card that invents a
-  // charge is worse than one that stays quiet.
-  it("does not invent a charge when the read failed", () => {
-    expect(
-      getNextChargeView({ showSkeleton: false, source: undefined, plan: null }),
-    ).toEqual({ kind: "none" });
+  it("says neither a charge nor that there is none when the plan was not read", () => {
+    const unread = { showSkeleton: false, source: undefined, plan: null };
+    expect(getNextChargeView({ ...unread, failed: true })).toEqual({ kind: "unknown" });
+    expect(getNextChargeView(unread)).toEqual({ kind: "skeleton" });
   });
 
   // Never flash "None" at an account whose plan is merely still loading.

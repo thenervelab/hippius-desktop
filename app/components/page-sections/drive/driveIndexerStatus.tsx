@@ -21,7 +21,7 @@ export function pickIndexerBannerError(...errors: unknown[]): unknown {
 export const DriveIndexerBanner: FC<{ error: unknown }> = ({ error }) => {
   if (!error) return null;
   return (
-    <Banner tone="danger" role="alert" title="Couldn't load your storage total" className="mb-4">
+    <Banner tone="danger" role="alert" title="Couldn't load your storage total" className="mb-3.5">
       {loadFailureCopy(error)}
     </Banner>
   );
