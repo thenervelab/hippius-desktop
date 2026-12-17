@@ -302,8 +302,8 @@ const FileCard: React.FC<FileCardProps> = ({
 
   const nameClass = cn(
     "line-clamp-2 max-w-[170px] text-center text-body-03 text-drive-text-body",
-    // A long name fills its first line to the end, so its last letters fit the second.
-    Array.from(displayName).length > 30 ? "break-all" : "break-words",
+    // A cut name fills its first line to the end, so its last letters fit the second.
+    displayName === file.name ? "break-words" : "break-all",
   );
   const folderHref =
     pageHref ??
