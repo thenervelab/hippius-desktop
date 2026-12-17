@@ -34,7 +34,6 @@ import TableActionMenu, {
 import { NameCellExpander, NameCellRail } from "./FolderRail";
 import NameCell from "./NameCell";
 import UploaderCell from "./UploaderCell";
-import { isPreviewableFileName } from "@/app/lib/utils/filePreviewType";
 import { sharesPageHref } from "@/app/lib/utils/sharesPageLink";
 import { FolderRowsSkeleton } from "./FilesTableSkeleton";
 import { DateCell, RowMenuButton, SizeCell, typeLabel } from "./rowCells";
@@ -550,9 +549,7 @@ const ExpandedFolderRows: React.FC<ExpandedFolderRowsProps> = ({
             // the viewer's rail and prev/next scoped to the folder the file
             // lives in rather than the page's top-level rows.
             onOpen={
-              isPreviewableFileName(childFile.name)
-                ? () => onSelectFile(childFile, sortedChildRows)
-                : undefined
+              childFile.isFolder ? undefined : () => onSelectFile(childFile, sortedChildRows)
             }
             isFolder={childFile.isFolder}
             source={childFile.source}

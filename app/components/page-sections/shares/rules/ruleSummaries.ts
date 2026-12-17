@@ -128,3 +128,8 @@ export function expirySummary(expiresAt: string | null): RuleSummary {
 export function passwordSummary(on: boolean): RuleSummary {
   return { on, value: on ? PASSWORD_VALUE : PASSWORD_OFF_VALUE };
 }
+
+/** Asked before a rule's editor is left with changes that are not saved. */
+export const DISCARD_QUESTION = "Discard your changes?";
+export const DISCARD_DETAIL = "They haven't been saved.";
+export const DISCARD = "Discard";

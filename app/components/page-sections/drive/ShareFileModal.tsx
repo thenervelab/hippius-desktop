@@ -16,7 +16,10 @@
 
 "use client";
 
+import { useRef } from "react";
+
 import Dialog from "@/components/ui/Dialog";
+import { StepsBackContext, takeStepBack, type StepBack } from "@/components/page-sections/shares/rules/stepBack";
 import { ExistingLinkBody, ExistingLinkSkeleton } from "./ExistingLinkBody";
 import ChoosingBody from "./share-link/ChoosingBody";
 import { dialogTitle } from "./share-link/copy";
@@ -30,6 +33,8 @@ export { PASSWORD_NO_COMMENTS, SWITCHES_NOT_ON } from "./share-link/copy";
 
 export default function ShareFileModal() {
   const flow = useShareFlow();
+  // The finished link's levels: Escape leaves one at a time.
+  const steps = useRef<StepBack[]>([]);
   if (!flow.open) return null;
 
   const { state, choosing, existing, filename, source, close } = flow;
@@ -41,7 +46,12 @@ export default function ShareFileModal() {
       // A Finder click can open this while another dialog is up.
       layer="top"
       open
-      onClose={close}
+      onClose={() => {
+        if (!takeStepBack(steps, true)) close();
+      }}
+      onEscapeKeyDown={(event) => {
+        if (takeStepBack(steps, false)) event.preventDefault();
+      }}
       title={dialogTitle(source.folderKind !== null)}
       // Every other step draws the name itself.
       srDescription={state.kind === "done" ? filename : undefined}
@@ -78,20 +88,22 @@ export default function ShareFileModal() {
         ))}
 
       {state.kind === "done" && (
-        <DoneBody
-          link={state.link}
-          fileName={filename}
-          password={state.link.password}
-          chatPreview={state.chatPreview}
-          engagement={state.engagement}
-          expiry={state.expiry}
-          autoCopied={flow.autoCopied}
-          onCopy={flow.onCopy}
-          onOpen={flow.onOpenInBrowser}
-          onClose={close}
-          onUpgrade={flow.upgrade}
-          onRevoke={flow.onRevoke}
-        />
+        <StepsBackContext.Provider value={steps}>
+          <DoneBody
+            link={state.link}
+            fileName={filename}
+            password={state.link.password}
+            chatPreview={state.chatPreview}
+            engagement={state.engagement}
+            expiry={state.expiry}
+            autoCopied={flow.autoCopied}
+            onCopy={flow.onCopy}
+            onOpen={flow.onOpenInBrowser}
+            onClose={close}
+            onUpgrade={flow.upgrade}
+            onRevoke={flow.onRevoke}
+          />
+        </StepsBackContext.Provider>
       )}
 
       {state.kind === "error" && (
