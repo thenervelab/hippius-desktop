@@ -97,6 +97,16 @@ pub enum AppError {
     #[error("This payment page could not be verified as Stripe's, so it was not opened. Try again, or contact support if this keeps happening.")]
     UntrustedPaymentLink,
 
+    /// A Hippius service could not be reached, or did not answer, after the
+    /// caller's own retries: offline, a dropped connection, a gateway with no
+    /// server behind it. Its own kind (`kind: "ServiceUnavailable"`) whose
+    /// message is the sentence for the page, chosen by the caller (can't be
+    /// reached, or isn't answering), so the page says what went wrong
+    /// instead of a bare "Couldn't load". The cause is logged where it is
+    /// raised.
+    #[error("{0}")]
+    ServiceUnavailable(String),
+
     #[error("{0}")]
     NotReady(NotReadyKind),
 
@@ -496,6 +506,7 @@ impl AppError {
             Self::SessionRejected
             | Self::KeychainUnavailable
             | Self::UntrustedPaymentLink
+            | Self::ServiceUnavailable(_)
             | Self::Db(_)
             | Self::Io(_)
             | Self::Http(_)
@@ -632,6 +643,7 @@ impl Serialize for AppError {
             Self::SessionRejected => "SessionRejected",
             Self::KeychainUnavailable => "KeychainUnavailable",
             Self::UntrustedPaymentLink => "UntrustedPaymentLink",
+            Self::ServiceUnavailable(_) => "ServiceUnavailable",
             Self::NotReady(_) => "NotReady",
             Self::Progress(_) => "Progress",
             Self::Lock(_) => "Lock",
@@ -1120,6 +1132,7 @@ mod tests {
             AppError::SessionRejected,
             AppError::KeychainUnavailable,
             AppError::UntrustedPaymentLink,
+            AppError::ServiceUnavailable("Hippius can't be reached right now.".into()),
             AppError::NotReady(NotReadyKind::ConfigMissing),
             AppError::Progress("tracker".into()),
             AppError::Lock("poisoned".into()),
@@ -1143,6 +1156,7 @@ mod tests {
             "SessionRejected",
             "KeychainUnavailable",
             "UntrustedPaymentLink",
+            "ServiceUnavailable",
             "NotReady",
             "Progress",
             "Lock",

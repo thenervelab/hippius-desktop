@@ -769,19 +769,35 @@
     height: 52px;
   }
 
+  /* Off the picture it is the sidebar's own small icon button: the muted
+     icon colour of the theme (it inherited the page's black ink, which
+     vanished on the dark sidebar), darker under the pointer, with the
+     focus ring every control has. 24px, the least target a control gets. */
   .side .artClose {
     top: 4px;
     right: 4px;
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
     background: transparent;
-    color: inherit;
+    color: var(--drive-icon);
+    transition: background-color 150ms, color 150ms;
   }
 
   .side .artClose:hover {
-    background: rgba(128, 128, 128, 0.18);
+    background: var(--drive-method-hover);
+    color: var(--drive-text);
   }
 
   .side .artClose:focus-visible {
-    outline-color: currentColor;
+    outline: 2px solid var(--drive-accent);
+    outline-offset: 0;
+    color: var(--drive-text);
+  }
+
+  .side .artClose svg {
+    width: 14px;
+    height: 14px;
   }
 
   .sideText {

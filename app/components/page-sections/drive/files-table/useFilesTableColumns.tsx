@@ -9,6 +9,9 @@ import { macosNameCmp } from "@/lib/utils/fileSort";
 import { getFilePartsFromFileName } from "@/lib/utils/getFilePartsFromFileName";
 import { getFileTypeFromExtension } from "@/lib/utils/getTileTypeFromExtension";
 
+import { cn } from "@/lib/utils";
+
+import { FILE_TABLE_META_COLOR } from "./fileTableStyles";
 import { canExpandFolderRow } from "./folderExpansion";
 import { NameCellExpander, NameCellRail } from "./FolderRail";
 import NameCell from "./NameCell";
@@ -129,7 +132,7 @@ export function useFilesTableColumns({
               // No `truncate` here: the label shortens itself in the middle,
               // and an end ellipsis on top of it drew a second "…".
               return (
-                <div className="min-w-0 overflow-hidden whitespace-nowrap text-body-04 text-drive-text-subtle">
+                <div className={cn("min-w-0 overflow-hidden whitespace-nowrap text-body-04", FILE_TABLE_META_COLOR)}>
                   <UploaderCell
                     uploadedBy={file.uploadedBy}
                     uploadedByName={file.uploadedByName}

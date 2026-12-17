@@ -86,7 +86,7 @@ export function useRowDeletion(normalizedSubfolderPath: string) {
 
   // Delete in the row menu: to Trash at once, or a question first where
   // the delete is permanent (`useDeleteMenuAction`).
-  const { run: runDeleteMenu, labelFor: deleteMenuLabelFor } = useDeleteMenuAction();
+  const { run: runDeleteMenu, labelFor: deleteMenuLabelFor, toneFor: deleteMenuToneFor } = useDeleteMenuAction();
   const handleDeleteFile = useCallback(
     (file: FormattedUserFile, parentSubFolderPath?: string) => {
       const parentPath = parentSubFolderPath ?? normalizedSubfolderPath;
@@ -164,6 +164,7 @@ export function useRowDeletion(normalizedSubfolderPath: string) {
     isDeleting,
     isItemDeleting,
     deleteMenuLabelFor,
+    deleteMenuToneFor,
     handleDeleteFile,
     handleDeleteSelectedFiles,
   };

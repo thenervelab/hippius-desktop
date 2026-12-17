@@ -74,11 +74,22 @@ describe("the Overview's two cards", () => {
       .replace(/^\s*\/\/.*$/gm, "");
 
   const storage = read("../storage-overview/index.tsx");
-  const sources = read("../OverviewPanel.tsx");
+  const sources = read("../UploadSources.tsx");
 
   it.each([["storage", storage], ["upload sources", sources]])("gives the %s card the shared frame", (_name, card) => {
     expect(card).toMatch(/"[^"]*flex-col[^"]* rounded-lg border border-drive-border [^"]*shadow-bevel"/);
     expect(card).not.toMatch(/self-start|items-start w-full/);
+  });
+
+  // One frame, one body: the grid gives them one height, and the same
+  // paddings put the two rows of bars level.
+  it("draws the two cards with the same frame and body", () => {
+    const frame = (card: string) => card.match(/"flex w-full flex-col rounded-lg[^"]*"/)?.[0];
+    const body = (card: string) => card.match(/"flex min-h-\[186px\][^"]*"/)?.[0];
+    expect(frame(sources)).toBeDefined();
+    expect(frame(sources)).toBe(frame(storage));
+    expect(body(sources)).toBeDefined();
+    expect(body(sources)).toBe(body(storage));
   });
 
   // The action sits on the figure's own line, which wraps when it has to.

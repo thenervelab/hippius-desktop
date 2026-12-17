@@ -13,6 +13,7 @@ import SharedLinkBadge from "@/components/page-sections/drive/SharedLinkBadge";
 import CaptureInsightsButton from "@/components/page-sections/drive/CaptureInsightsButton";
 import FolderSharingMark from "@/components/page-sections/drive/FolderSharingMark";
 import { StarMark } from "@/components/page-sections/drive/StarMark";
+import { FILE_TABLE_META_COLOR } from "./fileTableStyles";
 import SyncQueueOverallProgress from "@/app/(pages)/SyncQueueOverallProgress";
 import StatusPill from "@/components/ui/StatusPill";
 import CustomTooltip2 from "@/components/ui/CustomTooltip2";
@@ -389,7 +390,7 @@ const NameCell: FC<NameCellProps> = ({
     <span
       data-testid="name-cell-location"
       title={file.location}
-      className="ml-2 min-w-0 max-w-[45%] shrink truncate text-body-04 text-drive-text-subtle"
+      className={cn("ml-2 min-w-0 max-w-[45%] shrink truncate text-body-04", FILE_TABLE_META_COLOR)}
     >
       {file.location}
     </span>
@@ -404,7 +405,7 @@ const NameCell: FC<NameCellProps> = ({
           <Icon className={cn("mr-2 size-4 flex-shrink-0 cursor-pointer", color)} {...folderName} />
           <MiddleTruncatedName
             name={rawName}
-            className="text-body-04 text-drive-text"
+            className="text-body-04 text-drive-text-body"
             textClassName={NAME_OPENS_CLASS}
             action={{ href: folderHref, ...folderName }}
             suffix={
@@ -434,7 +435,7 @@ const NameCell: FC<NameCellProps> = ({
                     />
                   </>
                 )}
-                {file && <StarMark file={file} basePath={subFolderPath} className="ml-1.5" />}
+                {file && <StarMark file={file} basePath={subFolderPath} className="ml-2" />}
               </>
             }
           />
@@ -455,7 +456,7 @@ const NameCell: FC<NameCellProps> = ({
             />
             <MiddleTruncatedName
               name={rawName}
-              className="text-body-04 text-drive-text"
+              className="text-body-04 text-drive-text-body"
               textClassName={fileName && NAME_OPENS_CLASS}
               action={fileName}
               suffix={
@@ -470,7 +471,7 @@ const NameCell: FC<NameCellProps> = ({
                     fileSize={file?.size}
                     className="ml-1.5"
                   />
-                  {file && <StarMark file={file} basePath={subFolderPath} className="ml-1.5" />}
+                  {file && <StarMark file={file} basePath={subFolderPath} className="ml-2" />}
                 </>
               }
             />

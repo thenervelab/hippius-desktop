@@ -48,9 +48,26 @@ describe("a name that two drives have", () => {
     expect([...unclearDriveLabels(["Photos"], online)].sort()).toEqual(["Photos", "Work"]);
   });
 
-  it("says nothing about a file that is in a drive synced here, or in one nobody else is named like", () => {
-    const music = photo({ label: "Music" });
-    expect(withClearDrives([here, music], new Set(["Photos"]))).toEqual([here, music]);
+  it("says nothing about a file that is in a drive synced here", () => {
+    expect(withClearDrives([here], new Set(["Photos"]))).toEqual([here]);
+  });
+
+  // Recent files and search list files of drives not synced here: one named
+  // like no other drive is that drive's, and renames on the server there.
+  it("marks a file of a drive not synced here, named like no other, as that drive's", () => {
+    const music = photo({ label: "Music", source: "" });
+    const [marked] = withClearDrives([music], new Set(["Photos"]));
+    expect(marked).toEqual({ ...music, remoteDriveLabel: "Music" });
+    expect(canRenameFile(marked)).toBe(true);
+    // Not before: a bare search hit names no drive to rename in.
+    expect(canRenameFile(music)).toBe(false);
+  });
+
+  it("never marks a file still syncing into a drive synced here", () => {
+    const pending = photo({ source: "/Users/me/Photos/IMG_1.jpg", syncStatus: "pending" });
+    const [same] = withClearDrives([pending], new Set(["Photos"]));
+    expect(same).toBe(pending);
+    expect(canRenameFile(same)).toBe(false);
   });
 
   it("leaves the online file nothing that could reach the other drive", () => {
@@ -59,6 +76,7 @@ describe("a name that two drives have", () => {
     expect(unclear.label).not.toBe("Photos");
     expect(isSelectableRow(unclear)).toBe(false);
     expect(canRenameFile(unclear)).toBe(false);
+    expect(unclear.remoteDriveLabel).toBeUndefined();
     expect(isViewableFile(unclear)).toBe(false);
   });
 
