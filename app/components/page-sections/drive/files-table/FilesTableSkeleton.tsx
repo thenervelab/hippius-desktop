@@ -79,12 +79,14 @@ export const FolderRowsSkeleton: React.FC<{
   orderedColumnIds: readonly string[];
   /** 0 for the table's own rows, 1 for an open folder's, and so on. */
   level?: number;
+  /** False where the list shows no folder: the bars start where its names do. */
+  showRail?: boolean;
   /**
    * Renders each skeleton `<tr>` (default: a plain one). The expanded
    * folder passes a drop target, so a drop on its loading rows lands in it.
    */
   renderRow?: (row: { key: string; className: string; children: React.ReactNode }) => React.ReactNode;
-}> = ({ rows = 3, orderedColumnIds, level = 0, renderRow = defaultRow }) => (
+}> = ({ rows = 3, orderedColumnIds, level = 0, showRail = true, renderRow = defaultRow }) => (
   <>
     {Array.from({ length: rows }).map((_, rowIndex) =>
       renderRow({
@@ -96,7 +98,7 @@ export const FolderRowsSkeleton: React.FC<{
             <td
               key={columnId}
               className={cn(FILE_TABLE_CELL_CLASS, (columnId === "name" || columnId === "actions") && "p-0")}
-              style={columnId === "name" ? { paddingLeft: nameStartPx(level) } : undefined}
+              style={columnId === "name" ? { paddingLeft: nameStartPx(level, showRail) } : undefined}
             >
               {width ? <Skeleton height="0.5rem" width={width} className={BAR_CLASS} /> : null}
             </td>

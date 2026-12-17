@@ -39,6 +39,7 @@ import { pageFolderHref, useDriveRoute } from "../driveRoute";
 import SelectionActionBar, { type MenuPoint } from "../SelectionActionBar";
 import DriveFileRow, { type DriveRowCtx } from "./DriveFileRow";
 import { FolderRowsSkeleton } from "./FilesTableSkeleton";
+import { listHasFolder } from "./FolderRail";
 import FileTableFrame from "./FileTableFrame";
 import { FILE_TABLE_HEADER_CELL_CLASS, FILE_TABLE_NAME_START_PX } from "./fileTableStyles";
 import { canExpandFolderRow } from "./folderExpansion";
@@ -262,6 +263,11 @@ const FilesTable: FC<FilesTableProps> = memo(
       [setSelectedFile],
     );
 
+    // The chevron's rail before the names only while a folder is on the
+    // list (on this page, as Drive web does): a list of files alone starts
+    // its names at the heading.
+    const showRail = useMemo(() => listHasFolder(files), [files]);
+
     const createTableItems = useRowMenu({
       files,
       allFiles,
@@ -284,6 +290,7 @@ const FilesTable: FC<FilesTableProps> = memo(
         expandedFolders,
         drivePaths,
         enableFolderExpander,
+        showRail,
         toggleFolderExpanded,
         normalizedSubfolderPath,
         handleSetSelectedFile,
@@ -421,9 +428,9 @@ const FilesTable: FC<FilesTableProps> = memo(
                   FILE_TABLE_HEADER_CELL_CLASS,
                   "hover:bg-drive-surface hover:text-drive-text-muted",
                 )}
-                // Past the rail, over the icons.
+                // Past the rail, over the icons; with no rail the cell's padding.
                 style={
-                  header.id === "name" ? { paddingLeft: FILE_TABLE_NAME_START_PX } : undefined
+                  header.id === "name" && showRail ? { paddingLeft: FILE_TABLE_NAME_START_PX } : undefined
                 }
               />
             ))}
@@ -434,6 +441,7 @@ const FilesTable: FC<FilesTableProps> = memo(
         handleResizeStart,
         justResized,
         sorting,
+        showRail,
       ],
     );
 
@@ -570,7 +578,7 @@ const FilesTable: FC<FilesTableProps> = memo(
             {tableBody}
             {/* Placeholder rows while the next remote page is on the wire, in
                 the same body so the stripes carry on. */}
-            {isLoadingMore && <FolderRowsSkeleton rows={3} orderedColumnIds={columnIds} />}
+            {isLoadingMore && <FolderRowsSkeleton rows={3} orderedColumnIds={columnIds} showRail={showRail} />}
           </tbody>
         </FileTableFrame>
         {/* Sentinel element for infinite scroll */}

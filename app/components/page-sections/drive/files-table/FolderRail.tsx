@@ -17,17 +17,30 @@ const SLOT = "flex h-[26px] w-[17px] shrink-0 items-center justify-center";
  * expanded folder alike: the slot (a folder's chevron, or a file's empty one),
  * then the name. `level` moves the whole of
  * it, so chevron, icon and name of a row always share one line.
+ *
+ * `showRail` false: a list with no folder in it (Recent files, most of
+ * Captures) has nothing to open, so there is no slot and the icon starts at
+ * the cell's padding, where the heading's label does.
  */
 export function NameCellRail({
   level = 0,
   rail,
+  showRail = true,
   children,
 }: {
   /** 0 for the table's own rows, 1 for a folder's contents, and so on. */
   level?: number;
   rail?: React.ReactNode;
+  showRail?: boolean;
   children: React.ReactNode;
 }) {
+  if (!showRail) {
+    return (
+      <div className="flex h-[26px] min-w-0 items-center px-2">
+        <div className="min-w-0 flex-1">{children}</div>
+      </div>
+    );
+  }
   return (
     <div
       className="flex h-[26px] min-w-0 items-center gap-2 pr-2"
@@ -39,9 +52,15 @@ export function NameCellRail({
   );
 }
 
+/** Where a name starts in its cell with no rail: the cell's own padding. */
+export const NAME_START_NO_RAIL_PX = 8;
+
 /** Where the name cell's content starts at a level, for a placeholder bar. */
-export const nameStartPx = (level: number) =>
-  FILE_TABLE_NAME_START_PX + level * FILE_TABLE_LEVEL_INDENT_PX;
+export const nameStartPx = (level: number, showRail = true) =>
+  showRail ? FILE_TABLE_NAME_START_PX + level * FILE_TABLE_LEVEL_INDENT_PX : NAME_START_NO_RAIL_PX;
+
+/** Whether a list's names need the chevron's rail: only when it shows a folder. */
+export const listHasFolder = (files: readonly { isFolder?: boolean }[]) => files.some((f) => Boolean(f.isFolder));
 
 /**
  * A folder's chevron: a button where the folder opens in place, a plain mark
