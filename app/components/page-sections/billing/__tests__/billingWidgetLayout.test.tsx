@@ -38,6 +38,19 @@ beforeEach(() => {
 });
 
 describe("billing widget layout", () => {
+  it("says the balance could not be read, with no amount and no date", () => {
+    creditsMocks.useUserCredits.mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      refetch: vi.fn(),
+      dataUpdatedAt: 0,
+    });
+    render(<CreditsWidget />);
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load your balance right now.");
+    expect(screen.getByTestId("account-balance")).toHaveTextContent("---");
+    expect(screen.queryByText(/Last updated/)).toBeNull();
+  });
+
   it("shows the balance as money, when it was read, and Top up", () => {
     render(<CreditsWidget />);
 

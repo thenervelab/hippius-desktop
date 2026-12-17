@@ -59,7 +59,6 @@ export default function CreditsExhaustedBanner() {
     <Banner
       tone="warning"
       title="Account balance too low"
-      className="mt-2"
       actions={
         <Button variant="primary" size="xs" onClick={handleTopUp}>
           Top up

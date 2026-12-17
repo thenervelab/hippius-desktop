@@ -74,9 +74,9 @@ const Banner = forwardRef<HTMLElement, BannerProps>(function Banner(
       {...rest}
     >
       <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-x-4 gap-y-3">
-        {/* Grows from 16rem, so in a narrow column the buttons drop below
+        {/* Grows from 20rem, so in a narrow column the buttons drop below
             the text instead of squeezing it. */}
-        <div className={cn("flex min-w-0 flex-[1_1_16rem] gap-2.5", styles.text)}>
+        <div className={cn("flex min-w-0 flex-[1_1_20rem] gap-2.5", styles.text)}>
           {busy ? (
             <Loader2 aria-hidden className="mt-0.5 size-4 shrink-0 motion-safe:animate-spin" />
           ) : (

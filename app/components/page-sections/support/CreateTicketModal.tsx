@@ -153,7 +153,7 @@ const CreateTicketModal = forwardRef<CreateTicketModalRef, Props>(
             <Button
               type="button"
               variant="secondary"
-              size="compact"
+              size="xs"
               onClick={handleClose}
               disabled={isLoading}
             >
@@ -162,7 +162,7 @@ const CreateTicketModal = forwardRef<CreateTicketModalRef, Props>(
             <Button
               type="button"
               variant="primary"
-              size="compact"
+              size="xs"
               onClick={handleSubmit}
               disabled={isSubmitDisabled}
             >

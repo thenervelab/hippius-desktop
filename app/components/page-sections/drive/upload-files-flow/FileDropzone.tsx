@@ -6,11 +6,11 @@ import {
   useEffect,
   FC,
 } from "react";
+import { FilePlus2 } from "lucide-react";
 import { toast } from "sonner";
 import { open } from "@tauri-apps/plugin-dialog";
 
-import { cn } from "@/lib/utils";
-import { Icons, AbstractIconWrapper } from "@/components/ui";
+import PickArea from "@/components/ui/PickArea";
 import { getLastBrowseDirectory, saveLastBrowseDirectory } from "@/lib/utils/userPreferencesDb";
 import { DROP_UNREADABLE } from "@/app/lib/drive/osDrop";
 import { useClaimOsDrops } from "@/app/lib/drive/useOsDropTarget";
@@ -147,41 +147,12 @@ const FileDropzone: FC<{
   }, [setFiles]);
 
   return (
-    <div
-      className={cn(
-        "w-full h-full rounded-[8px] border p-2 transition-colors duration-200",
-        "border-grey-80 bg-white",
-        "dark:border-[#333] dark:bg-[#171717]",
-        isDragging &&
-          "border-primary-50 dark:border-primary-50 bg-primary-50/5 dark:bg-primary-50/10"
-      )}
-    >
-      <button
-        type="button"
-        onClick={handleSelectFiles}
-        className={cn(
-          "h-full w-full flex flex-col items-center justify-center gap-3 rounded-[8px] border border-dashed px-6 py-6 cursor-pointer transition-colors duration-200",
-          "border-grey-80 bg-white hover:bg-grey-light-300",
-          "dark:border-[#444] dark:bg-[#1e1e1e] dark:hover:bg-[#252525]",
-          isDragging &&
-            "border-primary-50 dark:border-primary-50 bg-primary-50/10"
-        )}
-      >
-        <AbstractIconWrapper
-          transparent
-          className="size-10 text-primary-50"
-          iconGridClassName="text-[#d4e0fb] dark:text-[#2a3a5c]"
-        >
-          <Icons.Box className="relative size-4" />
-        </AbstractIconWrapper>
-
-        <div className="flex flex-col items-center gap-1">
-          <span className="font-geist text-base font-medium leading-[22px] tracking-[-0.32px] text-grey-10 dark:text-white">
-            Drop files here or choose them
-          </span>
-        </div>
-      </button>
-    </div>
+    <PickArea
+      icon={FilePlus2}
+      label="Choose files, or drop them here"
+      onPick={handleSelectFiles}
+      dragging={isDragging}
+    />
   );
 };
 

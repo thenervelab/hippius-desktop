@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { insufficientCreditsDialogOpenAtom } from "@/app/components/page-sections/drive/atoms/query-atoms";
 import type { HostedBy } from "@/app/lib/types/sync-folder";
 import { isNotReady } from "@/app/lib/utils/dispatchTauriError";
+import { errorMessage } from "@/app/lib/utils/errorUtils";
 import { getHcfsConfig, saveHcfsConfig } from "@/app/lib/utils/hcfsConfigUtils";
 import { resolveHostedBy } from "@/app/lib/utils/syncPathUtils";
 import { useWalletAuth } from "@/app/lib/wallet-auth-context";
@@ -183,9 +184,8 @@ export function useAddLocalFolder({
         onClose();
         setInsufficient("folder-sync");
       } else {
-        toast.error(
-          error instanceof Error ? error.message : "Failed to add folder"
-        );
+        // Rust says which folder it clashes with, or why it cannot be read.
+        toast.error(errorMessage(error) || "Failed to add folder");
       }
     } finally {
       setIsAdding(false);

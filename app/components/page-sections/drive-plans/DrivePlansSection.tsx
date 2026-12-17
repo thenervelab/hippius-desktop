@@ -83,7 +83,7 @@ const DrivePlansSection: FC<{
   const [rail, setRail] = useState<PaymentRail>("card");
   const [pendingIntent, setPendingIntent] = useState<string | null>(null);
 
-  const { data: plans, isLoading: isPlansLoading } = useDrivePlans();
+  const { data: plans, isLoading: isPlansLoading, refetch: refetchPlans } = useDrivePlans();
   const {
     data: subscription,
     isLoading: isSubLoading,
@@ -339,21 +339,24 @@ const DrivePlansSection: FC<{
                 />
               ))}
             </div>
-          ) : !plans || plans.length === 0 ? (
-            <p className="px-0.5 py-2 text-body-03 text-drive-text-muted">
-              No plans available right now.
-            </p>
-          ) : !subscription ? (
-            // Which plan the account is on is not known, so no plan can be
+          ) : !plans || !subscription ? (
+            // While the plan the account is on is not known, no plan can be
             // offered: it may be paying for one of these already.
             <div role="alert" className="flex flex-col items-start gap-2.5 px-0.5 py-2">
               <p className="text-body-03 text-drive-text-muted">
-                Couldn&apos;t load your plan right now.
+                {plans ? "Couldn't load your plan right now." : "Couldn't load the plans right now."}
               </p>
-              <Button variant="secondary" size="compact" onClick={() => void refetchSubscription()}>
+              <Button variant="secondary" size="compact" onClick={() => {
+                if (!plans) void refetchPlans();
+                if (!subscription) void refetchSubscription();
+              }}>
                 Try again
               </Button>
             </div>
+          ) : plans.length === 0 ? (
+            <p className="px-0.5 py-2 text-body-03 text-drive-text-muted">
+              No plans available right now.
+            </p>
           ) : (
             <DrivePlansGrid
               plans={visiblePlans}
