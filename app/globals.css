@@ -509,6 +509,11 @@ html {
     border-radius: 20px;
   }
 }
+/* A list that draws only the rows that fit (the Overview's Recent files)
+   has nothing to scroll, so no rail. */
+.files-scroll.files-fit {
+  overflow-y: hidden;
+}
 /* Over a table: the rail starts under the heading, and the line below the
    heading runs the whole width of the panel, gutters and rail included. */
 .files-scroll:has([data-files-table]) {
