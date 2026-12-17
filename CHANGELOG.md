@@ -445,6 +445,7 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 - **Drop files anywhere and choose where they go.** Dropping files or a folder on the Overview, My Drive's list or Shared Drives asks which drive and folder they go to, online or on this computer, then uploads them there. No synced folder is needed.
 - **Upload from the New menu without a synced folder.** Upload files and Upload folder ask which drive and folder, online or on this computer, then let you choose what to upload. Inside a folder they still upload straight into it.
 - **Recent files fits the window.** The Overview shows as many recent files as fit, with no scrolling, and View all opens My Drive.
+- **Captures show their link and Insights as two small icons.** In the list and on the cards, a capture's link and its Insights sit side by side in the same place on every row, with what they say (views, Insights off, no link yet) in their tooltips.
 - The Overview's Upload sources card looks like the storage card beside it: one row of bars for Desktop, Web, Mobile and Other, with each one's number of files.
 - Delete shows red only when it cannot be undone. Move to Trash stays plain, as Undo brings it back.
 - The app version is back at the bottom of the sidebar, under your account.

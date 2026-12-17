@@ -20,6 +20,8 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom";
 
 import NameCell from "./NameCell";
+import { DriveRouteContext, type DriveRoute } from "@/components/page-sections/drive/driveRoute";
+import { CAPTURES_ROUTE } from "@/app/lib/routes";
 import type { FileFailureRecord } from "@/app/lib/types/fileFailure";
 
 // `next/link` reaches for the router context; replacing it with a plain
@@ -388,6 +390,34 @@ describe("NameCell failure lookup", () => {
       />,
     );
     expect(linkLookups).toContainEqual(["badge", "2026-10/Screenshot 2026-10-28 at 16.10.31.png"]);
-    expect(linkLookups).toContainEqual(["insights", "2026-10/Screenshot 2026-10-28 at 16.10.31.png"]);
+    // Off Captures there is no Insights icon at the row's end.
+    expect(linkLookups.some(([kind]) => kind === "insights")).toBe(false);
+  });
+
+  // On Captures the link and its Insights are two icons in one group at the
+  // cell's end, so the link is not drawn after the name as well.
+  it("draws a capture's link and Insights together at the row's end on Captures", () => {
+    linkLookups.length = 0;
+    render(
+      <DriveRouteContext.Provider value={{ basePath: CAPTURES_ROUTE, pinned: null } as unknown as DriveRoute}>
+        <NameCell
+          {...baseProps}
+          rawName="Screenshot 2026-10-28 at 16.10.31.png"
+          actualName="Screenshot 2026-10-28 at 16.10.31.png"
+          label="Hippius Captures"
+          parentSubFolderPath="2026-10"
+          syncStatus="synced"
+        />
+      </DriveRouteContext.Provider>,
+    );
+    const group = screen.getByTestId("capture-link-actions");
+    expect(screen.getByTestId("name-cell-trailing")).toContainElement(group);
+    // One badge per render, from the group only: none after the name.
+    const path = "2026-10/Screenshot 2026-10-28 at 16.10.31.png";
+    const badges = linkLookups.filter(([kind]) => kind === "badge");
+    const insights = linkLookups.filter(([kind]) => kind === "insights");
+    expect(badges.length).toBeGreaterThan(0);
+    expect(badges.length).toBe(insights.length);
+    expect([...badges, ...insights].every(([, p]) => p === path)).toBe(true);
   });
 });

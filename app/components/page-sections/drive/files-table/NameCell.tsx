@@ -10,7 +10,8 @@ import { buildFolderPath } from "@/app/utils/folderPathUtils";
 import MiddleTruncatedName from "@/components/ui/MiddleTruncatedName";
 import type { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
 import SharedLinkBadge from "@/components/page-sections/drive/SharedLinkBadge";
-import CaptureInsightsButton from "@/components/page-sections/drive/CaptureInsightsButton";
+import CaptureLinkActions from "@/components/page-sections/drive/CaptureLinkActions";
+import { CAPTURES_ROUTE } from "@/app/lib/routes";
 import FolderSharingMark from "@/components/page-sections/drive/FolderSharingMark";
 import { StarMark } from "@/components/page-sections/drive/StarMark";
 import { FILE_TABLE_META_COLOR } from "./fileTableStyles";
@@ -306,6 +307,9 @@ const NameCell: FC<NameCellProps> = ({
   const { getParam } = useUrlParams();
   // A folder opens on the page this list is on (Drive, or Captures).
   const driveRoute = useDriveRoute();
+  // On Captures a file's link sits with its Insights at the cell's end
+  // (`CaptureLinkActions`), not after the name.
+  const onCaptures = driveRoute.basePath === CAPTURES_ROUTE;
   const router = useRouter();
   // Folder rows never carry their own sync state — the badge only renders
   // for files, so skip the snapshot subscription work for folders.
@@ -464,13 +468,15 @@ const NameCell: FC<NameCellProps> = ({
                 // its menu does: a row inside a folder carries only its own
                 // name in `actualName`.
                 <>
-                  <SharedLinkBadge
-                    label={label}
-                    actualName={fileRelativePath}
-                    onManageShare={onManageShare}
-                    fileSize={file?.size}
-                    className="ml-1.5"
-                  />
+                  {onCaptures ? null : (
+                    <SharedLinkBadge
+                      label={label}
+                      actualName={fileRelativePath}
+                      onManageShare={onManageShare}
+                      fileSize={file?.size}
+                      className="ml-1.5"
+                    />
+                  )}
                   {file && <StarMark file={file} basePath={subFolderPath} className="ml-2" />}
                 </>
               }
@@ -496,16 +502,13 @@ const NameCell: FC<NameCellProps> = ({
             retrying={retryFile.isPending}
           />
           <div data-testid="name-cell-trailing" className="flex shrink-0 items-center gap-2 empty:hidden">
-            {/* Captures page only: opens the link's Insights. */}
-            <CaptureInsightsButton
+            {/* Captures page only: the link and its Insights, as icons. */}
+            <CaptureLinkActions
               label={label}
               actualName={fileRelativePath}
               fileName={actualName || rawName}
               file={file}
-              collapsible
-              // Smaller than the web app's 30px pill: the rows here are 26px
-              // high, and a taller one is cut by the row below.
-              className="h-[22px] gap-[5px] rounded-[6px] text-[11px] [&_svg]:size-[13px]"
+              onManageShare={onManageShare}
             />
           </div>
         </div>

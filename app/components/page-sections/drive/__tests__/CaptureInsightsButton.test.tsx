@@ -45,7 +45,9 @@ function setup({
   actualName = "Recording.mp4",
   onRowClick = vi.fn(),
   size,
+  variant,
 }: {
+  variant?: "pill" | "icon";
   basePath?: string;
   caps?: ServerCapabilities;
   actualName?: string;
@@ -61,7 +63,7 @@ function setup({
         <DriveRouteContext.Provider value={{ basePath, pinned: null } as DriveRoute}>
           {/* The row's preview trigger: the button must not open the file. */}
           <div role="presentation" onClick={onRowClick}>
-            <CaptureInsightsButton label="Captures" actualName={actualName} fileName={actualName} file={file} />
+            <CaptureInsightsButton label="Captures" actualName={actualName} fileName={actualName} file={file} variant={variant} />
           </div>
         </DriveRouteContext.Provider>
       </Provider>
@@ -134,6 +136,23 @@ describe("CaptureInsightsButton", () => {
     } finally {
       getUnplacedSharesNamed.mockImplementation(real);
     }
+  });
+
+  // The Captures rows and cards: the chart alone, its words in the tooltip
+  // and the name, which also says which file.
+  it("draws the chart alone in its icon form, named for the file", () => {
+    const { store } = setup({ variant: "icon" });
+    const button = screen.getByRole("button", { name: `${VIEW_INSIGHTS_LABEL} for Recording.mp4` });
+    expect(button).toHaveTextContent(/^$/);
+    expect(button.className).toContain("size-6");
+    fireEvent.click(button);
+    expect(store.get(insightsSheetAtom)).toMatchObject({ shareToken: "new" });
+  });
+
+  it("names a capture with no link in its icon form", () => {
+    setup({ variant: "icon", actualName: "Screenshot.png" });
+    const button = screen.getByRole("button", { name: `${VIEW_INSIGHTS_LABEL} for Screenshot.png, no link yet` });
+    expect(button.querySelector("svg")?.getAttribute("class")).toContain("text-drive-text-muted");
   });
 
   it("is hidden for a file that is not a screenshot or recording", () => {
