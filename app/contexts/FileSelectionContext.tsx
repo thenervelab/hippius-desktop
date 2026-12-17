@@ -21,11 +21,13 @@ interface FileSelectionContextProps {
      * after the user clicks a single descendant.
      */
     removeDescendantsOf: (folder: FormattedUserFile) => void;
+    /** Drops every entry whose row is no longer on screen (`isShown` by key). */
+    keepShown: (isShown: (key: string) => boolean) => void;
     /**
-     * Moves one row to Trash at once. Set by the drive view on screen
-     * (`TrashNowHost`); `null` where there is none.
+     * Moves rows to Trash at once, as one move with one Undo. Set by the drive
+     * view on screen (`TrashNowHost`); `null` where there is none.
      */
-    trashNowRef: MutableRefObject<((file: FormattedUserFile) => void) | null>;
+    trashNowRef: MutableRefObject<((...files: FormattedUserFile[]) => void) | null>;
 }
 
 const FileSelectionContext = createContext<FileSelectionContextProps | undefined>(undefined);
@@ -132,7 +134,14 @@ export const FileSelectionProvider: React.FC<FileSelectionProviderProps> = ({ ch
         setSelectedFiles(prevSelected => removeDescendantsFromSelection(prevSelected, folder));
     }, []);
 
-    const trashNowRef = useRef<((file: FormattedUserFile) => void) | null>(null);
+    const keepShown = useCallback((isShown: (key: string) => boolean) => {
+        setSelectedFiles(prevSelected => {
+            const shown = prevSelected.filter(file => isShown(selectionKey(file)));
+            return shown.length === prevSelected.length ? prevSelected : shown;
+        });
+    }, []);
+
+    const trashNowRef = useRef<((...files: FormattedUserFile[]) => void) | null>(null);
 
     const contextValue = useMemo(() => ({
         selectedFiles,
@@ -145,6 +154,7 @@ export const FileSelectionProvider: React.FC<FileSelectionProviderProps> = ({ ch
         removeFileFromSelection,
         removeFilesFromSelection,
         removeDescendantsOf,
+        keepShown,
         trashNowRef
     }), [
         selectedFiles,
@@ -156,7 +166,8 @@ export const FileSelectionProvider: React.FC<FileSelectionProviderProps> = ({ ch
         addFilesToSelection,
         removeFileFromSelection,
         removeFilesFromSelection,
-        removeDescendantsOf
+        removeDescendantsOf,
+        keepShown
     ]);
 
     return (
