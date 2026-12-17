@@ -57,7 +57,7 @@ beforeEach(() => {
   };
 });
 
-const show = () =>
+const show = (sort: { sortBy?: "name"; sortDir?: "asc" } = {}) =>
   render(
     <FileSelectionProvider>
       <table>
@@ -72,6 +72,7 @@ const show = () =>
             onSelectFile={vi.fn()}
             onOpenRow={vi.fn()}
             renameRow={() => undefined}
+            {...sort}
           />
         </tbody>
       </table>
@@ -106,5 +107,15 @@ describe("ExpandedFolderRows", () => {
     expect(container.querySelectorAll("tr")).toHaveLength(2);
     // Name, Size, Date Added and the menu, as the table's own rows have.
     for (const row of container.querySelectorAll("tr")) expect(row.children).toHaveLength(4);
+  });
+
+  it("sorts names as the table does, file2 before file10", () => {
+    listing.value = { ...listing.value, data: [file("file10.txt"), file("File1.txt"), file("file2.txt")] };
+    const { container } = show({ sortBy: "name", sortDir: "asc" });
+    expect([...container.querySelectorAll("tr")].map((row) => /file\d+\.txt/i.exec(row.textContent ?? "")?.[0])).toEqual([
+      "File1.txt",
+      "file2.txt",
+      "file10.txt",
+    ]);
   });
 });

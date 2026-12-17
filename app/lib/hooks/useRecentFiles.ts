@@ -131,6 +131,9 @@ export function useRecentFiles(filters: RecentFilesFilters, sorting: SortingStat
     enabled: Boolean(polkadotAddress),
     staleTime: 10_000,
     refetchOnWindowFocus: true,
+    // Asked of Rust also without a connection: it answers with an error the
+    // list can show, where a held back question would load for ever.
+    networkMode: "always",
   });
 
   // Files that finish syncing are on the server a moment later. A running sync
@@ -153,12 +156,13 @@ export function useRecentFiles(filters: RecentFilesFilters, sorting: SortingStat
 
   const files = useMemo(() => {
     // An upload between two reads moves the pages by a row: the one that then
-    // comes twice is listed once.
+    // comes twice is listed once. An id is the file's path, so two drives can
+    // have it, also under one name (`unclearDrive.ts`).
     const seen = new Set<string>();
     return (query.data?.pages ?? [])
       .flatMap((page) => page.files)
       .filter((file) => {
-        const key = file.fileId || `${file.label}::${file.actualFileName}`;
+        const key = `${file.label}::${file.source ? "here" : "online"}::${file.fileId || file.actualFileName}`;
         if (file.isFolder || seen.has(key)) return false;
         seen.add(key);
         return true;

@@ -156,7 +156,7 @@ export default function ShareDrivePicker({
               Drive name
             </label>
             <Input
-              fieldSize="compact"
+              fieldSize="dialog"
               ref={nameRef}
               id={nameId}
               type="text"

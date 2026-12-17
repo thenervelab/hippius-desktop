@@ -4,6 +4,7 @@ import React, { type ReactNode, useEffect, useId, useRef } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { swallowDoubleClickTail, useOpensOnOneClick } from "@/lib/utils/doubleClickTail";
 import { focusReturnTarget, returnFocus } from "@/lib/utils/focus-return";
 import { BackgroundContainer } from "@/components/ui/BackgroundContainer";
 import { Decoration } from "@/components/ui/icons";
@@ -125,6 +126,7 @@ export function FramedDialog({
   const bodyId = useId();
   // What opened the dialog, to give the focus back to on close.
   const returnFocusTo = useRef<HTMLElement | null>(null);
+  useOpensOnOneClick(open);
   const token = size ? FRAMED_DIALOG_SIZES[size] : null;
   const maxWidth = token?.shell ?? maxWidthProp;
   const headerLayout =
@@ -174,7 +176,10 @@ export function FramedDialog({
             returnFocusTo.current = focusReturnTarget();
             onOpenAutoFocus?.(event);
           }}
-          onCloseAutoFocus={(event) => returnFocus(returnFocusTo.current, event)}
+          onCloseAutoFocus={(event) => {
+            swallowDoubleClickTail();
+            returnFocus(returnFocusTo.current, event);
+          }}
           onPointerDownOutside={
             preventClose ? (e) => e.preventDefault() : undefined
           }

@@ -4,6 +4,7 @@ import * as RadixDialog from "@radix-ui/react-dialog";
 import { useEffect, useRef, type ComponentPropsWithoutRef, type ReactNode } from "react";
 
 import { focusFirstField } from "@/components/ui/FloatingPanel";
+import { swallowDoubleClickTail, useOpensOnOneClick } from "@/lib/utils/doubleClickTail";
 import { focusReturnTarget, returnFocus } from "@/lib/utils/focus-return";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -146,6 +147,7 @@ export default function Dialog({
   const bodyRef = useRef<HTMLDivElement>(null);
   // What opened the dialog, to give the focus back to on close.
   const returnFocusTo = useRef<HTMLElement | null>(null);
+  useOpensOnOneClick(open);
 
   // iOS moves the layout viewport when the keyboard opens; sizing the layer
   // to the visual viewport keeps the card above the keyboard and centred.
@@ -190,7 +192,10 @@ export default function Dialog({
             onOpenAutoFocus?.(event);
             if (!event.defaultPrevented) focusFirstField(event, bodyRef.current);
           }}
-          onCloseAutoFocus={(event) => returnFocus(returnFocusTo.current, event)}
+          onCloseAutoFocus={(event) => {
+            swallowDoubleClickTail();
+            returnFocus(returnFocusTo.current, event);
+          }}
           onEscapeKeyDown={onEscapeKeyDown}
           {...(subtitle || description || srDescription ? {} : { "aria-describedby": undefined })}
         >

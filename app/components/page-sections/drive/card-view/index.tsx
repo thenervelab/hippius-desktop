@@ -47,7 +47,7 @@ import { useCopyLinkItem } from "../useCopyExistingLink";
 import { linkPathFor } from "../existingLink";
 import SelectionActionBar, { type MenuPoint } from "../SelectionActionBar";
 import TableActionMenu, { menuGroups } from "@/app/components/ui/alt-table/TableActionMenu";
-import { editImageItems } from "../fileMenuItems";
+import { editImageItems, unclearDriveItems } from "../fileMenuItems";
 import { useCaptureAvailability } from "@/app/lib/capture/useCaptureAvailability";
 import MoveCard from "../move/MoveCard";
 import { useDriveMove } from "../move/DriveMoveProvider";
@@ -264,9 +264,7 @@ const CardView: FC<CardViewProps> = ({
                 ? () => {
                     if (folderUrl) router.push(folderUrl);
                   }
-                : isPreviewableFileName(file.name)
-                  ? () => setSelectedFile?.(file)
-                  : undefined;
+                : () => setSelectedFile?.(file);
               const mayRename =
                 !file.isDriveRoot &&
                 offersWriteAction(file, memberDriveLabels, writableMemberDriveLabels) &&
@@ -305,7 +303,7 @@ const CardView: FC<CardViewProps> = ({
                         onOpenChange={(open) =>
                           setOpenMenuKey(open ? cardKey : null)
                         }
-                        items={file.isDriveRoot
+                        items={unclearDriveItems(file) ?? (file.isDriveRoot
                           ? // A whole drive's card (Starred): open and star
                             // only; its source is the drive's sync root.
                             menuGroups(
@@ -613,7 +611,7 @@ const CardView: FC<CardViewProps> = ({
                                   },
                                 ]),
                             ],
-                          )}
+                          ))}
                       >
                         <IconButton
                           label={file.isFolder ? "Folder options" : "File options"}

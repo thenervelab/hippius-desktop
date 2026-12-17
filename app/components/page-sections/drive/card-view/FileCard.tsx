@@ -307,7 +307,16 @@ const FileCard: React.FC<FileCardProps> = ({
   );
   const folderHref =
     pageHref ??
-    `${basePath}?folderCid=${file.arionHash}&folderName=${encodeURIComponent(file.name)}&folderActualName=${encodeURIComponent(file.actualFileName ?? "")}&mainFolderCid=${encodeURIComponent(newMainFolderHash)}&mainFolderActualName=${encodeURIComponent(newMainFolder)}&subFolderPath=${encodeURIComponent(newSubFolderPath)}&folderSource=${file.source}&mainReqHash=${file.mainReqHash}`;
+    `${basePath}?${new URLSearchParams({
+      folderCid: file.arionHash ?? "",
+      folderName: file.name,
+      folderActualName: file.actualFileName ?? "",
+      mainFolderCid: newMainFolderHash ?? "",
+      mainFolderActualName: newMainFolder ?? "",
+      subFolderPath: newSubFolderPath ?? "",
+      folderSource: file.source ?? "",
+      mainReqHash: file.mainReqHash ?? "",
+    })}`;
   const folderName = nameActivation(() => router.push(folderHref));
   const openName = onOpen ? nameActivation(onOpen) : undefined;
   const nameOpens = "cursor-pointer decoration-1 underline-offset-2 hover:underline focus-visible:underline outline-none";
