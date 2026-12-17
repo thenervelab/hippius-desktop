@@ -23,7 +23,6 @@ export default function MigrationBanner() {
     <Banner
       tone="info"
       busy
-      className="mt-2"
       title={
         <span className="flex items-center justify-between gap-3">
           Moving your files...

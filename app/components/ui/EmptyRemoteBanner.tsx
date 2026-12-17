@@ -106,7 +106,6 @@ function EmptyRemoteBannerRow({ drive }: { drive: EmptyRemoteView }) {
         titleId={titleId}
         aria-labelledby={titleId}
         data-empty-remote-banner=""
-        className="mt-2"
         actions={
           drive.confirming ? null : (
             <BannerActions
