@@ -270,7 +270,10 @@ impl ApiClient {
         if !status.is_success() {
             let body = resp.text().await.unwrap_or_default();
             warn!(status = status.as_u16(), "API file request failed");
-            return Err(ApiError::Http { status: status.as_u16(), body });
+            return Err(ApiError::Http {
+                status: status.as_u16(),
+                body,
+            });
         }
         if resp.content_length().is_some_and(|n| n > max_bytes as u64) {
             return Err(ApiError::Other("The file is too large to save.".into()));

@@ -40,7 +40,11 @@ pub fn card_top_up_amount(raw: &str) -> Result<String, AppError> {
         return Err(invalid());
     }
     let dollars: u64 = whole.parse().map_err(|_| invalid())?;
-    let cents_part: u64 = if frac.is_empty() { 0 } else { format!("{frac:0<2}").parse().map_err(|_| invalid())? };
+    let cents_part: u64 = if frac.is_empty() {
+        0
+    } else {
+        format!("{frac:0<2}").parse().map_err(|_| invalid())?
+    };
     let cents = dollars * 100 + cents_part;
     if cents < CARD_TOP_UP_MIN_CENTS {
         return Err(AppError::Validation("A card top up is at least $10.".into()));
@@ -105,7 +109,9 @@ mod tests {
 
     #[test]
     fn refuses_what_stripe_would_and_what_nobody_typed() {
-        for bad in ["9.99", "10000.01", "0", "", "abc", "12.345", "-20", "1e3", "25.", ".5", "20,00", "99999999"] {
+        for bad in [
+            "9.99", "10000.01", "0", "", "abc", "12.345", "-20", "1e3", "25.", ".5", "20,00", "99999999",
+        ] {
             assert!(card_top_up_amount(bad).is_err(), "{bad:?} must be refused");
         }
     }
