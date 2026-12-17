@@ -1,4 +1,5 @@
 import { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
+import { unclearDriveName } from "@/app/lib/drive/unclearDrive";
 import { derivePreviewType, type PreviewType } from "./filePreviewType";
 import { isLocalFile } from "./fileUrlResolver";
 
@@ -33,7 +34,8 @@ export function getViewableFileType(
   file: FormattedUserFile,
   options?: ViewableFileOptions,
 ): ViewableFileType | null {
-  if (file.isFolder) {
+  // Nor a file whose drive is unclear: there is no saying which one to show.
+  if (file.isFolder || unclearDriveName(file) !== null) {
     return null;
   }
 
@@ -66,13 +68,9 @@ export function getViewableFiles(
  * Uses actualFileName if available, otherwise falls back to arionHash + name combination
  * This handles cases where multiple files might have the same Arion Hash
  */
-function getFileIdentifier(file: FormattedUserFile): string {
-  // actualFileName is the most reliable unique identifier
-  if (file.actualFileName) {
-    return file.actualFileName;
-  }
-  // Fallback: combine arionHash and name for uniqueness
-  return `${file.arionHash}:${file.name}`;
+export function getFileIdentifier(file: FormattedUserFile): string {
+  // The drive as well: a list of files from several can hold one path twice.
+  return `${file.label ?? ""}::${file.actualFileName || `${file.arionHash}:${file.name}`}`;
 }
 
 /**

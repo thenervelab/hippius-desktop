@@ -40,7 +40,7 @@ import { useAtomValue, useSetAtom } from "jotai";
 import { toast } from "sonner";
 import { tauriErrorMessage } from "@/lib/utils/dispatchTauriError";
 import { revealMenuLabel } from "@/lib/utils/isMacPlatform";
-import { editImageItems } from "@/app/components/page-sections/drive/fileMenuItems";
+import { editImageItems, unclearDriveItems } from "@/app/components/page-sections/drive/fileMenuItems";
 import { useCaptureAvailability } from "@/app/lib/capture/useCaptureAvailability";
 
 import { useWalletAuth } from "@/app/lib/wallet-auth-context";
@@ -391,7 +391,7 @@ export default function FileContextMenu({
       label={`Actions for ${file.name}`}
       fileMenu
       onClose={onClose}
-      items={menuGroups(openGroup, shareGroup, organizeGroup, localGroup, infoGroup, deleteGroup)}
+      items={unclearDriveItems(file) ?? menuGroups(openGroup, shareGroup, organizeGroup, localGroup, infoGroup, deleteGroup)}
     />
   );
 }

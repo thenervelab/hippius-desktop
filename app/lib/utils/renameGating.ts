@@ -1,4 +1,5 @@
 import type { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
+import { unclearDriveName } from "@/app/lib/drive/unclearDrive";
 import { isCloudOnlyRow } from "@/app/lib/utils/cloudOnly";
 import { remoteLabelFromSource } from "@/app/lib/utils/remoteSource";
 
@@ -34,7 +35,7 @@ export function remoteDriveLabel(file: FormattedUserFile): string | null {
  *   that never set one) stays renameable.
  */
 export function canRenameFile(file: FormattedUserFile): boolean {
-  if (!file.isAssigned) return false;
+  if (!file.isAssigned || unclearDriveName(file) !== null) return false;
   if (file.syncStatus !== undefined && file.syncStatus !== "synced") return false;
   if (isCloudOnlyRow(file)) {
     // A row inside a REMOTE drive we are browsing knows which drive it
