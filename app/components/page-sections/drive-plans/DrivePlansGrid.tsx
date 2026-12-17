@@ -5,7 +5,7 @@ import type { FC } from "react";
 import type { DrivePlan } from "@/lib/types/drive-plans";
 import { cn } from "@/lib/utils";
 
-import DrivePlanCard, { type DrivePlanAction } from "./DrivePlanCard";
+import DrivePlanCard, { type DrivePlanAction, type DrivePlanCardProps } from "./DrivePlanCard";
 
 /**
  * The row of plan cards, shared by the plans page and the empty Drive so
@@ -23,6 +23,11 @@ const DrivePlansGrid: FC<{
   disabled?: boolean;
   currentCode: string;
   onAction: (plan: DrivePlan, action: DrivePlanAction) => void;
+  /** More for one card: its pill, its menu's Switch payment and Update card. */
+  extraFor?: (
+    plan: DrivePlan,
+    action: DrivePlanAction,
+  ) => Pick<DrivePlanCardProps, "badge" | "badgeTone" | "onSwitchPayment" | "onUpdateCard">;
   className?: string;
 }> = ({
   plans,
@@ -32,6 +37,7 @@ const DrivePlansGrid: FC<{
   disabled,
   currentCode,
   onAction,
+  extraFor,
   className,
 }) => (
   <div
@@ -51,12 +57,14 @@ const DrivePlansGrid: FC<{
         <DrivePlanCard
           key={plan.code}
           plan={plan}
+          plans={plans}
           action={action}
           isCurrent={plan.code === currentCode}
           isBusy={busyPlanCode === plan.code}
           disabled={disabled && busyPlanCode !== plan.code}
           disabledReason={disabledReasonFor?.(plan, action)}
           onAction={() => onAction(plan, action)}
+          {...extraFor?.(plan, action)}
         />
       );
     })}

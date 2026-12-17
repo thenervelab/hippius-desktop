@@ -18,7 +18,6 @@ import { useWalletAuth } from "@/app/lib/wallet-auth-context";
 import { getPrivateSyncPath } from "@/lib/utils/syncPathUtils";
 import { getFullPath } from "@/app/utils/folderPathUtils";
 import { DRIVE_STORAGE_STATS_QUERY_KEY } from "@/app/lib/hooks/api/useDriveStorageStats";
-import { hasConfiguredDrivesAtom } from "@/app/lib/global-atoms/unpinAtoms";
 import {
     getLastBrowseDirectory,
     saveLastBrowseDirectory,
@@ -56,7 +55,6 @@ export default function FolderToFolderUploadDialog({
 }: Props) {
     const { polkadotAddress } = useWalletAuth();
     const queryClient = useAtomValue(queryClientAtom);
-    const hasConfiguredDrives = useAtomValue(hasConfiguredDrivesAtom);
     const { checkEligibility } = useCreditCheck();
     const setInsufficient = useSetAtom(insufficientCreditsDialogOpenAtom);
 
@@ -98,13 +96,6 @@ export default function FolderToFolderUploadDialog({
 
         if (!(await checkEligibility("folder-upload", driveLabel))) {
             handleClose();
-            return;
-        }
-
-        if (!hasConfiguredDrives) {
-            toast.warning(
-                "Set up a sync folder in Settings → Synced folders before uploading."
-            );
             return;
         }
 

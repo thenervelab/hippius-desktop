@@ -247,9 +247,17 @@ describe("tray file actions in the main window", () => {
     expect(toastError).toHaveBeenCalledWith(TRAY_RENAME_NOT_ALLOWED);
   });
 
-  it("refuses Rename for a file with no copy here, with the Drive's reason", async () => {
+  // A file of a drive not synced here, named like no other drive: the
+  // rename goes to the server, as in a drive browsed from it.
+  it("opens Rename for a file of a drive not synced here", async () => {
     const store = mount();
     await send({ action: "rename", file: file({ source: "" }) });
+    expect(store.get(renameModalFileAtom)).toMatchObject({ name: "report.pdf", remoteDriveLabel: "Docs" });
+  });
+
+  it("refuses Rename for a file still syncing here, with the Drive's reason", async () => {
+    const store = mount();
+    await send({ action: "rename", file: file({ syncStatus: "pending" }) });
     expect(store.get(renameModalFileAtom)).toBeNull();
     expect(toastError).toHaveBeenCalledWith(RENAME_DISABLED_TOOLTIP);
   });

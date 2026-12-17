@@ -1,9 +1,8 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
-import { useAtomValue, useSetAtom, useStore } from "jotai";
+import type { ReactNode } from "react";
+import { useSetAtom, useStore } from "jotai";
 import { FolderPlus, FolderUp, Lock, Upload } from "lucide-react";
-import { toast } from "sonner";
 
 import {
   DropdownMenu,
@@ -14,28 +13,24 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import NewMenuCapture from "./NewMenuCapture";
-import FolderUploadDialog from "@/components/page-sections/drive/FolderUploadDialog";
 import {
   newFolderTargetAtom,
   pageContextActionsAtom,
 } from "@/app/lib/global-atoms/contextMenuAtoms";
-import { hasConfiguredDrivesAtom } from "@/app/lib/global-atoms/unpinAtoms";
-import { requestUploadDialog } from "@/app/lib/drive/uploadDialogRequest";
+import { requestUploadDialog, requestUploadPicker } from "@/app/lib/drive/uploadDialogRequest";
 import { useCreditCheck } from "@/app/lib/hooks/useCreditCheck";
 import { cn } from "@/app/lib/utils";
-
-const NO_DRIVE_TO_UPLOAD_TO =
-  "Set up a sync folder in Settings → Synced folders before uploading.";
 
 /**
  * The "+ New" menu: a new folder, or an upload of files or of a folder.
  *
  * With a folder open, all three go into it: they run what that page
  * registered in `pageContextActionsAtom`, as the right-click menu does. With
- * no folder open, or one this account may not add to, they ask which drive:
- * New folder through the shared dialog (`newFolderTargetAtom`), Upload files
- * through the mounted upload host (`requestUploadDialog`), and Upload folder
- * through `FolderUploadDialog`, after its checks.
+ * no folder open, or one this account may not add to, they ask where: New
+ * folder through the shared dialog (`newFolderTargetAtom`), the uploads
+ * through the upload picker (`requestUploadDialog`, `requestUploadPicker`):
+ * every drive online or synced here, then a folder in it. No upload needs a
+ * folder synced on this computer.
  *
  * `variant="full"` (the sidebar's) groups the same items under CREATE and
  * UPLOAD, adds CAPTURE where this platform can capture, and ends on the
@@ -58,9 +53,7 @@ export default function NewMenu({
 }) {
   const setNewFolderTarget = useSetAtom(newFolderTargetAtom);
   const store = useStore();
-  const hasConfiguredDrives = useAtomValue(hasConfiguredDrivesAtom);
   const { requireUploadRoom } = useCreditCheck();
-  const [folderUploadOpen, setFolderUploadOpen] = useState(false);
 
   /**
    * The page's actions for the folder on screen. Read on choosing an item
@@ -99,11 +92,7 @@ export default function NewMenu({
       return;
     }
     if (!(await requireUploadRoom("folder-upload"))) return;
-    if (!hasConfiguredDrives) {
-      toast.warning(NO_DRIVE_TO_UPLOAD_TO);
-      return;
-    }
-    setFolderUploadOpen(true);
+    requestUploadPicker("folder");
   };
 
   return (
@@ -146,11 +135,6 @@ export default function NewMenu({
           )}
         </DropdownMenuContent>
       </DropdownMenu>
-
-      <FolderUploadDialog
-        open={folderUploadOpen}
-        onClose={() => setFolderUploadOpen(false)}
-      />
     </>
   );
 }

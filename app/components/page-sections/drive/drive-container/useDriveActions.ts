@@ -1,12 +1,11 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
-import { useAtomValue } from "jotai";
 import { toast } from "sonner";
 
-import { hasConfiguredDrivesAtom } from "@/app/lib/global-atoms/unpinAtoms";
 import { DROP_READ_ONLY, resolveDriveDropDestination } from "@/app/lib/drive/osDrop";
 import { useOsDropTarget } from "@/app/lib/drive/useOsDropTarget";
+import { requestUploadPicker } from "@/app/lib/drive/uploadDialogRequest";
 import type { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
 import {
   exportFolderZipToPath,
@@ -14,7 +13,7 @@ import {
 } from "@/app/lib/utils/downloadFolder";
 import { errorMessage } from "@/lib/utils/errorUtils";
 
-import { NO_DRIVE_TO_UPLOAD_TO, type UploadFileHostRef } from "../UploadFileHost";
+import type { UploadFileHostRef } from "../UploadFileHost";
 import type { DriveListing } from "./useDriveListing";
 import type { DriveRouteState } from "./useDriveRouteState";
 import type { DriveSetup } from "./useDriveSetup";
@@ -61,7 +60,6 @@ export function useDriveActions({
   const { openDriveName, openDriveCanWrite, openDriveWriteRefusal } = openDrive;
   const { isStorageFull, requireUploadRoom } = room;
 
-  const hasConfiguredDrives = useAtomValue(hasConfiguredDrivesAtom);
   const uploadFileRef = useRef<UploadFileHostRef>(null);
 
   // Folder upload dialog state (lifted from DriveHeader so context menus can trigger it)
@@ -85,25 +83,39 @@ export function useDriveActions({
     setIsFolderUploadOpen(true);
   }, []);
 
+  // The drive list is on screen rather than a drive: a drop, and the
+  // uploads from its menus, ask where (the upload picker).
+  const dropShowsDriveList =
+    !(isNested || isRemoteRoot || isLocalDriveOpen) ||
+    (showCurrentStartSyncingSelector && !isNested && !isRemoteRoot);
+
   // Context menu handlers. When storage is blocked the menu items are
   // disabled (no dialog). Drag-and-drop still explains via requireUploadRoom.
-  const handleContextUploadFile = useCallback(() => {
+  // On the drive list they open the upload picker (any drive, online or
+  // synced here, then a folder), so none needs a folder synced here; inside
+  // a drive they upload there, as before.
+  const handleContextUploadFile = useCallback(async () => {
     if (isStorageFull) return;
+    if (dropShowsDriveList) {
+      if (!(await requireUploadRoom("file-upload", false))) return;
+      requestUploadPicker("files");
+      return;
+    }
     void uploadFileRef.current?.open();
-  }, [isStorageFull]);
+  }, [isStorageFull, dropShowsDriveList, requireUploadRoom]);
 
   const handleContextAddFolder = useCallback(async () => {
     if (isStorageFull) return;
     if (!(await requireUploadRoom("folder-upload", false, filterDriveLabel))) {
       return;
     }
-    if (!hasConfiguredDrives) {
-      toast.warning(NO_DRIVE_TO_UPLOAD_TO);
+    if (dropShowsDriveList) {
+      requestUploadPicker("folder");
       return;
     }
     setFolderUploadInitialPath(undefined);
     setIsFolderUploadOpen(true);
-  }, [requireUploadRoom, isStorageFull, filterDriveLabel, hasConfiguredDrives]);
+  }, [requireUploadRoom, isStorageFull, filterDriveLabel, dropShowsDriveList]);
 
   // Open the picker here rather than sending the user to Settings.
   //
@@ -160,10 +172,7 @@ export function useDriveActions({
 
   // Where a file dropped from the OS goes on this view (`OsDropHost`).
   // The drive list asks which drive; inside a drive or a folder of one the
-  // drop goes there, local or remote alike.
-  const dropShowsDriveList =
-    !(isNested || isRemoteRoot || isLocalDriveOpen) ||
-    (showCurrentStartSyncingSelector && !isNested && !isRemoteRoot);
+  // drop goes there, local or remote alike. (`dropShowsDriveList` above.)
   const dropLocalLabel = isNested ? (nestedDrive?.label ?? null) : activeSyncFolderLabel;
   const { destination: dropDestination, blockedReason: dropBlockedReason } =
     resolveDriveDropDestination({
