@@ -6,7 +6,8 @@ import { toast } from "sonner";
 import Dialog from "@/components/ui/Dialog";
 import { Button } from "@/components/ui/button";
 import { resumeRecoveryPasswordRotation } from "@/app/lib/utils/recovery";
-import { PasswordField, errMessage } from "./_shared";
+import { errorMessage } from "@/app/lib/utils/errorUtils";
+import { PasswordField } from "./_shared";
 
 interface Props {
   open: boolean;
@@ -50,7 +51,7 @@ const FinishRotationDialog: React.FC<Props> = ({ open, onOpenChange }) => {
       reset();
       onOpenChange(false);
     } catch (err) {
-      setError(errMessage(err));
+      setError(errorMessage(err));
     } finally {
       setSubmitting(false);
     }

@@ -16,7 +16,7 @@
 // the enricher and the live snapshot subscription depend on.
 
 import { describe, it, expect, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom";
 
 import NameCell from "./NameCell";
@@ -39,6 +39,8 @@ vi.mock("next/link", () => ({
     </a>
   ),
 }));
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
 // `useUrlParams` reads from `useSearchParams`/`usePathname` — both unavailable
 // in jsdom without a Next Router. The cell only uses the parameter values
@@ -69,6 +71,9 @@ vi.mock("@/components/page-sections/drive/CaptureInsightsButton", () => ({
     return null;
   },
 }));
+
+// Asks the server who the folder is shared with; not what these tests are about.
+vi.mock("@/components/page-sections/drive/FolderSharingMark", () => ({ default: () => null }));
 
 // The file-status badge subscribes to the sync snapshot. The hook's only
 // job here is to merge the live snapshot status with the static prop —
@@ -130,15 +135,25 @@ vi.mock("@/lib/utils/fileTypeUtils", () => ({
 vi.mock("@/components/ui/MiddleTruncatedName", () => ({
   default: ({
     name,
-    textClassName,
     suffix,
+    action,
   }: {
     name: string;
-    textClassName?: string;
     suffix?: React.ReactNode;
+    action?: { href?: string; onClick: (event: React.MouseEvent) => void };
   }) => (
-    <span className={textClassName}>
-      {name}
+    <span>
+      {action?.href ? (
+        <a href={action.href} onClick={action.onClick}>
+          {name}
+        </a>
+      ) : action ? (
+        <button type="button" onClick={action.onClick}>
+          {name}
+        </button>
+      ) : (
+        <span>{name}</span>
+      )}
       {suffix}
     </span>
   ),
@@ -270,23 +285,35 @@ describe("NameCell sync-status badge", () => {
   });
 });
 
-// A name is underlined under the pointer when clicking it opens something, and
-// the viewer's own classifier decides that.
+// The name and its icon open the file; the rest of the row is for picking it.
 describe("NameCell's name", () => {
-  const nameOf = (props: Partial<React.ComponentProps<typeof NameCell>>) => {
-    render(<NameCell {...baseProps} isPreviewable {...props} />);
-    return screen.getByText(props.rawName ?? baseProps.rawName);
-  };
-
-  it.each(["contract.docx", "budget.xlsx", "deck.pptx", "notes.txt", "photo.png"])("says %s opens", (name) => {
-    expect(nameOf({ rawName: name, actualName: name })).toHaveClass("group-hover:underline");
+  it("opens the file on one click, and leaves a click with a key held to the row", () => {
+    const onOpen = vi.fn();
+    const row = vi.fn();
+    render(
+      <div onClick={row}>
+        <NameCell {...baseProps} onOpen={onOpen} />
+      </div>,
+    );
+    const name = screen.getByRole("button", { name: "photo.jpg" });
+    fireEvent.click(name, { metaKey: true });
+    fireEvent.click(name, { shiftKey: true });
+    expect(onOpen).not.toHaveBeenCalled();
+    expect(row).toHaveBeenCalledTimes(2);
+    fireEvent.click(name);
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    expect(row).toHaveBeenCalledTimes(2);
   });
 
-  it("says nothing for a file with no preview, or while picking rows", () => {
-    expect(nameOf({ rawName: "bundle.zip", actualName: "bundle.zip" })).not.toHaveClass("group-hover:underline");
-    expect(nameOf({ rawName: "photo.png", actualName: "photo.png", isPreviewable: false })).not.toHaveClass(
-      "group-hover:underline",
-    );
+  it("is plain text where there is nothing to open the file in", () => {
+    render(<NameCell {...baseProps} rawName="bundle.zip" actualName="bundle.zip" />);
+    expect(screen.queryByRole("button", { name: "bundle.zip" })).toBeNull();
+    expect(screen.getByText("bundle.zip")).toBeInTheDocument();
+  });
+
+  it("is a link for a folder, to where it opens", () => {
+    render(<NameCell {...baseProps} rawName="Trips" actualName="Trips" isFolder />);
+    expect(screen.getByRole("link", { name: "Trips" }).getAttribute("href")).toMatch(/folderName=Trips/);
   });
 });
 

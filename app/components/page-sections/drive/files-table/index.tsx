@@ -22,6 +22,13 @@ import { useFileSelection } from "@/app/contexts/FileSelectionContext";
 import { fileDetailsPanelAtom } from "@/app/lib/global-atoms/fileDetailsAtoms";
 import { useLoadMoreSentinel } from "@/app/lib/hooks/use-load-more-sentinel";
 import { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
+import { renameModalFileAtom } from "@/app/lib/global-atoms/renameAtoms";
+import { useFolderAggregateSelection } from "@/app/lib/hooks/use-folder-aggregate-selection";
+import { useMemberDriveLabels, useWritableMemberDriveLabels } from "@/app/lib/hooks/useSharedDriveRoles";
+import { RowSelectionArea } from "@/app/lib/selection/RowSelection";
+import { isPreviewableFileName } from "@/app/lib/utils/filePreviewType";
+import { offersWriteAction } from "@/app/lib/utils/folderShareGating";
+import { canRenameFile } from "@/app/lib/utils/renameGating";
 import { isSelectableRow } from "@/app/lib/utils/selectableRow";
 import { useWalletAuth } from "@/app/lib/wallet-auth-context";
 import { generateFolderUrl } from "@/app/utils/folderUrlUtils";
@@ -30,14 +37,12 @@ import * as TableModule from "@/components/ui/alt-table";
 import { cn } from "@/lib/utils";
 
 import { pageFolderHref, useDriveRoute } from "../driveRoute";
-import SelectionActionBar from "../SelectionActionBar";
-import { SelectionHeaderColumn } from "../SelectionColumn";
+import SelectionActionBar, { type MenuPoint } from "../SelectionActionBar";
 import DriveFileRow, { type DriveRowCtx } from "./DriveFileRow";
 import { FolderRowsSkeleton } from "./FilesTableSkeleton";
 import FileTableFrame from "./FileTableFrame";
 import { FILE_TABLE_HEADER_CELL_CLASS, FILE_TABLE_NAME_START_PX } from "./fileTableStyles";
 import { canExpandFolderRow } from "./folderExpansion";
-import { RailCheckbox } from "./FolderRail";
 import { useColumnWidths } from "./useColumnWidths";
 import { useEnrichedFiles } from "./useEnrichedFiles";
 import { useExpandedFolders } from "./useExpandedFolders";
@@ -183,20 +188,22 @@ const FilesTable: FC<FilesTableProps> = memo(
     const driveRoute = useDriveRoute();
     const drivePagePath = driveRoute.basePath;
     const router = useRouter();
-    const { isSelectionMode, selectedFiles } = useFileSelection();
+    const { selectedFiles, replaceSelection } = useFileSelection();
 
     const {
       isDeleting,
       isItemDeleting,
       deleteMenuLabelFor,
       handleDeleteFile,
-      handleSelectRow,
       handleDeleteSelectedFiles,
     } = useRowDeletion(normalizedSubfolderPath);
 
     // Defensive fallback: if no sharedState was passed, dispatch directly to
     // the global file-details atom so the inline panel still opens.
     const setFileDetailsAtom = useSetAtom(fileDetailsPanelAtom);
+    const setRenameModalFile = useSetAtom(renameModalFileAtom);
+    const memberDriveLabels = useMemberDriveLabels();
+    const writableMemberDriveLabels = useWritableMemberDriveLabels();
 
     const { setSelectedFile, handleShowFileDetails, handleContextMenu } =
       sharedState || {};
@@ -212,17 +219,28 @@ const FilesTable: FC<FilesTableProps> = memo(
       [handleShowFileDetails, setFileDetailsAtom],
     );
 
+    // A right-click on a picked row is about everything picked; on any other
+    // row it picks that one first, as file managers do.
+    const [selectionMenu, setSelectionMenu] = useState<MenuPoint | null>(null);
+    const { isVisuallySelected: isPicked } = useFolderAggregateSelection();
     const localHandleContextMenu = useCallback(
       (
         e: React.MouseEvent,
         file: FormattedUserFile,
         previewSiblings?: FormattedUserFile[],
       ) => {
-        if (handleContextMenu) {
-          handleContextMenu(e, file, previewSiblings ?? null);
+        const annotated: FormattedUserFile = file.isFolder
+          ? { ...file, parentRelativePath: file.parentRelativePath ?? normalizedSubfolderPath }
+          : file;
+        if (selectedFiles.length > 1 && isPicked(annotated, selectedFiles)) {
+          e.preventDefault();
+          setSelectionMenu({ x: e.clientX, y: e.clientY });
+          return;
         }
+        if (isSelectableRow(file)) replaceSelection([annotated]);
+        handleContextMenu?.(e, file, previewSiblings ?? null);
       },
-      [handleContextMenu],
+      [handleContextMenu, isPicked, normalizedSubfolderPath, replaceSelection, selectedFiles],
     );
 
     // Memoize handler functions to maintain stable references
@@ -253,13 +271,11 @@ const FilesTable: FC<FilesTableProps> = memo(
       handleSetSelectedFile,
       localHandleShowFileDetails,
       handleDeleteFile,
-      handleSelectRow,
       deleteMenuLabelFor,
       isItemDeleting,
     });
 
     const columns = useFilesTableColumns({
-      isSelectionMode,
       showUploadedBy,
       cellCtx: {
         files,
@@ -381,15 +397,6 @@ const FilesTable: FC<FilesTableProps> = memo(
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [table, enrichedAllFiles, sorting, files.length, windowStart]);
 
-    // Select all takes a folder by its path, as its own row does.
-    const selectableFiles = useMemo(
-      () =>
-        files.map((file) =>
-          file.isFolder ? { ...file, parentRelativePath: normalizedSubfolderPath } : file,
-        ),
-      [files, normalizedSubfolderPath],
-    );
-
     const headerRows = useMemo(
       () =>
         table.getHeaderGroups().map((headerGroup) => (
@@ -409,16 +416,6 @@ const FilesTable: FC<FilesTableProps> = memo(
                 disableUppercase
                 sortIcon="rotating"
                 activeSortClassName="text-drive-text"
-                // Select all, in the rail above the rows' checkboxes.
-                leading={
-                  header.id === "name" && isSelectionMode ? (
-                    <span className="absolute left-0 top-0.5">
-                      <RailCheckbox>
-                        <SelectionHeaderColumn files={selectableFiles} />
-                      </RailCheckbox>
-                    </span>
-                  ) : null
-                }
                 className={cn(
                   FILE_TABLE_HEADER_CELL_CLASS,
                   "hover:bg-drive-surface hover:text-drive-text-subtle",
@@ -436,8 +433,6 @@ const FilesTable: FC<FilesTableProps> = memo(
         handleResizeStart,
         justResized,
         sorting,
-        isSelectionMode,
-        selectableFiles,
       ],
     );
 
@@ -445,26 +440,34 @@ const FilesTable: FC<FilesTableProps> = memo(
       isVisuallySelected,
       cascadeAncestorChain,
       handleToggleTopLevelRow,
-      modifierSelect,
-      clearModifierSelection,
     } = useTopLevelSelection({ normalizedSubfolderPath, visibleRows });
+
+    const openFolder = (file: FormattedUserFile, parentPath?: string) => {
+      const url =
+        pageFolderHref(driveRoute, file, parentPath) ??
+        generateFolderUrl(file, getParam, parentPath, drivePagePath).url;
+      router.push(url);
+    };
 
     // Latest-render snapshot for `DriveFileRow` (see the component's docs).
     // Reassigned every render, mirroring `cellCtxRef`.
     const rowCtx: DriveRowCtx = {
       localHandleContextMenu,
       handleToggleTopLevelRow,
-      modifierSelect,
-      clearModifierSelection,
+      openRow: (file, parentPath, siblings) => {
+        if (file.isFolder) openFolder(file, parentPath);
+        else if (isPreviewableFileName(file.name)) handleSetSelectedFile(file, siblings);
+      },
+      renameRow: (file) =>
+        !file.isDriveRoot &&
+        offersWriteAction(file, memberDriveLabels, writableMemberDriveLabels) &&
+        canRenameFile(file)
+          ? () => setRenameModalFile(file)
+          : undefined,
       expandFolder,
       createTableItems,
       onSelectFile: handleSetSelectedFile,
-      onOpenFolder: (childFile, parentPath) => {
-        const url =
-          pageFolderHref(driveRoute, childFile, parentPath) ??
-          generateFolderUrl(childFile, getParam, parentPath, drivePagePath).url;
-        router.push(url);
-      },
+      onOpenFolder: openFolder,
       accountId: polkadotAddress,
       orderedColumnIds: columnIds,
       sortBy,
@@ -521,7 +524,7 @@ const FilesTable: FC<FilesTableProps> = memo(
             annotatedRow,
             cascadeAncestorChain,
           );
-          // A whole drive's row (Starred) is never selected: see `isSelectableRow`.
+          // A whole drive's row (Starred) is never picked: see `isSelectableRow`.
           const canSelectRow = isSelectableRow(rowData) && !isDeleting;
 
           return (
@@ -535,7 +538,6 @@ const FilesTable: FC<FilesTableProps> = memo(
               isDeleting={isDeleting}
               isSelectedRow={isSelectedRow}
               canSelectRow={canSelectRow}
-              isSelectionMode={isSelectionMode}
               normalizedSubfolderPath={normalizedSubfolderPath}
               ctxRef={rowCtxRef}
             />
@@ -543,7 +545,6 @@ const FilesTable: FC<FilesTableProps> = memo(
         }),
       [
         visibleRows,
-        isSelectionMode,
         expandedFolders,
         getFolderKey,
         drivePaths,
@@ -556,8 +557,9 @@ const FilesTable: FC<FilesTableProps> = memo(
     );
 
     return (
-      <div className="relative w-full">
+      <RowSelectionArea className="relative w-full">
         <FileTableFrame
+          label="Files"
           columnIds={columnIds}
           widths={widths}
           head={<thead>{headerRows}</thead>}
@@ -573,14 +575,16 @@ const FilesTable: FC<FilesTableProps> = memo(
         <div ref={sentinelRef} className="-mt-1 h-1" />
 
         {/* Drawn on the toolbar's line while rows are picked. */}
-        {(isSelectionMode || selectedFiles.length > 0) && (
+        {selectedFiles.length > 0 && (
           <SelectionActionBar
             onDelete={handleDeleteSelectedFiles}
             isDeleting={isDeleting}
             basePath={normalizedSubfolderPath}
+            menuAt={selectionMenu}
+            onMenuClose={() => setSelectionMenu(null)}
           />
         )}
-      </div>
+      </RowSelectionArea>
     );
   },
 );
