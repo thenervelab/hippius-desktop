@@ -29,16 +29,16 @@ export default function NoPreview({
   handleFileDownload: (file: FormattedUserFile, polkadotAddress: string) => void;
 }) {
   const { polkadotAddress } = useWalletAuth();
-  const here = !isCloudOnlyRow(file) && Boolean(file.source);
+  const source = isCloudOnlyRow(file) ? undefined : file.source;
   const opens = opensInItsOwnApp(file.name);
   const legacyOffice = isLegacyOfficeFilename(file.name);
 
-  const open = async () => {
+  const open = async (path: string) => {
     try {
-      if (opens) await openInDefaultApp(file.source);
+      if (opens) await openInDefaultApp(path);
       else
         await revealFile({
-          sourcePath: file.source,
+          sourcePath: path,
           label: file.label,
           accountId: polkadotAddress ?? undefined,
           fileName: file.actualFileName || file.name,
@@ -55,13 +55,13 @@ export default function NoPreview({
         description={
           legacyOffice
             ? "Saving it as .docx, .xlsx or .pptx makes it previewable here."
-            : here
+            : source
               ? undefined
               : "Download it to open it in an app that supports this format."
         }
         file={file}
         handleFileDownload={handleFileDownload}
-        onOpenExternally={here ? () => void open() : undefined}
+        onOpenExternally={source ? () => void open(source) : undefined}
         openExternallyLabel={opens ? "Open" : revealMenuLabel()}
       />
     </PreviewSurface>
