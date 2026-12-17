@@ -83,7 +83,8 @@ async function open(held: Parameters<typeof subscriptionData>[0]) {
       <AutoTopUpDialog open onClose={onClose} />
     </QueryClientProvider>,
   );
-  await screen.findByText(held ? "Each month" : "Add this much every month");
+  // Both reads landed: the summary only shows once the amounts are known.
+  await screen.findByText(held ? "Each month" : "Each top up");
   return onClose;
 }
 
