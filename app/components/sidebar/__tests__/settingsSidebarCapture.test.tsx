@@ -84,13 +84,14 @@ describe("the settings sidebar's Screenshots & Recording tab", () => {
 });
 
 describe("the settings sidebar's list", () => {
-  it("starts with Back, then whose settings these are, then the sections", () => {
+  // The account and the version are the slot's, at the foot of the column
+  // under both sidebars, so they do not move when Settings opens.
+  it("starts with Back, then the sections, and leaves the account to the slot", () => {
     renderSidebar(true);
     const back = screen.getByRole("button", { name: "Back" });
-    const account = screen.getByTestId("account");
     const nav = screen.getByRole("navigation", { name: "Settings" });
-    expect(back.compareDocumentPosition(account)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-    expect(account.compareDocumentPosition(nav)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(back.compareDocumentPosition(nav)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(screen.queryByTestId("account")).toBeNull();
   });
 
   // Billing is Storage & Plan in the main sidebar. The entries run in
