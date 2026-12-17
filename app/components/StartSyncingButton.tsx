@@ -27,7 +27,7 @@ const StartSyncingButton: React.FC<StartSyncingButtonProps> = ({
         className,
       )}
     >
-      Start Syncing
+      Start syncing
     </Button>
   );
 };
