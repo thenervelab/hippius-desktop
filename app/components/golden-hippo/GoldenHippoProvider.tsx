@@ -51,12 +51,14 @@ import {
 import {
   ENTRY_RECHECK_TIMEOUT_MS,
   UNLOCK_RECHECK_CADENCE,
+  UPLOAD_COUNT_WINDOW_MS,
   createUnlockWatch,
-  forgetUploadedThisSession,
+  forgetUploaded,
   isLocked,
-  markUploadedThisSession,
+  markUploaded,
   onUnlockRecheck,
-  uploadedThisSession,
+  uploadPhase,
+  uploadedAt,
   within,
   type RecheckReason,
 } from "@/lib/golden-hippo/unlock-watch";
@@ -175,28 +177,41 @@ export function GoldenHippoProviderLive({ children, autoOpen = false }: GoldenHi
   // The dialog was opened by itself, so closing it puts focus on the entry point.
   const openedByItself = useRef(false);
 
-  // A first upload the server has not counted yet: this session finished one
-  // (kept per account in sessionStorage, so a reload keeps it), or the
-  // Drive's own figures already show files. The gift then says "unlocking"
-  // instead of asking for another upload; only the server unlocks it.
+  // An upload the server has not counted yet. Only an upload this account
+  // finished in this round says so (kept per account and round on this
+  // computer, with its time, so a restart keeps it): for a few minutes the
+  // gift says "unlocking", then that it is still locked. Files the Drive
+  // already held do not: the server has seen those and still asks for an
+  // upload, so the gift asks for a new file rather than claiming to count
+  // one. Only the server unlocks it.
+  const needsUpload = !!state && state.status === "active" && state.ineligible_reason === "needs_upload";
+  const round = state?.current_round?.number ?? null;
   const [uploadedTick, setUploadedTick] = useState(0);
-  const uploaded = useMemo(
-    () => uploadedThisSession(account),
+  const uploadTime = useMemo(
+    () => (round === null ? null : uploadedAt(account, round)),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `uploadedTick` re-reads it after an upload
-    [account, uploadedTick],
+    [account, round, uploadedTick],
   );
-  const driveFiles = useCachedDriveFileCount();
-  // The re-reads ran out with the gift still locked: it says it can take longer.
-  const [watchExpired, setWatchExpired] = useState(false);
-  const counting =
-    !!state && state.status === "active" && state.ineligible_reason === "needs_upload" && (uploaded || driveFiles > 0);
+  // Re-drawn when the counting window closes.
+  const [clockTick, setClockTick] = useState(0);
+  const phase = needsUpload ? uploadPhase(uploadTime, Date.now(), UPLOAD_COUNT_WINDOW_MS) : "none";
   useEffect(() => {
-    if (state && state.ineligible_reason !== "needs_upload" && uploaded) forgetUploadedThisSession(account);
-  }, [state, uploaded, account]);
+    if (phase !== "counting" || uploadTime === null) return;
+    const timer = setTimeout(() => setClockTick((t) => t + 1), uploadTime + UPLOAD_COUNT_WINDOW_MS - Date.now() + 50);
+    return () => clearTimeout(timer);
+  }, [phase, uploadTime, clockTick]);
+  const counting = phase !== "none";
+  const slow = phase === "stuck";
+  const hasFiles = useCachedDriveFileCount() > 0;
+  useEffect(() => {
+    if (state && round !== null && state.ineligible_reason !== "needs_upload" && uploadTime !== null) {
+      forgetUploaded(account, round);
+    }
+  }, [state, round, uploadTime, account]);
 
   // A failed read offers a retry in the dialog, unless a retry cannot fix it.
   const loadFailed = !state && !!error && !hidesOnFailure(error);
-  const view = dialogView(state, { ...local, loadFailed, counting, slow: counting && watchExpired });
+  const view = dialogView(state, { ...local, loadFailed, counting, slow, hasFiles });
 
   useEffect(() => {
     if (!wantsOpen || (!isFetched && !error)) return;
@@ -287,31 +302,23 @@ export function GoldenHippoProviderLive({ children, autoOpen = false }: GoldenHi
   stateRef.current = state;
   const refetchRef = useRef(refetch);
   refetchRef.current = refetch;
-  const watch = useMemo(() => {
-    const created = createUnlockWatch({
-      // One read at a time: a read already under way (a return to the window) is the one used.
-      check: async () => (await refetchRef.current({ cancelRefetch: false })).data,
-      cadence: UNLOCK_RECHECK_CADENCE,
-      onExpire: () => setWatchExpired(true),
-    });
-    return {
-      ...created,
-      start() {
-        setWatchExpired(false);
-        created.start();
-      },
-      get running() {
-        return created.running;
-      },
-    };
-  }, []);
+  const watch = useMemo(
+    () =>
+      createUnlockWatch({
+        // One read at a time: a read already under way (a return to the window) is the one used.
+        check: async () => (await refetchRef.current({ cancelRefetch: false })).data,
+        cadence: UNLOCK_RECHECK_CADENCE,
+      }),
+    [],
+  );
   // Stops on unmount, and for a new account or a sign-out (a new client).
   useEffect(() => () => watch.stop(), [watch, client, account]);
   const recheck = useCallback(
     (reason: RecheckReason) => {
       if (!client) return;
-      if (reason === "upload" && stateRef.current?.ineligible_reason === "needs_upload") {
-        markUploadedThisSession(account);
+      const current = stateRef.current;
+      if (reason === "upload" && current?.ineligible_reason === "needs_upload" && current.current_round) {
+        markUploaded(account, current.current_round.number);
         setUploadedTick((t) => t + 1);
       }
       if (isLocked(stateRef.current)) watch.start();
@@ -320,14 +327,16 @@ export function GoldenHippoProviderLive({ children, autoOpen = false }: GoldenHi
     [client, account, watch, refresh],
   );
   useEffect(() => onUnlockRecheck(recheck), [recheck]);
-  // Counting already when the page loads (a restart after the upload): keep
-  // reading until the server has counted it.
+  // Counting already when the page loads (a restart soon after the upload):
+  // keep reading until the server has counted it. Past the window the gift
+  // says it is still locked and is read again on a return to the app or a
+  // click, not on a timer.
   const countingWatched = useRef(false);
   useEffect(() => {
-    if (!counting || countingWatched.current || watch.running) return;
+    if (phase !== "counting" || countingWatched.current || watch.running) return;
     countingWatched.current = true;
     watch.start();
-  }, [counting, watch]);
+  }, [phase, watch]);
 
   // A prize email added in the browser: read the state again once the user
   // is back in the app, so the prize step goes away by itself.
@@ -462,13 +471,13 @@ export function GoldenHippoProviderLive({ children, autoOpen = false }: GoldenHi
     }
   };
 
-  const rawEntry = entryView(state, { counting, slow: counting && watchExpired });
+  const rawEntry = entryView(state, { counting, slow, hasFiles });
   const scope = state && rawEntry ? hideScope(state, rawEntry.kind) : null;
   // `hiddenTick` re-reads the stored hide after the X.
   const entry = useMemo(
     () => (rawEntry && scope && isHidden(account, scope, rawEntry.hideFor) ? null : rawEntry),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- rawEntry is rebuilt each render from `state`
-    [state, scope, account, hiddenTick, counting, watchExpired],
+    [state, scope, account, hiddenTick, counting, slow, hasFiles],
   );
 
   const hideEntry = useCallback(() => {
@@ -492,11 +501,12 @@ export function GoldenHippoProviderLive({ children, autoOpen = false }: GoldenHi
     () =>
       giftBellItem(state, {
         counting,
-        slow: counting && watchExpired,
+        slow,
+        hasFiles,
         read: bellRound !== null && isBellItemRead(account, bellRound),
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `bellTick` re-reads the stored read mark
-    [state, counting, watchExpired, account, bellRound, bellTick],
+    [state, counting, slow, hasFiles, account, bellRound, bellTick],
   );
   const readBellItem = useCallback(() => {
     if (!bellItem?.unread) return;
