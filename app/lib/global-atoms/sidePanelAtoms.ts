@@ -8,16 +8,19 @@
 
 import { atom, type PrimitiveAtom, type SetStateAction, type WritableAtom } from "jotai";
 import type { InsightsSheetTarget, ShareDriveModalTarget } from "@/app/lib/global-atoms/sharesAtoms";
+import type { SupportTicket } from "@/app/lib/hooks/useSupportTickets";
 import type { FolderInsightsTarget } from "@/components/page-sections/shares/folder-insights/folderInsightsTarget";
 
 const insightsTarget = atom<InsightsSheetTarget | null>(null);
 const shareDriveTarget = atom<ShareDriveModalTarget | null>(null);
 const folderInsightsTarget = atom<FolderInsightsTarget | null>(null);
+const ticketTarget = atom<SupportTicket | null>(null);
 
 const PANELS: ReadonlyArray<PrimitiveAtom<unknown>> = [
   insightsTarget as PrimitiveAtom<unknown>,
   shareDriveTarget as PrimitiveAtom<unknown>,
   folderInsightsTarget as PrimitiveAtom<unknown>,
+  ticketTarget as PrimitiveAtom<unknown>,
 ];
 
 type PanelAtom<T> = WritableAtom<T | null, [SetStateAction<T | null>], void>;
@@ -40,3 +43,5 @@ function exclusive<T>(own: PrimitiveAtom<T | null>): PanelAtom<T> {
 export const insightsPanelTargetAtom = exclusive(insightsTarget);
 export const shareDrivePanelTargetAtom = exclusive(shareDriveTarget);
 export const folderInsightsPanelTargetAtom = exclusive(folderInsightsTarget);
+/** The support ticket whose conversation is open on Help. */
+export const ticketPanelTargetAtom = exclusive(ticketTarget);

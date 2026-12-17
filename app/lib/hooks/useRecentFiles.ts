@@ -153,12 +153,13 @@ export function useRecentFiles(filters: RecentFilesFilters, sorting: SortingStat
 
   const files = useMemo(() => {
     // An upload between two reads moves the pages by a row: the one that then
-    // comes twice is listed once.
+    // comes twice is listed once. An id is the file's path, so two drives can
+    // have it, also under one name (`unclearDrive.ts`).
     const seen = new Set<string>();
     return (query.data?.pages ?? [])
       .flatMap((page) => page.files)
       .filter((file) => {
-        const key = file.fileId || `${file.label}::${file.actualFileName}`;
+        const key = `${file.label}::${file.source ? "here" : "online"}::${file.fileId || file.actualFileName}`;
         if (file.isFolder || seen.has(key)) return false;
         seen.add(key);
         return true;

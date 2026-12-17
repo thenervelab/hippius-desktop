@@ -2,6 +2,7 @@
 
 import React, { useState, useMemo, useRef, useEffect } from "react";
 import { MessageSquare } from "lucide-react";
+import { useAtom } from "jotai";
 import { toast } from "sonner";
 import { errorMessage } from "@/app/lib/utils/errorUtils";
 import { invoke } from "@tauri-apps/api/core";
@@ -12,7 +13,7 @@ import CreateTicketModal, {
   CreateTicketModalRef,
 } from "./CreateTicketModal";
 import { useWalletAuth } from "@/lib/wallet-auth-context";
-import TicketMessagesDialog from "./TicketMessagesDialog";
+import { ticketPanelTargetAtom } from "@/app/lib/global-atoms/sidePanelAtoms";
 import FolderSearch from "@/components/page-sections/drive/FolderSearch";
 import Panel, { PanelRefresh } from "../../ui/Panel";
 import useCreateSupportTicket from "@/app/lib/hooks/useCreateSupportTicket";
@@ -38,10 +39,9 @@ const Support: React.FC = () => {
   const [debouncedSearchTerm, setDebouncedSearchTerm] = useState("");
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isCloseModalOpen, setIsCloseModalOpen] = useState(false);
-  const [isMessagesDialogOpen, setIsMessagesDialogOpen] = useState(false);
-  const [selectedTicket, setSelectedTicket] = useState<SupportTicket | null>(
-    null
-  );
+  const [openTicket, setOpenTicket] = useAtom(ticketPanelTargetAtom);
+  // The panel is beside every page, so leaving Help closes its ticket.
+  useEffect(() => () => setOpenTicket(null), [setOpenTicket]);
   const [ticketToClose, setTicketToClose] = useState<SupportTicket | null>(
     null
   );
@@ -203,10 +203,6 @@ const Support: React.FC = () => {
     refetch();
   };
 
-  const handleViewMessages = (ticket: SupportTicket) => {
-    setSelectedTicket(ticket);
-    setIsMessagesDialogOpen(true);
-  };
 
   const handleCloseTicket = (ticket: SupportTicket) => {
     setTicketToClose(ticket);
@@ -225,11 +221,6 @@ const Support: React.FC = () => {
   const handleCancelCloseTicket = () => {
     setIsCloseModalOpen(false);
     setTicketToClose(null);
-  };
-
-  const handleCloseMessagesDialog = () => {
-    setIsMessagesDialogOpen(false);
-    setSelectedTicket(null);
   };
 
   // With no ticket yet, the list's own empty state offers the first one.
@@ -270,7 +261,8 @@ const Support: React.FC = () => {
               isLoading={isLoading}
               isError={!!error}
               isRefreshing={isRefetching}
-              onViewMessages={handleViewMessages}
+              openTicketId={openTicket?.id ?? null}
+              onViewMessages={setOpenTicket}
               onCloseTicket={handleCloseTicket}
               onCreateTicket={handleCreateTicket}
               onRetry={() => void refetch()}
@@ -305,15 +297,6 @@ const Support: React.FC = () => {
         confirmText={isUpdating ? "Closing..." : "Close ticket"}
         cancelText="Cancel"
       />
-
-      {/* Ticket Messages Dialog */}
-      <TicketMessagesDialog
-        open={isMessagesDialogOpen}
-        onClose={handleCloseMessagesDialog}
-        ticket={selectedTicket}
-        onCloseTicket={handleCloseTicket}
-      />
-
     </>
   );
 };

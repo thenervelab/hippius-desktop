@@ -13,6 +13,7 @@ import FileDetailsDialog from "../components/page-sections/drive/FileDetailsDial
 import ShareDrivePanel from "../components/page-sections/drive/ShareDrivePanel";
 import ShareInsightsSheet from "../components/page-sections/shares/insights/ShareInsightsSheet";
 import FolderInsightsPanel from "../components/page-sections/shares/folder-insights/FolderInsightsPanel";
+import TicketPanel from "../components/page-sections/support/TicketPanel";
 import ShareDialog from "../components/page-sections/drive/share-dialog/ShareDialog";
 import GoldenHippoBanner from "@/components/golden-hippo/GoldenHippoBanner";
 import { sidebarShowsGiftCard } from "@/components/golden-hippo/giftPlacement";
@@ -76,6 +77,7 @@ export default function ResponsiveContent({
       <ShareInsightsSheet />
       <FolderInsightsPanel />
       <ShareDrivePanel />
+      <TicketPanel />
       <ShareDialog />
     </div>
   );

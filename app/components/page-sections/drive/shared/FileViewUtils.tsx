@@ -2,6 +2,7 @@
 
 import { useState, useCallback } from "react";
 import { useAtom } from "jotai";
+import { refuseUnclearDrive } from "@/app/lib/drive/unclearDrive";
 import { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
 import useDeleteFile from "@/app/lib/hooks/use-delete-file";
 import { getFilePartsFromFileName } from "@/lib/utils/getFilePartsFromFileName";
@@ -77,6 +78,7 @@ export function useFileViewShared(): FileViewSharedState {
       file: FormattedUserFile | null,
       previewList: FormattedUserFile[] | null = null,
     ) => {
+      if (file && refuseUnclearDrive(file)) return;
       setViewerSelection(nextViewerSelection(file, previewList));
     },
     [],
