@@ -75,8 +75,10 @@ const NotificationItem: React.FC<NotificationItemProps> = ({
         data-notification-id={id}
         className={cn(
           "group relative flex cursor-pointer items-start gap-2 rounded-lg px-1.5 py-2 transition-colors",
-          // The keyboard's ring goes round the row, not the words in it.
-          "has-[[data-notification-name]:focus-visible]:ring-2 has-[[data-notification-name]:focus-visible]:ring-inset has-[[data-notification-name]:focus-visible]:ring-drive-accent/40",
+          // The keyboard's ring goes round the row, not the words in it, and
+          // only while the keyboard is in use (the list's data-keyboard): a
+          // click focuses the row too, so the arrows go on from it.
+          "group-data-[keyboard]/list:has-[[data-notification-name]:focus]:ring-2 group-data-[keyboard]/list:has-[[data-notification-name]:focus]:ring-inset group-data-[keyboard]/list:has-[[data-notification-name]:focus]:ring-drive-accent/40",
           selected
             ? "bg-drive-accent/10"
             : unread
@@ -109,7 +111,7 @@ const NotificationItem: React.FC<NotificationItemProps> = ({
             tabIndex={tabIndex}
             aria-current={selected || undefined}
             title={notificationText}
-            className="block max-w-full truncate rounded text-left text-body-03 text-drive-text focus-visible:outline-none"
+            className="block max-w-full truncate rounded text-left text-body-03 text-drive-text outline-none"
           >
             {unread && <span className="sr-only">Unread: </span>}
             {notificationText}

@@ -232,6 +232,17 @@ describe("the keyboard", () => {
     expect(detailTitle()).toBe("Note 2");
   });
 
+  it("rings the focused row only while the keyboard is in use, not after a click", async () => {
+    await show();
+    fireEvent.pointerDown(name(2));
+    fireEvent.click(name(2));
+    expect(list()).not.toHaveAttribute("data-keyboard");
+    fireEvent.keyDown(name(2), { key: "ArrowDown" });
+    expect(list()).toHaveAttribute("data-keyboard", "true");
+    fireEvent.pointerDown(name(3));
+    expect(list()).not.toHaveAttribute("data-keyboard");
+  });
+
   it("ignores the arrows with Cmd held, for the app's own shortcuts", async () => {
     await show();
     fireEvent.click(name(2));

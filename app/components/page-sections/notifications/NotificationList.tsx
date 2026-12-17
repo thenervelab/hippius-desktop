@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import NotificationItem from "./NotificationItem";
 import { UiNotification } from "./types";
 import { isDeleteKey, stepForKey, stepSelection } from "./notificationSelection";
@@ -37,6 +37,20 @@ const NotificationList: React.FC<NotificationListProps> = ({
   // Set by a Delete from the keyboard: the focused row goes with the
   // notification, and the one that takes its place takes the focus.
   const refocusAfterDelete = useRef(false);
+  // Whether the last input was the keyboard. The focused row is ringed only
+  // then: a click focuses the row too (so the arrows go on from it), and
+  // whether a browser rings focus given by a script is its own guess.
+  const [keyboardInput, setKeyboardInput] = useState(false);
+  useEffect(() => {
+    const onKey = () => setKeyboardInput(true);
+    const onPointer = () => setKeyboardInput(false);
+    window.addEventListener("keydown", onKey, true);
+    window.addEventListener("pointerdown", onPointer, true);
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("pointerdown", onPointer, true);
+    };
+  }, []);
   const ids = notifications.map((n) => n.id);
   const selectedShown = selectedNotificationId !== null && ids.includes(selectedNotificationId);
   const tabbableId = selectedShown ? selectedNotificationId : (ids[0] ?? null);
@@ -81,8 +95,9 @@ const NotificationList: React.FC<NotificationListProps> = ({
       ref={listRef}
       role="list"
       aria-label="Notifications"
+      data-keyboard={keyboardInput || undefined}
       onKeyDown={handleKeyDown}
-      className="flex h-full flex-col overflow-y-auto overflow-x-hidden overscroll-contain"
+      className="group/list flex h-full flex-col overflow-y-auto overflow-x-hidden overscroll-contain"
     >
       <div className="flex flex-col gap-0.5 p-1">
         {notifications.map((notification) => (
