@@ -28,10 +28,31 @@ describe("canRenameFile — cloud-only rows", () => {
     ).toBe(true);
   });
 
-  // A search hit from some other drive has no folder context — renaming
-  // the wrong drive's file is worse than not offering it.
-  it("still refuses a cloud-only search hit", () => {
+  // A search hit that names no drive has nothing to rename it in.
+  it("still refuses a cloud-only search hit with no drive", () => {
     expect(canRenameFile(row({ fileId: "abc", source: undefined }))).toBe(false);
+  });
+
+  // Recent files and search list files of drives not synced here with the
+  // drive's label and no place on disk (Rust's `map_search_hit_to_entry`
+  // leaves `source` empty for exactly those). They rename on the server.
+  it("allows a server-listed file of a drive that is not synced here", () => {
+    const hit = row({ fileId: "abc", source: "", label: "Documents", actualFileName: "Notes/a.jpg", syncStatus: "synced" });
+    expect(canRenameFile(hit)).toBe(true);
+    expect(remoteDriveLabel(hit)).toBe("Documents");
+  });
+
+  // Two drives that could be meant: the row names neither.
+  it("refuses a server-listed file whose drive is unclear", () => {
+    expect(canRenameFile(row({ fileId: "abc", source: "", label: "unclear:Documents" }))).toBe(false);
+  });
+
+  // A drive synced here gives its files a path on disk; one not downloaded
+  // yet is pending, and the sync engine is about to write it.
+  it("refuses a file of a drive synced here that is not downloaded yet", () => {
+    expect(
+      canRenameFile(row({ fileId: "abc", source: "/Users/a/Drive/a.jpg", label: "Drive", syncStatus: "pending" })),
+    ).toBe(false);
   });
 
   it("still refuses a pending download", () => {
@@ -71,5 +92,11 @@ describe("remoteDriveLabel", () => {
   it("names no drive for a local row or a bare search hit", () => {
     expect(remoteDriveLabel(row({ source: "/Users/a/Drive/a.jpg" }))).toBeNull();
     expect(remoteDriveLabel(row({ fileId: "abc" }))).toBeNull();
+  });
+
+  // A local row keeps its own path for rename (`rename_entry`), even with a
+  // server id and a label beside it.
+  it("names no drive for a file of a drive synced here", () => {
+    expect(remoteDriveLabel(row({ fileId: "abc", source: "/Users/a/Drive/a.jpg", label: "Drive" }))).toBeNull();
   });
 });
