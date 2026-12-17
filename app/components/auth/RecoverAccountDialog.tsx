@@ -21,7 +21,6 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 
 import Dialog from "@/components/ui/Dialog";
@@ -30,9 +29,10 @@ import {
   inputFieldCompactControlClassName,
   inputFieldCompactShellClassName,
 } from "@/components/ui/input";
-import { focusFirstControl } from "@/app/lib/utils/focus-first-control";
+import { focusDialogCard } from "@/app/lib/utils/focus-dialog-card";
 import { cn } from "@/lib/utils";
 import { errorMessage } from "@/lib/utils/errorUtils";
+import { onTauriEvent } from "@/app/lib/utils/tauriListeners";
 import { useMainWindowCaptureProtection } from "@/app/lib/hooks/useMainWindowCaptureProtection";
 
 interface RecoverableAccount {
@@ -108,7 +108,7 @@ export function RecoverAccountDialog({
   useMainWindowCaptureProtection(
     isOpen && step === "input" && mnemonic.length > 0
   );
-  const unlistenRef = useRef<UnlistenFn | null>(null);
+  const stopListening = useRef<(() => void) | null>(null);
 
   const reset = useCallback(() => {
     session.current += 1;
@@ -127,15 +127,8 @@ export function RecoverAccountDialog({
   // Tear down the progress listener whenever the dialog closes or unmounts so a
   // stale subscription never leaks across opens.
   useEffect(() => {
-    if (!isOpen) {
-      unlistenRef.current?.();
-      unlistenRef.current = null;
-      reset();
-    }
-    return () => {
-      unlistenRef.current?.();
-      unlistenRef.current = null;
-    };
+    if (!isOpen) reset();
+    return () => stopListening.current?.();
   }, [isOpen, reset]);
 
   const handleFindAccounts = async () => {
@@ -187,8 +180,10 @@ export function RecoverAccountDialog({
     setStep("running");
 
     try {
-      unlistenRef.current?.();
-      unlistenRef.current = await listen<RecoveryProgress>("recovery_progress", (e) => setProgress(e.payload));
+      const stop = onTauriEvent<RecoveryProgress>("recovery_progress", (e) => setProgress(e.payload));
+      stopListening.current = stop;
+      // Progress sent before the listener is in place would be lost.
+      await stop.ready;
       const result = await invoke<RecoverySummary>("recover_account_files", {
         mnemonic: mnemonic.trim(),
         ownerAddress: selected,
@@ -201,8 +196,7 @@ export function RecoverAccountDialog({
       setStep("select");
     } finally {
       setBusy(false);
-      unlistenRef.current?.();
-      unlistenRef.current = null;
+      stopListening.current?.();
     }
   };
 
@@ -232,7 +226,7 @@ export function RecoverAccountDialog({
       layer="gate"
       title="Recover an account"
       subtitle={STEP_SUBTITLE[step]}
-      onOpenAutoFocus={focusFirstControl}
+      onOpenAutoFocus={focusDialogCard}
     >
       {step === "input" && (
         <>

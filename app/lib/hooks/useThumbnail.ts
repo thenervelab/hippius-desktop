@@ -435,7 +435,7 @@ export function useThumbnail(
       // the in-view gate above. Serving an on-disk path is free; it was the
       // ungated full-resolution <img> per mounted cell that let a 13k-photo
       // folder kick off ~30 GB of asset-protocol fetches on viewer open and
-      // freeze the WebView (support ticket 142).
+      // freeze the WebView.
       if (!request) {
         setState({ url: plan.url, isLoading: false, error: null });
         return;

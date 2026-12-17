@@ -33,7 +33,10 @@ export default function ChatRoute() {
 
   if (!enabled) return null;
   return (
-    <div className="flex h-full min-h-0 w-full flex-1 flex-col">
+    // A basis of 0px, not `flex-1`'s 0%: the page column has no height of its
+    // own, and against that a percentage means "as tall as the messages", which
+    // scrolled the whole page and left the message box below the window.
+    <div className="flex min-h-0 w-full shrink-0 grow basis-[0px] flex-col">
       <ChatBody />
     </div>
   );

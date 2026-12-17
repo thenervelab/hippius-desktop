@@ -147,6 +147,8 @@ export default function MoveDialog({
     setFilter("");
   }, [path]);
 
+  const couldNotList = !listing.isLoading && folders.length === 0 && Boolean(listing.error);
+
   const query = filter.trim().toLocaleLowerCase();
   const shownFolders = query
     ? folders.filter((folder) => folder.name.toLocaleLowerCase().includes(query))
@@ -415,7 +417,15 @@ export default function MoveDialog({
             </button>
           </li>
         )}
-        {!listing.isLoading && shownFolders.length === 0 && !naming && (
+        {couldNotList && !naming && (
+          <li role="alert" className="flex flex-1 flex-col items-center justify-center gap-3 text-body-03 text-drive-text-muted">
+            Couldn&apos;t load the folders here.
+            <Button type="button" variant="secondary" size="compact" onClick={listing.refresh} disabled={listing.isRefreshing}>
+              Try again
+            </Button>
+          </li>
+        )}
+        {!listing.isLoading && !couldNotList && shownFolders.length === 0 && !naming && (
           <li className="flex flex-1 items-center justify-center text-body-03 text-drive-text-muted">
             {query ? "No folders match" : "No folders here"}
           </li>

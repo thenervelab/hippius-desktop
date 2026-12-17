@@ -22,7 +22,7 @@ export default function TurnOffLinksOption({
 }) {
   if (linkCount === 0) return null;
   return (
-    <div className="mb-6" data-testid="turn-off-links">
+    <div data-testid="turn-off-links">
       <label className="flex cursor-pointer items-center gap-2 text-body-03 text-drive-text-menu">
         <input
           type="checkbox"

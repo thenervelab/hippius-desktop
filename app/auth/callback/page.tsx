@@ -15,9 +15,8 @@ import { useWalletAuth } from "@/app/lib/wallet-auth-context";
 import { Loader2 } from "lucide-react";
 import type { OAuthSession } from "@/app/lib/types/oAuth";
 import {
-    OAUTH_SESSION_EXPIRY_KEY,
-    OAUTH_SESSION_KEY,
     clearOAuthSessionHint,
+    oauthSessionHintState,
     persistOAuthSessionHint,
 } from "@/app/lib/auth/oauthSessionHint";
 import { oauthCallbackErrorMessage } from "@/app/lib/auth/oauthCallbackError";
@@ -141,23 +140,14 @@ export default function OAuthCallbackPage() {
         const handleCallback = async () => {
             try {
                 hasProcessed.current = true;
-                // FIRST: Check if user is already authenticated via localStorage
-                // This check happens before processing any parameters to handle app restarts
-                const storedSession = localStorage.getItem(OAUTH_SESSION_KEY);
-                const storedExpiry = localStorage.getItem(OAUTH_SESSION_EXPIRY_KEY);
-
-                if (storedSession && storedExpiry) {
-                    const expiryTime = isNaN(Number(storedExpiry))
-                        ? new Date(storedExpiry).getTime()
-                        : parseInt(storedExpiry, 10);
-
-                    if (Date.now() < expiryTime) {
-                        router.replace("/");
-                        return;
-                    } else {
-                        clearOAuthSessionHint();
-                    }
+                // Before the parameters: after a restart the system can send an
+                // old callback again while somebody is signed in.
+                const hint = oauthSessionHintState();
+                if (hint === "live") {
+                    router.replace("/");
+                    return;
                 }
+                if (hint === "expired") clearOAuthSessionHint();
 
                 // Fix malformed URL with multiple question marks (backend issue workaround)
                 // Example: ?source=desktop?code=xxx should be ?source=desktop&code=xxx

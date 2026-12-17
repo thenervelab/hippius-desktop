@@ -2,10 +2,10 @@
 
 import { useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
 
 import { type SyncSnapshot } from "@/lib/types/syncSnapshot";
 import { errorMessage } from "@/lib/utils/errorUtils";
+import { onTauriEvent } from "@/lib/utils/tauriListeners";
 
 /**
  * A captured sync session: the bootstrap snapshot the widget seeded from
@@ -14,10 +14,8 @@ import { errorMessage } from "@/lib/utils/errorUtils";
  * This is intentionally the SAME shape the replay harness consumes
  * (`app/(pages)/__tests__/syncWidgetReplay.invariants.ts` `ReplaySession`), so
  * a session captured from a real run drops straight into a replay test with no
- * translation — the whole reason the recorder exists. Recording REAL streams,
- * rather than hand-building snapshots, is what closes the blind spot behind the
- * surviving widget bugs (AUDIT_SYNC_WIDGET_2026-06-22.md): the author who
- * misunderstood the data also builds the fixture that fails to trip it.
+ * translation. A recorded stream shows what Rust really sends; a snapshot
+ * written by hand repeats its author's misunderstanding of it.
  */
 export interface RecordedSyncSession {
   seed: SyncSnapshot | null;
@@ -78,7 +76,6 @@ export function useSyncRecorder(): void {
 
     const session: RecordedSyncSession = { seed: null, frames: [] };
     let cancelled = false;
-    let unsub: (() => void) | null = null;
 
     invoke<SyncSnapshot>("sp_get_snapshot")
       .then((snapshot) => {
@@ -88,20 +85,12 @@ export function useSyncRecorder(): void {
         console.warn("[SyncRecorder] seed fetch failed:", errorMessage(err));
       });
 
-    listen<SyncSnapshot>("sync_progress_snapshot", (event) => {
-      if (cancelled) return;
+    const stop = onTauriEvent<SyncSnapshot>("sync_progress_snapshot", (event) => {
       session.frames.push(event.payload);
       if (session.frames.length > MAX_FRAMES) {
         session.frames.splice(0, session.frames.length - MAX_FRAMES);
       }
-    })
-      .then((fn) => {
-        if (cancelled) fn();
-        else unsub = fn;
-      })
-      .catch((err: unknown) => {
-        console.warn("[SyncRecorder] listen failed:", errorMessage(err));
-      });
+    });
 
     const handle: SyncRecorderHandle = {
       dump: () => ({ seed: session.seed, frames: [...session.frames] }),
@@ -132,7 +121,7 @@ export function useSyncRecorder(): void {
 
     return () => {
       cancelled = true;
-      unsub?.();
+      stop();
       if (window.__hippiusSyncRecorder === handle) {
         delete window.__hippiusSyncRecorder;
       }

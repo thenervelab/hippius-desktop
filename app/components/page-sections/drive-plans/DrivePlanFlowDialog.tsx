@@ -18,14 +18,19 @@ import { cn } from "@/lib/utils";
  * keeps polling while it is open, so a completed payment still flips to
  * `success` on its own.
  */
-export type DrivePlanFlowStage = "processing" | "browser" | "success" | "error";
-
-export interface DrivePlanFlow {
-  stage: DrivePlanFlowStage;
-  plan: DrivePlan;
-  /** Only shown on the error stage. */
-  message?: string;
-}
+export type DrivePlanFlow =
+  | { stage: "processing" | "browser" | "success"; plan: DrivePlan }
+  | {
+      stage: "error";
+      plan: DrivePlan;
+      message: string;
+      /**
+       * What "Try again" does, set where the failure is known: pay by card
+       * again, write the plan change from the balance again, or only look
+       * again for a write that was accepted.
+       */
+      retry: "card" | "balance" | "confirm";
+    };
 
 interface DrivePlanFlowDialogProps {
   flow: DrivePlanFlow | null;
@@ -118,7 +123,7 @@ const DrivePlanFlowDialog: FC<DrivePlanFlowDialogProps> = ({
         title="Finish your payment in the browser"
         size="lg"
         footer={
-          <Button variant="plain" size="compact" onClick={onDismissBrowser}>
+          <Button variant="secondary" size="xs" onClick={onDismissBrowser}>
             Close
           </Button>
         }
@@ -141,12 +146,12 @@ const DrivePlanFlowDialog: FC<DrivePlanFlowDialogProps> = ({
         size="lg"
         footer={
           <>
-            <Button variant="plain" size="compact" onClick={onBack}>
+            <Button variant="secondary" size="xs" onClick={onBack}>
               Back
             </Button>
             <Button
               variant="primary"
-              size="compact"
+              size="xs"
               onClick={onRetry}
             >
               Try again
@@ -168,7 +173,7 @@ const DrivePlanFlowDialog: FC<DrivePlanFlowDialogProps> = ({
       title={`${flow.plan.name} Plan`}
       size="lg"
       footer={
-        <Button variant="primary" size="compact" onClick={onContinue}>
+        <Button variant="primary" size="xs" onClick={onContinue}>
           Continue
         </Button>
       }

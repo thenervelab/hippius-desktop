@@ -18,7 +18,7 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { useAtom } from "jotai";
+import { useAtom, useAtomValue } from "jotai";
 import { invoke } from "@tauri-apps/api/core";
 import { toast } from "sonner";
 
@@ -26,7 +26,9 @@ import { Button } from "@/components/ui/button";
 import Dialog from "@/components/ui/Dialog";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import MiddleTruncatedName from "@/components/ui/MiddleTruncatedName";
+import { driveStatusesAtom } from "@/app/lib/global-atoms/unpinAtoms";
 import { failedFilesAtom, type FailedFileInfo } from "@/lib/store/syncAtoms";
+import { errorMessage } from "@/app/lib/utils/errorUtils";
 import { isRetryableFailedFile } from "@/app/lib/utils/failureMessage";
 import { getFileIcon } from "@/lib/utils/fileTypeUtils";
 import { getFileTypeFromExtension } from "@/lib/utils/getTileTypeFromExtension";
@@ -89,7 +91,7 @@ export default function FailedFilesModal() {
         toast.success(ACTION_TO_TOAST[action], { duration: 4000 });
         removeFromList((f) => f.label === file.label && f.path === file.path);
       } catch (err) {
-        toast.error(`Failed to ${action} file: ${err}`);
+        toast.error(`Failed to ${action} file: ${errorMessage(err)}`);
       } finally {
         setInFlight((prev) => {
           const next = new Set(prev);
@@ -187,19 +189,17 @@ export default function FailedFilesModal() {
         // failed-files list survives — it reappears when the confirm closes.
         open={open && !excludeAllOpen}
         onClose={handleDismiss}
-        title="Sync Issues"
+        title={count === 1 ? "1 file couldn't be synced" : `${count} files couldn't be synced`}
         layer="gate"
         size="xl"
         description={
-          count === 1
-            ? "1 file failed to sync after multiple attempts. Choose to retry, skip, or permanently exclude it."
-            : `${count} files failed to sync after multiple attempts. Choose to retry, skip, or permanently exclude each.`
+          "Try again, skip until the app restarts, or leave a file out of syncing for good."
         }
         footer={
           <Button
             type="button"
-            variant="plain"
-            size="compact"
+            variant="secondary"
+            size="xs"
             onClick={handleDismiss}
           >
             Dismiss
@@ -207,13 +207,13 @@ export default function FailedFilesModal() {
         }
       >
         {showBulkActions && (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-drive-border bg-drive-muted px-3 py-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-3">
             <span className="text-body-04 text-drive-text-muted">
-              Apply to all {count} files:
+              All {count} files
             </span>
             <div className="flex items-center gap-2">
               <Button
-                variant="plain"
+                variant="secondary"
                 size="mini"
                 onClick={() => runBulk("retry")}
                 title="Files that cannot be decrypted are left out — retrying them has no effect."
@@ -222,7 +222,7 @@ export default function FailedFilesModal() {
                 Retry all
               </Button>
               <Button
-                variant="plain"
+                variant="secondary"
                 size="mini"
                 onClick={() => runBulk("skip")}
                 disabled={bulkBusy}
@@ -230,7 +230,7 @@ export default function FailedFilesModal() {
                 Skip all
               </Button>
               <Button
-                variant="destructiveSolid"
+                variant="destructiveSoft"
                 size="mini"
                 onClick={() => setExcludeAllOpen(true)}
                 disabled={bulkBusy}
@@ -244,7 +244,7 @@ export default function FailedFilesModal() {
         {/* File list. Cap inside the dialog so the card itself never has to
             scroll for the chrome — only the file list itself scrolls when
             there are many failures. */}
-        <div className="max-h-[22rem] overflow-y-auto rounded-lg border border-drive-border bg-drive-muted [scrollbar-gutter:stable]">
+        <div className="max-h-[22rem] overflow-y-auto rounded-lg border border-drive-border bg-drive-surface">
           {failedFiles?.map((file, idx) => (
             <FileRow
               key={rowKey(file)}
@@ -262,7 +262,7 @@ export default function FailedFilesModal() {
         onOpenChange={(open) => !open && setExcludeAllOpen(false)}
         variant="danger"
         title={`Exclude ${count} ${count === 1 ? "file" : "files"} from sync?`}
-        description="These files will be permanently excluded from sync on this device. You can re-add them later by editing the exclude list in Settings."
+        description="They stay on this computer but are no longer synced. You can undo this in Settings, Synced folders."
         confirmText="Exclude all"
         cancelText="Cancel"
         onConfirm={() => runBulk("exclude")}
@@ -280,6 +280,8 @@ interface FileRowProps {
 }
 
 function FileRow({ file, busy, onAction, isLast }: FileRowProps) {
+  // The drive as the lists name it; its label is an internal key.
+  const driveName = useAtomValue(driveStatusesAtom).get(file.label)?.folderName;
   const { fileFormat } = getFilePartsFromFileName(file.fileName);
   const fileType = getFileTypeFromExtension(fileFormat || null) ?? undefined;
   const { icon: Icon, color } = getFileIcon(fileType, false);
@@ -301,10 +303,12 @@ function FileRow({ file, busy, onAction, isLast }: FileRowProps) {
         />
         <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-body-04 text-drive-text-muted">
           <span className="truncate">{file.error || "Sync failed"}</span>
-          <span className="text-drive-text-subtle">·</span>
-          <span className="shrink-0 rounded bg-drive-row-active px-1.5 py-0.5 text-drive-text-menu">
-            {file.label}
-          </span>
+          {driveName ? (
+            <>
+              <span aria-hidden>·</span>
+              <span className="shrink-0">{driveName}</span>
+            </>
+          ) : null}
         </div>
       </div>
 
@@ -315,7 +319,7 @@ function FileRow({ file, busy, onAction, isLast }: FileRowProps) {
             badge and promise a sync that never happens. */}
         {isRetryableFailedFile(file) && (
           <Button
-            variant="plain"
+            variant="secondary"
             size="mini"
             onClick={() => onAction(file, "retry")}
             disabled={busy}
@@ -324,7 +328,7 @@ function FileRow({ file, busy, onAction, isLast }: FileRowProps) {
           </Button>
         )}
         <Button
-          variant="plain"
+          variant="secondary"
           size="mini"
           onClick={() => onAction(file, "skip")}
           disabled={busy}
@@ -332,7 +336,7 @@ function FileRow({ file, busy, onAction, isLast }: FileRowProps) {
           Skip
         </Button>
         <Button
-          variant="destructiveSolid"
+          variant="destructiveSoft"
           size="mini"
           onClick={() => onAction(file, "exclude")}
           // Title is the only signal that Exclude is irreversible — bulk

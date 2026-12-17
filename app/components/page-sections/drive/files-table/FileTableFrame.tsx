@@ -16,7 +16,7 @@ const COLUMN_CLASS: Record<FileTableColumnId, string | undefined> = {
   name: undefined,
   size: "w-[84px] @[45rem]:w-[114px]",
   added_by: "w-[112px] @[45rem]:w-[160px]",
-  date_uploaded: "w-[148px]",
+  date_uploaded: "w-[158px]",
   actions: "w-6",
 };
 
@@ -26,7 +26,7 @@ const NARROW_PX: Record<FileTableColumnId, number> = {
   name: NAME_MIN_PX,
   size: 84,
   added_by: 112,
-  date_uploaded: 148,
+  date_uploaded: 158,
   actions: 24,
 };
 
@@ -49,12 +49,16 @@ export default function FileTableFrame({
   head: ReactNode;
   /** The `<tbody>`. */
   children: ReactNode;
+  /** Names the list, where its rows can be picked. */
   label?: string;
 }) {
   const minWidth = columnIds.reduce((sum, id) => sum + (widths[id] ?? NARROW_PX[id]), 0);
   return (
     <div data-files-table className="w-full pl-[7px] pr-[9px] @container">
       <table
+        // Rows can be picked, several at a time, which a plain table cannot say.
+        role={label ? "grid" : undefined}
+        aria-multiselectable={label ? true : undefined}
         aria-label={label}
         className="w-full table-fixed border-separate border-spacing-0 whitespace-nowrap"
         style={{ minWidth }}

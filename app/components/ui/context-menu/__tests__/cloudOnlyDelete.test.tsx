@@ -137,14 +137,13 @@ describe("offersDeleteOnRow", () => {
   });
 });
 
-// The menu's Move to Trash hands the row to the view (which ticks it and
-// shows the selection bar); it is the way into picking many, so no separate
-// "Select" item sits beside it.
+// The menu's Move to Trash hands the row to the view. Picking is a click on
+// the row, so no "Select" item sits in the menu.
 describe("Move to Trash in the menu", () => {
   it.each([
     ["a file browsed from the server", REMOTE_FILE],
     ["a synced row", SYNCED_FILE],
-  ])("hands %s to the view, with no Select item beside it", (_, file) => {
+  ])("hands %s to the view, with no Select item", (_, file) => {
     const onDelete = vi.fn();
     renderMenu(file, true, true, onDelete);
     expect(screen.queryByText("Select")).toBeNull();

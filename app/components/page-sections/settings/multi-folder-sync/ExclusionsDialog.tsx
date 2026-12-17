@@ -39,7 +39,7 @@ export default function ExclusionsDialog({
       open={open}
       onClose={onClose}
       size="lg"
-      title="Excluded from Sync"
+      title="Excluded from sync"
       description={
         <>
           Files and folders matching these patterns are never uploaded. A
@@ -67,7 +67,7 @@ export default function ExclusionsDialog({
         <Button
           type="button"
           variant="primary"
-          size="compact"
+          size="xs"
           onClick={() => void add()}
           disabled={busy || !draft.trim()}
         >
