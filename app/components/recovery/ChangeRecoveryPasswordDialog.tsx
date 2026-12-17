@@ -6,7 +6,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 
 import Dialog from "@/components/ui/Dialog";
 import { Button } from "@/components/ui/button";
-import { focusFirstControl } from "@/app/lib/utils/focus-first-control";
+import { focusDialogCard } from "@/app/lib/utils/focus-dialog-card";
 import { errorMessage } from "@/app/lib/utils/errorUtils";
 import {
   changeRecoveryPassword,
@@ -158,13 +158,13 @@ const ChangeRecoveryPasswordDialog: React.FC<Props> = ({
             ? "Choose a new unlock password. You don't need the current one on this computer."
             : `Enter your ${seedWords.name} and choose a new unlock password.`
       }
-      onOpenAutoFocus={focusFirstControl}
+      onOpenAutoFocus={focusDialogCard}
       footer={
         <>
           <Button
             type="button"
-            variant="plain"
-            size="compact"
+            variant="secondary"
+            size="xs"
             onClick={handleClose}
             disabled={submitting}
           >
@@ -173,7 +173,7 @@ const ChangeRecoveryPasswordDialog: React.FC<Props> = ({
           <Button
             type="button"
             variant="primary"
-            size="compact"
+            size="xs"
             onClick={handleSubmit}
             disabled={!canSubmit}
             loading={submitting}

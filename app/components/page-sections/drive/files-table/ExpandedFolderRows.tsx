@@ -30,18 +30,15 @@ import { useFolderAggregateSelection } from "@/app/lib/hooks/use-folder-aggregat
 import TableActionMenu, {
   type ActionItem,
 } from "@/app/components/ui/alt-table/TableActionMenu";
-import FileCheckbox from "./FileCheckbox";
-import { NameCellExpander, NameCellRail, RailCheckbox } from "./FolderRail";
+import { NameCellExpander, NameCellRail } from "./FolderRail";
 import NameCell from "./NameCell";
 import UploaderCell from "./UploaderCell";
-import { PreviewTrigger } from "@/app/components/page-sections/drive/file-preview";
 import { isPreviewableFileName } from "@/app/lib/utils/filePreviewType";
 import { sharesPageHref } from "@/app/lib/utils/sharesPageLink";
 import { FolderRowsSkeleton } from "./FilesTableSkeleton";
 import { DateCell, RowMenuButton, SizeCell, typeLabel } from "./rowCells";
 import type { FileTableColumnId } from "./useColumnWidths";
 import type { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
-import { preserveClosestScrollPosition } from "./preserveClosestScrollPosition";
 import MoveTr from "../move/MoveTr";
 import MoveDropTr from "../move/MoveDropTr";
 import {
@@ -103,6 +100,10 @@ export interface ExpandedFolderRowsProps {
     folder: FormattedUserFile,
     parentSubFolderPath: string,
   ) => void;
+  /** A double click or Enter on a row: its folder, or the file among `siblings`. */
+  onOpenRow: (file: FormattedUserFile, parentPath: string, siblings: FormattedUserFile[]) => void;
+  /** F2 on a row; undefined where it cannot be renamed. */
+  renameRow: (file: FormattedUserFile) => (() => void) | undefined;
   sortBy?: "name" | "size" | "date_uploaded" | "type";
   sortDir?: "asc" | "desc";
   /**
@@ -205,6 +206,8 @@ const ExpandedFolderRows: React.FC<ExpandedFolderRowsProps> = ({
   onSelectFile,
   onRowContextMenu,
   onOpenFolder,
+  onOpenRow,
+  renameRow,
   sortBy,
   sortDir,
   ancestorChain = [],
@@ -216,13 +219,10 @@ const ExpandedFolderRows: React.FC<ExpandedFolderRowsProps> = ({
 }) => {
   const router = useRouter();
   const {
-    isSelectionMode,
     toggleFileSelection,
     toggleFolderSelection,
     removeFileFromSelection,
     addFilesToSelection,
-    selectedFiles,
-    unselectAllFiles,
   } = useFileSelection();
   const {
     isVisuallySelected,
@@ -544,7 +544,14 @@ const ExpandedFolderRows: React.FC<ExpandedFolderRowsProps> = ({
             arionHash={childFile.arionHash}
             isAssigned={childFile.isAssigned}
             fileType={fileType || "document"}
-            isPreviewable={!isSelectionMode}
+            // `sortedChildRows` is this folder's full listing: passing it keeps
+            // the viewer's rail and prev/next scoped to the folder the file
+            // lives in rather than the page's top-level rows.
+            onOpen={
+              isPreviewableFileName(childFile.name)
+                ? () => onSelectFile(childFile, sortedChildRows)
+                : undefined
+            }
             isFolder={childFile.isFolder}
             source={childFile.source}
             mainReqHash={childFile.mainReqHash}
@@ -555,30 +562,11 @@ const ExpandedFolderRows: React.FC<ExpandedFolderRowsProps> = ({
           />
         );
 
-        // `sortedChildRows` is this folder's full listing: passing it keeps the
-        // viewer's rail and prev/next scoped to the folder the file lives in
-        // rather than the page's top-level rows.
-        const nameContent =
-          !isSelectionMode &&
-          !childFile.isFolder &&
-          isPreviewableFileName(childFile.name) ? (
-            <PreviewTrigger
-              onClick={() => onSelectFile(childFile, sortedChildRows)}
-              className="min-w-0 px-0 py-0"
-            >
-              {nameNode}
-            </PreviewTrigger>
-          ) : (
-            nameNode
-          );
-
         const actionItems = createTableItems(
           childFile,
           fileType,
           true,
-          // The checkbox has the chevron's place while selecting, so the menu
-          // opens the folder in place instead.
-          isSelectionMode && isChildFolder
+          isChildFolder
             ? {
                 expanded: isSubfolderExpanded,
                 onToggle: () => handleToggleSubfolder(childFile, childRelativePath),
@@ -611,11 +599,7 @@ const ExpandedFolderRows: React.FC<ExpandedFolderRowsProps> = ({
                 rowState === "error" && FILE_TABLE_ROW_ERROR_CLASS,
                 isDeleting &&
                   "opacity-50 cursor-not-allowed pointer-events-none",
-                isSelectionMode && canSelect && "cursor-pointer",
                 isSelected && canSelect && FILE_TABLE_ROW_SELECTED_CLASS,
-                isSelectionMode &&
-                  !canSelect &&
-                  "opacity-50 cursor-not-allowed",
               )}
               onContextMenu={(event) => {
                 if (isDeleting) return;
@@ -626,66 +610,28 @@ const ExpandedFolderRows: React.FC<ExpandedFolderRowsProps> = ({
                 // drive root.
                 onRowContextMenu?.(event, annotatedChild, sortedChildRows);
               }}
-              onClickCapture={(event) => {
-                if (isDeleting || isSelectionMode) return;
-                if ((event.target as HTMLElement).closest(".action-menu-area")) return;
-                // Cmd/Ctrl-click (or Shift) toggles the row without the
-                // selection mode, before the name cell can open it.
-                if (event.metaKey || event.ctrlKey || event.shiftKey) {
-                  event.preventDefault();
-                  event.stopPropagation();
-                  if (canSelect) handleToggleChild();
-                  return;
-                }
-                if (selectedFiles.length > 0) unselectAllFiles();
-              }}
-              onClick={(event) => {
-                if (isDeleting) {
-                  event.preventDefault();
-                  event.stopPropagation();
-                  return;
-                }
-                const target = event.target as HTMLElement;
-                if (
-                  target.closest(".action-menu-area") ||
-                  target.closest('[role="checkbox"]') ||
-                  target.closest(".checkbox-container") ||
-                  target.closest(".folder-expander-area")
-                ) {
-                  return;
-                }
-
-                if (isSelectionMode && canSelect) {
-                  event.preventDefault();
-                  event.stopPropagation();
-                  preserveClosestScrollPosition(target, handleToggleChild);
-                }
+              selected={isSelected && canSelect}
+              select={{
+                file: annotatedChild,
+                selectable: canSelect,
+                toggle: handleToggleChild,
+                open: () => onOpenRow(childFile, folderRelativePath, sortedChildRows),
+                rename: () => renameRow(annotatedChild)?.(),
               }}
             >
               <td className={cn(BASE_CELL_CLASS, "p-0 relative")}>
                 <NameCellRail
                   level={level}
                   rail={
-                    isSelectionMode ? (
-                      <RailCheckbox>
-                        <FileCheckbox
-                          selected={isSelected}
-                          onChange={handleToggleChild}
-                          disabled={!canSelect}
-                          ariaLabel={`Select ${childFile.name}`}
-                        />
-                      </RailCheckbox>
-                    ) : (
-                      <NameCellExpander
-                        expanded={isSubfolderExpanded}
-                        interactive
-                        isFolder={isChildFolder}
-                        onToggle={() => handleToggleSubfolder(childFile, childRelativePath)}
-                      />
-                    )
+                    <NameCellExpander
+                      expanded={isSubfolderExpanded}
+                      interactive
+                      isFolder={isChildFolder}
+                      onToggle={() => handleToggleSubfolder(childFile, childRelativePath)}
+                    />
                   }
                 >
-                  {nameContent}
+                  {nameNode}
                 </NameCellRail>
                 {hasMore && childIndex === shownCount - 1 ? (
                   <span ref={sentinelRef} aria-hidden className="absolute bottom-0 left-0 size-px" />
@@ -734,6 +680,8 @@ const ExpandedFolderRows: React.FC<ExpandedFolderRowsProps> = ({
                 onSelectFile={onSelectFile}
                 onRowContextMenu={onRowContextMenu}
                 onOpenFolder={onOpenFolder}
+                onOpenRow={onOpenRow}
+                renameRow={renameRow}
                 sortBy={sortBy}
                 sortDir={sortDir}
                 ancestorChain={ancestorChain}

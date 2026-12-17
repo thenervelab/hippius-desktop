@@ -143,6 +143,9 @@ function overFor(
 const IGNORED_DRAG_TARGETS =
   ".action-menu-area, .checkbox-container, [role='checkbox'], .folder-expander-area, input, textarea, [role='menu'], [role='menuitem']";
 
+/** Not Space or Enter to start: on a row those belong to picking and opening it. */
+const MOVE_KEYS = { start: ["KeyM"], cancel: ["Escape"], end: ["Enter", "Space", "KeyM"] };
+
 class RowPointerSensor extends PointerSensor {
   static activators = [
     {
@@ -230,7 +233,7 @@ export default function DriveMoveProvider({
 
   const sensors = useSensors(
     useSensor(RowPointerSensor, { activationConstraint: { distance: 6 } }),
-    useSensor(KeyboardSensor),
+    useSensor(KeyboardSensor, { keyboardCodes: MOVE_KEYS }),
   );
 
   const askClashes = useCallback(
@@ -489,7 +492,7 @@ export default function DriveMoveProvider({
         onDragCancel={endDrag}
         accessibility={{
           screenReaderInstructions: {
-            draggable: "Press Space to pick this up, the arrow keys to move it onto a folder, Space to drop it, or Escape to cancel.",
+            draggable: "Press M to pick this up, the arrow keys to move it onto a folder, Enter to drop it, or Escape to cancel.",
           },
         }}
       >

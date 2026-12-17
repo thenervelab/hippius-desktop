@@ -4,17 +4,11 @@
  */
 
 export const dialogLabelClassName =
-  "text-sm font-medium leading-5 tracking-[-0.28px] text-drive-text-body";
+  "text-body-04 text-drive-text-muted";
 
-export const dialogHintClassName = "mt-1 text-xs text-drive-text-muted";
+export const dialogHintClassName = "mt-1.5 text-body-04 text-drive-text-muted";
 
-export const dialogControlClassName = "mt-1.5 min-h-12 items-center";
-
-export const dialogPrimaryButtonClassName =
-  "h-12 w-full gap-2 rounded-field px-4 text-base font-medium leading-5 tracking-[-0.32px]";
-
-export const dialogSecondaryButtonClassName =
-  "h-12 w-full rounded-field px-4 text-base font-medium leading-5 tracking-[-0.32px]";
+export const dialogControlClassName = "mt-1.5";
 
 /**
  * A picker's result list: a fixed height of about six 40 px rows that scrolls,

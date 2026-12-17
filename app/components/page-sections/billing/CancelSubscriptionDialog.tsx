@@ -86,7 +86,7 @@ const CancelSubscriptionDialog: FC<CancelSubscriptionDialogProps> = ({
           <Button
             type="button"
             variant="primary"
-            size="compact"
+            size="xs"
             onClick={handleClose}
             disabled={isCancelling}
           >
@@ -95,7 +95,7 @@ const CancelSubscriptionDialog: FC<CancelSubscriptionDialogProps> = ({
           <Button
             type="button"
             variant="destructiveSolid"
-            size="compact"
+            size="xs"
             onClick={handleCancelSubscription}
             loading={isCancelling}
           >

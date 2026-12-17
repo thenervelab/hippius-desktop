@@ -1,7 +1,6 @@
 import UploadFilesFlow from "./upload-files-flow";
-import PrivacyBadge from "@/components/ui/PrivacyBadge";
 import Dialog from "@/components/ui/Dialog";
-import { UPLOAD_FILE_LABEL } from "./uploadActions";
+import { UPLOAD_FILE_LABEL, uploadDescription } from "./uploadActions";
 
 export interface NestedUploadTarget {
   folderName: string;
@@ -19,7 +18,7 @@ export interface NestedUploadTarget {
 }
 
 /**
- * The "Upload File" dialog: the Private badge, the drop area and, at a
+ * The "Upload File" dialog: the drop area and, at a
  * drive's root, the "Upload to folder" choice. The Drive and Recent Files
  * Upload buttons (`AddButton`) and the tray popover's Upload tile
  * (`TrayUploadDialogHost`) all open this one dialog, so a file is uploaded
@@ -49,19 +48,10 @@ export default function UploadFileDialog({
       onClose={onClose}
       title={UPLOAD_FILE_LABEL}
       layer="gate"
-      size="lg"
+      description={uploadDescription(
+        nestedUpload ? (nestedUpload.subfolder?.split("/").filter(Boolean).pop() ?? nestedUpload.folderName) : null,
+      )}
     >
-      {/* The title already says what this is; the badge says it is private. */}
-      <div className="flex justify-end">
-        <PrivacyBadge variant="file" />
-      </div>
-
-      {nestedUpload ? (
-        <p className="mb-3 text-sm text-drive-text-muted">
-          Files go to {nestedUpload.subfolder?.split("/").filter(Boolean).pop() ?? nestedUpload.folderName}
-        </p>
-      ) : null}
-
       {nestedUpload ? (
         <UploadFilesFlow
           key="upload-file-nested"

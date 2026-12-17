@@ -41,7 +41,7 @@ export default function DeviceUnlinkedNotice() {
       title={DEVICE_UNLINKED_TITLE}
       description={DEVICE_UNLINKED_BODY}
       footer={
-        <Button type="button" variant="primary" size="compact" onClick={close}>
+        <Button type="button" variant="primary" size="xs" onClick={close}>
           OK
         </Button>
       }
