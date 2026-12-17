@@ -4,6 +4,7 @@ import * as RadixDialog from "@radix-ui/react-dialog";
 import { useEffect, useRef, type ComponentPropsWithoutRef, type ReactNode } from "react";
 
 import { focusFirstField } from "@/components/ui/FloatingPanel";
+import { swallowDoubleClickTail } from "@/lib/utils/doubleClickTail";
 import { focusReturnTarget, returnFocus } from "@/lib/utils/focus-return";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -183,11 +184,15 @@ export default function Dialog({
           )}
           onClick={onClose}
           onOpenAutoFocus={(event) => {
+            swallowDoubleClickTail();
             returnFocusTo.current = focusReturn ?? focusReturnTarget();
             onOpenAutoFocus?.(event);
             if (!event.defaultPrevented) focusFirstField(event, bodyRef.current);
           }}
-          onCloseAutoFocus={(event) => returnFocus(returnFocusTo.current, event)}
+          onCloseAutoFocus={(event) => {
+            swallowDoubleClickTail();
+            returnFocus(returnFocusTo.current, event);
+          }}
           onEscapeKeyDown={onEscapeKeyDown}
           {...(subtitle || description || srDescription ? {} : { "aria-describedby": undefined })}
         >
