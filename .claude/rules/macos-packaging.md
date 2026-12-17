@@ -27,8 +27,6 @@ export APPLE_SIGNING_IDENTITY="Developer ID Application: <Company> (<TEAMID>)"
 
 `tauri.conf.json`'s `bundle.macOS.signingIdentity` is `null`, which means Tauri reads the signing identity from this env var at build time. No config changes needed.
 
-The default migration sync root (`~/Hippius-Migration-YYYY-MM-DD`, see `sync::migration::compute_default_sync_path`) lives outside every TCC-protected folder, so new installs never trigger a prompt at all.
-
 ## The bridge socket must stay out of `~/Library/Group Containers/`
 
 The app↔extension socket lives at `~/.hippius/finder.sock`, and **neither bundle may claim `com.apple.security.application-groups`**. Since macOS 15 a non-sandboxed process touching `~/Library/Group Containers/` is gated by `kTCCServiceSystemPolicyAppData` — this app is non-sandboxed on purpose (`pluginkit(8)` fails from inside a sandbox), so the App Group cost a "Hippius would like to access data from other apps" consent dialog on *every* launch, which Allow never ended: tccd wrote a fresh grant each time instead of matching the previous one. No entitlement opts out of that service, and the container's creator identity is irrelevant — TCC gates on the path prefix, so deleting the container does not help.

@@ -118,7 +118,7 @@ interface AutoInitResult {
 /**
  * Standalone function for use outside React components (e.g., in wallet-auth-context).
  *
- * All business logic (migration lock, mnemonic persistence, path queries,
+ * All business logic (mnemonic persistence, path queries,
  * HCFS config check, path filtering, sequential init) lives in Rust.
  * This function is a thin wrapper that calls Rust and updates the
  * `isSyncConfigured` atom — per-drive sync status is mirrored from
@@ -195,8 +195,8 @@ export async function tryAutoInitSync(
       // (`spawn_post_unlock_sync_init`), and it can be superseded mid-run by
       // this very chain's preceding `stop_sync` epoch bump — swallowing the
       // skip as `false` left drives silently uninitialized until the next
-      // launch (PR #124 review). The other skip reasons (no paths, migration
-      // in progress, stale account) stay terminal.
+      // launch (PR #124 review). The other skip reasons (no paths, stale
+      // account) stay terminal.
       if (
         !result.anyInitialized &&
         result.skippedReason === "Auto-init already in progress"

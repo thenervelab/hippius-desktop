@@ -142,7 +142,6 @@ pub const MAIN_WINDOW_ONLY: &[&str] = &[
     "release_trash_hold",
     // Sync decisions that delete files or move a drive root, like
     // `confirm_mass_delete` and `set_sync_path`.
-    "complete_migration_transition",
     "sync_with_conflict_resolutions",
     "stage_changes",
     "apply_sync_selection",
@@ -157,7 +156,7 @@ pub const MAIN_WINDOW_ONLY: &[&str] = &[
     "vpn_open_vm_connection",
     "vpn_close_vm_connection",
     // Quieter changes nobody but the main window makes: what a drive syncs
-    // or skips, stars, saved NDA texts, migration and chain-subscription
+    // or skips, stars, saved NDA texts, chain-subscription
     // control, the chat session, and the referral write.
     "add_exclude_pattern",
     "remove_exclude_pattern",
@@ -169,8 +168,6 @@ pub const MAIN_WINDOW_ONLY: &[&str] = &[
     "saved_ndas_save",
     "saved_ndas_remove",
     "saved_ndas_rename",
-    "start_migration_flow",
-    "start_server_migration",
     "start_block_subscription",
     "stop_block_subscription",
     "ensure_billing_auth",
@@ -533,7 +530,6 @@ mod tests {
                 "share_add_recipient_links",
                 "create_drive_invite",
                 "approve_email_invite",
-                "complete_migration_transition",
                 "sync_with_conflict_resolutions",
                 "create_vm",
                 "vpn_connect",
@@ -541,7 +537,6 @@ mod tests {
                 "sp_skip_file",
                 "set_stars",
                 "saved_ndas_save",
-                "start_server_migration",
                 "stop_block_subscription",
                 "chat_clear_session",
                 "generate_referral_link",

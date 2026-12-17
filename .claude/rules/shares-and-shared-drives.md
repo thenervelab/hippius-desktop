@@ -135,7 +135,7 @@ with up to N people"), which `get_drive_plans` adds per plan from the same table
 
 **Call discipline**: resolve ONCE at the top of an operation's funnel (`initialize_sync_inner` does, right after `load_sync_config`) and thread the value down — two resolves in one operation can observe different rows across a concurrent remove/re-add. `resolve_drive_identity_or_own` is the LENIENT variant for labels that may legitimately name a server-only drive with no local row: the remote-browse IPCs (`sync::remote`) and, since remote drives became browsable, the folder-share mint (`create_folder_share_inner` — the mint is metadata-only and its key chain derives from the master, so a local row was never actually required; a member ROW still resolves to member identity and is refused by the owner-only gate). Every other funnel that requires the row must use the strict form. Trade-off accepted at the mint: a stale/typo'd label no longer gets the client-side "Unknown sync folder label" refusal — it reaches the server and fails as `folder_not_found`. `member_row_for_wire_identity` is the reverse lookup (wire pair → local slot, oldest row wins) backing `add_shared_drive`'s idempotency and the `syncedLocally` projection.
 
-ALL engine configs flow through `build_hcfs_config(server_url, bearer, &DriveIdentity)` (`sync/drive/config.rs`) — it sets `ss58_address`/`folder_hash`/`shared_drive_member` from the identity. Structurally-own sites (account-scoped clients, migration pseudo-drive, jobs gated off for members) construct `DriveIdentity::own` with a comment saying why the resolver isn't needed.
+ALL engine configs flow through `build_hcfs_config(server_url, bearer, &DriveIdentity)` (`sync/drive/config.rs`) — it sets `ss58_address`/`folder_hash`/`shared_drive_member` from the identity. Structurally-own sites (account-scoped clients, jobs gated off for members) construct `DriveIdentity::own` with a comment saying why the resolver isn't needed.
 
 ### The four land mines
 
@@ -143,7 +143,7 @@ Each is a data-loss bug if a refactor drops its guard.
 
 1. `ensure_derived_mnemonic` (`sync/shared/mnemonic.rs`) compares a folder seal against `derive(local master, label)` and REWRITES it on mismatch — a member's seal holds the OWNER's folder mnemonic by design, so the init funnel skips it for members, and both self-heal paths (`recover_drive`, uninitialized-dir fresh init in `lifecycle.rs`) refuse members with the visible `member_drive_unrepairable` Validation error instead of installing wrong key material.
 2. The init `user_id` assert expects the OWNER composite `{wire_ss58}_{wire_folder_hash}` for members.
-3. ~12 sites used `folder_hash(local_label)` as the wire hash (remote.rs, folders.rs, recent_uploads.rs, backfills, migration.rs) — a member's local label CANNOT derive the wire hash, so every drive-scoped site routes through the resolver (wiring pinned in `tests/shared_drive_wiring.rs`).
+3. ~12 sites used `folder_hash(local_label)` as the wire hash (remote.rs, folders.rs, recent_uploads.rs, backfills) — a member's local label CANNOT derive the wire hash, so every drive-scoped site routes through the resolver (wiring pinned in `tests/shared_drive_wiring.rs`).
 4. Password rotation (`reencrypt_all_folder_mnemonics`) rewrites OWN-drive seals only (member columns NULL in its query) — it re-derives from the local master, which for a member drive would clobber the owner's key.
 
 KNOWN GAP: after a rotation the member seal is stranded under the OLD drive password, so the drive's next init fails unlock and surfaces the unrepairable error — recovery is remove + re-add from "Shared with me" (the grant re-seals under the current password). Rotating member seals in place is the tracked follow-up.
@@ -453,7 +453,7 @@ member count on a grant row: the server does not expose how many people reach a 
 
 ### v1 scope cuts
 
-Deliberate, documented where they bite: no folder-entity materialization on member drives (empty folders from the owner don't appear on member devices; files sync fully), no member migration/selective-sync-exclusions surfaces (member FOLDER links are allowed for Editors, see "Member mint"), membership fetch is FE-on-demand, never wired into `restore_session` (the login path's hang-proof timeout discipline is not risked for a listing), and the files-page stats join leaves member rows blank.
+Deliberate, documented where they bite: no folder-entity materialization on member drives (empty folders from the owner don't appear on member devices; files sync fully), no member selective-sync-exclusions surfaces (member FOLDER links are allowed for Editors, see "Member mint"), membership fetch is FE-on-demand, never wired into `restore_session` (the login path's hang-proof timeout discipline is not risked for a listing), and the files-page stats join leaves member rows blank.
 
 **Caution**: `recent_uploads.rs`'s `hash_to_drive` map still keys drives by the label-derived hash — safe ONLY because member drives are excluded from the search surfaces in v1. If member drives ever reach search/recent-uploads, that map must move to the identity columns or member hits will mis-join.
 

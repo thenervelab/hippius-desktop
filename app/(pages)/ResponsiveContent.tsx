@@ -7,7 +7,6 @@ import cn from "@/app/lib/utils/cn";
 import ConflictsBanner from "@/components/ui/ConflictsBanner";
 import MassDeleteBanner from "@/components/ui/MassDeleteBanner";
 import EmptyRemoteBanner from "@/components/ui/EmptyRemoteBanner";
-import MigrationBanner from "@/components/ui/MigrationBanner";
 import CreditsExhaustedBanner from "@/components/billing/CreditsExhaustedBanner";
 import OfflineBanner from "@/components/ui/OfflineBanner";
 import { SyncReauthRequiredAlert } from "@/components/ui/SyncReauthRequiredAlert";
@@ -110,7 +109,6 @@ export default function ResponsiveContent({
           <ConflictsBanner />
           <MassDeleteBanner />
           <EmptyRemoteBanner />
-          <MigrationBanner />
           <CreditsExhaustedBanner />
           {/* `SyncReauthRequiredAlert` auto-renders null unless Rust's
               `restore_session` flagged `sync_requires_reauth = true`
