@@ -15,6 +15,7 @@ import { useInfiniteScroll } from "@/lib/hooks/use-infinite-scroll";
 import { useNestedFolderListing } from "@/app/lib/hooks/use-nested-folder-listing";
 import { expandedFolderPath, resolveFolderExpansion } from "./folderExpansion";
 import { FILES_MUTATED_EVENT } from "@/app/lib/utils/fileMutationEvents";
+import { macosNameCmp } from "@/app/lib/utils/fileSort";
 import { useAtomValue } from "jotai";
 import {
   pendingRemovalsAtom,
@@ -316,7 +317,8 @@ const ExpandedFolderRows: React.FC<ExpandedFolderRowsProps> = ({
     return [...shownRows].sort((a, b) => {
       if (a.isFolder !== b.isFolder) return a.isFolder ? -1 : 1;
       if (sortBy === "name") {
-        return (a.name || "").localeCompare(b.name || "") * direction;
+        // As the table around it: file2 before file10.
+        return macosNameCmp(a.name || "", b.name || "") * direction;
       }
       if (sortBy === "size") {
         return ((a.size ?? 0) - (b.size ?? 0)) * direction;
