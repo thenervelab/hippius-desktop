@@ -31,7 +31,7 @@ function addFolder() {
       />
     </Provider>,
   );
-  fireEvent.click(screen.getByRole("button", { name: "Upload Folder" }));
+  fireEvent.click(screen.getByRole("button", { name: "Upload" }));
 }
 
 beforeEach(() => {
