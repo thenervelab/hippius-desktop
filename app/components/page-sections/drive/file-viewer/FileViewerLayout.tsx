@@ -193,8 +193,8 @@ const FileViewerLayout: React.FC<FileViewerLayoutProps> = ({
   const navigationOptions = useMemo(() => ({ localOnly: false }), []);
 
   const viewableFiles = useMemo(
-    () => getViewableFiles(allFiles, navigationOptions),
-    [allFiles, navigationOptions],
+    () => getViewableFiles(allFiles, navigationOptions, file),
+    [file, allFiles, navigationOptions],
   );
 
   const nextFile = useMemo(
