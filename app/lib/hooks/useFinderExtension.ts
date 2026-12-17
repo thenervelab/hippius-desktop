@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { toast } from "sonner";
+import { errorMessage } from "@/app/lib/utils/errorUtils";
 
 /** Wire shape of `finder_extension_state`. */
 type FinderExtensionState = { kind: "enabled" | "disabled" | "muted" | "unsupported" };
@@ -52,8 +53,7 @@ export function useFinderExtension() {
         });
       }
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      toast.error("Could not change the Finder extension", { description: message });
+      toast.error("Could not change the Finder extension", { description: errorMessage(error) });
       await refresh();
     } finally {
       setBusy(false);

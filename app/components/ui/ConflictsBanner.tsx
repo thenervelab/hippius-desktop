@@ -10,9 +10,8 @@ import {
   reconcileResolutions,
   type ResolutionMap,
 } from "@/components/page-sections/drive/stagedChangesLogic";
-import { Icons } from "@/components/ui";
+import Banner from "@/components/ui/Banner";
 import { Button } from "@/components/ui/button";
-import { X } from "lucide-react";
 import type { StagedChanges } from "@/lib/types/syncTypes";
 
 /**
@@ -105,13 +104,13 @@ function ConflictBannerRow({
     // drops this row via ConflictEventListener; the engine then re-detects the
     // conflicts on the next cycle and raises a fresh banner.)
     if (result.syncInProgress) {
-      toast.warning("A sync cycle is already running for this drive", {
+      toast.warning("This drive is already syncing", {
         description:
-          "Your choices are saved — reopen Review & Resolve and press Sync Now again in a moment.",
+          "Your choices are kept. Open Review and press Sync now again in a moment.",
         duration: 8000,
       });
     } else {
-      toast.error("Couldn't apply the conflict resolutions", {
+      toast.error("Couldn't apply your choices", {
         description: result.message,
         duration: 8000,
       });
@@ -122,37 +121,20 @@ function ConflictBannerRow({
 
   return (
     <>
-      <div className="relative overflow-hidden rounded-xl border border-warning-50/40 bg-gradient-to-r from-warning-50/[0.14] to-warning-50/[0.04] px-4 py-3.5 mt-2 dark:border-warning-50/35 dark:from-warning-50/[0.16] dark:to-warning-50/[0.05]">
-        <button
-          onClick={handleDismiss}
-          className="absolute right-3 top-3 text-grey-50 transition-colors hover:text-grey-10 dark:text-grey-dark-700 dark:hover:text-white"
-          title="Dismiss and resume auto-sync"
-          aria-label="Dismiss conflicts banner"
-        >
-          <X className="size-4" />
-        </button>
-        <div className="flex items-center gap-3 pr-8">
-          <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-warning-50">
-            <Icons.OctagonAlert className="size-4 text-white" />
-          </div>
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-semibold text-grey-10 dark:text-white">
-              {conflictCount} file conflict{conflictCount !== 1 ? "s" : ""} detected
-            </p>
-            <p className="text-xs text-grey-50 dark:text-grey-dark-700">
-              Review and resolve them to resume syncing.
-            </p>
-          </div>
-          <Button
-            variant="primary"
-            size="auto"
-            className="h-[30px] gap-[10px] rounded-[6px] px-3 py-[10px] font-geist text-[14px] leading-[1.109] tracking-[-0.28px]"
-            onClick={() => setDialogOpen(true)}
-          >
-            Review &amp; Resolve
+      <Banner
+        tone="warning"
+        title={`${conflictCount} file conflict${conflictCount !== 1 ? "s" : ""} found`}
+        className="mt-2"
+        actions={
+          <Button variant="primary" size="xs" onClick={() => setDialogOpen(true)}>
+            Review
           </Button>
-        </div>
-      </div>
+        }
+        onDismiss={handleDismiss}
+        dismissLabel="Dismiss and go on syncing"
+      >
+        Syncing waits for your answer.
+      </Banner>
 
       <StagedChangesDialog
         open={dialogOpen}

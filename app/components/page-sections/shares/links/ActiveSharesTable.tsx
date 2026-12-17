@@ -23,6 +23,7 @@ import {
   shareListingCountsEnabledAtom,
 } from "@/app/lib/global-atoms/sharesAtoms";
 import type { FolderShareSummary, ShareTtl } from "@/app/lib/tauri/shares";
+import { useLatestRef } from "@/app/lib/hooks/useLatestRef";
 import { isFolderLinkPaused } from "@/app/lib/utils/folderLinkPause";
 import { formatRelative } from "@/app/lib/utils/timeRelative";
 import { InsightsButton } from "@/components/page-sections/drive/CaptureInsightsButton";
@@ -130,6 +131,7 @@ export default function ActiveSharesTable({
   const folderInsightsEnabled = useAtomValue(folderShareInsightsEnabledAtom);
   const openFolderInsights = useSetAtom(folderInsightsAtom);
 
+  const latest = useLatestRef({ onCopy, onRevoke, onChangeExpiry, onChangeFolderExpiry, onReshareFolder, busyToken });
   const columns = React.useMemo(
     () => [
       activeColumnHelper.accessor(
@@ -304,6 +306,7 @@ export default function ActiveSharesTable({
         enableSorting: false,
         cell: ({ row }) => {
           const original = row.original;
+          const { onCopy, onRevoke, onChangeExpiry, onChangeFolderExpiry, onReshareFolder, busyToken } = latest.current;
           if (original.kind === "file") {
             return (
               <ActiveActionsCell
@@ -335,12 +338,7 @@ export default function ActiveSharesTable({
       }),
     ],
     [
-      onCopy,
-      onRevoke,
-      onChangeExpiry,
-      onChangeFolderExpiry,
-      onReshareFolder,
-      busyToken,
+      latest,
       revokeByHashEnabled,
       insightsEnabled,
       listingCounts,

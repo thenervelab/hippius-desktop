@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import type { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
@@ -17,14 +17,6 @@ vi.mock("@/app/lib/hooks/useThumbnail", () => ({
   evictResolvedThumbnailUrl: vi.fn(),
 }));
 vi.mock("@/app/lib/hooks/useInView", () => ({ useInView: () => [() => {}, true] }));
-const selection = vi.hoisted(() => ({ mode: false, picked: new Set<string>(), toggle: vi.fn() }));
-vi.mock("@/app/contexts/FileSelectionContext", () => ({
-  useFileSelection: () => ({
-    isSelectionMode: selection.mode,
-    isFileSelected: (f: FormattedUserFile) => selection.picked.has(f.name),
-    toggleFileSelection: selection.toggle,
-  }),
-}));
 const empty = vi.hoisted(() => ({ default: () => null as ReactNode }));
 vi.mock("@/components/page-sections/drive/SharedLinkBadge", () => empty);
 vi.mock("@/components/page-sections/drive/CaptureInsightsButton", () => empty);
@@ -47,18 +39,11 @@ const doc = (over: Partial<FormattedUserFile> = {}) =>
   }) as FormattedUserFile;
 
 function card(file: FormattedUserFile, over: Record<string, unknown> = {}) {
-  const onClick = vi.fn();
   const { container } = render(
-    <FileCard file={file} state="success" onClick={onClick} actionMenu={<button type="button">Menu</button>} {...over} />,
+    <FileCard file={file} state="success" actionMenu={<button type="button">Menu</button>} {...over} />,
   );
-  return { onClick, tile: container.firstElementChild as HTMLElement };
+  return { tile: container.firstElementChild as HTMLElement };
 }
-
-beforeEach(() => {
-  selection.mode = false;
-  selection.picked = new Set();
-  selection.toggle.mockReset();
-});
 
 describe("cardDate", () => {
   it("leaves the year out only for this one, in seconds or milliseconds", () => {
@@ -94,31 +79,23 @@ describe("who a card says changed it", () => {
   });
 });
 
-describe("a card's click", () => {
-  it("opens outside Select mode, and the menu's click does not", () => {
-    const { tile, onClick } = card(doc());
+describe("a card's name", () => {
+  it("opens the file, and the rest of the card does not", () => {
+    const onOpen = vi.fn();
+    const { tile } = card(doc(), { onOpen });
+    fireEvent.click(tile);
     fireEvent.click(screen.getByText("Menu"));
-    expect(onClick).not.toHaveBeenCalled();
-    fireEvent.click(tile);
-    expect(onClick).toHaveBeenCalledTimes(1);
+    expect(onOpen).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "plan.pdf" }));
+    expect(onOpen).toHaveBeenCalledTimes(1);
   });
 
-  it("ticks it in Select mode, once, wherever it is clicked", () => {
-    selection.mode = true;
-    selection.picked = new Set(["plan.pdf"]);
-    const { tile, onClick } = card(doc());
-    expect(tile).toHaveAttribute("data-selected", "true");
-    fireEvent.click(screen.getByRole("checkbox", { name: "Select plan.pdf" }));
-    expect(selection.toggle).toHaveBeenCalledTimes(1);
-    fireEvent.click(tile);
-    expect(selection.toggle).toHaveBeenCalledTimes(2);
-    expect(onClick).not.toHaveBeenCalled();
+  it("is plain text where there is nothing to open the file in", () => {
+    card(doc());
+    expect(screen.queryByRole("button", { name: "plan.pdf" })).toBeNull();
   });
 
-  it("cannot tick a file still being synced", () => {
-    selection.mode = true;
-    const { tile } = card(doc({ isAssigned: false }));
-    fireEvent.click(tile);
-    expect(selection.toggle).not.toHaveBeenCalled();
+  it("shows that the card is picked", () => {
+    expect(card(doc(), { selected: true }).tile).toHaveAttribute("data-selected", "true");
   });
 });

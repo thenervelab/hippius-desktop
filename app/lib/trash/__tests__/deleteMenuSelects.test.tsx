@@ -1,6 +1,6 @@
 // What a file menu's Delete does. Move to Trash goes at once, as one row with
-// its own Undo. A permanent delete never runs from a menu: it opens the
-// checkboxes with that file ticked, and the selection bar asks first. Every
+// its own Undo. A permanent delete never runs from a menu: it picks that file,
+// and the selection bar asks first. Every
 // menu (row, right-click, card, viewer) goes through `useDeleteMenuAction`,
 // so this pins all of them.
 
@@ -44,15 +44,15 @@ const file = (name: string): FormattedUserFile =>
 const A = file("a.txt");
 const B = file("b.txt");
 
-/** A row with its menu's Delete item, and a checkbox, as the drive views draw them. */
+/** A row with its menu's Delete item, and the two ways to pick it. */
 function Row({ row }: { row: FormattedUserFile }) {
   const deleteMenu = useDeleteMenuAction();
-  const { toggleFileSelection, selectFromMenu } = useFileSelection();
+  const { toggleFileSelection, replaceSelection } = useFileSelection();
   return (
     <div>
       <button type="button" onClick={() => deleteMenu.run(row)}>{`${deleteMenu.labelFor(row)} ${row.name}`}</button>
       <button type="button" onClick={() => toggleFileSelection(row)}>{`Tick ${row.name}`}</button>
-      <button type="button" onClick={() => selectFromMenu(row)}>{`Select ${row.name}`}</button>
+      <button type="button" onClick={() => replaceSelection([row])}>{`Select ${row.name}`}</button>
     </div>
   );
 }
@@ -99,7 +99,7 @@ beforeEach(() => {
 });
 
 describe("Move to Trash from a file's menu", () => {
-  it("moves the file at once, with no checkboxes", async () => {
+  it("moves the file at once, and picks nothing", async () => {
     renderView();
     fireEvent.click(screen.getByText("Move to Trash a.txt"));
     expect(await started()).toEqual([{ files: ["a.txt"], options: { mode: "trash" } }]);
@@ -138,11 +138,11 @@ describe("Move to Trash from a file's menu", () => {
   });
 });
 
-describe("Select from a file's menu", () => {
-  it("opens the checkboxes with it ticked, and the bar moves all of them together", () => {
+describe("several files picked", () => {
+  it("are moved together by the toolbar", () => {
     const onDelete = renderView();
-    fireEvent.click(screen.getByText("Select a.txt"));
-    fireEvent.click(screen.getByText("Select b.txt"));
+    fireEvent.click(screen.getByText("Tick a.txt"));
+    fireEvent.click(screen.getByText("Tick b.txt"));
     expect(screen.getByText("2 selected")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Move to Trash" }));
     expect(onDelete).toHaveBeenCalledTimes(1);

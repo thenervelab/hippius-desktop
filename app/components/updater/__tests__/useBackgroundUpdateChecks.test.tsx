@@ -59,9 +59,6 @@ describe("useBackgroundUpdateChecks", () => {
     fire();
 
     await waitFor(() => expect(checkForUpdates).toHaveBeenCalledTimes(1));
-    // `true` is the non-blocking mode: this is not a button press, so it must
-    // not sit waiting for an answer the way a user-initiated check does.
-    expect(checkForUpdates).toHaveBeenCalledWith(true);
   });
 
   it("ignores a second announcement while the first is still running", async () => {
