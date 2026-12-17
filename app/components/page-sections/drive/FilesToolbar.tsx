@@ -2,6 +2,8 @@
 
 import type { ComponentProps } from "react";
 
+import { cn } from "@/lib/utils";
+
 import FilterPills from "./FilterPills";
 import StorageStateList from "./storage-stats";
 import ViewModeToggle, { type ViewMode } from "./ViewModeToggle";
@@ -33,8 +35,9 @@ export default function FilesToolbar({
   return (
     <>
       {/* The figures give way first (a side panel is open): the filters and the
-          view switch then stay on the title's line. */}
-      <div className="hidden @[700px]:contents">
+          view switch then stay on the title's line. A shared drive's Added by
+          filter needs that room sooner. */}
+      <div className={cn("hidden", filters?.addedByOptions ? "@[880px]:contents" : "@[760px]:contents")}>
         <StorageStateList storageUsed={storage} storageLabel={storageLabel} numberOfFiles={fileCount} />
       </div>
       {filters ? <FilterPills {...filters} /> : null}
