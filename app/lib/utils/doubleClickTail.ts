@@ -16,16 +16,23 @@ const FOLLOW_UP_WINDOW_MS = 600;
  * click still goes through.
  */
 export function swallowDoubleClickTail() {
-  const swallow = (event: MouseEvent) => {
-    if (event.type !== "dblclick" && event.detail < 2) return;
-    event.preventDefault();
-    event.stopPropagation();
-  };
-  const types = ["mousedown", "mouseup", "click", "dblclick"] as const;
-  types.forEach((type) => window.addEventListener(type, swallow, true));
-  window.setTimeout(() => {
-    types.forEach((type) => window.removeEventListener(type, swallow, true));
-  }, FOLLOW_UP_WINDOW_MS);
+  until = performance.now() + FOLLOW_UP_WINDOW_MS;
+  if (listening) return;
+  listening = true;
+  for (const type of ["mousedown", "mouseup", "click", "dblclick"] as const) {
+    window.addEventListener(type, swallow, true);
+  }
+}
+
+// One set of listeners and the time they are for, so nothing is left to undo.
+let until = 0;
+let listening = false;
+
+function swallow(event: MouseEvent) {
+  if (performance.now() > until) return;
+  if (event.type !== "dblclick" && event.detail < 2) return;
+  event.preventDefault();
+  event.stopPropagation();
 }
 
 /**
