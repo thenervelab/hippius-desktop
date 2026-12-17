@@ -228,7 +228,7 @@ export function SharedWithMeSection({
   const shownGrants = folderGrants.filter((_, i) => inSlice(memberships.length + i));
 
   const rows = (
-    <div className="divide-y divide-drive-border">
+    <div>
       {shownMemberships.map((membership) => {
         const key = `${membership.ownerSs58}:${membership.folderHash}`;
         const action = getMembershipRowAction(membership);
