@@ -40,7 +40,13 @@ pub fn service_state_from(reply: &serde_json::Value) -> ServiceState {
 }
 
 async fn ask(client: &reqwest::Client) -> ServiceState {
-    let response = match client.get(STATUS_API_URL).header(reqwest::header::ACCEPT, "application/json").timeout(TIMEOUT).send().await {
+    let response = match client
+        .get(STATUS_API_URL)
+        .header(reqwest::header::ACCEPT, "application/json")
+        .timeout(TIMEOUT)
+        .send()
+        .await
+    {
         Ok(response) if response.status().is_success() => response,
         Ok(response) => {
             tracing::debug!(status = response.status().as_u16(), "[service_status] status page answered with an error");
@@ -90,7 +96,13 @@ mod tests {
 
     #[test]
     fn an_unexpected_reply_is_unknown_never_an_error() {
-        for reply in [json!(null), json!({}), json!({ "data": null }), json!({ "data": { "status": 3 } }), json!({ "status": "operational" })] {
+        for reply in [
+            json!(null),
+            json!({}),
+            json!({ "data": null }),
+            json!({ "data": { "status": 3 } }),
+            json!({ "status": "operational" }),
+        ] {
             assert_eq!(service_state_from(&reply), ServiceState::Unknown, "{reply}");
         }
     }
