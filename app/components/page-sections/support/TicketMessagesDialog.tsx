@@ -302,7 +302,7 @@ const TicketMessagesDialog: React.FC<TicketMessagesDialogProps> = ({
       label={ticket?.subject || "Ticket"}
       focusKey={ticket ? String(ticket.id) : undefined}
     >
-      <div className="flex shrink-0 items-start gap-1 px-6 pb-3 pt-5">
+      <div className="flex shrink-0 items-start gap-1 border-b border-drive-border px-6 pb-3 pt-5">
         <h2 className="line-clamp-2 min-w-0 flex-1 break-words pt-0.5 text-[16px] font-semibold leading-[22px] tracking-[-0.2px] text-drive-text">
           {ticket?.subject}
         </h2>
@@ -317,7 +317,7 @@ const TicketMessagesDialog: React.FC<TicketMessagesDialogProps> = ({
       {/* Messages list */}
       <div
         ref={messagesContainerRef}
-        className="min-h-0 flex-1 overflow-y-auto px-6 py-2"
+        className="min-h-0 flex-1 overflow-y-auto px-6 py-4"
       >
         {isLoading ? (
           <div className="flex h-full items-center justify-center">

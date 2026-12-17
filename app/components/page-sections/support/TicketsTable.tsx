@@ -194,9 +194,9 @@ const TicketsTable: React.FC<TicketsTableProps> = ({
   const table = useReactTable({
     columns,
     data: data || [],
-    // Beside an open conversation there is room for the subject and its state.
+    // Beside an open conversation there is room for the subject and the status.
     state: {
-      columnVisibility: openTicketId === null ? {} : { category: false, created_at: false },
+      columnVisibility: openTicketId === null ? {} : { category: false, priority: false, created_at: false },
     },
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
