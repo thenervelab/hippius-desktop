@@ -154,4 +154,29 @@ describe("OverviewFiles", () => {
     expect(screen.queryByRole("button", { name: "Upload files" })).toBeNull();
     expect(table.props).toMatchObject({ loadError: recent.error });
   });
+
+  // No scrolling inside the card: it draws what fits and the rest are a
+  // filter, or View all, away.
+  it("draws only the rows that fit, with no scroll rail, and offers the rest on My Drive", () => {
+    recent.files = Array.from({ length: 30 }, (_, i) => row(`f${i}.pdf`));
+    show();
+    expect((table.props.displayedData as unknown[]).length).toBe(12);
+    expect((table.props.filteredData as unknown[]).length).toBe(30);
+    expect(table.props).toMatchObject({ hasMore: false, isLoadingMore: false });
+    expect(screen.getByRole("link", { name: "View all" })).toHaveAttribute("href", "/files");
+    expect(screen.getByTestId("table").parentElement?.closest(".files-scroll")).toHaveClass("files-fit");
+  });
+
+  it("asks for more when the window has room for more than it holds", () => {
+    recent.loadMore.mockReset();
+    Object.assign(recent, { hasMore: true });
+    show();
+    expect(recent.loadMore).toHaveBeenCalled();
+    expect(screen.getByRole("link", { name: "View all" })).toBeInTheDocument();
+  });
+
+  it("offers no View all when everything is on screen", () => {
+    show();
+    expect(screen.queryByRole("link", { name: "View all" })).toBeNull();
+  });
 });
