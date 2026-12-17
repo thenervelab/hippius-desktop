@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 
 import type { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { formatBytesFromBigInt } from "@/lib/utils/formatBytes";
 
 /**
@@ -60,12 +61,15 @@ export function SelectionToolbarButton({
   onClick,
   disabled = false,
   title,
+  destructive = false,
 }: {
   icon: ReactNode;
   label: string;
   onClick: () => void;
   disabled?: boolean;
   title?: string;
+  /** A delete that cannot be undone: red words and icon, as in the menus. */
+  destructive?: boolean;
 }) {
   return (
     <span title={title ?? label} className="inline-flex shrink-0">
@@ -76,7 +80,10 @@ export function SelectionToolbarButton({
         aria-label={label}
         onClick={onClick}
         disabled={disabled}
-        className="h-[29px] gap-1.5 rounded-chip border-drive-chip-border px-2 text-[13px] leading-[17px] tracking-[-0.26px] text-drive-text-menu shadow-raised @[48rem]:pr-2.5"
+        className={cn(
+          "h-[29px] gap-1.5 rounded-chip border-drive-chip-border px-2 text-[13px] leading-[17px] tracking-[-0.26px] text-drive-text-menu shadow-raised @[48rem]:pr-2.5",
+          destructive && "text-drive-danger hover:text-drive-danger",
+        )}
       >
         {icon}
         <span className="hidden @[48rem]:inline">{label}</span>

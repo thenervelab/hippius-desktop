@@ -354,7 +354,10 @@ const FileViewerLayout: React.FC<FileViewerLayoutProps> = ({
       label: deleteLabel,
       icon: <Trash2 />,
       onSelect: handleDelete,
-      destructive: true,
+      // Red only where it cannot be undone; Move to Trash is neutral.
+      destructive: deleteMenu.toneFor(file) === "destructive",
+      // Set apart from the rest either way, as a red item is.
+      separatorBefore: true,
       hidden: !canDelete,
     },
   ];

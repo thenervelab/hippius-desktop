@@ -24,6 +24,7 @@ import {
 import {
   deleteLabel,
   deleteScope,
+  deleteTone,
   offersDeleteOnRow,
   resolveDeleteMode,
   rowDriveLabel,
@@ -263,7 +264,9 @@ const SelectionActionBar: React.FC<SelectionActionBarProps> = ({
           onItemClick: handleDeleteClick,
           disabled: isDeleting,
           tooltip: deleteTitle,
-          variant: "destructive",
+          // Neutral while it moves to Trash (Undo brings it back); red only
+          // where it deletes for good, Option held included.
+          variant: deleteTone(mode),
         },
       ]
     : [];
@@ -287,6 +290,7 @@ const SelectionActionBar: React.FC<SelectionActionBarProps> = ({
                 onClick={() => action.onItemClick?.()}
                 disabled={action.disabled}
                 title={action.tooltip}
+                destructive={action.variant === "destructive"}
               />
             ))}
           </SelectionToolbar>,
