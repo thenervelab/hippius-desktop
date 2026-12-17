@@ -4,7 +4,6 @@ import type { FC } from "react";
 import { Receipt } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import Panel from "@/components/ui/Panel";
 import PanelState from "@/components/ui/PanelState";
 import {
   SkeletonTableRow,
@@ -33,9 +32,9 @@ import { formatDate } from "@/app/lib/utils/formatters/formatDate";
 
 
 /**
- * Every charge and change on the drive plan, under the plans themselves.
- * The same table shape and pills Billing draws, so the two ledgers read as
- * one system.
+ * Every charge and change on the drive plan: the History tab of the page's
+ * Payments card (which draws the box and the tabs around it). The same table
+ * shape and pills as the app's other panel tables.
  */
 const DriveSubscriptionHistory: FC<{ className?: string }> = ({
   className,
@@ -45,7 +44,7 @@ const DriveSubscriptionHistory: FC<{ className?: string }> = ({
   const rows = data ?? [];
 
   return (
-    <Panel label="Billing history" icon={<Receipt />} className={className}>
+    <div className={className}>
       {isLoading ? (
         <TableWrapper className="rounded-none border-0 bg-transparent">
           <Table>
@@ -119,7 +118,7 @@ const DriveSubscriptionHistory: FC<{ className?: string }> = ({
           </Table>
         </TableWrapper>
       )}
-    </Panel>
+    </div>
   );
 };
 

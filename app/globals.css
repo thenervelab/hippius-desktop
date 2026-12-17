@@ -199,6 +199,8 @@ html {
   --drive-row-unread: #f8f8f8;
   /* A picked row of the files table. */
   --drive-row-selected: #e1e1e1;
+  /* A files table row under the pointer: lighter than a picked row. */
+  --drive-row-hover: #ebebeb;
   --drive-scroll-rail: #d1d1d1;
   --drive-nav-active: #dddddd;
   /* The grey band around the sign-in card. */
@@ -389,6 +391,9 @@ html {
      and from a hovered row; the text keeps about 12:1 on it. */
   --drive-row-unread: #262626;
   --drive-row-selected: #363636;
+  /* Under the pointer: a step over the stripes and short of a picked row,
+     which it used to equal. */
+  --drive-row-hover: #292929;
   --drive-scroll-rail: #494949;
   --drive-nav-active: #363636;
   --drive-signin-band: #363636;

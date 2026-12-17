@@ -39,12 +39,11 @@ import FolderList from "./folder-list/FolderList";
 import { DRIVE_LIST_PAGE_SIZE } from "./folder-list/folderListPaging";
 import InfoTooltip from "@/components/ui/info-tooltip";
 import NewMenu from "@/components/new-menu/NewMenu";
-import { requestUploadDialog } from "@/app/lib/drive/uploadDialogRequest";
+import { requestUploadDialog, requestUploadPicker } from "@/app/lib/drive/uploadDialogRequest";
 import FolderListEmptyState from "./folder-list/FolderListEmptyState";
 import DriveStatusBanner from "./service-status/DriveStatusBanner";
 import FreshAccountPlans from "./FreshAccountPlans";
 import usePageContextActions from "@/app/lib/hooks/usePageContextActions";
-import FolderUploadDialog from "./FolderUploadDialog";
 import { useSyncDestination } from "./useSyncDestination";
 import {
   folderRowLabel,
@@ -149,7 +148,6 @@ const DriveOnboarding: React.FC<DriveOnboardingProps> = ({
   // Pause sync dialog state
   // Drive label whose exclusions are being edited, or null when closed.
   const [exclusionsLabel, setExclusionsLabel] = useState<string | null>(null);
-  const [isFolderUploadOpen, setIsFolderUploadOpen] = useState(false);
 
   // The drive list is the one view with no folder open, so New Folder and
   // the uploads ask which drive, as the Add menu above the list does.
@@ -164,7 +162,8 @@ const DriveOnboarding: React.FC<DriveOnboardingProps> = ({
       onUploadFolder: async () => {
         if (isStorageFull) return;
         if (!(await requireUploadRoom("folder-upload", false))) return;
-        setIsFolderUploadOpen(true);
+        // Any drive, online or synced here, then a folder in it.
+        requestUploadPicker("folder");
       },
       onSyncFolder: async () => {
         if (isStorageFull) return;
@@ -536,10 +535,6 @@ const DriveOnboarding: React.FC<DriveOnboardingProps> = ({
     }
   };
 
-  // The right-click menu's folder upload starts on the first local drive,
-  // and its dialog lets the user pick another.
-  const firstLocalLabel = syncFolders[0]?.id ?? null;
-
   // One list, built from the two sources the page already loads.
   const folderRows = toFolderRows(syncFolders, remoteFolders);
   // Star / Unstar a whole drive from its row menu.
@@ -697,12 +692,6 @@ const DriveOnboarding: React.FC<DriveOnboardingProps> = ({
       </div>
 
       {/* ──────── Dialogs ──────── */}
-      <FolderUploadDialog
-        open={isFolderUploadOpen}
-        onClose={() => setIsFolderUploadOpen(false)}
-        onRefresh={loadFolders}
-        defaultFolderLabel={firstLocalLabel}
-      />
 
       <AddLocalFolderDialog
         open={showAddDialog}

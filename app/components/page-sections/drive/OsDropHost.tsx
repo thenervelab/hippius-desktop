@@ -24,9 +24,11 @@ import {
 import {
   addFilesToSyncedDrive,
   addFolderToSyncedDrive,
+  chooseLocalPaths,
   listUploadDestinations,
   startingDrive,
 } from "@/app/lib/drive/uploadDestination";
+import { OPEN_UPLOAD_PICKER_EVENT, type UploadPickerKind } from "@/app/lib/drive/uploadDialogRequest";
 import type { MoveDestination } from "@/app/lib/drive-move/driveMoves";
 import { isInAppDragActive } from "@/app/lib/drive-move/inAppDrag";
 import { errorMessage } from "@/app/lib/utils/errorUtils";
@@ -49,13 +51,20 @@ type FileDialog = {
 
 type FolderDialog = { path: string; defaultFolderLabel: string | null };
 
-/** A drop outside a drive, waiting for the person to say where it goes. */
-type Pick = { plan: Extract<DropPlan, { action: "files" | "folder" }>; target: OsDropTarget };
+/** What is to be uploaded: dropped already, or chosen once the folder is (`choose`). */
+type PickPlan = Extract<DropPlan, { action: "files" | "folder" }> | { action: "choose"; kind: UploadPickerKind };
+
+/** An upload outside a drive, waiting for the person to say where it goes. */
+type Pick = { plan: PickPlan; target: OsDropTarget };
+
+/** The New menus' upload: no view to refresh, nothing known to be full yet. */
+const MENU_TARGET: OsDropTarget = { destination: { kind: "choose" }, name: "Drive" };
 
 export const NO_DRIVE_FOR_DROP = "There is no drive to upload to yet. Make one on My Drive first.";
 
 /** "Upload 3 files", or "Upload "Holiday.jpg"" for one. */
-export function dropTitle(plan: Pick["plan"]): string {
+export function dropTitle(plan: PickPlan): string {
+  if (plan.action === "choose") return plan.kind === "files" ? "Upload files" : "Upload a folder";
   const name = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
   if (plan.action === "folder") return `Upload "${name(plan.folder)}"`;
   return plan.files.length === 1 ? `Upload "${name(plan.files[0])}"` : `Upload ${plan.files.length} files`;
@@ -208,7 +217,14 @@ export default function OsDropHost() {
 
   const uploadPicked = useCallback(
     async (waiting: Pick, drive: MoveDestination, folder: string) => {
-      const { plan, target } = waiting;
+      const { target } = waiting;
+      let plan = waiting.plan;
+      if (plan.action === "choose") {
+        // From a New menu: the folder is known, now the files (or folder).
+        const paths = await chooseLocalPaths(plan.kind);
+        if (!paths) return;
+        plan = plan.kind === "files" ? { action: "files", files: paths, note: null } : { action: "folder", folder: paths[0], note: null };
+      }
       const reason = plan.action === "files" ? "file-upload" : "folder-upload";
       if (!(await requireUploadRoom(reason, Boolean(target.storageBlocked), drive.label))) return;
       const uploaded = () => {
@@ -292,6 +308,20 @@ export default function OsDropHost() {
       window.removeEventListener("blur", hide);
     };
   }, [handleDrop]);
+
+  // Upload files or Upload folder from outside a drive folder (the New
+  // menus, the right-click menu, the empty states): the same picker, and
+  // the files are chosen once the folder is. Never while another upload
+  // dialog is up.
+  useEffect(() => {
+    const onRequest = (event: Event) => {
+      if (dialogOpenRef.current) return;
+      const kind = (event as CustomEvent<UploadPickerKind>).detail === "folder" ? "folder" : "files";
+      setPick({ plan: { action: "choose", kind }, target: MENU_TARGET });
+    };
+    window.addEventListener(OPEN_UPLOAD_PICKER_EVENT, onRequest);
+    return () => window.removeEventListener(OPEN_UPLOAD_PICKER_EVENT, onRequest);
+  }, []);
 
   // Files dropped on the tray popover: `TrayNavigationListener` sends the
   // window to the Drive page and parks them; they are taken as soon as a

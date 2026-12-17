@@ -1,17 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom";
-import { Provider, createStore, type PrimitiveAtom } from "jotai";
+import { Provider, createStore } from "jotai";
 
 // The "+ New" menu opens only flows the app already has: the shared New
-// Folder dialog (through its atom), the mounted Upload File host (through
-// its window event) and the folder upload dialog, behind the same checks as
-// the Drive page's own button.
-
-vi.mock("@/app/lib/global-atoms/unpinAtoms", async () => {
-  const { atom } = await import("jotai");
-  return { hasConfiguredDrivesAtom: atom(true) };
-});
+// Folder dialog (through its atom) and, outside a drive folder, the upload
+// picker (through its window events), behind the same checks as the Drive
+// page's own button. No upload needs a folder synced on this computer.
 
 const room = vi.hoisted(() => ({ allowed: true, calls: [] as unknown[][] }));
 vi.mock("@/app/lib/hooks/useCreditCheck", () => ({
@@ -26,18 +21,6 @@ vi.mock("@/app/lib/hooks/useCreditCheck", () => ({
 const toast = vi.hoisted(() => ({ warning: vi.fn() }));
 vi.mock("sonner", () => ({ toast }));
 
-// The dialog itself is the Drive's own and is tested there; here it only
-// has to be that dialog, opened or not.
-vi.mock("@/components/page-sections/drive/FolderUploadDialog", () => ({
-  default: ({ open, onClose }: { open: boolean; onClose: () => void }) =>
-    open ? (
-      <div role="dialog" aria-label="Upload Folder">
-        <button type="button" onClick={onClose}>
-          Cancel
-        </button>
-      </div>
-    ) : null,
-}));
 
 import NewMenu from "../NewMenu";
 import SidebarNewButton from "@/components/sidebar/SidebarNewButton";
@@ -46,8 +29,12 @@ import {
   pageContextActionsAtom,
   type PageContextActions,
 } from "@/app/lib/global-atoms/contextMenuAtoms";
-import { hasConfiguredDrivesAtom } from "@/app/lib/global-atoms/unpinAtoms";
-import { OPEN_UPLOAD_DIALOG_EVENT } from "@/app/lib/drive/uploadDialogRequest";
+import { OPEN_UPLOAD_DIALOG_EVENT, OPEN_UPLOAD_PICKER_EVENT } from "@/app/lib/drive/uploadDialogRequest";
+
+/** What the upload picker was asked for ("files", "folder"), in order. */
+const picker: string[] = [];
+const onPicker = (e: Event) => picker.push((e as CustomEvent<string>).detail);
+window.addEventListener(OPEN_UPLOAD_PICKER_EVENT, onPicker);
 
 function mount(ui: React.ReactNode) {
   const store = createStore();
@@ -65,6 +52,7 @@ beforeEach(() => {
   room.allowed = true;
   room.calls = [];
   toast.warning.mockClear();
+  picker.length = 0;
 });
 
 describe("NewMenu", () => {
@@ -93,7 +81,7 @@ describe("NewMenu", () => {
     expect(store.get(newFolderTargetAtom)).toEqual({ kind: "local" });
   });
 
-  it("asks the mounted upload host to open the Upload File dialog", async () => {
+  it("asks the mounted upload host to start an upload of files", async () => {
     const heard = vi.fn();
     window.addEventListener(OPEN_UPLOAD_DIALOG_EVENT, heard);
     mount(
@@ -107,7 +95,7 @@ describe("NewMenu", () => {
     window.removeEventListener(OPEN_UPLOAD_DIALOG_EVENT, heard);
   });
 
-  it("opens the folder upload dialog after the upload allowance check", async () => {
+  it("opens the upload picker for a folder after the upload allowance check", async () => {
     mount(
       <NewMenu>
         <button type="button">New</button>
@@ -118,7 +106,7 @@ describe("NewMenu", () => {
       fireEvent.click(screen.getByRole("menuitem", { name: "Upload folder" }));
     });
     expect(room.calls).toEqual([["folder-upload"]]);
-    expect(await screen.findByRole("dialog", { name: "Upload Folder" })).toBeInTheDocument();
+    expect(picker).toEqual(["folder"]);
   });
 
   it("leaves a refused allowance to the plan dialog and opens nothing", async () => {
@@ -132,23 +120,8 @@ describe("NewMenu", () => {
     await act(async () => {
       fireEvent.click(screen.getByRole("menuitem", { name: "Upload folder" }));
     });
-    expect(screen.queryByRole("dialog", { name: "Upload Folder" })).not.toBeInTheDocument();
+    expect(picker).toEqual([]);
     expect(toast.warning).not.toHaveBeenCalled();
-  });
-
-  it("says why when there is no drive to upload a folder into", async () => {
-    const store = mount(
-      <NewMenu>
-        <button type="button">New</button>
-      </NewMenu>,
-    );
-    act(() => store.set(hasConfiguredDrivesAtom as PrimitiveAtom<boolean>, false));
-    await openMenu("New");
-    await act(async () => {
-      fireEvent.click(screen.getByRole("menuitem", { name: "Upload folder" }));
-    });
-    expect(toast.warning).toHaveBeenCalledWith(expect.stringMatching(/sync folder/i));
-    expect(screen.queryByRole("dialog", { name: "Upload Folder" })).not.toBeInTheDocument();
   });
 });
 
