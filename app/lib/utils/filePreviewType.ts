@@ -295,3 +295,21 @@ export function officePreviewFormat(
     ? type
     : null;
 }
+
+/**
+ * Types with no preview that open in an app made to show them: archives,
+ * older and other Office formats, sound, books and design files. A list of
+ * what is known to be harmless to open, not of what is not: a script or an
+ * installer runs when it is opened.
+ */
+const OPENS_IN_ITS_OWN_APP = new Set([
+  "zip", "rar", "7z", "tar", "gz", "tgz", "bz2", "xz",
+  "doc", "xls", "ppt", "odt", "ods", "odp", "rtf", "pages", "numbers", "key",
+  "mp3", "wav", "aac", "flac", "m4a", "ogg", "aiff",
+  "epub", "mobi", "psd", "ai", "eps", "sketch", "fig", "indd",
+]);
+
+/** Whether Open may be offered for a file that has no preview. */
+export function opensInItsOwnApp(filename: string): boolean {
+  return OPENS_IN_ITS_OWN_APP.has(previewExtension(filename) ?? "");
+}

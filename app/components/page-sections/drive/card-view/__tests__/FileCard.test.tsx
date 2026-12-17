@@ -106,3 +106,16 @@ describe("a card's name", () => {
     expect(card(doc(), { selected: true }).tile).toHaveAttribute("data-selected", "true");
   });
 });
+
+describe("a folder's card", () => {
+  it("links to the folder whatever its name and path hold", () => {
+    const name = "Q&A #1 + 100%";
+    const source = `/Users/me/Drive/${name}`;
+    card(doc({ name, actualFileName: name, isFolder: true, source }));
+    const href = screen.getByRole("link").getAttribute("href")!;
+    const params = new URL(href, "app://x").searchParams;
+    expect(params.get("folderName")).toBe(name);
+    expect(params.get("folderSource")).toBe(source);
+    expect(() => decodeURI(href)).not.toThrow();
+  });
+});
