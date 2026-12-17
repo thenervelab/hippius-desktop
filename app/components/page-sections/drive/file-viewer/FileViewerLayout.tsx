@@ -279,12 +279,11 @@ const FileViewerLayout: React.FC<FileViewerLayoutProps> = ({
   const handleDelete = useCallback(() => {
     onClose();
     // A direct handler (sidebar search preview) deletes straight away via its
-    // own confirm + `useDeleteFile`; the drive page falls back to selection
-    // mode, where the bottom action bar drives the confirm + delete.
+    // own confirm + `useDeleteFile`; on the drive page the view behind does.
     if (onDelete) {
       onDelete(file);
     } else {
-      // Ticks the file in the drive view behind; its selection bar deletes.
+      // The drive view behind moves it to Trash, or asks first.
       deleteMenu.run(file);
     }
   }, [onDelete, file, onClose, deleteMenu]);

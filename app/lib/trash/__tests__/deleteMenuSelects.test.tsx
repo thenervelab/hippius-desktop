@@ -1,11 +1,10 @@
 // What a file menu's Delete does. Move to Trash goes at once, as one row with
-// its own Undo. A permanent delete never runs from a menu: it picks that file,
-// and the selection bar asks first. Every
-// menu (row, right-click, card, viewer) goes through `useDeleteMenuAction`,
-// so this pins all of them.
+// its own Undo. A permanent delete never runs from a menu: it asks first, in
+// the selection bar's dialog. Every menu (row, right-click, card, viewer) goes
+// through `useDeleteMenuAction`, so this pins all of them.
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { Provider, createStore } from "jotai";
 import React from "react";
@@ -170,41 +169,49 @@ describe("trashesAtOnce", () => {
   });
 });
 
-describe("Delete forever from a file's menu (Skip Trash on)", () => {
-  it("selects the file without asking yet, and asks once from the bar", async () => {
+describe("a permanent delete from a file's menu", () => {
+  it("with Skip Trash on, asks at once about that file alone", async () => {
     const onDelete = renderView({ skipTrash: true });
-    fireEvent.click(screen.getByText("Delete forever a.txt"));
-    expect(screen.getByText("1 selected")).toBeInTheDocument();
-    expect(screen.queryByText("Delete forever?")).toBeNull();
     fireEvent.click(screen.getByText("Tick b.txt"));
-    fireEvent.click(screen.getByRole("button", { name: "Delete forever" }));
-    expect(screen.getByText("Delete forever?")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Delete forever a.txt"));
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText("Delete forever?")).toBeInTheDocument();
+    expect(within(dialog).getByRole("list", { name: "Files to delete" })).toHaveTextContent(/^a\.txt$/);
     expect(onDelete).not.toHaveBeenCalled();
     expect(await started()).toEqual([]);
-  });
-});
 
-describe("the other permanent deletes from a file's menu", () => {
-  it("with Option held, ticks the file and asks from the bar", async () => {
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete forever" }));
+    expect(onDelete).toHaveBeenCalledTimes(1);
+    expect(onDelete.mock.calls[0][0].map((f: FormattedUserFile) => f.name)).toEqual(["a.txt"]);
+    expect(onDelete.mock.calls[0][2]).toBe("forever");
+  });
+
+  it("deletes nothing and picks nothing when the answer is Cancel", async () => {
+    const onDelete = renderView({ skipTrash: true });
+    fireEvent.click(screen.getByText("Delete forever a.txt"));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.queryByText(/\d selected/)).toBeNull();
+    expect(onDelete).not.toHaveBeenCalled();
+  });
+
+  it("with Option held, asks, and letting go changes nothing", () => {
     const onDelete = renderView();
     act(() => {
       fireEvent.keyDown(window, { key: "Alt", altKey: true });
     });
     fireEvent.click(screen.getByText("Delete forever a.txt"));
-    expect(screen.getByText("1 selected")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Delete forever" }));
-    expect(screen.getByText("Delete forever?")).toBeInTheDocument();
-    expect(onDelete).not.toHaveBeenCalled();
-    expect(await started()).toEqual([]);
+    act(() => {
+      fireEvent.keyUp(window, { key: "Alt", altKey: false });
+    });
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete forever" }));
+    expect(onDelete.mock.calls[0][2]).toBe("forever");
   });
 
-  it("with Trash off, ticks the file and asks from the bar", async () => {
+  it("with Trash off, asks with today's words", () => {
     const onDelete = renderView({ trash: false });
     fireEvent.click(screen.getByText("Delete a.txt"));
-    expect(screen.getByText("1 selected")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
-    expect(screen.getAllByText("Delete File").length).toBeGreaterThan(0);
-    expect(onDelete).not.toHaveBeenCalled();
-    expect(await started()).toEqual([]);
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete File" }));
+    expect(onDelete.mock.calls[0][2]).toBe("legacy");
   });
 });

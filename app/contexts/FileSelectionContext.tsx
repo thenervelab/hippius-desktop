@@ -28,6 +28,11 @@ interface FileSelectionContextProps {
      * view on screen (`TrashNowHost`); `null` where there is none.
      */
     trashNowRef: MutableRefObject<((...files: FormattedUserFile[]) => void) | null>;
+    /**
+     * Asks before what is picked is deleted for good (`forever`: past the
+     * Trash). Set by the drive view on screen (`SelectionActionBar`).
+     */
+    askDeleteRef: MutableRefObject<((forever: boolean) => void) | null>;
 }
 
 const FileSelectionContext = createContext<FileSelectionContextProps | undefined>(undefined);
@@ -142,6 +147,7 @@ export const FileSelectionProvider: React.FC<FileSelectionProviderProps> = ({ ch
     }, []);
 
     const trashNowRef = useRef<((...files: FormattedUserFile[]) => void) | null>(null);
+    const askDeleteRef = useRef<((forever: boolean) => void) | null>(null);
 
     const contextValue = useMemo(() => ({
         selectedFiles,
@@ -155,7 +161,8 @@ export const FileSelectionProvider: React.FC<FileSelectionProviderProps> = ({ ch
         removeFilesFromSelection,
         removeDescendantsOf,
         keepShown,
-        trashNowRef
+        trashNowRef,
+        askDeleteRef
     }), [
         selectedFiles,
         toggleFileSelection,

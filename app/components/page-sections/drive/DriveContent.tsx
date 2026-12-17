@@ -474,8 +474,8 @@ const DriveContent: FC<DriveContentProps> = ({
           file={contextMenu.file}
           onClose={() => setContextMenu(null)}
           onDelete={(file) => {
-            // Moves to Trash at once, or picks the row where the delete is
-            // permanent and the selection bar asks (`useDeleteMenuAction`).
+            // Moves to Trash at once, or asks first where the delete is
+            // permanent (`useDeleteMenuAction`).
             deleteMenu.run(file);
             setContextMenu(null);
           }}
