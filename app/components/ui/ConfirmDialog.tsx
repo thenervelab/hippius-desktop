@@ -1,10 +1,10 @@
 "use client";
 
-import React, { useRef, useState } from "react";
+import React, { useLayoutEffect, useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { swallowDoubleClickTail } from "@/lib/utils/doubleClickTail";
+import { swallowDoubleClickTail, useOpensOnOneClick } from "@/lib/utils/doubleClickTail";
 import { focusReturnTarget, returnFocus } from "@/lib/utils/focus-return";
 
 export interface ConfirmDialogProps {
@@ -40,6 +40,10 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   // What opened the confirm, to give the focus back to on close.
   const returnFocusTo = useRef<HTMLElement | null>(null);
   const openedAt = useRef(0);
+  useOpensOnOneClick(open);
+  useLayoutEffect(() => {
+    if (open) openedAt.current = performance.now();
+  }, [open]);
 
   const handleConfirm = async () => {
     if (confirmDisabled) return;
@@ -77,8 +81,6 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
             if (performance.now() - openedAt.current < 400) event.preventDefault();
           }}
           onOpenAutoFocus={(event) => {
-            swallowDoubleClickTail();
-            openedAt.current = performance.now();
             returnFocusTo.current = focusReturnTarget();
             event.preventDefault();
             cancelRef.current?.focus();

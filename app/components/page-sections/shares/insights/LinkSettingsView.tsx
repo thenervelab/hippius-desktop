@@ -20,17 +20,18 @@ import { ArrowLeft, ChevronLeft } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { RowConfirm } from "@/components/page-sections/drive/share-dialog/RowConfirm";
 import { RuleStackContext, type RuleStack } from "@/components/page-sections/shares/rules/ruleStack";
-import { RULE_LABELS } from "@/components/page-sections/shares/rules/ruleSummaries";
+import {
+  DISCARD,
+  DISCARD_DETAIL,
+  DISCARD_QUESTION,
+  RULE_LABELS,
+} from "@/components/page-sections/shares/rules/ruleSummaries";
 import type { LinkSettingsViewHandle } from "./linkSettingsViewState";
 import { ICON_BUTTON, STRONG, TEXT_LINK } from "./panelStyles";
 
 export const LINK_SETTINGS = "Link settings";
 export const BACK_TO_INSIGHTS = "Back to Insights";
 export const BACK_TO_LINK_SETTINGS = "Back to Link settings";
-/** Asked when leaving a rule's editor with changes that are not saved. */
-export const DISCARD_QUESTION = "Discard your changes?";
-export const DISCARD_DETAIL = "They haven't been saved.";
-export const DISCARD = "Discard";
 
 /** Marks the gear that opens Link settings: focus goes back to it. */
 export const SETTINGS_TRIGGER_ATTR = "data-link-settings-trigger";

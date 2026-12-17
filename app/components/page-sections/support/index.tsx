@@ -61,14 +61,8 @@ const Support: React.FC = () => {
     search: debouncedSearchTerm,
   });
 
-  const { mutate: createTicket } = useCreateSupportTicket({
-    onSuccess: () => {
-      // Don't show success here, will be shown after attachment upload if needed
-    },
-    onError: (error) => {
-      toast.error(error.message || "Failed to create ticket");
-    },
-  });
+  // What happened is said where a ticket is sent, below.
+  const { mutate: createTicket } = useCreateSupportTicket();
 
   const { mutateAsync: uploadAttachment } = useUploadTicketAttachment();
 
