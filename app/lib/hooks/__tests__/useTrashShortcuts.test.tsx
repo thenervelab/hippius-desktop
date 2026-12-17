@@ -46,6 +46,22 @@ describe("delete shortcuts", () => {
     input.remove();
   });
 
+  it("leave the rows alone behind a dialog, the file viewer or a menu", () => {
+    const onTrash = vi.fn();
+    const onForever = vi.fn();
+    renderHook(() => useTrashShortcuts({ enabled: true, onTrash, onForever }));
+    for (const role of ["dialog", "alertdialog", "menu"]) {
+      const front = document.createElement("div");
+      front.setAttribute("role", role);
+      document.body.append(front);
+      fireEvent.keyDown(window, { key: "Delete" });
+      fireEvent.keyDown(window, { key: "Delete", shiftKey: true });
+      front.remove();
+    }
+    expect(onTrash).not.toHaveBeenCalled();
+    expect(onForever).not.toHaveBeenCalled();
+  });
+
   it("do nothing while disabled", () => {
     const onTrash = vi.fn();
     renderHook(() => useTrashShortcuts({ enabled: false, onTrash, onForever: vi.fn() }));
