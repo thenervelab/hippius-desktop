@@ -18,6 +18,7 @@ vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl }));
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() } }));
 vi.mock("@/components/ui/ConfettiCanvas", () => ({ default: () => null }));
 vi.mock("@/components/ui/PixelGridLoader", () => ({ default: () => null }));
+vi.mock("@/lib/wallet-auth-context", () => ({ useWalletAuth: () => ({ polkadotAddress: "5Account" }) }));
 
 const GB = 1024 ** 3;
 const plan = (code: DrivePlan["code"], name: string, gb: number, price: number): DrivePlan => ({

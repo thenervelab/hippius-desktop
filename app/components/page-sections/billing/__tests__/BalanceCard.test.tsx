@@ -15,6 +15,18 @@ vi.mock("@/lib/hooks/api/useDriveSubscription", () => ({
 }));
 vi.mock("@/lib/hooks/api/useDrivePlans", () => ({ default: () => reads.plans }));
 const { openLinkByKey } = vi.hoisted(() => ({ openLinkByKey: vi.fn() }));
+const auto = vi.hoisted(() => ({
+  value: {
+    activeSubscription: null as unknown,
+    subscriptionPlans: [],
+    isLoadingActive: false,
+    isLoadingPlans: false,
+    activeError: null as string | null,
+    refetchActiveSubscription: vi.fn(),
+  },
+}));
+vi.mock("@/app/lib/hooks/useSubscriptionData", () => ({ default: () => auto.value }));
+vi.mock("@/lib/wallet-auth-context", () => ({ useWalletAuth: () => ({ polkadotAddress: "5Account" }) }));
 vi.mock("@/app/lib/utils/links", () => ({ openLinkByKey }));
 
 import BalanceCard from "../BalanceCard";
@@ -34,6 +46,7 @@ beforeEach(() => {
   reads.subscription = { data: { active: false } };
   reads.plans = { data: [STARTER] };
   openLinkByKey.mockReset();
+  auto.value = { ...auto.value, activeSubscription: null, isLoadingActive: false, activeError: null };
 });
 
 describe("the Account Balance card", () => {
@@ -78,5 +91,42 @@ describe("the Account Balance card", () => {
     render(<BalanceCard />);
     window.dispatchEvent(new Event("focus"));
     expect(reads.credits.refetch).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("the auto top up row", () => {
+  const held = (status = "active", cancel_at_period_end = false) => ({
+    has_subscription: true,
+    subscription: { status, amount: 25, interval: "month", current_period_end: "2027-01-16T12:00:00Z", cancel_at_period_end },
+  });
+
+  it("says Off, and its switch opens the dialog rather than changing anything", () => {
+    render(<BalanceCard />);
+    expect(screen.getByText("Off")).toBeInTheDocument();
+    const toggle = screen.getByRole("switch", { name: "Auto top up" });
+    expect(toggle).not.toBeChecked();
+    fireEvent.click(toggle);
+    expect(screen.getByRole("dialog", { name: "Auto top up" })).toBeInTheDocument();
+  });
+
+  it("says what runs each month", () => {
+    auto.value = { ...auto.value, activeSubscription: held() };
+    render(<BalanceCard />);
+    expect(screen.getByText("On, $25 a month")).toBeInTheDocument();
+    expect(screen.getByRole("switch", { name: "Auto top up" })).toBeChecked();
+  });
+
+  it("says a failed card in red, with Update card in the switch's place", () => {
+    auto.value = { ...auto.value, activeSubscription: held("past_due") };
+    render(<BalanceCard />);
+    expect(screen.getByText("Card failed")).toHaveClass("text-drive-danger");
+    expect(screen.queryByRole("switch")).toBeNull();
+    expect(screen.getByRole("button", { name: "Update card" })).toBeInTheDocument();
+  });
+
+  it("is left out when it could not be read, since an unknown state is not Off", () => {
+    auto.value = { ...auto.value, activeError: "boom" };
+    render(<BalanceCard />);
+    expect(screen.queryByText(/Auto top up/)).toBeNull();
   });
 });
