@@ -90,6 +90,7 @@ export default function CaptureSettings() {
 
       <SettingGroup label="Saving" icon={<FolderOpen />}>
         <SettingRow
+          settingId="capture-folder"
           title="Capture folder"
           description={<span data-testid="capture-destination-line">{captureDriveLine(drive)}</span>}
           control={

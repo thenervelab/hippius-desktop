@@ -15,6 +15,7 @@ export default function AppearanceSettings() {
 
   return (
     <SettingRow
+      settingId="theme"
       title="Theme"
       control={
         <SegmentedControl<ThemePreference>

@@ -238,6 +238,7 @@ export default function MultiFolderSyncManager() {
           Every folder at once: a Settings page scrolls. */}
       <SettingGroup
         label="On this computer"
+        settingId="synced-folders"
         icon={<FolderSync />}
         wide
         className="gap-3"

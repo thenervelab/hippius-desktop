@@ -24,6 +24,9 @@ import {
   SETTINGS_PAGE_CLASS,
   SettingGroup,
 } from "@/components/page-sections/settings/SettingRow";
+import SettingsSearchResults from "@/components/page-sections/settings/search/SettingsSearchResults";
+import { useSettingsSearch } from "@/components/page-sections/settings/search/settingsSearchState";
+import { useSettingSpotlight } from "@/components/page-sections/settings/search/useSettingSpotlight";
 import { Button } from "@/components/ui/button";
 import { VPN_FEATURE_ENABLED, API_TOKEN_FEATURE_ENABLED } from "@/app/lib/featureFlags";
 import { CAPTURE_SETTINGS_SECTION, type SettingsSection } from "@/app/components/sidebar/settingsNavGating";
@@ -71,12 +74,25 @@ function SettingsContent() {
   // The page scrolls in the shell, which keeps its place between sections:
   // picking one from halfway down a long one opened it halfway down.
   const rootRef = useRef<HTMLDivElement>(null);
+  const { searching } = useSettingsSearch();
+  // A search result opened: its row, once drawn, scrolls into view and lights up.
+  useSettingSpotlight(rootRef, !searching);
   const shownSection = useRef(section);
   useEffect(() => {
     if (shownSection.current === section) return;
     shownSection.current = section;
     rootRef.current?.scrollIntoView?.({ block: "start" });
   }, [section]);
+
+  // While something is typed in the search (top of the settings sidebar),
+  // what it found takes the section's place.
+  if (searching) {
+    return (
+      <div ref={rootRef} className={SETTINGS_PAGE_CLASS}>
+        <SettingsSearchResults />
+      </div>
+    );
+  }
 
   return (
     <div ref={rootRef} className={SETTINGS_PAGE_CLASS}>

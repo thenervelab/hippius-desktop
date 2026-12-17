@@ -86,8 +86,15 @@ export default function ShareLinkEmailsSetting() {
   };
 
   /** One email's row: its name, when it is sent, and its switch. */
-  const row = (title: string, description: string, checked: boolean, save: (on: boolean) => void) => (
+  const row = (
+    settingId: string,
+    title: string,
+    description: string,
+    checked: boolean,
+    save: (on: boolean) => void,
+  ) => (
     <SettingRow
+      settingId={settingId}
       title={title}
       description={description}
       control={
@@ -114,6 +121,7 @@ export default function ShareLinkEmailsSetting() {
       ) : (
         <>
           {row(
+            "link-first-views",
             "First views",
             visitEmails
               ? "When a link is opened for the first time, and after each visit on links set to Every visit."
@@ -124,12 +132,14 @@ export default function ShareLinkEmailsSetting() {
           {visitEmails &&
             prefs.returnVisits !== undefined &&
             row(
+              "link-return-visits",
               "Return visits",
               "When people come back to a link a day or more later.",
               prefs.returnVisits,
               (returnVisits) => void change({ returnVisits }),
             )}
           {row(
+            "link-comments",
             "New comments",
             "Comments are encrypted, so the email says how many, not what they say.",
             prefs.comments,
@@ -137,18 +147,20 @@ export default function ShareLinkEmailsSetting() {
           )}
           {eventEmails &&
             prefs.ndaAccepts !== undefined &&
-            row("NDA accepted", "When people accept the NDA on a link.", prefs.ndaAccepts, (ndaAccepts) =>
+            row("link-nda", "NDA accepted", "When people accept the NDA on a link.", prefs.ndaAccepts, (ndaAccepts) =>
               void change({ ndaAccepts }),
             )}
           {eventEmails &&
             prefs.gateRefusals !== undefined &&
             row(
+              "link-refused",
               "Refused viewers",
               "When your allow list turns someone away, with a link to let them in.",
               prefs.gateRefusals,
               (gateRefusals) => void change({ gateRefusals }),
             )}
           <SettingRow
+            settingId="link-summary"
             title="Summary"
             description="Views and comments across all your links."
             control={

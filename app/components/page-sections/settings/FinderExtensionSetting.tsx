@@ -21,6 +21,7 @@ export default function FinderExtensionSetting() {
 
   return (
     <SettingRow
+      settingId="finder"
       title={<>Show &ldquo;Share with Hippius&rdquo; in Finder</>}
       description="Right-click a file in your Hippius folder to share it."
       control={

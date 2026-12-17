@@ -26,6 +26,7 @@ export default function SkipTrashSetting() {
   if (!trashEnabled) return null;
   return (
     <SettingRow
+      settingId="skip-trash"
       title={TITLE}
       description="Items you delete from your own drives are removed for good."
       descriptionId={descriptionId}
