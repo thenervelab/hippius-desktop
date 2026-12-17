@@ -242,6 +242,16 @@ describe("TrashView", () => {
     expect(calls.find(([cmd]) => cmd === "empty_trash")![1].labels).toEqual(["hippius"]);
   });
 
+  it("keeps the keyboard on the checkbox that was ticked", async () => {
+    listing = { ...listing, items: [row(), row({ itemId: "i2", name: "a.txt", path: "Legal/a.txt" })] };
+    renderView();
+    const box = await screen.findByRole("checkbox", { name: "Select report.pdf" });
+    box.focus();
+    fireEvent.click(box);
+    expect(box.getAttribute("aria-checked")).toBe("true");
+    expect(document.activeElement).toBe(box);
+  });
+
   it("selects every row with the header box", async () => {
     listing.items = [row(), row({ itemId: "i2", name: "b.txt" })];
     renderView();

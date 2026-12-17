@@ -24,6 +24,7 @@ import {
   FILE_TABLE_ROW_SELECTED_CLASS,
   SELECTION_COLUMN_WIDTH_PX,
 } from "@/components/page-sections/drive/files-table/fileTableStyles";
+import { useLatestRef } from "@/app/lib/hooks/useLatestRef";
 import { macosNameCmp } from "@/app/lib/utils/fileSort";
 import { rangeBetween } from "@/app/lib/drive-move/moveLogic";
 import { getFileIcon } from "@/lib/utils/fileTypeUtils";
@@ -107,26 +108,32 @@ export function TrashTable({
   // Files keep a chevron-wide spacer only when a folder is shown, so their names line up with the folders'.
   const hasFolder = rows.some((r) => r.isFolder);
 
+  const latest = useLatestRef({
+    selected, busy, expanded, hasFolder, allSelected, selectedCount, toggleRow, onToggleAll, onToggleExpanded, onRestore, onDeleteForever,
+  });
   const columns = useMemo(
     () => [
       columnHelper.display({
         id: "selection",
         enableSorting: false,
-        header: () => (
-          <div className="flex h-full items-center justify-center">
-            <FileCheckbox
-              selected={allSelected}
-              indeterminate={selectedCount > 0}
-              onChange={onToggleAll}
-              ariaLabel={allSelected ? "Clear selection" : "Select all"}
-            />
-          </div>
-        ),
+        header: () => {
+          const { allSelected, selectedCount, onToggleAll } = latest.current;
+          return (
+            <div className="flex h-full items-center justify-center">
+              <FileCheckbox
+                selected={allSelected}
+                indeterminate={selectedCount > 0}
+                onChange={onToggleAll}
+                ariaLabel={allSelected ? "Clear selection" : "Select all"}
+              />
+            </div>
+          );
+        },
         cell: ({ row }) => (
           <div className="flex h-full items-center justify-center">
             <FileCheckbox
-              selected={selected.has(rowKey(row.original))}
-              onChange={() => toggleRow(row.original)}
+              selected={latest.current.selected.has(rowKey(row.original))}
+              onChange={() => latest.current.toggleRow(row.original)}
               ariaLabel={`Select ${row.original.name}`}
             />
           </div>
@@ -136,9 +143,12 @@ export function TrashTable({
         id: "name",
         header: "Name",
         sortingFn: (a, b, id) => macosNameCmp(a.getValue<string>(id), b.getValue<string>(id)),
-        cell: ({ row }) => (
-          <TrashNameCell row={row.original} spacer={hasFolder} open={expanded.has(rowKey(row.original))} onToggleOpen={onToggleExpanded} />
-        ),
+        cell: ({ row }) => {
+          const { hasFolder, expanded, onToggleExpanded } = latest.current;
+          return (
+            <TrashNameCell row={row.original} spacer={hasFolder} open={expanded.has(rowKey(row.original))} onToggleOpen={onToggleExpanded} />
+          );
+        },
       }),
       columnHelper.accessor((r) => locationOf(r.driveName, r.parentPath), {
         id: "location",
@@ -174,12 +184,13 @@ export function TrashTable({
         id: "actions",
         header: "",
         enableSorting: false,
-        cell: ({ row }) => (
-          <TrashRowMenu row={row.original} busy={busy} onRestore={onRestore} onDeleteForever={onDeleteForever} />
-        ),
+        cell: ({ row }) => {
+          const { busy, onRestore, onDeleteForever } = latest.current;
+          return <TrashRowMenu row={row.original} busy={busy} onRestore={onRestore} onDeleteForever={onDeleteForever} />;
+        },
       }),
     ],
-    [allSelected, selectedCount, selected, busy, retention, toggleRow, onToggleAll, onRestore, onDeleteForever, expanded, onToggleExpanded, hasFolder],
+    [latest, retention],
   );
 
   const table = useReactTable({

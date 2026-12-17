@@ -139,14 +139,22 @@ describe("Move to Trash from a file's menu", () => {
 });
 
 describe("several files picked", () => {
-  it("are moved together by the toolbar", () => {
-    const onDelete = renderView();
+  it("are moved together by the toolbar, without waiting for a move still running", async () => {
+    renderView();
+    fireEvent.click(screen.getByText("Tick a.txt"));
+    fireEvent.click(screen.getByRole("button", { name: "Move to Trash" }));
+    fireEvent.click(screen.getByText("Tick b.txt"));
+    fireEvent.click(screen.getByRole("button", { name: "Move to Trash" }));
+    expect((await started()).map((c) => c.files)).toEqual([["a.txt"], ["b.txt"]]);
+  });
+
+  it("are one move", async () => {
+    renderView();
     fireEvent.click(screen.getByText("Tick a.txt"));
     fireEvent.click(screen.getByText("Tick b.txt"));
     expect(screen.getByText("2 selected")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Move to Trash" }));
-    expect(onDelete).toHaveBeenCalledTimes(1);
-    expect(onDelete).toHaveBeenCalledWith([A, B], undefined, "trash");
+    expect(await started()).toEqual([{ files: ["a.txt", "b.txt"], options: { mode: "trash" } }]);
     expect(screen.queryByText(/\d selected/)).toBeNull();
   });
 });

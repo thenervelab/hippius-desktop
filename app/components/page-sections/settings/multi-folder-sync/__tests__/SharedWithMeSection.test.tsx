@@ -618,6 +618,20 @@ describe("folders shared with me (folder roles)", () => {
       expect(leaveSharedDriveByIdentityMock).toHaveBeenCalledWith(OWNER, "0123456789abcdef"),
     );
   });
+
+  it("says so when the server takes no Leave", async () => {
+    leaveSharedDriveByIdentityMock.mockRejectedValue(UNAVAILABLE);
+    render(<Section />);
+    await screen.findByText("ACME");
+    fireEvent.click(screen.getByRole("button", { name: "Leave folder" }));
+    const buttons = await screen.findAllByRole("button", { name: "Leave folder" });
+    fireEvent.click(buttons[buttons.length - 1]);
+    await waitFor(() =>
+      expect(toastErrorMock).toHaveBeenCalledWith(
+        "Could not leave the folder: Shared drives aren't available on your server yet.",
+      ),
+    );
+  });
 });
 
 // The Shared Drives page draws these rows inside its own list: it holds the

@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { Provider, createStore } from "jotai";
+import { toast } from "sonner";
 
 import FailedFilesModal from "../FailedFilesModal";
 import { failedFilesAtom, type FailedFileInfo } from "@/lib/store/syncAtoms";
@@ -80,5 +81,14 @@ describe("FailedFilesModal", () => {
     fireEvent.click(screen.getByRole("button", { name: "Retry all" }));
     await waitFor(() => expect(invoke).toHaveBeenCalledTimes(1));
     expect(invoke).toHaveBeenCalledWith("sp_retry_file", { label: "media", path: "Shows/Ep 01.mp4" });
+  });
+
+  it("says Rust's reason when a file cannot be retried", async () => {
+    invoke.mockRejectedValue({ kind: "Other", message: "The drive is not running." });
+    renderModal([FILES[0]!]);
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith("Failed to retry file: The drive is not running."),
+    );
   });
 });

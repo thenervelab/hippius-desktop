@@ -42,11 +42,18 @@ const B = file("b.txt");
 
 function Menus() {
   const { trashNowRef } = useFileSelection();
-  return [A, B].map((f) => (
-    <button key={f.name} type="button" onClick={() => trashNowRef.current?.(f)}>
-      {f.name}
-    </button>
-  ));
+  return (
+    <>
+      {[A, B].map((f) => (
+        <button key={f.name} type="button" onClick={() => trashNowRef.current?.(f)}>
+          {f.name}
+        </button>
+      ))}
+      <button type="button" onClick={() => trashNowRef.current?.(A, B)}>
+        both
+      </button>
+    </>
+  );
 }
 
 function renderHost() {
@@ -132,5 +139,20 @@ describe("Move to Trash on two rows, one after the other", () => {
     await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(hidden()).toEqual(["b.txt"]));
     expect(movedToasts()).toHaveLength(1);
+  });
+});
+
+describe("Move to Trash on everything picked", () => {
+  it("is one move with one toast, without what is already on its way", async () => {
+    renderHost();
+    fireEvent.click(screen.getByText("both"));
+    await waitFor(() => expect(answers.size).toBe(1));
+    expect(calls("move_to_trash")).toHaveLength(1);
+    expect((calls("move_to_trash")[0] as unknown as TrashArgs).files.map((f) => f.name)).toEqual(["a.txt", "b.txt"]);
+
+    fireEvent.click(screen.getByText("b.txt"));
+    await act(async () => answers.get("a.txt")!("hold"));
+    await waitFor(() => expect(movedToasts()).toHaveLength(1));
+    expect(calls("move_to_trash")).toHaveLength(1);
   });
 });
