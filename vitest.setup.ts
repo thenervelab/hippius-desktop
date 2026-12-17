@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom";
-import { afterAll, afterEach }, vi } from "vitest";
+import { afterAll, afterEach, vi } from "vitest";
 import { cleanup, configure } from "@testing-library/react";
 
 // How long `findBy*` and `waitFor` wait before failing. Testing Library's
