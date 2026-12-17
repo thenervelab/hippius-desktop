@@ -459,6 +459,7 @@ const FileCard: React.FC<FileCardProps> = ({
                   fileName={file.actualFileName || file.name}
                   file={file}
                   onManageShare={(ids) => router.push(sharesPageHref(ids))}
+                  fixedSlots={false}
                 />
               ) : (
                 <SharedLinkBadge
