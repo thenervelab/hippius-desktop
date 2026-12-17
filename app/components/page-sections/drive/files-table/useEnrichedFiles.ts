@@ -3,61 +3,40 @@ import { useAtomValue } from "jotai";
 
 import type { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
 import { actionableSyncFilesAtom } from "@/lib/hooks/useSyncSnapshot";
+import { normalizeRelPath } from "@/app/lib/utils/relPath";
 
-/** The listing with each row's live upload or download status on it. */
+const fileKey = (label: string, path: string) => `${label}\0${normalizeRelPath(path)}`;
+
+/**
+ * The listing with each row's live upload or download status on it.
+ *
+ * A row is matched by its drive and its path in it (`actualFileName`), never
+ * by name alone: an upload of `src/index.ts` says nothing about `index.ts`.
+ *
+ * Reads the deep-equal `actionableSyncFilesAtom`, not the raw snapshot, so a
+ * long table renders again only when a file's status changes and not on every
+ * 250 ms progress tick.
+ */
 export function useEnrichedFiles(allFiles: FormattedUserFile[]): FormattedUserFile[] {
-  // Enrich syncStatus with live snapshot data to distinguish uploads vs downloads.
-  // Also suppress the "pending" upload arrow for files that just finished downloading
-  // (they appear locally before the synced-set updates, so the backend marks them "pending").
-  //
-  // Matching uses snapshot `path` (full relative path) first, then falls back to
-  // `fileName` (basename). The "Your Files" page lists all files as basenames
-  // (actualFileName = "photo.jpg"), while subfolder views use relative paths
-  // (actualFileName = "subfolder/photo.jpg"). The snapshot always has the full path.
-  //
-  // Subscribes to the deep-equal `actionableSyncFilesAtom` — NOT the raw
-  // snapshot atom — so this (large) component only re-renders when a file's
-  // status actually transitions, not on every ~250ms byte-progress tick.
-  // The raw-atom subscription used to re-render every row 4×/second for the
-  // whole duration of a sync, freezing scroll on long listings.
   const actionableFiles = useAtomValue(actionableSyncFilesAtom);
 
   return useMemo(() => {
     if (actionableFiles.length === 0) return allFiles;
-
-    // Index by full path (preferred, no collisions) and basename (fallback)
-    const actionByPath = new Map<string, "upload" | "download">();
-    const actionByName = new Map<string, "upload" | "download">();
-    const completedDownloadPaths = new Set<string>();
-    const completedDownloadNames = new Set<string>();
-
-    for (const f of actionableFiles) {
-      if (f.phase === "inFlight") {
-        actionByPath.set(f.path, f.action as "upload" | "download");
-        actionByName.set(f.fileName, f.action as "upload" | "download");
-      } else {
-        completedDownloadPaths.add(f.path);
-        completedDownloadNames.add(f.fileName);
-      }
-    }
+    const live = new Map(actionableFiles.map((f) => [fileKey(f.label, f.path), f]));
 
     return allFiles.map((file) => {
-      const key = file.actualFileName || file.name;
-      const action = actionByPath.get(key) ?? actionByName.get(key);
-      if (action) {
-        const liveSyncStatus: FormattedUserFile["syncStatus"] =
-          action === "download" ? "downloading" : "uploading";
-        return { ...file, syncStatus: liveSyncStatus };
+      if (file.isFolder || !file.label) return file;
+      const match = live.get(fileKey(file.label, file.actualFileName || file.name));
+      if (!match) return file;
+      if (match.phase === "inFlight") {
+        return {
+          ...file,
+          syncStatus: match.action === "download" ? ("downloading" as const) : ("uploading" as const),
+        };
       }
-      // File just finished downloading but backend still reports "pending"
-      // because the synced-set hasn't refreshed yet — mark as synced.
-      if (
-        file.syncStatus === "pending" &&
-        (completedDownloadPaths.has(key) || completedDownloadNames.has(key))
-      ) {
-        return { ...file, syncStatus: "synced" as const };
-      }
-      return file;
+      // Just downloaded: Rust says "pending" until it has read the synced
+      // files again.
+      return file.syncStatus === "pending" ? { ...file, syncStatus: "synced" as const } : file;
     });
   }, [allFiles, actionableFiles]);
 }

@@ -24,7 +24,7 @@ describe("Files page indexer banner", () => {
   it("names a rejected session in the banner", () => {
     render(<DriveIndexerBanner error={pickIndexerBannerError(SESSION_REJECTED, null)} />);
     const alert = screen.getByRole("alert");
-    expect(alert).toHaveTextContent("Couldn't load storage metrics");
+    expect(alert).toHaveTextContent("Couldn't load your storage total");
     expect(alert).toHaveTextContent(SESSION_REJECTED.message);
   });
 

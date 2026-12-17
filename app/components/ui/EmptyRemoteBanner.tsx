@@ -5,7 +5,7 @@ import { useAtomValue, useSetAtom } from "jotai";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
 import { emptyRemoteDrivesAtom } from "@/lib/store/syncAtoms";
-import { Icons } from "@/components/ui";
+import Banner from "@/components/ui/Banner";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import {
@@ -99,47 +99,38 @@ function EmptyRemoteBannerRow({ drive }: { drive: EmptyRemoteView }) {
     <>
       {/* A labelled region, not role="alert": an alert is read out at once
           and is not meant to hold controls. */}
-      <section
+      <Banner
         ref={sectionRef}
+        tone="warning"
+        title={drive.title}
+        titleId={titleId}
         aria-labelledby={titleId}
         data-empty-remote-banner=""
-        className="relative overflow-hidden rounded-xl border border-warning-50/40 bg-gradient-to-r from-warning-50/[0.14] to-warning-50/[0.04] px-4 py-3.5 mt-2 dark:border-warning-50/35 dark:from-warning-50/[0.16] dark:to-warning-50/[0.05]"
-      >
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-warning-50">
-            <Icons.OctagonAlert className="size-4 text-white" />
-          </div>
-          <div className="min-w-0 flex-1">
-            <p id={titleId} className="text-sm font-semibold text-grey-10 dark:text-white">
-              {drive.title}
-            </p>
-            {drive.body.map((line) => (
-              <p key={line} className="text-xs text-grey-50 dark:text-grey-dark-700">
-                {line}
-              </p>
-            ))}
-            <div role="status" aria-live="polite">
-              {drive.notice && (
-                <p className="text-xs font-medium text-grey-10 dark:text-white">{drive.notice}</p>
-              )}
-              {drive.confirming && (
-                <p className="mt-1 flex items-center gap-2 text-sm text-grey-10 dark:text-white">
-                  <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-                  {confirmingCopy(drive, device)}
-                </p>
-              )}
-            </div>
-          </div>
-          {!drive.confirming && (
+        className="mt-2"
+        actions={
+          drive.confirming ? null : (
             <BannerActions
               canConfirm={drive.canConfirm}
               busy={busy}
               onKeep={keep}
               onConfirm={() => setConfirmCount(drive.syncedCount)}
             />
+          )
+        }
+      >
+        {drive.body.map((line) => (
+          <p key={line}>{line}</p>
+        ))}
+        <div role="status" aria-live="polite">
+          {drive.notice && <p className="font-medium">{drive.notice}</p>}
+          {drive.confirming && (
+            <p className="mt-1 flex items-center gap-2 font-medium">
+              <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+              {confirmingCopy(drive, device)}
+            </p>
           )}
         </div>
-      </section>
+      </Banner>
 
       {/* Radix dialog: Escape, the close button and a click outside all
           keep the files; only the destructive button removes them. */}
@@ -169,19 +160,17 @@ interface BannerActionsProps {
 /** "Keep my files" (the safe answer, first), and for an owner the first
  *  step towards removing the copies here. */
 function BannerActions({ canConfirm, busy, onKeep, onConfirm }: BannerActionsProps) {
-  const size = "h-[30px] rounded-[6px] px-3 font-geist text-[14px]";
   // The drive's files may be in Hippius Trash: deleted by mistake elsewhere.
   const trashEnabled = useAtomValue(driveTrashEnabledAtom);
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <Button variant="primary" size="auto" className={size} onClick={onKeep} disabled={busy}>
+    <>
+      <Button variant="primary" size="xs" onClick={onKeep} disabled={busy}>
         {KEEP_LABEL}
       </Button>
       {canConfirm && (
         <Button
-          variant="destructive"
-          size="auto"
-          className={`${size} text-white`}
+          variant="destructiveSoft"
+          size="xs"
           onClick={onConfirm}
           loading={busy}
           disabled={busy}
@@ -190,7 +179,7 @@ function BannerActions({ canConfirm, busy, onKeep, onConfirm }: BannerActionsPro
         </Button>
       )}
       {trashEnabled && <OpenTrashLink />}
-    </div>
+    </>
   );
 }
 
