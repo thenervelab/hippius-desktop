@@ -40,7 +40,8 @@ describe("the plans under an empty Drive", () => {
   it("opens the plan picked on Billing", () => {
     render(<FreshAccountPlans hasFolders={false} isLoading={false} />);
     expect(screen.getByText("Starter")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /Subscribe/ }));
+    // Every plan the account can take says Choose, as on Drive web.
+    fireEvent.click(screen.getByRole("button", { name: "Choose" }));
     expect(push).toHaveBeenCalledWith("/billing?plan=solo");
   });
 
