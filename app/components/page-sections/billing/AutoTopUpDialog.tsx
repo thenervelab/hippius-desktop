@@ -199,12 +199,10 @@ export function useHeldAutoTopUp() {
 }
 
 /**
- * Auto top up: a card charge every month that adds to the Account Balance,
- * in its own dialog so it never reads as the one-off Top up. Opened from the
- * balance card's switch. A checkout or billing page opened from here closes
- * the dialog; the balance card reads again when the window comes back.
+ * The panel with its reads, used by the Auto top up dialog and by the
+ * Monthly side of the Top up dialog's Card tab.
  */
-const AutoTopUpDialog: FC<{ open: boolean; onClose: () => void }> = ({ open, onClose }) => {
+export const AutoTopUpBody: FC<{ onClose: () => void }> = ({ onClose }) => {
   const { subscriptionPlans, isLoadingPlans, isLoadingActive, held } = useHeldAutoTopUp();
   const stripe = useStripePages();
   const options = useMemo(() => reloadOptions(subscriptionPlans), [subscriptionPlans]);
@@ -212,24 +210,33 @@ const AutoTopUpDialog: FC<{ open: boolean; onClose: () => void }> = ({ open, onC
     stripe.clearError();
     onClose();
   };
-
   return (
-    <Dialog open={open} onClose={close} title="Auto top up" header="band" size="panel" className="sm:max-w-[496px]">
-      <AutoTopUpPanel
-        options={options}
-        held={held}
-        // Both reads: until the held one lands there is no telling a first
-        // top up from a change.
-        isLoading={isLoadingPlans || isLoadingActive}
-        isStarting={stripe.isStarting}
-        isOpeningPortal={stripe.isOpeningPortal}
-        error={stripe.error}
-        onStart={(option) => void stripe.start(option).then((ok) => ok && close())}
-        onManage={() => void stripe.manage().then((ok) => ok && close())}
-        onClose={close}
-      />
-    </Dialog>
+    <AutoTopUpPanel
+      options={options}
+      held={held}
+      // Both reads: until the held one lands there is no telling a first
+      // top up from a change.
+      isLoading={isLoadingPlans || isLoadingActive}
+      isStarting={stripe.isStarting}
+      isOpeningPortal={stripe.isOpeningPortal}
+      error={stripe.error}
+      onStart={(option) => void stripe.start(option).then((ok) => ok && close())}
+      onManage={() => void stripe.manage().then((ok) => ok && close())}
+      onClose={close}
+    />
   );
 };
+
+/**
+ * Auto top up: a card charge every month that adds to the Account Balance,
+ * in its own dialog so it never reads as the one-off Top up. Opened from the
+ * balance card's switch. A checkout or billing page opened from here closes
+ * the dialog; the balance card reads again when the window comes back.
+ */
+const AutoTopUpDialog: FC<{ open: boolean; onClose: () => void }> = ({ open, onClose }) => (
+  <Dialog open={open} onClose={onClose} title="Auto top up" header="band" size="panel" className="sm:max-w-[496px]">
+    <AutoTopUpBody onClose={onClose} />
+  </Dialog>
+);
 
 export default AutoTopUpDialog;

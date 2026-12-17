@@ -9,9 +9,9 @@ import useDrivePlans from "@/lib/hooks/api/useDrivePlans";
 import { useDriveSubscription } from "@/lib/hooks/api/useDriveSubscription";
 import { useUserCredits } from "@/lib/hooks/api/useUserCredits";
 import { formatBalanceUsd } from "@/lib/utils/formatBalanceUsd";
-import { openLinkByKey } from "@/app/lib/utils/links";
 import { cn } from "@/lib/utils";
 
+import TopUpDialog from "./TopUpDialog";
 import AutoTopUpDialog, { useHeldAutoTopUp, type HeldAutoTopUp } from "./AutoTopUpDialog";
 import {
   STORAGE_PLAN_CARD,
@@ -37,7 +37,7 @@ import {
  */
 const BalanceCard: FC<{
   className?: string;
-  /** What Top up does. Opens Drive web's top up when not given. */
+  /** What Top up does. Opens the Top up dialog when not given. */
   onTopUp?: () => void;
 }> = ({ className, onTopUp }) => {
   const { data: creditsData, isError: isCreditsError, refetch } = useUserCredits();
@@ -46,6 +46,7 @@ const BalanceCard: FC<{
 
   const auto = useHeldAutoTopUp();
   const [autoOpen, setAutoOpen] = useState(false);
+  const [topUpOpen, setTopUpOpen] = useState(false);
   const refetchAuto = auto.refetchActiveSubscription;
 
   useEffect(() => {
@@ -89,7 +90,7 @@ const BalanceCard: FC<{
             variant="secondary"
             size="compact"
             className="shrink-0"
-            onClick={onTopUp ?? (() => void openLinkByKey("CREDITS"))}
+            onClick={onTopUp ?? (() => setTopUpOpen(true))}
           >
             Top up
           </Button>
@@ -149,6 +150,7 @@ const BalanceCard: FC<{
 
       {/* Mounted only while open, so a closed one asks for nothing. */}
       {autoOpen ? <AutoTopUpDialog open onClose={() => setAutoOpen(false)} /> : null}
+      {topUpOpen ? <TopUpDialog open onClose={() => setTopUpOpen(false)} /> : null}
     </section>
   );
 };

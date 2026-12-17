@@ -50,12 +50,13 @@ beforeEach(() => {
 });
 
 describe("the Account Balance card", () => {
-  it("shows the balance as money, with Top up", () => {
+  it("shows the balance as money, and Top up opens the Top up dialog in the app", () => {
     render(<BalanceCard />);
     expect(screen.getByRole("region", { name: "Account Balance" })).toBeInTheDocument();
     expect(screen.getByTestId("account-balance")).toHaveTextContent("$14.04");
     fireEvent.click(screen.getByRole("button", { name: "Top up" }));
-    expect(openLinkByKey).toHaveBeenCalledWith("CREDITS");
+    expect(screen.getByRole("dialog", { name: "Top up" })).toBeInTheDocument();
+    expect(openLinkByKey).not.toHaveBeenCalled();
   });
 
   it("hands Top up to the page when the page has its own", () => {
