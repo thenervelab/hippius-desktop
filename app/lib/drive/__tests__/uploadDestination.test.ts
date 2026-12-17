@@ -4,9 +4,14 @@ const invoke = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 const toast = vi.hoisted(() => ({ loading: vi.fn(), warning: vi.fn(), error: vi.fn(), success: vi.fn(), dismiss: vi.fn() }));
 vi.mock("sonner", () => ({ toast }));
+const dialog = vi.hoisted(() => ({ open: vi.fn() }));
+vi.mock("@tauri-apps/plugin-dialog", () => dialog);
+const browse = vi.hoisted(() => ({ getLastBrowseDirectory: vi.fn(async () => "/Users/me/Desktop"), saveLastBrowseDirectory: vi.fn(async () => {}) }));
+vi.mock("@/lib/utils/userPreferencesDb", () => browse);
 
 import {
   addFilesToSyncedDrive,
+  chooseLocalPaths,
   addFolderToSyncedDrive,
   listUploadDestinations,
   startingDrive,
@@ -69,5 +74,22 @@ describe("the upload commands", () => {
     await addFilesToSyncedDrive({ syncPath: "/s", subfolder: "", paths: ["/b.pdf"], onStorageFull: vi.fn(), onUploaded });
     expect(toast.warning).toHaveBeenCalledWith(expect.stringContaining("b.pdf: denied"), expect.anything());
     expect(onUploaded).not.toHaveBeenCalled();
+  });
+});
+
+describe("chooseLocalPaths", () => {
+  it("asks for several files, or one folder, where the last pick was", async () => {
+    dialog.open.mockResolvedValueOnce(["/Users/me/Desktop/a.png", "/Users/me/Desktop/b.pdf"]);
+    expect(await chooseLocalPaths("files")).toEqual(["/Users/me/Desktop/a.png", "/Users/me/Desktop/b.pdf"]);
+    expect(dialog.open).toHaveBeenLastCalledWith({ multiple: true, directory: false, defaultPath: "/Users/me/Desktop" });
+    expect(browse.saveLastBrowseDirectory).toHaveBeenLastCalledWith("/Users/me/Desktop/a.png", true);
+    dialog.open.mockResolvedValueOnce("/Users/me/Trip");
+    expect(await chooseLocalPaths("folder")).toEqual(["/Users/me/Trip"]);
+    expect(dialog.open).toHaveBeenLastCalledWith({ multiple: false, directory: true, defaultPath: "/Users/me/Desktop" });
+  });
+
+  it("is null when the dialog is closed", async () => {
+    dialog.open.mockResolvedValueOnce(null);
+    expect(await chooseLocalPaths("files")).toBeNull();
   });
 });
