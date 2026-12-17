@@ -11,6 +11,9 @@ vi.mock("@/components/sidebar", () => ({
 vi.mock("@/components/sidebar/SettingsSidebar", () => ({
   default: () => <nav data-testid="settings-sidebar" />,
 }));
+vi.mock("@/components/sidebar/SidebarFooter", () => ({
+  default: ({ collapsed }: { collapsed: boolean }) => <div data-testid="sidebar-footer" data-collapsed={collapsed} />,
+}));
 vi.mock("@/components/top-bar/TopBarLogoMenu", () => ({
   default: () => <div data-testid="title-band" />,
 }));
@@ -51,6 +54,23 @@ describe("the sidebar slot", () => {
     act(() => vi.advanceTimersByTime(SIDEBAR_SWAP_MS));
     expect(screen.queryByTestId("main-sidebar")).toBeNull();
     expect(screen.getByTestId("settings-sidebar")).toBeInTheDocument();
+  });
+
+  // The account and the version under them do not take part in the swap:
+  // one footer, outside both layers, the same element before, during and after.
+  it("keeps the account and version in place while the sidebars swap", () => {
+    const store = renderSlot();
+    const footer = screen.getByTestId("sidebar-footer");
+    expect(footer.closest("[aria-hidden]")).toBeNull();
+    expect(screen.getByTestId("main-sidebar").parentElement?.contains(footer)).toBe(false);
+
+    act(() => store.set(routeSidebarAtom, "settings"));
+    expect(screen.getAllByTestId("sidebar-footer")).toEqual([footer]);
+    expect(footer.closest("[aria-hidden]")).toBeNull();
+
+    act(() => vi.advanceTimersByTime(SIDEBAR_SWAP_MS));
+    expect(screen.getByTestId("sidebar-footer")).toBe(footer);
+    expect(screen.getByTestId("settings-sidebar").parentElement?.contains(footer)).toBe(false);
   });
 
   it("keeps the same main sidebar when Settings is left again mid-fade", () => {

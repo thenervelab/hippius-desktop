@@ -7,7 +7,6 @@ import { ChevronLeft } from "lucide-react";
 import { sidebarCollapsedAtom } from "./sideBarAtoms";
 import cn from "@/app/lib/utils/cn";
 import { ACTIVE_PILL, FOCUS_ROW, IDLE_PILL } from "./NavItem";
-import ProfileCard from "@/components/dashboard-title-wrapper/ProfileCard";
 import CustomTooltip2 from "@/components/ui/CustomTooltip2";
 import {
   VPN_FEATURE_ENABLED,
@@ -28,7 +27,9 @@ import { settingsCount } from "@/app/lib/settings/settingsSearch";
 export { SETTINGS_NAV_GROUPS, settingsNavItems, type SettingsNavItem } from "./settingsNavItems";
 
 /**
- * The sidebar while Settings is open: Back, the account, then the sections.
+ * The sidebar while Settings is open: Back, search, then the sections. The
+ * account and the version stay at the foot of the column, where the main
+ * sidebar has them (the slot draws them under both).
  *
  * It fills the shell's sidebar slot, which owns the column's position, width
  * and the title band above it, and fades this in over the main sidebar
@@ -92,11 +93,6 @@ const SettingsSidebar: React.FC = () => {
             {!collapsed && <span className="opacity-70">Back</span>}
           </button>
         </CustomTooltip2>
-      </div>
-
-      {/* Whose settings these are. */}
-      <div className={cn("flex shrink-0 flex-col px-3 pb-1 pt-1", collapsed && "items-center")}>
-        <ProfileCard collapsed={collapsed} />
       </div>
 
       {/* Search across every section, over the sections it searches. */}
