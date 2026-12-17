@@ -9,21 +9,12 @@ import { remoteLabelFromSource } from "@/app/lib/utils/remoteSource";
  * Folder rows carry it in the `remote://` sentinel source and file rows in
  * `remoteDriveLabel`; this is the one place that difference is absorbed,
  * so the gate and the rename itself cannot disagree about which rows are
- * renameable.
- *
- * A file the server listed across drives (Recent files, search) names its
- * drive in `label` and has no place on this computer (`source` is empty):
- * Rust gives a file of a drive synced here its path on disk, so a file
- * without one is in a drive that is not. Its label is the drive's own,
- * which is what the server calls take; a label two drives could share is
- * made unclear before it gets here (`withClearDrives`), and such a row
- * names no drive.
+ * renameable. A file the server listed across drives (Recent files,
+ * search) gets `remoteDriveLabel` from `withClearDrives` when its drive is
+ * not synced here and its name is clear.
  */
 export function remoteDriveLabel(file: FormattedUserFile): string | null {
-  const browsed = file.remoteDriveLabel ?? remoteLabelFromSource(file.source);
-  if (browsed) return browsed;
-  if (file.isFolder || !file.fileId || file.source || !file.label) return null;
-  return unclearDriveName(file) === null ? file.label : null;
+  return file.remoteDriveLabel ?? remoteLabelFromSource(file.source);
 }
 
 /**
@@ -59,7 +50,7 @@ export function canRenameFile(file: FormattedUserFile): boolean {
     // a remote folder while every file inside it stayed disabled.
     //
     // A pending download never gets here (its status is not "synced"),
-    // and a row whose drive is unknown or unclear names none.
+    // and a search hit whose drive is unclear or synced here names none.
     return remoteDriveLabel(file) !== null;
   }
   return true;
