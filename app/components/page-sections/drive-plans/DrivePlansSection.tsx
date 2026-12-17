@@ -45,7 +45,8 @@ import {
   planBadge,
   type DrivePlanAction,
 } from "./planActions";
-import { formatBillingDate } from "@/components/page-sections/billing/storagePlan";
+import { formatBillingDate, paysByCard } from "@/components/page-sections/billing/storagePlan";
+import { useStripePages } from "@/components/page-sections/billing/useStripePages";
 import DrivePlanFlowDialog, { type DrivePlanFlow } from "./DrivePlanFlowDialog";
 import DrivePlansGrid from "./DrivePlansGrid";
 import DriveSubscribeDialog from "./DriveSubscribeDialog";
@@ -120,6 +121,11 @@ const DrivePlansSection: FC<{
   const cancel = useCancelDriveSubscription();
   const cardCheckout = useStartDriveCardCheckout();
   const intent = useDriveCheckoutIntent(pendingIntent);
+  // The card is changed on Stripe's billing page, in the browser.
+  const stripe = useStripePages();
+  useEffect(() => {
+    if (stripe.error) toast.error(stripe.error);
+  }, [stripe.error]);
 
   // Credits come back scaled by 10^18; plan prices are plain credits.
   const credits = useMemo(
@@ -487,7 +493,14 @@ const DrivePlansSection: FC<{
               onAction={onAction}
               extraFor={(plan) => {
                 const badge = planBadge(subscription, plan, drivePlanAction(subscription, plans, plan), currentAction);
-                return { badge: badge?.text, badgeTone: badge?.tone };
+                // The plan held, paid by card: its menu changes the card.
+                const ownCardPlan =
+                  plan.code === code && currentAction === "cancel" && paysByCard(subscription) && !managedElsewhere;
+                return {
+                  badge: badge?.text,
+                  badgeTone: badge?.tone,
+                  onUpdateCard: ownCardPlan ? () => void stripe.manage() : undefined,
+                };
               }}
             />
           )}
