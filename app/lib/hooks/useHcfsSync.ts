@@ -118,7 +118,7 @@ interface AutoInitResult {
 /**
  * Standalone function for use outside React components (e.g., in wallet-auth-context).
  *
- * All business logic (migration lock, mnemonic persistence, path queries,
+ * All business logic (mnemonic persistence, path queries,
  * HCFS config check, path filtering, sequential init) lives in Rust.
  * This is a thin wrapper around it; `useDriveStatuses` mirrors what each
  * drive does.
@@ -178,7 +178,7 @@ export async function tryAutoInitSync(
       // (`spawn_post_unlock_sync_init`), and it can be superseded mid-run by
       // this very chain's preceding `stop_sync` epoch bump. Giving up then
       // would leave the drives off until the next launch. The other reasons
-      // (no paths, migration in progress, stale account) are final.
+      // (no paths, stale account) are final.
       if (
         !result.anyInitialized &&
         result.skippedReason === "Auto-init already in progress"

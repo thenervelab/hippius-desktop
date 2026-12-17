@@ -10,7 +10,7 @@
 //!
 //! This test IS the chokepoint. It walks EVERY `.rs` file under `src/` (not a
 //! hardcoded list, which would silently miss files such as `sync/lifecycle.rs`,
-//! `auth/billing_auth.rs`, or `sync/migration.rs`), finds each
+//! `auth/billing_auth.rs`, or `shares/commands.rs`), finds each
 //! `#[tauri::command]` that takes an `account_id` and touches an account-secret
 //! API, and fails if it is not guarded. A new command that forgets the guard
 //! fails CI here.
@@ -196,7 +196,7 @@ fn account_secret_commands_validate_session() {
 /// secret-reaching ones — must validate the frontend `account_id` against the
 /// session, OR be listed in [`BROAD_ALLOWLIST`] with a rationale. This covers
 /// the cross-account *read/write* surface (config, sync paths, folder/file
-/// listings, migration state) that scopes a SQLite query by `account_id`
+/// listings) that scopes a SQLite query by `account_id`
 /// without touching a bearer token: a lower-severity sibling of the secret
 /// surface above, but still a cross-account leak on a multi-account device.
 #[test]

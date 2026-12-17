@@ -15,7 +15,7 @@ paths:
 
 ## Test files in `src-tauri/tests/`
 
-`auth_commands.rs`, `auth_tokens.rs`, `blockchain_commands.rs`, `crypto_migration.rs`, `file_commands.rs`, `local_db_commands.rs`, `migration_server_mock.rs`.
+`auth_commands.rs`, `auth_tokens.rs`, `blockchain_commands.rs`, `crypto_migration.rs`, `file_commands.rs`, `local_db_commands.rs`.
 
 - `hippius_folder_entries_backfill.rs` — folder-entity backfill: pins the spawn wiring + cache/flag behavior, hermetic.
 - `folder_entries_real_backend.rs` — `#[ignore]` live lane: drives the REAL desktop backfill AND materialize paths against a REAL `hcfs-server` — an empty folder round-trips to `/browse`, materializes across two devices (`empty_folder_materializes_across_two_devices`), and a locally-deleted empty folder is not resurrected (`locally_deleted_empty_folder_not_resurrected`). Needs `HCFS_DESKTOP_E2E_SERVER_URL` + `HCFS_DESKTOP_E2E_ADMIN_BEARER`. The hermetic plan/apply/guard coverage for materialize lives in `src/sync/migrate/folder_entries_materialize.rs`'s unit tests + proptests.
