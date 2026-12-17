@@ -5,8 +5,10 @@ import UploadSources from "./UploadSources";
 import NoStoragePlanBanner from "./NoStoragePlanBanner";
 import OverQuotaBanner from "./OverQuotaBanner";
 import OverviewFiles from "./OverviewFiles";
+import { useOverviewRefresh } from "./useOverviewRefresh";
 
 const Home: React.FC = () => {
+  useOverviewRefresh();
   return (
     <>
       <DashboardTitleWrapper mainText="Overview">

@@ -1,8 +1,12 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { useAtomValue } from "jotai";
 
 import ConfirmationDialog from "@/app/components/ConfirmationDialog";
 import { useFileSelection } from "@/app/contexts/FileSelectionContext";
+import { selectionKey } from "@/app/contexts/fileSelectionLogic";
+import { driveStatusesAtom } from "@/app/lib/global-atoms/unpinAtoms";
 import { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
+import { driveRelativePathFor } from "@/app/lib/utils/driveRelativePath";
 import { deleteShareLinksNote } from "./deleteShareLinksNote";
 import TurnOffLinksOption from "./TurnOffLinksOption";
 import { useCaptureLinkTokens } from "./useCaptureInsightsItem";
@@ -28,6 +32,9 @@ interface DeleteConfirmationDialogProps {
    */
   forever?: boolean;
 }
+
+/** A drive's label where it reads as a name: a shared drive's is an address. */
+const labelAsName = (label: string) => (label.includes(":") ? null : label);
 
 /**
  * Drive-specific delete confirm.
@@ -76,6 +83,14 @@ const DeleteConfirmationDialog: React.FC<DeleteConfirmationDialogProps> = ({
       ? DELETE_FOREVER_BUTTON
       : `Delete ${isMultiple ? "Files" : "File"}`;
   const names = selectedFiles.map((f) => (f.actualFileName || f.name).split("/").pop() || f.name);
+  // Two picked files of one name are told apart by where they are.
+  const drives = useAtomValue(driveStatusesAtom);
+  const paths = selectedFiles.map((f) => {
+    const drive = f.label ? (drives.get(f.label)?.folderName ?? labelAsName(f.label)) : null;
+    return [drive, driveRelativePathFor(f)].filter(Boolean).join("/");
+  });
+  const seen = new Map<string, number>();
+  for (const name of names) seen.set(name.toLowerCase(), (seen.get(name.toLowerCase()) ?? 0) + 1);
 
   return (
     <ConfirmationDialog
@@ -109,14 +124,14 @@ const DeleteConfirmationDialog: React.FC<DeleteConfirmationDialogProps> = ({
           >
             {selectedFiles.slice(0, 5).map((file, index) => (
               <li
-                key={
-                  file.arionHash ||
-                  `${file.actualFileName || file.name}-${index}`
-                }
-                className="truncate px-3 py-2 text-body-03 text-drive-text"
-                title={names[index]}
+                key={selectionKey(file)}
+                className="px-3 py-2 text-body-03 text-drive-text"
+                title={paths[index]}
               >
-                {names[index]}
+                <p className="truncate">{names[index]}</p>
+                {(seen.get(names[index].toLowerCase()) ?? 0) > 1 && (
+                  <p className="break-all text-body-04 text-drive-text-muted">{paths[index]}</p>
+                )}
               </li>
             ))}
             {selectedFiles.length > 5 && (
