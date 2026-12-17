@@ -19,10 +19,14 @@ interface ToggleSwitchProps {
 }
 
 /**
- * The design's on/off switch: a small square track with a bar that moves
- * across it, accent when on. A `role="switch"` button; the visible label
- * lives next to it. The button is a 24px square around the track, so it
- * is easier to hit than the track alone.
+ * The on/off switch: a track twice as wide as it is tall with a square knob
+ * that slides across it, in the design's rounded-rectangle shapes. Off, a grey
+ * outline and knob; on, the track fills with the accent and the knob turns
+ * white, so on and off read apart at a glance in light and dark. (The design's
+ * 22px square drew both states as an outline with a bar inside, which read as
+ * a checkbox rather than a switch.) A `role="switch"` button, its visible label
+ * beside it; the button is 24px tall around the track, easier to hit than the
+ * track alone.
  */
 export default function ToggleSwitch({
   checked,
@@ -47,7 +51,7 @@ export default function ToggleSwitch({
         if (!soft) onChange(!checked);
       }}
       className={cn(
-        "touch-hit relative inline-flex size-6 shrink-0 items-center justify-center rounded-md outline-none",
+        "touch-hit relative inline-flex h-6 min-w-6 shrink-0 items-center justify-center rounded-md px-[3px] outline-none",
         "focus-visible:ring-2 focus-visible:ring-drive-accent/40",
         disabled && "cursor-not-allowed opacity-50",
         className,
@@ -56,16 +60,14 @@ export default function ToggleSwitch({
       <span
         aria-hidden
         className={cn(
-          "flex h-[19px] w-[22px] items-center rounded-[4px] border-[1.2px] p-[2px] transition-colors",
-          checked ? "border-drive-accent-deep" : "border-drive-text-subtle",
+          "flex h-[19px] w-[34px] items-center rounded-[5px] border-[1.2px] p-[2px] transition-colors duration-150 motion-reduce:transition-none",
+          checked ? "border-drive-accent bg-drive-accent" : "border-drive-text-subtle bg-transparent",
         )}
       >
         <span
           className={cn(
-            "h-[13px] w-[8.5px] rounded-[2px] transition-[transform,background-color] duration-150 motion-reduce:transition-none",
-            checked
-              ? "translate-x-[7.1px] bg-drive-accent-deep"
-              : "translate-x-0 bg-drive-text-subtle",
+            "size-3 rounded-[3px] transition-[transform,background-color] duration-150 motion-reduce:transition-none",
+            checked ? "translate-x-[15.6px] bg-white" : "translate-x-0 bg-drive-text-subtle",
           )}
         />
       </span>

@@ -1,10 +1,11 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
-import { act, render, screen } from "@testing-library/react";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { act, render } from "@testing-library/react";
 import "@testing-library/jest-dom";
-import { Provider, createStore, type PrimitiveAtom } from "jotai";
 
-// The main-window half of the popover's Upload tile: the event in, the
-// Drive's own "Upload File" dialog out, behind the Upload button's gates.
+// The main-window half of the popover's Upload tile and of every "Upload
+// files" outside a drive folder: the event in, the plan check, then the
+// upload picker (drives online and on this computer), with no synced folder
+// needed.
 
 type Handler = (event: { payload: unknown }) => void;
 const handlers = vi.hoisted(() => new Map<string, Handler>());
@@ -14,11 +15,6 @@ vi.mock("@tauri-apps/api/event", () => ({
     return Promise.resolve(() => handlers.delete(name));
   }),
 }));
-
-vi.mock("@/app/lib/global-atoms/unpinAtoms", async () => {
-  const { atom } = await import("jotai");
-  return { hasConfiguredDrivesAtom: atom(true) };
-});
 
 const room = vi.hoisted(() => ({ allowed: true, calls: [] as unknown[][] }));
 vi.mock("@/app/lib/hooks/useCreditCheck", () => ({
@@ -30,35 +26,12 @@ vi.mock("@/app/lib/hooks/useCreditCheck", () => ({
   }),
 }));
 
-const toast = vi.hoisted(() => ({ warning: vi.fn() }));
-vi.mock("sonner", () => ({ toast }));
-
-// The dialog itself (drop area, drive choice, upload) is the Drive's own
-// and is tested there; here it only has to be that dialog, opened or not.
-vi.mock("@/app/components/page-sections/drive/UploadFileDialog", () => ({
-  default: ({ open, onClose }: { open: boolean; onClose: () => void }) =>
-    open ? (
-      <div role="dialog" aria-label="Upload File">
-        <button type="button" onClick={onClose}>
-          Cancel
-        </button>
-      </div>
-    ) : null,
-}));
-
-import TrayUploadDialogHost, { NO_DRIVE_TO_UPLOAD_TO } from "../TrayUploadDialogHost";
-import { hasConfiguredDrivesAtom } from "@/app/lib/global-atoms/unpinAtoms";
+import TrayUploadDialogHost from "../TrayUploadDialogHost";
 import { TRAY_OPEN_UPLOAD_EVENT } from "@/app/lib/tray/trayDrop";
+import { OPEN_UPLOAD_PICKER_EVENT, requestUploadDialog } from "@/app/lib/drive/uploadDialogRequest";
 
-function mount() {
-  const store = createStore();
-  render(
-    <Provider store={store}>
-      <TrayUploadDialogHost />
-    </Provider>,
-  );
-  return store;
-}
+const picked: unknown[] = [];
+const onPicker = (e: Event) => picked.push((e as CustomEvent).detail);
 
 async function pressUploadTile() {
   const handler = handlers.get(TRAY_OPEN_UPLOAD_EVENT);
@@ -70,40 +43,29 @@ beforeEach(() => {
   handlers.clear();
   room.allowed = true;
   room.calls = [];
-  toast.warning.mockClear();
+  picked.length = 0;
+  window.addEventListener(OPEN_UPLOAD_PICKER_EVENT, onPicker);
 });
+afterEach(() => window.removeEventListener(OPEN_UPLOAD_PICKER_EVENT, onPicker));
 
-describe("the tray's Upload tile in the main window", () => {
-  it("opens the Upload File dialog over the page, after the upload allowance check", async () => {
-    mount();
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+describe("an upload of files from outside a drive folder", () => {
+  it("opens the upload picker after the upload allowance check, from the tray's tile", async () => {
+    render(<TrayUploadDialogHost />);
     await pressUploadTile();
-    expect(screen.getByRole("dialog", { name: "Upload File" })).toBeInTheDocument();
     expect(room.calls).toEqual([["file-upload"]]);
+    expect(picked).toEqual(["files"]);
+  });
+
+  it("does the same for the New menus and the empty states", async () => {
+    render(<TrayUploadDialogHost />);
+    await act(async () => requestUploadDialog());
+    expect(picked).toEqual(["files"]);
   });
 
   it("leaves a refusal to the plan dialog and opens nothing", async () => {
     room.allowed = false;
-    mount();
+    render(<TrayUploadDialogHost />);
     await pressUploadTile();
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(toast.warning).not.toHaveBeenCalled();
-  });
-
-  it("says there is no drive to upload into yet, like the Upload button", async () => {
-    const store = mount();
-    act(() => store.set(hasConfiguredDrivesAtom as unknown as PrimitiveAtom<boolean>, false));
-    await pressUploadTile();
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(toast.warning).toHaveBeenCalledWith(NO_DRIVE_TO_UPLOAD_TO);
-  });
-
-  it("closes, and opens again on the next press", async () => {
-    mount();
-    await pressUploadTile();
-    act(() => screen.getByRole("button", { name: "Cancel" }).click());
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    await pressUploadTile();
-    expect(screen.getByRole("dialog", { name: "Upload File" })).toBeInTheDocument();
+    expect(picked).toEqual([]);
   });
 });

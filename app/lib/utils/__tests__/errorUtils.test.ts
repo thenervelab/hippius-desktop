@@ -87,12 +87,19 @@ const KEYCHAIN_UNAVAILABLE = {
   kind: "KeychainUnavailable",
   message: "Your system keychain is locked. Unlock it and try again.",
 };
+// `AppError::ServiceUnavailable` from a listing that could not reach Hippius
+// (`remote.rs`, `get_browse_page`).
+const UNREACHABLE = {
+  kind: "ServiceUnavailable",
+  message: "Hippius can't be reached right now. Check your internet connection and try again.",
+};
 
 describe("isLoadError", () => {
   it("is false for a boot-gap rejection and true for a real failure", () => {
     expect(isLoadError(true, { kind: "Auth", message: "No active account set" })).toBe(false);
     expect(isLoadError(true, { kind: "NotReady", message: "x" })).toBe(false);
     expect(isLoadError(true, SESSION_REJECTED)).toBe(true);
+    expect(isLoadError(true, UNREACHABLE)).toBe(true);
     expect(isLoadError(true, { kind: "Api", message: "API error (HTTP 502): x" })).toBe(true);
     expect(isLoadError(false, SESSION_REJECTED)).toBe(false);
   });
@@ -102,6 +109,7 @@ describe("loadFailureCopy", () => {
   it("shows Rust's own copy for the actionable kinds", () => {
     expect(loadFailureCopy(SESSION_REJECTED)).toBe(SESSION_REJECTED.message);
     expect(loadFailureCopy(KEYCHAIN_UNAVAILABLE)).toBe(KEYCHAIN_UNAVAILABLE.message);
+    expect(loadFailureCopy(UNREACHABLE)).toBe(UNREACHABLE.message);
   });
 
   it("chooses by kind, never by message text", () => {
@@ -119,6 +127,7 @@ describe("loadFailureCopy", () => {
   it("only the actionable kinds carry user-facing copy", () => {
     expect(hasUserFacingCopy(SESSION_REJECTED)).toBe(true);
     expect(hasUserFacingCopy(KEYCHAIN_UNAVAILABLE)).toBe(true);
+    expect(hasUserFacingCopy(UNREACHABLE)).toBe(true);
     expect(hasUserFacingCopy({ kind: "Auth", message: "x" })).toBe(false);
     expect(hasUserFacingCopy(null)).toBe(false);
   });

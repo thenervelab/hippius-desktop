@@ -202,11 +202,9 @@ export default function FolderUploadDialog({
     }
 
     // A remote destination needs no local drive: the files never touch a
-    // sync root. Only the local path requires one.
+    // sync root. With neither, nothing was chosen yet.
     if (!hasConfiguredDrives && !selectedIsRemote) {
-      toast.warning(
-        "Set up a sync folder in Settings → Synced folders before uploading.",
-      );
+      toast.warning("Choose a drive to upload to.");
       return;
     }
 
