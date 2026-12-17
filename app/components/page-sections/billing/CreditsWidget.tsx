@@ -63,9 +63,15 @@ const CreditsWidget: FC<CreditsWidgetProps> = ({ className }) => {
                 refetching={isFetching}
                 ariaLabel="Refresh account balance"
               />
-              <span className="whitespace-nowrap text-body-04 text-drive-text-muted">
-                Last updated <TimeAgo date={dataUpdatedAt} formatter={justNowFormatter} />
-              </span>
+              {credits ? (
+                <span className="whitespace-nowrap text-body-04 text-drive-text-muted">
+                  Last updated <TimeAgo date={dataUpdatedAt} formatter={justNowFormatter} />
+                </span>
+              ) : (
+                <span role="alert" className="text-body-04 text-drive-text-muted">
+                  Couldn&apos;t load your balance right now.
+                </span>
+              )}
             </div>
           </>
         )}

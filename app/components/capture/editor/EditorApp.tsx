@@ -34,6 +34,7 @@ import { finishText, type Style } from "@/app/lib/capture/editor/gesture";
 import { exportPng } from "@/app/lib/capture/editor/render";
 import { PALETTE, SIZES, type SizeId, commandFor } from "@/app/lib/capture/editor/shortcuts";
 import { ASPECT_PRESETS, ZOOM_LEVELS, fitCropToRatio, nextZoom, redactionBlock, resolveRatio, strokeUnit } from "@/app/lib/capture/editor/view";
+import { focusDialogCard } from "@/app/lib/utils/focus-dialog-card";
 import { isMacPlatform } from "@/app/lib/utils/isMacPlatform";
 import { TITLEBAR_BAND_H_54, titlebarClearanceClass } from "@/app/lib/utils/platformChrome";
 import { cn } from "@/lib/utils";
@@ -371,6 +372,7 @@ export default function EditorApp({ onClose }: Props) {
           <Dialog.Content
             className={LAYER}
             aria-describedby={undefined}
+            onOpenAutoFocus={focusDialogCard}
             // Esc is the editor's own: it steps back through what is open first.
             onEscapeKeyDown={(e) => e.preventDefault()}
             onPointerDownOutside={(e) => e.preventDefault()}
@@ -474,7 +476,8 @@ export default function EditorApp({ onClose }: Props) {
                       onPan={setCenter}
                       onZoomStep={zoomStep}
                       selectionBar={
-                        selectedAnnotation && !preview ? (
+                        // Not behind a question.
+                        selectedAnnotation && !preview && !saveOpen && !confirmClose ? (
                           <SelectionBar
                             annotation={selectedAnnotation}
                             color={color}

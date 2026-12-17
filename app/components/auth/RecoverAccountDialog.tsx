@@ -29,7 +29,7 @@ import {
   inputFieldCompactControlClassName,
   inputFieldCompactShellClassName,
 } from "@/components/ui/input";
-import { focusFirstControl } from "@/app/lib/utils/focus-first-control";
+import { focusDialogCard } from "@/app/lib/utils/focus-dialog-card";
 import { cn } from "@/lib/utils";
 import { errorMessage } from "@/lib/utils/errorUtils";
 import { onTauriEvent } from "@/app/lib/utils/tauriListeners";
@@ -226,7 +226,7 @@ export function RecoverAccountDialog({
       layer="gate"
       title="Recover an account"
       subtitle={STEP_SUBTITLE[step]}
-      onOpenAutoFocus={focusFirstControl}
+      onOpenAutoFocus={focusDialogCard}
     >
       {step === "input" && (
         <>
