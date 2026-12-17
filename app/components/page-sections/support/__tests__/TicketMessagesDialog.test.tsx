@@ -14,6 +14,11 @@ vi.mock("@tauri-apps/api/event", () => tauri.event);
 vi.mock("@/lib/wallet-auth-context", () => ({ useWalletAuth: () => ({ polkadotAddress: "5Me" }) }));
 const toast = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }));
 vi.mock("sonner", () => ({ toast }));
+// A wide window: the panel is beside the page, not a sheet over it.
+vi.mock("@/app/lib/hooks", async (original) => ({
+  ...(await original<typeof import("@/app/lib/hooks")>()),
+  useBreakpoint: () => ({ isDesktop: true, isLargeDesktop: false }),
+}));
 
 import type { SupportTicket } from "@/app/lib/hooks/useSupportTickets";
 import TicketMessagesDialog from "../TicketMessagesDialog";
