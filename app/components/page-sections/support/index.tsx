@@ -68,8 +68,10 @@ const Support: React.FC = () => {
 
   const { mutate: updateTicket, isPending: isUpdating } =
     useUpdateSupportTicket({
-      onSuccess: () => {
+      onSuccess: (_, { id }) => {
         toast.success("Ticket closed");
+        // The open panel holds the ticket as it was when it was opened.
+        if (openTicket?.id === id) setOpenTicket({ ...openTicket, status: "closed" });
         setIsCloseModalOpen(false);
         setTicketToClose(null);
         refetch();

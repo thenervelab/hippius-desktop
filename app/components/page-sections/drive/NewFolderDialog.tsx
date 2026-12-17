@@ -9,7 +9,7 @@ import { toast } from "sonner";
 import Dialog from "@/components/ui/Dialog";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import SyncFolderSelect from "@/components/ui/SyncFolderSelect";
+import SyncFolderSelect, { useRemoteUploadTargets } from "@/components/ui/SyncFolderSelect";
 import { useWalletAuth } from "@/app/lib/wallet-auth-context";
 import { hasConfiguredDrivesAtom } from "@/app/lib/global-atoms/unpinAtoms";
 import { useCreateFolder } from "@/app/lib/hooks/useCreateFolder";
@@ -57,9 +57,10 @@ const NewFolderDialog: React.FC = () => {
   const needsDrive = open && !target?.label;
   const destination = needsDrive ? picked : target;
   // Nothing to choose from: the picker shows nothing then, and Create would
-  // stay off without a word.
+  // stay off without a word. Said only once the online drives are known too.
   const hasDrives = useAtomValue(hasConfiguredDrivesAtom);
-  const noDrive = needsDrive && !picked && !hasDrives;
+  const { data: onlineDrives } = useRemoteUploadTargets(needsDrive && !hasDrives);
+  const noDrive = needsDrive && !picked && !hasDrives && onlineDrives?.length === 0;
   const router = useRouter();
 
   useEffect(() => {
