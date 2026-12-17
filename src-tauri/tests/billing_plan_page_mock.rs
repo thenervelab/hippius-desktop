@@ -37,6 +37,8 @@ struct Mock {
     link: Arc<Mutex<String>>,
     /// The PDF bytes the invoice route answers with.
     pdf: Arc<Mutex<Vec<u8>>>,
+    /// No card is saved at Stripe: a switch to card answers 409.
+    no_card: Arc<Mutex<bool>>,
 }
 
 impl Mock {
@@ -58,6 +60,9 @@ async fn checkout(State(m): State<Mock>, Json(body): Json<Value>) -> Response {
 
 async fn subscription(State(m): State<Mock>, method: Method, Json(body): Json<Value>) -> Response {
     m.saw(method.as_str(), "subscription", body.clone());
+    if *m.no_card.lock().unwrap() && body["funding"] == "card" {
+        return (StatusCode::CONFLICT, "no card").into_response();
+    }
     Json(json!({ "active": true, "plan": "solo", "funding": body["funding"] })).into_response()
 }
 
@@ -180,6 +185,13 @@ async fn the_storage_and_plan_commands_send_what_drive_web_sends_and_refuse_what
     let before = mock.count();
     assert_eq!(kind(set_drive_funding_with(&client, &account, "stripe").await.unwrap_err()), "Validation");
     assert_eq!(mock.count(), before);
+    // No card saved: the 409 is said as the one thing to do about it.
+    *mock.no_card.lock().unwrap() = true;
+    let err = serde_json::to_value(set_drive_funding_with(&client, &account, "card").await.unwrap_err()).unwrap();
+    assert_eq!(err["kind"], "Validation");
+    assert_eq!(err["message"], tauri_project_lib::billing::drive_plans::NO_SAVED_CARD);
+    // A move to the balance is never read as a missing card.
+    assert!(set_drive_funding_with(&client, &account, "credits").await.is_ok());
 
     // Invoices: the page and its size, bounded.
     let out = get_invoices_with(&client, &account, Some(2), Some(500)).await.unwrap();

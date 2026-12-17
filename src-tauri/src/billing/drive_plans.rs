@@ -121,9 +121,18 @@ pub async fn set_drive_funding(state: tauri::State<'_, AppState>, account_id: Se
 
 /// [`set_drive_funding`] against a given client, testable without Tauri.
 pub async fn set_drive_funding_with(client: &ApiClient, account_id: &SessionAccount, funding: &str) -> Result<Value, AppError> {
-    let body = json!({ "funding": funding_value(funding)? });
-    Ok(client.patch::<Value, _>(SUBSCRIPTION, &body, account_id).await?)
+    let funding = funding_value(funding)?;
+    let body = json!({ "funding": funding });
+    match client.patch::<Value, _>(SUBSCRIPTION, &body, account_id).await {
+        // The API's answer to a move to card while no card is saved at
+        // Stripe: said as the one thing to do about it.
+        Err(ApiError::Http { status: 409, .. }) if funding == "card" => Err(AppError::Validation(NO_SAVED_CARD.into())),
+        other => Ok(other?),
+    }
 }
+
+/// What a switch to card says when Stripe holds no card for the plan.
+pub const NO_SAVED_CARD: &str = "No card is saved for your plan yet. Add one at Stripe, then switch again.";
 
 /// Cancel, returning the account to the free plan. Store-billed plans are
 /// refused with a 409 and have to be cancelled where they were bought.
