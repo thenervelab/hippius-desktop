@@ -38,7 +38,7 @@ fn master_mnemonic_path(account_id: &str) -> Result<PathBuf> {
 /// faster one. Any explicitly chosen URL is passed through verbatim.
 ///
 /// This is the canonical "where does this account's HCFS server live?"
-/// lookup; other modules (migration, one-shot backfill) delegate here so
+/// lookup; other modules (one-shot backfills, search) delegate here so
 /// the empty-vs-explicit decision lives in exactly one place.
 pub(crate) async fn get_server_url(pool: &SqlitePool, account_id: &str) -> Result<String> {
     let owner = account_key(account_id);

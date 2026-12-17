@@ -7,7 +7,6 @@ import ResponsiveContent from "./ResponsiveContent";
 import OnBoardingGuard from "./OnBoardingGuard";
 import SyncEventLogger from "./SyncEventLogger";
 import ConflictEventListener from "./ConflictEventListener";
-import MigrationChecker from "./MigrationChecker";
 import InsufficientCreditsDialog from "@/components/page-sections/drive/InsufficientCreditsDialog";
 import FailedFilesListener from "./FailedFilesListener";
 import FinderShareListener from "./FinderShareListener";
@@ -48,7 +47,6 @@ export default function ProtectedLayout({
         <FinderShareListener />
         {/* Delivers emailed invitation keys; does nothing while SHARED_DRIVES_ENABLED is off. */}
         <InviteAutoSealListener />
-        <MigrationChecker />
         <InsufficientCreditsDialog />
         <FailedFilesModal />
         <ShareFileModal />

@@ -208,7 +208,8 @@ pub fn space_refusal(available: Option<u64>) -> Option<crate::error::AppError> {
 pub fn available_space(path: &Path) -> Option<u64> {
     let existing = path.ancestors().find(|p| p.exists())?;
     let stat = nix::sys::statvfs::statvfs(existing).ok()?;
-    // f_bavail counts f_frsize units (see `sync::migrate::check_disk_space`).
+    // f_bavail counts f_frsize units, not f_bsize: POSIX statvfs(3)
+    // defines the block counts in fragment-size units.
     #[allow(clippy::useless_conversion)]
     Some(u64::from(stat.fragment_size()).saturating_mul(u64::from(stat.blocks_available())))
 }

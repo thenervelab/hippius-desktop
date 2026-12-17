@@ -837,10 +837,11 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 ### Removed
 
 - The Wallet page (balance, send, receive, bridge and staking) is removed from the desktop app.
+- The move from the old Hippius S3 storage to Hippius Drive is removed: every account has moved, so the app no longer checks for it at sign-in or offers it.
 
 ### Fixed
 
-- **Try again after a failed card payment opens the card payment again.** It never pays from your account balance instead.
+- **Try again after a failed card payment opens the card payment again.** It never pays from your account balance instead. If a payment was accepted but has not shown up yet, Try again only checks for it and never pays twice.
 - Storage & Plan offers a plan only once it knows which one you have, and shows a card payment you finished in the browser when you come back.
 - A new account sees the same plans under an empty Drive as on Storage & Plan, and the plan you pick there opens right away.
 - **Choose what syncs counts only for the drive you opened it for.** Files you left out of one drive could stay out of the next one you synced.
@@ -865,6 +866,8 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 - **The Share link dialog always names the item being shared.** Choosing Share with Hippius in Finder while the dialog is open on another file, or the other way round, now switches the dialog to the newest one.
 - Revoking a folder link right after making it now works.
 - The copy button in the Share link dialog only says the link is copied once it is.
+- **A folder named "migration" shows up as a drive.** The app used to hide any drive with that name and never start syncing it. If you added one, add it again after updating.
+- File previews are more careful: a file is only shown in the app as the type it really is, and the app's windows always stay on the app's own pages.
 - GIFs in chat now load when a VPN or proxy app is running in fake-IP mode.
 - **Screen recordings with system audio on Windows 11 no longer crash at startup.**
 - **Shared drives synced to your computer now show who added each file.** In a locally synced shared drive, the Added by column and File details now show the teammate (or You / Owner) who uploaded each synced file instead of leaving it blank or attributing everything to the owner. Folders still show a dash.

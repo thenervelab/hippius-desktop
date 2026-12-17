@@ -679,15 +679,6 @@ fn main() {
             // Device settings
             get_device_name,
             set_device_name,
-            // Migration
-            crate::sync::migration::check_migration,
-            crate::sync::migration::dismiss_migration,
-            crate::sync::migration::get_default_migration_path,
-            crate::sync::migration::complete_migration_transition,
-            crate::sync::migration::start_migration_flow,
-            crate::sync::migration::start_server_migration,
-            crate::sync::migration::start_migration_polling,
-            crate::sync::migration::stop_migration_polling,
             // Referrals (on-chain)
             get_referral_links,
             generate_referral_link,
