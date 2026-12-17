@@ -35,10 +35,9 @@ vi.mock("@/app/lib/hooks/api/useStorageOverview", () => ({ useStorageOverview: (
 const unclear = vi.hoisted(() => ({ names: new Set<string>() }));
 vi.mock("@/app/lib/hooks/useUnclearDrives", () => ({ useUnclearDrives: () => unclear.names }));
 const uploads = vi.hoisted(() => vi.fn());
-vi.mock("@/app/lib/drive/uploadDialogRequest", () => ({ requestUploadDialog: uploads }));
+vi.mock("@/app/lib/drive/uploadDialogRequest", () => ({ requestUploadDialog: uploads, requestUploadPicker: vi.fn() }));
 vi.mock("@/app/lib/drive/useOsDropTarget", () => ({ useOsDropTarget: vi.fn() }));
 vi.mock("@/components/ui/SyncConnectivityAlert", () => ({ SyncConnectivityAlert: () => null }));
-vi.mock("@/components/page-sections/drive/FolderUploadDialog", () => ({ default: () => null }));
 vi.mock("@/components/page-sections/settings/AddLocalFolderDialog", () => ({
   AddLocalFolderDialog: ({ open }: { open: boolean }) => (open ? <div role="dialog" aria-label="Sync a folder" /> : null),
 }));
@@ -133,11 +132,20 @@ describe("OverviewFiles", () => {
     expect(uploads).toHaveBeenCalled();
   });
 
-  it("asks for a folder to sync first when there is nowhere to upload to", async () => {
+  // The upload picker offers the drives online too, so nothing needs a
+  // folder synced on this computer first.
+  it("offers the first upload with no folder synced here", () => {
     recent.files = [];
+    uploads.mockReset();
     show({ drives: [] });
-    fireEvent.click(screen.getByRole("button", { name: "Sync a folder" }));
-    expect(await screen.findByRole("dialog", { name: "Sync a folder" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Sync a folder" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Upload files" }));
+    expect(uploads).toHaveBeenCalled();
+  });
+
+  it("can upload from the list's own menu with no folder synced here", () => {
+    show({ drives: [] });
+    expect(table.props).toMatchObject({ isSyncPathEmpty: false });
   });
 
   it("offers nothing to press while the plan is full", () => {
@@ -153,5 +161,30 @@ describe("OverviewFiles", () => {
     show();
     expect(screen.queryByRole("button", { name: "Upload files" })).toBeNull();
     expect(table.props).toMatchObject({ loadError: recent.error });
+  });
+
+  // No scrolling inside the card: it draws what fits and the rest are a
+  // filter, or View all, away.
+  it("draws only the rows that fit, with no scroll rail, and offers the rest on My Drive", () => {
+    recent.files = Array.from({ length: 30 }, (_, i) => row(`f${i}.pdf`));
+    show();
+    expect((table.props.displayedData as unknown[]).length).toBe(12);
+    expect((table.props.filteredData as unknown[]).length).toBe(30);
+    expect(table.props).toMatchObject({ hasMore: false, isLoadingMore: false });
+    expect(screen.getByRole("link", { name: "View all" })).toHaveAttribute("href", "/files");
+    expect(screen.getByTestId("table").parentElement?.closest(".files-scroll")).toHaveClass("files-fit");
+  });
+
+  it("asks for more when the window has room for more than it holds", () => {
+    recent.loadMore.mockReset();
+    Object.assign(recent, { hasMore: true });
+    show();
+    expect(recent.loadMore).toHaveBeenCalled();
+    expect(screen.getByRole("link", { name: "View all" })).toBeInTheDocument();
+  });
+
+  it("offers no View all when everything is on screen", () => {
+    show();
+    expect(screen.queryByRole("link", { name: "View all" })).toBeNull();
   });
 });

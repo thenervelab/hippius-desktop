@@ -99,6 +99,7 @@ export function useRowMenu({
   localHandleShowFileDetails,
   handleDeleteFile,
   deleteMenuLabelFor,
+  deleteMenuToneFor,
   isItemDeleting,
 }: {
   files: FormattedUserFile[];
@@ -110,6 +111,8 @@ export function useRowMenu({
   localHandleShowFileDetails: (file: FormattedUserFile) => void;
   handleDeleteFile: (file: FormattedUserFile, parentSubFolderPath?: string) => void;
   deleteMenuLabelFor: (file: FormattedUserFile) => string;
+  /** Red only where the delete cannot be undone (`deleteTone`). */
+  deleteMenuToneFor: (file: FormattedUserFile) => "default" | "destructive";
   isItemDeleting: (file: FormattedUserFile, parentPath: string) => boolean;
 }) {
   // For the row "Retry sync" action: invalidate the drive's failures query
@@ -595,7 +598,7 @@ export function useRowMenu({
                       handleDeleteFile(file, parentSubFolderPath);
                     }
                   },
-                  variant: "destructive" as const,
+                  variant: deleteMenuToneFor(file),
                 },
               ]),
         ],
@@ -609,6 +612,7 @@ export function useRowMenu({
       localHandleShowFileDetails,
       handleDeleteFile,
           deleteMenuLabelFor,
+          deleteMenuToneFor,
       trashEnabled,
       getParam,
       drivePagePath,

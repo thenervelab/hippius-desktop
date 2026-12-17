@@ -14,11 +14,11 @@ import { cn } from "@/lib/utils";
  */
 
 /**
- * A Settings page: My Drive's 12px gutters, and its width at the design's
- * window size (1283px) as the widest a panel gets, so on a large screen a
- * switch stays within reach of its own words.
+ * A Settings page: My Drive's 12px gutters and its full width, so the panels
+ * end on the same right edge as the rest of the page (the banner, My Drive's
+ * panels). A row's hover tint ties a far control to its words.
  */
-export const SETTINGS_PAGE_CLASS = "flex w-full min-w-0 max-w-[1307px] flex-col pb-8";
+export const SETTINGS_PAGE_CLASS = "flex w-full min-w-0 flex-col pb-8";
 
 /** One group of settings: a panel with its icon and name, then its rows. */
 export const SettingGroup = Panel;

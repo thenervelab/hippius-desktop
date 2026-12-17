@@ -4,8 +4,9 @@ import "@testing-library/jest-dom";
 
 const query = vi.hoisted(() => ({
   data: undefined as unknown,
-  isPending: false,
+  isLoading: false,
   isError: false,
+  error: null as unknown,
   isFetching: false,
   refetch: vi.fn(),
 }));
@@ -21,42 +22,43 @@ const NONE = {
 };
 
 beforeEach(() => {
-  Object.assign(query, { data: NONE, isPending: false, isError: false, isFetching: false });
+  Object.assign(query, { data: NONE, isLoading: false, isError: false, error: null, isFetching: false });
   query.refetch.mockReset();
 });
 
-const tiles = () => screen.queryAllByRole("listitem");
+const legend = () => screen.queryAllByRole("listitem").map((li) => li.textContent);
 
 describe("UploadSources", () => {
-  it("shows each source with its size, its files and its part of the whole", () => {
-    query.data = { ...NONE, desktop: 1234567, desktop_bytes: 999.99e9, console: 1, console_bytes: 1e6 };
+  it("says how many files there are and each app's count, in the storage card's legend", () => {
+    query.data = { ...NONE, desktop: 1247, desktop_bytes: 508.71e6, console: 111, mobile: 43629, other: 9076 };
     render(<UploadSources />);
-    expect(tiles()).toHaveLength(2);
-    expect(tiles()[0]).toHaveTextContent("Desktop100%999.99 GB1,234,567 files");
-    expect(tiles()[1]).toHaveTextContent("Web<1%1 MB1 file");
+    expect(screen.getByText("54,063")).toBeInTheDocument();
+    expect(screen.getByText("files uploaded")).toBeInTheDocument();
+    expect(legend()).toEqual(["Desktop1,247", "Web111", "Mobile43,629", "Other9,076"]);
   });
 
-  it("leaves a size out where none is known, rather than 0 B", () => {
-    query.data = { ...NONE, other: 5 };
+  it("leaves out an app nothing came from", () => {
+    query.data = { ...NONE, mobile: 1, mobile_bytes: 2.4e9 };
     render(<UploadSources />);
-    expect(tiles()[0]).toHaveTextContent("Others100%5 files");
-    expect(tiles()[0]).not.toHaveTextContent("0 B");
+    expect(screen.getByText("file uploaded")).toBeInTheDocument();
+    expect(legend()).toEqual(["Mobile1"]);
   });
 
-  it("says nothing is uploaded yet", () => {
+  it("shows a new account as nothing uploaded, without a legend", () => {
     render(<UploadSources />);
-    expect(screen.getByText("Nothing uploaded yet")).toBeInTheDocument();
+    expect(screen.getByText("0")).toBeInTheDocument();
+    expect(legend()).toEqual([]);
   });
 
   it("holds its place while the first answer loads", () => {
-    Object.assign(query, { data: undefined, isPending: true });
+    Object.assign(query, { data: undefined, isLoading: true });
     render(<UploadSources />);
-    expect(screen.getByLabelText("Loading upload sources")).toBeInTheDocument();
-    expect(screen.queryByText("Nothing uploaded yet")).toBeNull();
+    expect(screen.getAllByLabelText("Loading upload sources").length).toBeGreaterThan(0);
+    expect(screen.queryByText("files uploaded")).toBeNull();
   });
 
   it("says it could not load, and tries again", () => {
-    Object.assign(query, { data: undefined, isError: true });
+    Object.assign(query, { data: undefined, isError: true, error: { kind: "Api", message: "502" } });
     render(<UploadSources />);
     expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load upload sources");
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));

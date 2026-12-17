@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useCallback, type ReactNode, type RefObject } from "react";
 
 import { cn } from "@/lib/utils";
 
@@ -29,6 +29,8 @@ export default function FilesPanel({
   footer,
   children,
   className,
+  bodyRef: outerBodyRef,
+  scrolls = true,
 }: {
   title: string;
   /**
@@ -46,9 +48,23 @@ export default function FilesPanel({
   footer?: ReactNode;
   children?: ReactNode;
   className?: string;
+  /** The body, for a list that sizes itself to it (the Overview's). */
+  bodyRef?: RefObject<HTMLDivElement | null>;
+  /**
+   * False for a list that draws only the rows that fit (the Overview's
+   * Recent files): the body then has no scroll rail.
+   */
+  scrolls?: boolean;
 }) {
   const selection = useSelectionToolbarSlot();
   const { panelRef, bodyRef } = useFitToWindow();
+  const setBody = useCallback(
+    (el: HTMLDivElement | null) => {
+      bodyRef.current = el;
+      if (outerBodyRef) outerBodyRef.current = el;
+    },
+    [bodyRef, outerBodyRef],
+  );
   return (
     <section
       ref={panelRef}
@@ -83,7 +99,7 @@ export default function FilesPanel({
       </div>
       {chips ? <div className="shrink-0 px-5 pb-2.5">{chips}</div> : null}
       <div className="flex min-h-0 w-full flex-col overflow-hidden rounded-t-lg border-t border-drive-border bg-drive-surface">
-        <div ref={bodyRef} className="files-scroll min-h-0 w-full">
+        <div ref={setBody} className={cn("files-scroll min-h-0 w-full", !scrolls && "files-fit")}>
           {children}
         </div>
         {footer ? <div className="shrink-0 border-t border-drive-border px-5 py-2.5">{footer}</div> : null}

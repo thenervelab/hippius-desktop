@@ -37,18 +37,13 @@ import { RowMenuButton } from "@/components/page-sections/drive/files-table/rowC
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { Eye, TickSquare } from "../../ui/icons";
+import { ticketStatusRank, ticketTime, ticketUpdatedAt } from "./ticketsView";
 
-const HEADERS = ["Subject", "Status", "Category", "Priority", "Date created", ""];
-const SKEL_WIDTHS = ["220px", "80px", "140px", "60px", "120px", "20px"];
+// The Drive web app's columns, in its order: what the ticket is about, then
+// its kind, how urgent, where it stands and when it last moved.
+const HEADERS = ["Subject", "Category", "Priority", "Status", "Updated", ""];
+const SKEL_WIDTHS = ["220px", "140px", "60px", "80px", "120px", "20px"];
 const MIN_W = "min-w-[760px]";
-
-const statusOrder: { [key: string]: number } = {
-  open: 0,
-  pending: 1,
-  in_progress: 1,
-  resolved: 2,
-  closed: 3,
-};
 
 const col = createColumnHelper<SupportTicket>();
 
@@ -61,8 +56,8 @@ interface TicketsTableProps {
   onCloseTicket?: (ticket: SupportTicket) => void;
   /** The ticket open beside the list, marked in it. */
   openTicketId?: number | null;
-  /** The rows are what a search found, so none means no match. */
-  isSearching?: boolean;
+  /** A search or the status filter chose the rows, so none means no match. */
+  isFiltered?: boolean;
   /** Click handler for the "+ New ticket" CTA inside the empty state. */
   onCreateTicket?: () => void;
   /** Reads the tickets again after a failed load. */
@@ -84,7 +79,7 @@ const TicketsTable: React.FC<TicketsTableProps> = ({
   onCloseTicket,
   onCreateTicket,
   onRetry,
-  isSearching = false,
+  isFiltered = false,
   openTicketId = null,
 }) => {
   const latest = useLatestRef({ onViewMessages, onCloseTicket });
@@ -105,25 +100,16 @@ const TicketsTable: React.FC<TicketsTableProps> = ({
               type="button"
               onClick={() => latest.current.onViewMessages?.(ticket)}
               title={subject}
-              className="block w-full truncate rounded-[4px] text-left text-body-04 text-drive-text hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent"
+              aria-label={subject}
+              className="flex w-full min-w-0 items-baseline gap-2 rounded-[4px] text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent"
             >
-              {subject}
+              <span aria-hidden className="shrink-0 font-mono text-body-04 text-drive-text-faint">
+                #{ticket.id}
+              </span>
+              <span className="min-w-0 truncate text-body-04 text-drive-text hover:underline">{subject}</span>
             </button>
           );
         },
-      }),
-      col.accessor("status", {
-        header: "Status",
-        enableSorting: true,
-        sortingFn: (a, b, colId) => {
-          const av = a.getValue(colId) as string;
-          const bv = b.getValue(colId) as string;
-          return (
-            (statusOrder[av?.toLowerCase()] ?? 999) -
-            (statusOrder[bv?.toLowerCase()] ?? 999)
-          );
-        },
-        cell: (d) => <StatusBadge status={d.getValue()} />,
       }),
       col.accessor("category", {
         header: "Category",
@@ -139,9 +125,20 @@ const TicketsTable: React.FC<TicketsTableProps> = ({
           <PriorityBadge priority={row.original.priority || "normal"} />
         ),
       }),
-      col.accessor("created_at", {
-        header: "Date created",
+      col.accessor("status", {
+        header: "Status",
         enableSorting: true,
+        sortingFn: (a, b, colId) =>
+          ticketStatusRank(a.getValue(colId) as string) - ticketStatusRank(b.getValue(colId) as string),
+        cell: (d) => <StatusBadge status={d.getValue()} />,
+      }),
+      col.accessor((ticket) => ticketUpdatedAt(ticket), {
+        id: "updated",
+        header: "Updated",
+        enableSorting: true,
+        // Newest first on the first click, as dates are read.
+        sortDescFirst: true,
+        sortingFn: (a, b, colId) => ticketTime(a.getValue(colId) as string) - ticketTime(b.getValue(colId) as string),
         cell: (d) => (
           <span className="whitespace-nowrap text-body-04 text-drive-text-muted">
             {formatDate(d.getValue())}
@@ -196,7 +193,7 @@ const TicketsTable: React.FC<TicketsTableProps> = ({
     data: data || [],
     // Beside an open conversation there is room for the subject and the status.
     state: {
-      columnVisibility: openTicketId === null ? {} : { category: false, priority: false, created_at: false },
+      columnVisibility: openTicketId === null ? {} : { category: false, priority: false, updated: false },
     },
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
@@ -256,9 +253,9 @@ const TicketsTable: React.FC<TicketsTableProps> = ({
 
   // ── Empty state ────────────────────────────────────────────────────────
   if (!data || data.length === 0) {
-    if (isSearching) {
+    if (isFiltered) {
       return (
-        <p className="px-6 py-14 text-center text-body-03 text-drive-text">No tickets match your search</p>
+        <p className="px-6 py-14 text-center text-body-03 text-drive-text">No tickets match</p>
       );
     }
     return (
