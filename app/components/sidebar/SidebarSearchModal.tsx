@@ -21,6 +21,8 @@ import {
 import type { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
 import { useGlobalFileSearch } from "@/app/lib/hooks/useGlobalFileSearch";
 import useRecentUploads from "@/app/lib/hooks/useRecentUploads";
+import { useUnclearDrives } from "@/app/lib/hooks/useUnclearDrives";
+import { withClearDrives } from "@/app/lib/drive/unclearDrive";
 import { isLoadError } from "@/app/lib/utils/errorUtils";
 import { getFileIcon } from "@/lib/utils/fileTypeUtils";
 import { getFilePartsFromFileName } from "@/lib/utils/getFilePartsFromFileName";
@@ -121,11 +123,13 @@ const SidebarSearchModal: FC<SidebarSearchModalProps> = ({
   const hasQuery = trimmed.length > 0;
   const queryTooShort = isSearchTermTooShort(value);
 
-  const { data: results, isFetching, isError, refetch } = useGlobalFileSearch({
+  const unclearDrives = useUnclearDrives();
+  const { data: found, isFetching, isError, refetch } = useGlobalFileSearch({
     accountId,
     searchTerm: value,
     enabled: hasQuery && !queryTooShort,
   });
+  const results = useMemo(() => withClearDrives(found, unclearDrives), [found, unclearDrives]);
 
   // "Last uploads" — account-wide recent uploads from the HCFS server's
   // /search_files endpoint (sorted newest-first server-side), the same source
@@ -139,8 +143,8 @@ const SidebarSearchModal: FC<SidebarSearchModalProps> = ({
     refetch: refetchRecent,
   } = useRecentUploads(RECENT_LIMIT);
   const recentFiles = useMemo(
-    () => (recentData ?? []).slice(0, RECENT_LIMIT),
-    [recentData],
+    () => withClearDrives((recentData ?? []).slice(0, RECENT_LIMIT), unclearDrives),
+    [recentData, unclearDrives],
   );
 
   const view = getSidebarSearchView({
@@ -354,11 +358,9 @@ const SidebarSearchModal: FC<SidebarSearchModalProps> = ({
               const uploadedText = formatUploadedDate(file.createdAt);
               // These rows come from /search_files (recent uploads + search),
               // which is NOT deduped — two same-named files in different folders
-              // both appear. fileId (server path_hash) is unique per file path,
-              // so it keys them apart; label::name collides on the basename.
-              const rowKey =
-                file.fileId ||
-                `${file.label ?? ""}::${file.actualFileName ?? file.name}`;
+              // both appear. fileId (server path_hash) is unique per file path
+              // in a drive, so the two key them apart.
+              const rowKey = `${file.label ?? ""}::${file.fileId || (file.actualFileName ?? file.name)}`;
               return (
                 <button
                   key={rowKey}

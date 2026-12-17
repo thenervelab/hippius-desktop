@@ -79,7 +79,7 @@ import { saveFileToDesktop } from "@/lib/utils/saveFileToDesktop";
 
 import { pageFolderHref, useDriveRoute } from "../driveRoute";
 import { linkPathFor } from "../existingLink";
-import { editImageItems } from "../fileMenuItems";
+import { editImageItems, unclearDriveItems } from "../fileMenuItems";
 import { useDriveMove } from "../move/DriveMoveProvider";
 import { useFileInsightsItem } from "../useCaptureInsightsItem";
 import { useCopyLinkItem } from "../useCopyExistingLink";
@@ -179,6 +179,9 @@ export function useRowMenu({
       // walk the folder the file lives in (see handleSetSelectedFile).
       previewSiblings?: FormattedUserFile[],
     ) => {
+      const unclear = unclearDriveItems(file);
+      if (unclear) return unclear;
+
       // Compute folderUrl if file is a folder
       let folderUrl: string | undefined = undefined;
       if (file.isFolder) {
