@@ -18,8 +18,9 @@ export const HASH_LINK =
 /** Parts shown before "Show all". */
 export const PARTS_PREVIEW = 3;
 
-export const shortHash = (hash: string) =>
-  hash.length > 18 ? `${hash.slice(0, 8)}…${hash.slice(-6)}` : hash;
+/** A hash with its middle left out: `edge` characters of its start, and of its end. */
+export const shortHash = (hash: string, edge = 8) =>
+  hash.length > edge * 2 + 2 ? `${hash.slice(0, edge)}…${hash.slice(-edge)}` : hash;
 
 /**
  * A file stored in parts: "<N> parts", then the first few part hashes, each

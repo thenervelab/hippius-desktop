@@ -129,6 +129,15 @@ describe("the keyboard", () => {
     expect(picked()).toBe("a");
   });
 
+  it("marks the row it is on for the keys alone, not for a click", () => {
+    render(<List />);
+    const area = screen.getByTestId("a").parentElement!;
+    press("ArrowDown");
+    expect(area).toHaveAttribute("data-row-keys");
+    fireEvent.pointerDown(screen.getByTestId("c"));
+    expect(area).not.toHaveAttribute("data-row-keys");
+  });
+
   it("opens with Enter and renames with F2, on the row it is on", () => {
     opened.mockClear();
     render(<List />);

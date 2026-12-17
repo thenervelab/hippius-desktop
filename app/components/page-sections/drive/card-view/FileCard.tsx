@@ -11,10 +11,7 @@ import { getFileTypeFromExtension } from "@/lib/utils/getTileTypeFromExtension";
 // import { Graphsheet } from "@/components/ui";
 import { Play } from "lucide-react";
 import Link from "next/link";
-import {
-  formatDisplayName,
-  getFileIcon,
-} from "@/lib/utils/fileTypeUtils";
+import { getFileIcon } from "@/lib/utils/fileTypeUtils";
 import SharedLinkBadge from "@/components/page-sections/drive/SharedLinkBadge";
 import CaptureInsightsButton from "@/components/page-sections/drive/CaptureInsightsButton";
 import FolderSharingMark from "@/components/page-sections/drive/FolderSharingMark";
@@ -45,6 +42,16 @@ export function cardDate(createdAt: number | undefined): string | null {
   const date = new Date(createdAt < 4_102_444_800 ? createdAt * 1000 : createdAt);
   if (Number.isNaN(date.getTime()) || date.getFullYear() < 2000) return null;
   return formatShortDay(date);
+}
+
+/** What fits on a card's two lines of name, 170px each. */
+const CARD_NAME_CHARS = 40;
+
+/** A long name with its middle left out, so its end and its type still show. */
+export function cardName(name: string): string {
+  const letters = Array.from(name);
+  if (letters.length <= CARD_NAME_CHARS) return name;
+  return `${letters.slice(0, 24).join("")}…${letters.slice(-(CARD_NAME_CHARS - 25)).join("")}`;
 }
 
 interface FileCardProps {
@@ -105,7 +112,7 @@ const FileCard: React.FC<FileCardProps> = ({
   // url all session. Mirrors the viewer filmstrip's cell.
   const [failedImageUrl, setFailedImageUrl] = useState<string | null>(null);
 
-  const displayName = formatDisplayName(file.name);
+  const displayName = cardName(file.name);
   const { icon: Icon, color } = getFileIcon(fileType ?? undefined, !!file.isFolder);
 
   const { getParam } = useUrlParams();
@@ -293,7 +300,11 @@ const FileCard: React.FC<FileCardProps> = ({
         ? { label: accountDisplayName(file.uploadedBy, file.uploadedByName), seed: file.uploadedBy }
         : null;
 
-  const nameClass = "line-clamp-2 break-words text-center text-body-03 text-drive-text-body";
+  const nameClass = cn(
+    "line-clamp-2 max-w-[170px] text-center text-body-03 text-drive-text-body",
+    // A cut name fills its first line to the end, so its last letters fit the second.
+    displayName === file.name ? "break-words" : "break-all",
+  );
   const folderHref =
     pageHref ??
     `${basePath}?folderCid=${file.arionHash}&folderName=${encodeURIComponent(file.name)}&folderActualName=${encodeURIComponent(file.actualFileName ?? "")}&mainFolderCid=${encodeURIComponent(newMainFolderHash)}&mainFolderActualName=${encodeURIComponent(newMainFolder)}&subFolderPath=${encodeURIComponent(newSubFolderPath)}&folderSource=${file.source}&mainReqHash=${file.mainReqHash}`;
@@ -372,7 +383,7 @@ const FileCard: React.FC<FileCardProps> = ({
           <Link
             href={folderHref}
             draggable={false}
-            title={displayName}
+            title={file.name}
             data-row-name
             className={cn(nameClass, nameOpens)}
             {...folderName}
@@ -380,11 +391,11 @@ const FileCard: React.FC<FileCardProps> = ({
             {displayName}
           </Link>
         ) : openName ? (
-          <button type="button" title={displayName} data-row-name className={cn(nameClass, nameOpens)} {...openName}>
+          <button type="button" title={file.name} data-row-name className={cn(nameClass, nameOpens)} {...openName}>
             {displayName}
           </button>
         ) : (
-          <span title={displayName} className={nameClass}>
+          <span title={file.name} className={nameClass}>
             {displayName}
           </span>
         )}
