@@ -26,19 +26,23 @@ import { shouldResetSplashForUpdateDialog } from "./splashReset";
 // the intro is still playing; these are the single source of truth for both
 // the <PixelateTransition> props and that hold.
 const INTRO_DELAY_S = 0.05;
-const INTRO_DURATION_S = 1.8;
+const INTRO_DURATION_S = 0.5;
 const INTRO_TOTAL_MS = (INTRO_DELAY_S + INTRO_DURATION_S) * 1000;
 
 /** The bar fills in this many steps in every phase. */
 const PROGRESS_STEPS = 25;
-/** How long one step of a main phase takes, so a phase lasts about 2 s. */
-const PHASE_STEP_MS = 75;
-/** The splash stops waiting for the update check after this. */
-const UPDATE_CHECK_CAP_MS = 10_000;
+/** How long one step of a main phase takes, so a phase lasts about 0.7 s. */
+const PHASE_STEP_MS = 24;
+/**
+ * The splash stops waiting for the update check after this, so a slow
+ * connection does not hold the app back. An update found later opens its
+ * dialog over the app.
+ */
+const UPDATE_CHECK_CAP_MS = 3000;
 /** And for an open update dialog, in case its state is stuck, after this. */
 const UPDATE_DIALOG_CAP_MS = 60_000;
 /** How long the page loader covers the app while it settles. */
-const HANDOFF_MS = 1500;
+const HANDOFF_MS = 800;
 
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -54,8 +58,9 @@ function getGridSize() {
 }
 
 /**
- * Covers the app while it starts: the update check, two short phases, then a
- * loader under which the app mounts and settles.
+ * Covers the app while it starts, for under three seconds when the update
+ * check answers quickly: the check, one short phase, then a loader under which
+ * the app mounts and settles.
  */
 export default function SplashWrapper({ children }: { children: React.ReactNode }) {
   const store = useStore();
@@ -135,7 +140,6 @@ export default function SplashWrapper({ children }: { children: React.ReactNode 
         setPhase(name);
         setPhaseInternalProgress(0);
         await fill(PHASE_STEP_MS);
-        await wait(100);
         if (cancelled) return;
       }
       setIsReady(true);
@@ -147,8 +151,8 @@ export default function SplashWrapper({ children }: { children: React.ReactNode 
     };
   }, [store, setPhase, setIsUpdateCheckPhase, setPhaseInternalProgress]);
 
-  // The loader's ring sweeps full once, in 1.2 s; the hand-off lasts a little
-  // longer, so the closed ring is seen before the page.
+  // The loader fades in over 0.5 s; the hand-off lasts a little longer, so it
+  // is seen before the page.
   useEffect(() => {
     if (!isReady) return;
     const timeout = setTimeout(() => setOutroDone(true), HANDOFF_MS);
