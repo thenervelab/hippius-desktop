@@ -106,7 +106,7 @@ export default function ShareLinkEmailsSetting() {
   return (
     <SettingGroup label="Emails about your links" icon={<Link2 />}>
       {noEmail ? (
-        <LinkEmailsNeedSignIn className="px-2.5 py-4 text-body-03" />
+        <LinkEmailsNeedSignIn className="max-w-[640px] text-body-03" />
       ) : failed ? (
         <SettingLoadError onRetry={load}>Couldn&apos;t load these settings right now.</SettingLoadError>
       ) : !prefs ? (
