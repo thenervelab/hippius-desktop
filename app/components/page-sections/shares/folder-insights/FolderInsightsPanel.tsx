@@ -7,7 +7,7 @@
 // or off, sits in Link settings.
 //
 // Opened from a folder link's row on Shared Links (`folderInsightsAtom`), in
-// the side panels' one slot (`SidePanel`), so it closes File Details, the
+// the side panels' one slot (`SidePanel`), so it closes the
 // file link's Insights and Manage access. Read by the listing's token hash,
 // so it works for a link made on another device. Every number, and whether
 // it is locked, comes from Rust.

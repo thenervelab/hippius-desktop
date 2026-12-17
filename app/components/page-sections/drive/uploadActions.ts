@@ -18,6 +18,13 @@ import { cn } from "@/lib/utils";
 export const UPLOAD_FILE_LABEL = "Upload files";
 export const UPLOAD_FOLDER_LABEL = "Upload folder";
 
+/** The line under an upload dialog's title: where it goes, when that is settled, and that it is private. */
+export function uploadDescription(folderName: string | null): string {
+  return folderName
+    ? `Goes to ${folderName}, encrypted on this computer first.`
+    : "Encrypted on this computer before it is uploaded.";
+}
+
 // Figma white pill style of a toolbar's secondary actions (Capture). Here
 // rather than in DriveHeader so a toolbar control in its own file can use it
 // without importing the header.

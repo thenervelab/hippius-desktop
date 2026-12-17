@@ -107,6 +107,7 @@ export default function NewMessageDialog({ client }: { client: MatrixClient }) {
             To
           </label>
           <Input
+            fieldSize="compact"
             id="chat-new-message-to"
             autoFocus
             value={query}
@@ -135,7 +136,7 @@ export default function NewMessageDialog({ client }: { client: MatrixClient }) {
           {options.length === 0 ? (
             <li className={dialogListEmptyClassName}>
               {people.length === 0
-                ? "Nobody to suggest yet — type a full Matrix id."
+                ? "Nobody to suggest yet. Type a full Matrix id."
                 : `No one matches “${query}”.`}
             </li>
           ) : (
@@ -168,13 +169,13 @@ export default function NewMessageDialog({ client }: { client: MatrixClient }) {
         </ul>
 
         <div className="flex shrink-0 items-center justify-end gap-2.5">
-          <Button type="button" variant="plain" size="compact" onClick={close} disabled={submitting}>
+          <Button type="button" variant="secondary" size="xs" onClick={close} disabled={submitting}>
             Cancel
           </Button>
           <Button
             type="submit"
             variant="primary"
-            size="compact"
+            size="xs"
             disabled={options.length === 0 || submitting}
             loading={submitting}
           >

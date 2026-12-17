@@ -121,7 +121,7 @@ const DriveStatusBanner: React.FC<{ className?: string }> = ({ className }) => {
         overview?.overDisplay,
       )}
       actionAsButton={false}
-      className={cn("mx-3 mb-3", className)}
+      className={cn("mx-3 mb-3.5", className)}
     />
   );
 };

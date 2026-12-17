@@ -210,7 +210,7 @@ function ShareDialogBody({ target, close }: { target: ShareDriveModalTarget; clo
       }
       size="xl"
       footer={
-        <Button type="button" variant="primary" size="compact" onClick={close} className="min-w-[89px]">
+        <Button type="button" variant="primary" size="xs" onClick={close} className="min-w-[89px]">
           Done
         </Button>
       }

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useAtom } from "jotai";
 import { type MatrixClient, SyncState } from "matrix-js-sdk";
-import { WifiOff } from "lucide-react";
+import { MessageSquare, WifiOff } from "lucide-react";
 
 import { rightPanelAtom, selectedRoomIdAtom, sidebarDrawerOpenAtom } from "@/components/chat/chat-ui-atoms";
 import { useChat } from "@/components/chat/ChatProvider";
@@ -20,7 +20,7 @@ import CreateWorkspaceDialog from "@/components/chat/workspaces/CreateWorkspaceD
 import JoinWorkspaceDialog from "@/components/chat/workspaces/JoinWorkspaceDialog";
 import WorkspaceOnboarding from "@/components/chat/workspaces/WorkspaceOnboarding";
 import WorkspaceRail from "@/components/chat/workspaces/WorkspaceRail";
-import NoEntriesFound from "@/components/ui/NoEntriesFound";
+import PanelState from "@/components/ui/PanelState";
 import { subscribeToRoom } from "@/lib/chat/client";
 import { LG_MEDIA_QUERY, useMediaQuery } from "@/lib/hooks/useMediaQuery";
 
@@ -178,16 +178,16 @@ export default function ChatShell({ client }: { client: MatrixClient }) {
             </div>
           ) : (
             <div className="flex flex-1 items-center justify-center p-6">
-              <NoEntriesFound
+              <PanelState
+                icon={<MessageSquare />}
                 title={hasRooms ? "Pick a conversation" : active ? "No channels yet" : "No conversations yet"}
                 description={
                   hasRooms
                     ? "Choose a channel or a person from the sidebar."
                     : active
                       ? `Create a channel in ${active.name} or start a direct message.`
-                      : "Create a channel or start a direct message to get going."
+                      : "Create a channel or start a direct message."
                 }
-                className="max-w-md"
               />
             </div>
           )}

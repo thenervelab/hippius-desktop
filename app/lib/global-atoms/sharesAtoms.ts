@@ -152,7 +152,7 @@ export type InsightsSheetTarget = {
   file?: FormattedUserFile;
 };
 
-/** Opening it closes File Details and Manage access (`sidePanelAtoms`). */
+/** Opening it closes the other side panels (`sidePanelAtoms`). */
 export const insightsSheetAtom = insightsPanelTargetAtom;
 
 /**
@@ -301,7 +301,7 @@ export type ShareDriveModalTarget = {
   openOn?: "people";
 };
 
-/** A side panel: opening it closes File Details and Insights (`sidePanelAtoms`). */
+/** A side panel: opening it closes the others (`sidePanelAtoms`). */
 export const shareDriveModalAtom = shareDrivePanelTargetAtom;
 
 /**

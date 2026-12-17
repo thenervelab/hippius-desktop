@@ -188,7 +188,7 @@ export default function TrayPanelPage() {
             <TabSwitch tab={tab} onChange={chooseTab} />
           ) : (
             <h2 className="font-geist text-[14px] font-medium leading-7 text-drive-text">
-              Your Uploads
+              Your uploads
             </h2>
           )}
           {/* One line in place of the old sync card; the same summary

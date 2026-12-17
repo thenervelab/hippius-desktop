@@ -2,7 +2,7 @@
 // double click, the arrows, Enter, F2, Escape and the empty page.
 import React from "react";
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom";
 
 import { FileSelectionProvider, selectionKey, useFileSelection } from "@/app/contexts/FileSelectionContext";
@@ -129,6 +129,15 @@ describe("the keyboard", () => {
     expect(picked()).toBe("a");
   });
 
+  it("marks the row it is on for the keys alone, not for a click", () => {
+    render(<List />);
+    const area = screen.getByTestId("a").parentElement!;
+    press("ArrowDown");
+    expect(area).toHaveAttribute("data-row-keys");
+    fireEvent.pointerDown(screen.getByTestId("c"));
+    expect(area).not.toHaveAttribute("data-row-keys");
+  });
+
   it("opens with Enter and renames with F2, on the row it is on", () => {
     opened.mockClear();
     render(<List />);
@@ -157,5 +166,43 @@ describe("the keyboard", () => {
     press("ArrowDown");
     expect(picked()).toBe("b");
     dialog.remove();
+  });
+});
+
+describe("a row that leaves the list", () => {
+  function Changing({ names }: { names: string[] }) {
+    return (
+      <RowSelectionArea>
+        {names.map((name) => (
+          <Row key={name} name={name} />
+        ))}
+      </RowSelectionArea>
+    );
+  }
+  const Count = () => <output>{useFileSelection().selectedFiles.map((f) => f.name).join("")}</output>;
+  const page = (list: React.ReactNode) => (
+    <FileSelectionProvider>
+      {list}
+      <Count />
+    </FileSelectionProvider>
+  );
+  const settle = () => act(async () => {});
+
+  it("leaves the selection, and the rest stays picked in any order", async () => {
+    const { rerender } = render(page(<Changing names={["a", "b", "c"]} />));
+    click("a");
+    click("b", { metaKey: true });
+    rerender(page(<Changing names={["c", "b"]} />));
+    await settle();
+    expect(screen.getByRole("status")).toHaveTextContent(/^b$/);
+  });
+
+  it("is not picked any more when another list takes over", async () => {
+    const { rerender } = render(page(<Changing key="list" names={["a", "b"]} />));
+    click("a");
+    click("b", { metaKey: true });
+    rerender(page(<Changing key="cards" names={["b", "c"]} />));
+    await settle();
+    expect(screen.getByRole("status")).toHaveTextContent(/^b$/);
   });
 });

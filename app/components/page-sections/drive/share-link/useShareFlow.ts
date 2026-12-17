@@ -49,7 +49,6 @@ import { useCopyExistingLink } from "../useCopyExistingLink";
 import { useExistingLinks } from "../useExistingLinks";
 import {
   copyLinkFailed,
-  LINK_COPIED,
   LINK_REVOKED,
   linkMadeAfterClose,
   openLinkFailed,
@@ -72,12 +71,6 @@ import {
  * own links are looked up, the link it already has, or the create form.
  */
 type ChoosingView = "checking" | "existing" | "form";
-
-/**
- * Where this dialog's toasts show: the top, since the bottom is where the
- * finished link's Revoke and Done sit, and a toast there covers them.
- */
-const ABOVE_DIALOG = { position: "top-center" } as const;
 
 export function useShareFlow() {
   const [target, setTarget] = useAtom(shareModalFileAtom);
@@ -127,6 +120,9 @@ export function useShareFlow() {
   // that link (`ExistingLinkBody`); "Create a new link" sets this and shows
   // the create form. Reset with every session.
   const [createAnother, setCreateAnother] = useState(false);
+  // The new link is on the clipboard: its copy button says so, not a toast
+  // over the dialog.
+  const [autoCopied, setAutoCopied] = useState(false);
 
   // Reset on every session transition, close included.
   //
@@ -256,6 +252,7 @@ export function useShareFlow() {
     lastOfferedRef.current = offered;
     setState({ kind: "running" });
     autoCopiedRef.current = false;
+    setAutoCopied(false);
     try {
       // The path was resolved by whichever surface opened the modal — see
       // `ShareModalTarget`. Apply progress only while still running: channel
@@ -422,7 +419,7 @@ export function useShareFlow() {
     autoCopiedRef.current = true;
     navigator.clipboard
       .writeText(state.link.shareUrl)
-      .then(() => toast.success(LINK_COPIED, ABOVE_DIALOG))
+      .then(() => setAutoCopied(true))
       .catch((err: unknown) => {
         // Auto-copy is best-effort; clipboard rejection (Safari focus
         // rules, etc.) shouldn't break the modal.
@@ -435,7 +432,6 @@ export function useShareFlow() {
     if (state.kind !== "done") return false;
     try {
       await navigator.clipboard.writeText(state.link.shareUrl);
-      toast.success(LINK_COPIED, ABOVE_DIALOG);
       return true;
     } catch (err) {
       toast.error(copyLinkFailed(errorMessage(err)));
@@ -538,6 +534,7 @@ export function useShareFlow() {
     // A Finder request is consumed by its confirm, so only the in-app
     // flow can re-mint.
     onRetry: file ? onRetry : undefined,
+    autoCopied,
     onCopy,
     onOpenInBrowser,
     onRevoke,

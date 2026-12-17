@@ -2,17 +2,17 @@
 
 import React, { useEffect, useState } from "react";
 import { errorMessage } from "@/lib/utils/errorUtils";
-import { UPLOAD_FOLDER_LABEL } from "./uploadActions";
-import { AlertCircle, FolderIcon } from "lucide-react";
+import { UPLOAD_FOLDER_LABEL, uploadDescription } from "./uploadActions";
+import { Folder, FolderPlus } from "lucide-react";
 import { toast } from "sonner";
 import { open as openSelection } from "@tauri-apps/plugin-dialog";
 import { invoke } from "@tauri-apps/api/core";
 import { useAtomValue, useSetAtom } from "jotai";
 import { queryClientAtom } from "jotai-tanstack-query";
 
-import { Button, Input } from "@/components/ui";
+import { Button } from "@/components/ui";
 import Dialog from "@/components/ui/Dialog";
-import PrivacyBadge from "@/components/ui/PrivacyBadge";
+import PickArea from "@/components/ui/PickArea";
 
 import { useWalletAuth } from "@/app/lib/wallet-auth-context";
 import { getPrivateSyncPath } from "@/lib/utils/syncPathUtils";
@@ -61,14 +61,12 @@ export default function FolderToFolderUploadDialog({
     const setInsufficient = useSetAtom(insufficientCreditsDialogOpenAtom);
 
     const [folderPath, setFolderPath] = useState<string>("");
-    const [folderError, setFolderError] = useState<string | null>(null);
 
     // A drop opens the dialog with the dropped folder already chosen, the
     // way the drive root's FolderUploadDialog does.
     useEffect(() => {
         if (open && initialFolderPath) {
             setFolderPath(initialFolderPath);
-            setFolderError(null);
         }
     }, [open, initialFolderPath]);
 
@@ -83,7 +81,6 @@ export default function FolderToFolderUploadDialog({
 
             if (selectedFolder && typeof selectedFolder === "string") {
                 setFolderPath(selectedFolder.trim());
-                setFolderError(null);
                 saveLastBrowseDirectory(selectedFolder.trim());
             }
         } catch (error) {
@@ -97,10 +94,7 @@ export default function FolderToFolderUploadDialog({
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
 
-        if (!folderPath) {
-            setFolderError("Please select a folder");
-            return;
-        }
+        if (!folderPath) return;
 
         if (!(await checkEligibility("folder-upload", driveLabel))) {
             handleClose();
@@ -171,7 +165,6 @@ export default function FolderToFolderUploadDialog({
 
     const handleClose = () => {
         setFolderPath("");
-        setFolderError(null);
         onClose();
     };
 
@@ -181,56 +174,28 @@ export default function FolderToFolderUploadDialog({
             onClose={handleClose}
             title={UPLOAD_FOLDER_LABEL}
             layer="gate"
-            size="lg"
+            description={uploadDescription(getFullPath(mainFolderActualName, subFolderPath)?.split("/").filter(Boolean).pop() ?? null)}
         >
-            {/* Section label row — matches New File dialog layout */}
-            <div className="flex items-center justify-between gap-2">
-                <span className="text-body-03 text-drive-text-muted">
-                    Folder Location
-                </span>
-                <PrivacyBadge variant="folder" />
-            </div>
+            <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+                <PickArea
+                    icon={folderPath ? Folder : FolderPlus}
+                    label="Choose a folder"
+                    path={folderPath}
+                    onPick={handleSelectFolder}
+                    onClear={() => setFolderPath("")}
+                />
 
-            <form onSubmit={handleSubmit} className="flex flex-col gap-3">
-                <div className="flex flex-col gap-2">
-                    <Input
-                        id="folderPath"
-                        placeholder="Select folder location"
-                        value={folderPath}
-                        readOnly
-                        onClick={handleSelectFolder}
-                        startAdornment={<FolderIcon className="size-5" />}
-                        endAdornment={
-                            <button
-                                type="button"
-                                onClick={handleSelectFolder}
-                                className="text-body-03 text-drive-accent-link hover:underline"
-                            >
-                                Browse
-                            </button>
-                        }
-                        wrapperClassName="cursor-pointer"
-                        className="cursor-pointer truncate"
-                    />
-                    {folderError && (
-                        <div className="flex items-center gap-2 text-sm font-medium text-error-70">
-                            <AlertCircle className="size-4 !relative" />
-                            <span>{folderError}</span>
-                        </div>
-                    )}
-                </div>
-
-                <div className="flex items-center justify-end gap-2.5">
+                <div className="mt-2 flex items-center justify-end gap-2.5">
                     <Button
                         type="button"
-                        variant="plain"
-                        size="compact"
+                        variant="secondary"
+                        size="xs"
                         onClick={handleClose}
                     >
                         Cancel
                     </Button>
-                    <Button type="submit" variant="primary" size="compact">
-                        Upload Folder
+                    <Button type="submit" variant="primary" size="xs" disabled={!folderPath}>
+                        Upload
                     </Button>
                 </div>
             </form>

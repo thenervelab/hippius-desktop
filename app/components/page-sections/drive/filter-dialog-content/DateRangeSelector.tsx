@@ -272,7 +272,7 @@ const DateRangeSelector: React.FC<DateRangeSelectorProps> = ({
             {showYearPicker ? (
               <div className="space-y-2">
                 <div className="mb-3 text-center text-sm text-drive-text-muted">
-                  Select Year
+                  Choose a year
                 </div>
                 <div className="grid max-h-48 grid-cols-3 gap-2 overflow-y-auto">
                   {Array.from({ length: 30 }, (_, i) => {

@@ -42,10 +42,10 @@ export const FILE_TABLE_STRIPE_CLASS = `odd:[--row-fill:var(--drive-overlay)] ev
 
 /**
  * Body row: striped, with the hover fill. `group/row` shows the menu's dots,
- * a row the keyboard is on and has not picked is filled like a hovered one, and
- * a row scrolled to stops below the headings.
+ * the row the arrow keys are on has a ring (`[data-row-keys]` in globals.css),
+ * and a row scrolled to stops below the headings.
  */
-export const FILE_TABLE_ROW_CLASS = `group/row scroll-mt-9 rounded-lg border-b-0 outline-none ${FILE_TABLE_STRIPE_CLASS} hover:[--row-fill:var(--drive-method-hover)] focus-visible:[--row-fill:var(--drive-method-hover)]`;
+export const FILE_TABLE_ROW_CLASS = `group/row scroll-mt-9 rounded-lg border-b-0 outline-none ${FILE_TABLE_STRIPE_CLASS} hover:[--row-fill:var(--drive-method-hover)]`;
 
 /** A picked row. Important because the stripes and the hover outrank it. */
 export const FILE_TABLE_ROW_SELECTED_CLASS = "![--row-fill:var(--drive-row-selected)]";

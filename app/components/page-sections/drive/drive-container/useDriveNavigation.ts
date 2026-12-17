@@ -207,7 +207,9 @@ export function useDriveNavigation({
   // did nothing at all. Reacting to the nonce rather than the pathname is
   // the point — the pathname has not changed.
   const navReclick = useAtomValue(navReclickAtom);
-  const lastHandledReclick = useRef(0);
+  // Clicks from before this page opened are not for it: a drive opened from
+  // Shared would otherwise close again at once.
+  const lastHandledReclick = useRef(navReclick?.nonce ?? 0);
   useEffect(() => {
     if (!shouldHandleReclick(navReclick, basePath, lastHandledReclick.current)) return;
     lastHandledReclick.current = navReclick!.nonce;

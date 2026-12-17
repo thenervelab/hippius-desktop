@@ -80,7 +80,7 @@ const SelectionActionBar: React.FC<SelectionActionBarProps> = ({
   onMenuClose,
 }) => {
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
-  const { selectedFiles, clearSelection } = useFileSelection();
+  const { selectedFiles, clearSelection, trashNowRef } = useFileSelection();
   // The overflow's Star: "Unstar" once every starrable item in the
   // selection is starred, one request batch and one toast either way.
   const stars = useStars(rowLabels(selectedFiles));
@@ -153,8 +153,15 @@ const SelectionActionBar: React.FC<SelectionActionBarProps> = ({
   };
 
   const moveSelectionToTrash = () => {
-    if (selectedFiles.length === 0 || isDeleting) return;
+    if (selectedFiles.length === 0) return;
     const files = [...selectedFiles];
+    // A move of its own, so it need not wait for one still running.
+    if (trashNowRef.current) {
+      clearSelection();
+      trashNowRef.current(...files);
+      return;
+    }
+    if (isDeleting) return;
     clearSelection();
     onDelete(files, undefined, "trash");
   };
