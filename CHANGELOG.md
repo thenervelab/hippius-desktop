@@ -310,6 +310,9 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 
 ### Fixed
 
+- **Try again after a failed plan payment pays the way you chose.** If a card payment fails, Try again now opens the card payment again instead of paying from your account balance. If a payment was accepted but has not shown up yet, Try again only checks for it and never pays twice.
+- **Share drive and Manage access always act on the drive you picked.** If you sync two folders with the same name, an invite could go to the other one. The Share a drive list now also shows where each of them is on your computer.
+- **Two online drives with the same name can no longer be mixed up.** If a drive that is only online has the same name as another drive, Delete, Share, Manage access and Sync now do nothing and tell you why, instead of possibly acting on the other drive.
 - GIFs in chat now load when a VPN or proxy app is running in fake-IP mode.
 - **Screen recordings with system audio on Windows 11 no longer crash at startup.**
 - **Shared drives synced to your computer now show who added each file.** In a locally synced shared drive, the Added by column and File details now show the teammate (or You / Owner) who uploaded each synced file instead of leaving it blank or attributing everything to the owner. Folders still show a dash.
