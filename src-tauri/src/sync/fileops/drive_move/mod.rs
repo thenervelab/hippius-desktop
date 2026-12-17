@@ -190,9 +190,6 @@ pub(crate) async fn list_move_destinations_inner(state: &AppState, account_id: &
     let mut own = Vec::new();
     let mut member_rows: HashMap<(String, String), String> = HashMap::new();
     for row in &rows {
-        if row.label == "migration" {
-            continue;
-        }
         let identity = crate::sync::identity::resolve_drive_identity_or_own(pool, account_id, &row.label).await?;
         if identity.is_member {
             member_rows.insert((identity.wire_ss58, identity.wire_folder_hash), row.label.clone());
@@ -210,7 +207,7 @@ pub(crate) async fn list_move_destinations_inner(state: &AppState, account_id: &
     match crate::sync::folders::list_remote_folders_internal(pool, account_id).await {
         Ok(remote) => {
             for folder in remote {
-                if !rows.iter().any(|r| r.label == folder.label) && folder.label != "migration" {
+                if !rows.iter().any(|r| r.label == folder.label) {
                     own.push(MoveDestination {
                         label: folder.label.clone(),
                         name: folder.label,

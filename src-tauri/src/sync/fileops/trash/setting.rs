@@ -78,9 +78,6 @@ pub async fn set_skip_trash(state: tauri::State<'_, AppState>, account_id: Strin
     crate::utils::preferences::save_user_preference_internal(pool, &skip_trash_key(&account_id), if skip { "true" } else { "false" }).await?;
     let mut drives = Vec::new();
     for row in crate::sync::folders::get_all_sync_paths_or_warn(pool, &account_id, "set_skip_trash").await {
-        if row.label == "migration" {
-            continue;
-        }
         let identity = crate::sync::identity::resolve_drive_identity_or_own(pool, &account_id, &row.label).await?;
         let config_dir = crate::sync::mnemonic::config_dir_for_folder(&account_id, &row.label)?;
         drives.push((PathBuf::from(row.path), config_dir, engine_deletes_to_trash(skip, identity.is_member)));

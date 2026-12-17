@@ -276,7 +276,7 @@ pub async fn drives_here(pool: &SqlitePool, account_id: &str) -> Result<Vec<Driv
     let owner = crate::auth::account_key::account_key(account_id);
     let rows = sqlx::query(
         "SELECT label, path, owner_ss58 FROM sync_paths
-         WHERE owner = ? AND label != 'migration'
+         WHERE owner = ?
          ORDER BY id",
     )
     .bind(&owner)
@@ -306,7 +306,6 @@ pub async fn own_local_path(pool: &SqlitePool, account_id: &str, label: &str) ->
     let row = sqlx::query(
         "SELECT path FROM sync_paths
          WHERE owner = ? AND label = ?
-           AND label != 'migration'
            AND owner_ss58 IS NULL
            AND wire_folder_hash IS NULL
            AND is_paused = 0",
@@ -442,7 +441,7 @@ mod tests {
         let pool = SqlitePool::connect("sqlite::memory:").await.unwrap();
         crate::utils::schema::ensure_table_schema(&pool).await.unwrap();
         let owner = crate::auth::account_key::account_key("5Alice");
-        for (label, member, paused) in [("Work", false, 0), ("Paused", false, 1), ("Team", true, 0), ("migration", false, 0)] {
+        for (label, member, paused) in [("Work", false, 0), ("Paused", false, 1), ("Team", true, 0)] {
             sqlx::query(
                 "INSERT INTO sync_paths (owner, path, type, label, is_paused, owner_ss58, wire_folder_hash, timestamp)
                  VALUES (?, ?, 'private', ?, ?, ?, ?, 0)",
@@ -461,7 +460,7 @@ mod tests {
         assert_eq!(
             here.iter().map(|d| (d.label.as_str(), d.member)).collect::<Vec<_>>(),
             vec![("Work", false), ("Paused", false), ("Team", true)],
-            "added order, member drives marked, never the migration pseudo-drive"
+            "added order, member drives marked"
         );
         assert!(is_local(&pool, "5Alice", "Work").await);
         assert_eq!(
