@@ -233,9 +233,9 @@ export default function MultiFolderSyncManager() {
 
   return (
     <>
-      {/* A band like the others, its list across the band's width as My
-          Drive draws drives, so each row's menu is at the same right edge as
-          "Sync a folder". Every folder at once: a Settings page scrolls. */}
+      {/* A band like the others, its rows as My Drive draws drives, as wide
+          as a setting's row, so each row's menu sits under "Sync a folder".
+          Every folder at once: a Settings page scrolls. */}
       <SettingGroup
         label="On this computer"
         icon={<FolderSync />}
@@ -248,6 +248,10 @@ export default function MultiFolderSyncManager() {
           </Button>
         }
       >
+        {/* The rows' own 9px inset hangs outside the band's edge, so the
+            folder icons start on the label's line and a hovered row's tint
+            reaches past the words. */}
+        <div className="-mx-[9px] max-w-[658px] overflow-hidden rounded-lg">
         <FolderList
           bare
           rolesByLabel={sharedDriveRoles}
@@ -275,6 +279,7 @@ export default function MultiFolderSyncManager() {
             <FolderListEmptyState title="No synced folders yet" onSyncFolder={() => setShowAddDialog(true)} />
           }
         />
+        </div>
       </SettingGroup>
 
       {/* Dialogs */}
