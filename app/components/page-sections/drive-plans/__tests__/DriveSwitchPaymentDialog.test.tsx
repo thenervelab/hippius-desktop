@@ -46,7 +46,7 @@ describe("moving renewals to the balance", () => {
   it("says what changes and how long the balance lasts, and sends only the switch", () => {
     funding.mutate.mockImplementation((_to: string, done: Done) => done.onSuccess?.({}));
     open("credits", { funding: "card" });
-    expect(screen.getByText(/renews from your Account Balance from Jan 16, 2027 at \$4.00 a month/)).toBeInTheDocument();
+    expect(screen.getByText(/renews from your Account Balance from Jan 16, 2027 at \$4 a month/)).toBeInTheDocument();
     expect(screen.getByText("About 3 months of Starter")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Pay from Account Balance" }));
     expect(funding.mutate).toHaveBeenCalledWith("credits", expect.anything());
