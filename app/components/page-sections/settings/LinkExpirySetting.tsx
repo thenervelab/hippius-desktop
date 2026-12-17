@@ -29,6 +29,7 @@ export default function LinkExpirySetting() {
   if (options) {
     return (
       <SettingRow
+        settingId="link-expiry"
         title={TITLE}
         description="For links made with Copy link or after a capture."
         control={

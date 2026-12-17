@@ -179,7 +179,7 @@ export default function DevicesSettings() {
 
   return (
     <>
-      <SettingGroup label="Linked devices" icon={<MonitorSmartphone />} className="gap-2">
+      <SettingGroup label="Linked devices" icon={<MonitorSmartphone />} settingId="linked-devices" className="gap-2">
         {body}
       </SettingGroup>
 

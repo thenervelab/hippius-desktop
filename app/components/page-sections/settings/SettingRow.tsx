@@ -34,6 +34,14 @@ export const SETTINGS_HEAD_CLASS =
 export const SETTING_ROW_MAX_CLASS = "max-w-[640px]";
 
 /**
+ * How a row a search opened is lit up (`data-search-hit`, set for a moment by
+ * `spotlightSetting`): the accent's soft tint, spread 8px past the row so the
+ * words do not touch its edge, fading out as it goes.
+ */
+export const SEARCH_HIT_CLASS =
+  "outline-none transition-[background-color,box-shadow] duration-700 ease-out data-[search-hit]:bg-drive-accent-soft data-[search-hit]:shadow-[0_0_0_8px_var(--drive-accent-soft)]";
+
+/**
  * A row's box, for a list that draws its own rows (Devices): the words on
  * the left, the control at the right end, dropping under the words when they
  * need the room.
@@ -41,7 +49,12 @@ export const SETTING_ROW_MAX_CLASS = "max-w-[640px]";
 export const SETTING_ROW_CLASS = cn(
   "relative flex w-full min-w-0 flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-md",
   SETTING_ROW_MAX_CLASS,
+  SEARCH_HIT_CLASS,
 );
+
+/** A band a search opened: tinted for a moment, edge to edge. */
+const BAND_HIT_CLASS =
+  "outline-none transition-colors duration-700 ease-out data-[search-hit]:bg-[rgba(49,103,221,0.08)]";
 
 /** The blue mono label over a group, with its 18px icon: FILES AND LINKS. */
 export function SettingLabel({ id, icon, children }: { id?: string; icon?: ReactNode; children: ReactNode }) {
@@ -63,26 +76,27 @@ export function SettingGroup({
   label,
   icon,
   action,
-  wide = false,
+  settingId,
   children,
   className,
 }: {
   label: string;
   icon?: ReactNode;
   action?: ReactNode;
-  /**
-   * A list across the whole band (Synced folders): the label's line runs to
-   * the band's right edge too, so `action` lines up with the rows' ends.
-   */
-  wide?: boolean;
+  /** For a band that is one setting in the search (a list: Devices, Synced folders). */
+  settingId?: string;
   children: ReactNode;
   className?: string;
 }) {
   const labelId = useId();
   return (
-    <section aria-labelledby={labelId} className={cn(SETTINGS_BAND_CLASS, className)}>
+    <section
+      aria-labelledby={labelId}
+      data-setting-id={settingId}
+      className={cn(SETTINGS_BAND_CLASS, settingId && BAND_HIT_CLASS, className)}
+    >
       {action ? (
-        <div className={cn("flex flex-wrap items-center justify-between gap-3", !wide && SETTING_ROW_MAX_CLASS)}>
+        <div className={cn("flex flex-wrap items-center justify-between gap-3", SETTING_ROW_MAX_CLASS)}>
           <SettingLabel id={labelId} icon={icon}>
             {label}
           </SettingLabel>
@@ -117,6 +131,7 @@ export function SettingRow({
   sub = false,
   offReason,
   group = false,
+  settingId,
 }: {
   title: ReactNode;
   description?: ReactNode;
@@ -134,6 +149,8 @@ export function SettingRow({
   offReason?: string | null;
   /** Name the row as a group for assistive tech (and tests) by its title. */
   group?: boolean;
+  /** Its id in the Settings search (`settingsSearch.ts`): a result scrolls to it. */
+  settingId?: string;
 }) {
   const toggle =
     !group && !below && isValidElement<ComponentProps<typeof ToggleSwitch>>(control) && control.type === ToggleSwitch
@@ -145,6 +162,7 @@ export function SettingRow({
       role={group ? "group" : undefined}
       aria-label={group && typeof title === "string" ? title : undefined}
       data-setting-row={sub ? "sub" : "top"}
+      data-setting-id={settingId}
       className={cn(SETTING_ROW_CLASS, sub && "pl-6", toggle && !toggle.props.disabled && "cursor-pointer")}
     >
       <div className="flex min-w-0 flex-1 basis-[240px] flex-col">

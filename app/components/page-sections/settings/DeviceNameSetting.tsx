@@ -18,6 +18,7 @@ export default function DeviceNameSetting() {
   }
   return (
     <SettingRow
+      settingId="device-name"
       title={TITLE}
       description="Shown on your other devices and on files you upload here."
       control={
