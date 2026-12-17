@@ -24,13 +24,14 @@
 // its reason.
 
 import React from "react";
-import { PenLine } from "lucide-react";
+import { Eye, PenLine } from "lucide-react";
 import { toast } from "sonner";
 
 import type { ActionItem } from "@/app/components/ui/alt-table/TableActionMenu";
 import type { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
 import { offersImageEditor } from "@/app/lib/capture/editor/driveEntry";
 import { openFileInEditor } from "@/app/lib/tauri/captureEditor";
+import { refuseUnclearDrive, unclearDriveName } from "@/app/lib/drive/unclearDrive";
 import { isCloudOnlyRow } from "@/app/lib/utils/cloudOnly";
 import { resolveRowRelativePath } from "@/app/lib/utils/rowRelativePath";
 import { tauriErrorMessage } from "@/lib/utils/dispatchTauriError";
@@ -38,6 +39,15 @@ import { tauriErrorMessage } from "@/lib/utils/dispatchTauriError";
 export { nestFileMenu } from "./fileMenuNesting";
 
 export const EDIT_IMAGE_LABEL = "Edit image";
+
+/**
+ * The whole menu of a file whose drive is unclear (`unclearDrive.ts`), or null
+ * for any other: one item, which says why there is nothing more.
+ */
+export function unclearDriveItems(file: FormattedUserFile): ActionItem[] | null {
+  if (unclearDriveName(file) === null) return null;
+  return [{ itemTitle: "View", icon: <Eye className="size-4" />, onItemClick: () => void refuseUnclearDrive(file) }];
+}
 
 export interface EditImageOptions {
   /** The editor ships on this computer (`useCaptureAvailability() === "available"`). */
