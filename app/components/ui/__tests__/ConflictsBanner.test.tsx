@@ -1,4 +1,4 @@
-// Failure-path coverage for the conflict banner's "Sync Now" flow.
+// Failure-path coverage for the conflict banner's "Sync now" flow.
 //
 // Historical bug (user report 2026-07-28): a failed reviewed sync looked
 // identical to a successful one — `handleSync` unconditionally dropped the
@@ -64,10 +64,10 @@ function renderBanner() {
 
 async function openReview() {
   fireEvent.click(screen.getByRole("button", { name: "Review" }));
-  await screen.findByText("Review Changes");
+  await screen.findByText("Review changes");
 }
 
-/** Open the dialog, resolve the conflict via "Apply to all", press Sync Now. */
+/** Open the dialog, resolve the conflict via "Apply to all", press Sync now. */
 async function reviewAndSync() {
   await openReview();
   // Bulk-resolve — the per-row Radix select is awkward in jsdom, and the
@@ -101,7 +101,7 @@ describe("ConflictsBanner reviewed-sync outcomes", () => {
     await waitFor(() =>
       expect(screen.queryByText(/1 file conflict found/i)).not.toBeInTheDocument()
     );
-    expect(screen.queryByText("Review Changes")).not.toBeInTheDocument();
+    expect(screen.queryByText("Review changes")).not.toBeInTheDocument();
     expect(invokeMock).toHaveBeenCalledWith("sync_with_conflict_resolutions", {
       label: "Desktop",
       resolutions: { deadbeef: "keep_both" },
@@ -141,7 +141,7 @@ describe("ConflictsBanner reviewed-sync outcomes", () => {
     await reviewAndSync();
     await waitFor(() => expect(toastMock.warning).toHaveBeenCalled());
 
-    // Reopen: the conflict is still resolved to "Keep Both", so Sync Now is
+    // Reopen: the conflict is still resolved to "Keep both", so Sync now is
     // immediately enabled rather than gated on re-picking.
     await openReview();
     const syncNow = await screen.findByRole("button", { name: /sync now/i });
@@ -183,7 +183,7 @@ describe("ConflictsBanner reviewed-sync outcomes", () => {
 
     await reviewAndSync();
 
-    expect(screen.queryByText("Review Changes")).not.toBeInTheDocument();
+    expect(screen.queryByText("Review changes")).not.toBeInTheDocument();
     // Still unresolved as far as the app knows, so the banner stays put.
     expect(screen.getByText(/1 file conflict found/i)).toBeInTheDocument();
   });

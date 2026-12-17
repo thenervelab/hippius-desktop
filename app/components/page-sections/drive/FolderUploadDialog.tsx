@@ -407,8 +407,8 @@ export default function FolderUploadDialog({
         <div className="flex items-center justify-end gap-2.5">
           <Button
             type="button"
-            variant="plain"
-            size="compact"
+            variant="secondary"
+            size="xs"
             onClick={handleClose}
             disabled={isSubmitting}
           >
@@ -417,7 +417,7 @@ export default function FolderUploadDialog({
           <Button
             type="submit"
             variant="primary"
-            size="compact"
+            size="xs"
             disabled={isSubmitting}
             loading={isSubmitting}
           >

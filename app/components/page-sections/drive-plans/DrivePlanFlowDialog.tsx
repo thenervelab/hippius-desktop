@@ -123,7 +123,7 @@ const DrivePlanFlowDialog: FC<DrivePlanFlowDialogProps> = ({
         title="Finish your payment in the browser"
         size="lg"
         footer={
-          <Button variant="plain" size="compact" onClick={onDismissBrowser}>
+          <Button variant="secondary" size="xs" onClick={onDismissBrowser}>
             Close
           </Button>
         }
@@ -146,12 +146,12 @@ const DrivePlanFlowDialog: FC<DrivePlanFlowDialogProps> = ({
         size="lg"
         footer={
           <>
-            <Button variant="plain" size="compact" onClick={onBack}>
+            <Button variant="secondary" size="xs" onClick={onBack}>
               Back
             </Button>
             <Button
               variant="primary"
-              size="compact"
+              size="xs"
               onClick={onRetry}
             >
               Try again
@@ -173,7 +173,7 @@ const DrivePlanFlowDialog: FC<DrivePlanFlowDialogProps> = ({
       title={`${flow.plan.name} Plan`}
       size="lg"
       footer={
-        <Button variant="primary" size="compact" onClick={onContinue}>
+        <Button variant="primary" size="xs" onClick={onContinue}>
           Continue
         </Button>
       }
