@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import TimeAgo from "react-timeago";
 import { IconComponent } from "@/app/lib/types";
 import { cn } from "@/app/lib/utils";
@@ -25,6 +25,13 @@ interface NotificationItemProps {
   buttonLink?: string;
   unread?: boolean;
   selected?: boolean;
+  /**
+   * In the Tab order. A list gives this to one row only (the selected one,
+   * else the first) and moves between rows with the arrows. Alone, a row is.
+   */
+  tabbable?: boolean;
+  /** Deleted from outside the row (the Delete key): fade out as a clicked Delete does. */
+  fading?: boolean;
   onClick?: () => void;
   onReadStatusChange?: (id: number, isUnread: boolean) => void;
 }
@@ -38,11 +45,15 @@ const NotificationItem: React.FC<NotificationItemProps> = ({
   timestamp,
   unread = false,
   selected = false,
+  tabbable = true,
+  fading = false,
   onClick,
   onReadStatusChange,
 }) => {
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
   const { deleting, remove } = useDeleteNotification(id);
+  const nameRef = useRef<HTMLButtonElement>(null);
+  const tabIndex = tabbable ? 0 : -1;
 
   const warning = WARNING_TYPES.has(notificationType);
 
@@ -60,16 +71,25 @@ const NotificationItem: React.FC<NotificationItemProps> = ({
   return (
     <>
       <div
+        role="listitem"
+        data-notification-id={id}
         className={cn(
           "group relative flex cursor-pointer items-start gap-2 rounded-lg px-1.5 py-2 transition-colors",
+          // The keyboard's ring goes round the row, not the words in it.
+          "has-[[data-notification-name]:focus-visible]:ring-2 has-[[data-notification-name]:focus-visible]:ring-inset has-[[data-notification-name]:focus-visible]:ring-drive-accent/40",
           selected
             ? "bg-drive-accent/10"
             : unread
               ? "bg-drive-row-unread hover:bg-drive-row-active"
               : "hover:bg-drive-row-active",
-          deleting && "scale-[0.98] opacity-0 transition-all duration-150",
+          (deleting || fading) && "scale-[0.98] opacity-0 transition-all duration-150",
         )}
-        onClick={onClick}
+        onClick={() => {
+          // A click anywhere on the row hands the keyboard to it, so the
+          // arrows go on from here. No scroll: the row is where it was clicked.
+          nameRef.current?.focus({ preventScroll: true });
+          onClick?.();
+        }}
         onContextMenu={handleContextMenu}
       >
         <Icon
@@ -83,10 +103,13 @@ const NotificationItem: React.FC<NotificationItemProps> = ({
         <div className="min-w-0 flex-1">
           {/* The name is the keyboard's way in; its click reaches the row's. */}
           <button
+            ref={nameRef}
             type="button"
+            data-notification-name
+            tabIndex={tabIndex}
             aria-current={selected || undefined}
             title={notificationText}
-            className="block max-w-full truncate rounded text-left text-body-03 text-drive-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent/40"
+            className="block max-w-full truncate rounded text-left text-body-03 text-drive-text focus-visible:outline-none"
           >
             {unread && <span className="sr-only">Unread: </span>}
             {notificationText}
@@ -115,6 +138,7 @@ const NotificationItem: React.FC<NotificationItemProps> = ({
           )}
           <button
             type="button"
+            tabIndex={tabIndex}
             className="absolute inset-0 flex items-center justify-center rounded-md text-drive-text-subtle opacity-0 transition-opacity duration-150 hover:text-drive-danger focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent/40 group-focus-within:opacity-100 group-hover:opacity-100"
             onClick={(e) => {
               e.stopPropagation();

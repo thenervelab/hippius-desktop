@@ -1,11 +1,12 @@
 "use client";
 
-import React, { useEffect, useState, useMemo, useCallback } from "react";
+import React, { useEffect, useState, useMemo, useCallback, useRef } from "react";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/app/lib/utils";
 import IconButton from "@/components/ui/IconButton";
 import SegmentedControl from "@/components/ui/SegmentedControl";
 import UnderlineTabs from "@/components/ui/tabs/UnderlineTabs";
-import { Bell, Settings } from "lucide-react";
+import { Bell, ChevronLeft, Settings } from "lucide-react";
 import DashboardTitleWrapper from "@/components/dashboard-title-wrapper";
 import NotificationList from "./NotificationList";
 import NotificationDetailView from "./NotificationDetailView";
@@ -28,6 +29,9 @@ import { deleteAllNotifications } from "@/app/lib/helpers/notificationsDb";
 import { revealHeldDelete } from "@/app/lib/massDelete/notificationLink";
 import { revealEmptyRemote } from "@/app/lib/emptyRemote/notificationLink";
 import ArchiveAllConfirmationDialog from "./ArchiveAllConfirmationDialog";
+import { useDeleteNotification } from "./useDeleteNotification";
+import { selectionAfterRemoval, STACK_BELOW_PX } from "./notificationSelection";
+import { useStackedPanes } from "./useStackedPanes";
 
 const READ_FILTER_OPTIONS = [
   { label: "All", value: "all" },
@@ -37,7 +41,15 @@ const READ_FILTER_OPTIONS = [
 const Notifications = () => {
   const [activeTab, setActiveTab] = useState("All");
   const [selectedId, setSelectedId] = useState<number | null>(null);
-  const [onlyUnread, setOnlyUnread] = useState(false);
+  const [onlyUnread, setOnlyUnreadState] = useState(false);
+  // Opened while only unread ones show: they stay in the list (read now)
+  // until the filter changes, so the row in the detail never vanishes from
+  // under it and the arrows go on from where it was.
+  const [keptUnderUnread, setKeptUnderUnread] = useState<ReadonlySet<number>>(() => new Set());
+  // In a narrow panel one pane shows at a time; this says it is the detail.
+  const [detailShown, setDetailShown] = useState(false);
+  const panesRef = useRef<HTMLDivElement>(null);
+  const stacked = useStackedPanes(panesRef, STACK_BELOW_PX);
   const [isArchiveDialogOpen, setIsArchiveDialogOpen] = useState(false);
   const [isArchiving, setIsArchiving] = useState(false);
   const router = useRouter();
@@ -91,12 +103,18 @@ const Notifications = () => {
     [markRead, refreshUnread],
   );
 
+  const setOnlyUnread = (value: boolean) => {
+    setOnlyUnreadState(value);
+    setKeptUnderUnread(new Set());
+  };
+
   useEffect(() => {
     const raw = searchParams.get("selected");
     if (!raw) return;
     const id = Number(raw);
     if (Number.isNaN(id)) return;
     setSelectedId(id);
+    setDetailShown(true);
     void readOnOpening(id);
     const params = new URLSearchParams(searchParams.toString());
     params.delete("selected");
@@ -110,7 +128,8 @@ const Notifications = () => {
 
   const visible = items
     .filter((n) => activeTab === "All" || n.type === activeTab)
-    .filter((n) => !onlyUnread || n.unread);
+    .filter((n) => !onlyUnread || n.unread || keptUnderUnread.has(n.id));
+  const visibleIds = visible.map((n) => n.id);
 
   const onReadToggle = async (id: number, unread: boolean) => {
     try {
@@ -123,14 +142,66 @@ const Notifications = () => {
     void refreshUnread();
   };
 
-  const onItemClick = (id: number) => {
-    // A held-delete or empty-drive row also brings back the banner the
-    // user put away ("Decide later", "Keep my files").
+  // Showing one in the detail opens it: it is read, and a held-delete or
+  // empty-drive one also brings back the banner the user put away
+  // ("Decide later", "Keep my files").
+  const openNotification = (id: number) => {
     const buttonLink = items.find((n) => n.id === id)?.buttonLink;
     if (!revealHeldDelete(buttonLink)) revealEmptyRemote(buttonLink);
+    if (onlyUnread) setKeptUnderUnread((kept) => (kept.has(id) ? kept : new Set(kept).add(id)));
     void readOnOpening(id);
     setSelectedId(id);
   };
+
+  // Whether the detail pane is on screen: always beside a wide list, and
+  // in a narrow panel only once one was opened (until Back).
+  const detailOnScreen = !stacked || detailShown;
+
+  const onItemClick = (id: number) => {
+    openNotification(id);
+    setDetailShown(true);
+  };
+
+  // The arrows show the next one where the detail is on screen. On the
+  // stacked list they only move the mark; Enter or a click opens it.
+  const onMoveSelection = (id: number) => {
+    if (detailOnScreen) openNotification(id);
+    else setSelectedId(id);
+  };
+
+  const { deleting: deletingSelected, remove: removeSelected } = useDeleteNotification(selectedId ?? undefined);
+
+  // When the selected one goes (Delete, its menu, the row's bin), the one
+  // that took its place is selected, as in Mail. Only for a row this page
+  // has shown: a notification asked for by a link may simply not be loaded yet.
+  const selectedAt = useRef<{ id: number; index: number } | null>(null);
+  useEffect(() => {
+    if (selectedId === null) {
+      selectedAt.current = null;
+      return;
+    }
+    const index = visibleIds.indexOf(selectedId);
+    if (index >= 0) {
+      selectedAt.current = { id: selectedId, index };
+      return;
+    }
+    if (notifications.some((n) => n.id === selectedId)) return;
+    const last = selectedAt.current;
+    if (!last || last.id !== selectedId) return;
+    selectedAt.current = null;
+    const next = selectionAfterRemoval(visibleIds, last.index);
+    if (next === null) {
+      setSelectedId(null);
+      setDetailShown(false);
+    } else if (detailOnScreen) {
+      openNotification(next);
+    } else {
+      setSelectedId(next);
+    }
+    // Runs on a change of the list or the selection; the handlers it calls are
+    // rebuilt every render and read nothing those two do not cover.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedId, visibleIds.join(","), notifications]);
 
   // Looked up in the whole list: opening an unread one under the Unread filter
   // turns it read, and it must stay open rather than vanish from the list.
@@ -152,6 +223,19 @@ const Notifications = () => {
         unread: selected.unread,
       }
     : null;
+
+  // A stacked detail shows only for a notification that is there to show.
+  const showDetailPane = stacked && detailShown && detail !== null;
+
+  // Back to the list: the row stays marked and takes the keyboard again.
+  const closeStackedDetail = () => {
+    setDetailShown(false);
+    requestAnimationFrame(() => {
+      panesRef.current
+        ?.querySelector<HTMLElement>(`[data-notification-id="${selectedId}"] [data-notification-name]`)
+        ?.focus({ preventScroll: true });
+    });
+  };
 
   const handleAllRead = async () => {
     try {
@@ -183,7 +267,12 @@ const Notifications = () => {
 
   return (
     <DashboardTitleWrapper mainText="Notifications">
-      <div className="flex min-h-0 flex-1 flex-col px-3 pb-3">
+      {/* The page fills the window and never scrolls; the list and the open
+          notification each scroll inside it, so the one clicked is always in
+          view. A basis of 0px, not flex-1's 0%: the page column has no height
+          of its own, and against it a percentage means "as tall as the list"
+          (the chat page's fix). */}
+      <div className="flex min-h-0 w-full shrink-0 grow basis-[0px] flex-col px-3 pb-3">
         <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-drive-border bg-drive-row-unread">
           <h1 className="sr-only">Notifications</h1>
           {/* One line: the kinds on the left, what to do with them on the
@@ -229,8 +318,12 @@ const Notifications = () => {
             </div>
           )}
 
-          {/* Notification list + detail panel */}
-          <div className="flex min-h-0 flex-1 overflow-hidden rounded-t-lg border-t border-drive-border bg-drive-surface">
+          {/* The list and the open notification, side by side; in a narrow
+              panel one at a time (useStackedPanes). */}
+          <div
+            ref={panesRef}
+            className="flex min-h-0 flex-1 overflow-hidden rounded-t-lg border-t border-drive-border bg-drive-surface"
+          >
             {enabledTypes.length === 0 ? (
               <div className="flex flex-1 items-center justify-center">
                 <NoNotificationsEnabled onOpenSettings={openSettings} />
@@ -241,23 +334,52 @@ const Notifications = () => {
               </div>
             ) : (
               <>
-                <div className="w-1/2 max-w-[560px] flex-shrink-0 overflow-hidden border-r border-drive-border">
+                {/* Hidden, not unmounted, while a stacked detail shows: Back
+                    finds the list as it was left. */}
+                <div
+                  className={cn(
+                    "min-h-0 overflow-hidden",
+                    stacked ? "w-full" : "w-1/2 max-w-[560px] flex-shrink-0 border-r border-drive-border",
+                    stacked && showDetailPane && "hidden",
+                  )}
+                >
                   <NotificationList
                     notifications={visible}
                     selectedNotificationId={selectedId}
                     onSelectNotification={onItemClick}
+                    onMoveSelection={onMoveSelection}
+                    onDeleteSelected={() => void removeSelected()}
+                    fadingId={deletingSelected ? selectedId : null}
                     onReadStatusChange={onReadToggle}
+                    revealKey={showDetailPane}
                   />
                 </div>
-                <div className="min-w-0 flex-1 overflow-hidden">
-                  {detail ? (
-                    <NotificationDetailView selectedNotification={detail} onReadStatusChange={onReadToggle} />
-                  ) : (
-                    <div className="flex h-full flex-col items-center justify-center gap-2 px-6 text-center">
-                      <p className="text-body-03 text-drive-text-subtle">Select a notification to view details</p>
-                    </div>
-                  )}
-                </div>
+                {(!stacked || showDetailPane) && (
+                  <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+                    {stacked && (
+                      <div className="flex h-10 shrink-0 items-center border-b border-drive-border px-1.5">
+                        <Button variant="ghost" size="xs" onClick={closeStackedDetail}>
+                          <ChevronLeft className="size-4" aria-hidden />
+                          Notifications
+                        </Button>
+                      </div>
+                    )}
+                    {detail ? (
+                      // Keyed by the notification, so each one opens at its own top.
+                      <div className="min-h-0 flex-1">
+                        <NotificationDetailView
+                          key={detail.id}
+                          selectedNotification={detail}
+                          onReadStatusChange={onReadToggle}
+                        />
+                      </div>
+                    ) : (
+                      <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 px-6 text-center">
+                        <p className="text-body-03 text-drive-text-subtle">Select a notification to view details</p>
+                      </div>
+                    )}
+                  </div>
+                )}
               </>
             )}
           </div>
