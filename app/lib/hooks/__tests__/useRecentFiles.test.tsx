@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
@@ -88,6 +88,18 @@ describe("useRecentFiles", () => {
     pages.set(RECENT_FILES_PAGE_SIZE, [file("small", 10), file("huge", 2e9), file("middling2", 5e7)]);
     const { result } = mount({ fileSizes: [1, 1_000_000_000] });
     await waitFor(() => expect(result.current.files.map((f) => f.name)).toEqual(["small", "huge"]));
+  });
+
+  it("says so without a connection, instead of loading for ever", async () => {
+    vi.mocked(invoke).mockRejectedValue({ kind: "Api", message: "offline" });
+    onlineManager.setOnline(false);
+    try {
+      const { result } = mount();
+      await waitFor(() => expect(result.current.error).toBeTruthy());
+      expect(result.current.isLoading).toBe(false);
+    } finally {
+      onlineManager.setOnline(true);
+    }
   });
 
   it("says why it has nothing when the first read fails", async () => {
