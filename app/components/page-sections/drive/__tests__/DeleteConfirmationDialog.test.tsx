@@ -77,3 +77,26 @@ describe("DeleteConfirmationDialog: Delete forever", () => {
     expect(screen.getByRole("button", { name: "Delete File" })).toBeInTheDocument();
   });
 });
+
+describe("DeleteConfirmationDialog: which file is which", () => {
+  const readme = (path: string, label = "Work") => ({ name: "README.md", actualFileName: path, label }) as FormattedUserFile;
+
+  it("shows where each of two files of one name is, and only then", () => {
+    h.selected = [readme("Site/README.md"), readme("App/README.md"), { ...NOTES, label: "Work" }];
+    open();
+    expect(screen.getByText("Work/Site/README.md")).toBeInTheDocument();
+    expect(screen.getByText("Work/App/README.md")).toBeInTheDocument();
+    expect(screen.queryByText("Work/notes.txt")).toBeNull();
+    expect(screen.getByTitle("Work/notes.txt")).toBeInTheDocument();
+  });
+
+  it("names a folder by its whole path, and never shows a shared drive's address", () => {
+    h.selected = [
+      { name: "src", actualFileName: "src", isFolder: true, parentRelativePath: "App", label: "Work" },
+      { name: "src", actualFileName: "src", isFolder: true, label: "shared:5Owner~ab12" },
+    ] as FormattedUserFile[];
+    open();
+    expect(screen.getByText("Work/App/src")).toBeInTheDocument();
+    expect(screen.queryByText(/shared:/)).toBeNull();
+  });
+});
