@@ -28,6 +28,8 @@ export interface FilesTableCellCtx {
   expandedFolders: Record<string, boolean>;
   drivePaths: Record<string, string>;
   enableFolderExpander: boolean;
+  /** A folder is on the list: the names keep the chevron's rail (`listHasFolder`). */
+  showRail: boolean;
   toggleFolderExpanded: (folderKey: string) => void;
   normalizedSubfolderPath: string;
   handleSetSelectedFile: (file: FormattedUserFile, previewSiblings?: FormattedUserFile[]) => void;
@@ -88,7 +90,9 @@ export function useFilesTableColumns({
         drivePaths,
         enableFolderExpander,
         toggleFolderExpanded,
+        showRail,
       } = cellCtxRef.current;
+      if (!showRail) return <NameCellRail showRail={false}>{children}</NameCellRail>;
       const folderKey = file.isFolder ? getFolderKey(file) : "";
       const isExpanded = file.isFolder
         ? Boolean(expandedFolders[folderKey])

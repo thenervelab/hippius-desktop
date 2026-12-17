@@ -858,6 +858,7 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 - The close button on the sidebar's gift card shows in dark mode.
 - **Trash and "Skip Trash when deleting" no longer disappear after a slow start.** If the network was not ready when Hippius opened, Trash, its setting and sharing stayed hidden until the next launch. Hippius now asks again until the server answers.
 - **Try again after a failed card payment opens the card payment again.** It never pays from your account balance instead. If a payment was accepted but has not shown up yet, Try again only checks for it and never pays twice.
+- In Recent files, Captures and other lists with no folder, file names start at the left edge, without the empty space kept for a folder's arrow.
 - Storage & Plan offers a plan only once it knows which one you have, and shows a card payment you finished in the browser when you come back.
 - A new account sees the same plans under an empty Drive as on Storage & Plan, and the plan you pick there opens right away.
 - **Choose what syncs counts only for the drive you opened it for.** Files you left out of one drive could stay out of the next one you synced.
