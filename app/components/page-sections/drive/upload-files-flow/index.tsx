@@ -4,6 +4,7 @@ import { errorMessage } from "@/lib/utils/errorUtils";
 import useFilesUpload from "@/lib/hooks/useFilesUpload";
 import { Button, ProgressBar } from "@/components/ui";
 import IconButton from "@/components/ui/IconButton";
+import MiddleTruncatedName from "@/components/ui/MiddleTruncatedName";
 import { X } from "lucide-react";
 import FileDropzone from "./FileDropzone";
 import { useSetAtom, useAtomValue } from "jotai";
@@ -347,9 +348,8 @@ const UploadFilesFlow: FC<UploadFilesFlowProps> = (props) => {
         >
           {files.map((file, i) => (
             <li key={file.path} className="flex items-center gap-2 py-1 pl-3 pr-1.5">
-              <span className="min-w-0 flex-1 truncate text-body-03 text-drive-text" title={file.name}>
-                {file.name}
-              </span>
+              {/* Cut in the middle, so the end of the name still says what it is. */}
+              <MiddleTruncatedName name={file.name} className="text-body-03 text-drive-text" />
               <IconButton label={`Remove ${file.name}`} size="xs" onClick={() => removeFile(i)} disabled={isUploading}>
                 <X />
               </IconButton>

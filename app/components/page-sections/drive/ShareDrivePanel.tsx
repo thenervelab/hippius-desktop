@@ -93,7 +93,7 @@ import {
   type SharingGate,
 } from "./share-dialog/shareDialogState";
 import { NotEntitledNotice, SharingActionsSkeleton } from "./share-dialog/SectionNoticeView";
-import { driveDisplayName, findMembership } from "./share-dialog/ShareDialog";
+import { findMembership, useDriveDisplayName } from "./share-dialog/ShareDialog";
 import { useAccessPanel, type AccessPanelState } from "./access-panel/useAccessPanel";
 import { EmptyAccess, EndedLinks, GroupHeader, PanelSkeleton, ShowAllGroup } from "./access-panel/AccessPanelRows";
 import {
@@ -241,7 +241,7 @@ function AccessPanelBody({ target, onClose }: { target: ShareDriveModalTarget; o
   }, [recoveryCheck, reload]);
 
   const membership = findMembership(target, memberships);
-  const driveName = driveDisplayName({ ...target, pathPrefix: undefined }, membership);
+  const driveName = useDriveDisplayName(target, membership);
   const title = folder ? folderPath || "this folder" : driveName;
 
   const onChanged = useCallback(() => {

@@ -11,7 +11,8 @@ import {
   XCircle,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import FloatingPanel from "@/components/ui/FloatingPanel";
+import IconButton from "@/components/ui/IconButton";
+import { SidePanel } from "@/components/ui/SidePanel";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { errorMessage, userFacingErrorOr } from "@/app/lib/utils/errorUtils";
@@ -32,8 +33,9 @@ interface TicketMessagesDialogProps {
   open: boolean;
   onClose: () => void;
   ticket: SupportTicket | null;
-  onCloseTicket?: (ticket: SupportTicket) => void;
 }
+
+const PANEL_WIDTH_PX = 380;
 
 const PRIORITY_COLOR: Record<string, string> = {
   low: "text-drive-text-muted",
@@ -117,6 +119,11 @@ interface Draft {
 
 const EMPTY_DRAFT: Draft = { text: "", attachments: [] };
 
+/**
+ * A ticket's conversation, in the side panel beside the list, as Insights and
+ * Manage access open: the list stays readable, and the open ticket is marked
+ * in it.
+ */
 const TicketMessagesDialog: React.FC<TicketMessagesDialogProps> = ({
   open,
   onClose,
@@ -288,103 +295,29 @@ const TicketMessagesDialog: React.FC<TicketMessagesDialogProps> = ({
   const isRefreshing = isFetching && !isLoading;
 
   return (
-    <FloatingPanel
+    <SidePanel
       open={open}
       onClose={onClose}
-      title={ticket?.subject || "Ticket Details"}
-      description="Messages for this support ticket"
-      className="h-[514px]"
-      bodyClassName="gap-0 p-0"
-      // The conversation opens on the reply box, as before.
-      onOpenAutoFocus={(event) => {
-        event.preventDefault();
-        inputRef.current?.focus();
-      }}
-      footer={
-        <div className="-mx-3 flex w-[calc(100%+1.5rem)] flex-col">
-          <button
-            type="button"
-            onClick={handleRefresh}
-            disabled={isRefreshing}
-            className="flex h-8 w-full items-center justify-between border-t border-drive-border bg-drive-muted px-4 text-body-04 text-drive-text-muted transition-colors hover:text-drive-text disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            <span>Refresh</span>
-            <Refresh3
-              className={cn("size-4", isRefreshing && "animate-spin")}
-            />
-          </button>
-
-          <div className="flex flex-col gap-2 border-t border-drive-border p-2">
-            {attachments.length > 0 ? (
-              <div className="flex flex-wrap gap-2">
-                {attachments.map((att, index) => (
-                  <div
-                    key={`${att.name}-${index}`}
-                    className="flex items-center gap-2 rounded-lg border border-drive-border bg-drive-surface px-2 py-1"
-                  >
-                    <span className="max-w-[220px] truncate text-body-04 text-drive-text">
-                      {att.name}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveAttachment(index)}
-                      disabled={inputDisabled}
-                      className="text-drive-text-muted transition-colors hover:text-drive-text disabled:opacity-50"
-                      aria-label={`Remove ${att.name}`}
-                    >
-                      <X className="size-3" />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            ) : null}
-
-            <div className="flex min-h-[36px] items-center gap-2 rounded-field border border-drive-border bg-drive-surface px-3 py-2 shadow-inset-bevel focus-within:border-drive-accent">
-              <input
-                ref={inputRef}
-                type="text"
-                placeholder="Start typing"
-                aria-label="Reply"
-                value={messageText}
-                onChange={(e) => {
-                  const text = e.target.value;
-                  if (ticket) changeDraft(ticket.id, (draft) => ({ ...draft, text }));
-                }}
-                onKeyDown={handleKeyDown}
-                disabled={inputDisabled}
-                className="min-w-0 flex-1 bg-transparent text-body-03 text-drive-text-menu placeholder:text-drive-text-subtle focus:outline-none disabled:opacity-50"
-              />
-              <button
-                type="button"
-                onClick={handleAttachClick}
-                className="inline-flex shrink-0 items-center justify-center text-drive-text-muted transition-colors hover:text-drive-text disabled:cursor-not-allowed disabled:opacity-50"
-                disabled={inputDisabled}
-                aria-label="Attach files"
-              >
-                <LinkChain className="size-4" />
-              </button>
-              <button
-                type="button"
-                onClick={handleSendMessage}
-                disabled={!messageText.trim() || inputDisabled}
-                className="inline-flex shrink-0 items-center justify-center text-drive-text-muted transition-colors hover:text-drive-text disabled:cursor-not-allowed disabled:opacity-50"
-                aria-label="Send message"
-              >
-                {isPosting || isUploadingAttachments ? (
-                  <Loader2 className="size-4 animate-spin" />
-                ) : (
-                  <SendMessage className="size-4" />
-                )}
-              </button>
-            </div>
-          </div>
-        </div>
-      }
+      width={PANEL_WIDTH_PX}
+      label={ticket?.subject || "Ticket"}
+      focusKey={ticket ? String(ticket.id) : undefined}
     >
+      <div className="flex shrink-0 items-start gap-1 border-b border-drive-border px-6 pb-3 pt-5">
+        <h2 className="line-clamp-2 min-w-0 flex-1 break-words pt-0.5 text-[16px] font-semibold leading-[22px] tracking-[-0.2px] text-drive-text">
+          {ticket?.subject}
+        </h2>
+        <IconButton label="Refresh messages" showTitle size="xs" onClick={handleRefresh} disabled={isRefreshing}>
+          <Refresh3 className={cn(isRefreshing && "animate-spin")} />
+        </IconButton>
+        <IconButton label="Close" size="xs" onClick={onClose}>
+          <X />
+        </IconButton>
+      </div>
+
       {/* Messages list */}
       <div
         ref={messagesContainerRef}
-        className="min-h-0 flex-1 overflow-y-auto px-4 py-4"
+        className="min-h-0 flex-1 overflow-y-auto px-6 py-4"
       >
         {isLoading ? (
           <div className="flex h-full items-center justify-center">
@@ -479,7 +412,72 @@ const TicketMessagesDialog: React.FC<TicketMessagesDialogProps> = ({
           </div>
         )}
       </div>
-    </FloatingPanel>
+
+      <div className="flex flex-col gap-2 shrink-0 border-t border-drive-border px-6 py-3">
+        {attachments.length > 0 ? (
+          <div className="flex flex-wrap gap-2">
+            {attachments.map((att, index) => (
+              <div
+                key={`${att.name}-${index}`}
+                className="flex items-center gap-2 rounded-lg border border-drive-border bg-drive-surface px-2 py-1"
+              >
+                <span className="max-w-[220px] truncate text-body-04 text-drive-text">
+                  {att.name}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleRemoveAttachment(index)}
+                  disabled={inputDisabled}
+                  className="text-drive-text-muted transition-colors hover:text-drive-text disabled:opacity-50"
+                  aria-label={`Remove ${att.name}`}
+                >
+                  <X className="size-3" />
+                </button>
+              </div>
+            ))}
+          </div>
+        ) : null}
+
+        <div className="flex min-h-[36px] items-center gap-2 rounded-field border border-drive-border bg-drive-surface px-3 py-2 shadow-inset-bevel focus-within:border-drive-accent">
+          <input
+            ref={inputRef}
+            type="text"
+            placeholder="Start typing"
+            aria-label="Reply"
+            value={messageText}
+            onChange={(e) => {
+              const text = e.target.value;
+              if (ticket) changeDraft(ticket.id, (draft) => ({ ...draft, text }));
+            }}
+            onKeyDown={handleKeyDown}
+            disabled={inputDisabled}
+            className="min-w-0 flex-1 bg-transparent text-body-03 text-drive-text-menu placeholder:text-drive-text-subtle focus:outline-none disabled:opacity-50"
+          />
+          <button
+            type="button"
+            onClick={handleAttachClick}
+            className="inline-flex shrink-0 items-center justify-center text-drive-text-muted transition-colors hover:text-drive-text disabled:cursor-not-allowed disabled:opacity-50"
+            disabled={inputDisabled}
+            aria-label="Attach files"
+          >
+            <LinkChain className="size-4" />
+          </button>
+          <button
+            type="button"
+            onClick={handleSendMessage}
+            disabled={!messageText.trim() || inputDisabled}
+            className="inline-flex shrink-0 items-center justify-center text-drive-text-muted transition-colors hover:text-drive-text disabled:cursor-not-allowed disabled:opacity-50"
+            aria-label="Send message"
+          >
+            {isPosting || isUploadingAttachments ? (
+              <Loader2 className="size-4 animate-spin" />
+            ) : (
+              <SendMessage className="size-4" />
+            )}
+          </button>
+        </div>
+      </div>
+    </SidePanel>
   );
 };
 

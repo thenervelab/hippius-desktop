@@ -5,6 +5,7 @@ import { ArrowLeft, ChevronRight, ExternalLink } from "lucide-react";
 
 import { Button, Icons } from "@/components/ui";
 import IconButton from "@/components/ui/IconButton";
+import { useStepBack } from "@/components/page-sections/shares/rules/stepBack";
 import { LinkRules } from "@/components/page-sections/shares/rules/LinkRules";
 import RecipientLinks from "@/components/page-sections/shares/insights/RecipientLinks";
 import type { ShareLink } from "@/app/lib/tauri/shares";
@@ -119,6 +120,17 @@ export default function DoneBody({
   // Revoke asks first, as Shared links does.
   const [confirmingRevoke, setConfirmingRevoke] = useState(false);
   const [revoking, setRevoking] = useState(false);
+  // Escape leaves More settings, and takes back the question about revoking.
+  useStepBack(moreOpen && !rulePushed, (closing) => {
+    if (closing) return false;
+    openMore(false);
+    return true;
+  });
+  useStepBack(confirmingRevoke && !revoking, (closing) => {
+    if (closing) return false;
+    setConfirmingRevoke(false);
+    return true;
+  });
   // A second click on Create lands here as the dialog changes; for a moment
   // the finished view takes no clicks, so it opens nothing by accident.
   const [settled, setSettled] = useState(false);

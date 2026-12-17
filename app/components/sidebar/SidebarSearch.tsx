@@ -8,6 +8,7 @@ import SidebarSearchModal from "./SidebarSearchModal";
 import { useWalletAuth } from "@/app/lib/wallet-auth-context";
 import type { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
 import { UnifiedMediaDialog } from "@/app/components/page-sections/drive/file-preview";
+import { refuseUnclearDrive } from "@/app/lib/drive/unclearDrive";
 import { downloadFile } from "@/app/lib/utils/downloadFile";
 import { FileSelectionProvider } from "@/app/contexts/FileSelectionContext";
 import DeleteFileConfirmDialog from "@/app/components/page-sections/drive/DeleteFileConfirmDialog";
@@ -59,6 +60,7 @@ const SidebarSearch: React.FC = () => {
 
   const handleSelect = useCallback(
     (file: FormattedUserFile, list: FormattedUserFile[]) => {
+      if (refuseUnclearDrive(file)) return;
       setSelectedFile(file);
       setPreviewList(list);
       setSearchOpen(false);

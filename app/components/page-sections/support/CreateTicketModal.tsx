@@ -134,6 +134,8 @@ const CreateTicketModal = forwardRef<CreateTicketModalRef, Props>(
     };
 
     const handleClose = () => {
+      // Not while it is being sent: if that fails, what was typed is kept.
+      if (isLoading) return;
       resetForm();
       onClose();
     };

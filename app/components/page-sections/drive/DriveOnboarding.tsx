@@ -658,20 +658,23 @@ const DriveOnboarding: React.FC<DriveOnboardingProps> = ({
                   </Button>
                 </NewMenu>
               )}
-              <Button
-                variant="secondary"
-                size="xs"
-                title={
-                  isStorageFull
-                    ? "Storage full. Upgrade or subscribe to sync a folder."
-                    : SYNC_FOLDER_HINT
-                }
-                disabled={isStorageFull}
-                onClick={startSyncFolder}
-              >
-                <RefreshCw className="size-4" strokeWidth={1.75} />
-                {SYNC_FOLDER_LABEL}
-              </Button>
+              {/* With no folder yet, the list itself offers this, once. */}
+              {(isLoading || loadFailed || folderRows.length > 0) && (
+                <Button
+                  variant="secondary"
+                  size="xs"
+                  title={
+                    isStorageFull
+                      ? "Storage full. Upgrade or subscribe to sync a folder."
+                      : SYNC_FOLDER_HINT
+                  }
+                  disabled={isStorageFull}
+                  onClick={startSyncFolder}
+                >
+                  <RefreshCw className="size-4" strokeWidth={1.75} />
+                  {SYNC_FOLDER_LABEL}
+                </Button>
+              )}
             </>
           }
           onRetry={loadFailed ? () => void loadFolders() : undefined}
