@@ -14,7 +14,7 @@ export const TRASH_COLUMNS: Record<TrashColumnId, { col: string; cell: string }>
   name: { col: "", cell: "" },
   location: { col: "hidden w-[160px] @[52rem]:table-column", cell: "hidden @[52rem]:table-cell" },
   size: { col: "w-[84px]", cell: "" },
-  deleted: { col: "hidden w-[158px] @[64rem]:table-column", cell: "hidden @[64rem]:table-cell" },
+  deleted: { col: "hidden w-[112px] @[60rem]:table-column", cell: "hidden @[60rem]:table-cell" },
   purge: { col: "w-[84px]", cell: "" },
   // The buttons from a 44rem panel, the three dots below it.
   row_actions: { col: "w-8 @[44rem]:w-[184px]", cell: "" },

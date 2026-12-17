@@ -555,12 +555,14 @@ describe("TrashView", () => {
       ];
     });
 
-    it("draws File type, Size and Date range, and says nothing matches with a way back", async () => {
+    it("draws the File type, Size and Date range filters", async () => {
       renderView();
       await screen.findByText("big.mov");
-      expect(screen.getByRole("button", { name: /File type/i })).toBeTruthy();
-      expect(screen.getByRole("button", { name: /^Size/i })).toBeTruthy();
-      expect(screen.getByRole("button", { name: /Date range/i })).toBeTruthy();
+      const pills = screen
+        .getAllByRole("button")
+        .filter((b) => b.getAttribute("aria-haspopup") === "menu" || b.getAttribute("aria-haspopup") === "dialog")
+        .map((b) => b.textContent?.trim().toLowerCase());
+      expect(pills).toEqual(expect.arrayContaining(["file type", "size", "date range"]));
     });
   });
 

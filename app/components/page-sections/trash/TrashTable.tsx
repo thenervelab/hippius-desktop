@@ -14,7 +14,6 @@ import TableActionMenu, { type ActionItem } from "@/app/components/ui/alt-table/
 import * as TableModule from "@/app/components/ui/alt-table";
 import MiddleTruncatedName from "@/components/ui/MiddleTruncatedName";
 import { Button } from "@/components/ui/button";
-import FormattedTimestamp from "@/components/ui/formatted-timestamp";
 import Skeleton from "@/components/ui/skeleton";
 import { RowMenuButton } from "@/components/page-sections/drive/files-table/rowCells";
 import { NameCellExpander, NameCellRail } from "@/components/page-sections/drive/files-table/FolderRail";
@@ -34,6 +33,7 @@ import { rangeBetween } from "@/app/lib/drive-move/moveLogic";
 import { getFileIcon } from "@/lib/utils/fileTypeUtils";
 import { getFileTypeFromExtension } from "@/app/lib/utils/getTileTypeFromExtension";
 import { formatBytes } from "@/lib/utils/formatBytes";
+import { formatDay } from "@/app/lib/utils/formatters/formatDate";
 import { cn } from "@/lib/utils";
 import type { TrashRow } from "@/app/lib/tauri/trash";
 import {
@@ -144,9 +144,10 @@ export function TrashTable({
       columnHelper.accessor("trashedAt", {
         id: "deleted",
         header: HEADINGS.deleted,
+        // The day, in the app's one date style; the time is in its title.
         cell: ({ row }) => (
-          <div className="truncate">
-            <FormattedTimestamp timestamp={row.original.trashedAt} className={`text-body-04 ${FILE_TABLE_META_COLOR}`} />
+          <div className={FILE_TABLE_META_TEXT_CLASS} title={deletedExact(row.original.trashedAt)}>
+            {row.original.trashedAt ? formatDay(row.original.trashedAt) : "—"}
           </div>
         ),
       }),
@@ -305,11 +306,16 @@ function TrashNameCell({
   const type = row.isFolder ? undefined : getFileTypeFromExtension(row.name.includes(".") ? (row.name.split(".").pop() ?? null) : null);
   const { icon: Icon, color } = getFileIcon(type ?? undefined, row.isFolder);
   const status = rowStatus(row);
+  // `flex-1`: the name measures the room it has, so its box must be the
+  // cell's, not the name's own width.
   const content = (
-    <div className="flex min-w-0 items-center">
+    <div className="flex min-w-0 flex-1 items-center">
       <Icon aria-hidden className={cn("mr-2 size-4 shrink-0", color)} />
-      <MiddleTruncatedName name={row.name} className="text-body-04 text-drive-text-body" />
-      {status ? <span className={cn("ml-2 shrink-0 text-body-04", FILE_TABLE_META_COLOR)}>{status}</span> : null}
+      <MiddleTruncatedName
+        name={row.name}
+        className="text-body-04 text-drive-text-body"
+        suffix={status ? <span className={cn("ml-2 text-body-04", FILE_TABLE_META_COLOR)}>{status}</span> : undefined}
+      />
     </div>
   );
   // No folder listed, no rail: the names start where the heading does.
