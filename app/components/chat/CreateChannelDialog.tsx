@@ -132,7 +132,7 @@ export default function CreateChannelDialog({ client, workspaces }: { client: Ma
             Name
           </label>
           <Input
-            fieldSize="compact"
+            fieldSize="dialog"
             id="chat-new-channel-name"
             autoFocus
             value={name}
@@ -158,7 +158,7 @@ export default function CreateChannelDialog({ client, workspaces }: { client: Ma
             Topic <span className="font-normal text-drive-text-muted">(optional)</span>
           </label>
           <Input
-            fieldSize="compact"
+            fieldSize="dialog"
             id="chat-new-channel-topic"
             value={topic}
             onChange={(e) => setTopic(e.target.value)}

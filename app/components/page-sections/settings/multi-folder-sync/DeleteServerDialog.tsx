@@ -96,7 +96,7 @@ export function DeleteServerDialog({
 
       <Input
         id="delete-confirm"
-        fieldSize="compact"
+        fieldSize="dialog"
         label="Type the folder name to confirm:"
         placeholder={folderName}
         value={confirmInput}
