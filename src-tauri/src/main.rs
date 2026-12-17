@@ -640,6 +640,8 @@ fn main() {
             crate::shares::commands::hcfs_remove_share_history,
             crate::shares::commands::hcfs_clear_share_history,
             crate::shares::capabilities::hcfs_get_capabilities,
+            // The Help page's System status card.
+            crate::api::service_status::get_service_status,
             // Shared drives (owner invites/members + member add/leave).
             crate::shared_drives::commands::create_drive_invite,
             crate::shared_drives::commands::list_drive_members,

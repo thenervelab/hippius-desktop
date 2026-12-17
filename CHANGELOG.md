@@ -17,6 +17,7 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 
 ### Added
 
+- **Help shows whether Hippius is up.** A System status card beside Docs and Community says if all systems are normal, slow or down, and opens the status page. Your tickets can be filtered to open or solved ones and sorted by status or by when they were last updated.
 - **The December gift is in the app.** Each week you can unwrap one gift from the sidebar, the banner at the top of the page or the bell: scratch the card to find a standard, silver or golden hippo. If your account still needs an email or a first upload, the gift tells you what to do and unlocks by itself once that is done.
 - **Saved NDAs.** Save an NDA text once and choose it again when you ask people to accept an NDA on any file or folder link. Rename or delete saved NDAs from the same place. The list follows your account, so NDAs saved in the web console show here too.
 - Open a folder in Trash to see what is inside before you restore or delete it.
@@ -433,6 +434,13 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 
 ### Changed
 
+- **Drop files anywhere and choose where they go.** Dropping files or a folder on the Overview, My Drive's list or Shared Drives asks which drive and folder they go to, online or on this computer, then uploads them there. No synced folder is needed.
+- **Upload from the New menu without a synced folder.** Upload files and Upload folder ask which drive and folder, online or on this computer, then let you choose what to upload. Inside a folder they still upload straight into it.
+- **Recent files fits the window.** The Overview shows as many recent files as fit, with no scrolling, and View all opens My Drive.
+- The Overview's Upload sources card looks like the storage card beside it: one row of bars for Desktop, Web, Mobile and Other, with each one's number of files.
+- Delete shows red only when it cannot be undone. Move to Trash stays plain, as Undo brings it back.
+- The app version is back at the bottom of the sidebar, under your account.
+- On and off switches look like switches, in light and dark.
 - **Pick files with a click, and open them by name.** A click picks a file or folder, Cmd or Ctrl adds more and Shift takes everything in between; a click on the name or a double click opens it. The arrow keys, Enter, F2 and Delete work too, and a right click acts on everything you picked. The "Select" menu item is gone, as a click does it.
 - **My Drive's lists are easier to read.** Folders show their size, files and date on one line, every menu in the app looks the same, and file details and the share dialog are short cards in the middle of the window. A new link's rules, links per person and emails are under More settings.
 - **Pick files with a click, and open them by name or with a double click.** Cmd or Ctrl adds to the selection and Shift takes everything in between. While something is picked, the line above the files shows how many, their size and what you can do with all of them. The arrow keys, Enter, F2 and Delete work too.
@@ -840,6 +848,8 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 
 ### Fixed
 
+- The close button on the sidebar's gift card shows in dark mode.
+- **Trash and "Skip Trash when deleting" no longer disappear after a slow start.** If the network was not ready when Hippius opened, Trash, its setting and sharing stayed hidden until the next launch. Hippius now asks again until the server answers.
 - **Try again after a failed card payment opens the card payment again.** It never pays from your account balance instead. If a payment was accepted but has not shown up yet, Try again only checks for it and never pays twice.
 - Storage & Plan offers a plan only once it knows which one you have, and shows a card payment you finished in the browser when you come back.
 - A new account sees the same plans under an empty Drive as on Storage & Plan, and the plan you pick there opens right away.

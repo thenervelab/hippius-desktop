@@ -8,7 +8,7 @@ import { useWalletAuth } from "@/lib/wallet-auth-context";
 import dynamic from "next/dynamic";
 import { openAppLink } from "@/app/lib/utils/links";
 import cn from "@/app/lib/utils/cn";
-import { AppVersion, Icons } from "../ui";
+import { Icons } from "../ui";
 import BoxSimple from "../ui/icons/BoxSimple";
 import MiddleTruncate from "../ui/MiddleTruncate";
 import {
@@ -499,9 +499,6 @@ const ProfileCard: React.FC<ProfileCardProps> = ({
         <DropdownMenuItem onSelect={handleOpenUpdate}>
           <TrendUp className="size-4 shrink-0" />
           <span>Check for updates</span>
-          <span className="ml-auto text-[12px] font-medium tabular-nums text-drive-text-subtle" title="Version">
-            <AppVersion />
-          </span>
         </DropdownMenuItem>
 
         {/* Hidden on the internal lane, which cannot switch: it publishes no

@@ -10,10 +10,10 @@ import type { ServerCapabilities, ShareRefusal } from "@/app/lib/tauri/shares";
 import { insightsPanelTargetAtom, shareDrivePanelTargetAtom } from "./sidePanelAtoms";
 
 /**
- * Cached server capabilities. Populated once after login by
- * `useServerCapabilities` and refreshed on reconnect; `null` means
- * "not yet known" — consumers should treat that as "hide the feature
- * until we know" rather than "feature available".
+ * Cached server capabilities. Populated after login by
+ * `useServerCapabilities`, which asks again after a failed fetch until the
+ * server answers; `null` means "not yet known": consumers should treat that
+ * as "hide the feature until we know" rather than "feature available".
  */
 export const serverCapabilitiesAtom = atom<ServerCapabilities | null>(null);
 
