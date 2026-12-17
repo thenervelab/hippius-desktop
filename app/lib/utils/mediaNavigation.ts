@@ -48,11 +48,19 @@ export function getViewableFileType(
 }
 
 /**
- * Filters all viewable files from the files array (excludes folders)
+ * What the viewer steps through: the files it can show (never folders), and
+ * the open one, which may be a file with no preview.
  * @param options.localOnly - If true, only includes locally synced files (for private folders)
  */
-export function getViewableFiles(files: FormattedUserFile[], options?: ViewableFileOptions): FormattedUserFile[] {
-  return files.filter(file => isViewableFile(file, options));
+export function getViewableFiles(
+  files: FormattedUserFile[],
+  options?: ViewableFileOptions,
+  openFile?: FormattedUserFile,
+): FormattedUserFile[] {
+  const openId = openFile && getFileIdentifier(openFile);
+  return files.filter(
+    (file) => isViewableFile(file, options) || (!file.isFolder && openId !== undefined && getFileIdentifier(file) === openId),
+  );
 }
 
 /**
@@ -83,7 +91,7 @@ export function getNextViewableFile(
   allFiles: FormattedUserFile[],
   options?: ViewableFileOptions
 ): FormattedUserFile | null {
-  const viewableFiles = getViewableFiles(allFiles, options);
+  const viewableFiles = getViewableFiles(allFiles, options, currentFile);
   const currentIndex = findFileIndex(viewableFiles, currentFile);
 
   if (currentIndex === -1 || currentIndex === viewableFiles.length - 1) {
@@ -103,7 +111,7 @@ export function getPrevViewableFile(
   allFiles: FormattedUserFile[],
   options?: ViewableFileOptions
 ): FormattedUserFile | null {
-  const viewableFiles = getViewableFiles(allFiles, options);
+  const viewableFiles = getViewableFiles(allFiles, options, currentFile);
   const currentIndex = findFileIndex(viewableFiles, currentFile);
 
   if (currentIndex <= 0) {

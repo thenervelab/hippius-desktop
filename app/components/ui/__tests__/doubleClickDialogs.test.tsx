@@ -22,6 +22,8 @@ function Page({ confirm = false }: { confirm?: boolean }) {
       ) : (
         <Dialog open={open} onClose={() => setOpen(false)} title="Sure?">
           <p>Body</p>
+          {/* Takes the focus itself, as the taken name question's does. */}
+          <button autoFocus>Keep both</button>
         </Dialog>
       )}
     </>
