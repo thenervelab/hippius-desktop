@@ -112,7 +112,7 @@ describe("UpdateDialog restarts by itself", () => {
 
     expect(screen.getByRole("heading", { name: "Restarting Hippius" })).toBeTruthy();
     expect(screen.getByTestId("update-restarting")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Restart App" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Restart app" })).toBeNull();
     expect(relaunch).not.toHaveBeenCalled();
 
     await flush(AUTO_RESTART_DELAY_MS);
@@ -164,6 +164,6 @@ describe("UpdateDialog restarts by itself", () => {
     await installTheUpdate();
     await flush(AUTO_RESTART_DELAY_MS);
 
-    expect(screen.getByRole("button", { name: "Restart App" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Restart app" })).toBeTruthy();
   });
 });

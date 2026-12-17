@@ -5,7 +5,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import { WifiOff } from "lucide-react";
 import Banner from "@/components/ui/Banner";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
 import useIsOnline from "@/lib/hooks/useIsOnline";
 
 /**
@@ -63,7 +62,7 @@ export default function OfflineBanner({ className }: { className?: string }) {
       tone="warning"
       icon={WifiOff}
       title="You're offline"
-      className={cn("mt-2", className)}
+      className={className}
       role="status"
       aria-live="polite"
       actions={

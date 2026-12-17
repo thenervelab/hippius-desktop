@@ -11,6 +11,7 @@ import {
   useRemovalClock,
   withoutPendingRemovals,
 } from "@/app/lib/drive/pendingRemovals";
+import { withClearDrives } from "@/app/lib/drive/unclearDrive";
 import { requestUploadDialog } from "@/app/lib/drive/uploadDialogRequest";
 import { useOsDropTarget } from "@/app/lib/drive/useOsDropTarget";
 import type { PageContextActions } from "@/app/lib/global-atoms/contextMenuAtoms";
@@ -20,6 +21,7 @@ import { useDriveStorageStats } from "@/app/lib/hooks/api/useDriveStorageStats";
 import { useStorageOverview } from "@/app/lib/hooks/api/useStorageOverview";
 import usePageContextActions from "@/app/lib/hooks/usePageContextActions";
 import { useRecentFiles, type RecentFilesFilters } from "@/app/lib/hooks/useRecentFiles";
+import { useUnclearDrives } from "@/app/lib/hooks/useUnclearDrives";
 import { generateActiveFilters } from "@/app/lib/utils/fileFilterUtils";
 import { trimSizeZeros } from "@/app/lib/utils/trimSizeZeros";
 import DriveContent from "@/components/page-sections/drive/DriveContent";
@@ -64,15 +66,16 @@ export default function OverviewFiles() {
   // A file deleted or moved to Trash here leaves the list at once.
   const removals = useAtomValue(pendingRemovalsAtom);
   const now = useRemovalClock(removals);
+  const unclearDrives = useUnclearDrives();
   const rows = useMemo(
     () =>
       withoutPendingRemovals(
-        recent.files,
+        withClearDrives(recent.files, unclearDrives),
         removals,
         (file) => ({ label: file.label, path: file.actualFileName || file.name }),
         now,
       ),
-    [recent.files, removals, now],
+    [recent.files, unclearDrives, removals, now],
   );
 
   // The whole account's size and file count, whatever the filters.

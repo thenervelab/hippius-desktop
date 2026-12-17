@@ -24,7 +24,10 @@ export function shortcutAction(
   return null;
 }
 
-/** Delete shortcuts for the selection, while `enabled`. */
+/**
+ * Delete shortcuts for the selection, while `enabled`. With a dialog, the file
+ * viewer or a menu in front, the keys are not about the rows behind it.
+ */
 export function useTrashShortcuts({
   enabled,
   onTrash,
@@ -41,6 +44,7 @@ export function useTrashShortcuts({
     const mac = isMacPlatform();
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.repeat || isTypingTarget(e.target)) return;
+      if (document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]')) return;
       const action = shortcutAction(e, mac);
       if (!action) return;
       e.preventDefault();

@@ -61,7 +61,7 @@ export default function MoveChannelDialog({ client, workspaces }: { client: Matr
       title={channel ? <span title={channel.name}>Move #{channel.name} to…</span> : "Move channel"}
       layer="gate"
       footer={
-        <Button type="button" variant="plain" size="compact" onClick={close} disabled={moving !== null}>
+        <Button type="button" variant="secondary" size="xs" onClick={close} disabled={moving !== null}>
           Cancel
         </Button>
       }

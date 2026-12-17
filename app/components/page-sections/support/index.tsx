@@ -75,7 +75,7 @@ const Support: React.FC = () => {
   const { mutate: updateTicket, isPending: isUpdating } =
     useUpdateSupportTicket({
       onSuccess: () => {
-        toast.success("Ticket closed successfully!");
+        toast.success("Ticket closed");
         setIsCloseModalOpen(false);
         setTicketToClose(null);
         refetch();
@@ -284,18 +284,17 @@ const Support: React.FC = () => {
       {/* Close Ticket Confirmation Modal */}
       <ConfirmModal
         open={isCloseModalOpen}
-        title="Close Ticket"
+        title="Close ticket"
         description={
           <>
-            Are you sure you want to close ticket{" "}
-            <strong className="text-drive-text">{ticketToClose?.subject}</strong>
-            ? This action is permanent
+            <span className="text-drive-text">{ticketToClose?.subject}</span> will
+            be closed. You can&apos;t open it again.
           </>
         }
         loading={isUpdating}
         onConfirm={handleConfirmCloseTicket}
         onCancel={handleCancelCloseTicket}
-        confirmText={isUpdating ? "Closing..." : "Close Ticket"}
+        confirmText={isUpdating ? "Closing..." : "Close ticket"}
         cancelText="Cancel"
       />
     </>

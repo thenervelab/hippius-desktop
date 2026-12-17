@@ -439,6 +439,9 @@ function RowName({ name, hasLink }: { name: string; hasLink: boolean }) {
  * content (no `flex-1`), so there's no gap before the tail and it reads as one
  * contiguous string; when it doesn't, only the head shrinks. The native `title`
  * shows the full name on hover.
+ *
+ * Both halves are `whitespace-pre`: a space at the cut would otherwise be
+ * dropped ("Q4 InvestorUpdate.pdf").
  */
 function MiddleEllipsisName({ name }: { name: string }) {
   const TAIL_CHARS = 10;
@@ -457,7 +460,7 @@ function MiddleEllipsisName({ name }: { name: string }) {
   const tail = name.slice(name.length - TAIL_CHARS);
   return (
     <span data-testid="tray-row-name" className={`flex min-w-0 ${textClass}`} title={name}>
-      <span className="min-w-0 truncate">{head}</span>
+      <span className="min-w-0 truncate whitespace-pre">{head}</span>
       <span className="shrink-0 whitespace-pre">{tail}</span>
     </span>
   );

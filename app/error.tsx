@@ -55,7 +55,7 @@ export default function Error({
 
     return (
         <div className="flex h-screen w-full flex-1 items-center justify-center overflow-y-auto bg-drive-canvas p-8">
-            <div className="flex w-full max-w-md flex-col gap-6 rounded-panel border border-drive-border bg-drive-overlay p-6 shadow-overlay">
+            <div className="flex w-full max-w-[440px] flex-col gap-6 rounded-panel border border-drive-border bg-drive-overlay p-3 font-geist shadow-overlay">
                 <div className="flex flex-col gap-1">
                     <h2 className="text-[18px] font-medium leading-[22px] tracking-[-0.36px] text-drive-text">
                         Something went wrong
@@ -77,8 +77,8 @@ export default function Error({
                 <div className="flex justify-end gap-2.5">
                     <Button
                         type="button"
-                        variant="plain"
-                        size="compact"
+                        variant="secondary"
+                        size="xs"
                         onClick={copyDetails}
                     >
                         {copied ? 'Copied' : 'Copy details'}
@@ -86,7 +86,7 @@ export default function Error({
                     <Button
                         type="button"
                         variant="primary"
-                        size="compact"
+                        size="xs"
                         onClick={reset}
                     >
                         Try again

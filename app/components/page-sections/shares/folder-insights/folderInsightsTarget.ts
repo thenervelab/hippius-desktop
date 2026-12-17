@@ -27,7 +27,7 @@ export interface FolderInsightsTarget {
   insightsOn: boolean | null;
 }
 
-/** Opening it closes File Details, Insights and Manage access (`sidePanelAtoms`). */
+/** Opening it closes the other side panels (`sidePanelAtoms`). */
 export const folderInsightsAtom = folderInsightsPanelTargetAtom;
 
 /** Whether the server has Insights for folder links (`folder_share_insights`). */

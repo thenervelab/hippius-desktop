@@ -22,8 +22,8 @@ const fileSizeOptions = [
   { value: 1, label: "Small", description: "< 1 MB" },
   { value: 1_000_000, label: "Medium", description: "1 MB - 100 MB" },
   { value: 100_000_000, label: "Large", description: "100 MB - 1 GB" },
-  { value: 1_000_000_000, label: "Very Large", description: "> 1 GB" },
-  { value: -1, label: "Custom", description: "Filter Custom Size" },
+  { value: 1_000_000_000, label: "Very large", description: "> 1 GB" },
+  { value: -1, label: "Custom", description: "A size of your own" },
 ];
 
 interface EnhancedFileSizeSelectorProps {
@@ -139,7 +139,7 @@ const EnhancedFileSizeSelector: React.FC<EnhancedFileSizeSelectorProps> = ({
                   <div className="h-4 w-4 flex items-center justify-center">
                     <X className="h-3.5 w-3.5" />
                   </div>
-                  <span>Clear All Sizes</span>
+                  <span>Clear all sizes</span>
                 </DropdownMenu.Item>
                 <div className={MENU_SEPARATOR_CLASS} />
               </>
@@ -207,7 +207,7 @@ const EnhancedFileSizeSelector: React.FC<EnhancedFileSizeSelectorProps> = ({
           <Dialog.Overlay className="fixed inset-0 bg-[#000]/50 z-50" />
           <Dialog.Content className="fixed top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 bg-white rounded-lg p-6 shadow-lg z-50 min-w-[25rem] dark:bg-black-primary-bg dark:border dark:border-black-300">
             <Dialog.Title className="text-lg font-semibold text-grey-10 mb-4 dark:text-white">
-              Filter Custom Size
+              Custom size
             </Dialog.Title>
 
             <div className="mb-6">

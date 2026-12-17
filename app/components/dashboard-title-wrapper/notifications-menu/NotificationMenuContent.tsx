@@ -147,7 +147,6 @@ const NotificationMenuContent: React.FC<Props> = ({
             notifications={filteredNotifications}
             onSelectNotification={handleSelect}
             onReadStatusChange={handleReadToggle}
-            onClose={onClose}
           />
         )}
       </div>

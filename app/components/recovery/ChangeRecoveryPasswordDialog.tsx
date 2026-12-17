@@ -163,8 +163,8 @@ const ChangeRecoveryPasswordDialog: React.FC<Props> = ({
         <>
           <Button
             type="button"
-            variant="plain"
-            size="compact"
+            variant="secondary"
+            size="xs"
             onClick={handleClose}
             disabled={submitting}
           >
@@ -173,7 +173,7 @@ const ChangeRecoveryPasswordDialog: React.FC<Props> = ({
           <Button
             type="button"
             variant="primary"
-            size="compact"
+            size="xs"
             onClick={handleSubmit}
             disabled={!canSubmit}
             loading={submitting}

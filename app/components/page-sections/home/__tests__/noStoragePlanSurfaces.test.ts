@@ -43,7 +43,7 @@ describe("the storage card's no-plan state stays quiet", () => {
 
   it("still offers the way out", () => {
     expect(noPlanBranch).toContain("BILLING_ROUTE");
-    expect(noPlanBranch).toContain("Get Storage");
+    expect(noPlanBranch).toContain("Get storage");
   });
 });
 

@@ -32,6 +32,8 @@ vi.mock("@/app/lib/hooks/api/useDriveStorageStats", () => ({
 }));
 const overview = vi.hoisted(() => ({ data: { usedPending: false, usedDisplay: "2.4 GB" } }));
 vi.mock("@/app/lib/hooks/api/useStorageOverview", () => ({ useStorageOverview: () => overview }));
+const unclear = vi.hoisted(() => ({ names: new Set<string>() }));
+vi.mock("@/app/lib/hooks/useUnclearDrives", () => ({ useUnclearDrives: () => unclear.names }));
 const uploads = vi.hoisted(() => vi.fn());
 vi.mock("@/app/lib/drive/uploadDialogRequest", () => ({ requestUploadDialog: uploads }));
 vi.mock("@/app/lib/drive/useOsDropTarget", () => ({ useOsDropTarget: vi.fn() }));
@@ -107,6 +109,15 @@ describe("OverviewFiles", () => {
     act(() => store.set(pendingRemovalsAtom, [{ label: "work", path: "Docs/a.pdf", until: Date.now() + 60_000 }]));
     expect(screen.queryByText("a.pdf")).toBeNull();
     expect(screen.getByText("b.png")).toBeInTheDocument();
+  });
+
+  it("keeps a file whose drive shares its name apart from the other drive", () => {
+    unclear.names = new Set(["Photos"]);
+    show();
+    const [own, other] = table.props.displayedData as { name: string; label: string }[];
+    expect(own.label).toBe("work");
+    expect(other).toMatchObject({ name: "b.png", label: "unclear:Photos" });
+    unclear.names = new Set();
   });
 
   it("opens the folder a file is in, on its own drive", () => {

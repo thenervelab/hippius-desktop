@@ -49,6 +49,7 @@ import {
   shareDriveModalAtom,
   type ShareDriveModalTarget,
 } from "@/app/lib/global-atoms/sharesAtoms";
+import { driveStatusesAtom } from "@/app/lib/global-atoms/unpinAtoms";
 import { useSharedDrivesInPlan } from "@/app/lib/hooks/useSharedDrivesInPlan";
 import { invalidateOwnedDriveSharing } from "@/app/lib/hooks/useOwnedDriveSharing";
 import { useSharedDriveMemberships } from "@/app/lib/hooks/useSharedDriveRoles";
@@ -172,7 +173,7 @@ function ShareDialogBody({ target, close }: { target: ShareDriveModalTarget; clo
     router.push(BILLING_ROUTE);
   }, [close, router]);
 
-  const driveName = driveDisplayName(target, membership);
+  const driveName = useDriveDisplayName(target, membership);
   const folderPath = pathPrefix?.replace(/^\/+|\/+$/g, "") ?? null;
   const name = folder ? folderPath || target.folderName || "this folder" : driveName;
 
@@ -209,7 +210,7 @@ function ShareDialogBody({ target, close }: { target: ShareDriveModalTarget; clo
       }
       size="xl"
       footer={
-        <Button type="button" variant="primary" size="compact" onClick={close} className="min-w-[89px]">
+        <Button type="button" variant="primary" size="xs" onClick={close} className="min-w-[89px]">
           Done
         </Button>
       }
@@ -314,15 +315,17 @@ export function findMembership(
 
 /**
  * The drive's human name. A `shared:…` browse label is a wire id, never a
- * title. For a folder target `folderName` is the FOLDER, so only the label
- * and the membership can name the drive.
+ * title, and a synced drive's label is not always its name ("default",
+ * "Photos-2"). For a folder target `folderName` may be the FOLDER, so the
+ * drive is named by what is synced here, its label or the membership.
  */
-export function driveDisplayName(
+export function useDriveDisplayName(
   target: ShareDriveModalTarget,
   membership: DriveMembershipInfo | undefined,
 ): string {
-  const folder = target.pathPrefix !== undefined;
-  const preferred = inviteDriveDisplayName(folder ? undefined : target.folderName, target.label);
+  const synced = useAtomValue(driveStatusesAtom).get(target.label)?.folderName;
+  const known = target.pathPrefix === undefined ? target.folderName : synced;
+  const preferred = inviteDriveDisplayName(known, target.label);
   if (preferred !== "this drive") return preferred;
   return inviteDriveDisplayName(membership?.displayLabel, target.label);
 }
