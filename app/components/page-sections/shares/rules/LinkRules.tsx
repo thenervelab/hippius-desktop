@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useRef, useState, type RefObject } from "react";
 
 import LinkEngagementSwitches from "@/components/page-sections/drive/LinkEngagementSwitches";
 import EmailGateSettings, { useLinkGate, type LinkGateStore } from "@/components/page-sections/shares/insights/EmailGateSettings";
@@ -92,10 +92,11 @@ export function LinkRules({
   const ndaStore = useLinkNda(shareToken);
   const driveLocked = useDriveLocked();
   const stack = useRuleStack();
+  const { unsaved, onDirty } = useUnsavedRules();
   const inline = stack !== null;
   const rules: LinkRule[] =
     shareToken !== null
-      ? accessRules({ shareToken, kind: "file", gateStore, ndaStore, onUpgrade, driveLocked, inline, onDirty: stack?.dirty })
+      ? accessRules({ shareToken, kind: "file", gateStore, ndaStore, onUpgrade, driveLocked, inline, onDirty: stack?.dirty ?? onDirty })
       : [];
 
   if (shareToken !== null) {
@@ -164,7 +165,16 @@ export function LinkRules({
     rules.push({ id: "password", label: RULE_LABELS.password, ...passwordSummary(passwordOn) });
   }
 
-  return <LockableRuleCards rules={rules} onPushedChange={onPushedChange} className={className} />;
+  return <LockableRuleCards rules={rules} onPushedChange={onPushedChange} unsaved={unsaved} className={className} />;
+}
+
+/** The editors that hold changes not saved yet, where no host keeps them. */
+function useUnsavedRules() {
+  const unsaved = useRef<Record<string, boolean>>({});
+  const onDirty = useCallback((id: string, dirty: boolean) => {
+    unsaved.current[id] = dirty;
+  }, []);
+  return { unsaved, onDirty };
 }
 
 /**
@@ -174,10 +184,12 @@ export function LinkRules({
 function LockableRuleCards({
   rules,
   onPushedChange,
+  unsaved,
   className,
 }: {
   rules: LinkRule[];
   onPushedChange?: (pushed: boolean) => void;
+  unsaved?: RefObject<Record<string, boolean>>;
   className?: string;
 }) {
   const [pushed, setPushed] = useState(false);
@@ -188,6 +200,7 @@ function LockableRuleCards({
       {anyLocked && !pushed && <DriveLockedLine className="mb-2" />}
       <RuleCards
         rules={rules}
+        unsaved={unsaved}
         onPushedChange={(p) => {
           setPushed(p);
           onPushedChange?.(p);
@@ -326,6 +339,7 @@ export function FolderLinkRules({
   const ndaStore = useLinkNda(tokenHash, "folder");
   const driveLocked = useDriveLocked();
   const stack = useRuleStack();
+  const { unsaved, onDirty } = useUnsavedRules();
   const rules = accessRules({
     shareToken: tokenHash,
     kind: "folder",
@@ -334,7 +348,7 @@ export function FolderLinkRules({
     onUpgrade,
     driveLocked,
     inline: stack !== null,
-    onDirty: stack?.dirty,
+    onDirty: stack?.dirty ?? onDirty,
   });
-  return <LockableRuleCards rules={rules} onPushedChange={onPushedChange} className={className} />;
+  return <LockableRuleCards rules={rules} onPushedChange={onPushedChange} unsaved={unsaved} className={className} />;
 }
