@@ -61,6 +61,9 @@ const ownControl = (target: EventTarget | null): boolean => {
  *
  * Rows say what they are with `useSelectableRow`; their order is the page's.
  * The row the keys are on shows by being picked.
+ *
+ * A row that leaves the list (its folder folded, the next page, a file that is
+ * gone) leaves the selection too, so nothing out of sight is ever acted on.
  */
 export function RowSelectionArea({
   layout = "list",
@@ -75,8 +78,22 @@ export function RowSelectionArea({
   const rows = useRef(new Map<string, EntryRef>());
   const anchor = useRef<string | null>(null);
   const cursor = useRef<string | null>(null);
-  const { selectedFiles, replaceSelection, clearSelection } = useFileSelection();
+  const { selectedFiles, replaceSelection, clearSelection, keepShown } = useFileSelection();
   const hasSelection = selectedFiles.length > 0;
+
+  // After the whole change is on screen: a row drawn anew leaves and comes
+  // back within it.
+  const checking = useRef(false);
+  const dropHidden = useCallback(() => {
+    if (checking.current) return;
+    checking.current = true;
+    queueMicrotask(() => {
+      checking.current = false;
+      if (areaRef.current) keepShown((key) => rows.current.has(key));
+    });
+  }, [keepShown]);
+  // What was picked in a list this one replaces.
+  useEffect(dropHidden, [dropHidden]);
 
   const elements = useCallback(
     () => Array.from(areaRef.current?.querySelectorAll<HTMLElement>("[data-row-key]") ?? []),
@@ -99,7 +116,9 @@ export function RowSelectionArea({
       register: (key, entry) => {
         rows.current.set(key, entry);
         return () => {
-          if (rows.current.get(key) === entry) rows.current.delete(key);
+          if (rows.current.get(key) !== entry) return;
+          rows.current.delete(key);
+          dropHidden();
         };
       },
       click: (event, key) => {
@@ -118,7 +137,7 @@ export function RowSelectionArea({
       },
       open: (key) => rows.current.get(key)?.current?.open(),
     }),
-    [elements, pick],
+    [elements, pick, dropHidden],
   );
 
   const letGo = useCallback(() => {
