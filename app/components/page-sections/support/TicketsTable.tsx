@@ -59,6 +59,8 @@ interface TicketsTableProps {
   isRefreshing?: boolean;
   onViewMessages?: (ticket: SupportTicket) => void;
   onCloseTicket?: (ticket: SupportTicket) => void;
+  /** The ticket open beside the list, marked in it. */
+  openTicketId?: number | null;
   /** The rows are what a search found, so none means no match. */
   isSearching?: boolean;
   /** Click handler for the "+ New ticket" CTA inside the empty state. */
@@ -83,6 +85,7 @@ const TicketsTable: React.FC<TicketsTableProps> = ({
   onCreateTicket,
   onRetry,
   isSearching = false,
+  openTicketId = null,
 }) => {
   const latest = useLatestRef({ onViewMessages, onCloseTicket });
   const columns = useMemo(
@@ -191,6 +194,10 @@ const TicketsTable: React.FC<TicketsTableProps> = ({
   const table = useReactTable({
     columns,
     data: data || [],
+    // Beside an open conversation there is room for the subject and its state.
+    state: {
+      columnVisibility: openTicketId === null ? {} : { category: false, created_at: false },
+    },
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
   });
@@ -220,7 +227,7 @@ const TicketsTable: React.FC<TicketsTableProps> = ({
     return (
       <TableWrapper className={PANEL_TABLE_WRAPPER}>
         <div className="overflow-x-auto custom-scrollbar-thin">
-          <Table className={cn(PANEL_TABLE, MIN_W)}>
+          <Table className={cn(PANEL_TABLE, openTicketId === null && MIN_W)}>
             <THead>
               <Tr>
                 {HEADERS.map((h, i) => (
@@ -271,7 +278,7 @@ const TicketsTable: React.FC<TicketsTableProps> = ({
   return (
     <TableWrapper className={PANEL_TABLE_WRAPPER}>
       <div className="overflow-x-auto custom-scrollbar-thin">
-        <Table className={cn(PANEL_TABLE, MIN_W)}>
+        <Table className={cn(PANEL_TABLE, openTicketId === null && MIN_W)}>
           <THead>
             {table.getHeaderGroups().map((hg) => (
               <Tr key={hg.id}>
@@ -283,7 +290,11 @@ const TicketsTable: React.FC<TicketsTableProps> = ({
           </THead>
           <TBody>
             {table.getRowModel().rows.map((row) => (
-              <Tr key={row.id} className={PANEL_TABLE_ROW}>
+              <Tr
+                key={row.id}
+                aria-current={row.original.id === openTicketId ? "true" : undefined}
+                className={cn(PANEL_TABLE_ROW, row.original.id === openTicketId && "![--row-fill:var(--drive-row-selected)]")}
+              >
                 {row.getVisibleCells().map((cell) => (
                   <Td key={cell.id} cell={cell} className={PANEL_TABLE_CELL} />
                 ))}
