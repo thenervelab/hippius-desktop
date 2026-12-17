@@ -6,16 +6,15 @@ import { AlertTriangle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import Dialog from "@/components/ui/Dialog";
 import { useSetDriveFunding } from "@/lib/hooks/api/useDriveSubscription";
-import { drivePlanLabel, nextChargeDate, type DriveFunding, type DrivePlan, type DriveSubscription } from "@/lib/types/drive-plans";
+import { drivePlanLabel, formatPlanPrice, nextChargeDate, type DriveFunding, type DrivePlan, type DriveSubscription } from "@/lib/types/drive-plans";
 import { formatBalanceUsd } from "@/lib/utils/formatBalanceUsd";
 import { userFacingErrorOr } from "@/lib/utils/errorUtils";
 
-import { formatBillingDate } from "@/components/page-sections/billing/storagePlan";
+import { formatBillingDate, formatUsd } from "@/components/page-sections/billing/storagePlan";
 
 export const SWITCH_FAILED = "Could not switch how your plan is paid. Try again.";
 
 const NOTE = "flex gap-2 rounded-[10px] border border-drive-warning/40 bg-drive-warning/10 px-3 py-2.5 text-[13px] leading-[17px] text-drive-text";
-const usd = (n: number) => `$${(Number.isFinite(n) ? Math.max(0, n) : 0).toFixed(2)}`;
 
 const Row: FC<{ label: string; children: ReactNode }> = ({ label, children }) => (
   <div className="flex items-center justify-between gap-3 text-[13px] leading-[18px]">
@@ -106,8 +105,8 @@ const DriveSwitchPaymentDialog: FC<{
       <div className="flex flex-col gap-3">
         <p className="text-[13px] leading-[17px] text-drive-text">
           {toCard
-            ? `Your ${name} plan is paid from your Account Balance. Switch, and ${name} renews by card ${fromWhen} at ${usd(price)} a month. Nothing is charged now, you keep ${name} the whole time, and your balance stays in your account.`
-            : `Your ${name} plan is paid by card through Stripe. Switch, and ${name} renews from your Account Balance ${fromWhen} at ${usd(price)} a month. Nothing is charged now, and you keep ${name} the whole time.`}
+            ? `Your ${name} plan is paid from your Account Balance. Switch, and ${name} renews by card ${fromWhen} at ${formatPlanPrice(plan)} a month. Nothing is charged now, you keep ${name} the whole time, and your balance stays in your account.`
+            : `Your ${name} plan is paid by card through Stripe. Switch, and ${name} renews from your Account Balance ${fromWhen} at ${formatPlanPrice(plan)} a month. Nothing is charged now, and you keep ${name} the whole time.`}
         </p>
         {toCard ? null : (
           <div className="flex flex-col gap-2 rounded-[10px] border border-drive-border bg-drive-method px-3 py-2.5">
@@ -119,7 +118,7 @@ const DriveSwitchPaymentDialog: FC<{
           <div role="note" className={NOTE}>
             <AlertTriangle aria-hidden className="mt-px size-4 shrink-0 text-drive-warning" />
             <div className="flex min-w-0 flex-col items-start gap-1">
-              <p>{`Your balance is ${usd(shortBy)} short of the next renewal. Top up before ${renewsOn ?? "it renews"} to keep ${name}.`}</p>
+              <p>{`Your balance is ${formatUsd(shortBy)} short of the next renewal. Top up before ${renewsOn ?? "it renews"} to keep ${name}.`}</p>
               <Button type="button" variant="link" size="mini" className="px-0" onClick={onTopUp} disabled={busy}>
                 Top up
               </Button>

@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import useSubscriptionData from "@/app/lib/hooks/useSubscriptionData";
 
-import { formatBillingDate } from "./storagePlan";
+import { formatBillingDate, formatUsd } from "./storagePlan";
 import { autoTopUpFailed, reloadOptions, useStripePages, type ReloadOption } from "./useStripePages";
 
 /** The monthly top up the account already has, as the dialog shows it. */
@@ -34,7 +34,6 @@ export interface AutoTopUpPanelProps {
   onClose: () => void;
 }
 
-const usd = (n: number) => `$${(Number.isFinite(n) ? Math.max(0, n) : 0).toFixed(2)}`;
 const LABEL = "text-[13px] leading-[18px] text-drive-text-stat";
 const NOTE = "text-[13px] leading-[17px] text-drive-text-stat";
 
@@ -103,7 +102,7 @@ export const AutoTopUpPanel: FC<AutoTopUpPanelProps> = ({
       {held ? (
         <Summary>
           <Row label="Each month">
-            <span className="font-semibold tabular-nums">{usd(held.amount)}</span>
+            <span className="font-semibold tabular-nums">{formatUsd(held.amount)}</span>
           </Row>
           <Row label="Status">
             <span className={held.failed ? "text-drive-danger" : undefined}>{status}</span>
@@ -128,7 +127,7 @@ export const AutoTopUpPanel: FC<AutoTopUpPanelProps> = ({
       {!held && picked ? (
         <Summary>
           <Row label="Each top up">
-            <span className="font-semibold tabular-nums">{usd(picked.amountUsd)}</span>
+            <span className="font-semibold tabular-nums">{formatUsd(picked.amountUsd)}</span>
           </Row>
           <Row label="How often">Every {picked.interval || "month"}</Row>
         </Summary>
