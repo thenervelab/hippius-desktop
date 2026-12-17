@@ -16,6 +16,16 @@ import { useWalletAuth } from "@/app/lib/wallet-auth-context";
  */
 const REFRESH_WHILE_SYNCING_MS = 30_000;
 
+/** The one cached read of the account's drives. */
+export const driveListQuery = (address: string | null) => ({
+  queryKey: ["drive-list", address],
+  queryFn: () => fetchSyncFoldersWithStats(address as string),
+  enabled: Boolean(address),
+  refetchOnWindowFocus: false,
+  // The drives on this computer are read without a connection.
+  networkMode: "always" as const,
+});
+
 /**
  * Every drive on the account, from the same read as the Drive page's list
  * (`fetchSyncFoldersWithStats`), cached so coming back to the page shows the
@@ -28,13 +38,8 @@ export function useDriveList() {
   const syncPathRefreshTrigger = useAtomValue(triggerSyncPathRefreshAtom);
 
   const { data, error, isPending, isError, refetch } = useQuery({
-    queryKey: ["drive-list", polkadotAddress],
-    queryFn: () => fetchSyncFoldersWithStats(polkadotAddress as string),
-    enabled: Boolean(polkadotAddress),
+    ...driveListQuery(polkadotAddress),
     staleTime: 0,
-    refetchOnWindowFocus: false,
-    // The drives on this computer are read without a connection.
-    networkMode: "always",
   });
 
   // `cancelRefetch: false` joins a read already under way instead of starting

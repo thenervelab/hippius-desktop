@@ -49,7 +49,7 @@ export function useCreditsNotification() {
             notificationSubtype: `LowCreditWarning-${timestamp}`,
             notificationTitleText: "You're running low on credits.",
             notificationDescription: `Your credit balance is running low. You've only got ${bal} credit left. Add more credits or buy a subscription plan to continue using all features without interruption.`,
-            notificationLinkText: "Add Credits",
+            notificationLinkText: "Add credits",
             notificationLink: BILLING_ROUTE,
           });
         }

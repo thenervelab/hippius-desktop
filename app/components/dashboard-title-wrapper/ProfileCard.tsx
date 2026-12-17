@@ -513,7 +513,7 @@ const ProfileCard: React.FC<ProfileCardProps> = ({
             <Star className="size-4 shrink-0" />
             {/* Label names what the item DOES, so it never claims to join a
                 channel the user is already on. */}
-            <span>{channel === "beta" ? "Leave Beta" : "Explore Beta"}</span>
+            <span>{channel === "beta" ? "Leave beta" : "Explore beta"}</span>
           </DropdownMenuItem>
         )}
 
