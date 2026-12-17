@@ -42,6 +42,11 @@ export function scrollToPlans(): void {
     ?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
+/** "$2.50": an amount of money that is not a plan's price (a shortfall, a top up). */
+export function formatUsd(amount: number): string {
+  return `$${(Number.isFinite(amount) ? Math.max(0, amount) : 0).toFixed(2)}`;
+}
+
 /** An ISO date-time from the API as a short calendar date, or null. */
 export function formatBillingDate(iso: string | null | undefined): string | null {
   if (!iso) return null;

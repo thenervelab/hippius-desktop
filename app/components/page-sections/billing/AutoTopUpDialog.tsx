@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import useSubscriptionData from "@/app/lib/hooks/useSubscriptionData";
 
-import { formatBillingDate } from "./storagePlan";
+import { formatBillingDate, formatUsd } from "./storagePlan";
 import { autoTopUpFailed, reloadOptions, useStripePages, type ReloadOption } from "./useStripePages";
 
 /** The monthly top up the account already has, as the dialog shows it. */
@@ -34,7 +34,6 @@ export interface AutoTopUpPanelProps {
   onClose: () => void;
 }
 
-const usd = (n: number) => `$${(Number.isFinite(n) ? Math.max(0, n) : 0).toFixed(2)}`;
 const LABEL = "text-[13px] leading-[18px] text-drive-text-stat";
 const NOTE = "text-[13px] leading-[17px] text-drive-text-stat";
 
@@ -103,7 +102,7 @@ export const AutoTopUpPanel: FC<AutoTopUpPanelProps> = ({
       {held ? (
         <Summary>
           <Row label="Each month">
-            <span className="font-semibold tabular-nums">{usd(held.amount)}</span>
+            <span className="font-semibold tabular-nums">{formatUsd(held.amount)}</span>
           </Row>
           <Row label="Status">
             <span className={held.failed ? "text-drive-danger" : undefined}>{status}</span>
@@ -128,7 +127,7 @@ export const AutoTopUpPanel: FC<AutoTopUpPanelProps> = ({
       {!held && picked ? (
         <Summary>
           <Row label="Each top up">
-            <span className="font-semibold tabular-nums">{usd(picked.amountUsd)}</span>
+            <span className="font-semibold tabular-nums">{formatUsd(picked.amountUsd)}</span>
           </Row>
           <Row label="How often">Every {picked.interval || "month"}</Row>
         </Summary>
@@ -199,12 +198,10 @@ export function useHeldAutoTopUp() {
 }
 
 /**
- * Auto top up: a card charge every month that adds to the Account Balance,
- * in its own dialog so it never reads as the one-off Top up. Opened from the
- * balance card's switch. A checkout or billing page opened from here closes
- * the dialog; the balance card reads again when the window comes back.
+ * The panel with its reads, used by the Auto top up dialog and by the
+ * Monthly side of the Top up dialog's Card tab.
  */
-const AutoTopUpDialog: FC<{ open: boolean; onClose: () => void }> = ({ open, onClose }) => {
+export const AutoTopUpBody: FC<{ onClose: () => void }> = ({ onClose }) => {
   const { subscriptionPlans, isLoadingPlans, isLoadingActive, held } = useHeldAutoTopUp();
   const stripe = useStripePages();
   const options = useMemo(() => reloadOptions(subscriptionPlans), [subscriptionPlans]);
@@ -212,24 +209,33 @@ const AutoTopUpDialog: FC<{ open: boolean; onClose: () => void }> = ({ open, onC
     stripe.clearError();
     onClose();
   };
-
   return (
-    <Dialog open={open} onClose={close} title="Auto top up" header="band" size="panel" className="sm:max-w-[496px]">
-      <AutoTopUpPanel
-        options={options}
-        held={held}
-        // Both reads: until the held one lands there is no telling a first
-        // top up from a change.
-        isLoading={isLoadingPlans || isLoadingActive}
-        isStarting={stripe.isStarting}
-        isOpeningPortal={stripe.isOpeningPortal}
-        error={stripe.error}
-        onStart={(option) => void stripe.start(option).then((ok) => ok && close())}
-        onManage={() => void stripe.manage().then((ok) => ok && close())}
-        onClose={close}
-      />
-    </Dialog>
+    <AutoTopUpPanel
+      options={options}
+      held={held}
+      // Both reads: until the held one lands there is no telling a first
+      // top up from a change.
+      isLoading={isLoadingPlans || isLoadingActive}
+      isStarting={stripe.isStarting}
+      isOpeningPortal={stripe.isOpeningPortal}
+      error={stripe.error}
+      onStart={(option) => void stripe.start(option).then((ok) => ok && close())}
+      onManage={() => void stripe.manage().then((ok) => ok && close())}
+      onClose={close}
+    />
   );
 };
+
+/**
+ * Auto top up: a card charge every month that adds to the Account Balance,
+ * in its own dialog so it never reads as the one-off Top up. Opened from the
+ * balance card's switch. A checkout or billing page opened from here closes
+ * the dialog; the balance card reads again when the window comes back.
+ */
+const AutoTopUpDialog: FC<{ open: boolean; onClose: () => void }> = ({ open, onClose }) => (
+  <Dialog open={open} onClose={onClose} title="Auto top up" header="band" size="panel" className="sm:max-w-[496px]">
+    <AutoTopUpBody onClose={onClose} />
+  </Dialog>
+);
 
 export default AutoTopUpDialog;
