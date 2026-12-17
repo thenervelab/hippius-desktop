@@ -116,11 +116,6 @@ export default function FolderToFolderUploadDialog({
 
         handleClose();
 
-        toast.success("Folder added. Your sync will start soon.", {
-            duration: 4000,
-            closeButton: true,
-        });
-
         try {
             const baseSyncPath =
                 syncBasePath ||
@@ -136,6 +131,11 @@ export default function FolderToFolderUploadDialog({
                 },
             );
             const name = result.name;
+            // Only now: Rust can still refuse the folder.
+            toast.success("Folder added. Your sync will start soon.", {
+                duration: 4000,
+                closeButton: true,
+            });
             if (result.skippedHidden > 0) {
                 // One unit per skipped NAME (Rust does not descend a hidden
                 // directory to size it), so `.git` counts 1 — "items".
