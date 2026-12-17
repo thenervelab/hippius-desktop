@@ -1264,7 +1264,12 @@ pub(crate) const SERVER_TROUBLE_COPY: &str = "Hippius isn't answering right now.
 /// [`AppError::ServiceUnavailable`] with the sentence for the page when every
 /// try failed to connect, or the gateway still had no answer. The cause is
 /// logged here, without the URL (it names the drive).
-async fn get_browse_page(client: &reqwest::Client, url: &reqwest::Url, token: &str, retry_delays: &[Duration]) -> Result<(reqwest::StatusCode, String)> {
+async fn get_browse_page(
+    client: &reqwest::Client,
+    url: &reqwest::Url,
+    token: &str,
+    retry_delays: &[Duration],
+) -> Result<(reqwest::StatusCode, String)> {
     let mut attempt = 0;
     loop {
         let sent = client
@@ -1637,7 +1642,9 @@ mod tests {
     #[tokio::test]
     async fn a_browse_the_server_never_answers_says_so() {
         let (url, count) = browse_mock(usize::MAX, 200).await;
-        let err = get_browse_page(&reqwest::Client::new(), &url, "token", &NO_WAIT).await.expect_err("no answer");
+        let err = get_browse_page(&reqwest::Client::new(), &url, "token", &NO_WAIT)
+            .await
+            .expect_err("no answer");
         assert!(matches!(&err, AppError::ServiceUnavailable(m) if m == SERVER_TROUBLE_COPY), "got {err:?}");
         assert_eq!(hits(&count), 3, "one try and two retries");
     }
@@ -1650,7 +1657,9 @@ mod tests {
         let addr = closed.local_addr().expect("addr");
         drop(closed);
         let url = reqwest::Url::parse(&format!("http://{addr}/browse")).expect("url");
-        let err = get_browse_page(&reqwest::Client::new(), &url, "token", &NO_WAIT).await.expect_err("refused");
+        let err = get_browse_page(&reqwest::Client::new(), &url, "token", &NO_WAIT)
+            .await
+            .expect_err("refused");
         assert!(matches!(&err, AppError::ServiceUnavailable(m) if m == UNREACHABLE_COPY), "got {err:?}");
     }
 
