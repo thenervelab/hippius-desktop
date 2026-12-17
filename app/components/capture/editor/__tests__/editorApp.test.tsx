@@ -219,6 +219,23 @@ describe("screenshot editor layout", () => {
     expect(screen.getByRole("button", { name: "Save copy" })).toBeDisabled();
   });
 
+  it("puts that bar away while it asks how to save", async () => {
+    await open();
+    draw();
+    // `hidden`: what is behind a question is hidden from a screen reader.
+    const bar = () => screen.queryByRole("toolbar", { name: "Selected annotation", hidden: true });
+    fireEvent.click(screen.getByRole("button", { name: "Save copy" }));
+    const dialog = await screen.findByRole("dialog", { name: "Save your edits" });
+    expect(bar()).not.toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(bar()).toBeInTheDocument());
+  });
+
+  it("opens with the keyboard on the editor, not on its Close button", async () => {
+    await open();
+    expect(layer()).toHaveFocus();
+  });
+
   it("zooms from the fitted size in steps, and the middle of the pill fits again", async () => {
     await open();
     const zoom = screen.getByRole("group", { name: "Zoom" });

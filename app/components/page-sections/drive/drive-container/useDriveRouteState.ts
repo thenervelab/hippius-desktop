@@ -62,7 +62,8 @@ export function useDriveRouteState() {
   const [activeSyncFolderLabel, setActiveSyncFolderLabel] = useState<
     string | null
   >(initialView.syncLabel);
-  const [isOnLocalView, setIsOnLocalView] = useState(initialView.onFolderList);
+  // Set false by opening a drive here; `isOnLocalView` below is the answer.
+  const [noDriveOpened, setIsOnLocalView] = useState(initialView.onFolderList);
 
   // A label the user JUST selected or added this session that may not yet
   // appear in `syncFolderLabels` (that list lags behind a `refetchUserFiles`).
@@ -132,12 +133,15 @@ export function useDriveRouteState() {
       subFolderPath: urlSubFolderPath,
     });
 
+  // A folder in the URL is never the folder list, also when the page opened on
+  // it (a reload, Back from Settings): its trail, its filters and New all need
+  // the drive it is in.
+  const isOnLocalView = noDriveOpened && !isNested;
+
   // Tell the page which view is on screen, because it cannot work this out
   // for itself: opening a synced drive from the folder list is a state
   // change here, not a navigation, so the URL still reads `/files` inside a
-  // drive. `isOnLocalView` is the folder list; `isNested` covers a link
-  // opened straight into a subfolder, which arrives with `isOnLocalView`
-  // still at its initial true.
+  // drive.
   const setAtFolderList = useSetAtom(driveAtFolderListAtom);
   const atFolderList = isDriveFolderListView({
     isOnLocalView,

@@ -30,6 +30,7 @@ import StatusBadge from "./StatusBadge";
 import CategoryBadge from "./CategoryBadge";
 import PriorityBadge from "./PriorityBadge";
 import { SupportTicket } from "@/app/lib/hooks/useSupportTickets";
+import { useLatestRef } from "@/app/lib/hooks/useLatestRef";
 import { formatDate } from "@/app/lib/utils/formatters/formatDate";
 import Menu, { type MenuItem } from "@/components/ui/Menu";
 import { RowMenuButton } from "@/components/page-sections/drive/files-table/rowCells";
@@ -83,6 +84,7 @@ const TicketsTable: React.FC<TicketsTableProps> = ({
   onRetry,
   isSearching = false,
 }) => {
+  const latest = useLatestRef({ onViewMessages, onCloseTicket });
   const columns = useMemo(
     () => [
       col.accessor("subject", {
@@ -98,7 +100,7 @@ const TicketsTable: React.FC<TicketsTableProps> = ({
           return (
             <button
               type="button"
-              onClick={() => onViewMessages?.(ticket)}
+              onClick={() => latest.current.onViewMessages?.(ticket)}
               title={subject}
               className="block w-full truncate rounded-[4px] text-left text-body-04 text-drive-text hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent"
             >
@@ -156,6 +158,7 @@ const TicketsTable: React.FC<TicketsTableProps> = ({
         },
         cell: ({ row }) => {
           const ticket = row.original;
+          const { onViewMessages, onCloseTicket } = latest.current;
           const items: MenuItem[] = [];
           if (onViewMessages) {
             items.push({
@@ -182,7 +185,7 @@ const TicketsTable: React.FC<TicketsTableProps> = ({
         },
       }),
     ],
-    [onViewMessages, onCloseTicket],
+    [latest],
   );
 
   const table = useReactTable({

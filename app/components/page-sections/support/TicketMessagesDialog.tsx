@@ -12,8 +12,9 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import FloatingPanel from "@/components/ui/FloatingPanel";
+import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
-import { errorMessage } from "@/app/lib/utils/errorUtils";
+import { errorMessage, userFacingErrorOr } from "@/app/lib/utils/errorUtils";
 
 import TicketMessageComponent from "./TicketMessage";
 import {
@@ -108,13 +109,25 @@ const getInlineStatus = (status: string): InlineStatusConfig => {
   }
 };
 
+/** A reply being written: its text and the files picked for it. */
+interface Draft {
+  text: string;
+  attachments: PickedAttachment[];
+}
+
+const EMPTY_DRAFT: Draft = { text: "", attachments: [] };
+
 const TicketMessagesDialog: React.FC<TicketMessagesDialogProps> = ({
   open,
   onClose,
   ticket,
 }) => {
-  const [messageText, setMessageText] = useState("");
-  const [attachments, setAttachments] = useState<PickedAttachment[]>([]);
+  // One draft for each ticket: a reply is never offered under another one, and
+  // it is still there when its ticket is opened again.
+  const [drafts, setDrafts] = useState<Record<number, Draft>>({});
+  const { text: messageText, attachments } = (ticket && drafts[ticket.id]) || EMPTY_DRAFT;
+  const changeDraft = (ticketId: number, change: (draft: Draft) => Draft) =>
+    setDrafts((prev) => ({ ...prev, [ticketId]: change(prev[ticketId] ?? EMPTY_DRAFT) }));
   const [isUploadingAttachments, setIsUploadingAttachments] = useState(false);
   const inputRef = React.useRef<HTMLInputElement>(null);
   const messagesContainerRef = React.useRef<HTMLDivElement>(null);
@@ -124,6 +137,7 @@ const TicketMessagesDialog: React.FC<TicketMessagesDialogProps> = ({
     data: messagesData,
     isLoading,
     isFetching,
+    isError,
     refetch,
   } = useSupportTicketMessages(
     {
@@ -143,16 +157,6 @@ const TicketMessagesDialog: React.FC<TicketMessagesDialogProps> = ({
 
   const messages: TicketMessage[] = messagesData?.results ?? [];
 
-  // Track previous ticket ID to detect ticket changes
-  const prevTicketIdRef = React.useRef<number | null>(null);
-  const isTicketChanged = ticket?.id !== prevTicketIdRef.current;
-
-  React.useEffect(() => {
-    if (ticket?.id) {
-      prevTicketIdRef.current = ticket.id;
-    }
-  }, [ticket?.id]);
-
   const scrollToBottom = () => {
     if (messagesContainerRef.current) {
       requestAnimationFrame(() => {
@@ -169,7 +173,7 @@ const TicketMessagesDialog: React.FC<TicketMessagesDialogProps> = ({
     if (messages.length > 0 && !isLoading) {
       scrollToBottom();
     }
-  }, [messages.length, isLoading]);
+  }, [ticket?.id, messages.length, isLoading]);
 
   // Scroll to bottom when dialog opens
   React.useEffect(() => {
@@ -194,14 +198,15 @@ const TicketMessagesDialog: React.FC<TicketMessagesDialogProps> = ({
     if (!messageText.trim() || !ticket) return;
 
     const currentText = messageText.trim();
-    const currentAttachments = [...attachments];
+    const currentAttachments = attachments;
+    // The answer belongs to this ticket, also when another is open by then.
+    const ticketId = ticket.id;
 
-    setMessageText("");
-    setAttachments([]);
+    changeDraft(ticketId, () => EMPTY_DRAFT);
 
     try {
       const newMessage = await postMessage({
-        ticket_id: ticket.id.toString(),
+        ticket_id: ticketId.toString(),
         message_type: "public",
         body: currentText,
       });
@@ -213,7 +218,7 @@ const TicketMessagesDialog: React.FC<TicketMessagesDialogProps> = ({
           await Promise.all(
             currentAttachments.map((att) =>
               uploadAttachment({
-                ticket_id: ticket.id.toString(),
+                ticket_id: ticketId.toString(),
                 message_id: newMessage.id.toString(),
                 attachment: att.token,
               })
@@ -234,11 +239,11 @@ const TicketMessagesDialog: React.FC<TicketMessagesDialogProps> = ({
         scrollToBottom();
       }, 50);
     } catch (error) {
-      setMessageText(currentText);
-      setAttachments(currentAttachments);
-      toast.error(
-        error instanceof Error ? error.message : "Failed to send message"
-      );
+      changeDraft(ticketId, (draft) => ({
+        text: draft.text || currentText,
+        attachments: [...currentAttachments, ...draft.attachments],
+      }));
+      toast.error(userFacingErrorOr(error, "Failed to send message"));
     }
   };
 
@@ -250,14 +255,20 @@ const TicketMessagesDialog: React.FC<TicketMessagesDialogProps> = ({
   };
 
   const handleRemoveAttachment = (index: number) => {
-    setAttachments((prev) => prev.filter((_, i) => i !== index));
+    if (!ticket) return;
+    changeDraft(ticket.id, (draft) => ({
+      ...draft,
+      attachments: draft.attachments.filter((_, i) => i !== index),
+    }));
   };
 
   const handleAttachClick = async () => {
+    if (!ticket) return;
+    const ticketId = ticket.id;
     try {
       const result = await pickTicketAttachment();
       if (result) {
-        setAttachments((prev) => [...prev, result]);
+        changeDraft(ticketId, (draft) => ({ ...draft, attachments: [...draft.attachments, result] }));
       }
     } catch (error) {
       toast.error(errorMessage(error));
@@ -273,8 +284,8 @@ const TicketMessagesDialog: React.FC<TicketMessagesDialogProps> = ({
 
   const inputDisabled =
     isPosting || isUploadingAttachments || ticket?.status === "closed";
-  const showInitialLoader = isLoading || isTicketChanged;
-  const isRefreshing = isFetching && !showInitialLoader;
+  const couldNotLoad = isError && !messagesData;
+  const isRefreshing = isFetching && !isLoading;
 
   return (
     <FloatingPanel
@@ -335,7 +346,10 @@ const TicketMessagesDialog: React.FC<TicketMessagesDialogProps> = ({
                 placeholder="Start typing"
                 aria-label="Reply"
                 value={messageText}
-                onChange={(e) => setMessageText(e.target.value)}
+                onChange={(e) => {
+                  const text = e.target.value;
+                  if (ticket) changeDraft(ticket.id, (draft) => ({ ...draft, text }));
+                }}
                 onKeyDown={handleKeyDown}
                 disabled={inputDisabled}
                 className="min-w-0 flex-1 bg-transparent text-body-03 text-drive-text-menu placeholder:text-drive-text-subtle focus:outline-none disabled:opacity-50"
@@ -372,9 +386,18 @@ const TicketMessagesDialog: React.FC<TicketMessagesDialogProps> = ({
         ref={messagesContainerRef}
         className="min-h-0 flex-1 overflow-y-auto px-4 py-4"
       >
-        {showInitialLoader ? (
+        {isLoading ? (
           <div className="flex h-full items-center justify-center">
             <Loader2 className="size-6 animate-spin text-drive-accent" />
+          </div>
+        ) : couldNotLoad ? (
+          <div role="alert" className="flex h-full flex-col items-center justify-center gap-3">
+            <p className="text-body-03 text-drive-text-muted">
+              Couldn&apos;t load the messages right now.
+            </p>
+            <Button variant="secondary" size="compact" onClick={handleRefresh} disabled={isRefreshing}>
+              Try again
+            </Button>
           </div>
         ) : messages.length === 0 ? (
           <div className="flex h-full items-center justify-center">

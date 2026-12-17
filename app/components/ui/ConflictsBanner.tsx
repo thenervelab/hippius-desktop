@@ -124,7 +124,6 @@ function ConflictBannerRow({
       <Banner
         tone="warning"
         title={`${conflictCount} file conflict${conflictCount !== 1 ? "s" : ""} found`}
-        className="mt-2"
         actions={
           <Button variant="primary" size="xs" onClick={() => setDialogOpen(true)}>
             Review
