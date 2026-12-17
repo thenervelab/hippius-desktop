@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAtomValue } from "jotai";
 import { invoke } from "@tauri-apps/api/core";
-import { RefreshCw } from "lucide-react";
+import { FolderSync, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 
 import { DRIVE_STORAGE_STATS_QUERY_KEY } from "@/app/lib/hooks/api/useDriveStorageStats";
@@ -31,6 +31,7 @@ import { appStore } from "@/lib/store/jotaiStore";
 
 import { AddLocalFolderDialog } from "./AddLocalFolderDialog";
 import { ExclusionsDialog, PauseSyncDialog, RemoveFolderDialog } from "./multi-folder-sync";
+import { SettingGroup } from "./SettingRow";
 import type { RemoveFolderMode } from "./multi-folder-sync/RemoveFolderDialog";
 
 /** Nothing from the server: this page lists what is synced here. */
@@ -232,39 +233,49 @@ export default function MultiFolderSyncManager() {
 
   return (
     <>
-      <FolderList
+      {/* A band like the others, its list across the band's width as My
+          Drive draws drives, so each row's menu is at the same right edge as
+          "Sync a folder". Every folder at once: a Settings page scrolls. */}
+      <SettingGroup
         label="On this computer"
-        rolesByLabel={sharedDriveRoles}
-        rows={folderRows}
-        isLoading={isLoading}
-        headerAction={
+        icon={<FolderSync />}
+        wide
+        className="gap-3"
+        action={
           <Button variant="secondary" size="xs" onClick={() => setShowAddDialog(true)}>
             <RefreshCw className="size-4" strokeWidth={1.75} />
             {SYNC_FOLDER_LABEL}
           </Button>
         }
-        onOpenRow={openFolder}
-        // The sync controls of My Drive's own menu, from the same builder.
-        buildActions={(row) =>
-          buildFolderActions(row, {
-            onOpen: openFolder,
-            onPause: (folder) => setPauseDialog({ open: true, folder }),
-            onResume: (folder) => void handleResumeSync(folder),
-            onManageExclusions: (folder) => setExclusionsLabel(folder.id),
-            onRemove: (folder, mode) =>
-              setRemoveDialog({
-                open: true,
-                folderId: folder.id,
-                folderName: folder.folderName,
-                mode,
-              }),
-          })
-        }
-        onRetry={loadFailed ? () => void loadFolders() : undefined}
-        emptyState={
-          <FolderListEmptyState title="No synced folders yet" onSyncFolder={() => setShowAddDialog(true)} />
-        }
-      />
+      >
+        <FolderList
+          bare
+          rolesByLabel={sharedDriveRoles}
+          rows={folderRows}
+          isLoading={isLoading}
+          onOpenRow={openFolder}
+          // The sync controls of My Drive's own menu, from the same builder.
+          buildActions={(row) =>
+            buildFolderActions(row, {
+              onOpen: openFolder,
+              onPause: (folder) => setPauseDialog({ open: true, folder }),
+              onResume: (folder) => void handleResumeSync(folder),
+              onManageExclusions: (folder) => setExclusionsLabel(folder.id),
+              onRemove: (folder, mode) =>
+                setRemoveDialog({
+                  open: true,
+                  folderId: folder.id,
+                  folderName: folder.folderName,
+                  mode,
+                }),
+            })
+          }
+          onRetry={loadFailed ? () => void loadFolders() : undefined}
+          emptyState={
+            <FolderListEmptyState title="No synced folders yet" onSyncFolder={() => setShowAddDialog(true)} />
+          }
+        />
+      </SettingGroup>
 
       {/* Dialogs */}
 

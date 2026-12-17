@@ -44,12 +44,12 @@ export function accountDevicesQueryKey(accountId: string | null | undefined) {
 
 const SKELETON_ROWS = 3;
 
-/** A settings row with an icon: the line above it starts at the words. */
-const DEVICE_ROW_CLASS = cn(SETTING_ROW_CLASS, "before:left-9");
+/** A device's row, as Drive lists them: 8px above and below, no lines. */
+const DEVICE_ROW_CLASS = cn(SETTING_ROW_CLASS, "gap-x-3 py-2");
 
 function DeviceIcon({ kind }: { kind: AccountDevice["kind"] }) {
   const Icon = kind === "phone" ? Smartphone : kind === "computer" ? Laptop : MonitorSmartphone;
-  return <Icon aria-hidden className="mt-px size-[18px] shrink-0 text-drive-accent-link" strokeWidth={1.5} />;
+  return <Icon aria-hidden className="size-3.5 shrink-0 text-drive-accent" strokeWidth={1.75} />;
 }
 
 function DeviceRow({
@@ -65,21 +65,19 @@ function DeviceRow({
 }) {
   return (
     <li aria-label={device.label} data-testid="device-row" className={DEVICE_ROW_CLASS}>
-      <div className="flex min-w-0 flex-1 basis-[240px] items-start gap-2">
-        <DeviceIcon kind={device.kind} />
-        <div className="flex min-w-0 flex-1 flex-col">
-          <div className="flex min-w-0 items-center gap-2">
-            <p title={device.label} className="truncate text-body-03 text-drive-text">
-              {device.label}
-            </p>
-            {device.isThisDevice && (
-              <span className="shrink-0 inline-flex h-5 items-center rounded-full bg-drive-accent-soft px-[7px] text-[10px] font-semibold leading-none tracking-[-0.2px] text-drive-accent-link">
-                {THIS_DEVICE_PILL}
-              </span>
-            )}
-          </div>
-          <p className="text-body-04 text-drive-text-muted">{deviceSubtitle(device)}</p>
+      <div className="flex min-w-0 flex-1 basis-[240px] flex-col">
+        <div className="flex min-w-0 items-center gap-2">
+          <DeviceIcon kind={device.kind} />
+          <p title={device.label} className="truncate text-body-03 text-drive-text">
+            {device.label}
+          </p>
+          {device.isThisDevice && (
+            <span className="shrink-0 inline-flex h-5 items-center rounded-full bg-drive-accent-soft px-[7px] text-[10px] font-semibold leading-none tracking-[-0.2px] text-drive-accent-link">
+              {THIS_DEVICE_PILL}
+            </span>
+          )}
         </div>
+        <p className="text-body-03 text-drive-text-muted">{deviceSubtitle(device)}</p>
       </div>
       {!device.isThisDevice && (
         <Button
@@ -103,14 +101,11 @@ function SkeletonRows() {
     <ul aria-busy="true" aria-label="Loading devices">
       {Array.from({ length: SKELETON_ROWS }, (_, i) => (
         <li key={i} data-testid="device-row-skeleton" className={DEVICE_ROW_CLASS}>
-          <div className="flex items-start gap-2">
-            <SkeletonBlock className="mt-px size-[18px]" />
-            <div className="flex flex-col gap-2 py-1">
-              <SkeletonBlock className="h-3.5 w-40" />
-              <SkeletonBlock className="h-2.5 w-32" />
-            </div>
+          <div className="flex flex-col gap-1.5">
+            <SkeletonBlock className="h-4 w-48 max-w-full" />
+            <SkeletonBlock className="h-4 w-64 max-w-full" />
           </div>
-          <SkeletonBlock className="h-[30px] w-[66px]" />
+          <SkeletonBlock className="h-7 w-[66px]" />
         </li>
       ))}
     </ul>
@@ -184,7 +179,7 @@ export default function DevicesSettings() {
 
   return (
     <>
-      <SettingGroup label="Linked devices" icon={<MonitorSmartphone />}>
+      <SettingGroup label="Linked devices" icon={<MonitorSmartphone />} className="gap-2">
         {body}
       </SettingGroup>
 
