@@ -19,9 +19,11 @@ describe("ticketsView", () => {
   });
 
   it("counts resolved and closed as solved, whatever their case", () => {
-    expect(isSolvedTicket({ status: "Resolved" })).toBe(true);
-    expect(isSolvedTicket({ status: "closed" })).toBe(true);
-    expect(isSolvedTicket({ status: "in progress" })).toBe(false);
+    // The API's words, as it has sent them, not only the typed ones.
+    const status = (word: string) => ({ status: word }) as Pick<SupportTicket, "status">;
+    expect(isSolvedTicket(status("Resolved"))).toBe(true);
+    expect(isSolvedTicket(status("closed"))).toBe(true);
+    expect(isSolvedTicket(status("in progress"))).toBe(false);
   });
 
   it("dates a ticket by its last update, else by when it was opened", () => {
