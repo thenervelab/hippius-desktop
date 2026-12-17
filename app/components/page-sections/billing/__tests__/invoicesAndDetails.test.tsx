@@ -79,6 +79,18 @@ describe("the Invoices tab", () => {
     expect(h.invoke).toHaveBeenCalledWith("get_invoices", { accountId: "5Account", page: 1, pageSize: 10 });
   });
 
+  // The loading rows sit under the real headings, never where they will be.
+  it("keeps its headings over the loading rows", () => {
+    h.invoke.mockImplementation(() => new Promise(() => {}));
+    renderWith(<Invoices />);
+    const loading = screen.getByLabelText("Loading invoices");
+    const headings = within(loading).getAllByRole("columnheader").map((th) => th.textContent);
+    expect(headings).toEqual(["Invoice", "Item and period", "Amount", "Status", "PDF"]);
+    // The loading rows are in the body, under the heading row.
+    expect(loading.querySelectorAll("thead tr")).toHaveLength(1);
+    expect(loading.querySelectorAll("tbody tr")).toHaveLength(4);
+  });
+
   it("says when there are none yet", async () => {
     routes({ get_invoices: () => ({ results: [], count: 0 }) });
     renderWith(<Invoices />);

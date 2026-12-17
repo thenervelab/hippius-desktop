@@ -9,7 +9,8 @@ import { Button } from "@/components/ui/button";
 import IconButton from "@/components/ui/IconButton";
 import PanelState from "@/components/ui/PanelState";
 import StatusPill from "@/components/ui/StatusPill";
-import { Pagination, SkeletonTableRow, Table, TableWrapper, TBody, Td, Th, THead, Tr } from "@/components/ui/table";
+import { Pagination, Table, TableWrapper, TBody, Td, Th, THead, Tr } from "@/components/ui/table";
+import { PanelSkeletonRows } from "@/components/ui/PanelSkeletonRows";
 import {
   PANEL_TABLE,
   PANEL_TABLE_CELL,
@@ -113,14 +114,18 @@ const Invoices: FC = () => {
     );
   }
   if (isLoading || !data) {
+    // The headings over loading rows, so the rows never sit where they will be.
     return (
-      <TableWrapper className="rounded-none border-0 bg-transparent">
-        <Table>
-          <TBody>
-            <SkeletonTableRow rows={4} columns={5} showBorders={false} />
-          </TBody>
-        </Table>
-      </TableWrapper>
+      <div aria-busy="true" aria-label="Loading invoices">
+        <TableWrapper className={PANEL_TABLE_WRAPPER}>
+          <Table className={PANEL_TABLE}>
+            <InvoicesHead />
+            <TBody>
+              <PanelSkeletonRows rows={4} columns={5} />
+            </TBody>
+          </Table>
+        </TableWrapper>
+      </div>
     );
   }
   if (!data.results.length && page === 1) {
@@ -138,17 +143,7 @@ const Invoices: FC = () => {
     <>
       <TableWrapper className={PANEL_TABLE_WRAPPER}>
         <Table className={PANEL_TABLE}>
-          <THead>
-            <Tr>
-              <Th className={cn(PANEL_TABLE_HEADING, "w-40")}>Invoice</Th>
-              <Th className={PANEL_TABLE_HEADING}>Item and period</Th>
-              <Th className={cn(PANEL_TABLE_HEADING, "w-32")}>Amount</Th>
-              <Th className={cn(PANEL_TABLE_HEADING, "w-36")}>Status</Th>
-              <Th className={cn(PANEL_TABLE_HEADING, "w-12")}>
-                <span className="sr-only">PDF</span>
-              </Th>
-            </Tr>
-          </THead>
+          <InvoicesHead />
           <TBody>
             {data.results.map((invoice) => (
               <Tr key={invoice.id} className={PANEL_TABLE_ROW}>
@@ -201,3 +196,20 @@ const Invoices: FC = () => {
 };
 
 export default Invoices;
+
+/** The invoice list's headings, the same while it loads. */
+function InvoicesHead() {
+  return (
+    <THead>
+      <Tr>
+        <Th className={cn(PANEL_TABLE_HEADING, "w-40")}>Invoice</Th>
+        <Th className={PANEL_TABLE_HEADING}>Item and period</Th>
+        <Th className={cn(PANEL_TABLE_HEADING, "w-32")}>Amount</Th>
+        <Th className={cn(PANEL_TABLE_HEADING, "w-36")}>Status</Th>
+        <Th className={cn(PANEL_TABLE_HEADING, "w-12")}>
+          <span className="sr-only">PDF</span>
+        </Th>
+      </Tr>
+    </THead>
+  );
+}

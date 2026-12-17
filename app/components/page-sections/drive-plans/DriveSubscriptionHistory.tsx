@@ -5,8 +5,8 @@ import { Receipt } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import PanelState from "@/components/ui/PanelState";
+import { PanelSkeletonRows } from "@/components/ui/PanelSkeletonRows";
 import {
-  SkeletonTableRow,
   Table,
   TableWrapper,
   TBody,
@@ -46,13 +46,17 @@ const DriveSubscriptionHistory: FC<{ className?: string }> = ({
   return (
     <div className={className}>
       {isLoading ? (
-        <TableWrapper className="rounded-none border-0 bg-transparent">
-          <Table>
-            <TBody>
-              <SkeletonTableRow rows={4} columns={5} showBorders={false} />
-            </TBody>
-          </Table>
-        </TableWrapper>
+        // The headings over loading rows, so the rows never sit where they will be.
+        <div aria-busy="true" aria-label="Loading billing history">
+          <TableWrapper className={PANEL_TABLE_WRAPPER}>
+            <Table className={PANEL_TABLE}>
+              <HistoryHead />
+              <TBody>
+                <PanelSkeletonRows rows={4} columns={5} barInLast />
+              </TBody>
+            </Table>
+          </TableWrapper>
+        </div>
       ) : isError && !data ? (
         <div
           role="alert"
@@ -79,15 +83,7 @@ const DriveSubscriptionHistory: FC<{ className?: string }> = ({
       ) : (
         <TableWrapper className={PANEL_TABLE_WRAPPER}>
           <Table className={PANEL_TABLE}>
-            <THead>
-              <Tr>
-                <Th className={PANEL_TABLE_HEADING}>Plan</Th>
-                <Th className={cn(PANEL_TABLE_HEADING, "w-32")}>Amount</Th>
-                <Th className={cn(PANEL_TABLE_HEADING, "w-44")}>Paid with</Th>
-                <Th className={cn(PANEL_TABLE_HEADING, "w-40")}>Status</Th>
-                <Th className={cn(PANEL_TABLE_HEADING, "w-52 last:border-l")}>Date</Th>
-              </Tr>
-            </THead>
+            <HistoryHead />
             <TBody>
               {rows.map((row) => (
                 <Tr key={row.id} className={PANEL_TABLE_ROW}>
@@ -123,3 +119,18 @@ const DriveSubscriptionHistory: FC<{ className?: string }> = ({
 };
 
 export default DriveSubscriptionHistory;
+
+/** The history's headings, the same while it loads. */
+function HistoryHead() {
+  return (
+    <THead>
+      <Tr>
+        <Th className={PANEL_TABLE_HEADING}>Plan</Th>
+        <Th className={cn(PANEL_TABLE_HEADING, "w-32")}>Amount</Th>
+        <Th className={cn(PANEL_TABLE_HEADING, "w-44")}>Paid with</Th>
+        <Th className={cn(PANEL_TABLE_HEADING, "w-40")}>Status</Th>
+        <Th className={cn(PANEL_TABLE_HEADING, "w-52 last:border-l")}>Date</Th>
+      </Tr>
+    </THead>
+  );
+}
