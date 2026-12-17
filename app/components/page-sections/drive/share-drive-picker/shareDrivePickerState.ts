@@ -21,7 +21,12 @@ export function driveSharingMeta(sharing: DriveSharing | undefined): string | nu
 
 /** One of this account's drives to choose from. */
 export interface ShareableDrive {
-  /** What every call about the drive takes. Unique, unlike the name. */
+  /**
+   * Tells this choice from the others. The label cannot: a drive that is only
+   * online goes by its name, which can be the label of one synced here.
+   */
+  id: string;
+  /** What every call about the drive takes. */
   label: string;
   name: string;
   /** Where it is on this computer, when the name alone does not say which. */
@@ -43,7 +48,7 @@ export function filterDrives(drives: readonly ShareableDrive[], query: string): 
  */
 export function selectedDrive(
   shown: readonly ShareableDrive[],
-  pickedLabel: string | null,
+  pickedId: string | null,
 ): ShareableDrive | null {
-  return shown.find((d) => d.label === pickedLabel) ?? shown[0] ?? null;
+  return shown.find((d) => d.id === pickedId) ?? shown[0] ?? null;
 }

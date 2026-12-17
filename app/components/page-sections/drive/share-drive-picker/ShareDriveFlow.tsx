@@ -44,7 +44,7 @@ export default function ShareDriveFlow({
   const planAllows = useSharedDrivesInPlan();
 
   const shareDrive = useCallback(
-    (drive: ShareableDrive) => {
+    (drive: Omit<ShareableDrive, "id">) => {
       if (refuseSharedName({ folderName: drive.name, sharesItsName: drive.sharesItsName })) return;
       onClose();
       openShareDialog({ label: drive.label, folderName: drive.name });

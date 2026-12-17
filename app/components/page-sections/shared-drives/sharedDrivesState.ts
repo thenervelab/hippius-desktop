@@ -41,6 +41,7 @@ export function shareableDrives(rows: readonly FolderRow[]): ShareableDrive[] {
   const named = new Map<string, number>();
   for (const r of own) named.set(r.folderName, (named.get(r.folderName) ?? 0) + 1);
   return own.map((r) => ({
+    id: `${r.presence}:${r.id}`,
     label: folderRowLabel(r),
     name: r.folderName,
     path: (named.get(r.folderName) ?? 0) > 1 ? r.local?.localPath : undefined,
