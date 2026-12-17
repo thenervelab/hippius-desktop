@@ -111,10 +111,7 @@ export function SyncStateMark({ row }: { row: FolderRow }) {
 /** The chip on an own drive where ownership needs saying. Same pill as the role chips. */
 export function OwnerChip() {
   return (
-    <span
-      title="You own this drive"
-      className={cn(driveChipVariants({ tone: "neutral" }), "uppercase tracking-[0.04em]")}
-    >
+    <span title="You own this drive" className={driveChipVariants({ tone: "neutral" })}>
       Owner
     </span>
   );
