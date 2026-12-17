@@ -71,6 +71,15 @@ describe("nestFileMenu", () => {
     }
   });
 
+  // Move to Trash is drawn neutral (Undo brings it back), so its words, not
+  // its colour, put it last.
+  it("keeps a neutral Move to Trash last too", () => {
+    for (const title of ["Move to Trash", "Deleting..."]) {
+      const out = nestFileMenu([item(title), item("Move to\u2026"), item("Rename")]);
+      expect(outline(out)).toEqual(["Rename", "Move to\u2026", "---", title]);
+    }
+  });
+
   it("keeps Open folder by View, where a list offers it", () => {
     const [view, open] = nestFileMenu([item("View"), item("Open folder"), item("Rename")]);
     expect([view.itemTitle, open.itemTitle]).toEqual(["View", "Open folder"]);

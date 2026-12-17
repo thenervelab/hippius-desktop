@@ -206,6 +206,15 @@ export function useDeleteMode(files: Array<Pick<FormattedUserFile, "label">>): D
 }
 
 /**
+ * Pure: how a Delete is drawn. Red only for a delete that cannot be undone
+ * (Delete forever, and the plain Delete of a server without Trash); Move to
+ * Trash is neutral, since its toast undoes it.
+ */
+export function deleteTone(mode: DeleteMode): "default" | "destructive" {
+  return mode === "trash" ? "default" : "destructive";
+}
+
+/**
  * Pure: whether a menu moves a row to Trash with that one click. Only a Move
  * to Trash, which is undone from its toast, and only in a drive Rust lists
  * the rules of, since those are the drives whose Trash this account can open
@@ -228,6 +237,7 @@ export function trashesAtOnce(mode: DeleteMode, drives: DriveDeleteRule[] | null
 export function useDeleteMenuAction(): {
   modeFor: (file: Pick<FormattedUserFile, "label">) => DeleteMode;
   labelFor: (file: Pick<FormattedUserFile, "label">) => string;
+  toneFor: (file: Pick<FormattedUserFile, "label">) => "default" | "destructive";
   run: (file: FormattedUserFile) => void;
 } {
   const trashEnabled = useAtomValue(driveTrashEnabledAtom);
@@ -242,6 +252,7 @@ export function useDeleteMenuAction(): {
     [rules, trashEnabled, optionHeld],
   );
   const labelFor = useCallback((file: Pick<FormattedUserFile, "label">) => deleteLabel(modeFor(file)), [modeFor]);
+  const toneFor = useCallback((file: Pick<FormattedUserFile, "label">) => deleteTone(modeFor(file)), [modeFor]);
   const run = useCallback(
     (file: FormattedUserFile) => {
       if (!isSelectableRow(file)) return;
@@ -255,5 +266,5 @@ export function useDeleteMenuAction(): {
     },
     [modeFor, rules, trashNowRef, askDeleteRef, replaceSelection],
   );
-  return { modeFor, labelFor, run };
+  return { modeFor, labelFor, toneFor, run };
 }

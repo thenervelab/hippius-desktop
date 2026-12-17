@@ -117,7 +117,7 @@ function menuGroupsOf(relativePath: string, marker: string): string[] {
   const source = readFileSync(join(process.cwd(), relativePath), "utf8").replace(/\s+/g, "");
   const start = source.indexOf(marker);
   expect(start, `${relativePath} builds its menu with menuGroups`).toBeGreaterThan(-1);
-  const body = source.slice(start, source.indexOf('variant:"destructive"asconst', start));
+  const body = source.slice(start, source.indexOf("variant:deleteMenu", start));
   return body.split("],[");
 }
 
