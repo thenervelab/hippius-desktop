@@ -21,6 +21,7 @@ import {
 import type { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
 import { useGlobalFileSearch } from "@/app/lib/hooks/useGlobalFileSearch";
 import useRecentUploads from "@/app/lib/hooks/useRecentUploads";
+import { isLoadError } from "@/app/lib/utils/errorUtils";
 import { getFileIcon } from "@/lib/utils/fileTypeUtils";
 import { getFilePartsFromFileName } from "@/lib/utils/getFilePartsFromFileName";
 import { getFileTypeFromExtension } from "@/lib/utils/getTileTypeFromExtension";
@@ -130,8 +131,13 @@ const SidebarSearchModal: FC<SidebarSearchModalProps> = ({
   // /search_files endpoint (sorted newest-first server-side), the same source
   // the web console's "Last Uploads" uses. The slice is a belt-and-suspenders
   // cap; the server already limits to RECENT_LIMIT.
-  const { data: recentData, isLoading: recentLoading } =
-    useRecentUploads(RECENT_LIMIT);
+  const {
+    data: recentData,
+    isLoading: recentLoading,
+    isError: recentIsError,
+    error: recentError,
+    refetch: refetchRecent,
+  } = useRecentUploads(RECENT_LIMIT);
   const recentFiles = useMemo(
     () => (recentData ?? []).slice(0, RECENT_LIMIT),
     [recentData],
@@ -144,6 +150,7 @@ const SidebarSearchModal: FC<SidebarSearchModalProps> = ({
     searchFailed: isError,
     resultCount: results.length,
     recentLoading,
+    recentFailed: isLoadError(recentIsError, recentError),
     recentCount: recentFiles.length,
   });
 
@@ -211,7 +218,7 @@ const SidebarSearchModal: FC<SidebarSearchModalProps> = ({
   );
 
   const showRecentHeader =
-    view === "recent" || view === "recent-loading" || view === "recent-empty";
+    view === "recent" || view === "recent-loading" || view === "recent-empty" || view === "recent-failed";
 
   if (typeof document === "undefined") return null;
 
@@ -314,6 +321,15 @@ const SidebarSearchModal: FC<SidebarSearchModalProps> = ({
               title="No matching results"
               description={`No files found matching "${trimmed}". Try a different search term.`}
             />
+          )}
+
+          {view === "recent-failed" && (
+            <div role="alert" className="flex items-center justify-between gap-3 px-4 py-6">
+              <p className="text-body-03 text-drive-text">Couldn&apos;t load your last uploads right now.</p>
+              <Button variant="secondary" size="mini" onClick={() => void refetchRecent()}>
+                Try again
+              </Button>
+            </div>
           )}
 
           {view === "recent-empty" && (

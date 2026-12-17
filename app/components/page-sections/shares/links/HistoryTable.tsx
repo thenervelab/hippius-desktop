@@ -13,6 +13,7 @@ import { Trash2 } from "lucide-react";
 
 import { pickHistoryRowDisplay } from "@/app/(pages)/shares/shareRowDisplay";
 import type { ShareHistoryEntry } from "@/app/lib/tauri/shareHistory";
+import { useLatestRef } from "@/app/lib/hooks/useLatestRef";
 import { formatRelative } from "@/app/lib/utils/timeRelative";
 import { Icons } from "@/components/ui";
 import MiddleTruncatedName from "@/components/ui/MiddleTruncatedName";
@@ -54,6 +55,7 @@ export default function HistoryTable({ rows, onRemove }: HistoryTableProps) {
   // Removing the last entry on the last page steps back a page.
   const { view, setPage } = useListPage(rows.length);
 
+  const latest = useLatestRef({ onRemove });
   const columns = React.useMemo(
     () => [
       historyColumnHelper.accessor((row) => row.filename ?? "", {
@@ -117,7 +119,7 @@ export default function HistoryTable({ rows, onRemove }: HistoryTableProps) {
               {
                 icon: <Trash2 className="size-4" />,
                 itemTitle: "Remove from history",
-                onItemClick: () => onRemove(row.original.shareToken),
+                onItemClick: () => latest.current.onRemove(row.original.shareToken),
                 variant: "destructive",
               },
             ]}
@@ -125,7 +127,7 @@ export default function HistoryTable({ rows, onRemove }: HistoryTableProps) {
         ),
       }),
     ],
-    [onRemove],
+    [latest],
   );
 
   const table = useReactTable({

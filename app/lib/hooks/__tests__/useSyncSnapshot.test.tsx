@@ -62,10 +62,10 @@ describe("actionableSyncFilesAtom — selection", () => {
     );
 
     const rows = store.get(actionableSyncFilesAtom);
-    expect(rows.map((r) => r.fileName)).toEqual([
-      "down-done.bin",
-      "down-pending.bin",
-      "up-active.bin",
+    expect(rows.map((r) => r.path)).toEqual([
+      "/down-done.bin",
+      "/down-pending.bin",
+      "/up-active.bin",
     ]);
   });
 
@@ -79,11 +79,11 @@ describe("actionableSyncFilesAtom — selection", () => {
       ]),
     );
 
-    const byName = new Map(
-      store.get(actionableSyncFilesAtom).map((r) => [r.fileName, r.phase]),
+    const byPath = new Map(
+      store.get(actionableSyncFilesAtom).map((r) => [r.path, r.phase]),
     );
-    expect(byName.get("a.bin")).toBe("completedDownload");
-    expect(byName.get("b.bin")).toBe("inFlight");
+    expect(byPath.get("/a.bin")).toBe("completedDownload");
+    expect(byPath.get("/b.bin")).toBe("inFlight");
   });
 
   it("sorts rows by path so the equality check compares content, not order", () => {
