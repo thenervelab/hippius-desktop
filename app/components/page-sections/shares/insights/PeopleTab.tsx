@@ -60,8 +60,9 @@ export function PeopleTab({ state }: { state: GroupInsightsState }) {
   const [revoking, setRevoking] = useState<string | null>(null);
   const driveLocked = useDriveLocked();
 
-  if (query.isError) {
-    return <LoadError line={loadErrorLine("load people", query.error, navigator.onLine)} onRetry={() => void query.refetch()} />;
+  // A refresh that failed leaves the people already here.
+  if (query.isError && !query.data) {
+    return <LoadError line={loadErrorLine("people", query.error, navigator.onLine)} onRetry={() => void query.refetch()} />;
   }
   const data = query.data;
   if (!data) return null;

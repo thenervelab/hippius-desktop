@@ -36,7 +36,6 @@ import { isPinnedRoot } from "./driveTrail";
 import { deleteShareLinksNote } from "./deleteShareLinksNote";
 import { useDriveMove } from "./move/DriveMoveProvider";
 import { useDeleteMenuAction } from "@/app/lib/trash/deleteMode";
-import { useFileSelection } from "@/app/contexts/FileSelectionContext";
 import TrashNowHost from "./TrashNowHost";
 
 interface DriveContentProps {
@@ -144,7 +143,6 @@ const DriveContent: FC<DriveContentProps> = ({
 
   // Use selection context for delete functionality
   const deleteMenu = useDeleteMenuAction();
-  const { selectFromMenu } = useFileSelection();
   // Moving within the drive on screen; null outside a drive folder view.
   const driveMove = useDriveMove();
 
@@ -476,13 +474,9 @@ const DriveContent: FC<DriveContentProps> = ({
           file={contextMenu.file}
           onClose={() => setContextMenu(null)}
           onDelete={(file) => {
-            // Moves to Trash at once, or ticks the row where the delete is
+            // Moves to Trash at once, or picks the row where the delete is
             // permanent and the selection bar asks (`useDeleteMenuAction`).
             deleteMenu.run(file);
-            setContextMenu(null);
-          }}
-          onSelectRow={(file) => {
-            selectFromMenu(file);
             setContextMenu(null);
           }}
           onFileDownload={handleFileDownload}
