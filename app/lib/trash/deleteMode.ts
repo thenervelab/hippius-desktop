@@ -221,9 +221,9 @@ export function trashesAtOnce(mode: DeleteMode, drives: DriveDeleteRule[] | null
  * cards, the viewer): its label for the mode, and what it does.
  *
  * Move to Trash acts at once, on that row, with Undo (`trashesAtOnce`).
- * Delete and Delete forever never delete from a menu: they pick that row, and
- * the selection bar's own button asks first. Many rows go together through
- * the selection.
+ * Delete and Delete forever never delete from a menu: they pick that row and
+ * ask at once, in the selection bar's own dialog. Many rows go together
+ * through the selection.
  */
 export function useDeleteMenuAction(): {
   modeFor: (file: Pick<FormattedUserFile, "label">) => DeleteMode;
@@ -233,7 +233,7 @@ export function useDeleteMenuAction(): {
   const trashEnabled = useAtomValue(driveTrashEnabledAtom);
   const { rules } = useDeleteRules();
   const optionHeld = useOptionKeyHeld();
-  const { replaceSelection, trashNowRef } = useFileSelection();
+  const { replaceSelection, trashNowRef, askDeleteRef } = useFileSelection();
   const modeFor = useCallback(
     (file: Pick<FormattedUserFile, "label">) => {
       const scope = deleteScope(rules?.drives, [rowDriveLabel(file)]);
@@ -245,13 +245,15 @@ export function useDeleteMenuAction(): {
   const run = useCallback(
     (file: FormattedUserFile) => {
       if (!isSelectableRow(file)) return;
-      if (trashNowRef.current && trashesAtOnce(modeFor(file), rules?.drives, rowDriveLabel(file))) {
+      const mode = modeFor(file);
+      if (trashNowRef.current && trashesAtOnce(mode, rules?.drives, rowDriveLabel(file))) {
         trashNowRef.current(file);
-      } else {
-        replaceSelection([file]);
+        return;
       }
+      replaceSelection([file]);
+      if (mode !== "trash") askDeleteRef.current?.(mode === "forever");
     },
-    [modeFor, rules, trashNowRef, replaceSelection],
+    [modeFor, rules, trashNowRef, askDeleteRef, replaceSelection],
   );
   return { modeFor, labelFor, run };
 }

@@ -14,7 +14,7 @@ vi.mock("@/app/lib/hooks/useSharedDriveRoles", () => ({
   useWritableMemberDriveLabels: () => none,
 }));
 vi.mock("@/app/contexts/FileSelectionContext", () => ({
-  useFileSelection: () => ({ selectedFiles: h.selected, clearSelection: h.clear }),
+  useFileSelection: () => ({ selectedFiles: h.selected, clearSelection: h.clear, askDeleteRef: { current: null } }),
 }));
 vi.mock("../useCaptureInsightsItem", () => ({ useCaptureLinkTokens: () => () => [] }));
 vi.mock("../move/DriveMoveProvider", () => ({ useDriveMove: () => null }));

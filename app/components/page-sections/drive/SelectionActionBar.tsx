@@ -80,7 +80,7 @@ const SelectionActionBar: React.FC<SelectionActionBarProps> = ({
   onMenuClose,
 }) => {
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
-  const { selectedFiles, clearSelection, trashNowRef } = useFileSelection();
+  const { selectedFiles, clearSelection, trashNowRef, askDeleteRef } = useFileSelection();
   // The overflow's Star: "Unstar" once every starrable item in the
   // selection is starred, one request batch and one toast either way.
   const stars = useStars(rowLabels(selectedFiles));
@@ -145,6 +145,19 @@ const SelectionActionBar: React.FC<SelectionActionBarProps> = ({
       setShowDeleteDialog(false);
     }
   }, [selectedFiles.length, showDeleteDialog]);
+
+  // A row's menu picks that row and asks here, in the same dialog.
+  useEffect(() => {
+    const ask = (forever: boolean) => {
+      if (isDeleting) return;
+      setDialogForever(forever);
+      setShowDeleteDialog(true);
+    };
+    askDeleteRef.current = ask;
+    return () => {
+      if (askDeleteRef.current === ask) askDeleteRef.current = null;
+    };
+  }, [askDeleteRef, isDeleting]);
 
   const openForever = () => {
     if (selectedFiles.length === 0 || isDeleting) return;

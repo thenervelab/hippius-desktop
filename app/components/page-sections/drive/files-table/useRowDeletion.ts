@@ -84,7 +84,7 @@ export function useRowDeletion(normalizedSubfolderPath: string) {
     files: filesToDelete,
   });
 
-  // Delete in the row menu: to Trash at once, or this row picked where
+  // Delete in the row menu: to Trash at once, or a question first where
   // the delete is permanent (`useDeleteMenuAction`).
   const { run: runDeleteMenu, labelFor: deleteMenuLabelFor } = useDeleteMenuAction();
   const handleDeleteFile = useCallback(

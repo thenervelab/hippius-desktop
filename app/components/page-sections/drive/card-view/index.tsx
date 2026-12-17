@@ -602,7 +602,7 @@ const CardView: FC<CardViewProps> = ({
 
                                       // Close the menu
                                       setOpenMenuKey(null);
-                                      // To Trash at once, or picks the card
+                                      // To Trash at once, or asks first
                                       // where the delete is permanent
                                       // (`useDeleteMenuAction`).
                                       deleteMenu.run(file);
