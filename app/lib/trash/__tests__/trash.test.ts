@@ -13,9 +13,21 @@ import {
   retentionNotice,
   undoneMessage,
 } from "../copy";
-import { deleteLabel, deleteScope, engineSendsDeletesToTrash, resolveDeleteMode, rowDriveLabel } from "../deleteMode";
+import { deleteLabel, deleteScope, deleteTone, engineSendsDeletesToTrash, resolveDeleteMode, rowDriveLabel } from "../deleteMode";
 import { failedNote } from "../trashToast";
 import { clashDestinationName, rowKey, sizeLabel } from "@/app/components/page-sections/trash/trashRows";
+
+describe("how a Delete is drawn", () => {
+  it("is neutral while it moves to Trash, and red where it cannot be undone", () => {
+    expect(deleteTone("trash")).toBe("default");
+    expect(deleteTone("forever")).toBe("destructive");
+    expect(deleteTone("legacy")).toBe("destructive");
+    // Option held, or Skip Trash on, turns the same button red.
+    expect(deleteTone(resolveDeleteMode(true, false, false))).toBe("default");
+    expect(deleteTone(resolveDeleteMode(true, false, true))).toBe("destructive");
+    expect(deleteTone(resolveDeleteMode(true, true, false))).toBe("destructive");
+  });
+});
 
 describe("which delete runs", () => {
   it("is today's delete while the server has no Trash, whatever else is set", () => {

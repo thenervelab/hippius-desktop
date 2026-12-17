@@ -96,6 +96,7 @@ const DRIVE_COLOR_TOKENS = [
   "usage-desktop",
   "usage-web",
   "usage-mobile",
+  "usage-other",
   "chart-bar",
   "chart-active",
   "chart-tooltip",

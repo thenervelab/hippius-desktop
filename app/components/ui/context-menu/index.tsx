@@ -1,5 +1,5 @@
 import React from "react";
-import { deleteLabel, offersDeleteOnRow, useDeleteMode } from "@/app/lib/trash/deleteMode";
+import { deleteLabel, deleteTone, offersDeleteOnRow, useDeleteMode } from "@/app/lib/trash/deleteMode";
 import {
   Copy,
   Download,
@@ -374,7 +374,7 @@ export default function FileContextMenu({
             <Trash2 className="size-4" />,
             () => onDelete?.(file),
             {
-              variant: "destructive",
+              variant: deleteTone(deleteMode),
               disabled: !file.isAssigned,
               tooltip: file.isAssigned
                 ? undefined
