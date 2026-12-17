@@ -2,6 +2,14 @@
 @tailwind components;
 @tailwind utilities;
 
+/* No line of text ends in one stray word where the webview can avoid it. The
+   longhand: `text-wrap` would also undo a `nowrap` from above. */
+@layer base {
+  p {
+    text-wrap-style: pretty;
+  }
+}
+
 /* Fixed root font-size. App-wide scaling is handled by the native webview's
    page zoom (Cmd/Ctrl +/-, see app/lib/hooks/useZoom.ts), which scales px and
    rem uniformly and reflows the viewport. Keeping the root constant makes

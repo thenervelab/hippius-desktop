@@ -57,7 +57,8 @@ export default function useUploadTicketAttachment(
     },
     onSuccess: (data, variables) => {
       queryClient.invalidateQueries({
-        queryKey: ["ticketMessages", variables.ticket_id],
+        // The list is kept under the ticket's number.
+        queryKey: ["supportTicketMessages", Number(variables.ticket_id)],
       });
       queryClient.invalidateQueries({
         queryKey: ["ticketMessage", variables.ticket_id, variables.message_id],

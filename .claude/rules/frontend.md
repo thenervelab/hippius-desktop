@@ -126,7 +126,9 @@ The row's three-dots menu (`files-table`), the card's menu (`card-view`) and the
 
 `app/components/page-sections/drive/files-table/ExpandedFolderRows.tsx` handles inline expand/collapse in the files table, using `useNestedFolderListing`, `AnimatedTableAccordion`, and `useInfiniteScroll`.
 
-**Selecting rows moves nothing.** The selection's actions (`SelectionActionBar`, mounted by the table and the cards) are portalled over the files toolbar's own line through `SelectionToolbarSlot.tsx`; the controls under them only go `invisible`, so the line keeps its height, wrapped or not. Never draw them as a bar of their own inside the panel or reserve room for one. On a page that mounts no `SelectionToolbarProvider` (Starred) they still float, with `SelectionBarRoom` under the files.
+**Picking and opening follow the Drive web app's model** (`app/lib/selection/`): a click on a row or card picks it, Cmd or Ctrl adds, Shift takes a range, a click on the name (`nameActivation`) or a double click anywhere on the row opens, the chevron only expands, and the arrows, Enter, F2, Cmd or Ctrl and A, and Escape work as in a file manager. `RowSelectionArea` wraps the list or the cards; each row says what it is with `useSelectableRow` (open folders' rows included), and the order is the order on the page. There is no selection mode and there are no checkboxes: picked rows are tinted (`--drive-row-selected`) and carry `aria-selected`. The right-click menu of a picked row acts on everything picked. A row is picked up for moving with the pointer or the M key. Pinned by `RowSelection.test.tsx`.
+
+**Selecting rows moves nothing.** The selection's actions (`SelectionActionBar`, mounted by the table and the cards) are portalled over the files toolbar's own line through `SelectionToolbarSlot.tsx`; the controls under them only go `invisible`, so the line keeps its height, wrapped or not. Never draw them as a bar of their own inside the panel or reserve room for one. An action that does not apply to everything picked is left out.
 
 ### The browsed level pages; the search result that replaces it does not
 

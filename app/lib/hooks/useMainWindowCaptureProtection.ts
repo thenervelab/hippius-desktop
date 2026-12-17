@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 
 /**
  * Keeps the main window out of screenshots and screen sharing while a
- * recovery phrase or a revealed password is on screen (F-26). Rust owns the
+ * recovery phrase or a revealed password is on screen. Rust owns the
  * state (`capture/main_window_protection.rs`): each mounted surface is one
  * holder, and the window stays protected while any holder wants it.
  */

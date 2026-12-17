@@ -24,7 +24,7 @@ export default function JoinWorkspaceDialog({ client, workspaces }: { client: Ma
       layer="gate"
       size="lg"
       footer={
-        <Button type="button" variant="plain" size="compact" onClick={() => setOpen(false)}>
+        <Button type="button" variant="secondary" size="xs" onClick={() => setOpen(false)}>
           Close
         </Button>
       }

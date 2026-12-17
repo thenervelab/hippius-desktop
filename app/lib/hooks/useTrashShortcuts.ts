@@ -10,9 +10,9 @@ export function isTypingTarget(target: EventTarget | null): boolean {
 }
 
 /**
- * Which delete a key press asks for, if any. On a Mac, Finder's keys:
- * Cmd+Backspace moves to Trash and Cmd+Option+Backspace deletes forever.
- * Elsewhere, Delete and Shift+Delete, plus Ctrl+Backspace as on a Mac.
+ * Which delete a key press asks for, if any. Delete and Shift+Delete
+ * everywhere, and Finder's keys: Cmd+Backspace moves to Trash and
+ * Cmd+Option+Backspace deletes forever (Ctrl away from a Mac).
  */
 export function shortcutAction(
   e: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey">,
@@ -20,11 +20,14 @@ export function shortcutAction(
 ): "trash" | "forever" | null {
   const command = mac ? e.metaKey : e.ctrlKey;
   if (e.key === "Backspace" && command) return e.altKey ? "forever" : "trash";
-  if (!mac && e.key === "Delete" && !e.ctrlKey && !e.altKey && !e.metaKey) return e.shiftKey ? "forever" : "trash";
+  if (e.key === "Delete" && !e.ctrlKey && !e.altKey && !e.metaKey) return e.shiftKey ? "forever" : "trash";
   return null;
 }
 
-/** Delete shortcuts for the selection, while `enabled`. */
+/**
+ * Delete shortcuts for the selection, while `enabled`. With a dialog, the file
+ * viewer or a menu in front, the keys are not about the rows behind it.
+ */
 export function useTrashShortcuts({
   enabled,
   onTrash,
@@ -41,6 +44,7 @@ export function useTrashShortcuts({
     const mac = isMacPlatform();
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.repeat || isTypingTarget(e.target)) return;
+      if (document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]')) return;
       const action = shortcutAction(e, mac);
       if (!action) return;
       e.preventDefault();

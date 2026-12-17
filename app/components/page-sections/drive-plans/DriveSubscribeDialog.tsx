@@ -72,8 +72,8 @@ const DriveSubscribeDialog: FC<{
       footer={
         <>
           <Button
-            variant="plain"
-            size="compact"
+            variant="secondary"
+            size="xs"
             onClick={onClose}
             disabled={isWriting}
           >
@@ -81,7 +81,7 @@ const DriveSubscribeDialog: FC<{
           </Button>
           <Button
             variant="primary"
-            size="compact"
+            size="xs"
             onClick={onConfirm}
             // Account Balance stays selectable when it cannot cover the
             // plan, so the user sees the shortfall and the Top up link. What

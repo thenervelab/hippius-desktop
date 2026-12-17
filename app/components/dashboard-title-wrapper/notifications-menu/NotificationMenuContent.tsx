@@ -87,10 +87,11 @@ const NotificationMenuContent: React.FC<Props> = ({
   };
 
   const handleReadToggle = async (id: number, unread: boolean) => {
-    if (unread) {
-      await markUnread(id);
-    } else {
-      await markRead(id);
+    try {
+      await (unread ? markUnread(id) : markRead(id));
+    } catch (error) {
+      console.error("Failed to change a notification:", error);
+      toast.error(unread ? "Couldn't mark it as unread" : "Couldn't mark it as read");
     }
   };
 
@@ -102,10 +103,15 @@ const NotificationMenuContent: React.FC<Props> = ({
   // Mirrors the notifications page's "Mark all as read": the atom updates
   // the shared list in place, so the menu stays open and rows settle.
   const handleMarkAllRead = async () => {
-    gift?.readBellItem();
-    await markAllRead();
-    toast.success("All notifications marked as read");
-    refreshUnread();
+    try {
+      gift?.readBellItem();
+      await markAllRead();
+      toast.success("All notifications marked as read");
+    } catch (error) {
+      console.error("Failed to mark all notifications as read:", error);
+      toast.error("Couldn't mark your notifications as read");
+    }
+    void refreshUnread();
   };
 
   return (
@@ -141,7 +147,6 @@ const NotificationMenuContent: React.FC<Props> = ({
             notifications={filteredNotifications}
             onSelectNotification={handleSelect}
             onReadStatusChange={handleReadToggle}
-            onClose={onClose}
           />
         )}
       </div>

@@ -6,6 +6,7 @@ import { handleButtonLink } from "@/app/lib/utils/links";
 import { ArrowUpCircle, ArrowDownCircle, Trash2, MoreVertical } from "lucide-react";
 import TimeAgo from "react-timeago";
 import NotificationContextMenu from "./NotificationContextMenu";
+import { useDeleteNotification } from "./useDeleteNotification";
 import { InView } from "react-intersection-observer";
 import { useRouter } from "next/navigation";
 import BasicMarkdown from "@/components/updater/BasicMarkdown";
@@ -59,6 +60,7 @@ const NotificationDetailView: React.FC<NotificationDetailViewProps> = ({
 }) => {
   const router = useRouter();
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
+  const { remove } = useDeleteNotification(selectedNotification?.id);
   const [currentVersion, setCurrentVersion] = useState<string>("");
 
   useEffect(() => {
@@ -320,9 +322,7 @@ const NotificationDetailView: React.FC<NotificationDetailViewProps> = ({
               isUnread={unread}
               onClose={() => setContextMenu(null)}
               onToggleReadStatus={handleReadStatusToggle}
-              notificationId={id}
-              onArchived={() => setContextMenu(null)}
-              onArchiveStart={() => {}}
+              onDelete={id ? () => void remove() : undefined}
             />
           )}
         </div>

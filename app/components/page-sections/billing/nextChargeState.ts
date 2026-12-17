@@ -14,6 +14,8 @@ import { describeDaysAway } from "@/components/ui/plan-chip/planActionView";
  */
 export type NextChargeView =
   | { kind: "skeleton" }
+  /** The plan could not be read, so whether anything is charged is not known. */
+  | { kind: "unknown" }
   /** No subscription, so nothing recurring. The free tier charges nothing. */
   | { kind: "none" }
   | {
@@ -44,13 +46,17 @@ export function fundingLabelFor(funding: string | null | undefined): string {
 
 export function getNextChargeView(input: {
   showSkeleton: boolean;
+  /** The read failed and nothing is left from an earlier one. */
+  failed?: boolean;
   source: CapacitySource | undefined;
   plan: PlanInfo | null | undefined;
 }): NextChargeView {
   if (input.showSkeleton) return { kind: "skeleton" };
+  // "Nothing is charged" is said only of an account whose plan was read.
+  if (input.failed) return { kind: "unknown" };
+  if (!input.source) return { kind: "skeleton" };
   // Only a subscription charges. The free tier and the no-plan state have
-  // nothing recurring, and an error resolves here too rather than inventing
-  // a charge: the storage card beside it already reports the failure.
+  // nothing recurring.
   if (input.source !== "subscription" || !input.plan) return { kind: "none" };
 
   const plan = input.plan;

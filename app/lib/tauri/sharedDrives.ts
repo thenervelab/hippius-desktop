@@ -44,7 +44,7 @@ export interface DriveMemberInfo {
   role: string;
   /** RFC 3339 timestamp of when the member joined. */
   createdAt: string;
-  /** Display name (hcfs #455); absent when unknown. */
+  /** Display name; absent when unknown. */
   memberName?: string;
   /** Email, only for owner/managers of the same drive. */
   memberEmail?: string;
@@ -61,7 +61,7 @@ export interface DriveMemberInfo {
  */
 export interface DriveMembershipInfo {
   ownerSs58: string;
-  /** Owner display name (hcfs #455); absent when unknown. */
+  /** Owner display name; absent when unknown. */
   ownerName?: string;
   folderHash: string;
   displayLabel: string;
@@ -316,7 +316,7 @@ export interface AccessPanelLink {
   linkAvailable: boolean;
   /**
    * An old `#k=` link (it carries the key itself) that Replace can swap for
-   * a `#i=` link-secret one (hcfs#686). Rust decides; the row shows the
+   * a `#i=` link-secret one. Rust decides; the row shows the
    * "Old invite link" badge and the Replace action on exactly this.
    */
   replaceable?: boolean;
@@ -455,7 +455,7 @@ export interface DriveInviteInfo {
    * invites the server has no provenance for.
    */
   mintedBy: string;
-  /** Minter display name (hcfs #455); absent when unknown. */
+  /** Minter display name; absent when unknown. */
   mintedByName?: string;
   expiresAt: string;
   maxUses: number;
@@ -476,7 +476,7 @@ export interface DriveInviteInfo {
    */
   linkAvailable?: boolean;
   /**
-   * How the link carries its key (hcfs#686): `envelope` (`#i=` link secret),
+   * How the link carries its key: `envelope` (`#i=` link secret),
    * `legacy` (`#k=`, the key itself) or `email`. Absent from older servers.
    */
   linkFormat?: "envelope" | "legacy" | "email";
@@ -582,9 +582,8 @@ export interface InviteReplaceOutcome {
 }
 
 /**
- * Replace an old `#k=` invite link with one that keeps the key off the URL
- * (hcfs#686): same drive or folder, same role, the time and uses the old one
- * had left. Rust revokes the old link after the new one is stored.
+ * Replace an old `#k=` invite link with one that keeps the key off the URL:
+ * same drive or folder, same role, the time and uses the old one had left. Rust revokes the old link after the new one is stored.
  */
 export async function replaceDriveInvite(
   label: string,

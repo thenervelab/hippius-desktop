@@ -1,7 +1,8 @@
 # Release channels
 
 Hippius Desktop ships from **one repository** — `thenervelab/hippius-desktop` —
-on three lanes, promoted by squash at each hop:
+on three lanes, merged from `staging` to `beta` and squashed from `beta` to
+`main` ([why](#staging--beta-is-a-merge-beta--main-is-a-squash)):
 
 ```
 staging (internal) -> beta (public opt-in) -> main (production)
