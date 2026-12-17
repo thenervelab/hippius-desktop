@@ -32,7 +32,11 @@ export default function FilesToolbar({
 }) {
   return (
     <>
-      <StorageStateList storageUsed={storage} storageLabel={storageLabel} numberOfFiles={fileCount} />
+      {/* The figures give way first (a side panel is open): the filters and the
+          view switch then stay on the title's line. */}
+      <div className="hidden @[700px]:contents">
+        <StorageStateList storageUsed={storage} storageLabel={storageLabel} numberOfFiles={fileCount} />
+      </div>
       {filters ? <FilterPills {...filters} /> : null}
       <ViewModeToggle viewMode={viewMode} setViewMode={onViewModeChange} />
     </>

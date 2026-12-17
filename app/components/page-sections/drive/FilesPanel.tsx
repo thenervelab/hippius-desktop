@@ -57,7 +57,7 @@ export default function FilesPanel({
         className,
       )}
     >
-      <div className="relative shrink-0">
+      <div className="relative shrink-0 @container">
         <div
           className={cn(
             "flex min-h-[51px] min-w-0 flex-wrap items-center gap-x-3 gap-y-2 pb-2.5 pt-[9px] pl-[19px] pr-[9px]",
