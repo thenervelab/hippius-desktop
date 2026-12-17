@@ -307,6 +307,9 @@ html {
   --drive-usage-desktop: #3167dd;
   --drive-usage-web: #12a594;
   --drive-usage-mobile: #8b5cf6;
+  /* Upload sources: files whose app was never recorded. A mid grey, so it
+     never reads as the room left (--drive-usage-free). */
+  --drive-usage-other: #a3a3a3;
 
   /* Charts */
   --drive-chart-bar: #b5c3e4;
@@ -461,6 +464,7 @@ html {
   /* Black glyphs vanish on a dark surface. */
   --drive-type-svg: #e3e3e3;
   --drive-usage-free: #494949;
+  --drive-usage-other: #616161;
 
   --drive-chart-bar: #2b3a5c;
   --drive-chart-active: #618ce8;
