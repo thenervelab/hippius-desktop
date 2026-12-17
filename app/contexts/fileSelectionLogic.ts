@@ -8,21 +8,17 @@ import { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
  * two different locations distinct.
  */
 export const selectionKey = (file: FormattedUserFile): string => {
-  const name = file.actualFileName ?? file.name;
-  if (file.isFolder) {
-    const parent = file.parentRelativePath ?? "";
-    return `folder:${file.label ?? ""}::${parent ? `${parent}/` : ""}${name}`;
-  }
-  return `file:${file.label ?? ""}::${name}`;
+  return `${file.isFolder ? "folder" : "file"}:${file.label ?? ""}::${selectionPath(file)}`;
 };
 
 /**
  * The drive-relative path of a row. A file's `actualFileName` is that path; a
- * folder carries its own name there and where it lies in `parentRelativePath`.
+ * folder carries its own name there and where it lies in `parentRelativePath`,
+ * or its whole path already, on a list of folders from many places (Starred).
  */
 export function selectionPath(file: FormattedUserFile): string {
   const name = file.actualFileName ?? file.name;
-  const parent = file.isFolder ? (file.parentRelativePath ?? "") : "";
+  const parent = file.isFolder && !name.includes("/") ? (file.parentRelativePath ?? "") : "";
   return parent ? `${parent}/${name}` : name;
 }
 

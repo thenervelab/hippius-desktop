@@ -15,7 +15,7 @@ import CaptureInsightsPanel from "./CaptureInsightsPanel";
 import InsightsPanelFor from "./InsightsPanelFor";
 
 /**
- * The console's Insights width. Wider than File Details' 305 and Manage
+ * The console's Insights width. Wider than Manage
  * access's 360: it holds lists, charts, a row of numbers and up to five
  * tabs with their counts in one row.
  */
@@ -41,7 +41,7 @@ export {
 /**
  * The owner's Insights for one link, opened from Shared Links, a row on the
  * Captures page or the capture card (`insightsSheetAtom`). A right-side
- * panel in the same slot as File Details and Manage access (`SidePanel`),
+ * panel in the same slot as Manage access (`SidePanel`),
  * mounted once beside the page in `ResponsiveContent`, so it opens over
  * whatever page is showing. Every number, and whether it is locked, comes
  * from Rust.

@@ -37,6 +37,9 @@ const LAYER_CLASSES = {
   top: { backdrop: "z-raised-top", card: "z-raised-top" },
 } as const;
 
+/** The grey line under a heading, which does not end in one stray word. */
+const LEAD = "text-body-03 text-drive-text-muted [text-wrap-style:pretty]";
+
 export interface DialogProps {
   open: boolean;
   onClose: () => void;
@@ -225,20 +228,20 @@ export default function Dialog({
                   </RadixDialog.Title>
                   {subtitle ? (
                     <RadixDialog.Description asChild>
-                      <div className="min-w-0 text-body-03 text-drive-text-muted">{subtitle}</div>
+                      <div className={cn("min-w-0", LEAD)}>{subtitle}</div>
                     </RadixDialog.Description>
                   ) : null}
                 </div>
               </div>
             ) : header === "band" ? (
-              <div className="flex shrink-0 items-center gap-4 border-b border-drive-border px-4 py-3 shadow-inset-bevel">
+              <div className="flex shrink-0 items-center gap-4 border-b border-drive-border px-[15px] py-[11px] shadow-inset-bevel">
                 <div className="flex min-w-0 flex-1 flex-col gap-1">
                   <RadixDialog.Title className="min-w-0 truncate text-body-02 text-drive-text">
                     {title}
                   </RadixDialog.Title>
                   {subtitle ? (
                     <RadixDialog.Description asChild>
-                      <div className="min-w-0 text-body-03 text-drive-text-muted">{subtitle}</div>
+                      <div className={cn("min-w-0", LEAD)}>{subtitle}</div>
                     </RadixDialog.Description>
                   ) : null}
                 </div>
@@ -260,7 +263,7 @@ export default function Dialog({
                   </RadixDialog.Title>
                   {subtitle ? (
                     <RadixDialog.Description asChild>
-                      <div className="min-w-0 text-body-03 text-drive-text-muted">{subtitle}</div>
+                      <div className={cn("min-w-0", LEAD)}>{subtitle}</div>
                     </RadixDialog.Description>
                   ) : null}
                 </div>
@@ -279,19 +282,26 @@ export default function Dialog({
                 // A message reads as one block with its heading; a form stands off it.
                 header === "start" && !description ? "pt-6" : "pt-3",
                 footer && header !== "band" ? "pb-6" : "pb-3",
-                header === "band" && "gap-3",
+                // The design measures from the card's outside: its line is one of the 12.
+                header === "band" && "gap-3 px-[11px]",
+                header === "band" && !footer && "pb-[11px]",
                 bodyClassName,
               )}
             >
               {description ? (
                 <RadixDialog.Description asChild>
-                  <div className="text-body-03 text-drive-text-muted">{description}</div>
+                  <div className={LEAD}>{description}</div>
                 </RadixDialog.Description>
               ) : null}
               {children}
             </div>
             {footer ? (
-              <div className="flex shrink-0 flex-wrap items-center justify-end gap-2.5 px-3 pb-3">
+              <div
+                className={cn(
+                  "flex shrink-0 flex-wrap items-center justify-end gap-2.5 px-3 pb-3",
+                  header === "band" && "px-[11px] pb-[11px]",
+                )}
+              >
                 {footer}
               </div>
             ) : null}

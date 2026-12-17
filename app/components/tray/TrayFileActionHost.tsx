@@ -16,6 +16,8 @@ import {
 } from "@/app/lib/tray/trayRowActions";
 import { driveFolderRoute } from "@/app/lib/routes";
 import { capturesDriveFromStatus, capturesPageRoute, type CapturesDrive } from "@/app/lib/drive/syncQueueLocation";
+import { refuseUnclearDrive, storeUnclearDrives, withClearDrives } from "@/app/lib/drive/unclearDrive";
+import { useUnclearDrives } from "@/app/lib/hooks/useUnclearDrives";
 import { getCaptureDriveStatus } from "@/app/lib/tauri/capture";
 import { downloadFile } from "@/app/lib/utils/downloadFile";
 import {
@@ -77,6 +79,13 @@ export default function TrayFileActionHost() {
   const memberDriveLabels = useMemberDriveLabels();
   const writableMemberDriveLabels = useWritableMemberDriveLabels();
 
+  // Left for the popover, which may not ask for the drives itself.
+  const unclearDrives = useUnclearDrives();
+  useEffect(() => {
+    storeUnclearDrives(unclearDrives);
+    return () => storeUnclearDrives(new Set());
+  }, [unclearDrives]);
+
   // The file on screen and the list its arrows and thumbnail rail walk:
   // the popover tab it was opened from, else the file alone.
   const [preview, setPreview] = useState<{
@@ -109,7 +118,9 @@ export default function TrayFileActionHost() {
   );
 
   const handle = useCallback(
-    ({ action, file, siblings }: TrayFileActionRequest) => {
+    ({ action, file: asked, siblings }: TrayFileActionRequest) => {
+      const [file] = withClearDrives([asked], unclearDrives);
+      if (refuseUnclearDrive(file)) return;
       switch (action) {
         case "show-in-drive": {
           const at = trayDriveLocation(file);
@@ -138,7 +149,7 @@ export default function TrayFileActionHost() {
           return;
         }
         case "preview":
-          setPreview({ file, list: siblings ?? [file] });
+          setPreview({ file, list: withClearDrives(siblings ?? [file], unclearDrives) });
           return;
         case "download":
           void downloadFile(file, polkadotAddress ?? "");
@@ -170,6 +181,7 @@ export default function TrayFileActionHost() {
     },
     [
       openRowFolder,
+      unclearDrives,
       polkadotAddress,
       shareEnabled,
       insightsEnabled,

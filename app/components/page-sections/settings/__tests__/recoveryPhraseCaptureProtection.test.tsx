@@ -156,7 +156,7 @@ describe("RecoveryPhraseSettings capture protection", () => {
     await settle();
     expect(protectCalls()).toEqual([true]);
 
-    fireEvent.click(screen.getByRole("button", { name: "I Have Written It Down" }));
+    fireEvent.click(screen.getByRole("button", { name: "I have written it down" }));
     await settle();
     expect(protectCalls()).toEqual([true, false]);
   });

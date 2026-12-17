@@ -3,13 +3,11 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { toast } from "sonner";
 import {
-  ArrowRight,
   Check,
   Copy,
   Download,
   Eye,
   EyeOff,
-  OctagonAlert,
   X,
 } from "lucide-react";
 
@@ -30,11 +28,10 @@ interface MnemonicBackupDialogProps {
 const MIN_PASSWORD_LENGTH = 8;
 
 const SECURITY_TIPS: { icon: IconComponent; text: string }[] = [
-  { icon: Icons.Pencil, text: "Write it on paper. Never take a digital photo" },
-  { icon: Icons.LockClosed, text: "Store in a fireproof and waterproof safe" },
-  { icon: Icons.EyeOutline, text: "Never share it with anyone, including support staff" },
-  { icon: Icons.Files, text: "Keep copies in multiple secure locations" },
-  { icon: Icons.TriangleAlert, text: "Never store in email, cloud storage, or screenshots" },
+  { icon: Icons.Pencil, text: "Write it on paper and keep it somewhere safe" },
+  { icon: Icons.Files, text: "Keep a second copy in another place" },
+  { icon: Icons.EyeOutline, text: "Never share it, not even with support" },
+  { icon: Icons.TriangleAlert, text: "Never keep it in email, cloud storage or a photo" },
 ];
 
 type Step = 1 | 2;
@@ -47,7 +44,7 @@ function StepIndicator({
   onSelect: (step: Step) => void;
 }) {
   return (
-    <span className="flex items-center gap-2">
+    <span className="-mt-1 mb-1 flex items-center gap-2">
       {([1, 2] as const).map((s) => {
         const active = s === current;
         return (
@@ -57,13 +54,15 @@ function StepIndicator({
             aria-label={`Go to step ${s}`}
             aria-current={active ? "step" : undefined}
             onClick={() => onSelect(s)}
-            className={cn(
-              "h-1 w-8 rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent/40",
-              active
-                ? "bg-drive-accent"
-                : "bg-drive-nav-active hover:bg-drive-text-subtle"
-            )}
-          />
+            className="group flex h-6 items-center rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent/40"
+          >
+            <span
+              className={cn(
+                "h-1 w-8 rounded-full transition-colors",
+                active ? "bg-drive-accent" : "bg-drive-nav-active group-hover:bg-drive-text-subtle",
+              )}
+            />
+          </button>
         );
       })}
     </span>
@@ -204,7 +203,11 @@ export function MnemonicBackupDialog({
       title={step === 1 ? "Secure your recovery seed" : "Your recovery seed"}
       eyebrow={<StepIndicator current={step} onSelect={goToStep} />}
       layer="gate"
-      size="lg"
+      description={
+        step === 1
+          ? `These ${words.length} words are the only way back into your account and your encrypted files. Anyone who has them has both.`
+          : "Write down each word in order. Hide the words again when you are done."
+      }
     >
       <div
         key={step}
@@ -249,53 +252,22 @@ function Step1Warning({
   onNext: () => void;
 }) {
   return (
-    <>
-      <p className="mb-4 text-body-03 text-drive-text-muted">
-        Your recovery seed is the only way to restore access to your account
-        and encrypted files.
+    <div className="flex flex-col gap-4">
+      <ul className="divide-y divide-drive-border rounded-lg border border-drive-border bg-drive-surface">
+        {tips.map(({ icon: Icon, text }) => (
+          <li key={text} className="flex items-center gap-2.5 px-3 py-2.5 text-body-03 text-drive-text">
+            <Icon className="size-4 shrink-0 text-drive-icon" />
+            {text}
+          </li>
+        ))}
+      </ul>
+      <p className="text-body-04 text-drive-text-muted">
+        Make sure nobody else can see your screen.
       </p>
-
-      <div className="flex flex-col gap-4">
-        <div className="flex flex-col gap-2">
-          {tips.map(({ icon: Icon, text }, i) => (
-            <div
-              key={i}
-              className="flex items-center gap-3 rounded-lg border border-drive-border bg-drive-muted p-3"
-            >
-              <Icon className="size-4 flex-shrink-0 text-drive-icon" />
-              <span className="text-body-03 text-drive-text">
-                {text}
-              </span>
-            </div>
-          ))}
-        </div>
-
-        <div className="flex flex-col gap-1.5">
-          <div className="flex items-center gap-1.5">
-            <OctagonAlert className="size-4 text-drive-warning" />
-            <p className="text-body-03 text-drive-text">
-              Important
-            </p>
-          </div>
-          <div className="flex items-start gap-2">
-            <ArrowRight className="mt-0.5 size-4 flex-shrink-0 text-drive-text-subtle" />
-            <p className="text-body-03 text-drive-text-muted">
-              Make sure no one is watching your screen before proceeding.
-              Anyone with these words gains full access to your account and
-              files.
-            </p>
-          </div>
-        </div>
-
-        <Button
-          variant="primary"
-          size="gate"
-          onClick={onNext}
-        >
-          I understand, show my recovery seed
-        </Button>
-      </div>
-    </>
+      <Button variant="primary" size="gate" onClick={onNext}>
+        Show my recovery seed
+      </Button>
+    </div>
   );
 }
 
@@ -342,168 +314,134 @@ function Step2Reveal({
     encryptPassword !== encryptConfirm;
 
   return (
-    <>
-      <p className="mb-4 text-body-03 text-drive-text-muted">
-        Write down each word in order and store it somewhere safe.
-      </p>
-
-      <div className="flex flex-col gap-4">
-        {/* Word grid */}
-        <div className="relative rounded-lg border border-drive-border bg-drive-muted p-4">
-          <div
-            className={cn(
-              "grid grid-cols-3 gap-2 transition-all duration-200",
-              !showMnemonic && "blur-md select-none"
-            )}
-          >
-            {words.map((word, index) => (
-              <div
-                key={index}
-                className="flex items-center gap-2 rounded-md border border-drive-border bg-drive-surface px-3 py-2"
-              >
-                <span className="w-5 text-right font-mono text-body-04 text-drive-text-muted">
-                  {index + 1}.
-                </span>
-                <span className="text-body-03 text-drive-text">
-                  {word}
-                </span>
-              </div>
-            ))}
-          </div>
-
-          {!showMnemonic && (
-            <button
-              type="button"
-              onClick={onToggleShow}
-              className="absolute inset-0 flex items-center justify-center rounded-lg bg-drive-muted/60"
-            >
-              <div className="flex items-center gap-2 rounded-md border border-drive-border bg-drive-surface px-4 py-2">
-                <EyeOff className="size-4 text-drive-icon" />
-                <span className="text-body-03 text-drive-text">
-                  Hidden
-                </span>
-              </div>
-            </button>
+    <div className="flex flex-col gap-4">
+      {/* Word grid */}
+      <div className="relative rounded-lg border border-drive-border bg-drive-muted p-2">
+        <div
+          className={cn(
+            "grid grid-cols-3 gap-2 transition-all duration-200",
+            !showMnemonic && "blur-md select-none"
           )}
-        </div>
-
-        {/* Action row */}
-        <div className="flex flex-wrap gap-2">
-          <Button
-            variant="secondary"
-            size="compact"
-            onClick={onToggleShow}
-          >
-            {showMnemonic ? (
-              <>
-                <EyeOff className="size-4" /> Hide
-              </>
-            ) : (
-              <>
-                <Eye className="size-4" /> Show
-              </>
-            )}
-          </Button>
-          <Button
-            variant="secondary"
-            size="compact"
-            onClick={onCopy}
-          >
-            {copied ? (
-              <>
-                <Check className="size-4 text-drive-success" /> Copied
-              </>
-            ) : (
-              <>
-                <Copy className="size-4" /> Copy
-              </>
-            )}
-          </Button>
-          {!backupCreated && (
-            <Button
-              variant="secondary"
-              size="compact"
-              onClick={onToggleEncryptForm}
+        >
+          {words.map((word, index) => (
+            <div
+              key={index}
+              className="flex items-center gap-1.5 rounded-md border border-drive-border bg-drive-surface px-2 py-1.5"
             >
-              {showEncryptForm ? (
-                <>
-                  <X className="size-4" /> Close Download
-                </>
-              ) : (
-                <>
-                  <Download className="size-4" /> Download Encrypted Backup
-                </>
-              )}
-            </Button>
-          )}
-          {backupCreated && (
-            <div className="flex items-center gap-2 px-3 py-2 text-body-03 text-drive-success">
-              <Check className="size-4" /> Encrypted backup saved
+              <span className="w-5 shrink-0 text-right font-mono text-body-04 text-drive-text-muted">
+                {index + 1}.
+              </span>
+              <span className="text-body-03 text-drive-text">
+                {word}
+              </span>
             </div>
-          )}
+          ))}
         </div>
 
-        {/* Inline encrypt form — inline (no card wrapper) per Figma */}
-        {showEncryptForm && (
-          <div className="flex flex-col gap-3">
-            <p className="text-body-03 text-drive-text-muted">
-              Encrypt your recovery seed with a password and save it as a
-              file.
-            </p>
-            <Input
-              type="password"
-              autoComplete="new-password"
-              placeholder="Create Password"
-              value={encryptPassword}
-              onChange={(e) => onEncryptPasswordChange(e.target.value)}
-            />
-            <Input
-              type="password"
-              autoComplete="new-password"
-              placeholder="Confirm Password"
-              value={encryptConfirm}
-              onChange={(e) => onEncryptConfirmChange(e.target.value)}
-            />
-            {passwordsMismatch && (
-              <p className="text-body-04 text-drive-danger">Passwords do not match</p>
+        {!showMnemonic && (
+          <button
+            type="button"
+            onClick={onToggleShow}
+            className="absolute inset-0 flex items-center justify-center rounded-lg bg-drive-muted/60"
+          >
+            <span className="flex h-[30px] items-center gap-1.5 rounded-md border border-drive-border bg-drive-surface px-3 text-body-03 text-drive-text">
+              <Eye aria-hidden className="size-4 text-drive-icon" />
+              Show the words
+            </span>
+          </button>
+        )}
+      </div>
+
+      {/* Action row */}
+      <div className="flex flex-wrap gap-2">
+        {/* While they are hidden, the button over the words shows them. */}
+        {showMnemonic && (
+          <Button variant="secondary" size="xs" onClick={onToggleShow}>
+            <EyeOff className="size-4" /> Hide
+          </Button>
+        )}
+        <Button
+          variant="secondary"
+          size="xs"
+          onClick={onCopy}
+        >
+          {copied ? (
+            <>
+              <Check className="size-4 text-drive-success" /> Copied
+            </>
+          ) : (
+            <>
+              <Copy className="size-4" /> Copy
+            </>
+          )}
+        </Button>
+        {!backupCreated && (
+          <Button
+            variant="secondary"
+            size="xs"
+            onClick={onToggleEncryptForm}
+          >
+            {showEncryptForm ? (
+              <>
+                <X className="size-4" /> Cancel download
+              </>
+            ) : (
+              <>
+                <Download className="size-4" /> Encrypted file
+              </>
             )}
-            <Button
-              variant="primary"
-              size="compact"
-              onClick={onEncryptedBackup}
-              disabled={!passwordsValid || isCreatingBackup}
-              loading={isCreatingBackup}
-              className="self-start"
-            >
-              {isCreatingBackup ? "Encrypting..." : "Encrypt & Save"}
-            </Button>
+          </Button>
+        )}
+        {backupCreated && (
+          <div className="flex items-center gap-1.5 text-body-03 text-drive-success">
+            <Check className="size-4" /> Encrypted file saved
           </div>
         )}
-
-        <div className="flex flex-col gap-1.5">
-          <div className="flex items-center gap-1.5">
-            <OctagonAlert className="size-4 text-drive-warning" />
-            <p className="text-body-03 text-drive-text">
-              Important
-            </p>
-          </div>
-          <div className="flex items-start gap-2">
-            <ArrowRight className="mt-0.5 size-4 flex-shrink-0 text-drive-text-subtle" />
-            <p className="text-body-03 text-drive-text-muted">
-              Anyone with these words can take over your account. Hide the
-              screen once you&apos;re done.
-            </p>
-          </div>
-        </div>
-
-        <Button
-          variant="primary"
-          size="gate"
-          onClick={onConfirm}
-        >
-          I Have Written It Down
-        </Button>
       </div>
-    </>
+
+      {showEncryptForm && (
+        <div className="flex flex-col gap-3">
+          <p className="text-body-04 text-drive-text-muted">
+            Saves your recovery seed as a file only this password can open.
+          </p>
+          <Input
+            type="password"
+            fieldSize="gate"
+            autoComplete="new-password"
+            label="Password for the file"
+            placeholder={`At least ${MIN_PASSWORD_LENGTH} characters`}
+            value={encryptPassword}
+            onChange={(e) => onEncryptPasswordChange(e.target.value)}
+          />
+          <Input
+            type="password"
+            fieldSize="gate"
+            autoComplete="new-password"
+            label="Confirm password"
+            value={encryptConfirm}
+            onChange={(e) => onEncryptConfirmChange(e.target.value)}
+            error={passwordsMismatch ? "Passwords do not match" : undefined}
+          />
+          <Button
+            variant="secondary"
+            size="xs"
+            onClick={onEncryptedBackup}
+            disabled={!passwordsValid || isCreatingBackup}
+            loading={isCreatingBackup}
+            className="self-start"
+          >
+            {isCreatingBackup ? "Encrypting..." : "Save encrypted file"}
+          </Button>
+        </div>
+      )}
+
+      <Button
+        variant="primary"
+        size="gate"
+        onClick={onConfirm}
+      >
+        I have written it down
+      </Button>
+    </div>
   );
 }

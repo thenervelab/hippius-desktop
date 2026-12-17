@@ -17,9 +17,10 @@ export const inputFieldControlClassName =
 export const inputFieldCompactShellClassName =
   "flex h-10 w-full items-center gap-2 overflow-hidden rounded-field border border-drive-border bg-drive-surface px-2.5 shadow-inset-bevel transition-[border-color,box-shadow] duration-200 focus-within:border-drive-accent focus-within:shadow-[inset_0_2px_0_0_var(--drive-bevel),0_0_0_3px_color-mix(in_srgb,var(--drive-accent)_15%,transparent)]";
 
-/** Per size, over the classes above: Figma's 34px dialog field and its 40px gate field. */
+/** Per size, over the classes above: a 34px field in a row, Figma's 38px dialog field and its 40px gate field. */
 const FIELD_SIZE_CLASSES = {
   compact: { shell: "h-[34px] px-2", control: "text-body-04" },
+  dialog: { shell: "h-[38px] rounded-panel px-2", control: "text-body-03" },
   gate: { shell: "", control: "" },
 } as const;
 
@@ -33,10 +34,11 @@ export interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> 
   wrapperClassName?: string;
   /**
    * `default` is the tall 54px field the existing forms use. `compact` is the
-   * redesign's 34px field, for panels and dialogs; `gate` the 40px field of
+   * redesign's 34px field, for a row or a panel; `dialog` its 38px field in a
+   * dialog; `gate` the 40px field of
    * a signed-out gate card.
    */
-  fieldSize?: "default" | "compact" | "gate";
+  fieldSize?: "default" | "compact" | "dialog" | "gate";
   /** A label above the field, tied to it by id. */
   label?: React.ReactNode;
   /**
@@ -72,7 +74,7 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
     const ariaDescribedBy =
       [ariaDescribedByProp, errorId].filter(Boolean).join(" ") || undefined;
     const isInvalid = ariaInvalid === true || ariaInvalid === "true";
-    const compact = fieldSize === "compact" || fieldSize === "gate";
+    const compact = fieldSize !== "default";
     const sized = fieldSize === "default" ? null : FIELD_SIZE_CLASSES[fieldSize];
 
     const field = (

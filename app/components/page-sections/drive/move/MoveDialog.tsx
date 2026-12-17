@@ -257,7 +257,7 @@ export default function MoveDialog({
               type="button"
               aria-label={`Drive: ${here.name}`}
               disabled={naming}
-              className="flex h-[34px] w-full min-w-0 items-center justify-between gap-2 rounded-field border border-drive-border bg-drive-surface px-2 text-body-04 text-drive-text-menu shadow-inset-bevel outline-none focus-visible:ring-2 focus-visible:ring-drive-accent/40 disabled:cursor-not-allowed disabled:opacity-60"
+              className="flex h-[38px] w-full min-w-0 items-center justify-between gap-2 rounded-panel border border-drive-border bg-drive-surface px-2 text-body-03 text-drive-text-menu shadow-inset-bevel outline-none focus-visible:ring-2 focus-visible:ring-drive-accent/40 disabled:cursor-not-allowed disabled:opacity-60"
             >
               <span className="flex min-w-0 items-center gap-2">
                 <HardDrive aria-hidden className="size-4 shrink-0 text-drive-icon" />
@@ -291,7 +291,7 @@ export default function MoveDialog({
 
       {/* Only this level: there is no folder search across the drive. */}
       <Input
-        fieldSize="compact"
+        fieldSize="dialog"
         type="search"
         value={filter}
         onChange={(e) => setFilter(e.target.value)}
@@ -359,7 +359,7 @@ export default function MoveDialog({
           <li className="flex flex-col gap-1 pb-1">
             <Input
               autoFocus
-              fieldSize="compact"
+              fieldSize="dialog"
               value={newName}
               placeholder="Untitled folder"
               aria-label="New folder name"

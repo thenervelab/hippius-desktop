@@ -11,11 +11,8 @@ import { fileDetailsPanelAtom } from "@/app/lib/global-atoms/fileDetailsAtoms";
 import { driveAtFolderListAtom } from "@/app/lib/global-atoms/driveViewAtoms";
 
 const FilesPage: FC = () => {
-  // The inline FileDetailsPanel is mounted at the layout level
-  // (ResponsiveContent) so it stays pinned to the available screen height
-  // instead of scrolling with the page. We just need to clear the panel
-  // atom on unmount so a selection from this page doesn't bleed into other
-  // routes if the user navigates away with the panel still open.
+  // File details is one dialog for the whole layout; one opened from this page
+  // closes when the page does.
   const setFileDetails = useSetAtom(fileDetailsPanelAtom);
 
   // The header stands over the list of folders only: inside a drive the

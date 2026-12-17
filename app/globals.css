@@ -2,6 +2,14 @@
 @tailwind components;
 @tailwind utilities;
 
+/* No line of text ends in one stray word where the webview can avoid it. The
+   longhand: `text-wrap` would also undo a `nowrap` from above. */
+@layer base {
+  p {
+    text-wrap-style: pretty;
+  }
+}
+
 /* Fixed root font-size. App-wide scaling is handled by the native webview's
    page zoom (Cmd/Ctrl +/-, see app/lib/hooks/useZoom.ts), which scales px and
    rem uniformly and reflows the viewport. Keeping the root constant makes
@@ -508,6 +516,29 @@ html {
 
   &::-webkit-scrollbar-track {
     margin-top: 36px;
+  }
+}
+
+/* The row or card the arrow keys are on (`lib/selection/RowSelection.tsx` sets
+   the attribute). A table row's cells cover its outline, so they draw it. */
+[data-row-keys] [data-row-key]:focus:not(tr) {
+  outline: 2px solid var(--drive-accent);
+}
+[data-row-keys] tr[data-row-key]:focus > td {
+  --ring: var(--drive-accent);
+  box-shadow:
+    inset 0 1.5px var(--ring),
+    inset 0 -1.5px var(--ring);
+
+  &:first-child {
+    box-shadow:
+      inset 1.5px 1.5px var(--ring),
+      inset 1.5px -1.5px var(--ring);
+  }
+  &:last-child {
+    box-shadow:
+      inset -1.5px 1.5px var(--ring),
+      inset -1.5px -1.5px var(--ring);
   }
 }
 

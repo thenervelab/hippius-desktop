@@ -38,7 +38,7 @@ export default function MoveCard({
       aria-label={selected ? `${file.name}, selected` : file.name}
       className={cn(
         className,
-        "rounded-[10px] outline-none focus-visible:bg-drive-muted",
+        "rounded-[10px] outline-none",
         move.isDragging && "opacity-50",
         rowDropClass(move.dropState, move.groupRole),
       )}
