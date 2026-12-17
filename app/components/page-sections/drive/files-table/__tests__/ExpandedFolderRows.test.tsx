@@ -70,6 +70,8 @@ const show = () =>
             orderedColumnIds={["name", "size", "date_uploaded", "actions"]}
             createTableItems={() => []}
             onSelectFile={vi.fn()}
+            onOpenRow={vi.fn()}
+            renameRow={() => undefined}
           />
         </tbody>
       </table>

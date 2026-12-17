@@ -70,11 +70,9 @@ const PROGRESS_BUCKET = 1;
  * `path` is the unique sync-root-relative identity, so it is matched first
  * (normalized, since the snapshot side can carry a leading slash the server
  * side trims). The basename fallback exists for rows that only know their
- * display name, but it binds ONLY on a unique match: two in-flight files
- * sharing a basename in different folders previously made a row latch onto the
- * wrong file's progress (and look "stuck" because completion landed on the
- * sibling). 0 or >1 matches now yield no live progress — a blank badge is
- * correct, another file's percent is not. `label` scopes both passes when known
+ * display name, but it binds ONLY on a unique match. Two in-flight files can
+ * share a basename in different folders: a blank badge is then correct,
+ * another file's percent is not. `label` scopes both passes when known
  * so same-path-different-drive can't collide.
  */
 export function findLiveFileMatch(

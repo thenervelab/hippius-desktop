@@ -14,7 +14,7 @@ interface DriveGateProps {
   viewMode: "list" | "card";
   /** The drive table's Added by column, so the skeleton lines up with it. */
   showUploadedBy: boolean;
-  /** The file list could not be read at all. */
+  /** The file list could not be read, and none was loaded before. */
   error: unknown;
   onRetry: () => void;
   isStorageFull: boolean;
@@ -64,11 +64,6 @@ export default function DriveGate({
     );
   }
   if (error && !isNested) {
-    // `useUserFiles` exposes a terminal error (after TanStack Query's
-    // retry budget is exhausted or the 15 s wall-clock cap in the
-    // query fires). Without an explicit branch here the page stayed
-    // blank with only the reauth banner at the top, which the user
-    // reported as "loads indefinitely without displaying any content".
     return <FilesLoadError error={error} onRetry={onRetry} />;
   }
   if (

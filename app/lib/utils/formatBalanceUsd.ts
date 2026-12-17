@@ -9,16 +9,12 @@
  *
  * BigInt throughout, never `Number(planck) / 1e18`: realistic balances exceed
  * `Number.MAX_SAFE_INTEGER`, so the float path rounds to the nearest double
- * before it rounds to cents (audit R-26 / W-21, same reason as
- * `formatPlanckToHip`). Here the cents are derived exactly and only the final
+ * before it rounds to cents. Here the cents are derived exactly and only the final
  * cent is rounded, half-up, which is what the console's balance does too, so
  * the two apps cannot quote the same account a cent apart.
  *
  * Display only. The authoritative affordability gate is Rust's
  * `check_action_eligibility`, reached through `useCreditCheck`.
- *
- * `formatPlanckToHip` keeps its own shape for the wallet, where the figure
- * sits beside on-chain amounts and the extra precision is the point.
  */
 
 import { parseUnitsToBase } from "./planckUnits";

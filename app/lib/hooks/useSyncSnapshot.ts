@@ -4,13 +4,13 @@ import { useEffect } from "react";
 import { atom, useAtomValue, useSetAtom } from "jotai";
 import { selectAtom } from "jotai/utils";
 import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
 import {
   EMPTY_SNAPSHOT,
   type FileAction,
   type SyncSnapshot,
 } from "../types/syncSnapshot";
 import { errorMessage } from "../utils/errorUtils";
+import { onTauriEvent } from "../utils/tauriListeners";
 
 export const snapshotAtom = atom<SyncSnapshot>(EMPTY_SNAPSHOT);
 
@@ -113,25 +113,11 @@ export function useSyncSnapshotListener() {
         console.error("[SyncSnapshot] Failed to get initial snapshot:", errorMessage(err));
       });
 
-    let unsubFn: (() => void) | null = null;
-
-    listen<SyncSnapshot>("sync_progress_snapshot", (e) => {
-      if (!cancelled) setSnapshot(e.payload);
-    })
-      .then((unsub) => {
-        if (cancelled) {
-          unsub();
-        } else {
-          unsubFn = unsub;
-        }
-      })
-      .catch((err: unknown) => {
-        console.error("[SyncSnapshot] Failed to listen:", errorMessage(err));
-      });
+    const stop = onTauriEvent<SyncSnapshot>("sync_progress_snapshot", (e) => setSnapshot(e.payload));
 
     return () => {
       cancelled = true;
-      unsubFn?.();
+      stop();
     };
   }, [setSnapshot]);
 }
