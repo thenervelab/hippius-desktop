@@ -111,9 +111,29 @@ vi.mock("@/app/components/page-sections/drive/FolderUploadDialog", () => ({
     ) : null,
 }));
 
+vi.mock("@/app/components/page-sections/drive/FolderToFolderUploadDialog", () => ({
+  default: (props: { open: boolean; initialFolderPath?: string; subFolderPath?: string; syncBasePath?: string; driveLabel?: string | null }) =>
+    props.open ? (
+      <div
+        role="dialog"
+        aria-label="Upload Folder Into"
+        data-path={props.initialFolderPath}
+        data-folder={props.subFolderPath}
+        data-base={props.syncBasePath}
+        data-drive={props.driveLabel ?? ""}
+      />
+    ) : null,
+}));
+
 import OsDropHost, { NO_DRIVE_FOR_DROP } from "../OsDropHost";
 import { requestUploadPicker } from "@/app/lib/drive/uploadDialogRequest";
-import { claimOsDrops, registerOsDropTarget, type OsDropTarget } from "@/app/lib/drive/osDrop";
+import {
+  claimOsDrops,
+  destinationIntoFolder,
+  registerOsDropTarget,
+  type OsDropDestination,
+  type OsDropTarget,
+} from "@/app/lib/drive/osDrop";
 import { setInAppDragActive } from "@/app/lib/drive-move/inAppDrag";
 import { parkTrayDrop } from "@/app/lib/tray/trayDrop";
 import { driveStatusesAtom, type DriveEntry } from "@/app/lib/global-atoms/unpinAtoms";
@@ -527,3 +547,81 @@ describe("files dropped on the tray popover", () => {
     );
   });
 });
+
+// As on drive.hippius.com: a folder row lights while files are dragged over
+// it and takes them, into that folder of the same drive.
+describe("files dropped on a folder row", () => {
+  let row: HTMLElement;
+  const realFromPoint = document.elementFromPoint;
+  beforeEach(() => {
+    row = document.createElement("div");
+    row.setAttribute("data-os-drop-folder", "Projects/Website");
+    const name = document.createElement("span");
+    row.appendChild(name);
+    document.body.appendChild(row);
+    document.elementFromPoint = () => name;
+  });
+  afterEach(() => {
+    row.remove();
+    document.elementFromPoint = realFromPoint;
+  });
+  const inDrive = (destination: OsDropDestination, more: Partial<OsDropTarget> = {}): OsDropTarget => ({
+    destination,
+    name: "Hippius",
+    intoFolder: (path) => destinationIntoFolder(destination, path, "/Users/me/Hippius"),
+    ...more,
+  });
+
+  it("lights the row and names its folder while the drag is over it", async () => {
+    onView(inDrive({ kind: "local", label: "default" }));
+    await mount(["default"]);
+    await dragIn(["/Users/me/a.png"]);
+    expect(row).toHaveAttribute("data-os-drop-over");
+    expect(screen.getByTestId("os-drop-overlay")).toHaveTextContent("Website");
+    await act(async () => drag.handler?.({ payload: { type: "leave" } }));
+    expect(row).not.toHaveAttribute("data-os-drop-over");
+  });
+
+  it("puts dropped files into that folder of a drive synced here", async () => {
+    const openFolder = vi.fn();
+    onView(inDrive({ kind: "local", label: "default" }, { openFolder }));
+    await mount(["default"]);
+    await drop(["/Users/me/a.png"]);
+    const dialog = screen.getByRole("dialog", { name: "Upload File" });
+    expect(dialog).toHaveAttribute("data-folder", "Projects/Website");
+    expect(row).not.toHaveAttribute("data-os-drop-over");
+  });
+
+  it("puts a dropped folder into that folder, not the one open", async () => {
+    classified.folders = new Set(["/Users/me/Trip"]);
+    const openFolder = vi.fn();
+    onView(inDrive({ kind: "local", label: "default" }, { openFolder }));
+    await mount(["default"]);
+    await drop(["/Users/me/Trip"]);
+    expect(openFolder).not.toHaveBeenCalled();
+    const dialog = screen.getByRole("dialog", { name: "Upload Folder Into" });
+    expect(dialog).toHaveAttribute("data-path", "/Users/me/Trip");
+    expect(dialog).toHaveAttribute("data-folder", "Projects/Website");
+    expect(dialog).toHaveAttribute("data-base", "/Users/me/Hippius");
+    expect(dialog).toHaveAttribute("data-drive", "default");
+  });
+
+  it("uploads into that folder on the server in a drive not synced here", async () => {
+    onView(inDrive({ kind: "remote", label: "Photos" }));
+    await mount();
+    await drop(["/Users/me/a.png"]);
+    expect(remote.files).toHaveBeenCalledWith(
+      expect.objectContaining({ label: "Photos", parentPath: "Projects/Website", paths: ["/Users/me/a.png"] }),
+    );
+  });
+
+  it("is only the view's own drop where the view's rows take none", async () => {
+    onView({ destination: { kind: "local", label: "default" }, name: "Hippius" });
+    await mount(["default"]);
+    await dragIn(["/Users/me/a.png"]);
+    expect(row).not.toHaveAttribute("data-os-drop-over");
+    await drop(["/Users/me/a.png"]);
+    expect(screen.getByRole("dialog", { name: "Upload File" })).toHaveAttribute("data-folder", "");
+  });
+});
+

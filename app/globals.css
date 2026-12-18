@@ -798,3 +798,12 @@ tr[data-drive-highlight] > td {
     --drive-highlight: 0;
   }
 }
+
+/* A folder row or card that files dragged in from the computer will land
+   in (`OsDropHost` sets the attribute), lit as an in-app move's target is. */
+[data-os-drop-over] {
+  outline: 1px solid rgb(var(--primary-50));
+  outline-offset: -1px;
+  background-color: rgb(var(--primary-60) / 0.1);
+  --row-fill: rgb(var(--primary-60) / 0.1) !important;
+}

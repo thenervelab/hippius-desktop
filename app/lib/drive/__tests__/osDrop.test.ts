@@ -7,6 +7,7 @@ import {
   DROP_FOLDERS_SKIPPED,
   DROP_SYNC_FOLDER_FIRST,
   DROP_UNREADABLE,
+  destinationIntoFolder,
   onOsDropTargetRegistered,
   osDropsClaimed,
   planClassifiedDrop,
@@ -164,3 +165,38 @@ describe("dialogs that take drops themselves", () => {
     expect(osDropsClaimed()).toBe(false);
   });
 });
+
+// Files dropped on a folder row go into that folder, in the same drive.
+describe("a drop on a folder row", () => {
+  it("goes into that folder of a drive synced here, from the drive's folder on this computer", () => {
+    expect(destinationIntoFolder({ kind: "local", label: "default" }, "Projects/Website", "/Users/me/Hippius")).toEqual({
+      kind: "local",
+      label: "default",
+      folder: { name: "Website", subfolder: "Projects/Website", syncBasePath: "/Users/me/Hippius" },
+    });
+  });
+
+  it("keeps the folder view's own drive folder when there is one", () => {
+    const inProjects = { kind: "local" as const, label: "work", folder: { name: "Projects", subfolder: "Projects", syncBasePath: "/Volumes/Work" } };
+    expect(destinationIntoFolder(inProjects, "/Projects/Website/", "/elsewhere")).toEqual({
+      kind: "local",
+      label: "work",
+      folder: { name: "Website", subfolder: "Projects/Website", syncBasePath: "/Volumes/Work" },
+    });
+  });
+
+  it("goes straight to the server's folder in a drive not synced here", () => {
+    expect(destinationIntoFolder({ kind: "remote", label: "Photos", parentPath: "2026" }, "2026/Summer")).toEqual({
+      kind: "remote",
+      label: "Photos",
+      parentPath: "2026/Summer",
+    });
+  });
+
+  it("is nothing where no drive is on screen, or for no folder", () => {
+    expect(destinationIntoFolder({ kind: "choose" }, "Projects")).toBeNull();
+    expect(destinationIntoFolder(null, "Projects")).toBeNull();
+    expect(destinationIntoFolder({ kind: "local", label: "default" }, "/")).toBeNull();
+  });
+});
+

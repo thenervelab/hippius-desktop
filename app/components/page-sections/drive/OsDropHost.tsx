@@ -10,9 +10,11 @@ import UploadFileDialog, {
   type NestedUploadTarget,
 } from "@/app/components/page-sections/drive/UploadFileDialog";
 import FolderUploadDialog from "@/app/components/page-sections/drive/FolderUploadDialog";
+import FolderToFolderUploadDialog from "@/app/components/page-sections/drive/FolderToFolderUploadDialog";
 import { insufficientCreditsDialogOpenAtom } from "@/app/components/page-sections/drive/atoms/query-atoms";
 import {
   currentOsDropTarget,
+  OS_DROP_FOLDER_ATTR,
   onOsDropTargetRegistered,
   osDropsClaimed,
   planClassifiedDrop,
@@ -46,6 +48,31 @@ type FileDialog = {
 
 type FolderDialog = { path: string; defaultFolderLabel: string | null };
 
+/** A folder dropped on a folder row of a drive synced here: into that folder. */
+type NestedFolderDialog = {
+  path: string;
+  label: string;
+  folder: { name: string; subfolder?: string; syncBasePath?: string };
+  onUploaded?: () => void;
+};
+
+/** Set on the folder row a drag from the computer is over, for its light. */
+const DROP_OVER_ATTR = "data-os-drop-over";
+
+/**
+ * The folder row under a drag from the computer, if any. Tauri gives the
+ * point in physical pixels from the webview's corner; the page's are CSS
+ * pixels. The overlay lets the pointer through, so the row is what is hit.
+ */
+export function folderRowAt(position: { x: number; y: number } | undefined): HTMLElement | null {
+  if (!position || typeof document === "undefined") return null;
+  const scale = window.devicePixelRatio || 1;
+  const hit = document.elementFromPoint(position.x / scale, position.y / scale);
+  return hit?.closest<HTMLElement>(`[${OS_DROP_FOLDER_ATTR}]`) ?? null;
+}
+
+const folderNameOf = (path: string) => path.split("/").filter(Boolean).pop() ?? path;
+
 export const NO_DRIVE_FOR_DROP = "There is no drive to upload to yet. Make one on My Drive first.";
 
 /**
@@ -56,6 +83,8 @@ export const NO_DRIVE_FOR_DROP = "There is no drive to upload to yet. Make one o
  *
  * - inside a drive synced here, the "Upload File" dialog for that drive or
  *   folder, and the drive's own folder dialog for a folder;
+ * - on a folder row of a drive (lit while the drag is over it), into that
+ *   folder, as on drive.hippius.com: the view says where with `intoFolder`;
  * - inside a drive that is not synced here, straight to the server, as its
  *   Upload buttons do once something is picked;
  * - where no drive is on screen (Overview, the drive list, Shared Drives),
@@ -77,9 +106,10 @@ export default function OsDropHost() {
   const [overlayName, setOverlayName] = useState<string | null>(null);
   const [fileDialog, setFileDialog] = useState<FileDialog | null>(null);
   const [folderDialog, setFolderDialog] = useState<FolderDialog | null>(null);
+  const [nestedFolderDialog, setNestedFolderDialog] = useState<NestedFolderDialog | null>(null);
   // An upload dialog is up: a drop or a menu's upload waits for it.
   const dialogOpenRef = useRef(false);
-  dialogOpenRef.current = fileDialog !== null || folderDialog !== null;
+  dialogOpenRef.current = fileDialog !== null || folderDialog !== null || nestedFolderDialog !== null;
 
   const setInsufficient = useSetAtom(insufficientCreditsDialogOpenAtom);
   const { requireUploadRoom } = useCreditCheck();
@@ -204,9 +234,12 @@ export default function OsDropHost() {
 
       const label = destination.label;
       if (plan.action === "folder") {
-        // A drive's own folder dialog knows where in the drive it is.
+        // A drive's own folder dialog knows where in the drive it is; a
+        // folder row's is opened here, on that folder.
         if (target.openFolder) target.openFolder(plan.folder);
-        else setFolderDialog({ path: plan.folder, defaultFolderLabel: label });
+        else if (destination.folder) {
+          setNestedFolderDialog({ path: plan.folder, label, folder: destination.folder, onUploaded: target.onUploaded });
+        } else setFolderDialog({ path: plan.folder, defaultFolderLabel: label });
         return;
       }
 
@@ -233,13 +266,19 @@ export default function OsDropHost() {
   const dispatchRef = useRef(dispatch);
   dispatchRef.current = dispatch;
 
-  const handleDrop = useCallback((paths: string[]) => {
+  const handleDrop = useCallback((paths: string[], row: HTMLElement | null) => {
     // A row dragged inside the app is a move, never an upload.
     if (isInAppDragActive()) return;
     // An open dialog with its own drop area takes it.
     if (osDropsClaimed() || dialogOpenRef.current) return;
-    const target = currentOsDropTarget();
+    let target = currentOsDropTarget();
     if (!target) return;
+    // Let go on a folder row: into that folder, by the same uploads.
+    const rowPath = row?.getAttribute(OS_DROP_FOLDER_ATTR);
+    const into = rowPath && target.intoFolder ? target.intoFolder(rowPath) : null;
+    if (into && rowPath) {
+      target = { ...target, destination: into, name: folderNameOf(rowPath), openFolder: undefined };
+    }
     void dispatchRef.current(paths, target).catch((err) => {
       console.error("[OsDrop] drop failed:", err);
       toast.error("Couldn't start the upload. Try again.");
@@ -249,7 +288,30 @@ export default function OsDropHost() {
   useEffect(() => {
     let live = true;
     let unlisten: (() => void) | undefined;
-    const hide = () => setOverlayName(null);
+    // The folder row lit under the drag, and the view's own name.
+    let lit: HTMLElement | null = null;
+    let viewName: string | null = null;
+    const light = (row: HTMLElement | null) => {
+      if (row === lit) return;
+      lit?.removeAttribute(DROP_OVER_ATTR);
+      row?.setAttribute(DROP_OVER_ATTR, "");
+      lit = row;
+    };
+    // The row under the point, where this view's rows take drops.
+    const rowFor = (position: { x: number; y: number } | undefined) =>
+      currentOsDropTarget()?.intoFolder ? folderRowAt(position) : null;
+    const follow = (position: { x: number; y: number } | undefined) => {
+      if (viewName === null) return;
+      const row = rowFor(position);
+      light(row);
+      const rowPath = row?.getAttribute(OS_DROP_FOLDER_ATTR);
+      setOverlayName(rowPath ? folderNameOf(rowPath) : viewName);
+    };
+    const hide = () => {
+      viewName = null;
+      light(null);
+      setOverlayName(null);
+    };
 
     void (async () => {
       try {
@@ -265,12 +327,17 @@ export default function OsDropHost() {
               !osDropsClaimed() &&
               !dialogOpenRef.current &&
               refusalBeforeReading(target) === null;
-            setOverlayName(shows ? target.name : null);
+            viewName = shows ? target.name : null;
+            setOverlayName(viewName);
+            follow(payload.position);
+          } else if (payload.type === "over") {
+            follow(payload.position);
           } else if (payload.type === "leave") {
             hide();
           } else if (payload.type === "drop") {
+            const row = rowFor(payload.position);
             hide();
-            handleDrop(payload.paths ?? []);
+            handleDrop(payload.paths ?? [], row);
           }
         });
         if (live) unlisten = un;
@@ -286,6 +353,7 @@ export default function OsDropHost() {
       live = false;
       unlisten?.();
       window.removeEventListener("blur", hide);
+      light(null);
     };
   }, [handleDrop]);
 
@@ -355,6 +423,22 @@ export default function OsDropHost() {
         defaultFolderLabel={fileDialog?.defaultFolderLabel ?? null}
         nestedUpload={fileDialog?.nestedUpload}
       />
+      {nestedFolderDialog ? (
+        <FolderToFolderUploadDialog
+          open
+          onClose={() => setNestedFolderDialog(null)}
+          onRefresh={() => {
+            nestedFolderDialog.onUploaded?.();
+            void notifyFilesMutated(queryClient, polkadotAddress);
+          }}
+          parentFolderName={nestedFolderDialog.folder.name}
+          mainFolderActualName={nestedFolderDialog.folder.subfolder?.split("/")[0] ?? nestedFolderDialog.folder.name}
+          subFolderPath={nestedFolderDialog.folder.subfolder}
+          syncBasePath={nestedFolderDialog.folder.syncBasePath}
+          initialFolderPath={nestedFolderDialog.path}
+          driveLabel={nestedFolderDialog.label}
+        />
+      ) : null}
       <FolderUploadDialog
         open={folderDialog !== null}
         onClose={() => setFolderDialog(null)}
