@@ -855,6 +855,7 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
   web console reads, so both say the same thing.
 - **A brand-new account is shown the storage plans on the Drive page**, under the
   empty state, instead of an empty page with nothing to do next.
+- The bottom of the sidebar now says your files are end-to-end encrypted, above the app's version.
 
 ### Removed
 
