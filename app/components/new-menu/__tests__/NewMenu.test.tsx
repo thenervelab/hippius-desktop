@@ -279,3 +279,38 @@ describe("SidebarNewButton", () => {
     expect(screen.getByRole("menuitem", { name: "New folder" })).toBeInTheDocument();
   });
 });
+
+describe("SidebarNewButton shortcut", () => {
+  const press = (init: KeyboardEventInit, target: EventTarget = window) =>
+    act(() => {
+      target.dispatchEvent(new KeyboardEvent("keydown", { key: "n", bubbles: true, cancelable: true, ...init }));
+    });
+
+  it("opens the menu on Ctrl N", async () => {
+    mount(<SidebarNewButton collapsed={false} />);
+    press({ ctrlKey: true });
+    expect(await screen.findByRole("menuitem", { name: "New folder" })).toBeInTheDocument();
+  });
+
+  it("leaves N alone while typing in a field", () => {
+    mount(
+      <>
+        <input aria-label="name" />
+        <SidebarNewButton collapsed={false} />
+      </>,
+    );
+    press({ metaKey: true }, screen.getByLabelText("name"));
+    expect(screen.queryByRole("menuitem", { name: "New folder" })).toBeNull();
+  });
+
+  it("leaves N alone while a dialog is open", () => {
+    mount(
+      <>
+        <div role="dialog" data-state="open" />
+        <SidebarNewButton collapsed={false} />
+      </>,
+    );
+    press({ ctrlKey: true });
+    expect(screen.queryByRole("menuitem", { name: "New folder" })).toBeNull();
+  });
+});
