@@ -111,6 +111,40 @@ describe("collapsing the sidebar", () => {
     expect(content.className).not.toContain(SIDEBAR_W);
     expect(screen.getByTestId("sidebar-footer")).toHaveAttribute("data-collapsed", "true");
   });
+
+  // Settings never collapses: whatever is stored, it opens full, and the
+  // stored choice is kept for the Drive pages.
+  it("draws Settings full with a collapsed choice stored, and gives the rail back after", () => {
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 1320 });
+    localStorage.clear();
+    const store = renderSlot();
+    act(() => store.set(sidebarCollapsedAtom, true));
+    const slot = screen.getByTestId("sidebar-slot");
+    expect(slot.className).toContain(RAIL_W);
+
+    act(() => store.set(routeSidebarAtom, "settings"));
+    expect(slot.className).toContain(SIDEBAR_W);
+    expect(slot.className).not.toContain(RAIL_W);
+    expect(screen.getByTestId("sidebar-footer")).toHaveAttribute("data-collapsed", "false");
+    expect(store.get(sidebarCollapsedAtom)).toBe(true);
+
+    act(() => store.set(routeSidebarAtom, "main"));
+    expect(slot.className).toContain(RAIL_W);
+    expect(store.get(sidebarCollapsedAtom)).toBe(true);
+  });
+
+  it("does not auto-collapse in Settings at a narrow window, and leaves the choice alone", () => {
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 1320 });
+    localStorage.clear();
+    const store = renderSlot();
+    act(() => store.set(routeSidebarAtom, "settings"));
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 920 });
+    act(() => {
+      window.dispatchEvent(new Event("resize"));
+    });
+    expect(store.get(sidebarCollapsedAtom)).toBe(false);
+    expect(screen.getByTestId("sidebar-slot").className).toContain(SIDEBAR_W);
+  });
 });
 
 function AsksFor({ sidebar, active }: { sidebar: RouteSidebar; active?: boolean }) {

@@ -14,8 +14,8 @@ import SidebarFooter from "../SidebarFooter";
 describe("the sidebar footer", () => {
   it("puts the version under the account", async () => {
     render(<SidebarFooter collapsed={false} />);
-    const line = await screen.findByText("0.6.30");
-    expect(line.closest("p")).toHaveTextContent("Version 0.6.30");
+    const line = await screen.findByText("v0.6.30");
+    expect(line).toHaveAttribute("title", "Version 0.6.30");
     expect(screen.getByTestId("profile").compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
@@ -23,18 +23,22 @@ describe("the sidebar footer", () => {
   it("leaves the version off the rail", () => {
     render(<SidebarFooter collapsed />);
     expect(screen.queryByText(/0\.6\.30/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Version/)).not.toBeInTheDocument();
   });
 
-  // One quiet line, above the version and styled like it.
-  it("says the files are end-to-end encrypted, above the version", async () => {
+  // One quiet line: the promise on the left, the version on its right.
+  it("puts the version on the right of the end-to-end encrypted line", async () => {
     render(<SidebarFooter collapsed={false} />);
-    const version = await screen.findByText("0.6.30");
+    const version = await screen.findByText("v0.6.30");
     const e2e = screen.getByText("End-to-end encrypted");
-    expect(e2e.closest("p")).toHaveTextContent(/^End-to-end encrypted$/);
+    const row = e2e.closest("div")!;
+    expect(row).toContainElement(version);
+    expect(row).toHaveTextContent("End-to-end encryptedv0.6.30");
     expect(e2e.compareDocumentPosition(version) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(e2e.closest("p")?.className).toContain("text-drive-text-subtle");
-    expect(version.closest("p")?.className).toContain("text-drive-text-subtle");
+    expect(row.className).toContain("justify-between");
+    expect(row.className).toContain("text-drive-text-subtle");
+    // The words never wrap; the number is what gives way.
+    expect(e2e.className).toContain("whitespace-nowrap");
+    expect(version.className).toContain("truncate");
   });
 
   // The rail has no room for the words: the lock stays, the words are
