@@ -23,6 +23,22 @@ describe("SharedDrivesFilterMenu", () => {
     expect(onChange).toHaveBeenCalledWith("with-you");
   });
 
+  // The page's scroll area is a `@container`, which floating-ui takes for the
+  // box a fixed element is placed in and the browser does not: drawn inside
+  // the page, the menu opened a sidebar's width left of its pill.
+  it("opens its menu on the body, outside the page around the pill", async () => {
+    render(
+      <div data-testid="page" style={{ containerType: "inline-size" }}>
+        <SharedDrivesFilterMenu options={OPTIONS} value={OPTIONS[0].value} onChange={vi.fn()} />
+      </div>,
+    );
+    fireEvent.keyDown(screen.getByRole("button", { name: "Filter shared drives: All" }), { key: "Enter" });
+    const menu = (await screen.findByRole("menuitemradio", { name: "All (3)" })).closest<HTMLElement>("[role=menu]");
+    if (!menu) throw new Error("the choices are not in a menu");
+    expect(screen.getByTestId("page")).not.toContainElement(menu);
+    expect(menu.closest("[data-radix-popper-content-wrapper]")?.parentElement).toBe(document.body);
+  });
+
   it("shows the first choice when the one asked for is not offered", () => {
     render(<SharedDrivesFilterMenu options={OPTIONS} value={"gone" as never} onChange={vi.fn()} />);
     expect(screen.getByTestId("shared-drives-filter")).toHaveTextContent("All");
