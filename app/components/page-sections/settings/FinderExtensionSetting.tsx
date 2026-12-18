@@ -5,6 +5,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { toast } from "sonner";
 import { FolderSymlink } from "lucide-react";
 
+import { explainFinderExtensionOff } from "@/app/lib/finderExtensionHelp";
+
 import { SettingsCard } from "./SettingsCard";
 import { SettingsToggle } from "./SettingsToggle";
 
@@ -58,12 +60,10 @@ export default function FinderExtensionSetting() {
       });
       setState(next.kind);
       if (preference === "wanted" && next.kind !== "enabled") {
-        // Registered and elected but macOS does not read it as on yet — the
-        // Enable path's own fallback copy names the pane to check.
-        toast.warning("Hippius Drive could not turn the Finder extension on", {
-          description:
-            "Open System Settings › General › Login Items & Extensions › File Providers and turn on Hippius.",
-        });
+        // Registered and elected but macOS does not read it as on yet: say
+        // why (another copy of the app holds it, or where the switch is on
+        // this macOS) with a button for the next step.
+        void explainFinderExtensionOff();
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);

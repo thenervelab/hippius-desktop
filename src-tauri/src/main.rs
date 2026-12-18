@@ -896,6 +896,7 @@ fn main() {
             crate::finder_bridge::enablement::open_finder_extension_settings,
             crate::finder_bridge::enablement::enable_finder_extension,
             crate::finder_bridge::enablement::set_finder_extension_preference,
+            crate::finder_bridge::enablement::finder_extension_help,
             // Local DB (notifications, onboarding, preferences, app state)
             add_notification,
             list_notifications,

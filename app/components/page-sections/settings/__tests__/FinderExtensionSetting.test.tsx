@@ -18,6 +18,8 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: invokeMock }));
 const toastMock = vi.hoisted(() => ({ warning: vi.fn(), error: vi.fn(), success: vi.fn() }));
 vi.mock("sonner", () => ({ toast: toastMock }));
 
+vi.mock("@tauri-apps/plugin-opener", () => ({ revealItemInDir: vi.fn() }));
+
 type Kind = "enabled" | "disabled" | "muted" | "unsupported";
 
 let state: Kind;
@@ -112,9 +114,36 @@ describe("FinderExtensionSetting", () => {
     });
 
     expect(screen.getByRole("switch")).toHaveAttribute("aria-checked", "false");
-    expect(toastMock.warning).toHaveBeenCalledTimes(1);
-    const options = toastMock.warning.mock.calls[0][1] as { description?: string };
+    await waitFor(() => expect(toastMock.warning).toHaveBeenCalledTimes(1));
+    const options = toastMock.warning.mock.calls[0][1] as { description?: string; action?: { label: string } };
     expect(options.description).toMatch(/File Providers/);
+    // A button to the pane, not only a path to read.
+    expect(options.action?.label).toBe("Open Settings");
+  });
+
+  // Two installed copies (a test build beside the release): macOS gives the
+  // extension to one copy, so the switch in the other can never take, and
+  // the System Settings advice would point at a pane showing Hippius as on.
+  it("names the other copy of Hippius when that is why it did not take", async () => {
+    state = "disabled";
+    setPreference = () => ({ kind: "disabled" });
+    const base = invokeMock.getMockImplementation()!;
+    invokeMock.mockImplementation(async (command: string, args?: { preference?: string }) =>
+      command === "finder_extension_help"
+        ? { otherCopies: ["/Applications/Hippius 2.app"], settingsPath: null }
+        : base(command, args),
+    );
+    render(<FinderExtensionSetting />);
+    const toggle = await screen.findByRole("switch");
+
+    await act(async () => {
+      fireEvent.click(toggle);
+    });
+
+    await waitFor(() => expect(toastMock.warning).toHaveBeenCalledTimes(1));
+    const [title, options] = toastMock.warning.mock.calls[0] as [string, { description?: string }];
+    expect(title).toMatch(/Another copy of Hippius/);
+    expect(options.description).toContain("/Applications/Hippius 2.app");
   });
 
   it("surfaces a refused change and re-reads the truth", async () => {
