@@ -3,7 +3,7 @@
 import { useCallback, useRef, useState } from "react";
 import { toast } from "sonner";
 
-import { DROP_READ_ONLY, resolveDriveDropDestination } from "@/app/lib/drive/osDrop";
+import { DROP_READ_ONLY, destinationIntoFolder, resolveDriveDropDestination } from "@/app/lib/drive/osDrop";
 import { useOsDropTarget } from "@/app/lib/drive/useOsDropTarget";
 import { requestUploadPicker } from "@/app/lib/drive/uploadDialogRequest";
 import type { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
@@ -214,6 +214,16 @@ export function useDriveActions({
     openFolder:
       dropDestination?.kind === "local" ? openFolderUploadWithPath : undefined,
     onUploaded: isRemoteView || isNested ? refreshNestedListing : undefined,
+    // Files dropped on a folder row go into that folder.
+    intoFolder: dropShowsDriveList
+      ? undefined
+      : (folderPath: string) =>
+          destinationIntoFolder(
+            dropDestination,
+            folderPath,
+            (isNested ? nestedDrive?.syncPath : dropLocalLabel ? drivePathsByLabel[dropLocalLabel] : undefined) ||
+              undefined,
+          ),
   });
 
   return {

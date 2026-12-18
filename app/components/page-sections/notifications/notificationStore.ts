@@ -43,6 +43,13 @@ if (typeof window !== 'undefined' && process.env.NODE_ENV === 'development') {
 
 export const notificationsAtom = atom<UiNotification[]>([]);
 
+/**
+ * The last read of the list failed. What was shown stays (`notificationsAtom`
+ * is left as it was), and the bell and the page say so with Try again
+ * instead of "No notifications yet".
+ */
+export const notificationsLoadFailedAtom = atom(false);
+
 // Atom to store enabled notification types
 export const enabledNotificationTypesAtom = atom<string[]>([]);
 
@@ -109,6 +116,13 @@ export const refreshNotificationsAtom = atom(null, async (_get, set) => {
   // mark read, yet still tallied by get_unread_count, so the badge sat at
   // "99+" no matter how many visible rows the user read.
   const rows = await listNotifications(1000);
+  if (rows === null) {
+    // Keep the list and the badge as they were: a failed read is not an
+    // empty inbox.
+    set(notificationsLoadFailedAtom, true);
+    return;
+  }
+  set(notificationsLoadFailedAtom, false);
   const { notifications, unreadCount } = buildNotificationView(rows, enabledTypes);
 
   set(notificationsAtom, notifications);
@@ -131,6 +145,7 @@ export const refreshNotificationsAtom = atom(null, async (_get, set) => {
 // only prevents a stale flash in the UI.
 export const clearNotificationsAtom = atom(null, (_get, set) => {
   set(notificationsAtom, []);
+  set(notificationsLoadFailedAtom, false);
   set(unreadCountAtom, 0);
 });
 

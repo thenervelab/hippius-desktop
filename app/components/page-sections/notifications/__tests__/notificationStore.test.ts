@@ -23,6 +23,7 @@ import {
   markReadAtom,
   refreshNotificationsAtom,
   notificationsAtom,
+  notificationsLoadFailedAtom,
   unreadCountAtom,
 } from "../notificationStore";
 import { markRead as markReadInDb, type NotificationRow } from "@/app/lib/helpers/notificationsDb";
@@ -122,6 +123,34 @@ describe("refreshNotificationsAtom", () => {
     await store.set(refreshNotificationsAtom);
 
     expect(store.get(unreadCountAtom)).toBe(2);
+  });
+});
+
+// A failed read is not an empty inbox: what was shown stays, and it is said.
+describe("refreshNotificationsAtom when the list cannot be read", () => {
+  beforeEach(() => {
+    getEnabledNotificationTypes.mockReset();
+    listNotifications.mockReset();
+    unreadCount.mockReset();
+  });
+
+  it("keeps the list and the badge, and marks the read as failed", async () => {
+    getEnabledNotificationTypes.mockResolvedValue(["Files"]);
+    listNotifications.mockResolvedValueOnce([row({ id: 11, isUnread: true })]);
+    unreadCount.mockResolvedValue(1);
+    const store = createStore();
+    await store.set(refreshNotificationsAtom);
+
+    listNotifications.mockResolvedValueOnce(null);
+    await store.set(refreshNotificationsAtom);
+    expect(store.get(notificationsAtom).map((n) => n.id)).toEqual([11]);
+    expect(store.get(unreadCountAtom)).toBe(1);
+    expect(store.get(notificationsLoadFailedAtom)).toBe(true);
+
+    listNotifications.mockResolvedValueOnce([]);
+    await store.set(refreshNotificationsAtom);
+    expect(store.get(notificationsAtom)).toEqual([]);
+    expect(store.get(notificationsLoadFailedAtom)).toBe(false);
   });
 });
 

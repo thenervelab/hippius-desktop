@@ -97,14 +97,16 @@ export async function addNotification({
 
 // Rust's `list_notifications` derives the account from the signed-in session and
 // ignores any caller-supplied address, so we pass none.
-export async function listNotifications(limit = 50) {
+//
+// `null` when the list could not be read, so a failure is never shown as an
+// empty list. The boot gap before a session is not a failure: no rows yet.
+export async function listNotifications(limit = 50): Promise<NotificationRow[] | null> {
   try {
     return await invoke<NotificationRow[]>("list_notifications", { limit });
   } catch (error) {
-    if (!isExpectedNoSessionError(error)) {
-      console.error("Failed to list notifications:", error);
-    }
-    return [];
+    if (isExpectedNoSessionError(error)) return [];
+    console.error("Failed to list notifications:", error);
+    return null;
   }
 }
 

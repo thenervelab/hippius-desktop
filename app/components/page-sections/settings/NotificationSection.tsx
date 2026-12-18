@@ -159,7 +159,8 @@ function EmailGroup() {
       ) : error ? (
         <SettingLoadError onRetry={() => void refetch()}>Couldn&apos;t load your email settings.</SettingLoadError>
       ) : (
-        <SettingRowsSkeleton rows={4} label="Loading email settings" />
+        // One for the main switch and one for each email; title-only, as they are.
+        <SettingRowsSkeleton rows={1 + EMAIL_ITEMS.length} titleOnly label="Loading email settings" />
       )}
     </SettingGroup>
   );

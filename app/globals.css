@@ -19,6 +19,20 @@ html {
   font-size: 16px;
 }
 
+/* Reduce motion: the app's pulses, entrances and slides end where they would
+   anyway, at once. Spinners and the indeterminate bar keep moving: they are
+   how the app says it is still working. Some views already stop their own
+   (`motion-reduce:animate-none`); this covers the rest. */
+@media (prefers-reduced-motion: reduce) {
+  *:not(.animate-spin):not(.animate-indeterminate-sweep),
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+  }
+}
+
 :root {
   /* Primary Shades */
   --brand-dark: 97 140 232;
@@ -783,4 +797,13 @@ tr[data-drive-highlight] > td {
   100% {
     --drive-highlight: 0;
   }
+}
+
+/* A folder row or card that files dragged in from the computer will land
+   in (`OsDropHost` sets the attribute), lit as an in-app move's target is. */
+[data-os-drop-over] {
+  outline: 1px solid rgb(var(--primary-50));
+  outline-offset: -1px;
+  background-color: rgb(var(--primary-60) / 0.1);
+  --row-fill: rgb(var(--primary-60) / 0.1) !important;
 }

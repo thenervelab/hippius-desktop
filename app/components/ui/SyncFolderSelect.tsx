@@ -2,7 +2,8 @@
 
 import { FC, useCallback, useEffect, useId, useState, useRef, useMemo } from "react";
 import { createPortal } from "react-dom";
-import { Check, Cloud, Folder } from "lucide-react";
+import { Check, Cloud, Folder, Users } from "lucide-react";
+import { invoke } from "@tauri-apps/api/core";
 import { useAtomValue } from "jotai";
 import {
   driveStatusesAtom,
@@ -14,6 +15,10 @@ import { cn } from "@/lib/utils";
 import { Icons } from "@/components/ui";
 import { listRemoteFolders } from "@/app/lib/utils/restoreUtils";
 import { useWalletAuth } from "@/app/lib/wallet-auth-context";
+import { useSharedDriveRoles } from "@/app/lib/hooks/useSharedDriveRoles";
+import { canWriteToDrive, type DriveRole } from "@/app/lib/shared-drives/roles";
+import { parseSharedDriveLabel } from "@/app/lib/shared-drives/sharedDriveLabel";
+import type { MoveDestination } from "@/app/lib/drive-move/driveMoves";
 
 /** Drives on the account that this computer does not sync. */
 export const REMOTE_UPLOAD_TARGETS_QUERY_KEY = "remoteUploadTargets";
@@ -29,15 +34,75 @@ export function useRemoteUploadTargets(enabled: boolean) {
   });
 }
 
+/** Drives shared with this account that take its files but are not synced here. */
+export const SHARED_UPLOAD_TARGETS_QUERY_KEY = "sharedUploadTargets";
+
+/** A drive shared with this account, not synced here, that takes its files. */
+export interface SharedUploadTarget {
+  /** The browse label, `shared:<owner>~<hash>`: the remote upload routes by it. */
+  label: string;
+  /** The drive's name as its owner gave it. */
+  name: string;
+}
+
+/**
+ * Pure: the drives shared with this account that it can add files to but
+ * does not sync here, from the drives Rust lists for Move to. Rust leaves
+ * out a drive shared as Viewer and a frozen one. A drive synced here is in
+ * the list of drives on this computer already, and a label that does not
+ * name its owner could only be uploaded into this account's own namespace,
+ * so neither is offered here.
+ */
+export function sharedUploadTargets(drives: readonly MoveDestination[]): SharedUploadTarget[] {
+  return drives
+    .filter((d) => d.shared && d.remote && !d.syncPath && parseSharedDriveLabel(d.label) !== null)
+    .map((d) => ({ label: d.label, name: d.name || d.label }));
+}
+
+/** The shared drives an upload can go to without syncing them here. */
+export function fetchSharedUploadTargets(accountId: string): Promise<SharedUploadTarget[]> {
+  return invoke<MoveDestination[]>("list_move_destinations", { accountId, currentLabel: null }).then(
+    sharedUploadTargets,
+  );
+}
+
+/** `fetchSharedUploadTargets`, cached for the picker and what asks before it. */
+export function useSharedUploadTargets(enabled: boolean) {
+  const { polkadotAddress } = useWalletAuth();
+  return useQuery({
+    queryKey: [SHARED_UPLOAD_TARGETS_QUERY_KEY, polkadotAddress],
+    queryFn: () => fetchSharedUploadTargets(polkadotAddress as string),
+    enabled: enabled && Boolean(polkadotAddress),
+    staleTime: 60_000,
+  });
+}
+
+/**
+ * Pure: whether a drive synced here takes new files and folders: the
+ * account's own, or one shared with it as Editor or Manager. A Viewer's drive
+ * is synced here too, but anything put in it would be refused.
+ */
+export function takesFiles(label: string, roles: ReadonlyMap<string, DriveRole>): boolean {
+  const role = roles.get(label);
+  return role === undefined || canWriteToDrive({ isOwner: false, role });
+}
+
 /**
  * Hover text for one option. Names what a remote folder IS rather than
  * what it lacks — the files go straight to the server, which is an
  * ordinary destination, not a limitation.
  */
-function optionTitle(sp: { name: string; remote: boolean }): string {
+function optionTitle(sp: { name: string; remote: boolean; shared?: boolean }): string {
+  if (sp.shared) return `${sp.name}: shared with you, stored on Hippius but not synced to this computer`;
   return sp.remote
     ? `${sp.name}: a remote folder, stored on Hippius but not synced to this computer`
     : sp.name;
+}
+
+/** Pure: what an option says at its right end. */
+function optionKind(sp: { remote: boolean; shared?: boolean }): string {
+  if (sp.shared) return "Shared with you";
+  return sp.remote ? "Remote folder" : "On this computer";
 }
 
 interface SyncFolderSelectProps {
@@ -58,7 +123,8 @@ interface SyncFolderSelectProps {
   defaultLabel?: string | null;
   className?: string;
   /**
-   * Whether drives that are NOT synced on this computer are offered.
+   * Whether drives that are NOT synced on this computer are offered: the
+   * account's own, and the ones shared with it that it can add to.
    *
    * They upload straight to the server, so the destination is real — but
    * only where the caller can actually route there.
@@ -78,6 +144,8 @@ interface SyncFolderOption {
   name: string;
   path: string;
   remote: boolean;
+  /** Somebody else's drive, shared with this account. */
+  shared?: boolean;
 }
 
 const SyncFolderSelect: FC<SyncFolderSelectProps> = ({
@@ -93,17 +161,18 @@ const SyncFolderSelect: FC<SyncFolderSelectProps> = ({
   // every entry already carries `label + path`.
   const driveStatuses = useAtomValue(driveStatusesAtom);
   const driveStatusesLoaded = useAtomValue(driveStatusesLoadedAtom);
+  const roles = useSharedDriveRoles();
   const localPaths = useMemo<SyncFolderOption[]>(
     () =>
       Array.from(driveStatuses.entries())
-        .filter(([, entry]) => !!entry.path)
+        .filter(([label, entry]) => !!entry.path && takesFiles(label, roles))
         .map(([label, entry]) => ({
           label,
           name: entry.folderName || label,
           path: entry.path,
           remote: false,
         })),
-    [driveStatuses]
+    [driveStatuses, roles]
   );
 
   // Drives that exist on the account but are not synced here have no local
@@ -123,9 +192,17 @@ const SyncFolderSelect: FC<SyncFolderSelectProps> = ({
       .map((label) => ({ label, name: label, path: "", remote: true }));
   }, [includeRemote, remoteFolders, localPaths]);
 
+  // Drives shared with this account that it can add to but does not sync
+  // here: the old drop picker offered them, so this select does too.
+  const { data: sharedTargets } = useSharedUploadTargets(includeRemote);
+  const sharedPaths = useMemo<SyncFolderOption[]>(() => {
+    if (!includeRemote || !sharedTargets) return [];
+    return sharedTargets.map((d) => ({ label: d.label, name: d.name, path: "", remote: true, shared: true }));
+  }, [includeRemote, sharedTargets]);
+
   const syncPaths = useMemo<SyncFolderOption[]>(
-    () => [...localPaths, ...remotePaths],
-    [localPaths, remotePaths],
+    () => [...localPaths, ...remotePaths, ...sharedPaths],
+    [localPaths, remotePaths, sharedPaths],
   );
 
   const labelId = useId();
@@ -289,15 +366,15 @@ const SyncFolderSelect: FC<SyncFolderSelectProps> = ({
                     )}
                   >
                     {/* The icon says which kind of drive this is at a glance. */}
-                    {sp.remote ? (
+                    {sp.shared ? (
+                      <Users aria-hidden className="size-4 shrink-0 text-drive-icon" />
+                    ) : sp.remote ? (
                       <Cloud aria-hidden className="size-4 shrink-0 text-drive-icon" />
                     ) : (
                       <Folder aria-hidden className="size-4 shrink-0 text-drive-icon" />
                     )}
                     <span className="min-w-0 flex-1 truncate text-body-03">{sp.name}</span>
-                    <span className="shrink-0 text-body-04 text-drive-text-muted">
-                      {sp.remote ? "Remote folder" : "On this computer"}
-                    </span>
+                    <span className="shrink-0 text-body-04 text-drive-text-muted">{optionKind(sp)}</span>
                     <Check
                       aria-hidden
                       className={cn("size-4 shrink-0 text-drive-accent-link", !isSelected && "invisible")}

@@ -18,9 +18,14 @@ export interface PaymentsTab {
   body: ReactNode;
 }
 
-/** How the plan is paid, on the right of the History tab. */
+/**
+ * How the plan is paid, on the right of the History tab. Nothing until the
+ * plan is read: "No payment method yet" would be a guess while it loads, and
+ * wrong when it fails.
+ */
 const PaidWithLine: FC = () => {
   const { data: subscription } = useDriveSubscription();
+  if (!subscription) return null;
   return (
     <p className={cn(STORAGE_PLAN_MONO, "truncate text-drive-text-stat")}>
       {paidWithText(subscription)}

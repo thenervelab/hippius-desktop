@@ -79,12 +79,32 @@ describe("the Shared links page", () => {
     expect(await screen.findByText(NO_LINKS)).toBeInTheDocument();
   });
 
+  // File links can be on hand from earlier while folder links are still on
+  // their way; drawn at once they were pushed around when the folders landed.
+  it("draws the list once, when the folder links have answered too", async () => {
+    let answer: (rows: never[]) => void = () => {};
+    read.files.mockResolvedValue([LINK]);
+    read.folders.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    renderPage();
+    await vi.waitFor(() => expect(read.files).toHaveBeenCalled());
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.getByLabelText("Loading shared links")).toBeInTheDocument();
+    expect(screen.queryByText("report.pdf")).toBeNull();
+    answer([]);
+    expect(await screen.findByText("report.pdf")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Loading shared links")).toBeNull();
+  });
+
   it("shows the links it has, says what is missing, and reads again on request", async () => {
     read.files.mockResolvedValue([LINK]);
     read.folders.mockRejectedValue(new Error("offline"));
     renderPage();
-    expect(await screen.findByText("report.pdf")).toBeInTheDocument();
-    expect(await screen.findByText("Folder links couldn't load, so they're missing from this list.")).toBeInTheDocument();
+    expect(await screen.findByText("report.pdf", undefined, { timeout: 4000 })).toBeInTheDocument();
+    expect(
+      await screen.findByText("Folder links couldn't load, so they're missing from this list.", undefined, {
+        timeout: 4000,
+      }),
+    ).toBeInTheDocument();
     const before = read.folders.mock.calls.length;
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await vi.waitFor(() => expect(read.folders.mock.calls.length).toBeGreaterThan(before));
@@ -94,7 +114,7 @@ describe("the Shared links page", () => {
     read.files.mockRejectedValue(new Error("offline"));
     read.folders.mockRejectedValue(new Error("offline"));
     renderPage();
-    expect(await screen.findByRole("button", { name: "Try again" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Try again" }, { timeout: 4000 })).toBeInTheDocument();
     expect(screen.queryByText(NO_LINKS)).toBeNull();
   });
 });

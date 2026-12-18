@@ -12,6 +12,7 @@ import NotificationList from "./NotificationList";
 import NotificationDetailView from "./NotificationDetailView";
 import NoNotificationsFound from "./NoNotificationsFound";
 import NoNotificationsEnabled from "./NoNotificationsEnabled";
+import NotificationsLoadError from "./NotificationsLoadError";
 import { toast } from "sonner";
 import { useSetAtom, useAtom } from "jotai";
 import {
@@ -60,7 +61,7 @@ const Notifications = () => {
   const searchParams = useSearchParams();
   const refreshUnread = useSetAtom(refreshUnreadCountAtom);
 
-  const { notifications, refresh, markRead, markUnread, markAllRead } =
+  const { notifications, loadFailed, refresh, markRead, markUnread, markAllRead } =
     useNotifications();
 
   const tabs = useMemo(
@@ -318,6 +319,11 @@ const Notifications = () => {
             </div>
           )}
 
+          {/* A read that failed over a list kept from before: one line. */}
+          {loadFailed && enabledTypes.length > 0 && visible.length > 0 && (
+            <NotificationsLoadError inline onRetry={refresh} />
+          )}
+
           {/* The list and the open notification, side by side; in a narrow
               panel one at a time (useStackedPanes). */}
           <div
@@ -327,6 +333,10 @@ const Notifications = () => {
             {enabledTypes.length === 0 ? (
               <div className="flex flex-1 items-center justify-center">
                 <NoNotificationsEnabled onOpenSettings={openSettings} />
+              </div>
+            ) : visible.length === 0 && loadFailed ? (
+              <div className="flex flex-1 items-center justify-center">
+                <NotificationsLoadError onRetry={refresh} />
               </div>
             ) : visible.length === 0 ? (
               <div className="flex flex-1 items-center justify-center">
