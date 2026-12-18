@@ -76,6 +76,59 @@ pub fn owner_view_url(url: &str) -> String {
     format!("{base}{separator}{OWNER_VIEW_PARAM}{fragment}")
 }
 
+/// Which key a share link carries in its fragment: `k` (the share key),
+/// `s` (a link secret), `p` / `sp` (the same, under a password). `None` for
+/// a link with no key, which opens only to "This link is incomplete": such a
+/// link is never copied, opened or put on the card. Safe to log, since it
+/// names the kind and never the key.
+#[must_use]
+pub fn link_key_kind(url: &str) -> Option<&'static str> {
+    let (_, fragment) = url.split_once('#')?;
+    let (name, value) = fragment.split_once('=')?;
+    if value.is_empty() {
+        return None;
+    }
+    match name {
+        "k" => Some("k"),
+        "s" => Some("s"),
+        "p" => Some("p"),
+        "sp" => Some("sp"),
+        _ => None,
+    }
+}
+
+/// The card's (and notification's) sentence for a link that came back
+/// without its key. Nothing was copied or opened: a link without its key
+/// cannot be opened by anyone.
+pub const LINK_WITHOUT_KEY: &str = "The link could not be made. Try again.";
+
+/// A minted link, only when it carries its key ([`link_key_kind`]).
+///
+/// # Errors
+///
+/// [`LINK_WITHOUT_KEY`] for a link with no key in its fragment.
+pub fn require_link_key(link: crate::shares::commands::ShareLink) -> std::result::Result<crate::shares::commands::ShareLink, String> {
+    if link_key_kind(&link.share_url).is_some() {
+        Ok(link)
+    } else {
+        tracing::error!("capture link came back without its key; it is not handed out");
+        Err(LINK_WITHOUT_KEY.to_string())
+    }
+}
+
+/// Offer `link` to `on_link` ([`OnLink`]) only when it carries its key, and
+/// say whether it was handed out. A link without its key is kept back, so
+/// the capture's link is handed out once the mint returns, through the same
+/// check, or not at all.
+#[must_use]
+pub fn offer_early_link(on_link: &OnLink, link: EarlyLink) -> bool {
+    if link_key_kind(&link.share_url).is_none() {
+        tracing::error!("capture link offered without its key; it is not handed out early");
+        return false;
+    }
+    on_link(link)
+}
+
 /// Where a capture is once it has been put in the drive, before any link.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Placed {
@@ -425,10 +478,13 @@ pub async fn mint_reporting_link(
                 let report = on_link.clone().map(|on_link| {
                     let reported = reported.clone();
                     Box::new(move |link: &hcfs_client::client::share::ShareResult| {
-                        let handed_out = on_link(EarlyLink {
-                            share_url: link.share_url.clone(),
-                            share_token: link.share_token.clone(),
-                        });
+                        let handed_out = offer_early_link(
+                            &on_link,
+                            EarlyLink {
+                                share_url: link.share_url.clone(),
+                                share_token: link.share_token.clone(),
+                            },
+                        );
                         // Read back on this same task once the mint returns.
                         reported.store(handed_out, Ordering::Relaxed);
                     }) as hcfs_client::client::share::ShareLinkFn
@@ -446,7 +502,9 @@ pub async fn mint_reporting_link(
             }
         };
         let e = match minted {
-            Ok(link) => return Ok(link),
+            // Not tried again: the share exists, and a second one would be a
+            // second upload for a fault that is not the connection's.
+            Ok(link) => return require_link_key(link),
             Err(e) => e,
         };
         if reported.load(Ordering::Relaxed) {
@@ -909,6 +967,80 @@ mod tests {
         assert_eq!(owner_view_url("https://x/share/tok?#k=1"), "https://x/share/tok?owner=1#k=1");
         // A `?` inside the fragment is the key's, not a query.
         assert_eq!(owner_view_url("https://x/share/tok#k=a?b"), "https://x/share/tok?owner=1#k=a?b");
+    }
+
+    /// Every key a share link can carry is found, and a link with no key, an
+    /// empty one or an unknown fragment is not: such a link opens only to
+    /// "This link is incomplete".
+    #[test]
+    fn a_link_is_keyed_only_when_its_fragment_holds_a_key() {
+        assert_eq!(link_key_kind("https://drive.hippius.com/share/tok#s=AbC-_9"), Some("s"));
+        assert_eq!(link_key_kind("https://drive.hippius.com/share/tok#k=AbC-_9"), Some("k"));
+        assert_eq!(link_key_kind("https://drive.hippius.com/share/tok#p=salt.key"), Some("p"));
+        assert_eq!(link_key_kind("https://drive.hippius.com/share/tok#sp=blob"), Some("sp"));
+        assert_eq!(link_key_kind("https://drive.hippius.com/share/tok"), None);
+        assert_eq!(link_key_kind("https://drive.hippius.com/share/tok#"), None);
+        assert_eq!(link_key_kind("https://drive.hippius.com/share/tok#s="), None);
+        assert_eq!(link_key_kind("https://drive.hippius.com/share/tok#top"), None);
+        assert_eq!(link_key_kind("https://drive.hippius.com/share/tok?owner=1"), None);
+    }
+
+    /// The owner's own open keeps the key the copied link has, whatever kind.
+    #[test]
+    fn the_owners_open_keeps_the_links_key() {
+        for url in [
+            "https://drive.hippius.com/share/tok#s=AbC-_9",
+            "https://drive.hippius.com/share/tok#k=AbC-_9",
+            "https://drive.hippius.com/share/tok?lang=en#sp=blob",
+        ] {
+            assert_eq!(link_key_kind(&owner_view_url(url)), link_key_kind(url), "{url}");
+            assert!(owner_view_url(url).ends_with(url.split_once('#').map(|(_, f)| f).unwrap()), "{url}");
+        }
+    }
+
+    fn share_link(url: &str) -> crate::shares::commands::ShareLink {
+        crate::shares::commands::ShareLink {
+            share_token: "tok".into(),
+            share_url: url.into(),
+            expires_at: None,
+            password: None,
+        }
+    }
+
+    /// A minted link without its key never reaches the clipboard, the
+    /// browser or the card: it comes back as the card's failure sentence.
+    #[test]
+    fn a_minted_link_without_its_key_is_not_handed_out() {
+        let keyed = require_link_key(share_link("https://drive.hippius.com/share/tok#s=AbC")).expect("a keyed link passes");
+        assert_eq!(keyed.share_url, "https://drive.hippius.com/share/tok#s=AbC");
+        assert_eq!(
+            require_link_key(share_link("https://drive.hippius.com/share/tok")).unwrap_err(),
+            LINK_WITHOUT_KEY
+        );
+    }
+
+    /// The link offered while the file still uploads is handed out only with
+    /// its key; one without is kept back, and the offer says it was not
+    /// handed out, so a later failure is retried as for a link nobody has.
+    #[test]
+    fn an_early_link_without_its_key_is_never_offered() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let offered = std::sync::Arc::new(AtomicUsize::new(0));
+        let on_link: OnLink = {
+            let offered = offered.clone();
+            std::sync::Arc::new(move |_link: EarlyLink| {
+                offered.fetch_add(1, Ordering::Relaxed);
+                true
+            })
+        };
+        let early = |url: &str| EarlyLink {
+            share_url: url.into(),
+            share_token: "tok".into(),
+        };
+        assert!(!offer_early_link(&on_link, early("https://drive.hippius.com/share/tok")));
+        assert_eq!(offered.load(Ordering::Relaxed), 0, "a keyless link never reaches the caller");
+        assert!(offer_early_link(&on_link, early("https://drive.hippius.com/share/tok#s=AbC")));
+        assert_eq!(offered.load(Ordering::Relaxed), 1);
     }
 
     #[test]
