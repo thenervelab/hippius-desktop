@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useSetAtom } from "jotai";
+import { useStore, useSetAtom } from "jotai";
 import { invoke } from "@tauri-apps/api/core";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { toast } from "sonner";
 
 import { insufficientCreditsDialogOpenAtom } from "@/app/components/page-sections/drive/atoms/query-atoms";
+import { driveStatusesAtom } from "@/app/lib/global-atoms/unpinAtoms";
 import type { HostedBy } from "@/app/lib/types/sync-folder";
 import { fetchSyncFoldersWithStats } from "@/app/lib/tauri/syncFolders";
 import { isNotReady } from "@/app/lib/utils/dispatchTauriError";
@@ -58,6 +59,7 @@ export function useAddLocalFolder({
   const { polkadotAddress, getMnemonic } = useWalletAuth();
   const { checkEligibility } = useCreditCheck();
   const setInsufficient = useSetAtom(insufficientCreditsDialogOpenAtom);
+  const store = useStore();
   const [selectedPath, setSelectedPath] = useState<string>("");
   const [folderName, setFolderName] = useState<string>("");
   // The provider whose folder the picked path sits inside, from Rust. Shown
@@ -195,6 +197,11 @@ export function useAddLocalFolder({
 
   const doAdd = async () => {
     if (!polkadotAddress || !selectedPath) return;
+    // A folder synced already is refused as such; only one that was not can
+    // be left listed by a failed start.
+    const syncedBefore = Array.from(store.get(driveStatusesAtom).values()).some(
+      (drive) => Boolean(drive.path) && samePath(drive.path, selectedPath),
+    );
 
     setIsAdding(true);
     try {
@@ -226,9 +233,11 @@ export function useAddLocalFolder({
       // Rust keeps a folder it listed but could not start syncing, marked
       // with an error. Trying again here would only hear that it is synced
       // already, so the dialog closes and the lists show it.
-      const listed = await fetchSyncFoldersWithStats(polkadotAddress)
-        .then(({ local }) => local.some((f) => samePath(f.localPath, selectedPath)))
-        .catch(() => false);
+      const listed =
+        !syncedBefore &&
+        (await fetchSyncFoldersWithStats(polkadotAddress)
+          .then(({ local }) => local.some((f) => samePath(f.localPath, selectedPath)))
+          .catch(() => false));
       if (listed) {
         toast.error(`${folderName || "The folder"} was added, but syncing couldn't start. ${reason}`);
         setSelectedPath("");

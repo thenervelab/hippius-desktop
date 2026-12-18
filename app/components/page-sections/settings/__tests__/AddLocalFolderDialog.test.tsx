@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom";
+import { Provider, createStore } from "jotai";
 
 const tauri = await vi.hoisted(async () => {
   const { makeTauriMock } = await import("@/app/lib/test-utils/tauriMock");
@@ -33,14 +34,27 @@ vi.mock("../HcfsSetupDialog", () => ({
 import { toast } from "sonner";
 import { AddLocalFolderDialog } from "../AddLocalFolderDialog";
 import { samePath, syncFolderErrorText } from "../useAddLocalFolder";
+import { driveStatusesAtom, type DriveEntry } from "@/app/lib/global-atoms/unpinAtoms";
 
 const added = () => tauri.core.invoke.mock.calls.filter(([c]) => c === "add_local_sync_folder").map(([, args]) => args);
 const submit = () => screen.getByRole("button", { name: "Sync a folder" });
 
-function renderDialog() {
+/** `synced` maps the drives synced here to their folders. */
+function renderDialog(synced: Record<string, string> = {}) {
   const onClose = vi.fn();
   const onSuccess = vi.fn();
-  render(<AddLocalFolderDialog open onClose={onClose} onSuccess={onSuccess} />);
+  const store = createStore();
+  store.set(
+    driveStatusesAtom,
+    new Map<string, DriveEntry>(
+      Object.entries(synced).map(([label, path]) => [label, { folderName: label, path, status: { kind: "active" } }]),
+    ),
+  );
+  render(
+    <Provider store={store}>
+      <AddLocalFolderDialog open onClose={onClose} onSuccess={onSuccess} />
+    </Provider>,
+  );
   return { onClose, onSuccess };
 }
 
@@ -115,6 +129,20 @@ describe("AddLocalFolderDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: /Users\/me\/Work/ }));
     expect(await screen.findByText("/Users/me/Taxes")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  // A folder synced already is listed whatever happens: it was not just added.
+  it("refuses a folder synced already without calling it added", async () => {
+    tauri.onInvoke("add_local_sync_folder", () => {
+      throw { kind: "Validation", message: "This folder is already synced as Work." };
+    });
+    h.listed.mockResolvedValue({ local: [{ id: "work", localPath: "/Users/me/Work" }], remote: [], remoteFailed: false });
+    const { onClose, onSuccess } = renderDialog({ work: "/Users/me/Work" });
+    await pickAndSubmit();
+    expect(await screen.findByRole("alert")).toHaveTextContent("This folder is already synced as Work.");
+    expect(onSuccess).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(h.listed).not.toHaveBeenCalled();
   });
 
   it("never shows a transport error, and says what to do instead", async () => {
