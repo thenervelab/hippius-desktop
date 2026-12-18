@@ -3634,3 +3634,23 @@ fn a_new_capture_is_copied_to_the_desktop_before_it_is_delivered() {
     assert!(card.contains("c.actions.save_to_desktop"), "only when the card offers it");
     assert!(card.contains("desktop_copy::save_to_desktop("));
 }
+
+/// A capture's link is handed out while its file still uploads, and dies if
+/// that upload fails. A long recording's upload outlasts the minutes before
+/// an idle Mac sleeps, so the machine is kept awake for the whole mint: the
+/// hold is taken before the first attempt and bound to a name, so it lives
+/// until the mint returns (`let _ = ...` would drop it at once).
+#[test]
+fn the_machine_stays_awake_while_a_capture_link_uploads() {
+    let deliver = read("src/capture/deliver.rs");
+    let mint = fn_body(&deliver, "pub async fn mint_reporting_link(");
+    let held = mint
+        .find("let _awake = crate::power::keep_awake_while_uploading(")
+        .expect("the mint keeps the machine awake under a named binding");
+    let first_try = mint.find("loop {").expect("the mint tries in a loop");
+    assert!(held < first_try, "held before the first attempt, across every retry");
+    assert!(!mint.contains("let _ = crate::power::keep_awake_while_uploading("));
+    let power = read("src/power.rs");
+    assert!(power.contains(".idle(true)"), "idle system sleep only");
+    assert!(power.contains(".display(false)"), "the screen may still sleep");
+}

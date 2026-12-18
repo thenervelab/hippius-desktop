@@ -858,6 +858,7 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 
 ### Fixed
 
+- **A long recording's link keeps working if you step away while it uploads.** Your computer no longer goes to sleep on its own in the middle of the upload, which used to break the link you had already copied. The screen can still turn off, and closing the lid still puts it to sleep.
 - A capture's link is never copied or opened without the part at the end that unlocks it. If that part is ever missing, the card says the link could not be made and offers to try again, instead of handing out a link that opens to "This link is incomplete".
 - While a list loads, its column names stay at the top and the loading rows sit under them, in Trash, Shared Links, Help, Invoices and Billing history.
 - **A notification you click far down the list opens in view.** The list and the open notification now scroll on their own, so you never scroll back up to read it. The up and down arrows show the next one, and Delete removes it. In a narrow window the notification opens in place of the list, with a way back.

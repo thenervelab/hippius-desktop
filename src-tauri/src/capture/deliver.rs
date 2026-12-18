@@ -466,6 +466,10 @@ pub async fn mint_reporting_link(
 ) -> std::result::Result<crate::shares::commands::ShareLink, String> {
     use crate::shares::commands::ShareChoice;
     use std::sync::atomic::{AtomicBool, Ordering};
+    // A link handed out early dies with its upload, and a long recording's
+    // upload outlasts the minutes before an idle Mac sleeps: keep it awake
+    // until the mint returns or is dropped.
+    let _awake = crate::power::keep_awake_while_uploading("capture link");
     let reported = std::sync::Arc::new(AtomicBool::new(false));
     let ttl = crate::shares::quick_link::chosen_link_ttl(state).await;
     let mut attempt = 0;
