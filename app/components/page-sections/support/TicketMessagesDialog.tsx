@@ -13,7 +13,11 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
-import { errorMessage } from "@/app/lib/utils/errorUtils";
+import {
+  errorMessage,
+  isRequestBlocked,
+  plainErrorMessage,
+} from "@/app/lib/utils/errorUtils";
 
 import TicketMessageComponent from "./TicketMessage";
 import {
@@ -221,7 +225,9 @@ const TicketMessagesDialog: React.FC<TicketMessagesDialogProps> = ({
             )
           );
         } catch (uploadError) {
-          toast.error(errorMessage(uploadError));
+          toast.error(
+            plainErrorMessage(uploadError, "The file could not be attached.")
+          );
         } finally {
           setIsUploadingAttachments(false);
         }
@@ -238,7 +244,9 @@ const TicketMessagesDialog: React.FC<TicketMessagesDialogProps> = ({
       setMessageText(currentText);
       setAttachments(currentAttachments);
       toast.error(
-        error instanceof Error ? error.message : "Failed to send message"
+        isRequestBlocked(error)
+          ? "Your message couldn't be sent. Remove pasted logs, file paths or code, then try again."
+          : plainErrorMessage(error, "Failed to send message")
       );
     }
   };

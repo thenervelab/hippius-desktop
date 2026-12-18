@@ -105,3 +105,32 @@ export function loadFailureCopy(e: unknown): string {
 export function isLoadError(isError: boolean, e: unknown): boolean {
   return isError && !isExpectedNoSessionError(e);
 }
+
+/**
+ * Did a security check in front of the API refuse the request? Rust reports
+ * it as `kind: "RequestBlocked"`. The message test is the fallback for a
+ * refusal page that reached the renderer as error text: it is never shown.
+ */
+export function isRequestBlocked(e: unknown): boolean {
+  if (e && typeof e === "object" && (e as { kind?: unknown }).kind === "RequestBlocked") {
+    return true;
+  }
+  return looksLikeHtml(errorMessage(e));
+}
+
+function looksLikeHtml(text: string): boolean {
+  return /<!doctype html|<html[\s>]|<head[\s>]|<body[\s>]/i.test(text);
+}
+
+/**
+ * The error's message for a toast, or `fallback` when there is none or it
+ * carries a web page (a proxy or security-check page in place of the API's
+ * JSON). Raw HTML never reaches the screen.
+ */
+export function plainErrorMessage(e: unknown, fallback: string): string {
+  const message = errorMessage(e).trim();
+  if (!message || message === "[object Object]" || looksLikeHtml(message)) {
+    return fallback;
+  }
+  return message;
+}

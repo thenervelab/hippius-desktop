@@ -35,6 +35,8 @@ type Props = {
   onClose: () => void;
   onSubmit: (data: CreateTicketData) => void;
   isLoading?: boolean;
+  // The last send was refused by a security check in front of the API.
+  blocked?: boolean;
 };
 
 const severities: Array<{
@@ -63,6 +65,9 @@ const controlClassName =
 const controlTextClassName =
   "text-base leading-[22px] tracking-[-0.32px] placeholder:text-grey-dark-800 dark:placeholder:text-[#7d7d7d]";
 
+export const BLOCKED_COPY =
+  "Your ticket couldn't be sent. Remove pasted logs, file paths or code from the description, then try again. Tick the box above to send logs as a file.";
+
 const truncateFilename = (rawName: string): string => {
   const { fileName, fileFormat } = getFilePartsFromFileName(rawName);
 
@@ -81,7 +86,7 @@ const truncateFilename = (rawName: string): string => {
 };
 
 const CreateTicketModal = forwardRef<CreateTicketModalRef, Props>(
-  ({ open, onClose, onSubmit, isLoading = false }, ref) => {
+  ({ open, onClose, onSubmit, isLoading = false, blocked = false }, ref) => {
     const [subject, setSubject] = useState("");
     const [category, setCategory] = useState("");
     const [severity, setSeverity] = useState<CreateTicketData["priority"] | "">(
@@ -289,6 +294,14 @@ const CreateTicketModal = forwardRef<CreateTicketModalRef, Props>(
         </div>
 
         <div className="mt-6 space-y-3">
+          {blocked && (
+            <p
+              role="alert"
+              className="rounded-[8px] bg-red-50 px-4 py-3 text-[14px] leading-5 text-red-700 dark:bg-red-950/40 dark:text-red-300"
+            >
+              {BLOCKED_COPY}
+            </p>
+          )}
           <Button
             type="button"
             onClick={handleSubmit}
