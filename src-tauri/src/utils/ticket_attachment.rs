@@ -18,8 +18,8 @@ use serde::Serialize;
 
 use crate::error::AppError;
 
-/// Largest file a ticket attachment may be: the API's per-file limit.
-pub const MAX_ATTACHMENT_BYTES: u64 = 5 * 1024 * 1024;
+pub use super::ticket_attachment_size::MAX_ATTACHMENT_BYTES;
+use super::ticket_attachment_size::{check_size, prepare, size_cap};
 
 /// The file types the support API accepts, by extension (lower case, no dot):
 /// PNG, JPEG, GIF, WebP, PDF and UTF-8 text. It refuses anything else with
@@ -34,7 +34,6 @@ const PICK_LIFETIME: Duration = Duration::from_hours(1);
 /// Picks held at once; the oldest goes first past this.
 const MAX_PICKS: usize = 16;
 
-const TOO_LARGE: &str = "This file is over 5 MB.";
 const WRONG_TYPE: &str = "This file type can't be attached. Use an image, PDF or text file.";
 const NOT_A_FILE: &str = "That can't be attached. Choose a file.";
 const GONE: &str = "That attachment is no longer available. Attach the file again.";
@@ -127,28 +126,39 @@ pub fn check_attachable(name: &str, is_file: bool, len: u64) -> Result<(), AppEr
     if !extension_allowed(name) {
         return Err(AppError::Validation(WRONG_TYPE.into()));
     }
-    if len > MAX_ATTACHMENT_BYTES {
-        return Err(AppError::Validation(TOO_LARGE.into()));
-    }
-    Ok(())
+    check_size(name, len)
+}
+
+/// A picked file as it is sent: its bytes and the name they go under.
+#[derive(Debug)]
+pub struct ReadAttachment {
+    pub bytes: Vec<u8>,
+    pub name: String,
 }
 
 /// Read a picked file for upload, checking it again: it may have been
 /// replaced or grown since it was picked. The read stops one byte past the
-/// cap, so a file that grows mid-read is refused rather than read whole.
-pub async fn read_attachment(path: &Path) -> Result<Vec<u8>, AppError> {
+/// cap, so a file that grows mid-read is refused rather than read whole. A
+/// photo over [`MAX_ATTACHMENT_BYTES`] comes back smaller, as JPEG, under
+/// `name` with a `.jpg` extension
+/// ([`super::ticket_attachment_size::prepare`]).
+pub async fn read_attachment(path: &Path, name: &str) -> Result<ReadAttachment, AppError> {
     use tokio::io::AsyncReadExt;
     let meta = tokio::fs::metadata(path).await.map_err(|_| AppError::Validation(GONE.into()))?;
-    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    check_attachable(&name, meta.is_file(), meta.len())?;
+    check_attachable(name, meta.is_file(), meta.len())?;
     let file = tokio::fs::File::open(path).await.map_err(|_| AppError::Validation(GONE.into()))?;
-    let mut bytes = Vec::with_capacity(usize::try_from(meta.len()).unwrap_or(0));
-    file.take(MAX_ATTACHMENT_BYTES + 1)
+    let cap = size_cap(name);
+    let mut bytes = Vec::with_capacity(usize::try_from(meta.len().min(cap)).unwrap_or(0));
+    file.take(cap + 1)
         .read_to_end(&mut bytes)
         .await
         .map_err(|e| AppError::Other(format!("Failed to read attachment file: {e}")))?;
-    check_attachable(&name, true, bytes.len() as u64)?;
-    Ok(bytes)
+    check_attachable(name, true, bytes.len() as u64)?;
+    let owned = name.to_string();
+    let (bytes, name) = tokio::task::spawn_blocking(move || prepare(bytes, &owned))
+        .await
+        .map_err(|e| AppError::Other(format!("Failed to prepare attachment: {e}")))??;
+    Ok(ReadAttachment { bytes, name })
 }
 
 /// Open the system file picker for a ticket attachment. `None` when the user
@@ -165,7 +175,7 @@ pub async fn pick_ticket_attachment(
         .dialog()
         .file()
         .set_title("Attach a file")
-        .add_filter("Images, PDF and text", ALLOWED_EXTENSIONS);
+        .add_filter("Images, PDF or text, up to 1 MB", ALLOWED_EXTENSIONS);
     if let Some(dir) = dirs::download_dir().filter(|d| d.is_dir()) {
         dialog = dialog.set_directory(dir);
     }
@@ -195,6 +205,8 @@ pub async fn pick_ticket_attachment(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::utils::ticket_attachment_size::test_pictures::{jpeg, noisy};
+    use crate::utils::ticket_attachment_size::{MAX_PHOTO_SOURCE_BYTES, PHOTO_TARGET_BYTES, PHOTO_TOO_LARGE, TOO_LARGE};
 
     #[test]
     fn a_token_resolves_only_for_the_account_that_picked_it() {
@@ -255,9 +267,19 @@ mod tests {
         assert!(check_attachable("a.pdf", true, MAX_ATTACHMENT_BYTES).is_ok());
         assert_eq!(
             refusal(check_attachable("a.pdf", true, MAX_ATTACHMENT_BYTES + 1)),
-            "This file is over 5 MB."
+            "This file is over 1 MB. Attach a smaller file."
         );
+        assert_eq!(refusal(check_attachable("a.gif", true, MAX_ATTACHMENT_BYTES + 1)), TOO_LARGE);
+        assert_eq!(refusal(check_attachable("a.webp", true, MAX_ATTACHMENT_BYTES + 1)), TOO_LARGE);
         assert!(matches!(check_attachable("a.pdf", false, 10), Err(AppError::Validation(_))));
+    }
+
+    #[test]
+    fn a_photo_may_be_larger_as_it_is_made_smaller() {
+        for name in ["LARGE-PHOTO.JPG", "too-big-over-5mb.jpg", "medium photo with spaces.jpeg", "shot.PNG"] {
+            assert!(check_attachable(name, true, 10_088_545).is_ok(), "{name}");
+        }
+        assert_eq!(refusal(check_attachable("huge.jpg", true, MAX_PHOTO_SOURCE_BYTES + 1)), PHOTO_TOO_LARGE);
     }
 
     #[test]
@@ -312,18 +334,47 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         let small = dir.path().join("small.txt");
         std::fs::write(&small, b"hello").unwrap();
-        assert_eq!(read_attachment(&small).await.unwrap(), b"hello");
+        let read = read_attachment(&small, "small.txt").await.unwrap();
+        assert_eq!(read.bytes, b"hello");
+        assert_eq!(read.name, "small.txt");
 
         let big = dir.path().join("big.txt");
         std::fs::File::create(&big).unwrap().set_len(MAX_ATTACHMENT_BYTES + 1).unwrap();
-        assert!(matches!(read_attachment(&big).await, Err(AppError::Validation(_))), "grew past the cap");
+        assert!(
+            matches!(read_attachment(&big, "big.txt").await, Err(AppError::Validation(_))),
+            "grew past the cap"
+        );
 
         let zip = dir.path().join("logs.zip");
         std::fs::write(&zip, b"PK").unwrap();
-        assert!(matches!(read_attachment(&zip).await, Err(AppError::Validation(_))), "wrong type");
+        assert!(
+            matches!(read_attachment(&zip, "logs.zip").await, Err(AppError::Validation(_))),
+            "wrong type"
+        );
 
-        assert!(matches!(read_attachment(dir.path()).await, Err(AppError::Validation(_))), "a folder");
+        assert!(
+            matches!(read_attachment(dir.path(), "dir").await, Err(AppError::Validation(_))),
+            "a folder"
+        );
         std::fs::remove_file(&small).unwrap();
-        assert!(matches!(read_attachment(&small).await, Err(AppError::Validation(_))), "gone");
+        assert!(matches!(read_attachment(&small, "small.txt").await, Err(AppError::Validation(_))), "gone");
+    }
+
+    #[tokio::test]
+    async fn a_large_photo_is_sent_smaller_as_jpg() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("LARGE-PHOTO.JPG");
+        std::fs::write(&path, jpeg(&noisy(1600, 1000), 95)).unwrap();
+        assert!(std::fs::metadata(&path).unwrap().len() > MAX_ATTACHMENT_BYTES);
+        let read = read_attachment(&path, "LARGE-PHOTO.JPG").await.expect("made smaller");
+        assert_eq!(read.name, "LARGE-PHOTO.jpg");
+        assert!(read.bytes.len() as u64 <= PHOTO_TARGET_BYTES);
+
+        let small = dir.path().join("small-photo.jpg");
+        let bytes = jpeg(&noisy(200, 100), 80);
+        std::fs::write(&small, &bytes).unwrap();
+        let read = read_attachment(&small, "small-photo.jpg").await.unwrap();
+        assert_eq!(read.bytes, bytes, "a photo within the limit is sent untouched");
+        assert_eq!(read.name, "small-photo.jpg");
     }
 }

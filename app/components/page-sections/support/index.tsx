@@ -57,6 +57,14 @@ const Support: React.FC = () => {
   // A security check in front of the API refused the last create. The form
   // says so in place and keeps what was typed.
   const [createBlocked, setCreateBlocked] = useState(false);
+  // The ticket was created but its file was not attached: the form stays
+  // open on it, saying why, with Try again and Remove.
+  const [attachmentFailure, setAttachmentFailure] = useState<{
+    ticketId: string;
+    messageId: string | null;
+    token: string;
+    error: string;
+  } | null>(null);
 
   // Debounce search term with 500ms delay
   useEffect(() => {
@@ -125,7 +133,8 @@ const Support: React.FC = () => {
           let attachmentError: string | null = null;
           if (attachment) {
             if (firstMessageId == null) {
-              attachmentError = "No message ID available in ticket response";
+              attachmentError =
+                "The ticket has no message to attach this to. Open the ticket and attach it to a reply.";
             } else {
               try {
                 await uploadAttachment({
@@ -136,7 +145,7 @@ const Support: React.FC = () => {
               } catch (error) {
                 attachmentError = plainErrorMessage(
                   error,
-                  "Your ticket was created, but the file could not be attached."
+                  "The file couldn't be attached. Try again."
                 );
               }
             }
@@ -169,11 +178,17 @@ const Support: React.FC = () => {
           }
 
           setIsSubmitting(false);
-          setIsModalOpen(false);
-          createTicketModalRef.current?.resetForm();
-          if (attachmentError) {
-            toast.error(attachmentError);
+          if (attachment && attachmentError) {
+            // Kept open on the file, with why, to try again or remove.
+            setAttachmentFailure({
+              ticketId: ticket.id.toString(),
+              messageId: firstMessageId == null ? null : firstMessageId.toString(),
+              token: attachment.token,
+              error: attachmentError,
+            });
           } else {
+            setIsModalOpen(false);
+            createTicketModalRef.current?.resetForm();
             toast.success("Ticket created successfully!");
           }
           // Reported after the ticket's own outcome so the primary result reads
@@ -197,6 +212,34 @@ const Support: React.FC = () => {
         },
       }
     );
+  };
+
+  const finishCreatedTicket = () => {
+    setAttachmentFailure(null);
+    setIsModalOpen(false);
+    createTicketModalRef.current?.resetForm();
+    toast.success("Ticket created successfully!");
+  };
+
+  const handleRetryTicketAttachment = async () => {
+    if (!attachmentFailure?.messageId) return;
+    setIsSubmitting(true);
+    try {
+      await uploadAttachment({
+        ticket_id: attachmentFailure.ticketId,
+        message_id: attachmentFailure.messageId,
+        attachment: attachmentFailure.token,
+      });
+      finishCreatedTicket();
+      refetch();
+    } catch (error) {
+      setAttachmentFailure({
+        ...attachmentFailure,
+        error: plainErrorMessage(error, "The file couldn't be attached. Try again."),
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleRefresh = () => {
@@ -286,10 +329,15 @@ const Support: React.FC = () => {
         onClose={() => {
           setIsModalOpen(false);
           setCreateBlocked(false);
+          setAttachmentFailure(null);
         }}
         onSubmit={handleSubmitTicket}
         isLoading={isSubmitting}
         blocked={createBlocked}
+        attachmentFailure={attachmentFailure?.error ?? null}
+        canRetryAttachment={Boolean(attachmentFailure?.messageId)}
+        onRetryAttachment={handleRetryTicketAttachment}
+        onSkipAttachment={finishCreatedTicket}
       />
 
       {/* Close Ticket Confirmation Modal */}
