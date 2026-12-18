@@ -1,24 +1,33 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-export type FileTableColumnId = "name" | "size" | "added_by" | "date_uploaded" | "actions";
+export type FileTableColumnId = "name" | "location" | "size" | "added_by" | "date_uploaded" | "actions";
 
-/** The columns in the order they are drawn, with Added by in a shared drive. */
-const COLUMNS: readonly FileTableColumnId[] = ["name", "size", "date_uploaded", "actions"];
-const COLUMNS_WITH_UPLOADER: readonly FileTableColumnId[] = [
-  "name",
-  "size",
-  "added_by",
-  "date_uploaded",
-  "actions",
-];
+/**
+ * The columns in the order they are drawn: Location on a list that mixes
+ * drives (Starred), right after the name as on Drive web, and Added by in a
+ * shared drive.
+ */
+const COLUMNS: readonly FileTableColumnId[] = ["name", "location", "size", "added_by", "date_uploaded", "actions"];
 
-export function fileTableColumnIds(showUploadedBy: boolean): readonly FileTableColumnId[] {
-  return showUploadedBy ? COLUMNS_WITH_UPLOADER : COLUMNS;
+const columnSets = new Map<string, readonly FileTableColumnId[]>();
+
+/** One array per combination, so a caller can keep it in a dependency list. */
+export function fileTableColumnIds(showUploadedBy: boolean, showLocation = false): readonly FileTableColumnId[] {
+  const key = `${showUploadedBy}:${showLocation}`;
+  let ids = columnSets.get(key);
+  if (!ids) {
+    ids = COLUMNS.filter(
+      (id) => (id !== "added_by" || showUploadedBy) && (id !== "location" || showLocation),
+    );
+    columnSets.set(key, ids);
+  }
+  return ids;
 }
 
 /** The columns that can be dragged, and how far. The name takes the rest. */
 const MIN_PX: Partial<Record<FileTableColumnId, number>> = {
   name: 200,
+  location: 88,
   size: 72,
   added_by: 88,
   date_uploaded: 104,
@@ -36,7 +45,7 @@ const readStored = (): ColumnWidths => {
     const stored: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}");
     if (!stored || typeof stored !== "object") return {};
     const out: ColumnWidths = {};
-    for (const id of ["size", "added_by", "date_uploaded"] as const) {
+    for (const id of ["location", "size", "added_by", "date_uploaded"] as const) {
       const px = (stored as Record<string, unknown>)[id];
       if (typeof px === "number" && Number.isFinite(px)) {
         out[id] = Math.min(MAX_PX, Math.max(MIN_PX[id] ?? 0, px));
@@ -83,8 +92,14 @@ export function dragColumns(
  * The column widths somebody chose, remembered on this computer. A column
  * nobody dragged has none, and keeps the design's.
  */
-export function useColumnWidths({ showUploadedBy }: { showUploadedBy: boolean }) {
-  const columnIds = fileTableColumnIds(showUploadedBy);
+export function useColumnWidths({
+  showUploadedBy,
+  showLocation = false,
+}: {
+  showUploadedBy: boolean;
+  showLocation?: boolean;
+}) {
+  const columnIds = fileTableColumnIds(showUploadedBy, showLocation);
   const [widths, setWidths] = useState<ColumnWidths>(readStored);
   const [justResized, setJustResized] = useState(false);
   const stop = useRef<(() => void) | null>(null);
@@ -131,13 +146,13 @@ export function useColumnWidths({ showUploadedBy }: { showUploadedBy: boolean })
     [columnIds],
   );
 
-  // Added by's own width only where the column is.
+  // Added by's and Location's own widths only where those columns are.
   const shown = useMemo(() => {
-    if (showUploadedBy || widths.added_by === undefined) return widths;
     const rest = { ...widths };
-    delete rest.added_by;
+    if (!showUploadedBy) delete rest.added_by;
+    if (!showLocation) delete rest.location;
     return rest;
-  }, [widths, showUploadedBy]);
+  }, [widths, showUploadedBy, showLocation]);
 
   return { columnIds, widths: shown, justResized, handleResizeStart };
 }

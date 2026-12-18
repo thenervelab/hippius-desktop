@@ -167,6 +167,7 @@ function StarredList() {
         hasMore={false}
         loadMore={noopLoadMore}
         drivePathsByLabel={drivePathsByLabel}
+        showLocation
       />
     );
   }

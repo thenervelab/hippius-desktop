@@ -39,6 +39,15 @@ export function SizeCell({ file }: { file: FormattedUserFile }) {
   return <div className={FILE_TABLE_META_TEXT_CLASS}>{sizeText(file)}</div>;
 }
 
+/** The drive and folder a row lives in, on a list that mixes drives (Starred). A whole drive has none. */
+export function LocationCell({ file }: { file: FormattedUserFile }) {
+  return (
+    <div className={FILE_TABLE_META_TEXT_CLASS} title={file.location || undefined}>
+      {file.location || UNKNOWN}
+    </div>
+  );
+}
+
 export function DateCell({ file }: { file: FormattedUserFile }) {
   if (!file.createdAt) return <div className={FILE_TABLE_META_TEXT_CLASS}>{UNKNOWN}</div>;
   return (
