@@ -382,7 +382,7 @@ export default function CapturePreviewPage() {
   }, [countdown]);
 
   if (!card || !view) return null;
-  const { percent, failed, waiting } = view;
+  const { percent, failed, waiting, linkFailed } = view;
   const uploaded = done;
   const actions = card.actions;
   const failure = card.status.state === "failed" ? card.status.message : null;
@@ -557,7 +557,8 @@ export default function CapturePreviewPage() {
               its percent: the visible line ticks with each update, which a
               screen reader would read out every time. */}
           <p className="flex items-center gap-1.5 text-[12px] leading-[18px] text-white/75">
-            {uploaded && <Check aria-hidden className="size-3.5 shrink-0 text-drive-success" />}
+            {uploaded && !linkFailed && <Check aria-hidden className="size-3.5 shrink-0 text-drive-success" />}
+            {linkFailed && <AlertCircle aria-hidden className="size-3.5 shrink-0 text-drive-danger-solid" />}
             {waiting && <Clock aria-hidden className="size-3.5 shrink-0 text-white/60" />}
             {failed && !waiting && <AlertCircle aria-hidden className="size-3.5 shrink-0 text-drive-danger-solid" />}
             <span aria-hidden className="truncate">
@@ -755,12 +756,23 @@ export default function CapturePreviewPage() {
                 <button type="button" onClick={() => run(upgradeFromCapturePreview)} className={PRIMARY_ACTION}>
                   <Sparkles aria-hidden className="size-3.5 shrink-0" /> Upgrade
                 </button>
+              ) : linkFailed && actions.mintLink ? (
+                // The copied link won't open: making a new one comes first,
+                // and the folder is the secondary.
+                <>
+                  <button type="button" disabled={busy} onClick={() => run(mintCapturePreviewLink)} className={PRIMARY_ACTION}>
+                    <RotateCw aria-hidden className="size-3.5 shrink-0" /> Retry
+                  </button>
+                  <button type="button" onClick={showInFolder} className={SECONDARY_ACTION}>
+                    <FolderOpen aria-hidden className="size-3.5 shrink-0" /> Show in folder
+                  </button>
+                </>
               ) : (
                 <button type="button" onClick={showInFolder} className={PRIMARY_ACTION}>
                   <FolderOpen aria-hidden className="size-3.5 shrink-0" /> Show in folder
                 </button>
               )}
-              {actions.mintLink ? (
+              {linkFailed && actions.mintLink && !actions.upgrade ? null : actions.mintLink ? (
                 <button type="button" disabled={busy} onClick={() => run(mintCapturePreviewLink)} className={SECONDARY_ACTION}>
                   {card.link.state === "broken" ? (
                     <>
