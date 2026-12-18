@@ -18,8 +18,8 @@ use serde::Serialize;
 
 use crate::error::AppError;
 
-/// Largest file a ticket takes, the same ceiling as the log bundle
-/// (`logs::MAX_TOTAL_BYTES`).
+/// Largest file the picker lets through. The API documents no size limit
+/// for a ticket attachment.
 pub const MAX_ATTACHMENT_BYTES: u64 = 20 * 1024 * 1024;
 
 /// How long a pick stays usable: long enough to write the ticket.
