@@ -437,6 +437,7 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 
 ### Changed
 
+- **The collapsed sidebar shows a short name under each icon.** Home, Drive, Shared, Plan and the rest, in Settings too, with the full name on hover. It is wide enough for the Mac window buttons, which no longer hang over the page, and Back and Search in Settings are full size. Your storage shows as a small ring with the percent used.
 - **Help and Docs are in the top bar.** The "?" beside the bell opens Support (the Help page) and the docs; Settings is now last under Account in the sidebar.
 - **Upload files and Upload folder from My Drive open the short dialog.** Choose or drop what to upload, and it goes to the drive you uploaded to last, or pick another under "Upload to". No more browsing folders first.
 - **Switching how your plan is paid now takes two clear steps.** Switch payment cancels the subscription you pay for today, and once it ends a banner lets you subscribe again with a card or your Account Balance. You never pay for two plans at once, and a reminder tells you when it is time for the second step.

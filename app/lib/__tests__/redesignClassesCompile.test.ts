@@ -68,8 +68,22 @@ describe("redesign classes that must reach the stylesheet", () => {
     expect(value("chrome")).toBeLessThanOrEqual(value("backdrop"));
   });
 
-  it("keeps the collapsed macOS top bar clear of the window buttons", async () => {
-    const css = await compile("lib/utils/platformChrome.ts");
-    expect(css).toMatch(/padding-left:\s*max\(12px,\s*calc\(80px \* var\(--zoom-inverse,\s*1\) - 3\.8125rem\)\)/);
+  // The rail is wide enough for the macOS window buttons (12px in, 60px
+  // across), and grows with them zoomed out; the page clears it by as much.
+  it("keeps the macOS window buttons inside the collapsed rail, at every zoom", async () => {
+    const css = await compile("components/shell/sidebarWidth.ts");
+    expect(css).toMatch(/width:\s*max\(84px,\s*calc\(84px \* var\(--zoom-inverse,\s*1\)\)\)/);
+    expect(css).toMatch(/margin-left:\s*max\(84px,\s*calc\(84px \* var\(--zoom-inverse,\s*1\)\)\)/);
+    expect(css).toMatch(/width:\s*16\.4375rem/);
+    expect(css).toMatch(/margin-left:\s*16\.4375rem/);
+  });
+
+  it("draws the rail's tiles 44px tall at the least, on a short window too", async () => {
+    const css = await compile("components/sidebar/RailTile.tsx");
+    expect(css).toMatch(/\.h-\\\[50px\\\]\s*\{\s*height:\s*50px/);
+    const at = css.search(/@media\s*\(max-height:\s*900px\)/);
+    expect(at).toBeGreaterThan(-1);
+    const short = css.slice(at);
+    expect(short).toMatch(/h-11[^{]*\{\s*height:\s*2\.75rem/);
   });
 });
