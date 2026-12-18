@@ -1,8 +1,8 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useSetAtom, useStore } from "jotai";
-import { FolderPlus, FolderUp, Lock, Upload } from "lucide-react";
+import { FolderPlus, FolderUp, Lock, RefreshCw, Upload } from "lucide-react";
 
 import {
   DropdownMenu,
@@ -13,6 +13,9 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import NewMenuCapture from "./NewMenuCapture";
+import { AddLocalFolderDialog } from "@/components/page-sections/settings/AddLocalFolderDialog";
+import { SYNC_FOLDER_LABEL } from "@/components/page-sections/drive/uploadActions";
+import { triggerSyncPathRefreshAtom } from "@/app/lib/global-atoms/unpinAtoms";
 import {
   newFolderTargetAtom,
   pageContextActionsAtom,
@@ -22,7 +25,8 @@ import { useCreditCheck } from "@/app/lib/hooks/useCreditCheck";
 import { cn } from "@/app/lib/utils";
 
 /**
- * The "+ New" menu: a new folder, or an upload of files or of a folder.
+ * The "+ New" menu: a new folder, a folder synced from this computer, or an
+ * upload of files or of a folder.
  *
  * With a folder open, all three go into it: they run what that page
  * registered in `pageContextActionsAtom`, as the right-click menu does. With
@@ -32,10 +36,15 @@ import { cn } from "@/app/lib/utils";
  * every drive online or synced here, then a folder in it. No upload needs a
  * folder synced on this computer.
  *
+ * Sync a folder opens the same dialog as the button in Your folders, from
+ * any page, and refreshes every drive list once the folder is added.
+ * `sync={false}` leaves it out where that button already sits beside the
+ * menu.
+ *
  * `variant="full"` (the sidebar's) groups the same items under CREATE and
  * UPLOAD, adds CAPTURE where this platform can capture, and ends on the
  * note that files are encrypted on this device. The default `compact` menu
- * (the top bar's) is the three items alone.
+ * (the top bar's) is the same items, in the same order, alone.
  *
  * `children` is the button that opens it. Shared by the sidebar's and the
  * top bar's "+ New".
@@ -44,14 +53,18 @@ export default function NewMenu({
   children,
   align = "start",
   variant = "compact",
+  sync = true,
   contentClassName,
 }: {
   children: ReactNode;
   align?: "start" | "center" | "end";
   variant?: "compact" | "full";
+  sync?: boolean;
   contentClassName?: string;
 }) {
   const setNewFolderTarget = useSetAtom(newFolderTargetAtom);
+  const refreshDriveLists = useSetAtom(triggerSyncPathRefreshAtom);
+  const [syncOpen, setSyncOpen] = useState(false);
   const store = useStore();
   const { requireUploadRoom } = useCreditCheck();
 
@@ -95,6 +108,11 @@ export default function NewMenu({
     requestUploadPicker("folder");
   };
 
+  const syncFolder = async () => {
+    if (!(await requireUploadRoom("folder-sync"))) return;
+    setSyncOpen(true);
+  };
+
   return (
     <>
       <DropdownMenu>
@@ -109,6 +127,12 @@ export default function NewMenu({
             <FolderPlus aria-hidden className="size-4 shrink-0" />
             New folder
           </DropdownMenuItem>
+          {sync && (
+            <DropdownMenuItem onSelect={() => void syncFolder()}>
+              <RefreshCw aria-hidden className="size-4 shrink-0" />
+              {SYNC_FOLDER_LABEL}
+            </DropdownMenuItem>
+          )}
           {variant === "full" && (
             <>
               <DropdownMenuSeparator />
@@ -135,6 +159,16 @@ export default function NewMenu({
           )}
         </DropdownMenuContent>
       </DropdownMenu>
+      {sync && (
+        <AddLocalFolderDialog
+          open={syncOpen}
+          onClose={() => setSyncOpen(false)}
+          onSuccess={() => {
+            setSyncOpen(false);
+            refreshDriveLists((n) => n + 1);
+          }}
+        />
+      )}
     </>
   );
 }
