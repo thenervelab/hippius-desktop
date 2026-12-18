@@ -122,7 +122,7 @@ export const DROP_READ_ONLY = "You can only view this drive, so files can't be a
 export const DROP_UNREADABLE =
   "Couldn't read what was dropped. Try again, or use the Upload button.";
 export const DROP_FOLDERS_SKIPPED =
-  'Folders were skipped. Use "Upload Folder" to upload a folder.';
+  'Folders were skipped. Use "Upload folder" to upload a folder.';
 export const DROP_FIRST_FOLDER_ONLY = "Only the first dropped folder will be used.";
 
 /** What a drive view knows about where it is. */
