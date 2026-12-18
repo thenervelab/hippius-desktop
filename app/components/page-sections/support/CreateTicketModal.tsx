@@ -119,11 +119,8 @@ const CreateTicketModal = forwardRef<CreateTicketModalRef, Props>(
 
     const handlePickAttachment = async () => {
       if (isLoading) return;
-      // Unfiltered, matching the reply dialog (`TicketMessagesDialog`) and what
-      // the backend accepts (it uploads any bytes as application/octet-stream).
-      // An images-only filter here made a user's own log/diagnostic zip
-      // unselectable — the picker greys it out, so the attempt reads as "I sent
-      // it and it never arrived" rather than as a rejection.
+      // The native picker only offers what the support API accepts (images,
+      // PDF, text, up to 5 MB); Rust refuses anything else with its own line.
       try {
         const selected = await pickTicketAttachment();
         if (selected) setAttachment(selected);

@@ -18,9 +18,15 @@ use serde::Serialize;
 
 use crate::error::AppError;
 
-/// Largest file the picker lets through. The API documents no size limit
-/// for a ticket attachment.
-pub const MAX_ATTACHMENT_BYTES: u64 = 20 * 1024 * 1024;
+/// Largest file a ticket attachment may be: the API's per-file limit.
+pub const MAX_ATTACHMENT_BYTES: u64 = 5 * 1024 * 1024;
+
+/// The file types the support API accepts, by extension (lower case, no dot):
+/// PNG, JPEG, GIF, WebP, PDF and UTF-8 text. It refuses anything else with
+/// HTTP 400 ("Unsupported file extension: .zip"). The picker's filter and
+/// [`check_attachable`] both read this one list. The log bundle
+/// (`hippius-logs.txt`) is within it.
+pub const ALLOWED_EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "pdf", "txt", "log"];
 
 /// How long a pick stays usable: long enough to write the ticket.
 const PICK_LIFETIME: Duration = Duration::from_hours(1);
@@ -28,7 +34,8 @@ const PICK_LIFETIME: Duration = Duration::from_hours(1);
 /// Picks held at once; the oldest goes first past this.
 const MAX_PICKS: usize = 16;
 
-const TOO_LARGE: &str = "That file is larger than 20 MB, the most a ticket can carry.";
+const TOO_LARGE: &str = "This file is over 5 MB.";
+const WRONG_TYPE: &str = "This file type can't be attached. Use an image, PDF or text file.";
 const NOT_A_FILE: &str = "That can't be attached. Choose a file.";
 const GONE: &str = "That attachment is no longer available. Attach the file again.";
 
@@ -104,10 +111,21 @@ impl AttachmentPicks {
     }
 }
 
-/// Whether a file of `len` bytes, of this kind, may be attached.
-pub fn check_attachable(is_file: bool, len: u64) -> Result<(), AppError> {
+/// Whether `name` ends in one of [`ALLOWED_EXTENSIONS`], in any letter case.
+pub fn extension_allowed(name: &str) -> bool {
+    Path::new(name)
+        .extension()
+        .map(|e| e.to_string_lossy().to_ascii_lowercase())
+        .is_some_and(|e| ALLOWED_EXTENSIONS.contains(&e.as_str()))
+}
+
+/// Whether a file called `name` of `len` bytes, of this kind, may be attached.
+pub fn check_attachable(name: &str, is_file: bool, len: u64) -> Result<(), AppError> {
     if !is_file {
         return Err(AppError::Validation(NOT_A_FILE.into()));
+    }
+    if !extension_allowed(name) {
+        return Err(AppError::Validation(WRONG_TYPE.into()));
     }
     if len > MAX_ATTACHMENT_BYTES {
         return Err(AppError::Validation(TOO_LARGE.into()));
@@ -121,14 +139,15 @@ pub fn check_attachable(is_file: bool, len: u64) -> Result<(), AppError> {
 pub async fn read_attachment(path: &Path) -> Result<Vec<u8>, AppError> {
     use tokio::io::AsyncReadExt;
     let meta = tokio::fs::metadata(path).await.map_err(|_| AppError::Validation(GONE.into()))?;
-    check_attachable(meta.is_file(), meta.len())?;
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    check_attachable(&name, meta.is_file(), meta.len())?;
     let file = tokio::fs::File::open(path).await.map_err(|_| AppError::Validation(GONE.into()))?;
     let mut bytes = Vec::with_capacity(usize::try_from(meta.len()).unwrap_or(0));
     file.take(MAX_ATTACHMENT_BYTES + 1)
         .read_to_end(&mut bytes)
         .await
         .map_err(|e| AppError::Other(format!("Failed to read attachment file: {e}")))?;
-    check_attachable(true, bytes.len() as u64)?;
+    check_attachable(&name, true, bytes.len() as u64)?;
     Ok(bytes)
 }
 
@@ -142,7 +161,11 @@ pub async fn pick_ticket_attachment(
 ) -> Result<Option<PickedAttachment>, AppError> {
     use tauri_plugin_dialog::DialogExt;
     let account = state.current_account_id()?;
-    let mut dialog = app.dialog().file().set_title("Attach a file");
+    let mut dialog = app
+        .dialog()
+        .file()
+        .set_title("Attach a file")
+        .add_filter("Images, PDF and text", ALLOWED_EXTENSIONS);
     if let Some(dir) = dirs::download_dir().filter(|d| d.is_dir()) {
         dialog = dialog.set_directory(dir);
     }
@@ -155,12 +178,12 @@ pub async fn pick_ticket_attachment(
     };
     let path = picked.into_path().map_err(|_| AppError::Validation(NOT_A_FILE.into()))?;
     let meta = tokio::fs::metadata(&path).await.map_err(|_| AppError::Validation(NOT_A_FILE.into()))?;
-    check_attachable(meta.is_file(), meta.len())?;
     // `to_string_lossy` so a non-UTF-8 name keeps its extension rather than
     // collapsing to a generic one.
     let name = path
         .file_name()
         .map_or_else(|| "attachment".to_string(), |n| n.to_string_lossy().into_owned());
+    check_attachable(&name, meta.is_file(), meta.len())?;
     let token = state.ticket_attachments.remember(path, name.clone(), &account, Instant::now());
     Ok(Some(PickedAttachment {
         token,
@@ -220,11 +243,51 @@ mod tests {
         assert!(picks.lock().len() <= MAX_PICKS);
     }
 
+    fn refusal(r: Result<(), AppError>) -> String {
+        match r {
+            Err(AppError::Validation(m)) => m,
+            other => panic!("expected a refusal, got {other:?}"),
+        }
+    }
+
     #[test]
     fn only_a_file_within_the_cap_is_attachable() {
-        assert!(check_attachable(true, MAX_ATTACHMENT_BYTES).is_ok());
-        assert!(matches!(check_attachable(true, MAX_ATTACHMENT_BYTES + 1), Err(AppError::Validation(_))));
-        assert!(matches!(check_attachable(false, 10), Err(AppError::Validation(_))));
+        assert!(check_attachable("a.pdf", true, MAX_ATTACHMENT_BYTES).is_ok());
+        assert_eq!(
+            refusal(check_attachable("a.pdf", true, MAX_ATTACHMENT_BYTES + 1)),
+            "This file is over 5 MB."
+        );
+        assert!(matches!(check_attachable("a.pdf", false, 10), Err(AppError::Validation(_))));
+    }
+
+    #[test]
+    fn the_allowed_types_are_attachable_in_any_case() {
+        for name in [
+            "a.png",
+            "a.jpg",
+            "a.jpeg",
+            "a.gif",
+            "a.webp",
+            "a.pdf",
+            "a.txt",
+            "a.log",
+            "SHOT.PNG",
+            "Photo.JpG",
+            "hippius-logs.txt",
+        ] {
+            assert!(check_attachable(name, true, 10).is_ok(), "{name}");
+        }
+    }
+
+    #[test]
+    fn any_other_type_is_refused_with_one_plain_line() {
+        for name in ["a.zip", "a.exe", "a.svg", "a.docx", "a.txt.zip", "noext", ".txt", "a."] {
+            assert_eq!(
+                refusal(check_attachable(name, true, 10)),
+                "This file type can't be attached. Use an image, PDF or text file.",
+                "{name}"
+            );
+        }
     }
 
     /// The upload reads only a picked file: its arguments carry no path, and
@@ -251,9 +314,13 @@ mod tests {
         std::fs::write(&small, b"hello").unwrap();
         assert_eq!(read_attachment(&small).await.unwrap(), b"hello");
 
-        let big = dir.path().join("big.bin");
+        let big = dir.path().join("big.txt");
         std::fs::File::create(&big).unwrap().set_len(MAX_ATTACHMENT_BYTES + 1).unwrap();
         assert!(matches!(read_attachment(&big).await, Err(AppError::Validation(_))), "grew past the cap");
+
+        let zip = dir.path().join("logs.zip");
+        std::fs::write(&zip, b"PK").unwrap();
+        assert!(matches!(read_attachment(&zip).await, Err(AppError::Validation(_))), "wrong type");
 
         assert!(matches!(read_attachment(dir.path()).await, Err(AppError::Validation(_))), "a folder");
         std::fs::remove_file(&small).unwrap();
