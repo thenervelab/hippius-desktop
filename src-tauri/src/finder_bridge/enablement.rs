@@ -218,6 +218,174 @@ mod hosting {
     }
 }
 
+/// Other installed copies of this app, and where the switch lives on this
+/// macOS: what the frontend needs to explain an Enable that did not take.
+///
+/// PlugInKit keeps ONE instance per extension identifier: every copy of the
+/// app embeds `hippius.com.FinderSync` at the same version, so with two
+/// copies installed (a test build beside the release, a copy left in
+/// Downloads) only one copy's extension is the system's, and
+/// `isExtensionEnabled` reads `false` in the other one while `pluginkit`
+/// shows the identifier as elected. The election itself cannot pick a copy:
+/// `pluginkit -e` applies to every instance of an identifier (pluginkit(8)).
+/// Pure, so the rules are unit-tested on every platform; only the macOS
+/// paths call it.
+#[cfg_attr(
+    not(target_os = "macos"),
+    allow(
+        dead_code,
+        reason = "only the macOS enable path consults it; kept compiled so its tests run in every CI lane"
+    )
+)]
+mod copies {
+    use std::ffi::OsStr;
+    use std::path::{Path, PathBuf};
+
+    /// The copies in `candidates` that are not `current` and embed an
+    /// extension, sorted and without repeats.
+    ///
+    /// A translocated path is skipped: it is a read-only shadow of a copy
+    /// that is listed anyway, and it is gone by the next launch, so naming it
+    /// to the user or unregistering its extension would help nobody.
+    /// `embeds_extension` is the disk check, injected so the rule is pure.
+    pub fn other_copies(current: &Path, candidates: impl IntoIterator<Item = PathBuf>, embeds_extension: impl Fn(&Path) -> bool) -> Vec<PathBuf> {
+        let current = trimmed(current);
+        let mut out: Vec<PathBuf> = candidates
+            .into_iter()
+            .map(|path| trimmed(&path))
+            .filter(|path| *path != current)
+            .filter(|path| !crate::utils::app_location::path_is_translocated(path))
+            .filter(|path| embeds_extension(path))
+            .collect();
+        out.sort();
+        out.dedup();
+        out
+    }
+
+    /// `path` without a trailing separator, so `/Applications/Hippius.app/`
+    /// (how an `NSURL` for a directory can print) equals the bundle root the
+    /// running executable resolves to.
+    fn trimmed(path: &Path) -> PathBuf {
+        path.components().collect()
+    }
+
+    /// Where the Finder Sync switch lives on macOS `product_version`
+    /// (`ProductVersion` from SystemVersion.plist), or `None` on the releases
+    /// that have no switch for it at all.
+    ///
+    /// - 11 and 12: System Preferences › Extensions › Added Extensions.
+    /// - 13 and 14: System Settings › Privacy & Security › Extensions › Added Extensions.
+    /// - 15.0 and 15.1: none. Sequoia moved extensions to Login Items &
+    ///   Extensions and left Finder Sync out; Apple restored it in 15.2
+    ///   (Apple Developer Forums thread 756711).
+    /// - 15.2 and later, 26 and later: System Settings › General › Login
+    ///   Items & Extensions › File Providers, which lists Finder Sync
+    ///   extensions too. The "Finder" section there is Quick Actions.
+    ///
+    /// An unreadable version answers the newest path, which is where a Mac
+    /// running this build most likely is.
+    pub fn settings_location(product_version: Option<&str>) -> Option<&'static str> {
+        const LOGIN_ITEMS: &str = "System Settings › General › Login Items & Extensions › File Providers";
+        const PRIVACY: &str = "System Settings › Privacy & Security › Extensions › Added Extensions";
+        const PREFERENCES: &str = "System Preferences › Extensions › Added Extensions";
+
+        let mut parts = product_version.unwrap_or_default().trim().split('.');
+        let Some(major) = parts.next().and_then(|part| part.parse::<u32>().ok()) else {
+            return Some(LOGIN_ITEMS);
+        };
+        let minor = parts.next().and_then(|part| part.parse::<u32>().ok()).unwrap_or(0);
+        match (major, minor) {
+            (..=12, _) => Some(PREFERENCES),
+            (13 | 14, _) => Some(PRIVACY),
+            (15, 0 | 1) => None,
+            _ => Some(LOGIN_ITEMS),
+        }
+    }
+
+    /// Whether `bundle` holds an app extension (`Contents/PlugIns/*.appex`).
+    pub fn embeds_extension(bundle: &Path) -> bool {
+        super::hosting::embedded_appex(bundle).is_some()
+    }
+
+    /// The extension inside each bundle, for the PlugInKit verbs.
+    pub fn extensions_of(bundles: &[PathBuf]) -> Vec<PathBuf> {
+        bundles.iter().filter_map(|bundle| super::hosting::embedded_appex(bundle)).collect()
+    }
+
+    /// Whether `path` names an app bundle, so a stray LaunchServices entry
+    /// that is not one (it should not happen) is never handed to `pluginkit`.
+    pub fn is_app_bundle(path: &Path) -> bool {
+        path.extension() == Some(OsStr::new("app"))
+    }
+}
+
+/// What the frontend shows when the extension is still off after Enable.
+///
+/// `other_copies` are absolute paths of other installed copies of Hippius
+/// that embed the extension; `settings_path` is where the switch lives on
+/// this macOS, or `None` on a release with no switch (15.0 and 15.1).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(
+    not(target_os = "macos"),
+    allow(
+        dead_code,
+        reason = "only the macOS branch of finder_extension_help builds one; the type is the command's signature everywhere"
+    )
+)]
+pub struct FinderExtensionHelp {
+    pub other_copies: Vec<String>,
+    pub settings_path: Option<String>,
+}
+
+/// Explain why the Finder extension is off: other copies of the app that
+/// hold it, and the System Settings path for this macOS.
+///
+/// Backs the follow-up the frontend shows when Enable or the Settings switch
+/// could not turn the extension on. Errors off macOS, like the other
+/// enablement commands.
+#[tauri::command]
+pub async fn finder_extension_help(app: AppHandle) -> Result<FinderExtensionHelp> {
+    #[cfg(target_os = "macos")]
+    {
+        let other_copies = other_installed_copies(&app)
+            .await
+            .into_iter()
+            .map(|path| path.to_string_lossy().into_owned())
+            .collect();
+        let version = std::fs::read_to_string(SYSTEM_VERSION_PLIST)
+            .ok()
+            .and_then(|plist| policy::product_version(&plist));
+        let settings_path = copies::settings_location(version.as_deref()).map(str::to_owned);
+        Ok(FinderExtensionHelp { other_copies, settings_path })
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = app;
+        Err(AppError::Validation("Finder extensions are only available on macOS.".into()))
+    }
+}
+
+/// Every other copy of this app that LaunchServices knows and that embeds an
+/// extension. Empty when the running build is in no bundle, and on macOS 11,
+/// where the lookup does not exist.
+#[cfg(target_os = "macos")]
+async fn other_installed_copies(app: &AppHandle) -> Vec<std::path::PathBuf> {
+    let Some((bundle, _)) = hosting::current_build_bundle_and_appex() else {
+        return Vec::new();
+    };
+    let identifier = app.config().identifier.clone();
+    let listed = tokio::task::spawn_blocking(move || macos::application_copies(&identifier))
+        .await
+        .unwrap_or_default();
+    let current = std::fs::canonicalize(&bundle).unwrap_or(bundle);
+    let candidates = listed
+        .into_iter()
+        .filter(|path| copies::is_app_bundle(path))
+        .map(|path| std::fs::canonicalize(&path).unwrap_or(path));
+    copies::other_copies(&current, candidates, copies::embeds_extension)
+}
+
 /// Whether the user has enabled the Finder extension.
 ///
 /// Wire format is the tagged shape (`{"kind": "enabled"}`), matching
@@ -350,7 +518,19 @@ mod policy {
     /// this exact `<key>`/`<string>` pair since Mac OS X; a dependency for one
     /// field is not worth its surface.
     pub(super) fn product_build_version(plist: &str) -> Option<String> {
-        let key = plist.find("<key>ProductBuildVersion</key>")?;
+        plist_string(plist, "ProductBuildVersion")
+    }
+
+    /// `ProductVersion` (`26.1`, `15.2`) out of the same file, for naming the
+    /// System Settings pane that holds the switch on this macOS.
+    pub(super) fn product_version(plist: &str) -> Option<String> {
+        plist_string(plist, "ProductVersion")
+    }
+
+    /// The `<string>` value that follows `<key>{key}</key>`, trimmed; `None`
+    /// when the key is missing or its value is empty.
+    fn plist_string(plist: &str, key: &str) -> Option<String> {
+        let key = plist.find(&format!("<key>{key}</key>"))?;
         let after_key = &plist[key..];
         let start = after_key.find("<string>")? + "<string>".len();
         let end = after_key[start..].find("</string>")? + start;
@@ -628,8 +808,14 @@ pub async fn enable_finder_extension(app: AppHandle) -> Result<FinderExtensionSt
         // report success while the elected instance is a different copy of the
         // app (see the module docs on system election). Keep asking for a
         // moment — the answer lags the verb (see `ELECTION_SETTLE`).
-        let state = settle_after_election(&app).await;
+        let mut state = settle_after_election(&app).await;
         tracing::info!(registered, elected, ?state, "attempted to enable the Finder extension");
+        // Elected and still off: most often another installed copy of the
+        // app holds the extension. The user asked for it in THIS copy, so
+        // take it over (see `claim_from_other_copies`).
+        if state == FinderExtensionState::Disabled {
+            state = claim_from_other_copies(&app, &bundle, &appex).await;
+        }
         log_registry().await;
 
         // The user asked for it by name, so this is the preference from here
@@ -719,13 +905,73 @@ async fn unelect() -> bool {
     .await
 }
 
-/// Log what PlugInKit holds for Finder Sync extensions, for the support
-/// bundle: two rows for our identifier is the second-registered-copy case,
-/// a leading `-` an un-elected one, no output an unregistered one. Logged,
-/// never parsed — nothing in the app branches on this text.
+/// Make THIS copy's extension the system's one when other installed copies
+/// of the app hold it, and report the state afterwards.
+///
+/// Every copy embeds `hippius.com.FinderSync` at the same version, and
+/// PlugInKit keeps one instance per identifier. When it is another copy's,
+/// `isExtensionEnabled` reads `false` here however often we elect, because
+/// the election is per identifier and already says "use"; registering this
+/// copy again with `pluginkit -a` does not displace the other one either
+/// (a test build beside the beta stayed `Disabled` through both). What does
+/// work is the state a single install is always in: only this copy
+/// registered. So the other copies' extensions are unregistered
+/// (`pluginkit -r`), this one is registered and elected, and the answer is
+/// read back.
+///
+/// Only the user's own Enable reaches this, never the launch check, so two
+/// copies cannot trade the extension back and forth on every launch. The
+/// other copy loses nothing for good: its own launch check registers it
+/// again, LaunchServices rediscovers it on its own, and if the takeover did
+/// not take, the other registrations are restored here before returning.
+#[cfg(target_os = "macos")]
+async fn claim_from_other_copies(app: &AppHandle, bundle: &std::path::Path, appex: &std::path::Path) -> FinderExtensionState {
+    let others = copies::extensions_of(&other_installed_copies(app).await);
+    if others.is_empty() {
+        return FinderExtensionState::Disabled;
+    }
+
+    for other in &others {
+        run_pluginkit(&[OsStr::new("-r"), other.as_os_str()]).await;
+    }
+    register_with_the_system(bundle, appex).await;
+    tokio::time::sleep(DISCOVERY_WAIT).await;
+    elect().await;
+    let state = settle_after_election(app).await;
+
+    if state != FinderExtensionState::Enabled {
+        // Leave the system as we found it: the other copy's extension may be
+        // the one Finder is using right now.
+        for other in &others {
+            run_pluginkit(&[OsStr::new("-a"), other.as_os_str()]).await;
+        }
+    }
+    tracing::info!(
+        other_copies = others.len(),
+        ?state,
+        "tried to take the Finder extension over from another copy of the app"
+    );
+    state
+}
+
+/// Log what PlugInKit holds for our extension, for the support bundle: every
+/// registered instance (`-D`) with its path (`-v`), so a second installed
+/// copy shows as a second entry. A leading `-` is an un-elected instance, no
+/// output an unregistered one. Logged, never parsed: nothing in the app
+/// branches on this text.
 #[cfg(target_os = "macos")]
 async fn log_registry() {
-    let listing = run_tool_capturing(PLUGINKIT_BIN, &[OsStr::new("-m"), OsStr::new("-p"), OsStr::new("com.apple.FinderSync")]).await;
+    let listing = run_tool_capturing(
+        PLUGINKIT_BIN,
+        &[
+            OsStr::new("-m"),
+            OsStr::new("-D"),
+            OsStr::new("-v"),
+            OsStr::new("-i"),
+            OsStr::new(FINDER_EXTENSION_BUNDLE_ID),
+        ],
+    )
+    .await;
     if let Some(listing) = listing {
         tracing::info!(registry = %listing.trim(), "finder sync extensions registered with the system");
     } else {
@@ -998,6 +1244,58 @@ mod macos {
         enabled != NO
     }
 
+    /// Every copy of the app LaunchServices knows by `bundle_id`, through
+    /// `-[NSWorkspace URLsForApplicationsWithBundleIdentifier:]` (macOS 12+).
+    /// Empty on macOS 11, where the selector does not exist, and on any nil
+    /// answer. A read-only NSWorkspace query, safe from any thread.
+    pub fn application_copies(bundle_id: &str) -> Vec<std::path::PathBuf> {
+        use cocoa::base::{id, nil};
+        use cocoa::foundation::NSString;
+        use objc::class;
+
+        objc::rc::autoreleasepool(|| {
+            // SAFETY: every object is checked for nil before it is messaged;
+            // the selector is checked with `respondsToSelector:` before it is
+            // sent; the identifier string is autoreleased into this pool; and
+            // each `UTF8String` buffer is copied before the next message.
+            unsafe {
+                let workspace: id = msg_send![class!(NSWorkspace), sharedWorkspace];
+                if workspace == nil {
+                    return Vec::new();
+                }
+                let responds: BOOL = msg_send![workspace, respondsToSelector: sel!(URLsForApplicationsWithBundleIdentifier:)];
+                if responds == NO {
+                    return Vec::new();
+                }
+                let identifier: id = NSString::alloc(nil).init_str(bundle_id);
+                let _: id = msg_send![identifier, autorelease];
+                let urls: id = msg_send![workspace, URLsForApplicationsWithBundleIdentifier: identifier];
+                if urls == nil {
+                    return Vec::new();
+                }
+                let count: usize = msg_send![urls, count];
+                (0..count)
+                    .filter_map(|index| {
+                        let url: id = msg_send![urls, objectAtIndex: index];
+                        if url == nil {
+                            return None;
+                        }
+                        let path: id = msg_send![url, path];
+                        if path == nil {
+                            return None;
+                        }
+                        let utf8: *const std::os::raw::c_char = msg_send![path, UTF8String];
+                        if utf8.is_null() {
+                            return None;
+                        }
+                        let text = std::ffi::CStr::from_ptr(utf8).to_string_lossy().into_owned();
+                        Some(std::path::PathBuf::from(text))
+                    })
+                    .collect()
+            }
+        })
+    }
+
     /// `+[FIFinderSyncController showExtensionManagementInterface]` — open the
     /// system pane listing Finder extensions, so the user can flip ours on.
     pub fn show_extension_management_interface() {
@@ -1197,6 +1495,193 @@ mod policy_tests {
         let pool = sqlx::SqlitePool::connect("sqlite::memory:").await.expect("memory sqlite");
         assert_eq!(load_preference(&pool).await, None);
         assert_eq!(load_fingerprint(&pool).await, None);
+    }
+}
+
+#[cfg(test)]
+mod copies_tests {
+    use super::copies::{other_copies, settings_location};
+    use super::{FinderExtensionHelp, policy};
+    use std::path::{Path, PathBuf};
+
+    fn paths(list: &[&str]) -> Vec<PathBuf> {
+        list.iter().map(PathBuf::from).collect()
+    }
+
+    const RUNNING: &str = "/Applications/Hippius.app";
+
+    // ── Which other copies hold an extension ─────────────────────────────
+
+    /// The case that made the switch refuse to turn on: a test build beside
+    /// the release. The other copy is named; the running one never is.
+    #[test]
+    fn a_second_copy_is_found_and_the_running_one_is_not() {
+        let found = other_copies(Path::new(RUNNING), paths(&[RUNNING, "/Applications/Hippius 2.app"]), |_| true);
+        assert_eq!(found, paths(&["/Applications/Hippius 2.app"]));
+    }
+
+    #[test]
+    fn a_single_install_has_no_other_copies() {
+        assert!(other_copies(Path::new(RUNNING), paths(&[RUNNING]), |_| true).is_empty());
+        assert!(other_copies(Path::new(RUNNING), Vec::new(), |_| true).is_empty());
+    }
+
+    /// An `NSURL` for a directory can carry a trailing slash; it is still the
+    /// running copy, and unregistering it would switch our own extension off.
+    #[test]
+    fn a_trailing_slash_does_not_make_the_running_copy_another_one() {
+        assert!(other_copies(Path::new(RUNNING), paths(&["/Applications/Hippius.app/"]), |_| true).is_empty());
+    }
+
+    /// A copy without `Contents/PlugIns/*.appex` (a build without the Finder
+    /// embed) cannot hold the extension, so it is not named.
+    #[test]
+    fn a_copy_without_an_extension_is_ignored() {
+        let found = other_copies(
+            Path::new(RUNNING),
+            paths(&["/Users/someone/Downloads/Hippius.app", "/Applications/Hippius 2.app"]),
+            |path| path.ends_with("Hippius 2.app"),
+        );
+        assert_eq!(found, paths(&["/Applications/Hippius 2.app"]));
+    }
+
+    /// A translocated path is a shadow of a copy listed anyway, and gone by
+    /// the next launch.
+    #[test]
+    fn a_translocated_shadow_is_ignored() {
+        let found = other_copies(
+            Path::new(RUNNING),
+            paths(&["/private/var/folders/x/T/AppTranslocation/ABC/d/Hippius.app"]),
+            |_| true,
+        );
+        assert!(found.is_empty());
+    }
+
+    #[test]
+    fn copies_are_sorted_and_listed_once() {
+        let found = other_copies(
+            Path::new(RUNNING),
+            paths(&[
+                "/Volumes/Hippius/Hippius.app",
+                "/Applications/Hippius 2.app",
+                "/Volumes/Hippius/Hippius.app/",
+            ]),
+            |_| true,
+        );
+        assert_eq!(found, paths(&["/Applications/Hippius 2.app", "/Volumes/Hippius/Hippius.app"]));
+    }
+
+    // ── Where the switch lives ─────────────────────────────────────────────
+
+    const LOGIN_ITEMS: &str = "System Settings › General › Login Items & Extensions › File Providers";
+
+    /// Sequoia 15.2 restored Finder Sync under File Providers, and Tahoe and
+    /// later keep it there. The "Finder" section is Quick Actions and can
+    /// never list Hippius.
+    #[test]
+    fn recent_macos_names_file_providers() {
+        for version in ["15.2", "15.7.1", "26.0", "26.6.2", "27.0.1", "27"] {
+            assert_eq!(settings_location(Some(version)), Some(LOGIN_ITEMS), "macOS {version}");
+        }
+    }
+
+    /// 15.0 and 15.1 have no switch for Finder Sync anywhere in System
+    /// Settings, so no path is given rather than a wrong one.
+    #[test]
+    fn early_sequoia_has_no_switch() {
+        assert_eq!(settings_location(Some("15.0")), None);
+        assert_eq!(settings_location(Some("15.1.1")), None);
+        assert_eq!(settings_location(Some("15")), None);
+    }
+
+    #[test]
+    fn ventura_and_sonoma_name_privacy_and_security() {
+        for version in ["13.0", "13.6.9", "14.7"] {
+            assert_eq!(
+                settings_location(Some(version)),
+                Some("System Settings › Privacy & Security › Extensions › Added Extensions"),
+                "macOS {version}"
+            );
+        }
+    }
+
+    #[test]
+    fn big_sur_and_monterey_name_system_preferences() {
+        for version in ["11.7.10", "12.7"] {
+            assert_eq!(
+                settings_location(Some(version)),
+                Some("System Preferences › Extensions › Added Extensions"),
+                "macOS {version}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_unreadable_version_names_the_newest_pane() {
+        assert_eq!(settings_location(None), Some(LOGIN_ITEMS));
+        assert_eq!(settings_location(Some("")), Some(LOGIN_ITEMS));
+        assert_eq!(settings_location(Some("unknown")), Some(LOGIN_ITEMS));
+    }
+
+    #[test]
+    fn the_product_version_is_read_out_of_the_system_version_plist() {
+        let plist = "<dict><key>ProductBuildVersion</key><string>25G83</string><key>ProductVersion</key><string>26.6.2</string></dict>";
+        assert_eq!(policy::product_version(plist).as_deref(), Some("26.6.2"));
+        assert_eq!(policy::product_build_version(plist).as_deref(), Some("25G83"));
+        assert_eq!(policy::product_version("<dict></dict>"), None);
+    }
+
+    /// Wire-shape pin for `finder_extension_help`: the frontend reads these
+    /// two camelCase keys.
+    #[test]
+    fn help_serializes_to_its_wire_shape() {
+        let help = FinderExtensionHelp {
+            other_copies: vec!["/Applications/Hippius 2.app".into()],
+            settings_path: None,
+        };
+        assert_eq!(
+            serde_json::to_value(help).expect("serialize"),
+            serde_json::json!({"otherCopies": ["/Applications/Hippius 2.app"], "settingsPath": null})
+        );
+    }
+
+    /// Wiring pin: unregistering another copy's extension (`pluginkit -r`) is
+    /// the takeover's alone, the takeover runs only from the user's Enable,
+    /// and it restores the other copies when it did not take. Run from the
+    /// launch check, two installed copies would trade the extension on every
+    /// launch.
+    #[test]
+    fn only_the_users_enable_takes_the_extension_from_another_copy() {
+        let src = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/finder_bridge/enablement.rs")).expect("read enablement.rs");
+        let production = &src[..src
+            .find("#[cfg(all(test, target_os = \"macos\"))]")
+            .expect("test modules follow the production code")];
+
+        assert_eq!(
+            production.matches("OsStr::new(\"-r\")").count(),
+            1,
+            "the remove verb belongs to claim_from_other_copies alone"
+        );
+        assert_eq!(
+            production.matches("claim_from_other_copies(&app").count(),
+            1,
+            "only enable_finder_extension may take the extension from another copy"
+        );
+
+        let start = production
+            .find("async fn claim_from_other_copies")
+            .expect("claim_from_other_copies is declared");
+        let body = &production[start..];
+        let body = &body[..body.find("\n}").expect("claim_from_other_copies has a closing brace in column zero")];
+        assert!(
+            body.contains("settle_after_election(app)"),
+            "the takeover reads its answer through the settle"
+        );
+        let removed = body.find("OsStr::new(\"-r\")").expect("the takeover unregisters the other copies");
+        let restored = body
+            .rfind("OsStr::new(\"-a\")")
+            .expect("a takeover that did not take restores the other copies");
+        assert!(removed < restored, "the restore comes after the removal");
     }
 }
 
