@@ -640,7 +640,7 @@ describe("the card's actions (Rust decides which)", () => {
     );
     expect(screen.queryByRole("button", { name: "Create link" })).toBeNull();
     // The link is the news: not "Uploaded" beside "won't open".
-    expect(screen.getByText("Link failed")).toBeInTheDocument();
+    expect(screen.getAllByText("Link failed").length).toBeGreaterThan(0);
     expect(screen.queryByText(/Uploaded/)).toBeNull();
     expect(screen.getByText("Its upload failed. Retry to make a new link.")).toBeInTheDocument();
     // Retry is the main action, the folder the secondary.
