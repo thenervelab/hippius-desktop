@@ -106,7 +106,7 @@ The function therefore matches a bare 47-48 char base58 run and asserts both bou
 
 An oversized log file is **truncated to its tail** (`read_tail_lossy`, seek-based, dropping the partial first line and prepending `TRUNCATION_NOTICE`), never dropped — the incident is at the end of the file and the day a user files a ticket about is the likeliest to be oversized. `MAX_TOTAL_BYTES` (5 MB, the whole file) is measured on the redacted text actually sent (`keep_newest`), files newest first.
 
-The create-ticket attachment picker is **unfiltered**, matching `TicketMessagesDialog` and what `upload_attachment_bytes` accepts (any type; `text/plain` for a `.txt` or `.log` name, `application/octet-stream` otherwise); an images-only filter greys out a user's own diagnostic zip, which reads as "I sent it and you never got it" rather than as a rejection.
+The ticket attachment picker (create and reply, both via `pick_ticket_attachment`) is **filtered** to `ticket_attachment::ALLOWED_EXTENSIONS` (png, jpg, jpeg, gif, webp, pdf, txt, log; 5 MB per file, the API's limits). `check_attachable` applies the same list and cap on pick and again in `read_attachment`, refusing with "This file type can't be attached. Use an image, PDF or text file." or "This file is over 5 MB."; the frontend only shows Rust's sentence. `hippius-logs.txt` is within the list.
 
 ## `vpn/`
 
