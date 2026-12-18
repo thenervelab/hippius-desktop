@@ -865,6 +865,7 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 
 ### Fixed
 
+- **Sync a folder says what went wrong in the dialog.** A folder that is already synced, sits inside one, cannot be read or cannot reach Hippius is explained under the folder you picked, in plain words, so you can pick another one. A folder that was added but could not start syncing closes the dialog and shows up in Your folders with its error. Your folders updates in place after you add one, without the list blinking.
 - **"Share with Hippius" in Finder turns on when another copy of Hippius is installed.** macOS lets only one copy of the app use the Finder extension; turning it on now moves it to the copy you are using, and if that is not possible the app names the other copy with a button to show it. When System Settings is needed, a button opens the right page for your version of macOS.
 - On Overview, pointing at a bar in the storage or uploads chart shows its count right above that bar again, with the sidebar open or collapsed, instead of near the top of the window. The filter menus on Shared, Trash and a shared drive's Added by also open under their button again.
 - Starred shows where each item lives in a Location column with its own heading, as on drive.hippius.com.

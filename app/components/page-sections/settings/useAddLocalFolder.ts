@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useSetAtom } from "jotai";
 import { invoke } from "@tauri-apps/api/core";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
@@ -6,12 +6,40 @@ import { toast } from "sonner";
 
 import { insufficientCreditsDialogOpenAtom } from "@/app/components/page-sections/drive/atoms/query-atoms";
 import type { HostedBy } from "@/app/lib/types/sync-folder";
+import { fetchSyncFoldersWithStats } from "@/app/lib/tauri/syncFolders";
 import { isNotReady } from "@/app/lib/utils/dispatchTauriError";
 import { errorMessage } from "@/app/lib/utils/errorUtils";
 import { getHcfsConfig, saveHcfsConfig } from "@/app/lib/utils/hcfsConfigUtils";
 import { resolveHostedBy } from "@/app/lib/utils/syncPathUtils";
 import { useWalletAuth } from "@/app/lib/wallet-auth-context";
 import { useCreditCheck } from "@/lib/hooks/useCreditCheck";
+
+/** Error kinds whose Rust message is written for the person (which folder it clashes with). */
+const SAID_BY_RUST = new Set(["Validation", "NotFound"]);
+
+/**
+ * Pure: what the dialog says when a folder could not be added. Rust's own
+ * sentence where it wrote one for the person (the folder is synced already,
+ * or sits inside one that is); otherwise what to do, never a transport error.
+ */
+export function syncFolderErrorText(error: unknown): string {
+  const kind = error && typeof error === "object" ? (error as { kind?: unknown }).kind : undefined;
+  const message = errorMessage(error).trim();
+  if (typeof kind === "string" && SAID_BY_RUST.has(kind) && message) return message;
+  if (kind === "Http" || kind === "Network") {
+    return "Couldn't reach Hippius. Check your connection and try again.";
+  }
+  if (kind === "Io") {
+    return "Hippius couldn't read this folder. Check that it is still there and that Hippius may open it.";
+  }
+  return "Couldn't sync this folder. Try again.";
+}
+
+/** Pure: the same folder, whatever its trailing slash. */
+export function samePath(a: string, b: string): boolean {
+  const trim = (p: string) => p.replace(/[\\/]+$/, "");
+  return trim(a) === trim(b);
+}
 
 /**
  * Choosing a folder on this computer, by picker or by dropping it on the
@@ -39,11 +67,25 @@ export function useAddLocalFolder({
   const [isAdding, setIsAdding] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [showHcfsSetup, setShowHcfsSetup] = useState(false);
+  // Why the last try failed, said in the dialog under the folder. Cleared
+  // when another folder is chosen.
+  const [error, setError] = useState<string | null>(null);
+  // Whether the dialog is on screen to say it: after the password setup it
+  // is not, and a toast says it instead.
+  const openRef = useRef(open);
+  openRef.current = open;
+
+  const choose = useCallback((path: string) => {
+    setSelectedPath(path);
+    setFolderName(path.split(/[\\/]/).pop() || "");
+    setError(null);
+  }, []);
 
   const handleClearSelection = useCallback(() => {
     setSelectedPath("");
     setFolderName("");
     setHostedBy(null);
+    setError(null);
   }, []);
 
   // Classify a freshly picked folder. Keyed on the path so a slow answer for
@@ -78,16 +120,12 @@ export function useAddLocalFolder({
         defaultPath,
       });
 
-      if (typeof path === "string") {
-        setSelectedPath(path);
-        const name = path.split(/[\\/]/).pop() || "";
-        setFolderName(name);
-      }
+      if (typeof path === "string") choose(path);
     } catch (error) {
       console.error("Failed to select folder:", error);
       toast.error("Failed to select folder");
     }
-  }, []);
+  }, [choose]);
 
   // Tauri native drag-drop: accept exactly one dropped directory.
   // Listeners are only registered while the dialog is open so we don't
@@ -138,8 +176,7 @@ export function useAddLocalFolder({
               toast.info("Only the first dropped folder will be used.");
             }
 
-            setSelectedPath(first);
-            setFolderName(first.split(/[\\/]/).pop() || "");
+            choose(first);
           }
         );
         unlisteners.push(unDragDrop);
@@ -154,7 +191,7 @@ export function useAddLocalFolder({
     return () => {
       unlisteners.forEach((fn) => fn());
     };
-  }, [open]);
+  }, [open, choose]);
 
   const doAdd = async () => {
     if (!polkadotAddress || !selectedPath) return;
@@ -183,9 +220,25 @@ export function useAddLocalFolder({
       if (isNotReady(error, "STORAGE_LIMIT_REACHED")) {
         onClose();
         setInsufficient("folder-sync");
+        return;
+      }
+      const reason = syncFolderErrorText(error);
+      // Rust keeps a folder it listed but could not start syncing, marked
+      // with an error. Trying again here would only hear that it is synced
+      // already, so the dialog closes and the lists show it.
+      const listed = await fetchSyncFoldersWithStats(polkadotAddress)
+        .then(({ local }) => local.some((f) => samePath(f.localPath, selectedPath)))
+        .catch(() => false);
+      if (listed) {
+        toast.error(`${folderName || "The folder"} was added, but syncing couldn't start. ${reason}`);
+        setSelectedPath("");
+        setFolderName("");
+        onSuccess();
+        onClose();
+      } else if (openRef.current) {
+        setError(reason);
       } else {
-        // Rust says which folder it clashes with, or why it cannot be read.
-        toast.error(errorMessage(error) || "Failed to add folder");
+        toast.error(reason);
       }
     } finally {
       setIsAdding(false);
@@ -248,12 +301,14 @@ export function useAddLocalFolder({
     setSelectedPath("");
     setFolderName("");
     setIsDragging(false);
+    setError(null);
     onClose();
   };
 
   return {
     selectedPath,
     hostedBy,
+    error,
     isAdding,
     isDragging,
     showHcfsSetup,
