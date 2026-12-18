@@ -1,7 +1,7 @@
 # Logging: how the app gathers, processes, and keeps logs
 
-The full path a log line travels, from a `tracing` macro to a redacted zip on a
-support ticket. Sources: `src-tauri/src/main.rs::init_logging`,
+The full path a log line travels, from a `tracing` macro to a redacted text file
+on a support ticket. Sources: `src-tauri/src/main.rs::init_logging`,
 `src-tauri/src/utils/logs.rs`, `.claude/rules/backend-modules.md` ("Logging",
 "utils/logs.rs"), `.claude/rules/sync-engine.md` (throttling).
 
@@ -90,22 +90,26 @@ When the user ticks "include logs" on the support form
 1. Resolves the target message itself via `support::first_message_id` — the
    create response does not guarantee a `messages` array, and the old
    frontend-supplied `messageId` silently skipped the upload when absent.
-2. Builds the bundle on `spawn_blocking` (enumeration, reads, redaction, zip
+2. Builds the bundle on `spawn_blocking` (enumeration, reads and redaction
    are all blocking work).
 3. Takes the **newest 7 files by mtime** (`MAX_FILES`, matching retention).
-4. Caps each file at **5 MB** (`MAX_BYTES_PER_FILE`) — an oversized file is
-   **truncated to its tail** (`read_tail_lossy`: seek, drop the partial first
-   line, prepend `TRUNCATION_NOTICE`), never dropped. The incident is at the
-   end of the file, and the day a user files a ticket about is the likeliest
-   day to have run long.
-5. Stops at **20 MB total pre-compression** (`MAX_TOTAL_BYTES`), both caps
-   measured against the bytes actually written.
-6. Redacts every file (section 5), zips them (deflate) into a temp file owned
-   by a `TempZip` RAII guard (unique UUID name; removed on every exit path),
-   adds a `system-info.txt` entry (`diagnostics::bundle_system_info`: version,
-   channel, OS, arch, `bundled_at`) so the bundle is self-identifying even
-   after the startup banner has rotated out, and uploads the archive as
-   `hippius-logs.zip` on the ticket's first message.
+4. Caps the whole bundle at **5 MB** (`MAX_TOTAL_BYTES`, headers and system
+   info included): the API documents no limit for a ticket attachment, and its
+   support chat takes files of up to 5 MB. Files go in newest first; a file
+   over what is left is **truncated to its tail** (`read_tail_lossy` and
+   `keep_newest`: drop the partial first line, prepend `TRUNCATION_NOTICE`),
+   never dropped. The incident is at the end of the file, and the day a user
+   files a ticket about is the likeliest day to have run long. The cap is
+   measured on the redacted text actually sent.
+5. Redacts every file (section 5) and joins everything into **one plain-text
+   file**, built in memory (no temporary file): a `===== system-info.txt =====`
+   part first (`diagnostics::bundle_system_info`: version, channel, OS, arch,
+   `bundled_at`) so the bundle is self-identifying even after the startup
+   banner has rotated out, then each log file under its own
+   `===== <file name> =====` line.
+6. Uploads it as `hippius-logs.txt` (`text/plain`) on the ticket's first
+   message. Not a zip: the support API takes a file by its extension and
+   refuses `.zip` ("Unsupported file extension: .zip").
 7. Returns `Ok(None)` cleanly when there is nothing to ship (fresh install,
    empty dir).
 
@@ -113,8 +117,10 @@ When the user ticks "include logs" on the support form
 contract (a log failure never fails the ticket), but visible on three levels:
 every failure is `warn!`-logged in Rust before being returned (so the *next*
 bundle explains why the previous one never arrived), and the support page
-shows a `toast.warning` after the ticket's own result. The attachment picker
-is deliberately unfiltered so a user can hand-attach their own zip.
+shows a `toast.warning` after the ticket's own result. When the API refused
+the file and said why (HTTP 400 with a `detail`), the toast shows that reason.
+The attachment picker is deliberately unfiltered so a user can hand-attach
+their own file.
 
 ## 5. Scrubbing — what never leaves the machine
 
@@ -173,7 +179,7 @@ field names, and reqwest errors on tokenized routes must be stripped with
 | How long are they kept? | ~7 daily files, pruned on write |
 | How do I get more detail? | `RUST_LOG=debug` (dev); default is `warn,hcfs_client=info,Hippius=info` |
 | How do logs reach support? | Only via the opt-in checkbox on the support form → `attach_logs_to_ticket` |
-| What's in the bundle? | Newest ≤7 files, ≤5 MB tail each, ≤20 MB total, fully redacted, zipped, plus `system-info.txt` (version/channel/OS/arch) |
+| What's in the bundle? | One text file, `hippius-logs.txt`: `system-info.txt` (version/channel/OS/arch) first, then the newest ≤7 files, newest first, fully redacted, ≤5 MB in all |
 | What happens on a crash? | The panic hook logs payload + location + thread into the same files |
 | Do frontend `console.*` calls get captured? | No — dev tools only; log from Rust instead |
 | Is there any telemetry / automatic upload? | No — nothing leaves the machine without the opt-in |
