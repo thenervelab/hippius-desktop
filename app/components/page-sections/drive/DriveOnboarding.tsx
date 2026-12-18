@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { refreshSharedWithMe, useSharedDriveRoles } from "@/app/lib/hooks/useSharedDriveRoles";
 import { useOwnedDriveSharing } from "@/app/lib/hooks/useOwnedDriveSharing";
@@ -202,6 +202,10 @@ const DriveOnboarding: React.FC<DriveOnboardingProps> = ({
   const [deleteConfirmInput, setDeleteConfirmInput] = useState("");
   const [isDeletingServer, setIsDeletingServer] = useState(false);
 
+  // Set once a list has been shown: reading it again (after a folder is
+  // added or removed, or the drives change elsewhere) updates the rows in
+  // place instead of putting the skeleton back over them.
+  const listShownRef = useRef(false);
   const loadFolders = useCallback(async (opts?: { silent?: boolean }) => {
     if (!polkadotAddress) {
       setIsLoading(false);
@@ -211,7 +215,7 @@ const DriveOnboarding: React.FC<DriveOnboardingProps> = ({
     try {
       // `silent` refreshes (the during-sync poll) must NOT toggle isLoading or
       // the folder list flashes its skeleton on every poll.
-      if (!opts?.silent) setIsLoading(true);
+      if (!opts?.silent && !listShownRef.current) setIsLoading(true);
 
       // Single Rust call: fetches local + remote folders, joins data, determines status
       const { local: localFolders, remote: remoteFoldersData, remoteFailed } =
@@ -220,6 +224,7 @@ const DriveOnboarding: React.FC<DriveOnboardingProps> = ({
       setSyncFolders(localFolders);
       setRemoteFolders(remoteFoldersData);
       setLoadFailed(remoteFailed);
+      listShownRef.current = true;
     } catch (error) {
       console.error("Failed to load folders:", error);
       setLoadFailed(true);

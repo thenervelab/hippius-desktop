@@ -1548,6 +1548,7 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
   failing in the background.
 - **Windows builds work again.** A packaging fault had been blocking Windows releases
   entirely; Windows is now covered by automated testing so it cannot recur unnoticed.
+- **Sync a folder says what went wrong in the dialog.** A folder that is already synced, sits inside one, cannot be read or cannot reach Hippius is explained under the folder you picked, in plain words, so you can pick another one. A folder that was added but could not start syncing closes the dialog and shows up in Your folders with its error. Your folders updates in place after you add one, without the list blinking.
 
 ### Security
 

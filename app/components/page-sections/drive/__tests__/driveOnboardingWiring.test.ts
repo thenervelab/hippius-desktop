@@ -194,3 +194,13 @@ describe("sharing from a drive's row acts on that drive", () => {
     expect(onboarding).toContain("sharedDriveRoles.get(folderRowLabel(row))");
   });
 });
+
+// After a folder is added (or removed), or the drives change elsewhere, the
+// list is read again; the rows update in place rather than flashing the
+// skeleton over the list the person is looking at.
+describe("the drive list reads again in place", () => {
+  it("shows its skeleton only before a list was first shown", () => {
+    expect(onboarding).toMatch(/if \(!opts\?\.silent && !listShownRef\.current\) setIsLoading\(true\)/);
+    expect(onboarding).toContain("listShownRef.current = true;");
+  });
+});
