@@ -32,8 +32,6 @@ vi.mock("@/app/lib/featureFlags", async (importOriginal) => ({
 import Sidebar from "@/components/sidebar";
 import SettingsSidebar from "@/components/sidebar/SettingsSidebar";
 import { navSections } from "@/components/sidebar/NavData";
-import { settingsNavItems } from "@/components/sidebar/settingsNavItems";
-import { RAIL_LABEL } from "@/components/sidebar/RailTile";
 import { sidebarCollapsedAtom } from "@/components/sidebar/sideBarAtoms";
 import { captureSupportedAtom } from "@/app/lib/capture/captureFlow";
 import { chatConfigAtom } from "@/app/lib/global-atoms/chatAtoms";
@@ -87,39 +85,24 @@ describe("the main sidebar on the rail", () => {
   });
 });
 
-describe("the Settings sidebar on the rail", () => {
-  it("has Back and Search as tiles, then every section by its full name", () => {
-    render(
-      <Provider store={railStore()}>
-        <SettingsSidebar />
-      </Provider>,
-    );
-    expect(screen.getByRole("button", { name: "Back" })).toHaveTextContent(/^Back$/);
-    expect(screen.getByRole("button", { name: "Search settings" })).toHaveTextContent(/^Search$/);
-
-    const list = screen.getByRole("navigation", { name: "Settings" });
-    const buttons = within(list).getAllByRole("button");
-    expect(buttons.length).toBeGreaterThanOrEqual(7);
-    expect(RAIL_LABEL).toContain("line-clamp-2");
-    for (const button of buttons) {
-      const item = settingsNavItems.find((i) => i.label === button.getAttribute("aria-label"));
-      expect(item, button.getAttribute("aria-label") ?? "").toBeDefined();
-      expect(button).toHaveTextContent(item!.label);
-      expect(within(button).getByText(item!.label)).toHaveClass("line-clamp-2");
-    }
-    expect(within(list).getByRole("button", { name: "Synced folders" })).toHaveAttribute("aria-current", "page");
-    expect(within(list).queryByText("GENERAL")).not.toBeInTheDocument();
-  });
-
-  it("opens the sidebar onto the search field from the Search tile", () => {
+// Settings never collapses: a stored rail choice is for the Drive pages only.
+describe("the Settings sidebar with a collapsed choice stored", () => {
+  it("is the full sidebar: Back, the search field, headed groups and labelled rows", () => {
     const store = railStore();
     render(
       <Provider store={store}>
         <SettingsSidebar />
       </Provider>,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Search settings" }));
-    expect(store.get(sidebarCollapsedAtom)).toBe(false);
-    expect(screen.getByRole("combobox", { name: "Search settings" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Back" })).toHaveTextContent(/^Back$/);
+    expect(screen.getByRole("combobox", { name: "Search settings" })).toBeInTheDocument();
+    const list = screen.getByRole("navigation", { name: "Settings" });
+    expect(within(list).getByText("GENERAL")).toBeInTheDocument();
+    expect(within(list).queryAllByTestId("rail-divider")).toHaveLength(0);
+    for (const button of within(list).getAllByRole("button")) {
+      expect(within(button).queryByText(/./, { selector: ".line-clamp-2" })).toBeNull();
+    }
+    expect(within(list).getByRole("button", { name: /Synced folders/ })).toHaveAttribute("aria-current", "page");
+    expect(store.get(sidebarCollapsedAtom)).toBe(true);
   });
 });
