@@ -423,7 +423,8 @@ describe("an upload from a New menu", () => {
     const dialog = screen.getByRole("dialog", { name: "Upload Folder" });
     // No drive named: the select opens on the first drive synced here.
     expect(dialog).toHaveAttribute("data-drive", "");
-    expect(dialog).not.toHaveAttribute("data-path");
+    // Nothing chosen yet: the dialog asks for the folder.
+    expect(dialog).toHaveAttribute("data-path", "");
     expect(online.asked).toBe(0);
     expect(screen.queryByRole("dialog", { name: "Upload a folder" })).not.toBeInTheDocument();
   });
