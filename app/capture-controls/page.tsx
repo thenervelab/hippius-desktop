@@ -1,20 +1,18 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import { onTauriEvent } from "@/app/lib/utils/tauriListeners";
-import { ChevronDown, ChevronUp, Mic, MicOff, Pause, Play, RotateCcw, Square, Trash2, Video, VideoOff, VolumeX, X } from "lucide-react";
+import { ChevronDown, ChevronUp, Pause, Play, RotateCcw, Square, Trash2, Video, VideoOff, VolumeX, X } from "lucide-react";
 import "@/app/lib/capture/floating-window.css";
 import {
   DEVICE_LOST_EVENT,
   MICROPHONE_STATE_EVENT,
   PILL_COUNTDOWN_EVENT,
   cancelCapture,
-  getCaptureCameraContext,
   getCaptureControlsContext,
   getCaptureControlsMenuSide,
   getCaptureMicrophoneState,
-  getCaptureState,
   muteCaptureMicrophone,
   pauseCapture,
   restartCapture,
@@ -23,17 +21,16 @@ import {
   skipCaptureCountdown,
   stopCapture,
   toggleCaptureCamera,
-  type CaptureCameraState,
   type CaptureDeviceLost,
-  type CaptureMicrophoneState,
-  type CapturePhase,
-  type CapturePhaseEvent,
 } from "@/app/lib/tauri/capture";
+import { isLive, useCaptureCamera, useCapturePhase } from "@/app/lib/capture/captureState";
+import { useRustState } from "@/app/lib/capture/useRustState";
 import { GLASS_BUTTON, GLASS_FOCUS, GLASS_PILL, GLASS_PRIMARY } from "@/app/lib/capture/glass";
-import { mmss } from "@/app/lib/capture/time";
-import { acceleratorKeys, isMacPlatform } from "@/app/lib/capture/shortcutLabel";
+import { acceleratorKeys } from "@/app/lib/capture/shortcutLabel";
+import { isMacPlatform } from "@/app/lib/utils/isMacPlatform";
 import { discardNeedsConfirm } from "./discard";
 import { PillMenu, type PillMenuKind } from "./PillMenu";
+import { ICON_BUTTON, MENU_BUTTON, MicControls, RecordingClock, type PillTipProps } from "./PillParts";
 import { usePillTips } from "./pillTips";
 
 /**
@@ -83,10 +80,6 @@ import { usePillTips } from "./pillTips";
  * the same question.
  */
 
-function isLive(phase: CapturePhase): phase is Extract<CapturePhase, { phase: "recording" | "paused" }> {
-  return phase.phase === "recording" || phase.phase === "paused";
-}
-
 const PILL = `flex items-center rounded-full ${GLASS_PILL}`;
 /**
  * Every state's root fills the page and centres what it shows, so the pill
@@ -96,18 +89,12 @@ const PILL = `flex items-center rounded-full ${GLASS_PILL}`;
 const FILL = "fixed inset-0 flex items-center justify-center";
 /** The pill's own row: the window's height when no menu is open (Rust's `CONTROLS_HEIGHT`). */
 const PILL_ROW = "flex h-[60px] w-full shrink-0 items-center justify-center";
-/** The small button beside the microphone and the camera that opens their menu. */
-/**
- * Lit while Rust says the pointer is on it (`usePillTips`): `:hover` never
- * happens in a window that is not key.
- */
-const POINTED = "data-[hover=true]:bg-white/10 data-[hover=true]:text-white";
-const MENU_BUTTON = `grid h-7 w-4 place-items-center rounded-full ${GLASS_BUTTON} ${POINTED}`;
+/** A worded button on the pill's glass ("Start now", "Got it"). */
+const PILL_BUTTON = `h-7 shrink-0 rounded-full bg-white/10 text-[11.5px] font-medium ${GLASS_BUTTON}`;
 /** How long the one-time "filmed" line stays before the pill folds up. */
 const NOTE_MS = 8000;
 /** The grace before a pointed-at compact pill folds up again. */
 const COLLAPSE_MS = 600;
-const ICON_BUTTON = `grid size-7 place-items-center rounded-full ${GLASS_BUTTON} ${POINTED}`;
 
 /** What the pill is asking before it throws the recording away. */
 type Question = "discard" | "restart";
@@ -125,40 +112,26 @@ const QUESTION: Record<Question, { title: string; body: string; confirm: string 
 type Failed = { message: string; retry: () => Promise<unknown> };
 
 export default function CaptureControlsPage() {
-  const [phase, setPhase] = useState<CapturePhase>({ phase: "idle" });
+  const phase = useCapturePhase();
   const [busy, setBusy] = useState(false);
-  const [camera, setCamera] = useState<CaptureCameraState | null>(null);
+  const camera = useCaptureCamera();
   const [confirming, setConfirming] = useState<Question | null>(null);
   // A sound source that went away mid-recording, in Rust's words; the
   // recording goes on without it.
   const [lost, setLost] = useState<CaptureDeviceLost | null>(null);
   // The recording's microphone (muted, which device, what may change), Rust's.
-  const [mic, setMic] = useState<CaptureMicrophoneState | null>(null);
-  // The open menu, and whether the window grew above the pill for it.
-  const [menu, setMenu] = useState<PillMenuKind | null>(null);
-  // The side the pill is anchored to: kept after a menu closes, so the pill
-  // stays on the edge that does not move while the window shrinks back.
-  const [menuAbove, setMenuAbove] = useState(true);
+  const { value: mic, set: setMic } = useRustState(getCaptureMicrophoneState, MICROPHONE_STATE_EVENT);
   // The room Rust keeps above and below the pill in this page (0: none, the
   // page grows with its window).
   const [menuRoom, setMenuRoom] = useState(0);
-  // Where the page grows with its window: the window is (or is about to be)
-  // taller than the pill, so the pill keeps to the anchored edge. Until then
-  // the room on both sides is shared, which keeps the pill in the middle.
-  const [holding, setHolding] = useState(false);
-  const holdGen = useRef(0);
-  const micMenuRef = useRef<HTMLButtonElement | null>(null);
-  const cameraMenuRef = useRef<HTMLButtonElement | null>(null);
   // Seconds left before the recording begins, where it counts here (after
   // the desktop's own dialog on Wayland); null otherwise.
   const [countdown, setCountdown] = useState<number | null>(null);
   // Filmed here: small until pointed at or focused, and a one-time line.
   const [compact, setCompact] = useState(false);
-  const [expanded, setExpanded] = useState(false);
+  const { expanded, expand, collapseSoon } = useFold();
   const [note, setNote] = useState<string | null>(null);
   const [failed, setFailed] = useState<Failed | null>(null);
-  const collapseTimer = useRef<number | null>(null);
-  const keepRef = useRef<HTMLButtonElement | null>(null);
   // The button to give focus back to once the question is answered "keep".
   const focusBack = useRef<Question | null>(null);
   const trashRef = useRef<HTMLButtonElement | null>(null);
@@ -171,27 +144,6 @@ export default function CaptureControlsPage() {
   const { tipProps } = usePillTips(tips, rowRef);
 
   useEffect(() => {
-    // Rust numbers every phase: an older one (a first read that answers
-    // after an event) never puts a stale phase back.
-    let seq = -1;
-    const take = (p: CapturePhaseEvent) => {
-      if (typeof p.seq === "number") {
-        if (p.seq <= seq) return;
-        seq = p.seq;
-      }
-      setPhase(p);
-    };
-    let heardCamera = false;
-    let heardMic = false;
-    void getCaptureMicrophoneState()
-      .then((m) => !heardMic && setMic(m))
-      .catch(() => undefined);
-    void getCaptureState()
-      .then(take)
-      .catch(() => undefined);
-    void getCaptureCameraContext()
-      .then((c) => !heardCamera && setCamera(c))
-      .catch(() => undefined);
     void getCaptureControlsContext()
       .then((c) => {
         setCompact(c.compact);
@@ -202,16 +154,7 @@ export default function CaptureControlsPage() {
       })
       .catch(() => undefined);
     const unlisteners = [
-      onTauriEvent<CapturePhaseEvent>("capture_state_changed", (e) => take(e.payload)),
-      onTauriEvent<CaptureCameraState>("capture_camera_state", (e) => {
-        heardCamera = true;
-        setCamera(e.payload);
-      }),
       onTauriEvent<CaptureDeviceLost>(DEVICE_LOST_EVENT, (e) => setLost(e.payload)),
-      onTauriEvent<CaptureMicrophoneState>(MICROPHONE_STATE_EVENT, (e) => {
-        heardMic = true;
-        setMic(e.payload);
-      }),
       onTauriEvent<number | null>(PILL_COUNTDOWN_EVENT, (e) => setCountdown(e.payload)),
     ];
     return () => {
@@ -220,6 +163,7 @@ export default function CaptureControlsPage() {
   }, []);
 
   const live = isLive(phase);
+  const { menu, menuAbove, holding, openMenu, closeMenu, micMenuRef, cameraMenuRef } = useControlsMenu(menuRoom, live);
   // The one-time line goes by itself after a while; "Got it" sooner.
   useEffect(() => {
     if (!note || !live) return;
@@ -235,23 +179,6 @@ export default function CaptureControlsPage() {
   useEffect(() => {
     if (!live) setFailed(null);
   }, [live]);
-  useEffect(
-    () => () => {
-      if (collapseTimer.current !== null) window.clearTimeout(collapseTimer.current);
-    },
-    [],
-  );
-  const expand = () => {
-    if (collapseTimer.current !== null) window.clearTimeout(collapseTimer.current);
-    collapseTimer.current = null;
-    setExpanded(true);
-  };
-  // A short grace, so moving the pointer across a gap between buttons does
-  // not fold the controls away under it.
-  const collapseSoon = () => {
-    if (collapseTimer.current !== null) window.clearTimeout(collapseTimer.current);
-    collapseTimer.current = window.setTimeout(() => setExpanded(false), COLLAPSE_MS);
-  };
   // The question goes when the recording ends some other way (the tray's Stop).
   useEffect(() => {
     if (!live) {
@@ -260,85 +187,12 @@ export default function CaptureControlsPage() {
     }
   }, [live]);
 
-  // Rust grows the window before the menu is drawn in it, and shrinks it
-  // back once it is gone; the pill itself stays where it is. The anchor
-  // (`menuAbove`) is left as it is on close, so the pill keeps to the edge
-  // that does not move while the window shrinks, and let go only once it
-  // has.
-  const shrink = useCallback(() => {
-    const gen = holdGen.current;
-    void setCaptureControlsMenu(false)
-      .catch(() => undefined)
-      .finally(() => {
-        if (holdGen.current === gen) setHolding(false);
-      });
-  }, []);
-  const closeMenu = (refocus = false) => {
-    const was = menu;
-    setMenu(null);
-    if (refocus) (was === "camera" ? cameraMenuRef : micMenuRef).current?.focus();
-    shrink();
-  };
-  const openMenu = async (kind: PillMenuKind) => {
-    if (menu === kind) return closeMenu();
-    if (!menu) {
-      holdGen.current += 1;
-      // The page grows with the window here: anchor the pill to the edge
-      // that stays put, and let that be drawn, before the window grows.
-      if (menuRoom <= 0) {
-        const side = await getCaptureControlsMenuSide().catch(() => null);
-        flushSync(() => {
-          if (side) setMenuAbove(side.above);
-          setHolding(true);
-        });
-        await nextFrame();
-      }
-    }
-    try {
-      const placed = await setCaptureControlsMenu(true);
-      setMenuAbove(placed.above);
-      setMenu(kind);
-    } catch {
-      // No room was made: no menu.
-      setHolding(false);
-    }
-  };
-  // A menu goes with the recording (stopped from the tray, saved), and when
-  // the user turns to another app: the grown window must not sit over it.
-  const menuOpen = menu !== null;
+  // Answered "keep", the question gives focus back to the button that asked
+  // (it is drawn again only once the question is gone).
   useEffect(() => {
-    if (!menuOpen) return;
-    const shut = () => {
-      setMenu(null);
-      shrink();
-    };
-    if (!live) {
-      shut();
-      return;
-    }
-    window.addEventListener("blur", shut);
-    return () => window.removeEventListener("blur", shut);
-  }, [live, menuOpen, shrink]);
-
-  // Asking: Escape and "Keep recording" both mean no, and focus starts on
-  // no. Answered no, focus goes back to the button that asked (it is drawn
-  // again only once the question is gone).
-  useEffect(() => {
-    if (!confirming) {
-      const back = focusBack.current;
-      focusBack.current = null;
-      if (back) (back === "restart" ? restartRef : trashRef).current?.focus();
-      return;
-    }
-    keepRef.current?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      e.preventDefault();
-      focusBack.current = confirming;
-      setConfirming(null);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    if (confirming || !focusBack.current) return;
+    (focusBack.current === "restart" ? restartRef : trashRef).current?.focus();
+    focusBack.current = null;
   }, [confirming]);
 
   const run = async (action: () => Promise<unknown>) => {
@@ -372,36 +226,7 @@ export default function CaptureControlsPage() {
 
   const starting = phase.phase === "capturing" && phase.kind === "recording";
   if (starting && countdown !== null) {
-    return (
-      <div className={FILL}>
-        {/* The row the window shows, which Rust measures the pointer from. */}
-        <div ref={rowRef} className={PILL_ROW}>
-          <div data-tauri-drag-region className={`${PILL} gap-2 py-1.5 pl-3.5 pr-1.5`}>
-            <span aria-hidden data-tauri-drag-region className="size-2.5 rounded-full bg-drive-danger-solid" />
-            <span data-tauri-drag-region role="timer" aria-live="assertive" className="whitespace-nowrap text-sm">
-              Recording in <span className="font-mono tabular-nums">{countdown}</span>
-            </span>
-            <button
-              type="button"
-              onClick={() => void skipCaptureCountdown().catch(() => undefined)}
-              className={`h-7 shrink-0 rounded-full bg-white/10 px-2.5 text-[11.5px] font-medium ${GLASS_BUTTON}`}
-            >
-              Start now
-            </button>
-            <button
-              type="button"
-              disabled={busy}
-              aria-label="Cancel recording"
-              {...tipProps("cancel", { label: "Cancel recording" })}
-              className={ICON_BUTTON}
-              onClick={() => void run(cancelCapture)}
-            >
-              <X className="size-4" />
-            </button>
-          </div>
-        </div>
-      </div>
-    );
+    return <CountdownPill rowRef={rowRef} count={countdown} busy={busy} tipProps={tipProps} onCancel={() => void run(cancelCapture)} />;
   }
   if (starting || phase.phase === "finalizing") {
     return (
@@ -419,48 +244,19 @@ export default function CaptureControlsPage() {
   }
 
   if (confirming) {
-    const question = QUESTION[confirming];
     return (
-      <div className={FILL}>
-        <div
-          role="alertdialog"
-          aria-labelledby="question-title"
-          aria-describedby="question-body"
-          className={`${PILL} max-w-full gap-1.5 py-1.5 pl-3 pr-1.5`}
-        >
-          {/* Sized for the pill's 380 pt window: the text column wraps before anything clips. */}
-          <div className="min-w-0 flex-1 leading-tight">
-            <p id="question-title" className="text-[11.5px] font-semibold">
-              {question.title}
-            </p>
-            <p id="question-body" className="text-[11px] text-white/70">
-              {question.body}
-            </p>
-          </div>
-          <button
-            ref={keepRef}
-            type="button"
-            onClick={() => {
-              focusBack.current = confirming;
-              setConfirming(null);
-            }}
-            className={`h-7 shrink-0 rounded-full bg-white/10 px-2 text-[11.5px] font-medium ${GLASS_BUTTON}`}
-          >
-            Keep recording
-          </button>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => {
-              setConfirming(null);
-              void run(confirming === "restart" ? restartCapture : cancelCapture);
-            }}
-            className={`h-7 shrink-0 rounded-full bg-drive-danger-fill px-2.5 text-[11.5px] font-semibold text-white hover:bg-drive-danger-fill/90 disabled:opacity-40 ${GLASS_FOCUS}`}
-          >
-            {question.confirm}
-          </button>
-        </div>
-      </div>
+      <QuestionPill
+        question={confirming}
+        busy={busy}
+        onKeep={() => {
+          focusBack.current = confirming;
+          setConfirming(null);
+        }}
+        onConfirm={() => {
+          setConfirming(null);
+          void run(confirming === "restart" ? restartCapture : cancelCapture);
+        }}
+      />
     );
   }
 
@@ -476,50 +272,16 @@ export default function CaptureControlsPage() {
 
   if (failed) {
     return (
-      <div className={FILL}>
-        <div data-tauri-drag-region className={`${PILL} max-w-full gap-1.5 py-1.5 pl-3.5 pr-1.5`}>
-          <p role="alert" data-tauri-drag-region className="min-w-0 flex-1 text-[11px] leading-tight text-white/80">
-            {failed.message}
-          </p>
-          <button
-            type="button"
-            onClick={() => setFailed(null)}
-            className={`h-7 shrink-0 rounded-full bg-white/10 px-2.5 text-[11.5px] font-medium ${GLASS_BUTTON}`}
-          >
-            OK
-          </button>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void attempt(failed.retry, failed.message)}
-            className={`h-7 shrink-0 rounded-full px-2.5 text-[11.5px] font-semibold ${GLASS_PRIMARY}`}
-          >
-            Try again
-          </button>
-        </div>
-      </div>
+      <FailedPill
+        message={failed.message}
+        busy={busy}
+        onOk={() => setFailed(null)}
+        onRetry={() => void attempt(failed.retry, failed.message)}
+      />
     );
   }
 
-  if (note) {
-    return (
-      <div className={FILL}>
-        <div data-tauri-drag-region className={`${PILL} max-w-full gap-2 py-1.5 pl-3.5 pr-1.5`}>
-          <span aria-hidden data-tauri-drag-region className="size-2.5 shrink-0 rounded-full bg-drive-danger-solid" />
-          <p role="status" data-tauri-drag-region className="min-w-0 flex-1 text-[11px] leading-tight text-white/80">
-            {note}
-          </p>
-          <button
-            type="button"
-            onClick={() => setNote(null)}
-            className={`h-7 shrink-0 rounded-full bg-white/10 px-2.5 text-[11.5px] font-medium ${GLASS_BUTTON}`}
-          >
-            Got it
-          </button>
-        </div>
-      </div>
-    );
-  }
+  if (note) return <NotePill note={note} onOk={() => setNote(null)} />;
 
   const paused = phase.phase === "paused";
   const collapsed = compact && !expanded && !busy;
@@ -532,13 +294,11 @@ export default function CaptureControlsPage() {
   const hasBubble = camera?.shape === "bubble" || camera?.hidden === true;
   const bubbleShown = camera?.shape === "bubble" && !camera.hidden;
   // What Rust offers mid-recording; nothing is decided here.
-  const micLost = lost?.device === "microphone";
-  const canMute = phase.microphone && !micLost && !!mic?.canMute;
-  const micMenu = phase.microphone && !micLost && !!mic?.canSwitch;
   const cameraMenu = !!camera && (camera.switchFromPill || camera.resizeFromPill);
   const Chevron = menuAbove ? ChevronUp : ChevronDown;
   const menuPanel = menu && (
-    <PillMenu kind={menu} microphone={mic} camera={camera} onMicrophone={setMic} onClose={closeMenu} />
+    // By kind: going straight from one menu to the other starts it afresh.
+    <PillMenu key={menu} kind={menu} microphone={mic} camera={camera} onMicrophone={setMic} onClose={closeMenu} />
   );
 
   // The room for a menu above and below the pill. Fixed (macOS): both are
@@ -598,88 +358,28 @@ export default function CaptureControlsPage() {
               paused ? "bg-amber-400" : "animate-pulse bg-drive-danger-solid shadow-[0_0_0_3px_rgba(255,69,58,0.25)] motion-reduce:animate-none"
             }`}
           />
-          {/* In a Free plan recording's last minute Rust sends the time left,
-              shown in place of the time recorded. */}
-          {phase.remainingSecs !== undefined ? (
-            <span
-              data-tauri-drag-region
-              className="min-w-[3.25rem] whitespace-nowrap font-mono text-sm tabular-nums tracking-tight text-amber-300"
-              role="timer"
-              aria-label={`Recording time ${mmss(phase.elapsedSecs)}, ${mmss(phase.remainingSecs)} left${paused ? ", paused" : ""}`}
-            >
-              {mmss(phase.remainingSecs)}
-              {/* Small, so the pill keeps to its window's width. */}
-              <span className="ml-1 font-sans text-[11px] tracking-normal">left</span>
-            </span>
-          ) : (
-            <span
-              data-tauri-drag-region
-              className="min-w-[3.25rem] font-mono text-sm tabular-nums tracking-tight"
-              role="timer"
-              aria-label={`Recording time ${mmss(phase.elapsedSecs)}${paused ? ", paused" : ""}`}
-            >
-              {mmss(phase.elapsedSecs)}
-            </span>
+          <RecordingClock elapsedSecs={phase.elapsedSecs} remainingSecs={phase.remainingSecs} paused={paused} />
+          {phase.microphone && (
+            <MicControls
+              mic={mic}
+              lost={lost?.device === "microphone" ? lost : null}
+              collapsed={collapsed}
+              busy={busy}
+              menuOpen={menu === "microphone"}
+              menuIcon={<Chevron className="size-3" />}
+              menuButton={micMenuRef}
+              tipProps={tipProps}
+              onMute={(muted) =>
+                void attempt(
+                  () => muteCaptureMicrophone(muted).then(setMic),
+                  muted
+                    ? "Couldn't mute the microphone. It's still recording sound."
+                    : "Couldn't turn the microphone back on. It's still muted.",
+                )
+              }
+              onMenu={() => void openMenu("microphone")}
+            />
           )}
-          {phase.microphone &&
-            (micLost ? (
-              <MicOff
-                className="size-3.5 text-amber-400"
-                role="img"
-                aria-label={lost?.message}
-                {...tipProps("mic-lost", { label: lost?.message ?? "" })}
-              />
-            ) : canMute && !collapsed ? (
-              <span className="flex items-center">
-                <button
-                  type="button"
-                  disabled={busy}
-                  aria-label={mic?.muted ? "Unmute microphone" : "Mute microphone"}
-                  aria-pressed={!!mic?.muted}
-                  {...tipProps("mute", { label: mic?.muted ? "Unmute microphone" : "Mute microphone" })}
-                  className={ICON_BUTTON}
-                  onClick={() =>
-                    void attempt(
-                      () => muteCaptureMicrophone(!mic?.muted).then(setMic),
-                      mic?.muted
-                        ? "Couldn't turn the microphone back on. It's still muted."
-                        : "Couldn't mute the microphone. It's still recording sound.",
-                    )
-                  }
-                >
-                  {mic?.muted ? <MicOff className="size-4 text-drive-danger-solid" /> : <Mic className="size-4" />}
-                </button>
-                {micMenu && (
-                  <button
-                    ref={micMenuRef}
-                    type="button"
-                    disabled={busy}
-                    aria-label="Choose a microphone"
-                    aria-haspopup="menu"
-                    aria-expanded={menu === "microphone"}
-                    {...tipProps("mic-menu", { label: "Choose a microphone" })}
-                    className={MENU_BUTTON}
-                    onClick={() => void openMenu("microphone")}
-                  >
-                    <Chevron className="size-3" />
-                  </button>
-                )}
-              </span>
-            ) : mic?.muted ? (
-              <MicOff
-                className="size-3.5 text-drive-danger-solid"
-                role="img"
-                aria-label="Microphone muted"
-                {...tipProps("mic", { label: "Microphone muted" })}
-              />
-            ) : (
-              <Mic
-                className="size-3.5 text-white/60"
-                role="img"
-                aria-label="Recording the microphone"
-                {...tipProps("mic", { label: "Recording the microphone" })}
-              />
-            ))}
           {lost && lost.device !== "microphone" && (
             <VolumeX className="size-3.5 text-amber-400" role="img" aria-label={lost.message} {...tipProps("sound-lost", { label: lost.message })} />
           )}
@@ -769,6 +469,252 @@ export default function CaptureControlsPage() {
         </div>
       </div>
       {slot(false)}
+    </div>
+  );
+}
+
+/** The small pill's controls, open while it is pointed at or focused. */
+function useFold() {
+  const [expanded, setExpanded] = useState(false);
+  const timer = useRef<number | null>(null);
+  const stopTimer = () => {
+    if (timer.current !== null) window.clearTimeout(timer.current);
+    timer.current = null;
+  };
+  useEffect(
+    () => () => {
+      if (timer.current !== null) window.clearTimeout(timer.current);
+    },
+    [],
+  );
+  const expand = () => {
+    stopTimer();
+    setExpanded(true);
+  };
+  // A short grace, so moving the pointer across a gap between buttons does
+  // not fold the controls away under it.
+  const collapseSoon = () => {
+    stopTimer();
+    timer.current = window.setTimeout(() => setExpanded(false), COLLAPSE_MS);
+  };
+  return { expanded, expand, collapseSoon };
+}
+
+/**
+ * The pill's open menu and the window's room for it. Rust grows the window
+ * before the menu is drawn in it, and shrinks it back once it is gone; the
+ * pill itself stays where it is.
+ */
+function useControlsMenu(menuRoom: number, live: boolean) {
+  const [menu, setMenu] = useState<PillMenuKind | null>(null);
+  // The side the pill is anchored to: kept after a menu closes, so the pill
+  // stays on the edge that does not move while the window shrinks back.
+  const [menuAbove, setMenuAbove] = useState(true);
+  // Where the page grows with its window: the window is (or is about to be)
+  // taller than the pill, so the pill keeps to the anchored edge. Until then
+  // the room on both sides is shared, which keeps the pill in the middle.
+  const [holding, setHolding] = useState(false);
+  const holdGen = useRef(0);
+  const micMenuRef = useRef<HTMLButtonElement | null>(null);
+  const cameraMenuRef = useRef<HTMLButtonElement | null>(null);
+
+  // The pill lets go of its edge only once the window has shrunk.
+  const shrink = useCallback(() => {
+    const gen = holdGen.current;
+    void setCaptureControlsMenu(false)
+      .catch(() => undefined)
+      .finally(() => {
+        if (holdGen.current === gen) setHolding(false);
+      });
+  }, []);
+  const closeMenu = (refocus = false) => {
+    const was = menu;
+    setMenu(null);
+    if (refocus) (was === "camera" ? cameraMenuRef : micMenuRef).current?.focus();
+    shrink();
+  };
+  const openMenu = async (kind: PillMenuKind) => {
+    if (menu === kind) return closeMenu();
+    if (!menu) {
+      holdGen.current += 1;
+      // The page grows with the window here: anchor the pill to the edge
+      // that stays put, and let that be drawn, before the window grows.
+      if (menuRoom <= 0) {
+        const side = await getCaptureControlsMenuSide().catch(() => null);
+        flushSync(() => {
+          if (side) setMenuAbove(side.above);
+          setHolding(true);
+        });
+        await nextFrame();
+      }
+    }
+    try {
+      const placed = await setCaptureControlsMenu(true);
+      setMenuAbove(placed.above);
+      setMenu(kind);
+    } catch {
+      // No room was made: no menu.
+      setHolding(false);
+    }
+  };
+
+  // A menu goes with the recording (stopped from the tray, saved), and when
+  // the user turns to another app: the grown window must not sit over it.
+  const menuOpen = menu !== null;
+  useEffect(() => {
+    if (!menuOpen) return;
+    const shut = () => {
+      setMenu(null);
+      shrink();
+    };
+    if (!live) {
+      shut();
+      return;
+    }
+    window.addEventListener("blur", shut);
+    return () => window.removeEventListener("blur", shut);
+  }, [live, menuOpen, shrink]);
+
+  return { menu, menuAbove, holding, openMenu, closeMenu, micMenuRef, cameraMenuRef };
+}
+
+/** The count before a recording begins, where it is counted here. */
+function CountdownPill({
+  rowRef,
+  count,
+  busy,
+  tipProps,
+  onCancel,
+}: {
+  /** The row the window shows, which Rust measures the pointer from. */
+  rowRef: RefObject<HTMLDivElement | null>;
+  count: number;
+  busy: boolean;
+  tipProps: PillTipProps;
+  onCancel: () => void;
+}) {
+  return (
+    <div className={FILL}>
+      <div ref={rowRef} className={PILL_ROW}>
+        <div data-tauri-drag-region className={`${PILL} gap-2 py-1.5 pl-3.5 pr-1.5`}>
+          <span aria-hidden data-tauri-drag-region className="size-2.5 rounded-full bg-drive-danger-solid" />
+          <span data-tauri-drag-region role="timer" aria-live="assertive" className="whitespace-nowrap text-sm">
+            Recording in <span className="font-mono tabular-nums">{count}</span>
+          </span>
+          <button type="button" onClick={() => void skipCaptureCountdown().catch(() => undefined)} className={`${PILL_BUTTON} px-2.5`}>
+            Start now
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            aria-label="Cancel recording"
+            {...tipProps("cancel", { label: "Cancel recording" })}
+            className={ICON_BUTTON}
+            onClick={onCancel}
+          >
+            <X className="size-4" />
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Asked before the take is thrown away. Escape and "Keep recording" both mean no, and focus starts on no. */
+function QuestionPill({
+  question,
+  busy,
+  onKeep,
+  onConfirm,
+}: {
+  question: Question;
+  busy: boolean;
+  onKeep: () => void;
+  onConfirm: () => void;
+}) {
+  const words = QUESTION[question];
+  const keep = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => keep.current?.focus(), []);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      onKeep();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onKeep]);
+
+  return (
+    <div className={FILL}>
+      <div
+        role="alertdialog"
+        aria-labelledby="question-title"
+        aria-describedby="question-body"
+        className={`${PILL} max-w-full gap-1.5 py-1.5 pl-3 pr-1.5`}
+      >
+        {/* Sized for the pill's 380 pt window: the text column wraps before anything clips. */}
+        <div className="min-w-0 flex-1 leading-tight">
+          <p id="question-title" className="text-[11.5px] font-semibold">
+            {words.title}
+          </p>
+          <p id="question-body" className="text-[11px] text-white/70">
+            {words.body}
+          </p>
+        </div>
+        <button ref={keep} type="button" onClick={onKeep} className={`${PILL_BUTTON} px-2`}>
+          Keep recording
+        </button>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={onConfirm}
+          className={`h-7 shrink-0 rounded-full bg-drive-danger-fill px-2.5 text-[11.5px] font-semibold text-white hover:bg-drive-danger-fill/90 disabled:opacity-40 ${GLASS_FOCUS}`}
+        >
+          {words.confirm}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** One of the pill's own actions did not go through; the recording carries on as it was. */
+function FailedPill({ message, busy, onOk, onRetry }: { message: string; busy: boolean; onOk: () => void; onRetry: () => void }) {
+  return (
+    <div className={FILL}>
+      <div data-tauri-drag-region className={`${PILL} max-w-full gap-1.5 py-1.5 pl-3.5 pr-1.5`}>
+        <p role="alert" data-tauri-drag-region className="min-w-0 flex-1 text-[11px] leading-tight text-white/80">
+          {message}
+        </p>
+        <button type="button" onClick={onOk} className={`${PILL_BUTTON} px-2.5`}>
+          OK
+        </button>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={onRetry}
+          className={`h-7 shrink-0 rounded-full px-2.5 text-[11.5px] font-semibold ${GLASS_PRIMARY}`}
+        >
+          Try again
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** The one-time line where the pill is filmed. */
+function NotePill({ note, onOk }: { note: string; onOk: () => void }) {
+  return (
+    <div className={FILL}>
+      <div data-tauri-drag-region className={`${PILL} max-w-full gap-2 py-1.5 pl-3.5 pr-1.5`}>
+        <span aria-hidden data-tauri-drag-region className="size-2.5 shrink-0 rounded-full bg-drive-danger-solid" />
+        <p role="status" data-tauri-drag-region className="min-w-0 flex-1 text-[11px] leading-tight text-white/80">
+          {note}
+        </p>
+        <button type="button" onClick={onOk} className={`${PILL_BUTTON} px-2.5`}>
+          Got it
+        </button>
+      </div>
     </div>
   );
 }

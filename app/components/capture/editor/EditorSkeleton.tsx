@@ -9,7 +9,7 @@ export default function EditorSkeleton() {
     <div
       aria-busy="true"
       aria-label="Opening the picture"
-      className="dark fixed inset-0 z-[1000] flex flex-col bg-drive-canvas"
+      className="dark fixed inset-0 z-editor flex flex-col bg-drive-canvas"
       data-testid="editor-skeleton"
     >
       <div className="flex items-center gap-3 px-4 py-3">

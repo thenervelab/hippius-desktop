@@ -180,7 +180,7 @@ export function SaveActions({
               <DropdownMenu.Content
                 align="end"
                 sideOffset={6}
-                className="dark z-[1003] min-w-[11rem] rounded-panel border border-drive-border bg-drive-overlay p-1 shadow-popover-strong"
+                className="dark z-editor-menu min-w-[11rem] rounded-panel border border-drive-border bg-drive-overlay p-1 shadow-popover-strong"
               >
                 <DropdownMenu.Item className={MENU_ITEM} onSelect={() => onSave("copy")}>
                   {SAVE_COPY_LABEL}

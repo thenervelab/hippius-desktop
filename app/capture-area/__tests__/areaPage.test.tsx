@@ -97,6 +97,15 @@ describe("Wayland's area selection", () => {
     await waitFor(() => expect(called("capture_cancel")).toHaveLength(1));
   });
 
+  it("says why when Rust refuses to cancel", async () => {
+    await setup();
+    tauri.onInvoke("capture_cancel", () => {
+      throw { kind: "Validation", message: "The recording is already being saved." };
+    });
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(await screen.findByText("The recording is already being saved.")).toBeInTheDocument();
+  });
+
   it("asks for a drag before recording, and a click is not an area", async () => {
     const surface = await setup();
     fireEvent.click(screen.getByRole("button", { name: "Record" }));

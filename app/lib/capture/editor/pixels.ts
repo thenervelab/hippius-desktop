@@ -92,11 +92,10 @@ export const BLUR_MAX_FACTOR = 3;
  * Blur inside `r`: pixelate at the full blur cell (`blurCell`), then three
  * box-blur passes each way at the same radius (close to a Gaussian). The
  * pixelate is what hides the content: each cell keeps only its average, so
- * no amount of sharpening brings a letter back. It used to run at half the
- * picture's block, which on a Retina screenshot left bold text readable
- * through the wash. Only pixels inside `r` change; the smoothing reads only
- * inside `r` too, so nothing from outside the box bleeds in and the box's
- * edge stays where it was drawn.
+ * no amount of sharpening brings a letter back (a cell half the size leaves
+ * bold text readable on a Retina screenshot). Only pixels inside `r` change;
+ * the smoothing reads only inside `r` too, so nothing from outside the box
+ * bleeds in and the box's edge stays where it was drawn.
  */
 export function blur(px: Pixels, r: Rect, strength: number): void {
   const box = pixelBox(r, px.width, px.height);

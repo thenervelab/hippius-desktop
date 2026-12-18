@@ -5,8 +5,7 @@
  * (`CameraState.access`, Linux's Camera portal) and where this system's
  * camera switch is (`privacyPlace`). A failure the page meets itself
  * (`getUserMedia` refused, no camera, busy, no picture) is named from the
- * error WebKit gives. The bubble used to say only "Camera unavailable",
- * which looked broken and told the user nothing.
+ * error WebKit gives.
  */
 
 import type { CaptureCameraAccess } from "@/app/lib/tauri/capture";

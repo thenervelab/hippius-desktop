@@ -2,14 +2,15 @@
 
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { placeTooltip } from "./tooltipPlacement";
+import { focusFromKeyboard } from "@/app/lib/capture/keyNav";
+import { placeTooltip } from "@/app/lib/capture/tooltipPlacement";
 
 /**
  * The capture bar's own tooltip, in place of native `title` tooltips: macOS
  * draws those in a window below the overlay (which sits at the screen saver
- * level), so they showed behind the toolbar, and only after the system's
- * delay. This one is part of the page, so it is above the bar by
- * construction, and it shows at once on hover and on keyboard focus.
+ * level), behind the toolbar, and only after the system's delay. This one is
+ * part of the page, so it is above the bar by construction, and it shows at
+ * once on hover and on keyboard focus.
  *
  * One tooltip for the whole bar: `useBarTooltip` hands each button its
  * handlers (`tipProps`) and renders the tooltip for whichever button is
@@ -25,21 +26,6 @@ export interface TipText {
 }
 
 const TIP_ID = "capture-bar-tip";
-
-/**
- * Focus opens the tooltip only when it came from the keyboard. The bar's
- * window taking the keyboard (when it opens, or back from a click on another
- * display) focuses again whatever button had focus, and a tooltip shown there
- * with nobody pointing at it looked like a glitch. `:focus-visible` is the
- * WebView's own "focus from the keyboard"; one without it shows the tooltip.
- */
-export function focusFromKeyboard(el: Element): boolean {
-  try {
-    return el.matches(":focus-visible");
-  } catch {
-    return true;
-  }
-}
 
 /**
  * The tooltip's glass: the bar's, and the recording pill's in its own window
@@ -84,6 +70,8 @@ export function useBarTooltip() {
       onMouseEnter: (e: React.MouseEvent<HTMLElement>) => show(key, e.currentTarget),
       onPointerLeave: () => hide(key),
       onMouseLeave: () => hide(key),
+      // Keyboard focus only: the bar's window taking the keyboard focuses
+      // its last button again, with nobody pointing at it.
       onFocus: (e: React.FocusEvent<HTMLElement>) => {
         if (focusFromKeyboard(e.currentTarget)) show(key, e.currentTarget);
       },

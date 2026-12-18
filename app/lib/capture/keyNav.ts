@@ -46,3 +46,17 @@ export function isFromControl(target: EventTarget | null): boolean {
     ) !== null
   );
 }
+
+/**
+ * Whether `el`'s focus came from the keyboard, the kind that draws the focus
+ * ring. A click, or the window taking the keyboard back, focuses a button
+ * too, but says nothing about where the user is. A WebView that cannot read
+ * the selector counts every focus, so the keyboard is never missed.
+ */
+export function focusFromKeyboard(el: Element): boolean {
+  try {
+    return el.matches(":focus-visible");
+  } catch {
+    return true;
+  }
+}

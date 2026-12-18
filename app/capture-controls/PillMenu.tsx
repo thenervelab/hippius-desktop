@@ -1,26 +1,23 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { onTauriEvent } from "@/app/lib/utils/tauriListeners";
-import { Check } from "lucide-react";
 import {
-  getCaptureCameras,
-  getCaptureMicrophones,
   setCaptureCameraSize,
   switchCaptureCamera,
   switchCaptureMicrophone,
   type CameraSize,
   type CaptureCameraState,
-  type CaptureDevice,
   type CaptureMicrophoneState,
 } from "@/app/lib/tauri/capture";
 import { GLASS_FOCUS, GLASS_MUTED, GLASS_PANEL } from "@/app/lib/capture/glass";
 import { errorMessage } from "@/app/lib/utils/errorUtils";
-import { isDeviceInUse } from "@/app/capture-overlay/barText";
-import { stepIndex } from "@/app/capture-overlay/keyNav";
+import { isDeviceInUse } from "@/app/lib/capture/devices";
+import { stepIndex } from "@/app/lib/capture/keyNav";
+import { useCaptureDevices, type DeviceSource } from "@/app/lib/capture/useCaptureDevices";
+import { GlassMenuHeading, GlassMenuRow } from "@/app/components/capture/GlassMenu";
 
 /** Which of the pill's menus is open. */
-export type PillMenuKind = "microphone" | "camera";
+export type PillMenuKind = DeviceSource;
 
 /** The bubble's sizes, as the bar and the bubble's own strip name them. */
 const SIZES: { size: CameraSize; label: string }[] = [
@@ -30,78 +27,6 @@ const SIZES: { size: CameraSize; label: string }[] = [
 ];
 
 const ITEMS = '[role="menuitemradio"]';
-
-/**
- * A device list for an open menu: read once as it opens (which also starts
- * Rust's device watch), then replaced by every list Rust sends while it is
- * open. Null until the first answer.
- */
-function useDevices(kind: PillMenuKind | null) {
-  const [devices, setDevices] = useState<CaptureDevice[] | null>(null);
-  const [loading, setLoading] = useState(false);
-  useEffect(() => {
-    if (!kind) return;
-    let alive = true;
-    const read =
-      kind === "microphone" ? getCaptureMicrophones : getCaptureCameras;
-    const event =
-      kind === "microphone" ? "capture_microphones" : "capture_cameras";
-    setLoading(true);
-    void read()
-      .then((d) => alive && setDevices(d))
-      .catch(() => alive && setDevices((prev) => prev ?? []))
-      .finally(() => alive && setLoading(false));
-    const unlisten = onTauriEvent<CaptureDevice[]>(event, (e) => {
-      if (alive) setDevices(e.payload);
-    });
-    return () => {
-      alive = false;
-      unlisten();
-    };
-  }, [kind]);
-  return { devices, loading };
-}
-
-function Heading({ children }: { children: React.ReactNode }) {
-  return (
-    <p
-      className={`px-2.5 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-[0.06em] ${GLASS_MUTED}`}
-    >
-      {children}
-    </p>
-  );
-}
-
-function Row({
-  checked,
-  disabled,
-  onSelect,
-  children,
-}: {
-  checked: boolean;
-  disabled: boolean;
-  onSelect: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      role="menuitemradio"
-      aria-checked={checked}
-      aria-disabled={disabled || undefined}
-      tabIndex={-1}
-      onClick={() => {
-        if (!disabled) onSelect();
-      }}
-      className={`flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[13px] text-drive-text-body hover:bg-white/10 focus-visible:bg-white/10 ${GLASS_FOCUS}`}
-    >
-      <span className="grid size-4 shrink-0 place-items-center">
-        {checked && <Check className="size-3.5" aria-hidden />}
-      </span>
-      <span className="min-w-0 truncate">{children}</span>
-    </button>
-  );
-}
 
 /**
  * The pill's menu mid-recording: the microphones, or the camera's sizes
@@ -130,7 +55,7 @@ export function PillMenu({
   const switches =
     kind === "microphone" ? !!microphone?.canSwitch : !!camera?.switchFromPill;
   const sizes = kind === "camera" && !!camera?.resizeFromPill;
-  const { devices, loading } = useDevices(switches ? kind : null);
+  const { devices, loading } = useCaptureDevices(kind, switches);
   const chosen =
     kind === "microphone"
       ? (microphone?.deviceId ?? null)
@@ -197,24 +122,24 @@ export function PillMenu({
         >
           {sizes && camera && (
             <>
-              <Heading>Size</Heading>
+              <GlassMenuHeading>Size</GlassMenuHeading>
               {SIZES.map(({ size, label }) => (
-                <Row
+                <GlassMenuRow
                   key={size}
                   checked={camera.size === size}
                   disabled={busy}
                   onSelect={() => void choose(() => setCaptureCameraSize(size))}
                 >
                   {label}
-                </Row>
+                </GlassMenuRow>
               ))}
             </>
           )}
           {switches && (
             <>
-              <Heading>
+              <GlassMenuHeading>
                 {kind === "microphone" ? "Microphone" : "Camera"}
-              </Heading>
+              </GlassMenuHeading>
               {devices === null ? (
                 <p className={`px-2.5 py-1.5 text-[13px] ${GLASS_MUTED}`}>
                   Looking for {noun}s…
@@ -225,7 +150,7 @@ export function PillMenu({
                 </p>
               ) : (
                 devices.map((d) => (
-                  <Row
+                  <GlassMenuRow
                     key={d.id}
                     checked={isDeviceInUse(d, chosen, devices)}
                     disabled={busy}
@@ -241,7 +166,7 @@ export function PillMenu({
                     {d.isDefault && (
                       <span className={`ml-1.5 ${GLASS_MUTED}`}>Default</span>
                     )}
-                  </Row>
+                  </GlassMenuRow>
                 ))
               )}
             </>

@@ -55,5 +55,8 @@ export const GLASS_PRIMARY = `bg-drive-accent font-semibold text-drive-on-accent
 /** An inline text action on the glass, inside a caption ("Open Settings"). */
 export const GLASS_LINK = `rounded-[4px] font-semibold text-drive-text underline underline-offset-2 hover:text-drive-text-body ${GLASS_FOCUS}`;
 
+/** Where a picture is on its way or missing (the camera, the area page's screen): a soft dark sheen, never plain black. */
+export const GLASS_PLACEHOLDER = "bg-gradient-to-br from-[#2a2c33] to-[#1c1d21]";
+
 /** Secondary text on the glass: captions, headings, "Default". */
 export const GLASS_MUTED = "text-drive-text-muted";
