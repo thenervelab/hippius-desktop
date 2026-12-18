@@ -304,6 +304,7 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 
 ### Fixed
 
+- **Photos attach to support tickets again.** A photo over 1 MB is made smaller before it is sent, and a file that could not be attached now stays in the reply with the reason and Try again, instead of disappearing.
 - **Try again after a failed plan payment pays the way you chose.** If a card payment fails, Try again now opens the card payment again instead of paying from your account balance. If a payment was accepted but has not shown up yet, Try again only checks for it and never pays twice.
 - **Share drive and Manage access always act on the drive you picked.** If you sync two folders with the same name, an invite could go to the other one. The Share a drive list now also shows where each of them is on your computer.
 - **Two online drives with the same name can no longer be mixed up.** If a drive that is only online has the same name as another drive, Delete, Share, Manage access and Sync now do nothing and tell you why, instead of possibly acting on the other drive.
