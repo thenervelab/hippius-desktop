@@ -5,7 +5,7 @@ import React, { useMemo, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { useStorageOverview } from "@/app/lib/hooks/api/useStorageOverview";
 import { trimSizeZeros } from "@/app/lib/utils/trimSizeZeros";
-import { isLoadError, loadFailureCopy } from "@/app/lib/utils/errorUtils";
+import { isLoadError, loadFailureDetail } from "@/app/lib/utils/errorUtils";
 import { nextSkeletonState } from "@/lib/utils/skeletonGate";
 import { cn } from "@/app/lib/utils";
 import { useFileTypeSummary } from "@/app/lib/hooks/api/useDriveSummaries";
@@ -114,9 +114,9 @@ const StorageOverviewCard: React.FC<{ className?: string }> = ({
           <div className="my-auto flex items-center justify-between gap-3">
             <div role="alert" className="flex min-w-0 flex-col items-start gap-1">
               <p className="text-body-02 text-drive-text">Couldn&apos;t load storage</p>
-              <p className="text-body-04 text-drive-text-muted">
-                {loadFailureCopy(error)}
-              </p>
+              {loadFailureDetail(error) && (
+                <p className="text-body-04 text-drive-text-muted">{loadFailureDetail(error)}</p>
+              )}
             </div>
             <Button variant="secondary" size="mini" disabled={isFetching} onClick={() => void refetch()}>
               Try again

@@ -19,6 +19,24 @@ import { LINK_ACTIVITY_QUERY_KEY } from "@/components/page-sections/shares/folde
 import { LIVE_DATA_REFRESH_MS } from "@/lib/constants";
 
 export const SHARES_QUERY_KEY = "shares-list";
+
+/**
+ * One retry, then the failure shows: the list waits for both listings
+ * (`waitingForListings`), so three retries held it on loading rows for
+ * seconds before a failed one could be said.
+ */
+export const LINK_LISTING_RETRY = 1;
+export const LINK_LISTING_RETRY_DELAY_MS = 500;
+
+/**
+ * Pure: the list is drawn only once both listings have answered, rows or
+ * failure, so folder links that land after cached file links never push
+ * rows around under the reader. A listing turned off (`enabled: false`)
+ * never loads and holds nothing.
+ */
+export function waitingForListings(files: { isLoading: boolean }, folders: { isLoading: boolean }): boolean {
+  return files.isLoading || folders.isLoading;
+}
 export const HISTORY_QUERY_KEY = "shares-history-list";
 
 /** Everything the Shared Links page lists, each read on its own capability. */
@@ -36,6 +54,8 @@ export function useSharedLinks() {
     queryKey: [SHARES_QUERY_KEY, polkadotAddress],
     queryFn: () => listShares(),
     enabled: Boolean(polkadotAddress) && shareEnabled,
+    retry: LINK_LISTING_RETRY,
+    retryDelay: LINK_LISTING_RETRY_DELAY_MS,
     staleTime: 0,
     refetchOnWindowFocus: true,
     refetchInterval: LIVE_DATA_REFRESH_MS,
@@ -53,6 +73,8 @@ export function useSharedLinks() {
     queryKey: [FOLDER_SHARES_QUERY_KEY, polkadotAddress],
     queryFn: () => listFolderShares(),
     enabled: Boolean(polkadotAddress) && shareEnabled && folderSharesEnabled,
+    retry: LINK_LISTING_RETRY,
+    retryDelay: LINK_LISTING_RETRY_DELAY_MS,
     staleTime: 0,
     refetchOnWindowFocus: true,
     refetchInterval: LIVE_DATA_REFRESH_MS,
@@ -101,9 +123,9 @@ export function useSharedLinks() {
     folderData,
     historyData,
     mergedRows,
-    // Both kinds, so the page never says there are no links while the folder
-    // ones are still on their way.
-    isLoading: filesLoading || foldersLoading,
+    // Both kinds, so the page never says there are no links, nor draws a
+    // list that reorders, while the folder ones are still on their way.
+    isLoading: waitingForListings({ isLoading: filesLoading }, { isLoading: foldersLoading }),
     /** A listing that could not be read; with no rows of its own, its links are missing. */
     filesError,
     foldersError,

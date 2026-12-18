@@ -99,6 +99,16 @@ export function loadFailureCopy(e: unknown): string {
 }
 
 /**
+ * The line under a "Couldn't load …" heading that has its own Try again
+ * button: Rust's sentence when it names something the person can act on,
+ * else none. The generic "Try again later" beside a Try again button says
+ * the same thing twice, and "later" argues with the button.
+ */
+export function loadFailureDetail(e: unknown): string | null {
+  return hasUserFacingCopy(e) ? errorMessage(e).trim() : null;
+}
+
+/**
  * Should a failed query render an error state? A boot-gap no-session
  * rejection (e.g. "No active account set" mid account switch) is not a
  * failure: the screen keeps its neutral state and the next fetch succeeds.
