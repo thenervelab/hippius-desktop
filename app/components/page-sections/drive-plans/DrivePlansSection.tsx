@@ -37,7 +37,14 @@ import {
 
 import DriveCancelPlanDialog from "./DriveCancelPlanDialog";
 import DriveSwitchPaymentDialog from "./DriveSwitchPaymentDialog";
-import TopUpDialog from "@/components/page-sections/billing/TopUpDialog";
+import { DrivePaymentSwitchedBanner, DriveSwitchStepBanner } from "./DriveSwitchBanners";
+import AutoTopUpDialog from "@/components/page-sections/billing/AutoTopUpDialog";
+import {
+  useClearDrivePaymentSwitch,
+  useDrivePaymentSwitch,
+  useMarkDrivePaymentSwitchSubscribing,
+} from "@/lib/hooks/api/useDrivePaymentSwitch";
+import type { DriveFunding } from "@/lib/types/drive-plans";
 import {
   drivePlanAction,
   drivePlanWriteIsSubscribe,
@@ -72,6 +79,8 @@ const REFRESH_KEYS = [
   ["user-credits"],
   ["storage-overview"],
   ["drive-subscription-history"],
+  // A payment switch reads the subscription: step 2 landing is seen at once.
+  ["drive-payment-switch"],
 ];
 
 /**
@@ -102,9 +111,14 @@ const DrivePlansSection: FC<{
   const [flow, setFlow] = useState<DrivePlanFlow | null>(null);
   const [rail, setRail] = useState<PaymentRail>("card");
   const [pendingIntent, setPendingIntent] = useState<string | null>(null);
-  // Switch payment, from the held plan's menu, and a Top up opened from it.
+  // Switch payment, from the held plan's menu: step 1 in the dialog, step 2
+  // from the banner, the switch itself kept by Rust (`payment_switch.rs`).
   const [switchOpen, setSwitchOpen] = useState(false);
-  const [topUpUsd, setTopUpUsd] = useState<number | null>(null);
+  // Step 2 landed: said in green until the page is left.
+  const [switched, setSwitched] = useState<{ funding: DriveFunding; plan: string } | null>(null);
+  const [autoTopUpOpen, setAutoTopUpOpen] = useState(false);
+  // A subscribe opened from step 2 starts on the balance, not the default card.
+  const preferCreditsRef = useRef(false);
   // The plan a Resume or Keep write is under way for.
   const [keepTarget, setKeepTarget] = useState<string | null>(null);
 
@@ -117,6 +131,12 @@ const DrivePlansSection: FC<{
     refetchInterval: pending ? CONFIRM_POLL_MS : false,
   });
   const { data: creditsData } = useUserCredits();
+  // Read every 3 s while a chain cancel confirms, every 30 s once the old
+  // plan's end date has passed, and again when the window comes back.
+  const [switchPollMs, setSwitchPollMs] = useState<number | false>(false);
+  const { data: switchView } = useDrivePaymentSwitch({ refetchInterval: switchPollMs });
+  const markSubscribing = useMarkDrivePaymentSwitchSubscribing();
+  const clearSwitch = useClearDrivePaymentSwitch();
   // Only for `freeTierEntitled` — whether the free card is an offer this
   // account could ever take. The plan itself still comes from the
   // subscription rail.
@@ -238,7 +258,9 @@ const DrivePlansSection: FC<{
   // from credits needs a balance the account may not have, and a new
   // subscriber almost never does. The user can flip it.
   useEffect(() => {
-    if (confirm?.action === "subscribe") setRail("card");
+    if (confirm?.action !== "subscribe") return;
+    setRail(preferCreditsRef.current ? "credits" : "card");
+    preferCreditsRef.current = false;
   }, [confirm?.plan.code, confirm?.action]);
 
   // Drive web's rules (`planActions.ts`). Free beside a paid plan that can
@@ -374,6 +396,8 @@ const DrivePlansSection: FC<{
       {
         onSuccess: () => {
           refresh();
+          // A resume undoes step 1 of a payment switch too.
+          if (switchView?.switch) clearSwitch.mutate();
           toast.success(
             action === "resume"
               ? `${drivePlanLabel(plan)} is back on. It renews as before.`
@@ -426,6 +450,61 @@ const DrivePlansSection: FC<{
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [requestedPlan, plans, subscription]);
 
+  // Where a payment switch stands, as Rust said. Rust's read changes
+  // nothing: a finished switch (`done`) is shown in green and then cleared
+  // from here, and a stale one (undone elsewhere, too old) is cleared too.
+  const switchStage = switchView?.stage;
+  const pendingSwitch = switchView?.switch ?? null;
+  const switchPlan = pendingSwitch ? plans?.find((p) => p.code === pendingSwitch.plan) : undefined;
+  const stageKind = switchStage?.kind;
+  const stageDue = switchStage?.kind === "waiting" && switchStage.due;
+  const doneFunding = switchStage?.kind === "done" ? switchStage.funding : null;
+  useEffect(() => {
+    setSwitchPollMs(stageKind === "ending" ? CONFIRM_POLL_MS : stageDue ? 30_000 : false);
+  }, [stageKind, stageDue]);
+  useEffect(() => {
+    if (stageKind === "stale") {
+      clearSwitch.mutate();
+      return;
+    }
+    if (!doneFunding || !pendingSwitch) return;
+    setSwitched({ funding: doneFunding, plan: pendingSwitch.plan });
+    clearSwitch.mutate();
+    refresh();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stageKind, doneFunding]);
+  // Read again at the old plan's end date, so Subscribe opens on time on a
+  // page left open (a timer at most a day long).
+  const switchEndsAt = switchStage?.kind === "waiting" ? switchStage.endsAt : null;
+  useEffect(() => {
+    if (!switchEndsAt) return;
+    const wait = Date.parse(switchEndsAt) - Date.now();
+    if (!(wait > 0)) return;
+    const timer = setTimeout(
+      () => void queryClient.invalidateQueries({ queryKey: ["drive-payment-switch"] }),
+      Math.min(wait + 1_000, 86_400_000),
+    );
+    return () => clearTimeout(timer);
+  }, [switchEndsAt, queryClient]);
+
+  // Step 2: subscribe again the other way, once the old plan has ended.
+  // Account Balance opens the page's subscribe dialog on the balance
+  // (Figma's frame 04); card is the page's own Stripe checkout, which
+  // collects the card. Both keep their own guards.
+  const runSwitchSubscribe = () => {
+    if (!pendingSwitch || !switchPlan || switchStage?.kind !== "ended") return;
+    const action = actionFor(switchPlan);
+    if (action !== "subscribe" || disabledReasonFor(switchPlan, action)) return;
+    markSubscribing.mutate();
+    if (pendingSwitch.to === "card") {
+      runCardCheckout(switchPlan);
+    } else {
+      preferCreditsRef.current = true;
+      setConfirm({ plan: switchPlan, action });
+    }
+  };
+  const switchedPlan = switched ? plans?.find((p) => p.code === switched.plan) : undefined;
+
   const freePlan = plans?.find((p) => p.is_free);
   // What the account stores against Free: over it, the smallest paid plan
   // that fits is where an automatic move would land (Drive web's dialog).
@@ -440,6 +519,37 @@ const DrivePlansSection: FC<{
 
   return (
     <>
+      {pendingSwitch &&
+      switchPlan &&
+      (switchStage?.kind === "waiting" || switchStage?.kind === "ending" || switchStage?.kind === "ended") ? (
+        <DriveSwitchStepBanner
+          stage={switchStage}
+          to={pendingSwitch.to}
+          planName={drivePlanLabel(switchPlan)}
+          freeTierEntitled={isFreeTierEntitled(overview?.freeTierEntitled)}
+          onSubscribe={runSwitchSubscribe}
+          subscribing={isWriting || pendingIntent !== null}
+          onUndo={
+            switchStage.kind === "waiting" && currentPlan && currentAction === "resume" && !managedElsewhere
+              ? () => runKeepPlan(currentPlan, "resume")
+              : undefined
+          }
+          undoing={keepTarget !== null}
+          onDismiss={() => clearSwitch.mutate()}
+        />
+      ) : null}
+      {switched && switchedPlan && subscription?.active ? (
+        <DrivePaymentSwitchedBanner
+          funding={switched.funding}
+          planName={drivePlanLabel(switchedPlan)}
+          price={switchedPlan.price_credits_monthly}
+          subscription={subscription}
+          credits={creditsData ? creditsData.planck : null}
+          onAutoTopUp={() => setAutoTopUpOpen(true)}
+        />
+      ) : null}
+      {autoTopUpOpen ? <AutoTopUpDialog open onClose={() => setAutoTopUpOpen(false)} /> : null}
+
       {summary}
 
       <section
@@ -544,26 +654,17 @@ const DrivePlansSection: FC<{
 
       {currentPlan && currentAction === "cancel" ? (
         <DriveSwitchPaymentDialog
-          open={switchOpen && topUpUsd === null}
+          open={switchOpen}
           onClose={() => setSwitchOpen(false)}
           to={paysByCard(subscription) ? "credits" : "card"}
           plan={currentPlan}
           subscription={subscription}
           credits={creditsData ? creditsData.planck : null}
-          onTopUp={() => {
-            const price = currentPlan.price_credits_monthly;
-            setTopUpUsd(credits === null ? price : Math.max(price - credits, 0));
-          }}
-          onAddCard={() => void stripe.manage()}
-          addingCard={stripe.isOpeningPortal}
-          onSwitched={(to) => {
+          onStarted={() => {
+            setSwitched(null);
             refresh();
-            toast.success(to === "card" ? "You now pay by card." : "You now pay from your Account Balance.");
           }}
         />
-      ) : null}
-      {topUpUsd !== null ? (
-        <TopUpDialog open initialAmountUsd={topUpUsd} onClose={() => setTopUpUsd(null)} />
       ) : null}
 
       <DriveCancelPlanDialog

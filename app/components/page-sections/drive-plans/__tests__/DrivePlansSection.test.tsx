@@ -58,6 +58,13 @@ vi.mock("@/lib/hooks/api/useDriveSubscription", () => ({
   useDriveCheckoutIntent: (id: string | null) => ({ data: id ? reads.intent : undefined }),
 }));
 
+vi.mock("@/lib/hooks/api/useDrivePaymentSwitch", () => ({
+  useDrivePaymentSwitch: () => ({ data: { switch: null, stage: { kind: "none" } } }),
+  useMarkDrivePaymentSwitchSubscribing: () => ({ mutate: vi.fn() }),
+  useClearDrivePaymentSwitch: () => ({ mutate: vi.fn() }),
+  useStartDrivePaymentSwitch: () => ({ mutate: vi.fn(), isPending: false }),
+}));
+
 import { toast } from "sonner";
 import DrivePlansSection from "../DrivePlansSection";
 
