@@ -33,6 +33,15 @@ fn support_error_from_http(status: u16, body: String) -> AppError {
     }
 }
 
+/// An upload refused for its size in front of the API (HTTP 413).
+const UPLOAD_TOO_LARGE: &str = "This file is too large for the server. Attach a file under 1 MB.";
+/// Too many uploads (HTTP 429).
+const UPLOAD_TOO_MANY: &str = "Too many uploads. Wait a minute, then try again.";
+/// The server failed (HTTP 5xx).
+const UPLOAD_SERVER_FAILED: &str = "The server couldn't take this file right now. Try again later.";
+/// No answer at all.
+const UPLOAD_NOT_SENT: &str = "The file couldn't be sent. Check your connection, then try again.";
+
 /// Longest refusal reason shown, in characters.
 const MAX_DETAIL_CHARS: usize = 300;
 
@@ -44,11 +53,21 @@ const MAX_DETAIL_CHARS: usize = 300;
 /// [`AppError::Validation`], whose message is the reason alone, so the screen
 /// can say why without showing the response body. Anything else keeps the
 /// support API's mapping (see [`support_error_from_http`]).
+///
+/// A file too large for what is in front of the API (HTTP 413, an HTML page),
+/// too many uploads (429) and a server that could not take it (5xx) each get
+/// one plain sentence, so the attachment can say why it was not attached.
 fn upload_error_from_http(status: u16, body: String) -> AppError {
     if status == 400
         && let Some(detail) = refusal_detail(&body)
     {
         return AppError::Validation(detail);
+    }
+    match status {
+        413 => return AppError::Validation(UPLOAD_TOO_LARGE.into()),
+        429 => return AppError::Validation(UPLOAD_TOO_MANY.into()),
+        500..=599 => return AppError::Other(UPLOAD_SERVER_FAILED.into()),
+        _ => {}
     }
     match support_error_from_http(status, body) {
         AppError::Api { status, body } => AppError::Other(format!("Upload failed (HTTP {status}): {body}")),
@@ -281,9 +300,6 @@ pub async fn upload_ticket_attachment(
     // Read file from disk; the multipart/auth wiring is shared (see
     // `upload_attachment_bytes`) with the log-bundle command.
     let path = std::path::Path::new(&file_path);
-    let file_bytes = tokio::fs::read(path)
-        .await
-        .map_err(|e| AppError::Other(format!("Failed to read attachment file: {e}")))?;
 
     // `to_string_lossy` (not `to_str().unwrap_or("attachment")`) so a non-UTF-8
     // final path component (legal on macOS/Linux) degrades to a recognizable
@@ -294,7 +310,35 @@ pub async fn upload_ticket_attachment(
             .map_or_else(|| "attachment".to_string(), |n| n.to_string_lossy().into_owned())
     });
 
+    let (file_bytes, file_name) = read_attachment_for_upload(path, file_name).await?;
     upload_attachment_bytes(&state, &account_id, &ticket_id, &message_id, file_bytes, file_name).await
+}
+
+/// Read a file to attach, within its cap: a photo over the 1 MB limit comes
+/// back smaller, as JPEG, under a `.jpg` name; any other file over it is
+/// refused with one plain line ([`crate::utils::ticket_attachment_size`]).
+/// The read stops one byte past the cap, so a file that grows mid-read is
+/// refused rather than read whole.
+async fn read_attachment_for_upload(path: &std::path::Path, file_name: String) -> Result<(Vec<u8>, String), AppError> {
+    use crate::utils::ticket_attachment_size::{check_size, prepare, size_cap};
+    use tokio::io::AsyncReadExt;
+    let meta = tokio::fs::metadata(path)
+        .await
+        .map_err(|e| AppError::Other(format!("Failed to read attachment file: {e}")))?;
+    check_size(&file_name, meta.len())?;
+    let cap = size_cap(&file_name);
+    let file = tokio::fs::File::open(path)
+        .await
+        .map_err(|e| AppError::Other(format!("Failed to read attachment file: {e}")))?;
+    let mut bytes = Vec::with_capacity(usize::try_from(meta.len().min(cap)).unwrap_or(0));
+    file.take(cap + 1)
+        .read_to_end(&mut bytes)
+        .await
+        .map_err(|e| AppError::Other(format!("Failed to read attachment file: {e}")))?;
+    check_size(&file_name, bytes.len() as u64)?;
+    tokio::task::spawn_blocking(move || prepare(bytes, &file_name))
+        .await
+        .map_err(|e| AppError::Other(format!("Failed to prepare attachment: {e}")))?
 }
 
 /// Shared core for uploading attachment bytes to a ticket message.
@@ -352,7 +396,10 @@ pub(crate) async fn upload_attachment_bytes(
         .multipart(form)
         .send()
         .await
-        .map_err(|e| AppError::Other(format!("Upload request failed: {e}")))?;
+        .map_err(|e| {
+            tracing::warn!(error = %e, "Ticket attachment upload got no answer");
+            AppError::Other(UPLOAD_NOT_SENT.into())
+        })?;
 
     if !resp.status().is_success() {
         let status = resp.status().as_u16();
@@ -453,7 +500,7 @@ mod tests {
         for (status, body) in [
             (400, r#"{"file":["The submitted data was not a file."]}"#),
             (400, r#"{"detail":"  "}"#),
-            (500, r#"{"detail":"Server error"}"#),
+            (404, r#"{"detail":"Not found."}"#),
         ] {
             let err = upload_error_from_http(status, body.into());
             assert!(
@@ -467,6 +514,60 @@ mod tests {
             "{err:?}"
         );
         assert!(matches!(upload_error_from_http(403, BLOCK_PAGE.into()), AppError::RequestBlocked));
+    }
+
+    /// The 413 page a proxy answers with when a body is over its limit.
+    const NGINX_413: &str = "<html>\r\n<head><title>413 Request Entity Too Large</title></head>\r\n<body>\r\n<center><h1>413 Request Entity Too Large</h1></center>\r\n<hr><center>nginx</center>\r\n</body>\r\n</html>";
+
+    #[test]
+    fn a_file_too_large_for_the_server_says_so_in_plain_words() {
+        let err = upload_error_from_http(413, NGINX_413.into());
+        assert!(matches!(&err, AppError::Validation(m) if m == UPLOAD_TOO_LARGE), "{err:?}");
+        let wire = serde_json::to_value(&err).expect("serialize");
+        assert_eq!(wire["message"], UPLOAD_TOO_LARGE);
+        assert!(UPLOAD_TOO_LARGE.contains("1 MB"));
+        assert_eq!(
+            crate::utils::ticket_attachment_size::MAX_ATTACHMENT_BYTES,
+            1_000_000,
+            "the copy names the limit"
+        );
+    }
+
+    #[test]
+    fn busy_and_failing_servers_get_a_sentence_not_a_page() {
+        let err = upload_error_from_http(429, String::new());
+        assert!(matches!(&err, AppError::Validation(m) if m == UPLOAD_TOO_MANY), "{err:?}");
+        for status in [500, 502, 503, 504] {
+            let err = upload_error_from_http(status, "<html><body>Bad Gateway</body></html>".into());
+            assert!(matches!(&err, AppError::Other(m) if m == UPLOAD_SERVER_FAILED), "{err:?}");
+            assert!(!err.to_string().contains('<'));
+        }
+    }
+
+    #[tokio::test]
+    async fn an_attachment_is_read_within_its_cap_and_a_large_photo_made_smaller() {
+        use crate::utils::ticket_attachment_size::test_pictures::{jpeg, noisy};
+        use crate::utils::ticket_attachment_size::{MAX_ATTACHMENT_BYTES, PHOTO_TARGET_BYTES};
+        let dir = tempfile::tempdir().expect("tempdir");
+
+        let photo = dir.path().join("LARGE-PHOTO.JPG");
+        std::fs::write(&photo, jpeg(&noisy(1600, 1000), 95)).unwrap();
+        assert!(std::fs::metadata(&photo).unwrap().len() > MAX_ATTACHMENT_BYTES);
+        let (bytes, name) = read_attachment_for_upload(&photo, "LARGE-PHOTO.JPG".into()).await.expect("made smaller");
+        assert_eq!(name, "LARGE-PHOTO.jpg");
+        assert!(bytes.len() as u64 <= PHOTO_TARGET_BYTES);
+
+        let small = dir.path().join("notes.txt");
+        std::fs::write(&small, b"hello").unwrap();
+        let (bytes, name) = read_attachment_for_upload(&small, "notes.txt".into()).await.unwrap();
+        assert_eq!((bytes.as_slice(), name.as_str()), (b"hello".as_slice(), "notes.txt"));
+
+        let big = dir.path().join("big.pdf");
+        std::fs::File::create(&big).unwrap().set_len(MAX_ATTACHMENT_BYTES + 1).unwrap();
+        assert!(matches!(
+            read_attachment_for_upload(&big, "big.pdf".into()).await,
+            Err(AppError::Validation(m)) if m.contains("over 1 MB")
+        ));
     }
 
     #[test]

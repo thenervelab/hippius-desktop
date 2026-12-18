@@ -35,15 +35,16 @@ const TRUNCATION_NOTICE: &str = "[hippius] earlier lines omitted; this file was 
 /// a file by its extension and refuses an archive ("Unsupported file
 /// extension: .zip"); a `.txt` file is also one any browser opens.
 pub(crate) const BUNDLE_FILE_NAME: &str = "hippius-logs.txt";
-/// The largest bundle, in bytes, headers and system info included. The API
-/// documents no size limit for a ticket attachment; its support chat takes
-/// files of up to 5 MB, so the bundle stays within that. Files go in newest
-/// first, each one's newest lines kept: a file over what is left is
-/// TRUNCATED TO ITS TAIL, not dropped. The incident is at the end of the file,
+/// The largest bundle, in bytes, headers and system info included: the
+/// largest ticket attachment the server takes today (`MAX_ATTACHMENT_BYTES`
+/// in `ticket_attachment_size.rs`, 1 MB). A larger one is refused with HTTP
+/// 413 before it reaches the API. Files go in newest first, each one's
+/// newest lines kept: a file over what is left is TRUNCATED TO ITS TAIL, not
+/// dropped. The incident is at the end of the file,
 /// and the day a user files a ticket about is the most likely day to have run
 /// long. Dropping it produced the worst outcome available — a bundle that
 /// looks complete while missing exactly the day support needs.
-const MAX_TOTAL_BYTES: usize = 5_000_000;
+const MAX_TOTAL_BYTES: usize = crate::utils::ticket_attachment_size::MAX_ATTACHMENT_BYTES as usize;
 /// The name the system info goes under, the first section of every bundle.
 const SYSTEM_INFO_NAME: &str = "system-info.txt";
 
