@@ -24,6 +24,7 @@ import { getPrivateSyncPath } from "@/lib/utils/syncPathUtils";
 import { useCreditCheck } from "@/lib/hooks/useCreditCheck";
 import { isNotReady } from "@/lib/utils/dispatchTauriError";
 import { UPLOAD_PROCESSING_TOAST_ID } from "@/lib/hooks/useUploadProcessing";
+import { rememberUploadDrive } from "@/app/lib/drive/lastUploadDrive";
 
 // ── Shared types ───────────────────────────────────────────────────────────────
 
@@ -196,6 +197,8 @@ const UploadFilesFlow: FC<UploadFilesFlowProps> = (props) => {
       });
 
       props.reset();
+      // The next upload from outside a drive opens on this one.
+      rememberUploadDrive(polkadotAddress, selectedFolderLabel);
 
       if (selectedIsRemote && selectedFolderLabel) {
         // Straight to the server: there is no sync root to copy into, and
@@ -242,6 +245,7 @@ const UploadFilesFlow: FC<UploadFilesFlowProps> = (props) => {
     }
 
     props.onCancel(); // Close dialog
+    rememberUploadDrive(polkadotAddress, props.driveLabel);
     setIsUploading(true);
     setUploadProgress(0);
 

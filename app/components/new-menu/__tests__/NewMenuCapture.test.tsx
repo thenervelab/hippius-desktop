@@ -11,6 +11,7 @@ vi.mock("@/app/lib/featureFlags", async (importOriginal) => ({
 }));
 vi.mock("@/app/lib/hooks/useCreditCheck", () => ({ useCreditCheck: () => ({ requireUploadRoom: async () => true }) }));
 vi.mock("@/components/page-sections/drive/FolderUploadDialog", () => ({ default: () => null }));
+vi.mock("@/components/page-sections/settings/AddLocalFolderDialog", () => ({ AddLocalFolderDialog: () => null }));
 const record = vi.hoisted(() => ({ value: { state: "enabled" } as { state: string; reason?: string } }));
 vi.mock("@/app/lib/capture/recordAvailability", () => ({ useRecordAvailability: () => record.value }));
 const start = vi.hoisted(() => vi.fn());
@@ -48,14 +49,14 @@ beforeEach(() => {
 describe("the full New menu", () => {
   it("groups what it offers, with the note that files are encrypted here", async () => {
     const menu = await open();
-    expect(items()).toEqual(["New folder", "Upload files", "Upload folder", "Record screen", "Take screenshot"]);
+    expect(items()).toEqual(["New folder", "Sync a folder", "Upload files", "Upload folder", "Record screen", "Take screenshot"]);
     for (const group of ["Create", "Upload", "Capture"]) expect(screen.getByText(group)).toBeInTheDocument();
     expect(menu).toHaveTextContent("Encrypted on your device before upload");
   });
 
   it("has no Capture group where this computer cannot capture", async () => {
     await open(false);
-    expect(items()).toEqual(["New folder", "Upload files", "Upload folder"]);
+    expect(items()).toEqual(["New folder", "Sync a folder", "Upload files", "Upload folder"]);
     expect(screen.queryByText("Capture")).toBeNull();
   });
 

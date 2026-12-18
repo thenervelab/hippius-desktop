@@ -5,14 +5,12 @@
 // drop and a button cannot differ in what they do or say.
 
 import { invoke } from "@tauri-apps/api/core";
-import { open } from "@tauri-apps/plugin-dialog";
 import { toast } from "sonner";
 
 import type { MoveDestination } from "@/app/lib/drive-move/driveMoves";
 import { isNotReady, isValidationError, tauriErrorDetail } from "@/app/lib/utils/dispatchTauriError";
 import { errorMessage } from "@/app/lib/utils/errorUtils";
 import { UPLOAD_PROCESSING_TOAST_ID } from "@/lib/hooks/useUploadProcessing";
-import { getLastBrowseDirectory, saveLastBrowseDirectory } from "@/lib/utils/userPreferencesDb";
 
 /**
  * Every drive this account can add files to, synced here or not, its own and
@@ -35,22 +33,6 @@ export function startingDrive(drives: readonly MoveDestination[]): MoveDestinati
     drives[0] ??
     null
   );
-}
-
-/**
- * The files, or the one folder, to upload, from the system's own dialog,
- * opened where the last one was left. Null when it was closed.
- */
-export async function chooseLocalPaths(kind: "files" | "folder"): Promise<string[] | null> {
-  const defaultPath = await getLastBrowseDirectory();
-  const picked = await open(
-    kind === "files" ? { multiple: true, directory: false, defaultPath } : { multiple: false, directory: true, defaultPath },
-  );
-  if (picked === null) return null;
-  const paths = (Array.isArray(picked) ? picked : [picked]).filter(Boolean);
-  if (paths.length === 0) return null;
-  void saveLastBrowseDirectory(paths[0], kind === "files");
-  return paths;
 }
 
 interface SyncedUpload {
