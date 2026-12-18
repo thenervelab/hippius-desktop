@@ -1018,7 +1018,7 @@ fn the_windows_lane_runs_clippy_and_the_capture_tests_for_capture_prs() {
         "rust-windows must run for PRs that touch src-tauri/src/capture/**"
     );
     assert!(
-        ci.contains("grep -qE '^src-tauri/src/capture/'"),
+        ci.contains("grep -E '^src-tauri/src/capture/' >/dev/null"),
         "the changes job must detect a capture change"
     );
 }

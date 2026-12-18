@@ -858,6 +858,7 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 
 ### Fixed
 
+- **A support ticket that cannot be sent now says why.** If something in the text stops it, the form tells you what to change and keeps what you typed, instead of showing a page of code. Logs are still sent as a file, and tickets are sent the same way as from Hippius Drive on the web.
 - While a list loads, its column names stay at the top and the loading rows sit under them, in Trash, Shared Links, Help, Invoices and Billing history.
 - **A notification you click far down the list opens in view.** The list and the open notification now scroll on their own, so you never scroll back up to read it. The up and down arrows show the next one, and Delete removes it. In a narrow window the notification opens in place of the list, with a way back.
 - The close button on the sidebar's gift card shows in dark mode.
