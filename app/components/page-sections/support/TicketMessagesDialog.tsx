@@ -15,7 +15,12 @@ import IconButton from "@/components/ui/IconButton";
 import { SidePanel } from "@/components/ui/SidePanel";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
-import { errorMessage, userFacingErrorOr } from "@/app/lib/utils/errorUtils";
+import {
+  errorMessage,
+  isRequestBlocked,
+  plainErrorMessage,
+  userFacingErrorOr,
+} from "@/app/lib/utils/errorUtils";
 
 import TicketMessageComponent from "./TicketMessage";
 import {
@@ -232,7 +237,9 @@ const TicketMessagesDialog: React.FC<TicketMessagesDialogProps> = ({
             )
           );
         } catch (uploadError) {
-          toast.error(errorMessage(uploadError));
+          toast.error(
+            plainErrorMessage(uploadError, "The file could not be attached.")
+          );
         } finally {
           setIsUploadingAttachments(false);
         }
@@ -250,7 +257,11 @@ const TicketMessagesDialog: React.FC<TicketMessagesDialogProps> = ({
         text: draft.text || currentText,
         attachments: [...currentAttachments, ...draft.attachments],
       }));
-      toast.error(userFacingErrorOr(error, "Failed to send message"));
+      toast.error(
+        isRequestBlocked(error)
+          ? "Your message couldn't be sent. Remove pasted logs, file paths or code, then try again."
+          : userFacingErrorOr(error, "Failed to send message")
+      );
     }
   };
 
