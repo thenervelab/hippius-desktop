@@ -36,7 +36,7 @@ fn support_error_from_http(status: u16, body: String) -> AppError {
 fn support_api_error(err: ApiError) -> AppError {
     match err {
         ApiError::Http { status, body } => support_error_from_http(status, body),
-        other => other.into(),
+        ApiError::Other(msg) => AppError::Other(msg),
     }
 }
 
