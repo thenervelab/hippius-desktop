@@ -107,6 +107,14 @@ pub enum AppError {
     #[error("{0}")]
     ServiceUnavailable(String),
 
+    /// A security check in front of the API refused the request and answered
+    /// with its own HTML page instead of the API's JSON. Its own kind
+    /// (`kind: "RequestBlocked"`) so a screen can say what happened and what
+    /// to try, instead of showing that page as the error text. The Display
+    /// text is the user-facing copy.
+    #[error("A security check blocked this request before it reached Hippius. Try again, or contact support if this keeps happening.")]
+    RequestBlocked,
+
     #[error("{0}")]
     NotReady(NotReadyKind),
 
@@ -507,6 +515,7 @@ impl AppError {
             | Self::KeychainUnavailable
             | Self::UntrustedPaymentLink
             | Self::ServiceUnavailable(_)
+            | Self::RequestBlocked
             | Self::Db(_)
             | Self::Io(_)
             | Self::Http(_)
@@ -644,6 +653,7 @@ impl Serialize for AppError {
             Self::KeychainUnavailable => "KeychainUnavailable",
             Self::UntrustedPaymentLink => "UntrustedPaymentLink",
             Self::ServiceUnavailable(_) => "ServiceUnavailable",
+            Self::RequestBlocked => "RequestBlocked",
             Self::NotReady(_) => "NotReady",
             Self::Progress(_) => "Progress",
             Self::Lock(_) => "Lock",
@@ -1133,6 +1143,7 @@ mod tests {
             AppError::KeychainUnavailable,
             AppError::UntrustedPaymentLink,
             AppError::ServiceUnavailable("Hippius can't be reached right now.".into()),
+            AppError::RequestBlocked,
             AppError::NotReady(NotReadyKind::ConfigMissing),
             AppError::Progress("tracker".into()),
             AppError::Lock("poisoned".into()),
@@ -1157,6 +1168,7 @@ mod tests {
             "KeychainUnavailable",
             "UntrustedPaymentLink",
             "ServiceUnavailable",
+            "RequestBlocked",
             "NotReady",
             "Progress",
             "Lock",
