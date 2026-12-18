@@ -4,6 +4,7 @@ import { useCallback, useMemo } from "react";
 import { queryOptions, useQuery, type QueryClient } from "@tanstack/react-query";
 
 import { SHARED_DRIVES_ENABLED } from "@/app/lib/featureFlags";
+import { useAccountAddress } from "@/app/lib/hooks/useAccountAddress";
 import { useAtomValue } from "jotai";
 import {
   manageableMemberDriveLabels,
@@ -40,24 +41,27 @@ export const SHARED_DRIVE_MEMBERSHIPS_QUERY_KEY = "shared-drive-memberships";
  * that must not say "none" can tell a failure from an empty account. It runs
  * in network mode "always": it is a local IPC call that Rust answers offline,
  * and the default mode would pause it instead of letting it fail.
+ *
+ * Keyed by `account`, so one account's listing is never another's answer.
  */
-export const sharedDriveMembershipsQueryOptions = queryOptions({
-  queryKey: [SHARED_DRIVE_MEMBERSHIPS_QUERY_KEY],
-  queryFn: async () => {
-    try {
-      return await listMyDriveMemberships();
-    } catch (err) {
-      if (!isSharedDrivesUnavailable(err)) {
-        console.error("Failed to load drive memberships:", err);
+export const sharedDriveMembershipsQueryOptions = (account: string | null) =>
+  queryOptions({
+    queryKey: [SHARED_DRIVE_MEMBERSHIPS_QUERY_KEY, account],
+    queryFn: async () => {
+      try {
+        return await listMyDriveMemberships();
+      } catch (err) {
+        if (!isSharedDrivesUnavailable(err)) {
+          console.error("Failed to load drive memberships:", err);
+        }
+        throw err;
       }
-      throw err;
-    }
-  },
-  staleTime: 60_000,
-  refetchOnWindowFocus: false,
-  networkMode: "always",
-  retry: false,
-});
+    },
+    staleTime: 60_000,
+    refetchOnWindowFocus: false,
+    networkMode: "always",
+    retry: false,
+  });
 
 /**
  * Read the drives and folders shared with this account again, after this
@@ -98,8 +102,9 @@ export function useSharedDriveMembershipsQuery(): {
   memberships: readonly DriveMembershipInfo[];
   isSettled: boolean;
 } {
+  const account = useAccountAddress();
   const { data, isFetched } = useQuery({
-    ...sharedDriveMembershipsQueryOptions,
+    ...sharedDriveMembershipsQueryOptions(account),
     enabled: SHARED_DRIVES_ENABLED,
   });
   return {
@@ -204,7 +209,7 @@ export function useWritableMemberDriveLabels(): ReadonlySet<string> {
 /**
  * Labels of the drives this account MANAGES in somebody else's name
  * (Manager, not frozen). Whole drives only: a folder is never managed by
- * its holder, since Manager is not a folder role (HCFS #475).
+ * its holder, since Manager is not a folder role.
  */
 export function useManageableMemberDriveLabels(): ReadonlySet<string> {
   const memberships = useSharedDriveMemberships();
@@ -234,8 +239,9 @@ export function useMyFolderGrants(): {
 } {
   // The flag alone: inside it nothing waits on a capability.
   const enabled = FOLDER_ROLES_ENABLED;
+  const account = useAccountAddress();
   const { data, isFetched, isError, isFetching, refetch } = useQuery({
-    queryKey: [MY_FOLDER_GRANTS_QUERY_KEY],
+    queryKey: [MY_FOLDER_GRANTS_QUERY_KEY, account],
     queryFn: async () => {
       try {
         return await listMyFolderGrants();

@@ -113,3 +113,11 @@ describe("every dialog picks a drive with this component", () => {
     expect(src).toContain("SyncFolderSelect");
   });
 });
+
+describe("the drive is shown by its name", () => {
+  it("lists and selects by name and passes the name to the caller", () => {
+    expect(select).toContain("entry.folderName");
+    expect(select).toMatch(/\{sp\.name\}/);
+    expect(select).toMatch(/onChange\(sp\.label, sp\.path, sp\.remote, sp\.name\)/);
+  });
+});

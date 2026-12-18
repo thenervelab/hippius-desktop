@@ -19,11 +19,12 @@ export const GOLDEN_HIPPO_COPY = {
   introLine: "A gift is ready for you. Let's unwrap it together.",
   lockEmail: "Add an email to play",
   lockUpload: "Upload a file to play",
-  /** A first upload this account made, which the server has not counted yet. */
+  /** An upload this account made this round, which the server has not counted yet. */
   unlockingTitle: "Your gift is unlocking",
   unlockingLine: "We're counting your upload. This can take a few minutes.",
-  /** Still not counted after the re-reads ran out. */
-  unlockingSlowLine: "This is taking a little longer. Check back soon.",
+  /** Still not counted well past those few minutes: no longer said to be counting. */
+  stuckTitle: "Your gift is still locked",
+  stuckLine: "Your upload hasn't been counted yet. Check again later.",
   // The card dialog
   readyTitle: "You've got a gift!",
   unlockedTitle: "Your gift is unlocked!",
@@ -31,6 +32,9 @@ export const GOLDEN_HIPPO_COPY = {
     `Prizes are sent by email, so your account needs one first. Your gift waits here until ${until}.`,
   needsUploadLine: (until: string) =>
     `Golden Hippo is for people who use Drive. Upload any file, then come back to unwrap. Your gift waits here until ${until}.`,
+  /** The server asks for an upload from an account whose Drive already has files. */
+  needsNewUploadLine: (until: string) =>
+    `Upload a new file, then come back to unwrap. Your gift waits here until ${until}.`,
   // The card
   coverEyebrow: "DECEMBER GIFT",
   coverTitle: "Scratch to unwrap",
@@ -96,6 +100,7 @@ export const GOLDEN_HIPPO_COPY = {
   entryWaiting: "A gift is waiting",
   entryNeedsEmail: "Add an email to your account to play.",
   entryNeedsUpload: "Upload a file to unlock your gift",
+  entryNeedsNewUpload: "Upload a new file to unlock your gift",
   entryNext: (date: string) => `Next gift on ${date}`,
   entryEnds: (date: string) => `The campaign ends on ${date}`,
   entryLastGift: "That was the last gift",
@@ -252,13 +257,22 @@ export interface LocalCardState {
   /** It opened by itself again in a later sign-in: the gift is still waiting. */
   waiting: boolean;
   /**
-   * This account uploaded a file (this session, or its Drive shows files) but
-   * the server still says `needs_upload`: it is counting it. Never unlocks by
-   * itself; only the server's answer does.
+   * This account finished an upload in this round while the server said
+   * `needs_upload`, and the server still says so: it is counting it. Never
+   * unlocks by itself; only the server's answer does.
    */
   counting: boolean;
-  /** Still counting after the re-reads ran out (about 30 minutes). */
+  /**
+   * That upload is well past the few minutes counting takes
+   * (`UPLOAD_COUNT_WINDOW_MS`): the gift says it is still locked rather than
+   * that it is being counted.
+   */
   slow: boolean;
+  /**
+   * The Drive's own figures show files. With no upload this round, the server
+   * still asks for one: the gift asks for a new file, not for a first one.
+   */
+  hasFiles: boolean;
   emailFlow: EmailFlow | null;
 }
 
@@ -273,6 +287,7 @@ export const INITIAL_LOCAL_STATE: LocalCardState = {
   waiting: false,
   counting: false,
   slow: false,
+  hasFiles: false,
   emailFlow: null,
 };
 
@@ -568,8 +583,8 @@ export function dialogView(
       screen: "unlocking",
       face: "locked",
       eyebrow,
-      title: GOLDEN_HIPPO_COPY.unlockingTitle,
-      lines: [local.slow ? GOLDEN_HIPPO_COPY.unlockingSlowLine : GOLDEN_HIPPO_COPY.unlockingLine],
+      title: local.slow ? GOLDEN_HIPPO_COPY.stuckTitle : GOLDEN_HIPPO_COPY.unlockingTitle,
+      lines: [local.slow ? GOLDEN_HIPPO_COPY.stuckLine : GOLDEN_HIPPO_COPY.unlockingLine],
       primary: "recheck",
     };
   }
@@ -580,7 +595,11 @@ export function dialogView(
       face: "locked",
       eyebrow,
       title: GOLDEN_HIPPO_COPY.lockUpload,
-      lines: [GOLDEN_HIPPO_COPY.needsUploadLine(roundEnd(state))],
+      lines: [
+        local.hasFiles
+          ? GOLDEN_HIPPO_COPY.needsNewUploadLine(roundEnd(state))
+          : GOLDEN_HIPPO_COPY.needsUploadLine(roundEnd(state)),
+      ],
       primary: "upload",
     };
   }
@@ -678,7 +697,11 @@ export interface EntryView {
  */
 export function entryView(
   state: GoldenHippoState | null | undefined,
-  { counting = false, slow = false }: { counting?: boolean; slow?: boolean } = {},
+  {
+    counting = false,
+    slow = false,
+    hasFiles = false,
+  }: { counting?: boolean; slow?: boolean; hasFiles?: boolean } = {},
 ): EntryView | null {
   if (!state || !state.enabled) return null;
   if (state.status !== "active" && state.status !== "between_rounds") return null;
@@ -700,28 +723,31 @@ export function entryView(
   }
   if (state.status === "active" && state.ineligible_reason === "needs_upload" && counting) {
     // Uploaded, not counted yet: no second upload asked for; a click checks again.
-    const line = slow ? GOLDEN_HIPPO_COPY.unlockingSlowLine : GOLDEN_HIPPO_COPY.unlockingLine;
+    const title = slow ? GOLDEN_HIPPO_COPY.stuckTitle : GOLDEN_HIPPO_COPY.unlockingTitle;
+    const line = slow ? GOLDEN_HIPPO_COPY.stuckLine : GOLDEN_HIPPO_COPY.unlockingLine;
     return {
       kind: "unlocking",
-      title: GOLDEN_HIPPO_COPY.unlockingTitle,
+      title,
       line,
       cta: GOLDEN_HIPPO_COPY.open,
       quiet: false,
       hideFor: "session",
-      sidebarTitle: GOLDEN_HIPPO_COPY.unlockingTitle,
+      sidebarTitle: title,
       sidebarLine: line,
     };
   }
   if (state.status === "active" && state.ineligible_reason === "needs_upload") {
-    // One line with its own button: the upload is what unlocks the gift.
+    // One line with its own button: the upload is what unlocks the gift. An
+    // account that has files is asked for a new one, not told it has none.
+    const title = hasFiles ? GOLDEN_HIPPO_COPY.entryNeedsNewUpload : GOLDEN_HIPPO_COPY.entryNeedsUpload;
     return {
       kind: "needs-upload",
-      title: GOLDEN_HIPPO_COPY.entryNeedsUpload,
+      title,
       line: null,
       cta: GOLDEN_HIPPO_COPY.upload,
       quiet: false,
       hideFor: "session",
-      sidebarTitle: GOLDEN_HIPPO_COPY.entryNeedsUpload,
+      sidebarTitle: title,
       sidebarLine: null,
       action: "upload",
     };

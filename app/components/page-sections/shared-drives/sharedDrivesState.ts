@@ -58,9 +58,7 @@ export function shareableDrives(rows: readonly FolderRow[]): ShareableDrive[] {
  * way its row on the drive page opens it.
  */
 export function ownDriveRoute(row: FolderRow): string {
-  return row.local
-    ? sharedDrivesDriveRoute({ label: row.local.id, remote: false })
-    : sharedDrivesDriveRoute({ label: row.folderName, remote: true });
+  return sharedDrivesDriveRoute({ label: folderRowLabel(row), remote: !row.local });
 }
 
 /** Where opening a drive shared with this account goes, without syncing it here. */

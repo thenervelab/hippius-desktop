@@ -53,6 +53,8 @@ describe("CreateTicketModal when a send was blocked", () => {
       (screen.getByPlaceholderText("Describe the issue you are facing") as HTMLTextAreaElement)
         .value
     ).toBe("It stopped at 10:00");
-    expect((screen.getByRole("checkbox") as HTMLInputElement).checked).toBe(true);
+    expect(
+      screen.getByRole("checkbox", { name: "Include application logs" }).getAttribute("aria-checked")
+    ).toBe("true");
   });
 });

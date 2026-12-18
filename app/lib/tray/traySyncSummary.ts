@@ -9,7 +9,7 @@ export interface TraySyncSummary {
   tone: TraySyncTone;
   /** Overall progress, 0–100 (clamped/rounded). */
   percent: number;
-  /** Short status word on the right ("In Progress", "Complete", "Failed", …). */
+  /** Short status word on the right ("In progress", "Complete", "Failed", …). */
   statusLabel: string;
   /** Secondary line: synced vs. remaining counts, or — when failed and every
    *  failed file shares one cause — the count plus that failure reason. */
@@ -140,7 +140,7 @@ export function getTraySyncSummary(
   return {
     tone: "active",
     percent: clampPercent(overallPercent),
-    statusLabel: "In Progress",
+    statusLabel: "In progress",
     detail:
       total > 0
         ? `${completedTotal} of ${total} synced · ${remaining} remaining`
@@ -211,5 +211,3 @@ export function getTraySyncLine(snapshot: SyncSnapshot): TraySyncLine {
     detail: summary.detail,
   };
 }
-
-export default getTraySyncSummary;

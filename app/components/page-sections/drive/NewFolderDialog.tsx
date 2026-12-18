@@ -1,18 +1,18 @@
 "use client";
 
-import { sharedDriveTargetArgs } from "@/app/lib/shared-drives/sharedDriveLabel";
 import React, { useEffect, useRef, useState } from "react";
-import { useAtom } from "jotai";
-import { invoke } from "@tauri-apps/api/core";
+import { useRouter } from "next/navigation";
+import { useAtom, useAtomValue } from "jotai";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { FolderPlus } from "lucide-react";
 
-import { FramedDialog } from "@/components/ui/FramedDialog";
+import Dialog from "@/components/ui/Dialog";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import SyncFolderSelect from "@/components/ui/SyncFolderSelect";
+import SyncFolderSelect, { useRemoteUploadTargets } from "@/components/ui/SyncFolderSelect";
 import { useWalletAuth } from "@/app/lib/wallet-auth-context";
+import { hasConfiguredDrivesAtom } from "@/app/lib/global-atoms/unpinAtoms";
+import { useCreateFolder } from "@/app/lib/hooks/useCreateFolder";
 import { errorMessage } from "@/app/lib/utils/errorUtils";
 import { notifyFilesMutated } from "@/app/lib/utils/fileMutationEvents";
 import {
@@ -43,6 +43,7 @@ const NewFolderDialog: React.FC = () => {
   const [target, setTarget] = useAtom(newFolderTargetAtom);
   const { polkadotAddress } = useWalletAuth();
   const queryClient = useQueryClient();
+  const createFolder = useCreateFolder();
   const [name, setName] = useState("");
   const [picked, setPicked] = useState<NewFolderTarget | null>(null);
   const [busy, setBusy] = useState(false);
@@ -55,6 +56,12 @@ const NewFolderDialog: React.FC = () => {
   // open, so there is nothing to ask.
   const needsDrive = open && !target?.label;
   const destination = needsDrive ? picked : target;
+  // Nothing to choose from: the picker shows nothing then, and Create would
+  // stay off without a word. Said only once the online drives are known too.
+  const hasDrives = useAtomValue(hasConfiguredDrivesAtom);
+  const { data: onlineDrives } = useRemoteUploadTargets(needsDrive && !hasDrives);
+  const noDrive = needsDrive && !picked && !hasDrives && onlineDrives?.length === 0;
+  const router = useRouter();
 
   useEffect(() => {
     if (!target) return;
@@ -74,16 +81,7 @@ const NewFolderDialog: React.FC = () => {
     inFlight.current = true;
     setBusy(true);
     try {
-      await invoke(
-        destination.kind === "remote" ? "create_remote_folder" : "create_sync_folder",
-        {
-          accountId: polkadotAddress,
-          label: destination.label ?? null,
-          parentPath: destination.parentPath ?? null,
-          name: trimmed,
-          ...sharedDriveTargetArgs(destination.label),
-        },
-      );
+      await createFolder({ accountId: polkadotAddress, destination, name: trimmed });
       toast.success(`Created "${trimmed}"`);
       setTarget(null);
       // Wakes the cached lists AND the nested folder listings, which only
@@ -99,78 +97,100 @@ const NewFolderDialog: React.FC = () => {
   };
 
   const canCreate = Boolean(name.trim()) && destination !== null;
-  // Where it will land, said plainly under the field. The picker hides
-  // itself when the account has only one drive, so without this the
-  // dialog would not name the destination at all.
+  // Where it will land, said under the field when no folder is open. The
+  // picker hides itself when the account has only one drive, so without this
+  // the dialog would not name the drive at all.
+  const driveName = destination?.driveName ?? destination?.label;
   const whereLabel = target?.parentPath
-    ? `${destination?.label ?? ""}/${target.parentPath}`.replace(/^\//, "")
-    : destination?.label;
+    ? `${driveName ?? ""}/${target.parentPath}`.replace(/^\//, "")
+    : driveName;
 
   return (
-    <FramedDialog
+    <Dialog
+      header="band"
+      size="panel"
       open={open}
       onClose={close}
-      title="New Folder"
-      icon={<FolderPlus className="size-4 text-white" />}
-    >
-      <div className="flex flex-col gap-5">
-        {needsDrive && (
-          <SyncFolderSelect
-            label="Drive"
-            includeRemote
-            value={picked?.label ?? null}
-            onChange={(label, _path, remote) =>
-              setPicked({ kind: remote ? "remote" : "local", label })
-            }
-          />
-        )}
-
-        <div className="flex flex-col gap-1.5">
-          <label
-            htmlFor="new-folder-name"
-            className="text-sm font-medium text-grey-50 dark:text-grey-dark-700"
-          >
-            Folder name
-          </label>
-          <Input
-            id="new-folder-name"
-            autoFocus
-            value={name}
-            placeholder="Untitled folder"
-            onChange={(e) => setName(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") void create();
-            }}
-          />
-          {whereLabel && (
-            <p className="text-xs font-medium text-grey-50 dark:text-grey-dark-600">
-              Created in <span className="font-semibold">{whereLabel}</span>
-            </p>
-          )}
-        </div>
-
-        <div className="flex gap-3">
+      title="New folder"
+      footer={
+        <>
           <Button
-            variant="defaultStable"
-            size="auto"
+            type="button"
+            variant="secondary"
+            size="xs"
             onClick={close}
-            className="h-[44px] flex-1 rounded-[6px] text-sm font-medium"
+            disabled={busy}
           >
             Cancel
           </Button>
-          <Button
-            variant="primary"
-            size="auto"
-            loading={busy}
-            disabled={!canCreate}
-            onClick={() => void create()}
-            className="h-[44px] flex-1 rounded-[6px] text-sm font-medium"
-          >
-            Create
-          </Button>
-        </div>
-      </div>
-    </FramedDialog>
+          {noDrive ? (
+            <Button
+              type="button"
+              variant="primary"
+              size="xs"
+              onClick={() => {
+                close();
+                router.push("/files");
+              }}
+            >
+              Go to My Drive
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              variant="primary"
+              size="xs"
+              loading={busy}
+              disabled={!canCreate}
+              onClick={() => void create()}
+            >
+              Create
+            </Button>
+          )}
+        </>
+      }
+    >
+      {needsDrive && (
+        <SyncFolderSelect
+          label="Drive"
+          includeRemote
+          value={picked?.label ?? null}
+          onChange={(label, _path, remote, name) =>
+            setPicked({
+              kind: remote ? "remote" : "local",
+              label,
+              driveName: name ?? label,
+            })
+          }
+        />
+      )}
+
+      {noDrive ? (
+        <p className="text-body-03 text-drive-text-muted">
+          You have no drive to put a folder in yet. Sync a folder first.
+        </p>
+      ) : (
+        <Input
+          id="new-folder-name"
+          fieldSize="dialog"
+          autoFocus
+          value={name}
+          placeholder="Untitled folder"
+          aria-label="Folder name"
+          autoComplete="off"
+          spellCheck={false}
+          onChange={(e) => setName(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") void create();
+          }}
+        />
+      )}
+      {needsDrive && whereLabel && (
+        <p className="text-body-04 text-drive-text-muted">
+          Created in <span className="font-medium">{whereLabel}</span>
+        </p>
+      )}
+    </Dialog>
   );
 };
 

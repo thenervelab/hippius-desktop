@@ -3,24 +3,19 @@
 import { type FormEvent, type KeyboardEvent, useEffect, useMemo, useState } from "react";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import type { MatrixClient } from "matrix-js-sdk";
-import { ArrowRight, PenSquare } from "lucide-react";
 import { toast } from "sonner";
 
 import { chatServerNameAtom, newMessageOpenAtom, rightPanelAtom, selectedRoomIdAtom } from "@/components/chat/chat-ui-atoms";
 import {
-  dialogContentClassName,
   dialogControlClassName,
   dialogHintClassName,
   dialogLabelClassName,
   dialogListClassName,
   dialogListEmptyClassName,
-  dialogPrimaryButtonClassName,
-  dialogSecondaryButtonClassName,
-  dialogTitleClassName,
 } from "@/components/chat/dialog-styles";
 import UserAvatar from "@/components/chat/UserAvatar";
 import { Button } from "@/components/ui/button";
-import FramedDialog from "@/components/ui/FramedDialog";
+import Dialog from "@/components/ui/Dialog";
 import { Input } from "@/components/ui/input";
 import { type KnownUser, isValidUserId, knownUsers, normaliseUserId, openDirectRoom } from "@/lib/chat/rooms";
 import { cn } from "@/lib/utils";
@@ -105,21 +100,14 @@ export default function NewMessageDialog({ client }: { client: MatrixClient }) {
   };
 
   return (
-    <FramedDialog
-      open={open}
-      onClose={close}
-      title="New message"
-      icon={<PenSquare className="size-[17px] text-white" aria-hidden />}
-      maxWidth="max-w-[600px]"
-      contentClassName={dialogContentClassName}
-      titleClassName={dialogTitleClassName}
-    >
-      <form onSubmit={submit} className="mt-4 flex min-h-0 flex-col gap-4 font-geist">
+    <Dialog open={open} onClose={close} title="New message" layer="gate" size="lg">
+      <form onSubmit={submit} className="flex min-h-0 flex-col gap-4 font-geist">
         <div className="shrink-0">
           <label htmlFor="chat-new-message-to" className={dialogLabelClassName}>
             To
           </label>
           <Input
+            fieldSize="dialog"
             id="chat-new-message-to"
             autoFocus
             value={query}
@@ -148,7 +136,7 @@ export default function NewMessageDialog({ client }: { client: MatrixClient }) {
           {options.length === 0 ? (
             <li className={dialogListEmptyClassName}>
               {people.length === 0
-                ? "Nobody to suggest yet — type a full Matrix id."
+                ? "Nobody to suggest yet. Type a full Matrix id."
                 : `No one matches “${query}”.`}
             </li>
           ) : (
@@ -164,14 +152,14 @@ export default function NewMessageDialog({ client }: { client: MatrixClient }) {
                 className={cn(
                   "flex h-10 cursor-pointer items-center gap-2 rounded px-2 text-sm",
                   index === active
-                    ? "bg-primary-50 text-white dark:bg-primary-50 dark:text-white"
-                    : "text-grey-10 dark:text-grey-light-100",
+                    ? "bg-drive-accent text-white"
+                    : "text-drive-text",
                 )}
               >
                 <UserAvatar client={client} seed={user.userId} avatarMxc={user.avatarMxc} size={24} />
                 <span className="min-w-0 flex-1 truncate" title={user.displayName}>{user.displayName}</span>
                 {user.displayName !== user.userId ? (
-                  <span className={cn("max-w-[45%] truncate text-xs", index === active ? "text-white/70" : "text-grey-60 dark:text-grey-dark-700")}>
+                  <span className={cn("max-w-[45%] truncate text-xs", index === active ? "text-white/70" : "text-drive-text-muted")}>
                     {user.userId}
                   </span>
                 ) : null}
@@ -180,23 +168,21 @@ export default function NewMessageDialog({ client }: { client: MatrixClient }) {
           )}
         </ul>
 
-        <div className="shrink-0 space-y-3 pt-1">
+        <div className="flex shrink-0 items-center justify-end gap-2.5">
+          <Button type="button" variant="secondary" size="xs" onClick={close} disabled={submitting}>
+            Cancel
+          </Button>
           <Button
             type="submit"
             variant="primary"
-            size="auto"
-            className={dialogPrimaryButtonClassName}
+            size="xs"
             disabled={options.length === 0 || submitting}
             loading={submitting}
           >
-            <span>Start conversation</span>
-            {!submitting ? <ArrowRight className="size-[18px]" strokeWidth={2} aria-hidden /> : null}
-          </Button>
-          <Button type="button" size="auto" onClick={close} disabled={submitting} className={dialogSecondaryButtonClassName}>
-            Cancel
+            Start conversation
           </Button>
         </div>
       </form>
-    </FramedDialog>
+    </Dialog>
   );
 }

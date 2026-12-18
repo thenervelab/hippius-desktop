@@ -33,9 +33,8 @@ vi.mock("@/components/ui/plan-chip", () => ({ default: () => <div data-testid="p
 vi.mock("@/components/ui/plan-chip/PlanActionButton", () => ({ default: () => null }));
 vi.mock("@/components/ui/plan-chip/usePlanActionView", () => ({ usePlanActionView: () => null }));
 
-import Billing, { BILLING_DOCS_URL } from "..";
-
-const SUBTITLE = "Your plan, your account balance, and everything you have been charged for.";
+import Billing from "..";
+import PaymentGuide, { BILLING_DOCS_URL } from "../PaymentGuide";
 
 function renderPage() {
   const store = createStore();
@@ -50,25 +49,24 @@ function renderPage() {
 beforeEach(() => openUrlMock.mockReset());
 
 /**
- * Plans & Billing is a page of its own under the main sidebar, as in the
+ * Storage & Plan is a page of its own under the main sidebar, as in the
  * console. Inside Settings the top bar read "Settings" over it.
  */
-describe("the Plans & Billing page", () => {
+describe("the Storage & Plan page", () => {
   it("names itself in the top bar as the sidebar does, not Settings", () => {
     const { store } = renderPage();
-    expect(store.get(dashboardPageHeaderAtom).mainText).toBe("Plans & Billing");
+    expect(store.get(dashboardPageHeaderAtom).mainText).toBe("Storage & Plan");
   });
 
   it("gives the top bar back when it is left", () => {
     const { store, unmount } = renderPage();
     unmount();
-    expect(store.get(dashboardPageHeaderAtom).mainText).not.toBe("Plans & Billing");
+    expect(store.get(dashboardPageHeaderAtom).mainText).not.toBe("Storage & Plan");
   });
 
-  it("carries the heading, the subtitle and the billing body", () => {
+  it("carries the billing body, named for a screen reader", () => {
     renderPage();
-    expect(screen.getByText("Plans & Billing")).toBeInTheDocument();
-    expect(screen.getByText(SUBTITLE)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Storage & Plan" })).toHaveClass("sr-only");
     expect(screen.getByTestId("billing-sections")).toBeInTheDocument();
   });
 
@@ -80,47 +78,37 @@ describe("the Plans & Billing page", () => {
   });
 });
 
-/**
- * The tooltip falls back to nothing here: it is a guide of its own. With no
- * tooltip of its own the hint behind the icon was the subtitle again.
- */
-describe("the Plans & Billing tooltip is a guide, not the subtitle again", () => {
+/** Beside the plans, where a way to pay is chosen. */
+describe("the guide to paying for a plan", () => {
   const tooltip = () => screen.getByTestId("tooltip");
 
   it("explains both ways to pay: by card, or from the account balance", () => {
-    renderPage();
-    expect(tooltip()).toHaveTextContent("Two ways to pay for a storage plan");
-    expect(tooltip()).toHaveTextContent(/By card:/);
-    expect(tooltip()).toHaveTextContent(/From your account balance:/);
-    expect(tooltip()).toHaveTextContent(/in dollars/);
+    render(<PaymentGuide />);
+    expect(tooltip()).toHaveTextContent("Two ways to pay for a plan");
+    expect(tooltip()).toHaveTextContent(/Card: pick a plan/);
+    expect(tooltip()).toHaveTextContent(/Account Balance: top up your balance first/);
+    expect(tooltip()).toHaveTextContent(/Renewals come out of your balance/);
   });
 
   // The balance is the account balance, in dollars, as on the console and
   // the balance card: "credits" asked the reader to learn an exchange rate.
-  it("never speaks of credits, in the guide or the subtitle", () => {
-    renderPage();
+  it("never speaks of credits", () => {
+    render(<PaymentGuide />);
     expect(tooltip().textContent).not.toMatch(/credit/i);
-    expect(SUBTITLE).not.toMatch(/credit/i);
-    expect(screen.getByText(SUBTITLE)).toBeInTheDocument();
-  });
-
-  it("does not repeat the subtitle", () => {
-    renderPage();
-    expect(tooltip()).not.toHaveTextContent(SUBTITLE);
   });
 
   // Plain punctuation: the tooltip is a short guide, and em dashes read as
   // an aside inside instructions.
   it("uses no em dashes", () => {
-    renderPage();
+    render(<PaymentGuide />);
     expect(tooltip().textContent).not.toContain("—");
   });
 
   // Documentation opens in the user's browser through Tauri, never in the
   // app webview.
   it("links to the desktop billing docs, opened outside the app", () => {
-    renderPage();
-    fireEvent.click(screen.getByRole("button", { name: "Learn More" }));
+    render(<PaymentGuide />);
+    fireEvent.click(screen.getByRole("button", { name: "Learn more" }));
     expect(openUrlMock).toHaveBeenCalledWith(BILLING_DOCS_URL);
     expect(BILLING_DOCS_URL).toBe("https://docs.hippius.com/use/desktop/billing");
   });

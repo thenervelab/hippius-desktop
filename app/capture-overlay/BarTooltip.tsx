@@ -47,7 +47,7 @@ export function focusFromKeyboard(el: Element): boolean {
  * until placed, and never in the way of the pointer.
  */
 export const TIP_BOX =
-  "pointer-events-none fixed left-0 top-0 z-[2147483647] max-w-[280px] rounded-[8px] border border-white/10 bg-[#1c1d21]/95 px-2.5 py-1.5 text-left text-[12px] leading-4 text-white shadow-[0_2px_8px_rgba(0,0,0,0.4)] backdrop-blur-xl";
+  "pointer-events-none fixed left-0 top-0 z-[2147483647] max-w-[280px] rounded-lg border border-drive-border bg-drive-overlay/95 px-2.5 py-1.5 text-left text-[12px] leading-4 text-white shadow-[0_2px_8px_rgba(0,0,0,0.4)] backdrop-blur-xl";
 
 /** The tooltip's words: the name, and a second line when there is one. */
 export function TipLines({ label, detail }: TipText) {

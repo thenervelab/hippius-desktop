@@ -98,17 +98,17 @@ describe("PasswordField (every recovery and unlock dialog)", () => {
 describe("MnemonicField (phrase typed in clear text)", () => {
   it("protects while it holds any text and lets go when emptied or unmounted", async () => {
     const { rerender, unmount } = render(
-      <MnemonicField label="Recovery Seed" value="" onChange={() => {}} />
+      <MnemonicField label="Recovery seed" value="" onChange={() => {}} />
     );
     await settle();
     expect(protectCalls()).toEqual([]);
-    rerender(<MnemonicField label="Recovery Seed" value="alpha" onChange={() => {}} />);
+    rerender(<MnemonicField label="Recovery seed" value="alpha" onChange={() => {}} />);
     await settle();
     expect(protectCalls()).toEqual([true]);
-    rerender(<MnemonicField label="Recovery Seed" value="" onChange={() => {}} />);
+    rerender(<MnemonicField label="Recovery seed" value="" onChange={() => {}} />);
     await settle();
     expect(protectCalls()).toEqual([true, false]);
-    rerender(<MnemonicField label="Recovery Seed" value="alpha bravo" onChange={() => {}} />);
+    rerender(<MnemonicField label="Recovery seed" value="alpha bravo" onChange={() => {}} />);
     await settle();
     unmount();
     await settle();
@@ -119,7 +119,7 @@ describe("MnemonicField (phrase typed in clear text)", () => {
 describe("AccessKeyLoginForm", () => {
   it("protects while the typed access key is shown", async () => {
     const { unmount } = render(<AccessKeyLoginForm onBack={() => {}} />);
-    fireEvent.change(screen.getByPlaceholderText(/seed words/i), {
+    fireEvent.change(screen.getByPlaceholderText(/12-word access key/i), {
       target: { value: "alpha bravo" },
     });
     await settle();
@@ -142,7 +142,7 @@ describe("RecoverAccountDialog", () => {
   it("protects while a pasted phrase is on screen and lets go on close, also after a failed on", async () => {
     failEnable();
     const { rerender } = render(<RecoverAccountDialog open onClose={() => {}} />);
-    fireEvent.change(screen.getByPlaceholderText(/your 12 words/i), {
+    fireEvent.change(screen.getByPlaceholderText(/12-word recovery seed/i), {
       target: { value: "alpha bravo" },
     });
     await settle();
@@ -160,7 +160,7 @@ describe("HcfsSetupDialog", () => {
     await settle();
     expect(protectCalls()).toEqual([]);
     const input = screen.getByPlaceholderText("Enter a strong password");
-    fireEvent.click(input.closest("div.relative")!.querySelector("button")!);
+    fireEvent.click(input.parentElement!.querySelector("button")!);
     await settle();
     expect(protectCalls()).toEqual([true]);
     rerender(<HcfsSetupDialog open={false} {...props} />);

@@ -94,7 +94,7 @@ function UnderlineTabs<K extends string>({
       className={cn(
         "relative flex min-w-0 items-center gap-4",
         // The rule the active underline sits on.
-        "before:pointer-events-none before:absolute before:inset-x-0 before:bottom-0 before:h-px before:bg-grey-dark-100 dark:before:bg-black-300",
+        "before:pointer-events-none before:absolute before:inset-x-0 before:bottom-0 before:h-px before:bg-drive-border",
         className,
       )}
     >
@@ -124,12 +124,12 @@ function UnderlineTabs<K extends string>({
               onClick={() => select(tab.key, false)}
               className={cn(
                 "group relative flex h-10 shrink-0 items-center gap-1.5 rounded-[4px] px-1 font-geist text-[13px] outline-none transition-colors",
-                "focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-50/60 dark:focus-visible:ring-primary-brand-dark/60",
+                "focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-drive-accent/60",
                 // The underline, drawn over the row's rule.
                 "after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:rounded-full",
                 on
-                  ? "font-medium text-primary-50 after:bg-primary-50 dark:text-primary-brand-dark dark:after:bg-primary-brand-dark"
-                  : "text-grey-60 after:bg-transparent hover:text-grey-10 dark:text-grey-dark-800 dark:hover:text-grey-light-100",
+                  ? "font-medium text-drive-accent after:bg-drive-accent"
+                  : "text-drive-text-muted after:bg-transparent hover:text-drive-text",
               )}
             >
               {/* Both weights share one grid cell, so the tab is as wide as
@@ -145,8 +145,8 @@ function UnderlineTabs<K extends string>({
                   className={cn(
                     COUNT_CLASS,
                     on
-                      ? "bg-primary-100 text-primary-50 dark:bg-primary-50/[0.17] dark:text-primary-brand-dark"
-                      : "bg-grey-90 text-grey-50 dark:bg-black-300 dark:text-grey-dark-800",
+                      ? "bg-drive-accent-soft text-drive-accent"
+                      : "bg-drive-muted text-drive-text-muted",
                   )}
                 >
                   {tab.count}

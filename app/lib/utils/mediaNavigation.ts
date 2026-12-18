@@ -1,4 +1,5 @@
 import { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
+import { unclearDriveName } from "@/app/lib/drive/unclearDrive";
 import { derivePreviewType, type PreviewType } from "./filePreviewType";
 import { isLocalFile } from "./fileUrlResolver";
 
@@ -33,7 +34,8 @@ export function getViewableFileType(
   file: FormattedUserFile,
   options?: ViewableFileOptions,
 ): ViewableFileType | null {
-  if (file.isFolder) {
+  // Nor a file whose drive is unclear: there is no saying which one to show.
+  if (file.isFolder || unclearDriveName(file) !== null) {
     return null;
   }
 
@@ -46,11 +48,19 @@ export function getViewableFileType(
 }
 
 /**
- * Filters all viewable files from the files array (excludes folders)
+ * What the viewer steps through: the files it can show (never folders), and
+ * the open one, which may be a file with no preview.
  * @param options.localOnly - If true, only includes locally synced files (for private folders)
  */
-export function getViewableFiles(files: FormattedUserFile[], options?: ViewableFileOptions): FormattedUserFile[] {
-  return files.filter(file => isViewableFile(file, options));
+export function getViewableFiles(
+  files: FormattedUserFile[],
+  options?: ViewableFileOptions,
+  openFile?: FormattedUserFile,
+): FormattedUserFile[] {
+  const openId = openFile && getFileIdentifier(openFile);
+  return files.filter(
+    (file) => isViewableFile(file, options) || (!file.isFolder && openId !== undefined && getFileIdentifier(file) === openId),
+  );
 }
 
 /**
@@ -58,13 +68,9 @@ export function getViewableFiles(files: FormattedUserFile[], options?: ViewableF
  * Uses actualFileName if available, otherwise falls back to arionHash + name combination
  * This handles cases where multiple files might have the same Arion Hash
  */
-function getFileIdentifier(file: FormattedUserFile): string {
-  // actualFileName is the most reliable unique identifier
-  if (file.actualFileName) {
-    return file.actualFileName;
-  }
-  // Fallback: combine arionHash and name for uniqueness
-  return `${file.arionHash}:${file.name}`;
+export function getFileIdentifier(file: FormattedUserFile): string {
+  // The drive as well: a list of files from several can hold one path twice.
+  return `${file.label ?? ""}::${file.actualFileName || `${file.arionHash}:${file.name}`}`;
 }
 
 /**
@@ -85,7 +91,7 @@ export function getNextViewableFile(
   allFiles: FormattedUserFile[],
   options?: ViewableFileOptions
 ): FormattedUserFile | null {
-  const viewableFiles = getViewableFiles(allFiles, options);
+  const viewableFiles = getViewableFiles(allFiles, options, currentFile);
   const currentIndex = findFileIndex(viewableFiles, currentFile);
 
   if (currentIndex === -1 || currentIndex === viewableFiles.length - 1) {
@@ -105,7 +111,7 @@ export function getPrevViewableFile(
   allFiles: FormattedUserFile[],
   options?: ViewableFileOptions
 ): FormattedUserFile | null {
-  const viewableFiles = getViewableFiles(allFiles, options);
+  const viewableFiles = getViewableFiles(allFiles, options, currentFile);
   const currentIndex = findFileIndex(viewableFiles, currentFile);
 
   if (currentIndex <= 0) {
@@ -113,27 +119,4 @@ export function getPrevViewableFile(
   }
 
   return viewableFiles[currentIndex - 1];
-}
-
-/**
- * Gets the current position and total count of viewable files
- * Useful for showing "3 of 25" indicators in the UI
- * @param options.localOnly - If true, only counts locally synced files (for private folders)
- */
-export function getViewableFilePosition(
-  currentFile: FormattedUserFile,
-  allFiles: FormattedUserFile[],
-  options?: ViewableFileOptions
-): { current: number; total: number } | null {
-  const viewableFiles = getViewableFiles(allFiles, options);
-  const currentIndex = findFileIndex(viewableFiles, currentFile);
-
-  if (currentIndex === -1) {
-    return null;
-  }
-
-  return {
-    current: currentIndex + 1, // 1-based for display
-    total: viewableFiles.length,
-  };
 }

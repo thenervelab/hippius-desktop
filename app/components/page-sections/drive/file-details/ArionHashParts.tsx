@@ -13,13 +13,14 @@ import { fileTrackerUrl } from "@/lib/utils/arionContentHash";
  * with an underline on hover and keyboard focus.
  */
 export const HASH_LINK =
-  "min-w-0 cursor-pointer text-left text-grey-20 underline-offset-2 hover:text-[#3167dd] hover:underline focus-visible:text-[#3167dd] focus-visible:underline focus-visible:outline-none dark:text-white dark:hover:text-[#618ce8] dark:focus-visible:text-[#618ce8]";
+  "min-w-0 cursor-pointer text-left text-drive-text-muted underline-offset-2 hover:text-drive-accent hover:underline focus-visible:text-drive-accent focus-visible:underline focus-visible:outline-none";
 
 /** Parts shown before "Show all". */
 export const PARTS_PREVIEW = 3;
 
-export const shortHash = (hash: string) =>
-  hash.length > 18 ? `${hash.slice(0, 8)}…${hash.slice(-6)}` : hash;
+/** A hash with its middle left out: `edge` characters of its start, and of its end. */
+export const shortHash = (hash: string, edge = 8) =>
+  hash.length > edge * 2 + 2 ? `${hash.slice(0, edge)}…${hash.slice(-edge)}` : hash;
 
 /**
  * A file stored in parts: "<N> parts", then the first few part hashes, each
@@ -42,10 +43,10 @@ const ArionHashParts: React.FC<{ partHashes: string[] }> = ({ partHashes }) => {
   return (
     <div className="flex w-full flex-col gap-[6px]">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="inline-flex shrink-0 items-center rounded-full bg-[#3167dd]/10 px-2 py-px text-[12px] font-medium leading-[18px] text-[#3167dd] dark:bg-[#618ce8]/15 dark:text-[#618ce8]">
+        <span className="inline-flex shrink-0 items-center rounded-full border border-drive-accent/30 bg-drive-accent/10 px-2 py-px text-body-04 text-drive-accent">
           {count} parts
         </span>
-        <span className="text-[12px] text-black-900/50 dark:text-white/50">
+        <span className="text-body-04 text-drive-text-muted">
           spread across the Hippius network
         </span>
       </div>
@@ -54,16 +55,16 @@ const ArionHashParts: React.FC<{ partHashes: string[] }> = ({ partHashes }) => {
         aria-label="Arion Hash of each part"
         data-testid="arion-hash-parts"
         className={cn(
-          "flex w-full flex-col rounded-[10px] bg-[#0000000F]",
+          "flex w-full flex-col rounded-md border border-drive-border",
           showAll && "max-h-[236px] overflow-y-auto",
         )}
       >
         {shown.map((hash, i) => (
           <li
             key={`${i}-${hash}`}
-            className="grid grid-cols-[42px_minmax(0,1fr)_auto] items-center gap-1 border-b border-black/5 py-1 pl-[10px] pr-1 last:border-b-0 dark:border-white/5"
+            className="grid grid-cols-[42px_minmax(0,1fr)_auto] items-center gap-1 border-b border-drive-border py-1 pl-2.5 pr-1 last:border-b-0"
           >
-            <span className="text-[12px] tabular-nums text-black-900/50 dark:text-white/50">
+            <span className="text-body-04 tabular-nums text-drive-text-muted">
               Part {i + 1}
             </span>
             <CopyText
@@ -79,7 +80,7 @@ const ArionHashParts: React.FC<{ partHashes: string[] }> = ({ partHashes }) => {
                 onClick={() => void openPart(hash)}
                 title={hash}
                 aria-label={`Open part ${i + 1} on File Tracker`}
-                className={cn("truncate font-mono text-[12px]", HASH_LINK)}
+                className={cn("truncate font-mono text-body-04", HASH_LINK)}
               >
                 {shortHash(hash)}
               </button>
@@ -89,7 +90,7 @@ const ArionHashParts: React.FC<{ partHashes: string[] }> = ({ partHashes }) => {
               onClick={() => void openPart(hash)}
               aria-label={`View part ${i + 1} on File Tracker`}
               title="View on File Tracker"
-              className="flex size-[24px] items-center justify-center rounded-[6px] text-[#3167dd] hover:bg-black/5 focus-visible:bg-black/5 focus-visible:outline-none dark:text-[#618ce8] dark:hover:bg-white/10 dark:focus-visible:bg-white/10"
+              className="flex size-[24px] items-center justify-center rounded-md text-drive-accent hover:bg-drive-row-active focus-visible:bg-drive-row-active focus-visible:outline-none"
             >
               <ArrowUpRight className="size-3.5" strokeWidth={2.25} />
             </button>
@@ -102,7 +103,7 @@ const ArionHashParts: React.FC<{ partHashes: string[] }> = ({ partHashes }) => {
           type="button"
           onClick={() => setShowAll((v) => !v)}
           aria-expanded={showAll}
-          className="w-fit text-[14px] font-medium leading-none tracking-[-0.28px] text-[#3167dd] hover:underline focus-visible:underline focus-visible:outline-none dark:text-[#618ce8]"
+          className="w-fit text-body-03 text-drive-accent-link hover:underline focus-visible:underline focus-visible:outline-none"
         >
           {showAll ? "Show fewer" : `Show all ${count} parts`}
         </button>

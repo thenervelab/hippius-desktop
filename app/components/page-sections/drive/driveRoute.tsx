@@ -22,7 +22,7 @@ export interface PinnedDrive {
  * folder list: the Shared Drives page.
  */
 export interface DriveRouteParent {
-  /** The breadcrumb's first crumb, e.g. "Shared Drives". */
+  /** The breadcrumb's first crumb, e.g. "Shared". */
   label: string;
   /** Where that crumb, and Back from the drive's root, go. */
   href: string;
@@ -34,7 +34,7 @@ export interface DriveRouteParent {
  * (the Captures page), where folder links stay on that page, "up" from the
  * drive's root goes nowhere, and the drive's empty root may say something of
  * its own. The Shared Drives page hosts it too, for the drive a row opened
- * (`parent`): the trail starts at "Shared Drives" and leads back there.
+ * (`parent`): the trail starts at "Shared" and leads back there.
  */
 export interface DriveRoute {
   basePath: string;
@@ -55,6 +55,12 @@ export interface DriveRoute {
    * keeps the Drive's own link.
    */
   folderHref?: (folder: FormattedUserFile, parentPath?: string) => string | null;
+  /**
+   * Opens the folder a file row is in, with the file pointed out, for a page
+   * that lists files away from their folders (the Overview's Recent files).
+   * The file menus then offer "Open folder".
+   */
+  showInFolder?: (file: FormattedUserFile) => void;
 }
 
 /** The page's own link for a folder row, or `null` to build the Drive's. */

@@ -60,12 +60,8 @@ export const MAX_MARKDOWN_PREVIEW_BYTES = 1024 * 1024;
  * the platform's own (native) parser, and handed to a sandboxed frame that
  * parses it natively too — the browser does the work in both steps.
  *
- * Sharing Markdown's 1 MiB was a real bug: an ordinary `index.html` refused to
- * open with "too large to preview" while the machinery that would have
- * rendered it was never reached. It mirrors the same fix in the console
- * (hippius-console#722), which measured peak resident memory on this path at
- * roughly 6-9x the file size — a 25 MiB file lands near 200 MB, which is fine
- * on desktop.
+ * Peak memory on this path measures roughly 6 to 9 times the file size, so a
+ * 25 MiB file lands near 200 MB, which is fine on desktop.
  */
 export const MAX_HTML_PREVIEW_BYTES = 25 * 1024 * 1024;
 
@@ -298,4 +294,22 @@ export function officePreviewFormat(
   return type === "document" || type === "spreadsheet" || type === "presentation"
     ? type
     : null;
+}
+
+/**
+ * Types with no preview that open in an app made to show them: archives,
+ * older and other Office formats, sound, books and design files. A list of
+ * what is known to be harmless to open, not of what is not: a script or an
+ * installer runs when it is opened.
+ */
+const OPENS_IN_ITS_OWN_APP = new Set([
+  "zip", "rar", "7z", "tar", "gz", "tgz", "bz2", "xz",
+  "doc", "xls", "ppt", "odt", "ods", "odp", "rtf", "pages", "numbers",
+  "mp3", "wav", "aac", "flac", "m4a", "ogg", "aiff",
+  "epub", "mobi", "psd", "ai", "eps", "sketch", "fig", "indd",
+]);
+
+/** Whether Open may be offered for a file that has no preview. */
+export function opensInItsOwnApp(filename: string): boolean {
+  return OPENS_IN_ITS_OWN_APP.has(previewExtension(filename) ?? "");
 }

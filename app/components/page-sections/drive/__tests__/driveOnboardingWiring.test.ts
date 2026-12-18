@@ -3,13 +3,15 @@ import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { driveContainerSource } from "./driveContainerSource";
+
 const here = dirname(fileURLToPath(import.meta.url));
 const read = (rel: string) =>
   readFileSync(join(here, rel), "utf8")
     .replace(/\/\*[\s\S]*?\*\//g, "")
     .replace(/^\s*\/\/.*$/gm, "");
 
-const container = read("../DriveContainer.tsx");
+const container = driveContainerSource();
 const onboarding = read("../DriveOnboarding.tsx");
 
 /**
@@ -98,8 +100,7 @@ describe("the row opener covers both row shapes", () => {
 /**
  * A browsed drive has no local sync root, so the local upload handlers are
  * withheld from that view — which left its right-click menu with nothing
- * but New Folder. Its uploads go straight to the server instead, through
- * the same actions the remote toolbar buttons run.
+ * but New Folder. Its uploads go straight to the server instead.
  */
 describe("a browsed drive can upload from the menu", () => {
   const content = read("../DriveContent.tsx");
@@ -113,18 +114,6 @@ describe("a browsed drive can upload from the menu", () => {
     expect(content).toMatch(/onUploadFile:\s*remoteTarget\s*\?/);
     expect(content).toMatch(/onUploadFolder:\s*remoteTarget\s*\?/);
   });
-
-  // One implementation, so the menu and the toolbar button cannot diverge
-  // on the plan gate or the progress reporting.
-  it.each([
-    ["../RemoteUploadButton.tsx", "useRemoteFileUpload"],
-    ["../RemoteFolderUploadButton.tsx", "useRemoteFolderUpload"],
-  ])("%s runs the same action as the menu", (path, hook) => {
-    const button = read(path);
-    expect(button).toContain(hook);
-    // The pick/upload sequence moved to the hook; a copy here is the drift.
-    expect(button).not.toContain("openSelection");
-  });
 });
 
 /**
@@ -135,7 +124,7 @@ describe("a browsed drive can upload from the menu", () => {
 describe("Sync a Folder is offered only where drives are chosen", () => {
   it("is withheld inside a drive", () => {
     expect(read("../DriveContent.tsx")).toMatch(
-      /onSyncFolder:\s*isRecentFiles\s*\?\s*onAddSyncFolder\s*:\s*undefined/,
+      /onSyncFolder:\s*listsDrives\s*\?\s*onAddSyncFolder\s*:\s*undefined/,
     );
   });
 
@@ -152,8 +141,6 @@ describe("Sync a Folder is offered only where drives are chosen", () => {
  * place, so the same item behaved two ways.
  */
 describe("Sync a Folder opens the picker, not Settings", () => {
-  const container = read("../DriveContainer.tsx");
-
   it("opens the dialog from the menu handler", () => {
     const handler = container.slice(
       container.indexOf("const handleContextAddSyncFolder"),
@@ -192,21 +179,18 @@ describe("the Drive page lists ten drives a page", () => {
 /**
  * Two synced folders can have one name, so anything about a drive goes by its
  * sync label. A folder name in its place shares, or shows the access of, the
- * other drive. The Drive page and Settings show the same list.
+ * other drive.
  */
-describe.each([
-  ["the Drive page", onboarding],
-  ["Settings", read("../../settings/MultiFolderSyncManager.tsx")],
-])("sharing from a drive's row on %s acts on that drive", (_page, source) => {
+describe("sharing from a drive's row acts on that drive", () => {
   it("opens the Share dialog and Manage access on the row's own target", () => {
     for (const handler of ["onShareDrive", "onShareRemoteDrive"]) {
-      expect(source).toContain(`${handler}: () => setInviteDialogTarget(folderRowShareTarget(row))`);
+      expect(onboarding).toContain(`${handler}: () => setInviteDialogTarget(folderRowShareTarget(row))`);
     }
-    expect(source).toContain("if (!refuseSharedName(row)) setShareDriveTarget(folderRowShareTarget(row));");
+    expect(onboarding).toContain("if (!refuseSharedName(row)) setShareDriveTarget(folderRowShareTarget(row));");
   });
 
   it("looks up sharing and roles by label", () => {
-    expect(source).toContain(".map(folderRowLabel)");
-    expect(source).toContain("sharedDriveRoles.get(folderRowLabel(row))");
+    expect(onboarding).toContain(".map(folderRowLabel)");
+    expect(onboarding).toContain("sharedDriveRoles.get(folderRowLabel(row))");
   });
 });

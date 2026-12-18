@@ -16,7 +16,7 @@
  * captured production stream replays here unchanged.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, act, cleanup } from "@testing-library/react";
+import { render, act, cleanup, fireEvent } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { Provider, createStore } from "jotai";
 import React from "react";
@@ -29,6 +29,7 @@ import { makeFileProgress, makeSnapshot } from "@/lib/test-utils/syncSnapshotFac
 import {
   checkFrameInvariants,
   readRingPercent,
+  readTransferLine,
   scenarioSingleLargeUpload,
   scenarioReplanLowersPercent,
   REPLAN_EXPECTED_PERCENT,
@@ -105,7 +106,7 @@ vi.mock("../../lib/utils/fileTypeUtils", () => ({
  *  atom plus the widget that renders it. */
 function ReplayHost() {
   useSyncSnapshotListener();
-  return <SyncStatusHandler host="portal" />;
+  return <SyncStatusHandler />;
 }
 
 function makeStore() {
@@ -148,12 +149,22 @@ async function pushFrame(snapshot: SyncSnapshot) {
   });
 }
 
+/** Open the panel once it is on screen: the byte line is in its footer, so a
+ *  collapsed panel would leave BYTE_SOURCE with nothing to check. */
+function openPanel(container: HTMLElement) {
+  const toggle = container.querySelector('[data-testid="sync-status-toggle"]');
+  if (toggle?.getAttribute("aria-expanded") === "false") fireEvent.click(toggle);
+}
+
 /** Replay a whole session, asserting per-frame invariants after each frame. */
 async function replayWithInvariants(session: ReplaySession) {
   const { container } = await mount(session.seed);
+  let framesWithBytes = 0;
   for (let i = 0; i < session.frames.length; i++) {
     const snapshot = session.frames[i];
     await pushFrame(snapshot);
+    openPanel(container);
+    if (readTransferLine(container) !== null) framesWithBytes++;
     const violations = checkFrameInvariants(container, snapshot);
     expect(
       violations,
@@ -161,6 +172,7 @@ async function replayWithInvariants(session: ReplaySession) {
         violations.map((v) => `[${v.rule}] ${v.detail}`).join("; "),
     ).toEqual([]);
   }
+  expect(framesWithBytes, "the replay never drew a byte line").toBeGreaterThan(0);
   return container;
 }
 

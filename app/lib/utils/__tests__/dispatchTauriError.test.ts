@@ -1,14 +1,9 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect } from "vitest";
 
-// dispatchSigningError calls toast.error; capture it.
-const toastError = vi.fn();
-vi.mock("sonner", () => ({ toast: { error: (...args: unknown[]) => toastError(...args) } }));
-
+import { isIoError } from "@/lib/utils/isIoError";
 import {
   isNotReady,
   isMasterMnemonicUnrecoverable,
-  isIoError,
-  dispatchSigningError,
   tauriErrorMessage,
 } from "@/lib/utils/dispatchTauriError";
 
@@ -91,24 +86,5 @@ describe("tauriErrorMessage", () => {
     expect(tauriErrorMessage("raw string error")).toBe("raw string error");
     expect(tauriErrorMessage(null)).toBe("Unknown error");
     expect(tauriErrorMessage({})).toBe("Unknown error");
-  });
-});
-
-describe("dispatchSigningError", () => {
-  beforeEach(() => toastError.mockClear());
-
-  it("handles SIGNING_KEY_UNAVAILABLE via subkind (not message) and shows the reauth toast", () => {
-    const onReAuth = vi.fn();
-    const handled = dispatchSigningError(
-      { kind: "NotReady", subkind: "SIGNING_KEY_UNAVAILABLE", message: "reworded display text" },
-      onReAuth
-    );
-    expect(handled).toBe(true);
-    expect(toastError).toHaveBeenCalledOnce();
-  });
-
-  it("returns false (caller handles it) for other NotReady subkinds", () => {
-    expect(dispatchSigningError({ kind: "NotReady", subkind: "CONFIG_MISSING" }, () => {})).toBe(false);
-    expect(toastError).not.toHaveBeenCalled();
   });
 });

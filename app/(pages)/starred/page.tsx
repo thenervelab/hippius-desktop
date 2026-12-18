@@ -11,8 +11,8 @@ import { fileDetailsPanelAtom } from "@/app/lib/global-atoms/fileDetailsAtoms";
  * on a server without Starred the page says so itself.
  */
 const StarredPage: FC = () => {
-  // File Details is mounted for the whole layout; a panel opened from this
-  // page closes when the page does, as on the Drive page.
+  // File details is one dialog for the whole layout; one opened from this page
+  // closes when the page does, as on the Drive page.
   const setFileDetails = useSetAtom(fileDetailsPanelAtom);
   useEffect(() => () => setFileDetails(null), [setFileDetails]);
   // The top bar names the page, as on My Drive and Overview.

@@ -190,7 +190,7 @@ describe("Share a drive picker", () => {
     expect(screen.getByText("You don't have a drive yet")).toBeInTheDocument();
     expect(screen.getByText("Make one here, then choose who to share it with.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Continue" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Sync a Folder/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Sync a Folder/i })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "New drive" }));
     // A step in the same dialog: nothing closed, a name field instead.
     expect(onClose).not.toHaveBeenCalled();
@@ -203,7 +203,7 @@ describe("Share a drive picker", () => {
     expect(screen.getByText("You don't have a drive yet")).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Upgrade to share" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "New drive" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Sync a Folder/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Sync a Folder/i })).not.toBeInTheDocument();
   });
 
   it("shows skeletons while the drives or the plan load, never the empty line", () => {

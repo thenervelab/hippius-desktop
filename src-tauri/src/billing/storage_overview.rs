@@ -769,6 +769,14 @@ pub async fn get_storage_overview(
         tracing::warn!(error = %e, "could not record the renewal credits warning");
     }
 
+    // A payment switch whose old plan has ended without step 2: one
+    // reminder, from the same poll, for the same reason as the warning above.
+    if let Some(sub) = reads.drive_sub.as_ref()
+        && let Err(e) = crate::billing::payment_switch::remind_if_ended(state.pool()?, account_id.as_str(), sub).await
+    {
+        tracing::warn!(error = %e, "could not check the payment switch");
+    }
+
     Ok(overview)
 }
 

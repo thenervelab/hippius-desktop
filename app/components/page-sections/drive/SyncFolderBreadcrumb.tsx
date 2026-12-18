@@ -1,7 +1,7 @@
 "use client";
 
 import { FC, Fragment } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ArrowLeft, ChevronRight } from "lucide-react";
 import { resolveBreadcrumbBack } from "./breadcrumbBack";
 import { cn } from "@/lib/utils";
 import { dropStateClass, useMoveDropTarget } from "./move/useMoveDnd";
@@ -43,14 +43,15 @@ interface SyncFolderBreadcrumbProps {
   hideRoot?: boolean;
   /**
    * The root crumb's words when the drive was opened from another page
-   * (`DriveRoute.parent`, "Shared Drives"). Defaults to "Drive", the Drive
-   * page's folder list.
+   * (`DriveRoute.parent`, "Shared"). Defaults to "My Drive", the
+   * Drive page's folder list.
    */
   rootLabel?: string;
 }
 
 /**
- * The root segment reads "Drive" for every folder, wherever it is synced.
+ * The root segment reads "My Drive" for every folder, wherever it is synced,
+ * as the sidebar and the top bar name that page.
  *
  * It used to say "Local" or "Remote" depending on the drive, which named
  * an implementation detail the user has no reason to hold: both click
@@ -59,22 +60,17 @@ interface SyncFolderBreadcrumbProps {
  * Whether a folder is on this machine is now shown on its own row, which
  * is where it is actually useful.
  */
-const ROOT_LABEL = "Drive";
+const ROOT_LABEL = "My Drive";
 
-const SEGMENT_BASE = cn(
-  "font-geist text-[14px] font-medium leading-normal tracking-[-0.28px]",
-  "whitespace-nowrap",
-);
+// The trail stands as the page's title wherever a drive is open.
+const SEGMENT_BASE = "whitespace-nowrap text-title font-medium";
 
-const SEGMENT_INACTIVE = cn(
-  "text-black-700 dark:text-grey-light-200 opacity-70",
-  "hover:opacity-100 hover:underline underline-offset-2 transition-opacity cursor-pointer",
-);
+const SEGMENT_INACTIVE =
+  "text-drive-text-muted transition-colors hover:text-drive-text cursor-pointer";
 
-const SEGMENT_ACTIVE = "text-black-700 dark:text-grey-light-200";
+const SEGMENT_ACTIVE = "text-drive-text";
 
-const CHEVRON_CLASSES =
-  "size-[14px] text-black-700 dark:text-grey-light-200 opacity-40 shrink-0";
+const CHEVRON_CLASSES = "size-[18px] shrink-0 text-drive-text-subtle";
 
 /** An ancestor crumb: navigates on click, and takes a drop mid-drag. */
 const CrumbButton: FC<{ segment: BreadcrumbSegment }> = ({ segment }) => {
@@ -88,7 +84,7 @@ const CrumbButton: FC<{ segment: BreadcrumbSegment }> = ({ segment }) => {
         SEGMENT_BASE,
         SEGMENT_INACTIVE,
         "bg-transparent border-0 p-0 m-0 truncate max-w-[16rem] rounded-[4px]",
-        drop.state && "px-1 opacity-100",
+        drop.state && "px-1 text-drive-text",
         dropStateClass(drop.state),
       )}
       title={segment.title ?? segment.label}
@@ -127,12 +123,12 @@ const SyncFolderBreadcrumb: FC<SyncFolderBreadcrumbProps> = ({
           aria-label={back.label}
           title={back.label}
           className={cn(
-            "mr-1 inline-flex size-[26px] shrink-0 items-center justify-center rounded-[6px]",
-            "border border-grey-80 text-black-700 transition-colors",
-            "hover:bg-grey-90 dark:border-black-300 dark:text-grey-light-200 dark:hover:bg-white/10",
+            "-ml-[7px] mr-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-md text-drive-text-muted transition-colors",
+            "hover:bg-drive-row-active hover:text-drive-text",
+            "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent/40",
           )}
         >
-          <ChevronLeft className="size-4" />
+          <ArrowLeft aria-hidden strokeWidth={1.5} className="size-6" />
         </button>
       )}
       {!hideRoot && (
@@ -152,18 +148,17 @@ const SyncFolderBreadcrumb: FC<SyncFolderBreadcrumbProps> = ({
         const isLast = index === segments.length - 1;
         return (
           <Fragment key={`${index}-${segment.label}`}>
-            {(!hideRoot || index > 0) && <ChevronRight aria-hidden className={CHEVRON_CLASSES} />}
+            {(!hideRoot || index > 0) && (
+              <ChevronRight aria-hidden className={CHEVRON_CLASSES} />
+            )}
             {isLast ? (
-              <span
-                className={cn(
-                  SEGMENT_BASE,
-                  SEGMENT_ACTIVE,
-                  "truncate max-w-[20rem]",
-                )}
+              <h1
+                aria-current="page"
+                className={cn(SEGMENT_BASE, SEGMENT_ACTIVE, "truncate max-w-[20rem]")}
                 title={segment.title ?? segment.label}
               >
                 {segment.label}
-              </span>
+              </h1>
             ) : (
               <CrumbButton segment={segment} />
             )}

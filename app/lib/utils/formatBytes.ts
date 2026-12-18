@@ -58,23 +58,3 @@ export const formatBytesFromBigInt = (bytes: bigint, decimals = 2): string => {
   out = out.replace(/\.?0+$/, "");
   return `${out} ${sizes[i]}`;
 };
-
-// Unit conversion constants (SI: 1000-based)
-export const BYTE_UNITS = {
-  KB: 1000,
-  MB: 1000 * 1000,
-  GB: 1000 * 1000 * 1000,
-  TB: 1000 * 1000 * 1000 * 1000,
-} as const;
-
-export type ByteUnit = keyof typeof BYTE_UNITS;
-
-// Convert bytes to a specific SI unit
-export function bytesToUnit(bytes: number, unit: ByteUnit): number {
-  return bytes / BYTE_UNITS[unit];
-}
-
-// Convert value in a specific SI unit to bytes
-export function unitToBytes(value: number, unit: ByteUnit): number {
-  return Math.round(value * BYTE_UNITS[unit]);
-}

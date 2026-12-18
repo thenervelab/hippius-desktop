@@ -2,12 +2,15 @@
 
 import React from "react";
 import {
+  CircleX,
+  CloudDownload,
+  Eye,
+  FolderMinus,
+  FolderOpen,
+  FolderSearch,
   PauseCircle,
   PlayCircle,
-  FolderMinus,
-  CloudDownload,
-  FolderSearch,
-  FolderOpen,
+  Trash2,
   UserPlus,
 } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
@@ -15,7 +18,6 @@ import { toast } from "sonner";
 import { fileManagerLabel } from "@/lib/utils/isMacPlatform";
 import { tauriErrorMessage } from "@/lib/utils/dispatchTauriError";
 
-import { Icons } from "@/components/ui";
 import type { ActionItem } from "@/components/ui/alt-table/TableActionMenu";
 import { resolveFolderMenuPlan } from "@/components/page-sections/settings/multi-folder-sync/folderMenuGating";
 import { SHARED_DRIVES_ENABLED } from "@/app/lib/featureFlags";
@@ -81,9 +83,20 @@ export function buildFolderActions(
   handlers: FolderActionHandlers,
 ): ActionItem[] {
   const star = handlers.star;
-  return withStarItem(
-    buildFolderActionsWithoutStar(row, handlers),
-    star ? starMenuItem(star.isStarred(row), () => star.onToggle(row)) : null,
+  return withGroupLines(
+    withStarItem(
+      buildFolderActionsWithoutStar(row, handlers),
+      star ? starMenuItem(star.isStarred(row), () => star.onToggle(row)) : null,
+    ),
+  );
+}
+
+/** A line after Open, and one before the delete, as the design groups them. */
+function withGroupLines(items: ActionItem[]): ActionItem[] {
+  return items.map((item, i) =>
+    item.variant === "destructive" || items[i - 1]?.itemTitle === "Open"
+      ? { ...item, separatorBefore: true }
+      : item,
   );
 }
 
@@ -102,7 +115,7 @@ function buildFolderActionsWithoutStar(
 
     if (handlers.onOpen) {
       items.push({
-        icon: <Icons.FolderOpen className="size-4" />,
+        icon: <Eye className="size-4" />,
         itemTitle: "Open",
         onItemClick: () => handlers.onOpen?.(row),
       });
@@ -133,20 +146,20 @@ function buildFolderActionsWithoutStar(
     if (plan.showShareDrive && handlers.onShareDrive) {
       items.push({
         icon: <UserPlus className="size-4" />,
-        itemTitle: "Share drive…",
+        itemTitle: "Share drive",
         onItemClick: () => handlers.onShareDrive?.(folder),
       });
     }
     if (plan.showExclusions && handlers.onManageExclusions) {
       items.push({
         icon: <FolderMinus className="size-4" />,
-        itemTitle: "Sync exclusions…",
+        itemTitle: "Sync exclusions",
         onItemClick: () => handlers.onManageExclusions?.(folder),
       });
     }
     if (handlers.onRemove) {
       items.push({
-        icon: <Icons.CloseCircle className="size-4" />,
+        icon: <CircleX className="size-4" />,
         itemTitle: plan.removeItemTitle,
         onItemClick: () =>
           handlers.onRemove?.(folder, plan.removeIsLeave ? "leave" : "remove"),
@@ -154,7 +167,7 @@ function buildFolderActionsWithoutStar(
     }
     if (plan.showDeleteFromServer && handlers.onDeleteFromServer) {
       items.push({
-        icon: <Icons.Trash className="size-4" />,
+        icon: <Trash2 className="size-4" />,
         itemTitle: "Delete from Hippius",
         variant: "destructive",
         onItemClick: () => handlers.onDeleteFromServer?.(folder.folderName, folder.id),
@@ -172,7 +185,7 @@ function buildFolderActionsWithoutStar(
   const items: ActionItem[] = [];
   if (handlers.onOpen) {
     items.push({
-      icon: <Icons.FolderOpen className="size-4" />,
+      icon: <Eye className="size-4" />,
       itemTitle: "Open",
       onItemClick: () => handlers.onOpen?.(row),
     });
@@ -187,7 +200,7 @@ function buildFolderActionsWithoutStar(
   if (handlers.onBrowseRemote) {
     items.push({
       icon: <FolderSearch className="size-4" />,
-      itemTitle: "Choose what syncs…",
+      itemTitle: "Choose what syncs",
       onItemClick: unlessSharedName(() => handlers.onBrowseRemote?.(folder)),
     });
   }
@@ -203,13 +216,13 @@ function buildFolderActionsWithoutStar(
   ) {
     items.push({
       icon: <UserPlus className="size-4" />,
-      itemTitle: "Share drive…",
+      itemTitle: "Share drive",
       onItemClick: unlessSharedName(() => handlers.onShareRemoteDrive?.(folder)),
     });
   }
   if (handlers.onDeleteFromServer) {
     items.push({
-      icon: <Icons.Trash className="size-4" />,
+      icon: <Trash2 className="size-4" />,
       itemTitle: "Delete from Hippius",
       variant: "destructive",
       onItemClick: unlessSharedName(() => handlers.onDeleteFromServer?.(folder.folderName)),

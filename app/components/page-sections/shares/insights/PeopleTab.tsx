@@ -60,8 +60,9 @@ export function PeopleTab({ state }: { state: GroupInsightsState }) {
   const [revoking, setRevoking] = useState<string | null>(null);
   const driveLocked = useDriveLocked();
 
-  if (query.isError) {
-    return <LoadError line={loadErrorLine("load people", query.error, navigator.onLine)} onRetry={() => void query.refetch()} />;
+  // A refresh that failed leaves the people already here.
+  if (query.isError && !query.data) {
+    return <LoadError line={loadErrorLine("people", query.error, navigator.onLine)} onRetry={() => void query.refetch()} />;
   }
   const data = query.data;
   if (!data) return null;
@@ -114,14 +115,14 @@ export function PeopleTab({ state }: { state: GroupInsightsState }) {
                       type="button"
                       disabled={revoking === person.shareToken}
                       onClick={() => void revoke(person)}
-                      className={cn("rounded px-2 py-1 text-[13px] font-medium text-error-50 hover:bg-error-50/10 dark:text-error-70", FOCUS)}
+                      className={cn("rounded px-2 py-1 text-[13px] font-medium text-drive-danger hover:bg-drive-danger/10", FOCUS)}
                     >
                       Revoke
                     </button>
                     <button
                       type="button"
                       onClick={() => setConfirming(null)}
-                      className={cn("rounded px-2 py-1 text-[13px] font-medium hover:bg-grey-90 dark:hover:bg-white/10", STRONG, FOCUS)}
+                      className={cn("rounded px-2 py-1 text-[13px] font-medium hover:bg-drive-row-active", STRONG, FOCUS)}
                     >
                       Cancel
                     </button>
@@ -132,7 +133,7 @@ export function PeopleTab({ state }: { state: GroupInsightsState }) {
                     aria-label={`Revoke link for ${name}`}
                     onClick={() => setConfirming(person.shareToken)}
                     className={cn(
-                      "shrink-0 rounded px-2 py-1 text-[13px] font-medium hover:bg-grey-90 hover:text-grey-10 dark:hover:bg-white/10 dark:hover:text-white",
+                      "shrink-0 rounded px-2 py-1 text-[13px] font-medium hover:bg-drive-row-active hover:text-drive-text",
                       MUTED,
                       FOCUS,
                     )}

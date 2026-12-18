@@ -18,7 +18,7 @@ vi.mock("@/app/lib/hooks/useSharedDriveRoles", () => ({
   useWritableMemberDriveLabels: () => h.writable,
 }));
 vi.mock("@/app/contexts/FileSelectionContext", () => ({
-  useFileSelection: () => ({ isSelectionMode: true, selectedFiles: h.selected, clearSelection: h.clear }),
+  useFileSelection: () => ({ selectedFiles: h.selected, clearSelection: h.clear, trashNowRef: { current: null }, askDeleteRef: { current: null } }),
 }));
 vi.mock("../useCaptureInsightsItem", () => ({ useCaptureLinkTokens: () => () => [] }));
 vi.mock("../move/DriveMoveProvider", () => ({ useDriveMove: () => null }));
@@ -28,7 +28,9 @@ vi.mock("@/app/lib/wallet-auth-context", () => ({
 vi.mock("@/app/lib/capture/shortcutLabel", () => ({ isMacPlatform: () => true }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(() => Promise.resolve(null)) }));
 
+import FilesPanel from "../FilesPanel";
 import SelectionActionBar from "../SelectionActionBar";
+import { SelectionToolbarProvider } from "../SelectionToolbarSlot";
 
 const FILE = { name: "a.txt", actualFileName: "a.txt" } as FormattedUserFile;
 
@@ -44,7 +46,11 @@ function renderBar(trash: boolean, skip = false, canDeleteForever = true) {
   const onDelete = vi.fn();
   render(
     <Provider store={store}>
-      <SelectionActionBar onDelete={onDelete} />
+      <SelectionToolbarProvider>
+        <FilesPanel title="Files">
+          <SelectionActionBar onDelete={onDelete} />
+        </FilesPanel>
+      </SelectionToolbarProvider>
     </Provider>,
   );
   return onDelete;
@@ -140,7 +146,7 @@ describe("SelectionActionBar with rows browsed from the server", () => {
     expect(screen.queryByRole("button", { name: "Move to Trash" })).toBeNull();
     fireEvent.keyDown(window, { key: "Backspace", metaKey: true });
     expect(onDelete).not.toHaveBeenCalled();
-    expect(screen.getByText("2 files selected")).toBeInTheDocument();
+    expect(screen.getByText("2 selected")).toBeInTheDocument();
   });
 
   it("offers it again where the account may write that drive", () => {

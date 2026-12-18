@@ -45,5 +45,3 @@ export function useLoadMoreSentinel(
     return () => observer.disconnect();
   }, [hasMore, loadMore, sentinelRef]);
 }
-
-export default useLoadMoreSentinel;

@@ -3,10 +3,12 @@ import { cn } from "@/lib/utils";
 
 interface NoNotificationsFoundProps {
   heightClassName?: string;
+  title?: string;
 }
 
 const NoNotificationsFound: React.FC<NoNotificationsFoundProps> = ({
-  heightClassName = "h-[80.9vh]",
+  heightClassName = "h-full min-h-[16rem]",
+  title = "No notifications yet",
 }) => {
   return (
     <div
@@ -18,19 +20,16 @@ const NoNotificationsFound: React.FC<NoNotificationsFoundProps> = ({
       <div className="mb-4">
         <img
           src="/assets/notifications/notification-center.png"
-          alt="No notifications"
+          alt=""
           className="size-[96px] object-contain dark:hidden"
         />
         <img
           src="/assets/notifications/notification-center-dark.png"
-          alt="No notifications"
+          alt=""
           className="size-[96px] object-contain hidden dark:block"
         />
       </div>
-      <h3 className="text-[#0a0a0a] dark:text-white font-bold text-[16px] tracking-[-0.32px]">Nothing here</h3>
-      <p className="text-[13px] text-grey-dark-800 dark:text-grey-dark-600 mt-2 max-w-[15rem] leading-5">
-        This is the notifications center. Any update will be present here.
-      </p>
+      <h3 className="text-body-02 text-drive-text">{title}</h3>
     </div>
   );
 };

@@ -56,7 +56,7 @@ export default function WorkspaceRail({ client, workspaces, invites, badges, act
     <nav
       aria-label="Workspaces"
       className={cn(
-        "flex h-full w-14 shrink-0 flex-col items-center gap-1 border-r border-grey-80 bg-grey-light-500 py-2 dark:border-black-300 dark:bg-black-primary-bg",
+        "flex h-full w-14 shrink-0 flex-col items-center gap-1 border-r border-drive-border bg-drive-shell py-2",
         className,
       )}
     >
@@ -71,7 +71,7 @@ export default function WorkspaceRail({ client, workspaces, invites, badges, act
               <span
                 aria-hidden
                 className={cn(
-                  "absolute -left-1 top-1/2 h-0 w-1 -translate-y-1/2 rounded-r bg-grey-10 transition-all dark:bg-grey-light-100",
+                  "absolute -left-1 top-1/2 h-0 w-1 -translate-y-1/2 rounded-r bg-drive-text transition-all",
                   active && "h-8",
                 )}
               />
@@ -83,7 +83,7 @@ export default function WorkspaceRail({ client, workspaces, invites, badges, act
                   aria-current={active ? "true" : undefined}
                   aria-keyshortcuts={shortcut ? `${mod === "⌘" ? "Meta" : "Control"}+${index + 1}` : undefined}
                   className={cn(
-                    "group relative flex size-11 items-center justify-center rounded-xl outline-none transition-[border-radius,opacity] focus-visible:ring-2 focus-visible:ring-primary-50 dark:focus-visible:ring-primary-40",
+                    "group relative flex size-11 items-center justify-center rounded-xl outline-none transition-[border-radius,opacity] focus-visible:ring-2 focus-visible:ring-drive-accent",
                     active ? "opacity-100" : "opacity-70 hover:opacity-100",
                   )}
                 >
@@ -95,11 +95,11 @@ export default function WorkspaceRail({ client, workspaces, invites, badges, act
                     className={cn("transition-[border-radius]", active ? "rounded-lg" : "rounded-xl group-hover:rounded-lg")}
                   />
                   {badge.highlight > 0 ? (
-                    <span className="absolute -right-0.5 -top-0.5 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-error-50 px-1 text-[10px] font-semibold text-white ring-2 ring-grey-light-500 dark:bg-error-40 dark:ring-black-primary-bg">
+                    <span className="absolute -right-0.5 -top-0.5 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-drive-danger-solid px-1 text-[10px] font-semibold text-white ring-2 ring-drive-shell">
                       {badge.highlight > 99 ? "99+" : badge.highlight}
                     </span>
                   ) : badge.unread > 0 ? (
-                    <span className="absolute -right-0.5 -top-0.5 size-3 rounded-full bg-grey-10 ring-2 ring-grey-light-500 dark:bg-grey-light-100 dark:ring-black-primary-bg" />
+                    <span className="absolute -right-0.5 -top-0.5 size-3 rounded-full bg-drive-text ring-2 ring-drive-shell" />
                   ) : null}
                 </button>
               </ChatTooltip>
@@ -114,11 +114,11 @@ export default function WorkspaceRail({ client, workspaces, invites, badges, act
             type="button"
             aria-label={invites.length > 0 ? `Add a workspace, ${invites.length} pending ${inviteWord}` : "Add a workspace"}
             title="Create or join a workspace"
-            className="relative flex size-9 shrink-0 items-center justify-center rounded-xl bg-grey-90 text-grey-40 outline-none transition-colors hover:bg-grey-80 hover:text-grey-10 focus-visible:ring-2 focus-visible:ring-primary-50 dark:bg-black-300 dark:text-grey-dark-700 dark:hover:bg-black-500 dark:hover:text-grey-light-100 dark:focus-visible:ring-primary-40"
+            className="relative flex size-9 shrink-0 items-center justify-center rounded-xl bg-drive-muted text-drive-text-subtle outline-none transition-colors hover:bg-drive-border hover:text-drive-text focus-visible:ring-2 focus-visible:ring-drive-accent"
           >
             <Plus className="size-5" aria-hidden />
             {invites.length > 0 ? (
-              <span className="pointer-events-none absolute -right-0.5 -top-0.5 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-primary-50 px-1 text-[10px] font-semibold text-white ring-2 ring-grey-light-500 dark:bg-primary-40 dark:ring-black-primary-bg">
+              <span className="pointer-events-none absolute -right-0.5 -top-0.5 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-drive-accent px-1 text-[10px] font-semibold text-white ring-2 ring-drive-shell">
                 {invites.length}
               </span>
             ) : null}

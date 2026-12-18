@@ -35,6 +35,7 @@ vi.mock("@/app/lib/capture/shortcutLabel", async (importOriginal) => ({
 
 import CaptureOverlayPage from "../page";
 import CaptureSettings from "@/components/page-sections/settings/CaptureSettings";
+import LinkExpirySetting from "@/components/page-sections/settings/LinkExpirySetting";
 import {
   captureRecordingAtom,
   captureRecordingNoteAtom,
@@ -178,6 +179,7 @@ function mountBoth() {
     <>
       <section aria-label="Settings">
         <Provider store={store}>
+          <LinkExpirySetting />
           <CaptureSettings />
         </Provider>
       </section>
