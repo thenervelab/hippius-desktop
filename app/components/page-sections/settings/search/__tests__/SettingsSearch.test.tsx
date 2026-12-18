@@ -118,12 +118,11 @@ describe("the Settings search field", () => {
     expect(field()).toHaveFocus();
   });
 
-  it("unfolds a folded sidebar to search", () => {
+  it("is always the full field, even with a folded choice stored", () => {
     const store = setup(true);
-    expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Search settings" }));
-    expect(store.get(sidebarCollapsedAtom)).toBe(false);
+    fireEvent.keyDown(window, { key: "k", metaKey: true });
     expect(field()).toHaveFocus();
+    expect(store.get(sidebarCollapsedAtom)).toBe(true);
   });
 
   it("ends the search when Settings closes", () => {

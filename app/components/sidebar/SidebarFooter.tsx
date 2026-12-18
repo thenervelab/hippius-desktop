@@ -11,13 +11,13 @@ interface SidebarFooterProps {
   collapsed: boolean;
 }
 
-/** The quiet line above the version. */
+/** The quiet line beside the version. */
 export const E2E_LINE = "End-to-end encrypted";
 
 /**
  * The sidebar's last lines: who is signed in, and under it that the files
- * are end-to-end encrypted and the app's version, small and grey (Settings'
- * Updates page has the version too). On the rail only the lock is left,
+ * are end-to-end encrypted with the app's version at the right of the same
+ * line, small and grey (Settings' Updates page has the version too). On the rail only the lock is left,
  * centred under the avatar, with the words as its tooltip; the version is
  * in Settings, Updates.
  */
@@ -47,17 +47,17 @@ const SidebarFooter: React.FC<SidebarFooterProps> = ({ collapsed }) => {
         </CustomTooltip2>
       ) : (
         <>
-          {/* Styled like the version under it: one muted line, no link. */}
-          <p className="flex h-4 items-center gap-1 truncate pl-px text-[11px] font-medium leading-4 text-drive-text-subtle">
-            <Lock aria-hidden className="size-3 shrink-0" strokeWidth={2} />
-            <span className="truncate">{E2E_LINE}</span>
-          </p>
-          {/* A fixed line height, so the footer does not grow when the number
-              arrives a moment after the first paint. */}
-          <p className="h-4 truncate pl-px text-[11px] font-medium leading-4 tabular-nums text-drive-text-subtle">
-            <span>Version </span>
-            <AppVersion />
-          </p>
+          {/* One muted line: the promise on the left, the build on the right.
+              The version shrinks and truncates first; the words stay whole.
+              A fixed line height, so the footer does not grow when the
+              number arrives a moment after the first paint. */}
+          <div className="flex h-4 min-w-0 items-center justify-between gap-2 pl-px text-[11px] font-medium leading-4 text-drive-text-subtle">
+            <p className="flex shrink-0 items-center gap-1">
+              <Lock aria-hidden className="size-3 shrink-0" strokeWidth={2} />
+              <span className="whitespace-nowrap">{E2E_LINE}</span>
+            </p>
+            <AppVersion short className="min-w-0 truncate text-right tabular-nums" />
+          </div>
         </>
       )}
     </div>

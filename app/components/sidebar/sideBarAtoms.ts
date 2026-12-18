@@ -1,8 +1,16 @@
 import { atomWithStorage } from "jotai/utils";
 import { atom } from "jotai";
 import type { NavReclick } from "./navReclick";
+import { routeSidebarAtom } from "../shell/routeSidebar";
 
+/** The person's choice for the Drive pages: the rail or the full sidebar. */
 export const sidebarCollapsedAtom = atomWithStorage("sidebar-collapsed", false);
+/**
+ * What the shell actually draws. Settings never collapses: its sidebar is
+ * always full, whatever the stored choice is, and the stored choice is left
+ * alone so the Drive pages come back exactly as they were.
+ */
+export const shellSidebarCollapsedAtom = atom((get) => get(sidebarCollapsedAtom) && get(routeSidebarAtom) !== "settings");
 /**
  * The storage card's own fold, kept like the sidebar's: `true` folded to one
  * line, `false` open, `null` when the person has not chosen (the card then

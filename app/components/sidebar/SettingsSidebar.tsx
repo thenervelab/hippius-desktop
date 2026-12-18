@@ -4,7 +4,6 @@ import { useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { useAtomValue } from "jotai";
 import { ChevronLeft } from "lucide-react";
-import { sidebarCollapsedAtom } from "./sideBarAtoms";
 import cn from "@/app/lib/utils/cn";
 import { ACTIVE_PILL, FOCUS_ROW, IDLE_PILL } from "./NavItem";
 import {
@@ -21,15 +20,6 @@ import { useSettingsSection } from "./useSettingsSection";
 import SettingsSearchField from "@/components/page-sections/settings/search/SettingsSearchField";
 import { useSettingsSearch } from "@/components/page-sections/settings/search/settingsSearchState";
 import { settingsCount } from "@/app/lib/settings/settingsSearch";
-import {
-  RAIL_GLASS,
-  RAIL_LABEL,
-  RAIL_LABELS,
-  RAIL_TILE,
-  RailDivider,
-  RailTileBody,
-  railTileClass,
-} from "./RailTile";
 
 // Kept here too: the nav-shape tests and older callers import them from the sidebar.
 export { SETTINGS_NAV_GROUPS, settingsNavItems, type SettingsNavItem } from "./settingsNavItems";
@@ -46,7 +36,6 @@ export { SETTINGS_NAV_GROUPS, settingsNavItems, type SettingsNavItem } from "./s
 const SettingsSidebar: React.FC = () => {
   const router = useRouter();
   const activeSection = useSettingsSection();
-  const collapsed = useAtomValue(sidebarCollapsedAtom);
   // Rust's answer, set by CaptureHost: the entry shows where the capture
   // cards would, never on a computer that cannot capture.
   const captureSupported = useAtomValue(captureSupportedAtom);
@@ -83,47 +72,30 @@ const SettingsSidebar: React.FC = () => {
     router.replace(`/settings?section=${section}`);
   };
 
-  // One tree for both widths, Back, the search field and the sections in the
-  // same places, so the search field keeps its query and its focus when the
-  // sidebar folds or unfolds around it. On the rail Back and Search are tiles
-  // where "+ New" is on the main rail, each group sits behind a line, and
-  // every section is its icon and one word.
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-transparent">
-      <div className={cn("shrink-0 pb-1", collapsed ? "px-2" : "px-3")}>
-        {collapsed ? (
-          <button
-            ref={backRef}
-            type="button"
-            onClick={goBack}
-            className={cn(RAIL_TILE, RAIL_GLASS, "text-drive-text")}
-          >
-            <ChevronLeft aria-hidden className="size-[18px] shrink-0 opacity-70" strokeWidth={2} />
-            <span className={cn(RAIL_LABEL, "opacity-70")}>{RAIL_LABELS.back}</span>
-          </button>
-        ) : (
-          <button
-            ref={backRef}
-            type="button"
-            // Replaces the Settings entry in the history, so going back from
-            // that page does not open Settings again.
-            onClick={goBack}
-            className={cn(
-              // Glass in every state, not only on hover: it is the way out. The
-              // size and place of "+ New", so the swap only changes the words.
-              "flex h-10 w-full items-center gap-1.5 rounded-xl border border-white/60 bg-white/60 px-[9px] text-left text-[16px] font-medium leading-5 tracking-[-0.32px] text-drive-text shadow-bevel backdrop-blur-drive transition-colors",
-              "hover:bg-white/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent",
-              "dark:border-white/10 dark:bg-white/10 dark:hover:bg-white/15",
-            )}
-          >
-            <ChevronLeft aria-hidden className="size-[18px] shrink-0 opacity-70" strokeWidth={2} />
-            <span className="opacity-70">Back</span>
-          </button>
-        )}
+      <div className="shrink-0 px-3 pb-1">
+        <button
+          ref={backRef}
+          type="button"
+          // Replaces the Settings entry in the history, so going back from
+          // that page does not open Settings again.
+          onClick={goBack}
+          className={cn(
+            // Glass in every state, not only on hover: it is the way out. The
+            // size and place of "+ New", so the swap only changes the words.
+            "flex h-10 w-full items-center gap-1.5 rounded-xl border border-white/60 bg-white/60 px-[9px] text-left text-[16px] font-medium leading-5 tracking-[-0.32px] text-drive-text shadow-bevel backdrop-blur-drive transition-colors",
+            "hover:bg-white/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent",
+            "dark:border-white/10 dark:bg-white/10 dark:hover:bg-white/15",
+          )}
+        >
+          <ChevronLeft aria-hidden className="size-[18px] shrink-0 opacity-70" strokeWidth={2} />
+          <span className="opacity-70">Back</span>
+        </button>
       </div>
 
       {/* Search across every section, over the sections it searches. */}
-      <div className={cn("shrink-0", collapsed ? "px-2 pb-1" : "px-3 pt-2")}>
+      <div className="shrink-0 px-3 pt-2">
         <SettingsSearchField />
       </div>
 
@@ -131,53 +103,24 @@ const SettingsSidebar: React.FC = () => {
         aria-label="Settings"
         className={cn(
           "flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden pb-3",
-          collapsed
-            ? "px-2"
-            : // The main sidebar's spacing, tighter on a short window.
-              "gap-y-4 px-3 pt-3 [--nav-gap:12px] [@media(max-height:900px)]:gap-y-2.5 [@media(max-height:900px)]:[--nav-gap:4px]",
+          // The main sidebar's spacing, tighter on a short window.
+          "gap-y-4 px-3 pt-3 [--nav-gap:12px] [@media(max-height:900px)]:gap-y-2.5 [@media(max-height:900px)]:[--nav-gap:4px]",
         )}
       >
         {SETTINGS_NAV_GROUPS.map((group) => {
           const items = visibleItems.filter((item) => item.group === group.key);
           if (items.length === 0) return null;
           return (
-            <div key={group.key} className={cn("flex w-full flex-col", !collapsed && "gap-y-1.5")}>
-              {collapsed ? (
-                <RailDivider />
-              ) : (
-                <span className="truncate px-2 font-mono text-mono-group uppercase text-drive-text/40 dark:text-drive-text-label">
-                  {group.label}
-                </span>
-              )}
-              <div className={cn("flex w-full flex-col", collapsed ? "gap-y-0.5" : "gap-y-[var(--nav-gap)]")}>
+            <div key={group.key} className="flex w-full flex-col gap-y-1.5">
+              <span className="truncate px-2 font-mono text-mono-group uppercase text-drive-text/40 dark:text-drive-text-label">
+                {group.label}
+              </span>
+              <div className="flex w-full flex-col gap-y-[var(--nav-gap)]">
                 {items.map((item) => {
                   // No section is the one on screen while results are.
                   const active = !searching && activeSection === item.section;
                   const count = searching ? (matches.get(item.section) ?? 0) : null;
                   const found = count ? `${item.label}, ${settingsCount(count)} found` : item.label;
-
-                  if (collapsed) {
-                    return (
-                      <button
-                        key={item.section}
-                        type="button"
-                        aria-current={active ? "page" : undefined}
-                        aria-label={found}
-                        onClick={() => openSection(item.section)}
-                        className={railTileClass(active, count === 0 ? "opacity-50" : undefined)}
-                      >
-                        <RailTileBody icon={item.icon} label={item.label} active={active} />
-                        {count ? (
-                          <span
-                            aria-hidden
-                            className="absolute right-1.5 top-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-drive-accent-soft px-1 text-[10px] font-semibold tabular-nums leading-none text-drive-accent-link"
-                          >
-                            {count}
-                          </span>
-                        ) : null}
-                      </button>
-                    );
-                  }
 
                   return (
                     <button

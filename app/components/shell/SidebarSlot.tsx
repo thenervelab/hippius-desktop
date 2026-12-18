@@ -7,7 +7,7 @@ import Sidebar from "@/components/sidebar";
 import SettingsSidebar from "@/components/sidebar/SettingsSidebar";
 import SidebarFooter from "@/components/sidebar/SidebarFooter";
 import TopBarLogoMenu from "@/components/top-bar/TopBarLogoMenu";
-import { sidebarCollapsedAtom } from "@/components/sidebar/sideBarAtoms";
+import { sidebarCollapsedAtom, shellSidebarCollapsedAtom } from "@/components/sidebar/sideBarAtoms";
 import { routeSidebarAtom, type RouteSidebar } from "./routeSidebar";
 import styles from "./SidebarSlot.module.css";
 import { RAIL_W, SIDEBAR_W } from "./sidebarWidth";
@@ -44,13 +44,16 @@ function getEffectiveWidth(): number {
  * whichever sidebar is showing (it used to sit in the main sidebar, which
  * stayed mounted under Settings only by rendering nothing there).
  */
-function useAutoCollapse(): void {
+function useAutoCollapse(paused: boolean): void {
   const [collapsed, setCollapsed] = useAtom(sidebarCollapsedAtom);
   const autoCollapsedRef = useRef(false);
   const collapsedRef = useRef(collapsed);
   collapsedRef.current = collapsed;
 
   useEffect(() => {
+    // Settings never collapses, so the window narrowing there changes
+    // nothing; on the way back the check below runs again for the new width.
+    if (paused) return;
     let wasNarrow = getEffectiveWidth() < AUTO_COLLAPSE_WIDTH;
 
     const handleChange = () => {
@@ -76,7 +79,7 @@ function useAutoCollapse(): void {
       window.removeEventListener("resize", handleChange);
       window.removeEventListener("zoom-changed", handleChange);
     };
-  }, [setCollapsed]);
+  }, [setCollapsed, paused]);
 }
 
 type SwapState = { shown: RouteSidebar; leaving: RouteSidebar | null };
@@ -99,9 +102,9 @@ type SwapState = { shown: RouteSidebar; leaving: RouteSidebar | null };
  * Settings and back within the fade.
  */
 export default function SidebarSlot() {
-  useAutoCollapse();
-  const collapsed = useAtomValue(sidebarCollapsedAtom);
   const requested = useAtomValue(routeSidebarAtom);
+  useAutoCollapse(requested === "settings");
+  const collapsed = useAtomValue(shellSidebarCollapsedAtom);
 
   const [swap, setSwap] = useState<SwapState>({ shown: requested, leaving: null });
   // Adjusted during render, not in an effect: an effect would commit one
