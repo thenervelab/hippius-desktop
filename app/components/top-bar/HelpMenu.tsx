@@ -143,7 +143,8 @@ export default function HelpMenu() {
         sideOffset={8}
         aria-label={HELP_MENU_LABEL}
         data-testid="help-menu"
-        className="w-[320px] max-w-[calc(100vw-1rem)]"
+        // Drive's 320px, 3px in from the edge, so each line fits on one row.
+        className="w-[320px] max-w-[calc(100vw-1rem)] rounded-lg p-[3px]"
       >
         {HELP_MENU_ENTRIES.map((entry) => (
           <DropdownMenuItem
@@ -159,7 +160,7 @@ export default function HelpMenu() {
                   <span className="sr-only"> (opens in your browser)</span>
                 ) : null}
               </span>
-              <span className="text-[12.5px] font-normal leading-4 tracking-normal text-drive-text-muted">
+              <span className="text-[12.5px] font-normal leading-4 text-drive-text-muted">
                 {entry.description}
               </span>
             </span>
