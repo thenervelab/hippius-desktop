@@ -1,5 +1,7 @@
 "use client";
 
+import { Lock } from "lucide-react";
+
 import cn from "@/app/lib/utils/cn";
 import AppVersion from "@/components/ui/AppVersion";
 import ProfileCard from "@/components/dashboard-title-wrapper/ProfileCard";
@@ -8,10 +10,14 @@ interface SidebarFooterProps {
   collapsed: boolean;
 }
 
+/** The quiet line above the version. */
+export const E2E_LINE = "End-to-end encrypted";
+
 /**
- * The sidebar's last lines: who is signed in, and under it the app's version,
- * small and grey (Settings' Updates page has it too). On the rail only the
- * number is left, centred under the avatar.
+ * The sidebar's last lines: who is signed in, and under it that the files
+ * are end-to-end encrypted and the app's version, small and grey (Settings'
+ * Updates page has the version too). On the rail only the lock and the
+ * number are left, centred under the avatar.
  */
 const SidebarFooter: React.FC<SidebarFooterProps> = ({ collapsed }) => {
   return (
@@ -29,6 +35,18 @@ const SidebarFooter: React.FC<SidebarFooterProps> = ({ collapsed }) => {
       )}
     >
       <ProfileCard collapsed={collapsed} />
+      {/* Styled like the version under it: one muted line, no link. On the
+          rail the lock alone, named for a screen reader and on hover. */}
+      <p
+        title={collapsed ? E2E_LINE : undefined}
+        className={cn(
+          "flex h-4 items-center gap-1 truncate text-[11px] font-medium leading-4 text-drive-text-subtle",
+          collapsed ? "w-full justify-center" : "pl-px",
+        )}
+      >
+        <Lock aria-hidden className="size-3 shrink-0" strokeWidth={2} />
+        <span className={cn("truncate", collapsed && "sr-only")}>{E2E_LINE}</span>
+      </p>
       {/* A fixed line height, so the footer does not grow when the number
           arrives a moment after the first paint. */}
       <p
