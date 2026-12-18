@@ -2,6 +2,10 @@
 
 import React, { useState, useMemo, useRef, useEffect } from "react";
 import { toast } from "sonner";
+import {
+  isRequestBlocked,
+  plainErrorMessage,
+} from "@/app/lib/utils/errorUtils";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
@@ -26,6 +30,7 @@ import useSupportTickets, {
 import useUpdateSupportTicket from "@/app/lib/hooks/useUpdateSupportTicket";
 import CreateButton from "../../ui/button/CreateButton";
 import ConfirmModal from "./SupportConfirmModal";
+import { logsNotAttachedDescription } from "./logsNotAttached";
 import { OAuthButtonsGroup } from "../../auth/OAuthButtons";
 import InfoTooltip from "@/components/ui/info-tooltip";
 
@@ -51,6 +56,9 @@ const Support: React.FC = () => {
     null
   );
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // A security check in front of the API refused the last create. The form
+  // says so in place and keeps what was typed.
+  const [createBlocked, setCreateBlocked] = useState(false);
 
   // Debounce search term with 500ms delay
   useEffect(() => {
@@ -66,14 +74,8 @@ const Support: React.FC = () => {
     search: debouncedSearchTerm,
   });
 
-  const { mutate: createTicket } = useCreateSupportTicket({
-    onSuccess: () => {
-      // Don't show success here, will be shown after attachment upload if needed
-    },
-    onError: (error) => {
-      toast.error(error.message || "Failed to create ticket");
-    },
-  });
+  // What happened is said where a ticket is sent, below.
+  const { mutate: createTicket } = useCreateSupportTicket();
 
   const { mutateAsync: uploadAttachment } = useUploadTicketAttachment();
 
@@ -121,6 +123,7 @@ const Support: React.FC = () => {
     const { attachment, includeLogs, ...ticketPayload } = ticketData;
 
     setIsSubmitting(true);
+    setCreateBlocked(false);
 
     // Create the ticket, then run the optional post-create steps (image
     // attachment, log bundle) against its first message. Both attachment and
@@ -150,16 +153,16 @@ const Support: React.FC = () => {
                   filename: attachment.name,
                 });
               } catch (error) {
-                attachmentError =
-                  error instanceof Error
-                    ? error.message
-                    : "Failed to upload attachment";
+                attachmentError = plainErrorMessage(
+                  error,
+                  "Your ticket was created, but the file could not be attached."
+                );
               }
             }
           }
 
           // Best-effort log bundle. Business logic (resolving the target
-          // message, bundling, redaction, zip, upload) lives in the
+          // message, bundling, redaction, upload) lives in the
           // `attach_logs_to_ticket` Rust command. A failure must not fail the
           // ticket — but it MUST be visible: the user ticked a box saying logs
           // would be sent, and support's whole diagnostic path depends on them
@@ -170,6 +173,7 @@ const Support: React.FC = () => {
           // create response does not guarantee a `messages` array, and gating
           // on it meant the bundle was silently skipped whenever it was absent.
           let logsFailed = false;
+          let logsError: unknown = null;
           if (includeLogs && polkadotAddress) {
             try {
               await invoke("attach_logs_to_ticket", {
@@ -178,6 +182,7 @@ const Support: React.FC = () => {
               });
             } catch (error) {
               logsFailed = true;
+              logsError = error;
               console.warn("Failed to attach logs to support ticket", error);
             }
           }
@@ -194,15 +199,20 @@ const Support: React.FC = () => {
           // first: the ticket did succeed, only the logs did not.
           if (logsFailed) {
             toast.warning("Application logs could not be attached", {
-              description:
-                "Your ticket was created. You can attach the logs to a reply, or support will ask for them.",
+              description: logsNotAttachedDescription(logsError),
             });
           }
           refetch();
         },
         onError: (error) => {
           setIsSubmitting(false);
-          toast.error(error.message || "Failed to create ticket");
+          // Usually text the check reads as an attack: pasted log lines,
+          // file paths or code. Logs travel as a file, never in this request.
+          if (isRequestBlocked(error)) {
+            setCreateBlocked(true);
+            return;
+          }
+          toast.error(plainErrorMessage(error, "Failed to create ticket"));
         },
       }
     );
@@ -336,9 +346,13 @@ const Support: React.FC = () => {
       <CreateTicketModal
         ref={createTicketModalRef}
         open={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
+        onClose={() => {
+          setIsModalOpen(false);
+          setCreateBlocked(false);
+        }}
         onSubmit={handleSubmitTicket}
         isLoading={isSubmitting}
+        blocked={createBlocked}
       />
 
       {/* Close Ticket Confirmation Modal */}

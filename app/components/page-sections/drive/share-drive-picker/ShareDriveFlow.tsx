@@ -18,7 +18,9 @@ import type { DriveSharing } from "@/app/lib/hooks/useOwnedDriveSharing";
 import { useSharedDrivesInPlan } from "@/app/lib/hooks/useSharedDrivesInPlan";
 import { BILLING_ROUTE } from "@/app/lib/routes";
 import { useWalletAuth } from "@/app/lib/wallet-auth-context";
+import { refuseSharedName } from "../folder-list/refuseSharedName";
 import { sharingGate } from "../share-dialog/shareDialogState";
+import type { ShareableDrive } from "./shareDrivePickerState";
 import ShareDrivePicker from "./ShareDrivePicker";
 import { useNewDriveStep } from "./useNewDriveStep";
 
@@ -28,7 +30,7 @@ export default function ShareDriveFlow({
   loading,
   onClose,
 }: {
-  drives: readonly string[];
+  drives: readonly ShareableDrive[];
   sharingByLabel: ReadonlyMap<string, DriveSharing>;
   loading: boolean;
   onClose: () => void;
@@ -42,9 +44,10 @@ export default function ShareDriveFlow({
   const planAllows = useSharedDrivesInPlan();
 
   const shareDrive = useCallback(
-    (label: string) => {
+    (drive: Omit<ShareableDrive, "id">) => {
+      if (refuseSharedName({ folderName: drive.name, sharesItsName: drive.sharesItsName })) return;
       onClose();
-      openShareDialog({ label, folderName: label });
+      openShareDialog({ label: drive.label, folderName: drive.name });
     },
     [onClose, openShareDialog],
   );
@@ -53,7 +56,7 @@ export default function ShareDriveFlow({
     accountId: polkadotAddress,
     onCreated: (label) => {
       refreshDriveLists((n) => n + 1);
-      shareDrive(label);
+      shareDrive({ label, name: label });
     },
   });
 

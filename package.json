@@ -1,7 +1,7 @@
 {
   "name": "hippius",
   "private": true,
-  "version": "0.6.29",
+  "version": "0.6.30",
   "type": "module",
   "scripts": {
     "dev": "next dev",
@@ -63,7 +63,7 @@
     "jotai-tanstack-query": "^0.9.0",
     "lucide-react": "^0.513.0",
     "matrix-js-sdk": "42.4.0",
-    "next": "15.5.29",
+    "next": "15.5.31",
     "nextjs-toploader": "^3.8.16",
     "nprogress": "^0.2.0",
     "pptx-viewer": "0.2.2",
@@ -101,7 +101,7 @@
     "@wdio/spec-reporter": "9.29.0",
     "autoprefixer": "^10.4.21",
     "eslint": "^9.25.1",
-    "eslint-config-next": "15.3.6",
+    "eslint-config-next": "15.5.31",
     "expect-webdriverio": "5.6.8",
     "jsdom": "^25.0.1",
     "tailwindcss": "^3.4.1",

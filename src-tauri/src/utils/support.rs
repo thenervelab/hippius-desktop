@@ -4,10 +4,87 @@
 //! to tickets without leaving the desktop app. All requests are
 //! authenticated via the account's stored API token.
 
-use crate::api::client::ApiClient;
+use crate::api::client::{ApiClient, ApiError};
 use crate::error::AppError;
 use serde::{Deserialize, Serialize};
 use tracing::info;
+
+/// What the support screens show for an error body that is not the API's JSON.
+const UNEXPECTED_RESPONSE: &str = "unexpected response from the server";
+
+/// A failed support request as the screens show it.
+///
+/// The support API always answers in JSON. Any other body came from in front
+/// of it: a security check that refused the request (HTTP 403 with its own
+/// HTML page) or a proxy error page. That page was shown verbatim as the error
+/// text, so a refused ticket read as a wall of HTML. A refusal becomes
+/// [`AppError::RequestBlocked`], which the ticket form explains in plain
+/// words; any other non-JSON body is dropped and only the status kept.
+fn support_error_from_http(status: u16, body: String) -> AppError {
+    if body.trim().is_empty() || serde_json::from_str::<serde_json::Value>(&body).is_ok() {
+        return AppError::Api { status, body };
+    }
+    if status == 403 {
+        return AppError::RequestBlocked;
+    }
+    AppError::Api {
+        status,
+        body: UNEXPECTED_RESPONSE.into(),
+    }
+}
+
+/// Longest refusal reason shown, in characters.
+const MAX_DETAIL_CHARS: usize = 300;
+
+/// A failed attachment upload as the screens show it.
+///
+/// A file the API refuses (HTTP 400: a type it does not take, or over the
+/// message or ticket allowance) comes back as JSON with the reason in
+/// `detail`, such as "Unsupported file extension: .zip". That reason becomes
+/// [`AppError::Validation`], whose message is the reason alone, so the screen
+/// can say why without showing the response body. Anything else keeps the
+/// support API's mapping (see [`support_error_from_http`]).
+fn upload_error_from_http(status: u16, body: String) -> AppError {
+    if status == 400
+        && let Some(detail) = refusal_detail(&body)
+    {
+        return AppError::Validation(detail);
+    }
+    match support_error_from_http(status, body) {
+        AppError::Api { status, body } => AppError::Other(format!("Upload failed (HTTP {status}): {body}")),
+        other => other,
+    }
+}
+
+/// The `detail` string of an API error body, trimmed and capped, or `None`
+/// when the body is not JSON or carries no such text.
+fn refusal_detail(body: &str) -> Option<String> {
+    let value: serde_json::Value = serde_json::from_str(body).ok()?;
+    let detail = value.get("detail")?.as_str()?.trim();
+    if detail.is_empty() {
+        return None;
+    }
+    Some(detail.chars().take(MAX_DETAIL_CHARS).collect())
+}
+
+/// The type an attachment is sent as, by its name: `text/plain` for a text
+/// file (the log bundle is `hippius-logs.txt`), else a plain byte stream.
+pub(crate) fn attachment_content_type(file_name: &str) -> &'static str {
+    let extension = std::path::Path::new(file_name)
+        .extension()
+        .map(|e| e.to_string_lossy().to_ascii_lowercase());
+    match extension.as_deref() {
+        Some("txt" | "log") => "text/plain",
+        _ => "application/octet-stream",
+    }
+}
+
+fn support_api_error(err: ApiError) -> AppError {
+    match err {
+        ApiError::Http { status, body } => support_error_from_http(status, body),
+        ApiError::Other(msg) => AppError::Other(msg),
+    }
+}
 
 /// List support tickets with optional search, ordering, and pagination.
 #[tauri::command]
@@ -31,9 +108,10 @@ pub async fn list_support_tickets(
     if let Some(ref s) = search {
         params.push(("search", s.as_str()));
     }
-    Ok(client
+    client
         .get_with_params::<serde_json::Value>("/api/support/tickets/", &params, &account_id)
-        .await?)
+        .await
+        .map_err(support_api_error)
 }
 
 /// Pull the id of a ticket's first (oldest) message out of a messages-endpoint
@@ -68,7 +146,10 @@ pub(crate) async fn first_message_id(
     // `ordering=created_at` pins the oldest message to index 0 rather than
     // relying on the endpoint's default sort.
     let params = [("page", "1"), ("limit", "1"), ("ordering", "created_at")];
-    let payload = client.get_with_params::<serde_json::Value>(&path, &params, account_id).await?;
+    let payload = client
+        .get_with_params::<serde_json::Value>(&path, &params, account_id)
+        .await
+        .map_err(support_api_error)?;
 
     first_message_id_from_payload(&payload).ok_or_else(|| AppError::NotFound(format!("Support ticket {ticket_id} has no messages to attach to")))
 }
@@ -95,7 +176,10 @@ pub async fn get_support_ticket_messages(
     if let Some(ref o) = ordering {
         params.push(("ordering", o.as_str()));
     }
-    Ok(client.get_with_params::<serde_json::Value>(&path, &params, &account_id).await?)
+    client
+        .get_with_params::<serde_json::Value>(&path, &params, &account_id)
+        .await
+        .map_err(support_api_error)
 }
 
 /// Frontend payload for creating a new support ticket.
@@ -123,25 +207,26 @@ pub async fn create_support_ticket(
         "Creating support ticket"
     );
     let client = ApiClient::new(state.api_client.clone(), state.pool()?.clone());
-    let mut body = serde_json::json!({
+    let body = create_ticket_body(&params);
+    client
+        .post::<serde_json::Value, _>("/api/support/tickets/", &body, &account_id)
+        .await
+        .map_err(support_api_error)
+}
+
+/// The create body, field for field what the console and Drive web send:
+/// all six fields, `resource_type`/`resource_id` as strings (empty when the
+/// ticket is not about one resource). The API rejects null for those two,
+/// never an empty string.
+fn create_ticket_body(params: &CreateTicketParams) -> serde_json::Value {
+    serde_json::json!({
         "subject": params.subject,
         "priority": params.priority,
         "category": params.category,
+        "resource_type": params.resource_type.as_deref().unwrap_or_default(),
+        "resource_id": params.resource_id.as_deref().unwrap_or_default(),
         "description": params.description,
-    });
-    // Only include resource_type/resource_id if they are non-empty;
-    // the API rejects null values for these fields.
-    if let Some(ref rt) = params.resource_type
-        && !rt.is_empty()
-    {
-        body["resource_type"] = serde_json::json!(rt);
-    }
-    if let Some(ref ri) = params.resource_id
-        && !ri.is_empty()
-    {
-        body["resource_id"] = serde_json::json!(ri);
-    }
-    Ok(client.post::<serde_json::Value, _>("/api/support/tickets/", &body, &account_id).await?)
+    })
 }
 
 /// Append a reply message to an existing support ticket thread.
@@ -160,7 +245,10 @@ pub async fn post_ticket_message(
         "message_type": message_type,
         "body": body,
     });
-    Ok(client.post::<serde_json::Value, _>(&path, &payload, &account_id).await?)
+    client
+        .post::<serde_json::Value, _>(&path, &payload, &account_id)
+        .await
+        .map_err(support_api_error)
 }
 
 /// Upload an attachment to a ticket message.
@@ -213,8 +301,9 @@ pub async fn upload_ticket_attachment(
 ///
 /// Handles auth, numeric-ID validation (guards against URL path injection),
 /// the multipart POST, and response parsing. Both [`upload_ticket_attachment`]
-/// (a file read from disk) and `attach_logs_to_ticket` (an in-memory log zip)
+/// (a file read from disk) and `attach_logs_to_ticket` (the in-memory log text)
 /// call this so the auth + multipart wiring lives in exactly one place.
+/// The part's type follows `file_name` ([`attachment_content_type`]).
 ///
 /// `ticket_id`/`message_id` MUST be the decimal IDs the support API returned;
 /// anything else is rejected as `Validation` before a request is made.
@@ -250,7 +339,7 @@ pub(crate) async fn upload_attachment_bytes(
     // Build multipart form
     let file_part = reqwest::multipart::Part::bytes(file_bytes)
         .file_name(file_name.clone())
-        .mime_str("application/octet-stream")
+        .mime_str(attachment_content_type(&file_name))
         .map_err(|e| AppError::Other(format!("MIME error: {e}")))?;
 
     let mut form = reqwest::multipart::Form::new().part("file", file_part);
@@ -266,9 +355,9 @@ pub(crate) async fn upload_attachment_bytes(
         .map_err(|e| AppError::Other(format!("Upload request failed: {e}")))?;
 
     if !resp.status().is_success() {
-        let status = resp.status();
+        let status = resp.status().as_u16();
         let text = resp.text().await.unwrap_or_default();
-        return Err(AppError::Other(format!("Upload failed (HTTP {status}): {text}")));
+        return Err(upload_error_from_http(status, text));
     }
 
     resp.json::<TicketAttachment>()
@@ -286,13 +375,131 @@ pub async fn update_support_ticket(
 ) -> Result<serde_json::Value, AppError> {
     let client = ApiClient::new(state.api_client.clone(), state.pool()?.clone());
     let path = format!("/api/support/tickets/{ticket_id}/");
-    Ok(client.patch::<serde_json::Value, _>(&path, &updates, &account_id).await?)
+    client
+        .patch::<serde_json::Value, _>(&path, &updates, &account_id)
+        .await
+        .map_err(support_api_error)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
+
+    /// The shape of the edge security check's refusal page, shortened.
+    const BLOCK_PAGE: &str = "<!DOCTYPE html>\n<!--[if lt IE 7]> <html class=\"no-js ie6 oldie\" lang=\"en-US\"> <![endif]-->\n<head>\n<title>Attention Required! | Cloudflare</title>\n</head>\n<body><h1>Sorry, you have been blocked</h1><h2>You are unable to access example.com</h2></body></html>";
+
+    #[test]
+    fn a_security_check_refusal_is_request_blocked_not_its_page() {
+        let err = support_error_from_http(403, BLOCK_PAGE.into());
+        assert!(matches!(err, AppError::RequestBlocked), "{err:?}");
+        let wire = serde_json::to_value(&err).expect("serialize");
+        assert_eq!(wire["kind"], "RequestBlocked");
+        let message = wire["message"].as_str().expect("message");
+        assert!(!message.contains('<'), "{message}");
+        assert!(!message.contains("Cloudflare"), "{message}");
+    }
+
+    #[test]
+    fn any_other_non_json_body_keeps_only_the_status() {
+        for (status, body) in [
+            (502, BLOCK_PAGE),
+            (503, "Service Unavailable"),
+            (429, "<html><body>slow down</body></html>"),
+        ] {
+            let err = support_error_from_http(status, body.into());
+            match &err {
+                AppError::Api { status: s, body } => {
+                    assert_eq!(*s, status);
+                    assert_eq!(body, UNEXPECTED_RESPONSE);
+                }
+                other => panic!("expected Api, got {other:?}"),
+            }
+            assert!(!err.to_string().contains('<'), "{err}");
+        }
+    }
+
+    #[test]
+    fn the_api_own_json_errors_pass_through() {
+        let body = r#"{"detail":"You do not have permission to perform this action."}"#;
+        let err = support_error_from_http(403, body.into());
+        assert!(matches!(&err, AppError::Api { status: 403, body: b } if b == body), "{err:?}");
+        let err = support_error_from_http(500, String::new());
+        assert!(matches!(&err, AppError::Api { status: 500, body: b } if b.is_empty()), "{err:?}");
+    }
+
+    #[test]
+    fn a_refused_upload_says_why_without_the_body() {
+        let err = upload_error_from_http(400, r#"{"detail":"Unsupported file extension: .zip"}"#.into());
+        assert!(
+            matches!(&err, AppError::Validation(d) if d == "Unsupported file extension: .zip"),
+            "{err:?}"
+        );
+        let wire = serde_json::to_value(&err).expect("serialize");
+        assert_eq!(wire["kind"], "Validation");
+        assert_eq!(wire["message"], "Unsupported file extension: .zip");
+
+        let long = format!(r#"{{"detail":"{}"}}"#, "x".repeat(1000));
+        let err = upload_error_from_http(400, long);
+        assert!(
+            matches!(&err, AppError::Validation(d) if d.chars().count() == MAX_DETAIL_CHARS),
+            "{err:?}"
+        );
+    }
+
+    #[test]
+    fn other_upload_failures_keep_their_mapping() {
+        // No `detail`, a blank one, or another status: the old message.
+        for (status, body) in [
+            (400, r#"{"file":["The submitted data was not a file."]}"#),
+            (400, r#"{"detail":"  "}"#),
+            (500, r#"{"detail":"Server error"}"#),
+        ] {
+            let err = upload_error_from_http(status, body.into());
+            assert!(
+                matches!(&err, AppError::Other(m) if *m == format!("Upload failed (HTTP {status}): {body}")),
+                "{err:?}"
+            );
+        }
+        let err = upload_error_from_http(400, "<html><body>Bad Request</body></html>".into());
+        assert!(
+            matches!(&err, AppError::Other(m) if *m == format!("Upload failed (HTTP 400): {UNEXPECTED_RESPONSE}")),
+            "{err:?}"
+        );
+        assert!(matches!(upload_error_from_http(403, BLOCK_PAGE.into()), AppError::RequestBlocked));
+    }
+
+    #[test]
+    fn a_text_file_is_sent_as_text() {
+        assert_eq!(attachment_content_type("hippius-logs.txt"), "text/plain");
+        assert_eq!(attachment_content_type("crash.LOG"), "text/plain");
+        assert_eq!(attachment_content_type("shot.png"), "application/octet-stream");
+        assert_eq!(attachment_content_type("hippius-logs.zip"), "application/octet-stream");
+        assert_eq!(attachment_content_type("noext"), "application/octet-stream");
+    }
+
+    #[test]
+    fn the_create_body_matches_the_web_apps() {
+        let params = CreateTicketParams {
+            subject: "Sync stopped".into(),
+            priority: "normal".into(),
+            category: "technical".into(),
+            resource_type: None,
+            resource_id: Some(String::new()),
+            description: "It stopped at 10:00".into(),
+        };
+        assert_eq!(
+            create_ticket_body(&params),
+            json!({
+                "subject": "Sync stopped",
+                "priority": "normal",
+                "category": "technical",
+                "resource_type": "",
+                "resource_id": "",
+                "description": "It stopped at 10:00",
+            })
+        );
+    }
 
     #[test]
     fn reads_first_message_id_from_paginated_envelope() {

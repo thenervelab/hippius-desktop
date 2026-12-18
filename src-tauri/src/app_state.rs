@@ -467,7 +467,12 @@ impl AppState {
             // stall the IPC forever — the UI would appear frozen, and when
             // the TCP layer eventually errored out the FE's fail-closed
             // catch would mis-report it as "Insufficient Credits".
+            // A named client, like every browser request the web apps make:
+            // reqwest sends no User-Agent by default, and the edge security
+            // checks in front of the API score a request without one as more
+            // suspicious.
             api_client: reqwest::Client::builder()
+                .user_agent(concat!("Hippius-Desktop/", env!("CARGO_PKG_VERSION")))
                 .connect_timeout(std::time::Duration::from_secs(10))
                 .timeout(std::time::Duration::from_secs(30))
                 .build()

@@ -6,6 +6,8 @@ import {
   loadFailureCopy,
   hasUserFacingCopy,
   GENERIC_LOAD_FAILURE,
+  isRequestBlocked,
+  plainErrorMessage,
 } from "../errorUtils";
 
 describe("errorMessage", () => {
@@ -120,5 +122,45 @@ describe("loadFailureCopy", () => {
     expect(hasUserFacingCopy(KEYCHAIN_UNAVAILABLE)).toBe(true);
     expect(hasUserFacingCopy({ kind: "Auth", message: "x" })).toBe(false);
     expect(hasUserFacingCopy(null)).toBe(false);
+  });
+});
+
+
+// The shape of the edge security check's refusal page, shortened.
+const BLOCK_PAGE =
+  '<!DOCTYPE html>\n<!--[if lt IE 7]> <html class="no-js ie6 oldie" lang="en-US"> <![endif]-->\n<head>\n<title>Attention Required! | Cloudflare</title>\n</head>\n<body><h1>Sorry, you have been blocked</h1></body></html>';
+
+describe("isRequestBlocked", () => {
+  it("reads Rust's RequestBlocked kind", () => {
+    expect(isRequestBlocked({ kind: "RequestBlocked", message: "A security check blocked this request." })).toBe(true);
+  });
+
+  it("recognises a refusal page that arrived as error text", () => {
+    expect(isRequestBlocked({ kind: "Api", message: `API error (HTTP 403): ${BLOCK_PAGE}` })).toBe(true);
+    expect(isRequestBlocked(BLOCK_PAGE)).toBe(true);
+  });
+
+  it("leaves the API's own errors alone", () => {
+    expect(isRequestBlocked({ kind: "Api", message: 'API error (HTTP 400): {"subject":["This field is required."]}' })).toBe(false);
+    expect(isRequestBlocked({ kind: "Other", message: "No auth token found" })).toBe(false);
+    expect(isRequestBlocked(null)).toBe(false);
+  });
+});
+
+describe("plainErrorMessage", () => {
+  const FALLBACK = "Failed to create ticket";
+
+  it("never returns page markup", () => {
+    expect(plainErrorMessage({ kind: "Api", message: `API error (HTTP 403): ${BLOCK_PAGE}` }, FALLBACK)).toBe(FALLBACK);
+    expect(plainErrorMessage(`Upload failed (HTTP 502): <html><body>Bad gateway</body></html>`, FALLBACK)).toBe(FALLBACK);
+  });
+
+  it("falls back when there is no message", () => {
+    expect(plainErrorMessage({}, FALLBACK)).toBe(FALLBACK);
+    expect(plainErrorMessage({ kind: "Api", message: "  " }, FALLBACK)).toBe(FALLBACK);
+  });
+
+  it("keeps a plain message", () => {
+    expect(plainErrorMessage({ kind: "Validation", message: "Invalid ticket ID" }, FALLBACK)).toBe("Invalid ticket ID");
   });
 });

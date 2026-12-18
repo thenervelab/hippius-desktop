@@ -188,3 +188,25 @@ describe("the Drive page lists ten drives a page", () => {
     expect(list).not.toContain("pageSize=");
   });
 });
+
+/**
+ * Two synced folders can have one name, so anything about a drive goes by its
+ * sync label. A folder name in its place shares, or shows the access of, the
+ * other drive. The Drive page and Settings show the same list.
+ */
+describe.each([
+  ["the Drive page", onboarding],
+  ["Settings", read("../../settings/MultiFolderSyncManager.tsx")],
+])("sharing from a drive's row on %s acts on that drive", (_page, source) => {
+  it("opens the Share dialog and Manage access on the row's own target", () => {
+    for (const handler of ["onShareDrive", "onShareRemoteDrive"]) {
+      expect(source).toContain(`${handler}: () => setInviteDialogTarget(folderRowShareTarget(row))`);
+    }
+    expect(source).toContain("if (!refuseSharedName(row)) setShareDriveTarget(folderRowShareTarget(row));");
+  });
+
+  it("looks up sharing and roles by label", () => {
+    expect(source).toContain(".map(folderRowLabel)");
+    expect(source).toContain("sharedDriveRoles.get(folderRowLabel(row))");
+  });
+});
