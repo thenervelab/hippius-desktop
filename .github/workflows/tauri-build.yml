@@ -257,7 +257,7 @@ jobs:
         # so the cache-poisoning finding is a false positive for this uncached use.
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0 # zizmor: ignore[cache-poisoning]
         with:
-          node-version: "lts/*"
+          node-version: '24'
 
       - name: Setup PNPM
         uses: pnpm/action-setup@eae0cfeb286e66ffb5155f1a79b90583a127a68b # v2.4.1
