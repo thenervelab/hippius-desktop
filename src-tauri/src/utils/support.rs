@@ -33,6 +33,52 @@ fn support_error_from_http(status: u16, body: String) -> AppError {
     }
 }
 
+/// Longest refusal reason shown, in characters.
+const MAX_DETAIL_CHARS: usize = 300;
+
+/// A failed attachment upload as the screens show it.
+///
+/// A file the API refuses (HTTP 400: a type it does not take, or over the
+/// message or ticket allowance) comes back as JSON with the reason in
+/// `detail`, such as "Unsupported file extension: .zip". That reason becomes
+/// [`AppError::Validation`], whose message is the reason alone, so the screen
+/// can say why without showing the response body. Anything else keeps the
+/// support API's mapping (see [`support_error_from_http`]).
+fn upload_error_from_http(status: u16, body: String) -> AppError {
+    if status == 400
+        && let Some(detail) = refusal_detail(&body)
+    {
+        return AppError::Validation(detail);
+    }
+    match support_error_from_http(status, body) {
+        AppError::Api { status, body } => AppError::Other(format!("Upload failed (HTTP {status}): {body}")),
+        other => other,
+    }
+}
+
+/// The `detail` string of an API error body, trimmed and capped, or `None`
+/// when the body is not JSON or carries no such text.
+fn refusal_detail(body: &str) -> Option<String> {
+    let value: serde_json::Value = serde_json::from_str(body).ok()?;
+    let detail = value.get("detail")?.as_str()?.trim();
+    if detail.is_empty() {
+        return None;
+    }
+    Some(detail.chars().take(MAX_DETAIL_CHARS).collect())
+}
+
+/// The type an attachment is sent as, by its name: `text/plain` for a text
+/// file (the log bundle is `hippius-logs.txt`), else a plain byte stream.
+pub(crate) fn attachment_content_type(file_name: &str) -> &'static str {
+    let extension = std::path::Path::new(file_name)
+        .extension()
+        .map(|e| e.to_string_lossy().to_ascii_lowercase());
+    match extension.as_deref() {
+        Some("txt" | "log") => "text/plain",
+        _ => "application/octet-stream",
+    }
+}
+
 fn support_api_error(err: ApiError) -> AppError {
     match err {
         ApiError::Http { status, body } => support_error_from_http(status, body),
@@ -251,8 +297,9 @@ pub async fn upload_ticket_attachment(
 ///
 /// Handles auth, numeric-ID validation (guards against URL path injection),
 /// the multipart POST, and response parsing. Both [`upload_ticket_attachment`]
-/// (a file read from disk) and `attach_logs_to_ticket` (an in-memory log zip)
+/// (a file read from disk) and `attach_logs_to_ticket` (the in-memory log text)
 /// call this so the auth + multipart wiring lives in exactly one place.
+/// The part's type follows `file_name` ([`attachment_content_type`]).
 ///
 /// `ticket_id`/`message_id` MUST be the decimal IDs the support API returned;
 /// anything else is rejected as `Validation` before a request is made.
@@ -288,7 +335,7 @@ pub(crate) async fn upload_attachment_bytes(
     // Build multipart form
     let file_part = reqwest::multipart::Part::bytes(file_bytes)
         .file_name(file_name.clone())
-        .mime_str("application/octet-stream")
+        .mime_str(attachment_content_type(&file_name))
         .map_err(|e| AppError::Other(format!("MIME error: {e}")))?;
 
     let mut form = reqwest::multipart::Form::new().part("file", file_part);
@@ -306,10 +353,7 @@ pub(crate) async fn upload_attachment_bytes(
     if !resp.status().is_success() {
         let status = resp.status().as_u16();
         let text = resp.text().await.unwrap_or_default();
-        return Err(match support_error_from_http(status, text) {
-            AppError::Api { status, body } => AppError::Other(format!("Upload failed (HTTP {status}): {body}")),
-            other => other,
-        });
+        return Err(upload_error_from_http(status, text));
     }
 
     resp.json::<TicketAttachment>()
@@ -378,6 +422,56 @@ mod tests {
         assert!(matches!(&err, AppError::Api { status: 403, body: b } if b == body), "{err:?}");
         let err = support_error_from_http(500, String::new());
         assert!(matches!(&err, AppError::Api { status: 500, body: b } if b.is_empty()), "{err:?}");
+    }
+
+    #[test]
+    fn a_refused_upload_says_why_without_the_body() {
+        let err = upload_error_from_http(400, r#"{"detail":"Unsupported file extension: .zip"}"#.into());
+        assert!(
+            matches!(&err, AppError::Validation(d) if d == "Unsupported file extension: .zip"),
+            "{err:?}"
+        );
+        let wire = serde_json::to_value(&err).expect("serialize");
+        assert_eq!(wire["kind"], "Validation");
+        assert_eq!(wire["message"], "Unsupported file extension: .zip");
+
+        let long = format!(r#"{{"detail":"{}"}}"#, "x".repeat(1000));
+        let err = upload_error_from_http(400, long);
+        assert!(
+            matches!(&err, AppError::Validation(d) if d.chars().count() == MAX_DETAIL_CHARS),
+            "{err:?}"
+        );
+    }
+
+    #[test]
+    fn other_upload_failures_keep_their_mapping() {
+        // No `detail`, a blank one, or another status: the old message.
+        for (status, body) in [
+            (400, r#"{"file":["The submitted data was not a file."]}"#),
+            (400, r#"{"detail":"  "}"#),
+            (500, r#"{"detail":"Server error"}"#),
+        ] {
+            let err = upload_error_from_http(status, body.into());
+            assert!(
+                matches!(&err, AppError::Other(m) if *m == format!("Upload failed (HTTP {status}): {body}")),
+                "{err:?}"
+            );
+        }
+        let err = upload_error_from_http(400, "<html><body>Bad Request</body></html>".into());
+        assert!(
+            matches!(&err, AppError::Other(m) if *m == format!("Upload failed (HTTP 400): {UNEXPECTED_RESPONSE}")),
+            "{err:?}"
+        );
+        assert!(matches!(upload_error_from_http(403, BLOCK_PAGE.into()), AppError::RequestBlocked));
+    }
+
+    #[test]
+    fn a_text_file_is_sent_as_text() {
+        assert_eq!(attachment_content_type("hippius-logs.txt"), "text/plain");
+        assert_eq!(attachment_content_type("crash.LOG"), "text/plain");
+        assert_eq!(attachment_content_type("shot.png"), "application/octet-stream");
+        assert_eq!(attachment_content_type("hippius-logs.zip"), "application/octet-stream");
+        assert_eq!(attachment_content_type("noext"), "application/octet-stream");
     }
 
     #[test]

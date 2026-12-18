@@ -2,8 +2,8 @@
 //!
 //! When a user opts in while filing a support ticket, the desktop collects the
 //! most recent rolling log files (written under `$HOME/.hippius/logs/` by the
-//! file appender wired up in `main::init_logging`), scrubs them, zips them, and
-//! uploads the archive as a ticket attachment — so support staff get info-rich
+//! file appender wired up in `main::init_logging`), scrubs them, joins them into
+//! one plain-text file, and uploads it as a ticket attachment — so support staff get info-rich
 //! diagnostics without a back-and-forth. The whole flow is best-effort: a
 //! missing logs directory or a failed upload must never block ticket creation
 //! (see `attach_logs_to_ticket`).
@@ -30,24 +30,28 @@ use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 use std::time::SystemTime;
 use tracing::info;
-use zip::CompressionMethod;
-use zip::write::ZipWriter;
 
 /// Newest log files to include. Matches the appender's `max_log_files(7)` so a
 /// week of daily rotations is the natural upper bound.
 const MAX_FILES: usize = 7;
-/// Ship at most this much of any single log file. A file over the cap is
-/// TRUNCATED TO ITS TAIL, not dropped: the incident is at the end of the file,
-/// and the day a user files a ticket about is the most likely day to have run
-/// long. Dropping it produced the worst outcome available — a bundle that looks
-/// complete while missing exactly the day support needs.
-const MAX_BYTES_PER_FILE: u64 = 5 * 1024 * 1024;
 /// Header prepended to a truncated file so support can tell "quiet day" from
 /// "we cut 40MB off the front".
 const TRUNCATION_NOTICE: &str = "[hippius] earlier lines omitted; this file was truncated to its most recent portion\n";
-/// Stop adding files once the (pre-compression) total reaches this, so the
-/// attachment stays a reasonable size on the support backend.
-const MAX_TOTAL_BYTES: u64 = 20 * 1024 * 1024;
+/// The bundle's name on the ticket. Plain text, because the support API takes
+/// a file by its extension and refuses an archive ("Unsupported file
+/// extension: .zip"); a `.txt` file is also one any browser opens.
+pub(crate) const BUNDLE_FILE_NAME: &str = "hippius-logs.txt";
+/// The largest bundle, in bytes, headers and system info included. The API
+/// documents no size limit for a ticket attachment; its support chat takes
+/// files of up to 5 MB, so the bundle stays within that. Files go in newest
+/// first, each one's newest lines kept: a file over what is left is
+/// TRUNCATED TO ITS TAIL, not dropped. The incident is at the end of the file,
+/// and the day a user files a ticket about is the most likely day to have run
+/// long. Dropping it produced the worst outcome available — a bundle that
+/// looks complete while missing exactly the day support needs.
+const MAX_TOTAL_BYTES: usize = 5_000_000;
+/// The name the system info goes under, the first section of every bundle.
+const SYSTEM_INFO_NAME: &str = "system-info.txt";
 
 /// Multi-line PEM private-key blocks. Run over the whole file text because a
 /// per-line scan cannot see a block that spans many lines. `(?s)` lets `.`
@@ -426,38 +430,52 @@ fn restrict_log_files(dir: &Path) {
     let _ = dir;
 }
 
-/// Owns a temporary zip file and removes it on drop.
+/// The line that opens each file's section in the bundle.
+fn section_header(name: &str) -> String {
+    format!("===== {name} =====\n")
+}
+
+/// `text` as it is when it fits in `max_bytes`, else its newest whole lines
+/// that fit after [`TRUNCATION_NOTICE`]. Never longer than `max_bytes` when
+/// `max_bytes` holds the notice. Runs on redacted text: redaction can make a
+/// line longer (a short email becomes `[REDACTED_EMAIL]`), so the cap is
+/// applied to what is actually sent.
+fn keep_newest(text: &str, max_bytes: usize) -> Cow<'_, str> {
+    if text.len() <= max_bytes {
+        return Cow::Borrowed(text);
+    }
+    let room = max_bytes.saturating_sub(TRUNCATION_NOTICE.len());
+    let mut start = text.len() - room;
+    while !text.is_char_boundary(start) {
+        start += 1;
+    }
+    // A cut that lands just after a newline is already on a line boundary;
+    // anywhere else the partial first line is dropped.
+    let tail = &text[start..];
+    let body = if text.as_bytes()[start - 1] == b'\n' {
+        tail
+    } else {
+        tail.find('\n').map_or("", |i| &tail[i + 1..])
+    };
+    Cow::Owned(format!("{TRUNCATION_NOTICE}{body}"))
+}
+
+/// Builds the redacted text bundle of the most recent log files in `dir`: one
+/// plain-text file, each part under a `===== <file name> =====` line. The
+/// first part is `system-info.txt`, carrying `system_info` (build identity —
+/// see `diagnostics::bundle_system_info`) so the bundle names the build that
+/// produced it even after the startup banner has rotated out; the log files
+/// follow, newest first.
 ///
-/// RAII guarantees the transient upload artifact is cleaned up on every exit
-/// path — normal return, an early `?`, an upload failure, or an unwind — so no
-/// caller has to remember to delete it.
-struct TempZip(PathBuf);
-
-impl TempZip {
-    fn path(&self) -> &Path {
-        &self.0
-    }
-}
-
-impl Drop for TempZip {
-    fn drop(&mut self) {
-        // Best-effort: a missing file or a permissions error must not panic
-        // during unwind. The OS temp dir is reclaimed regardless.
-        let _ = std::fs::remove_file(&self.0);
-    }
-}
-
-/// Builds a redacted zip of the most recent log files in `dir`, plus a
-/// `system-info.txt` entry carrying `system_info` (build identity — see
-/// `diagnostics::bundle_system_info`) so the bundle names the build that
-/// produced it even after the startup banner has rotated out.
+/// Held in memory, never written to disk: at most [`MAX_TOTAL_BYTES`], and the
+/// redacted text then has no temporary copy to clean up.
 ///
 /// `dir` is a parameter (not hard-coded) so the bundling logic is unit-testable
 /// against a fixture directory. Returns `Ok(None)` when there is nothing to
 /// ship — the directory is absent (fresh install) or no eligible file remained
-/// after the size caps — so the caller can skip the upload cleanly; metadata
+/// after the size cap — so the caller can skip the upload cleanly; metadata
 /// alone is never worth an upload.
-fn build_log_bundle(dir: &Path, system_info: &str) -> Result<Option<TempZip>, AppError> {
+fn build_log_bundle(dir: &Path, system_info: &str) -> Result<Option<String>, AppError> {
     if !dir.exists() {
         return Ok(None);
     }
@@ -475,58 +493,46 @@ fn build_log_bundle(dir: &Path, system_info: &str) -> Result<Option<TempZip>, Ap
     }
     entries.sort_by_key(|e| std::cmp::Reverse(e.1));
 
-    // Unique name per bundle (UUID, not PID) so two overlapping bundles — a
-    // double-submit, or parallel tests in one process — never share a path
-    // where one's `TempZip` drop would delete the other's file mid-read.
-    let zip_path = std::env::temp_dir().join(format!("hippius-logs-{}.zip", uuid::Uuid::new_v4()));
-    let temp = TempZip(zip_path.clone());
+    let mut bundle = section_header(SYSTEM_INFO_NAME);
+    bundle.push_str(system_info);
+    if !bundle.ends_with('\n') {
+        bundle.push('\n');
+    }
 
-    let file = std::fs::File::create(&zip_path)?;
-    let mut zip = ZipWriter::new(file);
-    let options = crate::utils::zip_entry::options().compression_method(CompressionMethod::Deflated);
-
-    let mut total: u64 = 0;
     let mut wrote_any = false;
     for (path, _, _) in entries.into_iter().take(MAX_FILES) {
-        if total >= MAX_TOTAL_BYTES {
+        let name = path.file_name().map_or_else(|| "log".to_string(), |n| n.to_string_lossy().into_owned());
+        // A blank line between parts.
+        let header = format!("\n{}", section_header(&name));
+        // What is left for this file's text once its header is in. Below the
+        // notice's size a truncated file could carry no line at all.
+        let room = MAX_TOTAL_BYTES.saturating_sub(bundle.len() + header.len());
+        if room <= TRUNCATION_NOTICE.len() {
             break;
         }
-        // Take at most the per-file cap AND at most the remaining total budget,
-        // so both limits are measured in the same units as what actually goes
-        // into the zip. Skip unreadable files rather than aborting the whole
-        // bundle; tracing writes UTF-8, so that only trips on foreign files.
-        let budget = MAX_BYTES_PER_FILE.min(MAX_TOTAL_BYTES - total);
-        let Some(raw) = read_tail_lossy(&path, budget) else { continue };
-        let redacted = redact_log_text(&raw);
-        let name = path
-            .file_name()
-            .map_or_else(|| "log.txt".to_string(), |n| n.to_string_lossy().into_owned());
-        zip.start_file(name, options)
-            .map_err(|e| AppError::Other(format!("zip start_file: {e}")))?;
-        zip.write_all(redacted.as_bytes())?;
-        total = total.saturating_add(redacted.len() as u64);
+        // Read at most what is left, so a runaway file costs one buffer. Skip
+        // unreadable files rather than aborting the whole bundle; tracing
+        // writes UTF-8, so that only trips on foreign files. A NUL byte is
+        // dropped: no log line holds one, and it would make the file read as
+        // binary rather than text.
+        let Some(raw) = read_tail_lossy(&path, room as u64) else { continue };
+        let redacted = redact_log_text(&raw.replace('\0', ""));
+        bundle.push_str(&header);
+        bundle.push_str(&keep_newest(&redacted, room));
         wrote_any = true;
     }
+
     // Identity metadata rides along only when log files shipped: on its own
     // it explains nothing, and an upload of pure metadata would read as "logs
-    // arrived" on the ticket. Written outside the size budget — it is a few
-    // fixed lines, and the budget exists to bound log content.
-    if wrote_any {
-        zip.start_file("system-info.txt", options)
-            .map_err(|e| AppError::Other(format!("zip start_file: {e}")))?;
-        zip.write_all(system_info.as_bytes())?;
-    }
-    zip.finish().map_err(|e| AppError::Other(format!("zip finish: {e}")))?;
-
-    // No eligible files: let `temp` drop (removing the empty zip) and signal
-    // "nothing to attach" so the caller skips the upload.
-    Ok(if wrote_any { Some(temp) } else { None })
+    // arrived" on the ticket.
+    Ok(wrote_any.then_some(bundle))
 }
 
 /// Bundles recent (redacted) logs and uploads them to a support ticket message.
 ///
-/// Best-effort by contract: returns `Ok(None)` when there are no logs to ship,
-/// and the temporary zip is always removed (RAII), including on upload failure.
+/// Best-effort by contract: returns `Ok(None)` when there are no logs to ship.
+/// The bundle is built in memory, so no temporary file is left behind on any
+/// path, including an upload failure.
 /// The frontend calls this after `create_support_ticket`, wrapped in its own
 /// error handling so a log-bundle failure never fails the ticket itself.
 ///
@@ -560,8 +566,8 @@ async fn attach_logs_to_ticket_inner(
 
     let dir = logs_dir()?;
     let system_info = crate::diagnostics::bundle_system_info();
-    // File enumeration, reads, redaction, and zipping are blocking; keep them
-    // off the async runtime. `build_log_bundle` owns all the blocking work.
+    // File enumeration, reads, and redaction are blocking; keep them off the
+    // async runtime. `build_log_bundle` owns all the blocking work.
     let bundle = tokio::task::spawn_blocking(move || build_log_bundle(&dir, &system_info))
         .await
         .map_err(|e| AppError::Other(format!("Log bundling task failed: {e}")))??;
@@ -571,21 +577,18 @@ async fn attach_logs_to_ticket_inner(
         return Ok(None);
     };
 
-    let bytes = tokio::fs::read(bundle.path())
-        .await
-        .map_err(|e| AppError::Other(format!("Failed to read log bundle: {e}")))?;
-
+    // Sent as `text/plain`: the type follows the name (see
+    // `support::attachment_content_type`).
     let attachment = crate::utils::support::upload_attachment_bytes(
         state,
         account_id,
         ticket_id,
         &message_id.to_string(),
-        bytes,
-        "hippius-logs.zip".to_string(),
+        bundle.into_bytes(),
+        BUNDLE_FILE_NAME.to_string(),
     )
     .await?;
 
-    // `bundle` (TempZip) drops here, removing the temp zip from disk.
     Ok(Some(attachment))
 }
 
@@ -668,7 +671,6 @@ mod tests {
     }
 
     use super::*;
-    use std::io::Read;
 
     // A valid 12-word BIP-39 mnemonic (all-`a` prefix words from the wordlist).
     const MNEMONIC_12: &str = "abandon ability able about above absent absorb abstract absurd abuse access accident";
@@ -1077,72 +1079,169 @@ mod tests {
         assert!(bundle.is_none(), "missing dir should yield no bundle");
     }
 
-    #[test]
-    fn bundle_produces_valid_zip_without_secrets() {
-        let dir = tempfile::tempdir().expect("tempdir");
-        std::fs::write(dir.path().join("hippius.2026-06-08.log"), format!("INFO ok\nimport {MNEMONIC_12}\n")).expect("write log");
-        std::fs::write(dir.path().join("hippius.2026-06-07.log"), "INFO previous day\n").expect("write log");
+    /// Write `contents` to `dir/name`, stamped `age_secs` seconds in the past,
+    /// so which file is newest does not depend on how fast the test runs.
+    fn write_log(dir: &Path, name: &str, contents: &str, age_secs: u64) {
+        let path = dir.join(name);
+        std::fs::write(&path, contents).expect("write log");
+        let file = std::fs::File::options().write(true).open(&path).expect("open log");
+        file.set_modified(SystemTime::now() - std::time::Duration::from_secs(age_secs))
+            .expect("set mtime");
+    }
 
-        let bundle = build_log_bundle(dir.path(), "").expect("bundle").expect("expected a bundle");
-        let file = std::fs::File::open(bundle.path()).expect("open zip");
-        let mut archive = zip::ZipArchive::new(file).expect("read zip");
-        assert!(archive.len() >= 2, "expected both log files zipped, got {}", archive.len());
-
-        let mut combined = String::new();
-        let mut names = Vec::new();
-        for i in 0..archive.len() {
-            let mut entry = archive.by_index(i).expect("entry");
-            // Support reads these bundles with stock tools: entries keep the
-            // log file's own name, are Deflated, and carry Unix modes on
-            // every platform (see `utils::zip_entry`).
-            let name = entry.name().expect("entry name").into_owned();
-            assert_eq!(entry.compression(), zip::CompressionMethod::Deflated, "{name}");
-            assert_eq!(entry.unix_mode(), Some(0o100_644), "{name}");
-            names.push(name);
-            let mut contents = String::new();
-            entry.read_to_string(&mut contents).expect("read entry");
-            combined.push_str(&contents);
-        }
-        assert!(names.iter().any(|n| n == "hippius.2026-06-08.log"), "names: {names:?}");
-        assert!(names.iter().any(|n| n == "hippius.2026-06-07.log"), "names: {names:?}");
-        assert!(!combined.contains("abandon"), "mnemonic leaked into zip: {combined}");
-        assert!(combined.contains("[REDACTED_MNEMONIC]"), "redaction missing from zip: {combined}");
+    /// The `===== <name> =====` headers of a bundle, in order.
+    fn headers(bundle: &str) -> Vec<&str> {
+        bundle.lines().filter_map(|l| l.strip_prefix("===== ")?.strip_suffix(" =====")).collect()
     }
 
     #[test]
-    fn oversized_file_is_truncated_to_its_tail_not_dropped() {
+    fn the_bundle_is_one_redacted_text_file_with_a_header_per_file() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        write_log(dir.path(), "hippius.2026-06-08.log", &format!("INFO ok\nimport {MNEMONIC_12}\n"), 0);
+        write_log(dir.path(), "hippius.2026-06-07.log", "INFO previous day\n", 3600);
+
+        let bundle = build_log_bundle(dir.path(), "version: 1.2.3\n")
+            .expect("bundle")
+            .expect("expected a bundle");
+        // System info first, then the log files newest first, each part
+        // under its own header and a blank line between parts.
+        assert_eq!(
+            headers(&bundle),
+            ["system-info.txt", "hippius.2026-06-08.log", "hippius.2026-06-07.log"],
+            "{bundle}"
+        );
+        assert!(
+            bundle.starts_with("===== system-info.txt =====\nversion: 1.2.3\n\n===== hippius.2026-06-08.log =====\nINFO ok\n"),
+            "{bundle}"
+        );
+        assert!(bundle.ends_with("===== hippius.2026-06-07.log =====\nINFO previous day\n"), "{bundle}");
+        assert!(!bundle.contains("abandon"), "mnemonic leaked into the bundle: {bundle}");
+        assert!(bundle.contains("[REDACTED_MNEMONIC]"), "redaction missing from the bundle: {bundle}");
+        assert!(!bundle.contains('\0'), "the bundle is text");
+    }
+
+    #[test]
+    fn every_secret_the_redaction_tests_cover_is_gone_from_the_bundle() {
+        // The same scrub as a single line (the tests above), through the file
+        // path: nothing in a log file reaches the ticket unredacted.
+        let dir = tempfile::tempdir().expect("tempdir");
+        let key = "0x".to_string() + &"a1b2c3d4".repeat(8);
+        let log = format!(
+            "INFO import {MNEMONIC_12}\n\
+             DEBUG header Authorization: Token eyJabc123.def456.ghi789tail\n\
+             WARN revoke_share failed share_token=AbCd12-efGh34_ijKl56 status=404\n\
+             INFO signing with {key} now\n\
+             INFO auth: refreshed token for 5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY\n\
+             WARN bounce sending to ourovorosio@gmail.com failed\n\
+             INFO sync folder added path=/Users/georgiosdelkos/My Secret Project/notes\n\
+             before\n-----BEGIN PRIVATE KEY-----\nMIIBVgIBADANBg\n-----END PRIVATE KEY-----\nafter\n"
+        );
+        write_log(dir.path(), "hippius.log", &log, 0);
+
+        let bundle = build_log_bundle(dir.path(), "").expect("bundle").expect("expected a bundle");
+        for leaked in [
+            "abandon",
+            "eyJabc123",
+            "AbCd12",
+            "a1b2c3d4a1b2",
+            "5Grwva",
+            "ourovorosio",
+            "georgiosdelkos",
+            "Secret Project",
+            "MIIBVgIBADAN",
+        ] {
+            assert!(!bundle.contains(leaked), "{leaked} leaked: {bundle}");
+        }
+        assert_eq!(
+            bundle,
+            format!("===== system-info.txt =====\n\n===== hippius.log =====\n{}", redact_log_text(&log))
+        );
+    }
+
+    #[test]
+    fn an_oversized_file_keeps_its_newest_lines_within_the_cap() {
         // The incident is at the END of a runaway log, and the day a user files
         // a ticket about is the likeliest day to be oversized. Dropping it
         // shipped a bundle that looked complete while missing that day.
         let dir = tempfile::tempdir().expect("tempdir");
         let mut big = String::from("INFO oldest line that must not survive\n");
-        while big.len() < (MAX_BYTES_PER_FILE + 1) as usize {
+        while big.len() <= MAX_TOTAL_BYTES {
             big.push_str("INFO filler line\n");
         }
         big.push_str("ERROR the incident we actually need\n");
-        std::fs::write(dir.path().join("hippius.big.log"), &big).expect("write big");
-        std::fs::write(dir.path().join("hippius.small.log"), "INFO small\n").expect("write small");
+        write_log(dir.path(), "hippius.big.log", &big, 0);
+        write_log(dir.path(), "hippius.small.log", "INFO small\n", 3600);
+
+        let bundle = build_log_bundle(dir.path(), "version: 1.2.3\n")
+            .expect("bundle")
+            .expect("expected a bundle");
+        assert!(bundle.len() <= MAX_TOTAL_BYTES, "{} bytes", bundle.len());
+        // The newest file takes the room; an older one past the cap is left out.
+        assert_eq!(headers(&bundle), ["system-info.txt", "hippius.big.log"]);
+        let big_part = bundle.split("===== hippius.big.log =====\n").nth(1).expect("big part");
+        assert!(big_part.starts_with(TRUNCATION_NOTICE), "truncation must be announced");
+        assert!(big_part.ends_with("ERROR the incident we actually need\n"), "the tail is the whole point");
+        assert!(!big_part.contains("oldest line that must not survive"), "the head should be cut");
+        for line in big_part.lines().skip(1) {
+            assert!(
+                matches!(line, "INFO filler line" | "ERROR the incident we actually need"),
+                "partial line {line:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn newer_files_go_in_whole_before_an_older_one_is_cut() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        write_log(dir.path(), "hippius.today.log", "INFO today\n", 0);
+        let older = "INFO older filler line\n".repeat(MAX_TOTAL_BYTES / 10);
+        write_log(dir.path(), "hippius.older.log", &older, 3600);
 
         let bundle = build_log_bundle(dir.path(), "").expect("bundle").expect("expected a bundle");
-        let file = std::fs::File::open(bundle.path()).expect("open zip");
-        let mut archive = zip::ZipArchive::new(file).expect("read zip");
-        // Both log files plus the system-info entry.
-        assert_eq!(archive.len(), 3, "an oversized file must still be shipped, truncated");
+        assert!(bundle.len() <= MAX_TOTAL_BYTES, "{} bytes", bundle.len());
+        assert_eq!(headers(&bundle), ["system-info.txt", "hippius.today.log", "hippius.older.log"]);
+        assert!(
+            bundle.contains("===== hippius.today.log =====\nINFO today\n"),
+            "the newest file goes in whole"
+        );
+        assert!(bundle.contains(&format!("===== hippius.older.log =====\n{TRUNCATION_NOTICE}")));
+    }
 
-        let mut big_entry = archive.by_name("hippius.big.log").expect("oversized file present in zip");
-        let mut contents = String::new();
-        big_entry.read_to_string(&mut contents).expect("read entry");
-        assert!(contents.contains("the incident we actually need"), "the tail is the whole point");
-        assert!(!contents.contains("oldest line that must not survive"), "the head should be cut");
-        assert!(
-            contents.contains("truncated"),
-            "truncation must be announced: {}",
-            &contents[..120.min(contents.len())]
-        );
-        assert!(
-            contents.len() as u64 <= MAX_BYTES_PER_FILE + TRUNCATION_NOTICE.len() as u64,
-            "cap must still bound the entry"
-        );
+    #[test]
+    fn the_cap_holds_when_redaction_makes_lines_longer() {
+        // A short email becomes the longer `[REDACTED_EMAIL]`, so a file read
+        // to exactly the room left grows past it once redacted.
+        let dir = tempfile::tempdir().expect("tempdir");
+        let line = "x a@b.co\n";
+        write_log(dir.path(), "hippius.log", &line.repeat(MAX_TOTAL_BYTES / line.len() + 10), 0);
+
+        let bundle = build_log_bundle(dir.path(), "").expect("bundle").expect("expected a bundle");
+        assert!(bundle.len() <= MAX_TOTAL_BYTES, "{} bytes", bundle.len());
+        assert!(!bundle.contains("a@b.co"), "email leaked");
+        assert!(bundle.ends_with("x [REDACTED_EMAIL]\n"), "the newest line survives");
+    }
+
+    #[test]
+    fn keep_newest_cuts_on_a_line_and_char_boundary() {
+        assert_eq!(keep_newest("short\n", 100), "short\n", "text that fits is untouched");
+
+        // The cut lands three bytes before the last line: the partial line
+        // goes, the last one stays whole.
+        let text = format!("{}third line\n", "older line\n".repeat(20));
+        let max = TRUNCATION_NOTICE.len() + "third line\n".len() + 3;
+        let out = keep_newest(&text, max);
+        assert_eq!(out, format!("{TRUNCATION_NOTICE}third line\n"));
+        assert!(out.len() <= max);
+
+        // A cut at every byte, inside a multi-byte character too, neither
+        // panics nor goes past the cap, and keeps only the text's own end.
+        let text = format!("{}last é\n", "ééééééééé\n".repeat(20));
+        for max in TRUNCATION_NOTICE.len()..=text.len() {
+            let out = keep_newest(&text, max);
+            assert!(out.len() <= max, "{max}: {out:?}");
+            let body = out.strip_prefix(TRUNCATION_NOTICE).unwrap_or(&out);
+            assert!(text.ends_with(body), "{max}: {out:?}");
+        }
     }
 
     #[test]
@@ -1169,63 +1268,29 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         let path = dir.path().join("t.log");
         std::fs::write(&path, "INFO one\nINFO two\n").expect("write");
-        let out = read_tail_lossy(&path, MAX_BYTES_PER_FILE).expect("tail");
+        let out = read_tail_lossy(&path, MAX_TOTAL_BYTES as u64).expect("tail");
         assert_eq!(out, "INFO one\nINFO two\n", "an under-cap file must be untouched");
     }
 
     #[test]
-    fn total_budget_caps_the_bundle_across_files() {
-        // Each file may take up to the per-file cap, but never past the total.
-        // The old code compared raw sizes against a total of redacted sizes.
+    fn at_most_max_files_go_in() {
         let dir = tempfile::tempdir().expect("tempdir");
         let chunk = "INFO x\n".repeat(1024);
         for i in 0..9 {
-            std::fs::write(dir.path().join(format!("hippius.{i}.log")), &chunk).expect("write");
+            write_log(dir.path(), &format!("hippius.{i}.log"), &chunk, i * 60);
         }
         let bundle = build_log_bundle(dir.path(), "").expect("bundle").expect("expected a bundle");
-        let file = std::fs::File::open(bundle.path()).expect("open zip");
-        let mut archive = zip::ZipArchive::new(file).expect("read zip");
-
-        // Count LOG entries by name, so the MAX_FILES cap is proven
-        // independently of the system-info entry — a raw `len() <= MAX + 1`
-        // would let an eighth log file pass whenever system-info went missing.
-        let log_entries = (0..archive.len())
-            .filter(|&i| archive.by_index(i).expect("entry").name().expect("entry name") != "system-info.txt")
-            .count();
-        assert!(log_entries <= MAX_FILES, "must never ship more than MAX_FILES log entries");
-        assert!(log_entries > 0, "small files must all fit");
+        // The newest seven, newest first, after the system info.
+        let names: Vec<String> = (0..MAX_FILES).map(|i| format!("hippius.{i}.log")).collect();
+        let mut expected = vec!["system-info.txt"];
+        expected.extend(names.iter().map(String::as_str));
+        assert_eq!(headers(&bundle), expected);
     }
 
     #[test]
-    fn bundle_includes_a_system_info_entry() {
-        // The startup banner rotates out after seven days, so the bundle
-        // itself must name the build that produced it.
-        let dir = tempfile::tempdir().expect("tempdir");
-        std::fs::write(dir.path().join("hippius.log"), "INFO ok\n").expect("write log");
-
-        let bundle = build_log_bundle(dir.path(), "version: 1.2.3\nchannel: staging\n")
-            .expect("bundle")
-            .expect("expected a bundle");
-        let file = std::fs::File::open(bundle.path()).expect("open zip");
-        let mut archive = zip::ZipArchive::new(file).expect("read zip");
-
-        let mut entry = archive.by_name("system-info.txt").expect("system-info.txt present in zip");
-        let mut contents = String::new();
-        entry.read_to_string(&mut contents).expect("read entry");
-        assert!(contents.contains("version: 1.2.3"), "got: {contents}");
-        assert!(contents.contains("channel: staging"), "got: {contents}");
-    }
-
-    #[test]
-    fn temp_zip_drop_removes_file() {
-        let dir = tempfile::tempdir().expect("tempdir");
-        let path = dir.path().join("artifact.zip");
-        std::fs::write(&path, b"zip").expect("write");
-        assert!(path.exists());
-        {
-            let _guard = TempZip(path.clone());
-        }
-        assert!(!path.exists(), "TempZip drop should remove the file");
+    fn the_upload_is_a_text_file() {
+        assert_eq!(BUNDLE_FILE_NAME, "hippius-logs.txt");
+        assert_eq!(crate::utils::support::attachment_content_type(BUNDLE_FILE_NAME), "text/plain");
     }
 
     proptest::proptest! {
