@@ -3,7 +3,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom";
 
 import ToggleSwitch from "@/components/ui/ToggleSwitch";
-import { SettingRow } from "../SettingRow";
+import { SettingRow, SettingRowsSkeleton } from "../SettingRow";
 
 describe("a row with a switch", () => {
   it("flips once from a click anywhere on it, and once from the switch itself", () => {
@@ -53,5 +53,21 @@ describe("a row with a switch", () => {
     );
     fireEvent.click(screen.getByText("Not on your plan."));
     expect(onChange).not.toHaveBeenCalled();
+  });
+});
+
+// Rows with no line under the title (the emails) load as bones of their
+// height, so the group does not shrink when they arrive.
+describe("loading rows", () => {
+  it("draws a title and a line per row by default", () => {
+    const { container } = render(<SettingRowsSkeleton rows={2} label="Loading" />);
+    expect(container.querySelectorAll(".animate-pulse")).toHaveLength(4);
+  });
+
+  it("draws the title alone, in a row-high box, for title-only rows", () => {
+    const { container } = render(<SettingRowsSkeleton rows={4} titleOnly label="Loading email settings" />);
+    expect(screen.getByRole("status", { name: "Loading email settings" })).toBeInTheDocument();
+    expect(container.querySelectorAll(".animate-pulse")).toHaveLength(4);
+    expect(container.querySelectorAll(".h-6")).toHaveLength(4);
   });
 });

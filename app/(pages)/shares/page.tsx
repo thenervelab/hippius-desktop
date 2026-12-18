@@ -102,14 +102,16 @@ function MySharesContent() {
           <FeatureUnavailable />
         ) : (
           <div className="flex flex-col gap-3.5">
-            {problem.kind === "partial" && <LinksNotice message={problem.message} onRetry={refresh} />}
+            {problem.kind === "partial" && !isLoading && <LinksNotice message={problem.message} onRetry={refresh} />}
 
             <Panel
               label="Your links"
               icon={<Icons.Link />}
               action={<PanelRefresh ariaLabel="Refresh shared links" onClick={refresh} />}
             >
-              {mergedRows.length > 0 ? (
+              {/* Loading rows until both listings answered: rows shown
+                  sooner would move when the other kind lands among them. */}
+              {mergedRows.length > 0 && !isLoading ? (
                 <ActiveSharesTable
                   rows={mergedRows}
                   onCopy={onCopy}

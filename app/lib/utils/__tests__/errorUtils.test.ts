@@ -4,6 +4,7 @@ import {
   errorMessage,
   isLoadError,
   loadFailureCopy,
+  loadFailureDetail,
   hasUserFacingCopy,
   userFacingErrorOr,
   GENERIC_LOAD_FAILURE,
@@ -104,6 +105,19 @@ describe("isLoadError", () => {
     expect(isLoadError(true, UNREACHABLE)).toBe(true);
     expect(isLoadError(true, { kind: "Api", message: "API error (HTTP 502): x" })).toBe(true);
     expect(isLoadError(false, SESSION_REJECTED)).toBe(false);
+  });
+});
+
+// Under a heading with its own Try again: Rust's words or nothing, never
+// "Try again later" beside the button.
+describe("loadFailureDetail", () => {
+  it("keeps Rust's sentence for the actionable kinds", () => {
+    expect(loadFailureDetail(SESSION_REJECTED)).toBe(SESSION_REJECTED.message);
+    expect(loadFailureDetail(KEYCHAIN_UNAVAILABLE)).toBe(KEYCHAIN_UNAVAILABLE.message);
+  });
+  it("has no line for any other failure", () => {
+    expect(loadFailureDetail({ kind: "Api", message: "API error (HTTP 502)" })).toBeNull();
+    expect(loadFailureDetail(new Error("boom"))).toBeNull();
   });
 });
 

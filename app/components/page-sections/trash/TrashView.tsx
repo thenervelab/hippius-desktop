@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import DashboardTitleWrapper from "@/components/dashboard-title-wrapper";
 import Link from "next/link";
 import FolderSearch from "@/components/page-sections/drive/FolderSearch";
+import { SkeletonBlock } from "@/components/ui/SkeletonLoader";
 import FilterPills from "@/components/page-sections/drive/FilterPills";
 import FilesPanel from "@/components/page-sections/drive/FilesPanel";
 import { SelectionToolbarProvider } from "@/components/page-sections/drive/SelectionToolbarSlot";
@@ -481,7 +482,15 @@ export default function TrashView() {
               title={TRASH_TITLE}
               lead={
                 <div className="flex min-w-0 items-center gap-2">
-                  {driveRows.length > 0 && (
+                  {/* While the list is read, bars where the retention line
+                      and the search will be, so neither pops in after. */}
+                  {viewState === "loading" && (
+                    <div aria-hidden data-testid="trash-lead-loading" className="flex min-w-0 items-center gap-2">
+                      <SkeletonBlock className="h-4 w-[360px] max-w-full" />
+                      <SkeletonBlock className="size-7 shrink-0 rounded-md" />
+                    </div>
+                  )}
+                  {driveRows.length > 0 && viewState !== "loading" && (
                     <p className="text-body-03 text-drive-text-muted">
                       {retentionNotice(retention)}{" "}
                       <Link

@@ -4,7 +4,7 @@ import { useMemo, useRef, type FC } from "react";
 
 import { cn } from "@/app/lib/utils";
 import { useSourceSummary } from "@/app/lib/hooks/api/useDriveSummaries";
-import { isLoadError, loadFailureCopy } from "@/app/lib/utils/errorUtils";
+import { isLoadError, loadFailureDetail } from "@/app/lib/utils/errorUtils";
 import { nextSkeletonState } from "@/lib/utils/skeletonGate";
 import { Button } from "@/components/ui/button";
 
@@ -54,7 +54,9 @@ const UploadSources: FC<{ className?: string }> = ({ className }) => {
           <div className="my-auto flex items-center justify-between gap-3">
             <div role="alert" className="flex min-w-0 flex-col items-start gap-1">
               <p className="text-body-02 text-drive-text">Couldn&apos;t load upload sources</p>
-              <p className="text-body-04 text-drive-text-muted">{loadFailureCopy(error)}</p>
+              {loadFailureDetail(error) && (
+                <p className="text-body-04 text-drive-text-muted">{loadFailureDetail(error)}</p>
+              )}
             </div>
             <Button variant="secondary" size="mini" disabled={isFetching} onClick={() => void refetch()}>
               Try again

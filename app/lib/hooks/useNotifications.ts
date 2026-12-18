@@ -1,7 +1,8 @@
-import { useAtom, useSetAtom } from "jotai";
+import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { useEffect, useRef } from "react";
 import {
   notificationsAtom,
+  notificationsLoadFailedAtom,
   refreshNotificationsAtom,
   clearNotificationsAtom,
   markReadAtom,
@@ -12,6 +13,8 @@ import { useWalletAuth } from "@/app/lib/wallet-auth-context";
 
 export function useNotifications() {
   const [notifications] = useAtom(notificationsAtom);
+  // The last read failed: `notifications` is what was shown before it.
+  const loadFailed = useAtomValue(notificationsLoadFailedAtom);
   const refresh = useSetAtom(refreshNotificationsAtom);
   const clearNotifications = useSetAtom(clearNotificationsAtom);
   const markRead = useSetAtom(markReadAtom);
@@ -45,5 +48,5 @@ export function useNotifications() {
     refresh();
   }, [polkadotAddress, oauthSession, refresh, clearNotifications]);
 
-  return { notifications, refresh, markRead, markUnread, markAllRead };
+  return { notifications, loadFailed, refresh, markRead, markUnread, markAllRead };
 }
