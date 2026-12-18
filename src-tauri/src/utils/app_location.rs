@@ -27,7 +27,7 @@ const TRANSLOCATION_MARKER: &str = "AppTranslocation";
 /// substring, so an unrelated path such as `/Apps/MyAppTranslocationTool/bin`
 /// is not a false positive. Pure and OS-agnostic — a non-macOS path never
 /// contains the segment — which is what keeps it testable off macOS.
-fn path_is_translocated(exe: &Path) -> bool {
+pub(crate) fn path_is_translocated(exe: &Path) -> bool {
     let marker = OsStr::new(TRANSLOCATION_MARKER);
     for component in exe.components() {
         if let Component::Normal(name) = component
