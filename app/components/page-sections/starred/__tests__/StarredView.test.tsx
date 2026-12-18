@@ -64,16 +64,18 @@ vi.mock("@/components/page-sections/drive/DriveContent", async () => {
       viewMode,
       searchTerm,
       isLoading,
+      showLocation,
     }: {
       filteredData: FormattedUserFile[];
       viewMode: string;
       searchTerm: string;
       isLoading: boolean;
+      showLocation?: boolean;
     }) {
       const route = useDriveRoute();
       const { toggleRow } = useStars(filteredData.map((r) => r.label ?? ""));
       return (
-        <div data-testid="drive-content" data-view={viewMode} data-search={searchTerm} data-loading={String(isLoading)}>
+        <div data-testid="drive-content" data-view={viewMode} data-search={searchTerm} data-loading={String(isLoading)} data-location-column={String(Boolean(showLocation))}>
           {filteredData.map((row) => (
             <div key={`${row.label}:${row.actualFileName}:${row.name}`} data-testid="drive-row">
               <span>{row.name}</span>
@@ -211,6 +213,8 @@ describe("StarredView", () => {
     expect(rows.map((r) => r.firstChild?.textContent)).toEqual(["Photos", "Taxes", "a.pdf"]);
     expect(screen.getAllByTestId("row-kind").map((k) => k.textContent)).toEqual(["drive", "folder", "file"]);
     expect(screen.getAllByTestId("row-location").map((k) => k.textContent)).toEqual(["", "Docs / Work", "Docs / Work"]);
+    // Where each row lives gets a column of its own, as on Drive web.
+    expect(screen.getByTestId("drive-content").getAttribute("data-location-column")).toBe("true");
     // No stats row: the search, the list/cards switch and refresh sit on the
     // title's line, and the rows right under it.
     expect(screen.queryByText("Total size:")).toBeNull();

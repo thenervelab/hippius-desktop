@@ -860,6 +860,7 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 
 ### Fixed
 
+- Starred shows where each item lives in a Location column with its own heading, as on drive.hippius.com.
 - **A long recording's link keeps working if you step away while it uploads.** Your computer no longer goes to sleep on its own in the middle of the upload, which used to break the link you had already copied. The screen can still turn off, and closing the lid still puts it to sleep.
 - A capture's link is never copied or opened without the part at the end that unlocks it. If that part is ever missing, the card says the link could not be made and offers to try again, instead of handing out a link that opens to "This link is incomplete".
 - While a list loads, its column names stay at the top and the loading rows sit under them, in Trash, Shared Links, Help, Invoices and Billing history.

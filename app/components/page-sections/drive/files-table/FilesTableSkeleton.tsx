@@ -18,6 +18,7 @@ import { fileTableColumnIds, type FileTableColumnId } from "./useColumnWidths";
 /** The heading each column gets, as `useFilesTableColumns` names it. */
 const LABEL: Record<FileTableColumnId, string> = {
   name: "Name",
+  location: "Location",
   size: "Size",
   added_by: "Added by",
   date_uploaded: "Date Added",
@@ -27,6 +28,7 @@ const LABEL: Record<FileTableColumnId, string> = {
 /** How much of its column a bar fills; none where the dots only show on hover. */
 const BAR_WIDTH: Record<string, string | undefined> = {
   name: "40%",
+  location: "55%",
   size: "55%",
   added_by: "55%",
   date_uploaded: "65%",
@@ -38,12 +40,15 @@ const BAR_CLASS = "rounded-full bg-drive-skeleton animate-pulse";
 export default function FilesTableSkeleton({
   rows = 8,
   showUploadedBy = false,
+  showLocation = false,
 }: {
   rows?: number;
   /** Match the real table's Added by column inside a shared drive. */
   showUploadedBy?: boolean;
+  /** Match the real table's Location column on a list that mixes drives. */
+  showLocation?: boolean;
 }) {
-  const columnIds = fileTableColumnIds(showUploadedBy);
+  const columnIds = fileTableColumnIds(showUploadedBy, showLocation);
   return (
     <FileTableFrame
       columnIds={columnIds}

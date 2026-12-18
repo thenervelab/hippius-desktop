@@ -16,7 +16,7 @@ import { canExpandFolderRow } from "./folderExpansion";
 import { NameCellExpander, NameCellRail } from "./FolderRail";
 import NameCell from "./NameCell";
 import RowActionMenu from "./RowActionMenu";
-import { DateCell, RowMenuButton, SizeCell, typeLabel } from "./rowCells";
+import { DateCell, LocationCell, RowMenuButton, SizeCell, typeLabel } from "./rowCells";
 import UploaderCell from "./UploaderCell";
 
 const columnHelper = createColumnHelper<FormattedUserFile>();
@@ -48,9 +48,12 @@ export interface FilesTableCellCtx {
 
 export function useFilesTableColumns({
   showUploadedBy,
+  showLocation = false,
   cellCtx,
 }: {
   showUploadedBy: boolean;
+  /** Where each row lives, on a list that mixes drives (Starred). */
+  showLocation?: boolean;
   cellCtx: FilesTableCellCtx;
 }) {
   const router = useRouter();
@@ -72,8 +75,9 @@ export function useFilesTableColumns({
   const cellCtxRef = useRef(cellCtx);
   cellCtxRef.current = cellCtx;
 
-  // Stable columns: `showUploadedBy` changes STRUCTURE (the Added by column),
-  // a rare switch where a one-off cell remount is fine.
+  // Stable columns: `showUploadedBy` and `showLocation` change STRUCTURE (the
+  // Added by and Location columns), a rare switch where a one-off cell
+  // remount is fine.
   return useMemo(() => {
     // Mirrors the row layout used by ExpandedFolderRows so top-level
     // and nested rows align icon-to-icon: a fixed-width rail slot (a
@@ -151,6 +155,18 @@ export function useFilesTableColumns({
             },
           }),
         ];
+    // Not a sort control, as on Drive web: a list that mixes drives is
+    // ordered by name, size or date.
+    const locationColumn = !showLocation
+      ? []
+      : [
+          columnHelper.display({
+            id: "location",
+            header: "Location",
+            enableSorting: false,
+            cell: ({ row }) => <LocationCell file={row.original} />,
+          }),
+        ];
     return [
       columnHelper.accessor("name", {
         header: "Name",
@@ -190,6 +206,7 @@ export function useFilesTableColumns({
           return renderNameCellWithExpander(info.row, nameNode);
         },
       }),
+      ...locationColumn,
       columnHelper.accessor("size", {
         header: "Size",
         enableSorting: true,
@@ -262,5 +279,5 @@ export function useFilesTableColumns({
     // Everything volatile is read through cellCtxRef at render time (see
     // the comment above) — adding it here would defeat the stable cell
     // identity this memo exists to provide.
-  }, [showUploadedBy, cellCtxRef, router]);
+  }, [showUploadedBy, showLocation, cellCtxRef, router]);
 }

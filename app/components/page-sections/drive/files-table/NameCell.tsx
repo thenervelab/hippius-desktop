@@ -14,7 +14,6 @@ import CaptureLinkActions from "@/components/page-sections/drive/CaptureLinkActi
 import { CAPTURES_ROUTE } from "@/app/lib/routes";
 import FolderSharingMark from "@/components/page-sections/drive/FolderSharingMark";
 import { StarMark } from "@/components/page-sections/drive/StarMark";
-import { FILE_TABLE_META_COLOR } from "./fileTableStyles";
 import SyncQueueOverallProgress from "@/app/(pages)/SyncQueueOverallProgress";
 import StatusPill from "@/components/ui/StatusPill";
 import CustomTooltip2 from "@/components/ui/CustomTooltip2";
@@ -388,18 +387,6 @@ const NameCell: FC<NameCellProps> = ({
   )}`;
   const folderName = nameActivation(() => router.push(folderHref));
   const fileName = onOpen && !isFolder ? nameActivation(onOpen) : undefined;
-  // Where the row lives, on a list that mixes drives (Starred). Beside the
-  // name rather than in its suffix: the suffix's width comes off the name's.
-  const location = file?.location ? (
-    <span
-      data-testid="name-cell-location"
-      title={file.location}
-      className={cn("ml-2 min-w-0 max-w-[45%] shrink truncate text-body-04", FILE_TABLE_META_COLOR)}
-    >
-      {file.location}
-    </span>
-  ) : null;
-
   return (
     // `@container`: the folder sharing mark's Manage access button reads the
     // name cell's width to choose between words and an icon.
@@ -443,7 +430,6 @@ const NameCell: FC<NameCellProps> = ({
               </>
             }
           />
-          {location}
         </div>
       ) : (
         // One layout for every file row, in Drive, Captures and Recent Files:
@@ -482,9 +468,6 @@ const NameCell: FC<NameCellProps> = ({
               }
             />
           </div>
-          {/* Before the state, so the states line up at the cell's end whatever
-              the place is called. */}
-          {location}
           <FileStatusBadge
             status={badgeStatus}
             progressPercent={live.progressPercent}

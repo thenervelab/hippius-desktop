@@ -4,7 +4,8 @@ import { act, fireEvent, renderHook } from "@testing-library/react";
 import { dragColumns, fileTableColumnIds, useColumnWidths } from "../useColumnWidths";
 
 const KEY = "filesTable_columnPx_v6";
-const hook = (showUploadedBy = false) => renderHook(() => useColumnWidths({ showUploadedBy })).result;
+const hook = (showUploadedBy = false, showLocation = false) =>
+  renderHook(() => useColumnWidths({ showUploadedBy, showLocation })).result;
 
 beforeEach(() => localStorage.clear());
 
@@ -12,6 +13,12 @@ describe("useColumnWidths", () => {
   it("has the design's columns, and Added by only in a shared drive", () => {
     expect(hook().current.columnIds).toEqual(["name", "size", "date_uploaded", "actions"]);
     expect(hook(true).current.columnIds).toEqual(["name", "size", "added_by", "date_uploaded", "actions"]);
+  });
+
+  it("puts Location right after the name on a list that mixes drives, as Drive web does", () => {
+    expect(hook(false, true).current.columnIds).toEqual(["name", "location", "size", "date_uploaded", "actions"]);
+    // The same array each time, so a resize handler keyed on it stays put.
+    expect(fileTableColumnIds(false, true)).toBe(fileTableColumnIds(false, true));
   });
 
   it("sets no width until somebody drags one, so the design's hold", () => {
@@ -29,6 +36,12 @@ describe("useColumnWidths", () => {
     localStorage.setItem(KEY, JSON.stringify({ added_by: 200 }));
     expect(hook().current.widths).toEqual({});
     expect(hook(true).current.widths).toEqual({ added_by: 200 });
+  });
+
+  it("keeps Location's width only where the column is shown", () => {
+    localStorage.setItem(KEY, JSON.stringify({ location: 220 }));
+    expect(hook().current.widths).toEqual({});
+    expect(hook(false, true).current.widths).toEqual({ location: 220 });
   });
 
   it("follows the pointer and remembers where it was let go", () => {
