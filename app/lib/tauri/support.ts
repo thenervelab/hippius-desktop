@@ -14,7 +14,7 @@ export interface PickedAttachment {
 /**
  * Open the system file picker for a ticket attachment (Rust's
  * `pick_ticket_attachment`). `null` when the user cancels; rejects with
- * Rust's sentence when the file cannot be attached (a folder, over 20 MB).
+ * Rust's sentence when the file cannot be attached (a folder, a type the API refuses, over 5 MB).
  */
 export function pickTicketAttachment(): Promise<PickedAttachment | null> {
   return invoke<PickedAttachment | null>("pick_ticket_attachment");
