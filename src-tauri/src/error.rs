@@ -90,6 +90,14 @@ pub enum AppError {
     #[error("Your system keychain is locked. Unlock it and try again.")]
     KeychainUnavailable,
 
+    /// A security check in front of the API refused the request and answered
+    /// with its own HTML page instead of the API's JSON. Its own kind
+    /// (`kind: "RequestBlocked"`) so a screen can say what happened and what
+    /// to try, instead of showing that page as the error text. The Display
+    /// text is the user-facing copy.
+    #[error("A security check blocked this request before it reached Hippius. Try again, or contact support if this keeps happening.")]
+    RequestBlocked,
+
     #[error("{0}")]
     NotReady(NotReadyKind),
 
@@ -488,6 +496,7 @@ impl AppError {
             Self::Auth(msg) => is_boot_gap_auth(msg),
             Self::SessionRejected
             | Self::KeychainUnavailable
+            | Self::RequestBlocked
             | Self::Db(_)
             | Self::Io(_)
             | Self::Http(_)
@@ -623,6 +632,7 @@ impl Serialize for AppError {
             Self::ChallengeRefused => "ChallengeRefused",
             Self::SessionRejected => "SessionRejected",
             Self::KeychainUnavailable => "KeychainUnavailable",
+            Self::RequestBlocked => "RequestBlocked",
             Self::NotReady(_) => "NotReady",
             Self::Progress(_) => "Progress",
             Self::Lock(_) => "Lock",
@@ -1110,6 +1120,7 @@ mod tests {
             AppError::ChallengeRefused,
             AppError::SessionRejected,
             AppError::KeychainUnavailable,
+            AppError::RequestBlocked,
             AppError::NotReady(NotReadyKind::ConfigMissing),
             AppError::Progress("tracker".into()),
             AppError::Lock("poisoned".into()),
@@ -1132,6 +1143,7 @@ mod tests {
             "ChallengeRefused",
             "SessionRejected",
             "KeychainUnavailable",
+            "RequestBlocked",
             "NotReady",
             "Progress",
             "Lock",
