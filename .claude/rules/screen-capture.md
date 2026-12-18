@@ -883,7 +883,11 @@ card says `LinkState::Broken` ("Copied link won't open", also joined to the
 `uploading` and `syncing` status lines) with Retry in Create link's place;
 `announce_link` keeps it through placement, and a capture with no card says
 `LINK_BROKEN` in its notification (`delivered_notice`). Pinned by
-`capture_wiring::the_link_is_copied_while_its_upload_runs`. The chat preview
+`capture_wiring::the_link_is_copied_while_its_upload_runs`. The mint holds
+`power::keep_awake_while_uploading` (idle system sleep only, like sync's
+hold) for its whole run, since a Mac that idle-sleeps mid-upload breaks a
+link already handed out; pinned by
+`capture_wiring::the_machine_stays_awake_while_a_capture_link_uploads`. The chat preview
 is read from the same file while the link is made and awaited before the
 file can move. Once placed,
 `remember_placed_origin` records the link as the placed file's
