@@ -42,7 +42,17 @@ describe("CreateTicketModal attachment", () => {
   });
 
   it("says why a file cannot be attached, in Rust's words", async () => {
-    const message = "That file is larger than 20 MB, the most a ticket can carry.";
+    const message = "This file is over 5 MB.";
+    tauri.onInvoke("pick_ticket_attachment", () => {
+      throw { kind: "Validation", message };
+    });
+    fireEvent.click(renderModal());
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(message));
+    expect(screen.getByText("Attach a file")).toBeTruthy();
+  });
+
+  it("says a refused file type in one plain line", async () => {
+    const message = "This file type can't be attached. Use an image, PDF or text file.";
     tauri.onInvoke("pick_ticket_attachment", () => {
       throw { kind: "Validation", message };
     });
