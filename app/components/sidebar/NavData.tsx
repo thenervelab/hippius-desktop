@@ -3,7 +3,6 @@ import {
   Camera,
   CreditCard,
   HardDrive,
-  HelpCircle,
   MessagesSquare,
   Settings2,
   Share2Icon,
@@ -66,12 +65,13 @@ const ICON_CLASS = "size-[18px]";
 /** On the icons' 24px grid, the 1.5px line the design has at 18px. */
 const ICON_STROKE = 2;
 
-// The product first, then your account, then help: one logic for this
-// sidebar and the console's, with the same names (#1081 in hippius-console).
+// The product first, then your account: one logic for this sidebar and the
+// Drive web app's, with the same names. Help is the top bar's "?" menu.
 export const navSections: NavSection[] = [
   {
-    // The groups follow the desktop design: Essentials, Files, Account,
-    // Support. Overview and My Drive are the two places everyone starts.
+    // The groups follow the Drive web app: Essentials, Files, Account, then
+    // the apps beside Drive. Overview and My Drive are the two places
+    // everyone starts.
     key: "essentials",
     label: "ESSENTIALS",
     items: [
@@ -161,18 +161,8 @@ export const navSections: NavSection[] = [
         icon: <Share2Icon className={ICON_CLASS} strokeWidth={ICON_STROKE} />,
         featureFlag: "referrals",
       },
-    ],
-  },
-  {
-    key: "support",
-    label: "SUPPORT",
-    items: [
-      {
-        label: "Help",
-        path: "/support",
-        icon: <HelpCircle className={ICON_CLASS} strokeWidth={ICON_STROKE} />,
-      },
-      // Last, as in the design. It opens Settings where the account menu does.
+      // Last under Account, as in the Drive web app. Help and the docs are
+      // the top bar's "?" menu (`top-bar/HelpMenu.tsx`).
       {
         label: "Settings",
         path: "/settings",

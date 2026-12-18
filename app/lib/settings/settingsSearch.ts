@@ -320,6 +320,14 @@ export const SETTINGS_SEARCH_INDEX: readonly SettingsSearchEntry[] = [
 
   // Security
   {
+    id: "account-address",
+    section: "security",
+    group: "Account",
+    title: "Account address",
+    description: "Copy it, or see it on Hipstats.",
+    keywords: ["wallet", "ss58", "copy address", "hipstats", "explorer", "id"],
+  },
+  {
     id: "recovery-seed",
     section: "security",
     group: "Encryption",

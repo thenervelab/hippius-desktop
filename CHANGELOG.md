@@ -17,6 +17,8 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 
 ### Added
 
+- **Open Drive on the web from the account menu.** The menu is laid out like the one on drive.hippius.com: who is signed in, Theme, Settings, Open Drive on the web, Check for updates, then Log Out. Your account address, with Copy and View on Hipstats, is now in Settings, Security.
+- **Sync a folder from the New menu.** The "+ New" menus in the top bar and the sidebar now offer Sync a folder, from any page.
 - **Search Settings.** Type in the field at the top of the Settings sidebar, or press Cmd K (Ctrl K on Windows and Linux), to find any setting by its name or a word you would use for it, like "dark" or "password". Pick a result to go straight to it.
 - **Help shows whether Hippius is up.** A System status card beside Docs and Community says if all systems are normal, slow or down, and opens the status page. Your tickets can be filtered to open or solved ones and sorted by status or by when they were last updated.
 - **The December gift is in the app.** Each week you can unwrap one gift from the sidebar, the banner at the top of the page or the bell: scratch the card to find a standard, silver or golden hippo. If your account still needs an email or a first upload, the gift tells you what to do and unlocks by itself once that is done.
@@ -435,9 +437,12 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 
 ### Changed
 
+- **Help and Docs are in the top bar.** The "?" beside the bell opens Support (the Help page) and the docs; Settings is now last under Account in the sidebar.
+- **Upload files and Upload folder from My Drive open the short dialog.** Choose or drop what to upload, and it goes to the drive you uploaded to last, or pick another under "Upload to". No more browsing folders first.
 - **Switching how your plan is paid now takes two clear steps.** Switch payment cancels the subscription you pay for today, and once it ends a banner lets you subscribe again with a card or your Account Balance. You never pay for two plans at once, and a reminder tells you when it is time for the second step.
 - **Settings look like Settings on drive.hippius.com.** Each group is an open band with its name in blue over it, and every switch or button sits right beside what it changes instead of across the window.
 - **Storage & Plan looks like it does on drive.hippius.com.** How full your plan is sits beside your Account Balance, which says how long it keeps your plan going, then the plans, then your payments with how your plan is paid and when it renews.
+- **A capture card whose link failed says so.** It reads "Link failed" instead of "Uploaded" beside "won't open", and Retry, which makes a new link, is its main button.
 - **Plans work as they do on drive.hippius.com.** Every plan says Choose, the plan you hold has its own menu with Cancel plan, and a plan set to end can be resumed in one click. A move down or a cancel that waits for the end of your billing period now says so straight away instead of showing a long wait.
 - **Trash looks and works like Trash on drive.hippius.com.** Each row has its own Delete forever and Restore buttons, the columns are Name, Location, Size, Deleted and Deleted in, rows are picked with a click (Cmd or Shift for more) instead of boxes, and File type, Size and Date range filters narrow the list.
 - **Turn on auto top up from the app.** The Account Balance card says whether a monthly card top up is on, and its switch lets you pick an amount, change it or manage it on Stripe. A plan paid by card has Update card in its menu.
@@ -850,6 +855,7 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
   web console reads, so both say the same thing.
 - **A brand-new account is shown the storage plans on the Drive page**, under the
   empty state, instead of an empty page with nothing to do next.
+- The bottom of the sidebar now says your files are end-to-end encrypted, above the app's version.
 
 ### Removed
 
@@ -859,6 +865,9 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 ### Fixed
 
 - **A support ticket that cannot be sent now says why.** If something in the text stops it, the form tells you what to change and keeps what you typed, instead of showing a page of code. Logs are still sent as a file, and tickets are sent the same way as from Hippius Drive on the web.
+- Starred shows where each item lives in a Location column with its own heading, as on drive.hippius.com.
+- **A long recording's link keeps working if you step away while it uploads.** Your computer no longer goes to sleep on its own in the middle of the upload, which used to break the link you had already copied. The screen can still turn off, and closing the lid still puts it to sleep.
+- A capture's link is never copied or opened without the part at the end that unlocks it. If that part is ever missing, the card says the link could not be made and offers to try again, instead of handing out a link that opens to "This link is incomplete".
 - While a list loads, its column names stay at the top and the loading rows sit under them, in Trash, Shared Links, Help, Invoices and Billing history.
 - **A notification you click far down the list opens in view.** The list and the open notification now scroll on their own, so you never scroll back up to read it. The up and down arrows show the next one, and Delete removes it. In a narrow window the notification opens in place of the list, with a way back.
 - The close button on the sidebar's gift card shows in dark mode.

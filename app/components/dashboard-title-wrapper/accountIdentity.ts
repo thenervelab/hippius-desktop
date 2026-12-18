@@ -90,3 +90,14 @@ export function resolveAccountIdentity(
     truncatedAddress,
   };
 }
+
+/**
+ * The name atop the open account menu, as the Drive web app words it. The
+ * head never shows the address (users took it for a deposit address; it is
+ * in Settings, Security, with Copy), so an account with no name or email
+ * says what kind of account it is instead.
+ */
+export function accountMenuHeadName(identity: AccountIdentity): string {
+  if (identity.menuName && identity.menuName !== identity.address) return identity.menuName;
+  return identity.isOAuthAccount ? "Hippius account" : "Access key account";
+}

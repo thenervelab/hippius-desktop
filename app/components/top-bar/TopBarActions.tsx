@@ -9,6 +9,7 @@ import NewMenu from "@/components/new-menu/NewMenu";
 import { VPN_FEATURE_ENABLED } from "@/app/lib/featureFlags";
 import { cn } from "@/app/lib/utils";
 import TopBarPlanChip from "./TopBarPlanChip";
+import HelpMenu from "./HelpMenu";
 
 // forwardRef and prop spreading so Radix's `Trigger asChild` can hand this
 // button its ref, aria state and handlers.
@@ -34,7 +35,7 @@ NewButton.displayName = "NewButton";
 
 /**
  * The top bar's page-wide actions, left to right: search, "+ New", the plan,
- * the bell (and the VPN menu while its flag is on). The plan chip steps
+ * the "?" help menu, the bell (and the VPN menu while its flag is on). The plan chip steps
  * aside on narrow windows; the sidebar's storage card still carries the plan.
  */
 const TopBarActions = () => {
@@ -51,6 +52,8 @@ const TopBarActions = () => {
       </div>
       {/* VPN is hidden behind a feature flag (code kept). See featureFlags.ts. */}
       {VPN_FEATURE_ENABLED && <VPNMenu className="" />}
+      {/* Help and the docs, left of the bell, as in the Drive web app. */}
+      <HelpMenu />
       <NotificationMenu className="" />
     </div>
   );

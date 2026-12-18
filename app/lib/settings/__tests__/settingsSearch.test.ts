@@ -62,7 +62,7 @@ describe("finding a setting", () => {
   });
 
   it("finds a whole section by its name", () => {
-    expect(ids("security")).toEqual(["recovery-seed", "unlock-password"]);
+    expect(ids("security")).toEqual(["account-address", "recovery-seed", "unlock-password"]);
   });
 
   it("finds nothing for an empty query or punctuation", () => {

@@ -14,6 +14,7 @@ const DIVIDER = "h-[5px] border-0 border-l border-solid border-drive-border p-0 
  */
 const COLUMN_CLASS: Record<FileTableColumnId, string | undefined> = {
   name: undefined,
+  location: "w-[132px] @[45rem]:w-[180px]",
   size: "w-[84px] @[45rem]:w-[114px]",
   added_by: "w-[112px] @[45rem]:w-[160px]",
   date_uploaded: "w-[158px]",
@@ -24,6 +25,7 @@ const COLUMN_CLASS: Record<FileTableColumnId, string | undefined> = {
 const NAME_MIN_PX = 200;
 const NARROW_PX: Record<FileTableColumnId, number> = {
   name: NAME_MIN_PX,
+  location: 132,
   size: 84,
   added_by: 112,
   date_uploaded: 158,
