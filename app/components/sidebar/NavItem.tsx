@@ -6,7 +6,7 @@ import { ArrowUpRight, ChevronDown } from "lucide-react";
 import { SubMenuItemData } from "./NavData";
 import { sidebarCollapsedAtom, navReclickAtom } from "./sideBarAtoms";
 import { nextReclick } from "./navReclick";
-import { RailTileBody, RailTooltip, railTileClass } from "./RailTile";
+import { RailTileBody, railTileClass } from "./RailTile";
 import { usePathname } from "next/navigation";
 
 import { useState, useEffect, useMemo } from "react";
@@ -26,8 +26,6 @@ export const FOCUS_ROW =
 interface NavItemProps {
   icon: React.ReactNode;
   label: string;
-  /** The one word under the icon on the collapsed rail; `label` when left out. */
-  railLabel?: string;
   href: string;
   active?: boolean;
   collapsed?: boolean;
@@ -43,7 +41,6 @@ interface NavItemProps {
 const NavItem: React.FC<NavItemProps> = ({
   icon,
   label,
-  railLabel,
   href,
   active,
   collapsed,
@@ -81,14 +78,14 @@ const NavItem: React.FC<NavItemProps> = ({
     if (collapsed) setSubmenuOpen(false);
   }, [collapsed]);
 
-  // On the collapsed rail: the icon with its short word under it, the full
-  // name as the tooltip and the accessible name.
+  // On the collapsed rail: the icon with the item's name under it, as in the
+  // expanded sidebar. The name is shown, so there is no tooltip.
   if (collapsed) {
-    const body = <RailTileBody icon={icon} label={railLabel ?? label} active={active} />;
+    const body = <RailTileBody icon={icon} label={label} active={active} />;
     let tile: React.ReactNode;
     if (comingSoon) {
       tile = (
-        <div aria-label={label} className={cn(railTileClass(false), "cursor-not-allowed opacity-50", className)}>
+        <div className={cn(railTileClass(false), "cursor-not-allowed opacity-50", className)}>
           {body}
         </div>
       );
@@ -96,7 +93,6 @@ const NavItem: React.FC<NavItemProps> = ({
       tile = (
         <button
           type="button"
-          aria-label={label}
           onClick={() => {
             if (hasSubMenu) {
               // A submenu has no room on the rail: open the sidebar on it.
@@ -117,7 +113,6 @@ const NavItem: React.FC<NavItemProps> = ({
       tile = (
         <Link
           href={href}
-          aria-label={label}
           aria-current={active ? "page" : undefined}
           className={railTileClass(active, className)}
           onClick={() => {
@@ -129,7 +124,7 @@ const NavItem: React.FC<NavItemProps> = ({
         </Link>
       );
     }
-    return <RailTooltip name={label}>{tile}</RailTooltip>;
+    return tile;
   }
 
   const itemContent = (

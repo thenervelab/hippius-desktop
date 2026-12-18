@@ -78,12 +78,12 @@ describe("redesign classes that must reach the stylesheet", () => {
     expect(css).toMatch(/margin-left:\s*16\.4375rem/);
   });
 
-  it("draws the rail's tiles 44px tall at the least, on a short window too", async () => {
+  it("draws the rail's tiles 46px tall at the least, 44px on a short window, on a short window too", async () => {
     const css = await compile("components/sidebar/RailTile.tsx");
-    expect(css).toMatch(/\.h-\\\[50px\\\]\s*\{\s*height:\s*50px/);
+    expect(css).toMatch(/\.min-h-\\\[46px\\\]\s*\{\s*min-height:\s*46px/);
     const at = css.search(/@media\s*\(max-height:\s*900px\)/);
     expect(at).toBeGreaterThan(-1);
     const short = css.slice(at);
-    expect(short).toMatch(/h-11[^{]*\{\s*height:\s*2\.75rem/);
+    expect(short).toMatch(/min-h-11[^{]*\{\s*min-height:\s*2\.75rem/);
   });
 });

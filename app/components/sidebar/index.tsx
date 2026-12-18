@@ -173,7 +173,6 @@ const Sidebar: React.FC = () => {
                               : item.icon
                           }
                           label={item.label}
-                          railLabel={item.railLabel}
                           href={item.path}
                           inView={inView}
                           active={isActive}
