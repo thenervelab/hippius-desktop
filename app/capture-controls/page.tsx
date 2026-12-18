@@ -10,11 +10,9 @@ import {
   MICROPHONE_STATE_EVENT,
   PILL_COUNTDOWN_EVENT,
   cancelCapture,
-  getCaptureCameraContext,
   getCaptureControlsContext,
   getCaptureControlsMenuSide,
   getCaptureMicrophoneState,
-  getCaptureState,
   muteCaptureMicrophone,
   pauseCapture,
   restartCapture,
@@ -23,12 +21,10 @@ import {
   skipCaptureCountdown,
   stopCapture,
   toggleCaptureCamera,
-  type CaptureCameraState,
   type CaptureDeviceLost,
-  type CaptureMicrophoneState,
-  type CapturePhase,
-  type CapturePhaseEvent,
 } from "@/app/lib/tauri/capture";
+import { isLive, useCaptureCamera, useCapturePhase } from "@/app/lib/capture/captureState";
+import { useRustState } from "@/app/lib/capture/useRustState";
 import { GLASS_BUTTON, GLASS_FOCUS, GLASS_PILL, GLASS_PRIMARY } from "@/app/lib/capture/glass";
 import { mmss } from "@/app/lib/capture/time";
 import { acceleratorKeys, isMacPlatform } from "@/app/lib/capture/shortcutLabel";
@@ -83,10 +79,6 @@ import { usePillTips } from "./pillTips";
  * the same question.
  */
 
-function isLive(phase: CapturePhase): phase is Extract<CapturePhase, { phase: "recording" | "paused" }> {
-  return phase.phase === "recording" || phase.phase === "paused";
-}
-
 const PILL = `flex items-center rounded-full ${GLASS_PILL}`;
 /**
  * Every state's root fills the page and centres what it shows, so the pill
@@ -125,15 +117,15 @@ const QUESTION: Record<Question, { title: string; body: string; confirm: string 
 type Failed = { message: string; retry: () => Promise<unknown> };
 
 export default function CaptureControlsPage() {
-  const [phase, setPhase] = useState<CapturePhase>({ phase: "idle" });
+  const phase = useCapturePhase();
   const [busy, setBusy] = useState(false);
-  const [camera, setCamera] = useState<CaptureCameraState | null>(null);
+  const camera = useCaptureCamera();
   const [confirming, setConfirming] = useState<Question | null>(null);
   // A sound source that went away mid-recording, in Rust's words; the
   // recording goes on without it.
   const [lost, setLost] = useState<CaptureDeviceLost | null>(null);
   // The recording's microphone (muted, which device, what may change), Rust's.
-  const [mic, setMic] = useState<CaptureMicrophoneState | null>(null);
+  const { value: mic, set: setMic } = useRustState(getCaptureMicrophoneState, MICROPHONE_STATE_EVENT);
   // The open menu, and whether the window grew above the pill for it.
   const [menu, setMenu] = useState<PillMenuKind | null>(null);
   // The side the pill is anchored to: kept after a menu closes, so the pill
@@ -171,27 +163,6 @@ export default function CaptureControlsPage() {
   const { tipProps } = usePillTips(tips, rowRef);
 
   useEffect(() => {
-    // Rust numbers every phase: an older one (a first read that answers
-    // after an event) never puts a stale phase back.
-    let seq = -1;
-    const take = (p: CapturePhaseEvent) => {
-      if (typeof p.seq === "number") {
-        if (p.seq <= seq) return;
-        seq = p.seq;
-      }
-      setPhase(p);
-    };
-    let heardCamera = false;
-    let heardMic = false;
-    void getCaptureMicrophoneState()
-      .then((m) => !heardMic && setMic(m))
-      .catch(() => undefined);
-    void getCaptureState()
-      .then(take)
-      .catch(() => undefined);
-    void getCaptureCameraContext()
-      .then((c) => !heardCamera && setCamera(c))
-      .catch(() => undefined);
     void getCaptureControlsContext()
       .then((c) => {
         setCompact(c.compact);
@@ -202,16 +173,7 @@ export default function CaptureControlsPage() {
       })
       .catch(() => undefined);
     const unlisteners = [
-      onTauriEvent<CapturePhaseEvent>("capture_state_changed", (e) => take(e.payload)),
-      onTauriEvent<CaptureCameraState>("capture_camera_state", (e) => {
-        heardCamera = true;
-        setCamera(e.payload);
-      }),
       onTauriEvent<CaptureDeviceLost>(DEVICE_LOST_EVENT, (e) => setLost(e.payload)),
-      onTauriEvent<CaptureMicrophoneState>(MICROPHONE_STATE_EVENT, (e) => {
-        heardMic = true;
-        setMic(e.payload);
-      }),
       onTauriEvent<number | null>(PILL_COUNTDOWN_EVENT, (e) => setCountdown(e.payload)),
     ];
     return () => {

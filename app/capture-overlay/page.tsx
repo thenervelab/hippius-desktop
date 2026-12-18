@@ -8,7 +8,6 @@ import {
   cancelCapture,
   checkRecordingStart,
   confirmCapture,
-  getCaptureCameraContext,
   getCaptureOverlayBackdrop,
   getCaptureOverlayContext,
   holdCaptureBar,
@@ -19,8 +18,6 @@ import {
   setCaptureMode,
   setCapturePending,
   upgradeFromRecordingLimit,
-  type CameraShape,
-  type CaptureCameraState,
   type CaptureKind,
   type CaptureMode,
   type CaptureOverlayContext,
@@ -32,6 +29,8 @@ import {
   type ShareTab,
 } from "@/app/lib/tauri/capture";
 import { errorMessage } from "@/app/lib/utils/errorUtils";
+import { useCaptureCamera } from "@/app/lib/capture/captureState";
+import { answerOrder } from "@/app/lib/capture/useRustState";
 import { CAPTURE_ACCENT, GLASS_FOCUS } from "@/app/lib/capture/glass";
 import { enterKeyName } from "@/app/lib/capture/shortcutLabel";
 import { disabledRecordingNote, supportedModesOf } from "@/app/lib/capture/modes";
@@ -155,7 +154,7 @@ export default function CaptureOverlayPage() {
   const [notice, setNotice] = useState<string | null>(null);
   // The camera window Rust is showing; a "stage" means the camera alone is
   // recorded, so there is nothing on the screen to choose.
-  const [cameraShape, setCameraShape] = useState<CameraShape | null>(null);
+  const cameraShape = useCaptureCamera()?.shape ?? null;
   // The still a Wayland screenshot is chosen on (`context.frozen`).
   const [backdrop, setBackdrop] = useState<string | null>(null);
   // "Choose what to share" is open on this tab; it owns the keyboard then.
@@ -201,9 +200,14 @@ export default function CaptureOverlayPage() {
     creating: false,
   });
 
+  const [askContext] = useState(answerOrder);
   const load = useCallback(async () => {
     if (displayId === null) return;
+    const isNewest = askContext();
     const ctx = await getCaptureOverlayContext(displayId);
+    // Window mode's answer waits for Rust to list the windows, so after two
+    // quick switches it can land behind the answer for the mode chosen last.
+    if (!isNewest()) return;
     setContext(ctx);
     if (restored.current) return;
     restored.current = true;
@@ -225,7 +229,7 @@ export default function CaptureOverlayPage() {
       setRect(fitted);
       void setCapturePending({ target: "area", displayId, rect: fitted }).catch(() => undefined);
     }
-  }, [displayId]);
+  }, [displayId, askContext]);
 
   useEffect(() => {
     if (displayId === null) {
@@ -235,9 +239,6 @@ export default function CaptureOverlayPage() {
     // No session waiting (it ended while this window was opening): nothing
     // to select, so stand down rather than sit over the screen.
     load().catch(() => void cancelCapture());
-    void getCaptureCameraContext()
-      .then((c) => setCameraShape(c.shape))
-      .catch(() => undefined);
   }, [displayId, load]);
 
   // Read once: the still does not change for the session, and the context
@@ -266,7 +267,6 @@ export default function CaptureOverlayPage() {
           void load().catch(() => undefined);
         }
       }),
-      onTauriEvent<CaptureCameraState>("capture_camera_state", (e) => setCameraShape(e.payload.shape)),
       // Any save (the camera's size strip or ×, the pill, Settings): keep
       // the bar's copy, countdown and camera line on what is stored.
       onTauriEvent<CaptureSavedOptions>("capture_options_changed", (e) => applySaved(e.payload)),

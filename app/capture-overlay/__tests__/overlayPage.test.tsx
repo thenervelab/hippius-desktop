@@ -494,6 +494,35 @@ describe("the pending area across displays", () => {
   });
 });
 
+describe("answers that arrive out of order", () => {
+  // Space pressed twice quickly: the window list takes Rust a moment, so the
+  // answer for window mode lands after the one for area.
+  it("stays on the mode chosen last when an earlier mode's answer lands late", async () => {
+    setup();
+    await screen.findByRole("toolbar", { name: "Capture" });
+    let answerWindow: (c: CaptureOverlayContext) => void = () => undefined;
+    tauri.onInvoke("capture_overlay_context", () => new Promise((r) => (answerWindow = r)));
+    await act(() => tauri.emitEvent("capture_state_changed", { phase: "selecting", kind: "screenshot", mode: "window", seq: 2 }));
+    tauri.onInvoke("capture_overlay_context", () => context({ mode: "area" }));
+    await act(() => tauri.emitEvent("capture_state_changed", { phase: "selecting", kind: "screenshot", mode: "area", seq: 3 }));
+    await act(async () => answerWindow(context({ mode: "window" })));
+    expect(screen.getByRole("radio", { name: "Capture an area" })).toHaveAttribute("aria-checked", "true");
+  });
+
+  // The camera's first read may list the cameras before it answers.
+  it("keeps the camera state an event brought over a late first read", async () => {
+    setup({ kind: "recording" });
+    let answer: (c: object) => void = () => undefined;
+    tauri.onInvoke("capture_camera_context", () => new Promise((r) => (answer = r)));
+    await screen.findByRole("toolbar", { name: "Capture" });
+    const camera = { shape: "stage", hidden: false, deviceId: null, deviceName: null, size: "full", recording: false, cameraFilmed: true, recorderOwnsCamera: false };
+    await act(() => tauri.emitEvent("capture_camera_state", camera));
+    expect(screen.getByText(/Drag your camera where you like/)).toBeInTheDocument();
+    await act(async () => answer({ ...camera, shape: null }));
+    expect(screen.getByText(/Drag your camera where you like/)).toBeInTheDocument();
+  });
+});
+
 describe("skipping the countdown", () => {
   it("takes the capture at once on Return while counting", async () => {
     setup({ countdownSecs: 3 });
@@ -1498,6 +1527,18 @@ describe("the plan read before a capture", () => {
     expect(await screen.findByText("Checking your plan…")).toBeInTheDocument();
     expect(confirmButton()).toBeDisabled();
     expect(confirm).not.toHaveBeenCalled();
+  });
+
+  // The read can finish before the Retry command's own reply ("checking") is in.
+  it("keeps a plan read that finished before Retry's reply arrived", async () => {
+    let reply: (s: object) => void = () => undefined;
+    tauri.onInvoke("capture_plan_status", () => unreachable);
+    tauri.onInvoke("capture_plan_retry", () => new Promise((r) => (reply = r)));
+    setup();
+    fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
+    await act(() => tauri.emitEvent("capture_plan_changed", { state: "ready", message: null, action: null }));
+    await act(async () => reply(checking));
+    expect(confirmButton()).toBeEnabled();
   });
 
   it("offers Upgrade to an account with no Drive storage, through Rust", async () => {

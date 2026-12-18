@@ -101,6 +101,10 @@ describe("the camera window's first read", () => {
   it("gives way to an event that arrived first", async () => {
     let answer: (c: CaptureCameraState) => void = () => undefined;
     setup(new Promise<CaptureCameraState>((r) => (answer = r)));
+    // The read is out, and Rust is still on its answer.
+    await waitFor(() =>
+      expect(tauri.core.invoke.mock.calls.some(([command]) => command === "capture_camera_context")).toBe(true),
+    );
     await act(() => tauri.emitEvent("capture_camera_state", { ...BUBBLE, size: "large" }));
     await act(async () => answer({ ...BUBBLE, shape: null }));
     expect(await screen.findByRole("button", { name: "Large camera" })).toHaveAttribute("aria-pressed", "true");
@@ -267,6 +271,39 @@ describe("the camera picture", () => {
     // The page starts it itself, on the new stream and after a pause.
     expect(play.mock.calls.length).toBeGreaterThanOrEqual(2);
     play.mockRestore();
+  });
+});
+
+// Hidden mid-recording, the window stays and only its picture goes, without
+// a pause event: the next picture must not count as playing already.
+describe("a bubble hidden and shown again", () => {
+  beforeEach(() => {
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(() => Promise.resolve());
+    Object.defineProperty(navigator, "mediaDevices", {
+      configurable: true,
+      value: {
+        enumerateDevices: vi.fn(async () => []),
+        getUserMedia: vi.fn(async () => ({ getTracks: () => [], getVideoTracks: () => [] })),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      },
+    });
+  });
+
+  it("shows its placeholder until the new picture's first frame", async () => {
+    const { container } = setup(RECORDING);
+    await waitFor(() => expect(container.querySelector("video")?.srcObject).toBeTruthy());
+    fireEvent(container.querySelector("video")!, new Event("playing"));
+    expect(container.querySelector("video")!.className).toContain("opacity-100");
+
+    await act(() => tauri.emitEvent("capture_camera_state", { ...RECORDING, hidden: true }));
+    expect(container.querySelector("video")).toBeNull();
+    await act(() => tauri.emitEvent("capture_camera_state", RECORDING));
+    const video = container.querySelector("video")!;
+    expect(video.className).toContain("opacity-0");
+    expect(screen.getByTestId("camera-starting")).toBeInTheDocument();
+    fireEvent(video, new Event("playing"));
+    expect(video.className).toContain("opacity-100");
   });
 });
 

@@ -7,13 +7,13 @@ import "@/app/lib/capture/floating-window.css";
 import {
   cancelCapture,
   dismissCaptureCamera,
-  getCaptureCameraContext,
   getCaptureState,
   reportCameraStep,
   setCaptureCameras,
   setCaptureCameraSize,
   type CaptureCameraState,
 } from "@/app/lib/tauri/capture";
+import { useCaptureCamera } from "@/app/lib/capture/captureState";
 import { GLASS_FOCUS } from "@/app/lib/capture/glass";
 import { stepIndex } from "@/app/capture-overlay/keyNav";
 import {
@@ -116,7 +116,7 @@ function playVideo(video: HTMLVideoElement | null) {
 }
 
 export default function CaptureCameraPage() {
-  const [camera, setCamera] = useState<CaptureCameraState | null>(null);
+  const camera = useCaptureCamera();
   /** Why the camera is not showing, once opening it failed (null: no failure). */
   const [problem, setProblem] = useState<CameraProblem | null>(null);
   const failed = problem !== null;
@@ -163,24 +163,7 @@ export default function CaptureCameraPage() {
     setLastRound(round);
   }, [camera]);
 
-  useEffect(() => {
-    // The first read can answer late (the context may start the helper to
-    // name the camera); an event that landed first is newer, so it gives way.
-    let heardCamera = false;
-    void getCaptureCameraContext()
-      .then((c) => !heardCamera && setCamera(c))
-      .catch(() => undefined);
-    const unlisteners = [
-      onTauriEvent<CaptureCameraState>("capture_camera_state", (e) => {
-        heardCamera = true;
-        setCamera(e.payload);
-      }),
-      onTauriEvent<boolean>("capture_camera_hover", (e) => setHoverRust(e.payload)),
-    ];
-    return () => {
-      for (const stop of unlisteners) stop();
-    };
-  }, []);
+  useEffect(() => onTauriEvent<boolean>("capture_camera_hover", (e) => setHoverRust(e.payload)), []);
 
   useEffect(() => {
     const media = navigator.mediaDevices;
@@ -211,6 +194,13 @@ export default function CaptureCameraPage() {
     stage.current = "idle";
     setMuted(false);
   }, [live]);
+
+  // The video is off the page while the camera is closed or a problem is shown
+  // in its place, and WebKit sends no pause for it: the next one starts
+  // hidden until its own first frame, as every new stream does.
+  useEffect(() => {
+    if (!live || failed) setPlaying(false);
+  }, [live, failed]);
 
   useEffect(
     () => () => {
