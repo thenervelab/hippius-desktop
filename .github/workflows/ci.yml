@@ -114,6 +114,10 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           set -euo pipefail
+          # Each check below reads the whole list (grep without -q): with
+          # pipefail, -q quits at the first match, git diff dies of SIGPIPE on
+          # a long list, and the check reads as "no match", which skipped the
+          # Rust jobs on large pull requests.
           if [[ "$EVENT_NAME" != "pull_request" ]]; then
             # The capture runtime jobs are PR evidence only (see their
             # comment); a push already ran them on its PR.
@@ -128,7 +132,7 @@ jobs:
           fi
           # Screen capture is where most `cfg(windows)` code lives; a PR that
           # touches it gets the Windows lane whatever its base.
-          if git diff --name-only "$BASE_SHA" HEAD | grep -qE '^src-tauri/src/capture/'; then
+          if git diff --name-only "$BASE_SHA" HEAD | grep -E '^src-tauri/src/capture/' >/dev/null; then
             echo "capture=true" >> "$GITHUB_OUTPUT"
           else
             echo "capture=false" >> "$GITHUB_OUTPUT"
@@ -137,7 +141,7 @@ jobs:
           # follow what can change it: capture's code, the entry point that
           # branches into the child, the dependency graph, the runtime test,
           # its script, and this pipeline and its setup action.
-          if git diff --name-only "$BASE_SHA" HEAD | grep -qE '^(src-tauri/src/capture/|src-tauri/src/(main|cli)\.rs$|src-tauri/Cargo\.(toml|lock)$|src-tauri/tests/capture_recorder_runtime\.rs$|scripts/capture-runtime-check\.sh$|\.github/workflows/ci\.yml$|\.github/actions/rust-ci-setup/)'; then
+          if git diff --name-only "$BASE_SHA" HEAD | grep -E '^(src-tauri/src/capture/|src-tauri/src/(main|cli)\.rs$|src-tauri/Cargo\.(toml|lock)$|src-tauri/tests/capture_recorder_runtime\.rs$|scripts/capture-runtime-check\.sh$|\.github/workflows/ci\.yml$|\.github/actions/rust-ci-setup/)' >/dev/null; then
             echo "capture_runtime=true" >> "$GITHUB_OUTPUT"
           else
             echo "capture_runtime=false" >> "$GITHUB_OUTPUT"
@@ -145,7 +149,7 @@ jobs:
           # The macOS recording helper is built only by the release workflows,
           # so its own job follows the Swift package, its build script and
           # this pipeline.
-          if git diff --name-only "$BASE_SHA" HEAD | grep -qE '^(macos/HippiusCapture/|macos/build-capture-helper\.sh$|\.github/workflows/ci\.yml$)'; then
+          if git diff --name-only "$BASE_SHA" HEAD | grep -E '^(macos/HippiusCapture/|macos/build-capture-helper\.sh$|\.github/workflows/ci\.yml$)' >/dev/null; then
             echo "capture_helper=true" >> "$GITHUB_OUTPUT"
           else
             echo "capture_helper=false" >> "$GITHUB_OUTPUT"
@@ -154,7 +158,7 @@ jobs:
           # so its own job follows the engine's build and test scripts, the
           # Rust that runs it, its runtime test and clips, and the workflows
           # that build it.
-          if git diff --name-only "$BASE_SHA" HEAD | grep -qE '^(scripts/video-engine/|src-tauri/src/video_engine/|src-tauri/tests/video_engine_runtime\.rs$|src-tauri/tests/fixtures/video/|\.github/workflows/(ci|tauri-staging|tauri-beta|tauri-build)\.yml$)'; then
+          if git diff --name-only "$BASE_SHA" HEAD | grep -E '^(scripts/video-engine/|src-tauri/src/video_engine/|src-tauri/tests/video_engine_runtime\.rs$|src-tauri/tests/fixtures/video/|\.github/workflows/(ci|tauri-staging|tauri-beta|tauri-build)\.yml$)' >/dev/null; then
             echo "video_engine=true" >> "$GITHUB_OUTPUT"
           else
             echo "video_engine=false" >> "$GITHUB_OUTPUT"
@@ -162,7 +166,7 @@ jobs:
           # Anything under src-tauri/ (the crate), .github/ (this pipeline and
           # its composite actions), or scripts/ (steps the jobs shell out to)
           # can change what the Rust jobs verify; everything else cannot.
-          if git diff --name-only "$BASE_SHA" HEAD | grep -qE '^(src-tauri/|\.github/|scripts/)'; then
+          if git diff --name-only "$BASE_SHA" HEAD | grep -E '^(src-tauri/|\.github/|scripts/)' >/dev/null; then
             echo "rust=true" >> "$GITHUB_OUTPUT"
           else
             echo "rust=false" >> "$GITHUB_OUTPUT"
