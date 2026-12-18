@@ -202,10 +202,10 @@ describe("filterNavSections", () => {
     expect(paths.filter((p) => p === "/vm")).toHaveLength(0);
   });
 
-  // The sidebar's layout, as the desktop design draws it: Essentials, Files,
-  // Account, Support, then the apps beside Drive. Documentation is in the
-  // account menu, not here.
-  it("runs essentials, files, account, support, apps, with the design's names", () => {
+  // The sidebar's layout, as the Drive web app draws it: Essentials, Files,
+  // Account with Settings last, then the apps beside Drive. Help and the
+  // docs are the top bar's "?" menu, not here.
+  it("runs essentials, files, account, apps, with the design's names", () => {
     const out = filterNavSections(navSections, {
       shareEnabled: true,
       chatEnabled: true,
@@ -216,10 +216,10 @@ describe("filterNavSections", () => {
     expect(out.map((s) => [s.label ?? `(${s.key})`, ...s.items.map((i) => i.label)])).toEqual([
       ["ESSENTIALS", "Overview", "My Drive"],
       ["FILES", "Shared", "Starred", "Captures"],
-      ["ACCOUNT", "Storage & Plan", "Referrals"],
-      ["SUPPORT", "Help", "Settings"],
+      ["ACCOUNT", "Storage & Plan", "Referrals", "Settings"],
       ["APPS", "Chat"],
     ]);
+    expect(out.flatMap((s) => s.items.map((i) => i.path))).not.toContain("/support");
   });
 
   // One entry for plans and billing, named as in the design, opening its

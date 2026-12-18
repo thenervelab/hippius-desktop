@@ -15,6 +15,21 @@ export function notificationsLabel(count: number): string {
   return count > 0 ? `Notifications, ${count} unread` : "Notifications";
 }
 
+/**
+ * The top bar's round icon chip: the bell, and the "?" beside it
+ * (`top-bar/HelpMenu.tsx`), so the two always match.
+ */
+export const TOP_BAR_ICON_BUTTON_CLASS = cn(
+  "relative inline-flex h-[34px] w-[35px] items-center justify-center rounded-[12px] bg-[rgba(0,0,0,0.08)] p-[10px] text-grey-60 hover:bg-[rgba(0,0,0,0.12)]",
+  "dark:bg-white/10 dark:hover:bg-white/15",
+  "transition-colors duration-150 active:translate-y-0 active:scale-100",
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-50 focus-visible:ring-offset-2",
+);
+
+/** The glyph inside that chip: 14px, the bell's grey. */
+export const TOP_BAR_ICON_CLASS =
+  "size-3.5 text-grey-10 opacity-40 dark:text-grey-light-100 dark:opacity-70";
+
 // forwardRef so a Radix `Trigger asChild` (the notifications Menubar) can clone
 // this and merge its menu-item behavior — role, aria, ref, pointer handlers —
 // straight onto the single underlying <button>. Without forwarding, the trigger
@@ -31,16 +46,10 @@ const NotificationIconButton = React.forwardRef<
       variant="ghost"
       size="noStyle"
       aria-label={notificationsLabel(count)}
-      className={cn(
-        "relative inline-flex h-[34px] w-[35px] items-center justify-center rounded-[12px] bg-[rgba(0,0,0,0.08)] p-[10px] text-grey-60 hover:bg-[rgba(0,0,0,0.12)]",
-        "dark:bg-white/10 dark:hover:bg-white/15",
-        "transition-colors duration-150 active:translate-y-0 active:scale-100",
-        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-50 focus-visible:ring-offset-2",
-        className,
-      )}
+      className={cn(TOP_BAR_ICON_BUTTON_CLASS, className)}
       {...props}
     >
-      <Icons.Notification className="size-3.5 text-grey-10 opacity-40 dark:text-grey-light-100 dark:opacity-70" />
+      <Icons.Notification className={TOP_BAR_ICON_CLASS} />
       {count > 0 && (
         <span
           className={cn(
