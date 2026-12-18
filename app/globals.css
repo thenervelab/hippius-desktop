@@ -19,6 +19,20 @@ html {
   font-size: 16px;
 }
 
+/* Reduce motion: the app's pulses, entrances and slides end where they would
+   anyway, at once. Spinners and the indeterminate bar keep moving: they are
+   how the app says it is still working. Some views already stop their own
+   (`motion-reduce:animate-none`); this covers the rest. */
+@media (prefers-reduced-motion: reduce) {
+  *:not(.animate-spin):not(.animate-indeterminate-sweep),
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+  }
+}
+
 :root {
   /* Primary Shades */
   --brand-dark: 97 140 232;
