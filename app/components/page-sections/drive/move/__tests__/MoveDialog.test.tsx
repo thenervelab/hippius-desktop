@@ -288,25 +288,10 @@ describe("MoveDialog drive picker", () => {
   });
 });
 
-// The same picker for files dropped outside a drive: nothing moves, so
-// nowhere is "already here", and the button names the upload.
-describe("MoveDialog picking where an upload goes", () => {
-  beforeEach(() => {
-    mocks.listings = { "": ["Docs", "Photos"], Photos: [] };
-  });
-
-  it("opens with no items, under the upload's title, and uploads into the folder opened", () => {
-    const { onMove } = renderDialog({ items: null, upload: { title: "Upload 2 files" } });
-    expect(screen.getByText("Upload 2 files")).toBeInTheDocument();
-    // The drive's own top level is a fine destination for an upload.
-    expect(screen.getByRole("button", { name: "Upload to My Drive" })).toBeEnabled();
-    fireEvent.click(screen.getByRole("button", { name: "Photos" }));
-    fireEvent.click(screen.getByRole("button", { name: "Upload to Photos" }));
-    expect(onMove).toHaveBeenCalledWith("Photos", "Photos", null);
-  });
-
-  it("is closed with neither items nor an upload", () => {
-    renderDialog({ items: null, upload: null });
-    expect(screen.queryByRole("button", { name: /^Upload to/ })).toBeNull();
+// Closed until there is something to move.
+describe("MoveDialog with nothing to move", () => {
+  it("is closed", () => {
+    renderDialog({ items: null });
+    expect(screen.queryByRole("button", { name: /^Move to/ })).toBeNull();
   });
 });

@@ -14,6 +14,8 @@ import { cn } from "@/lib/utils";
 import { Icons } from "@/components/ui";
 import { listRemoteFolders } from "@/app/lib/utils/restoreUtils";
 import { useWalletAuth } from "@/app/lib/wallet-auth-context";
+import { useSharedDriveRoles } from "@/app/lib/hooks/useSharedDriveRoles";
+import { canWriteToDrive, type DriveRole } from "@/app/lib/shared-drives/roles";
 
 /** Drives on the account that this computer does not sync. */
 export const REMOTE_UPLOAD_TARGETS_QUERY_KEY = "remoteUploadTargets";
@@ -27,6 +29,16 @@ export function useRemoteUploadTargets(enabled: boolean) {
     enabled: enabled && Boolean(polkadotAddress),
     staleTime: 60_000,
   });
+}
+
+/**
+ * Pure: whether a drive synced here takes new files and folders: the
+ * account's own, or one shared with it as Editor or Manager. A Viewer's drive
+ * is synced here too, but anything put in it would be refused.
+ */
+export function takesFiles(label: string, roles: ReadonlyMap<string, DriveRole>): boolean {
+  const role = roles.get(label);
+  return role === undefined || canWriteToDrive({ isOwner: false, role });
 }
 
 /**
@@ -93,17 +105,18 @@ const SyncFolderSelect: FC<SyncFolderSelectProps> = ({
   // every entry already carries `label + path`.
   const driveStatuses = useAtomValue(driveStatusesAtom);
   const driveStatusesLoaded = useAtomValue(driveStatusesLoadedAtom);
+  const roles = useSharedDriveRoles();
   const localPaths = useMemo<SyncFolderOption[]>(
     () =>
       Array.from(driveStatuses.entries())
-        .filter(([, entry]) => !!entry.path)
+        .filter(([label, entry]) => !!entry.path && takesFiles(label, roles))
         .map(([label, entry]) => ({
           label,
           name: entry.folderName || label,
           path: entry.path,
           remote: false,
         })),
-    [driveStatuses]
+    [driveStatuses, roles]
   );
 
   // Drives that exist on the account but are not synced here have no local

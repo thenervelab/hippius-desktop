@@ -52,10 +52,6 @@ const crumbClassName =
  * New folder is a state of its own: while a name is typed the footer is
  * Cancel / Create folder (Escape is Cancel and leaves the dialog open),
  * and once made the picker opens the new folder, ready to move into it.
- *
- * With `upload` it is the same picker for files dropped outside a drive:
- * nothing is moved, so nothing can be "already here", and the button says
- * "Upload to <folder>".
  */
 export default function MoveDialog({
   items,
@@ -63,7 +59,6 @@ export default function MoveDialog({
   onClose,
   onMove,
   destinations = null,
-  upload = null,
 }: {
   items: MoveItem[] | null;
   target: MoveTarget;
@@ -72,10 +67,8 @@ export default function MoveDialog({
   onMove: (destination: string, destinationName: string, drive: MoveDestination | null) => void;
   /** Drives a move can go to; null hides the drive picker (moves stay in this drive). */
   destinations?: MoveDestination[] | null;
-  /** Picking where an upload goes: open while set, under this title. */
-  upload?: { title: string } | null;
 }) {
-  const open = upload !== null || (items !== null && items.length > 0);
+  const open = items !== null && items.length > 0;
   const { polkadotAddress } = useWalletAuth();
   const queryClient = useQueryClient();
   const createFolderCall = useCreateFolder();
@@ -164,14 +157,8 @@ export default function MoveDialog({
   const segments = path ? path.split("/") : [];
   // Another drive is one the person can write to (Rust lists only those),
   // and nothing there is "already here" or "inside itself".
-  const problem = upload
-    ? otherDrive
-      ? null
-      : target.readOnlyReason
-    : items && !otherDrive
-      ? moveProblem(items, path, target.readOnlyReason)
-      : null;
-  const verb = upload ? "Upload to" : "Move to";
+  const problem = items && !otherDrive ? moveProblem(items, path, target.readOnlyReason) : null;
+  const verb = "Move to";
   const destinationName = segments.length ? segments[segments.length - 1] : here.name;
 
   const trimmedName = (newName ?? "").trim();
@@ -212,7 +199,7 @@ export default function MoveDialog({
     }
   };
 
-  const title = upload ? upload.title : items ? moveTitle(items) : "Move";
+  const title = items ? moveTitle(items) : "Move";
 
   return (
     <Dialog
