@@ -9,7 +9,7 @@
 
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { Check } from "lucide-react";
-import type { ReactNode } from "react";
+import type { ComponentPropsWithoutRef, ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 import { MENU_ITEM_CLASS, MENU_SURFACE_CLASS } from "@/components/ui/dropdown-menu";
@@ -24,6 +24,24 @@ export const FILTER_PILL_TRIGGER = cn(
 export const FILTER_PILL_CONTENT = cn("z-float mt-1 max-h-[400px] overflow-y-auto", MENU_SURFACE_CLASS);
 
 export const FILTER_PILL_ITEM = cn("group/item w-full", MENU_ITEM_CLASS);
+
+/**
+ * The pill's menu, in a portal on <body> like the app's other menus. Drawn
+ * in place it sat inside the page's `@container` scroll area, which
+ * floating-ui takes for the box a fixed element is placed in and the
+ * browser does not, so the menu opened a sidebar's width left of its pill
+ * and over the top bar.
+ */
+export function FilterPillContent({
+  className,
+  ...props
+}: ComponentPropsWithoutRef<typeof DropdownMenu.Content>) {
+  return (
+    <DropdownMenu.Portal>
+      <DropdownMenu.Content className={cn(FILTER_PILL_CONTENT, className)} {...props} />
+    </DropdownMenu.Portal>
+  );
+}
 
 /** The pill's chevron, turned while the menu is open. */
 export function FilterPillChevron() {
@@ -91,13 +109,13 @@ export function FilterPillSelect<T extends string>({
           <FilterPillChevron />
         </button>
       </DropdownMenu.Trigger>
-      <DropdownMenu.Content align="end" className={FILTER_PILL_CONTENT}>
+      <FilterPillContent align="end">
         {options.map((o) => (
           <FilterPillItem key={o.value} checked={o.value === value} onSelect={() => onValueChange(o.value)}>
             <span className="flex-1 truncate">{o.label}</span>
           </FilterPillItem>
         ))}
-      </DropdownMenu.Content>
+      </FilterPillContent>
     </DropdownMenu.Root>
   );
 }
