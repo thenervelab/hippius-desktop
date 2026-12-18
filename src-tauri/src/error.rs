@@ -97,6 +97,14 @@ pub enum AppError {
     #[error("This payment page could not be verified as Stripe's, so it was not opened. Try again, or contact support if this keeps happening.")]
     UntrustedPaymentLink,
 
+    /// A security check in front of the API refused the request and answered
+    /// with its own HTML page instead of the API's JSON. Its own kind
+    /// (`kind: "RequestBlocked"`) so a screen can say what happened and what
+    /// to try, instead of showing that page as the error text. The Display
+    /// text is the user-facing copy.
+    #[error("A security check blocked this request before it reached Hippius. Try again, or contact support if this keeps happening.")]
+    RequestBlocked,
+
     #[error("{0}")]
     NotReady(NotReadyKind),
 
@@ -496,6 +504,7 @@ impl AppError {
             Self::SessionRejected
             | Self::KeychainUnavailable
             | Self::UntrustedPaymentLink
+            | Self::RequestBlocked
             | Self::Db(_)
             | Self::Io(_)
             | Self::Http(_)
@@ -632,6 +641,7 @@ impl Serialize for AppError {
             Self::SessionRejected => "SessionRejected",
             Self::KeychainUnavailable => "KeychainUnavailable",
             Self::UntrustedPaymentLink => "UntrustedPaymentLink",
+            Self::RequestBlocked => "RequestBlocked",
             Self::NotReady(_) => "NotReady",
             Self::Progress(_) => "Progress",
             Self::Lock(_) => "Lock",
@@ -1120,6 +1130,7 @@ mod tests {
             AppError::SessionRejected,
             AppError::KeychainUnavailable,
             AppError::UntrustedPaymentLink,
+            AppError::RequestBlocked,
             AppError::NotReady(NotReadyKind::ConfigMissing),
             AppError::Progress("tracker".into()),
             AppError::Lock("poisoned".into()),
@@ -1143,6 +1154,7 @@ mod tests {
             "SessionRejected",
             "KeychainUnavailable",
             "UntrustedPaymentLink",
+            "RequestBlocked",
             "NotReady",
             "Progress",
             "Lock",
