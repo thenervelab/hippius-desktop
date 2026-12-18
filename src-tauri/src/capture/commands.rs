@@ -5234,8 +5234,16 @@ pub(super) fn notify(app: &AppHandle, title: String, body: String) {
 fn open_link_in_browser(app: &AppHandle, url: Option<&str>) {
     use tauri_plugin_opener::OpenerExt;
     let Some(url) = url else { return };
-    if let Err(e) = app.opener().open_url(super::deliver::owner_view_url(url), None::<&str>) {
-        tracing::warn!(error = %e, "capture link not opened in the browser");
+    // Never a link without its key: it opens only to "This link is
+    // incomplete". The kind is logged (never the key), so a support log
+    // shows the app handed the browser a whole link.
+    let Some(key) = super::deliver::link_key_kind(url) else {
+        tracing::error!("capture link has no key; not opened in the browser");
+        return;
+    };
+    match app.opener().open_url(super::deliver::owner_view_url(url), None::<&str>) {
+        Ok(()) => tracing::info!(key, "capture link handed to the browser"),
+        Err(e) => tracing::warn!(error = %e, "capture link not opened in the browser"),
     }
 }
 
@@ -5243,6 +5251,10 @@ fn open_link_in_browser(app: &AppHandle, url: Option<&str>) {
 pub(super) fn copy_link_to_clipboard(app: &AppHandle, url: Option<&str>) -> bool {
     use tauri_plugin_clipboard_manager::ClipboardExt;
     let Some(url) = url else { return false };
+    if super::deliver::link_key_kind(url).is_none() {
+        tracing::error!("capture link has no key; not copied");
+        return false;
+    }
     match app.clipboard().write_text(url.to_string()) {
         Ok(()) => true,
         Err(e) => {
@@ -6223,6 +6235,7 @@ pub fn capture_preview_copy_link(state: tauri::State<'_, AppState>, app: AppHand
     let url = lock(&state.capture.preview)
         .as_ref()
         .and_then(|c| c.share_url.clone())
+        .filter(|url| super::deliver::link_key_kind(url).is_some())
         .ok_or_else(|| AppError::Validation("This capture has no link yet.".into()))?;
     app.clipboard()
         .write_text(url)
