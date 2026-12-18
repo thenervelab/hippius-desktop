@@ -17,6 +17,7 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 
 ### Added
 
+- **Drop files on a folder to upload them into it.** Dragging files or a folder from your computer over a folder in My Drive lights that folder, and letting go puts them inside it, as on drive.hippius.com. Anywhere else in the folder they go into the folder that is open, as before.
 - **Open Drive on the web from the account menu.** The menu is laid out like the one on drive.hippius.com: who is signed in, Theme, Settings, Open Drive on the web, Check for updates, then Log Out. Your account address, with Copy and View on Hipstats, is now in Settings, Security.
 - **Sync a folder from the New menu.** The "+ New" menus in the top bar and the sidebar now offer Sync a folder, from any page.
 - **Search Settings.** Type in the field at the top of the Settings sidebar, or press Cmd K (Ctrl K on Windows and Linux), to find any setting by its name or a word you would use for it, like "dark" or "password". Pick a result to go straight to it.
@@ -437,6 +438,8 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 
 ### Changed
 
+- **Dropping files on Overview, My Drive or Shared opens the short upload dialog.** What you dropped is already in it, ready to check or trim, with the drive in "Upload to" set to the one you last uploaded to, the same dialog Upload files and Upload folder open from the New menu. A drive shared with you as Viewer is no longer offered there, since files put in it would be refused.
+- **Settings always shows its full sidebar, and the version sits beside "End-to-end encrypted".** Settings no longer collapses to a rail, so the sidebar toggle is hidden there and your Drive sidebar choice comes back untouched when you leave. At the foot of the sidebar the version (for example v0.6.28) is now on the same line as the encryption note.
 - **The collapsed sidebar shows each item's name under its icon.** The same names as the open sidebar, on up to two lines, in Settings too. It is wide enough for the Mac window buttons, which no longer hang over the page, and Back and Search in Settings are full size. Your storage shows as a small ring with the percent used.
 - **Help and Docs are in the top bar.** The "?" beside the bell opens Support (the Help page) and the docs; Settings is now last under Account in the sidebar.
 - **Upload files and Upload folder from My Drive open the short dialog.** Choose or drop what to upload, and it goes to the drive you uploaded to last, or pick another under "Upload to". No more browsing folders first.
@@ -866,8 +869,12 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 ### Fixed
 
 - **Photos attach to support tickets again.** A photo over 1 MB is made smaller before it is sent, and a file that could not be attached now stays in the reply with the reason and Try again, instead of disappearing.
+- **Sync a folder ends the same way from everywhere.** Once the folder is added you stay where you are, the new drive's row shows it syncing, and Open in the message takes you into it. A folder you picked before cancelling the drive password setup is no longer still picked the next time, a folder dropped on the tray popover no longer lands in the open dialog, and the folder picker is titled "Choose a folder to sync".
+- Pages no longer show wrong facts while they load: My Drive keeps your folders when the file list could not be read, a drive shows no "0 B" before its size is known, Storage & Plan says nothing about a payment method until your plan is read and lays out the plans as they will appear, and Synced folders says once, not twice, when it could not load. With Reduce motion on in your system settings, loading placeholders and entrances stand still.
 - **"Share with Hippius" in Finder turns on when another copy of Hippius is installed.** macOS lets only one copy of the app use the Finder extension; turning it on now moves it to the copy you are using, and if that is not possible the app names the other copy with a button to show it. When System Settings is needed, a button opens the right page for your version of macOS.
+- **Upload to lists drives shared with you.** Upload files and Upload folder offer the shared drives you can add to that are not synced on this computer, as uploads from a drop did before, and remember one you used last. Upload folder inside a folder takes a dropped folder like the one at a drive's top, an empty folder offers Upload folder beside Upload files, and the upload message names the drive: "Uploading 2 files to Work".
 - On Overview, pointing at a bar in the storage or uploads chart shows its count right above that bar again, with the sidebar open or collapsed, instead of near the top of the window. The filter menus on Shared, Trash and a shared drive's Added by also open under their button again.
+- **Fewer jumps and clearer errors while pages load.** If notifications cannot be read, the bell and the Notifications page keep what they showed and offer Try again, instead of saying there are none. Error cards with a Try again button no longer also say "Try again later". Shared links appear once, in their final order, rather than shuffling when folder links arrive, and say so quickly when folder links cannot be read. Trash holds the place of its retention line and search while it loads, and the email settings load at the height they end up.
 - **A support ticket that cannot be sent now says why.** If something in the text stops it, the form tells you what to change and keeps what you typed, instead of showing a page of code. Logs are still sent as a file, and tickets are sent the same way as from Hippius Drive on the web.
 - Starred shows where each item lives in a Location column with its own heading, as on drive.hippius.com.
 - **A long recording's link keeps working if you step away while it uploads.** Your computer no longer goes to sleep on its own in the middle of the upload, which used to break the link you had already copied. The screen can still turn off, and closing the lid still puts it to sleep.
@@ -1548,6 +1555,7 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
   failing in the background.
 - **Windows builds work again.** A packaging fault had been blocking Windows releases
   entirely; Windows is now covered by automated testing so it cannot recur unnoticed.
+- **Sync a folder says what went wrong in the dialog.** A folder that is already synced, sits inside one, cannot be read or cannot reach Hippius is explained under the folder you picked, in plain words, so you can pick another one. A folder that was added but could not start syncing closes the dialog and shows up in Your folders with its error. Your folders updates in place after you add one, without the list blinking.
 
 ### Security
 

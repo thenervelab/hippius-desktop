@@ -49,6 +49,41 @@ export interface OsDropTarget {
   openFolder?: (folderPath: string) => void;
   /** Called after an upload this view should refresh for. */
   onUploaded?: () => void;
+  /**
+   * Inside a drive: where a drop on one of its folder rows goes, given the
+   * folder's path from the drive's top (the row's `OS_DROP_FOLDER_ATTR`).
+   * Unset where rows take no drops of their own.
+   */
+  intoFolder?: (folderPath: string) => OsDropDestination | null;
+}
+
+/**
+ * Set on a folder row or card inside a drive, to its path from the drive's
+ * top: files dropped on it from the computer go into that folder, as on
+ * drive.hippius.com.
+ */
+export const OS_DROP_FOLDER_ATTR = "data-os-drop-folder";
+
+/**
+ * Pure: a drop on a folder row, one level into the view's own destination.
+ * The same drive, local or remote, with the row's folder as where it goes.
+ * Null where no drive is on screen, so nothing below can be the target.
+ */
+export function destinationIntoFolder(
+  destination: OsDropDestination | null,
+  folderPath: string,
+  driveSyncPath?: string,
+): OsDropDestination | null {
+  const path = folderPath.split("/").filter(Boolean).join("/");
+  if (!destination || destination.kind === "choose" || !path) return null;
+  if (destination.kind === "remote") return { kind: "remote", label: destination.label, parentPath: path };
+  const name = path.split("/").pop() ?? path;
+  const syncBasePath = destination.folder?.syncBasePath ?? driveSyncPath;
+  return {
+    kind: "local",
+    label: destination.label,
+    folder: { name, subfolder: path, ...(syncBasePath ? { syncBasePath } : {}) },
+  };
 }
 
 // ── The target registry ─────────────────────────────────────────────────────
@@ -122,7 +157,7 @@ export const DROP_READ_ONLY = "You can only view this drive, so files can't be a
 export const DROP_UNREADABLE =
   "Couldn't read what was dropped. Try again, or use the Upload button.";
 export const DROP_FOLDERS_SKIPPED =
-  'Folders were skipped. Use "Upload Folder" to upload a folder.';
+  'Folders were skipped. Use "Upload folder" to upload a folder.';
 export const DROP_FIRST_FOLDER_ONLY = "Only the first dropped folder will be used.";
 
 /** What a drive view knows about where it is. */

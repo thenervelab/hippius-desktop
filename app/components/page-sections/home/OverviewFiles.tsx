@@ -16,7 +16,7 @@ import { requestUploadDialog, requestUploadPicker } from "@/app/lib/drive/upload
 import { useOsDropTarget } from "@/app/lib/drive/useOsDropTarget";
 import type { PageContextActions } from "@/app/lib/global-atoms/contextMenuAtoms";
 import { fileDetailsPanelAtom } from "@/app/lib/global-atoms/fileDetailsAtoms";
-import { driveStatusesAtom } from "@/app/lib/global-atoms/unpinAtoms";
+import { driveStatusesAtom, triggerSyncPathRefreshAtom } from "@/app/lib/global-atoms/unpinAtoms";
 import { useDriveStorageStats } from "@/app/lib/hooks/api/useDriveStorageStats";
 import { useStorageOverview } from "@/app/lib/hooks/api/useStorageOverview";
 import usePageContextActions from "@/app/lib/hooks/usePageContextActions";
@@ -115,6 +115,7 @@ export default function OverviewFiles() {
   useEffect(() => () => setFileDetails(null), [setFileDetails]);
 
   const [syncFolderOpen, setSyncFolderOpen] = useState(false);
+  const refreshDriveLists = useSetAtom(triggerSyncPathRefreshAtom);
   // Where it goes is asked in the upload picker: any drive, online or here.
   const uploadFolder = useCallback(async () => {
     if (isStorageFull) return;
@@ -232,6 +233,8 @@ export default function OverviewFiles() {
         onSuccess={() => {
           setSyncFolderOpen(false);
           void recent.refetch();
+          // Every drive list hears of the new drive, as after the New menu's.
+          refreshDriveLists((n) => n + 1);
         }}
       />
     </DriveRouteContext.Provider>

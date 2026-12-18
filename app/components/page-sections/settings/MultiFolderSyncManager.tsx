@@ -116,10 +116,9 @@ export default function MultiFolderSyncManager() {
       setLoadFailed(false);
     } catch (error) {
       console.error("Failed to load folders:", error);
+      // The list says so itself, with Try again; a toast as well would say
+      // it twice.
       setLoadFailed(true);
-      // A background poll failure must stay quiet — only the visible
-      // initial / user-action load surfaces a toast.
-      if (!opts?.silent) toast.error("Failed to load sync folders");
     } finally {
       if (!opts?.silent) setIsLoading(false);
     }

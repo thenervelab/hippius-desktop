@@ -11,6 +11,7 @@ import {
   type DropRow,
 } from "@/app/lib/drive-move/dropTarget";
 import { useDriveMove, type MoveDragData, type MoveDropData } from "./DriveMoveProvider";
+import { OS_DROP_FOLDER_ATTR } from "@/app/lib/drive/osDrop";
 
 /** How a drop target looks while something is dragged over it. */
 export type DropState = "valid" | "invalid" | null;
@@ -122,13 +123,17 @@ export function useMoveRow(file: FormattedUserFile, currentFolder: string, optio
   // it focusable and announces it to the keyboard sensor.
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const { role: _role, ...attributes } = drag.attributes;
+  // A folder inside a drive takes files dragged in from the computer
+  // (`OsDropHost` finds it by this).
+  const osDrop = move && item.isFolder && !options?.disabled ? { [OS_DROP_FOLDER_ATTR]: item.path } : {};
   const dragProps = canDrag
     ? {
         ...attributes,
         ...drag.listeners,
+        ...osDrop,
         onDragStart: (event: React.DragEvent) => event.preventDefault(),
       }
-    : { onDragStart: (event: React.DragEvent) => event.preventDefault() };
+    : { ...osDrop, onDragStart: (event: React.DragEvent) => event.preventDefault() };
 
   return {
     setRef,

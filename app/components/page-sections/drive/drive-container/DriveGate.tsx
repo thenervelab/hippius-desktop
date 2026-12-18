@@ -25,8 +25,8 @@ interface DriveGateProps {
 }
 
 /**
- * What stands in front of a drive's files: loading, a failed listing, or the
- * folder list with its sync setup. Otherwise the files (`children`).
+ * What stands in front of a drive's files: loading, the folder list with its
+ * sync setup, or a failed listing. Otherwise the files (`children`).
  */
 export default function DriveGate({
   viewMode,
@@ -62,9 +62,6 @@ export default function DriveGate({
     ) : (
       <FilesTableSkeleton showUploadedBy={showUploadedBy} />
     );
-  }
-  if (error && !isNested) {
-    return <FilesLoadError error={error} onRetry={onRetry} />;
   }
   if (
     isSyncPathConfigured === false &&
@@ -117,6 +114,13 @@ export default function DriveGate({
         isStorageFull={isStorageFull}
       />
     );
+  }
+
+  // Only where the files would show: the drive list above reads its own
+  // data and says itself when that fails, so a failed file listing must not
+  // put "Couldn't load your files" in place of the drives.
+  if (error && !isNested) {
+    return <FilesLoadError error={error} onRetry={onRetry} />;
   }
 
   return <>{children}</>;

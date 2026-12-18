@@ -42,6 +42,7 @@ describe("one handler for files dropped from the OS", () => {
     for (const file of [
       "../upload-files-flow/FileDropzone.tsx",
       "../FolderUploadDialog.tsx",
+      "../FolderToFolderUploadDialog.tsx",
       "../../settings/AddLocalFolderDialog.tsx",
     ]) {
       expect(read(file), file).toContain("useClaimOsDrops(");

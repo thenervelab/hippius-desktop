@@ -1,6 +1,7 @@
 "use client";
 
 import { useAtom, useAtomValue } from "jotai";
+import { routeSidebarAtom } from "@/components/shell/routeSidebar";
 import { sidebarCollapsedAtom } from "@/components/sidebar/sideBarAtoms";
 import { dashboardPageHeaderAtom } from "@/components/dashboard-title-wrapper/dashboardAtoms";
 import { cn } from "@/app/lib/utils";
@@ -11,7 +12,18 @@ const TopBarTitle = () => {
   const [collapsed, setCollapsed] = useAtom(sidebarCollapsedAtom);
   const header = useAtomValue(dashboardPageHeaderAtom);
 
+  const onSettings = useAtomValue(routeSidebarAtom) === "settings";
+
   const toggle = () => setCollapsed((prev) => !prev);
+
+  // Settings never collapses, so it has no toggle: the title stands alone.
+  if (onSettings) {
+    return (
+      <span className="flex min-w-0 animate-fade-in-from-b-0.3 items-center py-1 pl-[7px] pr-3 opacity-0">
+        <span className="truncate text-[18px] font-medium leading-normal text-drive-text">{header.mainText}</span>
+      </span>
+    );
+  }
 
   return (
     <button

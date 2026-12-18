@@ -57,10 +57,13 @@ import {
 import { formatBillingDate, paysByCard } from "@/components/page-sections/billing/storagePlan";
 import { useStripePages } from "@/components/page-sections/billing/useStripePages";
 import DrivePlanFlowDialog, { type DrivePlanFlow } from "./DrivePlanFlowDialog";
-import DrivePlansGrid from "./DrivePlansGrid";
+import DrivePlansGrid, { plansGridColumns } from "./DrivePlansGrid";
 import DriveSubscribeDialog from "./DriveSubscribeDialog";
 import type { PaymentRail } from "./PaymentMethodChoice";
 import { BILLING_ROUTE } from "@/app/lib/routes";
+
+/** Cards drawn while the plans load: the five the service offers. */
+const LOADING_PLAN_COUNT = 5;
 
 /** How long to wait for the on-chain write to show up in the subscription read. */
 const CONFIRM_TIMEOUT_MS = 60_000;
@@ -567,9 +570,9 @@ const DrivePlansSection: FC<{
           {isPlansLoading || isSubLoading ? (
             <div
               aria-label="Loading plans"
-              className="grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(200px,1fr))]"
+              className={cn("grid gap-3", plansGridColumns(LOADING_PLAN_COUNT))}
             >
-              {Array.from({ length: 4 }).map((_, i) => (
+              {Array.from({ length: LOADING_PLAN_COUNT }).map((_, i) => (
                 <div
                   key={i}
                   className="h-[305px] animate-pulse rounded-panel bg-drive-skeleton motion-reduce:animate-none"

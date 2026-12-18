@@ -50,12 +50,14 @@ describe("the storage card when the overview fails", () => {
     );
   });
 
-  it("shows the generic sentence for any other failure, not a connection hint", () => {
+  // The card has its own Try again: "Try again later" beside it said it twice.
+  it("says only that it could not load for any other failure, beside Try again", () => {
     failure.error = { kind: "Api", message: "API error (HTTP 403): forbidden" };
     render(<StorageOverviewCard />);
     const alert = screen.getByRole("alert");
-    expect(alert).toHaveTextContent("Couldn't load this right now. Try again later.");
-    expect(alert).not.toHaveTextContent(/connection/i);
+    expect(alert).toHaveTextContent(/^Couldn't load storage$/);
+    expect(alert).not.toHaveTextContent(/later|connection|403/i);
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
   });
 
   it("can be tried again from the card", () => {

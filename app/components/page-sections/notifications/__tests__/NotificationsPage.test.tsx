@@ -313,3 +313,47 @@ describe("a narrow panel", () => {
     expect(reads()).toEqual([2]);
   });
 });
+
+// A failed read is not an empty inbox.
+describe("when the list cannot be read", () => {
+  const failReads = () => {
+    const answer = invoke.getMockImplementation()!;
+    invoke.mockImplementation(async (command: string, args?: { id?: number }) => {
+      if (command === "list_notifications") throw { kind: "Database", message: "database is locked" };
+      return answer(command, args);
+    });
+    return () => invoke.mockImplementation(answer);
+  };
+
+  it("says so with Try again instead of No notifications yet, and loads on Try again", async () => {
+    const heal = failReads();
+    render(
+      <Provider store={createStore()}>
+        <Notifications />
+      </Provider>,
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't load notifications.");
+    expect(screen.queryByText("No notifications yet")).not.toBeInTheDocument();
+    heal();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await screen.findAllByRole("button", { name: /Note 6$/ });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("keeps the list it had and says the refresh failed", async () => {
+    const store = createStore();
+    render(
+      <Provider store={store}>
+        <Notifications />
+      </Provider>,
+    );
+    await screen.findAllByRole("button", { name: /Note 6$/ });
+    failReads();
+    const { refreshNotificationsAtom } = await import("../notificationStore");
+    await act(async () => {
+      await store.set(refreshNotificationsAtom);
+    });
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't refresh notifications.");
+    expect(name(6)).toBeInTheDocument();
+  });
+});

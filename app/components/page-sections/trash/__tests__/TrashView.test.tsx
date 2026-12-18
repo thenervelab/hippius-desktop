@@ -491,9 +491,15 @@ describe("TrashView", () => {
       renderView(queryClient);
       expect(screen.getByLabelText("Loading Trash")).toBeTruthy();
       expect(screen.queryByText("Trash is empty")).toBeNull();
+      // The retention line and the search have their places held meanwhile.
+      expect(screen.getByTestId("trash-lead-loading")).toBeTruthy();
+      expect(screen.queryByText(/deleted forever after/)).toBeNull();
       open();
       expect(await screen.findByText("report.pdf")).toBeTruthy();
       expect(screen.queryByLabelText("Loading Trash")).toBeNull();
+      expect(screen.queryByTestId("trash-lead-loading")).toBeNull();
+      expect(screen.getByText(/deleted forever after/)).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Search Trash" })).toBeTruthy();
     });
 
     it("takes a restored row off the list before the restore has answered", async () => {

@@ -8,6 +8,18 @@ import { cn } from "@/lib/utils";
 import DrivePlanCard, { type DrivePlanAction, type DrivePlanCardProps } from "./DrivePlanCard";
 
 /**
+ * The grid's columns for so many plans. Five plans fill a row of five or
+ * split three and two; auto-fit would leave the last one alone on a second
+ * row at a laptop's width. The loading cards use it too, so the page does
+ * not jump from one grid to another when the plans arrive.
+ */
+export function plansGridColumns(count: number): string {
+  return count === 5
+    ? "grid-cols-1 sm:grid-cols-2 [@media(min-width:1100px)]:grid-cols-3 [@media(min-width:1400px)]:grid-cols-5"
+    : "[grid-template-columns:repeat(auto-fit,minmax(200px,1fr))]";
+}
+
+/**
  * The row of plan cards, shared by the plans page and the empty Drive so
  * the two surfaces cannot draw the same plans two different ways. Wraps to
  * as many columns as fit at the card's minimum width.
@@ -41,15 +53,7 @@ const DrivePlansGrid: FC<{
   className,
 }) => (
   <div
-    className={cn(
-      "grid gap-3",
-      // Five plans fill a row of five or split three and two; auto-fit would
-      // leave the last one alone on a second row at a laptop's width.
-      plans.length === 5
-        ? "grid-cols-1 sm:grid-cols-2 [@media(min-width:1100px)]:grid-cols-3 [@media(min-width:1400px)]:grid-cols-5"
-        : "[grid-template-columns:repeat(auto-fit,minmax(200px,1fr))]",
-      className,
-    )}
+    className={cn("grid gap-3", plansGridColumns(plans.length), className)}
   >
     {plans.map((plan) => {
       const action = actionFor(plan);

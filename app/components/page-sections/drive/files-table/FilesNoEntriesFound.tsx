@@ -22,6 +22,8 @@ interface FilesNoEntriesFoundProps {
    *  plain "folder is empty" notice — no upload button, no drop target. */
   isRemoteView?: boolean;
   onStartSyncing?: () => void;
+  /** This folder's own Upload folder (the New menu's), offered beside Upload files when set. */
+  onUploadFolder?: () => void;
 }
 
 const FilesNoEntriesFound: React.FC<FilesNoEntriesFoundProps> = ({
@@ -30,6 +32,7 @@ const FilesNoEntriesFound: React.FC<FilesNoEntriesFoundProps> = ({
   isStorageFull = false,
   isRemoteView = false,
   onStartSyncing,
+  onUploadFolder,
 }) => {
   const router = useRouter();
   const { data: overview } = useStorageOverview();
@@ -85,7 +88,9 @@ const FilesNoEntriesFound: React.FC<FilesNoEntriesFoundProps> = ({
       : "Uploads are paused, your files stay available. Upgrade or free up space."
     : !isSyncPathConfigured
       ? "Choose a sync folder before uploading."
-      : "Upload files to get started.";
+      : onUploadFolder
+        ? "Upload files or a folder to get started."
+        : "Upload files to get started.";
 
   const buttonText = showStorageFullVariant
     ? isNoPlan
@@ -95,19 +100,36 @@ const FilesNoEntriesFound: React.FC<FilesNoEntriesFoundProps> = ({
       ? "Start syncing"
       : "Upload files";
 
+  // Upload folder sits beside Upload files only where uploading is what
+  // this state offers: not out of room, not before a sync folder is set up.
+  const offerFolder = Boolean(onUploadFolder) && !showStorageFullVariant && isSyncPathConfigured;
+
+  const primary = (
+    <Button
+      variant={showStorageFullVariant ? "primary" : "secondary"}
+      size="xs"
+      loading={isCheckingSyncPath}
+      onClick={handlePrimaryClick}
+    >
+      {buttonText}
+    </Button>
+  );
+
   return (
     <PlainState
       title={title}
       note={description}
       action={
-        <Button
-          variant={showStorageFullVariant ? "primary" : "secondary"}
-          size="xs"
-          loading={isCheckingSyncPath}
-          onClick={handlePrimaryClick}
-        >
-          {buttonText}
-        </Button>
+        offerFolder ? (
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            {primary}
+            <Button variant="secondary" size="xs" onClick={onUploadFolder}>
+              Upload folder
+            </Button>
+          </div>
+        ) : (
+          primary
+        )
       }
     />
   );

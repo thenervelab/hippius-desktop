@@ -25,7 +25,8 @@ interface AddLocalFolderDialogProps {
 /**
  * Sync a folder: choose one on this computer, by clicking or by dropping it
  * here, and add it as a drive. Only a folder can be dropped, and one at a
- * time (`useAddLocalFolder`).
+ * time (`useAddLocalFolder`). Why a folder could not be added is said here,
+ * under it, so the person can pick another one without losing the dialog.
  */
 export const AddLocalFolderDialog: React.FC<AddLocalFolderDialogProps> = ({
   open,
@@ -37,10 +38,11 @@ export const AddLocalFolderDialog: React.FC<AddLocalFolderDialogProps> = ({
   const {
     selectedPath,
     hostedBy,
+    error,
     isAdding,
     isDragging,
     showHcfsSetup,
-    setShowHcfsSetup,
+    handleHcfsSetupCancel,
     handleClearSelection,
     handleSelectFolder,
     handleAddFolder,
@@ -81,12 +83,17 @@ export const AddLocalFolderDialog: React.FC<AddLocalFolderDialogProps> = ({
           dragging={isDragging}
           disabled={isAdding}
         />
+        {error && (
+          <p role="alert" className="-mt-2 break-words text-body-04 text-drive-danger">
+            {error}
+          </p>
+        )}
         {hostedBy && <HostedRootNote host={hostedBy} />}
       </Dialog>
 
       <HcfsSetupDialog
         open={showHcfsSetup}
-        onClose={() => setShowHcfsSetup(false)}
+        onClose={handleHcfsSetupCancel}
         onComplete={handleHcfsSetupComplete}
         loading={isAdding}
       />

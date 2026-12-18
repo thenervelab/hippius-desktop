@@ -223,8 +223,19 @@ export function SettingLoadError({
   );
 }
 
-/** Where a row's words will be while it loads: a title bar over a line's. */
-function RowBones() {
+/**
+ * Where a row's words will be while it loads: a title bar over a line's, or
+ * with `titleOnly` the title alone, in a box as tall as a row with no line
+ * (its switch sets the height), so the group does not shrink when it loads.
+ */
+function RowBones({ titleOnly = false }: { titleOnly?: boolean }) {
+  if (titleOnly) {
+    return (
+      <div className="flex h-6 items-center">
+        <SkeletonBlock className="h-5 w-56 max-w-full" />
+      </div>
+    );
+  }
   return (
     <div className="flex flex-col gap-1.5">
       <SkeletonBlock className="h-5 w-56 max-w-full" />
@@ -242,12 +253,24 @@ export function SettingRowSkeleton({ label = "Loading" }: { label?: string }) {
   );
 }
 
-/** Where a group's rows will be while they load. */
-export function SettingRowsSkeleton({ rows = 1, label = "Loading" }: { rows?: number; label?: string }) {
+/**
+ * Where a group's rows will be while they load. `titleOnly` for a group whose
+ * rows have no line under the title (the emails), so the bones are as tall
+ * as the rows that replace them.
+ */
+export function SettingRowsSkeleton({
+  rows = 1,
+  label = "Loading",
+  titleOnly = false,
+}: {
+  rows?: number;
+  label?: string;
+  titleOnly?: boolean;
+}) {
   return (
     <div role="status" aria-busy="true" aria-label={label} className="flex flex-col gap-4">
       {Array.from({ length: rows }, (_, i) => (
-        <RowBones key={i} />
+        <RowBones key={i} titleOnly={titleOnly} />
       ))}
     </div>
   );

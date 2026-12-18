@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { refreshSharedWithMe, useSharedDriveRoles } from "@/app/lib/hooks/useSharedDriveRoles";
 import { useOwnedDriveSharing } from "@/app/lib/hooks/useOwnedDriveSharing";
@@ -76,8 +76,9 @@ const DRIVE_DOCS_URL = "https://docs.hippius.com/use/desktop/drive";
 
 interface DriveOnboardingProps {
   // Fired when a folder is added or a remote folder is synced. `newLabel`
-  // is the unique label of the newly added/synced folder; the parent uses
-  // it to auto-select that folder in the breadcrumb.
+  // is the unique label of a remote folder now synced here; the parent
+  // opens it. A folder added with Sync a folder sends none: the person
+  // stays on this list.
   onSyncStarted: (newLabel?: string) => void;
   // When provided, clicking an existing local folder card switches the
   // drive's active folder to that label instead of just showing actions.
@@ -202,6 +203,10 @@ const DriveOnboarding: React.FC<DriveOnboardingProps> = ({
   const [deleteConfirmInput, setDeleteConfirmInput] = useState("");
   const [isDeletingServer, setIsDeletingServer] = useState(false);
 
+  // Set once a list has been shown: reading it again (after a folder is
+  // added or removed, or the drives change elsewhere) updates the rows in
+  // place instead of putting the skeleton back over them.
+  const listShownRef = useRef(false);
   const loadFolders = useCallback(async (opts?: { silent?: boolean }) => {
     if (!polkadotAddress) {
       setIsLoading(false);
@@ -211,7 +216,7 @@ const DriveOnboarding: React.FC<DriveOnboardingProps> = ({
     try {
       // `silent` refreshes (the during-sync poll) must NOT toggle isLoading or
       // the folder list flashes its skeleton on every poll.
-      if (!opts?.silent) setIsLoading(true);
+      if (!opts?.silent && !listShownRef.current) setIsLoading(true);
 
       // Single Rust call: fetches local + remote folders, joins data, determines status
       const { local: localFolders, remote: remoteFoldersData, remoteFailed } =
@@ -220,6 +225,7 @@ const DriveOnboarding: React.FC<DriveOnboardingProps> = ({
       setSyncFolders(localFolders);
       setRemoteFolders(remoteFoldersData);
       setLoadFailed(remoteFailed);
+      listShownRef.current = true;
     } catch (error) {
       console.error("Failed to load folders:", error);
       setLoadFailed(true);
@@ -247,16 +253,14 @@ const DriveOnboarding: React.FC<DriveOnboardingProps> = ({
     }
   }, [syncPathRefreshTrigger, loadFolders]);
 
-  // After a successful add, refresh folders + signal parent. Forwarding
-  // the new label lets DriveContainer auto-select the freshly added
-  // folder in its breadcrumb.
-  const handleAddSuccess = useCallback(
-    (newLabel?: string) => {
-      loadFolders();
-      onSyncStarted(newLabel);
-    },
-    [loadFolders, onSyncStarted],
-  );
+  // After a successful add, refresh folders + signal parent. The person
+  // stays on this list, where the new drive's row shows it syncing, as
+  // from every other Sync a folder; the toast's Open goes into it. So no
+  // label goes up: with one, the parent would open the drive.
+  const handleAddSuccess = useCallback(() => {
+    loadFolders();
+    onSyncStarted();
+  }, [loadFolders, onSyncStarted]);
 
   // ── Local folder actions ──────────────────────────────────────────────
 
@@ -646,7 +650,8 @@ const DriveOnboarding: React.FC<DriveOnboardingProps> = ({
             /* Add puts something INTO a drive, so it waits for there to be
                one; Sync a folder sets a drive up. */
             <>
-              {folderRows.length > 0 && (
+              {/* Also while the list loads, so the header does not shift when it arrives. */}
+              {(isLoading || folderRows.length > 0) && (
                 <NewMenu align="end" sync={false}>
                   <Button variant="secondary" size="xs">
                     + Add

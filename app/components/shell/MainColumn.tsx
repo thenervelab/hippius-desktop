@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { useAtomValue } from "jotai";
 import cn from "@/app/lib/utils/cn";
-import { sidebarCollapsedAtom } from "@/components/sidebar/sideBarAtoms";
+import { shellSidebarCollapsedAtom } from "@/components/sidebar/sideBarAtoms";
 import { RAIL_ML, RAIL_WIDTH_CSS, SIDEBAR_ML, SIDEBAR_WIDTH_CSS } from "./sidebarWidth";
 
 /**
@@ -30,7 +30,7 @@ const useIsomorphicLayoutEffect =
  * sidebar collapses.
  */
 export default function MainColumn({ children }: { children: React.ReactNode }) {
-  const collapsed = useAtomValue(sidebarCollapsedAtom);
+  const collapsed = useAtomValue(shellSidebarCollapsedAtom);
   const columnRef = useRef<HTMLDivElement>(null);
   const prevCollapsed = useRef(collapsed);
 

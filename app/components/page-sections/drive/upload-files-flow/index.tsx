@@ -1,7 +1,7 @@
 // Unified file upload flow component — handles both root-level uploads and folder-targeted uploads.
 import { FC, useState, useEffect, useCallback } from "react";
 import { errorMessage } from "@/lib/utils/errorUtils";
-import useFilesUpload from "@/lib/hooks/useFilesUpload";
+import useFilesUpload, { uploadingMessage } from "@/lib/hooks/useFilesUpload";
 import { Button, ProgressBar } from "@/components/ui";
 import IconButton from "@/components/ui/IconButton";
 import MiddleTruncatedName from "@/components/ui/MiddleTruncatedName";
@@ -17,8 +17,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { formatDisplayName } from "@/lib/utils/fileTypeUtils";
 import SyncFolderSelect from "@/components/ui/SyncFolderSelect";
-import { uploadFilesToRemoteFolder } from "@/app/lib/tauri/remoteUpload";
-import { reportRemoteUploadOutcome } from "@/app/lib/remote-upload/reportOutcome";
+import { uploadPathsToRemoteFolder } from "@/app/lib/hooks/useRemoteUploadActions";
 import { useWalletAuth } from "@/app/lib/wallet-auth-context";
 import { getPrivateSyncPath } from "@/lib/utils/syncPathUtils";
 import { useCreditCheck } from "@/lib/hooks/useCreditCheck";
@@ -80,6 +79,8 @@ const UploadFilesFlow: FC<UploadFilesFlowProps> = (props) => {
   // A drive that is not synced here has no local folder to drop into, so
   // the files are posted to the server instead.
   const [selectedIsRemote, setSelectedIsRemote] = useState(false);
+  // The chosen drive's name as the lists show it, for the upload toast.
+  const [selectedDriveName, setSelectedDriveName] = useState<string | null>(null);
 
   // Root-mode hooks
   const queryClient = useAtomValue(queryClientAtom);
@@ -187,14 +188,11 @@ const UploadFilesFlow: FC<UploadFilesFlowProps> = (props) => {
     // in the hook a no-op and leaves the toast stacked when the next
     // upload starts.
     const toastId = UPLOAD_PROCESSING_TOAST_ID;
-    toast.loading(`Preparing ${firstFileName} for upload...`, { id: toastId });
+    const driveName = selectedDriveName ?? undefined;
+    toast.loading(uploadingMessage(firstFileName, driveName), { id: toastId });
 
     try {
       const filePaths = files.map((file) => file.path);
-
-      toast.loading(`Adding ${firstFileName} to sync folder\u2026`, {
-        id: toastId,
-      });
 
       props.reset();
       // The next upload from outside a drive opens on this one.
@@ -203,19 +201,22 @@ const UploadFilesFlow: FC<UploadFilesFlowProps> = (props) => {
       if (selectedIsRemote && selectedFolderLabel) {
         // Straight to the server: there is no sync root to copy into, and
         // the sync widget shows the rows the same way it does for a
-        // remote upload started from inside the folder.
+        // remote upload started from inside the folder. The remote buttons'
+        // own code, so a drive shared with this account (its label names
+        // the owner) goes to its owner's namespace, and a full plan opens
+        // the plans dialog.
         toast.dismiss(toastId);
-        const failures = await uploadFilesToRemoteFolder(
-          polkadotAddress as string,
-          selectedFolderLabel,
-          filePaths,
-        );
-        reportRemoteUploadOutcome(filePaths.length, failures);
+        await uploadPathsToRemoteFolder({
+          account: polkadotAddress as string,
+          label: selectedFolderLabel,
+          paths: filePaths,
+          onStorageFull: () => setInsufficient("file-upload"),
+        });
         setIsUploading(false);
         return;
       }
 
-      upload(filePaths, { toastId }, selectedSyncPath ?? undefined);
+      upload(filePaths, { toastId, driveName }, selectedSyncPath ?? undefined);
     } catch (error) {
       console.error("Error preparing files:", error);
       toast.error(
@@ -255,8 +256,9 @@ const UploadFilesFlow: FC<UploadFilesFlowProps> = (props) => {
     // (handled in `useUploadProcessing`). `duration: Infinity` keeps
     // it visible across the disk-copy + encryption + sync-prep window.
     const loadingToastId = UPLOAD_PROCESSING_TOAST_ID;
+    const into = props.subfolder?.split("/").filter(Boolean).pop() ?? props.folderName;
     toast.loading(
-      fileCount === 1 ? "Adding file..." : `Adding ${fileCount} files...`,
+      uploadingMessage(fileCount === 1 ? formatDisplayName(files[0].name) : `${fileCount} files`, into),
       { id: loadingToastId, duration: Infinity, closeButton: true },
     );
 
@@ -370,10 +372,11 @@ const UploadFilesFlow: FC<UploadFilesFlowProps> = (props) => {
           // Files can go straight to a drive this computer does not sync,
           // so those drives are real destinations here.
           includeRemote
-          onChange={(label, path, remote) => {
+          onChange={(label, path, remote, name) => {
             setSelectedFolderLabel(label);
             setSelectedSyncPath(path);
             setSelectedIsRemote(remote);
+            setSelectedDriveName(name ?? null);
           }}
         />
       )}

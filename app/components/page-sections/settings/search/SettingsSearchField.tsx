@@ -1,15 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useAtom } from "jotai";
 import { Search, X } from "lucide-react";
 
 import cn from "@/app/lib/utils/cn";
 import { isMacPlatform } from "@/app/lib/utils/isMacPlatform";
-import { RAIL_GLASS, RAIL_LABEL, RAIL_LABELS, RAIL_TILE } from "@/components/sidebar/RailTile";
 import { isOtherModalOpen } from "@/components/sidebar/isOtherModalOpen";
 import SearchShortcutHint from "@/components/sidebar/SearchShortcutHint";
-import { sidebarCollapsedAtom } from "@/components/sidebar/sideBarAtoms";
 import { SETTINGS_SEARCH_RESULTS_ID, settingsSearchOptionId, useSettingsSearch } from "./settingsSearchState";
 
 /** The field's glass, the Back button's above it. */
@@ -37,17 +34,12 @@ export function isSettingsSearchShortcut(
  *
  * A combobox: the arrow keys move through the results without leaving the
  * field, Enter opens the one marked, Escape clears the field (then leaves
- * it). Cmd or Ctrl and K comes here from anywhere in Settings. On the collapsed
- * rail it is a Search tile that unfolds the sidebar onto the field.
+ * it). Cmd or Ctrl and K comes here from anywhere in Settings.
  */
 export default function SettingsSearchField() {
   const search = useSettingsSearch();
-  const [collapsed, setCollapsed] = useAtom(sidebarCollapsedAtom);
   const inputRef = useRef<HTMLInputElement>(null);
   const [mac] = useState(isMacPlatform);
-  // Set while the sidebar unfolds for the shortcut or the button: the field
-  // is drawn on the next render, then takes the focus.
-  const [focusOnOpen, setFocusOnOpen] = useState(false);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -55,45 +47,16 @@ export default function SettingsSearchField() {
       // Over a dialog the field would take the keys from it.
       if (isOtherModalOpen(document)) return;
       event.preventDefault();
-      if (inputRef.current) {
-        inputRef.current.focus();
-        inputRef.current.select();
-      } else {
-        setCollapsed(false);
-        setFocusOnOpen(true);
-      }
+      inputRef.current?.focus();
+      inputRef.current?.select();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [mac, setCollapsed]);
+  }, [mac]);
 
   // Leaving Settings ends the search: coming back opens a section, not old results.
   const { clear } = search;
   useEffect(() => () => clear(), [clear]);
-
-  useEffect(() => {
-    if (!focusOnOpen || collapsed) return;
-    inputRef.current?.focus();
-    setFocusOnOpen(false);
-  }, [focusOnOpen, collapsed]);
-
-  if (collapsed) {
-    // A rail tile under Back, the same glass: it opens the sidebar on the field.
-    return (
-      <button
-        type="button"
-        aria-label="Search settings"
-        onClick={() => {
-          setCollapsed(false);
-          setFocusOnOpen(true);
-        }}
-        className={cn(RAIL_TILE, RAIL_GLASS, "text-drive-text")}
-      >
-        <Search aria-hidden className="size-[18px] shrink-0 opacity-70" strokeWidth={2} />
-        <span className={cn(RAIL_LABEL, "opacity-70")}>{RAIL_LABELS.search}</span>
-      </button>
-    );
-  }
 
   const { query, setQuery, searching, hits, active, setActive, open } = search;
   const activeHit = active >= 0 ? hits[active] : undefined;

@@ -322,6 +322,9 @@ const DriveContent: FC<DriveContentProps> = ({
             isStorageFull={isStorageFull}
             isRemoteView={isRemoteView}
             onStartSyncing={onSyncPathConfigured}
+            // The New menu's Upload folder for this folder; none where it
+            // takes no files (a Viewer's drive).
+            onUploadFolder={readOnly ? undefined : contextActions.onUploadFolder}
           />
           {/* An account with no files and no plan is offered the plans right
               here. The component decides that for itself and renders nothing
