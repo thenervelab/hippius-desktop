@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import "@testing-library/jest-dom";
 
 const listing = vi.hoisted(() => vi.fn());
+const toastError = vi.hoisted(() => vi.fn());
 const push = vi.hoisted(() => vi.fn());
 
 vi.mock("@/app/lib/tauri/syncFolders", () => ({ fetchSyncFoldersWithStats: listing }));
@@ -18,6 +19,7 @@ vi.mock("@/app/lib/hooks/useSharedDriveRoles", () => ({
 vi.mock("@/app/lib/hooks/useRefreshWhileSyncing", () => ({ useRefreshWhileSyncing: () => {} }));
 vi.mock("@/components/page-sections/drive/StarMark", () => ({ DriveStarMark: () => null }));
 vi.mock("../AddLocalFolderDialog", () => ({ AddLocalFolderDialog: () => null }));
+vi.mock("sonner", () => ({ toast: { error: toastError, success: vi.fn(), info: vi.fn(), warning: vi.fn() } }));
 
 import MultiFolderSyncManager from "../MultiFolderSyncManager";
 
@@ -38,6 +40,7 @@ const menuOf = async (name: string) => {
 
 beforeEach(() => {
   push.mockReset();
+  toastError.mockReset();
   listing.mockReset();
   listing.mockResolvedValue({ local: [OWN, SHARED], remote: [CLOUD], remoteFailed: false });
 });
@@ -81,5 +84,14 @@ describe("Settings, Synced folders", () => {
     show();
     expect(await screen.findByRole("button", { name: "Open Work" })).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  // The list says it could not load, with Try again; no toast says it twice.
+  it("says a failed read once, in the list", async () => {
+    listing.mockRejectedValue({ kind: "Network", message: "connection refused" });
+    show();
+    expect(await screen.findByText("Couldn't load your drives right now.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+    expect(toastError).not.toHaveBeenCalled();
   });
 });

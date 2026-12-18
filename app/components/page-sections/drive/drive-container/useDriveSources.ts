@@ -96,8 +96,10 @@ export function useDriveHeaderStats({
   // Label is "Drive size:" vs "Total Storage:" — see `storageLabel` above.
   const formattedStorageSize = useMemo(() => {
     if (activeSyncFolderLabel) {
+      // Not read yet: no figure, rather than a "0 B" that says the drive is empty.
+      if (regularFilesData == null) return STATS_UNAVAILABLE;
       const bytes =
-        regularFilesData?.labelStats?.[activeSyncFolderLabel]?.totalBytes ?? 0;
+        regularFilesData.labelStats?.[activeSyncFolderLabel]?.totalBytes ?? 0;
       return formatBytes(bytes, 2);
     }
 
@@ -112,7 +114,7 @@ export function useDriveHeaderStats({
     return "0 B";
   }, [
     activeSyncFolderLabel,
-    regularFilesData?.labelStats,
+    regularFilesData,
     remoteStorageStats,
     driveStatsFailed,
   ]);
@@ -126,9 +128,8 @@ export function useDriveHeaderStats({
   // so they can see how a filtered result compares to the whole drive.
   const displayedFileCount = useMemo(() => {
     if (activeSyncFolderLabel) {
-      return (
-        regularFilesData?.labelStats?.[activeSyncFolderLabel]?.fileCount ?? 0
-      );
+      if (regularFilesData == null) return STATS_UNAVAILABLE;
+      return regularFilesData.labelStats?.[activeSyncFolderLabel]?.fileCount ?? 0;
     }
 
     if (remoteFileCount !== undefined) {
@@ -143,7 +144,7 @@ export function useDriveHeaderStats({
   }, [
     activeSyncFolderLabel,
     remoteFileCount,
-    regularFilesData?.labelStats,
+    regularFilesData,
     driveStatsFailed,
   ]);
 
