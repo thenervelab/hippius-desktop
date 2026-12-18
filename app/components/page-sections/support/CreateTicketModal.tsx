@@ -17,6 +17,7 @@ import { cn } from "@/lib/utils";
 import { getFilePartsFromFileName } from "@/app/lib/utils/getFilePartsFromFileName";
 import { toast } from "sonner";
 import { pickTicketAttachment, type PickedAttachment } from "@/app/lib/tauri/support";
+import { TICKET_ATTACHMENT_HINT } from "@/app/lib/ticketAttachmentHint";
 import { errorMessage } from "@/app/lib/utils/errorUtils";
 import { ticketCategories } from "./ticketCategories";
 
@@ -38,6 +39,16 @@ type Props = {
   isLoading?: boolean;
   // The last send was refused by a security check in front of the API.
   blocked?: boolean;
+  /**
+   * The ticket was created but its file was not attached, and why. The form
+   * is then done: only the file can be tried again or removed.
+   */
+  attachmentFailure?: string | null;
+  /** Whether Try again can reach the ticket's message. */
+  canRetryAttachment?: boolean;
+  onRetryAttachment?: () => void;
+  /** Close, leaving the created ticket without the file. */
+  onSkipAttachment?: () => void;
 };
 
 const severities: Array<{
@@ -77,7 +88,22 @@ const truncateFilename = (rawName: string): string => {
 };
 
 const CreateTicketModal = forwardRef<CreateTicketModalRef, Props>(
-  ({ open, onClose, onSubmit, isLoading = false, blocked = false }, ref) => {
+  (
+    {
+      open,
+      onClose,
+      onSubmit,
+      isLoading = false,
+      blocked = false,
+      attachmentFailure = null,
+      canRetryAttachment = false,
+      onRetryAttachment,
+      onSkipAttachment,
+    },
+    ref
+  ) => {
+    const created = attachmentFailure != null;
+    const formDisabled = isLoading || created;
     const [subject, setSubject] = useState("");
     const [category, setCategory] = useState("");
     const [severity, setSeverity] = useState<CreateTicketData["priority"] | "">(
@@ -118,9 +144,10 @@ const CreateTicketModal = forwardRef<CreateTicketModalRef, Props>(
     };
 
     const handlePickAttachment = async () => {
-      if (isLoading) return;
+      if (formDisabled) return;
       // The native picker only offers what the support API accepts (images,
-      // PDF, text, up to 5 MB); Rust refuses anything else with its own line.
+      // PDF, text); Rust refuses anything else, and anything but a photo over
+      // 1 MB, with its own line. A larger photo is made smaller when sent.
       try {
         const selected = await pickTicketAttachment();
         if (selected) setAttachment(selected);
@@ -138,6 +165,10 @@ const CreateTicketModal = forwardRef<CreateTicketModalRef, Props>(
     const handleClose = () => {
       // Not while it is being sent: if that fails, what was typed is kept.
       if (isLoading) return;
+      if (created) {
+        onSkipAttachment?.();
+        return;
+      }
       resetForm();
       onClose();
     };
@@ -161,17 +192,19 @@ const CreateTicketModal = forwardRef<CreateTicketModalRef, Props>(
               onClick={handleClose}
               disabled={isLoading}
             >
-              Cancel
+              {created ? "Done" : "Cancel"}
             </Button>
-            <Button
-              type="button"
-              variant="primary"
-              size="xs"
-              onClick={handleSubmit}
-              disabled={isSubmitDisabled}
-            >
-              {isLoading ? "Submitting..." : "Submit ticket"}
-            </Button>
+            {created ? null : (
+              <Button
+                type="button"
+                variant="primary"
+                size="xs"
+                onClick={handleSubmit}
+                disabled={isSubmitDisabled}
+              >
+                {isLoading ? "Submitting..." : "Submit ticket"}
+              </Button>
+            )}
           </>
         }
       >
@@ -183,7 +216,7 @@ const CreateTicketModal = forwardRef<CreateTicketModalRef, Props>(
             value={subject}
             onChange={(e) => setSubject(e.target.value)}
             placeholder="Choose a subject for this ticket"
-            disabled={isLoading}
+            disabled={formDisabled}
           />
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -198,7 +231,7 @@ const CreateTicketModal = forwardRef<CreateTicketModalRef, Props>(
                 onValueChange={setCategory}
                 options={ticketCategories}
                 placeholder="Choose category"
-                disabled={isLoading}
+                disabled={formDisabled}
                 ariaLabel="Category"
               />
             </div>
@@ -216,7 +249,7 @@ const CreateTicketModal = forwardRef<CreateTicketModalRef, Props>(
                 }
                 options={severities}
                 placeholder="Choose priority"
-                disabled={isLoading}
+                disabled={formDisabled}
                 ariaLabel="Priority"
               />
             </div>
@@ -230,7 +263,7 @@ const CreateTicketModal = forwardRef<CreateTicketModalRef, Props>(
               className={cn(
                 inputFieldCompactShellClassName,
                 "h-auto min-h-[110px] items-start rounded-panel px-2 py-2",
-                isLoading && "cursor-not-allowed opacity-60",
+                formDisabled && "cursor-not-allowed opacity-60",
               )}
             >
               <textarea
@@ -239,7 +272,7 @@ const CreateTicketModal = forwardRef<CreateTicketModalRef, Props>(
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="Describe the issue you are facing"
                 rows={4}
-                disabled={isLoading}
+                disabled={formDisabled}
                 className={cn(
                   inputFieldCompactControlClassName,
                   "h-auto min-h-[90px] resize-none",
@@ -250,20 +283,27 @@ const CreateTicketModal = forwardRef<CreateTicketModalRef, Props>(
 
           {/* Tauri-native file picker: a quiet row with the upload icon on
               the right, swapped for a trash icon once a file is attached. */}
+          {created ? (
+            <p className="text-body-03 text-drive-text">
+              Your ticket was created, but the file wasn&apos;t attached.
+            </p>
+          ) : null}
           <button
             type="button"
             onClick={handlePickAttachment}
-            disabled={isLoading}
+            disabled={formDisabled}
             className={cn(
               "flex h-[38px] w-full items-center justify-between rounded-panel bg-drive-muted px-2 text-drive-text-menu transition-colors hover:bg-drive-nav-active focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent/40",
-              isLoading && "pointer-events-none opacity-60",
+              formDisabled && "pointer-events-none",
+              isLoading && "opacity-60",
+              created && "ring-1 ring-drive-danger/40",
             )}
           >
             <span className="min-w-0 flex-1 truncate text-left text-body-03">
               {attachment ? truncateFilename(attachment.name) : "Attach a file"}
             </span>
 
-            {attachment ? (
+            {attachment && !created ? (
               <span
                 role="button"
                 tabIndex={0}
@@ -282,19 +322,48 @@ const CreateTicketModal = forwardRef<CreateTicketModalRef, Props>(
               <DocumentUpload className="ml-3 size-4 shrink-0 text-drive-text-muted" />
             )}
           </button>
+          {created ? (
+            <div className="-mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+              <p role="alert" className="min-w-0 flex-1 text-body-04 text-drive-danger">
+                {attachmentFailure}
+              </p>
+              <div className="flex shrink-0 gap-3">
+                {canRetryAttachment ? (
+                  <button
+                    type="button"
+                    onClick={onRetryAttachment}
+                    disabled={isLoading}
+                    className="text-body-04 font-medium text-drive-accent hover:underline disabled:opacity-50"
+                  >
+                    Try again
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={onSkipAttachment}
+                  disabled={isLoading}
+                  className="text-body-04 font-medium text-drive-text-muted hover:underline disabled:opacity-50"
+                >
+                  Remove
+                </button>
+              </div>
+            </div>
+          ) : (
+            <p className="-mt-1 text-body-04 text-drive-text-muted">{TICKET_ATTACHMENT_HINT}</p>
+          )}
 
           {/* Consent for sending logs. Default on; the backend redacts secrets
               (mnemonics, tokens, keys) before the bundle is uploaded. */}
           <div
             className="flex cursor-pointer items-start gap-2.5"
             onClick={() => {
-              if (!isLoading) setIncludeLogs((on) => !on);
+              if (!formDisabled) setIncludeLogs((on) => !on);
             }}
           >
             <Checkbox
               checked={includeLogs}
               onChange={() => setIncludeLogs((on) => !on)}
-              disabled={isLoading}
+              disabled={formDisabled}
               size="md"
               ariaLabel="Include application logs"
               className="mt-0.5"

@@ -33,6 +33,7 @@ import useUploadTicketAttachment from "@/app/lib/hooks/useUploadTicketAttachment
 import { Refresh3, LinkChain } from "@/components/ui/icons";
 import SendMessage from "@/components/ui/icons/SendMessage";
 import { pickTicketAttachment, type PickedAttachment } from "@/app/lib/tauri/support";
+import { TICKET_ATTACHMENT_HINT } from "@/app/lib/ticketAttachmentHint";
 
 interface TicketMessagesDialogProps {
   open: boolean;
@@ -116,11 +117,24 @@ const getInlineStatus = (status: string): InlineStatusConfig => {
   }
 };
 
+/**
+ * A file picked for a reply. One being sent is `uploading`; one whose upload
+ * failed stays `failed`, with why and the message it belongs to, so it can be
+ * tried again there or removed. It is never dropped in silence.
+ */
+interface DraftAttachment extends PickedAttachment {
+  status?: "uploading" | "failed";
+  error?: string;
+  messageId?: string;
+}
+
 /** A reply being written: its text and the files picked for it. */
 interface Draft {
   text: string;
-  attachments: PickedAttachment[];
+  attachments: DraftAttachment[];
 }
+
+const ATTACH_FAILED = "The file couldn't be attached. Try again.";
 
 const EMPTY_DRAFT: Draft = { text: "", attachments: [] };
 
@@ -206,15 +220,50 @@ const TicketMessagesDialog: React.FC<TicketMessagesDialogProps> = ({
     return () => clearTimeout(timer);
   }, [open]);
 
+  /** Change one picked file of `ticketId`'s draft. */
+  const changeAttachment = (
+    ticketId: number,
+    token: string,
+    change: Partial<DraftAttachment> | null,
+  ) =>
+    changeDraft(ticketId, (draft) => ({
+      ...draft,
+      attachments: change
+        ? draft.attachments.map((att) => (att.token === token ? { ...att, ...change } : att))
+        : draft.attachments.filter((att) => att.token !== token),
+    }));
+
+  /** Send one picked file to `messageId`; it leaves the draft once sent. */
+  const sendAttachment = async (ticketId: number, att: DraftAttachment, messageId: string) => {
+    changeAttachment(ticketId, att.token, { status: "uploading", error: undefined, messageId });
+    try {
+      await uploadAttachment({
+        ticket_id: ticketId.toString(),
+        message_id: messageId,
+        attachment: att.token,
+      });
+      changeAttachment(ticketId, att.token, null);
+      return true;
+    } catch (uploadError) {
+      changeAttachment(ticketId, att.token, {
+        status: "failed",
+        error: plainErrorMessage(uploadError, ATTACH_FAILED),
+      });
+      return false;
+    }
+  };
+
   const handleSendMessage = async () => {
     if (!messageText.trim() || !ticket) return;
 
     const currentText = messageText.trim();
-    const currentAttachments = attachments;
+    // Files not sent yet; a failed one stays with the message it was for.
+    const toSend = attachments.filter((att) => !att.status);
     // The answer belongs to this ticket, also when another is open by then.
     const ticketId = ticket.id;
 
-    changeDraft(ticketId, () => EMPTY_DRAFT);
+    // The text clears at once; the files stay listed until each is sent.
+    changeDraft(ticketId, (draft) => ({ ...draft, text: "" }));
 
     try {
       const newMessage = await postMessage({
@@ -223,29 +272,28 @@ const TicketMessagesDialog: React.FC<TicketMessagesDialogProps> = ({
         body: currentText,
       });
 
-      if (currentAttachments.length > 0 && newMessage?.id) {
+      let failed = 0;
+      if (toSend.length > 0 && newMessage?.id) {
         setIsUploadingAttachments(true);
-
         try {
-          await Promise.all(
-            currentAttachments.map((att) =>
-              uploadAttachment({
-                ticket_id: ticketId.toString(),
-                message_id: newMessage.id.toString(),
-                attachment: att.token,
-              })
-            )
+          const sent = await Promise.all(
+            toSend.map((att) => sendAttachment(ticketId, att, newMessage.id.toString()))
           );
-        } catch (uploadError) {
-          toast.error(
-            plainErrorMessage(uploadError, "The file could not be attached.")
-          );
+          failed = sent.filter((ok) => !ok).length;
         } finally {
           setIsUploadingAttachments(false);
         }
       }
 
-      toast.success("Message sent successfully!");
+      if (failed > 0) {
+        toast.error(
+          failed === 1
+            ? "Your message was sent, but a file wasn't attached."
+            : "Your message was sent, but some files weren't attached."
+        );
+      } else {
+        toast.success("Message sent successfully!");
+      }
 
       await refetch();
 
@@ -253,9 +301,10 @@ const TicketMessagesDialog: React.FC<TicketMessagesDialogProps> = ({
         scrollToBottom();
       }, 50);
     } catch (error) {
+      // The files were never sent and are still in the draft.
       changeDraft(ticketId, (draft) => ({
+        ...draft,
         text: draft.text || currentText,
-        attachments: [...currentAttachments, ...draft.attachments],
       }));
       toast.error(
         isRequestBlocked(error)
@@ -272,12 +321,16 @@ const TicketMessagesDialog: React.FC<TicketMessagesDialogProps> = ({
     }
   };
 
-  const handleRemoveAttachment = (index: number) => {
+  const handleRemoveAttachment = (token: string) => {
     if (!ticket) return;
-    changeDraft(ticket.id, (draft) => ({
-      ...draft,
-      attachments: draft.attachments.filter((_, i) => i !== index),
-    }));
+    changeAttachment(ticket.id, token, null);
+  };
+
+  const handleRetryAttachment = async (att: DraftAttachment) => {
+    if (!ticket || !att.messageId) return;
+    if (await sendAttachment(ticket.id, att, att.messageId)) {
+      await refetch();
+    }
   };
 
   const handleAttachClick = async () => {
@@ -426,27 +479,71 @@ const TicketMessagesDialog: React.FC<TicketMessagesDialogProps> = ({
 
       <div className="flex flex-col gap-2 shrink-0 border-t border-drive-border px-6 py-3">
         {attachments.length > 0 ? (
-          <div className="flex flex-wrap gap-2">
-            {attachments.map((att, index) => (
-              <div
-                key={`${att.name}-${index}`}
-                className="flex items-center gap-2 rounded-lg border border-drive-border bg-drive-surface px-2 py-1"
-              >
-                <span className="max-w-[220px] truncate text-body-04 text-drive-text">
-                  {att.name}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => handleRemoveAttachment(index)}
-                  disabled={inputDisabled}
-                  className="text-drive-text-muted transition-colors hover:text-drive-text disabled:opacity-50"
-                  aria-label={`Remove ${att.name}`}
+          <ul className="flex flex-col gap-1.5" aria-label="Attachments">
+            {attachments.map((att) => {
+              const failed = att.status === "failed";
+              return (
+                <li
+                  key={att.token}
+                  className={cn(
+                    "rounded-lg border bg-drive-surface px-2 py-1",
+                    failed ? "border-drive-danger/30" : "border-drive-border",
+                  )}
                 >
-                  <X className="size-3" />
-                </button>
-              </div>
-            ))}
-          </div>
+                  <div className="flex min-w-0 items-center gap-2">
+                    {att.status === "uploading" ? (
+                      <Loader2 className="size-3 shrink-0 animate-spin text-drive-text-muted" aria-hidden />
+                    ) : null}
+                    <span className="min-w-0 flex-1 truncate text-body-04 text-drive-text">
+                      {att.name}
+                    </span>
+                    {att.status === "uploading" ? (
+                      <span className="shrink-0 text-body-04 text-drive-text-muted">Sending</span>
+                    ) : null}
+                    {!att.status ? (
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveAttachment(att.token)}
+                        disabled={inputDisabled}
+                        className="shrink-0 text-drive-text-muted transition-colors hover:text-drive-text disabled:opacity-50"
+                        aria-label={`Remove ${att.name}`}
+                      >
+                        <X className="size-3" />
+                      </button>
+                    ) : null}
+                  </div>
+                  {failed ? (
+                    <div className="mt-0.5 flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+                      <p role="alert" className="min-w-0 flex-1 text-body-04 text-drive-danger">
+                        Not attached. {att.error}
+                      </p>
+                      <div className="flex shrink-0 gap-3">
+                        <button
+                          type="button"
+                          onClick={() => handleRetryAttachment(att)}
+                          disabled={inputDisabled}
+                          className="text-body-04 font-medium text-drive-accent hover:underline disabled:opacity-50"
+                        >
+                          Try again
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveAttachment(att.token)}
+                          className="text-body-04 font-medium text-drive-text-muted hover:underline"
+                          aria-label={`Remove ${att.name}`}
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    </div>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+        ) : null}
+        {attachments.length > 0 ? (
+          <p className="text-body-04 text-drive-text-muted">{TICKET_ATTACHMENT_HINT}</p>
         ) : null}
 
         <div className="flex min-h-[36px] items-center gap-2 rounded-field border border-drive-border bg-drive-surface px-3 py-2 shadow-inset-bevel focus-within:border-drive-accent">
@@ -470,6 +567,7 @@ const TicketMessagesDialog: React.FC<TicketMessagesDialogProps> = ({
             className="inline-flex shrink-0 items-center justify-center text-drive-text-muted transition-colors hover:text-drive-text disabled:cursor-not-allowed disabled:opacity-50"
             disabled={inputDisabled}
             aria-label="Attach files"
+            title={TICKET_ATTACHMENT_HINT}
           >
             <LinkChain className="size-4" />
           </button>
