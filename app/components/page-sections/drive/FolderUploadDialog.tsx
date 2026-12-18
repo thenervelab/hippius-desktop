@@ -33,6 +33,7 @@ import {
 } from "@/lib/utils/userPreferencesDb";
 import { useCreditCheck } from "@/lib/hooks/useCreditCheck";
 import { useClaimOsDrops } from "@/app/lib/drive/useOsDropTarget";
+import { rememberUploadDrive } from "@/app/lib/drive/lastUploadDrive";
 
 type Props = {
   open: boolean;
@@ -73,6 +74,12 @@ export default function FolderUploadDialog({
     defaultFolderLabel ?? null,
   );
   const [selectedSyncPath, setSelectedSyncPath] = useState<string | null>(null);
+  // This dialog stays mounted between uploads (OsDropHost keeps one), so the
+  // drive it opens on is set again each time it opens: the state above only
+  // read the first `defaultFolderLabel` it was given.
+  useEffect(() => {
+    if (open) setSelectedFolderLabel(defaultFolderLabel ?? null);
+  }, [open, defaultFolderLabel]);
   // A drive that is not synced here has no sync root to copy into, so the
   // folder is walked and posted to the server instead.
   const [selectedIsRemote, setSelectedIsRemote] = useState(false);
@@ -209,6 +216,7 @@ export default function FolderUploadDialog({
     }
 
     setIsSubmitting(true);
+    rememberUploadDrive(polkadotAddress, selectedFolderLabel);
     handleClose();
 
     try {
