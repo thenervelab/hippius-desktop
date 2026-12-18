@@ -17,6 +17,7 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 
 ### Added
 
+- **One "+ New".** The big blue button in the top bar is gone; the sidebar's "+ New" is now the main action, in blue, and the rail's New tile matches. Press Cmd N (Ctrl N on Windows and Linux) to open its menu from any Drive page.
 - **Drop files on a folder to upload them into it.** Dragging files or a folder from your computer over a folder in My Drive lights that folder, and letting go puts them inside it, as on drive.hippius.com. Anywhere else in the folder they go into the folder that is open, as before.
 - **Open Drive on the web from the account menu.** The menu is laid out like the one on drive.hippius.com: who is signed in, Theme, Settings, Open Drive on the web, Check for updates, then Log Out. Your account address, with Copy and View on Hipstats, is now in Settings, Security.
 - **Sync a folder from the New menu.** The "+ New" menus in the top bar and the sidebar now offer Sync a folder, from any page.
@@ -868,6 +869,7 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 
 ### Fixed
 
+- **Photos attach to support tickets again.** A photo over 1 MB is made smaller before it is sent, and a file that could not be attached now stays in the reply with the reason and Try again, instead of disappearing.
 - **Sync a folder ends the same way from everywhere.** Once the folder is added you stay where you are, the new drive's row shows it syncing, and Open in the message takes you into it. A folder you picked before cancelling the drive password setup is no longer still picked the next time, a folder dropped on the tray popover no longer lands in the open dialog, and the folder picker is titled "Choose a folder to sync".
 - Pages no longer show wrong facts while they load: My Drive keeps your folders when the file list could not be read, a drive shows no "0 B" before its size is known, Storage & Plan says nothing about a payment method until your plan is read and lays out the plans as they will appear, and Synced folders says once, not twice, when it could not load. With Reduce motion on in your system settings, loading placeholders and entrances stand still.
 - **"Share with Hippius" in Finder turns on when another copy of Hippius is installed.** macOS lets only one copy of the app use the Finder extension; turning it on now moves it to the copy you are using, and if that is not possible the app names the other copy with a button to show it. When System Settings is needed, a button opens the right page for your version of macOS.

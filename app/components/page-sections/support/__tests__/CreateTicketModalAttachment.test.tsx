@@ -42,7 +42,7 @@ describe("CreateTicketModal attachment", () => {
   });
 
   it("says why a file cannot be attached, in Rust's words", async () => {
-    const message = "This file is over 5 MB.";
+    const message = "This file is over 1 MB. Attach a smaller file.";
     tauri.onInvoke("pick_ticket_attachment", () => {
       throw { kind: "Validation", message };
     });
@@ -79,5 +79,52 @@ describe("CreateTicketModal while a ticket is being sent", () => {
     expect(screen.getByLabelText("Subject")).toHaveProperty("value", "Photos do not sync");
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("CreateTicketModal when the ticket's file was not attached", () => {
+  it("says what it takes, and how large", () => {
+    render(<CreateTicketModal open onClose={() => {}} onSubmit={() => {}} />);
+    expect(screen.getByText(/PNG, JPEG, GIF, WebP, PDF or text, up to 1 MB/)).toBeTruthy();
+  });
+
+  it("stays open, says why, and offers Try again and Remove instead of a second ticket", () => {
+    const onRetryAttachment = vi.fn();
+    const onSkipAttachment = vi.fn();
+    const onSubmit = vi.fn();
+    render(
+      <CreateTicketModal
+        open
+        onClose={() => {}}
+        onSubmit={onSubmit}
+        attachmentFailure="This file is too large for the server. Attach a file under 1 MB."
+        canRetryAttachment
+        onRetryAttachment={onRetryAttachment}
+        onSkipAttachment={onSkipAttachment}
+      />,
+    );
+    expect(screen.getByText(/Your ticket was created, but the file wasn.t attached/)).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toContain("too large for the server");
+    expect(screen.queryByRole("button", { name: /submit ticket/i })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(onRetryAttachment).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    expect(onSkipAttachment).toHaveBeenCalledTimes(1);
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("offers only Remove when the ticket has no message to attach to", () => {
+    render(
+      <CreateTicketModal
+        open
+        onClose={() => {}}
+        onSubmit={() => {}}
+        attachmentFailure="The ticket has no message to attach this to."
+        onSkipAttachment={() => {}}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Remove" })).toBeTruthy();
   });
 });
