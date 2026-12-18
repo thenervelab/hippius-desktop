@@ -12,6 +12,7 @@ pub mod eligibility;
 pub mod golden_hippo;
 pub mod invoices;
 pub mod payment_link;
+pub mod payment_switch;
 pub mod queries;
 pub mod services_status;
 pub mod sharing_entitlement;

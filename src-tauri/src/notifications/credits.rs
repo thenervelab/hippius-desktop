@@ -800,6 +800,68 @@ pub async fn ensure_renewal_credits_notification(pool: &sqlx::SqlitePool, user_a
     Ok(())
 }
 
+/// The reminder for a payment switch whose step 2 is still to do, in the
+/// user's words: the plan ended, and how to get it back.
+pub fn payment_switch_notification_text(sw: &crate::billing::payment_switch::PaymentSwitch) -> (String, String) {
+    let with = match sw.to {
+        crate::billing::payment_switch::Funding::Card => "a card",
+        crate::billing::payment_switch::Funding::Credits => "Account Balance",
+    };
+    (
+        format!("Subscribe again to keep {}", sw.plan_name),
+        format!(
+            "Your {} plan has ended. Subscribe with {with} on Storage & Plan to get it back.",
+            sw.plan_name
+        ),
+    )
+}
+
+/// Raise the "step 2 is waiting" reminder once per switch, when the plan
+/// cancelled for a payment switch has ended without the new subscription.
+///
+/// Keyed on the switch's plan and start (`PaymentSwitchStep2-solo-<ms>`), so
+/// a later switch reminds again and this one never twice; like the renewal
+/// warning, a dismissed row still counts as raised.
+pub async fn ensure_payment_switch_notification(
+    pool: &sqlx::SqlitePool,
+    user_address: &str,
+    sw: &crate::billing::payment_switch::PaymentSwitch,
+) -> Result<(), AppError> {
+    let subtype = format!("PaymentSwitchStep2-{}-{}", sw.plan, sw.started_at);
+    let existing: Option<(i64,)> = sqlx::query_as(
+        "SELECT 1 FROM notifications \
+         WHERE user_address = ? AND notification_subtype = ? \
+         LIMIT 1",
+    )
+    .bind(user_address)
+    .bind(&subtype)
+    .fetch_optional(pool)
+    .await?;
+    if existing.is_some() {
+        return Ok(());
+    }
+    let (title, description) = payment_switch_notification_text(sw);
+    sqlx::query(
+        r"
+        INSERT INTO notifications (
+            user_address, notification_type, notification_subtype,
+            title_text, description, link_text, link,
+            is_unread, creation_time, is_deleted, release_notes
+        )
+        VALUES (?, 'Hippius', ?, ?, ?, 'View Billing', ?, 1, CAST(strftime('%s','now') * 1000 AS INTEGER), 0, NULL)
+        ",
+    )
+    .bind(user_address)
+    .bind(&subtype)
+    .bind(&title)
+    .bind(&description)
+    .bind(BILLING_LINK)
+    .execute(pool)
+    .await?;
+    tracing::info!(user_address = %user_address, "raised the payment switch reminder");
+    Ok(())
+}
+
 /// Insert a sync notification row. Returns the new row's `id`.
 ///
 /// Pure DB helper — no Tauri state dependency so integration tests can drive it

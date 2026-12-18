@@ -1,5 +1,6 @@
-// Switch payment: one write that moves renewals between the card and the
-// balance, with nothing charged, and a missing card said as what to do.
+// Switch payment, step 1: what the dialog says before anything is sent,
+// that Keep and the close button send nothing, and that the one button asks
+// Rust to cancel the plan once, never to move renewals in place.
 
 import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
@@ -9,81 +10,118 @@ import "@testing-library/jest-dom";
 import type { DrivePlan, DriveSubscription } from "@/lib/types/drive-plans";
 
 type Done = { onSuccess?: (out: unknown) => void; onError?: (err: unknown) => void };
-const funding = vi.hoisted(() => ({ mutate: vi.fn(), isPending: false }));
-vi.mock("@/lib/hooks/api/useDriveSubscription", () => ({ useSetDriveFunding: () => funding }));
+const start = vi.hoisted(() => ({ mutate: vi.fn(), isPending: false }));
+vi.mock("@/lib/hooks/api/useDrivePaymentSwitch", () => ({ useStartDrivePaymentSwitch: () => start }));
 
-import DriveSwitchPaymentDialog, { SWITCH_FAILED } from "../DriveSwitchPaymentDialog";
+import DriveSwitchPaymentDialog, { CANCEL_FAILED } from "../DriveSwitchPaymentDialog";
 
 const STARTER: DrivePlan = {
   code: "solo",
   name: "Starter",
-  storage_bytes: 1024 ** 4,
+  storage_bytes: 2 * 1024 ** 4,
   price_credits_monthly: 4,
   price_credits_annual: 4,
   is_free: false,
 };
+const END = "2026-12-16T12:00:00Z";
 const dollars = (n: number) => BigInt(Math.round(n * 100)) * 10n ** 16n;
-const handlers = { onClose: vi.fn(), onTopUp: vi.fn(), onAddCard: vi.fn(), onSwitched: vi.fn() };
+const handlers = { onClose: vi.fn(), onStarted: vi.fn() };
+const backend: DriveSubscription = { active: true, plan: "solo", billed_by: "backend", period_end: END };
+const visa = {
+  saved: { id: "pm_1", brand: "visa", last4: "4417", exp: "12/30" },
+  next_charge: { date: "Dec 16, 2026", credits: "4", covered_by_balance: false, topup_planned: true },
+};
 
-function open(to: "card" | "credits", sub: Partial<DriveSubscription> = {}, credits: bigint | null = dollars(12)) {
-  render(
-    <DriveSwitchPaymentDialog
-      open
-      to={to}
-      plan={STARTER}
-      subscription={{ active: true, plan: "solo", period_end: "2027-01-16T12:00:00Z", ...sub }}
-      credits={credits}
-      {...handlers}
-    />,
-  );
+function open(to: "card" | "credits", sub: DriveSubscription, credits: bigint | null = dollars(24.2)) {
+  render(<DriveSwitchPaymentDialog open to={to} plan={STARTER} subscription={sub} credits={credits} {...handlers} />);
 }
 
 beforeEach(() => {
   vi.clearAllMocks();
+  start.isPending = false;
 });
 
-describe("moving renewals to the balance", () => {
-  it("says what changes and how long the balance lasts, and sends only the switch", () => {
-    funding.mutate.mockImplementation((_to: string, done: Done) => done.onSuccess?.({}));
-    open("credits", { funding: "card" });
-    expect(screen.getByText(/renews from your Account Balance from Jan 16, 2027 at \$4 a month/)).toBeInTheDocument();
-    expect(screen.getByText("About 3 months of Starter")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Pay from Account Balance" }));
-    expect(funding.mutate).toHaveBeenCalledWith("credits", expect.anything());
-    expect(handlers.onSwitched).toHaveBeenCalledWith("credits");
+describe("card to Account Balance", () => {
+  it("lays out Figma's steps with the real plan, card and balance", () => {
+    open("credits", { ...backend, funding: "card", card: visa });
+    expect(screen.getByRole("dialog", { name: "Pay from Account Balance" })).toHaveTextContent(
+      "To pay from Account Balance, you cancel the card subscription first",
+    );
+    expect(screen.getByText("No more card charges. Starter stays active until Dec 16, 2026.")).toBeInTheDocument();
+    expect(screen.getByText("Card · Stripe · Visa •••• 4417")).toBeInTheDocument();
+    expect(screen.getByText("$24.20")).toBeInTheDocument();
+    expect(screen.getByText("About 6 months of Starter")).toBeInTheDocument();
+    expect(
+      screen.getByText("Starter stays active until Dec 16, 2026 and does not carry over. On Dec 16, 2026 you can subscribe again with Account Balance."),
+    ).toBeInTheDocument();
+  });
+
+  it("Keep card and the close button send nothing", () => {
+    open("credits", { ...backend, funding: "card" });
+    fireEvent.click(screen.getByRole("button", { name: "Keep card" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(handlers.onClose).toHaveBeenCalledTimes(2);
+    expect(start.mutate).not.toHaveBeenCalled();
+  });
+
+  it("asks Rust to cancel the card subscription, once, and says when it was accepted", () => {
+    start.mutate.mockImplementation((_to: string, done: Done) => done.onSuccess?.({}));
+    open("credits", { ...backend, funding: "card" });
+    fireEvent.click(screen.getByRole("button", { name: "Cancel card subscription (Stripe)" }));
+    expect(start.mutate).toHaveBeenCalledTimes(1);
+    expect(start.mutate).toHaveBeenCalledWith("credits", expect.anything());
+    expect(handlers.onStarted).toHaveBeenCalled();
     expect(handlers.onClose).toHaveBeenCalled();
   });
 
-  it("warns when the balance will not cover the next renewal, with Top up", () => {
-    open("credits", { funding: "card" }, dollars(1.5));
-    expect(screen.getByText(/\$2.50 short of the next renewal/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Top up" }));
-    expect(handlers.onTopUp).toHaveBeenCalled();
-    expect(funding.mutate).not.toHaveBeenCalled();
+  it("warns when the balance is short of the plan, before anything is sent", () => {
+    open("credits", { ...backend, funding: "card" }, dollars(1.5));
+    expect(screen.getByRole("note")).toHaveTextContent("Your balance is $2.50 short of Starter.");
   });
 });
 
-describe("moving renewals to the card", () => {
-  it("says Rust's sentence when no card is saved, with Add card, and stays open", () => {
-    funding.mutate.mockImplementation((_to: string, done: Done) =>
-      done.onError?.({ kind: "Validation", message: "No card is saved for your plan yet. Add one at Stripe, then switch again." }),
-    );
-    open("card");
-    fireEvent.click(screen.getByRole("button", { name: "Pay by card" }));
-    expect(screen.getByRole("alert")).toHaveTextContent("No card is saved for your plan yet.");
-    fireEvent.click(screen.getByRole("button", { name: "Add card" }));
-    expect(handlers.onAddCard).toHaveBeenCalled();
-    expect(handlers.onClose).not.toHaveBeenCalled();
+describe("Account Balance to card", () => {
+  it("says the balance stays and pays only when the card cannot", () => {
+    open("card", { ...backend, funding: "credits" });
+    expect(screen.getByRole("dialog", { name: "Pay by card" })).toBeInTheDocument();
+    expect(screen.getByText(/You finish on Stripe, \$4\.00 a month\./)).toBeInTheDocument();
+    expect(screen.getByText(/pays a renewal only if the card can't be charged/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Keep Account Balance" }));
+    expect(start.mutate).not.toHaveBeenCalled();
+  });
+});
+
+describe("a chain-billed plan", () => {
+  it("says the plan ends now and the days left are lost", () => {
+    open("credits", { active: true, plan: "solo", funding: "card", subscription_id: 7 });
+    expect(screen.getByText("Starter ends as soon as the cancel confirms. The days left in this period are lost.")).toBeInTheDocument();
+    expect(screen.getByText(/On this plan a cancel ends Starter now, not at the end of the period/)).toBeInTheDocument();
+  });
+});
+
+describe("safety", () => {
+  it("a cancel under way cannot be sent again or backed out of", () => {
+    start.isPending = true;
+    open("credits", { ...backend, funding: "card" });
+    expect(screen.getByRole("button", { name: /Cancelling/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Keep card" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: /Cancelling/ }));
+    expect(start.mutate).not.toHaveBeenCalled();
   });
 
-  it("says its own sentence for any other failure, never the raw API error", () => {
-    funding.mutate.mockImplementation((_to: string, done: Done) =>
+  it("says Rust's sentence for a refusal, and its own for anything else, staying open", () => {
+    start.mutate.mockImplementationOnce((_to: string, done: Done) =>
+      done.onError?.({ kind: "Validation", message: "This plan is already set to end." }),
+    );
+    open("credits", { ...backend, funding: "card" });
+    fireEvent.click(screen.getByRole("button", { name: "Cancel card subscription (Stripe)" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("This plan is already set to end.");
+    start.mutate.mockImplementationOnce((_to: string, done: Done) =>
       done.onError?.({ kind: "Api", message: "API error (HTTP 502): bad gateway" }),
     );
-    open("card");
-    fireEvent.click(screen.getByRole("button", { name: "Pay by card" }));
-    expect(screen.getByRole("alert")).toHaveTextContent(SWITCH_FAILED);
-    expect(screen.queryByText(/API error/)).toBeNull();
-    expect(screen.queryByRole("button", { name: "Add card" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel card subscription (Stripe)" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(CANCEL_FAILED);
+    expect(handlers.onStarted).not.toHaveBeenCalled();
+    expect(handlers.onClose).not.toHaveBeenCalled();
   });
 });
