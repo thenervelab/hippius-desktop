@@ -499,7 +499,7 @@ mod tests {
         assert_eq!(wire["message"], UPLOAD_TOO_LARGE);
         assert!(UPLOAD_TOO_LARGE.contains("1 MB"));
         assert_eq!(
-            crate::utils::ticket_attachment::MAX_ATTACHMENT_BYTES,
+            crate::utils::ticket_attachment_size::MAX_ATTACHMENT_BYTES,
             1_000_000,
             "the copy names the limit"
         );

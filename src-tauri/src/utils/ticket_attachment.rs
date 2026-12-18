@@ -18,7 +18,6 @@ use serde::Serialize;
 
 use crate::error::AppError;
 
-pub use super::ticket_attachment_size::MAX_ATTACHMENT_BYTES;
 use super::ticket_attachment_size::{check_size, prepare, size_cap};
 
 /// The file types the support API accepts, by extension (lower case, no dot):
@@ -139,7 +138,7 @@ pub struct ReadAttachment {
 /// Read a picked file for upload, checking it again: it may have been
 /// replaced or grown since it was picked. The read stops one byte past the
 /// cap, so a file that grows mid-read is refused rather than read whole. A
-/// photo over [`MAX_ATTACHMENT_BYTES`] comes back smaller, as JPEG, under
+/// photo over the limit comes back smaller, as JPEG, under
 /// `name` with a `.jpg` extension
 /// ([`super::ticket_attachment_size::prepare`]).
 pub async fn read_attachment(path: &Path, name: &str) -> Result<ReadAttachment, AppError> {
@@ -206,7 +205,7 @@ pub async fn pick_ticket_attachment(
 mod tests {
     use super::*;
     use crate::utils::ticket_attachment_size::test_pictures::{jpeg, noisy};
-    use crate::utils::ticket_attachment_size::{MAX_PHOTO_SOURCE_BYTES, PHOTO_TARGET_BYTES, PHOTO_TOO_LARGE, TOO_LARGE};
+    use crate::utils::ticket_attachment_size::{MAX_ATTACHMENT_BYTES, MAX_PHOTO_SOURCE_BYTES, PHOTO_TARGET_BYTES, PHOTO_TOO_LARGE, TOO_LARGE};
 
     #[test]
     fn a_token_resolves_only_for_the_account_that_picked_it() {
