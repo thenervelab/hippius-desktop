@@ -16,11 +16,10 @@ const sections: NavSection[] = [
     key: "account",
     label: "ACCOUNT",
     items: [
-      { label: "Billing", railLabel: "Billing", path: "/billing", icon: null },
-      { label: "Shares", railLabel: "Shares", path: "/shares", icon: null, featureFlag: "shares" },
+      { label: "Billing", path: "/billing", icon: null },
+      { label: "Shares", path: "/shares", icon: null, featureFlag: "shares" },
       {
         label: "Referrals",
-        railLabel: "Referrals",
         path: "/referrals",
         icon: null,
         featureFlag: "referrals",
@@ -31,7 +30,7 @@ const sections: NavSection[] = [
     key: "only-gated",
     label: "ONLY-GATED",
     items: [
-      { label: "Shares2", railLabel: "Shares2", path: "/shares", icon: null, featureFlag: "shares" },
+      { label: "Shares2", path: "/shares", icon: null, featureFlag: "shares" },
     ],
   },
 ];
