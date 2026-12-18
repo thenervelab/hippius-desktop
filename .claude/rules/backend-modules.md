@@ -86,7 +86,7 @@ This is the root-cause fix for "macOS re-asks for Documents/Desktop access on ev
 
 ## `utils/logs.rs`: support-log scrubbing
 
-`attach_logs_to_ticket` bundles recent `~/.hippius/logs/` files into a redacted zip. Two layers:
+`attach_logs_to_ticket` bundles recent `~/.hippius/logs/` files into one redacted text file, `hippius-logs.txt` (`text/plain`), each file under a `===== <file name> =====` line after `system-info.txt`. Not a zip: the support API takes a file by its extension and refuses `.zip`. Two layers:
 
 - **Secret redaction** — mnemonics, API tokens, JWTs, PEM keys, labelled `key=value` secrets, 0x-64 hex.
 - **Identity anonymization** — SS58 wallet addresses → `[REDACTED_ADDRESS]`, home-dir/username paths collapsed to `/Users|/home/[REDACTED_PATH]`, non-home filename leaves → `[REDACTED_FILENAME]`, emails → `[REDACTED_EMAIL]`.
@@ -106,9 +106,9 @@ The function therefore matches a bare 47-48 char base58 run and asserts both bou
 2. Every failure is `warn!`-logged in Rust before it is returned, so the NEXT bundle explains why the previous one never arrived.
 3. The support page surfaces a `toast.warning` after the ticket's own result instead of a bare `console.warn`.
 
-An oversized log file is **truncated to its tail** (`read_tail_lossy`, seek-based, dropping the partial first line and prepending `TRUNCATION_NOTICE`), never dropped — the incident is at the end of the file and the day a user files a ticket about is the likeliest to be oversized. `MAX_BYTES_PER_FILE` and `MAX_TOTAL_BYTES` are both measured against the bytes actually written.
+An oversized log file is **truncated to its tail** (`read_tail_lossy`, seek-based, dropping the partial first line and prepending `TRUNCATION_NOTICE`), never dropped — the incident is at the end of the file and the day a user files a ticket about is the likeliest to be oversized. `MAX_TOTAL_BYTES` (5 MB, the whole file) is measured on the redacted text actually sent (`keep_newest`), files newest first.
 
-The create-ticket attachment picker is **unfiltered**, matching `TicketMessagesDialog` and what `upload_attachment_bytes` accepts (`application/octet-stream`); an images-only filter greys out a user's own diagnostic zip, which reads as "I sent it and you never got it" rather than as a rejection.
+The create-ticket attachment picker is **unfiltered**, matching `TicketMessagesDialog` and what `upload_attachment_bytes` accepts (any type; `text/plain` for a `.txt` or `.log` name, `application/octet-stream` otherwise); an images-only filter greys out a user's own diagnostic zip, which reads as "I sent it and you never got it" rather than as a rejection.
 
 ## `vpn/`
 

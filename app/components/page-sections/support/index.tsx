@@ -32,6 +32,7 @@ import ConfirmModal from "./SupportConfirmModal";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { DRIVE_ORIGIN } from "@/app/lib/driveOrigin";
 import { ticketsView, TICKET_FILTER_OPTIONS, type TicketFilter } from "./ticketsView";
+import { logsNotAttachedDescription } from "./logsNotAttached";
 
 // Single-page tickets fetch — the help-and-support page now lists all
 // tickets in one shot rather than paginating. 1000 is a safe ceiling
@@ -142,7 +143,7 @@ const Support: React.FC = () => {
           }
 
           // Best-effort log bundle. Business logic (resolving the target
-          // message, bundling, redaction, zip, upload) lives in the
+          // message, bundling, redaction, upload) lives in the
           // `attach_logs_to_ticket` Rust command. A failure must not fail the
           // ticket — but it MUST be visible: the user ticked a box saying logs
           // would be sent, and support's whole diagnostic path depends on them
@@ -153,6 +154,7 @@ const Support: React.FC = () => {
           // create response does not guarantee a `messages` array, and gating
           // on it meant the bundle was silently skipped whenever it was absent.
           let logsFailed = false;
+          let logsError: unknown = null;
           if (includeLogs && polkadotAddress) {
             try {
               await invoke("attach_logs_to_ticket", {
@@ -161,6 +163,7 @@ const Support: React.FC = () => {
               });
             } catch (error) {
               logsFailed = true;
+              logsError = error;
               console.warn("Failed to attach logs to support ticket", error);
             }
           }
@@ -177,8 +180,7 @@ const Support: React.FC = () => {
           // first: the ticket did succeed, only the logs did not.
           if (logsFailed) {
             toast.warning("Application logs could not be attached", {
-              description:
-                "Your ticket was created. You can attach the logs to a reply, or support will ask for them.",
+              description: logsNotAttachedDescription(logsError),
             });
           }
           refetch();
