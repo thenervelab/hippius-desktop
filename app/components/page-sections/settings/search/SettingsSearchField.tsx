@@ -6,7 +6,7 @@ import { Search, X } from "lucide-react";
 
 import cn from "@/app/lib/utils/cn";
 import { isMacPlatform } from "@/app/lib/utils/isMacPlatform";
-import { RAIL_GLASS, RAIL_LABEL, RAIL_LABELS, RAIL_TILE, RailTooltip } from "@/components/sidebar/RailTile";
+import { RAIL_GLASS, RAIL_LABEL, RAIL_LABELS, RAIL_TILE } from "@/components/sidebar/RailTile";
 import { isOtherModalOpen } from "@/components/sidebar/isOtherModalOpen";
 import SearchShortcutHint from "@/components/sidebar/SearchShortcutHint";
 import { sidebarCollapsedAtom } from "@/components/sidebar/sideBarAtoms";
@@ -80,20 +80,18 @@ export default function SettingsSearchField() {
   if (collapsed) {
     // A rail tile under Back, the same glass: it opens the sidebar on the field.
     return (
-      <RailTooltip name="Search settings">
-        <button
-          type="button"
-          aria-label="Search settings"
-          onClick={() => {
-            setCollapsed(false);
-            setFocusOnOpen(true);
-          }}
-          className={cn(RAIL_TILE, RAIL_GLASS, "text-drive-text")}
-        >
-          <Search aria-hidden className="size-[18px] shrink-0 opacity-70" strokeWidth={2} />
-          <span className={cn(RAIL_LABEL, "opacity-70")}>{RAIL_LABELS.search}</span>
-        </button>
-      </RailTooltip>
+      <button
+        type="button"
+        aria-label="Search settings"
+        onClick={() => {
+          setCollapsed(false);
+          setFocusOnOpen(true);
+        }}
+        className={cn(RAIL_TILE, RAIL_GLASS, "text-drive-text")}
+      >
+        <Search aria-hidden className="size-[18px] shrink-0 opacity-70" strokeWidth={2} />
+        <span className={cn(RAIL_LABEL, "opacity-70")}>{RAIL_LABELS.search}</span>
+      </button>
     );
   }
 

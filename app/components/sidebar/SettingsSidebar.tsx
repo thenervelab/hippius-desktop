@@ -28,7 +28,6 @@ import {
   RAIL_TILE,
   RailDivider,
   RailTileBody,
-  RailTooltip,
   railTileClass,
 } from "./RailTile";
 
@@ -93,18 +92,15 @@ const SettingsSidebar: React.FC = () => {
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-transparent">
       <div className={cn("shrink-0 pb-1", collapsed ? "px-2" : "px-3")}>
         {collapsed ? (
-          <RailTooltip name={RAIL_LABELS.back}>
-            <button
-              ref={backRef}
-              type="button"
-              aria-label={RAIL_LABELS.back}
-              onClick={goBack}
-              className={cn(RAIL_TILE, RAIL_GLASS, "text-drive-text")}
-            >
-              <ChevronLeft aria-hidden className="size-[18px] shrink-0 opacity-70" strokeWidth={2} />
-              <span className={cn(RAIL_LABEL, "opacity-70")}>{RAIL_LABELS.back}</span>
-            </button>
-          </RailTooltip>
+          <button
+            ref={backRef}
+            type="button"
+            onClick={goBack}
+            className={cn(RAIL_TILE, RAIL_GLASS, "text-drive-text")}
+          >
+            <ChevronLeft aria-hidden className="size-[18px] shrink-0 opacity-70" strokeWidth={2} />
+            <span className={cn(RAIL_LABEL, "opacity-70")}>{RAIL_LABELS.back}</span>
+          </button>
         ) : (
           <button
             ref={backRef}
@@ -162,25 +158,24 @@ const SettingsSidebar: React.FC = () => {
 
                   if (collapsed) {
                     return (
-                      <RailTooltip key={item.section} name={item.label}>
-                        <button
-                          type="button"
-                          aria-current={active ? "page" : undefined}
-                          aria-label={found}
-                          onClick={() => openSection(item.section)}
-                          className={railTileClass(active, count === 0 ? "opacity-50" : undefined)}
-                        >
-                          <RailTileBody icon={item.icon} label={item.railLabel} active={active} />
-                          {count ? (
-                            <span
-                              aria-hidden
-                              className="absolute right-1.5 top-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-drive-accent-soft px-1 text-[10px] font-semibold tabular-nums leading-none text-drive-accent-link"
-                            >
-                              {count}
-                            </span>
-                          ) : null}
-                        </button>
-                      </RailTooltip>
+                      <button
+                        key={item.section}
+                        type="button"
+                        aria-current={active ? "page" : undefined}
+                        aria-label={found}
+                        onClick={() => openSection(item.section)}
+                        className={railTileClass(active, count === 0 ? "opacity-50" : undefined)}
+                      >
+                        <RailTileBody icon={item.icon} label={item.label} active={active} />
+                        {count ? (
+                          <span
+                            aria-hidden
+                            className="absolute right-1.5 top-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-drive-accent-soft px-1 text-[10px] font-semibold tabular-nums leading-none text-drive-accent-link"
+                          >
+                            {count}
+                          </span>
+                        ) : null}
+                      </button>
                     );
                   }
 
