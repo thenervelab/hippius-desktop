@@ -31,6 +31,7 @@ vi.mock("@/components/page-sections/settings/DeviceNameSetting", () => block("th
 vi.mock("@/components/page-sections/settings/NotificationSection", () => block("notifications"));
 vi.mock("@/components/page-sections/settings/MultiFolderSyncManager", () => block("folders"));
 vi.mock("@/components/page-sections/settings/CaptureSettings", () => block("capture"));
+vi.mock("@/components/page-sections/settings/AccountAddressSetting", () => block("address"));
 vi.mock("@/components/page-sections/settings/RecoveryPhraseSettings", () => block("security"));
 vi.mock("@/components/page-sections/settings/devices/DevicesSettings", () => block("devices"));
 vi.mock("@/components/page-sections/settings/ReleaseChannelSettings", () => block("updates"));
@@ -82,6 +83,12 @@ describe("the Settings page", () => {
     platform.mac = false;
     open("");
     expect(blocks()).toEqual(["theme", "trash", "links", "this computer"]);
+  });
+
+  // The address moved here from the account menu, as on the Drive web app.
+  it("puts the account address first in Security", () => {
+    open("section=security");
+    expect(blocks()).toEqual(["address", "security"]);
   });
 
   it("keeps only the folders in Synced folders", () => {
