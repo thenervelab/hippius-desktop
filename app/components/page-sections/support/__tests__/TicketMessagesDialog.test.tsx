@@ -61,6 +61,7 @@ const write = (value: string) => fireEvent.change(reply(), { target: { value } }
 beforeEach(() => {
   tauri.reset();
   toast.error.mockReset();
+  toast.success.mockReset();
   tauri.onInvoke("get_support_ticket_messages", (args) =>
     page(args?.ticketId === 1 ? "I am locked out" : "Where is my invoice"),
   );
@@ -99,6 +100,72 @@ describe("the reply box", () => {
     expect(reply().value).toBe("");
     show(A);
     expect(reply().value).toBe("It says no account");
+  });
+});
+
+describe("a reply's files", () => {
+  it("keeps a file whose upload failed, says why, and sends it to the same message on Try again", async () => {
+    tauri.onInvoke("pick_ticket_attachment", () => ({ token: "tok", name: "LARGE-PHOTO.JPG", size: 1_323_536 }));
+    tauri.onInvoke("post_ticket_message", () => ({ id: 99 }));
+    tauri.onInvoke("upload_ticket_attachment", () => {
+      throw { kind: "Validation", message: "This file is too large for the server. Attach a file under 1 MB." };
+    });
+    renderDialog();
+    write("Here is the photo");
+    fireEvent.click(screen.getByRole("button", { name: "Attach files" }));
+    await screen.findByText("LARGE-PHOTO.JPG");
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("Not attached. This file is too large for the server.");
+    expect(screen.getByText("LARGE-PHOTO.JPG")).toBeTruthy();
+    expect(toast.error).toHaveBeenCalledWith("Your message was sent, but a file wasn't attached.");
+    expect(toast.success).not.toHaveBeenCalled();
+
+    tauri.onInvoke("upload_ticket_attachment", () => ({ id: 1, filename: "LARGE-PHOTO.jpg", file: "", uploaded_at: "" }));
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(screen.queryByText("LARGE-PHOTO.JPG")).toBeNull());
+    const uploads = tauri.core.invoke.mock.calls.filter(([cmd]) => cmd === "upload_ticket_attachment");
+    expect(uploads).toHaveLength(2);
+    for (const [, args] of uploads) {
+      expect(args).toMatchObject({ ticketId: "1", messageId: "99", attachment: "tok" });
+    }
+    const posts = tauri.core.invoke.mock.calls.filter(([cmd]) => cmd === "post_ticket_message");
+    expect(posts).toHaveLength(1);
+  });
+
+  it("lets a failed file be removed", async () => {
+    tauri.onInvoke("pick_ticket_attachment", () => ({ token: "tok", name: "shot.png", size: 5 }));
+    tauri.onInvoke("post_ticket_message", () => ({ id: 99 }));
+    tauri.onInvoke("upload_ticket_attachment", () => {
+      throw { kind: "ServiceUnavailable", message: "The file couldn't be sent. Check your connection, then try again." };
+    });
+    renderDialog();
+    write("Shot");
+    fireEvent.click(screen.getByRole("button", { name: "Attach files" }));
+    await screen.findByText("shot.png");
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+    await screen.findByRole("alert");
+    fireEvent.click(screen.getByRole("button", { name: "Remove shot.png" }));
+    expect(screen.queryByText("shot.png")).toBeNull();
+  });
+
+  it("clears a file once it is sent", async () => {
+    tauri.onInvoke("pick_ticket_attachment", () => ({ token: "tok", name: "shot.png", size: 5 }));
+    tauri.onInvoke("post_ticket_message", () => ({ id: 99 }));
+    tauri.onInvoke("upload_ticket_attachment", () => ({ id: 1, filename: "shot.png", file: "", uploaded_at: "" }));
+    renderDialog();
+    write("Shot");
+    fireEvent.click(screen.getByRole("button", { name: "Attach files" }));
+    await screen.findByText("shot.png");
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalled());
+    expect(screen.queryByText("shot.png")).toBeNull();
+  });
+
+  it("names the limit on the attach button", () => {
+    renderDialog();
+    expect(screen.getByRole("button", { name: "Attach files" }).getAttribute("title")).toContain("up to 1 MB");
   });
 });
 
