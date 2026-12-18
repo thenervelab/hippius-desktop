@@ -366,6 +366,11 @@ html {
   --z-chart-menu: 100;
   /* Chart tooltips. */
   --z-chart-tooltip: 1000;
+  /* The screenshot editor, a layer over the whole page, then its own dialogs and menus. */
+  --z-editor: 1000;
+  --z-editor-backdrop: 1001;
+  --z-editor-dialog: 1002;
+  --z-editor-menu: 1003;
   /* Side sheets (File details, Manage access) over everything above, and their menus. */
   --z-sheet-backdrop: 1002;
   --z-sheet: 1003;

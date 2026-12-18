@@ -1,5 +1,5 @@
 import { Circle, Maximize2, Minimize2 } from "lucide-react";
-import type { SizeIcon } from "./cameraDevices";
+import type { SizeIcon } from "@/app/lib/capture/cameraSizes";
 
 /**
  * The bubble's size buttons' icon: a small or large dot for the round

@@ -1,26 +1,22 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { onTauriEvent } from "@/app/lib/utils/tauriListeners";
 import { Pause, Play } from "lucide-react";
 import "@/app/lib/capture/floating-window.css";
 import {
   BUBBLE_CONTROLS_POINTER_EVENT,
-  getCaptureCameraContext,
-  getCaptureState,
   pauseCapture,
   resumeCapture,
   setCaptureCameraSize,
-  type CaptureCameraState,
-  type CapturePhase,
-  type CapturePhaseEvent,
   type CaptureWindowPoint,
 } from "@/app/lib/tauri/capture";
+import { isLive, useCaptureCamera, useCapturePhase } from "@/app/lib/capture/captureState";
 import { markedAt } from "@/app/lib/capture/rustHover";
+import { nextRoundSize, sizeControls, type RoundSize } from "@/app/lib/capture/cameraSizes";
 import { GLASS_FOCUS } from "@/app/lib/capture/glass";
-import { stepIndex } from "@/app/capture-overlay/keyNav";
-import { nextRoundSize, sizeControls, type RoundSize } from "@/app/capture-camera/cameraDevices";
-import { SizeGlyph } from "@/app/capture-camera/SizeGlyph";
+import { CameraStrip } from "@/app/components/capture/CameraStrip";
+import { SizeGlyph } from "@/app/components/capture/SizeGlyph";
 
 /**
  * The camera bubble's own controls while a recording runs, Loom style: the
@@ -52,24 +48,20 @@ import { SizeGlyph } from "@/app/capture-camera/SizeGlyph";
  * `:hover` never happened here and the line never named anything.
  */
 
-function isLive(phase: CapturePhase): boolean {
-  return phase.phase === "recording" || phase.phase === "paused";
-}
-
 const BUTTON = `grid size-7 place-items-center rounded-full transition-colors ${GLASS_FOCUS}`;
 /** Marks each button with its place in the strip, for the hit test. */
 const TIP_INDEX = "data-tip-index";
+const STRIP_TIP_ID = "bubble-controls-tip";
 
 export default function CaptureBubbleControlsPage() {
-  const [phase, setPhase] = useState<CapturePhase>({ phase: "idle" });
-  const [camera, setCamera] = useState<CaptureCameraState | null>(null);
+  const phase = useCapturePhase();
+  const camera = useCaptureCamera();
   const [busy, setBusy] = useState(false);
   /** Which button is under the pointer or focus, named above the strip. */
   const [tipAt, setTipAt] = useState<number | null>(null);
   /** The round size before full size, for "Exit full size". */
   const [lastRound, setLastRound] = useState<RoundSize>("small");
   const [focusAt, setFocusAt] = useState(0);
-  const stripRef = useRef<HTMLDivElement | null>(null);
   /** Where Rust says the pointer is on this window, and the button there. */
   const [pointer, setPointer] = useState<CaptureWindowPoint | null>(null);
   const [pointedAt, setPointedAt] = useState<number | null>(null);
@@ -91,36 +83,6 @@ export default function CaptureBubbleControlsPage() {
     const at = el ? Number(el.getAttribute(TIP_INDEX)) : null;
     if (at !== pointedAt) setPointedAt(at);
   });
-
-  useEffect(() => {
-    // Rust numbers every phase: an older one (a first read that answers
-    // after an event) never puts a stale phase back.
-    let seq = -1;
-    const take = (p: CapturePhaseEvent) => {
-      if (typeof p.seq === "number") {
-        if (p.seq <= seq) return;
-        seq = p.seq;
-      }
-      setPhase(p);
-    };
-    let heardCamera = false;
-    void getCaptureState()
-      .then(take)
-      .catch(() => undefined);
-    void getCaptureCameraContext()
-      .then((c) => !heardCamera && setCamera(c))
-      .catch(() => undefined);
-    const unlisteners = [
-      onTauriEvent<CapturePhaseEvent>("capture_state_changed", (e) => take(e.payload)),
-      onTauriEvent<CaptureCameraState>("capture_camera_state", (e) => {
-        heardCamera = true;
-        setCamera(e.payload);
-      }),
-    ];
-    return () => {
-      for (const stop of unlisteners) stop();
-    };
-  }, []);
 
   useEffect(() => {
     if (camera) setLastRound((last) => nextRoundSize(camera.size, last));
@@ -152,18 +114,9 @@ export default function CaptureBubbleControlsPage() {
     }
   };
 
-  const onKeyDown = (e: React.KeyboardEvent) => {
-    const buttons = Array.from(stripRef.current?.querySelectorAll<HTMLButtonElement>("button") ?? []);
-    const next = stepIndex(e.key, buttons.indexOf(document.activeElement as HTMLButtonElement), buttons.length, "horizontal");
-    if (next === null) return;
-    e.preventDefault();
-    setFocusAt(next);
-    buttons[next]?.focus();
-  };
-
   const named = (index: number) => ({
     "aria-label": labels[index],
-    "aria-describedby": shownAt === index ? "bubble-controls-tip" : undefined,
+    "aria-describedby": shownAt === index ? STRIP_TIP_ID : undefined,
     // One Tab stop into the strip; the arrows move along it.
     tabIndex: index === tabStop ? 0 : -1,
     [TIP_INDEX]: index,
@@ -178,23 +131,7 @@ export default function CaptureBubbleControlsPage() {
 
   return (
     <div className="fixed inset-0 flex flex-col items-center justify-end gap-1 pb-0.5" data-testid="bubble-controls">
-      <span
-        role="tooltip"
-        id="bubble-controls-tip"
-        aria-hidden={!tip}
-        className={`pointer-events-none whitespace-nowrap rounded-md bg-[#000]/80 px-2 py-0.5 text-[11px] font-medium text-white transition-opacity duration-100 motion-reduce:transition-none ${
-          tip ? "opacity-100" : "opacity-0"
-        }`}
-      >
-        {tip ?? ""}
-      </span>
-      <div
-        ref={stripRef}
-        role="toolbar"
-        aria-label="Camera and recording"
-        onKeyDown={onKeyDown}
-        className="flex items-center gap-0.5 rounded-full bg-[#000]/70 p-1 text-white shadow-lg backdrop-blur"
-      >
+      <CameraStrip label="Camera and recording" tip={tip} tipId={STRIP_TIP_ID}>
         {sizes.map((c, i) => (
           <button
             key={c.key}
@@ -218,7 +155,7 @@ export default function CaptureBubbleControlsPage() {
         >
           {paused ? <Play className="size-3.5 fill-current" aria-hidden /> : <Pause className="size-3.5" aria-hidden />}
         </button>
-      </div>
+      </CameraStrip>
     </div>
   );
 }

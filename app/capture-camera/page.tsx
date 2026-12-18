@@ -7,15 +7,17 @@ import "@/app/lib/capture/floating-window.css";
 import {
   cancelCapture,
   dismissCaptureCamera,
-  getCaptureCameraContext,
   getCaptureState,
   reportCameraStep,
   setCaptureCameras,
   setCaptureCameraSize,
   type CaptureCameraState,
 } from "@/app/lib/tauri/capture";
-import { GLASS_FOCUS } from "@/app/lib/capture/glass";
-import { stepIndex } from "@/app/capture-overlay/keyNav";
+import { useCaptureCamera } from "@/app/lib/capture/captureState";
+import { nextRoundSize, sizeControls, type RoundSize } from "@/app/lib/capture/cameraSizes";
+import { GLASS_FOCUS, GLASS_PLACEHOLDER } from "@/app/lib/capture/glass";
+import { CameraStrip } from "@/app/components/capture/CameraStrip";
+import { SizeGlyph } from "@/app/components/capture/SizeGlyph";
 import {
   afterNoFrames,
   CAMERA_FRAME_LAYOUT,
@@ -26,18 +28,14 @@ import {
   exactCameraConstraints,
   MUTE_RECOVERY_MS,
   NO_FRAMES_MS,
-  nextRoundSize,
   openedAnotherCamera,
   resolveCameraId,
   shouldReopenMuted,
   showsPlaceholder,
-  sizeControls,
   stripShown,
   VIDEO_TAKES_NO_POINTER,
   videoConstraints,
-  type RoundSize,
 } from "./cameraDevices";
-import { SizeGlyph } from "./SizeGlyph";
 import {
   describeConstraints,
   describeDevices,
@@ -93,6 +91,8 @@ import { problemFromAccess, problemFromError, problemText, type CameraProblem } 
  * placeholder may say in words what is happening.
  */
 
+const STRIP_TIP_ID = "camera-strip-tip";
+
 /**
  * One step of opening the camera, for the app log (`camera:` lines, Rust
  * throttles them). Never awaited: the camera does not wait on the log.
@@ -116,11 +116,10 @@ function playVideo(video: HTMLVideoElement | null) {
 }
 
 export default function CaptureCameraPage() {
-  const [camera, setCamera] = useState<CaptureCameraState | null>(null);
+  const camera = useCaptureCamera();
   /** Why the camera is not showing, once opening it failed (null: no failure). */
   const [problem, setProblem] = useState<CameraProblem | null>(null);
   const failed = problem !== null;
-  const stripRef = useRef<HTMLDivElement | null>(null);
   // Rust reports the pointer over the window (a window that is not key does
   // not always get the webview's own hover on macOS); the webview's own
   // events cover everywhere else.
@@ -163,24 +162,7 @@ export default function CaptureCameraPage() {
     setLastRound(round);
   }, [camera]);
 
-  useEffect(() => {
-    // The first read can answer late (the context may start the helper to
-    // name the camera); an event that landed first is newer, so it gives way.
-    let heardCamera = false;
-    void getCaptureCameraContext()
-      .then((c) => !heardCamera && setCamera(c))
-      .catch(() => undefined);
-    const unlisteners = [
-      onTauriEvent<CaptureCameraState>("capture_camera_state", (e) => {
-        heardCamera = true;
-        setCamera(e.payload);
-      }),
-      onTauriEvent<boolean>("capture_camera_hover", (e) => setHoverRust(e.payload)),
-    ];
-    return () => {
-      for (const stop of unlisteners) stop();
-    };
-  }, []);
+  useEffect(() => onTauriEvent<boolean>("capture_camera_hover", (e) => setHoverRust(e.payload)), []);
 
   useEffect(() => {
     const media = navigator.mediaDevices;
@@ -211,6 +193,13 @@ export default function CaptureCameraPage() {
     stage.current = "idle";
     setMuted(false);
   }, [live]);
+
+  // The video is off the page while the camera is closed or a problem is shown
+  // in its place, and WebKit sends no pause for it: the next one starts
+  // hidden until its own first frame, as every new stream does.
+  useEffect(() => {
+    if (!live || failed) setPlaying(false);
+  }, [live, failed]);
 
   useEffect(
     () => () => {
@@ -420,7 +409,7 @@ export default function CaptureCameraPage() {
           data-tauri-drag-region
           data-testid="camera-handed-over"
           role="status"
-          className={`flex flex-col items-center justify-center gap-2 overflow-hidden bg-gradient-to-br from-[#2a2c33] to-[#1c1d21] px-4 text-center ring-2 ring-white/85 ${cameraFrameShape(false)}`}
+          className={`flex flex-col items-center justify-center gap-2 overflow-hidden ${GLASS_PLACEHOLDER} px-4 text-center ring-2 ring-white/85 ${cameraFrameShape(false)}`}
         >
           <span aria-hidden className="pointer-events-none flex items-center gap-2">
             <span className="size-2.5 rounded-full bg-drive-danger-solid" />
@@ -454,14 +443,6 @@ export default function CaptureCameraPage() {
     controls.findIndex((c) => c.pressed || c.icon === "exitFull"),
   );
 
-  const onStripKey = (e: React.KeyboardEvent) => {
-    const buttons = Array.from(stripRef.current?.querySelectorAll<HTMLButtonElement>("button") ?? []);
-    const next = stepIndex(e.key, buttons.indexOf(document.activeElement as HTMLButtonElement), buttons.length, "horizontal");
-    if (next === null) return;
-    e.preventDefault();
-    buttons[next]?.focus();
-  };
-
   return (
     // Sized by the window, never by the video. <html> and <body> have no
     // height here, so an `h-full` root collapsed to the content, and the
@@ -486,7 +467,7 @@ export default function CaptureCameraPage() {
             data-testid="camera-problem"
             data-problem={shownProblem ?? undefined}
             role="status"
-            className={`flex h-full w-full flex-col items-center justify-center gap-1.5 bg-gradient-to-br from-[#2a2c33] to-[#1c1d21] px-5 text-center leading-snug text-white/85 ${
+            className={`flex h-full w-full flex-col items-center justify-center gap-1.5 ${GLASS_PLACEHOLDER} px-5 text-center leading-snug text-white/85 ${
               shownProblem === "asking" ? "animate-pulse motion-reduce:animate-none" : ""
             }`}
           >
@@ -541,7 +522,7 @@ export default function CaptureCameraPage() {
             data-testid="camera-starting"
             aria-label="Starting camera"
             role="img"
-            className="absolute inset-0 grid place-items-center bg-gradient-to-br from-[#2a2c33] to-[#1c1d21] animate-pulse motion-reduce:animate-none"
+            className={`absolute inset-0 grid place-items-center ${GLASS_PLACEHOLDER} animate-pulse motion-reduce:animate-none`}
           >
             <Video className="pointer-events-none size-6 text-white/60" aria-hidden />
           </div>
@@ -551,24 +532,11 @@ export default function CaptureCameraPage() {
           <div
             className={`absolute left-1/2 z-10 flex -translate-x-1/2 flex-col items-center gap-1 ${round ? "bottom-[14%]" : "bottom-3"}`}
           >
-            {/* The name of the button under the pointer or focus. A native
-                title would open a system tooltip window over the bubble. */}
-            <span
-              role="tooltip"
-              id="camera-strip-tip"
-              aria-hidden={!tip}
-              className={`pointer-events-none whitespace-nowrap rounded-md bg-[#000]/80 px-2 py-0.5 text-[11px] font-medium text-white transition-opacity duration-100 motion-reduce:transition-none ${
-                tip ? "opacity-100" : "opacity-0"
-              }`}
-            >
-              {tip ?? ""}
-            </span>
-            <div
-              ref={stripRef}
-              role="toolbar"
-              aria-label="Camera size"
-              onKeyDown={onStripKey}
-              className={`flex items-center gap-0.5 rounded-full bg-[#000]/70 p-1 text-white shadow-lg backdrop-blur transition-opacity duration-150 motion-reduce:transition-none ${
+            <CameraStrip
+              label="Camera size"
+              tip={tip}
+              tipId={STRIP_TIP_ID}
+              className={`transition-opacity duration-150 motion-reduce:transition-none ${
                 hovered ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0 focus-within:pointer-events-auto focus-within:opacity-100"
               }`}
             >
@@ -578,7 +546,7 @@ export default function CaptureCameraPage() {
                   type="button"
                   aria-label={c.label}
                   aria-pressed={c.pressed}
-                  aria-describedby={tip === c.label ? "camera-strip-tip" : undefined}
+                  aria-describedby={tip === c.label ? STRIP_TIP_ID : undefined}
                   // One Tab stop into the strip; the arrows move along it.
                   tabIndex={i === focusIndex ? 0 : -1}
                   onClick={() => void setCaptureCameraSize(c.target).catch(() => undefined)}
@@ -607,7 +575,7 @@ export default function CaptureCameraPage() {
               >
                 <X className="size-3.5" aria-hidden />
               </button>
-            </div>
+            </CameraStrip>
           </div>
         )}
       </div>
