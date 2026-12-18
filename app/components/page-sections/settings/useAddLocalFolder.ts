@@ -12,6 +12,8 @@ import { isNotReady } from "@/app/lib/utils/dispatchTauriError";
 import { errorMessage } from "@/app/lib/utils/errorUtils";
 import { getHcfsConfig, saveHcfsConfig } from "@/app/lib/utils/hcfsConfigUtils";
 import { resolveHostedBy } from "@/app/lib/utils/syncPathUtils";
+import { requestOpenDriveFolder } from "@/app/lib/drive/openDriveFolder";
+import { driveFolderRoute } from "@/app/lib/routes";
 import { useWalletAuth } from "@/app/lib/wallet-auth-context";
 import { useCreditCheck } from "@/lib/hooks/useCreditCheck";
 
@@ -34,6 +36,24 @@ export function syncFolderErrorText(error: unknown): string {
     return "Hippius couldn't read this folder. Check that it is still there and that Hippius may open it.";
   }
   return "Couldn't sync this folder. Try again.";
+}
+
+/** The system picker's title. */
+export const SYNC_PICKER_TITLE = "Choose a folder to sync";
+
+/**
+ * Pure: the toast once a folder is added. Every Sync a folder leaves the
+ * person where they are (the new drive's row shows it syncing); the toast's
+ * Open goes into the new drive, from any page.
+ */
+export function syncAddedToast(
+  folderName: string,
+  newLabel: string | null | undefined,
+): { message: string; open: string | null } {
+  return {
+    message: `${folderName || "Folder"} added to sync`,
+    open: newLabel ? driveFolderRoute(newLabel, false) : null,
+  };
 }
 
 /** Pure: the same folder, whatever its trailing slash. */
@@ -118,7 +138,7 @@ export function useAddLocalFolder({
       const path = await openDialog({
         directory: true,
         multiple: false,
-        title: "Select Folder to Sync",
+        title: SYNC_PICKER_TITLE,
         defaultPath,
       });
 
@@ -129,71 +149,76 @@ export function useAddLocalFolder({
     }
   }, [choose]);
 
-  // Tauri native drag-drop: accept exactly one dropped directory.
-  // Listeners are only registered while the dialog is open so we don't
-  // hijack drops in other surfaces.
+  // A folder dropped on the main window: exactly one directory. Through
+  // the webview's own drag-drop event, which hears this window only; a plain
+  // `listen("tauri://drag-drop")` also heard drops on the tray popover.
+  // Registered only while the dialog is open, so other surfaces keep theirs.
   useEffect(() => {
     if (!open) return;
-    const unlisteners: Array<() => void> = [];
+    let cancelled = false;
+    let unlisten: (() => void) | undefined;
+
+    const take = async (paths: string[]) => {
+      if (paths.length === 0) return;
+      const first = paths[0];
+      try {
+        const { stat } = await import("@tauri-apps/plugin-fs");
+        const info = await stat(first);
+        if (!info.isDirectory) {
+          toast.error("Only folders can be added here. Drop a folder, not a file.");
+          return;
+        }
+      } catch (err) {
+        console.error("[useAddLocalFolder] stat failed:", err);
+        toast.error("Could not read the dropped item. Try again.");
+        return;
+      }
+      if (cancelled) return;
+      if (paths.length > 1) {
+        toast.info("Only the first dropped folder will be used.");
+      }
+      choose(first);
+    };
 
     (async () => {
       try {
-        const { listen } = await import("@tauri-apps/api/event");
-        const { stat } = await import("@tauri-apps/plugin-fs");
-
-        const unDragEnter = await listen("tauri://drag-enter", () => {
-          setIsDragging(true);
-        });
-        unlisteners.push(unDragEnter);
-
-        const unDragLeave = await listen("tauri://drag-leave", () => {
-          setIsDragging(false);
-        });
-        unlisteners.push(unDragLeave);
-
-        const unDragDrop = await listen<{ paths: string[] }>(
-          "tauri://drag-drop",
-          async (event) => {
+        const { getCurrentWebview } = await import("@tauri-apps/api/webview");
+        if (cancelled) return;
+        const un = await getCurrentWebview().onDragDropEvent((event) => {
+          const payload = event.payload;
+          if (payload.type === "enter") setIsDragging(true);
+          else if (payload.type === "leave") setIsDragging(false);
+          else if (payload.type === "drop") {
             setIsDragging(false);
-            const paths = event.payload.paths;
-            if (!paths || paths.length === 0) return;
-
-            // Only accept a single directory drop.
-            const first = paths[0];
-            try {
-              const info = await stat(first);
-              if (!info.isDirectory) {
-                toast.error(
-                  "Only folders can be added here. Drop a folder, not a file."
-                );
-                return;
-              }
-            } catch (err) {
-              console.error("[useAddLocalFolder] stat failed:", err);
-              toast.error("Could not read the dropped item. Try again.");
-              return;
-            }
-
-            if (paths.length > 1) {
-              toast.info("Only the first dropped folder will be used.");
-            }
-
-            choose(first);
+            void take(payload.paths ?? []);
           }
-        );
-        unlisteners.push(unDragDrop);
+        });
+        if (cancelled) un();
+        else unlisten = un;
       } catch (err) {
-        console.error(
-          "[useAddLocalFolder] Failed to register drag listeners:",
-          err
-        );
+        console.error("[useAddLocalFolder] Failed to register drag listeners:", err);
       }
     })();
 
     return () => {
-      unlisteners.forEach((fn) => fn());
+      cancelled = true;
+      unlisten?.();
     };
   }, [open, choose]);
+
+  // A choice left from an earlier time (the drive password setup closed
+  // the dialog and was cancelled, or a failure was said in a toast) is not
+  // shown the next time the dialog opens: it opens empty.
+  const wasOpen = useRef(open);
+  useEffect(() => {
+    if (open && !wasOpen.current) {
+      setSelectedPath("");
+      setFolderName("");
+      setHostedBy(null);
+      setError(null);
+    }
+    wasOpen.current = open;
+  }, [open]);
 
   const doAdd = async () => {
     if (!polkadotAddress || !selectedPath) return;
@@ -214,7 +239,14 @@ export function useAddLocalFolder({
         mnemonic: mnemonic ?? null,
       });
 
-      toast.success("Folder added to sync");
+      const added = syncAddedToast(folderName, newLabel);
+      const openUrl = added.open;
+      toast.success(
+        added.message,
+        openUrl
+          ? { action: { label: "Open", onClick: () => requestOpenDriveFolder(openUrl) } }
+          : undefined,
+      );
       setSelectedPath("");
       setFolderName("");
       onSuccess(newLabel);
@@ -305,6 +337,12 @@ export function useAddLocalFolder({
     }
   };
 
+  // Cancelling the drive password setup drops the folder picked for it.
+  const handleHcfsSetupCancel = () => {
+    setShowHcfsSetup(false);
+    handleClearSelection();
+  };
+
   const handleClose = () => {
     if (isAdding) return;
     setSelectedPath("");
@@ -321,7 +359,7 @@ export function useAddLocalFolder({
     isAdding,
     isDragging,
     showHcfsSetup,
-    setShowHcfsSetup,
+    handleHcfsSetupCancel,
     handleClearSelection,
     handleSelectFolder,
     handleAddFolder,

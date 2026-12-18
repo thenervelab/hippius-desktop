@@ -76,8 +76,9 @@ const DRIVE_DOCS_URL = "https://docs.hippius.com/use/desktop/drive";
 
 interface DriveOnboardingProps {
   // Fired when a folder is added or a remote folder is synced. `newLabel`
-  // is the unique label of the newly added/synced folder; the parent uses
-  // it to auto-select that folder in the breadcrumb.
+  // is the unique label of a remote folder now synced here; the parent
+  // opens it. A folder added with Sync a folder sends none: the person
+  // stays on this list.
   onSyncStarted: (newLabel?: string) => void;
   // When provided, clicking an existing local folder card switches the
   // drive's active folder to that label instead of just showing actions.
@@ -252,16 +253,14 @@ const DriveOnboarding: React.FC<DriveOnboardingProps> = ({
     }
   }, [syncPathRefreshTrigger, loadFolders]);
 
-  // After a successful add, refresh folders + signal parent. Forwarding
-  // the new label lets DriveContainer auto-select the freshly added
-  // folder in its breadcrumb.
-  const handleAddSuccess = useCallback(
-    (newLabel?: string) => {
-      loadFolders();
-      onSyncStarted(newLabel);
-    },
-    [loadFolders, onSyncStarted],
-  );
+  // After a successful add, refresh folders + signal parent. The person
+  // stays on this list, where the new drive's row shows it syncing, as
+  // from every other Sync a folder; the toast's Open goes into it. So no
+  // label goes up: with one, the parent would open the drive.
+  const handleAddSuccess = useCallback(() => {
+    loadFolders();
+    onSyncStarted();
+  }, [loadFolders, onSyncStarted]);
 
   // ── Local folder actions ──────────────────────────────────────────────
 

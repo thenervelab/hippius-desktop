@@ -42,7 +42,7 @@ export const AddLocalFolderDialog: React.FC<AddLocalFolderDialogProps> = ({
     isAdding,
     isDragging,
     showHcfsSetup,
-    setShowHcfsSetup,
+    handleHcfsSetupCancel,
     handleClearSelection,
     handleSelectFolder,
     handleAddFolder,
@@ -93,7 +93,7 @@ export const AddLocalFolderDialog: React.FC<AddLocalFolderDialogProps> = ({
 
       <HcfsSetupDialog
         open={showHcfsSetup}
-        onClose={() => setShowHcfsSetup(false)}
+        onClose={handleHcfsSetupCancel}
         onComplete={handleHcfsSetupComplete}
         loading={isAdding}
       />
