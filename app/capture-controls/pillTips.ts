@@ -16,7 +16,7 @@ import {
   type CaptureWindowPoint,
 } from "@/app/lib/tauri/capture";
 import { boxFrom, markedAt } from "@/app/lib/capture/rustHover";
-import { focusFromKeyboard } from "@/app/capture-overlay/BarTooltip";
+import { focusFromKeyboard } from "@/app/lib/capture/keyNav";
 
 /**
  * The recording pill's tooltips.
@@ -153,5 +153,5 @@ export function usePillTips(
     } as const;
   };
 
-  return { tipProps, hovered };
+  return { tipProps };
 }

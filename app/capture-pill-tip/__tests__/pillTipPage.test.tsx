@@ -11,7 +11,7 @@ vi.mock("@tauri-apps/api/core", () => tauri.core);
 vi.mock("@tauri-apps/api/event", () => tauri.event);
 
 import CapturePillTipPage from "../page";
-import { TIP_EDGE, TIP_GAP } from "@/app/capture-overlay/tooltipPlacement";
+import { TIP_EDGE, TIP_GAP } from "@/app/lib/capture/tooltipPlacement";
 
 // Rust's tooltip window just above the pill: the pill's 380 pt width and
 // 56 pt tall (`pill_hover::TIP_ROOM`), its bottom on the pill's glass, which

@@ -11,7 +11,8 @@ vi.mock("@tauri-apps/api/core", () => tauri.core);
 vi.mock("@tauri-apps/api/event", () => tauri.event);
 
 import CaptureCameraPage from "../page";
-import { cameraCloseLabel, NO_FRAMES_MS, nextRoundSize, sizeControls, stripShown } from "../cameraDevices";
+import { nextRoundSize, sizeControls } from "@/app/lib/capture/cameraSizes";
+import { cameraCloseLabel, NO_FRAMES_MS, stripShown } from "../cameraDevices";
 
 const BUBBLE: CaptureCameraState = {
   shape: "bubble",
@@ -267,6 +268,39 @@ describe("the camera picture", () => {
     // The page starts it itself, on the new stream and after a pause.
     expect(play.mock.calls.length).toBeGreaterThanOrEqual(2);
     play.mockRestore();
+  });
+});
+
+// Hidden mid-recording, the window stays and only its picture goes, without
+// a pause event: the next picture must not count as playing already.
+describe("a bubble hidden and shown again", () => {
+  beforeEach(() => {
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(() => Promise.resolve());
+    Object.defineProperty(navigator, "mediaDevices", {
+      configurable: true,
+      value: {
+        enumerateDevices: vi.fn(async () => []),
+        getUserMedia: vi.fn(async () => ({ getTracks: () => [], getVideoTracks: () => [] })),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      },
+    });
+  });
+
+  it("shows its placeholder until the new picture's first frame", async () => {
+    const { container } = setup(RECORDING);
+    await waitFor(() => expect(container.querySelector("video")?.srcObject).toBeTruthy());
+    fireEvent(container.querySelector("video")!, new Event("playing"));
+    expect(container.querySelector("video")!.className).toContain("opacity-100");
+
+    await act(() => tauri.emitEvent("capture_camera_state", { ...RECORDING, hidden: true }));
+    expect(container.querySelector("video")).toBeNull();
+    await act(() => tauri.emitEvent("capture_camera_state", RECORDING));
+    const video = container.querySelector("video")!;
+    expect(video.className).toContain("opacity-0");
+    expect(screen.getByTestId("camera-starting")).toBeInTheDocument();
+    fireEvent(video, new Event("playing"));
+    expect(video.className).toContain("opacity-100");
   });
 });
 

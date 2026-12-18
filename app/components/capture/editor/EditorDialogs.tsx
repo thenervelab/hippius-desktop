@@ -11,8 +11,8 @@ export const SECONDARY = `${BUTTON} border border-drive-border bg-drive-raised t
 export const PRIMARY = `${BUTTON} bg-drive-accent text-drive-on-accent hover:bg-drive-accent/90`;
 // `color-scheme` too: the native radio and checkbox read it, not the class.
 const PANEL =
-  "dark [color-scheme:dark] fixed left-1/2 top-1/2 z-[1002] w-[min(26rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 rounded-card border border-drive-border bg-drive-overlay p-5 text-drive-text shadow-overlay focus:outline-none";
-const SCRIM = "dark fixed inset-0 z-[1001] bg-drive-backdrop";
+  "dark [color-scheme:dark] fixed left-1/2 top-1/2 z-editor-dialog w-[min(26rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 rounded-card border border-drive-border bg-drive-overlay p-5 text-drive-text shadow-overlay focus:outline-none";
+const SCRIM = "dark fixed inset-0 z-editor-backdrop bg-drive-backdrop";
 
 /**
  * "Save…": save a copy (the default, first) or replace the original, and

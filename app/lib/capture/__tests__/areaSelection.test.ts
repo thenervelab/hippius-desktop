@@ -5,7 +5,7 @@ import {
   shiftDrag,
   sizeLabel,
   windowAt,
-} from "@/app/capture-overlay/overlaySelection";
+} from "@/app/lib/capture/areaSelection";
 import type { CaptureWindowTarget } from "@/app/lib/tauri/capture";
 
 const win = (

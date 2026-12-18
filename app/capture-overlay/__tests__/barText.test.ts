@@ -6,7 +6,6 @@ import {
   changedOptions,
   chooseLabel,
   confirmLabel,
-  isDeviceInUse,
   panelHint,
   pickCamera,
   pickMicrophone,
@@ -15,6 +14,7 @@ import {
   TIMER_OPTIONS,
   toggleScreen,
 } from "@/app/capture-overlay/barText";
+import { isDeviceInUse } from "@/app/lib/capture/devices";
 import type { CaptureOptions } from "@/app/lib/tauri/capture";
 
 const OPTIONS: CaptureOptions = {

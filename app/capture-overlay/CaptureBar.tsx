@@ -1,11 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { onTauriEvent } from "@/app/lib/utils/tauriListeners";
-import { Check, ChevronDown, LayoutGrid, Mic, MicOff, Monitor, MonitorOff, Video, VideoOff, X } from "lucide-react";
+import { ChevronDown, LayoutGrid, Mic, MicOff, Monitor, MonitorOff, Video, VideoOff, X } from "lucide-react";
 import {
-  getCaptureCameras,
-  getCaptureMicrophones,
   openCapturePrivacySettings,
   saveCaptureOptions,
   upgradeFromRecordingLimit,
@@ -22,6 +19,11 @@ import { MODE_ICON } from "@/app/lib/capture/modes";
 import { freePlanBarLine, useFreePlanNotice } from "@/app/lib/capture/freePlanNotice";
 import { planAllowsCapture, useCapturePlan } from "@/app/lib/capture/capturePlan";
 import { GLASS_BUTTON, GLASS_FOCUS, GLASS_LINK, GLASS_MUTED, GLASS_PRIMARY } from "@/app/lib/capture/glass";
+import { isDeviceInUse } from "@/app/lib/capture/devices";
+import { stepIndex } from "@/app/lib/capture/keyNav";
+import { useCaptureDevices, type DeviceSource } from "@/app/lib/capture/useCaptureDevices";
+import { useBarTooltip } from "@/app/components/capture/BarTooltip";
+import { GlassMenuHeading, GlassMenuRow } from "@/app/components/capture/GlassMenu";
 import { barClasses, type BarClasses, type BarLayout } from "./barLayout";
 import {
   barGroups,
@@ -29,7 +31,6 @@ import {
   changedOptions,
   chooseLabel,
   confirmLabel,
-  isDeviceInUse,
   pickCamera,
   pickMicrophone,
   RECORD_COUNTDOWN_OPTIONS,
@@ -40,9 +41,7 @@ import {
   type BarMode,
   type OfferedModes,
 } from "./barText";
-import { stepIndex } from "./keyNav";
 import MicMeter from "./MicMeter";
-import { useBarTooltip } from "./BarTooltip";
 
 /**
  * The capture bar: the macOS ⌘⇧5-style toolbar at the bottom of the display
@@ -58,7 +57,7 @@ import { useBarTooltip } from "./BarTooltip";
  * through its items, and Return never reaches the page's "take the capture".
  */
 
-type OpenMenu = "options" | "camera" | "microphone";
+type OpenMenu = "options" | DeviceSource;
 
 /** No device blocked by the system's privacy settings (every system but Windows). */
 const NOTHING_BLOCKED = { microphone: false, camera: false } as const;
@@ -142,38 +141,6 @@ function ModeGroup({
   );
 }
 
-function MenuHeading({ children }: { children: React.ReactNode }) {
-  return (
-    <p className={`px-2.5 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-[0.06em] ${GLASS_MUTED}`}>{children}</p>
-  );
-}
-
-function MenuRow({
-  checked,
-  onSelect,
-  role,
-  children,
-}: {
-  checked: boolean;
-  onSelect: () => void;
-  role: "menuitemradio" | "menuitemcheckbox";
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      role={role}
-      aria-checked={checked}
-      tabIndex={-1}
-      onClick={onSelect}
-      className={`flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[13px] text-drive-text-body hover:bg-white/10 focus-visible:bg-white/10 ${GLASS_FOCUS}`}
-    >
-      <span className="grid size-4 place-items-center">{checked && <Check className="size-3.5" />}</span>
-      <span className="min-w-0 truncate">{children}</span>
-    </button>
-  );
-}
-
 /** Under "Show a preview in chats" while it is on. */
 const CHAT_PREVIEW_NOTE = "Sends a readable preview and the file name with the link.";
 
@@ -213,7 +180,7 @@ function OptionsMenu({
     >
       {/* Captures have a drive of their own; where it is changes in Hippius
           (Settings, the Captures page), not per capture here. */}
-      <MenuHeading>Save to</MenuHeading>
+      <GlassMenuHeading>Save to</GlassMenuHeading>
       <p data-testid="capture-save-to" className={`truncate px-2.5 py-1.5 text-[13px] ${GLASS_MUTED}`}>
         {destination?.displayName ?? "Hippius Captures"}
       </p>
@@ -221,16 +188,16 @@ function OptionsMenu({
       {kind === "screenshot" ? (
         screenshotTimer && (
           <>
-            <MenuHeading>Timer</MenuHeading>
+            <GlassMenuHeading>Timer</GlassMenuHeading>
           {TIMER_OPTIONS.map((t) => (
-            <MenuRow
+            <GlassMenuRow
               key={t.secs}
               role="menuitemradio"
               checked={options.timerSecs === t.secs}
               onSelect={() => onOptions({ ...options, timerSecs: t.secs })}
             >
               {t.label}
-            </MenuRow>
+            </GlassMenuRow>
           ))}
           </>
         )
@@ -238,68 +205,68 @@ function OptionsMenu({
         <>
           {recordCountdown && (
             <>
-              <MenuHeading>Recording countdown</MenuHeading>
+              <GlassMenuHeading>Recording countdown</GlassMenuHeading>
               {RECORD_COUNTDOWN_OPTIONS.map((t) => (
-                <MenuRow
+                <GlassMenuRow
                   key={t.secs}
                   role="menuitemradio"
                   checked={options.recordCountdownSecs === t.secs}
                   onSelect={() => onOptions({ ...options, recordCountdownSecs: t.secs })}
                 >
                   {t.label}
-                </MenuRow>
+                </GlassMenuRow>
               ))}
             </>
           )}
-          <MenuHeading>Recording</MenuHeading>
+          <GlassMenuHeading>Recording</GlassMenuHeading>
           {/* Off by default, as in Loom: with speakers it records the voice twice. */}
           {systemAudioAvailable && (
-            <MenuRow
+            <GlassMenuRow
               role="menuitemcheckbox"
               checked={options.systemAudio}
               onSelect={() => onOptions({ ...options, systemAudio: !options.systemAudio })}
             >
               Record system audio
-            </MenuRow>
+            </GlassMenuRow>
           )}
           {showClicksAvailable && (
-            <MenuRow
+            <GlassMenuRow
               role="menuitemcheckbox"
               checked={options.showClicks}
               onSelect={() => onOptions({ ...options, showClicks: !options.showClicks })}
             >
               Show mouse clicks
-            </MenuRow>
+            </GlassMenuRow>
           )}
         </>
       )}
 
-      <MenuHeading>After capture</MenuHeading>
-      <MenuRow
+      <GlassMenuHeading>After capture</GlassMenuHeading>
+      <GlassMenuRow
         role="menuitemcheckbox"
         checked={options.copyLink}
         onSelect={() => onOptions({ ...options, copyLink: !options.copyLink })}
       >
         Copy a share link after capture
-      </MenuRow>
+      </GlassMenuRow>
       {/* Opens the link it just copied, so only offered while links are made. */}
       {options.copyLink && (
-        <MenuRow
+        <GlassMenuRow
           role="menuitemcheckbox"
           checked={options.openLink}
           onSelect={() => onOptions({ ...options, openLink: !options.openLink })}
         >
           Open the link in your browser
-        </MenuRow>
+        </GlassMenuRow>
       )}
       {/* The same stored choice as Settings' "Show a preview in chats". */}
-      <MenuRow
+      <GlassMenuRow
         role="menuitemcheckbox"
         checked={options.chatPreview}
         onSelect={() => onOptions({ ...options, chatPreview: !options.chatPreview })}
       >
         Show a preview in chats
-      </MenuRow>
+      </GlassMenuRow>
       {/* The preview is the one part of a capture's link that is not
           end-to-end encrypted, so it is said where it is switched on. */}
       {options.chatPreview && (
@@ -461,7 +428,7 @@ function SourceRow({
             <p className={`px-2.5 py-1.5 text-[13px] ${GLASS_MUTED}`}>Only the default {noun} was found</p>
           ) : (
             devices.map((d) => (
-              <MenuRow
+              <GlassMenuRow
                 key={d.id}
                 role="menuitemradio"
                 checked={on && isDeviceInUse(d, chosen ?? null, devices)}
@@ -469,7 +436,7 @@ function SourceRow({
               >
                 {d.name}
                 {d.isDefault && <span className={`ml-1.5 ${GLASS_MUTED}`}>Default</span>}
-              </MenuRow>
+              </GlassMenuRow>
             ))
           )}
           {devices !== null && loading && <DeviceSkeleton short />}
@@ -496,33 +463,6 @@ function DeviceSkeleton({ short = false }: { short?: boolean }) {
       />
     </div>
   );
-}
-
-/**
- * One of the bar's device lists: null until the first read answers, read
- * again on demand (`refresh`), and replaced whenever Rust sends a new one on
- * `event` (its device watcher, while the bar is up). `loading` while any read
- * is in flight, so the menu can say more devices may still arrive.
- */
-function useDeviceList(read: () => Promise<CaptureDevice[]>, event: string, enabled: boolean) {
-  const [devices, setDevices] = useState<CaptureDevice[] | null>(null);
-  const [reading, setReading] = useState(0);
-  const refresh = useCallback(() => {
-    if (!enabled) return;
-    setReading((n) => n + 1);
-    void read()
-      .then(setDevices)
-      .catch(() => setDevices((prev) => prev ?? []))
-      .finally(() => setReading((n) => n - 1));
-  }, [read, enabled]);
-  useEffect(() => {
-    if (!enabled) return;
-    const unlisten = onTauriEvent<CaptureDevice[]>(event, (e) => setDevices(e.payload));
-    return () => {
-      unlisten();
-    };
-  }, [event, enabled]);
-  return { devices, loading: reading > 0, refresh };
 }
 
 /**
@@ -572,24 +512,12 @@ function SourcesPanel({
   onMenu: (next: OpenMenu | null) => void;
   onOptions: (next: CaptureOptions) => void;
 }) {
-  // Rust sends a new list whenever a device comes or goes while the bar is
-  // up (a USB mic plugged in, an iPhone's camera and then its microphone
-  // arriving), and the camera window reports what it finds where the system
-  // has no list.
-  const camerasList = useDeviceList(getCaptureCameras, "capture_cameras", true);
-  const microphonesList = useDeviceList(getCaptureMicrophones, "capture_microphones", microphoneAvailable);
+  const camerasList = useCaptureDevices("camera", true);
+  const microphonesList = useCaptureDevices("microphone", microphoneAvailable);
   const readCameras = camerasList.refresh;
   const readMicrophones = microphonesList.refresh;
   const cameras = camerasList.devices ?? [];
   const microphones = microphonesList.devices ?? [];
-
-  useEffect(() => {
-    readCameras();
-  }, [readCameras]);
-
-  useEffect(() => {
-    readMicrophones();
-  }, [readMicrophones]);
 
   // The webview's own signal, where it sends one (WebKit does so only once
   // the page holds a capture grant): read both lists again.
@@ -604,7 +532,7 @@ function SourcesPanel({
     return () => media.removeEventListener("devicechange", onChange);
   }, [readCameras, readMicrophones]);
 
-  const toggleMenu = (which: "camera" | "microphone") => {
+  const toggleMenu = (which: DeviceSource) => {
     onMenu(menu === which ? null : which);
     if (which === "camera") readCameras();
     else readMicrophones();
@@ -858,7 +786,7 @@ export default function CaptureBar(props: Props) {
     >
       {/* Polite: a refusal ("Drag to choose an area first") replaces the
           hint, and a screen reader should hear it. */}
-      <p {...dragRegion} role="status" aria-live="polite" className="rounded-full bg-[#000]/70 px-3.5 py-1.5 text-[13px] text-white/90 shadow-lg">
+      <p {...dragRegion} role="status" aria-live="polite" className="rounded-full bg-black/70 px-3.5 py-1.5 text-[13px] text-white/90 shadow-lg">
         {modeNote ?? hint}
       </p>
       {kind === "recording" && (
@@ -966,7 +894,7 @@ export default function CaptureBar(props: Props) {
           id="capture-plan-status"
           aria-live="polite"
           data-testid="capture-plan-status"
-          className={`${layout === "panel" ? "max-w-[420px]" : "max-w-[min(560px,calc(100vw-32px))]"} flex flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-field bg-[#000]/70 px-3 py-1.5 text-center text-[12.5px] text-white/90 shadow-lg`}
+          className={`${layout === "panel" ? "max-w-[420px]" : "max-w-[min(560px,calc(100vw-32px))]"} flex flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-field bg-black/70 px-3 py-1.5 text-center text-[12.5px] text-white/90 shadow-lg`}
         >
           {plan.status.state === "checking" && (
             <span aria-hidden className="size-3 shrink-0 animate-spin rounded-full border-2 border-white/30 border-t-white motion-reduce:animate-none" />
@@ -994,7 +922,7 @@ export default function CaptureBar(props: Props) {
         <p
           {...dragRegion}
           data-testid="capture-free-plan"
-          className={`${layout === "panel" ? "max-w-[420px]" : "max-w-[min(560px,calc(100vw-32px))]"} rounded-field bg-[#000]/60 px-3 py-1 text-center text-[12px] text-white/75 shadow-lg`}
+          className={`${layout === "panel" ? "max-w-[420px]" : "max-w-[min(560px,calc(100vw-32px))]"} rounded-field bg-black/60 px-3 py-1 text-center text-[12px] text-white/75 shadow-lg`}
         >
           {freePlanBarLine(freePlan, props.recordingAvailable)}
         </p>

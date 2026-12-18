@@ -161,17 +161,6 @@ export function sourceLabel(
   return source === "camera" ? "Default camera" : "Default microphone";
 }
 
-/**
- * Whether `device` is the one in use, for its menu's check mark: the chosen
- * one, or with none chosen (or the chosen one unplugged) the system default,
- * else the first listed.
- */
-export function isDeviceInUse(device: CaptureDevice, chosen: string | null, devices: CaptureDevice[]): boolean {
-  if (chosen && devices.some((d) => d.id === chosen)) return device.id === chosen;
-  const fallback = devices.find((d) => d.isDefault) ?? devices[0];
-  return fallback?.id === device.id;
-}
-
 /** Which tab "Choose what to share" opens on for the bar's mode. */
 export function shareTabFor(mode: CaptureMode): ShareTab {
   return mode === "window" ? "window" : "screen";

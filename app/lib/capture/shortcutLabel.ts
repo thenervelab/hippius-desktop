@@ -1,3 +1,8 @@
+import { isMacPlatform } from "@/app/lib/utils/isMacPlatform";
+
+/** For the symbols, so what draws a shortcut gets its keys and its platform from one place. */
+export { isMacPlatform };
+
 /**
  * How a shortcut reads to the person pressing it. Rust stores Tauri
  * accelerators ("CommandOrControl+Shift+2"); a Mac shows them as symbols in
@@ -66,16 +71,7 @@ export function acceleratorKeys(accelerator: string, mac: boolean): string[] {
   return [...ordered.map((m) => (mac ? MAC_SYMBOL[m] : OTHER_NAME[m])), ...keys];
 }
 
-/** Whether this is a Mac, for the symbols. */
-export function isMacPlatform(): boolean {
-  return typeof navigator !== "undefined" && /Mac/i.test(navigator.platform || navigator.userAgent);
-}
-
-/**
- * An accelerator from a key press in the shortcut recorder, or `null` while
- * only modifiers are held (the recorder waits for the key). Uses `e.code`, so
- * Option+2 records "2", not the "™" it types.
- */
+/** The parts of a `KeyboardEvent` the shortcut recorder reads. */
 type KeyPress = {
   code: string;
   metaKey: boolean;
@@ -96,6 +92,11 @@ function heldModifiers(e: KeyPress): string[] {
   ].filter((m): m is string => m !== null);
 }
 
+/**
+ * An accelerator from a key press in the shortcut recorder, or `null` while
+ * only modifiers are held (the recorder waits for the key). Uses `e.code`, so
+ * Option+2 records "2", not the "™" it types.
+ */
 export function acceleratorFromEvent(e: KeyPress): string | null {
   const key = SHORTCUT_KEY.test(e.code) ? e.code.replace(/^(Key|Digit)/, "") : null;
   if (!key) return null;

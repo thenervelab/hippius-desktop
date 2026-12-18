@@ -8,7 +8,6 @@ import {
   cancelCapture,
   checkRecordingStart,
   confirmCapture,
-  getCaptureCameraContext,
   getCaptureOverlayBackdrop,
   getCaptureOverlayContext,
   holdCaptureBar,
@@ -19,8 +18,6 @@ import {
   setCaptureMode,
   setCapturePending,
   upgradeFromRecordingLimit,
-  type CameraShape,
-  type CaptureCameraState,
   type CaptureKind,
   type CaptureMode,
   type CaptureOverlayContext,
@@ -32,36 +29,38 @@ import {
   type ShareTab,
 } from "@/app/lib/tauri/capture";
 import { errorMessage } from "@/app/lib/utils/errorUtils";
+import { useCaptureCamera } from "@/app/lib/capture/captureState";
+import { answerOrder } from "@/app/lib/capture/useRustState";
 import { CAPTURE_ACCENT, GLASS_FOCUS } from "@/app/lib/capture/glass";
 import { enterKeyName } from "@/app/lib/capture/shortcutLabel";
 import { disabledRecordingNote, supportedModesOf } from "@/app/lib/capture/modes";
-import CaptureBar from "./CaptureBar";
-import SharePicker from "./SharePicker";
-import RecordingLimitPanel from "./RecordingLimitPanel";
-import { barHint, instantHint, LAST_AREA_KEY, panelHint } from "./barText";
-import { isFromControl } from "./keyNav";
-import { selectionFor, type SharePick } from "./sharePickerState";
-import { pollWindows } from "./windowRefresh";
-import { usePanelFit } from "./panelFit";
-import { captureCursor, isClickToCapture, spaceToggleMode } from "./clickCapture";
+import { isFromControl } from "@/app/lib/capture/keyNav";
 import {
+  applyPending,
   dragRect,
   fitRect,
-  HANDLES,
-  handlePoint,
+  HANDLE_CURSOR,
   hitTest,
-  applyPending,
   isRealDrag,
   moveRect,
   nudgeRect,
   resizeRect,
   shiftDrag,
-  sizeLabel,
+  viewportBounds,
   windowAt,
-  type Handle,
+  type AreaDrag,
   type PendingChange,
   type Point,
-} from "./overlaySelection";
+} from "@/app/lib/capture/areaSelection";
+import { AreaHandles, SizeBadge } from "@/app/components/capture/AreaSelection";
+import CaptureBar from "./CaptureBar";
+import SharePicker from "./SharePicker";
+import RecordingLimitPanel from "./RecordingLimitPanel";
+import { barHint, instantHint, LAST_AREA_KEY, panelHint } from "./barText";
+import { selectionFor, type SharePick } from "./sharePickerState";
+import { pollWindows } from "./windowRefresh";
+import { usePanelFit } from "./panelFit";
+import { captureCursor, isClickToCapture, spaceToggleMode } from "./clickCapture";
 
 /**
  * The screen-capture overlay: one borderless, transparent, content-protected
@@ -94,23 +93,6 @@ import {
 const DIM = "rgba(0, 0, 0, 0.38)";
 const FRAME = CAPTURE_ACCENT;
 
-type Drag =
-  // `last`: where the pointer was, for a hold-Space move (`shiftDrag`).
-  | { op: "create"; start: Point; current: Point; last?: Point }
-  | { op: "move"; last: Point }
-  | { op: "resize"; handle: Handle };
-
-const CURSOR: Record<Handle, string> = {
-  nw: "nwse-resize",
-  se: "nwse-resize",
-  ne: "nesw-resize",
-  sw: "nesw-resize",
-  n: "ns-resize",
-  s: "ns-resize",
-  e: "ew-resize",
-  w: "ew-resize",
-};
-
 /** Rust opened this overlay for the shortcut's one-step screenshot: a crosshair before the context loads. */
 function instantFromLocation(): boolean {
   return new URLSearchParams(window.location.search).get("instant") === "1";
@@ -139,8 +121,6 @@ function saveLastArea(displayId: number, rect: LogicalRect) {
   }
 }
 
-const bounds = () => ({ width: window.innerWidth, height: window.innerHeight });
-
 export default function CaptureOverlayPage() {
   const displayId = useMemo(() => (typeof window === "undefined" ? null : displayIdFromLocation()), []);
   const instantRequested = useMemo(() => (typeof window === "undefined" ? false : instantFromLocation()), []);
@@ -148,14 +128,14 @@ export default function CaptureOverlayPage() {
   // The area on THIS display; an area on another display empties it.
   const [rect, setRect] = useState<LogicalRect | null>(null);
   const [areaElsewhere, setAreaElsewhere] = useState(false);
-  const [drag, setDrag] = useState<Drag | null>(null);
+  const [drag, setDrag] = useState<AreaDrag | null>(null);
   const [hovered, setHovered] = useState<CaptureWindowTarget | null>(null);
   const [pointerHere, setPointerHere] = useState(false);
   const [countdown, setCountdown] = useState<number | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   // The camera window Rust is showing; a "stage" means the camera alone is
   // recorded, so there is nothing on the screen to choose.
-  const [cameraShape, setCameraShape] = useState<CameraShape | null>(null);
+  const cameraShape = useCaptureCamera()?.shape ?? null;
   // The still a Wayland screenshot is chosen on (`context.frozen`).
   const [backdrop, setBackdrop] = useState<string | null>(null);
   // "Choose what to share" is open on this tab; it owns the keyboard then.
@@ -201,9 +181,14 @@ export default function CaptureOverlayPage() {
     creating: false,
   });
 
+  const [askContext] = useState(answerOrder);
   const load = useCallback(async () => {
     if (displayId === null) return;
+    const isNewest = askContext();
     const ctx = await getCaptureOverlayContext(displayId);
+    // Window mode's answer waits for Rust to list the windows, so after two
+    // quick switches it can land behind the answer for the mode chosen last.
+    if (!isNewest()) return;
     setContext(ctx);
     if (restored.current) return;
     restored.current = true;
@@ -219,13 +204,13 @@ export default function CaptureOverlayPage() {
     }
     // macOS brings back the last area; so does this, on the display it was on.
     const last = readLastArea();
-    const fitted = last && last.displayId === displayId ? fitRect(last.rect, bounds()) : null;
+    const fitted = last && last.displayId === displayId ? fitRect(last.rect, viewportBounds()) : null;
     if (fitted) {
       handedOver.current = fitted;
       setRect(fitted);
       void setCapturePending({ target: "area", displayId, rect: fitted }).catch(() => undefined);
     }
-  }, [displayId]);
+  }, [displayId, askContext]);
 
   useEffect(() => {
     if (displayId === null) {
@@ -235,9 +220,6 @@ export default function CaptureOverlayPage() {
     // No session waiting (it ended while this window was opening): nothing
     // to select, so stand down rather than sit over the screen.
     load().catch(() => void cancelCapture());
-    void getCaptureCameraContext()
-      .then((c) => setCameraShape(c.shape))
-      .catch(() => undefined);
   }, [displayId, load]);
 
   // Read once: the still does not change for the session, and the context
@@ -266,7 +248,6 @@ export default function CaptureOverlayPage() {
           void load().catch(() => undefined);
         }
       }),
-      onTauriEvent<CaptureCameraState>("capture_camera_state", (e) => setCameraShape(e.payload.shape)),
       // Any save (the camera's size strip or ×, the pill, Settings): keep
       // the bar's copy, countdown and camera line on what is stored.
       onTauriEvent<CaptureSavedOptions>("capture_options_changed", (e) => applySaved(e.payload)),
@@ -441,7 +422,7 @@ export default function CaptureOverlayPage() {
       return;
     }
     const { rect: area, nudge } = latest.current;
-    const next = area && nudge ? nudgeRect(area, e.key, e.shiftKey, bounds()) : null;
+    const next = area && nudge ? nudgeRect(area, e.key, e.shiftKey, viewportBounds()) : null;
     if (next && nudge) {
       e.preventDefault();
       nudge(next);
@@ -535,15 +516,15 @@ export default function CaptureOverlayPage() {
     if (drag.op === "create") {
       const last = drag.last ?? drag.current;
       if (spaceHeld.current) {
-        const moved = shiftDrag(drag.start, drag.current, p.x - last.x, p.y - last.y, bounds());
+        const moved = shiftDrag(drag.start, drag.current, p.x - last.x, p.y - last.y, viewportBounds());
         setDrag({ op: "create", ...moved, last: p });
       } else setDrag({ op: "create", start: drag.start, current: p, last: p });
     }
     else if (drag.op === "move" && rect) {
-      setRect(moveRect(rect, p.x - drag.last.x, p.y - drag.last.y, bounds()));
+      setRect(moveRect(rect, p.x - drag.last.x, p.y - drag.last.y, viewportBounds()));
       setDrag({ op: "move", last: p });
     } else if (drag.op === "resize" && rect) {
-      setRect(resizeRect(rect, drag.handle, p, bounds()));
+      setRect(resizeRect(rect, drag.handle, p, viewportBounds()));
     }
   };
 
@@ -590,7 +571,7 @@ export default function CaptureOverlayPage() {
       ? "default"
       : mode === "area"
         ? drag?.op === "resize"
-          ? CURSOR[drag.handle]
+          ? HANDLE_CURSOR[drag.handle]
           : drag?.op === "move"
             ? "grabbing"
             : "crosshair"
@@ -661,13 +642,11 @@ export default function CaptureOverlayPage() {
 
   if (context.panel) {
     // The panel: an ordinary window the compositor places, holding the bar
-    // and nothing else. The window is transparent and fitted to the bar
-    // (`usePanelFit`), so only the bar's own glass shows, as on a Mac; it
-    // used to be a fixed 520 x 600 box drawn in glass of its own, a large
-    // dark frame around a small bar. The bar sits at the window's top-left
-    // and its menus open downward, the way the window grows. Dragging the
-    // bar's empty parts moves it; Escape and the bar's close button cancel,
-    // Return or Record go on to the desktop's dialog.
+    // and nothing else. It is transparent and fitted to the bar
+    // (`usePanelFit`), so only the bar's own glass shows. The bar sits at the
+    // window's top-left and its menus open downward, the way the window
+    // grows. Dragging the bar's empty parts moves it; Escape and the bar's
+    // close button cancel, Return or Record go on to the desktop's dialog.
     return (
       <div className="fixed inset-0 select-none" onContextMenu={(e) => e.preventDefault()}>
         <p className="sr-only" aria-live="assertive" aria-atomic="true">
@@ -731,13 +710,9 @@ export default function CaptureOverlayPage() {
               background: mode === "window" ? "rgba(49,103,221,0.16)" : "transparent",
             }}
           >
-            {mode === "area" && isRealDrag(highlight) && !counting && (
-              <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-md bg-[#000]/60 px-2 py-0.5 text-xs font-medium tabular-nums text-white">
-                {sizeLabel(highlight)}
-              </span>
-            )}
+            {mode === "area" && isRealDrag(highlight) && !counting && <SizeBadge rect={highlight} />}
             {mode === "window" && hovered && !counting && (
-              <span className="absolute left-1/2 top-1/2 flex max-w-[80%] -translate-x-1/2 -translate-y-1/2 items-center gap-2 rounded-full bg-[#000]/75 px-3.5 py-2 text-sm font-medium text-white shadow-lg">
+              <span className="absolute left-1/2 top-1/2 flex max-w-[80%] -translate-x-1/2 -translate-y-1/2 items-center gap-2 rounded-full bg-black/75 px-3.5 py-2 text-sm font-medium text-white shadow-lg">
                 <KindIcon className="size-4 shrink-0" />
                 <span className="truncate">{hovered.appName || hovered.title || "Window"}</span>
               </span>
@@ -745,17 +720,7 @@ export default function CaptureOverlayPage() {
           </div>
         )}
 
-        {mode === "area" && rect && !drag && !counting &&
-          HANDLES.map((h) => {
-            const p = handlePoint(rect, h);
-            return (
-              <span
-                key={h}
-                className="pointer-events-none absolute size-[9px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow-[0_0_0_1px_rgba(0,0,0,0.35)]"
-                style={{ left: p.x, top: p.y }}
-              />
-            );
-          })}
+        {mode === "area" && rect && !drag && !counting && <AreaHandles rect={rect} />}
 
         {screenLit && (
           <div
@@ -765,7 +730,7 @@ export default function CaptureOverlayPage() {
             style={{ outline: `3px solid ${FRAME}`, outlineOffset: -3, background: "rgba(49,103,221,0.08)" }}
           >
             {!counting && (
-              <span className="absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 items-center gap-2 rounded-full bg-[#000]/70 px-4 py-2 text-sm font-medium text-white shadow-lg">
+              <span className="absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 items-center gap-2 rounded-full bg-black/70 px-4 py-2 text-sm font-medium text-white shadow-lg">
                 <KindIcon className="size-4" />
                 {kind === "recording" ? "Click to record this screen" : "Click to capture this screen"}
               </span>
@@ -788,7 +753,7 @@ export default function CaptureOverlayPage() {
             onClick={skipCountdown}
             onPointerDown={(e) => e.stopPropagation()}
             onPointerUp={(e) => e.stopPropagation()}
-            className={`absolute grid size-24 -translate-x-1/2 -translate-y-1/2 cursor-pointer place-items-center rounded-full bg-[#000]/60 text-5xl font-semibold tabular-nums text-white hover:bg-[#000]/75 ${GLASS_FOCUS}`}
+            className={`absolute grid size-24 -translate-x-1/2 -translate-y-1/2 cursor-pointer place-items-center rounded-full bg-black/60 text-5xl font-semibold tabular-nums text-white hover:bg-black/75 ${GLASS_FOCUS}`}
             style={{
               left: highlight ? highlight.x + highlight.width / 2 : "50%",
               // Camera only: the stage fills the middle and sits above this
@@ -815,7 +780,7 @@ export default function CaptureOverlayPage() {
           <p
             data-testid="capture-instant-hint"
             role="status"
-            className="pointer-events-none absolute left-1/2 top-6 max-w-[90vw] -translate-x-1/2 rounded-full bg-[#000]/70 px-4 py-2 text-center text-sm font-medium text-white shadow-lg"
+            className="pointer-events-none absolute left-1/2 top-6 max-w-[90vw] -translate-x-1/2 rounded-full bg-black/70 px-4 py-2 text-center text-sm font-medium text-white shadow-lg"
           >
             {notice ?? instantHint(context.mode, spaceToggleMode(context.mode, kind, supportedModesOf(context)) === "window")}
           </p>
