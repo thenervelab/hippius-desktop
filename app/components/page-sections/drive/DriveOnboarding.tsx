@@ -37,13 +37,14 @@ import { HcfsSetupDialog } from "@/components/page-sections/settings/HcfsSetupDi
 import { Button } from "@/components/ui/button";
 import FolderList from "./folder-list/FolderList";
 import { DRIVE_LIST_PAGE_SIZE } from "./folder-list/folderListPaging";
-import CaptureButtons from "@/app/components/capture/CaptureButtons";
+import InfoTooltip from "@/components/ui/info-tooltip";
+import NewMenu from "@/components/new-menu/NewMenu";
+import { requestUploadDialog, requestUploadPicker } from "@/app/lib/drive/uploadDialogRequest";
 import FolderListEmptyState from "./folder-list/FolderListEmptyState";
 import DriveStatusBanner from "./service-status/DriveStatusBanner";
 import FreshAccountPlans from "./FreshAccountPlans";
-import AddButton, { type AddButtonRef } from "./AddFileButton";
 import usePageContextActions from "@/app/lib/hooks/usePageContextActions";
-import FolderUploadDialog from "./FolderUploadDialog";
+import { useSyncDestination } from "./useSyncDestination";
 import {
   folderRowLabel,
   folderRowShareTarget,
@@ -53,14 +54,8 @@ import {
 import { refuseSharedName } from "./folder-list/refuseSharedName";
 import { useDriveStars } from "./folder-list/useDriveStars";
 import { buildFolderActions } from "./folder-list/buildFolderActions";
-import {
-  SYNC_FOLDER_HINT,
-  SYNC_FOLDER_LABEL,
-  UPLOAD_FOLDER_HINT,
-  UPLOAD_FOLDER_BUTTON_LABEL,
-} from "./uploadActions";
+import { SYNC_FOLDER_HINT, SYNC_FOLDER_LABEL } from "./uploadActions";
 import { RefreshCw } from "lucide-react";
-import { ArrowUpToLine } from "@/components/ui/icons";
 import {
   RemoveFolderDialog,
   PauseSyncDialog,
@@ -76,10 +71,14 @@ import {
 import { applyDriveStatusToRow } from "@/app/lib/utils/driveRowStatus";
 import { useAtomValue, useSetAtom } from "jotai";
 import { useCreditCheck } from "@/lib/hooks/useCreditCheck";
+
+const DRIVE_DOCS_URL = "https://docs.hippius.com/use/desktop/drive";
+
 interface DriveOnboardingProps {
   // Fired when a folder is added or a remote folder is synced. `newLabel`
-  // is the unique label of the newly added/synced folder; the parent uses
-  // it to auto-select that folder in the breadcrumb.
+  // is the unique label of a remote folder now synced here; the parent
+  // opens it. A folder added with Sync a folder sends none: the person
+  // stays on this list.
   onSyncStarted: (newLabel?: string) => void;
   // When provided, clicking an existing local folder card switches the
   // drive's active folder to that label instead of just showing actions.
@@ -130,6 +129,9 @@ const DriveOnboarding: React.FC<DriveOnboardingProps> = ({
   }, [driveStatuses]);
   const [remoteFolders, setRemoteFolders] = useState<RemoteFolder[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  // The last read failed, the server's half of it included: an empty list is
+  // then "not known", never "no drives".
+  const [loadFailed, setLoadFailed] = useState(false);
   const [showAddDialog, setShowAddDialog] = useState(false);
   const [showHcfsSetup, setShowHcfsSetup] = useState(false);
 
@@ -147,24 +149,22 @@ const DriveOnboarding: React.FC<DriveOnboardingProps> = ({
   // Pause sync dialog state
   // Drive label whose exclusions are being edited, or null when closed.
   const [exclusionsLabel, setExclusionsLabel] = useState<string | null>(null);
-  const [isFolderUploadOpen, setIsFolderUploadOpen] = useState(false);
-  const addButtonRef = useRef<AddButtonRef>(null);
 
-  // The drive list is the one view with no folder open, so New Folder is
-  // left to its default — the main drive's root — while the three actions
-  // here run exactly what the toolbar buttons above the list run.
+  // The drive list is the one view with no folder open, so New Folder and
+  // the uploads ask which drive, as the Add menu above the list does.
   const contextActions = useMemo(
     () => ({
       // Keep handlers registered so the menu can list the items as
       // disabled when blocked, rather than hiding them.
       onUploadFile: () => {
         if (isStorageFull) return;
-        void addButtonRef.current?.open();
+        requestUploadDialog();
       },
       onUploadFolder: async () => {
         if (isStorageFull) return;
         if (!(await requireUploadRoom("folder-upload", false))) return;
-        setIsFolderUploadOpen(true);
+        // Any drive, online or synced here, then a folder in it.
+        requestUploadPicker("folder");
       },
       onSyncFolder: async () => {
         if (isStorageFull) return;
@@ -183,11 +183,7 @@ const DriveOnboarding: React.FC<DriveOnboardingProps> = ({
   const [isPausing, setIsPausing] = useState(false);
 
   // Sync destination dialog state
-  const [syncDialog, setSyncDialog] = useState<{
-    open: boolean;
-    folder: RemoteFolder | null;
-  }>({ open: false, folder: null });
-  const [syncLocalPath, setSyncLocalPath] = useState("");
+  const { destination, ...syncDestination } = useSyncDestination();
   const [isSyncing, setIsSyncing] = useState(false);
   const [pendingAction, setPendingAction] = useState<"sync" | "browse" | null>(null);
 
@@ -197,7 +193,6 @@ const DriveOnboarding: React.FC<DriveOnboardingProps> = ({
     folder: RemoteFolder | null;
     isLocal: boolean;
   }>({ open: false, folder: null, isLocal: false });
-  const [pendingExclusions, setPendingExclusions] = useState<string[]>([]);
 
   // Delete from server dialog state
   const [deleteDialog, setDeleteDialog] = useState<{
@@ -208,6 +203,10 @@ const DriveOnboarding: React.FC<DriveOnboardingProps> = ({
   const [deleteConfirmInput, setDeleteConfirmInput] = useState("");
   const [isDeletingServer, setIsDeletingServer] = useState(false);
 
+  // Set once a list has been shown: reading it again (after a folder is
+  // added or removed, or the drives change elsewhere) updates the rows in
+  // place instead of putting the skeleton back over them.
+  const listShownRef = useRef(false);
   const loadFolders = useCallback(async (opts?: { silent?: boolean }) => {
     if (!polkadotAddress) {
       setIsLoading(false);
@@ -217,16 +216,19 @@ const DriveOnboarding: React.FC<DriveOnboardingProps> = ({
     try {
       // `silent` refreshes (the during-sync poll) must NOT toggle isLoading or
       // the folder list flashes its skeleton on every poll.
-      if (!opts?.silent) setIsLoading(true);
+      if (!opts?.silent && !listShownRef.current) setIsLoading(true);
 
       // Single Rust call: fetches local + remote folders, joins data, determines status
-      const { local: localFolders, remote: remoteFoldersData } =
+      const { local: localFolders, remote: remoteFoldersData, remoteFailed } =
         await fetchSyncFoldersWithStats(polkadotAddress);
 
       setSyncFolders(localFolders);
       setRemoteFolders(remoteFoldersData);
+      setLoadFailed(remoteFailed);
+      listShownRef.current = true;
     } catch (error) {
       console.error("Failed to load folders:", error);
+      setLoadFailed(true);
     } finally {
       if (!opts?.silent) setIsLoading(false);
     }
@@ -251,16 +253,14 @@ const DriveOnboarding: React.FC<DriveOnboardingProps> = ({
     }
   }, [syncPathRefreshTrigger, loadFolders]);
 
-  // After a successful add, refresh folders + signal parent. Forwarding
-  // the new label lets DriveContainer auto-select the freshly added
-  // folder in its breadcrumb.
-  const handleAddSuccess = useCallback(
-    (newLabel?: string) => {
-      loadFolders();
-      onSyncStarted(newLabel);
-    },
-    [loadFolders, onSyncStarted],
-  );
+  // After a successful add, refresh folders + signal parent. The person
+  // stays on this list, where the new drive's row shows it syncing, as
+  // from every other Sync a folder; the toast's Open goes into it. So no
+  // label goes up: with one, the parent would open the drive.
+  const handleAddSuccess = useCallback(() => {
+    loadFolders();
+    onSyncStarted();
+  }, [loadFolders, onSyncStarted]);
 
   // ── Local folder actions ──────────────────────────────────────────────
 
@@ -348,10 +348,7 @@ const DriveOnboarding: React.FC<DriveOnboardingProps> = ({
 
   // ── Remote folder sync ────────────────────────────────────────────────
 
-  const handleSyncRemoteFolder = (folder: RemoteFolder) => {
-    setSyncDialog({ open: true, folder });
-    setSyncLocalPath("");
-  };
+  const handleSyncRemoteFolder = (folder: RemoteFolder) => syncDestination.ask(folder);
 
   const handleBrowseFolder = async (folder: RemoteFolder, isLocal = false) => {
     if (!isLocal && polkadotAddress) {
@@ -377,10 +374,8 @@ const DriveOnboarding: React.FC<DriveOnboardingProps> = ({
     folder: RemoteFolder,
     excludedPaths: string[]
   ) => {
-    setPendingExclusions(excludedPaths);
     setBrowseDialog({ open: false, folder: null, isLocal: false });
-    setSyncDialog({ open: true, folder });
-    setSyncLocalPath("");
+    syncDestination.ask(folder, excludedPaths);
   };
 
   const handleSelectSyncDestination = async () => {
@@ -399,7 +394,7 @@ const DriveOnboarding: React.FC<DriveOnboardingProps> = ({
         defaultPath,
       });
       if (typeof path === "string") {
-        setSyncLocalPath(path);
+        syncDestination.choosePath(path);
       }
     } catch (error) {
       console.error("Failed to select path:", error);
@@ -408,8 +403,8 @@ const DriveOnboarding: React.FC<DriveOnboardingProps> = ({
   };
 
   const doRestore = async () => {
-    const folder = syncDialog.folder;
-    if (!polkadotAddress || !folder || !syncLocalPath) return;
+    const { folder, localPath, exclude } = destination;
+    if (!polkadotAddress || !folder || !localPath) return;
 
     setIsSyncing(true);
     try {
@@ -417,7 +412,7 @@ const DriveOnboarding: React.FC<DriveOnboardingProps> = ({
       const results = await restoreRemoteFolders(
         polkadotAddress,
         [folder.folderName],
-        syncLocalPath,
+        localPath,
         mnemonic ?? undefined
       );
 
@@ -433,20 +428,21 @@ const DriveOnboarding: React.FC<DriveOnboardingProps> = ({
       // Files unticked in the browse dialog are paths, not globs: the
       // selection IPC escapes each one so a bracket in a name cannot change
       // which file the rule matches.
-      if (pendingExclusions.length > 0) {
+      if (exclude.length > 0) {
         await invoke("apply_sync_selection", {
           label: folder.folderName,
           include: [],
-          exclude: pendingExclusions,
-        }).catch((err: unknown) =>
-          console.warn("Failed to apply browse exclusions:", err)
-        );
-        setPendingExclusions([]);
+          exclude,
+        }).catch((err: unknown) => {
+          console.warn("Failed to apply browse exclusions:", err);
+          toast.error("The files you left out are syncing too", {
+            description: `They can be left out again in the menu of ${folder.folderName}, under Sync exclusions.`,
+          });
+        });
       }
 
       toast.success(`Started syncing ${folder.folderName}`);
-      setSyncDialog({ open: false, folder: null });
-      setSyncLocalPath("");
+      syncDestination.close();
       loadFolders();
       // Remote folders use folderName as their label on this device.
       onSyncStarted(folder.folderName);
@@ -467,8 +463,8 @@ const DriveOnboarding: React.FC<DriveOnboardingProps> = ({
       toast.error("Wallet authentication is required");
       return;
     }
-    if (!syncDialog.folder) return;
-    if (!syncLocalPath) {
+    if (!destination.folder) return;
+    if (!destination.localPath) {
       toast.error("Please select a local destination");
       return;
     }
@@ -477,7 +473,7 @@ const DriveOnboarding: React.FC<DriveOnboardingProps> = ({
       const config = await getHcfsConfig(polkadotAddress);
       if (!config.has_password) {
         setPendingAction("sync");
-        setSyncDialog((prev) => ({ ...prev, open: false }));
+        syncDestination.hide();
         setShowHcfsSetup(true);
         return;
       }
@@ -543,14 +539,6 @@ const DriveOnboarding: React.FC<DriveOnboardingProps> = ({
     }
   };
 
-  // Uploading from the folder list needs a destination, and this view has
-  // no active folder — so both dialogs default to the first local drive
-  // and let the user pick another inside. A folder that is not synced here
-  // cannot receive an upload yet, so an account with none gets no buttons
-  // rather than ones that open onto an empty picker.
-  const firstLocalLabel = syncFolders[0]?.id ?? null;
-  const canUpload = Boolean(firstLocalLabel);
-
   // One list, built from the two sources the page already loads.
   const folderRows = toFolderRows(syncFolders, remoteFolders);
   // Star / Unstar a whole drive from its row menu.
@@ -569,7 +557,7 @@ const DriveOnboarding: React.FC<DriveOnboardingProps> = ({
     ),
   );
 
-  // The Sync a Folder action, wherever it is offered on this page.
+  // The Sync a folder action, wherever it is offered on this page.
   const startSyncFolder = async () => {
     if (isStorageFull) return;
     if (!(await requireUploadRoom("folder-sync", false))) {
@@ -633,11 +621,7 @@ const DriveOnboarding: React.FC<DriveOnboardingProps> = ({
       <DriveStatusBanner />
 
       <div className="w-full flex flex-col gap-3 px-3">
-        {/* One list for every folder on the account. The three cards
-            this replaces — Local Sync Folders, Sync from Other Devices,
-            Not synced on this computer — split one idea across three
-            headings; what they said now rides on each row as a cloud
-            mark and a short label. */}
+        {/* One list for every folder on the account. */}
         <FolderList
           rolesByLabel={sharedDriveRoles}
           sharingByLabel={ownDriveSharing}
@@ -647,74 +631,53 @@ const DriveOnboarding: React.FC<DriveOnboardingProps> = ({
           rows={folderRows}
           isLoading={isLoading}
           // Ten a page, like Shared Drives: drives shared with you moved
-          // there, so this list no longer makes room for them below it. The
-          // default of eight stays for Settings, where they still sit below.
+          // there, so this list no longer makes room for them below it.
           pageSize={DRIVE_LIST_PAGE_SIZE}
-          headerAction={
-            /* Two kinds of action, told apart by where they sit rather
-               than by wording alone. Left of the divider adds CONTENT to a
-               drive that exists; right of it sets a drive UP. They used to
-               sit in one undifferentiated row, and "Upload Folder" beside
-               "Sync a Folder" is easy to pick wrong — a mistake only
-               discovered later, when the copy silently fails to track
-               changes. */
-            <div className="flex flex-wrap items-center justify-end gap-2">
-              {/* Capture first: it files into the capture drive, not a
-                  drive picked here, so it is not gated on canUpload. */}
-              <CaptureButtons size="compact" />
-              {canUpload && (
-                <>
-                  <Button
-                    variant="defaultStable"
-                    size="auto"
-                    title={
-                      isStorageFull
-                        ? "Storage full. Upgrade your plan to upload."
-                        : UPLOAD_FOLDER_HINT
-                    }
-                    disabled={isStorageFull}
-                    onClick={async () => {
-                      if (isStorageFull) return;
-                      if (!(await requireUploadRoom("folder-upload", false))) {
-                        return;
-                      }
-                      setIsFolderUploadOpen(true);
-                    }}
-                    className="h-[26px] gap-1.5 rounded-[6px] px-2.5 text-[12px] font-medium"
-                  >
-                    <ArrowUpToLine className="size-3.5 shrink-0" />
-                    {UPLOAD_FOLDER_BUTTON_LABEL}
-                  </Button>
-                  <AddButton
-                    ref={addButtonRef}
-                    defaultFolderLabel={firstLocalLabel}
-                    storageBlocked={isStorageFull}
-                    className="h-[26px] rounded-[6px] px-2.5 text-[12px] font-medium"
-                    iconClassName="size-3.5"
-                  />
-                  <span
-                    aria-hidden="true"
-                    className="mx-1 h-4 w-px shrink-0 bg-grey-80 dark:bg-black-300"
-                  />
-                </>
-              )}
-              <Button
-                variant="primary"
-                size="auto"
-                title={
-                  isStorageFull
-                    ? "Storage full. Upgrade or subscribe to sync a folder."
-                    : SYNC_FOLDER_HINT
-                }
-                disabled={isStorageFull}
-                onClick={startSyncFolder}
-                className="h-[26px] gap-1.5 rounded-[6px] px-2.5 text-[12px] font-medium"
-              >
-                <RefreshCw className="size-3" strokeWidth={2} />
-                {SYNC_FOLDER_LABEL}
-              </Button>
-            </div>
+          labelInfo={
+            <InfoTooltip
+              ariaLabel="About your folders"
+              align="start"
+              contentClassName="max-w-[280px]"
+              className="relative size-[19px] rounded border-transparent bg-drive-row-active before:absolute before:-inset-1 before:content-[''] dark:border-transparent [&_svg]:size-3"
+              learnMoreUrl={DRIVE_DOCS_URL}
+            >
+              Every folder you sync from this computer shows up here. Files are
+              encrypted on your device before they upload, so only your unlock
+              password can open them.
+            </InfoTooltip>
           }
+          headerAction={
+            /* Add puts something INTO a drive, so it waits for there to be
+               one; Sync a folder sets a drive up. */
+            <>
+              {/* Also while the list loads, so the header does not shift when it arrives. */}
+              {(isLoading || folderRows.length > 0) && (
+                <NewMenu align="end" sync={false}>
+                  <Button variant="secondary" size="xs">
+                    + Add
+                  </Button>
+                </NewMenu>
+              )}
+              {/* With no folder yet, the list itself offers this, once. */}
+              {(isLoading || loadFailed || folderRows.length > 0) && (
+                <Button
+                  variant="secondary"
+                  size="xs"
+                  title={
+                    isStorageFull
+                      ? "Storage full. Upgrade or subscribe to sync a folder."
+                      : SYNC_FOLDER_HINT
+                  }
+                  disabled={isStorageFull}
+                  onClick={startSyncFolder}
+                >
+                  <RefreshCw className="size-4" strokeWidth={1.75} />
+                  {SYNC_FOLDER_LABEL}
+                </Button>
+              )}
+            </>
+          }
+          onRetry={loadFailed ? () => void loadFolders() : undefined}
           onOpenRow={handleOpenRow}
           buildActions={buildRowActions}
           emptyState={
@@ -729,17 +692,11 @@ const DriveOnboarding: React.FC<DriveOnboardingProps> = ({
             place the plans belong on this page: there is no drive to look
             at yet, and how much room they get is the next thing they need
             to decide. An account with folders, or one already on a plan,
-            sees nothing here; the header card covers them. */}
-        <FreshAccountPlans hasFolders={folderRows.length > 0} isLoading={isLoading} />
+            sees nothing here. */}
+        <FreshAccountPlans hasFolders={folderRows.length > 0 || loadFailed} isLoading={isLoading} />
       </div>
 
       {/* ──────── Dialogs ──────── */}
-      <FolderUploadDialog
-        open={isFolderUploadOpen}
-        onClose={() => setIsFolderUploadOpen(false)}
-        onRefresh={loadFolders}
-        defaultFolderLabel={firstLocalLabel}
-      />
 
       <AddLocalFolderDialog
         open={showAddDialog}
@@ -782,15 +739,12 @@ const DriveOnboarding: React.FC<DriveOnboardingProps> = ({
       />
 
       <SyncDestinationDialog
-        open={syncDialog.open}
-        folder={syncDialog.folder}
-        syncLocalPath={syncLocalPath}
+        open={destination.open}
+        folder={destination.folder}
+        syncLocalPath={destination.localPath}
         isSyncing={isSyncing}
         onClose={() => {
-          if (!isSyncing) {
-            setSyncDialog({ open: false, folder: null });
-            setSyncLocalPath("");
-          }
+          if (!isSyncing) syncDestination.close();
         }}
         onSelectDestination={handleSelectSyncDestination}
         onStartSync={handleStartSync}

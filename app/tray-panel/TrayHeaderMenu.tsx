@@ -12,7 +12,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
-import { CONTENT_CLASSES, ITEM_CLASSES, SEPARATOR_CLASSES } from "@/app/components/capture/CaptureButtons";
+import { CONTENT_CLASSES } from "./trayMenuClasses";
 import type { StorageOverview } from "@/app/lib/hooks/api/useStorageOverview";
 import { formatBalanceUsd } from "@/app/lib/utils/formatBalanceUsd";
 import { isMacPlatform } from "@/app/lib/utils/isMacPlatform";
@@ -32,11 +32,11 @@ export const QUIT_LABEL = "Quit Hippius Drive";
 
 /** The header's own button look (the bell's), so ⋮ reads as one of them. */
 const TRIGGER =
-  "relative flex h-9 w-9 items-center justify-center rounded-lg text-grey-10 outline-none transition-colors hover:bg-[rgba(0,0,0,0.05)] focus-visible:ring-2 focus-visible:ring-primary-50 data-[state=open]:bg-[rgba(0,0,0,0.06)] dark:text-white dark:hover:bg-white/10 dark:focus-visible:ring-primary-brand-dark dark:data-[state=open]:bg-white/10";
+  "relative flex h-9 w-9 items-center justify-center rounded-lg text-drive-text outline-none transition-colors hover:bg-drive-muted focus-visible:ring-2 focus-visible:ring-drive-accent data-[state=open]:bg-drive-muted";
 const ROW_LABEL =
-  "font-mono text-[10px] font-medium uppercase leading-[14px] tracking-[-0.2px] text-[#1F51BE] dark:text-primary-brand-dark";
-const ROW_VALUE = "truncate font-geist text-[14px] font-medium leading-5 tracking-[-0.28px] text-grey-10 dark:text-white";
-const SHORTCUT = "ml-auto shrink-0 pl-4 font-geist text-[12px] font-medium tracking-normal text-grey-60 dark:text-grey-dark-600";
+  "font-mono text-[10px] font-medium uppercase leading-[14px] tracking-[-0.2px] text-drive-accent-link";
+const ROW_VALUE = "truncate font-geist text-[14px] font-medium leading-5 tracking-[-0.28px] text-drive-text";
+const SHORTCUT = "ml-auto shrink-0 pl-4 font-geist text-[12px] font-medium tracking-normal text-drive-text-muted";
 
 /** What the keys do: the same as the items. */
 const RUN: Record<TrayMenuShortcut, () => Promise<void>> = {
@@ -141,7 +141,7 @@ export default function TrayHeaderMenu({
       {/* Named by its trigger ("More"), which Radix links. */}
       <DropdownMenuContent align="end" sideOffset={8} className={cn(CONTENT_CLASSES, "w-[17.5rem]")}>
         <DropdownMenuItem
-          className={cn(ITEM_CLASSES, "gap-3 py-2")}
+          className="gap-3"
           aria-label={`Top up. Balance ${balanceText}`}
           onSelect={() => select(() => openMainPage("top-up"))}
         >
@@ -151,12 +151,12 @@ export default function TrayHeaderMenu({
               {balanceText}
             </span>
           </span>
-          <span className="shrink-0 rounded-md bg-primary-50 px-2.5 py-1 font-geist text-[12px] font-semibold leading-4 text-white">
+          <span className="shrink-0 rounded-md bg-drive-accent px-2.5 py-1 font-geist text-[12px] font-semibold leading-4 text-drive-on-accent">
             Top up
           </span>
         </DropdownMenuItem>
         <DropdownMenuItem
-          className={cn(ITEM_CLASSES, "gap-3 py-2")}
+          className="gap-3"
           aria-label={`Plan: ${planText ?? "loading"}. Open Subscription Plans`}
           onSelect={() => select(() => openMainPage("plans"))}
         >
@@ -167,12 +167,12 @@ export default function TrayHeaderMenu({
                 {planText}
               </span>
             ) : (
-              <span aria-hidden className="my-0.5 h-4 w-32 animate-pulse rounded bg-[rgba(0,0,0,0.08)] dark:bg-white/10" />
+              <span aria-hidden className="my-0.5 h-4 w-32 animate-pulse rounded bg-drive-skeleton" />
             )}
           </span>
           <ChevronRight aria-hidden className="size-4 shrink-0 opacity-50" />
         </DropdownMenuItem>
-        <DropdownMenuSeparator className={SEPARATOR_CLASSES} />
+        <DropdownMenuSeparator />
         <Item icon={<AppWindow aria-hidden className="size-4 shrink-0" />} shortcut={trayShortcutLabel("open", mac)} onSelect={() => select(openMainWindow)}>
           {OPEN_HIPPIUS_LABEL}
         </Item>
@@ -191,7 +191,7 @@ export default function TrayHeaderMenu({
         <Item icon={<LifeBuoy aria-hidden className="size-4 shrink-0" />} onSelect={() => select(() => openMainPage("support"))}>
           {HELP_LABEL}
         </Item>
-        <DropdownMenuSeparator className={SEPARATOR_CLASSES} />
+        <DropdownMenuSeparator />
         <Item icon={<Power aria-hidden className="size-4 shrink-0" />} shortcut={trayShortcutLabel("quit", mac)} onSelect={() => select(quitFromTray)}>
           {QUIT_LABEL}
         </Item>
@@ -214,7 +214,6 @@ function Item({
 }) {
   return (
     <DropdownMenuItem
-      className={ITEM_CLASSES}
       aria-keyshortcuts={shortcut ? ariaKeys(shortcut) : undefined}
       onSelect={onSelect}
     >

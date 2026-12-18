@@ -7,6 +7,7 @@ import {
   MANAGER_INVITE_MAX_SECONDS,
   type DriveRole,
 } from "@/app/lib/shared-drives/roles";
+import { formatDay } from "@/app/lib/utils/formatters/formatDate";
 
 /**
  * Invite-tab lifecycle. Mirrors `ShareFileModal`'s machine minus progress
@@ -167,15 +168,12 @@ export function clampEmailInviteTtl(secs: number): number {
 export const DEFAULT_INVITE_TTL_SECS = 7 * 24 * 60 * 60;
 
 /**
- * "Joined Aug 20, 2026" — fixed en-US like the folder rows' date column,
- * so tests don't depend on the runner's locale. `null` for an unparseable
+ * "Aug 20, 2026", the day of "Joined …". `null` for an unparseable
  * timestamp: the row then omits the line instead of showing
  * "Invalid Date".
  */
 export function formatJoinedDate(rfc3339: string): string | null {
   const ts = Date.parse(rfc3339);
   if (Number.isNaN(ts)) return null;
-  const d = new Date(ts);
-  const month = d.toLocaleString("en-US", { month: "short" });
-  return `${month} ${d.getDate()}, ${d.getFullYear()}`;
+  return formatDay(new Date(ts));
 }

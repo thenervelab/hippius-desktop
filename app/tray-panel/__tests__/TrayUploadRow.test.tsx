@@ -125,7 +125,7 @@ describe("hover actions", () => {
     // Copy link is the primary one, in brand blue, and says what it does.
     const copy = within(quick).getByRole("button", { name: /^Copy link/ });
     expect(copy).toHaveTextContent("Copy link");
-    expect(copy.className).toContain("bg-primary-50");
+    expect(copy.className).toContain("bg-drive-accent");
     expect(
       screen.getByRole("button", { name: "More actions for Screenshot 2026-10-06 at 10.00.00.png" }),
     ).toBeInTheDocument();

@@ -12,6 +12,7 @@ import {
   type UploadFeedItem,
 } from "@/app/lib/upload-feed/mergeUploadFeed";
 import { useRetainedCompletedUploads } from "@/app/lib/upload-feed/useRetainedCompletedUploads";
+import { storedUnclearDrives, withClearDrives } from "@/app/lib/drive/unclearDrive";
 import { singleFlight } from "@/app/lib/utils/singleFlight";
 import {
   applyRemoteUpload,
@@ -50,8 +51,8 @@ export interface TrayMenuData {
   sessionReady: boolean;
 }
 
-/** Max upload-feed rows the popover shows (product cap 2026-08-27: every
- *  per-file surface — sync widget, Recent Files, this feed — shows ≤ 10). */
+/** Max upload-feed rows the popover shows, the same as the sync widget and
+ *  Recent Files. */
 const FEED_LIMIT = 10;
 
 /** Background refresh cadence for the server-backed slices (credits, recent
@@ -62,7 +63,7 @@ const REFRESH_INTERVAL_MS = 5000;
  *  boot-gap skeleton before giving up and showing the empty state. One grace
  *  poll covers the normal restore_session hydration gap; beyond that the
  *  session is effectively stuck (e.g. a slow/blocked keychain restore) and an
- *  infinite skeleton is worse than an empty state (F-3). */
+ *  infinite skeleton is worse than an empty state. */
 const MAX_NOT_READY_POLLS = 2;
 
 /**
@@ -131,8 +132,10 @@ export function useTrayPanelData(capturesEnabled: boolean) {
   // visibility 1:1.
   const isShownRef = useRef(false);
   // Consecutive refreshes that ran logged-in but without a hydrated session.
-  // Caps the boot-gap skeleton so a stuck session can't hang it forever (F-3).
+  // Caps the boot-gap skeleton so a stuck session can't hang it forever.
   const notReadyPollsRef = useRef(0);
+  // Whose lists are on screen.
+  const shownAddressRef = useRef<string | null>(null);
 
   // One refresh at a time: the 5 s poll, the focus and the shown signal all
   // call it, and a slow or stopped backend must not collect a new round of
@@ -149,29 +152,35 @@ export function useTrayPanelData(capturesEnabled: boolean) {
       // `AppError::Auth`. `sessionReady` is the backend's "those calls will
       // authorize now" signal, so we defer until it flips true (the next poll).
       if (address && menuData.sessionReady) {
+        // A call that fails keeps what is shown, unless that is another
+        // account's: a poll every 5 s must not blank the popover on one miss.
+        const sameAccount = shownAddressRef.current === address;
+        shownAddressRef.current = address;
+        const keep = <T,>(fallback: T) => (shown: T) => (sameAccount ? shown : fallback);
+        const unclear = storedUnclearDrives();
         // Recent uploads + unread are keyed by the active account address.
         const [uploads, captures, count] = await Promise.all([
           invoke<FormattedUserFile[]>("get_recent_uploads", {
             accountId: address,
             limit: FEED_LIMIT,
-          }).catch((error) => {
+          }).then((files) => withClearDrives(files, unclear)).catch((error) => {
             console.error("[TrayPanel] Failed to load recent uploads:", error);
-            return [] as FormattedUserFile[];
+            return keep<FormattedUserFile[]>([]);
           }),
           // Off for this computer: there is no Captures tab to fill.
           capturesEnabledRef.current
             ? invoke<RecentCaptures>("get_recent_captures", {
                 accountId: address,
                 limit: FEED_LIMIT,
-              }).catch((error) => {
+              }).then((recent) => recent && { ...recent, files: withClearDrives(recent.files, unclear) }).catch((error) => {
                 console.error("[TrayPanel] Failed to load recent captures:", error);
-                return NO_CAPTURES;
+                return keep<RecentCaptures>(NO_CAPTURES);
               })
             : Promise.resolve(NO_CAPTURES),
           invoke<number>("get_unread_count", { userAddress: address }).catch(
             (error) => {
               console.error("[TrayPanel] Failed to load unread count:", error);
-              return 0;
+              return keep(0);
             },
           ),
         ]);
@@ -184,6 +193,7 @@ export function useTrayPanelData(capturesEnabled: boolean) {
         notReadyPollsRef.current = 0;
         setLoading(false);
       } else {
+        shownAddressRef.current = null;
         setRecentUploads([]);
         setRecentCaptures(NO_CAPTURES);
         setUnreadCount(0);

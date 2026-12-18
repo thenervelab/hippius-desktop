@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from "vitest";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 
 import OnboardingLeftPanel from "../OnboardingLeftPanel";
 import { ONBOARDING_SCREENS } from "../onboardingData";
@@ -26,7 +26,6 @@ function renderPanel(badge: string, facts: Partial<OnboardingAccountFacts> = {})
       isFirstPanel={false}
       handlePrevious={() => {}}
       handleNext={() => {}}
-      handleOnBoardingDone={() => {}}
     />,
   );
 }
@@ -43,6 +42,32 @@ describe("OnboardingLeftPanel", () => {
 
     renderPanel("Security", { isAccessKeyAccount: false });
     expect(screen.queryByRole("note")).toBeNull();
+  });
+
+  it("says which step this is, and moves with Continue and Back", () => {
+    const next = vi.fn();
+    const back = vi.fn();
+    const panel = (index: number) => (
+      <OnboardingLeftPanel
+        screen={byBadge("Capture")}
+        facts={FACTS}
+        currentPanelIndex={index}
+        totalScreens={5}
+        isFirstPanel={index === 0}
+        handlePrevious={back}
+        handleNext={next}
+      />
+    );
+    const { rerender } = render(panel(1));
+    expect(screen.getByText("Step 2 of 5")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(back).toHaveBeenCalledTimes(1);
+
+    // The first step has nothing before it: no Back, and Skip lives top right.
+    rerender(panel(0));
+    expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Skip" })).toBeNull();
+    expect(next).not.toHaveBeenCalled();
   });
 
   it("never shows the seed note on another screen", () => {

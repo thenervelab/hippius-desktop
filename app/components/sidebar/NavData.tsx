@@ -1,6 +1,15 @@
 import { Icons } from "@/components/ui";
-import { Camera, MessagesSquare, Share2Icon, Star, Trash2, Users } from "lucide-react";
-import Support from "../ui/icons/Support";
+import {
+  Camera,
+  CreditCard,
+  HardDrive,
+  MessagesSquare,
+  Settings2,
+  Share2Icon,
+  Star,
+  Trash2,
+  Users,
+} from "lucide-react";
 import {
   REFERRALS_FEATURE_ENABLED,
   SHARED_DRIVES_ENABLED,
@@ -21,6 +30,8 @@ export interface NavItemData {
   /** Drawn instead of `icon` while this is the page you are on (Starred's filled star). */
   activeIcon?: React.ReactNode;
   isActive?: boolean;
+  /** Other routes that keep this item selected (Shared stays on for the links page). */
+  alsoActiveOn?: string[];
   comingSoon?: boolean;
   subMenuItems?: SubMenuItemData[];
   // When true, `path` is a full external URL opened in the user's system
@@ -51,12 +62,18 @@ export interface NavSection {
 }
 
 const ICON_CLASS = "size-[18px]";
+/** On the icons' 24px grid, the 1.5px line the design has at 18px. */
+const ICON_STROKE = 2;
 
-// The product first, then your account, then help: one logic for this
-// sidebar and the console's, with the same names (#1081 in hippius-console).
+// The product first, then your account: one logic for this sidebar and the
+// Drive web app's, with the same names. Help is the top bar's "?" menu.
 export const navSections: NavSection[] = [
   {
-    key: "overview",
+    // The groups follow the Drive web app: Essentials, Files, Account, then
+    // the apps beside Drive. Overview and My Drive are the two places
+    // everyone starts.
+    key: "essentials",
+    label: "ESSENTIALS",
     items: [
       {
         label: "Overview",
@@ -64,27 +81,28 @@ export const navSections: NavSection[] = [
         icon: <Icons.Home className={ICON_CLASS} />,
         isActive: true,
       },
+      {
+        // "My" only because Shared exists beside it.
+        label: "My Drive",
+        path: "/files",
+        icon: <HardDrive className={ICON_CLASS} strokeWidth={ICON_STROKE} />,
+      },
     ],
   },
   {
     // A section title, not a collapsible menu: a Drive submenu would turn
-    // Drive into a toggle. The product name, as on the website.
-    key: "drive",
-    label: "DRIVE",
+    // Drive into a toggle.
+    key: "files",
+    label: "FILES",
     items: [
-      {
-        // "My" only because Shared Drives exists beside it.
-        label: "My Drive",
-        path: "/files",
-        icon: <Icons.Category className={ICON_CLASS} />,
-      },
       // Right under My Drive, as the console orders them: the drives shared
       // with this account and the ones it shared, in one place. Its own row
       // for the same reason Captures is one.
       {
-        label: "Shared Drives",
+        label: "Shared",
         path: "/shared-drives",
-        icon: <Users className={ICON_CLASS} strokeWidth={1.5} />,
+        alsoActiveOn: ["/shares"],
+        icon: <Users className={ICON_CLASS} strokeWidth={ICON_STROKE} />,
         featureFlag: "sharedDrives",
       },
       // Right after Shared Drives, as on the web Drive and the phone: what
@@ -93,16 +111,16 @@ export const navSections: NavSection[] = [
       {
         label: "Starred",
         path: STARRED_ROUTE,
-        icon: <Star className={ICON_CLASS} strokeWidth={1.5} />,
+        icon: <Star className={ICON_CLASS} strokeWidth={ICON_STROKE} />,
         // Filled on its own page, as a starred item's mark is.
-        activeIcon: <Star className={ICON_CLASS} strokeWidth={1.5} fill="currentColor" />,
+        activeIcon: <Star className={ICON_CLASS} strokeWidth={ICON_STROKE} fill="currentColor" />,
       },
       // In Drive, as its own row: every capture is a file in a drive, so
       // this reads as a view of Drive.
       {
         label: "Captures",
         path: "/captures",
-        icon: <Camera className={ICON_CLASS} strokeWidth={1.5} />,
+        icon: <Camera className={ICON_CLASS} strokeWidth={ICON_STROKE} />,
         featureFlag: "capture",
       },
       // Last under Drive: where deleted items wait 30 days (the server's
@@ -110,7 +128,7 @@ export const navSections: NavSection[] = [
       {
         label: "Trash",
         path: TRASH_ROUTE,
-        icon: <Trash2 className={ICON_CLASS} strokeWidth={1.5} />,
+        icon: <Trash2 className={ICON_CLASS} strokeWidth={ICON_STROKE} />,
         featureFlag: "trash",
       },
     ],
@@ -133,41 +151,36 @@ export const navSections: NavSection[] = [
       // offered twice; Settings redirects an old `?section=billing` here and
       // /drive-plans still resolves for deep links.
       {
-        label: "Plans & Billing",
+        label: "Storage & Plan",
         path: BILLING_ROUTE,
-        icon: <Icons.CreditCard className={ICON_CLASS} />,
-      },
-      // In Account, as in the console, with the parts of the account that
-      // are about other people. Untitled under DRIVE it read as a fourth
-      // Drive row.
-      {
-        label: "Chat",
-        path: "/chat",
-        icon: <MessagesSquare className={ICON_CLASS} strokeWidth={1.5} />,
-        featureFlag: "chat",
+        icon: <CreditCard className={ICON_CLASS} strokeWidth={ICON_STROKE} />,
       },
       {
         label: "Referrals",
         path: "/referrals",
-        icon: <Share2Icon className={ICON_CLASS} strokeWidth={1.5} />,
+        icon: <Share2Icon className={ICON_CLASS} strokeWidth={ICON_STROKE} />,
         featureFlag: "referrals",
+      },
+      // Last under Account, as in the Drive web app. Help and the docs are
+      // the top bar's "?" menu (`top-bar/HelpMenu.tsx`).
+      {
+        label: "Settings",
+        path: "/settings",
+        icon: <Settings2 className={ICON_CLASS} strokeWidth={ICON_STROKE} />,
       },
     ],
   },
   {
-    key: "support",
-    label: "SUPPORT",
+    // Apps that sit beside Drive. Virtual Machines joins this group when
+    // VM_FEATURE_ENABLED flips on (the /vm routes redirect until then).
+    key: "apps",
+    label: "APPS",
     items: [
       {
-        label: "Documentation",
-        path: "https://docs.hippius.com/",
-        icon: <Icons.DocumentNormal className={ICON_CLASS} />,
-        external: true,
-      },
-      {
-        label: "Help & Support",
-        path: "/support",
-        icon: <Support className={ICON_CLASS} />,
+        label: "Chat",
+        path: "/chat",
+        icon: <MessagesSquare className={ICON_CLASS} strokeWidth={ICON_STROKE} />,
+        featureFlag: "chat",
       },
     ],
   },
@@ -215,4 +228,23 @@ export function filterNavSections(
       }),
     }))
     .filter((section) => section.items.length > 0);
+}
+
+/**
+ * Whether a nav item looks selected on `pathname`.
+ *
+ * Only the most specific entry is active: when one of its sub-items matches,
+ * the parent is not (the sub-item still opens its submenu inside NavItem).
+ * Home ("/") matches only itself; any other item matches its own path, the
+ * routes in `alsoActiveOn`, and anything below them.
+ */
+export function isNavItemActive(
+  item: Pick<NavItemData, "path" | "alsoActiveOn" | "subMenuItems">,
+  pathname: string,
+): boolean {
+  const under = (p: string) => pathname === p || pathname.startsWith(p + "/");
+  const hasActiveChild = item.subMenuItems?.some((sub) => under(sub.path)) ?? false;
+  if (hasActiveChild) return false;
+  if (item.path === "/") return pathname === "/";
+  return [item.path, ...(item.alsoActiveOn ?? [])].some(under);
 }

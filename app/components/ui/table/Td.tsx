@@ -26,11 +26,11 @@ export function Td<TData, TValue>({
   return (
     <td
       className={cn(
-        "h-[var(--table-row-height,36px)] border-b border-r border-grey-dark-100",
+        "h-[var(--table-row-height,36px)] border-b border-r border-drive-border",
         "px-[var(--table-cell-padding-x,10px)] py-0 align-middle",
         "text-[length:var(--table-font-size,12px)]",
         "leading-[var(--table-line-height,16px)]",
-        "last:border-r-0 dark:border-black-300",
+        "text-drive-text-body last:border-r-0",
         cellClassName,
         className,
         canSort && sortOrder && activeSortClassName,

@@ -8,7 +8,8 @@
 //! touches that chip.
 //!
 //! Every command forwards the API's JSON as-is, except that the catalogue
-//! gains `included_people` per sharing plan ([`with_included_people`]). The
+//! gains `included_people` per sharing plan ([`with_included_people`]) and
+//! the card checkout's `checkout_url` must pass the payment-link check. The
 //! shapes are owned by the frontend's `drive-plans.ts`, the same file the
 //! console uses, so the two clients cannot drift on what a plan or a
 //! subscription looks like.
@@ -99,6 +100,40 @@ pub async fn change_drive_plan(
     Ok(client(&state)?.patch::<Value, _>(SUBSCRIPTION, &body, &account_id).await?)
 }
 
+/// How a plan's renewals are paid, as the API names it: from the account
+/// balance (`credits`) or by the card saved at Stripe (`card`). Anything
+/// else is refused here rather than sent.
+pub fn funding_value(funding: &str) -> Result<&'static str, AppError> {
+    match funding {
+        "credits" => Ok("credits"),
+        "card" => Ok("card"),
+        _ => Err(AppError::Validation("Choose card or Account Balance.".into())),
+    }
+}
+
+/// Switch how the plan's renewals are paid. Not a plan change: nothing is
+/// bought. The API refuses a switch to card with a 409 while no card is
+/// saved at Stripe, which the frontend reads as "add a card first".
+#[tauri::command]
+pub async fn set_drive_funding(state: tauri::State<'_, AppState>, account_id: SessionAccount, funding: String) -> Result<Value, AppError> {
+    set_drive_funding_with(&client(&state)?, &account_id, &funding).await
+}
+
+/// [`set_drive_funding`] against a given client, testable without Tauri.
+pub async fn set_drive_funding_with(client: &ApiClient, account_id: &SessionAccount, funding: &str) -> Result<Value, AppError> {
+    let funding = funding_value(funding)?;
+    let body = json!({ "funding": funding });
+    match client.patch::<Value, _>(SUBSCRIPTION, &body, account_id).await {
+        // The API's answer to a move to card while no card is saved at
+        // Stripe: said as the one thing to do about it.
+        Err(ApiError::Http { status: 409, .. }) if funding == "card" => Err(AppError::Validation(NO_SAVED_CARD.into())),
+        other => Ok(other?),
+    }
+}
+
+/// What a switch to card says when Stripe holds no card for the plan.
+pub const NO_SAVED_CARD: &str = "No card is saved for your plan yet. Add one at Stripe, then switch again.";
+
 /// Cancel, returning the account to the free plan. Store-billed plans are
 /// refused with a 409 and have to be cancelled where they were bought.
 #[tauri::command]
@@ -122,13 +157,31 @@ pub async fn start_drive_card_checkout(
     period: Option<String>,
     return_to: Option<String>,
 ) -> Result<Value, AppError> {
+    start_drive_card_checkout_with(&client(&state)?, &account_id, plan, period, return_to).await
+}
+
+/// [`start_drive_card_checkout`] against a given client, so it is testable
+/// against a mock API without a Tauri runtime.
+///
+/// The one exception to "forwarded as-is": the `checkout_url` the frontend
+/// opens is checked to be a Stripe Checkout page first, and the whole answer
+/// is refused otherwise ([`crate::billing::payment_link`]).
+pub async fn start_drive_card_checkout_with(
+    client: &ApiClient,
+    account_id: &SessionAccount,
+    plan: String,
+    period: Option<String>,
+    return_to: Option<String>,
+) -> Result<Value, AppError> {
     let body = json!({
         "plan": plan,
         "period": period.unwrap_or_else(|| "monthly".into()),
         "payment": "card",
         "return_to": return_to,
     });
-    Ok(client(&state)?.post::<Value, _>(SUBSCRIPTION, &body, &account_id).await?)
+    let mut out = client.post::<Value, _>(SUBSCRIPTION, &body, account_id).await?;
+    crate::billing::payment_link::check_payment_link_field(&mut out, "checkout_url")?;
+    Ok(out)
 }
 
 /// Progress of a card checkout: pending, paid (minting), fulfilled or failed.
@@ -170,6 +223,15 @@ mod tests {
             .map(|p| p.get("included_people").and_then(Value::as_u64))
             .collect();
         assert_eq!(people, vec![None, None, Some(3), Some(8), Some(20)]);
+    }
+
+    #[test]
+    fn funding_is_card_or_the_balance_and_nothing_else() {
+        assert_eq!(funding_value("credits").unwrap(), "credits");
+        assert_eq!(funding_value("card").unwrap(), "card");
+        for bad in ["", "Card", "stripe", "credits ", "apple"] {
+            assert!(funding_value(bad).is_err(), "{bad:?}");
+        }
     }
 
     #[test]

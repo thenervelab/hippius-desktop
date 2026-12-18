@@ -92,7 +92,7 @@ describe("the Shared Drives page", () => {
     renderPage();
     const drive = screen.getByTestId("drive");
     expect(drive).toHaveAttribute("data-base", "/shared-drives");
-    expect(drive).toHaveAttribute("data-root", "Shared Drives");
+    expect(drive).toHaveAttribute("data-root", "Shared");
     expect(drive).toHaveAttribute("data-back", "/shared-drives");
     expect(screen.getByTestId("shared-drives-list")).not.toBeVisible();
   });
@@ -105,7 +105,7 @@ describe("the Shared Drives page", () => {
         "&subFolderPath=Clients%2FACME&folderSource=remote%3A%2F%2Fshared%3A5Owner~abc",
     );
     renderPage();
-    expect(screen.getByTestId("drive")).toHaveAttribute("data-root", "Shared Drives");
+    expect(screen.getByTestId("drive")).toHaveAttribute("data-root", "Shared");
   });
 
   it("comes back to the list on the tab it was left on", () => {

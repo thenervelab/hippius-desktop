@@ -213,9 +213,6 @@ pub async fn get_all_drive_statuses_inner(state: &crate::app_state::AppState) ->
 
     Ok(paths
         .into_iter()
-        // Skip the internal "migration" pseudo-drive — it's not user-
-        // facing and shouldn't appear in any per-drive UI.
-        .filter(|p| p.label != "migration")
         .map(|p| {
             // Folder name is derived via the shared helper so the
             // bootstrap fetch and the per-drive `emit_drive_status`

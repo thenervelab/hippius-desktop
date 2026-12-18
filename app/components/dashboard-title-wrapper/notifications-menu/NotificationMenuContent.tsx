@@ -14,6 +14,7 @@ import {
 } from "@/components/page-sections/notifications/notificationStore";
 import NoNotificationsFound from "@/components/page-sections/notifications/NoNotificationsFound";
 import NoNotificationsEnabled from "@/components/page-sections/notifications/NoNotificationsEnabled";
+import NotificationsLoadError from "@/components/page-sections/notifications/NotificationsLoadError";
 import NotificationMenuFooter from "./NotificationMenuFooter";
 import { notificationCategoryLabel } from "@/app/lib/helpers/notificationCategories";
 import { revealHeldDelete } from "@/app/lib/massDelete/notificationLink";
@@ -40,7 +41,7 @@ const NotificationMenuContent: React.FC<Props> = ({
   const [activeCategory, setActiveCategory] = useState("All");
   const router = useRouter();
 
-  const { notifications, refresh, markRead, markUnread, markAllRead } =
+  const { notifications, loadFailed, refresh, markRead, markUnread, markAllRead } =
     useNotifications();
   const gift = useGoldenHippo();
   // The gift item is not one of the stored categories: it shows under "All".
@@ -87,10 +88,11 @@ const NotificationMenuContent: React.FC<Props> = ({
   };
 
   const handleReadToggle = async (id: number, unread: boolean) => {
-    if (unread) {
-      await markUnread(id);
-    } else {
-      await markRead(id);
+    try {
+      await (unread ? markUnread(id) : markRead(id));
+    } catch (error) {
+      console.error("Failed to change a notification:", error);
+      toast.error(unread ? "Couldn't mark it as unread" : "Couldn't mark it as read");
     }
   };
 
@@ -102,10 +104,15 @@ const NotificationMenuContent: React.FC<Props> = ({
   // Mirrors the notifications page's "Mark all as read": the atom updates
   // the shared list in place, so the menu stays open and rows settle.
   const handleMarkAllRead = async () => {
-    gift?.readBellItem();
-    await markAllRead();
-    toast.success("All notifications marked as read");
-    refreshUnread();
+    try {
+      gift?.readBellItem();
+      await markAllRead();
+      toast.success("All notifications marked as read");
+    } catch (error) {
+      console.error("Failed to mark all notifications as read:", error);
+      toast.error("Couldn't mark your notifications as read");
+    }
+    void refreshUnread();
   };
 
   return (
@@ -122,6 +129,10 @@ const NotificationMenuContent: React.FC<Props> = ({
       />
 
       <div className="flex-1 min-h-0 overflow-y-auto">
+        {/* A read that failed over a list kept from before: one line. */}
+        {loadFailed && enabledTypes.length > 0 && filteredNotifications.length > 0 ? (
+          <NotificationsLoadError inline onRetry={refresh} />
+        ) : null}
         {giftShown ? (
           <div className="px-[4px] pt-[4px]">
             <GoldenHippoBellItem onSelect={onClose} />
@@ -134,6 +145,8 @@ const NotificationMenuContent: React.FC<Props> = ({
               onOpenSettings={handleOpenSettings}
             />
           </div>
+        ) : filteredNotifications.length === 0 && loadFailed ? (
+          <NotificationsLoadError heightClassName="min-h-[15rem]" onRetry={refresh} />
         ) : filteredNotifications.length === 0 ? (
           giftShown ? null : <NoNotificationsFound heightClassName="min-h-[15rem]" />
         ) : (
@@ -141,7 +154,6 @@ const NotificationMenuContent: React.FC<Props> = ({
             notifications={filteredNotifications}
             onSelectNotification={handleSelect}
             onReadStatusChange={handleReadToggle}
-            onClose={onClose}
           />
         )}
       </div>

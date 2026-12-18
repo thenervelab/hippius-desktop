@@ -1,7 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { filterNavSections, navSections } from "../NavData";
 import type { NavSection } from "../NavData";
-import { settingsNavItems } from "../SettingsSidebar";
+import { SETTINGS_NAV_GROUPS, settingsNavItems } from "../SettingsSidebar";
+import { SETTINGS_SECTIONS } from "../settingsNavGating";
 import {
   REFERRALS_FEATURE_ENABLED,
   SCREEN_CAPTURE_ENABLED,
@@ -78,66 +79,72 @@ describe("filterNavSections", () => {
     expect(labels({ shareEnabled: true, chatEnabled: true })).toContain("Chat");
   });
 
-  it("routes the Chat entry to /chat, in Account after Plans & Billing", () => {
-    const account = filterNavSections(navSections, {
-      shareEnabled: true,
-      chatEnabled: true,
-    }).find((s) => s.key === "account");
-    const rows = account?.items.map((i) => `${i.label} ${i.path}`) ?? [];
-    expect(rows).toContain("Chat /chat");
-    expect(rows.indexOf("Chat /chat")).toBe(rows.indexOf("Plans & Billing /billing") + 1);
+  // Chat is an app beside Drive, so it sits in its own APPS group at the
+  // bottom rather than among the account's pages.
+  it("routes the Chat entry to /chat, in Apps, not Account", () => {
+    const out = filterNavSections(navSections, { shareEnabled: true, chatEnabled: true });
+    const rows = (key: string) =>
+      out.find((s) => s.key === key)?.items.map((i) => `${i.label} ${i.path}`) ?? [];
+    expect(rows("apps")).toEqual(["Chat /chat"]);
+    expect(rows("account")).not.toContain("Chat /chat");
+    expect(out.at(-1)?.key).toBe("apps");
   });
 
-  // Captures is a view of Drive: it sits in Drive (after Shared Drives, as
-  // the console orders them) and follows the capture feature flag like every
-  // other capture surface.
-  it("puts Captures under My Drive and Shared Drives, behind the capture flag", () => {
+  // Captures is a view of Drive: it sits in Files (after Shared and
+  // Starred) and follows the capture feature flag like every other capture
+  // surface.
+  it("puts Captures under Shared and Starred in Files, behind the capture flag", () => {
     const drive = (captureEnabled: boolean) =>
       filterNavSections(navSections, { shareEnabled: true, chatEnabled: true, captureEnabled })
-        .find((s) => s.key === "drive")
+        .find((s) => s.key === "files")
         ?.items.map((i) => `${i.label} ${i.path}`);
     expect(drive(true)).toEqual([
-      "My Drive /files",
-      "Shared Drives /shared-drives",
+      "Shared /shared-drives",
       "Starred /starred",
       "Captures /captures",
     ]);
     expect(drive(false)).not.toContain("Captures /captures");
   });
 
-  // Trash is last under Drive, and only while the server keeps one: hidden
+  // Trash is last under Files, and only while the server keeps one: hidden
   // while the capability is unknown or false.
-  it("puts Trash last under Drive, behind the server's drive_trash", () => {
+  it("puts Trash last under Files, behind the server's drive_trash", () => {
     const drive = (trashEnabled?: boolean) =>
       filterNavSections(navSections, { shareEnabled: true, captureEnabled: true, trashEnabled })
-        .find((s) => s.key === "drive")
+        .find((s) => s.key === "files")
         ?.items.map((i) => `${i.label} ${i.path}`) ?? [];
     expect(drive(true).at(-1)).toBe("Trash /trash");
     expect(drive(undefined)).not.toContain("Trash /trash");
     expect(drive(false)).not.toContain("Trash /trash");
   });
 
-  // Starred sits right after Shared Drives on every lane, ungated: the page
-  // says so itself when the server has no Starred yet.
-  it("puts Starred right after Shared Drives, ungated", () => {
+  // Starred sits right after Shared on every lane, ungated: the page says
+  // so itself when the server has no Starred yet.
+  it("puts Starred right after Shared, ungated", () => {
     const drive = (sharedDrivesEnabled: boolean) =>
       filterNavSections(navSections, { shareEnabled: false, sharedDrivesEnabled })
-        .find((s) => s.key === "drive")
+        .find((s) => s.key === "files")
         ?.items.map((i) => `${i.label} ${i.path}`) ?? [];
     const on = drive(true);
-    expect(on.indexOf("Starred /starred")).toBe(on.indexOf("Shared Drives /shared-drives") + 1);
+    expect(on.indexOf("Starred /starred")).toBe(on.indexOf("Shared /shared-drives") + 1);
     expect(drive(false)).toContain("Starred /starred");
   });
 
-  // Shared drives have a page of their own, right under My Drive, and follow
-  // the shared drives flag.
-  it("puts Shared Drives right under My Drive, behind the shared drives flag", () => {
-    const drive = (sharedDrivesEnabled: boolean) =>
-      filterNavSections(navSections, { shareEnabled: true, sharedDrivesEnabled })
-        .find((s) => s.key === "drive")
-        ?.items.map((i) => `${i.label} ${i.path}`);
-    expect(drive(true)?.slice(0, 2)).toEqual(["My Drive /files", "Shared Drives /shared-drives"]);
-    expect(drive(false)).not.toContain("Shared Drives /shared-drives");
+  // Shared drives have a page of their own, first under Files right after
+  // My Drive closes Essentials, and follow the shared drives flag. The links
+  // page (/shares) is a tab of it, so Shared stays selected there.
+  it("puts Shared first in Files, behind the shared drives flag", () => {
+    const out = (sharedDrivesEnabled: boolean) =>
+      filterNavSections(navSections, { shareEnabled: true, sharedDrivesEnabled });
+    const rows = (key: string, on: boolean) =>
+      out(on).find((s) => s.key === key)?.items.map((i) => `${i.label} ${i.path}`);
+    expect(rows("essentials", true)).toEqual(["Overview /", "My Drive /files"]);
+    expect(rows("files", true)?.[0]).toBe("Shared /shared-drives");
+    expect(rows("files", false)).not.toContain("Shared /shared-drives");
+    const shared = out(true)
+      .flatMap((s) => s.items)
+      .find((i) => i.path === "/shared-drives");
+    expect(shared?.alsoActiveOn).toEqual(["/shares"]);
   });
 
   // The flag is on in production for every platform, but Rust turns capture
@@ -195,9 +202,10 @@ describe("filterNavSections", () => {
     expect(paths.filter((p) => p === "/vm")).toHaveLength(0);
   });
 
-  // The sidebar's layout, one logic with the console's: the product first,
-  // then the account, then help, with no ESSENTIALS or INFRASTRUCTURE titles.
-  it("runs product, account, help, with the console's names", () => {
+  // The sidebar's layout, as the Drive web app draws it: Essentials, Files,
+  // Account with Settings last, then the apps beside Drive. Help and the
+  // docs are the top bar's "?" menu, not here.
+  it("runs essentials, files, account, apps, with the design's names", () => {
     const out = filterNavSections(navSections, {
       shareEnabled: true,
       chatEnabled: true,
@@ -206,22 +214,23 @@ describe("filterNavSections", () => {
       sharedDrivesEnabled: true,
     });
     expect(out.map((s) => [s.label ?? `(${s.key})`, ...s.items.map((i) => i.label)])).toEqual([
-      ["(overview)", "Overview"],
-      ["DRIVE", "My Drive", "Shared Drives", "Starred", "Captures"],
-      ["ACCOUNT", "Plans & Billing", "Chat", "Referrals"],
-      ["SUPPORT", "Documentation", "Help & Support"],
+      ["ESSENTIALS", "Overview", "My Drive"],
+      ["FILES", "Shared", "Starred", "Captures"],
+      ["ACCOUNT", "Storage & Plan", "Referrals", "Settings"],
+      ["APPS", "Chat"],
     ]);
+    expect(out.flatMap((s) => s.items.map((i) => i.path))).not.toContain("/support");
   });
 
-  // One entry for plans and billing, named as in the console, opening its
+  // One entry for plans and billing, named as in the design, opening its
   // own page under this sidebar, which holds the plan catalogue, the
   // subscription and the credits. "Billing" and "Subscription Plans" were
   // once two entries for that one subject; neither may come back beside it.
-  it("opens the Plans & Billing page from Plans & Billing, first in Account", () => {
+  it("opens the Plans & Billing page from Storage & Plan, first in Account", () => {
     const account = filterNavSections(navSections, { shareEnabled: true }).find(
       (s) => s.key === "account",
     );
-    expect(account?.items[0]).toMatchObject({ label: "Plans & Billing", path: BILLING_ROUTE });
+    expect(account?.items[0]).toMatchObject({ label: "Storage & Plan", path: BILLING_ROUTE });
     expect(account?.items[0].path).toBe("/billing");
     const labels = filterNavSections(navSections, { shareEnabled: true })
       .flatMap((s) => s.items.map((i) => i.label));
@@ -235,36 +244,30 @@ describe("filterNavSections", () => {
     expect(settingsNavItems.map((i) => i.label)).not.toContain("Billing");
   });
 
-  // One plain list, still ordered by topic: this computer's files, how the
-  // app tells and looks, keys and access, then the app itself.
-  it("orders the settings nav by topic, as one list", () => {
-    expect(settingsNavItems.map((i) => i.label)).toEqual([
-      "Sync & Storage",
-      "Screenshots & Recording",
-      "Notifications",
-      "Appearance",
-      "Devices",
-      "Security",
-      "API Token",
-      "Updates",
-      "VPN Settings",
-      "Customize RPC",
+  // What people change most, then the account's keys and devices, then the
+  // app itself, under labels like this sidebar's own.
+  it("groups the settings nav: general, account, app", () => {
+    expect(
+      SETTINGS_NAV_GROUPS.map((g) => [
+        g.label,
+        ...settingsNavItems.filter((i) => i.group === g.key).map((i) => i.label),
+      ]),
+    ).toEqual([
+      ["GENERAL", "General", "Notifications", "Synced folders", "Screenshots & Recording"],
+      ["ACCOUNT", "Security", "Devices"],
+      ["APP", "Updates", "Network", "API Token", "VPN"],
     ]);
   });
 
-  // What is signed in to the account sits with keys and access, just above
-  // Security, and opens the Devices section.
-  it("puts Devices right before Security", () => {
-    const labels = settingsNavItems.map((i) => i.label);
-    expect(labels.indexOf("Devices")).toBe(labels.indexOf("Security") - 1);
-    expect(settingsNavItems.find((i) => i.label === "Devices")?.section).toBe("devices");
+  // An entry whose section the page does not know would open General.
+  it("offers every section once", () => {
+    expect(settingsNavItems.map((i) => i.section).sort()).toEqual([...SETTINGS_SECTIONS].sort());
   });
 
-  // Every capture setting has its own tab, right after Sync & Storage,
-  // where they used to sit at the bottom.
-  it("puts Screenshots & Recording right after Sync & Storage", () => {
-    const labels = settingsNavItems.map((i) => i.label);
-    expect(labels.indexOf("Screenshots & Recording")).toBe(labels.indexOf("Sync & Storage") + 1);
-    expect(settingsNavItems.find((i) => i.label === "Screenshots & Recording")?.section).toBe("capture");
+  // General is the default, so the plain address is enough and a later
+  // change of default needs no change here.
+  it("opens Settings on its first section", () => {
+    const settings = navSections.flatMap((s) => s.items).find((i) => i.label === "Settings");
+    expect(settings?.path).toBe("/settings");
   });
 });

@@ -22,18 +22,18 @@ export default function TurnOffLinksOption({
 }) {
   if (linkCount === 0) return null;
   return (
-    <div className="mb-6" data-testid="turn-off-links">
-      <label className="flex cursor-pointer items-center gap-2 text-sm text-grey-10 dark:text-grey-dark-800">
+    <div data-testid="turn-off-links">
+      <label className="flex cursor-pointer items-center gap-2 text-body-03 text-drive-text-menu">
         <input
           type="checkbox"
           checked={checked}
           disabled={disabled}
           onChange={(e) => onChange(e.target.checked)}
-          className="size-4 shrink-0 accent-primary-50"
+          className="size-4 shrink-0 accent-drive-accent"
         />
         {multiple ? "Also turn off their links" : "Also turn off its links"}
       </label>
-      <p className="mt-1 pl-6 text-xs text-grey-50 dark:text-grey-dark-600">
+      <p className="mt-1 pl-6 text-body-04 text-drive-text-muted">
         {checked
           ? linkCount === 1
             ? "Anyone with the link won't be able to open it any more."

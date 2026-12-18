@@ -9,7 +9,8 @@ export interface ThProps<TData, TValue>
   align?: "center" | "left" | "right";
   activeSortClassName?: string;
   columnWidth?: number; // percentage
-  onResizeStart?: (columnId: string, startX: number) => void;
+  /** `heading` is this cell, for a caller that measures the columns. */
+  onResizeStart?: (columnId: string, startX: number, heading: HTMLElement | null) => void;
   preventSort?: boolean;
   /**
    * Hide the resize handle entirely — used by tables that don't want
@@ -31,6 +32,11 @@ export interface ThProps<TData, TValue>
    * appears once the column is sorted and rotates 180° for ascending.
    */
   sortIcon?: "double" | "rotating";
+  /**
+   * Drawn before the label and outside its sort button, for a control of its
+   * own (Select all). A click on it does not sort.
+   */
+  leading?: React.ReactNode;
 }
 
 export function Th<TData, TValue>(props: ThProps<TData, TValue>) {
@@ -46,6 +52,7 @@ export function Th<TData, TValue>(props: ThProps<TData, TValue>) {
     disableResize,
     disableUppercase,
     sortIcon = "double",
+    leading,
     ...rest
   } = props;
 
@@ -62,6 +69,9 @@ export function Th<TData, TValue>(props: ThProps<TData, TValue>) {
 
   return (
     <th
+      aria-sort={
+        canSort ? (sortOrder === "asc" ? "ascending" : sortOrder === "desc" ? "descending" : "none") : undefined
+      }
       className={cn(
         "font-semibold text-xs px-2.5 border-x first:border-l-transparent last:border-r-transparent border-b py-3 text-grey-70 relative",
         canSort && "cursor-pointer hover:bg-gray-50/30",
@@ -98,6 +108,11 @@ export function Th<TData, TValue>(props: ThProps<TData, TValue>) {
           align === "right" && "justify-end",
         )}
       >
+        {leading ? (
+          <span className="contents" onClick={(event) => event.stopPropagation()}>
+            {leading}
+          </span>
+        ) : null}
         {canSort ? (
           <button
             className={cn(
@@ -135,7 +150,7 @@ export function Th<TData, TValue>(props: ThProps<TData, TValue>) {
           onMouseDown={(e) => {
             e.preventDefault();
             e.stopPropagation(); // avoid toggling sort
-            onResizeStart?.(header.id, e.clientX);
+            onResizeStart?.(header.id, e.clientX, e.currentTarget.closest("th"));
           }}
         />
       )}

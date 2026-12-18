@@ -700,15 +700,14 @@ enum SearchNeedle {
 ///
 /// A term containing `*` or `?` is a glob — `*.bin` is not a literal
 /// substring of those two characters. EVERY pattern is expanded to
-/// `**/{pattern}`, exactly as hcfs's `ExcludeRules::parse` expands its
-/// own, so a term matches at any depth and the two engines agree on what
-/// a pattern means.
+/// `**/{pattern}`, so a term matches at any depth.
 ///
 /// `literal_separator` stays at globset's default, so `*` crosses `/` and
 /// a term containing a slash is NOT root-anchored. That is looser than
-/// gitignore, and deliberately so twice over: it is the forgiving
-/// behaviour a search box wants, and it is what the exclude rules already
-/// do. Search differs from them in one respect only — it is
+/// gitignore, and deliberately: it is the forgiving behaviour a search box
+/// wants. Search no longer reads patterns quite as the exclude rules do:
+/// since hcfs #1515 an exclude line starting with `/` is anchored at the
+/// drive root and compared in NFC, while search stays unanchored and is
 /// case-insensitive.
 ///
 /// Other terms keep the historical case-insensitive substring match on

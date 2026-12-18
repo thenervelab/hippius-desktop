@@ -15,7 +15,7 @@ use sqlx::sqlite::SqlitePool;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime};
-use tracing::{error, info};
+use tracing::{error, info, warn};
 use zeroize::Zeroize;
 
 // ─── DB Helpers (desktop-specific) ─────────────────────────────────────────
@@ -38,7 +38,7 @@ fn master_mnemonic_path(account_id: &str) -> Result<PathBuf> {
 /// faster one. Any explicitly chosen URL is passed through verbatim.
 ///
 /// This is the canonical "where does this account's HCFS server live?"
-/// lookup; other modules (migration, one-shot backfill) delegate here so
+/// lookup; other modules (one-shot backfills, search) delegate here so
 /// the empty-vs-explicit decision lives in exactly one place.
 pub(crate) async fn get_server_url(pool: &SqlitePool, account_id: &str) -> Result<String> {
     let owner = account_key(account_id);
@@ -1237,6 +1237,79 @@ fn shared_drive_identity(owner_ss58: &str, folder_hash: &str) -> Result<DriveIde
     })
 }
 
+/// How long a `/browse` request waits before each new try after the
+/// connection failed or the server's gateway did not answer. A level is one
+/// small read, so a short wait covers a dropped connection or a server
+/// restart without holding the page for long; every other hcfs call the app
+/// makes retries the same way inside hcfs-client.
+const BROWSE_RETRY_DELAYS: [Duration; 2] = [Duration::from_millis(400), Duration::from_millis(1200)];
+
+/// A gateway that did not reach the server: worth asking again.
+fn is_retryable_browse_status(status: reqwest::StatusCode) -> bool {
+    matches!(status.as_u16(), 502..=504)
+}
+
+/// What the page says when the server could not be reached at all.
+pub(crate) const UNREACHABLE_COPY: &str = "Hippius can't be reached right now. Check your internet connection and try again.";
+
+/// What the page says when the server was reached but did not answer.
+pub(crate) const SERVER_TROUBLE_COPY: &str = "Hippius isn't answering right now. Try again in a moment.";
+
+/// Send one `/browse` GET, trying again after each of `retry_delays` when the
+/// connection fails or a gateway answers 502 to 504. Answers the status and
+/// body of the response, whatever its status otherwise.
+///
+/// # Errors
+///
+/// [`AppError::ServiceUnavailable`] with the sentence for the page when every
+/// try failed to connect, or the gateway still had no answer. The cause is
+/// logged here, without the URL (it names the drive).
+async fn get_browse_page(
+    client: &reqwest::Client,
+    url: &reqwest::Url,
+    token: &str,
+    retry_delays: &[Duration],
+) -> Result<(reqwest::StatusCode, String)> {
+    let mut attempt = 0;
+    loop {
+        let sent = client
+            .get(url.clone())
+            .header("Authorization", format!("Bearer {token}"))
+            .header("Accept", "application/json")
+            .send()
+            .await;
+        let delay = retry_delays.get(attempt).copied();
+        attempt += 1;
+        match sent {
+            Ok(resp) if is_retryable_browse_status(resp.status()) => {
+                let status = resp.status();
+                let Some(delay) = delay else {
+                    warn!(%status, attempts = attempt, "browse: the server did not answer");
+                    return Err(AppError::ServiceUnavailable(SERVER_TROUBLE_COPY.into()));
+                };
+                warn!(%status, attempt, "browse: no answer from the server, trying again");
+                tokio::time::sleep(delay).await;
+            }
+            Ok(resp) => {
+                let status = resp.status();
+                let body = resp.text().await.unwrap_or_default();
+                return Ok((status, body));
+            }
+            // A request that could not be built never will be.
+            Err(e) if e.is_builder() => return Err(AppError::Hcfs(format!("browse request failed: {}", e.without_url()))),
+            Err(e) => {
+                let e = e.without_url();
+                let Some(delay) = delay else {
+                    warn!(attempts = attempt, "browse: the server could not be reached: {e}");
+                    return Err(AppError::ServiceUnavailable(UNREACHABLE_COPY.into()));
+                };
+                warn!(attempt, "browse: the request failed, trying again: {e}");
+                tokio::time::sleep(delay).await;
+            }
+        }
+    }
+}
+
 #[allow(clippy::too_many_arguments)] // mirrors BrowseQuery's own surface
 async fn browse_remote_page(
     state: &AppState,
@@ -1266,17 +1339,7 @@ async fn browse_remote_page(
         sort_order,
     )?;
 
-    let resp = state
-        .api_client
-        .get(url)
-        .header("Authorization", format!("Bearer {token}"))
-        .header("Accept", "application/json")
-        .send()
-        .await
-        .map_err(|e| AppError::Hcfs(format!("browse request failed: {e}")))?;
-
-    let status = resp.status();
-    let body = resp.text().await.unwrap_or_default();
+    let (status, body) = get_browse_page(&state.api_client, &url, &token, &BROWSE_RETRY_DELAYS).await?;
     let parsed: hcfs_shared::network::NetworkResponse<BrowsePage> = serde_json::from_str(&body).map_err(|e| {
         error!(status = %status, "browse response did not parse: {e}");
         AppError::Hcfs(format!("browse failed (status {status}): {body}"))
@@ -1529,6 +1592,87 @@ pub async fn folder_grant_stats(
 mod tests {
     use super::*;
 
+    /// A `/browse` that answers a 502 to its first `failures` requests, then
+    /// `status` with the body "page". Counts the requests it gets.
+    async fn browse_mock(failures: usize, status: u16) -> (reqwest::Url, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
+        use axum::http::StatusCode;
+        let hits = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let seen = hits.clone();
+        let router = axum::Router::new().route(
+            "/browse",
+            axum::routing::get(move || {
+                let seen = seen.clone();
+                async move {
+                    let n = seen.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    if n < failures {
+                        (StatusCode::BAD_GATEWAY, "no upstream".to_string())
+                    } else {
+                        (StatusCode::from_u16(status).expect("status"), "page".to_string())
+                    }
+                }
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        tokio::spawn(async move {
+            axum::serve(listener, router).await.expect("mock browse");
+        });
+        (reqwest::Url::parse(&format!("http://{addr}/browse")).expect("url"), hits)
+    }
+
+    const NO_WAIT: [Duration; 2] = [Duration::ZERO, Duration::ZERO];
+
+    fn hits(count: &std::sync::atomic::AtomicUsize) -> usize {
+        count.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// A gateway with no server behind it for a moment (a restart): the
+    /// level still loads, which a single try turned into "Couldn't load".
+    #[tokio::test]
+    async fn a_browse_that_meets_a_gateway_error_tries_again_and_gets_the_page() {
+        let (url, count) = browse_mock(2, 200).await;
+        let (status, body) = get_browse_page(&reqwest::Client::new(), &url, "token", &NO_WAIT).await.expect("page");
+        assert_eq!(status.as_u16(), 200);
+        assert_eq!(body, "page");
+        assert_eq!(hits(&count), 3, "two retries, then the page");
+    }
+
+    /// Past the retries the page says the server is not answering, by its own
+    /// kind, not a raw gateway body.
+    #[tokio::test]
+    async fn a_browse_the_server_never_answers_says_so() {
+        let (url, count) = browse_mock(usize::MAX, 200).await;
+        let err = get_browse_page(&reqwest::Client::new(), &url, "token", &NO_WAIT)
+            .await
+            .expect_err("no answer");
+        assert!(matches!(&err, AppError::ServiceUnavailable(m) if m == SERVER_TROUBLE_COPY), "got {err:?}");
+        assert_eq!(hits(&count), 3, "one try and two retries");
+    }
+
+    /// Nothing listening (offline, or the connection dropped): the page says
+    /// Hippius can't be reached.
+    #[tokio::test]
+    async fn a_browse_that_cannot_connect_says_hippius_cannot_be_reached() {
+        let closed = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+        let addr = closed.local_addr().expect("addr");
+        drop(closed);
+        let url = reqwest::Url::parse(&format!("http://{addr}/browse")).expect("url");
+        let err = get_browse_page(&reqwest::Client::new(), &url, "token", &NO_WAIT)
+            .await
+            .expect_err("refused");
+        assert!(matches!(&err, AppError::ServiceUnavailable(m) if m == UNREACHABLE_COPY), "got {err:?}");
+    }
+
+    /// An answer is an answer: a refusal or a missing page is read once and
+    /// handed back as before, never asked again.
+    #[tokio::test]
+    async fn a_browse_the_server_refuses_is_not_asked_again() {
+        let (url, count) = browse_mock(0, 403).await;
+        let (status, _) = get_browse_page(&reqwest::Client::new(), &url, "token", &NO_WAIT).await.expect("answer");
+        assert_eq!(status.as_u16(), 403);
+        assert_eq!(hits(&count), 1);
+    }
+
     fn stats_page(folders: &[(u64, u64)], file_sizes: &[u64], has_more: bool) -> BrowsePage {
         BrowsePage {
             folders: folders
@@ -1727,7 +1871,7 @@ mod tests {
 
     fn browse_file(name: Option<&str>, rel_path: Option<&str>, size: u64, created: i64, updated: i64) -> hcfs_shared::network::RemoteFileEntry {
         hcfs_shared::network::RemoteFileEntry {
-            path_hash: [7u8; 32],
+            path_hash: hcfs_shared::path_hash::PathHash::from_bytes([7u8; 32]),
             salted_hash: hcfs_shared::salted_hash::SaltedHash::from_bytes([0u8; 32]),
             size_bytes: size,
             revision_seq: 1,

@@ -1,11 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { BarChart3 } from "lucide-react";
+import { BarChart3, Lock } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { SettingsToggle } from "@/app/components/page-sections/settings/SettingsToggle";
+import ToggleSwitch from "@/components/ui/ToggleSwitch";
 import type { LinkSettings, OfferedSwitches } from "@/app/lib/tauri/shareInsights";
 import {
   DOWNLOAD_LOCKED_PROMPT,
@@ -16,6 +16,7 @@ import {
   WATERMARK_LOCKED_PROMPT,
   WATERMARK_UPGRADE_BODY,
 } from "@/components/page-sections/shares/insights/insightsView";
+import SettingRow from "./share-link/SettingRow";
 
 /**
  * The words for each switch, in the order they are shown. `locked` is the
@@ -52,6 +53,13 @@ export const LINK_SWITCHES: ReadonlyArray<{
  * allowed, turning it back on is not.
  */
 export const FREE_OFF_NOTE = "On the free plan, a switch you turn off can't be turned back on unless you upgrade.";
+
+/** The one line under the share dialog's switches, where the rows carry none. */
+export const SWITCHES_NOTE = "Insights count views and watch time. Viewers see a short note.";
+/** The same on the free plan. */
+export const SWITCHES_NOTE_LOCKED = "Insights count views and watch time. Paid plans only.";
+/** Beside each of those switches on the free plan. */
+export const PAID = "Paid";
 
 /** The Insights switch's line while the plan does not include it. */
 export const INSIGHTS_LOCKED_DESCRIPTION = LINK_SWITCHES[0].locked;
@@ -116,7 +124,8 @@ export default function LinkEngagementSwitches({
   watermarkRefused = false,
 }: {
   /**
-   * `stack` (the share dialog): rows one under another. `list` (the Insights
+   * `stack` (the share dialog): plain rows, name left and switch right,
+   * with one line under them all. `list` (the Insights
    * sheet's "On this link"): a bordered list, one row per switch. `row`:
    * the list's rows without its border, for a row in someone else's list
    * (a short rule drawn inline in Link settings).
@@ -150,115 +159,78 @@ export default function LinkEngagementSwitches({
   const locked = switchesInPlan === false;
   const list = layout !== "stack";
   const row = layout === "row";
-  const notice = row ? "mb-3" : list ? "mt-3" : undefined;
+  const notice = row ? "mb-3" : list ? "mt-3" : "my-2";
   return (
-    <div className={cn("flex flex-col", !list && "mt-3 gap-2")} role="group" aria-label="Viewer activity">
+    <div className="flex flex-col" role="group" aria-label="Viewer activity">
       <div
         className={cn(
           "flex flex-col",
-          row
-            ? "divide-y divide-grey-80 dark:divide-[#333]"
-            : list
-              ? "divide-y divide-grey-80 rounded-[12px] border border-grey-80 dark:divide-[#333] dark:border-[#494949]"
-              : "gap-2",
+          list && "divide-y divide-drive-border",
+          list && !row && "rounded-panel border border-drive-border",
         )}
       >
-        {shown.map(({ key, label, description, locked: lockedDescription }) => {
-          return (
-            <div key={key} className={cn("flex items-center justify-between gap-3", list && "px-3 py-2.5")}>
-              <div className="min-w-0">
-                <p
-                  className={cn(
-                    "font-medium",
-                    list ? "text-[13px] text-grey-10 dark:text-white" : "text-xs text-grey-30 dark:text-grey-dark-700",
-                  )}
-                >
-                  {label}
-                </p>
-                <p className="text-xs text-grey-50 dark:text-grey-dark-600">
-                  {locked ? lockedDescription : description}
-                </p>
-              </div>
-              <SettingsToggle
-                ariaLabel={label}
-                checked={value[key]}
-                disabled={disabled}
-                onCheckedChange={(on) => {
-                  if (on && locked) {
-                    setAsking("switches");
-                    return;
-                  }
-                  onChange({ ...value, [key]: on });
-                }}
-              />
-            </div>
-          );
-        })}
+        {shown.map(({ key, label, description, locked: lockedDescription }) => (
+          <SwitchRow
+            key={key}
+            list={list}
+            label={label}
+            description={locked ? lockedDescription : description}
+            paid={locked}
+            checked={value[key]}
+            disabled={disabled}
+            onChange={(on) => {
+              if (on && locked) {
+                setAsking("switches");
+                return;
+              }
+              onChange({ ...value, [key]: on });
+            }}
+          />
+        ))}
         {downloadShown && (
-          <div className={cn("flex items-center justify-between gap-3", list && "px-3 py-2.5")}>
-            <div className="min-w-0">
-              <p
-                className={cn(
-                  "font-medium",
-                  list ? "text-[13px] text-grey-10 dark:text-white" : "text-xs text-grey-30 dark:text-grey-dark-700",
-                )}
-              >
-                {DOWNLOAD_SWITCH.label}
-              </p>
-              <p className="text-xs text-grey-50 dark:text-grey-dark-600">
-                {locked ? DOWNLOAD_SWITCH.locked : ownWatermark ? DOWNLOAD_SWITCH.ownWatermark : DOWNLOAD_SWITCH.description}
-              </p>
-            </div>
-            <SettingsToggle
-              ariaLabel={DOWNLOAD_SWITCH.label}
-              checked={download === true}
-              disabled={disabled}
-              onCheckedChange={(on) => {
-                if (!on && locked) {
-                  setAsking("download");
-                  return;
-                }
-                onDownloadChange?.(on);
-              }}
-            />
-          </div>
+          <SwitchRow
+            list={list}
+            label={DOWNLOAD_SWITCH.label}
+            description={
+              locked ? DOWNLOAD_SWITCH.locked : ownWatermark ? DOWNLOAD_SWITCH.ownWatermark : DOWNLOAD_SWITCH.description
+            }
+            paid={locked}
+            checked={download === true}
+            disabled={disabled}
+            onChange={(on) => {
+              if (!on && locked) {
+                setAsking("download");
+                return;
+              }
+              onDownloadChange?.(on);
+            }}
+          />
         )}
         {watermarkShown && (
-          <div className={cn("flex items-center justify-between gap-3", list && "px-3 py-2.5")}>
-            <div className="min-w-0">
-              <p
-                className={cn(
-                  "font-medium",
-                  list ? "text-[13px] text-grey-10 dark:text-white" : "text-xs text-grey-30 dark:text-grey-dark-700",
-                )}
-              >
-                {WATERMARK_SWITCH.label}
-              </p>
-              <p className="text-xs text-grey-50 dark:text-grey-dark-600">
-                {locked ? WATERMARK_SWITCH.locked : WATERMARK_SWITCH.description}
-              </p>
-            </div>
-            <SettingsToggle
-              ariaLabel={WATERMARK_SWITCH.label}
-              checked={watermark === true}
-              disabled={disabled}
-              onCheckedChange={(on) => {
-                if (on && locked) {
-                  setAsking("watermark");
-                  return;
-                }
-                onWatermarkChange?.(on);
-              }}
-            />
-          </div>
+          <SwitchRow
+            list={list}
+            label={WATERMARK_SWITCH.label}
+            description={locked ? WATERMARK_SWITCH.locked : WATERMARK_SWITCH.description}
+            paid={locked}
+            checked={watermark === true}
+            disabled={disabled}
+            onChange={(on) => {
+              if (on && locked) {
+                setAsking("watermark");
+                return;
+              }
+              onWatermarkChange?.(on);
+            }}
+          />
         )}
       </div>
+      {!list && offered.insights && (
+        <p className="pt-0.5 text-body-04 text-drive-text-subtle">{locked ? SWITCHES_NOTE_LOCKED : SWITCHES_NOTE}</p>
+      )}
       {/* On the free plan an older link can keep a switch it has on, but one
           turned off cannot come back without upgrading: say so before it is. */}
       {locked && shown.some(({ key }) => value[key]) && (
-        <p className={cn("text-xs leading-[1.45] text-grey-50 dark:text-grey-dark-600", list && "mt-2.5")}>
-          {FREE_OFF_NOTE}
-        </p>
+        <p className={cn("text-body-04 text-drive-text-muted", list ? "mt-2.5" : "pt-1")}>{FREE_OFF_NOTE}</p>
       )}
       <div aria-live="polite" className={row ? "px-3" : undefined}>
         {asking === "switches" && locked && (
@@ -284,6 +256,59 @@ export default function LinkEngagementSwitches({
         )}
       </div>
     </div>
+  );
+}
+
+/**
+ * One switch. In a list it carries its own line; in the share dialog it is
+ * its name alone, marked as paid on the free plan, with the line for all of
+ * them below.
+ */
+function SwitchRow({
+  list,
+  label,
+  description,
+  paid,
+  checked,
+  disabled,
+  onChange,
+}: {
+  list: boolean;
+  label: string;
+  description: string;
+  paid: boolean;
+  checked: boolean;
+  disabled: boolean;
+  onChange: (on: boolean) => void;
+}) {
+  const toggle = <ToggleSwitch ariaLabel={label} checked={checked} disabled={disabled} onChange={onChange} />;
+  if (list) {
+    return (
+      <div className="flex items-center justify-between gap-3 px-3 py-2.5">
+        <div className="min-w-0">
+          <p className="text-[13px] font-medium text-drive-text">{label}</p>
+          <p className="text-xs text-drive-text-muted">{description}</p>
+        </div>
+        {toggle}
+      </div>
+    );
+  }
+  return (
+    <SettingRow
+      label={
+        <span className="flex items-center gap-1.5">
+          {label}
+          {paid && (
+            <span className="inline-flex h-5 shrink-0 items-center gap-1 rounded-full bg-drive-muted px-2 text-[11px] font-semibold text-drive-text-body">
+              <Lock aria-hidden className="size-2.5" strokeWidth={2.5} />
+              {PAID}
+            </span>
+          )}
+        </span>
+      }
+    >
+      {toggle}
+    </SettingRow>
   );
 }
 
@@ -316,20 +341,20 @@ export function SwitchesUpgradeNotice({
       <div
         role="region"
         aria-label={label}
-        className="flex flex-col gap-3 rounded-lg border border-primary-50/25 bg-primary-50/[0.06] p-3 @md:flex-row @md:items-center dark:border-primary-50/30 dark:bg-primary-50/10"
+        className="flex flex-col gap-3 rounded-lg border border-drive-accent/30 bg-drive-accent/5 p-3 @md:flex-row @md:items-center"
       >
         <div className="flex min-w-0 flex-1 items-start gap-3">
           <span
             aria-hidden
-            className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary-50/10 text-primary-50 dark:bg-primary-50/15 dark:text-primary-brand-dark"
+            className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-drive-accent/10 text-drive-accent-link"
           >
             <BarChart3 className="size-4" />
           </span>
           <div className="min-w-0">
-            <p className="break-words text-[13px] font-medium leading-5 text-grey-10 dark:text-white">
+            <p className="break-words text-[13px] font-medium leading-5 text-drive-text">
               {prompt}
             </p>
-            <p className="mt-0.5 break-words text-xs leading-5 text-grey-40 dark:text-grey-dark-600">
+            <p className="mt-0.5 break-words text-xs leading-5 text-drive-text-body">
               {body}
             </p>
           </div>
@@ -337,9 +362,9 @@ export function SwitchesUpgradeNotice({
         <Button
           type="button"
           variant="primary"
-          size="auto"
+          size="xs"
           onClick={onUpgrade}
-          className="h-[34px] w-full shrink-0 whitespace-nowrap rounded-[8px] px-4 text-[13px] font-medium @md:w-auto"
+          className="w-full shrink-0 @md:w-auto"
         >
           {LOCKED_ACTION}
         </Button>

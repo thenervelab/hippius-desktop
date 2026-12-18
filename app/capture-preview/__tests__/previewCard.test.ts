@@ -117,6 +117,24 @@ describe("a direct upload", () => {
     expect(cardView(card({ state: "uploaded", linkCopied: false }), null, []).text).toBe("Uploaded");
   });
 
+  // "Uploaded · Copied link won't open" read as two answers at once.
+  it("leads with the link when the copied link's upload failed, and stays up", () => {
+    const broken = card(
+      { state: "uploaded", linkCopied: false },
+      { link: { state: "broken", message: "x" }, linkText: "Copied link won't open", settled: false },
+    );
+    expect(cardView(broken, null, [])).toMatchObject({
+      text: "Link failed",
+      announce: "Link failed",
+      linkFailed: true,
+      done: true,
+      failed: false,
+      settled: false,
+    });
+    const linked = card({ state: "uploaded", linkCopied: true }, { linkText: "Public link copied" });
+    expect(cardView(linked, null, []).linkFailed).toBe(false);
+  });
+
   it("says it failed; Rust's reason is on its own line", () => {
     expect(cardView(card(failed()), null, [])).toMatchObject({ failed: true, waiting: false, done: false, text: "Couldn't upload" });
   });

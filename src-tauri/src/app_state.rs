@@ -13,7 +13,6 @@ use crate::auth::state::AuthInfo;
 use crate::blockchain::state::{BlockSubscriptionState, BlockchainState};
 use crate::recovery::RecoveryGateState;
 use crate::sync::drive_status::DriveStatus;
-use crate::sync::migration::MigrationState;
 use crate::sync::tauri_bridge::TauriSyncBridge;
 use hcfs_client::engine::runner::SyncRunner;
 
@@ -85,19 +84,22 @@ pub struct AppState {
     pub oauth: OAuthState,
     /// Team chat: pending OIDC sign-in flows and the HTTP client they use.
     pub chat: crate::chat::ChatState,
+    /// Files picked for support tickets, by the token the webview holds.
+    pub ticket_attachments: crate::utils::ticket_attachment::AttachmentPicks,
     /// Link activity: the counts the last poll saw, and a notification's pending open.
     pub link_alerts: crate::shares::link_alerts::LinkAlertsState,
-    /// When each long-lived webview went out of sight (`webview_refresh`).
+    /// When each long-lived webview went out of use (`webview_refresh`).
     pub webview_refresh: crate::webview_refresh::WebviewRefreshState,
     /// Screen capture: the one live capture session, if any.
     pub capture: crate::capture::commands::CaptureState,
+    /// Which reveal surfaces keep the main window out of screen captures.
+    pub main_window_protection: crate::capture::main_window_protection::MainWindowProtectionState,
     /// The file viewer's loopback video stream on Linux (`video_stream.rs`):
     /// its tokens and, once a video was opened, the server.
     pub video_stream: crate::video_stream::VideoStreams,
     /// Previews for videos the webview cannot play (`video_engine/`): the
     /// bundled engine and every open preview.
     pub video_engine: crate::video_engine::VideoEngineState,
-    pub migration: MigrationState,
     /// Tracks the disk-copy + encryption window for user-initiated
     /// uploads. Drives the top-of-page processing banner. See
     /// `crate::sync::upload_processing`.
@@ -428,12 +430,13 @@ impl AppState {
             block_sub: BlockSubscriptionState::new(),
             oauth: OAuthState::new(),
             chat: crate::chat::ChatState::new(),
+            ticket_attachments: crate::utils::ticket_attachment::AttachmentPicks::default(),
             link_alerts: crate::shares::link_alerts::LinkAlertsState::default(),
             webview_refresh: crate::webview_refresh::WebviewRefreshState::default(),
             capture: crate::capture::commands::CaptureState::default(),
+            main_window_protection: crate::capture::main_window_protection::MainWindowProtectionState::default(),
             video_stream: crate::video_stream::VideoStreams::default(),
             video_engine: crate::video_engine::VideoEngineState::default(),
-            migration: MigrationState::new(),
             upload_processing: std::sync::Arc::new(crate::sync::upload_processing::UploadProcessingState::new()),
             preparing: std::sync::Arc::new(crate::sync::preparing::PreparingState::new()),
             credits_exhausted: std::sync::Arc::new(crate::sync::credits_exhausted::CreditsExhaustedState::new()),

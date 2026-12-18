@@ -5,6 +5,7 @@
 
 import type { LinkGate } from "@/app/lib/tauri/shareGate";
 import type { LinkNda } from "@/app/lib/tauri/shareNda";
+import { formatDay } from "@/app/lib/utils/formatters/formatDate";
 
 export const RULE_LABELS = {
   gate: "Ask for email",
@@ -121,9 +122,14 @@ export function expirySummary(expiresAt: string | null): RuleSummary {
   if (expiresAt === null) return { on: null, value: EXPIRY_NEVER };
   const t = Date.parse(expiresAt);
   if (Number.isNaN(t)) return { on: null, value: expiresAt };
-  return { on: null, value: new Date(t).toLocaleDateString(undefined, { dateStyle: "medium" }) };
+  return { on: null, value: formatDay(new Date(t)) };
 }
 
 export function passwordSummary(on: boolean): RuleSummary {
   return { on, value: on ? PASSWORD_VALUE : PASSWORD_OFF_VALUE };
 }
+
+/** Asked before a rule's editor is left with changes that are not saved. */
+export const DISCARD_QUESTION = "Discard your changes?";
+export const DISCARD_DETAIL = "They haven't been saved.";
+export const DISCARD = "Discard";

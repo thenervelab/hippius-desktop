@@ -26,22 +26,8 @@ export function filterCriteriaAreActive(opts: {
 export function shouldUseRecursiveSearch(opts: {
   hasActiveSearchOrFilter: boolean;
   recursiveSearchLabel: string | null;
-  isRecentFiles: boolean;
 }): boolean {
-  return (
-    opts.hasActiveSearchOrFilter &&
-    Boolean(opts.recursiveSearchLabel) &&
-    !opts.isRecentFiles
-  );
-}
-
-/** When the in-memory `filter_file_entries` IPC should run. */
-export function shouldRunInMemoryFilter(opts: {
-  hasActiveSearchOrFilter: boolean;
-  recursiveSearchLabel: string | null;
-  isRecentFiles: boolean;
-}): boolean {
-  return !shouldUseRecursiveSearch(opts);
+  return opts.hasActiveSearchOrFilter && Boolean(opts.recursiveSearchLabel);
 }
 
 /**
@@ -60,13 +46,11 @@ export function shouldUseDriveScopedSearch(opts: {
   hasActiveSearchOrFilter: boolean;
   isRemoteView: boolean;
   remoteLabel: string | null;
-  isRecentFiles: boolean;
   /** When set, prefer server search even on a synced shared drive. */
   uploadedBy?: string | null;
   /** Local or remote label that can scope `search_files_in_drive`. */
   driveLabel?: string | null;
 }): boolean {
-  if (opts.isRecentFiles) return false;
   if (
     opts.uploadedBy?.trim() &&
     Boolean(opts.driveLabel ?? opts.remoteLabel) &&
@@ -138,13 +122,10 @@ export function isNestedFolderView(opts: {
  *   clears.
  * - `isNested` covers a link opened straight into a subfolder, which arrives
  *   with `isOnLocalView` still at its initial true.
- * - `isRecentFiles` is a different listing on the same container, and is not
- *   the drive root either.
  */
 export function isDriveFolderListView(opts: {
   isOnLocalView: boolean;
   isNested: boolean;
-  isRecentFiles: boolean;
 }): boolean {
-  return opts.isOnLocalView && !opts.isNested && !opts.isRecentFiles;
+  return opts.isOnLocalView && !opts.isNested;
 }

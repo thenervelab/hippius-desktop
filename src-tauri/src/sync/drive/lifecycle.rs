@@ -247,8 +247,7 @@ pub async fn add_local_sync_folder(
 #[tauri::command]
 pub async fn initialize_sync(app: tauri::AppHandle, account_id: String, label: String, existing_mnemonic: Option<String>) -> Result<InitSyncResult> {
     // FE entry that flows account_id into the secret-using inner; authorize
-    // against the session. (Also reached from complete_migration_transition,
-    // itself guarded, with the session account — the re-check is idempotent.)
+    // against the session.
     let account_id = {
         use tauri::Manager;
         app.state::<crate::app_state::AppState>().require_session_account(&account_id)?
@@ -1130,15 +1129,6 @@ pub(crate) async fn initialize_sync_inner(
     // very chunks it is streaming. See `crate::sync::chunk_reclaim`.
     app_state.chunk_reclaim.get_or_init(crate::sync::chunk_reclaim::reclaim_startup).await;
 
-    // Block non-migration sync init while a migration is running. This is a
-    // transient internal coordination block (no MigrationInProgress variant
-    // exists; NotReady would be FE-silenced) → documented Other, surfaced.
-    if label != "migration" && app_state.migration.in_progress.load(std::sync::atomic::Ordering::SeqCst) {
-        return Err(crate::error::AppError::Other(
-            "Migration in progress — sync blocked until migration completes".into(),
-        ));
-    }
-
     let sync = &app_state.sync;
     let pool_owned = app_state.pool()?.clone();
     let pool = &pool_owned;
@@ -1870,6 +1860,13 @@ fn clear_persisted_sync_state(account_id: &str, label: &str) {
     let Ok(folder_dir) = config_dir_for_folder(account_id, label) else {
         return;
     };
+    clear_sync_baseline_in(&folder_dir);
+}
+
+/// [`clear_persisted_sync_state`] for a drive config dir the caller already
+/// resolved. Also used by the schema step that drops the legacy `migration`
+/// pseudo-drive rows (`utils::schema`), which knows only the `owner` key.
+pub(crate) fn clear_sync_baseline_in(folder_dir: &Path) {
     for name in ["sync_state.json", "sync_state.json.bak"].into_iter().chain(HCFS_HOLD_FILES) {
         let path = folder_dir.join(name);
         if let Err(err) = std::fs::remove_file(&path)
@@ -2169,7 +2166,7 @@ pub async fn change_sync_folder(
 /// Auto-initialize all configured sync paths on login.
 ///
 /// Replaces the 9-step `tryAutoInitSync()` orchestration that was in
-/// TypeScript. All business logic (migration lock, mnemonic persistence,
+/// TypeScript. All business logic (mnemonic persistence,
 /// path filtering, HCFS config check, sequential init) lives in Rust.
 ///
 /// In the per-drive status model this is a thin wrapper that delegates
@@ -2187,6 +2184,12 @@ pub async fn auto_init_sync(
     // FE entry that flows account_id into the secret-using inner; authorize
     // against the session before it reaches the mnemonic/token paths.
     let account_id = state.require_session_account(&account_id)?;
+    // A drive configured before sync paths were per account has no owner;
+    // the device's first account takes it here, before the init loop reads
+    // this account's rows. Best-effort: failing leaves the row ownerless.
+    if let Err(e) = crate::sync::paths::adopt_legacy_sync_paths(state.pool()?, &crate::auth::account_key::account_key(&account_id)).await {
+        warn!("Could not adopt legacy sync paths: {e}");
+    }
     // Register (or keep linked) this computer as one of the account's
     // devices, and check again every minute while it stays signed in. Before
     // the drive init, which can fail for reasons a device does not care
@@ -2249,7 +2252,7 @@ impl Drop for AutoInitGuard {
 /// return path.
 #[expect(
     clippy::too_many_lines,
-    reason = "Linear auto-init pipeline — concurrency guard, migration check, mnemonic persistence, path fetch, \
+    reason = "Linear auto-init pipeline — concurrency guard, mnemonic persistence, path fetch, \
               scope expansion, HCFS config check, paused emit, mnemonic resolution, init loop. \
               Splitting fragments the early-return error paths and obscures the ordering constraint between \
               the paused-emit loop and the init loop (FE listener relies on that order)."
@@ -2260,8 +2263,6 @@ async fn auto_init_sync_inner(
     account_id: String,
     mnemonic: Option<String>,
 ) -> Result<AutoInitResult> {
-    use std::sync::atomic::Ordering;
-
     // 0. Concurrency guard. The FE now retries `auto_init_sync` on the
     //    `hippius_auth_ready` event, so overlapping calls are expected
     //    on slow cold starts. Bail early from the second caller instead
@@ -2298,15 +2299,6 @@ async fn auto_init_sync_inner(
             any_initialized: false,
             is_configured: false,
             skipped_reason: Some("Stale account_id".into()),
-        });
-    }
-
-    // 1. Block if migration in progress
-    if state.migration.in_progress.load(Ordering::SeqCst) {
-        return Ok(AutoInitResult {
-            any_initialized: false,
-            is_configured: false,
-            skipped_reason: Some("Migration in progress".into()),
         });
     }
 
@@ -2362,13 +2354,12 @@ async fn auto_init_sync_inner(
         });
     }
 
-    // 6. Filter: exclude the internal "migration" pseudo-drive and any
-    //    paths the user has paused. The legacy global `user_stopped`
+    // 6. Filter: exclude any paths the user has paused. The legacy global `user_stopped`
     //    flag was deleted in the per-drive status migration — paused
     //    state is now per-drive in `sync_paths.is_paused`, which the
     //    Phase 0 migration ensured is correctly populated for any
     //    user upgrading from the old global model.
-    let regular: Vec<_> = sync_paths.iter().filter(|sp| sp.label != "migration" && !sp.is_paused).collect();
+    let regular: Vec<_> = sync_paths.iter().filter(|sp| !sp.is_paused).collect();
 
     // Emit `Paused` for every paused path so the FE sees them on cold
     // start without having to call `get_all_drive_statuses` separately.
@@ -2380,7 +2371,7 @@ async fn auto_init_sync_inner(
     // first so per-folder UI doesn't briefly flash "Active" for
     // paused drives while their entries are still missing from the
     // map. Reordering these two loops is a behavior change.
-    for sp in sync_paths.iter().filter(|sp| sp.label != "migration" && sp.is_paused) {
+    for sp in sync_paths.iter().filter(|sp| sp.is_paused) {
         crate::sync::status::emit_drive_status(&app, &sp.label, &sp.path, crate::sync::drive_status::DriveStatus::Paused);
     }
 

@@ -8,19 +8,62 @@ import { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
  * two different locations distinct.
  */
 export const selectionKey = (file: FormattedUserFile): string => {
-  const name = file.actualFileName ?? file.name;
-  if (file.isFolder) {
-    const parent = file.parentRelativePath ?? "";
-    return `folder:${file.label ?? ""}::${parent ? `${parent}/` : ""}${name}`;
-  }
-  return `file:${file.label ?? ""}::${name}`;
+  return `${file.isFolder ? "folder" : "file"}:${file.label ?? ""}::${selectionPath(file)}`;
 };
 
-/** The sync-root-relative path of a folder row (parent + basename). */
-function folderFullPathOf(folder: FormattedUserFile): string {
-  const name = folder.actualFileName ?? folder.name;
-  const parent = folder.parentRelativePath ?? "";
+/**
+ * The drive-relative path of a row. A file's `actualFileName` is that path; a
+ * folder carries its own name there and where it lies in `parentRelativePath`,
+ * or its whole path already, on a list of folders from many places (Starred).
+ */
+export function selectionPath(file: FormattedUserFile): string {
+  const name = file.actualFileName ?? file.name;
+  const parent = file.isFolder && !name.includes("/") ? (file.parentRelativePath ?? "") : "";
   return parent ? `${parent}/${name}` : name;
+}
+
+/** Whether `row` lies somewhere inside `folder`. A folder is not inside itself. */
+export function folderContains(folder: FormattedUserFile, row: FormattedUserFile): boolean {
+  return (
+    Boolean(folder.isFolder) &&
+    (folder.label ?? "") === (row.label ?? "") &&
+    selectionPath(row).startsWith(`${selectionPath(folder)}/`)
+  );
+}
+
+/** The selected folder a row is covered by: the outermost, when folders are nested. */
+export function coveringFolder(
+  row: FormattedUserFile,
+  selected: readonly FormattedUserFile[],
+): FormattedUserFile | null {
+  return selected
+    .filter((other) => folderContains(other, row))
+    .reduce<FormattedUserFile | null>(
+      (outermost, other) =>
+        outermost && selectionPath(outermost).length <= selectionPath(other).length ? outermost : other,
+      null,
+    );
+}
+
+/**
+ * What stays selected in place of `folder` when `row`, somewhere inside it, is
+ * unticked: every row on screen inside the folder, except the row itself and
+ * the folders it lies in. `onScreen` holds every open level between the two.
+ * What lies in a folder that is not open stays covered by that folder's row.
+ */
+export function selectionWithoutRow(
+  row: FormattedUserFile,
+  folder: FormattedUserFile,
+  onScreen: readonly FormattedUserFile[],
+): FormattedUserFile[] {
+  const rowKey = selectionKey(row);
+  const kept = onScreen.filter(
+    (other) =>
+      folderContains(folder, other) && selectionKey(other) !== rowKey && !folderContains(other, row),
+  );
+  // Where a folder and something inside it are both on screen, the folder
+  // stands for both.
+  return kept.filter((other) => !kept.some((outer) => folderContains(outer, other)));
 }
 
 /**
@@ -40,17 +83,5 @@ export function removeDescendantsFromSelection(
   selected: FormattedUserFile[],
   folder: FormattedUserFile
 ): FormattedUserFile[] {
-  const label = folder.label ?? "";
-  const folderFullPath = folderFullPathOf(folder);
-  const descendantPrefix = `${folderFullPath}/`;
-  return selected.filter((f) => {
-    if ((f.label ?? "") !== label) return true;
-    if (f.isFolder) {
-      const fullPath = folderFullPathOf(f);
-      if (fullPath === folderFullPath) return true; // keep the folder itself
-      return !fullPath.startsWith(descendantPrefix);
-    }
-    const filePath = f.actualFileName ?? f.name;
-    return !filePath.startsWith(descendantPrefix);
-  });
+  return selected.filter((f) => !folderContains(folder, f));
 }

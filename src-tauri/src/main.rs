@@ -57,15 +57,13 @@ use crate::auth::logout::logout_full;
 use crate::auth::oauth::{complete_oauth_flow, parse_oauth_deep_link, start_oauth_flow};
 use crate::auth::session_restore::{is_token_valid, restore_session};
 use crate::auth::ssh_keys::{create_ssh_key, delete_ssh_key, list_ssh_keys};
-use crate::billing::charts::{
-    calculate_storage_capacity, calculate_storage_cost, format_balance_chart, format_credits_chart, transform_marketplace_credits,
-};
+use crate::billing::charts::{calculate_storage_capacity, calculate_storage_cost, format_balance_chart, format_credits_chart};
 use crate::billing::credit_balance::get_credit_balance_chart;
 use crate::billing::credits::{check_sync_eligibility, get_user_credits};
 use crate::billing::drive_credits::{get_drive_credits_chart, get_drive_credits_total};
 use crate::billing::drive_plans::{
     cancel_drive_subscription, change_drive_plan, get_drive_checkout_intent, get_drive_plans, get_drive_subscription, get_drive_subscription_history,
-    start_drive_card_checkout, subscribe_drive_plan,
+    set_drive_funding, start_drive_card_checkout, subscribe_drive_plan,
 };
 use crate::billing::drive_storage::get_drive_storage_chart;
 use crate::billing::eligibility::check_action_eligibility;
@@ -212,7 +210,10 @@ fn init_logging() -> Option<tracing_appender::non_blocking::WorkerGuard> {
                 .build(&log_dir)
             {
                 Ok(appender) => {
-                    let (non_blocking, guard) = tracing_appender::non_blocking(appender);
+                    // Every line is scrubbed before it reaches the file, and the
+                    // files are kept 0600: see `utils::logs::RedactingWriter`.
+                    let writer = crate::utils::logs::RedactingWriter::new(appender, log_dir.clone());
+                    let (non_blocking, guard) = tracing_appender::non_blocking(writer);
                     // `with_ansi(false)`: files are read as plain text (and shipped to
                     // support), so colour escape codes would be noise.
                     let layer = fmt::layer().with_ansi(false).with_target(true).with_writer(non_blocking);
@@ -639,6 +640,8 @@ fn main() {
             crate::shares::commands::hcfs_remove_share_history,
             crate::shares::commands::hcfs_clear_share_history,
             crate::shares::capabilities::hcfs_get_capabilities,
+            // The Help page's System status card.
+            crate::api::service_status::get_service_status,
             // Shared drives (owner invites/members + member add/leave).
             crate::shared_drives::commands::create_drive_invite,
             crate::shared_drives::commands::list_drive_members,
@@ -678,15 +681,6 @@ fn main() {
             // Device settings
             get_device_name,
             set_device_name,
-            // Migration
-            crate::sync::migration::check_migration,
-            crate::sync::migration::dismiss_migration,
-            crate::sync::migration::get_default_migration_path,
-            crate::sync::migration::complete_migration_transition,
-            crate::sync::migration::start_migration_flow,
-            crate::sync::migration::start_server_migration,
-            crate::sync::migration::start_migration_polling,
-            crate::sync::migration::stop_migration_polling,
             // Referrals (on-chain)
             get_referral_links,
             generate_referral_link,
@@ -748,6 +742,16 @@ fn main() {
             start_drive_card_checkout,
             get_drive_checkout_intent,
             get_drive_subscription_history,
+            set_drive_funding,
+            crate::billing::payment_switch::get_drive_payment_switch,
+            crate::billing::payment_switch::start_drive_payment_switch,
+            crate::billing::payment_switch::mark_drive_payment_switch_subscribing,
+            crate::billing::payment_switch::clear_drive_payment_switch,
+            crate::billing::top_up::start_card_top_up,
+            crate::billing::invoices::get_invoices,
+            crate::billing::invoices::get_billing_profile,
+            crate::billing::invoices::update_billing_profile,
+            crate::billing::invoices::save_invoice_pdf,
             // Golden Hippo, the December gift campaign
             crate::billing::golden_hippo::golden_hippo_state,
             crate::billing::golden_hippo::golden_hippo_unwrap,
@@ -770,11 +774,14 @@ fn main() {
             create_support_ticket,
             update_support_ticket,
             upload_ticket_attachment,
+            crate::utils::ticket_attachment::pick_ticket_attachment,
             attach_logs_to_ticket,
             post_ticket_message,
             // OAuth
             start_oauth_flow,
             complete_oauth_flow,
+            auth::oauth::confirm_oauth_sign_in,
+            auth::oauth::cancel_oauth_sign_in,
             parse_oauth_deep_link,
             // Authentication & crypto
             login_with_mnemonic,
@@ -801,6 +808,7 @@ fn main() {
             hide_tray_panel,
             // Screen capture
             crate::capture::commands::capture_start,
+            crate::capture::main_window_protection::set_main_window_capture_protected,
             crate::capture::commands::capture_overlay_context,
             crate::capture::commands::capture_overlay_backdrop,
             crate::capture::commands::capture_select,
@@ -900,6 +908,7 @@ fn main() {
             crate::finder_bridge::enablement::open_finder_extension_settings,
             crate::finder_bridge::enablement::enable_finder_extension,
             crate::finder_bridge::enablement::set_finder_extension_preference,
+            crate::finder_bridge::enablement::finder_extension_help,
             // Local DB (notifications, onboarding, preferences, app state)
             add_notification,
             list_notifications,
@@ -939,7 +948,6 @@ fn main() {
             // Chart data formatting
             format_credits_chart,
             format_balance_chart,
-            transform_marketplace_credits,
             calculate_storage_cost,
             calculate_storage_capacity,
         ]));

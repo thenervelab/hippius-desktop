@@ -170,7 +170,7 @@ describe("Shared Links paging", () => {
   it("pages the history ten at a time too", async () => {
     data.history = history(12);
     renderPage();
-    const card = (await screen.findByText("old-01.txt")).closest("table")?.parentElement?.parentElement as HTMLElement;
+    const card = (await screen.findByText("old-01.txt")).closest("section") as HTMLElement;
     expect(shownNames("old")).toHaveLength(10);
     fireEvent.click(within(card).getByRole("button", { name: "2" }));
     await screen.findByText("old-11.txt");

@@ -1,212 +1,175 @@
 "use client";
 
-import { useRouter, useSearchParams } from "next/navigation";
-import { useAtom, useAtomValue } from "jotai";
-import { sidebarCollapsedAtom } from "./sideBarAtoms";
+import { useEffect, useRef } from "react";
+import { useRouter } from "next/navigation";
+import { useAtomValue } from "jotai";
+import { ChevronLeft } from "lucide-react";
 import cn from "@/app/lib/utils/cn";
-import { Icons } from "@/components/ui";
-import { Camera, ChevronLeft, MonitorSmartphone, SunMoon } from "lucide-react";
-import SidebarFooter from "./SidebarFooter";
-import SidebarSearch from "./SidebarSearch";
-import CustomTooltip2 from "@/components/ui/CustomTooltip2";
+import { ACTIVE_PILL, FOCUS_ROW, IDLE_PILL } from "./NavItem";
 import {
   VPN_FEATURE_ENABLED,
   API_TOKEN_FEATURE_ENABLED,
   SCREEN_CAPTURE_ENABLED,
 } from "@/app/lib/featureFlags";
 import { captureSupportedAtom } from "@/app/lib/capture/captureFlow";
-import { CAPTURE_SETTINGS_SECTION, filterSettingsNavItems } from "./settingsNavGating";
-import { BELOW_TITLEBAR_TOP_54 } from "@/app/lib/utils/platformChrome";
+import { pageBeforeSettings } from "@/app/lib/settings/settingsReturn";
+import { lastInputWasKeyboard } from "@/app/lib/utils/input-modality";
+import { filterSettingsNavItems } from "./settingsNavGating";
+import { SETTINGS_NAV_GROUPS, settingsNavItems } from "./settingsNavItems";
+import { useSettingsSection } from "./useSettingsSection";
+import SettingsSearchField from "@/components/page-sections/settings/search/SettingsSearchField";
+import { useSettingsSearch } from "@/components/page-sections/settings/search/settingsSearchState";
+import { settingsCount } from "@/app/lib/settings/settingsSearch";
 
-const ICON_CLASS = "size-[18px]";
+// Kept here too: the nav-shape tests and older callers import them from the sidebar.
+export { SETTINGS_NAV_GROUPS, settingsNavItems, type SettingsNavItem } from "./settingsNavItems";
 
-// Exported so the nav-shape tests can assert the order. One plain list, with
-// no dividers, still ordered by topic: this computer's files, then how the
-// app tells and looks, then keys and access (Devices: what is signed in to
-// the account, beside Security), then the app itself. Billing is
-// not here: it is Plans & Billing in the main sidebar's Account section, as
-// in the console.
-export const settingsNavItems = [
-  {
-    label: "Sync & Storage",
-    section: "sync",
-    icon: <Icons.Folder className={ICON_CLASS} />,
-  },
-  {
-    label: "Screenshots & Recording",
-    section: CAPTURE_SETTINGS_SECTION,
-    icon: <Camera className={ICON_CLASS} strokeWidth={2} />,
-  },
-  {
-    label: "Notifications",
-    section: "notifications",
-    icon: <Icons.Notification className={ICON_CLASS} />,
-  },
-  {
-    label: "Appearance",
-    section: "appearance",
-    icon: <SunMoon className={ICON_CLASS} strokeWidth={2} />,
-  },
-  {
-    label: "Devices",
-    section: "devices",
-    icon: <MonitorSmartphone className={ICON_CLASS} strokeWidth={2} />,
-  },
-  {
-    label: "Security",
-    section: "security",
-    icon: <Icons.KeySquare className={ICON_CLASS} />,
-  },
-  {
-    label: "API Token",
-    section: "api-key",
-    icon: <Icons.Key className={ICON_CLASS} />,
-  },
-  {
-    label: "Updates",
-    section: "updates",
-    icon: <Icons.Star className={ICON_CLASS} />,
-  },
-  {
-    label: "VPN Settings",
-    section: "vpn",
-    icon: <Icons.ShieldSecurity className={ICON_CLASS} />,
-  },
-  {
-    label: "Customize RPC",
-    section: "customize-rpc",
-    icon: <Icons.SquareDashedKanban className={ICON_CLASS} />,
-  },
-];
-
+/**
+ * The sidebar while Settings is open: Back, search, then the sections. The
+ * account and the version stay at the foot of the column, where the main
+ * sidebar has them (the slot draws them under both).
+ *
+ * It fills the shell's sidebar slot, which owns the column's position, width
+ * and the title band above it, and fades this in over the main sidebar
+ * (`components/shell/SidebarSlot`). Back sits where "+ New" does there.
+ */
 const SettingsSidebar: React.FC = () => {
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const activeSection = searchParams.get("section") ?? "sync";
-  const [collapsed] = useAtom(sidebarCollapsedAtom);
-  // Rust's answer, set by CaptureHost: the tab shows where the capture
+  const activeSection = useSettingsSection();
+  // Rust's answer, set by CaptureHost: the entry shows where the capture
   // cards would, never on a computer that cannot capture.
   const captureSupported = useAtomValue(captureSupportedAtom);
+  const backRef = useRef<HTMLButtonElement>(null);
+
+  // What opened Settings (a sidebar link, the page under Cmd+,) is gone or
+  // going, so someone on the keyboard would start again from the top of the
+  // window. A mouse user's focus is left alone, and so is an app that opens on
+  // Settings, where Back would show a ring nobody asked for.
+  useEffect(() => {
+    if (!lastInputWasKeyboard()) return;
+    const focused = document.activeElement;
+    const lost = !focused || focused === document.body || focused.closest("[inert]") !== null;
+    if (lost) backRef.current?.focus({ preventScroll: true });
+  }, []);
+
+  // While searching, each section says how many settings it has that match,
+  // and one with none steps back.
+  const { searching, groups, clear } = useSettingsSearch();
+  const matches = new Map(groups.map((g) => [g.section, g.hits.length]));
+
+  // VPN and API Token are hidden behind feature flags (entries kept in the
+  // array); Screenshots & Recording behind the capture flag and Rust's
+  // support for this computer.
+  const visibleItems = filterSettingsNavItems(settingsNavItems, {
+    vpnEnabled: VPN_FEATURE_ENABLED,
+    apiTokenEnabled: API_TOKEN_FEATURE_ENABLED,
+    captureEnabled: SCREEN_CAPTURE_ENABLED && captureSupported,
+  });
+
+  const goBack = () => router.replace(pageBeforeSettings());
+  const openSection = (section: string) => {
+    clear();
+    router.replace(`/settings?section=${section}`);
+  };
 
   return (
-    <div
-      className={cn(
-        "fixed left-0 bottom-0 bg-transparent flex flex-col overflow-hidden transition-all duration-300 ease-in-out z-50",
-        // Tracks the top bar's zoom-compensated band height so the rail never
-        // rises into the macOS traffic lights when zoomed out.
-        BELOW_TITLEBAR_TOP_54,
-        collapsed ? "w-[3.8125rem]" : "w-[16.4375rem]",
-      )}
-    >
-      <div className="flex flex-col flex-1 min-h-0 overflow-y-auto px-3 pt-0 pb-2 overflow-x-hidden">
-        {/* Sidebar search — mirrors the main sidebar so the Cmd/Ctrl+F
-            shortcut keeps working when the user is on the settings
-            surface. */}
-        <SidebarSearch collapsed={collapsed} />
-
-        {/* Go Back */}
-        <div className="flex flex-col w-full mt-[10px]">
-          <CustomTooltip2
-            tooltipContent="Go Back"
-            side="right"
-            disabled={!collapsed}
-          >
-            <button
-              type="button"
-              onClick={() => router.back()}
-              className={cn(
-                "flex items-center gap-2 p-[10px] w-full rounded-[12px]",
-                "bg-[#0000000F] dark:bg-[#0000000F]",
-                "hover:bg-[#00000014] dark:hover:bg-white/10 transition-colors duration-200",
-              )}
-            >
-              <span className="size-[18px] flex-shrink-0 flex items-center justify-center text-[#606060] dark:text-grey-dark-600">
-                <ChevronLeft className="size-[18px]" strokeWidth={2} />
-              </span>
-              {!collapsed && (
-                <span className="text-[14px] font-medium leading-5 tracking-[-0.28px] text-[#606060] dark:text-grey-dark-600 whitespace-nowrap overflow-hidden text-ellipsis">
-                  Go Back
-                </span>
-              )}
-            </button>
-          </CustomTooltip2>
-        </div>
-
-        {/* Settings nav */}
-        <div className="flex flex-col gap-y-1.5 w-full pt-[10px]">
-          {!collapsed && (
-            <div className="flex items-center py-1.5 justify-start px-2.5">
-              <span className="text-[10px] font-medium tracking-[-0.2px] text-black/40 dark:text-white/40 uppercase">
-                SETTINGS
-              </span>
-            </div>
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-transparent">
+      <div className="shrink-0 px-3 pb-1">
+        <button
+          ref={backRef}
+          type="button"
+          // Replaces the Settings entry in the history, so going back from
+          // that page does not open Settings again.
+          onClick={goBack}
+          className={cn(
+            // Glass in every state, not only on hover: it is the way out. The
+            // size and place of "+ New", so the swap only changes the words.
+            "flex h-10 w-full items-center gap-1.5 rounded-xl border border-white/60 bg-white/60 px-[9px] text-left text-[16px] font-medium leading-5 tracking-[-0.32px] text-drive-text shadow-bevel backdrop-blur-drive transition-colors",
+            "hover:bg-white/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent",
+            "dark:border-white/10 dark:bg-white/10 dark:hover:bg-white/15",
           )}
-
-          <div className="flex flex-col w-full gap-y-0.5">
-            {/* VPN and API Token are hidden behind feature flags
-                (entries kept in the array); Screenshots & Recording behind
-                the capture flag and Rust's support for this computer. */}
-            {filterSettingsNavItems(settingsNavItems, {
-              vpnEnabled: VPN_FEATURE_ENABLED,
-              apiTokenEnabled: API_TOKEN_FEATURE_ENABLED,
-              captureEnabled: SCREEN_CAPTURE_ENABLED && captureSupported,
-            })
-              .map((item) => {
-                const isActive = activeSection === item.section;
-                return (
-                  <CustomTooltip2
-                    key={item.section}
-                    tooltipContent={item.label}
-                    side="right"
-                    disabled={!collapsed}
-                  >
-                    <button
-                      type="button"
-                      onClick={() =>
-                        router.replace(`/settings?section=${item.section}`)
-                      }
-                      className="transition-all duration-300 relative group w-full text-left"
-                    >
-                      <div
-                        className={cn(
-                          "flex items-center gap-2 p-[10px] w-full overflow-hidden transition-colors duration-200",
-                          isActive
-                            ? "bg-white/60 dark:bg-white/20 rounded-[12px]"
-                            : "rounded-[6px] hover:bg-white/30 dark:hover:bg-white/10",
-                        )}
-                      >
-                        <span
-                          className={cn(
-                            "size-[18px] flex-shrink-0 flex items-center justify-center",
-                            isActive
-                              ? "text-primary-50 dark:text-primary-brand-dark"
-                              : "text-[#606060] dark:text-grey-dark-600",
-                          )}
-                        >
-                          {item.icon}
-                        </span>
-                        {!collapsed && (
-                          <span
-                            className={cn(
-                              "text-[14px] font-medium leading-5 tracking-[-0.28px] whitespace-nowrap overflow-hidden text-ellipsis",
-                              isActive
-                                ? "text-[#0a0a0a] dark:text-grey-light-100"
-                                : "text-[#606060] dark:text-grey-dark-600",
-                            )}
-                          >
-                            {item.label}
-                          </span>
-                        )}
-                      </div>
-                    </button>
-                  </CustomTooltip2>
-                );
-              })}
-          </div>
-        </div>
+        >
+          <ChevronLeft aria-hidden className="size-[18px] shrink-0 opacity-70" strokeWidth={2} />
+          <span className="opacity-70">Back</span>
+        </button>
       </div>
 
-      <SidebarFooter collapsed={collapsed} />
+      {/* Search across every section, over the sections it searches. */}
+      <div className="shrink-0 px-3 pt-2">
+        <SettingsSearchField />
+      </div>
+
+      <nav
+        aria-label="Settings"
+        className={cn(
+          "flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden pb-3",
+          // The main sidebar's spacing, tighter on a short window.
+          "gap-y-4 px-3 pt-3 [--nav-gap:12px] [@media(max-height:900px)]:gap-y-2.5 [@media(max-height:900px)]:[--nav-gap:4px]",
+        )}
+      >
+        {SETTINGS_NAV_GROUPS.map((group) => {
+          const items = visibleItems.filter((item) => item.group === group.key);
+          if (items.length === 0) return null;
+          return (
+            <div key={group.key} className="flex w-full flex-col gap-y-1.5">
+              <span className="truncate px-2 font-mono text-mono-group uppercase text-drive-text/40 dark:text-drive-text-label">
+                {group.label}
+              </span>
+              <div className="flex w-full flex-col gap-y-[var(--nav-gap)]">
+                {items.map((item) => {
+                  // No section is the one on screen while results are.
+                  const active = !searching && activeSection === item.section;
+                  const count = searching ? (matches.get(item.section) ?? 0) : null;
+                  const found = count ? `${item.label}, ${settingsCount(count)} found` : item.label;
+
+                  return (
+                    <button
+                      key={item.section}
+                      type="button"
+                      aria-current={active ? "page" : undefined}
+                      aria-label={count !== null ? found : undefined}
+                      onClick={() => openSection(item.section)}
+                      // The main sidebar's rows (`NavItem`).
+                      className={cn(
+                        FOCUS_ROW,
+                        "flex h-8 items-center",
+                        active ? cn(ACTIVE_PILL, "gap-2 px-2.5") : cn(IDLE_PILL, "gap-2.5 px-2"),
+                        count === 0 && "opacity-50",
+                      )}
+                    >
+                      <span
+                        aria-hidden
+                        className={cn(
+                          "flex size-[18px] flex-shrink-0 items-center justify-center",
+                          active ? "text-drive-accent-link" : "text-drive-icon",
+                        )}
+                      >
+                        {item.icon}
+                      </span>
+                      <span
+                        className={cn(
+                          "truncate text-body-03",
+                          active ? "text-drive-text" : "text-drive-text-nav",
+                        )}
+                      >
+                        {item.label}
+                      </span>
+                      {count ? (
+                        <span
+                          aria-hidden
+                          className="ml-auto inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-drive-accent-soft px-1.5 text-[11px] font-semibold tabular-nums text-drive-accent-link"
+                        >
+                          {count}
+                        </span>
+                      ) : null}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })}
+      </nav>
     </div>
   );
 };

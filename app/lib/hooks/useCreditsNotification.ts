@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import useAddCreditEvent from "@/app/lib/hooks/api/useAddCreditEvent";
 import { addNotification } from "@/app/lib/helpers/notificationsDb";
 import { isExpectedNoSessionError } from "@/app/lib/utils/errorUtils";
@@ -14,27 +14,17 @@ import { useWalletAuth } from "@/app/lib/wallet-auth-context";
 import { BILLING_ROUTE } from "@/app/lib/routes";
 
 
-
 export function useCreditsNotification() {
   const { data: creditEvents, isSuccess } = useAddCreditEvent({ limit: 50 });
   const refreshUnread = useSetAtom(refreshUnreadCountAtom);
   const [enabledTypes] = useAtom(enabledNotificationTypesAtom);
-  const pathname = usePathname(); // Track route changes
-  const [routeChangeKey, setRouteChangeKey] = useState(0);
+  const pathname = usePathname();
   const { oauthSession, polkadotAddress } = useWalletAuth();
 
   const areCreditsNotificationsEnabled = enabledTypes.includes("Credits");
 
-  // Trigger refetch on route change
-  useEffect(() => {
-    setRouteChangeKey(prev => prev + 1);
-  }, [pathname]);
-
-  // Handle low credit notifications — Rust fetches the LIVE balance and owns
-  // all decision logic. Audit R-08: the FE no longer feeds a stale cached
-  // balance into the check (`useUserCredits` is `staleTime: Infinity` and never
-  // invalidated), so a mid-session drop below the threshold is now caught on
-  // the next route-change re-evaluation.
+  // Low balance, checked again on every page change. Rust reads the live
+  // balance and decides; the cached one (`useUserCredits`) can be hours old.
   useEffect(() => {
     if (!areCreditsNotificationsEnabled) return;
 
@@ -43,8 +33,6 @@ export function useCreditsNotification() {
         const userAddress = oauthSession?.substrateAddress || polkadotAddress;
         if (!userAddress) return;
 
-        // Single Rust call fetches the live balance and runs every state
-        // check / decision — no FE-supplied (cacheable) balance.
         const result = await invoke<{
           shouldNotify: boolean;
           creditBalance: number;
@@ -61,7 +49,7 @@ export function useCreditsNotification() {
             notificationSubtype: `LowCreditWarning-${timestamp}`,
             notificationTitleText: "You're running low on credits.",
             notificationDescription: `Your credit balance is running low. You've only got ${bal} credit left. Add more credits or buy a subscription plan to continue using all features without interruption.`,
-            notificationLinkText: "Add Credits",
+            notificationLinkText: "Add credits",
             notificationLink: BILLING_ROUTE,
           });
         }
@@ -81,7 +69,7 @@ export function useCreditsNotification() {
   }, [
     refreshUnread,
     areCreditsNotificationsEnabled,
-    routeChangeKey,
+    pathname,
     oauthSession,
     polkadotAddress,
   ]);

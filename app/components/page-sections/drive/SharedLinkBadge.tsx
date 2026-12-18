@@ -24,6 +24,7 @@ import {
 import { cn } from "@/lib/utils";
 import { buildSharedBadgeTooltip } from "./sharedBadgeTooltip";
 import { captureSharesFrom } from "./useCaptureInsightsItem";
+import { CAPTURE_ICON_BUTTON } from "./CaptureInsightsButton";
 
 interface SharedLinkBadgeProps {
   label: string | null | undefined;
@@ -57,6 +58,13 @@ interface SharedLinkBadgeProps {
    * the match out, and only a capture's own name matches without it.
    */
   fileSize?: number;
+  /**
+   * `icon`: the link alone in the 24px ghost button Captures pairs with
+   * Insights (`CaptureLinkActions`), named for `itemName`.
+   */
+  variant?: "badge" | "icon";
+  /** The file's name, for the icon's accessible name. */
+  itemName?: string;
 }
 
 const SharedLinkBadge: FC<SharedLinkBadgeProps> = ({
@@ -67,6 +75,8 @@ const SharedLinkBadge: FC<SharedLinkBadgeProps> = ({
   folderRelativePath,
   onManageShare,
   fileSize,
+  variant = "badge",
+  itemName,
 }) => {
   const { getSharesFor, getUnplacedSharesNamed } = useSharedFiles();
 
@@ -115,13 +125,17 @@ const SharedLinkBadge: FC<SharedLinkBadgeProps> = ({
     ]);
   };
 
-  const triggerClassName = cn(
-    "inline-flex items-center justify-center text-primary-50 flex-shrink-0",
-    "bg-primary-95 rounded-full px-1 pt-1",
-    interactive &&
-      "cursor-pointer transition-colors hover:bg-primary-90 hover:text-primary-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-50/40",
-    className,
-  );
+  const icon = variant === "icon";
+  const triggerClassName = icon
+    ? cn(CAPTURE_ICON_BUTTON, "text-drive-accent-link", className)
+    : cn(
+        "inline-flex items-center justify-center text-primary-50 flex-shrink-0",
+        "bg-primary-95 rounded-full px-1 py-0.5",
+        interactive &&
+          "cursor-pointer transition-colors hover:bg-primary-90 hover:text-primary-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-50/40",
+        className,
+      );
+  const named = icon && itemName ? ` for ${itemName}` : "";
 
   return (
     <Tooltip.Provider delayDuration={200}>
@@ -133,7 +147,7 @@ const SharedLinkBadge: FC<SharedLinkBadgeProps> = ({
           <span
             className={triggerClassName}
             aria-label={
-              interactive ? "Manage share link" : "Shared via public link"
+              (interactive ? "Manage share link" : "Shared via public link") + named
             }
             {...(interactive
               ? {
@@ -146,7 +160,7 @@ const SharedLinkBadge: FC<SharedLinkBadgeProps> = ({
                 }
               : {})}
           >
-            <LinkIcon className="size-3.5" />
+            <LinkIcon className={icon ? "size-4" : "size-3.5"} aria-hidden />
           </span>
         </Tooltip.Trigger>
         <Tooltip.Portal>

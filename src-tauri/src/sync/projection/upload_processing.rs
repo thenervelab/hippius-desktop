@@ -244,7 +244,7 @@ impl UploadProcessingState {
     /// original epoch must survive so `clear_if_session_advanced` can
     /// correctly gate on "did a new cycle start since the FIRST begin
     /// in this window."
-    pub fn begin(&self, app: &tauri::AppHandle, label: &str, count: u64, current_epoch: u64) {
+    pub fn begin<R: tauri::Runtime>(&self, app: &tauri::AppHandle<R>, label: &str, count: u64, current_epoch: u64) {
         let pending = {
             let now = Instant::now();
             let mut g = self.lock();
@@ -325,7 +325,7 @@ impl UploadProcessingState {
 
     /// Unconditional clear for a single label. Used by IPC error
     /// paths in `files.rs` and the `add_files` "all-failed" guard.
-    pub fn reset(&self, app: &tauri::AppHandle, label: &str) {
+    pub fn reset<R: tauri::Runtime>(&self, app: &tauri::AppHandle<R>, label: &str) {
         let did_clear = self.lock().remove(label).is_some();
         if did_clear {
             emit(app, label, false, 0);
@@ -487,7 +487,7 @@ struct UploadProcessingPayload {
     pending_files: u64,
 }
 
-fn emit(app: &tauri::AppHandle, label: &str, active: bool, pending_files: u64) {
+fn emit<R: tauri::Runtime>(app: &tauri::AppHandle<R>, label: &str, active: bool, pending_files: u64) {
     use tauri::Emitter;
     let _ = app.emit(
         crate::sync::events::UPLOAD_PROCESSING,

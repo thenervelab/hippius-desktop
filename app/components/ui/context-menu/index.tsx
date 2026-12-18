@@ -1,7 +1,16 @@
-import React, { useEffect, useState } from "react";
-import { deleteLabel, offersDeleteOnRow, useDeleteMode } from "@/app/lib/trash/deleteMode";
-import { createPortal } from "react-dom";
-import { Copy, Download, Link2, Trash2, FolderOpen, MonitorDown, Pencil, FolderInput, FolderSymlink } from "lucide-react";
+import React from "react";
+import { deleteLabel, deleteTone, offersDeleteOnRow, useDeleteMode } from "@/app/lib/trash/deleteMode";
+import {
+  Copy,
+  Download,
+  Eye,
+  FolderInput,
+  FolderOpen,
+  Link2,
+  MonitorDown,
+  Pencil,
+  Trash2,
+} from "lucide-react";
 import { Icons } from "@/components/ui";
 import { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
 import { isPreviewableFileName } from "@/app/lib/utils/filePreviewType";
@@ -31,16 +40,16 @@ import { useAtomValue, useSetAtom } from "jotai";
 import { toast } from "sonner";
 import { tauriErrorMessage } from "@/lib/utils/dispatchTauriError";
 import { revealMenuLabel } from "@/lib/utils/isMacPlatform";
-import { editImageItems } from "@/app/components/page-sections/drive/fileMenuItems";
+import { editImageItems, unclearDriveItems } from "@/app/components/page-sections/drive/fileMenuItems";
 import { useCaptureAvailability } from "@/app/lib/capture/useCaptureAvailability";
 
 import { useWalletAuth } from "@/app/lib/wallet-auth-context";
-import Link from "next/link";
 import { useUrlParams } from "@/app/utils/hooks/useUrlParams";
 import { generateFolderUrl } from "@/app/utils/folderUrlUtils";
 import { pageFolderHref, useDriveRoute } from "@/app/components/page-sections/drive/driveRoute";
 import { Folder } from "@/components/ui/icons";
-import cn from "@/app/lib/utils/cn";
+import { menuGroups, type ActionItem } from "@/app/components/ui/alt-table/TableActionMenu";
+import PointerMenu from "@/components/ui/context-menu/PointerMenu";
 import {
   shareDialogAtom,
   driveTrashEnabledAtom,
@@ -101,6 +110,11 @@ interface ContextMenuProps {
   basePath?: string | null;
 }
 
+/**
+ * The right-click menu of a file or folder: the same items in the same order
+ * as the row's three dots (`nestFileMenu`), drawn by the same menu, at the
+ * pointer.
+ */
 export default function FileContextMenu({
   x,
   y,
@@ -115,7 +129,6 @@ export default function FileContextMenu({
   onMove,
   basePath,
 }: ContextMenuProps) {
-  const [mounted, setMounted] = useState(false);
   // "Delete", or with Trash on "Move to Trash" ("Delete forever" while
   // Option is held or Trash is skipped).
   const deleteMode = useDeleteMode(file ? [file] : []);
@@ -149,39 +162,10 @@ export default function FileContextMenu({
   // Star / Unstar, first in the organize group.
   const stars = useStars(file ? [starLabelOf(file)] : []);
 
-  useEffect(() => {
-    setMounted(true);
-
-    // Close menu on any click outside
-    const handleClickOutside = () => onClose();
-    document.addEventListener("click", handleClickOutside);
-
-    // Close menu on escape key
-    const handleEscape = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", handleEscape);
-
-    return () => {
-      document.removeEventListener("click", handleClickOutside);
-      document.removeEventListener("keydown", handleEscape);
-    };
-  }, [onClose]);
-
-  if (!mounted || !file) return null;
-
-  // Calculate position to ensure menu stays within viewport
-  const menuStyle = {
-    top: `${Math.min(y, window.innerHeight - 250)}px`,
-    left: `${Math.min(x, window.innerWidth - 200)}px`
-  };
-
+  if (!file) return null;
 
   const handleShowFileDetails = () => {
-    if (onShowFileDetails && file) {
-      onShowFileDetails(file);
-    }
-    onClose();
+    onShowFileDetails?.(file);
   };
 
   const revealInFileManager = async () => {
@@ -196,11 +180,9 @@ export default function FileContextMenu({
       console.error("Failed to reveal in file manager:", error);
       toast.error(tauriErrorMessage(error));
     }
-    onClose();
   };
 
   const saveToDesktop = async () => {
-    onClose();
     try {
       toast.success(
         await saveFileToDesktop({
@@ -225,18 +207,17 @@ export default function FileContextMenu({
   // Create link makes the link for the same file Share would.
   const insightsItems = fileInsightsItem(file, shareTargetFor(file, basePath).relativePath, onClose);
 
-  // No line under each item: the lines are between groups.
-  const menuItemClass = "flex items-center gap-2 p-2 text-xs font-medium !text-grey-30 hover:!text-grey-40 hover:bg-grey-90 cursor-pointer dark:!text-grey-dark-200 dark:hover:!text-grey-light-100 dark:hover:bg-white/5";
-
-  // Short groups with a divider between them, in the order every file menu
-  // uses (`fileMenuItems.tsx`). A group with nothing in it leaves no divider.
-  type Entry = React.ReactNode;
-  const present = (entries: Entry[]) => entries.filter((e) => e !== null && e !== false && e !== undefined);
-
   // A whole drive's row (Starred) offers Open and Star only: its source is
   // the drive's sync root, so Delete, Rename and the rest would act on the
   // whole drive folder.
   const wholeDrive = Boolean(file.isDriveRoot);
+  const mayWrite = offersWriteAction(file, memberDriveLabels, writableMemberDriveLabels);
+  const item = (
+    title: string,
+    icon: React.ReactNode,
+    run: () => void,
+    over: Partial<ActionItem> = {},
+  ): ActionItem => ({ itemTitle: title, icon, onItemClick: run, ...over });
 
   const editImage = editImageItems(file, {
     enabled: imageEditorEnabled,
@@ -245,312 +226,172 @@ export default function FileContextMenu({
     onOpen: onClose,
   });
 
-  const openGroup: Entry[] = [
-    file.isFolder && (
-      <Link key="open" href={folderUrl} prefetch={false} className={menuItemClass}>
-        <Folder className="size-4" />
-        <span>Open</span>
-      </Link>
-    ),
-    !wholeDrive && !file.isFolder && isPreviewableFileName(file.name) && onSelectFile && (
-      <button
-        key="view"
-        className={menuItemClass}
-        onClick={() => {
-          onSelectFile(file);
-          onClose();
-        }}
-      >
-        <Icons.Eye className="size-4" />
-        <span>View</span>
-      </button>
-    ),
-    ...(wholeDrive ? [] : editImage).map((item) => (
-      <button key="edit-image" className={menuItemClass} onClick={(e) => item.onItemClick?.(e)}>
-        {item.icon}
-        <span>{item.itemTitle}</span>
-      </button>
-    )),
-  ];
+  const openGroup: ActionItem[] = [];
+  if (!wholeDrive && !file.isFolder && isPreviewableFileName(file.name) && onSelectFile) {
+    openGroup.push(item("View", <Eye className="size-4" />, () => onSelectFile(file)));
+  }
+  if (file.isFolder) {
+    openGroup.push({ itemTitle: "Open", icon: <Folder className="size-4" />, isLink: true, href: folderUrl });
+  } else if (driveRoute.showInFolder) {
+    // A list of files from everywhere (the Overview) goes to where this one is.
+    openGroup.push(item("Open folder", <FolderOpen className="size-4" />, () => driveRoute.showInFolder?.(file)));
+  }
+  if (!wholeDrive) openGroup.push(...editImage);
 
-  const shareGroup: Entry[] = wholeDrive ? [] : [
+  const shareGroup: ActionItem[] = [];
+  if (!wholeDrive) {
     // Copy link: the link this file or folder already has, above Share via
     // link (which makes a new one).
-    existingLink && (
-      <button
-        key="copy-link"
-        className={menuItemClass}
-        onClick={() => {
-          copyExistingLink(existingLink, { file, relativePath: linkPath });
-          onClose();
-        }}
-      >
-        <Copy className="size-4" />
-        <span>{copyLinkLabel(existingLink)}</span>
-      </button>
-    ),
+    if (existingLink) {
+      shareGroup.push(
+        item(copyLinkLabel(existingLink), <Copy className="size-4" />, () => {
+          void copyExistingLink(existingLink, { file, relativePath: linkPath });
+        }),
+      );
+    }
 
-    /*
-      Share via link: appears when the server advertises `shares: true`,
-      a parent wired `onShareFile`, and either:
-      - a FILE the sync engine has finished uploading (`syncStatus ===
-        "synced"`), so the recipient's anonymous fetch will succeed, or
-      - a FOLDER, which mints a live browsable link server-side.
-
-      An in-flight file and an old-server deployment still hide the row
-      entirely. A folder shows DISABLED with a tooltip until the server
-      confirms the `folder_shares` capability (`canShareFolder`),
-      matching Rename: the capability stays discoverable and the reason
-      is stated, rather than the item silently differing between two
-      folders that look alike.
-    */
-    (file.isFolder || file.syncStatus === "synced")
-      && shareEnabled
-      && offersShareAction(file, memberDriveLabels, {
-        memberFolderShares,
-        writableMemberDriveLabels,
-      })
-      && onShareFile && (
-        <button
-          key="share"
-          // `menuItemClass` hard-codes cursor-pointer and hover styling
-          // with no disabled variant, so without this the row looks fully
-          // enabled and the first click is a dead one. Mirrors the Rename
-          // and Delete rows below.
-          className={cn(menuItemClass, {
-            "opacity-60 cursor-not-allowed":
-              file.isFolder && !canShareFolder(file, folderSharesEnabled),
-          })}
-          disabled={file.isFolder && !canShareFolder(file, folderSharesEnabled)}
-          title={
-            file.isFolder && !canShareFolder(file, folderSharesEnabled)
-              ? FOLDER_SHARE_DISABLED_TOOLTIP
-              : undefined
-          }
-          onClick={() => {
-            if (file.isFolder && !canShareFolder(file, folderSharesEnabled)) return;
-            onShareFile(file);
-            onClose();
-          }}
-        >
-          <Link2 className="size-4" />
-          <span>Share via link</span>
-        </button>
-      ),
+    // Share via link: appears when the server advertises `shares: true`, a
+    // parent wired `onShareFile`, and either a FILE the sync engine has
+    // finished uploading (so the recipient's anonymous fetch will succeed) or
+    // a FOLDER, which mints a live browsable link server-side.
+    //
+    // An in-flight file and an old-server deployment still hide the row
+    // entirely. A folder shows DISABLED with a tooltip until the server
+    // confirms the `folder_shares` capability (`canShareFolder`), matching
+    // Rename: the capability stays discoverable and the reason is stated.
+    if (
+      (file.isFolder || file.syncStatus === "synced") &&
+      shareEnabled &&
+      offersShareAction(file, memberDriveLabels, { memberFolderShares, writableMemberDriveLabels }) &&
+      onShareFile
+    ) {
+      const blocked = Boolean(file.isFolder && !canShareFolder(file, folderSharesEnabled));
+      shareGroup.push(
+        item("Share via link", <Link2 className="size-4" />, () => onShareFile(file), {
+          disabled: blocked,
+          tooltip: blocked ? FOLDER_SHARE_DISABLED_TOOLTIP : undefined,
+        }),
+      );
+    }
 
     // View insights: a file with a link, after Share via link.
-    ...insightsItems.map((item, i) => (
-      <button
-        key={`insights-${i}`}
-        className={menuItemClass}
-        onClick={(e) => item.onItemClick?.(e)}
-      >
-        {item.icon}
-        <span>{item.itemTitle}</span>
-      </button>
-    )),
+    shareGroup.push(...insightsItems);
 
     // Share folder: a folder invite. Join is console-only.
-    SHARED_DRIVES_ENABLED
-      && file.isFolder
-      && canShareFolderGrant(
+    if (SHARED_DRIVES_ENABLED && file.isFolder) {
+      const canGrant = canShareFolderGrant(
         file,
         folderInvitesOffered,
         memberDriveLabels,
         folderRolesEnabled ? manageableMemberDriveLabels : undefined,
-      ) && (
-        <button
-          key="share-folder"
-          className={menuItemClass}
-          onClick={() => {
-            if (!file.label) return;
-            const pathPrefix = folderGrantPathPrefix(file, basePath);
-            if (!pathPrefix) return;
-            setInviteDialogTarget({
-              label: file.label,
-              folderName: file.name,
-              pathPrefix,
-            });
-            onClose();
-          }}
-        >
-          <FolderInput className="size-4" />
-          <span>Share folder</span>
-        </button>
-      ),
+      );
+      const notYet = !folderInvitesOffered && !isMemberDriveLabel(file.label, memberDriveLabels);
+      if (canGrant || notYet) {
+        shareGroup.push(
+          item(
+            "Share folder",
+            <FolderInput className="size-4" />,
+            () => {
+              const pathPrefix = folderGrantPathPrefix(file, basePath);
+              if (!file.label || !pathPrefix) return;
+              setInviteDialogTarget({ label: file.label, folderName: file.name, pathPrefix });
+            },
+            canGrant ? {} : { disabled: true, tooltip: FOLDER_GRANT_DISABLED_TOOLTIP },
+          ),
+        );
+      }
+    }
+  }
 
-    file.isFolder
-      && SHARED_DRIVES_ENABLED
-      && !folderInvitesOffered
-      && !isMemberDriveLabel(file.label, memberDriveLabels) && (
-        <button
-          key="share-folder-off"
-          className={cn(menuItemClass, "opacity-60 cursor-not-allowed")}
-          disabled
-          title={FOLDER_GRANT_DISABLED_TOOLTIP}
-        >
-          <FolderInput className="size-4" />
-          <span>Share folder</span>
-        </button>
-      ),
-  ];
+  const organizeGroup: ActionItem[] = [];
+  if (canStar(file, basePath)) {
+    const starred = stars.isStarred(file, basePath);
+    organizeGroup.push(
+      item(starMenuLabel(starred), <StarMenuIcon starred={starred} />, () => {
+        void stars.toggleRow(file, basePath);
+      }),
+    );
+  }
+  if (!wholeDrive && onRename && mayWrite) {
+    const ready = canRenameFile(file);
+    organizeGroup.push(
+      item("Rename", <Pencil className="size-4" />, () => onRename(file), {
+        disabled: !ready,
+        tooltip: ready ? undefined : RENAME_DISABLED_TOOLTIP,
+      }),
+    );
+  }
+  if (!wholeDrive && onMove && driveMove?.offersMove(file)) {
+    const ready = driveMove.canMove(file);
+    organizeGroup.push(
+      item("Move to\u2026", <FolderInput className="size-4" />, () => onMove(file), {
+        disabled: !ready,
+        tooltip: ready ? undefined : MOVE_DISABLED_TOOLTIP,
+      }),
+    );
+  }
 
-  const starred = canStar(file, basePath) ? stars.isStarred(file, basePath) : null;
-  const organizeGroup: Entry[] = [
-    starred !== null && (
-      <button
-        key="star"
-        className={menuItemClass}
-        onClick={() => {
-          void stars.toggleRow(file, basePath);
-          onClose();
-        }}
-      >
-        <StarMenuIcon starred={starred} />
-        <span>{starMenuLabel(starred)}</span>
-      </button>
-    ),
-
-    !wholeDrive && onRename && offersWriteAction(file, memberDriveLabels, writableMemberDriveLabels) && (
-      <button
-        key="rename"
-        // No `pointer-events-none` here: it would stop the element
-        // from ever being a hover target, making the `title` tooltip
-        // unreachable. The `disabled` attribute + onClick guard
-        // already block activation.
-        className={cn(menuItemClass, {
-          "opacity-60 cursor-not-allowed": !canRenameFile(file),
-        })}
-        disabled={!canRenameFile(file)}
-        title={!canRenameFile(file) ? RENAME_DISABLED_TOOLTIP : undefined}
-        onClick={() => {
-          if (canRenameFile(file)) {
-            onRename(file);
-            onClose();
-          }
-        }}
-      >
-        <Pencil className="size-4" />
-        <span>Rename</span>
-      </button>
-    ),
-
-    !wholeDrive && onMove && driveMove?.offersMove(file) && (
-      <button
-        key="move"
-        className={cn(menuItemClass, {
-          "opacity-60 cursor-not-allowed": !driveMove.canMove(file),
-        })}
-        disabled={!driveMove.canMove(file)}
-        title={!driveMove.canMove(file) ? MOVE_DISABLED_TOOLTIP : undefined}
-        onClick={() => {
-          if (driveMove.canMove(file)) {
-            onMove(file);
-            onClose();
-          }
-        }}
-      >
-        <FolderSymlink className="size-4" />
-        <span>Move to{"…"}</span>
-      </button>
-    ),
-  ];
-
-  const localGroup: Entry[] = wholeDrive ? [] : [
+  const localGroup: ActionItem[] = [];
+  if (!wholeDrive) {
     // Cloud-only FOLDER rows: the zip export needs a local sync root.
     // Cloud-only FILE rows still download via download_remote_file.
-    !(isCloudOnlyRow(file) && file.isFolder) && (
-      <button
-        key="download"
-        className={menuItemClass}
-        onClick={() => {
-          onFileDownload(file, polkadotAddress ?? "");
-          onClose();
-        }}
-      >
-        <Download className="size-4" />
-        <span>Download</span>
-      </button>
-    ),
-
+    if (!(isCloudOnlyRow(file) && file.isFolder)) {
+      localGroup.push(
+        item("Download", <Download className="size-4" />, () => onFileDownload(file, polkadotAddress ?? "")),
+      );
+    }
     // A copy of a file on this computer, next to Download. Neither it nor
     // Reveal is offered for a cloud-only row: nothing on disk.
-    !isCloudOnlyRow(file) && !file.isFolder && (
-      <button key="save-to-desktop" className={menuItemClass} onClick={() => void saveToDesktop()}>
-        <MonitorDown className="size-4" />
-        <span>Save to Desktop</span>
-      </button>
-    ),
+    if (!isCloudOnlyRow(file)) {
+      if (!file.isFolder) {
+        localGroup.push(
+          item("Save to Desktop", <MonitorDown className="size-4" />, () => void saveToDesktop()),
+        );
+      }
+      localGroup.push(
+        item(revealMenuLabel(), <FolderOpen className="size-4" />, () => void revealInFileManager()),
+      );
+    }
+  }
 
-    !isCloudOnlyRow(file) && (
-      <button key="reveal" className={menuItemClass} onClick={revealInFileManager}>
-        <FolderOpen className="size-4" />
-        <span>{revealMenuLabel()}</span>
-      </button>
-    ),
-  ];
-
-  const infoGroup: Entry[] = wholeDrive ? [] : [
-    <button key="details" className={menuItemClass} onClick={handleShowFileDetails}>
-      <Icons.InfoCircle className="size-4" />
-      <span>{file.isFolder ? "Folder" : "File"} Details</span>
-    </button>,
-  ];
+  const infoGroup: ActionItem[] = wholeDrive
+    ? []
+    : [
+        item(
+          `${file.isFolder ? "Folder" : "File"} details`,
+          <Icons.InfoCircle className="size-4" />,
+          handleShowFileDetails,
+        ),
+      ];
 
   // A cloud-only row has Delete only while the server has Trash and where
   // this account can write (`offersDeleteOnRow`).
-  const deleteGroup: Entry[] = wholeDrive ? [] : [
-    offersDeleteOnRow(
-      file,
-      trashEnabled,
-      offersWriteAction(file, memberDriveLabels, writableMemberDriveLabels),
-    ) && (
-      <button
-        key="delete"
-        // Same rationale as the Rename row: `pointer-events-none` made
-        // the disabled-state `title` tooltip unreachable.
-        className={cn("flex items-center gap-2 p-2 text-xs font-medium hover:bg-grey-90 dark:hover:bg-error-70/10", {
-          "hover:!text-error-70 !text-error-60 cursor-pointer dark:!text-error-70 dark:hover:!text-error-60": file.isAssigned,
-          "opacity-60 cursor-not-allowed !text-grey-30 dark:!text-grey-dark-200": !file.isAssigned
-        })}
-        disabled={!file.isAssigned}
-        title={!file.isAssigned ? "This file is currently being synced and cannot be deleted yet. Please wait for the sync to complete." : deleteMode === "legacy" ? "Delete this file" : deleteLabel(deleteMode)}
-        onClick={() => {
-          if (file.isAssigned && onDelete) {
-            onDelete(file);
-            onClose();
-          }
-        }}
-      >
-        <Trash2 className="size-4" />
-        <span>{!file.isAssigned ? "Delete (Syncing in progress...)" : deleteLabel(deleteMode)}</span>
-      </button>
-    ),
-  ];
+  const deleteGroup: ActionItem[] =
+    !wholeDrive && offersDeleteOnRow(file, trashEnabled, mayWrite)
+      ? [
+          item(
+            file.isAssigned ? deleteLabel(deleteMode) : "Delete (Syncing in progress...)",
+            <Trash2 className="size-4" />,
+            () => onDelete?.(file),
+            {
+              variant: deleteTone(deleteMode),
+              disabled: !file.isAssigned,
+              tooltip: file.isAssigned
+                ? undefined
+                : "This file is currently being synced and cannot be deleted yet. Please wait for the sync to complete.",
+            },
+          ),
+        ]
+      : [];
 
-  const groups = [openGroup, shareGroup, organizeGroup, localGroup, infoGroup, deleteGroup]
-    .map(present)
-    .filter((group) => group.length > 0);
-
-  return createPortal(
-    <div
-      className="fixed z-50"
-      style={menuStyle}
-      onClick={(e) => e.stopPropagation()}
-    >
-      <div className="bg-white border border-grey-80 shadow-[0px_12px_32px_8px_rgba(51,51,51,0.1)] rounded-lg overflow-hidden p-0 min-w-[9.375rem] dark:bg-black-500 dark:border-black-300 dark:shadow-[0px_12px_32px_8px_rgba(0,0,0,0.3)]">
-        <div className="flex flex-col">
-          {groups.map((group, i) => (
-            <React.Fragment key={i}>
-              {/* A line between groups: role="separator" for a screen
-                  reader, and never a stop for Tab. */}
-              {i > 0 && <div role="separator" className="h-px bg-grey-80 dark:bg-black-300" />}
-              {group}
-            </React.Fragment>
-          ))}
-        </div>
-      </div>
-    </div>,
-    document.body
+  return (
+    <PointerMenu
+      x={x}
+      y={y}
+      label={`Actions for ${file.name}`}
+      fileMenu
+      onClose={onClose}
+      items={unclearDriveItems(file) ?? menuGroups(openGroup, shareGroup, organizeGroup, localGroup, infoGroup, deleteGroup)}
+    />
   );
 }

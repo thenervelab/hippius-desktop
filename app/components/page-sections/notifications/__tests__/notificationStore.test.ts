@@ -20,11 +20,13 @@ vi.mock("@/app/lib/helpers/notificationsDb", () => ({
 import { createStore } from "jotai";
 import {
   buildNotificationView,
+  markReadAtom,
   refreshNotificationsAtom,
   notificationsAtom,
+  notificationsLoadFailedAtom,
   unreadCountAtom,
 } from "../notificationStore";
-import type { NotificationRow } from "@/app/lib/helpers/notificationsDb";
+import { markRead as markReadInDb, type NotificationRow } from "@/app/lib/helpers/notificationsDb";
 
 const row = (over: Partial<NotificationRow> = {}): NotificationRow => ({
   id: 1,
@@ -121,5 +123,58 @@ describe("refreshNotificationsAtom", () => {
     await store.set(refreshNotificationsAtom);
 
     expect(store.get(unreadCountAtom)).toBe(2);
+  });
+});
+
+// A failed read is not an empty inbox: what was shown stays, and it is said.
+describe("refreshNotificationsAtom when the list cannot be read", () => {
+  beforeEach(() => {
+    getEnabledNotificationTypes.mockReset();
+    listNotifications.mockReset();
+    unreadCount.mockReset();
+  });
+
+  it("keeps the list and the badge, and marks the read as failed", async () => {
+    getEnabledNotificationTypes.mockResolvedValue(["Files"]);
+    listNotifications.mockResolvedValueOnce([row({ id: 11, isUnread: true })]);
+    unreadCount.mockResolvedValue(1);
+    const store = createStore();
+    await store.set(refreshNotificationsAtom);
+
+    listNotifications.mockResolvedValueOnce(null);
+    await store.set(refreshNotificationsAtom);
+    expect(store.get(notificationsAtom).map((n) => n.id)).toEqual([11]);
+    expect(store.get(unreadCountAtom)).toBe(1);
+    expect(store.get(notificationsLoadFailedAtom)).toBe(true);
+
+    listNotifications.mockResolvedValueOnce([]);
+    await store.set(refreshNotificationsAtom);
+    expect(store.get(notificationsAtom)).toEqual([]);
+    expect(store.get(notificationsLoadFailedAtom)).toBe(false);
+  });
+});
+
+describe("markReadAtom", () => {
+  it("shows the notification as read before the write finishes", async () => {
+    const store = createStore();
+    store.set(notificationsAtom, buildNotificationView([row({ id: 7, isUnread: true })], ["Files"]).notifications);
+    let finish: () => void = () => undefined;
+    vi.mocked(markReadInDb).mockImplementationOnce(() => new Promise<void>((resolve) => (finish = resolve)));
+    unreadCount.mockResolvedValue(0);
+
+    const pending = store.set(markReadAtom, 7);
+    expect(store.get(notificationsAtom)[0].unread).toBe(false);
+    finish();
+    await pending;
+    expect(store.get(unreadCountAtom)).toBe(0);
+  });
+
+  it("puts it back as unread when the write fails", async () => {
+    const store = createStore();
+    store.set(notificationsAtom, buildNotificationView([row({ id: 7, isUnread: true })], ["Files"]).notifications);
+    vi.mocked(markReadInDb).mockRejectedValueOnce(new Error("no"));
+
+    await expect(store.set(markReadAtom, 7)).rejects.toThrow("no");
+    expect(store.get(notificationsAtom)[0].unread).toBe(true);
   });
 });

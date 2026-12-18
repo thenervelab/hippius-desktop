@@ -1,22 +1,22 @@
 "use client";
 
-import { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { toast } from "sonner";
 import {
-  ArrowRight,
   Check,
   Copy,
   Download,
   Eye,
   EyeOff,
-  OctagonAlert,
   X,
 } from "lucide-react";
 
-import { FramedDialog } from "@/components/ui/FramedDialog";
+import Dialog from "@/components/ui/Dialog";
 import { Button, Icons, Input } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import type { IconComponent } from "@/app/lib/types";
+import { copySecret } from "@/app/lib/utils/copiedSecret";
+import { useMainWindowCaptureProtection } from "@/app/lib/hooks/useMainWindowCaptureProtection";
 
 interface MnemonicBackupDialogProps {
   open: boolean;
@@ -28,11 +28,10 @@ interface MnemonicBackupDialogProps {
 const MIN_PASSWORD_LENGTH = 8;
 
 const SECURITY_TIPS: { icon: IconComponent; text: string }[] = [
-  { icon: Icons.Pencil, text: "Write it on paper — never take a digital photo" },
-  { icon: Icons.LockClosed, text: "Store in a fireproof and waterproof safe" },
-  { icon: Icons.EyeOutline, text: "Never share it with anyone, including support staff" },
-  { icon: Icons.Files, text: "Keep copies in multiple secure locations" },
-  { icon: Icons.TriangleAlert, text: "Never store in email, cloud storage, or screenshots" },
+  { icon: Icons.Pencil, text: "Write it on paper and keep it somewhere safe" },
+  { icon: Icons.Files, text: "Keep a second copy in another place" },
+  { icon: Icons.EyeOutline, text: "Never share it, not even with support" },
+  { icon: Icons.TriangleAlert, text: "Never keep it in email, cloud storage or a photo" },
 ];
 
 type Step = 1 | 2;
@@ -45,7 +44,7 @@ function StepIndicator({
   onSelect: (step: Step) => void;
 }) {
   return (
-    <div className="flex items-center gap-2">
+    <span className="-mt-1 mb-1 flex items-center gap-2">
       {([1, 2] as const).map((s) => {
         const active = s === current;
         return (
@@ -55,16 +54,18 @@ function StepIndicator({
             aria-label={`Go to step ${s}`}
             aria-current={active ? "step" : undefined}
             onClick={() => onSelect(s)}
-            className={cn(
-              "h-1 w-8 rounded-full transition-colors",
-              active
-                ? "bg-[#3167dd]"
-                : "bg-grey-80 hover:bg-grey-70 dark:bg-[#3a3a3a] dark:hover:bg-[#4a4a4a]"
-            )}
-          />
+            className="group flex h-6 items-center rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent/40"
+          >
+            <span
+              className={cn(
+                "h-1 w-8 rounded-full transition-colors",
+                active ? "bg-drive-accent" : "bg-drive-nav-active group-hover:bg-drive-text-subtle",
+              )}
+            />
+          </button>
         );
       })}
-    </div>
+    </span>
   );
 }
 
@@ -78,6 +79,10 @@ export function MnemonicBackupDialog({
   const [direction, setDirection] = useState<"forward" | "backward">("forward");
   const [showMnemonic, setShowMnemonic] = useState(false);
   const [copied, setCopied] = useState(false);
+
+  // Step 2 holds the phrase (blurred until Show, which a capture could
+  // still catch), so the window stays out of screen capture while it is up.
+  useMainWindowCaptureProtection(open && step === 2);
 
   // Direction-aware step navigation. Setting direction in the same React
   // render as the step swap means the keyed wrapper below re-mounts with
@@ -97,8 +102,6 @@ export function MnemonicBackupDialog({
   const [encryptConfirm, setEncryptConfirm] = useState("");
   const [isCreatingBackup, setIsCreatingBackup] = useState(false);
   const [backupCreated, setBackupCreated] = useState(false);
-
-  const clipboardTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const words = useMemo(() => mnemonic.split(" "), [mnemonic]);
 
@@ -127,29 +130,15 @@ export function MnemonicBackupDialog({
       setEncryptPassword("");
       setEncryptConfirm("");
       setShowMnemonic(false);
-      if (clipboardTimerRef.current) {
-        clearTimeout(clipboardTimerRef.current);
-        clipboardTimerRef.current = null;
-      }
     }
   }, [open]);
 
   const handleCopy = async () => {
     try {
-      await navigator.clipboard.writeText(mnemonic);
+      // Off the clipboard again in 30 seconds, also once this is closed.
+      await copySecret(mnemonic);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
-      // Clear clipboard after 30 seconds for security
-      if (clipboardTimerRef.current) clearTimeout(clipboardTimerRef.current);
-      clipboardTimerRef.current = setTimeout(() => {
-        navigator.clipboard.writeText("").catch((err: unknown) =>
-          console.warn(
-            "[MnemonicBackupDialog] Failed to clear clipboard:",
-            err
-          )
-        );
-        clipboardTimerRef.current = null;
-      }, 30000);
     } catch (err) {
       console.error("Failed to copy to clipboard:", err);
     }
@@ -208,13 +197,17 @@ export function MnemonicBackupDialog({
   if (!mnemonic) return null;
 
   return (
-    <FramedDialog
+    <Dialog
       open={open}
       onClose={handleClose}
-      title={step === 1 ? "Secure Your Recovery Seed" : "Your Recovery Seed"}
-      icon={<Icons.ShieldTick className="size-5 text-white" />}
-      maxWidth="max-w-[680px]"
-      stepIndicator={<StepIndicator current={step} onSelect={goToStep} />}
+      title={step === 1 ? "Secure your recovery seed" : "Your recovery seed"}
+      eyebrow={<StepIndicator current={step} onSelect={goToStep} />}
+      layer="gate"
+      description={
+        step === 1
+          ? `These ${words.length} words are the only way back into your account and your encrypted files. Anyone who has them has both.`
+          : "Write down each word in order. Hide the words again when you are done."
+      }
     >
       <div
         key={step}
@@ -247,7 +240,7 @@ export function MnemonicBackupDialog({
         />
       )}
       </div>
-    </FramedDialog>
+    </Dialog>
   );
 }
 
@@ -259,59 +252,22 @@ function Step1Warning({
   onNext: () => void;
 }) {
   return (
-    <>
-      <p className="mb-5 text-center text-sm font-medium text-[#4F4F4F] dark:text-grey-dark-300">
-        Your recovery seed is the only way to restore access to your account
-        and encrypted files.
+    <div className="flex flex-col gap-4">
+      <ul className="divide-y divide-drive-border rounded-lg border border-drive-border bg-drive-surface">
+        {tips.map(({ icon: Icon, text }) => (
+          <li key={text} className="flex items-center gap-2.5 px-3 py-2.5 text-body-03 text-drive-text">
+            <Icon className="size-4 shrink-0 text-drive-icon" />
+            {text}
+          </li>
+        ))}
+      </ul>
+      <p className="text-body-04 text-drive-text-muted">
+        Make sure nobody else can see your screen.
       </p>
-
-      <div className="flex flex-col gap-4">
-        <div className="flex flex-col gap-2">
-          {tips.map(({ icon: Icon, text }, i) => (
-            <div
-              key={i}
-              className="flex items-center gap-3 rounded-[8px] border border-grey-80 bg-[#fafafa] p-3 dark:border-[#3a3a3a] dark:bg-[#2a2a2a]"
-            >
-              <Icon className="size-4 flex-shrink-0 text-[#4F4F4F] dark:text-grey-dark-300" />
-              <span className="text-sm font-medium text-[#4F4F4F] dark:text-grey-dark-300">
-                {text}
-              </span>
-            </div>
-          ))}
-        </div>
-
-        <div className="flex flex-col gap-1.5">
-          <div className="flex items-center gap-1.5">
-            <OctagonAlert className="size-4 text-[#feb101]" />
-            <p className="font-geist text-[14px] leading-[1.109] tracking-[-0.28px] font-medium text-black dark:text-white">
-              Important
-            </p>
-          </div>
-          <div className="flex items-start gap-2">
-            <ArrowRight className="mt-0.5 size-4 flex-shrink-0 text-[#E3E3E3] dark:text-[#3a3a3a]" />
-            <p className="font-geist text-[14px] leading-[1.4] tracking-[-0.28px] text-[#4F4F4F] dark:text-grey-dark-600">
-              Make sure no one is watching your screen before proceeding.
-              Anyone with these words gains full access to your account and
-              files.
-            </p>
-          </div>
-        </div>
-
-        <Button
-          variant="primary"
-          size="auto"
-          onClick={onNext}
-          className={cn(
-            "h-[52px] w-full rounded-[6px] border text-base",
-            "border-[#3167DD] bg-[#3167DD] text-white",
-            "hover:bg-[#2454c4] hover:border-[#2454c4]",
-            "dark:hover:bg-[#2a5ad0] dark:hover:border-[#2a5ad0]"
-          )}
-        >
-          I Understand, Show My Recovery Seed
-        </Button>
-      </div>
-    </>
+      <Button variant="primary" size="gate" onClick={onNext}>
+        Show my recovery seed
+      </Button>
+    </div>
   );
 }
 
@@ -358,182 +314,134 @@ function Step2Reveal({
     encryptPassword !== encryptConfirm;
 
   return (
-    <>
-      <p className="mb-5 text-center text-sm text-[#7D7D7D] dark:text-grey-dark-600">
-        Write down each word in order and store it somewhere safe.
-      </p>
-
-      <div className="flex flex-col gap-4">
-        {/* Word grid */}
-        <div className="relative rounded-[8px] border border-grey-80 bg-[#fafafa] p-4 dark:border-[#3a3a3a] dark:bg-[#2a2a2a]">
-          <div
-            className={cn(
-              "grid grid-cols-3 gap-2 transition-all duration-200",
-              !showMnemonic && "blur-md select-none"
-            )}
-          >
-            {words.map((word, index) => (
-              <div
-                key={index}
-                className="flex items-center gap-2 rounded-md border border-grey-80 bg-white px-3 py-2 dark:border-[#3a3a3a] dark:bg-[#1a1a1a]"
-              >
-                <span className="w-5 text-right font-mono text-xs text-grey-40 dark:text-grey-dark-600">
-                  {index + 1}.
-                </span>
-                <span className="text-sm font-medium text-grey-10 dark:text-white">
-                  {word}
-                </span>
-              </div>
-            ))}
-          </div>
-
-          {!showMnemonic && (
-            <button
-              type="button"
-              onClick={onToggleShow}
-              className="absolute inset-0 flex items-center justify-center rounded-[8px] bg-[#fafafa]/60 dark:bg-[#2a2a2a]/60"
-            >
-              <div className="flex items-center gap-2 rounded-md border border-grey-80 bg-white px-4 py-2 dark:border-[#3a3a3a] dark:bg-[#1a1a1a]">
-                <EyeOff className="size-4 text-grey-30 dark:text-grey-dark-300" />
-                <span className="text-sm font-medium text-grey-20 dark:text-white">
-                  Hidden
-                </span>
-              </div>
-            </button>
-          )}
-        </div>
-
-        {/* Action row */}
-        <div className="flex flex-wrap gap-2">
-          <Button
-            variant="defaultStable"
-            size="auto"
-            onClick={onToggleShow}
-            className="h-[36px] rounded-md px-3 text-sm font-medium"
-          >
-            {showMnemonic ? (
-              <>
-                <EyeOff className="mr-2 size-4" /> Hide
-              </>
-            ) : (
-              <>
-                <Eye className="mr-2 size-4" /> Show
-              </>
-            )}
-          </Button>
-          <Button
-            variant="defaultStable"
-            size="auto"
-            onClick={onCopy}
-            className="h-[36px] rounded-md px-3 text-sm font-medium"
-          >
-            {copied ? (
-              <>
-                <Check className="mr-2 size-4 text-success-50" /> Copied
-              </>
-            ) : (
-              <>
-                <Copy className="mr-2 size-4" /> Copy
-              </>
-            )}
-          </Button>
-          {!backupCreated && (
-            <Button
-              variant="defaultStable"
-              size="auto"
-              onClick={onToggleEncryptForm}
-              className="h-[36px] rounded-md px-3 text-sm font-medium"
-            >
-              {showEncryptForm ? (
-                <>
-                  <X className="mr-2 size-4" /> Close Download
-                </>
-              ) : (
-                <>
-                  <Download className="mr-2 size-4" /> Download Encrypted Backup
-                </>
-              )}
-            </Button>
-          )}
-          {backupCreated && (
-            <div className="flex items-center gap-2 px-3 py-2 text-sm text-success-50">
-              <Check className="size-4" /> Encrypted backup saved
-            </div>
-          )}
-        </div>
-
-        {/* Inline encrypt form — inline (no card wrapper) per Figma */}
-        {showEncryptForm && (
-          <div className="flex flex-col gap-3">
-            <p className="text-sm text-[#7D7D7D] dark:text-grey-dark-600">
-              Encrypt your recovery seed with a password and save it as a
-              file.
-            </p>
-            <Input
-              type="password"
-              autoComplete="new-password"
-              placeholder="Create Password"
-              value={encryptPassword}
-              onChange={(e) => onEncryptPasswordChange(e.target.value)}
-            />
-            <Input
-              type="password"
-              autoComplete="new-password"
-              placeholder="Confirm Password"
-              value={encryptConfirm}
-              onChange={(e) => onEncryptConfirmChange(e.target.value)}
-            />
-            {passwordsMismatch && (
-              <p className="text-xs text-error-50">Passwords do not match</p>
-            )}
-            <Button
-              variant="primary"
-              size="auto"
-              onClick={onEncryptedBackup}
-              disabled={!passwordsValid || isCreatingBackup}
-              loading={isCreatingBackup}
-              className={cn(
-                "h-[40px] self-start rounded-[6px] border px-4 text-sm font-medium",
-                "border-[#3167DD] bg-[#3167DD] text-white",
-                "hover:bg-[#2454c4] hover:border-[#2454c4]",
-                "dark:hover:bg-[#2a5ad0] dark:hover:border-[#2a5ad0]"
-              )}
-            >
-              {isCreatingBackup ? "Encrypting..." : "Encrypt & Save"}
-            </Button>
-          </div>
-        )}
-
-        <div className="flex flex-col gap-1.5">
-          <div className="flex items-center gap-1.5">
-            <OctagonAlert className="size-4 text-[#feb101]" />
-            <p className="font-geist text-[14px] leading-[1.109] tracking-[-0.28px] font-medium text-black dark:text-white">
-              Important
-            </p>
-          </div>
-          <div className="flex items-start gap-2">
-            <ArrowRight className="mt-0.5 size-4 flex-shrink-0 text-[#E3E3E3] dark:text-[#3a3a3a]" />
-            <p className="font-geist text-[14px] leading-[1.4] tracking-[-0.28px] text-[#4F4F4F] dark:text-grey-dark-600">
-              Anyone with these words can take over your account. Hide the
-              screen once you&apos;re done.
-            </p>
-          </div>
-        </div>
-
-        <Button
-          variant="primary"
-          size="auto"
-          onClick={onConfirm}
+    <div className="flex flex-col gap-4">
+      {/* Word grid */}
+      <div className="relative rounded-lg border border-drive-border bg-drive-muted p-2">
+        <div
           className={cn(
-            "h-[52px] w-full rounded-[6px] border text-base",
-            "border-[#3167DD] bg-[#3167DD] text-white",
-            "hover:bg-[#2454c4] hover:border-[#2454c4]",
-            "dark:hover:bg-[#2a5ad0] dark:hover:border-[#2a5ad0]"
+            "grid grid-cols-3 gap-2 transition-all duration-200",
+            !showMnemonic && "blur-md select-none"
           )}
         >
-          I Have Written It Down
-        </Button>
+          {words.map((word, index) => (
+            <div
+              key={index}
+              className="flex items-center gap-1.5 rounded-md border border-drive-border bg-drive-surface px-2 py-1.5"
+            >
+              <span className="w-5 shrink-0 text-right font-mono text-body-04 text-drive-text-muted">
+                {index + 1}.
+              </span>
+              <span className="text-body-03 text-drive-text">
+                {word}
+              </span>
+            </div>
+          ))}
+        </div>
+
+        {!showMnemonic && (
+          <button
+            type="button"
+            onClick={onToggleShow}
+            className="absolute inset-0 flex items-center justify-center rounded-lg bg-drive-muted/60"
+          >
+            <span className="flex h-[30px] items-center gap-1.5 rounded-md border border-drive-border bg-drive-surface px-3 text-body-03 text-drive-text">
+              <Eye aria-hidden className="size-4 text-drive-icon" />
+              Show the words
+            </span>
+          </button>
+        )}
       </div>
-    </>
+
+      {/* Action row */}
+      <div className="flex flex-wrap gap-2">
+        {/* While they are hidden, the button over the words shows them. */}
+        {showMnemonic && (
+          <Button variant="secondary" size="xs" onClick={onToggleShow}>
+            <EyeOff className="size-4" /> Hide
+          </Button>
+        )}
+        <Button
+          variant="secondary"
+          size="xs"
+          onClick={onCopy}
+        >
+          {copied ? (
+            <>
+              <Check className="size-4 text-drive-success" /> Copied
+            </>
+          ) : (
+            <>
+              <Copy className="size-4" /> Copy
+            </>
+          )}
+        </Button>
+        {!backupCreated && (
+          <Button
+            variant="secondary"
+            size="xs"
+            onClick={onToggleEncryptForm}
+          >
+            {showEncryptForm ? (
+              <>
+                <X className="size-4" /> Cancel download
+              </>
+            ) : (
+              <>
+                <Download className="size-4" /> Encrypted file
+              </>
+            )}
+          </Button>
+        )}
+        {backupCreated && (
+          <div className="flex items-center gap-1.5 text-body-03 text-drive-success">
+            <Check className="size-4" /> Encrypted file saved
+          </div>
+        )}
+      </div>
+
+      {showEncryptForm && (
+        <div className="flex flex-col gap-3">
+          <p className="text-body-04 text-drive-text-muted">
+            Saves your recovery seed as a file only this password can open.
+          </p>
+          <Input
+            type="password"
+            fieldSize="gate"
+            autoComplete="new-password"
+            label="Password for the file"
+            placeholder={`At least ${MIN_PASSWORD_LENGTH} characters`}
+            value={encryptPassword}
+            onChange={(e) => onEncryptPasswordChange(e.target.value)}
+          />
+          <Input
+            type="password"
+            fieldSize="gate"
+            autoComplete="new-password"
+            label="Confirm password"
+            value={encryptConfirm}
+            onChange={(e) => onEncryptConfirmChange(e.target.value)}
+            error={passwordsMismatch ? "Passwords do not match" : undefined}
+          />
+          <Button
+            variant="secondary"
+            size="xs"
+            onClick={onEncryptedBackup}
+            disabled={!passwordsValid || isCreatingBackup}
+            loading={isCreatingBackup}
+            className="self-start"
+          >
+            {isCreatingBackup ? "Encrypting..." : "Save encrypted file"}
+          </Button>
+        </div>
+      )}
+
+      <Button
+        variant="primary"
+        size="gate"
+        onClick={onConfirm}
+      >
+        I have written it down
+      </Button>
+    </div>
   );
 }

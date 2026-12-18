@@ -56,19 +56,17 @@ const CustomTooltip2: React.FC<InfoTooltipProps> = ({
           <Tooltip.Content
             side={side}
             className="
-              z-50 bg-white border border-grey-80 rounded-[0.5rem]
-              px-2 py-2 text-[0.625rem] font-medium text-grey-40 shadow-lg
-              max-w-[16.25rem] w-max whitespace-normal break-words
+              z-chart-tooltip max-w-[16.25rem] w-max whitespace-normal break-words
+              rounded-lg border border-drive-border bg-drive-surface px-3 py-2
+              text-body-04 text-drive-text-account shadow-popover
               transition-opacity duration-200
               data-[state=closed]:opacity-0 data-[state=open]:opacity-100
-              dark:border-white/10 dark:bg-[#1c1c1e] dark:text-grey-dark-100
-              dark:shadow-[0_8px_28px_-8px_rgba(0,0,0,0.55)]
-              dark:ring-1 dark:ring-inset dark:ring-white/[0.04]
+              dark:border-drive-border-strong dark:bg-drive-raised
             "
             sideOffset={4}
           >
             {tooltipContent}
-            <Tooltip.Arrow className="fill-white dark:fill-[#1c1c1e]" />
+            <Tooltip.Arrow className="fill-drive-surface dark:fill-drive-raised" />
           </Tooltip.Content>
         </Tooltip.Portal>
       </Tooltip.Root>

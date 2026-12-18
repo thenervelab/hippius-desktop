@@ -44,20 +44,20 @@ export function NotEntitledNotice({
       <div
         role="region"
         aria-label="Upgrade to share"
-        className="flex flex-col gap-3 rounded-lg border border-primary-50/25 bg-primary-50/[0.06] p-3.5 @md:flex-row @md:items-center dark:border-primary-50/30 dark:bg-primary-50/10"
+        className="flex flex-col gap-3 rounded-lg border border-drive-accent/25 bg-drive-accent/[0.06] p-3.5 @md:flex-row @md:items-center"
       >
         <div className="flex min-w-0 flex-1 items-start gap-3">
           <span
             aria-hidden
-            className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary-50/10 text-primary-50 dark:bg-primary-50/15 dark:text-primary-brand-dark"
+            className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-drive-accent/10 text-drive-accent-link"
           >
             <Users className="size-4" />
           </span>
           <div className="min-w-0">
-            <p className="break-words text-[13px] font-medium leading-5 text-grey-10 dark:text-white">
+            <p className="break-words text-[13px] font-medium leading-5 text-drive-text">
               {NOT_ENTITLED_TITLE}
             </p>
-            <p className="mt-0.5 break-words text-xs leading-5 text-grey-40 dark:text-grey-dark-600">
+            <p className="mt-0.5 break-words text-xs leading-5 text-drive-text-muted">
               {NOT_ENTITLED_BODY}
             </p>
           </div>
@@ -104,18 +104,18 @@ export function DriveFullNotice({
       <div
         role="status"
         aria-label={copy.title}
-        className="flex flex-col gap-3 rounded-lg border border-warning-50/50 bg-warning-50/10 p-3 sm:flex-row sm:items-center dark:border-warning-50/40 dark:bg-warning-50/[0.12]"
+        className="flex flex-col gap-3 rounded-lg border border-drive-banner-warning-border bg-drive-banner-warning-bg p-3 sm:flex-row sm:items-center"
       >
         <div className="flex min-w-0 flex-1 items-start gap-2.5">
-          <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-warning-40 dark:text-warning-50" />
+          <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-drive-warning" />
           <div className="min-w-0">
-            <p className="break-words text-[13px] font-semibold leading-5 text-grey-10 dark:text-white">
+            <p className="break-words text-[13px] font-semibold leading-5 text-drive-text">
               {copy.title}
             </p>
-            <p className="mt-0.5 break-words text-xs leading-5 text-grey-30 dark:text-grey-dark-700">
+            <p className="mt-0.5 break-words text-xs leading-5 text-drive-text-body">
               {copy.body}
             </p>
-            <p className="mt-0.5 break-words text-xs leading-5 text-grey-40 dark:text-grey-dark-600">
+            <p className="mt-0.5 break-words text-xs leading-5 text-drive-text-muted">
               {copy.linksNote}
             </p>
           </div>
@@ -178,7 +178,7 @@ export function SectionNoticeView({
           tone="info"
           className={className}
           action={
-            <Button type="button" variant="primaryLight" size="auto" onClick={onViewOnly} className={actionClass}>
+            <Button type="button" variant="accent" size="auto" onClick={onViewOnly} className={actionClass}>
               {viewOnlyLabel}
             </Button>
           }

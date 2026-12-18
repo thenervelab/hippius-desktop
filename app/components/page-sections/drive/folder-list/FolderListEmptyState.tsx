@@ -1,8 +1,10 @@
 "use client";
 
 import React from "react";
+import { FolderSync } from "lucide-react";
 
-import NoEntriesFound from "@/components/ui/NoEntriesFound";
+import { Button } from "@/components/ui/button";
+import PanelState from "@/components/ui/PanelState";
 
 import { SYNC_FOLDER_LABEL } from "../uploadActions";
 
@@ -19,23 +21,25 @@ import { SYNC_FOLDER_LABEL } from "../uploadActions";
  * picker with nothing in it.
  */
 const FolderListEmptyState: React.FC<{
+  /** Settings lists only what is synced here, so it says that. */
+  title?: string;
   onSyncFolder: () => void | Promise<void>;
   /** No plan / over capacity: Sync button disabled, no dialog on click. */
   disabled?: boolean;
-}> = ({ onSyncFolder, disabled = false }) => (
-
-  <NoEntriesFound
-    title="No folders yet"
-    description="Pick a folder on this computer to sync. Its files are encrypted here before they upload, and stay up to date on every device you sign in to."
-    buttonText={SYNC_FOLDER_LABEL}
-    onButtonClick={onSyncFolder}
-    disabled={disabled}
-    disabledMessage="Storage full. Upgrade or subscribe to sync a folder."
-    // The list card already draws the border and the surface; a second
-    // one around this would read as a panel inside a panel.
-    cardView={false}
-    className="bg-transparent p-0 dark:bg-transparent"
-  />
+}> = ({ title = "No folders yet", onSyncFolder, disabled = false }) => (
+  <PanelState
+    icon={<FolderSync />}
+    title={title}
+    description={
+      disabled
+        ? "Your storage is full. Upgrade your plan to sync a folder."
+        : "Choose a folder on this computer. Its files are encrypted here, then kept up to date on every device you sign in to."
+    }
+  >
+    <Button variant="primary" size="compact" onClick={onSyncFolder} disabled={disabled}>
+      {SYNC_FOLDER_LABEL}
+    </Button>
+  </PanelState>
 );
 
 export default FolderListEmptyState;

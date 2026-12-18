@@ -377,7 +377,7 @@ export default function CaptureControlsPage() {
         {/* The row the window shows, which Rust measures the pointer from. */}
         <div ref={rowRef} className={PILL_ROW}>
           <div data-tauri-drag-region className={`${PILL} gap-2 py-1.5 pl-3.5 pr-1.5`}>
-            <span aria-hidden data-tauri-drag-region className="size-2.5 rounded-full bg-[#FF453A]" />
+            <span aria-hidden data-tauri-drag-region className="size-2.5 rounded-full bg-drive-danger-solid" />
             <span data-tauri-drag-region role="timer" aria-live="assertive" className="whitespace-nowrap text-sm">
               Recording in <span className="font-mono tabular-nums">{countdown}</span>
             </span>
@@ -407,7 +407,7 @@ export default function CaptureControlsPage() {
     return (
       <div className={FILL}>
         <div role="status" className={`${PILL} gap-3 px-4 py-2 text-sm`}>
-          <span aria-hidden className="size-2 animate-pulse rounded-full bg-[#3167DD] motion-reduce:animate-none" />
+          <span aria-hidden className="size-2 animate-pulse rounded-full bg-drive-accent motion-reduce:animate-none" />
           {starting ? "Starting recording…" : "Saving recording…"}
         </div>
       </div>
@@ -455,7 +455,7 @@ export default function CaptureControlsPage() {
               setConfirming(null);
               void run(confirming === "restart" ? restartCapture : cancelCapture);
             }}
-            className={`h-7 shrink-0 rounded-full bg-[#D70015] px-2.5 text-[11.5px] font-semibold text-white hover:bg-[#b80012] disabled:opacity-40 ${GLASS_FOCUS}`}
+            className={`h-7 shrink-0 rounded-full bg-drive-danger-fill px-2.5 text-[11.5px] font-semibold text-white hover:bg-drive-danger-fill/90 disabled:opacity-40 ${GLASS_FOCUS}`}
           >
             {question.confirm}
           </button>
@@ -505,7 +505,7 @@ export default function CaptureControlsPage() {
     return (
       <div className={FILL}>
         <div data-tauri-drag-region className={`${PILL} max-w-full gap-2 py-1.5 pl-3.5 pr-1.5`}>
-          <span aria-hidden data-tauri-drag-region className="size-2.5 shrink-0 rounded-full bg-[#FF453A]" />
+          <span aria-hidden data-tauri-drag-region className="size-2.5 shrink-0 rounded-full bg-drive-danger-solid" />
           <p role="status" data-tauri-drag-region className="min-w-0 flex-1 text-[11px] leading-tight text-white/80">
             {note}
           </p>
@@ -595,7 +595,7 @@ export default function CaptureControlsPage() {
             aria-hidden
             data-tauri-drag-region
             className={`size-2.5 rounded-full ${
-              paused ? "bg-amber-400" : "animate-pulse bg-[#FF453A] shadow-[0_0_0_3px_rgba(255,69,58,0.25)] motion-reduce:animate-none"
+              paused ? "bg-amber-400" : "animate-pulse bg-drive-danger-solid shadow-[0_0_0_3px_rgba(255,69,58,0.25)] motion-reduce:animate-none"
             }`}
           />
           {/* In a Free plan recording's last minute Rust sends the time left,
@@ -647,7 +647,7 @@ export default function CaptureControlsPage() {
                     )
                   }
                 >
-                  {mic?.muted ? <MicOff className="size-4 text-[#FF453A]" /> : <Mic className="size-4" />}
+                  {mic?.muted ? <MicOff className="size-4 text-drive-danger-solid" /> : <Mic className="size-4" />}
                 </button>
                 {micMenu && (
                   <button
@@ -667,7 +667,7 @@ export default function CaptureControlsPage() {
               </span>
             ) : mic?.muted ? (
               <MicOff
-                className="size-3.5 text-[#FF453A]"
+                className="size-3.5 text-drive-danger-solid"
                 role="img"
                 aria-label="Microphone muted"
                 {...tipProps("mic", { label: "Microphone muted" })}

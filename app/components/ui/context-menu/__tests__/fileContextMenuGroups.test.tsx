@@ -1,10 +1,10 @@
-// The right-click menu as short groups with a line between them, in the
-// order every file menu uses (`fileMenuItems.tsx`): open, share, organize,
-// this computer, details, delete. Items that cannot apply are left out, not
-// shown disabled, and "View on Explorer" lives in File Details now.
+// The right-click menu in the design's order: open, then Share and Save as
+// submenus around Rename and Star, then details, and delete alone below a
+// line. Items that cannot apply are left out, not shown disabled, and "View
+// on Explorer" lives in File details.
 import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { Provider, createStore } from "jotai";
 
@@ -53,6 +53,7 @@ vi.mock("@/app/lib/hooks/useSharedDriveRoles", async (importOriginal) => {
 });
 
 import FileContextMenu from "../index";
+import { openSubmenu } from "./openSubmenu";
 import type { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
 import { serverCapabilitiesAtom } from "@/app/lib/global-atoms/sharesAtoms";
 import { captureSupportKnownAtom, captureSupportedAtom } from "@/app/lib/capture/captureFlow";
@@ -115,19 +116,26 @@ function open(file: FormattedUserFile) {
 
 /** The menu's items, split where it draws a line. */
 function groups(): string[][] {
-  const details = screen.getByText(/ Details$/).closest("button");
-  const container = details?.parentElement;
-  if (!container) throw new Error("menu not rendered");
   const out: string[][] = [[]];
-  for (const el of Array.from(container.children)) {
+  for (const el of screen.getByRole("menu").querySelectorAll('[role="menuitem"], [role="separator"]')) {
     if (el.getAttribute("role") === "separator") out.push([]);
     else out[out.length - 1].push(el.textContent ?? "");
   }
   return out;
 }
 
+/** A submenu's rows; the left arrow closes it again. */
+async function submenu(name: "Share" | "Save"): Promise<string[]> {
+  const rows = await openSubmenu(name);
+  const titles = rows.map((row) => row.textContent ?? "");
+  fireEvent.keyDown(rows[0], { key: "ArrowLeft" });
+  await waitFor(() => expect(screen.queryByRole("menu", { name })).toBeNull());
+  return titles;
+}
+
 const REVEAL = () => revealMenuLabel();
-const STAR = /^(Star|Unstar)$/;
+const STAR = expect.stringMatching(/^(Star|Unstar)$/);
+const DELETE = expect.stringMatching(/Delete|Trash/);
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -136,29 +144,42 @@ beforeEach(() => {
 });
 
 describe("right-click menu groups", () => {
-  it("groups a synced picture with a link: view, share, organize, this computer, details, delete", () => {
+  it("puts a synced picture's items in the design's order, with Share and Save as submenus", async () => {
     listing.linked.add("My Drive/Shot.png");
     open(image);
-    const g = groups();
-    expect(g).toHaveLength(6);
-    expect(g[0]).toEqual(["View", "Edit image"]);
-    expect(g[1]).toEqual(["Share via link", "View insights"]);
-    expect(g[2][0]).toMatch(STAR);
-    expect(g[2].slice(1)).toEqual(["Rename"]);
-    expect(g[3]).toEqual(["Download", "Save to Desktop", REVEAL()]);
-    expect(g[4]).toEqual(["File Details"]);
-    expect(g[5]).toHaveLength(1);
-    expect(g[5][0]).toMatch(/Delete|Trash/);
+    expect(groups()).toEqual([
+      ["View", "Edit image"],
+      ["Share", "Rename", STAR, "Save", "File details"],
+      [DELETE],
+    ]);
+    expect(await submenu("Share")).toEqual(["Share via link", "View insights"]);
+    expect(await submenu("Save")).toEqual(["Download", "Save to Desktop", REVEAL()]);
   });
 
-  it("never offers View on Explorer: its link is in File Details", () => {
+  it("walks the items and into a submenu with the arrow keys", async () => {
+    open(image);
+    const menu = screen.getByRole("menu");
+    await waitFor(() => expect(menu).toHaveFocus());
+    fireEvent.keyDown(menu, { key: "ArrowDown" });
+    await waitFor(() => expect(screen.getByRole("menuitem", { name: "View" })).toHaveFocus());
+    const save = screen.getByRole("menuitem", { name: "Save" });
+    expect(save).toHaveAttribute("aria-expanded", "false");
+    save.focus();
+    fireEvent.keyDown(save, { key: "ArrowRight" });
+    await waitFor(() => expect(screen.getByRole("menuitem", { name: "Download" })).toHaveFocus());
+    expect(save).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("never offers View on Explorer: its link is in File details", () => {
     open(image);
     expect(screen.queryByText("View on Explorer")).toBeNull();
   });
 
-  it("leaves View insights out for a file with no link", () => {
+  it("leaves View insights out for a file with no link, and makes no submenu for one item", () => {
     open(image);
-    expect(groups()[1]).toEqual(["Share via link"]);
+    expect(groups()[1][0]).toBe("Share via link");
+    expect(screen.queryByRole("menuitem", { name: "Share" })).toBeNull();
+    expect(screen.queryByText("View insights")).toBeNull();
   });
 
   it("leaves Edit image out for a picture the editor cannot open and anything else", () => {
@@ -169,35 +190,30 @@ describe("right-click menu groups", () => {
 
   it("gives a file that cannot be previewed no first group at all", () => {
     open(zip);
-    const g = groups();
-    expect(g[0]).toEqual(["Share via link"]);
+    expect(groups()).toEqual([["Share via link", "Rename", STAR, "Save", "File details"], [DELETE]]);
     expect(screen.queryByText("View")).toBeNull();
   });
 
   it("leaves Save to Desktop and Reveal out for a file not on this computer", () => {
     open(cloudImage);
-    const g = groups();
-    expect(g.find((group) => group.includes("Download"))).toEqual(["Download"]);
+    // Download alone is a row of its own, not a submenu of one.
+    expect(groups()[1]).toContain("Download");
+    expect(screen.queryByRole("menuitem", { name: "Save" })).toBeNull();
     expect(screen.queryByText("Save to Desktop")).toBeNull();
     expect(screen.queryByText(REVEAL())).toBeNull();
   });
 
-  it("groups a folder with its own items, and no View or Edit image", () => {
+  it("groups a folder with its own items, and no View or Edit image", async () => {
     open(folder);
-    const g = groups();
-    expect(g[0]).toEqual(["Open"]);
-    expect(g[1]).toEqual(["Share via link", "Share folder"]);
-    expect(g[2][0]).toMatch(STAR);
-    expect(g[2].slice(1)).toEqual(["Rename"]);
-    expect(g[3]).toEqual(["Download", REVEAL()]);
-    expect(g[4]).toEqual(["Folder Details"]);
-    expect(g[5][0]).toMatch(/Delete|Trash/);
+    expect(groups()).toEqual([["Open"], ["Share", "Rename", STAR, "Save", "Folder details"], [DELETE]]);
+    expect(await submenu("Share")).toEqual(["Share via link", "Share folder"]);
+    expect(await submenu("Save")).toEqual(["Download", REVEAL()]);
   });
 
   it("draws lines a screen reader names and Tab never stops on", () => {
     open(image);
     const lines = screen.getAllByRole("separator");
-    expect(lines).toHaveLength(5);
+    expect(lines).toHaveLength(2);
     for (const line of lines) {
       expect(line.tagName).toBe("DIV");
       expect(line).not.toHaveAttribute("tabindex");

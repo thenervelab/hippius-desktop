@@ -8,26 +8,8 @@ import {
   isDirectory,
   formatDisplayName,
   getFileIcon,
-  getFileIconForThumbnail,
 } from "@/app/lib/utils/fileTypeUtils";
-import {
-  Document,
-  DocumentText,
-  EC,
-  File,
-  Folder2,
-  Image,
-  ImageWhite,
-  Note,
-  PDF,
-  Presentation,
-  Sheet,
-  SVG,
-  Terminal,
-  TerminalWhite,
-  Video,
-  Zip,
-} from "@/components/ui/icons";
+import * as glyphs from "@/components/ui/icons/file-type-filled";
 import type { FileTypes } from "@/lib/types/fileTypes";
 
 describe("isDirectory", () => {
@@ -74,26 +56,26 @@ describe("formatDisplayName", () => {
 
 describe("getFileIcon", () => {
   it("folder wins over any file type", () => {
-    expect(getFileIcon("image", true).icon).toBe(Folder2);
+    expect(getFileIcon("image", true).icon).toBe(glyphs.FileTypeFolder);
   });
 
   it("maps every known type to its icon", () => {
     const expected: Array<[FileTypes, React.FC<Record<string, unknown>>]> = [
-      ["video", Video],
-      ["audio", Note],
-      ["ec", EC],
-      ["document", File],
-      ["PDF", PDF],
-      ["PPT", Presentation],
-      ["XLS", Sheet],
-      ["code", Terminal],
-      ["svg", SVG],
-      ["doc", Document],
-      ["image", Image],
-      ["archive", Zip],
-      ["disk_image", File],
-      ["markdown", DocumentText],
-      ["sql", Terminal],
+      ["video", glyphs.FileTypeVideo],
+      ["audio", glyphs.FileTypeAudio],
+      ["ec", glyphs.FileTypeEc],
+      ["document", glyphs.FileTypeText],
+      ["PDF", glyphs.FileTypePdf],
+      ["PPT", glyphs.FileTypePpt],
+      ["XLS", glyphs.FileTypeXls],
+      ["code", glyphs.FileTypeCode],
+      ["svg", glyphs.FileTypeSvg],
+      ["doc", glyphs.FileTypeDoc],
+      ["image", glyphs.FileTypeImage],
+      ["archive", glyphs.FileTypeArchive],
+      ["disk_image", glyphs.FileTypeDisk],
+      ["markdown", glyphs.FileTypeText],
+      ["sql", glyphs.FileTypeSql],
     ];
     for (const [type, icon] of expected) {
       expect(getFileIcon(type, false).icon, type).toBe(icon);
@@ -101,48 +83,13 @@ describe("getFileIcon", () => {
   });
 
   it("keeps the svg icon legible in both themes", () => {
-    // `fill="currentColor"` icon: a bare text-black is invisible on dark
-    // surfaces, so the color must carry a dark-mode variant.
-    expect(getFileIcon("svg", false).color).toContain("dark:");
+    // Its token is black in light and light grey in dark; a plain black
+    // would be invisible on a dark row.
+    expect(getFileIcon("svg", false).color).toBe("text-drive-type-svg");
   });
 
   it("falls back to the generic file icon for unknown types", () => {
-    expect(getFileIcon(undefined, false).icon).toBe(File);
-    expect(getFileIcon("audio", false).icon).not.toBe(File);
-  });
-});
-
-describe("getFileIconForThumbnail", () => {
-  it("folder wins and paints white for the dark thumbnail chrome", () => {
-    const folder = getFileIconForThumbnail("image", true);
-    expect(folder.icon).toBe(Folder2);
-    expect(folder.color).toBe("fill-white");
-  });
-
-  it("maps every known type, using the white variants where the row icon differs", () => {
-    const expected: Array<[FileTypes, React.FC<Record<string, unknown>>]> = [
-      ["video", Video],
-      ["audio", Note],
-      ["ec", EC],
-      ["document", File],
-      ["PDF", PDF],
-      ["PPT", Presentation],
-      ["XLS", Sheet],
-      ["code", TerminalWhite],
-      ["svg", SVG],
-      ["doc", Document],
-      ["image", ImageWhite],
-      ["archive", Zip],
-      ["disk_image", File],
-      ["markdown", DocumentText],
-      ["sql", TerminalWhite],
-    ];
-    for (const [type, icon] of expected) {
-      expect(getFileIconForThumbnail(type, false).icon, type).toBe(icon);
-    }
-  });
-
-  it("falls back to the generic file icon for unknown types", () => {
-    expect(getFileIconForThumbnail(undefined, false).icon).toBe(File);
+    expect(getFileIcon(undefined, false).icon).toBe(glyphs.FileTypeText);
+    expect(getFileIcon("audio", false).icon).not.toBe(glyphs.FileTypeText);
   });
 });
