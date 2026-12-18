@@ -646,7 +646,8 @@ const DriveOnboarding: React.FC<DriveOnboardingProps> = ({
             /* Add puts something INTO a drive, so it waits for there to be
                one; Sync a folder sets a drive up. */
             <>
-              {folderRows.length > 0 && (
+              {/* Also while the list loads, so the header does not shift when it arrives. */}
+              {(isLoading || folderRows.length > 0) && (
                 <NewMenu align="end" sync={false}>
                   <Button variant="secondary" size="xs">
                     + Add

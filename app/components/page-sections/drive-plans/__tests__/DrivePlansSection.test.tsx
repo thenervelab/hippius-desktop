@@ -67,6 +67,7 @@ vi.mock("@/lib/hooks/api/useDrivePaymentSwitch", () => ({
 
 import { toast } from "sonner";
 import DrivePlansSection from "../DrivePlansSection";
+import { plansGridColumns } from "../DrivePlansGrid";
 
 function renderSection() {
   const client = new QueryClient();
@@ -168,7 +169,10 @@ describe("while the account's plan is not known", () => {
     reads.subscription.isLoading = true;
     params.value = "plan=solo";
     const view = renderSection();
-    expect(screen.getByLabelText("Loading plans")).toBeInTheDocument();
+    // Laid out as the five plans will be, so nothing jumps when they come.
+    const loading = screen.getByLabelText("Loading plans");
+    expect(loading.children).toHaveLength(5);
+    expect(loading.className).toContain(plansGridColumns(5));
     expect(screen.queryByRole("button", { name: "Choose" })).not.toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 
