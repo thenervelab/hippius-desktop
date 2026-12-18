@@ -100,7 +100,7 @@ const SidebarSearch: React.FC = () => {
         aria-haspopup="dialog"
         onClick={() => setSearchOpen(true)}
         className={cn(
-          "flex h-9 w-[248px] min-w-[150px] shrink items-center gap-[7px] rounded-lg border border-drive-border bg-drive-muted py-[7px] pl-2.5 pr-2 text-left",
+          "flex h-9 w-[320px] min-w-[150px] shrink items-center gap-[7px] rounded-lg border border-drive-border bg-drive-muted py-[7px] pl-2.5 pr-2 text-left",
           "transition-colors hover:bg-drive-row-active focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent",
         )}
       >
