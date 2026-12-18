@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useAtomValue } from "jotai";
 import { HippiusFlatLogo } from "@/components/ui/icons";
-import { sidebarCollapsedAtom } from "@/components/sidebar/sideBarAtoms";
+import { shellSidebarCollapsedAtom } from "@/components/sidebar/sideBarAtoms";
 import cn from "@/app/lib/utils/cn";
 import { TITLEBAR_BAND_H_54, titlebarClearanceClass } from "@/app/lib/utils/platformChrome";
 
@@ -18,7 +18,7 @@ const TopBarLogoMenu = () => {
     const ua = (navigator.userAgent || "").toLowerCase();
     return platform.includes("mac") || ua.includes("mac os");
   });
-  const collapsed = useAtomValue(sidebarCollapsedAtom);
+  const collapsed = useAtomValue(shellSidebarCollapsedAtom);
   // On macOS the window buttons fill the rail's top row, so the mark is left
   // out there; elsewhere the rail keeps it, centred.
   const showMark = !(isMac && collapsed);

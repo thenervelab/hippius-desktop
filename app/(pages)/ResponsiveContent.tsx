@@ -1,7 +1,7 @@
 "use client";
-import { useAtom } from "jotai";
+import { useAtomValue } from "jotai";
 import { usePathname } from "next/navigation";
-import { sidebarCollapsedAtom } from "@/components/sidebar/sideBarAtoms";
+import { shellSidebarCollapsedAtom } from "@/components/sidebar/sideBarAtoms";
 import ConflictsBanner from "@/components/ui/ConflictsBanner";
 import MassDeleteBanner from "@/components/ui/MassDeleteBanner";
 import EmptyRemoteBanner from "@/components/ui/EmptyRemoteBanner";
@@ -23,7 +23,7 @@ export default function ResponsiveContent({
 }: {
   children: React.ReactNode;
 }) {
-  const [collapsed] = useAtom(sidebarCollapsedAtom);
+  const collapsed = useAtomValue(shellSidebarCollapsedAtom);
   const pathname = usePathname();
 
   return (
