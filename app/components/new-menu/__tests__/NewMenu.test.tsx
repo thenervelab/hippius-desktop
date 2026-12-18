@@ -269,11 +269,12 @@ describe("SidebarNewButton", () => {
     expect(screen.getByRole("menuitem", { name: "Upload files" })).toBeInTheDocument();
   });
 
-  it("is the plus alone on the collapsed rail, still named New", async () => {
+  it("is the plus over the word New on the collapsed rail", async () => {
     mount(<SidebarNewButton collapsed />);
     const trigger = screen.getByRole("button", { name: "New" });
-    expect(trigger).toHaveTextContent("");
-    expect(trigger).toHaveAttribute("aria-label", "New");
+    expect(trigger).toHaveTextContent(/^New$/);
+    expect(trigger.querySelector("svg")).not.toBeNull();
+    expect(trigger).toHaveAttribute("aria-haspopup", "menu");
     await openMenu("New");
     expect(screen.getByRole("menuitem", { name: "New folder" })).toBeInTheDocument();
   });

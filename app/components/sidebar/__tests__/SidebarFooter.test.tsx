@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -19,10 +19,33 @@ describe("the sidebar footer", () => {
     expect(screen.getByTestId("profile").compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("keeps only the number on the rail", async () => {
+  // The rail has no room for the version; Settings, Updates has it.
+  it("leaves the version off the rail", () => {
     render(<SidebarFooter collapsed />);
-    const line = await screen.findByText("0.6.30");
-    expect(line.closest("p")).toHaveTextContent(/^0\.6\.30$/);
+    expect(screen.queryByText(/0\.6\.30/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Version/)).not.toBeInTheDocument();
+  });
+
+  // One quiet line, above the version and styled like it.
+  it("says the files are end-to-end encrypted, above the version", async () => {
+    render(<SidebarFooter collapsed={false} />);
+    const version = await screen.findByText("0.6.30");
+    const e2e = screen.getByText("End-to-end encrypted");
+    expect(e2e.closest("p")).toHaveTextContent(/^End-to-end encrypted$/);
+    expect(e2e.compareDocumentPosition(version) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(e2e.closest("p")?.className).toContain("text-drive-text-subtle");
+    expect(version.closest("p")?.className).toContain("text-drive-text-subtle");
+  });
+
+  // The rail has no room for the words: the lock stays, the words are
+  // still read out and shown beside it on hover.
+  it("keeps only the lock on the rail, still named", async () => {
+    render(<SidebarFooter collapsed />);
+    const e2e = screen.getByText("End-to-end encrypted");
+    expect(e2e).toHaveClass("sr-only");
+    expect(e2e.closest("p")?.querySelector("svg")).not.toBeNull();
+    fireEvent.pointerMove(e2e.closest("p")!);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("End-to-end encrypted");
   });
 
   // The account menu keeps Check for updates, without the number beside it.

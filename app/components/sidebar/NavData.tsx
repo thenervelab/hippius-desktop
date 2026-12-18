@@ -3,7 +3,6 @@ import {
   Camera,
   CreditCard,
   HardDrive,
-  HelpCircle,
   MessagesSquare,
   Settings2,
   Share2Icon,
@@ -26,6 +25,12 @@ export interface SubMenuItemData {
 
 export interface NavItemData {
   label: string;
+  /**
+   * The one word under the icon on the collapsed rail, where the full
+   * `label` is the tooltip and the accessible name. Short enough for one
+   * line (`RAIL_LABEL_MAX_CHARS`); pinned by `railLabels.test.ts`.
+   */
+  railLabel: string;
   path: string;
   icon: React.ReactNode;
   /** Drawn instead of `icon` while this is the page you are on (Starred's filled star). */
@@ -66,17 +71,19 @@ const ICON_CLASS = "size-[18px]";
 /** On the icons' 24px grid, the 1.5px line the design has at 18px. */
 const ICON_STROKE = 2;
 
-// The product first, then your account, then help: one logic for this
-// sidebar and the console's, with the same names (#1081 in hippius-console).
+// The product first, then your account: one logic for this sidebar and the
+// Drive web app's, with the same names. Help is the top bar's "?" menu.
 export const navSections: NavSection[] = [
   {
-    // The groups follow the desktop design: Essentials, Files, Account,
-    // Support. Overview and My Drive are the two places everyone starts.
+    // The groups follow the Drive web app: Essentials, Files, Account, then
+    // the apps beside Drive. Overview and My Drive are the two places
+    // everyone starts.
     key: "essentials",
     label: "ESSENTIALS",
     items: [
       {
         label: "Overview",
+        railLabel: "Home",
         path: "/",
         icon: <Icons.Home className={ICON_CLASS} />,
         isActive: true,
@@ -84,6 +91,7 @@ export const navSections: NavSection[] = [
       {
         // "My" only because Shared exists beside it.
         label: "My Drive",
+        railLabel: "Drive",
         path: "/files",
         icon: <HardDrive className={ICON_CLASS} strokeWidth={ICON_STROKE} />,
       },
@@ -100,6 +108,7 @@ export const navSections: NavSection[] = [
       // for the same reason Captures is one.
       {
         label: "Shared",
+        railLabel: "Shared",
         path: "/shared-drives",
         alsoActiveOn: ["/shares"],
         icon: <Users className={ICON_CLASS} strokeWidth={ICON_STROKE} />,
@@ -110,6 +119,7 @@ export const navSections: NavSection[] = [
       // so when the server has no Starred yet.
       {
         label: "Starred",
+        railLabel: "Starred",
         path: STARRED_ROUTE,
         icon: <Star className={ICON_CLASS} strokeWidth={ICON_STROKE} />,
         // Filled on its own page, as a starred item's mark is.
@@ -119,6 +129,7 @@ export const navSections: NavSection[] = [
       // this reads as a view of Drive.
       {
         label: "Captures",
+        railLabel: "Captures",
         path: "/captures",
         icon: <Camera className={ICON_CLASS} strokeWidth={ICON_STROKE} />,
         featureFlag: "capture",
@@ -127,6 +138,7 @@ export const navSections: NavSection[] = [
       // retention) before they are deleted forever.
       {
         label: "Trash",
+        railLabel: "Trash",
         path: TRASH_ROUTE,
         icon: <Trash2 className={ICON_CLASS} strokeWidth={ICON_STROKE} />,
         featureFlag: "trash",
@@ -152,29 +164,22 @@ export const navSections: NavSection[] = [
       // /drive-plans still resolves for deep links.
       {
         label: "Storage & Plan",
+        railLabel: "Plan",
         path: BILLING_ROUTE,
         icon: <CreditCard className={ICON_CLASS} strokeWidth={ICON_STROKE} />,
       },
       {
         label: "Referrals",
+        railLabel: "Referrals",
         path: "/referrals",
         icon: <Share2Icon className={ICON_CLASS} strokeWidth={ICON_STROKE} />,
         featureFlag: "referrals",
       },
-    ],
-  },
-  {
-    key: "support",
-    label: "SUPPORT",
-    items: [
-      {
-        label: "Help",
-        path: "/support",
-        icon: <HelpCircle className={ICON_CLASS} strokeWidth={ICON_STROKE} />,
-      },
-      // Last, as in the design. It opens Settings where the account menu does.
+      // Last under Account, as in the Drive web app. Help and the docs are
+      // the top bar's "?" menu (`top-bar/HelpMenu.tsx`).
       {
         label: "Settings",
+        railLabel: "Settings",
         path: "/settings",
         icon: <Settings2 className={ICON_CLASS} strokeWidth={ICON_STROKE} />,
       },
@@ -188,6 +193,7 @@ export const navSections: NavSection[] = [
     items: [
       {
         label: "Chat",
+        railLabel: "Chat",
         path: "/chat",
         icon: <MessagesSquare className={ICON_CLASS} strokeWidth={ICON_STROKE} />,
         featureFlag: "chat",

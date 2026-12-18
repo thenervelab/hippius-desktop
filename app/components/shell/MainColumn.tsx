@@ -4,14 +4,15 @@ import { useEffect, useLayoutEffect, useRef } from "react";
 import { useAtomValue } from "jotai";
 import cn from "@/app/lib/utils/cn";
 import { sidebarCollapsedAtom } from "@/components/sidebar/sideBarAtoms";
+import { RAIL_ML, RAIL_WIDTH_CSS, SIDEBAR_ML, SIDEBAR_WIDTH_CSS } from "./sidebarWidth";
 
 /**
- * Distance the column's left margin changes between the expanded and collapsed
- * sidebar (`16.4375rem − 3.8125rem`). The shift is a fixed constant, so the
- * collapse/expand motion can be played as a GPU `transform` (see below) without
- * measuring anything at runtime.
+ * Distance the column's left margin changes between the expanded sidebar and
+ * the rail, as a CSS length. The rail's width depends on the zoom on macOS
+ * (`sidebarWidth.ts`), so the distance is left to CSS to resolve rather than
+ * measured, and the collapse/expand motion is still one GPU `transform`.
  */
-export const COLLAPSE_SHIFT_REM = 12.625;
+export const COLLAPSE_SHIFT_CSS = `calc(${SIDEBAR_WIDTH_CSS} - ${RAIL_WIDTH_CSS})`;
 
 /**
  * `useLayoutEffect` on the server is a no-op that React warns about. The app is a
@@ -57,10 +58,10 @@ export default function MainColumn({ children }: { children: React.ReactNode }) 
 
     // collapsed → margin shrank, content moves left → start shifted right (+).
     // expanded  → margin grew,  content moves right → start shifted left  (−).
-    const invertRem = collapsed ? COLLAPSE_SHIFT_REM : -COLLAPSE_SHIFT_REM;
+    const invert = collapsed ? COLLAPSE_SHIFT_CSS : `calc(-1 * ${COLLAPSE_SHIFT_CSS})`;
 
     el.style.transition = "none";
-    el.style.transform = `translateX(${invertRem}rem)`;
+    el.style.transform = `translateX(${invert})`;
     el.style.willChange = "transform";
     // Force the inverted start position to commit before re-enabling the
     // transition, otherwise the browser coalesces both writes and nothing moves.
@@ -91,9 +92,10 @@ export default function MainColumn({ children }: { children: React.ReactNode }) 
         "flex min-h-0 min-w-0 flex-1 flex-col bg-grey-light-200 transition-transform duration-300 ease-in-out dark:bg-black-900",
         // While the sidebar opens the column starts too far left, which bared
         // the wallpaper at the window's right edge. Its colour carries on past
-        // that edge by as much as it moves (16.4375 - 3.8125rem).
+        // that edge by at least as much as it moves (16.4375rem less the
+        // 84px rail, 179px; less when the rail grows zoomed out).
         "shadow-[12.625rem_0_0_0_rgb(var(--grey-light-200))] dark:shadow-[12.625rem_0_0_0_rgb(var(--black-900))]",
-        collapsed ? "ml-[3.8125rem]" : "ml-[16.4375rem]",
+        collapsed ? RAIL_ML : SIDEBAR_ML,
       )}
     >
       {children}

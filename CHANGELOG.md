@@ -17,6 +17,7 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 
 ### Added
 
+- **Open Drive on the web from the account menu.** The menu is laid out like the one on drive.hippius.com: who is signed in, Theme, Settings, Open Drive on the web, Check for updates, then Log Out. Your account address, with Copy and View on Hipstats, is now in Settings, Security.
 - **Sync a folder from the New menu.** The "+ New" menus in the top bar and the sidebar now offer Sync a folder, from any page.
 - **Search Settings.** Type in the field at the top of the Settings sidebar, or press Cmd K (Ctrl K on Windows and Linux), to find any setting by its name or a word you would use for it, like "dark" or "password". Pick a result to go straight to it.
 - **Help shows whether Hippius is up.** A System status card beside Docs and Community says if all systems are normal, slow or down, and opens the status page. Your tickets can be filtered to open or solved ones and sorted by status or by when they were last updated.
@@ -436,6 +437,8 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 
 ### Changed
 
+- **The collapsed sidebar shows a short name under each icon.** Home, Drive, Shared, Plan and the rest, in Settings too, with the full name on hover. It is wide enough for the Mac window buttons, which no longer hang over the page, and Back and Search in Settings are full size. Your storage shows as a small ring with the percent used.
+- **Help and Docs are in the top bar.** The "?" beside the bell opens Support (the Help page) and the docs; Settings is now last under Account in the sidebar.
 - **Upload files and Upload folder from My Drive open the short dialog.** Choose or drop what to upload, and it goes to the drive you uploaded to last, or pick another under "Upload to". No more browsing folders first.
 - **Switching how your plan is paid now takes two clear steps.** Switch payment cancels the subscription you pay for today, and once it ends a banner lets you subscribe again with a card or your Account Balance. You never pay for two plans at once, and a reminder tells you when it is time for the second step.
 - **Settings look like Settings on drive.hippius.com.** Each group is an open band with its name in blue over it, and every switch or button sits right beside what it changes instead of across the window.
@@ -853,6 +856,7 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
   web console reads, so both say the same thing.
 - **A brand-new account is shown the storage plans on the Drive page**, under the
   empty state, instead of an empty page with nothing to do next.
+- The bottom of the sidebar now says your files are end-to-end encrypted, above the app's version.
 
 ### Removed
 
@@ -862,6 +866,7 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 ### Fixed
 
 - **"Share with Hippius" in Finder turns on when another copy of Hippius is installed.** macOS lets only one copy of the app use the Finder extension; turning it on now moves it to the copy you are using, and if that is not possible the app names the other copy with a button to show it. When System Settings is needed, a button opens the right page for your version of macOS.
+- On Overview, pointing at a bar in the storage or uploads chart shows its count right above that bar again, with the sidebar open or collapsed, instead of near the top of the window. The filter menus on Shared, Trash and a shared drive's Added by also open under their button again.
 - Starred shows where each item lives in a Location column with its own heading, as on drive.hippius.com.
 - **A long recording's link keeps working if you step away while it uploads.** Your computer no longer goes to sleep on its own in the middle of the upload, which used to break the link you had already copied. The screen can still turn off, and closing the lid still puts it to sleep.
 - A capture's link is never copied or opened without the part at the end that unlocks it. If that part is ever missing, the card says the link could not be made and offers to try again, instead of handing out a link that opens to "This link is incomplete".

@@ -29,6 +29,8 @@ export const SETTINGS_NAV_GROUPS = [
 
 export interface SettingsNavItem {
   label: string;
+  /** The one word under the icon on the collapsed rail; `label` is its tooltip and name. */
+  railLabel: string;
   section: SettingsSection;
   group: (typeof SETTINGS_NAV_GROUPS)[number]["key"];
   icon: React.ReactNode;
@@ -40,60 +42,70 @@ export interface SettingsNavItem {
 export const settingsNavItems: SettingsNavItem[] = [
   {
     label: "General",
+    railLabel: "General",
     section: "general",
     group: "general",
     icon: <Settings2 className={ICON_CLASS} strokeWidth={2} />,
   },
   {
     label: "Notifications",
+    railLabel: "Alerts",
     section: "notifications",
     group: "general",
     icon: <Bell className={ICON_CLASS} strokeWidth={2} />,
   },
   {
     label: "Synced folders",
+    railLabel: "Folders",
     section: "sync",
     group: "general",
     icon: <FolderSync className={ICON_CLASS} strokeWidth={2} />,
   },
   {
     label: "Screenshots & Recording",
+    railLabel: "Capture",
     section: CAPTURE_SETTINGS_SECTION,
     group: "general",
     icon: <Camera className={ICON_CLASS} strokeWidth={2} />,
   },
   {
     label: "Security",
+    railLabel: "Security",
     section: "security",
     group: "account",
     icon: <ShieldCheck className={ICON_CLASS} strokeWidth={2} />,
   },
   {
     label: "Devices",
+    railLabel: "Devices",
     section: "devices",
     group: "account",
     icon: <MonitorSmartphone className={ICON_CLASS} strokeWidth={2} />,
   },
   {
     label: "Updates",
+    railLabel: "Updates",
     section: "updates",
     group: "app",
     icon: <CloudDownload className={ICON_CLASS} strokeWidth={2} />,
   },
   {
     label: "Network",
+    railLabel: "Network",
     section: "network",
     group: "app",
     icon: <Network className={ICON_CLASS} strokeWidth={2} />,
   },
   {
     label: "API Token",
+    railLabel: "API",
     section: "api-key",
     group: "app",
     icon: <KeyRound className={ICON_CLASS} strokeWidth={2} />,
   },
   {
     label: "VPN",
+    railLabel: "VPN",
     section: "vpn",
     group: "app",
     icon: <Shield className={ICON_CLASS} strokeWidth={2} />,

@@ -14,6 +14,7 @@ import { DEVICES_TITLE } from "@/components/page-sections/settings/devices/devic
 import FinderExtensionSetting from "@/components/page-sections/settings/FinderExtensionSetting";
 import SkipTrashSetting from "@/components/page-sections/settings/SkipTrashSetting";
 import { isMacPlatform } from "@/app/lib/utils/isMacPlatform";
+import AccountAddressSetting from "@/components/page-sections/settings/AccountAddressSetting";
 import RecoveryPhraseSettings from "@/components/page-sections/settings/RecoveryPhraseSettings";
 import ApiTokenSection from "@/components/page-sections/settings/ApiTokenSection";
 import VPNSettings from "@/components/page-sections/settings/VPNSettings";
@@ -138,7 +139,14 @@ function SettingsContent() {
             hide themselves until Rust has said so. */}
         {section === CAPTURE_SETTINGS_SECTION && <CaptureSettings />}
 
-        {section === "security" && <RecoveryPhraseSettings />}
+        {/* The account's address first, as the Drive web app's Settings
+            has it, then the keys that open the files. */}
+        {section === "security" && (
+          <>
+            <AccountAddressSetting />
+            <RecoveryPhraseSettings />
+          </>
+        )}
 
         {section === "devices" && <DevicesSettings />}
 

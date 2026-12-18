@@ -15,8 +15,13 @@ import { nextSkeletonState } from "@/lib/utils/skeletonGate";
 import { getPlanActionView } from "@/components/ui/plan-chip/planActionView";
 import {
   getPlanView,
+  formatPercentLabel,
+  getUsageTone,
   getUsedBytesDisplay,
+  shouldShowUsageBar,
+  type UsageTone,
 } from "@/components/page-sections/home/storage-overview/storageOverviewState";
+import { RAIL_LABEL, RAIL_LABELS, RailTooltip, railTileClass } from "./RailTile";
 
 /**
  * Below this window height the card starts folded, so the whole list of pages
@@ -43,7 +48,8 @@ function useIsShortWindow(): boolean {
 
 /**
  * How much of the plan is used, above the account row, with the way to more
- * space. Hidden on the collapsed rail. A button folds it to one line; the
+ * space. On the collapsed rail it is a small ring with the percent under it
+ * (`RailStorageMeter`), the figures in its tooltip. A button folds it to one line; the
  * choice is kept (`storageCardCollapsedAtom`).
  *
  * Every figure and the prompt come from `get_storage_overview` (the same
@@ -61,8 +67,6 @@ const SidebarStorageCard: React.FC<{ collapsed: boolean }> = ({ collapsed }) => 
   const [choice, setChoice] = useAtom(storageCardCollapsedAtom);
   const shortWindow = useIsShortWindow();
   const folded = choice ?? shortWindow;
-
-  if (collapsed) return null;
 
   const planView = getPlanView({
     showSkeleton: gate.showSkeleton,
@@ -100,6 +104,20 @@ const SidebarStorageCard: React.FC<{ collapsed: boolean }> = ({ collapsed }) => 
   if (action?.label === "Upgrade") planLine += ". Upgrade for more space.";
 
   const linkLabel = action?.label === "Upgrade" ? "Upgrade plan" : (action?.label ?? "Manage plan");
+
+  if (collapsed) {
+    return (
+      <RailStorageMeter
+        href={action?.href ?? BILLING_ROUTE}
+        loading={planView === "skeleton"}
+        isError={isError}
+        // Only a plan or the free tier quotes a capacity to measure against.
+        percent={shouldShowUsageBar(planView) && used?.kind !== "pending" ? (overview?.percent ?? 0) : null}
+        usage={isError ? "Couldn\u2019t load storage" : usage}
+        planLine={planLine}
+      />
+    );
+  }
 
   return (
     <section
@@ -187,5 +205,92 @@ const SidebarStorageCard: React.FC<{ collapsed: boolean }> = ({ collapsed }) => 
     </section>
   );
 };
+
+/** The ring's colour by fullness: the plan chip's scale (brand, amber at 80%, red at 95%). */
+const RING_TONE: Record<UsageTone, string> = {
+  ok: "text-primary-50 dark:text-primary-brand-dark",
+  warn: "text-warning-50",
+  critical: "text-error-50",
+};
+
+/** The ring's radius in its 20px box, and the length of its line. */
+const RING_R = 8;
+const RING_LENGTH = 2 * Math.PI * RING_R;
+
+/**
+ * The storage card on the collapsed rail: a ring filled as far as the plan
+ * is used, the percent under it in place of a word, and the card's two lines
+ * as the tooltip and the accessible name. It opens the same page the card's
+ * link does. With no capacity to measure (loading, an error, no plan) the
+ * ring is empty and the word is "Storage".
+ */
+export function RailStorageMeter({
+  href,
+  loading,
+  isError,
+  percent,
+  usage,
+  planLine,
+}: {
+  href: string;
+  loading: boolean;
+  isError: boolean;
+  percent: number | null;
+  usage: string;
+  planLine: string;
+}) {
+  const measured = !loading && !isError && percent !== null;
+  const tone = measured ? getUsageTone(percent) : "ok";
+  // A sliver for "<1%", so a drive with files never draws an empty ring.
+  const filled = measured ? (percent > 0 ? Math.max(percent, 3) : 0) : 0;
+  // The percent is clamped to 100 in Rust; past it the tooltip says by how much.
+  const word = measured ? formatPercentLabel(percent) : RAIL_LABELS.storage;
+  const details = loading ? "Storage" : isError ? usage : `${usage}. ${planLine}`;
+
+  return (
+    <section aria-label="Storage" data-testid="sidebar-storage-card" className="shrink-0 px-2 pt-2">
+      <RailTooltip
+        name={
+          loading || isError ? (
+            details
+          ) : (
+            <span className="flex flex-col">
+              <span className="text-drive-text">{usage}</span>
+              <span>{planLine}</span>
+            </span>
+          )
+        }
+      >
+        <Link href={href} aria-label={`Storage: ${details}`} className={railTileClass(false)}>
+          <svg aria-hidden viewBox="0 0 20 20" className="size-[18px] shrink-0 -rotate-90">
+            <circle cx="10" cy="10" r={RING_R} fill="none" strokeWidth="2.5" className="stroke-drive-text/10 dark:stroke-white/15" />
+            {filled > 0 ? (
+              <circle
+                cx="10"
+                cy="10"
+                r={RING_R}
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.5"
+                strokeLinecap="round"
+                strokeDasharray={`${(filled / 100) * RING_LENGTH} ${RING_LENGTH}`}
+                className={RING_TONE[tone]}
+              />
+            ) : null}
+          </svg>
+          <span
+            className={cn(
+              RAIL_LABEL,
+              "tabular-nums",
+              tone === "ok" ? "text-drive-text-nav" : RING_TONE[tone],
+            )}
+          >
+            {loading ? "\u00a0" : word}
+          </span>
+        </Link>
+      </RailTooltip>
+    </section>
+  );
+}
 
 export default SidebarStorageCard;
