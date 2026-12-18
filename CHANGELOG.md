@@ -50,6 +50,10 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 - **Signing in with Google, GitHub or Apple only finishes the sign-in you started.** Hippius Drive accepts the browser's answer only for a sign-in it opened in the last ten minutes, and if that sign-in is for a different account from the one on this computer, it asks "Sign in as ...?" before switching.
 - **Exclude rules match the way you write them.** A rule that starts with `/` now matches only at the top of the drive (before, it matched nothing), and a rule with accented letters matches those names however your computer stores them. Files a rule newly matches stop syncing; nothing is deleted on either side.
 
+### Fixed
+
+- **A support ticket that cannot be sent now says why.** If something in the text stops it, the form tells you what to change and keeps what you typed, instead of showing a page of code. Logs are still sent as a file, and tickets are sent the same way as from Hippius Drive on the web.
+
 ### Removed
 
 - The Wallet page (balance, send, receive, bridge and staking) is removed from the desktop app.
