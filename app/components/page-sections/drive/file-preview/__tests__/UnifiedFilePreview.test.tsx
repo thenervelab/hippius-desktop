@@ -46,6 +46,7 @@ vi.mock("@/app/lib/wallet-auth-context", () => ({
   useWalletAuth: () => ({ polkadotAddress: "5Test" }),
 }));
 
+import { revealMenuLabel } from "@/app/lib/utils/isMacPlatform";
 import UnifiedFilePreview from "../UnifiedFilePreview";
 
 function fileNamed(name: string): FormattedUserFile {
@@ -111,7 +112,29 @@ describe("UnifiedFilePreview: fallbacks", () => {
   it("offers download for a format nothing can render", () => {
     render(<UnifiedFilePreview file={fileNamed("bundle.zip")} handleFileDownload={noop} />);
     expect(screen.getByText("This file can't be previewed")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /download file/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^download$/i })).toBeInTheDocument();
+  });
+
+  it("opens a file that is on this computer in its own app", () => {
+    render(<UnifiedFilePreview file={fileNamed("bundle.zip")} handleFileDownload={noop} />);
+    screen.getByRole("button", { name: "Open" }).click();
+    expect(invoke).toHaveBeenCalledWith("open_in_default_app", { path: "/drive/bundle.zip" });
+  });
+
+  it.each(["setup.exe", "run.command", "install.sh", "thing.unknown", "noextension"])(
+    "shows %s in its folder, because opening it could run it",
+    (name) => {
+      render(<UnifiedFilePreview file={fileNamed(name)} handleFileDownload={noop} />);
+      expect(screen.queryByRole("button", { name: "Open" })).not.toBeInTheDocument();
+      screen.getByRole("button", { name: revealMenuLabel() }).click();
+      expect(invoke).not.toHaveBeenCalledWith("open_in_default_app", expect.anything());
+    },
+  );
+
+  it("offers only Download for a file that is not on this computer", () => {
+    const online = { ...fileNamed("bundle.zip"), fileId: "f1", source: "" };
+    render(<UnifiedFilePreview file={online} handleFileDownload={noop} />);
+    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Download"]);
   });
 
   it("explains a legacy Office file instead of showing the generic state", () => {
@@ -133,7 +156,7 @@ describe("UnifiedFilePreview: fallbacks", () => {
     };
     render(<UnifiedFilePreview file={fileNamed("contract.docx")} handleFileDownload={noop} />);
     expect(screen.getByText("This file couldn't be opened")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /download file/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^download$/i })).toBeInTheDocument();
   });
 
   it("waits on the cloud decrypt instead of rendering an empty document", () => {
@@ -182,7 +205,7 @@ describe("UnifiedFilePreview: the Office archive check", () => {
         format,
       });
 
-      screen.getByRole("button", { name: /download file/i }).click();
+      screen.getByRole("button", { name: /^download$/i }).click();
       expect(download).toHaveBeenCalledWith(file, "5Test");
     },
   );

@@ -11,9 +11,10 @@ import {
   type DriveDeleteRule as TauriDriveDeleteRule,
   type TrashDeleteRules,
 } from "@/app/lib/tauri/trash";
-import { useWalletAuth } from "@/app/lib/wallet-auth-context";
+import { useAccountAddress } from "@/app/lib/hooks/useAccountAddress";
 import type { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
 import { isCloudOnlyRow } from "@/app/lib/utils/cloudOnly";
+import { isSelectableRow } from "@/app/lib/utils/selectableRow";
 import { useFileSelection } from "@/app/contexts/FileSelectionContext";
 
 /**
@@ -119,19 +120,6 @@ function fetchRules(address: string): Promise<TrashDeleteRules> {
   return next;
 }
 
-/**
- * The signed-in address, or null where no account provider is mounted (a
- * surface rendered alone). `useWalletAuth` reads its context before it
- * throws, so the hook order is the same either way.
- */
-function useAccountAddress(): string | null {
-  try {
-    return useWalletAuth().polkadotAddress;
-  } catch {
-    return null;
-  }
-}
-
 /** Rust's delete rules, read once per account while the server has Trash. */
 export function useDeleteRules(): {
   rules: { skipTrash: boolean; drives: DriveDeleteRule[] } | null;
@@ -218,25 +206,44 @@ export function useDeleteMode(files: Array<Pick<FormattedUserFile, "label">>): D
 }
 
 /**
+ * Pure: how a Delete is drawn. Red only for a delete that cannot be undone
+ * (Delete forever, and the plain Delete of a server without Trash); Move to
+ * Trash is neutral, since its toast undoes it.
+ */
+export function deleteTone(mode: DeleteMode): "default" | "destructive" {
+  return mode === "trash" ? "default" : "destructive";
+}
+
+/**
+ * Pure: whether a menu moves a row to Trash with that one click. Only a Move
+ * to Trash, which is undone from its toast, and only in a drive Rust lists
+ * the rules of, since those are the drives whose Trash this account can open
+ * and restore from. A folder shared on its own is not one of them. Anything
+ * else, every permanent delete included, goes through the selection.
+ */
+export function trashesAtOnce(mode: DeleteMode, drives: DriveDeleteRule[] | null | undefined, label: string): boolean {
+  return mode === "trash" && Boolean(drives?.some((d) => d.label === label));
+}
+
+/**
  * The Delete item every drive menu shows (row menus, the right-click menu,
  * cards, the viewer): its label for the mode, and what it does.
  *
- * Whatever the label says (Delete, Move to Trash, Delete forever), choosing
- * it never deletes anything: it opens the checkboxes with that row ticked,
- * so more rows can be added, and the selection bar's own button does the
- * deleting, for all of them at once (one Undo for a Move to Trash, one
- * confirm for a Delete forever). That is how a person gets to many rows
- * without knowing Cmd-click or Shift-click.
+ * Move to Trash acts at once, on that row, with Undo (`trashesAtOnce`).
+ * Delete and Delete forever never delete from a menu: they pick that row and
+ * ask at once, in the selection bar's own dialog. Many rows go together
+ * through the selection.
  */
 export function useDeleteMenuAction(): {
   modeFor: (file: Pick<FormattedUserFile, "label">) => DeleteMode;
   labelFor: (file: Pick<FormattedUserFile, "label">) => string;
+  toneFor: (file: Pick<FormattedUserFile, "label">) => "default" | "destructive";
   run: (file: FormattedUserFile) => void;
 } {
   const trashEnabled = useAtomValue(driveTrashEnabledAtom);
   const { rules } = useDeleteRules();
   const optionHeld = useOptionKeyHeld();
-  const { enterSelectionModeAndSelectFile } = useFileSelection();
+  const { replaceSelection, trashNowRef, askDeleteRef } = useFileSelection();
   const modeFor = useCallback(
     (file: Pick<FormattedUserFile, "label">) => {
       const scope = deleteScope(rules?.drives, [rowDriveLabel(file)]);
@@ -245,5 +252,19 @@ export function useDeleteMenuAction(): {
     [rules, trashEnabled, optionHeld],
   );
   const labelFor = useCallback((file: Pick<FormattedUserFile, "label">) => deleteLabel(modeFor(file)), [modeFor]);
-  return { modeFor, labelFor, run: enterSelectionModeAndSelectFile };
+  const toneFor = useCallback((file: Pick<FormattedUserFile, "label">) => deleteTone(modeFor(file)), [modeFor]);
+  const run = useCallback(
+    (file: FormattedUserFile) => {
+      if (!isSelectableRow(file)) return;
+      const mode = modeFor(file);
+      if (trashNowRef.current && trashesAtOnce(mode, rules?.drives, rowDriveLabel(file))) {
+        trashNowRef.current(file);
+        return;
+      }
+      replaceSelection([file]);
+      if (mode !== "trash") askDeleteRef.current?.(mode === "forever");
+    },
+    [modeFor, rules, trashNowRef, askDeleteRef, replaceSelection],
+  );
+  return { modeFor, labelFor, toneFor, run };
 }

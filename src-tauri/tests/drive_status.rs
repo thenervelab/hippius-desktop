@@ -10,8 +10,8 @@
 //! 2. **Empty when no sync paths exist** — fresh-install state.
 //! 3. **Active vs Paused mapping** — `is_paused=false` → `Active`,
 //!    `is_paused=true` → `Paused`. This is the entire status semantics.
-//! 4. **Filters out the internal `migration` pseudo-drive** — the
-//!    settings page / tray menu must never show it.
+//! 4. **A drive named `migration` is listed like any other** — the
+//!    removed S3 migration (#976) used to hide that label.
 //! 5. **Multi-drive isolation** — pausing one drive doesn't affect
 //!    the others.
 //! 6. **Owner scoping** — paths from a different owner are excluded.
@@ -142,7 +142,7 @@ async fn folder_name_is_basename_of_sync_path() {
 }
 
 #[tokio::test]
-async fn filters_out_internal_migration_pseudo_drive() {
+async fn a_drive_named_migration_is_listed_like_any_other() {
     let pool = make_pool().await;
     let account = "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY";
     insert_path(&pool, account, "default", false).await;
@@ -153,10 +153,10 @@ async fn filters_out_internal_migration_pseudo_drive() {
     let result = get_all_drive_statuses_inner(&state).await.unwrap();
 
     let labels: Vec<&str> = result.iter().map(|e| e.label.as_str()).collect();
-    assert_eq!(labels.len(), 2, "migration drive should be filtered out");
+    assert_eq!(labels.len(), 3, "no label is hidden any more: {labels:?}");
     assert!(labels.contains(&"default"));
     assert!(labels.contains(&"photos"));
-    assert!(!labels.contains(&"migration"));
+    assert!(labels.contains(&"migration"));
 }
 
 #[tokio::test]

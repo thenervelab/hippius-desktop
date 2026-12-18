@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useRef } from "react";
+import React, { useEffect, useRef } from "react";
 import { Icons } from "@/components/ui";
 import { cn } from "@/app/lib/utils";
+import { isTypingTarget } from "@/app/lib/hooks/useTrashShortcuts";
 
 interface SearchInputProps {
   value?: string;
@@ -25,6 +26,23 @@ export const SearchInput: React.FC<SearchInputProps> = ({
   const inputRef = useRef<HTMLInputElement>(null);
   const hasValue = value.trim().length > 0;
 
+  // The field shows "/" as its key, so the key works: it goes to this list's
+  // search, as Cmd or Ctrl and F goes to the one in the top bar. Not while
+  // typing, and not behind an open dialog (which hides the page it covers).
+  useEffect(() => {
+    if (disabled) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "/" || event.defaultPrevented) return;
+      if (event.metaKey || event.ctrlKey || event.altKey || isTypingTarget(event.target)) return;
+      const input = inputRef.current;
+      if (!input || input.closest('[aria-hidden="true"], [inert], [hidden]')) return;
+      event.preventDefault();
+      input.focus();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [disabled]);
+
   return (
     <div
       className={cn(
@@ -35,12 +53,13 @@ export const SearchInput: React.FC<SearchInputProps> = ({
     >
       <div
         className={cn(
-          "flex items-center w-full h-full rounded-[40px]",
-          "bg-grey-light-700 dark:bg-black-400",
-          "border-[0.951px] border-grey-dark-100 dark:border-black-300",
-          "shadow-[inset_0px_0.773px_0px_0px_rgba(255,255,255,0.06)]",
-          "transition-colors hover:border-grey-dark-200 dark:hover:border-black-200",
-          "focus-within:ring-1 focus-within:ring-[#1111111f] dark:focus-within:ring-white/10",
+          // The Drive web search field's look (src/components/ui/
+          // SearchInput.tsx) at this field's own size.
+          "flex items-center w-full h-full rounded-full",
+          "bg-drive-muted dark:bg-drive-surface",
+          "border border-drive-border shadow-inset-bevel",
+          "transition-colors hover:border-drive-border-strong",
+          "focus-within:border-drive-accent",
           disabled && "opacity-70 cursor-not-allowed",
         )}
         onClick={() => {
@@ -49,7 +68,7 @@ export const SearchInput: React.FC<SearchInputProps> = ({
         }}
       >
         <span className="flex items-center pl-[8px] pointer-events-none">
-          <Icons.Search className="size-[14px] text-black-900/30 dark:text-grey-dark-800" />
+          <Icons.Search className="size-[14px] text-drive-text-subtle" />
         </span>
         <input
           ref={inputRef}
@@ -57,14 +76,14 @@ export const SearchInput: React.FC<SearchInputProps> = ({
           value={value}
           onChange={(e) => onChange?.(e.target.value)}
           placeholder={placeholder}
+          aria-label={placeholder}
           disabled={disabled}
           autoComplete="new-password"
           className={cn(
             "min-w-0 flex-1 h-full bg-transparent",
             "pl-[6px] pr-[8px] py-[4px]",
             "font-sans font-medium text-[12px] leading-none tracking-[-0.12px]",
-            "text-black-900 dark:text-grey-light-100",
-            "placeholder:text-black-900/30 dark:placeholder:text-grey-dark-800",
+            "text-drive-text placeholder:text-drive-text-subtle",
             "outline-none",
           )}
         />
@@ -80,20 +99,19 @@ export const SearchInput: React.FC<SearchInputProps> = ({
             }}
             className={cn(
               "mr-[6px] flex items-center justify-center size-[20px] rounded-full",
-              "text-black-900/30 transition-colors hover:text-black-900/60",
-              "dark:text-grey-dark-800 dark:hover:text-grey-light-100",
+              "border border-drive-border bg-drive-surface text-drive-icon transition-colors hover:text-drive-text dark:bg-drive-raised",
             )}
           >
-            <Icons.Close className="size-3.5" />
+            <Icons.Close className="size-3" />
           </button>
         )}
         {!hasValue && (
           <span
+            aria-hidden
             className={cn(
               "mr-[6px] flex items-center justify-center size-[20px] rounded-full",
-              "bg-white border border-[#ededed] text-black-600",
+              "border border-drive-border bg-drive-surface text-drive-text-body dark:bg-drive-raised",
               "text-[10.5px] leading-[12px] font-medium",
-              "dark:bg-[#515151] dark:border-transparent dark:text-grey-light-100",
             )}
           >
             /

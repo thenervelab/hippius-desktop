@@ -33,11 +33,16 @@ const WAITING: readonly EntryKind[] = ["ready", "needs-email", "needs-upload", "
  */
 export function giftBellItem(
   state: GoldenHippoState | null | undefined,
-  { counting = false, slow = false, read = false }: { counting?: boolean; slow?: boolean; read?: boolean } = {},
+  {
+    counting = false,
+    slow = false,
+    hasFiles = false,
+    read = false,
+  }: { counting?: boolean; slow?: boolean; hasFiles?: boolean; read?: boolean } = {},
 ): GiftBellItem | null {
   if (!state || state.status !== "active" || !state.current_round) return null;
   if (state.has_unwrapped || state.unwrap) return null;
-  const entry = entryView(state, { counting, slow });
+  const entry = entryView(state, { counting, slow, hasFiles });
   if (!entry || !WAITING.includes(entry.kind)) return null;
   return {
     round: state.current_round.number,

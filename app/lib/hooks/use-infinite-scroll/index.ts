@@ -9,8 +9,7 @@ export const useInfiniteScroll = <T>(
   // reset the scroll window. Pass primitive fields only — NEVER serialize the
   // whole row. Omitting it falls back to a length-only signature (callers that
   // already call resetScroll() explicitly on source swaps don't strictly need
-  // it). The previous JSON.stringify-per-sample ran on every refetch tick
-  // during an active sync; this avoids that hot-path cost.
+  // it). It runs on every refetch of a sync.
   keyFn?: (item: T) => string | number
 ) => {
   const [visibleCount, setVisibleCount] = useState(INITIAL_COUNT);
@@ -110,5 +109,3 @@ export const useInfiniteScroll = <T>(
 
   return { visibleData, hasMore, loadMore, resetScroll };
 };
-
-export default useInfiniteScroll;

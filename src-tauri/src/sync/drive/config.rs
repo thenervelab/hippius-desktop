@@ -273,6 +273,8 @@ pub(crate) fn build_hcfs_config(server_url: &str, bearer_token: &str, identity: 
         bearer_token: bearer_token.to_string(),
         accept_invalid_certs: ACCEPT_INVALID_CERTS,
         billing_bypass_token: None,
+        // Internal to hcfs's own e2e-live CI lane; never set by an app.
+        edge_ci_secret: None,
         ss58_address: identity.wire_ss58.clone(),
         folder_hash: identity.wire_folder_hash.clone(),
         // `None` selects hcfs-client's `DEFAULT_READ_TIMEOUT_SECS` (60s).

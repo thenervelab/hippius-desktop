@@ -1,38 +1,33 @@
-import React from 'react';
-import { formatCompactDate } from '@/app/lib/utils/dateUtils';
-import cn from '@/app/lib/utils/cn';
+import React from "react";
+
+import cn from "@/app/lib/utils/cn";
+import { formatDate } from "@/app/lib/utils/formatters/formatDate";
 
 interface FormattedTimestampProps {
-    timestamp: number;
-    className?: string;
+  timestamp: number;
+  className?: string;
 }
 
-const FormattedTimestamp: React.FC<FormattedTimestampProps> = ({
-    timestamp,
-    className
-}) => {
-    if (!timestamp) {
-        return <span className="text-grey-50">—</span>;
-    }
+/** Between 2000 and 2100 read as Unix seconds; anything larger is milliseconds. */
+const isSeconds = (timestamp: number) => timestamp > 946684800 && timestamp < 4102444800;
 
-    const isRecentTimestamp = (timestamp > 946684800 && timestamp < 4102444800); // Between 2000-01-01 and 2100-01-01
+/** A date in a table cell. A dash when it is missing or plainly wrong (before 2000, after 2100). */
+const FormattedTimestamp: React.FC<FormattedTimestampProps> = ({ timestamp, className }) => {
+  const date = new Date(isSeconds(timestamp) ? timestamp * 1000 : timestamp);
+  const year = date.getFullYear();
+  if (!timestamp || Number.isNaN(year) || year < 2000 || year > 2100) {
+    return <span className="text-drive-text-subtle">—</span>;
+  }
 
-    // Convert timestamp to milliseconds for JavaScript Date
-    // Unix timestamps are in seconds, JavaScript needs milliseconds
-    const date = new Date(isRecentTimestamp ? timestamp * 1000 : timestamp);
-
-    // If the date is invalid or extremely old/future, show placeholder
-    if (isNaN(date.getTime()) || date.getFullYear() < 2000 || date.getFullYear() > 2100) {
-        return <span className="text-grey-50">—</span>;
-    }
-
-    const formattedDate = formatCompactDate(date);
-
-    return (
-        <div className={cn("text-left text-base font-medium text-grey-60 self-start", className)}>
-            <div>{formattedDate}</div>
-        </div>
-    );
+  const text = formatDate(date);
+  return (
+    <div className={cn("self-start text-left text-base font-medium text-drive-text-subtle", className)}>
+      {/* The whole date on hover: a narrow column cuts it short. */}
+      <div className="truncate" title={text}>
+        {text}
+      </div>
+    </div>
+  );
 };
 
 export default FormattedTimestamp;

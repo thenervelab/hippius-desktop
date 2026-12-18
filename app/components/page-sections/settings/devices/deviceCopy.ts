@@ -4,16 +4,15 @@
 // file details' "Uploaded from", so the two always agree.
 
 import type { AccountDevice } from "@/app/lib/tauri/devices";
+import { formatDay } from "@/app/lib/utils/formatters/formatDate";
 
 export const DEVICES_TITLE = "Devices";
-export const DEVICES_DESCRIPTION = "Phones and computers linked to your account.";
 export const DEVICES_EMPTY = "No devices yet. A phone or computer shows here once it signs in.";
 export const DEVICES_LOAD_ERROR = "Couldn't load your devices.";
 export const DEVICES_UNAVAILABLE = "Devices aren't available on this account yet.";
 export const THIS_DEVICE_PILL = "This device";
 export const UNLINK_BUTTON = "Unlink";
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const DAY_MS = 86_400_000;
 
 /** Local midnight of the day `ms` falls on. */
@@ -38,8 +37,7 @@ export function deviceActivityText(lastActiveAt: number, createdAt: number, nowM
   if (days <= 0) return "Active today";
   if (days === 1) return "Active yesterday";
   if (days < 7) return `Active ${days} days ago`;
-  const d = new Date(ms);
-  return `Active ${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+  return `Active ${formatDay(new Date(ms))}`;
 }
 
 /** The row's second line: "iPhone · Active today". */

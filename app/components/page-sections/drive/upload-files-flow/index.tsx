@@ -1,42 +1,40 @@
 // Unified file upload flow component — handles both root-level uploads and folder-targeted uploads.
 import { FC, useState, useEffect, useCallback } from "react";
 import { errorMessage } from "@/lib/utils/errorUtils";
-import useFilesUpload from "@/lib/hooks/useFilesUpload";
-import { Icons, Button } from "@/components/ui";
-import { ArrowRight } from "lucide-react";
-import { cn } from "@/lib/utils";
+import useFilesUpload, { uploadingMessage } from "@/lib/hooks/useFilesUpload";
+import { Button, ProgressBar } from "@/components/ui";
+import IconButton from "@/components/ui/IconButton";
+import MiddleTruncatedName from "@/components/ui/MiddleTruncatedName";
+import { X } from "lucide-react";
 import FileDropzone from "./FileDropzone";
 import { useSetAtom, useAtomValue } from "jotai";
 import { insufficientCreditsDialogOpenAtom } from "@/app/components/page-sections/drive/atoms/query-atoms";
 import { queryClientAtom } from "jotai-tanstack-query";
 import { DRIVE_STORAGE_STATS_QUERY_KEY } from "@/app/lib/hooks/api/useDriveStorageStats";
-import { Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { basename } from "@tauri-apps/api/path";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { formatDisplayName } from "@/lib/utils/fileTypeUtils";
 import SyncFolderSelect from "@/components/ui/SyncFolderSelect";
-import { uploadFilesToRemoteFolder } from "@/app/lib/tauri/remoteUpload";
-import { reportRemoteUploadOutcome } from "@/app/lib/remote-upload/reportOutcome";
+import { uploadPathsToRemoteFolder } from "@/app/lib/hooks/useRemoteUploadActions";
 import { useWalletAuth } from "@/app/lib/wallet-auth-context";
 import { getPrivateSyncPath } from "@/lib/utils/syncPathUtils";
 import { useCreditCheck } from "@/lib/hooks/useCreditCheck";
 import { isNotReady } from "@/lib/utils/dispatchTauriError";
 import { UPLOAD_PROCESSING_TOAST_ID } from "@/lib/hooks/useUploadProcessing";
+import { rememberUploadDrive } from "@/app/lib/drive/lastUploadDrive";
 
 // ── Shared types ───────────────────────────────────────────────────────────────
 
 interface FilePathInfo {
   path: string;
   name: string;
-  file?: File;
 }
 
 // ── Discriminated-union props ──────────────────────────────────────────────────
 
 interface BaseProps {
-  initialFiles?: FileList | null;
   initialPaths?: string[] | null;
 }
 
@@ -66,10 +64,9 @@ export type UploadFilesFlowProps = RootUploadProps | FolderUploadProps;
 // ── Component ──────────────────────────────────────────────────────────────────
 
 const UploadFilesFlow: FC<UploadFilesFlowProps> = (props) => {
-  const { initialFiles, initialPaths } = props;
+  const { initialPaths } = props;
   const isFolder = props.mode === "folder";
 
-  const [revealFiles, setRevealFiles] = useState(false);
   const [files, setFiles] = useState<FilePathInfo[]>([]);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
@@ -82,6 +79,8 @@ const UploadFilesFlow: FC<UploadFilesFlowProps> = (props) => {
   // A drive that is not synced here has no local folder to drop into, so
   // the files are posted to the server instead.
   const [selectedIsRemote, setSelectedIsRemote] = useState(false);
+  // The chosen drive's name as the lists show it, for the upload toast.
+  const [selectedDriveName, setSelectedDriveName] = useState<string | null>(null);
 
   // Root-mode hooks
   const queryClient = useAtomValue(queryClientAtom);
@@ -114,18 +113,6 @@ const UploadFilesFlow: FC<UploadFilesFlowProps> = (props) => {
   // ── Shared: populate file list from initial values ─────────────────────────
 
   useEffect(() => {
-    if (initialFiles && initialFiles.length > 0) {
-      const fileInfos = Array.from(initialFiles).map((file) => ({
-        path: "",
-        name: file.name,
-        file: file,
-      }));
-      setFiles(fileInfos);
-      if (fileInfos.length > 1) setRevealFiles(true);
-    }
-  }, [initialFiles]);
-
-  useEffect(() => {
     if (initialPaths && initialPaths.length > 0) {
       (async () => {
         try {
@@ -136,7 +123,6 @@ const UploadFilesFlow: FC<UploadFilesFlowProps> = (props) => {
             })),
           );
           setFiles(pathInfos);
-          if (pathInfos.length > 1) setRevealFiles(true);
         } catch (error) {
           console.error("Error processing dropped paths:", error);
           toast.error("Failed to process dropped files");
@@ -148,42 +134,25 @@ const UploadFilesFlow: FC<UploadFilesFlowProps> = (props) => {
   // ── Shared: add files from dropzone / dialog ──────────────────────────────
 
   const handleFiles = useCallback(
-    async (paths: string[], browserFiles?: File[]) => {
+    async (paths: string[]) => {
       try {
-        let newPathInfos: FilePathInfo[] = [];
-
-        if (paths.length > 0) {
-          newPathInfos = await Promise.all(
-            paths.map(async (path) => ({
-              path,
-              name: await basename(path),
-            })),
-          );
-        }
-
-        if (browserFiles && browserFiles.length > 0) {
-          const browserFileInfos = browserFiles.map((file) => ({
-            path: "",
-            name: file.name,
-            file: file,
-          }));
-          newPathInfos = [...newPathInfos, ...browserFileInfos];
-        }
+        const newPathInfos: FilePathInfo[] = await Promise.all(
+          paths.map(async (path) => ({
+            path,
+            name: await basename(path),
+          })),
+        );
 
         if (newPathInfos.length === 0) return;
 
         setFiles((prev) => {
           if (!prev.length) return newPathInfos;
 
-          const seen = new Set(prev.map((f) => f.path || f.name));
-          const unique = newPathInfos.filter(
-            (f) => !seen.has(f.path || f.name),
-          );
+          const seen = new Set(prev.map((f) => f.path));
+          const unique = newPathInfos.filter((f) => !seen.has(f.path));
           if (unique.length === 0) return prev;
 
-          const combined = [...prev, ...unique];
-          if (combined.length > 1) setRevealFiles(true);
-          return combined;
+          return [...prev, ...unique];
         });
       } catch (error) {
         console.error("Error processing files:", error);
@@ -195,46 +164,10 @@ const UploadFilesFlow: FC<UploadFilesFlowProps> = (props) => {
 
   const removeFile = useCallback(
     (idx: number) => {
-      const newFiles = files.filter((_, i) => i !== idx);
-      setFiles(newFiles);
-      if (newFiles.length === 1) setRevealFiles(false);
+      setFiles((prev) => prev.filter((_, i) => i !== idx));
     },
-    [files],
+    [],
   );
-
-  // ── Shared: write browser File objects to temp disk ────────────────────────
-
-  const writeBrowserFilesToDisk = async (
-    fileList: FilePathInfo[],
-  ): Promise<string[]> => {
-    const processedPaths: string[] = [];
-
-    const { tempDir } = await import("@tauri-apps/api/path");
-    const baseTmpDir = await tempDir();
-    const tmpDir = `${baseTmpDir}hippius_upload_${Date.now()}/`;
-
-    for (const fileInfo of fileList) {
-      if (fileInfo.file) {
-        try {
-          const arrayBuffer = await fileInfo.file.arrayBuffer();
-          const tempPath = `${tmpDir}${fileInfo.name}`;
-          const { writeFile: tauriWriteFile } =
-            await import("@tauri-apps/plugin-fs");
-          await tauriWriteFile(tempPath, new Uint8Array(arrayBuffer));
-          processedPaths.push(tempPath);
-        } catch (error) {
-          console.error(`Error processing file ${fileInfo.name}:`, error);
-          toast.error(
-            `Failed to process file: ${formatDisplayName(fileInfo.name)}`,
-          );
-        }
-      } else if (fileInfo.path) {
-        processedPaths.push(fileInfo.path);
-      }
-    }
-
-    return processedPaths;
-  };
 
   // ── Root-mode upload ───────────────────────────────────────────────────────
 
@@ -255,39 +188,35 @@ const UploadFilesFlow: FC<UploadFilesFlowProps> = (props) => {
     // in the hook a no-op and leaves the toast stacked when the next
     // upload starts.
     const toastId = UPLOAD_PROCESSING_TOAST_ID;
-    toast.loading(`Preparing ${firstFileName} for upload...`, { id: toastId });
+    const driveName = selectedDriveName ?? undefined;
+    toast.loading(uploadingMessage(firstFileName, driveName), { id: toastId });
 
     try {
-      const processedPaths = await writeBrowserFilesToDisk(files);
-
-      if (processedPaths.length === 0) {
-        toast.error("No valid files to upload", { id: toastId });
-        setIsUploading(false);
-        return;
-      }
-
-      toast.loading(`Adding ${firstFileName} to sync folder\u2026`, {
-        id: toastId,
-      });
+      const filePaths = files.map((file) => file.path);
 
       props.reset();
+      // The next upload from outside a drive opens on this one.
+      rememberUploadDrive(polkadotAddress, selectedFolderLabel);
 
       if (selectedIsRemote && selectedFolderLabel) {
         // Straight to the server: there is no sync root to copy into, and
         // the sync widget shows the rows the same way it does for a
-        // remote upload started from inside the folder.
+        // remote upload started from inside the folder. The remote buttons'
+        // own code, so a drive shared with this account (its label names
+        // the owner) goes to its owner's namespace, and a full plan opens
+        // the plans dialog.
         toast.dismiss(toastId);
-        const failures = await uploadFilesToRemoteFolder(
-          polkadotAddress as string,
-          selectedFolderLabel,
-          processedPaths,
-        );
-        reportRemoteUploadOutcome(processedPaths.length, failures);
+        await uploadPathsToRemoteFolder({
+          account: polkadotAddress as string,
+          label: selectedFolderLabel,
+          paths: filePaths,
+          onStorageFull: () => setInsufficient("file-upload"),
+        });
         setIsUploading(false);
         return;
       }
 
-      upload(processedPaths, { toastId }, selectedSyncPath ?? undefined);
+      upload(filePaths, { toastId, driveName }, selectedSyncPath ?? undefined);
     } catch (error) {
       console.error("Error preparing files:", error);
       toast.error(
@@ -317,6 +246,7 @@ const UploadFilesFlow: FC<UploadFilesFlowProps> = (props) => {
     }
 
     props.onCancel(); // Close dialog
+    rememberUploadDrive(polkadotAddress, props.driveLabel);
     setIsUploading(true);
     setUploadProgress(0);
 
@@ -326,8 +256,9 @@ const UploadFilesFlow: FC<UploadFilesFlowProps> = (props) => {
     // (handled in `useUploadProcessing`). `duration: Infinity` keeps
     // it visible across the disk-copy + encryption + sync-prep window.
     const loadingToastId = UPLOAD_PROCESSING_TOAST_ID;
+    const into = props.subfolder?.split("/").filter(Boolean).pop() ?? props.folderName;
     toast.loading(
-      fileCount === 1 ? "Adding file..." : `Adding ${fileCount} files...`,
+      uploadingMessage(fileCount === 1 ? formatDisplayName(files[0].name) : `${fileCount} files`, into),
       { id: loadingToastId, duration: Infinity, closeButton: true },
     );
 
@@ -342,15 +273,6 @@ const UploadFilesFlow: FC<UploadFilesFlowProps> = (props) => {
     );
 
     try {
-      // Reuse the shared helper for browser File → temp disk conversion
-      const processedPaths = await writeBrowserFilesToDisk(files);
-      if (processedPaths.length === 0) {
-        toast.error("No valid files to process", { id: loadingToastId });
-        setIsUploading(false);
-        unlisten();
-        return;
-      }
-
       const baseSyncPath =
         syncBasePath ||
         ((await getPrivateSyncPath(polkadotAddress ?? undefined))?.path ?? "");
@@ -364,7 +286,7 @@ const UploadFilesFlow: FC<UploadFilesFlowProps> = (props) => {
         failed: Array<{ name: string; error: string }>;
       }>("add_files", {
         syncPath: baseSyncPath,
-        filePaths: processedPaths,
+        filePaths: files.map((file) => file.path),
         subfolder: props.subfolder ?? null,
         forFolder: true,
       });
@@ -413,20 +335,36 @@ const UploadFilesFlow: FC<UploadFilesFlowProps> = (props) => {
 
   const handleUpload = isFolder ? uploadFilesFolder : uploadFilesRoot;
   const handleCancel = isFolder ? props.onCancel : props.reset;
-  const uploadLabel = isFolder
-    ? `Add ${files.length > 1 ? "Files" : "File"} to Folder`
-    : `Upload File${files.length > 1 ? "s" : ""}`;
-  const uploadingLabel = isFolder
-    ? "Adding to Folder..."
-    : "Preparing Files...";
+  const uploadLabel = isUploading
+    ? "Uploading..."
+    : files.length > 1
+      ? `Upload ${files.length} files`
+      : "Upload";
 
   // ── Render ─────────────────────────────────────────────────────────────────
 
   return (
-    <div className="w-full">
+    <div className="flex w-full flex-col gap-4">
       <FileDropzone setFiles={handleFiles} />
 
-      {/* Sync folder selector — root mode only, shown when 2+ folders */}
+      {files.length > 0 && (
+        <ul
+          aria-label="Files to upload"
+          className="max-h-[200px] divide-y divide-drive-border overflow-y-auto rounded-lg border border-drive-border bg-drive-surface"
+        >
+          {files.map((file, i) => (
+            <li key={file.path} className="flex items-center gap-2 py-1 pl-3 pr-1.5">
+              {/* Cut in the middle, so the end of the name still says what it is. */}
+              <MiddleTruncatedName name={file.name} className="text-body-03 text-drive-text" />
+              <IconButton label={`Remove ${file.name}`} size="xs" onClick={() => removeFile(i)} disabled={isUploading}>
+                <X />
+              </IconButton>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {/* Sync folder selector: root mode only, shown when 2+ folders */}
       {!isFolder && (
         <SyncFolderSelect
           value={selectedFolderLabel}
@@ -434,119 +372,36 @@ const UploadFilesFlow: FC<UploadFilesFlowProps> = (props) => {
           // Files can go straight to a drive this computer does not sync,
           // so those drives are real destinations here.
           includeRemote
-          onChange={(label, path, remote) => {
+          onChange={(label, path, remote, name) => {
             setSelectedFolderLabel(label);
             setSelectedSyncPath(path);
             setSelectedIsRemote(remote);
+            setSelectedDriveName(name ?? null);
           }}
-          className="mt-4"
         />
       )}
 
-      {/* Selected files list */}
-      {files.length > 0 && (
-        <div className="mt-4">
-          <label className="mb-1.5 block text-sm font-medium text-grey-50 dark:text-grey-dark-600">
-            Selected File{files.length > 1 ? "s" : ""}
-          </label>
-          <div className="max-h-[12.5rem] overflow-y-auto custom-scrollbar-thin rounded-[8px] border border-grey-80 bg-grey-90 pr-2 dark:border-[#313131] dark:bg-[#1a1a1a]">
-            <div className="flex items-center gap-x-3 px-2 pr-1.5 py-1.5 font-medium">
-              <div className="flex w-0 grow items-center justify-start text-grey-10 dark:text-white">
-                <div className="w-fit truncate">{files[0].name}</div>
-                {files.length > 1 && !revealFiles && (
-                  <div className="ml-1 mr-auto min-w-fit rounded-[0.125rem] border border-grey-80 p-0.5 px-[0.1875rem] text-[0.625rem] text-grey-60 dark:border-[#3a3a3a] dark:text-grey-dark-600">
-                    + {files.length - 1} More File
-                    {files.length > 2 ? "s" : ""}
-                  </div>
-                )}
-              </div>
-              <div className="flex items-center gap-x-2">
-                {files.length > 1 && (
-                  <button
-                    onClick={() => setRevealFiles((v) => !v)}
-                    className="flex items-center gap-x-2 text-sm text-grey-10 dark:text-white"
-                    disabled={isUploading}
-                  >
-                    {revealFiles ? "Hide" : "View"}{" "}
-                    <Icons.ArrowRight className="size-4" />
-                  </button>
-                )}
-                <button
-                  onClick={() => removeFile(0)}
-                  className="text-grey-60 hover:text-error-50 dark:text-grey-dark-600"
-                  title="Remove file"
-                  disabled={isUploading}
-                >
-                  <Trash2 className="size-4" />
-                </button>
-              </div>
-            </div>
-
-            {revealFiles && (
-              <div className="flex w-full flex-col gap-y-1 px-2 pb-1 font-medium text-grey-10 dark:text-white">
-                {files.slice(1).map((file, i) => (
-                  <div
-                    key={file.path || file.name}
-                    className="flex w-full items-center justify-between"
-                  >
-                    <div className="w-0 grow truncate">{file.name}</div>
-                    <button
-                      onClick={() => removeFile(i + 1)}
-                      className="ml-2 flex-shrink-0 text-grey-60 hover:text-error-50 dark:text-grey-dark-600"
-                      title="Remove file"
-                      disabled={isUploading}
-                    >
-                      <Trash2 className="size-4" />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Progress bar — folder mode only */}
+      {/* Progress: folder mode only */}
       {isFolder && isUploading && (
-        <div className="mt-3">
-          <div className="w-full h-2 bg-grey-80 dark:bg-[#313131] rounded-full overflow-hidden">
-            <div
-              className="h-full bg-primary-50 transition-all duration-300"
-              style={{ width: `${uploadProgress}%` }}
-            />
-          </div>
-          <div className="mt-1 text-center text-sm text-grey-40 dark:text-grey-dark-600">
-            {uploadProgress}% complete
-          </div>
+        <div className="flex items-center gap-3">
+          <ProgressBar value={uploadProgress} aria-label="Files added" className="h-1.5 flex-1" />
+          <span className="text-body-04 tabular-nums text-drive-text-muted">{uploadProgress}%</span>
         </div>
       )}
 
-      {/* Action buttons — match SyncDestinationDialog Figma styling */}
-      <div className="mt-4 flex flex-col gap-3">
+      {/* As far from the last field as a dialog's own footer is. */}
+      <div className="mt-2 flex items-center justify-end gap-2.5">
+        <Button variant="secondary" size="xs" onClick={handleCancel} disabled={isUploading}>
+          Cancel
+        </Button>
         <Button
           variant="primary"
-          size="auto"
+          size="xs"
           onClick={handleUpload}
           disabled={files.length === 0 || isUploading}
           loading={isUploading}
-          className={cn(
-            "h-[52px] w-full rounded-[6px] border text-base font-normal tracking-[-0.36px] gap-2.5",
-            "border-[#3167DD] bg-[#3167DD] text-white",
-            "hover:bg-[#2454c4] hover:border-[#2454c4]",
-            "dark:hover:bg-[#2a5ad0] dark:hover:border-[#2a5ad0]",
-          )}
         >
-          {isUploading ? uploadingLabel : uploadLabel}
-          {!isUploading && <ArrowRight className="size-4" />}
-        </Button>
-        <Button
-          variant="defaultStable"
-          size="auto"
-          onClick={handleCancel}
-          disabled={isUploading}
-          className="h-[52px] w-full rounded-[6px] text-base font-normal tracking-[-0.36px]"
-        >
-          Cancel
+          {uploadLabel}
         </Button>
       </div>
     </div>

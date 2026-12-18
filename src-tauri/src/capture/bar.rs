@@ -6,6 +6,7 @@
 //! and a Capture / Record button. Everything it decides lives here, as pure
 //! functions, so the overlay only draws.
 
+use hcfs_client::client::share::ShareTtl;
 use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
 
@@ -115,6 +116,16 @@ pub struct CaptureOptions {
     /// The same for recordings, a choice of its own (videos are large).
     /// Off by default.
     pub desktop_copy_recordings: bool,
+    /// "Links expire after": how long a capture's link and a quick link (the
+    /// tray's Copy link, Insights' Create link) last. `None` is no choice
+    /// made, which is every row saved before this existed, and reads as
+    /// [`crate::shares::quick_link::DEFAULT_LINK_TTL`]; a saved value,
+    /// "never" included, is the user's and is kept.
+    pub link_expiry: Option<ShareTtl>,
+    /// The lifetime a link gets with no choice made, for Settings to show
+    /// as selected. Sent, never read back: the default stays Rust's.
+    #[serde(skip_deserializing)]
+    pub default_link_expiry: ShareTtl,
 }
 
 impl Default for CaptureOptions {
@@ -138,6 +149,8 @@ impl Default for CaptureOptions {
             record_countdown_secs: RECORDING_COUNTDOWN_SECS,
             desktop_copy: false,
             desktop_copy_recordings: false,
+            link_expiry: None,
+            default_link_expiry: crate::shares::quick_link::DEFAULT_LINK_TTL,
         }
     }
 }
@@ -245,9 +258,155 @@ pub async fn load_options(pool: &SqlitePool) -> Result<CaptureOptions> {
         .normalized())
 }
 
+/// Writes the whole row. Callers that change only some options go through
+/// [`update_options`] instead, so a choice saved elsewhere meanwhile is kept.
 pub async fn save_options(pool: &SqlitePool, options: CaptureOptions) -> Result<()> {
     let json = serde_json::to_string(&options.clone().normalized())?;
     crate::utils::preferences::save_user_preference_internal(pool, OPTIONS_KEY, &json).await
+}
+
+/// Serializes every read-change-write of the options row. The bar, Settings
+/// and the camera / microphone pickers all save the same row; without this,
+/// two saves at once each read the old row and the later one drops the
+/// earlier one's change.
+static OPTIONS_WRITE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+/// Counts the saves made through [`update_and_announce`], under
+/// [`OPTIONS_WRITE`], so a page told about two saves (by a command's reply
+/// and by `capture_options_changed`, which can arrive in any order) keeps
+/// the newer.
+static OPTIONS_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// What one save stored, and its place among every save of this run.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Stored {
+    pub options: CaptureOptions,
+    pub seq: u64,
+}
+
+/// Change the stored options with `change` and save the result, as one step
+/// against every other save. `announce` runs on what was stored BEFORE the
+/// lock is let go, so announcements go out in the order the saves were
+/// stored; its answer is returned. An error from `change` saves nothing and
+/// announces nothing.
+pub async fn update_and_announce<F, A, R>(pool: &SqlitePool, change: F, announce: A) -> Result<R>
+where
+    F: FnOnce(CaptureOptions) -> Result<CaptureOptions>,
+    A: FnOnce(Stored) -> R,
+{
+    let _write = OPTIONS_WRITE.lock().await;
+    let options = change(load_options(pool).await?)?.normalized();
+    save_options(pool, options.clone()).await?;
+    let seq = OPTIONS_SEQ.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+    Ok(announce(Stored { options, seq }))
+}
+
+/// [`update_and_announce`] with nothing to announce; returns what was saved.
+pub async fn update_options<F>(pool: &SqlitePool, change: F) -> Result<CaptureOptions>
+where
+    F: FnOnce(CaptureOptions) -> Result<CaptureOptions>,
+{
+    update_and_announce(pool, change, |stored| stored.options).await
+}
+
+/// Remember `kind` / `mode` as what the bar opens on next, and nothing else:
+/// a copy of the options read earlier (before a plan wait, say) must not be
+/// written back over a change saved meanwhile.
+pub async fn remember_mode(pool: &SqlitePool, kind: CaptureKind, mode: CaptureMode) -> Result<CaptureOptions> {
+    update_options(pool, |o| {
+        Ok(CaptureOptions {
+            last_kind: kind,
+            last_mode: mode,
+            ..o
+        })
+    })
+    .await
+}
+
+/// One field of a [`CaptureOptionsPatch`] whose value may itself be "none"
+/// (the default device, no link lifetime chosen): a field left out of the
+/// JSON is `Keep`, while an explicit `null` is `Set(None)`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum Change<T> {
+    #[default]
+    Keep,
+    Set(T),
+}
+
+impl<T> Change<T> {
+    fn or(self, stored: T) -> T {
+        match self {
+            Self::Keep => stored,
+            Self::Set(v) => v,
+        }
+    }
+}
+
+/// Present in the JSON (a value or `null`) is `Set`; a missing field never
+/// reaches here and stays `Keep` through `#[serde(default)]`.
+impl<'de, T: Deserialize<'de>> Deserialize<'de> for Change<T> {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
+        T::deserialize(deserializer).map(Self::Set)
+    }
+}
+
+/// A save from the bar or Settings: only the options the caller changed.
+///
+/// Each page holds its own copy of the options, which goes stale as soon as
+/// the other page saves; writing a whole copy back would undo that save (a
+/// link lifetime set in Settings, say, reverted by a timer picked on the
+/// open bar). A field left out is kept as stored. `lastKind`, `lastMode` and
+/// `defaultLinkExpiry` are not here: they are never the page's to set, and
+/// a whole `CaptureOptions` an older page sends still reads, those ignored.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CaptureOptionsPatch {
+    pub timer_secs: Option<u8>,
+    pub microphone: Option<bool>,
+    pub microphone_device: Change<Option<String>>,
+    pub screen: Option<bool>,
+    pub camera: Option<bool>,
+    pub camera_device: Change<Option<String>>,
+    pub camera_size: Option<CameraSize>,
+    pub show_clicks: Option<bool>,
+    pub system_audio: Option<bool>,
+    pub copy_link: Option<bool>,
+    pub open_link: Option<bool>,
+    pub chat_preview: Option<bool>,
+    pub link_insights: Option<bool>,
+    pub record_countdown_secs: Option<u8>,
+    pub desktop_copy: Option<bool>,
+    pub desktop_copy_recordings: Option<bool>,
+    pub link_expiry: Change<Option<ShareTtl>>,
+}
+
+impl CaptureOptionsPatch {
+    /// `stored` with this patch's fields put over it; the rest as stored.
+    #[must_use]
+    pub fn apply(self, stored: CaptureOptions) -> CaptureOptions {
+        CaptureOptions {
+            timer_secs: self.timer_secs.unwrap_or(stored.timer_secs),
+            microphone: self.microphone.unwrap_or(stored.microphone),
+            microphone_device: self.microphone_device.or(stored.microphone_device),
+            screen: self.screen.unwrap_or(stored.screen),
+            camera: self.camera.unwrap_or(stored.camera),
+            camera_device: self.camera_device.or(stored.camera_device),
+            camera_size: self.camera_size.unwrap_or(stored.camera_size),
+            show_clicks: self.show_clicks.unwrap_or(stored.show_clicks),
+            system_audio: self.system_audio.unwrap_or(stored.system_audio),
+            last_kind: stored.last_kind,
+            last_mode: stored.last_mode,
+            copy_link: self.copy_link.unwrap_or(stored.copy_link),
+            open_link: self.open_link.unwrap_or(stored.open_link),
+            chat_preview: self.chat_preview.unwrap_or(stored.chat_preview),
+            link_insights: self.link_insights.unwrap_or(stored.link_insights),
+            record_countdown_secs: self.record_countdown_secs.unwrap_or(stored.record_countdown_secs),
+            desktop_copy: self.desktop_copy.unwrap_or(stored.desktop_copy),
+            desktop_copy_recordings: self.desktop_copy_recordings.unwrap_or(stored.desktop_copy_recordings),
+            link_expiry: self.link_expiry.or(stored.link_expiry),
+            default_link_expiry: stored.default_link_expiry,
+        }
+    }
 }
 
 const LAST_AREAS_KEY: &str = "capture_last_areas_v1";
@@ -782,7 +941,8 @@ mod tests {
                 "cameraSize": "small", "showClicks": false, "systemAudio": false,
                 "lastKind": "screenshot", "lastMode": "area",
                 "copyLink": true, "openLink": true, "chatPreview": true, "linkInsights": true,
-                "recordCountdownSecs": 3, "desktopCopy": false, "desktopCopyRecordings": false
+                "recordCountdownSecs": 3, "desktopCopy": false, "desktopCopyRecordings": false,
+                "linkExpiry": null, "defaultLinkExpiry": "30d"
             })
         );
         let partial: CaptureOptions = serde_json::from_value(serde_json::json!({ "timerSecs": 5 })).unwrap();
@@ -798,6 +958,184 @@ mod tests {
         assert!(!partial.system_audio);
         // Nor puts anything on the Desktop.
         assert!(!partial.desktop_copy && !partial.desktop_copy_recordings);
+        // Nor made a link-expiry choice: its links get the default.
+        assert_eq!(partial.link_expiry, None);
+    }
+
+    /// F-31: a link made with no choice saved expires after 30 days; a saved
+    /// choice, "never" included, is kept and honoured; the default a page
+    /// sends back is ignored, so it can never be pinned by a round trip.
+    #[tokio::test]
+    async fn link_expiry_defaults_to_30_days_and_a_saved_choice_is_kept() {
+        use crate::shares::quick_link::link_ttl;
+        let pool = sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .expect("pool");
+        crate::utils::schema::ensure_table_schema(&pool).await.expect("schema");
+
+        // Nothing saved, and a row saved before the choice existed.
+        assert_eq!(link_ttl(load_options(&pool).await.unwrap().link_expiry), ShareTtl::Days30);
+        crate::utils::preferences::save_user_preference_internal(&pool, OPTIONS_KEY, r#"{"copyLink":true}"#)
+            .await
+            .unwrap();
+        assert_eq!(link_ttl(load_options(&pool).await.unwrap().link_expiry), ShareTtl::Days30);
+
+        for chosen in [ShareTtl::Never, ShareTtl::Days7, ShareTtl::Hours24, ShareTtl::Days30] {
+            let options = CaptureOptions {
+                link_expiry: Some(chosen),
+                ..CaptureOptions::default()
+            };
+            save_options(&pool, options).await.unwrap();
+            assert_eq!(link_ttl(load_options(&pool).await.unwrap().link_expiry), chosen, "{chosen:?}");
+        }
+
+        let sent: CaptureOptions = serde_json::from_value(serde_json::json!({ "linkExpiry": "never", "defaultLinkExpiry": "never" })).unwrap();
+        assert_eq!(sent.link_expiry, Some(ShareTtl::Never));
+        assert_eq!(sent.default_link_expiry, ShareTtl::Days30, "the default is Rust's, never the page's");
+    }
+
+    /// The bar opened with the old options; Settings then set a link
+    /// lifetime; the bar's next save, from its stale copy, changes only its
+    /// own toggle and the lifetime survives.
+    #[tokio::test]
+    async fn a_bar_save_from_a_stale_copy_keeps_what_settings_saved() {
+        let pool = sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .expect("pool");
+        crate::utils::schema::ensure_table_schema(&pool).await.expect("schema");
+
+        let bar_copy = load_options(&pool).await.unwrap();
+        assert_eq!(bar_copy.link_expiry, None);
+
+        let from_settings: CaptureOptionsPatch = serde_json::from_value(serde_json::json!({ "linkExpiry": "24h" })).unwrap();
+        update_options(&pool, |stored| Ok(from_settings.apply(stored))).await.unwrap();
+
+        // The bar sends only the toggle it changed.
+        let from_bar: CaptureOptionsPatch = serde_json::from_value(serde_json::json!({ "timerSecs": 5 })).unwrap();
+        let saved = update_options(&pool, |stored| Ok(from_bar.apply(stored))).await.unwrap();
+        assert_eq!(saved.timer_secs, 5);
+        assert_eq!(saved.link_expiry, Some(ShareTtl::Hours24), "Settings' link lifetime survives a bar save");
+        let stored = load_options(&pool).await.unwrap();
+        assert_eq!(stored.link_expiry, Some(ShareTtl::Hours24));
+        assert_eq!(stored.timer_secs, 5);
+
+        // An older page sending its whole stale copy still saves: every field
+        // it carries is applied, and Rust-only fields are ignored.
+        let whole = serde_json::to_value(CaptureOptions {
+            last_kind: CaptureKind::Recording,
+            ..bar_copy
+        })
+        .unwrap();
+        let whole: CaptureOptionsPatch = serde_json::from_value(whole).unwrap();
+        let saved = update_options(&pool, |stored| Ok(whole.apply(stored))).await.unwrap();
+        assert_eq!(saved.last_kind, CaptureKind::Screenshot, "the session's kind is kept");
+        assert_eq!(saved.timer_secs, 0);
+    }
+
+    /// A field left out is kept; an explicit null clears it (back to the
+    /// default device, or no lifetime chosen).
+    #[test]
+    fn a_patch_tells_left_out_from_cleared() {
+        let stored = CaptureOptions {
+            microphone_device: Some("mic".into()),
+            camera_device: Some("cam".into()),
+            link_expiry: Some(ShareTtl::Days7),
+            ..CaptureOptions::default()
+        };
+        let empty: CaptureOptionsPatch = serde_json::from_value(serde_json::json!({})).unwrap();
+        assert_eq!(empty, CaptureOptionsPatch::default());
+        assert_eq!(empty.apply(stored.clone()), stored);
+
+        let cleared: CaptureOptionsPatch =
+            serde_json::from_value(serde_json::json!({ "microphoneDevice": null, "cameraDevice": null, "linkExpiry": null })).unwrap();
+        let next = cleared.apply(stored);
+        assert_eq!(next.microphone_device, None);
+        assert_eq!(next.camera_device, None);
+        assert_eq!(next.link_expiry, None);
+    }
+
+    /// What a save announces goes out before the next save can store, so
+    /// the announcements are in the order of the saves, and each carries a
+    /// larger number than the one before.
+    #[tokio::test]
+    async fn a_save_is_announced_before_the_next_one_stores() {
+        let pool = sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .expect("pool");
+        crate::utils::schema::ensure_table_schema(&pool).await.expect("schema");
+
+        let first = update_and_announce(
+            &pool,
+            |o| Ok(CaptureOptions { timer_secs: 5, ..o }),
+            |stored| {
+                assert!(OPTIONS_WRITE.try_lock().is_err(), "announced while the save still holds the lock");
+                stored
+            },
+        )
+        .await
+        .unwrap();
+        let second = update_and_announce(&pool, |o| Ok(CaptureOptions { timer_secs: 10, ..o }), |stored| stored)
+            .await
+            .unwrap();
+        assert!(second.seq > first.seq);
+        assert_eq!(second.options.timer_secs, 10);
+
+        // A refused change stores and announces nothing.
+        let refused = update_and_announce(
+            &pool,
+            |_| Err(crate::error::AppError::Validation("no".into())),
+            |_| unreachable!("nothing to announce"),
+        )
+        .await;
+        assert!(refused.is_err());
+        assert_eq!(load_options(&pool).await.unwrap().timer_secs, 10);
+    }
+
+    /// Two saves at once each keep the other's change: the read-change-write
+    /// is one step.
+    #[tokio::test]
+    async fn concurrent_saves_keep_each_others_change() {
+        let dir = tempfile::tempdir().unwrap();
+        let pool = sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(4)
+            .connect_with(
+                sqlx::sqlite::SqliteConnectOptions::new()
+                    .filename(dir.path().join("o.db"))
+                    .create_if_missing(true),
+            )
+            .await
+            .expect("pool");
+        crate::utils::schema::ensure_table_schema(&pool).await.expect("schema");
+
+        let slow = {
+            let pool = pool.clone();
+            tokio::spawn(async move {
+                update_options(&pool, |o| {
+                    std::thread::sleep(std::time::Duration::from_millis(50));
+                    Ok(CaptureOptions { timer_secs: 10, ..o })
+                })
+                .await
+            })
+        };
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        update_options(&pool, |o| {
+            Ok(CaptureOptions {
+                link_expiry: Some(ShareTtl::Never),
+                ..o
+            })
+        })
+        .await
+        .unwrap();
+        slow.await.unwrap().unwrap();
+        let stored = load_options(&pool).await.unwrap();
+        assert_eq!(stored.timer_secs, 10);
+        assert_eq!(stored.link_expiry, Some(ShareTtl::Never));
     }
 
     #[tokio::test]
@@ -829,6 +1167,8 @@ mod tests {
             record_countdown_secs: 5,
             desktop_copy: true,
             desktop_copy_recordings: true,
+            link_expiry: Some(ShareTtl::Never),
+            default_link_expiry: crate::shares::quick_link::DEFAULT_LINK_TTL,
         };
         save_options(&pool, chosen.clone()).await.unwrap();
         assert_eq!(load_options(&pool).await.unwrap(), chosen);

@@ -27,27 +27,37 @@ const PROVIDER_CONFIG: Record<
   {
     icon: React.ComponentType<{ className?: string }>;
     label: string;
+    /** The provider on its own, for a message. */
+    name: string;
   }
 > = {
   apple: {
     icon: Icons.Apple,
     label: "Continue with Apple",
+    name: "Apple",
   },
   google: {
     icon: Icons.Google,
     label: "Continue with Google",
+    name: "Google",
   },
   github: {
     icon: Icons.Github,
     label: "Continue with GitHub",
+    name: "GitHub",
   },
 };
 
-const AUTH_BUTTON_CLASSES = cn(
-  "w-full h-[min(3.75rem,60px)] gap-[8px] px-[16px] py-[12px]",
-  "text-[min(1.125rem,18px)] leading-[min(1.5rem,24px)] tracking-[-0.02em] font-medium",
-);
+/**
+ * How long a button spins for a browser that never came to the front. Past
+ * it the page can be asked for again; coming back to the app clears it sooner.
+ */
+const OPENING_TIMEOUT_MS = 15_000;
 
+/**
+ * One method: the flat grey `method` button, icon then label. While the
+ * provider's page opens, a spinner takes the label's place.
+ */
 function AuthButton({
   icon: Icon,
   label,
@@ -55,8 +65,6 @@ function AuthButton({
   disabled = false,
   isLoading = false,
   className,
-  texture = false,
-  textureClassName,
 }: {
   icon: React.ComponentType<{ className?: string }>;
   label: string;
@@ -64,31 +72,26 @@ function AuthButton({
   disabled?: boolean;
   isLoading?: boolean;
   className?: string;
-  texture?: boolean;
-  textureClassName?: string;
 }) {
   return (
     <Button
       type="button"
       onClick={onClick}
       disabled={disabled || isLoading}
-      variant="default"
-      size="auto"
-      dotSize={6}
-      texture={texture}
-      textureClassName={textureClassName}
-      textureColor="rgba(53, 53, 53, 1)"
-      textureSize={5}
-      textureLineWidth={0.7}
-      className={cn(AUTH_BUTTON_CLASSES, className)}
+      variant="method"
+      size="method"
+      aria-label={isLoading ? label : undefined}
+      className={className}
     >
       {isLoading ? (
-        <LucideLoader2 className="size-4 animate-spin" />
+        <LucideLoader2 aria-hidden className="size-4 animate-spin" />
       ) : (
-        <>
-          <Icon className="size-4" />
+        // One width for every method, the longest label's, so the icons and
+        // the words start on the same lines down the stack.
+        <span className="flex w-[190px] items-center gap-3">
+          <Icon className="size-4 shrink-0" />
           <span>{label}</span>
-        </>
+        </span>
       )}
     </Button>
   );
@@ -100,6 +103,14 @@ export function OAuthButton({
   disabled,
 }: OAuthButtonProps) {
   const [isLoading, setIsLoading] = useState(false);
+  // The page did not open: said under the button that was pressed.
+  const [failed, setFailed] = useState(false);
+
+  React.useEffect(() => {
+    if (!isLoading) return;
+    const timer = setTimeout(() => setIsLoading(false), OPENING_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [isLoading]);
 
   React.useEffect(() => {
     const handleVisibilityChange = () => {
@@ -126,6 +137,7 @@ export function OAuthButton({
   const handleClick = async () => {
     if (disabled) return;
 
+    setFailed(false);
     try {
       setIsLoading(true);
 
@@ -143,22 +155,29 @@ export function OAuthButton({
     } catch (error) {
       console.error(`Failed to initiate ${provider} login:`, error);
       setIsLoading(false);
+      setFailed(true);
     }
   };
 
   const config = PROVIDER_CONFIG[provider];
 
   return (
-    <AuthButton
-      icon={config.icon}
-      label={config.label}
-      onClick={handleClick}
-      disabled={disabled}
-      isLoading={isLoading}
-      className={className}
-      texture
-      textureClassName="hidden dark:md:block"
-    />
+    <>
+      <AuthButton
+        icon={config.icon}
+        label={config.label}
+        onClick={handleClick}
+        disabled={disabled}
+        isLoading={isLoading}
+        className={className}
+      />
+      {failed && (
+        <p role="alert" className="text-center text-body-04 text-drive-danger">
+          Couldn&apos;t open the {config.name} sign-in page. Check that this computer has a
+          default browser, then try again.
+        </p>
+      )}
+    </>
   );
 }
 
@@ -174,11 +193,9 @@ export function AccessKeyButton({
   return (
     <AuthButton
       icon={Icons.Key}
-      label="Continue with Access Key"
+      label="Continue with access key"
       onClick={onClick}
       disabled={disabled}
-      texture
-      textureClassName="hidden dark:md:block"
       className={className}
     />
   );
@@ -199,7 +216,7 @@ export function OAuthButtonsGroup({
 }: OAuthButtonsGroupProps) {
   return (
     <div
-      className={cn("flex flex-col gap-[min(0.5rem,8px)] w-full", className)}
+      className={cn("flex w-full flex-col gap-2.5", className)}
     >
       <OAuthButton provider="apple" disabled={disabled} />
       <OAuthButton provider="google" disabled={disabled} />

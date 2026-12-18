@@ -34,6 +34,11 @@ describe("getSidebarSearchView", () => {
     expect(getSidebarSearchView(base)).toBe("recent-empty");
   });
 
+  it("says the recents could not be read, unless earlier ones are still here", () => {
+    expect(getSidebarSearchView({ ...base, recentFailed: true })).toBe("recent-failed");
+    expect(getSidebarSearchView({ ...base, recentFailed: true, recentCount: 3 })).toBe("recent");
+  });
+
   // --- active query → search branch ---
   it("shows results when a query has matches", () => {
     expect(
@@ -102,5 +107,13 @@ describe("getSidebarSearchView", () => {
         recentLoading: true,
       }),
     ).toBe("results");
+  });
+
+  // Offline, the palette said "No matching results" for a search never run.
+  it("says a search could not be run, not that nothing matched", () => {
+    const failed = { ...base, hasQuery: true, searchFailed: true };
+    expect(getSidebarSearchView(failed)).toBe("search-failed");
+    expect(getSidebarSearchView({ ...failed, isFetching: true })).toBe("skeleton");
+    expect(getSidebarSearchView({ ...failed, resultCount: 1 })).toBe("results");
   });
 });

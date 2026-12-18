@@ -4,16 +4,14 @@ import { Provider, createStore } from "jotai";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { dashboardPageHeaderAtom } from "@/components/dashboard-title-wrapper/dashboardAtoms";
+// The shell's sidebar slot draws the Settings sidebar when the layout asks
+// for it, so whether the layout asks is what matters here.
+import { routeSidebarAtom } from "@/components/shell/routeSidebar";
 
 const nav = vi.hoisted(() => ({ replace: vi.fn(), search: "" }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: nav.replace, push: vi.fn(), back: vi.fn() }),
   useSearchParams: () => new URLSearchParams(nav.search),
-}));
-// The sidebar has its own tests (and its own IPC); whether it is drawn at
-// all is what matters here.
-vi.mock("@/components/sidebar/SettingsSidebar", () => ({
-  default: () => <nav data-testid="settings-sidebar" />,
 }));
 
 import SettingsLayout from "../layout";
@@ -46,7 +44,7 @@ describe("an old Settings billing link", () => {
 
   it("never draws Settings on the way there", () => {
     const store = renderLayout("section=billing");
-    expect(screen.queryByTestId("settings-sidebar")).toBeNull();
+    expect(store.get(routeSidebarAtom)).toBe("main");
     expect(screen.queryByTestId("settings-page")).toBeNull();
     expect(store.get(dashboardPageHeaderAtom).mainText).not.toBe("Settings");
   });
@@ -56,7 +54,7 @@ describe("a section still in Settings", () => {
   it.each(["section=sync", "section=security", ""])("stays in Settings (%j)", (search) => {
     const store = renderLayout(search);
     expect(nav.replace).not.toHaveBeenCalled();
-    expect(screen.getByTestId("settings-sidebar")).toBeInTheDocument();
+    expect(store.get(routeSidebarAtom)).toBe("settings");
     expect(screen.getByTestId("settings-page")).toBeInTheDocument();
     expect(store.get(dashboardPageHeaderAtom).mainText).toBe("Settings");
   });

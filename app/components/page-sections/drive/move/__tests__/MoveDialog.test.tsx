@@ -10,6 +10,9 @@ const mocks = vi.hoisted(() => ({
   notifyFilesMutated: vi.fn(),
   // Folder listings by drive-relative path.
   listings: {} as Record<string, string[]>,
+  // Why the folders could not be listed.
+  listingError: null as unknown,
+  refreshListing: vi.fn(),
   // What the last listing was asked for.
   lastListing: null as null | { label: string; remote: boolean; subfolder: string | null },
 }));
@@ -29,6 +32,9 @@ vi.mock("@/app/lib/hooks/use-nested-folder-listing", () => ({
       (name) => ({ name, actualFileName: name, isFolder: true }) as FormattedUserFile,
     ),
     isLoading: false,
+    isRefreshing: false,
+    error: mocks.listingError,
+    refresh: mocks.refreshListing,
     hasMore: false,
     isLoadingMore: false,
     loadMore: vi.fn(),
@@ -55,6 +61,19 @@ function renderDialog(overrides: Partial<React.ComponentProps<typeof MoveDialog>
 }
 
 const nameField = () => screen.getByRole("textbox", { name: "New folder name" });
+
+describe("MoveDialog folders that could not be listed", () => {
+  it("says so with Try again, and never that there are none", () => {
+    mocks.listings = {};
+    mocks.listingError = new Error("offline");
+    renderDialog();
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load the folders here.");
+    expect(screen.queryByText("No folders here")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(mocks.refreshListing).toHaveBeenCalledTimes(1);
+    mocks.listingError = null;
+  });
+});
 
 describe("MoveDialog new folder", () => {
   beforeEach(() => {
@@ -89,13 +108,13 @@ describe("MoveDialog new folder", () => {
     expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
   });
 
-  it("gives New folder its own colours in both themes", () => {
-    // A transparent ghost button took its colour from the card, which in
-    // dark mode left New folder near-invisible.
+  it("gives New folder its own colour in both themes", () => {
+    // A ghost button took its colour from the card, which in dark mode left
+    // New folder near-invisible. It is a link button, in the accent text
+    // whose Drive token switches with the theme.
     renderDialog();
     const newFolder = screen.getByRole("button", { name: "New folder" });
-    expect(newFolder.className).toMatch(/(^|\s)text-primary-50(\s|$)/);
-    expect(newFolder.className).toMatch(/dark:text-primary-brand-dark/);
+    expect(newFolder.className).toMatch(/(^|\s)text-drive-accent-link(\s|$)/);
   });
 
   it("switches the footer to Cancel and Create folder while naming", () => {
@@ -266,5 +285,13 @@ describe("MoveDialog drive picker", () => {
       "create_remote_folder",
       expect.objectContaining({ label: team.label, ownerSs58: "5Owner", folderHash: "abc", name: "Inbox" }),
     );
+  });
+});
+
+// Closed until there is something to move.
+describe("MoveDialog with nothing to move", () => {
+  it("is closed", () => {
+    renderDialog({ items: null });
+    expect(screen.queryByRole("button", { name: /^Move to/ })).toBeNull();
   });
 });

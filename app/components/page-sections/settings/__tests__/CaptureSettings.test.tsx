@@ -61,6 +61,17 @@ const key = (code: string, mods: Partial<Record<"metaKey" | "shiftKey" | "altKey
 
 beforeEach(() => {
   tauri.reset();
+  // The Sharing group's own options (their tests are in
+  // CaptureSettingsTab.test.tsx): unread, that group shows an error with a
+  // Try again of its own.
+  tauri.onInvoke("capture_get_options", () => ({
+    copyLink: true,
+    openLink: false,
+    chatPreview: true,
+    linkInsights: true,
+    recordCountdownSecs: 3,
+    systemAudio: false,
+  }));
   accelerator = DEFAULT;
 });
 

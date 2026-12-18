@@ -18,15 +18,12 @@ import type { CaptureKind, CaptureMode } from "@/app/lib/tauri/capture";
 import { MODE_ICON, modeLabel } from "@/app/lib/capture/modes";
 import {
   CHANGE_DRIVE_LABEL,
-  CONTENT_CLASSES,
-  ITEM_CLASSES,
-  NOTE_CLASSES,
   RECORD_LABEL,
   RECORD_TOOLTIP,
   SCREENSHOT_LABEL,
-  SEPARATOR_CLASSES,
   SYSTEM_PICKER_LABEL,
 } from "@/app/components/capture/CaptureButtons";
+import { CONTENT_CLASSES, NOTE_CLASSES } from "./trayMenuClasses";
 import { TRAY_CAPTURE_DRIVE_EVENT, TRAY_CAPTURE_EVENT } from "@/app/lib/tray/trayWindowActions";
 import { annotateChosenImage } from "@/app/lib/tauri/captureEditor";
 import type { TrayCaptureView } from "./trayCaptureView";
@@ -85,7 +82,7 @@ export default function TrayTiles({ view, shortcut }: { view: TrayCaptureView; s
         title={RECORD_TOOLTIP}
         hint={shortcut.record.length > 0 ? shortcutText(shortcut.record) : null}
         icon={<span aria-hidden className="size-3 rounded-full bg-white" />}
-        tone="bg-error-60"
+        tone="bg-drive-danger-fill"
         menu={<ModeItems kind="recording" modes={view.recordModes} />}
       />
     ) : record.state === "disabled" ? (
@@ -105,12 +102,12 @@ export default function TrayTiles({ view, shortcut }: { view: TrayCaptureView; s
         title="Take a screenshot"
         hint={shortcut.screenshot.length > 0 ? shortcutText(shortcut.screenshot) : null}
         icon={<Camera aria-hidden className="size-[18px]" strokeWidth={2} />}
-        tone="bg-primary-50"
+        tone="bg-drive-accent"
         menu={
           <>
             {view.systemPicker ? (
               <>
-                <DropdownMenuItem className={ITEM_CLASSES} onSelect={() => void captureFromTray("screenshot")}>
+                <DropdownMenuItem onSelect={() => void captureFromTray("screenshot")}>
                   <Camera aria-hidden className="size-4 shrink-0" />
                   {SYSTEM_PICKER_LABEL}
                 </DropdownMenuItem>
@@ -119,8 +116,8 @@ export default function TrayTiles({ view, shortcut }: { view: TrayCaptureView; s
             ) : (
               <ModeItems kind="screenshot" modes={view.screenshotModes} />
             )}
-            <DropdownMenuSeparator className={SEPARATOR_CLASSES} />
-            <DropdownMenuItem className={ITEM_CLASSES} onSelect={() => void annotateFromTray()}>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={() => void annotateFromTray()}>
               <ImagePlus aria-hidden className="size-4 shrink-0" />
               {ANNOTATE_IMAGE_LABEL}
             </DropdownMenuItem>
@@ -145,7 +142,7 @@ function ModeItems({ kind, modes }: { kind: CaptureKind; modes: CaptureMode[] })
       {modes.map((mode) => {
         const ModeIcon = MODE_ICON[mode];
         return (
-          <DropdownMenuItem key={mode} className={ITEM_CLASSES} onSelect={() => void captureFromTray(kind, mode)}>
+          <DropdownMenuItem key={mode} onSelect={() => void captureFromTray(kind, mode)}>
             <ModeIcon aria-hidden className="size-4 shrink-0" />
             {modeLabel(kind, mode)}
           </DropdownMenuItem>
@@ -157,12 +154,12 @@ function ModeItems({ kind, modes }: { kind: CaptureKind; modes: CaptureMode[] })
 
 /** The tiles' shared surface: the search field's fill, so the row reads as one family. */
 const TILE =
-  "flex h-full w-full min-w-0 flex-col items-center justify-center gap-1.5 rounded-[12px] px-2 pb-2.5 pt-3 text-center outline-none transition-colors focus-visible:ring-2 focus-visible:ring-primary-50 dark:focus-visible:ring-primary-brand-dark";
-const TILE_FILL = "bg-[#0000000F] hover:bg-[#00000014] dark:bg-white/[0.06] dark:hover:bg-white/10";
+  "flex h-full w-full min-w-0 flex-col items-center justify-center gap-1.5 rounded-[12px] px-2 pb-2.5 pt-3 text-center outline-none transition-colors focus-visible:ring-2 focus-visible:ring-drive-accent";
+const TILE_FILL = "bg-drive-muted hover:bg-drive-nav-active";
 const TILE_LABEL =
-  "max-w-full truncate font-geist text-[14px] font-medium leading-5 tracking-[-0.28px] text-grey-10 dark:text-white";
+  "max-w-full truncate font-geist text-[14px] font-medium leading-5 tracking-[-0.28px] text-drive-text";
 const TILE_HINT =
-  "max-w-full truncate font-geist text-[11px] font-medium leading-[14px] text-[rgba(0,0,0,0.4)] dark:text-white/40";
+  "max-w-full truncate font-geist text-[11px] font-medium leading-[14px] text-drive-text-subtle";
 
 function CaptureTile({
   kind,
@@ -225,7 +222,7 @@ function CaptureTile({
             type="button"
             aria-label={`${label} options`}
             title={`${label} options`}
-            className="absolute right-1 top-1 flex size-6 items-center justify-center rounded-md text-[rgba(0,0,0,0.45)] outline-none transition-colors hover:bg-[rgba(0,0,0,0.08)] hover:text-grey-10 focus-visible:ring-2 focus-visible:ring-primary-50 data-[state=open]:bg-[rgba(0,0,0,0.08)] dark:text-white/50 dark:hover:bg-white/10 dark:hover:text-white dark:focus-visible:ring-primary-brand-dark dark:data-[state=open]:bg-white/10"
+            className="absolute right-1 top-1 flex size-6 items-center justify-center rounded-md text-drive-text-subtle outline-none transition-colors hover:bg-drive-nav-active hover:text-drive-text focus-visible:ring-2 focus-visible:ring-drive-accent data-[state=open]:bg-drive-nav-active"
           >
             <ChevronDown aria-hidden className="size-3.5 shrink-0" />
           </button>
@@ -233,8 +230,8 @@ function CaptureTile({
         {/* Named by its trigger ("Screenshot options"), which Radix links. */}
         <DropdownMenuContent align="start" className={CONTENT_CLASSES}>
           {menu}
-          <DropdownMenuSeparator className={SEPARATOR_CLASSES} />
-          <DropdownMenuItem className={ITEM_CLASSES} onSelect={() => void changeCaptureDriveFromTray()}>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onSelect={() => void changeCaptureDriveFromTray()}>
             <Settings2 aria-hidden className="size-4 shrink-0" />
             {CHANGE_DRIVE_LABEL}
           </DropdownMenuItem>
@@ -259,9 +256,9 @@ function UnavailableRecordTile({ reason }: { reason: string }) {
         aria-disabled
         aria-describedby={reasonId}
         title={reason}
-        className={cn(TILE, "cursor-not-allowed bg-[#0000000F] opacity-50 dark:bg-white/[0.06]")}
+        className={cn(TILE, "cursor-not-allowed bg-drive-muted opacity-50")}
       >
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-error-60 text-white">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-drive-danger-fill text-white">
           <span aria-hidden className="size-3 rounded-full bg-white" />
         </span>
         <span className={TILE_LABEL}>{RECORD_LABEL}</span>
@@ -287,8 +284,8 @@ function UploadTile({ dragging, wide = false }: { dragging: boolean; wide?: bool
         TILE,
         "border border-dashed",
         dragging
-          ? "border-primary-50 bg-primary-50/10 dark:border-primary-brand-dark dark:bg-primary-brand-dark/10"
-          : "border-[rgba(0,0,0,0.18)] hover:bg-[rgba(0,0,0,0.03)] dark:border-white/20 dark:hover:bg-white/[0.04]",
+          ? "border-drive-accent bg-drive-accent-soft"
+          : "border-drive-border-strong hover:bg-drive-muted",
         wide && "flex-row gap-3 py-3",
       )}
     >
@@ -296,8 +293,8 @@ function UploadTile({ dragging, wide = false }: { dragging: boolean; wide?: bool
         className={cn(
           "flex size-9 shrink-0 items-center justify-center rounded-full",
           dragging
-            ? "bg-primary-50 text-white dark:bg-primary-brand-dark"
-            : "bg-[rgba(0,0,0,0.06)] text-[rgba(0,0,0,0.6)] dark:bg-white/10 dark:text-white/70",
+            ? "bg-drive-accent text-drive-on-accent"
+            : "bg-drive-muted text-drive-text-muted",
         )}
       >
         <Upload aria-hidden className="size-[18px]" strokeWidth={2} />
@@ -356,7 +353,7 @@ function useDropOnPanel(): boolean {
 
 /** Three tiles' places, while Rust is asked. */
 function TrayTilesSkeleton() {
-  const tile = "h-[94px] rounded-[12px] bg-[rgba(0,0,0,0.08)] dark:bg-white/10";
+  const tile = "h-[94px] rounded-[12px] bg-drive-skeleton";
   return (
     <div aria-hidden data-testid="tray-capture-skeleton" className="grid animate-pulse grid-cols-3 gap-2 px-5 pt-4">
       <span className={tile} />

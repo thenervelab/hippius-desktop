@@ -34,8 +34,7 @@ impl DriveIdentity {
     ///
     /// For STRUCTURALLY own-drive call sites only: account-scoped clients
     /// (`folder_hash = ""` — share endpoints, remote-folder listings), the
-    /// caller's own remote-folder delete, the migration pseudo-drive, and
-    /// jobs that are gated off for member drives (backfills, folder-entity
+    /// caller's own remote-folder delete, and jobs that are gated off for member drives (backfills, folder-entity
     /// sync). Any per-label operation that COULD name a member drive must
     /// resolve through [`resolve_drive_identity`] instead — this constructor
     /// cannot know about the `sync_paths` member columns and always answers

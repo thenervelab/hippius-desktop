@@ -2,13 +2,13 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { HelpCircle, OctagonAlert } from "lucide-react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 
-import { FramedDialog } from "@/components/ui/FramedDialog";
-import { Button, Icons } from "@/components/ui";
+import Dialog from "@/components/ui/Dialog";
+import { Button } from "@/components/ui/button";
+import { focusDialogCard } from "@/app/lib/utils/focus-dialog-card";
+import { errorMessage } from "@/app/lib/utils/errorUtils";
 import {
-  PassphraseStrength,
   changeRecoveryPassword,
   resetUnlockPassword,
   restoreWithMnemonic,
@@ -16,20 +16,18 @@ import {
 import {
   PasswordField,
   MnemonicField,
-  StrengthMeter,
-  errMessage,
+  RECOVERY_LINK_CLASS,
+  RecoveryNote,
+  NewPasswordFields,
   seedWordsFor,
   type SeedWords,
-  useLiveStrength,
+  useNewPassword,
   UNLOCK_PASSWORD_DOCS_URL,
 } from "./_shared";
-import { cn } from "@/lib/utils";
 import {
-  isPasswordMismatch,
+  canSubmitPasswordChange,
   isSameAsCurrent,
-  canSubmitRecoveryRotation,
-  canSubmitNewPasswordOnly,
-  canSubmitPhraseRestore,
+  type ChangeMode,
   classifyRotationError,
 } from "./recoveryRotationLogic";
 
@@ -48,8 +46,6 @@ interface Props {
  * All domain rules (decryption, strength, derivation guard) live in Rust.
  * This component just renders inputs and surfaces errors.
  */
-type ChangeMode = "rotate" | "reset" | "phrase";
-
 const ChangeRecoveryPasswordDialog: React.FC<Props> = ({
   open,
   onOpenChange,
@@ -57,15 +53,13 @@ const ChangeRecoveryPasswordDialog: React.FC<Props> = ({
 }) => {
   const [mode, setMode] = useState<ChangeMode>("rotate");
   const [current, setCurrent] = useState("");
-  const [next, setNext] = useState("");
-  const [confirm, setConfirm] = useState("");
+  const newPassword = useNewPassword();
+  const { password: next, reset: resetNewPassword } = newPassword;
   const [mnemonic, setMnemonic] = useState("");
-  const [strength, setStrength] = useState<PassphraseStrength | null>(null);
   const [currentError, setCurrentError] = useState<string | null>(null);
   const [phraseError, setPhraseError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const currentRef = useRef<HTMLInputElement>(null);
-  useLiveStrength(next, setStrength);
 
   // A wrong current password keeps what was typed, selected, so it can be
   // typed straight over.
@@ -78,10 +72,8 @@ const ChangeRecoveryPasswordDialog: React.FC<Props> = ({
   const reset = () => {
     setMode("rotate");
     setCurrent("");
-    setNext("");
-    setConfirm("");
+    resetNewPassword();
     setMnemonic("");
-    setStrength(null);
     setCurrentError(null);
     setPhraseError(null);
   };
@@ -103,33 +95,18 @@ const ChangeRecoveryPasswordDialog: React.FC<Props> = ({
     onOpenChange(false);
   };
 
-  const mismatch = isPasswordMismatch(next, confirm);
   const sameAsCurrent = isSameAsCurrent(current, next);
-  const canSubmitRotate = canSubmitRecoveryRotation({
+  const canSubmit = canSubmitPasswordChange({
     submitting,
+    mode,
     current,
     next,
-    confirm,
-    strength,
-  });
-  const canSubmitReset = canSubmitNewPasswordOnly({
-    submitting,
-    next,
-    confirm,
-    strength,
-  });
-  const canSubmitPhrase = canSubmitPhraseRestore({
-    submitting,
     mnemonic,
-    next,
-    confirm,
-    strength,
+    newPasswordReady: newPassword.ready,
   });
 
   const handleSubmit = useCallback(async () => {
-    if (mode === "rotate" && !canSubmitRotate) return;
-    if (mode === "reset" && !canSubmitReset) return;
-    if (mode === "phrase" && !canSubmitPhrase) return;
+    if (!canSubmit) return;
     setSubmitting(true);
     setCurrentError(null);
     setPhraseError(null);
@@ -155,7 +132,7 @@ const ChangeRecoveryPasswordDialog: React.FC<Props> = ({
       const { alignPending } = await restoreWithMnemonic(mnemonic.trim(), next);
       reportAlign(alignPending);
     } catch (err) {
-      const msg = errMessage(err);
+      const msg = errorMessage(err);
       if (mode === "rotate" && classifyRotationError(err) === "wrong_password") {
         setCurrentError(msg);
       } else if (mode === "phrase") {
@@ -166,141 +143,113 @@ const ChangeRecoveryPasswordDialog: React.FC<Props> = ({
     } finally {
       setSubmitting(false);
     }
-  }, [mode, canSubmitRotate, canSubmitReset, canSubmitPhrase, current, next, mnemonic, onOpenChange]);
+  }, [mode, canSubmit, current, next, mnemonic, onOpenChange]);
 
   return (
-    <FramedDialog
+    <Dialog
       open={open}
       onClose={handleClose}
-      title="Change Unlock Password"
-      icon={<Icons.ShieldTick className="size-5 text-white" />}
-      maxWidth="max-w-[680px]"
-    >
-      <p className="mb-5 text-center text-sm text-[#7D7D7D] dark:text-grey-dark-600">
-        {mode === "rotate"
+      layer="gate"
+      title="Change unlock password"
+      subtitle={
+        mode === "rotate"
           ? "Enter your current unlock password, then choose a new one."
           : mode === "reset"
             ? "Choose a new unlock password. You don't need the current one on this computer."
-            : `Enter your ${seedWords.name} and choose a new unlock password.`}
-      </p>
-
-      <div className="flex flex-col gap-4">
-        {mode === "rotate" && (
-          <PasswordField
-            label="Current password"
-            value={current}
-            onChange={(v) => {
-              setCurrent(v);
-              setCurrentError(null);
-            }}
-            errorMessage={currentError ?? undefined}
-            placeholder="Enter your current password"
-            autoComplete="current-password"
-            inputRef={currentRef}
-          />
-        )}
-
-        {mode === "phrase" && (
-          <MnemonicField
-            label={seedWords.title}
-            value={mnemonic}
-            onChange={(v) => {
-              setMnemonic(v);
-              setPhraseError(null);
-            }}
-            errorMessage={phraseError ?? undefined}
-            placeholder={seedWords.placeholder}
-            disabled={submitting}
-          />
-        )}
-
-        <PasswordField
-          label="New password"
-          value={next}
-          onChange={setNext}
-          errorMessage={
-            mode === "rotate" && sameAsCurrent
-              ? "New password must differ from current."
-              : undefined
-          }
-          placeholder="Enter a strong password"
-        />
-        <StrengthMeter strength={strength} />
-
-        <PasswordField
-          label="Confirm new password"
-          value={confirm}
-          onChange={setConfirm}
-          errorMessage={mismatch ? "Passwords do not match." : undefined}
-          onSubmit={handleSubmit}
-          placeholder="Confirm your password"
-        />
-
-        {mode === "rotate" && (
-          <button
-            type="button"
-            className="self-start text-xs text-grey-50 underline hover:text-grey-30 dark:text-grey-dark-600 dark:hover:text-grey-dark-500"
-            onClick={() => setMode("reset")}
-          >
-            Forgot current password?
-          </button>
-        )}
-
-        <div className="flex flex-col gap-1.5">
-          <div className="flex items-center gap-1.5">
-            <OctagonAlert className="size-4 text-[#feb101]" />
-            <p className="font-geist text-[14px] leading-[1.109] tracking-[-0.28px] font-medium text-black dark:text-white">
-              Important
-            </p>
-          </div>
-          <p className="font-geist text-[14px] leading-[1.4] tracking-[-0.28px] text-[#7d7d7d] dark:text-grey-dark-600">
-            Your files stay as they are. Use the new password the next time you
-            unlock on another computer or in Hippius Console.
-          </p>
-          <button
-            type="button"
-            onClick={() => openUrl(UNLOCK_PASSWORD_DOCS_URL)}
-            className="self-start flex items-center gap-1.5 text-xs text-primary-50 hover:text-primary-40 transition-colors"
-          >
-            <HelpCircle className="size-3.5" />
-            Learn how this works
-          </button>
-        </div>
-
-        <div className="flex gap-3">
+            : `Enter your ${seedWords.name} and choose a new unlock password.`
+      }
+      onOpenAutoFocus={focusDialogCard}
+      footer={
+        <>
           <Button
-            variant="defaultStable"
-            size="auto"
+            type="button"
+            variant="secondary"
+            size="xs"
             onClick={handleClose}
             disabled={submitting}
-            className="h-[42px] w-full rounded-[6px] text-sm font-medium"
           >
             Cancel
           </Button>
           <Button
+            type="button"
             variant="primary"
-            size="auto"
+            size="xs"
             onClick={handleSubmit}
-            disabled={
-              mode === "rotate"
-                ? !canSubmitRotate
-                : mode === "reset"
-                  ? !canSubmitReset
-                  : !canSubmitPhrase
-            }
+            disabled={!canSubmit}
             loading={submitting}
-            className={cn(
-              "h-[42px] w-full rounded-[6px] border text-sm font-medium",
-              "border-[#3167DD] bg-[#3167DD] text-white",
-              "hover:bg-[#2454c4] hover:border-[#2454c4]",
-              "dark:hover:bg-[#2a5ad0] dark:hover:border-[#2a5ad0]"
-            )}
           >
             {submitting ? "Changing..." : "Change password"}
           </Button>
-        </div>
-      </div>
-    </FramedDialog>
+        </>
+      }
+    >
+      {mode === "rotate" && (
+        <PasswordField
+          label="Current password"
+          value={current}
+          onChange={(v) => {
+            setCurrent(v);
+            setCurrentError(null);
+          }}
+          errorMessage={currentError ?? undefined}
+          placeholder="Enter your current password"
+          autoComplete="current-password"
+          inputRef={currentRef}
+        />
+      )}
+
+      {mode === "phrase" && (
+        <MnemonicField
+          label={seedWords.title}
+          value={mnemonic}
+          onChange={(v) => {
+            setMnemonic(v);
+            setPhraseError(null);
+          }}
+          errorMessage={phraseError ?? undefined}
+          placeholder={seedWords.placeholder}
+          disabled={submitting}
+        />
+      )}
+
+      <NewPasswordFields
+        value={newPassword}
+        label="New password"
+        confirmLabel="Confirm new password"
+        errorMessage={
+          mode === "rotate" && sameAsCurrent
+            ? "New password must differ from current."
+            : undefined
+        }
+        placeholder="Enter a strong password"
+        onSubmit={handleSubmit}
+      />
+
+      {mode === "rotate" && (
+        <button
+          type="button"
+          className={RECOVERY_LINK_CLASS}
+          onClick={() => setMode("reset")}
+        >
+          Forgot current password?
+        </button>
+      )}
+
+      <RecoveryNote
+        action={
+          <button
+            type="button"
+            onClick={() => openUrl(UNLOCK_PASSWORD_DOCS_URL)}
+            className={RECOVERY_LINK_CLASS}
+          >
+            Learn how this works
+          </button>
+        }
+      >
+        Your files stay as they are. Use the new password the next time you
+        unlock on another computer or in Hippius Console.
+      </RecoveryNote>
+    </Dialog>
   );
 };
 

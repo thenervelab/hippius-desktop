@@ -43,6 +43,7 @@ vi.mock("@/app/components/page-sections/drive/useCopyExistingLink", () => ({
 }));
 
 import FileContextMenu from "../index";
+import { openSubmenu } from "./openSubmenu";
 import { serverCapabilitiesAtom } from "@/app/lib/global-atoms/sharesAtoms";
 import type { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
 
@@ -90,10 +91,10 @@ describe("right-click Copy link", () => {
     expect(screen.queryByText("Copy link")).toBeNull();
   });
 
-  it("sits directly above Share via link and copies the existing link", () => {
+  it("sits directly above Share via link and copies the existing link", async () => {
     lookups.linkFor.mockReturnValue(LINK);
     const onClose = open(FILE, "Shots");
-    const labels = screen.getAllByRole("button").map((b) => b.textContent);
+    const labels = (await openSubmenu("Share")).map((row) => row.textContent);
     expect(labels.indexOf("Copy link")).toBe(labels.indexOf("Share via link") - 1);
     // Looked up under the path the row's link icon uses.
     expect(lookups.linkFor).toHaveBeenCalledWith(FILE, "Shots/Shot.png");
@@ -102,17 +103,19 @@ describe("right-click Copy link", () => {
     expect(onClose).toHaveBeenCalled();
   });
 
-  it("reads Unlock to copy link while the key waits on an unlock", () => {
+  it("reads Unlock to copy link while the key waits on an unlock", async () => {
     lookups.linkFor.mockReturnValue({ ...LINK, state: "locked", url: null });
     open(FILE);
+    await openSubmenu("Share");
     expect(screen.getByText("Unlock to copy link")).toBeInTheDocument();
   });
 
-  it("is offered for a folder with a live folder link", () => {
+  it("is offered for a folder with a live folder link", async () => {
     lookups.linkFor.mockReturnValue({ ...LINK, kind: "folder" });
     const folder = { name: "Trips", actualFileName: "Trips", label: "Drive", isFolder: true } as FormattedUserFile;
     open(folder, "Work");
     expect(lookups.linkFor).toHaveBeenCalledWith(folder, "Work/Trips");
+    await openSubmenu("Share");
     expect(screen.getByText("Copy link")).toBeInTheDocument();
   });
 });

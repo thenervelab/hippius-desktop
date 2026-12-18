@@ -470,7 +470,7 @@ fn not_enough_room(free: u64) -> AppError {
 /// when the platform cannot say (the recording then goes ahead).
 #[cfg(unix)]
 fn free_bytes(dir: &Path) -> Option<u64> {
-    // f_bavail counts f_frsize units, not f_bsize (see sync::migrate).
+    // f_bavail counts f_frsize units, not f_bsize (POSIX statvfs(3)).
     let stat = nix::sys::statvfs::statvfs(dir).ok()?;
     #[allow(clippy::unnecessary_cast)]
     Some(stat.fragment_size() as u64 * stat.blocks_available() as u64)

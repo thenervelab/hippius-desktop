@@ -39,53 +39,6 @@ export function sharedWithMeDataFrom(query: {
   return { kind: "loading" };
 }
 
-export type SharedWithMeView = "hidden" | "loading" | "empty" | "rows";
-
-/**
- * What the section renders.
- *
- * Where there is nowhere to start sharing from (Settings), it stays quiet:
- * every non-rows state (flag off, still loading, empty, feature-off server,
- * a failed passive fetch) renders NOTHING rather than a headline with a
- * skeleton or an error under it.
- *
- * On the Shared Drives page (`alwaysShow`), the section is how people find
- * shared drives, so it is there whenever the flag is on: skeleton rows until
- * both listings have answered, then the rows, or the page's empty text. A
- * feature-off server still hides it (the quiet degrade the feature-off rule
- * requires). A failed fetch shows the empty state: the rows come back on the
- * next visit.
- */
-export function getSharedWithMeView(
-  enabled: boolean,
-  data: SharedWithMeData,
-  /** Folders shared with this account (folder roles). Rows of their own. */
-  folderGrantCount = 0,
-  options: {
-    /** Show the section even with nothing shared (the Shared Drives page). */
-    alwaysShow?: boolean;
-    /** Whether the folder-grant listing has answered. */
-    grantsSettled?: boolean;
-  } = {},
-): SharedWithMeView {
-  if (!enabled) return "hidden";
-  const { alwaysShow = false, grantsSettled = true } = options;
-  const hasMemberships =
-    data.kind === "ready" && data.memberships.length > 0;
-  if (hasMemberships || folderGrantCount > 0) return "rows";
-  if (!alwaysShow) return "hidden";
-  switch (data.kind) {
-    case "unavailable":
-      return "hidden";
-    case "idle":
-    case "loading":
-      return "loading";
-    case "ready":
-    case "error":
-      return grantsSettled ? "empty" : "loading";
-  }
-}
-
 export type MembershipRowAction =
   | { kind: "synced"; localLabel: string }
   | { kind: "sync-locally" };

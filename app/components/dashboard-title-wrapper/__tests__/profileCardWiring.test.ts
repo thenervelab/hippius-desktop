@@ -24,24 +24,22 @@ describe("the account card matches the console", () => {
     expect(card).toContain("identity.primary");
   });
 
-  it("names the account, its email and its provider in the open menu", () => {
-    expect(card).toContain("identity.menuName");
+  // As in the Drive web app's menu: the name and the email, no provider
+  // badge, for every account.
+  it("names the account and its email in the open menu, without a provider badge", () => {
+    expect(card).toContain("accountMenuHeadName(identity)");
     expect(card).toContain("identity.menuEmail");
-    expect(card).toContain("identity.providerLabel");
+    expect(card).not.toContain("identity.providerLabel");
+    expect(card).not.toMatch(/identity\.isOAuthAccount\s*&&/);
   });
 
-  // A mnemonic account has no sign-in identity, so the header would show
-  // its address twice — once there and once on the row below.
-  it("shows the header only for an account that has a sign-in identity", () => {
-    expect(card).toMatch(/identity\.isOAuthAccount\s*&&/);
-  });
-
-  // The old row named the action without ever showing what would be
-  // copied.
-  it("puts the address itself on the copy row", () => {
-    expect(card).toContain("identity.address");
-    expect(card).toContain("WalletMinimal");
-    expect(card).not.toMatch(/>Copy address</);
+  // The address and its explorer link are in Settings, Security, as the
+  // Drive web app has them in its Settings: in the menu, people took the
+  // address for a deposit address.
+  it("keeps the address and Hipstats out of the menu", () => {
+    expect(card).not.toContain("WalletMinimal");
+    expect(card).not.toContain("hipstats.com");
+    expect(card).not.toContain("View on Hipstats");
   });
 
   // A node-health reading, not an account fact — this card answers "who
@@ -55,7 +53,7 @@ describe("the account card matches the console", () => {
   // clipping parent, and took the chevron off the right edge with it.
   it("lets the identity row shrink so the chevron survives", () => {
     expect(card).toMatch(/flex w-full min-w-0 items-center gap-1\.5/);
-    expect(card).toMatch(/ChevronDown[\s\S]*?shrink-0/);
+    expect(card).toMatch(/<ChevronsUpDown[\s\S]*?shrink-0/);
   });
 
   // A `truncate` over the whole string cut the END, which is where the
@@ -64,7 +62,7 @@ describe("the account card matches the console", () => {
   // middle instead, to the width it has.
   it("shortens every identity in the middle, never at the end", () => {
     expect(card).toMatch(/<MiddleTruncate\s+text=\{identity\.primary\}/);
-    expect(card).toMatch(/<MiddleTruncate\s+text=\{identity\.menuName\}/);
+    expect(card).toMatch(/<MiddleTruncate\s+text=\{headName\}/);
     expect(card).toMatch(/<MiddleTruncate\s+text=\{identity\.menuEmail\}/);
     expect(card).toMatch(/<MiddleTruncate\s+text=\{identity\.address\}/);
     expect(card).not.toMatch(/truncate[^"]*">\s*\{(identity\.|truncatedAddress)/);

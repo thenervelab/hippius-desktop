@@ -99,7 +99,7 @@ export function sharedDriveTargetArgs(label: string | null | undefined): {
  * Marks a FOLDER GRANT browse label: one folder of somebody else's drive,
  * browsed rooted at that folder so nothing above it is reachable. Mirrors
  * `GRANT_BROWSE_PREFIX` in Rust's `sync/drive/identity.rs` (a Rust test reads
- * this constant). Folder roles follow HCFS #475 (not merged yet).
+ * this constant).
  */
 const FOLDER_GRANT_LABEL_PREFIX = "grant:";
 
@@ -163,7 +163,7 @@ export function isFolderGrantLabel(label: string | null | undefined): boolean {
 }
 
 /**
- * The name to show for a drive opened from a link (`sharedDriveRoute`), or
+ * The name to show for a drive opened from a link (`openDriveHref`), or
  * `null` to keep the label. Only a shared drive's or folder's browse label
  * takes one: on any other drive the label already is the name, and a stray
  * `openName` must not rename it.

@@ -3,18 +3,21 @@
 import React, { forwardRef, useImperativeHandle, useState } from "react";
 import { Trash2 } from "lucide-react";
 
-import FramedDialog from "@/components/ui/FramedDialog";
+import Dialog from "@/components/ui/Dialog";
 import { Button } from "@/components/ui/button";
 import {
   Input,
-  inputFieldControlClassName,
-  inputFieldShellClassName,
+  inputFieldCompactControlClassName,
+  inputFieldCompactShellClassName,
 } from "@/components/ui/input";
-import { Ticket as TicketIcon, DocumentUpload } from "@/components/ui/icons";
-import { SelectOptions } from "@/components/ui/select/SelectOptions";
+import { DocumentUpload } from "@/components/ui/icons";
+import { Select } from "@/components/ui/select/Select";
+import Checkbox from "@/components/ui/Checkbox";
 import { cn } from "@/lib/utils";
 import { getFilePartsFromFileName } from "@/app/lib/utils/getFilePartsFromFileName";
-import { selectFilePath } from "@/app/lib/utils/tauri";
+import { toast } from "sonner";
+import { pickTicketAttachment, type PickedAttachment } from "@/app/lib/tauri/support";
+import { errorMessage } from "@/app/lib/utils/errorUtils";
 import { ticketCategories } from "./ticketCategories";
 
 export interface CreateTicketData {
@@ -22,7 +25,7 @@ export interface CreateTicketData {
   priority: "low" | "normal" | "high" | "urgent";
   category: string;
   description: string;
-  attachment?: { path: string; name: string } | null;
+  attachment?: PickedAttachment | null;
   // When true, the backend bundles the app's recent (redacted) logs and
   // attaches them to the new ticket so support gets diagnostics up front.
   includeLogs: boolean;
@@ -51,17 +54,7 @@ export interface CreateTicketModalRef {
   resetForm: () => void;
 }
 
-const labelClassName =
-  "text-sm font-medium leading-5 tracking-[-0.28px] text-grey-dark-800 dark:text-[#a3a3a3]";
-
-// Strip the 4px halo from inputFieldShellClassName for this dialog —
-// the framed-blue-border dialog already gives controls plenty of visual
-// containment, so the soft grey ring just adds noise.
-const controlClassName =
-  "mt-1.5 min-h-14 items-center !shadow-none focus-within:!shadow-none dark:!shadow-none dark:focus-within:!shadow-none";
-
-const controlTextClassName =
-  "text-base leading-[22px] tracking-[-0.32px] placeholder:text-grey-dark-800 dark:placeholder:text-[#7d7d7d]";
+const labelClassName = "text-body-04 text-drive-text-muted";
 
 export const BLOCKED_COPY =
   "Your ticket couldn't be sent. Remove pasted logs, file paths or code from the description, then try again. Tick the box above to send logs as a file.";
@@ -91,10 +84,7 @@ const CreateTicketModal = forwardRef<CreateTicketModalRef, Props>(
       ""
     );
     const [description, setDescription] = useState("");
-    const [attachment, setAttachment] = useState<{
-      path: string;
-      name: string;
-    } | null>(null);
+    const [attachment, setAttachment] = useState<PickedAttachment | null>(null);
     // Opt-out (default on): most users benefit from sending logs, and the
     // backend redacts secrets before upload. They can untick to keep logs local.
     const [includeLogs, setIncludeLogs] = useState(true);
@@ -129,13 +119,14 @@ const CreateTicketModal = forwardRef<CreateTicketModalRef, Props>(
 
     const handlePickAttachment = async () => {
       if (isLoading) return;
-      // Unfiltered, matching the reply dialog (`TicketMessagesDialog`) and what
-      // the backend accepts (it uploads any bytes as application/octet-stream).
-      // An images-only filter here made a user's own log/diagnostic zip
-      // unselectable — the picker greys it out, so the attempt reads as "I sent
-      // it and it never arrived" rather than as a rejection.
-      const selected = await selectFilePath(false);
-      if (selected) setAttachment(selected);
+      // The native picker only offers what the support API accepts (images,
+      // PDF, text, up to 5 MB); Rust refuses anything else with its own line.
+      try {
+        const selected = await pickTicketAttachment();
+        if (selected) setAttachment(selected);
+      } catch (error) {
+        toast.error(errorMessage(error));
+      }
     };
 
     const handleRemoveAttachment = (e: React.MouseEvent) => {
@@ -145,6 +136,8 @@ const CreateTicketModal = forwardRef<CreateTicketModalRef, Props>(
     };
 
     const handleClose = () => {
+      // Not while it is being sent: if that fails, what was typed is kept.
+      if (isLoading) return;
       resetForm();
       onClose();
     };
@@ -153,176 +146,175 @@ const CreateTicketModal = forwardRef<CreateTicketModalRef, Props>(
       isLoading || !subject || !category || !severity || !description;
 
     return (
-      <FramedDialog
+      <Dialog
         open={open}
         onClose={handleClose}
-        title="Create a Ticket"
-        icon={<TicketIcon className="size-[21.33px] text-white" />}
-        maxWidth="max-w-[600px]"
-      >
-        <div className="flex flex-col gap-[10px] font-sans">
-          <div>
-            <label className={labelClassName}>Ticket Subject</label>
-            <Input
-              type="text"
-              value={subject}
-              onChange={(e) => setSubject(e.target.value)}
-              placeholder="Choose a subject for this ticket"
+        header="band"
+        size="lg"
+        title="New ticket"
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="secondary"
+              size="xs"
+              onClick={handleClose}
               disabled={isLoading}
-              wrapperClassName={controlClassName}
-              className={controlTextClassName}
-            />
-          </div>
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              size="xs"
+              onClick={handleSubmit}
+              disabled={isSubmitDisabled}
+            >
+              {isLoading ? "Submitting..." : "Submit ticket"}
+            </Button>
+          </>
+        }
+      >
+        <div className="flex flex-col gap-3">
+          <Input
+            type="text"
+            fieldSize="dialog"
+            label="Subject"
+            value={subject}
+            onChange={(e) => setSubject(e.target.value)}
+            placeholder="Choose a subject for this ticket"
+            disabled={isLoading}
+          />
 
-          <div className="grid grid-cols-1 gap-[10px] sm:grid-cols-2">
-            <div>
-              <label className={labelClassName}>Ticket Category</label>
-              <SelectOptions
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="ticket-category" className={labelClassName}>
+                Category
+              </label>
+              <Select
+                id="ticket-category"
+                triggerClassName="h-[38px] rounded-panel px-2"
                 value={category}
                 onValueChange={setCategory}
                 options={ticketCategories}
                 placeholder="Choose category"
                 disabled={isLoading}
-                triggerClassName={controlClassName}
-                ariaLabel="Ticket category"
+                ariaLabel="Category"
               />
             </div>
 
-            <div>
-              <label className={labelClassName}>Ticket Severity</label>
-              <SelectOptions
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="ticket-severity" className={labelClassName}>
+                Priority
+              </label>
+              <Select
+                id="ticket-severity"
+                triggerClassName="h-[38px] rounded-panel px-2"
                 value={severity}
                 onValueChange={(value) =>
                   setSeverity(value as CreateTicketData["priority"])
                 }
                 options={severities}
-                placeholder="Choose severity"
+                placeholder="Choose priority"
                 disabled={isLoading}
-                triggerClassName={controlClassName}
-                ariaLabel="Ticket severity"
+                ariaLabel="Priority"
               />
             </div>
           </div>
 
-          <div>
-            <label className={labelClassName}>Ticket Description</label>
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="ticket-description" className={labelClassName}>
+              Description
+            </label>
             <div
               className={cn(
-                inputFieldShellClassName,
-                "mt-1.5 min-h-[126px] items-start",
-                "!shadow-none focus-within:!shadow-none dark:!shadow-none dark:focus-within:!shadow-none",
-                isLoading && "cursor-not-allowed opacity-60"
+                inputFieldCompactShellClassName,
+                "h-auto min-h-[110px] items-start rounded-panel px-2 py-2",
+                isLoading && "cursor-not-allowed opacity-60",
               )}
             >
               <textarea
+                id="ticket-description"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="Describe the issue you are facing"
-                rows={3}
+                rows={4}
                 disabled={isLoading}
                 className={cn(
-                  inputFieldControlClassName,
-                  controlTextClassName,
-                  "min-h-[94px] resize-none"
+                  inputFieldCompactControlClassName,
+                  "h-auto min-h-[90px] resize-none",
                 )}
               />
             </div>
           </div>
 
-          <div>
-            {/* Tauri-native file picker. Button-as-row matches the Figma
-                attachment pill (gray bg, upload icon on the right, trash
-                icon swap when a file is attached). */}
-            <button
-              type="button"
-              onClick={handlePickAttachment}
-              disabled={isLoading}
-              className={cn(
-                "flex h-12 w-full items-center justify-between rounded-[8px] bg-[#F4F4F4] px-4 py-3 text-grey-10 transition-colors hover:bg-[#EBEBEB] dark:bg-[#2C2C2C] dark:text-white dark:hover:bg-[#363636]",
-                isLoading && "pointer-events-none opacity-60"
-              )}
-            >
-              <div className="min-w-0 flex-1 text-left">
-                <span className="block truncate text-[14px] font-medium leading-[16.8px] text-grey-10 dark:text-white">
-                  {attachment
-                    ? truncateFilename(attachment.name)
-                    : "Attach a File"}
-                </span>
-              </div>
+          {/* Tauri-native file picker: a quiet row with the upload icon on
+              the right, swapped for a trash icon once a file is attached. */}
+          <button
+            type="button"
+            onClick={handlePickAttachment}
+            disabled={isLoading}
+            className={cn(
+              "flex h-[38px] w-full items-center justify-between rounded-panel bg-drive-muted px-2 text-drive-text-menu transition-colors hover:bg-drive-nav-active focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent/40",
+              isLoading && "pointer-events-none opacity-60",
+            )}
+          >
+            <span className="min-w-0 flex-1 truncate text-left text-body-03">
+              {attachment ? truncateFilename(attachment.name) : "Attach a file"}
+            </span>
 
-              {attachment ? (
-                <span
-                  role="button"
-                  tabIndex={0}
-                  aria-label="Remove attachment"
-                  onClick={handleRemoveAttachment}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      handleRemoveAttachment(
-                        e as unknown as React.MouseEvent
-                      );
-                    }
-                  }}
-                  className="ml-4 shrink-0 cursor-pointer text-grey-10/60 transition-colors hover:text-grey-10 dark:text-white/60 dark:hover:text-white"
-                >
-                  <Trash2 className="size-6" strokeWidth={1.75} />
-                </span>
-              ) : (
-                <DocumentUpload className="ml-4 size-6 shrink-0 text-grey-10/60 dark:text-white/60" />
-              )}
-            </button>
-          </div>
+            {attachment ? (
+              <span
+                role="button"
+                tabIndex={0}
+                aria-label="Remove attachment"
+                onClick={handleRemoveAttachment}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    handleRemoveAttachment(e as unknown as React.MouseEvent);
+                  }
+                }}
+                className="ml-3 shrink-0 cursor-pointer text-drive-text-muted transition-colors hover:text-drive-text"
+              >
+                <Trash2 className="size-4" strokeWidth={1.75} />
+              </span>
+            ) : (
+              <DocumentUpload className="ml-3 size-4 shrink-0 text-drive-text-muted" />
+            )}
+          </button>
 
           {/* Consent for sending logs. Default on; the backend redacts secrets
               (mnemonics, tokens, keys) before the bundle is uploaded. */}
-          <label className="flex cursor-pointer items-start gap-2.5 pt-0.5">
-            <input
-              type="checkbox"
+          <div
+            className="flex cursor-pointer items-start gap-2.5"
+            onClick={() => {
+              if (!isLoading) setIncludeLogs((on) => !on);
+            }}
+          >
+            <Checkbox
               checked={includeLogs}
-              onChange={(e) => setIncludeLogs(e.target.checked)}
+              onChange={() => setIncludeLogs((on) => !on)}
               disabled={isLoading}
-              className="mt-0.5 size-4 shrink-0 cursor-pointer accent-primary-50 disabled:cursor-not-allowed"
+              size="md"
+              ariaLabel="Include application logs"
+              className="mt-0.5"
             />
-            <span className="text-[13px] leading-[18px] tracking-[-0.26px] text-grey-dark-800 dark:text-[#a3a3a3]">
+            <span className="text-body-04 text-drive-text-muted">
               Include application logs to help us debug (recommended). Secrets
               are removed before they are sent.
             </span>
-          </label>
-        </div>
+          </div>
 
-        <div className="mt-6 space-y-3">
           {blocked && (
             <p
               role="alert"
-              className="rounded-[8px] bg-red-50 px-4 py-3 text-[14px] leading-5 text-red-700 dark:bg-red-950/40 dark:text-red-300"
+              className="rounded-[8px] bg-drive-danger-soft px-3 py-2.5 text-body-04 text-drive-danger"
             >
               {BLOCKED_COPY}
             </p>
           )}
-          <Button
-            type="button"
-            onClick={handleSubmit}
-            disabled={isSubmitDisabled}
-            variant="primary"
-            size="auto"
-            className="h-[52px] w-full rounded-[8px] px-4 text-[18px] font-medium leading-5 tracking-[-0.36px] shadow-[0px_4px_4px_0px_rgba(4,65,149,0.1)]"
-          >
-            {isLoading ? "Submitting..." : "Submit Ticket"}
-          </Button>
-
-          <Button
-            type="button"
-            onClick={handleClose}
-            disabled={isLoading}
-            variant="defaultStable"
-            size="auto"
-            dotColor="rgba(0, 0, 0, 0.37)"
-            className="h-[52px] w-full rounded-[8px] border border-grey-80 bg-white px-4 text-[18px] font-normal leading-5 tracking-[-0.36px] text-grey-10 hover:bg-grey-90 hover:rounded-[8px] dark:border-[#494949] dark:bg-[#2c2c2c] dark:text-white dark:hover:bg-[#373737]"
-          >
-            Cancel
-          </Button>
         </div>
-      </FramedDialog>
+      </Dialog>
     );
   }
 );

@@ -29,6 +29,7 @@ import {
 import { type MSC3575List, SlidingSync } from "matrix-js-sdk/lib/sliding-sync";
 
 import { clearDrafts } from "@/app/lib/chat/compose";
+import { clearMediaCache } from "@/app/lib/chat/media";
 import {
   chatCryptoCallbacks,
   clearSecretStorageKey,
@@ -449,6 +450,7 @@ export async function signOutChat(
     }
   }
   clearSecretStorageKey();
+  clearMediaCache();
   clearDrafts(ending?.userId ?? null);
   if (ending) await deleteChatStores(await chatStoreNamesFor(ending));
   await deleteOtherChatStores(ending?.userId ?? null, null);

@@ -60,7 +60,7 @@ export default function LoadingScreen() {
       style={{
         width: 580,
         height: 650,
-        backgroundColor: "#3167DD",
+        backgroundColor: "var(--drive-accent)",
         position: "relative",
         fontFamily: "var(--font-geist-mono)",
         fontSize: 14,

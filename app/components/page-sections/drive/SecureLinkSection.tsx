@@ -6,27 +6,27 @@ import { toast } from "sonner";
 
 import { cn } from "@/lib/utils";
 import { Select } from "@/components/ui/select/Select";
-import { SettingsToggle } from "@/app/components/page-sections/settings/SettingsToggle";
+import ToggleSwitch from "@/components/ui/ToggleSwitch";
 import { shareLinkNotificationsEnabledAtom } from "@/app/lib/global-atoms/sharesAtoms";
 import {
   canReceiveLinkEmails,
   getLinkVisitEmails,
   getNotificationPreferences,
-  setLinkVisitEmails,
-  setNotificationPreferences,
   type NotificationPreferences,
   type VisitEmails,
 } from "@/app/lib/tauri/shareInsights";
+import { setLinkVisitEmails, setNotificationPreferences } from "@/app/lib/tauri/shareLinkWrites";
 import { errorMessage } from "@/app/lib/utils/errorUtils";
+import SettingRow from "./share-link/SettingRow";
 
-/** The section's heading, and its accessible name. */
+/** The section's accessible name. */
 export const SECURE_LINK = "Secure link";
 
 /**
  * The first-view email switch. It is the account's "First views" email from
  * Settings, so it says "a link", not "this link".
  */
-export const FIRST_VIEW_EMAIL = "Email me when any link is first opened";
+export const FIRST_VIEW_EMAIL = "Email me when any of my links is first opened";
 
 /** The per-link email setting's label, and its accessible name. */
 export const LINK_VISIT_EMAILS = "Emails about this link";
@@ -57,14 +57,14 @@ const VISIT_EMAIL_OPTIONS: ReadonlyArray<{ value: VisitEmails; label: string }> 
 export const LINK_EMAILS_NEED_SIGN_IN = "To get an email when your links are opened, sign in with Google or Apple.";
 
 /**
- * Who can open the link and for how long, in one place: access and password,
- * expiry, and the first-view email. Same grouping as the web app's share
- * dialog. Only a layout: each control inside keeps its own behaviour.
+ * The link's settings in one group, rows under one another: expiry and
+ * password, its switches, its rules and its emails. Same grouping as the web
+ * app's share dialog, with no heading drawn. Only a layout: each control
+ * inside keeps its own behaviour.
  */
-export function SecureLinkSection({ children, className }: { children: ReactNode; className?: string }) {
+export function SecureLinkSection({ children }: { children: ReactNode }) {
   return (
-    <section role="group" aria-label={SECURE_LINK} className={cn("flex flex-col gap-1.5", className)}>
-      <p className="text-xs font-medium text-grey-30 dark:text-grey-dark-700">{SECURE_LINK}</p>
+    <section role="group" aria-label={SECURE_LINK} className="flex flex-col">
       {children}
     </section>
   );
@@ -92,7 +92,7 @@ export function useCanReceiveLinkEmails(enabled: boolean): boolean | null {
 
 /** The one line an account with no email sees instead of the switches. */
 export function LinkEmailsNeedSignIn({ className }: { className?: string }) {
-  return <p className={cn("text-xs text-grey-60 dark:text-grey-70", className)}>{LINK_EMAILS_NEED_SIGN_IN}</p>;
+  return <p className={cn("text-body-04 text-drive-text-muted", className)}>{LINK_EMAILS_NEED_SIGN_IN}</p>;
 }
 
 /**
@@ -135,7 +135,7 @@ function useNotificationPreferences(enabled: boolean) {
 }
 
 /**
- * "Email me when any link is first opened": the account's first-view email,
+ * "Email me when any of my links is first opened": the account's first-view email,
  * which covers every link, so the label says so. Shown while the link counts views (`viewsCounted`) and the server sends
  * these emails. An account with no email address gets one line saying how to
  * get them instead, never a switch that cannot do anything.
@@ -144,19 +144,18 @@ export function FirstViewEmailSwitch({ viewsCounted, shareToken }: { viewsCounte
   const canReceive = useCanReceiveLinkEmails(viewsCounted);
   const { prefs, saving, setFirstViews } = useNotificationPreferences(viewsCounted && canReceive === true);
   if (!viewsCounted || canReceive === null) return null;
-  if (!canReceive) return <LinkEmailsNeedSignIn className="mt-3" />;
+  if (!canReceive) return <LinkEmailsNeedSignIn className="py-2" />;
   return (
     <>
       {prefs && (
-        <div className="mt-3 flex items-center justify-between gap-3">
-          <span className="text-xs font-medium text-grey-30 dark:text-grey-dark-700">{FIRST_VIEW_EMAIL}</span>
-          <SettingsToggle
+        <SettingRow label={FIRST_VIEW_EMAIL}>
+          <ToggleSwitch
             ariaLabel={FIRST_VIEW_EMAIL}
             checked={prefs.firstViews}
             disabled={saving}
-            onCheckedChange={(on) => void setFirstViews(on)}
+            onChange={(on) => void setFirstViews(on)}
           />
-        </div>
+        </SettingRow>
       )}
       {/* Beside the account switch, so turning First views on or off here
           updates which of the link's choices can be picked at once. */}
@@ -244,15 +243,12 @@ export function LinkVisitEmailsSelect({
     <div
       className={cn(
         "flex items-center justify-between gap-3",
-        list ? "rounded-[12px] border border-grey-80 px-3 py-2.5 dark:border-[#494949]" : "mt-3",
+        list ? "rounded-panel border border-drive-border px-3 py-2.5" : "py-1",
       )}
       data-testid="link-visit-emails"
     >
       <span
-        className={cn(
-          "font-medium",
-          list ? "text-[13px] text-grey-10 dark:text-white" : "text-xs text-grey-30 dark:text-grey-dark-700",
-        )}
+        className={list ? "text-[13px] font-medium text-drive-text" : "text-body-03 text-drive-text-menu"}
       >
         {LINK_VISIT_EMAILS}
       </span>

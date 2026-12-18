@@ -11,6 +11,7 @@ import type { NotificationRow } from "@/app/lib/helpers/notificationsDb";
 import { UiNotification } from "@/components/page-sections/notifications/types";
 import { Icons } from "@/components/ui";
 import { iconMap } from "@/lib/helpers/notificationIcons";
+import { formatDate } from "@/app/lib/utils/formatters/formatDate";
 import { invoke } from "@tauri-apps/api/core";
 
 // Debug helpers — only exposed in development builds
@@ -42,6 +43,13 @@ if (typeof window !== 'undefined' && process.env.NODE_ENV === 'development') {
 
 export const notificationsAtom = atom<UiNotification[]>([]);
 
+/**
+ * The last read of the list failed. What was shown stays (`notificationsAtom`
+ * is left as it was), and the bell and the page say so with Try again
+ * instead of "No notifications yet".
+ */
+export const notificationsLoadFailedAtom = atom(false);
+
 // Atom to store enabled notification types
 export const enabledNotificationTypesAtom = atom<string[]>([]);
 
@@ -67,7 +75,7 @@ function mapRow(r: NotificationRow): UiNotification {
     unread: r.isUnread === true,
     timestamp,
     // Fallback display if the TimeAgo component can't render the timestamp.
-    time: isNaN(timestamp) ? "Unknown date" : new Date(timestamp).toLocaleString(),
+    time: isNaN(timestamp) ? "Unknown date" : formatDate(new Date(timestamp)),
   };
 }
 
@@ -108,6 +116,13 @@ export const refreshNotificationsAtom = atom(null, async (_get, set) => {
   // mark read, yet still tallied by get_unread_count, so the badge sat at
   // "99+" no matter how many visible rows the user read.
   const rows = await listNotifications(1000);
+  if (rows === null) {
+    // Keep the list and the badge as they were: a failed read is not an
+    // empty inbox.
+    set(notificationsLoadFailedAtom, true);
+    return;
+  }
+  set(notificationsLoadFailedAtom, false);
   const { notifications, unreadCount } = buildNotificationView(rows, enabledTypes);
 
   set(notificationsAtom, notifications);
@@ -130,6 +145,7 @@ export const refreshNotificationsAtom = atom(null, async (_get, set) => {
 // only prevents a stale flash in the UI.
 export const clearNotificationsAtom = atom(null, (_get, set) => {
   set(notificationsAtom, []);
+  set(notificationsLoadFailedAtom, false);
   set(unreadCountAtom, 0);
 });
 
@@ -137,13 +153,18 @@ export const clearNotificationsAtom = atom(null, (_get, set) => {
 // (the DB count can cover rows outside the 100-row list window, so a local
 // ±1 is only the IPC-failure fallback, not the source of truth).
 export const markReadAtom = atom(null, async (get, set, id: number) => {
-  await markRead(id);
+  // Shown as read at once, as mail does when it opens; put back if the write fails.
+  const before = get(notificationsAtom);
   set(
     notificationsAtom,
-    get(notificationsAtom).map((n) =>
-      n.id === id ? { ...n, unread: false } : n
-    )
+    before.map((n) => (n.id === id ? { ...n, unread: false } : n)),
   );
+  try {
+    await markRead(id);
+  } catch (error) {
+    set(notificationsAtom, before);
+    throw error;
+  }
   set(
     unreadCountAtom,
     await fetchDbUnreadCount().catch(() => Math.max(0, get(unreadCountAtom) - 1)),

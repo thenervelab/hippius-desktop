@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { folderUrlForPath, resolvePendingFolder, shouldOpenFromUrl } from "../openFolderPath";
+import { folderUrlForPath, resolvePendingFolder, rowsOfDrive, shouldOpenFromUrl } from "../openFolderPath";
 import type { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
 
 const folder = (name: string): FormattedUserFile =>
@@ -53,6 +53,21 @@ describe("folder names as the disk spells them", () => {
   it("does not trim a name: a trailing space is part of it", () => {
     expect(folderUrlForPath([folder("Notes ")], "Notes ", noParams)).not.toBeNull();
     expect(folderUrlForPath([folder("Notes")], "Notes ", noParams)).toBeNull();
+  });
+});
+
+describe("rowsOfDrive", () => {
+  const inDrive = (label: string, source: string): FormattedUserFile => ({ ...folder("Photos"), label, source });
+  const rows = [inDrive("Work", "/w/Photos"), inDrive("Home", "/h/Photos")];
+
+  // Every synced drive's root rows arrive in one list.
+  it("looks for a folder in its own drive when two drives have one of that name", () => {
+    const url = folderUrlForPath(rowsOfDrive(rows, "Home"), "Photos", noParams);
+    expect(params(url).get("folderSource")).toBe("/h/Photos");
+  });
+
+  it("keeps a listing that is already one drive's", () => {
+    expect(rowsOfDrive(rows, null)).toBe(rows);
   });
 });
 

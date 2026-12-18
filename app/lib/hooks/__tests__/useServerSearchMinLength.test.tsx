@@ -45,7 +45,7 @@ describe("useGlobalFileSearch minimum term length", () => {
     await settle();
 
     expect(tauri.core.invoke).not.toHaveBeenCalled();
-    expect(result.current).toEqual({ data: [], isFetching: false });
+    expect(result.current).toMatchObject({ data: [], isFetching: false, isError: false });
   });
 
   it("searches once the term reaches three characters, trimmed", async () => {
@@ -79,7 +79,7 @@ describe("useDriveScopedSearch minimum term length", () => {
     await settle();
 
     expect(tauri.core.invoke).not.toHaveBeenCalled();
-    expect(result.current).toEqual({ data: [], isFetching: false });
+    expect(result.current).toMatchObject({ data: [], isFetching: false, error: null });
   });
 
   // The filter still means something without the term, so the search runs on

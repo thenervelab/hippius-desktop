@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom";
 
-const failure = vi.hoisted(() => ({ error: null as unknown }));
+const failure = vi.hoisted(() => ({ error: null as unknown, refetch: vi.fn() }));
 
 vi.mock("@/app/lib/hooks/api/useStorageOverview", () => ({
   useStorageOverview: () => ({
@@ -11,7 +11,15 @@ vi.mock("@/app/lib/hooks/api/useStorageOverview", () => ({
     isError: true,
     error: failure.error,
     isFetching: false,
-    refetch: vi.fn(),
+    refetch: failure.refetch,
+  }),
+}));
+
+vi.mock("@/app/lib/hooks/api/useDriveSummaries", () => ({
+  useFileTypeSummary: () => ({
+    data: { images: 3, videos: 1, docs: 0, others: 0, total: 4 },
+    isLoading: false,
+    isError: false,
   }),
 }));
 
@@ -42,12 +50,22 @@ describe("the storage card when the overview fails", () => {
     );
   });
 
-  it("shows the generic sentence for any other failure, not a connection hint", () => {
+  // The card has its own Try again: "Try again later" beside it said it twice.
+  it("says only that it could not load for any other failure, beside Try again", () => {
     failure.error = { kind: "Api", message: "API error (HTTP 403): forbidden" };
     render(<StorageOverviewCard />);
     const alert = screen.getByRole("alert");
-    expect(alert).toHaveTextContent("Couldn't load this right now. Try again later.");
-    expect(alert).not.toHaveTextContent(/connection/i);
+    expect(alert).toHaveTextContent(/^Couldn't load storage$/);
+    expect(alert).not.toHaveTextContent(/later|connection|403/i);
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+  });
+
+  it("can be tried again from the card", () => {
+    failure.error = { kind: "Api", message: "API error (HTTP 502)" };
+    failure.refetch.mockReset().mockResolvedValue({});
+    render(<StorageOverviewCard />);
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(failure.refetch).toHaveBeenCalledTimes(1);
   });
 
   it("stays neutral through a boot-gap rejection mid account switch", () => {

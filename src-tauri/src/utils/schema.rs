@@ -26,7 +26,6 @@ const EXPECTED_TABLES: &[&str] = &[
     "objectstore_auth",
     "objectstore_auth_scoped",
     "device_settings",
-    "migration_status",
     "notifications",
     "app_state",
     "notification_preferences",
@@ -152,7 +151,7 @@ pub async fn ensure_table_schema(pool: &SqlitePool) -> Result<(), sqlx::Error> {
     step!("encryption_version_columns", ensure_encryption_version_columns);
     step!("objectstore_auth", ensure_objectstore_auth);
     step!("device_settings", ensure_device_settings);
-    step!("migration_status", ensure_migration_status);
+    step!("legacy_migration_cleanup", drop_legacy_migration);
     step!("notifications", ensure_notifications);
     step!("app_state", ensure_app_state);
     step!("notification_preferences", ensure_notification_preferences);
@@ -618,18 +617,30 @@ async fn ensure_auth_session(conn: &mut SqliteConnection) -> Result<(), sqlx::Er
     // browser tab is open) doesn't strand the callback: the in-memory
     // `OAuthState` map is rebuilt from these rows on the next
     // `complete_oauth_flow` (audit M-2). Rows carry a wall-clock
-    // timestamp and expire via the same 5-minute TTL as the in-memory
-    // entries. No secrets: the `state` value is a single-use random
-    // nonce, useless without an in-flight browser session.
+    // timestamp and expire via the same TTL as the in-memory entries
+    // (`oauth::PKCE_STATE_TTL_MS`). `state` is a single-use random value;
+    // `code_verifier` is the flow's PKCE verifier, worth nothing without
+    // the matching one-time code and gone with the row.
     sqlx::query(
         "CREATE TABLE IF NOT EXISTS oauth_pending_states (
             state TEXT PRIMARY KEY,
             provider TEXT NOT NULL,
-            created_at_ms INTEGER NOT NULL
+            created_at_ms INTEGER NOT NULL,
+            code_verifier TEXT
         )",
     )
     .execute(&mut *conn)
     .await?;
+
+    // Migration: the PKCE verifier. Nullable, because a row written by an
+    // earlier build has none; `complete_oauth_flow` handles that flow the
+    // way it always did.
+    if !table_columns(&mut *conn, "oauth_pending_states").await?.contains("code_verifier") {
+        info!("Adding code_verifier column to oauth_pending_states");
+        sqlx::query("ALTER TABLE oauth_pending_states ADD COLUMN code_verifier TEXT")
+            .execute(&mut *conn)
+            .await?;
+    }
     Ok(())
 }
 
@@ -730,25 +741,100 @@ async fn ensure_device_settings(conn: &mut SqliteConnection) -> Result<(), sqlx:
     Ok(())
 }
 
-/// `migration_status` — per-account S3→HCFS migration progress record.
-async fn ensure_migration_status(conn: &mut SqliteConnection) -> Result<(), sqlx::Error> {
-    sqlx::query(
-        r"
-        CREATE TABLE IF NOT EXISTS migration_status (
-            account_id TEXT PRIMARY KEY,
-            status TEXT NOT NULL DEFAULT 'in_progress',
-            total_files INTEGER NOT NULL DEFAULT 0,
-            completed_files INTEGER NOT NULL DEFAULT 0,
-            failed_files TEXT NOT NULL DEFAULT '[]',
-            sync_path TEXT NOT NULL DEFAULT '',
-            server_url TEXT NOT NULL DEFAULT '',
-            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        )
-        ",
-    )
-    .execute(&mut *conn)
-    .await?;
+/// The drive label the removed S3 → HCFS migration (#976) synced into
+/// before it derived labels from the chosen folder. Only this cleanup still
+/// names it.
+const LEGACY_MIGRATION_LABEL: &str = "migration";
+
+/// Remove what the legacy S3 → HCFS migration left in an install, once.
+///
+/// The migration is gone from the app (#976), and with it the local
+/// `migration_status` table and every filter that hid drives labelled
+/// `migration`. Builds up to April 2026 synced the migration into a
+/// pseudo-drive with that fixed label; such a row was never listed and never
+/// auto-started. Dropping the filters without this step would turn it into a
+/// visible drive that starts syncing a scratch folder.
+///
+/// The table's presence is the "not cleaned yet" marker: every build that had
+/// the migration created it at startup, and no build creates it any more. So
+/// the rows go only on the first launch after the upgrade, and a drive the
+/// user names "migration" later is never touched. A row with that label is
+/// removed whatever made it: until now the app hid such a drive too, so
+/// deleting the row changes nothing the user could see, and the folder can be
+/// added again as an ordinary drive.
+///
+/// Only this app's own records go: the `sync_paths` row and the rows keyed by
+/// its label, then the label's sync baseline on disk (as `remove_drive` does,
+/// so a drive added again under the name does not start from the old
+/// baseline). The files in the folder and on the server are not touched.
+///
+/// Only the `sync_paths` delete and the `DROP` must succeed together: if they
+/// failed apart, the row would surface as a drive (the filters are gone) or
+/// survive with no marker left to retry. The rows keyed by the label in other
+/// tables are best-effort, so one malformed legacy table (whose own step
+/// already failed) cannot keep the pseudo-drive alive. Any leftovers there are
+/// cleared again by `remove_drive` if a drive of that name is ever removed.
+async fn drop_legacy_migration(conn: &mut SqliteConnection) -> Result<(), sqlx::Error> {
+    let has_table: Option<(String,)> = sqlx::query_as("SELECT name FROM sqlite_master WHERE type='table' AND name='migration_status'")
+        .fetch_optional(&mut *conn)
+        .await?;
+    if has_table.is_none() {
+        return Ok(());
+    }
+
+    let removed = sqlx::query("DELETE FROM sync_paths WHERE label = ?")
+        .bind(LEGACY_MIGRATION_LABEL)
+        .execute(&mut *conn)
+        .await?
+        .rows_affected();
+    sqlx::query("DROP TABLE migration_status").execute(&mut *conn).await?;
+
+    // SQLite keeps the transaction usable after a failed statement, so each
+    // of these can fail alone without undoing the two writes above.
+    for (table, column) in [
+        ("sync_intent", "drive_label"),
+        ("folder_entries_local", "label"),
+        ("sync_file_failures", "label"),
+    ] {
+        if let Err(e) = sqlx::query(&format!("DELETE FROM {table} WHERE {column} = ?"))
+            .bind(LEGACY_MIGRATION_LABEL)
+            .execute(&mut *conn)
+            .await
+        {
+            warn!(table, error = %e, "could not clear the legacy migration pseudo-drive's rows; continuing");
+        }
+    }
+    if removed > 0 {
+        info!(drives = removed, "Removed the legacy migration pseudo-drive rows");
+    }
+
+    // The baseline goes for EVERY account directory, not just the owners of
+    // the rows deleted above: `sync_paths.owner` can still be a legacy key
+    // here (`migrate_account_keys` runs after the schema), while the
+    // directories are named with the current one; and a completed migration
+    // renamed its row to `default` but left this baseline behind. No row with
+    // the label is left at this point, so no live drive owns these files.
+    // After the DB writes: if the step rolls back, a row left without its
+    // baseline starts like a new drive (uploads and downloads, deletes
+    // nothing).
+    if let Some(home) = dirs::home_dir() {
+        clear_legacy_migration_baselines(&home.join(".hippius").join("drives"));
+    }
     Ok(())
+}
+
+/// Wipe the `migration` pseudo-drive's sync baseline under every account
+/// directory in `drives_root` (`~/.hippius/drives/<account key>/<folder hash>`).
+fn clear_legacy_migration_baselines(drives_root: &std::path::Path) {
+    let Ok(accounts) = std::fs::read_dir(drives_root) else {
+        return;
+    };
+    let folder = crate::sync::mnemonic::folder_hash(LEGACY_MIGRATION_LABEL);
+    for account in accounts.flatten() {
+        if account.file_type().is_ok_and(|t| t.is_dir()) {
+            crate::sync::lifecycle::clear_sync_baseline_in(&account.path().join(&folder));
+        }
+    }
 }
 
 /// `notifications` — replaces frontend `notificationsDb.ts`, with the
@@ -1380,6 +1466,34 @@ mod tests {
         );
     }
 
+    /// A sign-in started by an earlier build left its row in the pre-PKCE
+    /// shape; the upgrade must add the verifier column and keep the row, or
+    /// that sign-in would have nothing to complete against.
+    #[tokio::test]
+    async fn pending_sign_ins_gain_a_verifier_column_and_keep_their_rows() {
+        let pool = temp_pool().await;
+        sqlx::query("CREATE TABLE oauth_pending_states (state TEXT PRIMARY KEY, provider TEXT NOT NULL, created_at_ms INTEGER NOT NULL)")
+            .execute(&pool)
+            .await
+            .expect("pre-PKCE table");
+        sqlx::query("INSERT INTO oauth_pending_states (state, provider, created_at_ms) VALUES ('s', 'google', 1)")
+            .execute(&pool)
+            .await
+            .expect("pre-PKCE row");
+
+        ensure_table_schema(&pool).await.expect("schema");
+
+        let cols = table_columns(&pool, "oauth_pending_states").await.expect("cols");
+        assert!(cols.contains("code_verifier"), "the verifier column must be added: {cols:?}");
+        let (provider, verifier): (String, Option<String>) =
+            sqlx::query_as("SELECT provider, code_verifier FROM oauth_pending_states WHERE state = 's'")
+                .fetch_one(&pool)
+                .await
+                .expect("row kept");
+        assert_eq!(provider, "google");
+        assert_eq!(verifier, None);
+    }
+
     /// Calling [`ensure_table_schema`] twice must be a no-op on the second
     /// invocation. Startup can call it multiple times (splash screen,
     /// session restore), so idempotency is load-bearing.
@@ -1863,5 +1977,147 @@ mod tests {
             .expect("read the unset row");
         assert_eq!(set, Some(4242), "a written backfill timestamp must round-trip");
         assert_eq!(unset, None, "an unwritten backfill timestamp must read back NULL");
+    }
+
+    /// The first launch after the S3 migration was removed (#976) takes out
+    /// the `migration` pseudo-drive's rows and baseline and drops
+    /// `migration_status`; later launches leave a drive of that name alone.
+    #[tokio::test]
+    #[expect(
+        clippy::await_holding_lock,
+        reason = "HOME_LOCK guards $HOME against other test threads; the current-thread runtime cannot interleave"
+    )]
+    async fn the_legacy_migration_pseudo_drive_is_removed_once() {
+        let tmp = tempfile::TempDir::new().expect("tempdir");
+        let _home = crate::test_helpers::set_test_home(tmp.path());
+
+        let pool = temp_pool().await;
+        ensure_table_schema(&pool).await.expect("schema");
+        // What an install from before the removal has: the table, and a
+        // pseudo-drive row beside an ordinary drive, with rows keyed by its
+        // label and a sync baseline on disk.
+        sqlx::query("CREATE TABLE migration_status (account_id TEXT PRIMARY KEY, status TEXT NOT NULL DEFAULT 'in_progress')")
+            .execute(&pool)
+            .await
+            .expect("legacy table");
+        let account = "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY";
+        let owner = crate::auth::account_key::account_key(account);
+        // The pseudo-drive row still carries the legacy owner key: the
+        // cleanup runs before `migrate_account_keys`, while the drive
+        // directories are named with the current key.
+        let legacy_owner = crate::auth::account_key::account_key_legacy(account);
+        for label in ["migration", "photos"] {
+            let row_owner = if label == "migration" { &legacy_owner } else { &owner };
+            sqlx::query("INSERT INTO sync_paths (owner, path, type, label, timestamp) VALUES (?, ?, 'folder', ?, 0)")
+                .bind(row_owner)
+                .bind(format!("/tmp/{label}"))
+                .bind(label)
+                .execute(&pool)
+                .await
+                .expect("seed sync_paths");
+            sqlx::query("INSERT INTO folder_entries_local (owner, label, relative_path) VALUES (?, ?, 'a')")
+                .bind(&owner)
+                .bind(label)
+                .execute(&pool)
+                .await
+                .expect("seed folder_entries_local");
+            sqlx::query("INSERT INTO sync_intent (account_id, drive_label, relative_path, size_bytes, added_at_ms) VALUES (?, ?, 'a', 1, 0)")
+                .bind(account)
+                .bind(label)
+                .execute(&pool)
+                .await
+                .expect("seed sync_intent");
+        }
+        let mig_dir = crate::sync::mnemonic::config_dir_for_folder(account, "migration").expect("dir");
+        let photos_dir = crate::sync::mnemonic::config_dir_for_folder(account, "photos").expect("dir");
+        for dir in [&mig_dir, &photos_dir] {
+            std::fs::create_dir_all(dir).expect("mkdir");
+            std::fs::write(dir.join("sync_state.json"), "{}").expect("baseline");
+            std::fs::write(dir.join("enc_mnemonic.json"), "{}").expect("seal");
+        }
+
+        ensure_table_schema(&pool).await.expect("schema after upgrade");
+
+        let labels: Vec<String> = sqlx::query_scalar("SELECT label FROM sync_paths ORDER BY label")
+            .fetch_all(&pool)
+            .await
+            .expect("labels");
+        assert_eq!(labels, vec!["photos".to_string()], "only the pseudo-drive row goes");
+        for (table, column) in [("folder_entries_local", "label"), ("sync_intent", "drive_label")] {
+            let left: Vec<String> = sqlx::query_scalar(&format!("SELECT {column} FROM {table}"))
+                .fetch_all(&pool)
+                .await
+                .expect("rows");
+            assert_eq!(left, vec!["photos".to_string()], "{table} keeps only the ordinary drive's rows");
+        }
+        let table: Option<(String,)> = sqlx::query_as("SELECT name FROM sqlite_master WHERE type='table' AND name='migration_status'")
+            .fetch_optional(&pool)
+            .await
+            .expect("probe");
+        assert!(table.is_none(), "migration_status is dropped");
+        assert!(!mig_dir.join("sync_state.json").exists(), "the pseudo-drive's baseline is wiped");
+        assert!(mig_dir.join("enc_mnemonic.json").exists(), "only the baseline goes, not the folder seal");
+        assert!(photos_dir.join("sync_state.json").exists(), "another drive's baseline is untouched");
+
+        // A drive the user later names "migration" is an ordinary drive:
+        // the table is gone, so no later launch removes it.
+        sqlx::query("INSERT INTO sync_paths (owner, path, type, label, timestamp) VALUES (?, '/tmp/m', 'folder', 'migration', 0)")
+            .bind(&owner)
+            .execute(&pool)
+            .await
+            .expect("re-add");
+        std::fs::write(mig_dir.join("sync_state.json"), "{}").expect("new baseline");
+        ensure_table_schema(&pool).await.expect("schema on a later launch");
+        let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM sync_paths WHERE label = 'migration'")
+            .fetch_one(&pool)
+            .await
+            .expect("count");
+        assert_eq!(count, 1, "a later launch keeps a drive named migration");
+        assert!(mig_dir.join("sync_state.json").exists(), "and its baseline");
+    }
+
+    /// One malformed side table must not keep the pseudo-drive: the
+    /// `sync_paths` row and the marker go even when a label-keyed table
+    /// cannot be cleaned (its own step has already failed).
+    #[tokio::test]
+    #[expect(
+        clippy::await_holding_lock,
+        reason = "HOME_LOCK guards $HOME against other test threads; the current-thread runtime cannot interleave"
+    )]
+    async fn a_malformed_side_table_does_not_keep_the_pseudo_drive() {
+        // The cleanup walks `~/.hippius/drives`: never the real one.
+        let tmp = tempfile::TempDir::new().expect("tempdir");
+        let _home = crate::test_helpers::set_test_home(tmp.path());
+        let pool = temp_pool().await;
+        ensure_table_schema(&pool).await.expect("schema");
+        sqlx::query("CREATE TABLE migration_status (account_id TEXT PRIMARY KEY)")
+            .execute(&pool)
+            .await
+            .expect("legacy table");
+        sqlx::query("INSERT INTO sync_paths (owner, path, type, label, timestamp) VALUES ('o', '/tmp/m', 'folder', 'migration', 0)")
+            .execute(&pool)
+            .await
+            .expect("seed");
+        // A legacy shape with no `label` column: the DELETE on it fails.
+        sqlx::query("DROP TABLE sync_file_failures").execute(&pool).await.expect("drop");
+        sqlx::query("CREATE TABLE sync_file_failures (owner TEXT)")
+            .execute(&pool)
+            .await
+            .expect("malformed");
+
+        // The malformed table's own step may fail and be reported; the
+        // cleanup step must still commit.
+        let _ = ensure_table_schema(&pool).await;
+
+        let left: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM sync_paths WHERE label = 'migration'")
+            .fetch_one(&pool)
+            .await
+            .expect("count");
+        assert_eq!(left, 0, "the pseudo-drive row goes despite the bad side table");
+        let table: Option<(String,)> = sqlx::query_as("SELECT name FROM sqlite_master WHERE type='table' AND name='migration_status'")
+            .fetch_optional(&pool)
+            .await
+            .expect("probe");
+        assert!(table.is_none(), "and the marker is dropped, so it does not run again");
     }
 }

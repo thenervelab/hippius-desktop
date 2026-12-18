@@ -744,7 +744,11 @@ fn a_remote_upload_names_its_drive_before_the_storage_gate() {
 #[test]
 fn a_local_upload_names_its_drive_before_the_storage_gate() {
     let src = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/sync/fileops/files/add.rs")).expect("read add.rs");
-    for sig in ["pub async fn add_file(", "pub async fn add_folder(", "pub async fn add_files("] {
+    for sig in [
+        "pub async fn add_file<R: tauri::Runtime>(",
+        "pub async fn add_folder<R: tauri::Runtime>(",
+        "pub async fn add_files<R: tauri::Runtime>(",
+    ] {
         let body = fn_body(&src, sig);
         let resolved = body.find("member_drive_for_sync_path").unwrap_or(usize::MAX);
         let gated = body.find("require_eligible_for_drive").unwrap_or(0);
@@ -763,7 +767,7 @@ fn a_local_upload_names_its_drive_before_the_storage_gate() {
 #[test]
 fn the_file_upload_command_goes_through_its_inner() {
     let src = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/sync/fileops/remote_upload.rs")).expect("read remote_upload.rs");
-    let command = fn_body(&src, "pub async fn upload_files_to_remote_folder(");
+    let command = fn_body(&src, "pub async fn upload_files_to_remote_folder<R: tauri::Runtime>(");
     assert!(
         command.contains("upload_files_to_remote_folder_inner("),
         "the command must delegate to its inner"

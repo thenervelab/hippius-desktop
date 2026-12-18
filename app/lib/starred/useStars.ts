@@ -14,7 +14,7 @@ import { queryClientAtom } from "jotai-tanstack-query";
 import { toast } from "sonner";
 
 import type { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
-import { useWalletAuth } from "@/app/lib/wallet-auth-context";
+import { useAccountAddress } from "@/app/lib/hooks/useAccountAddress";
 import { notifyFilesMutated } from "@/app/lib/utils/fileMutationEvents";
 import { tauriErrorMessage } from "@/lib/utils/dispatchTauriError";
 import {
@@ -54,18 +54,9 @@ export const starTogglesAtom = atom<{ account: string | null; toggles: Record<st
   toggles: {},
 });
 
-/** The signed-in account, or null where no account provider is mounted. */
-function useAccount(): string | null {
-  try {
-    return useWalletAuth().polkadotAddress;
-  } catch {
-    return null;
-  }
-}
-
 /** The Starred listing for this account, shared by the page and every star mark. */
 export function useStarredListing() {
-  const account = useAccount();
+  const account = useAccountAddress();
   const queryClient = useAtomValue(queryClientAtom);
   return useQuery<StarredListing>(
     {
@@ -95,7 +86,7 @@ function uniqueLabels(labels: Iterable<string | null | undefined>): string[] {
  * drive labels on screen, so their scopes are fetched once and shared.
  */
 export function useStars(labels: Iterable<string | null | undefined> = []) {
-  const account = useAccount();
+  const account = useAccountAddress();
   const queryClient = useAtomValue(queryClientAtom);
   const [state, setState] = useAtom(starTogglesAtom);
   const toggles = useMemo(

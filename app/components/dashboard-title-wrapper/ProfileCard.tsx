@@ -1,37 +1,26 @@
 "use client";
-import React, { useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
+import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import { useWalletAuth } from "@/lib/wallet-auth-context";
 import dynamic from "next/dynamic";
 import { openAppLink } from "@/app/lib/utils/links";
 import cn from "@/app/lib/utils/cn";
-import { Icons } from "../ui";
 import BoxSimple from "../ui/icons/BoxSimple";
 import MiddleTruncate from "../ui/MiddleTruncate";
-import {
-  ChevronDown,
-  Setting,
-  Logout,
-  TrendUp,
-  Copy,
-  Check,
-  Star,
-  Google,
-  Github,
-  Apple,
-  WalletMinimal,
-} from "@/components/ui/icons";
-import { Monitor, Moon, Sun } from "lucide-react";
+import { Setting, Logout, TrendUp, Star } from "@/components/ui/icons";
+import { ChevronsUpDown, Globe, Monitor, Moon, Sun } from "lucide-react";
+import { DRIVE_ORIGIN } from "@/app/lib/driveOrigin";
 import { useAppTheme } from "@/app/lib/theme-context";
 import { THEME_OPTIONS, type ThemePreference } from "@/app/lib/theme";
-import { resolveAccountIdentity } from "./accountIdentity";
+import { accountMenuHeadName, resolveAccountIdentity } from "./accountIdentity";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
+  MENU_ITEM_DESTRUCTIVE_CLASS,
 } from "@/components/ui/dropdown-menu";
 import {
   updateDialogOpenAtom,
@@ -41,6 +30,15 @@ import { openChannelDialog } from "@/app/components/updater/releaseChannelStore"
 import { currentReleaseChannel, type ReleaseChannel } from "@/lib/tauri/updates";
 
 const Avatar = dynamic(() => import("boring-avatars"), { ssr: false });
+
+/** The account menu's link to the Drive web app. "Drive" in menus, as on the web. */
+export const OPEN_DRIVE_WEB_LABEL = "Open Drive on the web";
+
+/**
+ * The account menu's rows, spaced as the Drive web app's: 32px tall, 12px
+ * in, 8px between the icon and the label.
+ */
+const ACCOUNT_MENU_ITEM_CLASS = "h-8 gap-2 px-3 py-1.5";
 
 interface ProfileCardProps {
   collapsed?: boolean;
@@ -53,7 +51,7 @@ interface ProfileCardProps {
 /**
  * Light, dark and system, in the account menu.
  *
- * The switch lived only in Settings -> Appearance, which is two clicks and a
+ * The switch lived only in Settings -> General, which is two clicks and a
  * page away from wherever somebody notices the theme is wrong. It stays there
  * too: this is the same preference read through the same context, not a
  * second one, so the two can never disagree.
@@ -62,8 +60,8 @@ interface ProfileCardProps {
  * states and a toggle can only offer two. "System" is the default and the one
  * a toggle would quietly destroy the moment it was touched.
  *
- * It sits directly above the address, so the menu reads settings-first and
- * the destructive item stays last.
+ * It sits right under who is signed in and above Settings, as in the Drive
+ * web app's menu.
  */
 const THEME_ICON: Record<ThemePreference, typeof Sun> = {
   light: Sun,
@@ -88,12 +86,12 @@ export const ThemeMenuRow: React.FC = () => {
     <div
       role="radiogroup"
       aria-label="Theme"
-      className="flex items-center gap-1 px-3 py-1.5"
+      className="flex h-8 items-center gap-1 pl-3 pr-1"
     >
-      <span className="flex-1 font-geist text-[13px] font-medium leading-4 tracking-[-0.26px] text-[#52525c] dark:text-[#a3a3a3]">
+      <span className="flex-1 text-[14px] font-medium leading-[18px] tracking-[-0.28px] text-drive-text-menu">
         Theme
       </span>
-      <span className="flex items-center gap-0.5 rounded-[8px] bg-[#f1f1f1] p-0.5 dark:bg-[#2c2c2c]">
+      <span className="flex items-center gap-0.5 rounded-[8px] bg-drive-shell p-0.5">
         {THEME_OPTIONS.map((option) => {
           const Icon = THEME_ICON[option.value];
           const selected = ready && themePreference === option.value;
@@ -110,8 +108,8 @@ export const ThemeMenuRow: React.FC = () => {
               className={cn(
                 "flex size-6 items-center justify-center rounded-[6px] transition-colors",
                 selected
-                  ? "bg-white text-[#3f3f46] shadow-[0px_1px_2px_0px_rgba(0,0,0,0.08)] dark:bg-[#1e1e1e] dark:text-white"
-                  : "text-[#52525c] hover:text-[#3f3f46] dark:text-[#a3a3a3] dark:hover:text-white",
+                  ? "bg-drive-surface text-drive-text shadow-[0px_1px_2px_0px_rgba(0,0,0,0.08)] dark:bg-drive-nav-active"
+                  : "text-drive-text-account hover:text-drive-text",
               )}
             >
               <Icon className="size-3.5" />
@@ -134,12 +132,6 @@ const ProfileCard: React.FC<ProfileCardProps> = ({
   const [channel, setChannel] = useState<ReleaseChannel | null>(null);
   const router = useRouter();
 
-  // Copy-address feedback: the menu item's icon cross-fades into a green check
-  // for ~2s. Kept in state (not just a toast) so the result shows inline in the
-  // still-open menu — the address itself is no longer displayed in the menu.
-  const [copied, setCopied] = useState(false);
-  const copyResetRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
   useEffect(() => {
     let cancelled = false;
     currentReleaseChannel()
@@ -154,84 +146,20 @@ const ProfileCard: React.FC<ProfileCardProps> = ({
     };
   }, []);
 
-  // Clear a pending reset if the card unmounts mid-animation.
-  useEffect(
-    () => () => {
-      if (copyResetRef.current) clearTimeout(copyResetRef.current);
-    },
-    [],
-  );
-
   // Prefer OAuth substrate address; fall back to locally-derived address for mnemonic logins.
   const displayAddress =
     oauthSession?.substrateAddress || polkadotAddress || null;
 
-  // Who the account belongs to, resolved the same way the console
-  // resolves it — the sign-in identity leads and the SS58 moves to its own
-  // row, because users were mistaking the address for a deposit address.
+  // Who the account belongs to, resolved the same way the Drive web app
+  // resolves it: the sign-in identity leads, because users were mistaking
+  // the address for a deposit address.
   const identity = resolveAccountIdentity(oauthSession, displayAddress ?? "");
-  const { truncatedAddress } = identity;
-  const ProviderIcon =
-    oauthSession?.provider === "google"
-      ? Google
-      : oauthSession?.provider === "github"
-        ? Github
-        : oauthSession?.provider === "apple"
-          ? Apple
-          : null;
+  const headName = accountMenuHeadName(identity);
 
-  // Mark copied + schedule the 2s reset (shared by both copy paths).
-  const markCopied = () => {
-    setCopied(true);
-    if (copyResetRef.current) clearTimeout(copyResetRef.current);
-    copyResetRef.current = setTimeout(() => setCopied(false), 2000);
-  };
-
-  // Copy the address from inside the menu. preventDefault stops Radix closing
-  // the menu on select so the Copy→Check swap stays visible. Falls back to a
-  // temporary <textarea> where the async clipboard API isn't available.
-  const handleCopyAddress = (e: Event) => {
-    e.preventDefault();
-    if (!displayAddress) return;
-
-    if (navigator.clipboard?.writeText) {
-      navigator.clipboard
-        .writeText(displayAddress)
-        .then(markCopied)
-        .catch((err) => {
-          console.error(err);
-          toast.error("Failed to copy");
-        });
-      return;
-    }
-
-    const ta = document.createElement("textarea");
-    ta.value = displayAddress;
-    ta.style.position = "fixed";
-    ta.style.left = "-999999px";
-    document.body.appendChild(ta);
-    ta.select();
-    try {
-      document.execCommand("copy");
-      markCopied();
-    } catch (err) {
-      console.error(err);
-      toast.error("Failed to copy");
-    } finally {
-      ta.remove();
-    }
-  };
-
-  // Open the account page on the Hipstats explorer.
-  const openHipstatsAccount = async () => {
-    const accountPageUrl = `https://hipstats.com/accounts/${displayAddress}`;
-
-    try {
-      await openAppLink(accountPageUrl);
-    } catch (error) {
-      console.error("Failed to open account page:", error);
-      toast.error("Failed to open account page");
-    }
+  // The Drive web app this build belongs with (staging builds open the
+  // staging Drive), in the browser.
+  const handleOpenDriveWeb = () => {
+    void openAppLink(DRIVE_ORIGIN);
   };
 
   const handleOpenUpdate = () => {
@@ -243,7 +171,7 @@ const ProfileCard: React.FC<ProfileCardProps> = ({
   };
 
   const handleOpenSettings = () => {
-    router.push("/settings?section=sync");
+    router.push("/settings");
   };
 
   const handleSignOut = () => {
@@ -265,10 +193,9 @@ const ProfileCard: React.FC<ProfileCardProps> = ({
     </span>
   );
 
-  // Shared avatar + address + block-number block. The chevron, when present,
-  // sits on the address line itself so it aligns with the address rather than
-  // floating in the vertical centre of the two-line card.
-  const renderIdentity = (withChevron: boolean) => (
+  // Shared name + account-number block. The up/down chevron sits beside it,
+  // centred on the row (Figma), not on the name line.
+  const renderIdentity = () => (
     // relative: paint above the trigger's hover layer (see avatarNode).
     // overflow-hidden: the trigger itself must stay overflow-visible (it
     // would clip the hover layer), so text clipping lives here instead.
@@ -286,11 +213,8 @@ const ProfileCard: React.FC<ProfileCardProps> = ({
             count cannot know the window, the zoom or the font. */}
         <MiddleTruncate
           text={identity.primary}
-          className="text-sm font-medium font-inter leading-none text-zinc-800 dark:text-grey-light-600 tracking-[-0.4px] text-left"
+          className="text-sm font-medium font-inter leading-[18px] text-zinc-800 dark:text-grey-light-600 tracking-[-0.4px] text-left"
         />
-        {withChevron && (
-          <ChevronDown className="size-[12px] shrink-0 text-black-700/60 dark:text-grey-light-300/60 transition-transform duration-200 group-data-[state=open]:rotate-180" />
-        )}
       </span>
       {/* The address, under the sign-in identity — the console's layout.
           It used to carry the chain's block height, which said nothing
@@ -298,7 +222,7 @@ const ProfileCard: React.FC<ProfileCardProps> = ({
           height is gone rather than relocated: it is a node-health
           reading, not an account fact, and this card answers "who am I
           signed in as". */}
-      <span className="flex items-center gap-1 mt-1 w-full min-w-0">
+      <span className="flex items-center gap-1 w-full min-w-0">
         <BoxSimple className="size-[13px] text-black-700 dark:text-grey-light-600 flex-shrink-0" />
         <MiddleTruncate
           text={identity.address}
@@ -307,16 +231,6 @@ const ProfileCard: React.FC<ProfileCardProps> = ({
         />
       </span>
     </span>
-  );
-
-  const menuItemClass = cn(
-    "h-8 rounded-[8px] px-3 py-1.5 gap-2 cursor-pointer",
-    "text-[14px] font-medium leading-4 tracking-[-0.4px]",
-    // Radix toggles the highlighted item via data-highlighted (mouse AND
-    // keyboard), not :hover — the base item's hover:bg only coincidentally
-    // works. Style the real attribute so the highlight shows in both themes.
-    "text-[#52525c] data-[highlighted]:!text-grey-10 data-[highlighted]:!bg-[#e9e9e9]",
-    "dark:text-[#a3a3a3] dark:data-[highlighted]:!text-white dark:data-[highlighted]:!bg-[#2c2c2c]",
   );
 
   return (
@@ -364,8 +278,8 @@ const ProfileCard: React.FC<ProfileCardProps> = ({
             {!collapsed && (
               // Glass pill matching the nav links' surface (NavItem:
               // hover:bg-white/30 dark:hover:bg-white/10), spanning the full
-              // 44px row and 10px past the content on both sides (the links'
-              // p-[10px] inset) — within the footer's px-6 gutters. Out of
+              // 44px row and 6px past the content on both sides, within the
+              // footer's px-3 gutters. Out of
               // flow, so the row's gap and metrics ignore it. It deliberately
               // KEEPS pointer events: as a child of the trigger, hovering or
               // clicking the pill's bleed makes the button itself :hover /
@@ -374,14 +288,21 @@ const ProfileCard: React.FC<ProfileCardProps> = ({
               <span
                 aria-hidden
                 className={cn(
-                  "absolute -inset-x-[10px] inset-y-0 rounded-[6px] transition-colors duration-200",
+                  "absolute -inset-x-1.5 inset-y-0 rounded-lg transition-colors duration-200",
                   "group-hover:bg-white/30 group-focus-visible:bg-white/30 group-data-[state=open]:bg-white/30",
                   "dark:group-hover:bg-white/10 dark:group-focus-visible:bg-white/10 dark:group-data-[state=open]:bg-white/10",
                 )}
               />
             )}
             {avatarNode}
-            {!collapsed && renderIdentity(true)}
+            {!collapsed && renderIdentity()}
+            {!collapsed && (
+              <ChevronsUpDown
+                aria-hidden
+                className="relative mr-2.5 size-4 shrink-0 text-drive-text-stat"
+                strokeWidth={2}
+              />
+            )}
           </button>
         </DropdownMenuTrigger>
       </div>
@@ -391,152 +312,85 @@ const ProfileCard: React.FC<ProfileCardProps> = ({
         side="top"
         sideOffset={8}
         className={cn(
-          "w-[200px] rounded-[8px] border border-grey-dark-100 bg-white p-1 z-[1100]",
-          // Match the menu to the trigger row (avatar + address + block +
-          // chevron) via Radix's measured trigger width. Collapsed, the trigger
-          // is just the avatar, so fall back to a fixed width that fits the items.
-          // A minimum rather than the trigger's width: the header's name +
-          // provider badge and the address row are both wider than the
-          // collapsed rail, and matching the trigger clipped them.
+          // The Drive web app's account menu: 3px in from its edge, 32px rows.
+          "gap-0.5 rounded-lg p-[3px]",
+          // Match the menu to the trigger row via Radix's measured width, with
+          // a floor: the head's name and email are wider than the collapsed
+          // rail, and matching it clipped them.
           collapsed
             ? "w-[248px]"
-            : "min-w-[248px] w-[max(248px,var(--radix-dropdown-menu-trigger-width))]",
-          "shadow-[0_4px_24px_0_rgba(0,0,0,0.08)]",
-          "dark:border-[#313131] dark:bg-[#161616]",
+            : "w-[max(248px,var(--radix-dropdown-menu-trigger-width))]",
         )}
       >
-        {/* Who the account belongs to. Only for an account that HAS a
-            sign-in identity — a mnemonic account would show its address
-            twice, once here and once on the row below. */}
-        {identity.isOAuthAccount && (
-          <>
-            <div className="flex items-center gap-2 px-3 pb-2 pt-2">
-              <span className="flex shrink-0 overflow-hidden rounded-full">
-                <Avatar
-                  colors={["#D3DFF8", "#183E91", "#3167DE", "#A6F4C5"]}
-                  name={displayAddress}
-                  size={32}
-                  variant="pixel"
-                />
-              </span>
-              <span className="flex min-w-0 flex-1 flex-col">
-                <span className="flex items-center gap-2">
-                  <MiddleTruncate
-                    text={identity.menuName}
-                    className="flex-1 font-geist text-[13px] font-medium leading-[1.2] tracking-[-0.28px] text-grey-10 dark:text-white"
-                  />
-                  {identity.providerLabel && (
-                    <span className="flex shrink-0 items-center gap-1 rounded-full border border-[#e3e3e3] bg-[#f5f5f5] px-1.5 py-0.5 dark:border-[#313131] dark:bg-[#222222]">
-                      {/* GitHub and Apple are monochrome marks drawn in
-                          currentColor, so they need a colour to stand out
-                          on the badge; Google is multicolour and ignores
-                          it. */}
-                      {ProviderIcon && (
-                        <ProviderIcon className="size-3 shrink-0 text-grey-10 dark:text-white" />
-                      )}
-                      <span className="font-geist text-[10px] font-medium leading-none text-[#52525c] dark:text-[#a3a3a3]">
-                        {identity.providerLabel}
-                      </span>
-                    </span>
-                  )}
-                </span>
-                {identity.menuEmail && (
-                  <MiddleTruncate
-                    text={identity.menuEmail}
-                    kind="email"
-                    className="mt-0.5 font-geist text-[11px] font-medium leading-4 tracking-[-0.2px] text-[#52525c] dark:text-[#a3a3a3]"
-                  />
-                )}
-              </span>
-            </div>
-            <div className="mx-1 mb-1 h-px bg-[#e3e3e3] dark:bg-[#313131]" />
-          </>
-        )}
-
-        <ThemeMenuRow />
-        <div className="mx-1 my-1 h-px bg-[#e3e3e3] dark:bg-[#313131]" />
-
-        {/* The address IS the row: wallet mark → address → copy/check.
-            Clicking anywhere on it copies the full SS58, and the handler
-            preventDefaults so the menu stays open for the crossfade. It
-            replaces the old "Copy address" label, which named the action
-            without ever showing what would be copied. */}
-        <DropdownMenuItem
-          onSelect={handleCopyAddress}
-          aria-label={`Copy ${truncatedAddress} wallet address`}
-          className={menuItemClass}
+        {/* Who is signed in, as in the Drive web app: one 32px row, the
+            avatar, the name and the email under it. Never the address: an
+            account with no name or email says what kind of account it is,
+            and the address is in Settings, Security, with Copy. */}
+        <div
+          data-testid="account-menu-identity"
+          className="mb-1.5 flex h-8 items-center gap-2 px-2.5"
         >
-          <WalletMinimal className="size-4 shrink-0" />
-          {copied ? (
-            <span className="min-w-0 flex-1 truncate text-left font-geist">Copied!</span>
-          ) : (
-            <MiddleTruncate
-              text={identity.address}
-              kind="address"
-              // The item's aria-label already names the address.
-              srText={false}
-              className="flex-1 text-left font-geist"
-            />
-          )}
-          <span className="relative size-4 shrink-0">
-            <Copy
-              className={cn(
-                "absolute inset-0 size-4 transition-all duration-200 ease-out",
-                copied ? "scale-50 opacity-0" : "scale-100 opacity-100",
-              )}
-            />
-            <Check
-              className={cn(
-                "absolute inset-0 size-4 text-emerald-500 dark:text-emerald-400 transition-all duration-200 ease-out",
-                copied ? "scale-100 opacity-100" : "scale-50 opacity-0",
-              )}
+          <span className="flex shrink-0 overflow-hidden rounded-full">
+            <Avatar
+              colors={["#D3DFF8", "#183E91", "#3167DE", "#A6F4C5"]}
+              name={displayAddress}
+              size={26}
+              variant="pixel"
             />
           </span>
+          <span className="flex min-w-0 flex-1 flex-col">
+            <MiddleTruncate
+              text={headName}
+              className="text-[12px] font-normal leading-[1.109] tracking-[-0.24px] text-drive-text"
+            />
+            {identity.menuEmail && (
+              <MiddleTruncate
+                text={identity.menuEmail}
+                kind="email"
+                className="text-[9px] font-medium leading-[13px] tracking-[-0.18px] text-drive-text-muted"
+              />
+            )}
+          </span>
+        </div>
+
+        <ThemeMenuRow />
+
+        {/* Settings, then the other place your Drive opens, as the Drive web
+            app has Settings, then the desktop app. */}
+        <DropdownMenuItem onSelect={handleOpenSettings} className={ACCOUNT_MENU_ITEM_CLASS}>
+          <Setting className="size-4 shrink-0" />
+          <span>Settings</span>
         </DropdownMenuItem>
 
-        <DropdownMenuItem
-          onSelect={() => void openHipstatsAccount()}
-          className={menuItemClass}
-        >
-          <Icons.Send className="size-4 shrink-0" />
-          <span>View on Hipstats</span>
+        <DropdownMenuItem onSelect={handleOpenDriveWeb} className={ACCOUNT_MENU_ITEM_CLASS}>
+          <Globe className="size-4 shrink-0" />
+          <span>{OPEN_DRIVE_WEB_LABEL}</span>
         </DropdownMenuItem>
 
-        <DropdownMenuItem onSelect={handleOpenUpdate} className={menuItemClass}>
+        {/* The desktop's own: updates, and the beta lane. */}
+        <DropdownMenuItem onSelect={handleOpenUpdate} className={ACCOUNT_MENU_ITEM_CLASS}>
           <TrendUp className="size-4 shrink-0" />
-          <span>Update App</span>
+          <span>Check for updates</span>
         </DropdownMenuItem>
 
         {/* Hidden on the internal lane, which cannot switch: it publishes no
             manifest, so there is nothing to install in either direction. */}
         {channel !== null && channel !== "staging" && (
-          <DropdownMenuItem
-            onSelect={handleExploreBeta}
-            className={menuItemClass}
-          >
+          <DropdownMenuItem onSelect={handleExploreBeta} className={ACCOUNT_MENU_ITEM_CLASS}>
             <Star className="size-4 shrink-0" />
             {/* Label names what the item DOES, so it never claims to join a
                 channel the user is already on. */}
-            <span>{channel === "beta" ? "Leave Beta" : "Explore Beta"}</span>
+            <span>{channel === "beta" ? "Leave beta" : "Explore beta"}</span>
           </DropdownMenuItem>
         )}
 
-        <DropdownMenuItem onSelect={handleOpenSettings} className={menuItemClass}>
-          <Setting className="size-4 shrink-0" />
-          <span>Settings</span>
-        </DropdownMenuItem>
-
+        <DropdownMenuSeparator />
         <DropdownMenuItem
           onSelect={handleSignOut}
-          className={cn(
-            "h-8 rounded-[8px] px-3 py-1.5 gap-2 cursor-pointer",
-            "text-[14px] font-medium leading-4 tracking-[-0.4px]",
-            "!text-[#fc7d73] data-[highlighted]:!text-[#fc7d73] data-[highlighted]:!bg-[#e9e9e9]",
-            "dark:data-[highlighted]:!bg-[#2c2c2c]",
-          )}
+          className={cn(ACCOUNT_MENU_ITEM_CLASS, MENU_ITEM_DESTRUCTIVE_CLASS)}
         >
           <Logout className="size-4 shrink-0" />
-          <span>Log out</span>
+          <span>Log Out</span>
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

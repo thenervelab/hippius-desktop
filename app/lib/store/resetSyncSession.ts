@@ -16,7 +16,7 @@ import {
 } from "@/lib/global-atoms/unpinAtoms";
 
 /**
- * Reset every session-scoped sync atom to its initial value (upstream F17/F18).
+ * Reset every session-scoped sync atom to its initial value.
  *
  * These atoms live in the module-level `appStore`, which is mounted ABOVE the
  * auth boundary. Logout is a client navigation, not a page reload, so
@@ -29,7 +29,7 @@ import {
  * `driveStatusesLoadedAtom` is reset to `false` specifically so
  * `hasConfiguredDrivesAtom` returns to its cold-start state instead of
  * evaluating against the previous account's stale (or empty) map before the
- * new account's `get_all_drive_statuses` fetch resolves (the F18 stale-map bug).
+ * new account's `get_all_drive_statuses` fetch resolves.
  *
  * Call on logout and on a boot-time "not authenticated" restore.
  */

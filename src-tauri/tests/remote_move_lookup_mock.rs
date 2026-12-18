@@ -87,6 +87,7 @@ async fn start(mock: Mock) -> HcfsClient {
         bearer_token: "token".into(),
         accept_invalid_certs: true,
         billing_bypass_token: None,
+        edge_ci_secret: None,
         ss58_address: OWNER.into(),
         folder_hash: HASH.into(),
         shared_drive_member: false,

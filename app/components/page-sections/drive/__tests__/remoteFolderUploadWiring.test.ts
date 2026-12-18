@@ -10,31 +10,17 @@ const readCode = (rel: string) =>
     .replace(/^\s*\/\/.*$/gm, "");
 
 describe("uploading a folder into a drive that is not synced here", () => {
-  const header = readCode("../DriveHeader.tsx");
+  const content = readCode("../DriveContent.tsx");
 
-  // The view already offered New Folder and Upload File, so a folder was
-  // the one thing that could be created here but not brought in.
-  it("the remote toolbar offers all three", () => {
-    for (const control of [
-      "RemoteNewFolderButton",
-      "RemoteFolderUploadButton",
-      "RemoteUploadButton",
-    ]) {
-      expect(header).toContain(control);
-    }
+  // New folder, a file and a folder: the New menus and the right-click menu
+  // both run what the page registers, so this is the one place it is wired.
+  it("the page registers all three for the open folder", () => {
+    expect(content).toContain("useRemoteFileUpload");
+    expect(content).toContain("useRemoteFolderUpload");
+    expect(content).toContain("newFolderTarget,");
   });
 
-  // The pick/upload sequence moved into `useRemoteUploadActions` so the
-  // right-click menu runs the SAME action as this button — a browsed
-  // drive's menu previously had nothing but New Folder in it. These pin
-  // the behaviour where it now lives.
-  const button = readCode("../RemoteFolderUploadButton.tsx");
   const action = readCode("../../../../lib/hooks/useRemoteUploadActions.ts");
-
-  it("the button delegates rather than keeping its own copy", () => {
-    expect(button).toContain("useRemoteFolderUpload");
-    expect(button).not.toContain("openSelection");
-  });
 
   // A folder, not files: picking files here would silently upload the
   // wrong thing.

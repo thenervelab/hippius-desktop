@@ -11,6 +11,7 @@ import {
   type DropRow,
 } from "@/app/lib/drive-move/dropTarget";
 import { useDriveMove, type MoveDragData, type MoveDropData } from "./DriveMoveProvider";
+import { OS_DROP_FOLDER_ATTR } from "@/app/lib/drive/osDrop";
 
 /** How a drop target looks while something is dragged over it. */
 export type DropState = "valid" | "invalid" | null;
@@ -20,6 +21,8 @@ export type DropGroupRole = "target" | "member" | null;
 
 const VALID_CLASS = "!bg-primary-60/10 outline outline-1 -outline-offset-1 outline-primary-50";
 const MEMBER_CLASS = "!bg-primary-60/10";
+/** The same tint for a table row, which paints its fill on its cells (`fileTableStyles.ts`). */
+const ROW_TINT = "![--row-fill:rgb(var(--primary-60)/0.1)]";
 
 /** Classes for a drop target, from the existing accent and hover tokens. */
 export function dropStateClass(state: DropState): string | undefined {
@@ -35,8 +38,8 @@ export function dropStateClass(state: DropState): string | undefined {
  * not-allowed cursor.
  */
 export function rowDropClass(state: DropState, role: DropGroupRole): string | undefined {
-  if (role === "target") return VALID_CLASS;
-  if (role === "member") return MEMBER_CLASS;
+  if (role === "target") return `${VALID_CLASS} ${ROW_TINT}`;
+  if (role === "member") return `${MEMBER_CLASS} ${ROW_TINT}`;
   return state === "invalid" ? "cursor-not-allowed" : undefined;
 }
 
@@ -120,13 +123,17 @@ export function useMoveRow(file: FormattedUserFile, currentFolder: string, optio
   // it focusable and announces it to the keyboard sensor.
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const { role: _role, ...attributes } = drag.attributes;
+  // A folder inside a drive takes files dragged in from the computer
+  // (`OsDropHost` finds it by this).
+  const osDrop = move && item.isFolder && !options?.disabled ? { [OS_DROP_FOLDER_ATTR]: item.path } : {};
   const dragProps = canDrag
     ? {
         ...attributes,
         ...drag.listeners,
+        ...osDrop,
         onDragStart: (event: React.DragEvent) => event.preventDefault(),
       }
-    : { onDragStart: (event: React.DragEvent) => event.preventDefault() };
+    : { ...osDrop, onDragStart: (event: React.DragEvent) => event.preventDefault() };
 
   return {
     setRef,
