@@ -516,6 +516,26 @@ fn the_link_is_made_from_the_capture_before_it_is_placed() {
 /// the two never share the connection. A link that was handed out and then
 /// failed is never minted again behind the user's back, and the card keeps
 /// saying it won't open.
+/// A capture's link never leaves the app without its key: the browser, the
+/// clipboard and the card only ever get a link whose fragment holds it, and
+/// both ways a minted link comes back (offered early, or returned) check it.
+#[test]
+fn a_capture_link_never_leaves_the_app_without_its_key() {
+    let src = read("src/capture/commands.rs");
+    for sig in [
+        "fn open_link_in_browser(",
+        "pub(super) fn copy_link_to_clipboard(",
+        "pub fn capture_preview_copy_link(",
+    ] {
+        assert!(fn_body(&src, sig).contains("link_key_kind("), "{sig} checks the link's key");
+    }
+    let deliver = read("src/capture/deliver.rs");
+    let mint = fn_body(&deliver, "pub async fn mint_reporting_link(");
+    assert!(mint.contains("offer_early_link("), "an early link is offered only with its key");
+    assert!(!mint.contains("on_link(EarlyLink"), "never straight to the caller");
+    assert!(mint.contains("return require_link_key(link)"), "a returned link is checked too");
+}
+
 #[test]
 fn the_link_is_copied_while_its_upload_runs() {
     let src = read("src/capture/commands.rs");
