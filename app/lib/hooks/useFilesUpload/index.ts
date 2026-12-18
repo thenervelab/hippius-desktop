@@ -22,7 +22,14 @@ export type UploadFilesHandlers = {
 export type UploadOptions = {
   /** A toast already on screen for this upload, to go on with. */
   toastId?: string | number;
+  /** The drive's name as the lists show it, for the toast. */
+  driveName?: string;
 };
+
+/** "Uploading 2 files to Work…", or without a drive when none is named. */
+export function uploadingMessage(what: string, driveName?: string | null): string {
+  return driveName ? `Uploading ${what} to ${driveName}\u2026` : `Uploading ${what}\u2026`;
+}
 
 export function useFilesUpload(handlers: UploadFilesHandlers) {
   const { onSuccess, onError } = handlers;
@@ -61,7 +68,7 @@ export function useFilesUpload(handlers: UploadFilesHandlers) {
         { toastId: options.toastId },
       );
     }
-    toast.loading(`Adding ${what} to sync folder…`, {
+    toast.loading(uploadingMessage(what, options?.driveName), {
       id: localToastId,
       closeButton: true,
       duration: Infinity,

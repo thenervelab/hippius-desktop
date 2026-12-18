@@ -33,6 +33,8 @@ import {
 } from "@/lib/utils/userPreferencesDb";
 import { useCreditCheck } from "@/lib/hooks/useCreditCheck";
 import { useClaimOsDrops } from "@/app/lib/drive/useOsDropTarget";
+import { useDroppedFolder } from "@/app/lib/drive/useDroppedFolder";
+import { parseSharedDriveLabel } from "@/app/lib/shared-drives/sharedDriveLabel";
 import { rememberUploadDrive } from "@/app/lib/drive/lastUploadDrive";
 
 type Props = {
@@ -83,7 +85,6 @@ export default function FolderUploadDialog({
   // A drive that is not synced here has no sync root to copy into, so the
   // folder is walked and posted to the server instead.
   const [selectedIsRemote, setSelectedIsRemote] = useState(false);
-  const [isDragging, setIsDragging] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   // While open, a drop lands in this dialog's own field, not as a new upload.
   useClaimOsDrops(open);
@@ -111,91 +112,11 @@ export default function FolderUploadDialog({
     setFolderPath("");
   };
 
-  // Tauri native drag-drop: accept exactly one dropped directory.
-  // Listeners are only registered while the dialog is open so we don't
-  // hijack drops in other surfaces.
-  //
-  // `cancelled` closes the async-await + cleanup race: if `open` flips
-  // back to false while an `await listen(...)` is in flight, the
-  // synchronous cleanup runs against an empty `unlisteners` array and
-  // the awaited listener leaks. The flag turns the late resolution into
-  // an immediate unregister.
-  useEffect(() => {
-    if (!open) return;
-    let cancelled = false;
-    const unlisteners: Array<() => void> = [];
-
-    const safePush = (un: () => void) => {
-      if (cancelled) {
-        un();
-        return;
-      }
-      unlisteners.push(un);
-    };
-
-    (async () => {
-      try {
-        const { listen } = await import("@tauri-apps/api/event");
-        if (cancelled) return;
-        const { stat } = await import("@tauri-apps/plugin-fs");
-        if (cancelled) return;
-
-        const unDragEnter = await listen("tauri://drag-enter", () => {
-          setIsDragging(true);
-        });
-        safePush(unDragEnter);
-        if (cancelled) return;
-
-        const unDragLeave = await listen("tauri://drag-leave", () => {
-          setIsDragging(false);
-        });
-        safePush(unDragLeave);
-        if (cancelled) return;
-
-        const unDragDrop = await listen<{ paths: string[] }>(
-          "tauri://drag-drop",
-          async (event) => {
-            setIsDragging(false);
-            const paths = event.payload.paths;
-            if (!paths || paths.length === 0) return;
-
-            const first = paths[0];
-            try {
-              const info = await stat(first);
-              if (!info.isDirectory) {
-                toast.error(
-                  "Only folders can be added here. Drop a folder, not a file.",
-                );
-                return;
-              }
-            } catch (err) {
-              console.error("[FolderUploadDialog] stat failed:", err);
-              toast.error("Could not read the dropped item. Try again.");
-              return;
-            }
-
-            if (paths.length > 1) {
-              toast.info("Only the first dropped folder will be used.");
-            }
-
-            setFolderPath(first);
-            saveLastBrowseDirectory(first);
-          },
-        );
-        safePush(unDragDrop);
-      } catch (err) {
-        console.error(
-          "[FolderUploadDialog] Failed to register drag listeners:",
-          err,
-        );
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-      unlisteners.forEach((fn) => fn());
-    };
-  }, [open]);
+  // A folder dropped on the main window, while this dialog is open.
+  const isDragging = useDroppedFolder(open, (path) => {
+    setFolderPath(path);
+    saveLastBrowseDirectory(path);
+  });
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -224,10 +145,14 @@ export default function FolderUploadDialog({
         // Straight to the server. Rust owns the walk and the wire paths;
         // the widget shows the batch the same way an in-folder upload does.
         reportRemoteFolderUploadStarted();
+        // A drive shared with this account names its owner in its label:
+        // without it the upload would go to this account's own namespace.
         const failures = await uploadFolderToRemoteFolder(
           polkadotAddress || "",
           selectedFolderLabel,
           folderPath,
+          undefined,
+          parseSharedDriveLabel(selectedFolderLabel) ?? undefined,
         );
         reportRemoteUploadOutcomeForFolder(failures);
         setIsSubmitting(false);
@@ -296,7 +221,6 @@ export default function FolderUploadDialog({
 
   const handleClose = () => {
     setFolderPath("");
-    setIsDragging(false);
     setSelectedFolderLabel(defaultFolderLabel ?? null);
     setSelectedSyncPath(null);
     onClose();

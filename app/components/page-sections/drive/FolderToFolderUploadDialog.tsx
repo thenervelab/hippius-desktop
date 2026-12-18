@@ -25,6 +25,8 @@ import {
 import { useCreditCheck } from "@/lib/hooks/useCreditCheck";
 import { isNotReady } from "@/app/lib/utils/dispatchTauriError";
 import { insufficientCreditsDialogOpenAtom } from "@/app/components/page-sections/drive/atoms/query-atoms";
+import { useClaimOsDrops } from "@/app/lib/drive/useOsDropTarget";
+import { useDroppedFolder } from "@/app/lib/drive/useDroppedFolder";
 
 type Props = {
     open: boolean;
@@ -67,6 +69,14 @@ export default function FolderToFolderUploadDialog({
             setFolderPath(initialFolderPath);
         }
     }, [open, initialFolderPath]);
+
+    // While open, a folder dropped on the window lands here, as in the
+    // drive root's dialog, and not as a second upload by the page behind it.
+    useClaimOsDrops(open);
+    const isDragging = useDroppedFolder(open, (path) => {
+        setFolderPath(path);
+        saveLastBrowseDirectory(path);
+    });
 
     const handleSelectFolder = async () => {
         try {
@@ -170,10 +180,11 @@ export default function FolderToFolderUploadDialog({
             <form onSubmit={handleSubmit} className="flex flex-col gap-4">
                 <PickArea
                     icon={folderPath ? Folder : FolderPlus}
-                    label="Choose a folder"
+                    label="Choose a folder, or drop one here"
                     path={folderPath}
                     onPick={handleSelectFolder}
                     onClear={() => setFolderPath("")}
+                    dragging={isDragging}
                 />
 
                 <div className="mt-2 flex items-center justify-end gap-2.5">
