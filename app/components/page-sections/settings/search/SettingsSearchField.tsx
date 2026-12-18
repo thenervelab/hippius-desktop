@@ -6,7 +6,7 @@ import { Search, X } from "lucide-react";
 
 import cn from "@/app/lib/utils/cn";
 import { isMacPlatform } from "@/app/lib/utils/isMacPlatform";
-import CustomTooltip2 from "@/components/ui/CustomTooltip2";
+import { RAIL_GLASS, RAIL_LABEL, RAIL_LABELS, RAIL_TILE } from "@/components/sidebar/RailTile";
 import { isOtherModalOpen } from "@/components/sidebar/isOtherModalOpen";
 import SearchShortcutHint from "@/components/sidebar/SearchShortcutHint";
 import { sidebarCollapsedAtom } from "@/components/sidebar/sideBarAtoms";
@@ -37,8 +37,8 @@ export function isSettingsSearchShortcut(
  *
  * A combobox: the arrow keys move through the results without leaving the
  * field, Enter opens the one marked, Escape clears the field (then leaves
- * it). Cmd or Ctrl and K comes here from anywhere in Settings. On a folded
- * sidebar it is a search button that unfolds the sidebar.
+ * it). Cmd or Ctrl and K comes here from anywhere in Settings. On the collapsed
+ * rail it is a Search tile that unfolds the sidebar onto the field.
  */
 export default function SettingsSearchField() {
   const search = useSettingsSearch();
@@ -78,23 +78,20 @@ export default function SettingsSearchField() {
   }, [focusOnOpen, collapsed]);
 
   if (collapsed) {
+    // A rail tile under Back, the same glass: it opens the sidebar on the field.
     return (
-      <CustomTooltip2 className="w-full" tooltipContent="Search settings" side="right">
-        <button
-          type="button"
-          aria-label="Search settings"
-          onClick={() => {
-            setCollapsed(false);
-            setFocusOnOpen(true);
-          }}
-          className={cn(
-            GLASS,
-            "flex h-9 w-full items-center justify-center rounded-lg text-drive-icon transition-colors hover:bg-white/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent dark:hover:bg-white/15",
-          )}
-        >
-          <Search aria-hidden className="size-4" strokeWidth={2} />
-        </button>
-      </CustomTooltip2>
+      <button
+        type="button"
+        aria-label="Search settings"
+        onClick={() => {
+          setCollapsed(false);
+          setFocusOnOpen(true);
+        }}
+        className={cn(RAIL_TILE, RAIL_GLASS, "text-drive-text")}
+      >
+        <Search aria-hidden className="size-[18px] shrink-0 opacity-70" strokeWidth={2} />
+        <span className={cn(RAIL_LABEL, "opacity-70")}>{RAIL_LABELS.search}</span>
+      </button>
     );
   }
 

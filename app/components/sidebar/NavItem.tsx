@@ -6,6 +6,7 @@ import { ArrowUpRight, ChevronDown } from "lucide-react";
 import { SubMenuItemData } from "./NavData";
 import { sidebarCollapsedAtom, navReclickAtom } from "./sideBarAtoms";
 import { nextReclick } from "./navReclick";
+import { RailTileBody, railTileClass } from "./RailTile";
 import { usePathname } from "next/navigation";
 
 import { useState, useEffect, useMemo } from "react";
@@ -77,6 +78,55 @@ const NavItem: React.FC<NavItemProps> = ({
     if (collapsed) setSubmenuOpen(false);
   }, [collapsed]);
 
+  // On the collapsed rail: the icon with the item's name under it, as in the
+  // expanded sidebar. The name is shown, so there is no tooltip.
+  if (collapsed) {
+    const body = <RailTileBody icon={icon} label={label} active={active} />;
+    let tile: React.ReactNode;
+    if (comingSoon) {
+      tile = (
+        <div className={cn(railTileClass(false), "cursor-not-allowed opacity-50", className)}>
+          {body}
+        </div>
+      );
+    } else if (hasSubMenu || external || onClick) {
+      tile = (
+        <button
+          type="button"
+          onClick={() => {
+            if (hasSubMenu) {
+              // A submenu has no room on the rail: open the sidebar on it.
+              setSidebarCollapsed(false);
+              setSubmenuOpen(true);
+            } else if (external) {
+              void openUrl(href);
+            } else {
+              onClick?.();
+            }
+          }}
+          className={railTileClass(active, className)}
+        >
+          {body}
+        </button>
+      );
+    } else {
+      tile = (
+        <Link
+          href={href}
+          aria-current={active ? "page" : undefined}
+          className={railTileClass(active, className)}
+          onClick={() => {
+            if (pathname !== href) return;
+            setNavReclick((prev) => nextReclick(prev, href));
+          }}
+        >
+          {body}
+        </Link>
+      );
+    }
+    return tile;
+  }
+
   const itemContent = (
     <RevealTextLine
       reveal={inView}
@@ -86,7 +136,6 @@ const NavItem: React.FC<NavItemProps> = ({
         // The icon sits 2px further in on the pill; the label never moves.
         "h-8",
         active ? "gap-2 px-2.5" : "gap-2.5 px-2",
-        collapsed && "justify-center",
       )}
     >
       <span
@@ -98,46 +147,44 @@ const NavItem: React.FC<NavItemProps> = ({
       >
         {icon}
       </span>
-      {!collapsed && (
-        <div className="flex items-center w-full min-w-0">
-          <span
-            className={cn(
-              "text-[14px] font-medium leading-5 tracking-[-0.28px] whitespace-nowrap overflow-hidden text-ellipsis transition-opacity duration-300",
-              active ? "text-drive-text" : "text-drive-text-nav",
-              comingSoon && "text-gray-400",
-            )}
-          >
-            {label}
-          </span>
+      <div className="flex items-center w-full min-w-0">
+        <span
+          className={cn(
+            "text-[14px] font-medium leading-5 tracking-[-0.28px] whitespace-nowrap overflow-hidden text-ellipsis transition-opacity duration-300",
+            active ? "text-drive-text" : "text-drive-text-nav",
+            comingSoon && "text-gray-400",
+          )}
+        >
+          {label}
+        </span>
 
-          {/* Leaves the app for the system browser. */}
-          {external && (
-            <ArrowUpRight
-              aria-hidden
-              className="ml-1 size-3.5 flex-shrink-0 text-drive-text-nav opacity-60"
+        {/* Leaves the app for the system browser. */}
+        {external && (
+          <ArrowUpRight
+            aria-hidden
+            className="ml-1 size-3.5 flex-shrink-0 text-drive-text-nav opacity-60"
+            strokeWidth={2}
+          />
+        )}
+
+        {comingSoon && (
+          <span className="text-[0.5625rem] text-amber-700 px-1.5 py-0.5 rounded-sm whitespace-nowrap absolute right-0 -top-1">
+            Coming Soon
+          </span>
+        )}
+
+        {hasSubMenu && (
+          <span className="ml-auto size-5 flex-shrink-0 flex items-center justify-center rounded-md bg-drive-text/[0.04]">
+            <ChevronDown
+              className={cn(
+                "size-3 text-drive-text transition-transform duration-200",
+                !submenuOpen && "-rotate-90",
+              )}
               strokeWidth={2}
             />
-          )}
-
-          {comingSoon && (
-            <span className="text-[0.5625rem] text-amber-700 px-1.5 py-0.5 rounded-sm whitespace-nowrap absolute right-0 -top-1">
-              Coming Soon
-            </span>
-          )}
-
-          {hasSubMenu && (
-            <span className="ml-auto size-5 flex-shrink-0 flex items-center justify-center rounded-md bg-drive-text/[0.04]">
-              <ChevronDown
-                className={cn(
-                  "size-3 text-drive-text transition-transform duration-200",
-                  !submenuOpen && "-rotate-90",
-                )}
-                strokeWidth={2}
-              />
-            </span>
-          )}
-        </div>
-      )}
+          </span>
+        )}
+      </div>
     </RevealTextLine>
   );
 
@@ -159,27 +206,18 @@ const NavItem: React.FC<NavItemProps> = ({
       <div className={cn("flex flex-col w-full", className)}>
         <button
           type="button"
-          aria-label={collapsed ? label : undefined}
-          title={collapsed ? label : undefined}
-          aria-expanded={collapsed ? undefined : submenuOpen}
-          onClick={() => {
-            if (collapsed) {
-              setSidebarCollapsed(false);
-              setSubmenuOpen(true);
-              return;
-            }
-            setSubmenuOpen((prev) => !prev);
-          }}
+          aria-expanded={submenuOpen}
+          onClick={() => setSubmenuOpen((prev) => !prev)}
           className={cn(FOCUS_ROW, "block", IDLE_PILL)}
         >
           {itemContent}
         </button>
 
         <div
-          aria-hidden={collapsed || !submenuOpen}
+          aria-hidden={!submenuOpen}
           className={cn(
             "grid overflow-hidden transition-[grid-template-rows] duration-200 ease-out",
-            !collapsed && submenuOpen ? "grid-rows-[1fr]" : "grid-rows-[0fr]",
+            submenuOpen ? "grid-rows-[1fr]" : "grid-rows-[0fr]",
           )}
         >
           <div className="overflow-hidden">
@@ -252,8 +290,6 @@ const NavItem: React.FC<NavItemProps> = ({
     return (
       <button
         type="button"
-        aria-label={collapsed ? label : undefined}
-          title={collapsed ? label : undefined}
         onClick={() => void openUrl(href)}
         className={cn(
           FOCUS_ROW,
@@ -271,8 +307,6 @@ const NavItem: React.FC<NavItemProps> = ({
     return (
       <button
         type="button"
-        aria-label={collapsed ? label : undefined}
-          title={collapsed ? label : undefined}
         onClick={onClick}
         className={cn(
           FOCUS_ROW,
@@ -289,8 +323,6 @@ const NavItem: React.FC<NavItemProps> = ({
   return (
     <Link
       href={href}
-      aria-label={collapsed ? label : undefined}
-          title={collapsed ? label : undefined}
       aria-current={active ? "page" : undefined}
       className={cn(FOCUS_ROW, "block", active ? ACTIVE_PILL : IDLE_PILL, className)}
       onClick={() => {

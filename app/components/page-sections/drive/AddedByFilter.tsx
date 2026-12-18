@@ -38,7 +38,7 @@ import {
 } from "@/app/lib/shared-drives/uploaderFilter";
 import MiddleTruncate from "@/components/ui/MiddleTruncate";
 import {
-  FILTER_PILL_CONTENT,
+  FilterPillContent,
   FILTER_PILL_TRIGGER,
   FilterPillChevron,
   FilterPillItem,
@@ -176,7 +176,7 @@ export default function AddedByFilter({
           <FilterPillChevron />
         </button>
       </DropdownMenu.Trigger>
-      <DropdownMenu.Content align="start" className={FILTER_PILL_CONTENT}>
+      <FilterPillContent align="start">
         <FilterPillItem checked={value === undefined} onSelect={() => onChange(undefined)}>
           <span className="flex-1 truncate">Anyone</span>
         </FilterPillItem>
@@ -185,7 +185,7 @@ export default function AddedByFilter({
             <UploaderOptionLabel option={o} />
           </FilterPillItem>
         ))}
-      </DropdownMenu.Content>
+      </FilterPillContent>
     </DropdownMenu.Root>
   );
 }

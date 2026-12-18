@@ -4,7 +4,7 @@ import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { Check } from "lucide-react";
 
 import {
-  FILTER_PILL_CONTENT,
+  FilterPillContent,
   FILTER_PILL_ITEM,
   FILTER_PILL_TRIGGER,
   FilterPillChevron,
@@ -50,7 +50,7 @@ export default function SharedDrivesFilterMenu({
           <FilterPillChevron />
         </button>
       </DropdownMenu.Trigger>
-      <DropdownMenu.Content align="end" aria-label={SHARED_DRIVES_FILTER_LABEL} className={FILTER_PILL_CONTENT}>
+      <FilterPillContent align="end" aria-label={SHARED_DRIVES_FILTER_LABEL}>
         <DropdownMenu.RadioGroup
           value={selected.value}
           onValueChange={(next) => onChange(next as SharedDrivesFilter)}
@@ -72,7 +72,7 @@ export default function SharedDrivesFilterMenu({
             </DropdownMenu.RadioItem>
           ))}
         </DropdownMenu.RadioGroup>
-      </DropdownMenu.Content>
+      </FilterPillContent>
     </DropdownMenu.Root>
   );
 }

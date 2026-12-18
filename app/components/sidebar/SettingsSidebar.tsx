@@ -7,7 +7,6 @@ import { ChevronLeft } from "lucide-react";
 import { sidebarCollapsedAtom } from "./sideBarAtoms";
 import cn from "@/app/lib/utils/cn";
 import { ACTIVE_PILL, FOCUS_ROW, IDLE_PILL } from "./NavItem";
-import CustomTooltip2 from "@/components/ui/CustomTooltip2";
 import {
   VPN_FEATURE_ENABLED,
   API_TOKEN_FEATURE_ENABLED,
@@ -22,6 +21,15 @@ import { useSettingsSection } from "./useSettingsSection";
 import SettingsSearchField from "@/components/page-sections/settings/search/SettingsSearchField";
 import { useSettingsSearch } from "@/components/page-sections/settings/search/settingsSearchState";
 import { settingsCount } from "@/app/lib/settings/settingsSearch";
+import {
+  RAIL_GLASS,
+  RAIL_LABEL,
+  RAIL_LABELS,
+  RAIL_TILE,
+  RailDivider,
+  RailTileBody,
+  railTileClass,
+} from "./RailTile";
 
 // Kept here too: the nav-shape tests and older callers import them from the sidebar.
 export { SETTINGS_NAV_GROUPS, settingsNavItems, type SettingsNavItem } from "./settingsNavItems";
@@ -69,117 +77,149 @@ const SettingsSidebar: React.FC = () => {
     captureEnabled: SCREEN_CAPTURE_ENABLED && captureSupported,
   });
 
+  const goBack = () => router.replace(pageBeforeSettings());
+  const openSection = (section: string) => {
+    clear();
+    router.replace(`/settings?section=${section}`);
+  };
+
+  // One tree for both widths, Back, the search field and the sections in the
+  // same places, so the search field keeps its query and its focus when the
+  // sidebar folds or unfolds around it. On the rail Back and Search are tiles
+  // where "+ New" is on the main rail, each group sits behind a line, and
+  // every section is its icon and one word.
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-transparent">
-      <div className="shrink-0 px-3 pb-1">
-        <CustomTooltip2 className="w-full" tooltipContent="Back" side="right" disabled={!collapsed}>
+      <div className={cn("shrink-0 pb-1", collapsed ? "px-2" : "px-3")}>
+        {collapsed ? (
           <button
             ref={backRef}
             type="button"
-            aria-label={collapsed ? "Back" : undefined}
+            onClick={goBack}
+            className={cn(RAIL_TILE, RAIL_GLASS, "text-drive-text")}
+          >
+            <ChevronLeft aria-hidden className="size-[18px] shrink-0 opacity-70" strokeWidth={2} />
+            <span className={cn(RAIL_LABEL, "opacity-70")}>{RAIL_LABELS.back}</span>
+          </button>
+        ) : (
+          <button
+            ref={backRef}
+            type="button"
             // Replaces the Settings entry in the history, so going back from
             // that page does not open Settings again.
-            onClick={() => router.replace(pageBeforeSettings())}
+            onClick={goBack}
             className={cn(
               // Glass in every state, not only on hover: it is the way out. The
               // size and place of "+ New", so the swap only changes the words.
               "flex h-10 w-full items-center gap-1.5 rounded-xl border border-white/60 bg-white/60 px-[9px] text-left text-[16px] font-medium leading-5 tracking-[-0.32px] text-drive-text shadow-bevel backdrop-blur-drive transition-colors",
               "hover:bg-white/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent",
               "dark:border-white/10 dark:bg-white/10 dark:hover:bg-white/15",
-              collapsed && "justify-center",
             )}
           >
             <ChevronLeft aria-hidden className="size-[18px] shrink-0 opacity-70" strokeWidth={2} />
-            {!collapsed && <span className="opacity-70">Back</span>}
+            <span className="opacity-70">Back</span>
           </button>
-        </CustomTooltip2>
+        )}
       </div>
 
       {/* Search across every section, over the sections it searches. */}
-      <div className="shrink-0 px-3 pt-2">
+      <div className={cn("shrink-0", collapsed ? "px-2 pb-1" : "px-3 pt-2")}>
         <SettingsSearchField />
       </div>
 
       <nav
         aria-label="Settings"
-        // The main sidebar's spacing, tighter on a short window.
-        className="flex min-h-0 flex-1 flex-col gap-y-4 overflow-y-auto overflow-x-hidden px-3 pb-3 pt-3 [--nav-gap:12px] [@media(max-height:900px)]:gap-y-2.5 [@media(max-height:900px)]:[--nav-gap:4px]"
+        className={cn(
+          "flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden pb-3",
+          collapsed
+            ? "px-2"
+            : // The main sidebar's spacing, tighter on a short window.
+              "gap-y-4 px-3 pt-3 [--nav-gap:12px] [@media(max-height:900px)]:gap-y-2.5 [@media(max-height:900px)]:[--nav-gap:4px]",
+        )}
       >
         {SETTINGS_NAV_GROUPS.map((group) => {
           const items = visibleItems.filter((item) => item.group === group.key);
           if (items.length === 0) return null;
           return (
-            <div key={group.key} className="flex w-full flex-col gap-y-1.5">
-              {!collapsed && (
+            <div key={group.key} className={cn("flex w-full flex-col", !collapsed && "gap-y-1.5")}>
+              {collapsed ? (
+                <RailDivider />
+              ) : (
                 <span className="truncate px-2 font-mono text-mono-group uppercase text-drive-text/40 dark:text-drive-text-label">
                   {group.label}
                 </span>
               )}
-              <div className="flex w-full flex-col gap-y-[var(--nav-gap)]">
+              <div className={cn("flex w-full flex-col", collapsed ? "gap-y-0.5" : "gap-y-[var(--nav-gap)]")}>
                 {items.map((item) => {
                   // No section is the one on screen while results are.
                   const active = !searching && activeSection === item.section;
                   const count = searching ? (matches.get(item.section) ?? 0) : null;
-                  return (
-                    <CustomTooltip2
-                      key={item.section}
-                      className="w-full"
-                      tooltipContent={item.label}
-                      side="right"
-                      disabled={!collapsed}
-                    >
+                  const found = count ? `${item.label}, ${settingsCount(count)} found` : item.label;
+
+                  if (collapsed) {
+                    return (
                       <button
+                        key={item.section}
                         type="button"
                         aria-current={active ? "page" : undefined}
-                        aria-label={
-                          collapsed || count !== null
-                            ? count
-                              ? `${item.label}, ${settingsCount(count)} found`
-                              : item.label
-                            : undefined
-                        }
-                        onClick={() => {
-                          clear();
-                          router.replace(`/settings?section=${item.section}`);
-                        }}
-                        // The main sidebar's rows (`NavItem`).
-                        className={cn(
-                          FOCUS_ROW,
-                          "flex h-8 items-center",
-                          active ? cn(ACTIVE_PILL, "gap-2 px-2.5") : cn(IDLE_PILL, "gap-2.5 px-2"),
-                          collapsed && "justify-center",
-                          count === 0 && "opacity-50",
-                        )}
+                        aria-label={found}
+                        onClick={() => openSection(item.section)}
+                        className={railTileClass(active, count === 0 ? "opacity-50" : undefined)}
                       >
-                        <span
-                          aria-hidden
-                          className={cn(
-                            "flex size-[18px] flex-shrink-0 items-center justify-center",
-                            active ? "text-drive-accent-link" : "text-drive-icon",
-                          )}
-                        >
-                          {item.icon}
-                        </span>
-                        {!collapsed && (
-                          <span
-                            className={cn(
-                              "truncate text-body-03",
-                              active ? "text-drive-text" : "text-drive-text-nav",
-                            )}
-                          >
-                            {item.label}
-                          </span>
-                        )}
-                        {!collapsed && count ? (
+                        <RailTileBody icon={item.icon} label={item.label} active={active} />
+                        {count ? (
                           <span
                             aria-hidden
-                            className="ml-auto inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-drive-accent-soft px-1.5 text-[11px] font-semibold tabular-nums text-drive-accent-link"
+                            className="absolute right-1.5 top-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-drive-accent-soft px-1 text-[10px] font-semibold tabular-nums leading-none text-drive-accent-link"
                           >
                             {count}
                           </span>
                         ) : null}
                       </button>
-                    </CustomTooltip2>
+                    );
+                  }
+
+                  return (
+                    <button
+                      key={item.section}
+                      type="button"
+                      aria-current={active ? "page" : undefined}
+                      aria-label={count !== null ? found : undefined}
+                      onClick={() => openSection(item.section)}
+                      // The main sidebar's rows (`NavItem`).
+                      className={cn(
+                        FOCUS_ROW,
+                        "flex h-8 items-center",
+                        active ? cn(ACTIVE_PILL, "gap-2 px-2.5") : cn(IDLE_PILL, "gap-2.5 px-2"),
+                        count === 0 && "opacity-50",
+                      )}
+                    >
+                      <span
+                        aria-hidden
+                        className={cn(
+                          "flex size-[18px] flex-shrink-0 items-center justify-center",
+                          active ? "text-drive-accent-link" : "text-drive-icon",
+                        )}
+                      >
+                        {item.icon}
+                      </span>
+                      <span
+                        className={cn(
+                          "truncate text-body-03",
+                          active ? "text-drive-text" : "text-drive-text-nav",
+                        )}
+                      >
+                        {item.label}
+                      </span>
+                      {count ? (
+                        <span
+                          aria-hidden
+                          className="ml-auto inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-drive-accent-soft px-1.5 text-[11px] font-semibold tabular-nums text-drive-accent-link"
+                        >
+                          {count}
+                        </span>
+                      ) : null}
+                    </button>
                   );
                 })}
               </div>

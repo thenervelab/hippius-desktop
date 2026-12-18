@@ -19,6 +19,8 @@ vi.mock("@/components/top-bar/TopBarLogoMenu", () => ({
 }));
 
 import SidebarSlot, { SIDEBAR_SWAP_MS } from "../SidebarSlot";
+import { RAIL_W, SIDEBAR_W } from "../sidebarWidth";
+import { sidebarCollapsedAtom } from "@/components/sidebar/sideBarAtoms";
 import { routeSidebarAtom, useRouteSidebar, type RouteSidebar } from "../routeSidebar";
 
 function renderSlot() {
@@ -85,6 +87,29 @@ describe("the sidebar slot", () => {
 
     act(() => vi.advanceTimersByTime(SIDEBAR_SWAP_MS));
     expect(screen.queryByTestId("settings-sidebar")).toBeNull();
+  });
+});
+
+// The column slides between the two widths; what is in it is laid out once,
+// at the width it is going to, so nothing in it reflows on the way.
+describe("collapsing the sidebar", () => {
+  it("lays the content out at the rail's width at once, while the column slides", () => {
+    // A wide window, so the slot does not collapse itself, and no choice kept
+    // from an earlier test.
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 1320 });
+    localStorage.clear();
+    const store = renderSlot();
+    const slot = screen.getByTestId("sidebar-slot");
+    const content = screen.getByTestId("sidebar-slot-content");
+    expect(slot.className).toContain(SIDEBAR_W);
+    expect(content.className).toContain(SIDEBAR_W);
+
+    act(() => store.set(sidebarCollapsedAtom, true));
+    expect(slot.className).toContain(RAIL_W);
+    expect(slot.className).toContain("transition-[width]");
+    expect(content.className).toContain(RAIL_W);
+    expect(content.className).not.toContain(SIDEBAR_W);
+    expect(screen.getByTestId("sidebar-footer")).toHaveAttribute("data-collapsed", "true");
   });
 });
 

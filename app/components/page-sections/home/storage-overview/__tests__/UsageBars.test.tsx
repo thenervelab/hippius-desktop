@@ -82,6 +82,24 @@ describe("UsageBars", () => {
     expect(screen.queryByRole("list")).toBeNull();
   });
 
+  // The cards around the chart are `@container`s, which floating-ui takes for
+  // the box a fixed element is placed in and the browser does not: drawn
+  // inside the chart, the tooltip landed the card's offset from the window's
+  // corner away from its bar (up over the top bar with the sidebar collapsed).
+  it("draws a bar's tooltip outside the chart, so no card around it can move it", () => {
+    render(
+      <div data-testid="card" style={{ containerType: "inline-size", transform: "translateX(12px)" }}>
+        <UsageBars buckets={BUCKETS} isLoading={false} isError={false} ariaLabel="Files by type" />
+      </div>,
+    );
+    fireEvent.focus(screen.getByRole("button", { name: "videos: 1 file" }));
+    const tooltip = screen.getByRole("tooltip");
+    expect(tooltip).toHaveTextContent("Videos:1 file");
+    expect(screen.getByTestId("card")).not.toContainElement(tooltip);
+    const wrapper = tooltip.closest("[data-radix-popper-content-wrapper]");
+    expect(wrapper?.parentElement).toBe(document.body);
+  });
+
   it("says it could not load rather than drawing an empty drive", () => {
     show({ isError: true });
     expect(screen.getByRole("alert")).toBeInTheDocument();

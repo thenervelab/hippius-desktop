@@ -19,8 +19,8 @@ const TopBarLogoMenu = () => {
     return platform.includes("mac") || ua.includes("mac os");
   });
   const collapsed = useAtomValue(sidebarCollapsedAtom);
-  // The collapsed rail is narrower than the traffic lights, which fill it,
-  // so on macOS the mark has no room there and is left out.
+  // On macOS the window buttons fill the rail's top row, so the mark is left
+  // out there; elsewhere the rail keeps it, centred.
   const showMark = !(isMac && collapsed);
 
   return (
@@ -29,13 +29,13 @@ const TopBarLogoMenu = () => {
       className={cn(
         "flex w-full shrink-0 select-none items-center",
         TITLEBAR_BAND_H_54,
-        titlebarClearanceClass(isMac),
+        collapsed && !isMac ? "justify-center" : titlebarClearanceClass(isMac),
       )}
     >
       {showMark ? (
         <div
           data-tauri-drag-region
-          className="flex items-center gap-[8px] px-[4px] py-[5px]"
+          className={cn("flex items-center py-[5px]", collapsed ? "gap-0" : "gap-[8px] px-[4px]")}
         >
           {/* A blue tile with the white mark, as in the design. */}
           <span className="flex size-6 shrink-0 items-center justify-center rounded-[6px] bg-drive-accent text-drive-on-accent">
@@ -45,7 +45,7 @@ const TopBarLogoMenu = () => {
             className={cn(
               "flex items-baseline gap-1.5 overflow-hidden whitespace-nowrap transition-all duration-300 ease-in-out",
               collapsed
-                ? "max-w-0 opacity-0 -ml-[8px]"
+                ? "max-w-0 opacity-0"
                 : "max-w-[160px] opacity-100",
             )}
           >
