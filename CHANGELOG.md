@@ -435,6 +435,7 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 
 ### Changed
 
+- **Upload files and Upload folder from My Drive open the short dialog.** Choose or drop what to upload, and it goes to the drive you uploaded to last, or pick another under "Upload to". No more browsing folders first.
 - **Switching how your plan is paid now takes two clear steps.** Switch payment cancels the subscription you pay for today, and once it ends a banner lets you subscribe again with a card or your Account Balance. You never pay for two plans at once, and a reminder tells you when it is time for the second step.
 - **Settings look like Settings on drive.hippius.com.** Each group is an open band with its name in blue over it, and every switch or button sits right beside what it changes instead of across the window.
 - **Storage & Plan looks like it does on drive.hippius.com.** How full your plan is sits beside your Account Balance, which says how long it keeps your plan going, then the plans, then your payments with how your plan is paid and when it renews.
