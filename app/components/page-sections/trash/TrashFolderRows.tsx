@@ -3,18 +3,20 @@
 import React from "react";
 import { useQuery } from "@tanstack/react-query";
 
-import * as TableModule from "@/app/components/ui/alt-table";
 import Skeleton from "@/components/ui/skeleton";
 import {
   FILE_TABLE_CELL_CLASS,
   FILE_TABLE_META_TEXT_CLASS,
+  FILE_TABLE_ROW_CLASS,
 } from "@/components/page-sections/drive/files-table/fileTableStyles";
+import { NameCellRail } from "@/components/page-sections/drive/files-table/FolderRail";
 import { getFileIcon } from "@/lib/utils/fileTypeUtils";
 import { getFileTypeFromExtension } from "@/app/lib/utils/getTileTypeFromExtension";
 import { formatBytes } from "@/lib/utils/formatBytes";
 import { cn } from "@/lib/utils";
 import { listTrashItemFiles, type TrashRow } from "@/app/lib/tauri/trash";
 import { TRASH_QUERY_KEY } from "@/app/lib/trash/queryKeys";
+import { TRASH_COLUMNS, TRASH_COLUMN_ORDER } from "./trashColumns";
 
 /** The query key of a folder's files: under Trash's, so a refresh of Trash drops it. */
 export function trashItemFilesKey(accountId: string | null | undefined, row: Pick<TrashRow, "label" | "itemId">) {
@@ -26,23 +28,34 @@ export function moreFilesLabel(count: number): string {
   return count === 1 ? "1 more file" : `${count.toLocaleString("en-US")} more files`;
 }
 
-/** Past the folder's checkbox, chevron and icon, so its files sit under its name. */
-const INDENT_PX = 52;
-
+/**
+ * One line under a folder: every column's cell, so the column lines carry on
+ * and a column the panel hides is hidden here too. The name sits one step in
+ * (`NameCellRail` level 1), its icon under the folder's name.
+ */
 function ChildRow({ children, size }: { children: React.ReactNode; size?: string }) {
   return (
-    <TableModule.Tr transparent data-testid="trash-folder-file" className="bg-grey-light-200 dark:bg-black-500">
-      <td className={FILE_TABLE_CELL_CLASS} />
-      <td className={cn(FILE_TABLE_CELL_CLASS, "p-0")} colSpan={3}>
-        <div className="flex min-w-0 items-center gap-2 pr-2" style={{ paddingLeft: INDENT_PX }}>
-          {children}
-        </div>
-      </td>
-      <td className={FILE_TABLE_CELL_CLASS}>
-        {size !== undefined && <div className={FILE_TABLE_META_TEXT_CLASS}>{size}</div>}
-      </td>
-      <td className={FILE_TABLE_CELL_CLASS} />
-    </TableModule.Tr>
+    <tr data-testid="trash-folder-file" className={cn(FILE_TABLE_ROW_CLASS, "cursor-default")}>
+      {TRASH_COLUMN_ORDER.map((id) => (
+        <td
+          key={id}
+          className={cn(
+            FILE_TABLE_CELL_CLASS,
+            TRASH_COLUMNS[id].cell,
+            id === "name" && "p-0",
+            id === "row_actions" && "border-l-0",
+          )}
+        >
+          {id === "name" ? (
+            <NameCellRail level={1}>
+              <div className="flex min-w-0 items-center gap-2">{children}</div>
+            </NameCellRail>
+          ) : id === "size" && size !== undefined ? (
+            <div className={FILE_TABLE_META_TEXT_CLASS}>{size}</div>
+          ) : null}
+        </td>
+      ))}
+    </tr>
   );
 }
 
@@ -69,8 +82,8 @@ export default function TrashFolderRows({ row, accountId }: { row: TrashRow; acc
   if (query.isLoading) {
     return (
       <ChildRow>
-        <span role="status" aria-label={`Loading what is in ${row.name}`} className="flex w-full py-1">
-          <Skeleton width="40%" height={12} className="rounded-full" />
+        <span role="status" aria-label={`Loading what is in ${row.name}`} className="flex w-full">
+          <Skeleton width="40%" height="0.5rem" className="animate-pulse rounded-full bg-drive-skeleton" />
         </span>
       </ChildRow>
     );
@@ -83,7 +96,7 @@ export default function TrashFolderRows({ row, accountId }: { row: TrashRow; acc
         <button
           type="button"
           onClick={() => void query.refetch()}
-          className="shrink-0 rounded text-sm font-medium text-primary-50 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-50 dark:text-primary-brand-dark"
+          className="shrink-0 rounded text-body-04 font-medium text-drive-accent-link hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent"
         >
           Try again
         </button>
@@ -106,7 +119,7 @@ export default function TrashFolderRows({ row, accountId }: { row: TrashRow; acc
       {files.map((file) => (
         <ChildRow key={file.path} size={formatBytes(file.size)}>
           <FileIcon name={file.path} />
-          <span className="min-w-0 truncate text-sm text-grey-20 dark:text-grey-light-100" title={file.path}>
+          <span className="min-w-0 truncate text-body-04 text-drive-text-body" title={file.path}>
             {file.path}
           </span>
         </ChildRow>

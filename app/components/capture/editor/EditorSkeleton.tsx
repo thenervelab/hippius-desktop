@@ -4,12 +4,12 @@
  * nothing jumps when they arrive.
  */
 export default function EditorSkeleton() {
-  const bar = "bg-black-300 animate-pulse motion-reduce:animate-none";
+  const bar = "bg-drive-skeleton animate-pulse motion-reduce:animate-none";
   return (
     <div
       aria-busy="true"
       aria-label="Opening the picture"
-      className="fixed inset-0 z-[1000] flex flex-col bg-black-600"
+      className="dark fixed inset-0 z-[1000] flex flex-col bg-drive-canvas"
       data-testid="editor-skeleton"
     >
       <div className="flex items-center gap-3 px-4 py-3">
@@ -18,8 +18,8 @@ export default function EditorSkeleton() {
         <span className="flex-1" />
         <span className={`hidden h-10 w-[26rem] rounded-full md:block ${bar}`} />
         <span className="flex-1" />
-        <span className={`h-9 w-24 rounded-[10px] ${bar}`} />
-        <span className={`h-9 w-20 rounded-[10px] ${bar}`} />
+        <span className={`h-9 w-24 rounded-field ${bar}`} />
+        <span className={`h-9 w-20 rounded-field ${bar}`} />
       </div>
       <div className="grid min-h-0 flex-1 place-items-center p-6">
         <span className={`aspect-[16/10] w-full max-w-[880px] rounded-[4px] ${bar}`} />

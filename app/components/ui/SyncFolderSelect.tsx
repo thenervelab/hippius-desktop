@@ -1,6 +1,6 @@
 "use client";
 
-import { FC, useCallback, useEffect, useState, useRef, useMemo } from "react";
+import { FC, useCallback, useEffect, useId, useState, useRef, useMemo } from "react";
 import { createPortal } from "react-dom";
 import { Check, Cloud, Folder } from "lucide-react";
 import { useAtomValue } from "jotai";
@@ -9,6 +9,7 @@ import {
   driveStatusesLoadedAtom,
 } from "@/app/lib/global-atoms/unpinAtoms";
 import { useQuery } from "@tanstack/react-query";
+import { SELECT_CONTENT_CLASS, SELECT_TRIGGER_CLASS } from "@/components/ui/select/selectClasses";
 import { cn } from "@/lib/utils";
 import { Icons } from "@/components/ui";
 import { listRemoteFolders } from "@/app/lib/utils/restoreUtils";
@@ -17,15 +18,26 @@ import { useWalletAuth } from "@/app/lib/wallet-auth-context";
 /** Drives on the account that this computer does not sync. */
 export const REMOTE_UPLOAD_TARGETS_QUERY_KEY = "remoteUploadTargets";
 
+/** The account's drives as the server lists them, for the picker and what asks before it. */
+export function useRemoteUploadTargets(enabled: boolean) {
+  const { polkadotAddress } = useWalletAuth();
+  return useQuery({
+    queryKey: [REMOTE_UPLOAD_TARGETS_QUERY_KEY, polkadotAddress],
+    queryFn: () => listRemoteFolders(polkadotAddress as string),
+    enabled: enabled && Boolean(polkadotAddress),
+    staleTime: 60_000,
+  });
+}
+
 /**
  * Hover text for one option. Names what a remote folder IS rather than
  * what it lacks — the files go straight to the server, which is an
  * ordinary destination, not a limitation.
  */
-function optionTitle(sp: { label: string; remote: boolean }): string {
+function optionTitle(sp: { name: string; remote: boolean }): string {
   return sp.remote
-    ? `${sp.label} — a remote folder, stored on Hippius but not synced to this computer`
-    : sp.label;
+    ? `${sp.name}: a remote folder, stored on Hippius but not synced to this computer`
+    : sp.name;
 }
 
 interface SyncFolderSelectProps {
@@ -36,7 +48,13 @@ interface SyncFolderSelectProps {
    * from the empty string — an upload routed to the wrong side either
    * lands in the wrong drive or fails.
    */
-  onChange: (label: string, path: string, remote: boolean) => void;
+  onChange: (
+    label: string,
+    path: string,
+    remote: boolean,
+    /** The drive's name as the lists show it; the label is internal. */
+    name?: string,
+  ) => void;
   defaultLabel?: string | null;
   className?: string;
   /**
@@ -56,6 +74,8 @@ interface SyncFolderSelectProps {
 
 interface SyncFolderOption {
   label: string;
+  /** What a person sees; `label` is the key the backend knows it by. */
+  name: string;
   path: string;
   remote: boolean;
 }
@@ -66,19 +86,23 @@ const SyncFolderSelect: FC<SyncFolderSelectProps> = ({
   defaultLabel,
   className,
   includeRemote = false,
-  label = "Upload to folder",
+  label = "Upload to",
 }) => {
   // Read configured drives from the per-drive status atom (single source
   // of truth, hydrated by `useDriveStatuses`). No DB round-trip needed —
   // every entry already carries `label + path`.
   const driveStatuses = useAtomValue(driveStatusesAtom);
   const driveStatusesLoaded = useAtomValue(driveStatusesLoadedAtom);
-  const { polkadotAddress } = useWalletAuth();
   const localPaths = useMemo<SyncFolderOption[]>(
     () =>
       Array.from(driveStatuses.entries())
         .filter(([, entry]) => !!entry.path)
-        .map(([label, entry]) => ({ label, path: entry.path, remote: false })),
+        .map(([label, entry]) => ({
+          label,
+          name: entry.folderName || label,
+          path: entry.path,
+          remote: false,
+        })),
     [driveStatuses]
   );
 
@@ -86,12 +110,7 @@ const SyncFolderSelect: FC<SyncFolderSelectProps> = ({
   // path, so they are absent from the drive-status map entirely. They are
   // still valid upload destinations — the files go straight to the server
   // — so they are fetched separately and listed under their own heading.
-  const { data: remoteFolders } = useQuery({
-    queryKey: [REMOTE_UPLOAD_TARGETS_QUERY_KEY, polkadotAddress],
-    queryFn: () => listRemoteFolders(polkadotAddress as string),
-    enabled: includeRemote && Boolean(polkadotAddress),
-    staleTime: 60_000,
-  });
+  const { data: remoteFolders } = useRemoteUploadTargets(includeRemote);
 
   const remotePaths = useMemo<SyncFolderOption[]>(() => {
     if (!includeRemote || !remoteFolders) return [];
@@ -101,7 +120,7 @@ const SyncFolderSelect: FC<SyncFolderSelectProps> = ({
       // A drive synced here appears in the local list already; listing it
       // twice would offer the same drive by two different routes.
       .filter((label) => label.length > 0 && !local.has(label))
-      .map((label) => ({ label, path: "", remote: true }));
+      .map((label) => ({ label, name: label, path: "", remote: true }));
   }, [includeRemote, remoteFolders, localPaths]);
 
   const syncPaths = useMemo<SyncFolderOption[]>(
@@ -109,6 +128,7 @@ const SyncFolderSelect: FC<SyncFolderSelectProps> = ({
     [localPaths, remotePaths],
   );
 
+  const labelId = useId();
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -155,7 +175,7 @@ const SyncFolderSelect: FC<SyncFolderSelectProps> = ({
     // A remote drive has no path, so `match.path` cannot be the guard —
     // that is what kept remote destinations from ever being selected.
     if (match) {
-      onChange(match.label, match.path, match.remote);
+      onChange(match.label, match.path, match.remote, match.name);
     }
     // `onChange` is intentionally excluded — callers commonly pass
     // inline functions and we don't want to thrash the selection on
@@ -204,24 +224,29 @@ const SyncFolderSelect: FC<SyncFolderSelectProps> = ({
 
   if (!driveStatusesLoaded || syncPaths.length < 2) return null;
 
-  const selectedLabel = syncPaths.find((sp) => sp.label === value)?.label;
+  const selectedLabel = syncPaths.find((sp) => sp.label === value)?.name;
 
   return (
     <div className={cn("flex flex-col gap-1.5", className)} ref={containerRef}>
-      <label className="text-sm font-medium text-grey-50 dark:text-grey-dark-700">
+      <span id={labelId} className="text-body-04 text-drive-text-muted">
         {label}
-      </label>
+      </span>
       <div className="relative">
         <button
           ref={triggerRef}
           type="button"
           onClick={openMenu}
-          className="flex w-full justify-between cursor-pointer items-center gap-2 px-4 h-[3rem] text-sm font-medium border border-grey-80 rounded-lg text-grey-10 bg-grey-100 focus:outline-none dark:border-[#494949] dark:bg-[#1f1f1f] dark:text-white dark:hover:bg-[#252525]"
+          aria-haspopup="listbox"
+          aria-expanded={open}
+          aria-labelledby={`${labelId} ${labelId}-value`}
+          className={cn(SELECT_TRIGGER_CLASS, "h-[38px] cursor-pointer rounded-panel px-2 text-drive-text-menu focus-visible:ring-2 focus-visible:ring-drive-accent/40")}
         >
-          <span className="truncate">{selectedLabel ?? "Select folder"}</span>
+          <span id={`${labelId}-value`} className="truncate">
+            {selectedLabel ?? "Choose a drive"}
+          </span>
           <Icons.ChevronDown
             className={cn(
-              "h-5 w-5 text-grey-50 shrink-0 transition-transform duration-200 dark:text-[#7d7d7d]",
+              "size-4 shrink-0 text-drive-icon transition-transform duration-200",
               open && "rotate-180"
             )}
           />
@@ -243,9 +268,9 @@ const SyncFolderSelect: FC<SyncFolderSelectProps> = ({
               top: anchor.bottom + 4,
               width: anchor.width,
             }}
-            className="z-[2000] overflow-hidden rounded-lg border border-grey-80 bg-white shadow-[0px_12px_32px_8px_rgba(51,51,51,0.12)] dark:border-[#494949] dark:bg-[#1f1f1f] dark:shadow-[0px_12px_32px_8px_rgba(0,0,0,0.4)]"
+            className={cn("z-[2000]", SELECT_CONTENT_CLASS)}
           >
-            <div className="custom-scrollbar-thin flex max-h-[288px] flex-col gap-0.5 overflow-y-auto p-1.5">
+            <div className="flex max-h-[228px] flex-col gap-0.5 overflow-y-auto p-1">
               {syncPaths.map((sp) => {
                 const isSelected = sp.label === value;
                 return (
@@ -254,54 +279,29 @@ const SyncFolderSelect: FC<SyncFolderSelectProps> = ({
                     role="option"
                     aria-selected={isSelected}
                     onClick={() => {
-                      onChange(sp.label, sp.path, sp.remote);
+                      onChange(sp.label, sp.path, sp.remote, sp.name);
                       setOpen(false);
                     }}
                     title={optionTitle(sp)}
                     className={cn(
-                      "group flex cursor-pointer select-none items-center gap-3 rounded-md px-3 py-2.5 transition-colors duration-150",
-                      isSelected
-                        ? "bg-primary-50/10 dark:bg-primary-50/15"
-                        : "hover:bg-grey-90 dark:hover:bg-[#2c2c2c]",
+                      "flex h-[34px] shrink-0 cursor-pointer select-none items-center gap-2 rounded-lg px-2 text-drive-text-menu transition-colors hover:bg-drive-method-hover",
+                      isSelected && "bg-drive-method-hover",
                     )}
                   >
-                    {/* The icon says which KIND of drive this is at a
-                        glance, which the old badge said only in words and
-                        only for one of the two. */}
-                    <span
-                      className={cn(
-                        "flex size-8 shrink-0 items-center justify-center rounded-[7px] transition-colors",
-                        isSelected
-                          ? "bg-primary-50 text-white"
-                          : "bg-grey-90 text-grey-50 group-hover:bg-grey-80 dark:bg-[#2c2c2c] dark:text-grey-dark-600 dark:group-hover:bg-[#353535]",
-                      )}
-                    >
-                      {sp.remote ? (
-                        <Cloud className="size-4" />
-                      ) : (
-                        <Folder className="size-4" />
-                      )}
-                    </span>
-
-                    <span className="flex min-w-0 flex-1 flex-col">
-                      <span
-                        className={cn(
-                          "truncate text-[15px] leading-5 tracking-[-0.3px]",
-                          isSelected
-                            ? "font-semibold text-primary-50 dark:text-primary-brand-dark"
-                            : "font-medium text-grey-10 dark:text-white",
-                        )}
-                      >
-                        {sp.label}
-                      </span>
-                      <span className="truncate text-[12px] leading-4 text-grey-50 dark:text-grey-dark-600">
-                        {sp.remote ? "Remote folder" : "On this computer"}
-                      </span>
-                    </span>
-
-                    {isSelected && (
-                      <Check className="size-4 shrink-0 text-primary-50 dark:text-primary-brand-dark" />
+                    {/* The icon says which kind of drive this is at a glance. */}
+                    {sp.remote ? (
+                      <Cloud aria-hidden className="size-4 shrink-0 text-drive-icon" />
+                    ) : (
+                      <Folder aria-hidden className="size-4 shrink-0 text-drive-icon" />
                     )}
+                    <span className="min-w-0 flex-1 truncate text-body-03">{sp.name}</span>
+                    <span className="shrink-0 text-body-04 text-drive-text-muted">
+                      {sp.remote ? "Remote folder" : "On this computer"}
+                    </span>
+                    <Check
+                      aria-hidden
+                      className={cn("size-4 shrink-0 text-drive-accent-link", !isSelected && "invisible")}
+                    />
                   </div>
                 );
               })}

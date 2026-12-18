@@ -117,20 +117,20 @@ function menuGroupsOf(relativePath: string, marker: string): string[] {
   const source = readFileSync(join(process.cwd(), relativePath), "utf8").replace(/\s+/g, "");
   const start = source.indexOf(marker);
   expect(start, `${relativePath} builds its menu with menuGroups`).toBeGreaterThan(-1);
-  const body = source.slice(start, source.indexOf('variant:"destructive"asconst', start));
+  const body = source.slice(start, source.indexOf("variant:deleteMenu", start));
   return body.split("],[");
 }
 
 const EXPECTED: [string, string[], string[]][] = [
-  ["open", ['itemTitle:"View"', "...editImageItems("], ['"Download"', "Details`"]],
+  ["open", ['itemTitle:"View"', "...editImageItems("], ['"Download"', "details`"]],
   ["share", ["copyLinkItem(", 'itemTitle:"Sharevialink"', "fileInsightsItem("], ['"View"', '"Rename"']],
   ["organize", ['itemTitle:"Rename"', 'itemTitle:"Moveto\\u2026"'], ['"Download"', '"Sharevialink"']],
-  ["local", ['itemTitle:"Download"', 'itemTitle:"SavetoDesktop"', "itemTitle:revealMenuLabel()"], ["Details`", '"Rename"']],
-  ["info", ["Details`"], ['"Download"', '"Rename"']],
+  ["local", ['itemTitle:"Download"', 'itemTitle:"SavetoDesktop"', "itemTitle:revealMenuLabel()"], ["details`", '"Rename"']],
+  ["info", ["details`"], ['"Download"', '"Rename"']],
 ];
 
 describe.each([
-  ["files table rows", "app/components/page-sections/drive/files-table/index.tsx", "returnmenuGroups([...expandItems,"],
+  ["files table rows", "app/components/page-sections/drive/files-table/useRowMenu.tsx", "returnmenuGroups([...openItems,"],
   ["cards", "app/components/page-sections/drive/card-view/index.tsx", "menuGroups([...(file.isFolder&&folderUrl"],
 ])("the %s menu", (_name, path, marker) => {
   const groups = menuGroupsOf(path, marker);

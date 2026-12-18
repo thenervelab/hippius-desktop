@@ -1,5 +1,5 @@
 import React, { FC } from "react";
-import { ShieldAlert } from "lucide-react";
+import Banner from "@/components/ui/Banner";
 import { hasUserFacingCopy, loadFailureCopy } from "@/lib/utils/errorUtils";
 
 /**
@@ -21,21 +21,8 @@ export function pickIndexerBannerError(...errors: unknown[]): unknown {
 export const DriveIndexerBanner: FC<{ error: unknown }> = ({ error }) => {
   if (!error) return null;
   return (
-    <div
-      role="alert"
-      className="flex items-center gap-3 rounded-xl border border-red-200/70 bg-red-50 px-4 py-3 mb-4 dark:border-red-400/20 dark:bg-red-500/[0.08]"
-    >
-      <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-red-100 text-red-600 dark:bg-red-500/15 dark:text-red-400">
-        <ShieldAlert className="size-[18px]" />
-      </div>
-      <div className="min-w-0 flex-1">
-        <p className="text-sm font-semibold text-red-900 dark:text-red-200">
-          Couldn&apos;t load storage metrics
-        </p>
-        <p className="text-xs mt-0.5 text-red-700/90 dark:text-red-300/75">
-          {loadFailureCopy(error)}
-        </p>
-      </div>
-    </div>
+    <Banner tone="danger" role="alert" title="Couldn't load your storage total" className="mb-3.5">
+      {loadFailureCopy(error)}
+    </Banner>
   );
 };

@@ -3,8 +3,17 @@ import { atom } from "jotai";
 import type { NavReclick } from "./navReclick";
 
 export const sidebarCollapsedAtom = atomWithStorage("sidebar-collapsed", false);
-export const activeSubMenuItemAtom = atom("");
-export const isViewingRecentFilesAtom = atom(false);
+/**
+ * The storage card's own fold, kept like the sidebar's: `true` folded to one
+ * line, `false` open, `null` when the person has not chosen (the card then
+ * follows the window: folded when it is short, see `SidebarStorageCard`).
+ */
+export const storageCardCollapsedAtom = atomWithStorage<boolean | null>(
+  "sidebar-storage-card-collapsed",
+  null,
+  undefined,
+  { getOnInit: true },
+);
 
 /**
  * The last sidebar item clicked while the user was ALREADY on its route,

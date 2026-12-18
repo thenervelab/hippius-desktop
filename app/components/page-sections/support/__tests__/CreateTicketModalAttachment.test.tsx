@@ -37,7 +37,7 @@ describe("CreateTicketModal attachment", () => {
     tauri.onInvoke("pick_ticket_attachment", () => null);
     fireEvent.click(renderModal());
     await waitFor(() => expect(tauri.core.invoke).toHaveBeenCalledWith("pick_ticket_attachment"));
-    expect(screen.getByText("Attach a File")).toBeTruthy();
+    expect(screen.getByText("Attach a file")).toBeTruthy();
     expect(toast.error).not.toHaveBeenCalled();
   });
 
@@ -48,7 +48,7 @@ describe("CreateTicketModal attachment", () => {
     });
     fireEvent.click(renderModal());
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(message));
-    expect(screen.getByText("Attach a File")).toBeTruthy();
+    expect(screen.getByText("Attach a file")).toBeTruthy();
   });
 
   it("says a refused file type in one plain line", async () => {
@@ -58,6 +58,26 @@ describe("CreateTicketModal attachment", () => {
     });
     fireEvent.click(renderModal());
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(message));
-    expect(screen.getByText("Attach a File")).toBeTruthy();
+    expect(screen.getByText("Attach a file")).toBeTruthy();
+  });
+});
+
+describe("CreateTicketModal while a ticket is being sent", () => {
+  it("stays open with what was typed, and closes once it is not", () => {
+    const onClose = vi.fn();
+    const form = (isLoading: boolean) => (
+      <CreateTicketModal open onClose={onClose} onSubmit={() => {}} isLoading={isLoading} />
+    );
+    const { rerender } = render(form(false));
+    fireEvent.change(screen.getByLabelText("Subject"), { target: { value: "Photos do not sync" } });
+    rerender(form(true));
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(onClose).not.toHaveBeenCalled();
+
+    rerender(form(false));
+    expect(screen.getByLabelText("Subject")).toHaveProperty("value", "Photos do not sync");
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

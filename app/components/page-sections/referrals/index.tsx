@@ -2,12 +2,11 @@
 
 import React, { useCallback, useMemo, useState } from "react";
 import { toast } from "sonner";
-import * as TooltipPrimitive from "@radix-ui/react-tooltip";
-import { Info } from "lucide-react";
 
 import DashboardTitleWrapper from "@/components/dashboard-title-wrapper";
 import PageHeader from "@/components/page-sections/home/PageHeader";
-import CreateButton from "@/components/ui/button/CreateButton";
+import { Button } from "@/components/ui/button";
+import InfoTooltip from "@/components/ui/info-tooltip";
 import ComingSoon from "@/components/ui/ComingSoon";
 import { REFERRALS_COMING_SOON } from "@/app/lib/featureFlags";
 import {
@@ -31,13 +30,8 @@ import { REFERRAL_CODE_CONFIG } from "@/lib/config";
 import { invoke } from "@tauri-apps/api/core";
 import { errorMessage } from "@/lib/utils/errorUtils";
 
-/* Referrals dashboard — restyled to match the desktop card pattern used
- * across the wallet, billing and settings pages: rounded shell + mono
- * uppercase header strip + inner white panel. The corner-junction
- * overlay icons (CornerBracket / PlusCrossIcon) that came over from
- * the hippius-web port are removed — the desktop layout uses bordered
- * cards instead of edge-to-edge sections, so the junction markers have
- * nothing to anchor against. */
+/* Referrals dashboard: stat cards, then the links and the history, in the
+ * Drive web card look. */
 
 /**
  * When `true`, the entire referrals page renders behind a blurred
@@ -57,28 +51,18 @@ const PLACEHOLDER_CHART = [
   3, 9, 7, 12, 5, 8,
 ];
 
-/* Shared shell classes for the two table sections. Same palette as the
- * "Billing History" wrapper on the billing page and the "Tabbed table
- * surface" on the wallet page. */
-const SECTION_SHELL_CLASS = cn(
-  "mt-6 flex flex-col items-center w-full rounded-[8px] border overflow-hidden",
-  "bg-grey-light-300 border-grey-dark-100",
-  "dark:bg-black-primary-bg dark:border-black-300",
-  "shadow-[0px_1px_1.1px_rgba(0,0,0,0.04)]",
-);
+/* The two table sections share one card: a header row with the title and its
+ * controls, then the table. */
+const SECTION_SHELL_CLASS =
+  "mt-4 flex w-full flex-col overflow-hidden rounded-lg border border-drive-border bg-drive-surface shadow-bevel";
 
 const SECTION_HEADER_CLASS =
-  "flex h-[46px] w-full items-center justify-between gap-2 pl-[14px] pr-[10px]";
+  "flex min-h-[46px] w-full items-center justify-between gap-2 px-4 py-2";
 
-const SECTION_BODY_CLASS = cn(
-  "flex flex-col w-full flex-1",
-  "rounded-tl-[8px] rounded-tr-[8px] border-t border-grey-dark-100",
-  "bg-white dark:bg-black-600 dark:border-black-300",
-  "overflow-hidden",
-);
+const SECTION_BODY_CLASS =
+  "flex w-full flex-1 flex-col overflow-hidden border-t border-drive-border";
 
-const SECTION_HEADER_LABEL_CLASS =
-  "font-mono font-medium text-[12px] leading-[18px] tracking-[-0.24px] text-primary-40 dark:text-primary-brand-dark uppercase";
+const SECTION_HEADER_LABEL_CLASS = "text-body-03 text-drive-text-menu";
 
 /* ── Main page ─────────────────────────────────────────────────── */
 
@@ -166,7 +150,7 @@ const Referrals: React.FC = () => {
        *  `pointer-events-none` on the wrapper) — the dot grid + corner
        *  badge communicate "not ready" visually without disabling
        *  every cell. */}
-      <div className="relative flex flex-col px-4 pb-6">
+      <div className="relative flex flex-col px-3 pb-10">
         {REFERRALS_COMING_SOON && (
           <ComingSoon
             variant="white"
@@ -188,38 +172,18 @@ const Referrals: React.FC = () => {
             />
           }
           infoButton={
-            <TooltipPrimitive.Provider delayDuration={300}>
-              <TooltipPrimitive.Root>
-                <TooltipPrimitive.Trigger asChild>
-                  <button
-                    type="button"
-                    aria-label="Referrals information"
-                    className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-grey-80 bg-white text-grey-50 transition-colors hover:bg-grey-90 hover:text-primary-50 dark:border-black-300 dark:bg-black-primary-bg dark:text-grey-dark-400"
-                  >
-                    <Info className="size-3.5" />
-                  </button>
-                </TooltipPrimitive.Trigger>
-                <TooltipPrimitive.Portal>
-                  <TooltipPrimitive.Content
-                    side="bottom"
-                    align="center"
-                    sideOffset={8}
-                    avoidCollisions
-                    collisionPadding={8}
-                    className="z-[9999] max-w-[280px] rounded-[8px] border border-grey-dark-100 bg-white px-3 py-[10px] text-[12px] font-medium leading-4 tracking-[-0.24px] text-[#52525c] shadow-[0px_4px_24px_0px_rgba(0,0,0,0.08)] dark:border-[#494949] dark:bg-[#2c2c2c] dark:text-[#a3a3a3] dark:shadow-black/25"
-                  >
-                    Credits are paid automatically on every purchase made
-                    through your referral link.
-                    <TooltipPrimitive.Arrow className="fill-white dark:fill-[#2c2c2c]" />
-                  </TooltipPrimitive.Content>
-                </TooltipPrimitive.Portal>
-              </TooltipPrimitive.Root>
-            </TooltipPrimitive.Provider>
+            <InfoTooltip
+              ariaLabel="Referrals information"
+              contentClassName="max-w-[280px]"
+            >
+              Credits are paid automatically on every purchase made through
+              your referral link.
+            </InfoTooltip>
           }
         />
 
         {/* Top 3-card stat grid */}
-        <div className="mt-4 grid grid-cols-1 @md:grid-cols-2 @3xl:grid-cols-3 gap-4">
+        <div className="mt-4 grid grid-cols-1 gap-3 @md:grid-cols-2 @3xl:grid-cols-3">
           <ReferralStatCard
             icon={<ReferralGrip />}
             label="Total Referrals"
@@ -246,13 +210,13 @@ const Referrals: React.FC = () => {
           />
         </div>
 
-        {/* Referral Links section */}
+        {/* Referral links section */}
         <div className={SECTION_SHELL_CLASS}>
           <div className={SECTION_HEADER_CLASS}>
             <div className="flex items-center gap-1 min-w-0">
-              <LinkIcon className="size-[14px] shrink-0 text-primary-40 dark:text-primary-brand-dark" />
+              <LinkIcon className="size-4 shrink-0 text-drive-accent" />
               <p className={cn(SECTION_HEADER_LABEL_CLASS, "truncate")}>
-                Referral Links
+                Referral links
               </p>
             </div>
             <div className="flex items-center gap-3 shrink-0">
@@ -260,11 +224,14 @@ const Referrals: React.FC = () => {
                 ref={setLinksControlsContainer}
                 className="flex flex-wrap items-center gap-3 overflow-x-auto empty:hidden"
               />
-              <CreateButton
-                text="+ Generate"
-                isLoading={generating}
+              <Button
+                variant="primary"
+                size="compact"
+                loading={generating}
                 onClick={handleGenerateReferral}
-              />
+              >
+                + Generate
+              </Button>
             </div>
           </div>
           <div className={SECTION_BODY_CLASS}>
@@ -277,13 +244,13 @@ const Referrals: React.FC = () => {
           </div>
         </div>
 
-        {/* Referral History section */}
+        {/* Referral history section */}
         <div className={SECTION_SHELL_CLASS}>
           <div className={SECTION_HEADER_CLASS}>
             <div className="flex items-center gap-1 min-w-0">
-              <Clock className="size-[14px] shrink-0 text-primary-40 dark:text-primary-brand-dark" />
+              <Clock className="size-4 shrink-0 text-drive-accent" />
               <p className={cn(SECTION_HEADER_LABEL_CLASS, "truncate")}>
-                Referral History
+                Referral history
               </p>
             </div>
             <div className="flex items-center gap-3 shrink-0">

@@ -116,7 +116,7 @@ function ModeGroup({
             {...tipProps(`${entry.kind}-${entry.mode}`, { label: entry.label, detail: entry.unavailable ?? undefined })}
             tabIndex={i === tabStop ? 0 : -1}
             onClick={() => onPick(entry)}
-            className={`relative grid h-9 w-10 place-items-center rounded-[8px] transition-colors ${GLASS_FOCUS} ${
+            className={`relative grid h-9 w-10 place-items-center rounded-lg transition-colors ${GLASS_FOCUS} ${
               entry.unavailable
                 ? "cursor-default text-white/40"
                 : checked
@@ -131,7 +131,7 @@ function ModeGroup({
               <span
                 aria-hidden
                 className={`absolute bottom-[7px] right-[8px] size-[7px] rounded-full shadow-[0_0_0_2px_rgba(28,29,33,0.85)] ${
-                  entry.unavailable ? "bg-white/40" : "bg-[#FF453A]"
+                  entry.unavailable ? "bg-white/40" : "bg-drive-danger-solid"
                 }`}
               />
             )}
@@ -166,7 +166,7 @@ function MenuRow({
       aria-checked={checked}
       tabIndex={-1}
       onClick={onSelect}
-      className={`flex w-full items-center gap-2 rounded-[6px] px-2.5 py-1.5 text-left text-[13px] text-white/90 hover:bg-white/10 focus-visible:bg-white/10 ${GLASS_FOCUS}`}
+      className={`flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[13px] text-drive-text-body hover:bg-white/10 focus-visible:bg-white/10 ${GLASS_FOCUS}`}
     >
       <span className="grid size-4 place-items-center">{checked && <Check className="size-3.5" />}</span>
       <span className="min-w-0 truncate">{children}</span>
@@ -209,7 +209,7 @@ function OptionsMenu({
       ref={menuRef}
       role="menu"
       aria-label="Capture options"
-      className={`overflow-y-auto rounded-[12px] p-1.5 ${className}`}
+      className={`overflow-y-auto rounded-panel p-1.5 ${className}`}
     >
       {/* Captures have a drive of their own; where it is changes in Hippius
           (Settings, the Captures page), not per capture here. */}
@@ -329,7 +329,7 @@ function Switch({ on, label, disabled, onToggle }: { on: boolean; label: string;
       <span
         aria-hidden
         className={`relative h-[18px] w-[30px] rounded-full transition-colors motion-reduce:transition-none ${
-          on ? "bg-[#30D158]" : "bg-white/20"
+          on ? "bg-drive-success" : "bg-white/20"
         }`}
       >
         <span
@@ -414,7 +414,7 @@ function SourceRow({
             aria-label={`${menuLabel}: ${label}`}
             disabled={disabled}
             onClick={onOpen}
-            className={`flex min-h-6 min-w-0 flex-1 items-center gap-1 rounded-[6px] px-1 py-0.5 text-left text-[12.5px] hover:bg-white/10 disabled:cursor-not-allowed disabled:hover:bg-transparent ${GLASS_FOCUS} ${
+            className={`flex min-h-6 min-w-0 flex-1 items-center gap-1 rounded-md px-1 py-0.5 text-left text-[12.5px] hover:bg-white/10 disabled:cursor-not-allowed disabled:hover:bg-transparent ${GLASS_FOCUS} ${
               lit ? "text-white" : "text-white/60"
             }`}
           >
@@ -450,7 +450,7 @@ function SourceRow({
           role="menu"
           aria-label={`Choose a ${noun}`}
           aria-busy={loading || devices === null}
-          className={`overflow-y-auto rounded-[12px] p-1.5 ${menuClassName ?? ""}`}
+          className={`overflow-y-auto rounded-panel p-1.5 ${menuClassName ?? ""}`}
         >
           {devices === null ? (
             <>
@@ -912,7 +912,7 @@ export default function CaptureBar(props: Props) {
               setMenu(null);
               props.onChoose(shareTabFor(mode));
             }}
-            className={`flex h-9 items-center gap-1.5 rounded-[8px] px-2.5 text-[13px] ${GLASS_BUTTON}`}
+            className={`flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-[13px] ${GLASS_BUTTON}`}
           >
             <LayoutGrid aria-hidden className="size-3.5" />
             {chooseLabel(mode)}
@@ -925,7 +925,7 @@ export default function CaptureBar(props: Props) {
             aria-haspopup="menu"
             aria-expanded={menu === "options"}
             onClick={() => setMenu((m) => (m === "options" ? null : "options"))}
-            className={`flex h-9 items-center gap-1 rounded-[8px] px-2.5 text-[13px] ${GLASS_BUTTON}`}
+            className={`flex h-9 items-center gap-1 rounded-lg px-2.5 text-[13px] ${GLASS_BUTTON}`}
           >
             Options
             <ChevronDown aria-hidden className="size-3.5" />
@@ -966,14 +966,14 @@ export default function CaptureBar(props: Props) {
           id="capture-plan-status"
           aria-live="polite"
           data-testid="capture-plan-status"
-          className={`${layout === "panel" ? "max-w-[420px]" : "max-w-[min(560px,calc(100vw-32px))]"} flex flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-[10px] bg-[#000]/70 px-3 py-1.5 text-center text-[12.5px] text-white/90 shadow-lg`}
+          className={`${layout === "panel" ? "max-w-[420px]" : "max-w-[min(560px,calc(100vw-32px))]"} flex flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-field bg-[#000]/70 px-3 py-1.5 text-center text-[12.5px] text-white/90 shadow-lg`}
         >
           {plan.status.state === "checking" && (
             <span aria-hidden className="size-3 shrink-0 animate-spin rounded-full border-2 border-white/30 border-t-white motion-reduce:animate-none" />
           )}
           <span>{plan.status.message}</span>
           {plan.status.action === "retry" && (
-            <button type="button" onClick={plan.retry} className={`rounded-[7px] px-2.5 py-1 text-[12.5px] ${GLASS_PRIMARY}`}>
+            <button type="button" onClick={plan.retry} className={`rounded-chip px-2.5 py-1 text-[12.5px] ${GLASS_PRIMARY}`}>
               Retry
             </button>
           )}
@@ -981,7 +981,7 @@ export default function CaptureBar(props: Props) {
             <button
               type="button"
               onClick={() => void upgradeFromRecordingLimit().catch(() => undefined)}
-              className={`rounded-[7px] px-2.5 py-1 text-[12.5px] ${GLASS_PRIMARY}`}
+              className={`rounded-chip px-2.5 py-1 text-[12.5px] ${GLASS_PRIMARY}`}
             >
               Upgrade
             </button>
@@ -994,7 +994,7 @@ export default function CaptureBar(props: Props) {
         <p
           {...dragRegion}
           data-testid="capture-free-plan"
-          className={`${layout === "panel" ? "max-w-[420px]" : "max-w-[min(560px,calc(100vw-32px))]"} rounded-[10px] bg-[#000]/60 px-3 py-1 text-center text-[12px] text-white/75 shadow-lg`}
+          className={`${layout === "panel" ? "max-w-[420px]" : "max-w-[min(560px,calc(100vw-32px))]"} rounded-field bg-[#000]/60 px-3 py-1 text-center text-[12px] text-white/75 shadow-lg`}
         >
           {freePlanBarLine(freePlan, props.recordingAvailable)}
         </p>

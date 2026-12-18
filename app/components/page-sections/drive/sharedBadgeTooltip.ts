@@ -11,6 +11,7 @@
 // letting `Date.parse(null)` produce NaN and poison the comparison.
 
 import { formatRelative } from "@/app/lib/utils/timeRelative";
+import { formatDate } from "@/app/lib/utils/formatters/formatDate";
 
 /**
  * The slice of a share row the tooltip needs. Both `ShareSummary` (file
@@ -47,16 +48,9 @@ export function buildSharedBadgeTooltip(rows: SharedBadgeRow[]): string[] | null
     if (r.expiresAt === null) {
       return [`Shared via ${accessLabel(r)} · no expiry`, "Active until revoked"];
     }
-    const absolute = new Date(r.expiresAt).toLocaleString(undefined, {
-      year: "numeric",
-      month: "short",
-      day: "numeric",
-      hour: "numeric",
-      minute: "2-digit",
-    });
     return [
       `Shared via ${accessLabel(r)} · expires ${formatRelative(r.expiresAt)}`,
-      `Expires ${absolute}`,
+      `Expires ${formatDate(r.expiresAt)}`,
     ];
   }
 

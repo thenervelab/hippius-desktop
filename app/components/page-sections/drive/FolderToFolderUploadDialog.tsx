@@ -2,24 +2,22 @@
 
 import React, { useEffect, useState } from "react";
 import { errorMessage } from "@/lib/utils/errorUtils";
-import { UPLOAD_FOLDER_LABEL } from "./uploadActions";
-import { AlertCircle, FolderIcon, FolderPlus } from "lucide-react";
+import { UPLOAD_FOLDER_LABEL, uploadDescription } from "./uploadActions";
+import { Folder, FolderPlus } from "lucide-react";
 import { toast } from "sonner";
 import { open as openSelection } from "@tauri-apps/plugin-dialog";
 import { invoke } from "@tauri-apps/api/core";
 import { useAtomValue, useSetAtom } from "jotai";
 import { queryClientAtom } from "jotai-tanstack-query";
 
-import { Button, Input } from "@/components/ui";
-import { FramedDialog } from "@/components/ui/FramedDialog";
-import PrivacyBadge from "@/components/ui/PrivacyBadge";
-import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui";
+import Dialog from "@/components/ui/Dialog";
+import PickArea from "@/components/ui/PickArea";
 
 import { useWalletAuth } from "@/app/lib/wallet-auth-context";
 import { getPrivateSyncPath } from "@/lib/utils/syncPathUtils";
 import { getFullPath } from "@/app/utils/folderPathUtils";
 import { DRIVE_STORAGE_STATS_QUERY_KEY } from "@/app/lib/hooks/api/useDriveStorageStats";
-import { hasConfiguredDrivesAtom } from "@/app/lib/global-atoms/unpinAtoms";
 import {
     getLastBrowseDirectory,
     saveLastBrowseDirectory,
@@ -57,19 +55,16 @@ export default function FolderToFolderUploadDialog({
 }: Props) {
     const { polkadotAddress } = useWalletAuth();
     const queryClient = useAtomValue(queryClientAtom);
-    const hasConfiguredDrives = useAtomValue(hasConfiguredDrivesAtom);
     const { checkEligibility } = useCreditCheck();
     const setInsufficient = useSetAtom(insufficientCreditsDialogOpenAtom);
 
     const [folderPath, setFolderPath] = useState<string>("");
-    const [folderError, setFolderError] = useState<string | null>(null);
 
     // A drop opens the dialog with the dropped folder already chosen, the
     // way the drive root's FolderUploadDialog does.
     useEffect(() => {
         if (open && initialFolderPath) {
             setFolderPath(initialFolderPath);
-            setFolderError(null);
         }
     }, [open, initialFolderPath]);
 
@@ -84,7 +79,6 @@ export default function FolderToFolderUploadDialog({
 
             if (selectedFolder && typeof selectedFolder === "string") {
                 setFolderPath(selectedFolder.trim());
-                setFolderError(null);
                 saveLastBrowseDirectory(selectedFolder.trim());
             }
         } catch (error) {
@@ -98,29 +92,14 @@ export default function FolderToFolderUploadDialog({
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
 
-        if (!folderPath) {
-            setFolderError("Please select a folder");
-            return;
-        }
+        if (!folderPath) return;
 
         if (!(await checkEligibility("folder-upload", driveLabel))) {
             handleClose();
             return;
         }
 
-        if (!hasConfiguredDrives) {
-            toast.warning(
-                "Set up a sync folder in Settings → Sync & Storage before uploading."
-            );
-            return;
-        }
-
         handleClose();
-
-        toast.success("Folder added. Your sync will start soon.", {
-            duration: 4000,
-            closeButton: true,
-        });
 
         try {
             const baseSyncPath =
@@ -137,6 +116,11 @@ export default function FolderToFolderUploadDialog({
                 },
             );
             const name = result.name;
+            // Only now: Rust can still refuse the folder.
+            toast.success("Folder added. Your sync will start soon.", {
+                duration: 4000,
+                closeButton: true,
+            });
             if (result.skippedHidden > 0) {
                 // One unit per skipped NAME (Rust does not descend a hidden
                 // directory to size it), so `.git` counts 1 — "items".
@@ -172,80 +156,40 @@ export default function FolderToFolderUploadDialog({
 
     const handleClose = () => {
         setFolderPath("");
-        setFolderError(null);
         onClose();
     };
 
     return (
-        <FramedDialog
+        <Dialog
             open={open}
             onClose={handleClose}
             title={UPLOAD_FOLDER_LABEL}
-            icon={<FolderPlus className="size-4 text-white" />}
-            maxWidth="max-w-[653px]"
+            layer="gate"
+            description={uploadDescription(getFullPath(mainFolderActualName, subFolderPath)?.split("/").filter(Boolean).pop() ?? null)}
         >
-            {/* Section label row — matches New File dialog layout */}
-            <div className="mb-2.5 flex items-center justify-between gap-2">
-                <span className="font-geist text-sm font-medium text-grey-60 dark:text-grey-dark-600 tracking-[-0.28px]">
-                    Folder Location
-                </span>
-                <PrivacyBadge variant="folder" />
-            </div>
+            <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+                <PickArea
+                    icon={folderPath ? Folder : FolderPlus}
+                    label="Choose a folder"
+                    path={folderPath}
+                    onPick={handleSelectFolder}
+                    onClear={() => setFolderPath("")}
+                />
 
-            <form onSubmit={handleSubmit} className="flex flex-col gap-3">
-                <div className="flex flex-col gap-2">
-                    <Input
-                        id="folderPath"
-                        placeholder="Select folder location"
-                        value={folderPath}
-                        readOnly
-                        onClick={handleSelectFolder}
-                        startAdornment={<FolderIcon className="size-5" />}
-                        endAdornment={
-                            <button
-                                type="button"
-                                onClick={handleSelectFolder}
-                                className="text-sm font-medium text-primary-50 hover:text-primary-40"
-                            >
-                                Browse
-                            </button>
-                        }
-                        wrapperClassName="cursor-pointer"
-                        className="cursor-pointer truncate"
-                    />
-                    {folderError && (
-                        <div className="flex items-center gap-2 text-sm font-medium text-error-70">
-                            <AlertCircle className="size-4 !relative" />
-                            <span>{folderError}</span>
-                        </div>
-                    )}
-                </div>
-
-                <div className="mt-2 flex flex-col gap-3">
-                    <Button
-                        type="submit"
-                        variant="primary"
-                        size="auto"
-                        className={cn(
-                            "h-[52px] w-full rounded-[6px] border text-base font-normal tracking-[-0.36px]",
-                            "border-[#3167DD] bg-[#3167DD] text-white",
-                            "hover:bg-[#2454c4] hover:border-[#2454c4]",
-                            "dark:hover:bg-[#2a5ad0] dark:hover:border-[#2a5ad0]"
-                        )}
-                    >
-                        Upload Folder
-                    </Button>
+                <div className="mt-2 flex items-center justify-end gap-2.5">
                     <Button
                         type="button"
-                        variant="defaultStable"
-                        size="auto"
+                        variant="secondary"
+                        size="xs"
                         onClick={handleClose}
-                        className="h-[52px] w-full rounded-[6px] text-base font-normal tracking-[-0.36px]"
                     >
                         Cancel
                     </Button>
+                    <Button type="submit" variant="primary" size="xs" disabled={!folderPath}>
+                        Upload
+                    </Button>
                 </div>
             </form>
-        </FramedDialog>
+        </Dialog>
     );
 }

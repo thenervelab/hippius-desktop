@@ -32,7 +32,7 @@ import {
 } from "@/app/lib/upload-feed/mergeUploadFeed";
 import { groupUploadFeed } from "@/app/lib/upload-feed/groupUploadFeed";
 import Button from "@/app/components/ui/button";
-import HippiusBrandMark from "@/app/components/ui/HippiusBrandMark";
+import { HippiusFlatLogo } from "@/components/ui/icons";
 import Search from "@/app/components/ui/icons/Search";
 import Command from "@/app/components/ui/icons/Command";
 import ArrowRight from "@/app/components/ui/icons/ArrowRight";
@@ -59,8 +59,7 @@ const Avatar = dynamic(() => import("boring-avatars"), { ssr: false });
  * was tried first but WebKit does not blur the desktop behind a transparent
  * macOS window (it just alpha-blends it), so the desktop showed straight
  * through. With the native material doing the real blur, the card itself is a
- * TRANSLUCENT tint (`rgba(255,255,255,0.7)` light / `rgba(30,30,30,0.7)` dark —
- * the Figma value) so the frost shows through it. The card fills the window
+ * TRANSLUCENT tint (the Drive overlay token at 70%, light and dark) so the frost shows through it. The card fills the window
  * edge-to-edge (the window IS the 460×672 Figma card) and its rounded corners
  * line up with the material's 16px radius; the native window shadow provides
  * elevation. Light/dark follow the OS via Tailwind's media strategy
@@ -150,8 +149,8 @@ export default function TrayPanelPage() {
       .catch(() => {});
   }, []);
   const cardSurface = isMac
-    ? "bg-[rgba(255,255,255,0.7)] dark:bg-[rgba(30,30,30,0.7)]"
-    : "bg-white dark:bg-[#1e1e1e] border border-[rgba(0,0,0,0.08)] dark:border-[rgba(255,255,255,0.1)]";
+    ? "bg-drive-overlay/70"
+    : "border border-drive-border bg-drive-overlay";
 
   return (
     // The card fills the window edge-to-edge: the window IS the 460×672 Figma
@@ -161,7 +160,7 @@ export default function TrayPanelPage() {
     // `cardSurface`). The card's 16px corners line up with the window radius.
     <div className="tray-panel-shell flex h-screen w-screen">
       <div
-        className={`tray-panel-card flex min-h-0 flex-1 flex-col overflow-hidden rounded-[16px] ${cardSurface} font-geist text-black dark:text-white`}
+        className={`tray-panel-card flex min-h-0 flex-1 flex-col overflow-hidden rounded-[16px] ${cardSurface} font-geist text-drive-text`}
       >
         <Header
           balance={menu?.balance ?? null}
@@ -188,8 +187,8 @@ export default function TrayPanelPage() {
           {hasCapturesTab ? (
             <TabSwitch tab={tab} onChange={chooseTab} />
           ) : (
-            <h2 className="font-geist text-[14px] font-medium leading-7 text-grey-10 dark:text-white">
-              Your Uploads
+            <h2 className="font-geist text-[14px] font-medium leading-7 text-drive-text">
+              Your uploads
             </h2>
           )}
           {/* One line in place of the old sync card; the same summary
@@ -238,7 +237,7 @@ export default function TrayPanelPage() {
             // the "Today" group.
             groups.map((group) => (
               <section key={group.label} className="mb-1">
-                <h3 className="mb-1 mt-3 font-mono text-[14px] font-medium uppercase leading-5 tracking-[-0.28px] text-grey-70">
+                <h3 className="mb-1 mt-3 font-mono text-[14px] font-medium uppercase leading-5 tracking-[-0.28px] text-drive-text-muted">
                   {group.label}
                 </h3>
                 <ul>
@@ -298,24 +297,29 @@ function Header({
 }) {
   return (
     <header className="flex items-center justify-between gap-3 px-5 pt-5">
-      {/* The Hippius mark with the app's name beside it, so the popover says
-          which app it is: the main window's own lockup (`HippiusBrandMark`),
-          at the popover's larger logo size and in its colours, with no badge
-          box behind it. Only the name may give way (`min-w-0`, `truncate`);
-          the pill never shrinks, so the balance and the menu stay in view
-          whatever the balance's length. */}
-      <div className="flex min-w-0 items-center gap-2.5">
-        <HippiusBrandMark
-          logoClassName="size-11 shrink-0"
-          textClassName="min-w-0 truncate text-[20px] leading-6"
-        />
+      {/* The main sidebar's lockup: the blue tile with the white mark, then
+          "Hippius" and "Drive". Only the name may give way (`min-w-0`,
+          `truncate`); the pill never shrinks, so the balance and the menu
+          stay in view whatever the balance's length. */}
+      <div className="flex min-w-0 items-center gap-2">
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-drive-accent text-drive-on-accent">
+          <HippiusFlatLogo aria-hidden className="h-[18px] w-5" />
+        </span>
+        <span className="flex min-w-0 items-baseline gap-1.5 overflow-hidden whitespace-nowrap">
+          <span className="min-w-0 truncate text-[15.65px] font-medium leading-5 text-drive-text">
+            Hippius
+          </span>
+          <span className="shrink-0 font-mono text-[12.17px] font-medium uppercase leading-4 text-drive-wordmark">
+            Drive
+          </span>
+        </span>
       </div>
 
       {/* Explicit rgba fill, not the `bg-black/[0.06]` opacity-modifier, which
           rendered no box in light mode (same issue fixed on the footer). */}
-      <div className="flex shrink-0 items-center gap-3 rounded-xl bg-[rgba(0,0,0,0.06)] py-1.5 pl-4 pr-2 dark:bg-[rgba(255,255,255,0.06)]">
+      <div className="flex shrink-0 items-center gap-3 rounded-xl bg-drive-muted py-1.5 pl-4 pr-2">
         <div className="flex flex-col text-left">
-          <span className="font-mono text-[10px] font-medium leading-[18px] tracking-[-0.2px] text-[#1F51BE] dark:text-primary-brand-dark">
+          <span className="font-mono text-[10px] font-medium leading-[18px] tracking-[-0.2px] text-drive-accent-link">
             Balance
           </span>
           {/* Dollars via the Billing page's own formatter, so the popover and
@@ -323,23 +327,23 @@ function Header({
               sizes below; `toLocaleString` gave "0,36" on a French locale. */}
           <span
             data-testid="tray-balance"
-            className="truncate font-mono text-[12px] font-medium leading-5 tracking-[-0.24px] text-black dark:text-white"
+            className="truncate font-mono text-[12px] font-medium leading-5 tracking-[-0.24px] text-drive-text"
           >
             {balance === null ? "—" : formatBalanceUsd(balance)}
           </span>
         </div>
-        <div className="h-6 w-px shrink-0 rounded-2xl bg-[#606060] opacity-40" />
+        <div className="h-6 w-px shrink-0 rounded-2xl bg-drive-border-strong" />
         {chatUnread > 0 && (
           <button
             type="button"
             onClick={() => void openMainChat()}
             aria-label={`Chat, ${chatUnread} unread`}
-            className="relative flex h-9 w-9 items-center justify-center rounded-lg text-black transition-colors hover:bg-black/5 dark:text-white dark:hover:bg-white/10"
+            className="relative flex h-9 w-9 items-center justify-center rounded-lg text-drive-text transition-colors hover:bg-drive-muted"
           >
             <MessagesSquare className="size-[14px] shrink-0 opacity-40" />
             <span
               data-testid="tray-chat-unread-count"
-              className={`absolute -right-0.5 -top-0.5 flex items-center justify-center rounded-full bg-primary-50 font-medium leading-none text-white ${
+              className={`absolute -right-0.5 -top-0.5 flex items-center justify-center rounded-full bg-drive-accent font-medium leading-none text-drive-on-accent ${
                 chatUnread < 10
                   ? "h-4 min-w-4 text-[10px]"
                   : "h-3 min-w-3 px-[3px] text-[7px]"
@@ -357,7 +361,7 @@ function Header({
               ? `Notifications, ${unreadCount} unread`
               : "Notifications"
           }
-          className="relative flex h-9 w-9 items-center justify-center rounded-lg text-black transition-colors hover:bg-black/5 dark:text-white dark:hover:bg-white/10"
+          className="relative flex h-9 w-9 items-center justify-center rounded-lg text-drive-text transition-colors hover:bg-drive-muted"
         >
           <Notification className="size-[14px] shrink-0 opacity-40" />
           {unreadCount > 0 && (
@@ -366,7 +370,7 @@ function Header({
               // A single-digit count gets a larger circle + font so a lone "1"
               // reads clearly; once the count needs two/three glyphs (≥10) we
               // fall back to the compact pill so the wider text still fits.
-              className={`absolute -right-0.5 -top-0.5 flex items-center justify-center rounded-full bg-primary-50 font-medium leading-none text-white ${
+              className={`absolute -right-0.5 -top-0.5 flex items-center justify-center rounded-full bg-drive-accent font-medium leading-none text-drive-on-accent ${
                 unreadCount < 10
                   ? "h-4 min-w-4 text-[10px]"
                   : "h-3 min-w-3 px-[3px] text-[7px]"
@@ -391,15 +395,15 @@ function SearchBar() {
       <button
         type="button"
         onClick={() => void openMainSearch()}
-        className="flex w-full items-center justify-between gap-2 self-stretch rounded-[12px] bg-[#0000000F] p-2.5 text-left transition-colors hover:bg-[#00000014] dark:bg-white/[0.06] dark:hover:bg-white/10"
+        className="flex w-full items-center justify-between gap-2 self-stretch rounded-[12px] bg-drive-muted p-2.5 text-left transition-colors hover:bg-drive-nav-active"
       >
-        <span className="flex min-w-0 items-center gap-2 text-black/30 dark:text-white/30">
+        <span className="flex min-w-0 items-center gap-2 text-drive-text-subtle">
           <Search className="size-[18px] shrink-0" />
           <span className="truncate font-geist text-[16px] font-medium leading-5">
             Search your files
           </span>
         </span>
-        <span className="flex shrink-0 items-center gap-1 font-geist text-[14px] font-medium text-black/30 dark:text-white/30">
+        <span className="flex shrink-0 items-center gap-1 font-geist text-[14px] font-medium text-drive-text-subtle">
           <Command className="size-[14px]" strokeWidth={1.5} />
           <span>F</span>
         </span>
@@ -444,7 +448,7 @@ function TabSwitch({
       role="tablist"
       aria-label="Files to show"
       onKeyDown={onKeyDown}
-      className="flex shrink-0 items-center gap-0.5 rounded-[10px] bg-[#0000000F] p-0.5 dark:bg-white/[0.06]"
+      className="flex shrink-0 items-center gap-0.5 rounded-[10px] bg-drive-muted p-0.5"
     >
       {TABS.map(({ id, label }) => {
         const selected = id === tab;
@@ -458,10 +462,10 @@ function TabSwitch({
             aria-controls={TAB_PANEL_ID}
             tabIndex={selected ? 0 : -1}
             onClick={() => onChange(id)}
-            className={`h-7 rounded-[8px] px-3 font-geist text-[13px] font-medium leading-none tracking-[-0.26px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-primary-50 dark:focus-visible:ring-primary-brand-dark ${
+            className={`h-7 rounded-[8px] px-3 font-geist text-[13px] font-medium leading-none tracking-[-0.26px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-drive-accent ${
               selected
-                ? "bg-white text-grey-10 shadow-[0_1px_2px_rgba(0,0,0,0.08)] dark:bg-white/15 dark:text-white"
-                : "text-[rgba(0,0,0,0.5)] hover:text-[rgba(0,0,0,0.8)] dark:text-white/50 dark:hover:text-white/80"
+                ? "bg-drive-raised text-drive-text shadow-button"
+                : "text-drive-text-muted hover:text-drive-text"
             }`}
           >
             {label}
@@ -474,9 +478,9 @@ function TabSwitch({
 
 /** Per-tone colour of the sync line (the sidebar widget's tokens). */
 const SYNC_LINE_TONE = {
-  synced: "text-grey-70 dark:text-white/60",
-  active: "text-[#3167DD] dark:text-primary-brand-dark",
-  failed: "text-[#FF6D61]",
+  synced: "text-drive-text-muted",
+  active: "text-drive-accent-link",
+  failed: "text-drive-danger",
 } as const;
 
 /**
@@ -495,13 +499,13 @@ function SyncLine({ snapshot }: { snapshot: SyncSnapshot }) {
       className={`flex min-w-0 items-center gap-1.5 font-geist text-[12px] font-medium leading-none tracking-[-0.24px] ${SYNC_LINE_TONE[line.tone]}`}
     >
       {line.tone === "synced" ? (
-        <Check className="size-3.5 shrink-0 text-[#04C870]" strokeWidth={3} aria-hidden />
+        <Check className="size-3.5 shrink-0 text-drive-success" strokeWidth={3} aria-hidden />
       ) : line.tone === "failed" ? (
         <AlertCircle className="size-3.5 shrink-0" aria-hidden />
       ) : (
         <ProgressRing value={line.percent} />
       )}
-      <span className="truncate">{line.text}</span>
+      <span className="truncate leading-4">{line.text}</span>
       <span className="sr-only">. {line.detail}</span>
     </span>
   );
@@ -523,12 +527,12 @@ function EmptyCard({
       {/* Explicit rgba fills/borders, not the arbitrary opacity-modifier
           form (border-black/[0.08] etc.), which didn't render in light
           mode here (same fix applied to the footer and credits pill). */}
-      <div className="flex w-full flex-col gap-4 rounded-2xl border border-[rgba(0,0,0,0.08)] bg-[rgba(0,0,0,0.02)] p-5 shadow-sm dark:border-white/10 dark:bg-[rgba(255,255,255,0.03)]">
+      <div className="flex w-full flex-col gap-4 rounded-2xl border border-drive-border bg-drive-muted p-5">
         <div className="flex flex-col gap-1.5">
-          <h3 className="font-geist text-[18px] font-medium leading-6 tracking-[-0.54px] text-grey-10 dark:text-white">
+          <h3 className="font-geist text-[18px] font-medium leading-6 tracking-[-0.54px] text-drive-text">
             {title}
           </h3>
-          <p className="font-geist text-[14px] leading-5 text-black/50 dark:text-white/50">
+          <p className="font-geist text-[14px] leading-5 text-drive-text-muted">
             {body}
           </p>
         </div>
@@ -543,7 +547,7 @@ function EmptyCard({
  *  Uses explicit rgba fills, not `bg-black/x` (dead here: the black palette has
  *  no DEFAULT key, so the modifier renders nothing in light mode). */
 function UploadRowsSkeleton() {
-  const bar = "rounded bg-[rgba(0,0,0,0.08)] dark:bg-white/10";
+  const bar = "rounded bg-drive-skeleton";
   return (
     <div aria-hidden className="animate-pulse">
       <div className={`mb-1 mt-3 h-4 w-16 ${bar}`} />
@@ -617,7 +621,7 @@ function Footer({
           here (the search pill above already worked around the same issue with
           an explicit `bg-[#0000000F]`), which is why the footer looked unstyled
           in light mode while dark was fine. */}
-      <div className="flex w-full items-start justify-between gap-2 rounded-[16px] bg-[rgba(0,0,0,0.06)] p-3 dark:bg-[rgba(255,255,255,0.06)]">
+      <div className="flex w-full items-start justify-between gap-2 rounded-[16px] bg-drive-muted p-3">
         <button
           type="button"
           onClick={handleCopyAddress}
@@ -633,40 +637,38 @@ function Footer({
               variant="pixel"
             />
           </span>
-          <div className="flex min-w-0 flex-1 flex-col items-start gap-0.5">
+          <div className="flex min-w-0 flex-1 flex-col items-start">
             {accountLabel ? (
               <MiddleTruncate
                 text={accountLabel}
-                className="font-inter text-[14px] font-medium leading-none tracking-[-0.4px] text-black dark:text-white"
+                className="font-inter text-[14px] font-medium leading-[18px] tracking-[-0.4px] text-drive-text"
               />
             ) : (
-              <span className="truncate font-inter text-[14px] font-medium leading-none tracking-[-0.4px] text-black dark:text-white">
+              <span className="truncate font-inter text-[14px] font-medium leading-[18px] tracking-[-0.4px] text-drive-text">
                 {shortenAddress(address)}
               </span>
             )}
             {copied ? (
-              <span className="font-geist text-[10px] font-medium leading-[14px] tracking-[-0.2px] text-[#04C870]">
+              <span className="font-geist text-[10px] font-medium leading-[14px] tracking-[-0.2px] text-drive-success">
                 Copied!
               </span>
             ) : accountLabel && address ? (
               <span className="flex w-full min-w-0 items-center gap-1">
-                <BoxSimple className="size-[13px] shrink-0 text-black/60 dark:text-white/60" />
+                <BoxSimple className="size-[13px] shrink-0 text-drive-text-muted" />
                 <MiddleTruncate
                   text={address}
                   kind="address"
-                  className="font-geist text-[10px] font-medium leading-[14px] tracking-[-0.2px] text-primary-50 dark:text-primary-brand-dark"
+                  className="font-geist text-[10px] font-medium leading-[14px] tracking-[-0.2px] text-drive-accent-link"
                 />
               </span>
-            ) : (
+            ) : isConnected && blockNumber !== null ? (
               <span className="flex items-center gap-1">
-                <BoxSimple className="size-[13px] shrink-0 text-black/60 dark:text-white/60" />
-                {isConnected && blockNumber !== null && (
-                  <span className="font-geist text-[10px] font-medium leading-[14px] tracking-[-0.2px] text-primary-50 dark:text-primary-brand-dark">
-                    #&nbsp;{blockNumber}
-                  </span>
-                )}
+                <BoxSimple className="size-[13px] shrink-0 text-drive-text-muted" />
+                <span className="font-geist text-[10px] font-medium leading-[14px] tracking-[-0.2px] text-drive-accent-link">
+                  #&nbsp;{blockNumber}
+                </span>
               </span>
-            )}
+            ) : null}
           </div>
         </button>
         <Button

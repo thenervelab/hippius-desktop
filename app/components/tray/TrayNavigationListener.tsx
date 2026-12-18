@@ -6,7 +6,6 @@ import {
   TRAY_OPEN_FILES_EVENT,
   TRAY_OPEN_VM_EVENT,
 } from "@/app/lib/tray/trayWindowActions";
-import { useFilesNavigation } from "@/app/lib/hooks/useFilesNavigation";
 import useNavigationLoader from "@/app/lib/hooks/useNavigationLoader";
 import {
   OPEN_DRIVE_FOLDER_EVENT,
@@ -37,21 +36,16 @@ import {
 export const TRAY_OPEN_CHAT_TAURI_EVENT = "hippius:tray-open-chat";
 
 export default function TrayNavigationListener() {
-  const { navigateToFilesView } = useFilesNavigation();
   const { push } = useNavigationLoader();
   // Read through a ref so the listeners below are registered once for the
-  // window's life. Both functions change identity on many renders (every
-  // navigation flips the loader context twice), and re-registering five
-  // Tauri listeners each time leaves script behind in WebView2.
-  const navRef = useRef({ navigateToFilesView, push });
-  navRef.current = { navigateToFilesView, push };
+  // window's life. `push` changes identity on many renders (every navigation
+  // flips the loader context twice), and re-registering five Tauri listeners
+  // each time leaves script behind in WebView2.
+  const pushRef = useRef(push);
+  pushRef.current = push;
 
   useEffect(() => {
-    const push = (path: string) => navRef.current.push(path);
-    const goTo = (path: string) => {
-      if (path === "/files") navRef.current.navigateToFilesView();
-      push(path);
-    };
+    const goTo = (path: string) => pushRef.current(path);
 
     const handleOpenFiles = () => goTo("/files");
     const handleOpenVm = () => goTo("/vm");
@@ -59,7 +53,7 @@ export default function TrayNavigationListener() {
     // `/captures?openLabel=…` for the captures drive.
     const handleOpenFolder = (e: Event) => {
       const url = (e as CustomEvent<OpenDriveFolderDetail>).detail?.url;
-      if (url) push(url);
+      if (url) goTo(url);
     };
 
     window.addEventListener(TRAY_OPEN_FILES_EVENT, handleOpenFiles);

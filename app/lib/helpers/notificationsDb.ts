@@ -90,9 +90,6 @@ export async function addNotification({
       link: notificationLink,
       releaseNotes: notificationReleaseNotes,
     });
-    console.log(
-      `[NotificationsDB] Added notification for ${userAddress}: ${notificationSubtype || notificationType}`,
-    );
   } catch (error) {
     console.error("Failed to add notification:", error);
   }
@@ -111,31 +108,20 @@ export async function listNotifications(limit = 50) {
   }
 }
 
-export async function markRead(id: number) {
-  try {
-    await invoke("mark_notification_read", { id });
-  } catch (error) {
-    console.error("Failed to mark notification as read:", error);
-  }
+// The writes below reject when Rust refuses them, so the caller never says
+// something was done that was not.
+
+export function markRead(id: number): Promise<void> {
+  return invoke("mark_notification_read", { id });
 }
 
-export async function markUnread(id: number) {
-  try {
-    await invoke("mark_notification_unread", { id });
-  } catch (error) {
-    console.error("Failed to mark notification as unread:", error);
-  }
+export function markUnread(id: number): Promise<void> {
+  return invoke("mark_notification_unread", { id });
 }
 
 // Session-scoped in Rust; no caller address needed.
-export async function markAllRead() {
-  try {
-    await invoke("mark_all_notifications_read");
-    return true;
-  } catch (error) {
-    console.error("Failed to mark all notifications as read:", error);
-    return false;
-  }
+export function markAllRead(): Promise<void> {
+  return invoke("mark_all_notifications_read");
 }
 
 // Session-scoped in Rust; no caller address needed. Deliberately rethrows on
@@ -145,44 +131,18 @@ export async function unreadCount(): Promise<number> {
   return await invoke<number>("get_unread_count");
 }
 
-export async function deleteNotification(id: number) {
-  try {
-    await invoke("delete_notification", { id });
-    return true;
-  } catch (error) {
-    console.error("Failed to delete notification:", error);
-    return false;
-  }
+export function deleteNotification(id: number): Promise<void> {
+  return invoke("delete_notification", { id });
 }
 
 // Session-scoped in Rust; no caller address needed.
-export async function deleteAllNotifications() {
-  try {
-    await invoke("delete_all_notifications");
-    return true;
-  } catch (error) {
-    console.error("Failed to delete all notifications:", error);
-    return false;
-  }
-}
-
-export async function deleteSystemNotificationByVersion(version: string) {
-  try {
-    await invoke("delete_system_notification_by_version", { version });
-    console.log(
-      `[NotificationsDB] System notification for version ${version} marked as deleted`,
-    );
-    return true;
-  } catch (error) {
-    console.error("Failed to delete system notification by version:", error);
-    return false;
-  }
+export function deleteAllNotifications(): Promise<void> {
+  return invoke("delete_all_notifications");
 }
 
 export async function clearAllNotifications() {
   try {
     await invoke("clear_all_notifications");
-    console.log("[NotificationsDB] All notifications cleared from database");
     return true;
   } catch (error) {
     console.error("Failed to clear all notifications:", error);
@@ -190,51 +150,7 @@ export async function clearAllNotifications() {
   }
 }
 
-/* ── Credit notification helpers ── */
-
-export async function creditAlreadyNotified(ts: string): Promise<boolean> {
-  try {
-    return await invoke<boolean>("credit_already_notified", { timestamp: ts });
-  } catch (error) {
-    console.error("Failed to check credit notification:", error);
-    return false;
-  }
-}
-
-export async function lowCreditSubtypeExists(
-  subtype: string,
-): Promise<boolean> {
-  try {
-    return await invoke<boolean>("low_credit_subtype_exists", { subtype });
-  } catch (error) {
-    console.error("Failed to check low credit subtype:", error);
-    return false;
-  }
-}
-
-export async function hasActiveLowCreditNotification(): Promise<boolean> {
-  try {
-    return await invoke<boolean>("has_active_low_credit_notification");
-  } catch (error) {
-    console.error("Failed to check active low credit notification:", error);
-    return false;
-  }
-}
-
-export async function getLastDeletedLowCreditNotification(): Promise<{
-  deletedAt: number;
-} | null> {
-  try {
-    const result = await invoke<number | null>("get_last_deleted_low_credit_time");
-    if (result === null) return null;
-    return { deletedAt: result };
-  } catch (error) {
-    console.error("Failed to get last deleted low credit notification:", error);
-    return null;
-  }
-}
-
-export async function hippusVersionNotificationExists(
+export async function updateNotificationExists(
   version: string,
 ): Promise<boolean> {
   try {
@@ -244,41 +160,5 @@ export async function hippusVersionNotificationExists(
   } catch (error) {
     console.error("Failed to check hippius version notification:", error);
     return false;
-  }
-}
-
-/* ── App state ── */
-
-export async function isFirstTime(): Promise<boolean> {
-  try {
-    return await invoke<boolean>("is_first_time");
-  } catch (error) {
-    console.error("Failed to check first time status:", error);
-    return true;
-  }
-}
-
-export async function markFirstTimeSeen() {
-  try {
-    await invoke("mark_first_time_seen");
-  } catch (error) {
-    console.error("Failed to mark first time seen:", error);
-  }
-}
-
-export async function isAboveHalfCredit(): Promise<boolean> {
-  try {
-    return await invoke<boolean>("get_is_above_half_credit");
-  } catch (error) {
-    console.error("Failed to check above half credit status:", error);
-    return false;
-  }
-}
-
-export async function updateIsAboveHalfCredit(isAboveHalfCredit: boolean) {
-  try {
-    await invoke("update_is_above_half_credit", { value: isAboveHalfCredit });
-  } catch (error) {
-    console.error("Failed to update above half credit status:", error);
   }
 }

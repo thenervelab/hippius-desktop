@@ -52,6 +52,8 @@ export function readRingPercent(container: HTMLElement): RingReading {
   const text = label?.textContent?.trim();
   if (!text) return null;
   if (text === "--") return "indeterminate";
+  // A finished session's pill says so in words.
+  if (text === "Complete") return 100;
   const match = text.match(/^(\d+)%$/);
   return match ? Number(match[1]) : null;
 }

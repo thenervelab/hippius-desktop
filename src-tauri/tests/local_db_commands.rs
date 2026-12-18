@@ -1120,3 +1120,62 @@ async fn the_renewal_warning_is_scoped_to_one_account() {
         .unwrap();
     assert_eq!(count, 2);
 }
+
+// ── Payment switch reminder ───────────────────────────────────────────
+//
+// A switch of how a plan is paid cancels the plan first; once it has ended
+// without the second step, the storage overview's poll raises one
+// notification saying so. Never while the plan still runs, never twice.
+
+use tauri_project_lib::billing::payment_switch::{Funding, remind_if_ended, switch_after_cancel, switch_key};
+use tauri_project_lib::utils::preferences::save_user_preference_internal;
+
+#[tokio::test]
+async fn an_ended_payment_switch_reminds_once_in_plain_words() {
+    let pool = setup_db().await;
+    sqlx::query("CREATE TABLE IF NOT EXISTS user_preferences (preference_key TEXT PRIMARY KEY, preference_value TEXT NOT NULL, updated_at INTEGER)")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let alice = "alice-addr";
+    let card_plan = serde_json::json!({
+        "active": true, "plan": "solo", "plan_name": "Starter", "funding": "card",
+        "managed_by": "console", "billed_by": "backend", "period_end": "2026-12-16T12:00:00+00:00",
+        "cancel_at_period_end": true,
+    });
+    let sw = switch_after_cancel(Funding::Credits, &card_plan, chrono::Utc::now().timestamp_millis());
+    save_user_preference_internal(&pool, &switch_key(alice), &serde_json::to_string(&sw).unwrap())
+        .await
+        .unwrap();
+
+    let count = |pool: SqlitePool| async move {
+        sqlx::query_as::<_, (i64,)>("SELECT COUNT(*) FROM notifications WHERE user_address = ? AND notification_subtype LIKE 'PaymentSwitchStep2-%'")
+            .bind(alice)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+            .0
+    };
+
+    // Still running until its end date: nothing to remind about.
+    remind_if_ended(&pool, alice, &card_plan).await.unwrap();
+    assert_eq!(count(pool.clone()).await, 0);
+
+    // Ended, back on Free: one reminder, however often the overview polls.
+    let free = serde_json::json!({ "active": true, "plan": "free", "funding": "credits" });
+    for _ in 0..3 {
+        remind_if_ended(&pool, alice, &free).await.unwrap();
+    }
+    assert_eq!(count(pool.clone()).await, 1);
+    let (title, description, link): (String, String, String) =
+        sqlx::query_as("SELECT title_text, description, link FROM notifications WHERE notification_subtype LIKE 'PaymentSwitchStep2-%'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(title, "Subscribe again to keep Starter");
+    assert_eq!(
+        description,
+        "Your Starter plan has ended. Subscribe with Account Balance on Storage & Plan to get it back."
+    );
+    assert_eq!(link, "/billing");
+}

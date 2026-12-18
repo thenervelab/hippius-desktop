@@ -2,6 +2,14 @@
 @tailwind components;
 @tailwind utilities;
 
+/* No line of text ends in one stray word where the webview can avoid it. The
+   longhand: `text-wrap` would also undo a `nowrap` from above. */
+@layer base {
+  p {
+    text-wrap-style: pretty;
+  }
+}
+
 /* Fixed root font-size. App-wide scaling is handled by the native webview's
    page zoom (Cmd/Ctrl +/-, see app/lib/hooks/useZoom.ts), which scales px and
    rem uniformly and reflows the viewport. Keeping the root constant makes
@@ -111,74 +119,374 @@ html {
   --warning-10: 46 18 5;
 }
 
-@keyframes fadeIn {
-  from {
-    opacity: 0;
-    scale: 0.9;
-  }
-  to {
-    opacity: 1;
-    scale: 1;
-  }
+/*
+ * Drive design tokens (redesign foundation)
+ * ==========================================
+ * Ported from the Drive web app (hippius-drive, src/app/globals.css) so the
+ * desktop app and Drive web share one design system. Every colour, shadow and
+ * radius of the redesign lives here as a CSS variable, light on :root and dark
+ * on .dark (AppThemeProvider toggles `dark` on <html>; Tailwind's darkMode is
+ * "selector"). Use the Tailwind names (tailwind.config.ts) instead of hex
+ * values or a `dark:` twin: the class already switches with the theme. Colours
+ * take opacity modifiers (`bg-drive-accent/10`). In arbitrary values or inline
+ * styles use the variable: `var(--drive-surface)`.
+ *
+ * Surfaces  bg-drive-shell (sidebar and top bar), bg-drive-canvas (page
+ *           ground), bg-drive-surface (cards, table, inputs), bg-drive-overlay
+ *           (menus, dialogs), bg-drive-raised (chips, secondary buttons),
+ *           bg-drive-muted, bg-drive-skeleton, bg-drive-row-active,
+ *           bg-drive-row-selected (a picked row),
+ *           bg-drive-nav-active, bg-drive-backdrop
+ * Lines     border-drive-border, -border-strong, -chip-border, drive-bevel
+ * Text      text-drive-text (titles), -text-body, -text-muted, -text-subtle,
+ *           -text-faint (column headings, a path),
+ *           -text-menu, -text-account, -text-stat, -text-nav, -text-label,
+ *           text-drive-icon
+ * State     drive-accent, -accent-link, -accent-deep, -accent-soft, -on-accent, -wordmark,
+ *           -danger(-soft/-solid/-fill), -success, -on-success, -warning,
+ *           drive-banner-{warning,success,danger,info}-{bg,border,text}, -star
+ * Toast     bg-drive-toast, text-drive-toast-text, -toast-action, -toast-border
+ * Types     drive-type-*, drive-usage-*, drive-chart-*
+ * Sheets    border-drive-sheet-border, bg-drive-insights-surface, drive-resize-*
+ * Shadows   shadow-bevel, -inset-bevel, -raised, -raised-bevel, -bevel-both,
+ *           -button, -overlay, -popover, -popover-strong, -confirm
+ * Radii     rounded-chip 7, rounded-field 10, rounded-panel 12, rounded-card 16
+ * Type      font-sans / font-geist is Geist, font-mono / font-geist-mono is Geist
+ *           Mono. text-title 24/32, text-body-02 16/22, text-body-03 14/20,
+ *           text-body-04 12/18, text-cell 12/20 600; mono labels (with
+ *           font-mono uppercase): text-mono-label, -mono-stat, -mono-group.
+ * Layers    z-dialog, z-sheet, z-float, ... (the --z-* scale below).
+ *
+ * The RGB-triplet scales above (grey, primary, black, success, error,
+ * warning) stay for the screens not yet moved to these tokens.
+ */
+
+/* Table metrics (Figma "Dashboard Table": 36px rows and header). */
+:root {
+  --table-font-size: 12px;
+  --table-line-height: 16px;
+  /* Figma "Dashboard Table": 36px rows and header, the header in 12/20. */
+  --table-header-font-size: 12px;
+  --table-header-line-height: 20px;
+  --table-letter-spacing: -0.24px;
+  --table-row-height: 36px;
+  --table-cell-padding-x: 10px;
+  --table-skeleton-height: 16px;
+  --table-badge-font-size: 12px;
+  --table-badge-height: 22px;
+  --table-badge-padding-x: 10px;
+  --table-badge-gap: 6px;
+  --table-badge-dot-outer-size: 12px;
+  --table-badge-dot-inner-size: 6px;
+  --table-action-icon-size: 16px;
+  --table-copy-icon-size: 16px;
 }
 
-@keyframes fadeOut {
-  from {
-    opacity: 1;
-    scale: 1;
-  }
-  to {
-    opacity: 0;
-    scale: 0.9;
-  }
+/* Drive design tokens, light. Documented at the top of this file. */
+:root {
+  /* Surfaces */
+  --drive-shell: #ebebeb;
+  --drive-canvas: #f5f5f5;
+  --drive-surface: #ffffff;
+  --drive-overlay: #fbfbfb;
+  --drive-raised: #fefefe;
+  --drive-muted: #f2f2f2;
+  /* Loading placeholders: a see-through grey, so it shows on the page ground
+     and on a card alike (drive-muted is nearly the page's own grey). */
+  --drive-skeleton: rgba(0, 0, 0, 0.07);
+  --drive-row-active: #f1f1f1;
+  /* An unread notification, a step off the white panel (Figma 14223:113409). */
+  --drive-row-unread: #f8f8f8;
+  /* A picked row of the files table. */
+  --drive-row-selected: #e1e1e1;
+  /* A files table row under the pointer: lighter than a picked row. */
+  --drive-row-hover: #ebebeb;
+  --drive-scroll-rail: #d1d1d1;
+  --drive-nav-active: #dddddd;
+  /* The grey band around the sign-in card. */
+  --drive-signin-band: #e1e1e1;
+  --drive-method: #f4f4f4;
+  --drive-method-hover: #ebebeb;
+  --drive-backdrop: rgba(0, 0, 0, 0.4);
+
+  /* Lines */
+  --drive-border: #e3e3e3;
+  --drive-border-strong: #e4e4e7;
+  --drive-chip-border: #e0e0e0;
+  --drive-bevel: #ffffff;
+
+  /* Text */
+  --drive-text: #0a0a0a;
+  --drive-text-body: #1d1d1d;
+  /* Muted and subtle text, and the sidebar's group labels, reach 4.5:1 (WCAG AA)
+     on every light surface they sit on, the sidebar card's grey included. */
+  --drive-text-muted: #666666;
+  --drive-text-subtle: #767676;
+  /* The design's lightest text: column headings and a drive's path. Below AA on
+     white, so never for a fact that is not repeated somewhere darker. */
+  --drive-text-faint: #a3a3a3;
+  --drive-text-menu: #18181b;
+  --drive-text-account: #52525c;
+  --drive-text-stat: #71717a;
+  --drive-text-nav: #4d4d4d;
+  --drive-text-label: rgba(0, 0, 0, 0.55);
+  --drive-icon: #505050;
+
+  /* Brand and state. Figma "primary/brand-primary-light" (#3167dd) is the
+     one primary blue: buttons, chips, selection. The soft fill is the
+     Upgrade and Manage access chips' (that blue at 21%). */
+  --drive-accent: #3167dd;
+  --drive-accent-link: #3167dd;
+  /* The design's deeper blue: a panel's name and the icons of its facts. */
+  --drive-accent-deep: #1f51be;
+  --drive-accent-soft: rgba(49, 103, 221, 0.21);
+  --drive-on-accent: #ffffff;
+  /* The logo's "DRIVE": Figma "Floating Tab - Text Selected", iOS system blue. */
+  --drive-wordmark: #007aff;
+  --drive-danger: #dc2626;
+  --drive-danger-soft: #fdecec;
+  --drive-danger-solid: #fb4337;
+  /* A solid red button's fill. Figma's #fb4337 is 3.5:1 under white text;
+     this is the nearest red at 4.6:1. */
+  --drive-danger-fill: #dd3226;
+  --drive-success: #04c870;
+  /* Text on a success fill (the Current plan pill): white on this green is 2.2:1. */
+  --drive-on-success: #04331d;
+  --drive-warning: #e89702;
+  /* Storage & Plan banners (Figma "Alert · amber/green/red/blue"): a fill, a
+     line and the text per tone. Text on its fill: warning 6.8:1, success
+     4.8:1, danger 5.9:1, info 8.0:1. */
+  --drive-banner-warning-bg: #fffbeb;
+  --drive-banner-warning-border: #fde68a;
+  --drive-banner-warning-text: #92400e;
+  --drive-banner-success-bg: #f0fdf4;
+  --drive-banner-success-border: #15803d;
+  --drive-banner-success-text: #15803d;
+  --drive-banner-danger-bg: #fef2f2;
+  --drive-banner-danger-border: #fecaca;
+  --drive-banner-danger-text: #b91c1c;
+  --drive-banner-info-bg: #eff6ff;
+  --drive-banner-info-border: #1f50bd;
+  --drive-banner-info-text: #1e40af;
+  /* The star after a starred row's name (Figma Starred flow). */
+  --drive-star: #ffb52e;
+
+  /* Toast */
+  --drive-toast: #18181b;
+  --drive-toast-text: #ffffff;
+  --drive-toast-action: #93b4ff;
+  --drive-toast-border: transparent;
+
+  /* Side sheet */
+  /* Blur only: the sheets' old `bg-white/72` was never generated (72 is not an opacity step). */
+  --drive-sheet-backdrop: transparent;
+  --drive-sheet-border: #e3e3e3;
+  --drive-insights-surface: #ffffff;
+  --drive-insights-border: #e3e3e3;
+  --drive-resize-handle: #3167dd;
+  --drive-resize-grip: #ffffff;
+  --drive-resize-grip-border: #a3a3a3;
+
+  /* File types: icon glyph and tag */
+  --drive-type-folder: #3167dd;
+  --drive-type-video: #4bc2e7;
+  --drive-type-image: #ff1a5e;
+  --drive-type-code: #5f9fbf;
+  --drive-type-sql: #a512e9;
+  --drive-type-svg: #000000;
+  --drive-type-xls: #04c870;
+  --drive-type-pdf: #fb4337;
+  --drive-type-ppt: #e89702;
+  --drive-type-doc: #5d87e4;
+
+  /* File types, and the room left: storage bar */
+  --drive-usage-images: #ff195d;
+  --drive-usage-videos: #47c0e6;
+  --drive-usage-docs: #3066dd;
+  --drive-usage-others: #5b9dbd;
+  --drive-usage-free: #d9d9d9;
+  /* Upload sources: storage bar (desktop app, web, phone) */
+  --drive-usage-desktop: #3167dd;
+  --drive-usage-web: #12a594;
+  --drive-usage-mobile: #8b5cf6;
+  /* Upload sources: files whose app was never recorded. A mid grey, so it
+     never reads as the room left (--drive-usage-free). */
+  --drive-usage-other: #a3a3a3;
+
+  /* Charts */
+  --drive-chart-bar: #b5c3e4;
+  --drive-chart-active: #1f50bd;
+  --drive-chart-tooltip: #282828;
+
+  /* Shadows */
+  --drive-shadow-bevel: 0 1px 0 0 var(--drive-bevel);
+  --drive-shadow-inset-bevel: inset 0 2px 0 0 var(--drive-bevel);
+  --drive-shadow-raised: 0 5px 2.3px 0 rgba(0, 0, 0, 0.03), 0 1px 1.9px 0 rgba(0, 0, 0, 0.14), 0 0 1px 0 rgba(0, 0, 0, 0.16);
+  --drive-shadow-button: 0 2px 5px 0 rgba(0, 0, 0, 0.05);
+  --drive-shadow-overlay: 0 92px 37px 0 rgba(0, 0, 0, 0.01), 0 52px 31px 0 rgba(0, 0, 0, 0.05), 0 23px 23px 0 rgba(0, 0, 0, 0.09), 0 6px 13px 0 rgba(0, 0, 0, 0.1);
+  --drive-shadow-popover: 0 4px 24px 0 rgba(0, 0, 0, 0.08);
+  --drive-shadow-popover-strong: 0 4px 24px 0 rgba(0, 0, 0, 0.15);
+  --drive-shadow-confirm: 0 12px 32px 0 rgba(0, 0, 0, 0.1);
+  /* The sign-in card inside its bands (Figma 14778:186045). */
+  --drive-shadow-signin: 0 80px 32px 0 rgba(0, 0, 0, 0.03), 0 45px 27px 0 rgba(0, 0, 0, 0.08), 0 20px 20px 0 rgba(0, 0, 0, 0.14), 0 5px 11px 0 rgba(0, 0, 0, 0.17);
 }
 
-.anim-state[data-state="open"],
-.anim-state[data-state="open"] {
-  animation: fadeIn 0.1s ease-out;
+/*
+ * Layers: the one z-index scale, lowest first. Tailwind names each one
+ * (`z-dialog`, `z-sheet`, ...), so a component picks a layer by what it is,
+ * never by a number. The values are the ones these layers already used, so
+ * nothing stacks differently. Tailwind's own z-0 to z-50 stay for stacking
+ * inside a component.
+ */
+:root {
+  /* The media viewer's backdrop: under the page chrome, its viewer on the dialog layer. */
+  --z-media-backdrop: 10;
+  /* A sheet steps down here while a dialog raised from it is open. */
+  --z-sheet-lowered-backdrop: 30;
+  --z-sheet-lowered: 31;
+  /* Fixed page chrome: the phone top bar, the floating upload widgets, the drag marquee. */
+  --z-chrome: 40;
+  /* Modal dialogs and their backdrop. */
+  --z-backdrop: 40;
+  --z-dialog: 50;
+  /* Menus, tooltips and selects on the page, and the bars that float over it. */
+  --z-float: 50;
+  /* Above a dialog: its own menus, a viewer or sheet opened from it, the capture bar. */
+  --z-raised: 60;
+  --z-raised-above: 61;
+  --z-raised-top: 62;
+  /* Recording: the countdown, then picking an area of the screen. */
+  --z-capture-countdown: 65;
+  --z-capture-area: 70;
+  /* The sign-in pages' header and its phone menu. */
+  --z-header: 99;
+  --z-header-backdrop: 100;
+  --z-header-menu: 101;
+  /* The overview chart's range menu. */
+  --z-chart-menu: 100;
+  /* Chart tooltips. */
+  --z-chart-tooltip: 1000;
+  /* Side sheets (File details, Manage access) over everything above, and their menus. */
+  --z-sheet-backdrop: 1002;
+  --z-sheet: 1003;
+  --z-sheet-menu: 1010;
+  /* The support conversation. */
+  --z-support-backdrop: 10000;
+  --z-support: 10001;
+  /* The capture tooltip, over anything a page can draw. */
+  --z-top: 2147483647;
 }
 
-.anim-state[data-state="closed"],
-.anim-state[data-state="closed"] {
-  animation: fadeOut 0.1s;
+/* Drive design tokens, dark. */
+.dark {
+  --drive-shell: #1e1e1e;
+  --drive-canvas: #161616;
+  --drive-surface: #1f1f1f;
+  --drive-overlay: #1f1f1f;
+  --drive-raised: #2c2c2c;
+  --drive-muted: #161616;
+  --drive-skeleton: rgba(255, 255, 255, 0.08);
+  --drive-row-active: rgba(30, 30, 30, 0.7);
+  /* A step lighter than the #1f1f1f panel, so it reads apart from the panel
+     and from a hovered row; the text keeps about 12:1 on it. */
+  --drive-row-unread: #262626;
+  --drive-row-selected: #363636;
+  /* Under the pointer: a step over the stripes and short of a picked row,
+     which it used to equal. */
+  --drive-row-hover: #292929;
+  --drive-scroll-rail: #494949;
+  --drive-nav-active: #363636;
+  --drive-signin-band: #363636;
+  --drive-method: #2c2c2c;
+  --drive-method-hover: #363636;
+  --drive-backdrop: rgba(0, 0, 0, 0.6);
+
+  --drive-border: #313131;
+  --drive-border-strong: #494949;
+  --drive-chip-border: #313131;
+  --drive-bevel: rgba(255, 255, 255, 0.06);
+
+  --drive-text: #ffffff;
+  --drive-text-body: #e3e3e3;
+  --drive-text-muted: #a3a3a3;
+  /* 4.5:1 on the dark surfaces, as in light. */
+  --drive-text-subtle: #868686;
+  --drive-text-faint: #6f6f6f;
+  --drive-text-menu: #e3e3e3;
+  --drive-text-account: #a3a3a3;
+  --drive-text-stat: #a3a3a3;
+  --drive-text-nav: #a3a3a3;
+  --drive-text-label: rgba(163, 163, 163, 0.78);
+  --drive-icon: #a3a3a3;
+
+  /* The same primary blue as light, as Figma has one: a lighter one read as
+     another colour on the buttons. Text links stay lighter, for contrast on
+     the dark surfaces. */
+  --drive-accent: #3167dd;
+  --drive-accent-link: #82a3f0;
+  --drive-accent-deep: #82a3f0;
+  --drive-accent-soft: rgba(49, 103, 221, 0.21);
+  --drive-on-accent: #ffffff;
+  /* The same system blue's dark value (Figma "Colors/Blue", Dark mode). */
+  --drive-wordmark: #0a84ff;
+  --drive-danger: #fc7d73;
+  --drive-danger-soft: #2a1715;
+  --drive-danger-solid: #fb4337;
+  --drive-danger-fill: #dd3226;
+  --drive-success: #04c870;
+  --drive-warning: #e89702;
+  /* The banners in dark: a dim wash of the tone, light text. Text on its
+     fill: warning 11.6:1, success 11.7:1, danger 9.0:1, info 9.4:1. */
+  --drive-banner-warning-bg: #271c06;
+  --drive-banner-warning-border: #78350f;
+  --drive-banner-warning-text: #fcd34d;
+  --drive-banner-success-bg: #0b2416;
+  --drive-banner-success-border: #166534;
+  --drive-banner-success-text: #86efac;
+  --drive-banner-danger-bg: #2a1715;
+  --drive-banner-danger-border: #7f1d1d;
+  --drive-banner-danger-text: #fca5a5;
+  --drive-banner-info-bg: #111c33;
+  --drive-banner-info-border: #1e3a8a;
+  --drive-banner-info-text: #93c5fd;
+  /* The star after a starred row's name (Figma Starred flow). */
+  --drive-star: #ffb52e;
+
+  --drive-toast: #2c2c2c;
+  --drive-toast-text: #ffffff;
+  --drive-toast-action: #93b4ff;
+  --drive-toast-border: #494949;
+
+  /* Side sheet */
+  --drive-sheet-backdrop: rgba(4, 4, 4, 0.4);
+  --drive-sheet-border: #000000;
+  --drive-insights-surface: #111111;
+  --drive-insights-border: #2c2c2c;
+  --drive-resize-handle: #5d87e5;
+  --drive-resize-grip: #2c2c2c;
+  --drive-resize-grip-border: #313131;
+
+  /* Black glyphs vanish on a dark surface. */
+  --drive-type-svg: #e3e3e3;
+  --drive-usage-free: #494949;
+  --drive-usage-other: #616161;
+
+  --drive-chart-bar: #2b3a5c;
+  --drive-chart-active: #618ce8;
+  --drive-chart-tooltip: #282828;
+
+  /* Dark keeps the code's black hairline instead of soft drop shadows. */
+  --drive-shadow-bevel: 0 1px 0 0 var(--drive-bevel);
+  --drive-shadow-inset-bevel: inset 0 2px 0 0 var(--drive-bevel);
+  --drive-shadow-raised: 0 0 0 1px #000000;
+  --drive-shadow-button: 0 0 0 1px #000000;
+  --drive-shadow-overlay: 0 0 0 1px #000000, 0 30px 80px 0 rgba(0, 0, 0, 0.45);
+  --drive-shadow-popover: 0 0 0 1px #000000, 0 4px 24px 0 rgba(0, 0, 0, 0.3);
+  --drive-shadow-popover-strong: 0 0 0 1px #000000, 0 4px 24px 0 rgba(0, 0, 0, 0.5);
+  --drive-shadow-confirm: 0 0 0 1px #000000, 0 12px 32px 0 rgba(0, 0, 0, 0.4);
+  --drive-shadow-signin: 0 0 0 1px #000000, 0 30px 80px 0 rgba(0, 0, 0, 0.45);
 }
 
-@keyframes vertical-loop {
-  from {
-    transform: translateY(0);
-  }
-
-  to {
-    transform: translateY(-100%);
-  }
-}
-
-.vertical-loop {
-  animation: vertical-loop 5s infinite linear;
-}
-
-@keyframes scale-in {
-  100% {
-    transform: scale(1.3);
-  }
-}
-
-@keyframes scale-out {
-  100% {
-    transform: scale(1);
-  }
-}
-
-.canvas-scaleIn {
-  animation: scale-in 8s forwards;
-  animation-timing-function: cubic-bezier(0.45, 0.45, 0.31, 0.99);
-}
-
-.canvas-scaleOut {
-  transform: scale(1.2);
-  animation: scale-out 8s forwards;
-  animation-timing-function: cubic-bezier(0.45, 0.45, 0.31, 0.99);
-}
 /* hide scrollbar in WebKit browsers */
 .no-scrollbar::-webkit-scrollbar {
   display: none;
@@ -189,7 +497,65 @@ html {
   -ms-overflow-style: none; /* IE 10+ */
 }
 
-.custom-scrollbar,
+/* The files panel's scroll area. Its rail has a place of its own at the right
+   edge, whether or not there is anything to scroll, so nothing moves when a
+   list grows past the window. */
+.files-scroll {
+  overflow-x: auto;
+  overflow-y: scroll;
+
+  &::-webkit-scrollbar {
+    width: 5px;
+    height: 5px;
+  }
+  &::-webkit-scrollbar-track {
+    background: transparent;
+    margin-bottom: 4px;
+  }
+  &::-webkit-scrollbar-thumb {
+    background: var(--drive-scroll-rail) padding-box;
+    border: 1px solid transparent;
+    border-radius: 20px;
+  }
+}
+/* A list that draws only the rows that fit (the Overview's Recent files)
+   has nothing to scroll, so no rail. */
+.files-scroll.files-fit {
+  overflow-y: hidden;
+}
+/* Over a table: the rail starts under the heading, and the line below the
+   heading runs the whole width of the panel, gutters and rail included. */
+.files-scroll:has([data-files-table]) {
+  background: linear-gradient(var(--drive-border), var(--drive-border)) 0 30px / 100% 1px no-repeat;
+
+  &::-webkit-scrollbar-track {
+    margin-top: 36px;
+  }
+}
+
+/* The row or card the arrow keys are on (`lib/selection/RowSelection.tsx` sets
+   the attribute). A table row's cells cover its outline, so they draw it. */
+[data-row-keys] [data-row-key]:focus:not(tr) {
+  outline: 2px solid var(--drive-accent);
+}
+[data-row-keys] tr[data-row-key]:focus > td {
+  --ring: var(--drive-accent);
+  box-shadow:
+    inset 0 1.5px var(--ring),
+    inset 0 -1.5px var(--ring);
+
+  &:first-child {
+    box-shadow:
+      inset 1.5px 1.5px var(--ring),
+      inset 1.5px -1.5px var(--ring);
+  }
+  &:last-child {
+    box-shadow:
+      inset -1.5px 1.5px var(--ring),
+      inset -1.5px -1.5px var(--ring);
+  }
+}
+
 .custom-scrollbar-thin {
   &::-webkit-scrollbar {
     padding: 0 5px;
@@ -256,77 +622,11 @@ html {
   }
 }
 
-.custom-scrollbar-ultra-thin {
-  &::-webkit-scrollbar {
-    padding: 0 5px;
-    width: 2px;
-    height: 5px;
-  }
-  &::-webkit-scrollbar-track {
-    background-color: transparent;
-    padding: 5px;
-    border-radius: 20px;
-  }
-
-  &::-webkit-scrollbar-thumb {
-    background: #e3e3e3;
-    border-radius: 40px;
-    cursor: pointer;
-    /* 
-    @media (max-width: 719px) {
-      display: none;
-    } */
-  }
-  &::-webkit-scrollbar-corner {
-    background-color: transparent;
-  }
-}
-
-@keyframes spin {
-  0% {
-    transform: rotate(360deg);
-  }
-  100% {
-    transform: rotate(0deg);
-  }
-}
-
-.gradient-spinner {
-  animation: spin 1.3s linear infinite;
-  transform-origin: center;
-  background: conic-gradient(
-    from 180deg at 50% 50%,
-    rgba(49, 103, 221, 1) 0deg,
-    rgba(180, 200, 243, 1) 180deg,
-    rgba(233, 239, 251, 1) 360deg
-  );
-}
-
-.visx-tooltip-glyph > svg {
-  width: 0.5rem;
-  height: 0.5rem;
-}
 @keyframes spin {
   to {
     transform: rotate(360deg);
   }
 }
-@keyframes spin-reverse {
-  to {
-    transform: rotate(-360deg);
-  }
-}
-
-@keyframes pulseBlue {
-  0%,
-  100% {
-    background-color: #3167dd;
-  }
-  50% {
-    background-color: #5c8eef;
-  }
-}
-
 /* Decryption animation keyframes (PageLoader / DecryptingAnimation) */
 @keyframes decrypt-unlock {
   0%,
@@ -374,68 +674,6 @@ html {
   }
 }
 
-@keyframes dotPulse {
-  0% {
-    opacity: 0;
-  }
-  50% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-  }
-}
-.pulse-blue {
-  animation: pulseBlue 1s infinite;
-}
-
-@keyframes chartDraw {
-  from {
-    stroke-dashoffset: 2000;
-    opacity: 0;
-  }
-  10% {
-    opacity: 1;
-  }
-  to {
-    stroke-dashoffset: 0;
-    opacity: 1;
-  }
-}
-
-@keyframes chartAreaReveal {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes chartFadeIn {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes chartLabelSlide {
-  from {
-    opacity: 0;
-    transform: translateX(-6px);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0);
-  }
-}
-
 .swiper-pagination-bullet {
   background: rgb(var(--grey-80)) !important; /* Inactive dot */
   opacity: 1 !important;
@@ -448,26 +686,6 @@ input[type="password"]::-ms-reveal,
 input[type="password"]::-ms-clear {
   display: none;
 }
-/* globals.css */
-.toaster-auth-aware {
-  position: fixed !important;
-  right: 1.5rem !important;
-  /* default = 1.5rem; auth layer can raise this dynamically */
-  bottom: var(--toast-bottom-offset, 1.5rem) !important;
-  z-index: 100000; /* above page chrome */
-  pointer-events: none; /* let clicks pass through the container */
-}
-
-.toaster-auth-aware > * {
-  pointer-events: auto; /* only individual toasts capture clicks */
-}
-
-html.body-scroll-locked,
-body.body-scroll-locked {
-  height: 100%;
-  overflow: hidden;
-}
-
 /* Custom toast styles with close button on the right */
 [data-sonner-toast] {
   display: flex !important;
@@ -496,24 +714,11 @@ body.body-scroll-locked {
 
 [data-sonner-toast] [data-content] {
   flex: 1 !important;
-  padding-right: 2rem !important;
 }
 
-/* Active state for notification filter tabs/pills — handles light+dark without relying on Tailwind dark: prefix */
-.tab-pill-active {
-  background-color: #f8f8f8;
-  border-color: #e3e3e3;
-  box-shadow:
-    0px 12.26px 3.831px 0px rgba(0, 0, 0, 0),
-    0px 8.429px 3.065px 0px rgba(0, 0, 0, 0.01),
-    0px 4.597px 3.065px 0px rgba(0, 0, 0, 0.04),
-    0px 2.299px 2.299px 0px rgba(0, 0, 0, 0.08),
-    0px 0.766px 0.766px 0px rgba(0, 0, 0, 0.09);
-}
-.dark .tab-pill-active {
-  background-color: #1e1e1e;
-  border-color: #313131;
-  box-shadow: none;
+/* Room for the close button, on a toast that has one. */
+[data-sonner-toast]:has([data-close-button]) [data-content] {
+  padding-right: 2rem !important;
 }
 
 /* Pixel grid loader (plan flow dialogs): each cell breathes between its dim
@@ -553,6 +758,17 @@ body.body-scroll-locked {
   );
   outline: 2px solid rgb(var(--drive-highlight-rgb) / var(--drive-highlight));
   outline-offset: -2px;
+  animation: drive-highlight 3600ms ease-out forwards;
+}
+/* A table row's cells paint its fill, over anything on the row itself. */
+tr[data-drive-highlight] {
+  background-image: none;
+}
+tr[data-drive-highlight] > td {
+  background-image: linear-gradient(
+    rgb(var(--drive-highlight-rgb) / calc(var(--drive-highlight-tint) * var(--drive-highlight))),
+    rgb(var(--drive-highlight-rgb) / calc(var(--drive-highlight-tint) * var(--drive-highlight)))
+  );
   animation: drive-highlight 3600ms ease-out forwards;
 }
 .dark [data-drive-highlight] {

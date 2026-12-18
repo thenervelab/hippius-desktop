@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { Provider, createStore } from "jotai";
 import { serverCapabilitiesAtom } from "@/app/lib/global-atoms/sharesAtoms";
@@ -112,6 +112,15 @@ function setup({
   );
 }
 
+/** A store where this computer captures but does not record. */
+function readyStore() {
+  const store = createStore();
+  store.set(captureSupportedAtom, true);
+  store.set(captureRecordingAtom, false);
+  store.set(captureSurfacesAtom, MAC);
+  return store;
+}
+
 const card = (name: string) => screen.findByRole("group", { name });
 
 beforeEach(() => {
@@ -119,6 +128,12 @@ beforeEach(() => {
   shortcuts = { screenshot: SCREENSHOT_DEFAULT, record: RECORD_DEFAULT };
   stored = { ...OPTIONS };
 });
+
+/** Each group band's name, as a screen reader hears it (its label). */
+const groupNames = () =>
+  screen
+    .getAllByRole("region")
+    .map((r) => document.getElementById(r.getAttribute("aria-labelledby") ?? "")?.textContent ?? null);
 
 describe("the Screenshots & Recording tab", () => {
   it("lists the shortcuts first, Record before Screenshot, then the folder, then the editor's save", async () => {
@@ -138,7 +153,7 @@ describe("the Screenshots & Recording tab", () => {
   it("puts every setting in its group: Shortcuts, Saving, Sharing, Recording", async () => {
     setup();
     await screen.findByRole("switch", { name: "Copy a share link after capture" });
-    const groups = screen.getAllByRole("region").map((r) => r.getAttribute("aria-label"));
+    const groups = groupNames();
     expect(groups).toEqual(["Shortcuts", "Saving", "Sharing", "Recording"]);
     const group = (name: string) => screen.getByRole("region", { name });
     expect(within(group("Shortcuts")).getByRole("group", { name: "Recording shortcut" })).toBeInTheDocument();
@@ -153,22 +168,41 @@ describe("the Screenshots & Recording tab", () => {
   });
 
   // A dependent row is indented under its parent but drawn like every other
-  // row: its own icon chip, no background of its own.
-  it("draws the dependent rows with an icon like the rows they belong to", async () => {
+  // row, with no background of its own.
+  it("indents the dependent rows under the rows they belong to", async () => {
     stored = { ...OPTIONS, desktopCopy: true };
     setup();
     for (const name of ["Save a copy of recordings to the Desktop", "Open the link in your browser"]) {
       const row = (await screen.findByRole("switch", { name })).closest("[data-setting-row]") as HTMLElement;
       expect(row).toHaveAttribute("data-setting-row", "sub");
-      expect(row.querySelector("[aria-hidden] svg")).not.toBeNull();
-      expect(row.className).not.toMatch(/\bbg-|dark:bg-/);
+      expect(row.className).not.toMatch(/(^|\s)(dark:)?bg-/);
     }
+  });
+
+  // The whole group used to be missing, as if there were nothing to choose.
+  it("says when the options could not be read, and reads them again", async () => {
+    setup();
+    tauri.onInvoke("capture_get_options", () => {
+      throw new Error("locked");
+    });
+    // The first read ran before the failure was mocked: start over.
+    cleanup();
+    render(
+      <Provider store={readyStore()}>
+        <CaptureSettings />
+      </Provider>,
+    );
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Couldn't load your capture options.");
+    tauri.onInvoke("capture_get_options", () => stored);
+    fireEvent.click(within(alert).getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("switch", { name: "Copy a share link after capture" })).toBeInTheDocument();
   });
 
   it("has no Recording group where this computer cannot record", async () => {
     setup({ recording: false });
     await screen.findByRole("switch", { name: "Copy a share link after capture" });
-    expect(screen.getAllByRole("region").map((r) => r.getAttribute("aria-label"))).toEqual(["Shortcuts", "Saving", "Sharing"]);
+    expect(groupNames()).toEqual(["Shortcuts", "Saving", "Sharing"]);
   });
 
   it("offers no recording shortcut where this computer cannot record", async () => {
@@ -300,8 +334,12 @@ describe("the capture bar's options, here as well", () => {
     // meanwhile is Rust's to keep.
     expect(vi.mocked(tauri.core.invoke).mock.calls.filter(([c]) => c === "capture_get_options")).toHaveLength(1);
     expect(stored.microphoneDevice).toBe("usb-mic");
-    // Opening the link means nothing without one.
-    await waitFor(() => expect(screen.queryByRole("switch", { name: "Open the link in your browser" })).toBeNull());
+    // Opening the link means nothing without one: off, with the reason, and its
+    // own choice left as it was.
+    const openLink = screen.getByRole("switch", { name: "Open the link in your browser" });
+    await waitFor(() => expect(openLink).toBeDisabled());
+    expect(openLink).toHaveAttribute("aria-checked", "false");
+    expect(screen.getByText("Turn on \u201cCopy a share link after capture\u201d first.")).toBeInTheDocument();
   });
 
   it("turns showing a preview in chats off and on", async () => {
@@ -393,15 +431,17 @@ describe("the capture bar's options, here as well", () => {
     setup();
     const desktop = await screen.findByRole("switch", { name: "Also save a copy to the Desktop" });
     expect(desktop).toHaveAttribute("aria-checked", "false");
-    // Recordings are a choice under it, shown only once copies are on.
-    expect(screen.queryByRole("switch", { name: "Save a copy of recordings to the Desktop" })).toBeNull();
+    // Recordings are a choice under it, which waits for copies to be on.
+    const recordings = screen.getByRole("switch", { name: "Save a copy of recordings to the Desktop" });
+    expect(recordings).toBeDisabled();
+    expect(screen.getByText("Turn on \u201cAlso save a copy to the Desktop\u201d first.")).toBeInTheDocument();
     fireEvent.click(desktop);
     await waitFor(() =>
       expect(tauri.core.invoke).toHaveBeenCalledWith("capture_set_options", {
         options: { desktopCopy: true },
       }),
     );
-    const recordings = await screen.findByRole("switch", { name: "Save a copy of recordings to the Desktop" });
+    await waitFor(() => expect(recordings).toBeEnabled());
     expect(recordings).toHaveAttribute("aria-checked", "false");
     fireEvent.click(recordings);
     await waitFor(() => expect(stored.desktopCopyRecordings).toBe(true));
@@ -423,40 +463,11 @@ describe("the capture bar's options, here as well", () => {
   });
 });
 
-// F-31: capture and quick links expire after Rust's default (30 days) unless
-// the user chose otherwise; "Never" stays a choice.
-describe("how long capture and quick links last", () => {
-  const pressed = (name: string) =>
-    within(screen.getByRole("group", { name: "Links expire after" })).getByRole("button", { name });
-
-  it("shows Rust's default as selected when nothing was chosen, and says it", async () => {
-    stored = { ...OPTIONS, linkExpiry: null, defaultLinkExpiry: "30d" };
-    setup();
-    await screen.findByRole("group", { name: "Links expire after" });
-    expect(within(screen.getByRole("region", { name: "Sharing" })).getByRole("group", { name: "Links expire after" })).toBeInTheDocument();
-    expect(pressed("30 days")).toHaveAttribute("aria-pressed", "true");
-    expect(pressed("Never")).toHaveAttribute("aria-pressed", "false");
-    expect(screen.getByText(/Unless you choose, links expire after 30 days\./)).toBeInTheDocument();
-  });
-
-  it("shows a saved Never as chosen, and saves only the new choice", async () => {
-    stored = { ...OPTIONS, linkExpiry: "never", defaultLinkExpiry: "30d" };
-    setup();
-    await screen.findByRole("group", { name: "Links expire after" });
-    expect(pressed("Never")).toHaveAttribute("aria-pressed", "true");
-    expect(pressed("30 days")).toHaveAttribute("aria-pressed", "false");
-    fireEvent.click(pressed("7 days"));
-    await waitFor(() =>
-      expect(tauri.core.invoke).toHaveBeenCalledWith("capture_set_options", {
-        options: { linkExpiry: "7d" },
-      }),
-    );
-    await waitFor(() => expect(pressed("7 days")).toHaveAttribute("aria-pressed", "true"));
-  });
-
-  it("offers no row to a backend that names no default", async () => {
-    setup();
-    await screen.findByRole("switch", { name: "Copy a share link after capture" });
-    expect(screen.queryByRole("group", { name: "Links expire after" })).toBeNull();
-  });
+// The link lifetime is in General, where it also covers links made without a
+// capture. Offered twice, the two could be read as two settings.
+it("leaves how long links last to General", async () => {
+  stored = { ...OPTIONS, linkExpiry: null, defaultLinkExpiry: "30d" };
+  setup();
+  await screen.findByRole("switch", { name: "Copy a share link after capture" });
+  expect(screen.queryByRole("group", { name: "Links expire after" })).toBeNull();
 });

@@ -5,7 +5,7 @@ import type { FC } from "react";
 import type { DrivePlan } from "@/lib/types/drive-plans";
 import { cn } from "@/lib/utils";
 
-import DrivePlanCard, { type DrivePlanAction } from "./DrivePlanCard";
+import DrivePlanCard, { type DrivePlanAction, type DrivePlanCardProps } from "./DrivePlanCard";
 
 /**
  * The row of plan cards, shared by the plans page and the empty Drive so
@@ -23,6 +23,11 @@ const DrivePlansGrid: FC<{
   disabled?: boolean;
   currentCode: string;
   onAction: (plan: DrivePlan, action: DrivePlanAction) => void;
+  /** More for one card: its pill, its menu's Switch payment and Update card. */
+  extraFor?: (
+    plan: DrivePlan,
+    action: DrivePlanAction,
+  ) => Pick<DrivePlanCardProps, "badge" | "badgeTone" | "onSwitchPayment" | "onUpdateCard">;
   className?: string;
 }> = ({
   plans,
@@ -32,11 +37,17 @@ const DrivePlansGrid: FC<{
   disabled,
   currentCode,
   onAction,
+  extraFor,
   className,
 }) => (
   <div
     className={cn(
-      "grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(200px,1fr))]",
+      "grid gap-3",
+      // Five plans fill a row of five or split three and two; auto-fit would
+      // leave the last one alone on a second row at a laptop's width.
+      plans.length === 5
+        ? "grid-cols-1 sm:grid-cols-2 [@media(min-width:1100px)]:grid-cols-3 [@media(min-width:1400px)]:grid-cols-5"
+        : "[grid-template-columns:repeat(auto-fit,minmax(200px,1fr))]",
       className,
     )}
   >
@@ -46,12 +57,14 @@ const DrivePlansGrid: FC<{
         <DrivePlanCard
           key={plan.code}
           plan={plan}
+          plans={plans}
           action={action}
           isCurrent={plan.code === currentCode}
           isBusy={busyPlanCode === plan.code}
           disabled={disabled && busyPlanCode !== plan.code}
           disabledReason={disabledReasonFor?.(plan, action)}
           onAction={() => onAction(plan, action)}
+          {...extraFor?.(plan, action)}
         />
       );
     })}

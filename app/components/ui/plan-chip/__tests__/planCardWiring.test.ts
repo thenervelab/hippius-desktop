@@ -18,48 +18,23 @@ const readCode = (rel: string) =>
     .replace(/\/\*[\s\S]*?\*\//g, "")
     .replace(/^\s*\/\/.*$/gm, "");
 
-describe("the Drive header shows the plan card, not a standing plans button", () => {
+describe("the Drive page's header", () => {
   const drivePage = read("../../../../(pages)/files/page.tsx");
 
-  // The button sold a plan to accounts that already had one, and said
-  // nothing about which plan they were on or how full it was.
-  it("no longer hardcodes a Subscription Plans button", () => {
-    expect(drivePage).not.toMatch(/Subscription Plans/);
-  });
-
-  // It has to go in `actions`, not the header's own stats card: that card
-  // is xl-only and this page hides it, so the plan surface would vanish on
-  // a smaller window and in the cards view.
-  it("renders the shared card through the actions slot", () => {
-    expect(drivePage).toContain("PlanSummaryCard");
-    expect(drivePage).toMatch(/actions=\{[\s\S]*?PlanSummaryCard/);
-  });
-
-  // The plan is a fact about the DRIVE as a whole, so it is drawn on the one
-  // view that is about the drive as a whole: the list of folders. Inside a
-  // drive it repeats an account-wide figure over a view scoped to one folder,
-  // beside a breadcrumb that is the thing worth reading up there.
-  it("draws the card only on the folder list", () => {
-    // The card is rendered inside the `showPlanCard ?` branch and nowhere else.
-    expect(drivePage).toMatch(/showPlanCard \? (?:\([\s\S]*?)?<PlanSummaryCard \/>(?:[\s\S]*?\))? : null/);
-    expect(drivePage.match(/<PlanSummaryCard \/>/g)).toHaveLength(1);
-  });
-
-  // Capture leads the folder list's own toolbar and the open drive's; one in
-  // the page header as well would show it twice.
-  it("keeps Capture out of the page header", () => {
-    expect(drivePage).not.toContain("<CaptureMenu");
-    expect(drivePage).not.toContain("<CaptureButtons");
+  // The top bar's chip and the sidebar's storage card state the plan on every
+  // page; a third copy over the folder list said nothing new.
+  it("states no plan of its own", () => {
+    expect(drivePage).not.toMatch(/<Plan|Subscription Plans/);
   });
 
   // The bug this replaced: the page asked the URL, and the URL does not know.
   // Opening a synced drive from the folder list is a state change inside
   // DriveContainer, not a navigation, so `/files` stays `/files` all the way
   // into a drive and a URL-only check reported "folder list" while a drive's
-  // contents were on screen. The card survived one level in because of it.
+  // contents were on screen. The header survived one level in because of it.
   it("takes the view from DriveContainer rather than deciding from the URL", () => {
     expect(drivePage).toContain("driveAtFolderListAtom");
-    expect(drivePage).toMatch(/showPlanCard\s*=\s*atFolderList\s*&&/);
+    expect(drivePage).toMatch(/showHeader\s*=\s*atFolderList\s*&&/);
   });
 
   // The URL check stays alongside it, for the one case the atom cannot answer
@@ -73,7 +48,7 @@ describe("the Drive header shows the plan card, not a standing plans button", ()
 
 describe("DriveContainer publishes which view is on screen", () => {
   const container = readCode(
-    "../../../page-sections/drive/DriveContainer.tsx",
+    "../../../page-sections/drive/drive-container/useDriveRouteState.ts",
   );
 
   // The page cannot see `isOnLocalView` — it is useState in the container —
@@ -161,13 +136,6 @@ describe("the Overview header carries no plan card", () => {
     const home = readCode("../../../page-sections/home/index.tsx");
     expect(home).toMatch(/<PageHeader[^>]*showPlanCard=\{false\}/);
   });
-
-  // Drive has no cards of its own, so its header card is the only place
-  // the plan appears on that page — and it must survive this change.
-  it("the Drive page keeps its card", () => {
-    const drive = readCode("../../../../(pages)/files/page.tsx");
-    expect(drive).toContain("PlanSummaryCard");
-  });
 });
 
 describe("the home storage card states the plan, not its price", () => {
@@ -184,8 +152,8 @@ describe("the home storage card states the plan, not its price", () => {
     expect(card).not.toMatch(/formatPlanPrice|plan\.amount|plan\.interval/);
   });
 
-  it("names the plan and the capacity it grants", () => {
-    expect(card).toContain("getCapacitySourceLabel");
+  // The plan's name is in the top bar, over this card.
+  it("says the capacity the plan grants", () => {
     expect(card).toContain("overview.totalDisplay");
   });
 
@@ -238,22 +206,5 @@ describe("the low-credit warning reads one sentence, from one place", () => {
     const notice = readCode("../PlanRenewalNotice.tsx");
     expect(notice).toContain('tone: "danger"');
     expect(notice).toContain("StatusBanner");
-  });
-});
-
-describe("PlanSummaryCard", () => {
-  const card = readCode("../PlanSummaryCard.tsx");
-
-  // Rust decides what an account needs; the card must not re-derive it
-  // from the plan or the percentage.
-  it("asks the shared resolver whether there is anything to offer", () => {
-    expect(card).toContain("usePlanActionView");
-    expect(card).not.toMatch(/percent|source ===/);
-  });
-
-  // A healthy plan should read as a finished card, not one with a button
-  // missing, so the column goes rather than emptying.
-  it("drops the action column when nothing is offered", () => {
-    expect(card).toMatch(/hasAction\s*&&/);
   });
 });

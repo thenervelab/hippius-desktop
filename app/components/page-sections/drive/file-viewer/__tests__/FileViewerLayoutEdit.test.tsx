@@ -1,8 +1,8 @@
-// The viewer's top bar offers "Edit image" for the pictures the Drive row's
+// The viewer's More menu offers "Edit image" for the pictures the Drive row's
 // menu offers it for, and opens the editor after closing itself.
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, cleanup } from "@testing-library/react";
+import { render, cleanup } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import type { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
 
@@ -18,7 +18,7 @@ vi.mock("@/app/lib/hooks/useSharedDriveRoles", () => ({
   useWritableMemberDriveLabels: () => new Set<string>(),
 }));
 vi.mock("@/app/lib/wallet-auth-context", () => ({ useWalletAuth: () => ({ polkadotAddress: "5Acct" }) }));
-vi.mock("@/app/contexts/FileSelectionContext", () => ({ useFileSelection: () => ({ enterSelectionModeAndSelectFile: vi.fn() }) }));
+vi.mock("@/app/contexts/FileSelectionContext", () => ({ useFileSelection: () => ({ replaceSelection: vi.fn(), trashNowRef: { current: null } }) }));
 vi.mock("../FileViewerThumbnailStrip", () => ({ default: () => null }));
 vi.mock("../FileViewerTitle", () => ({ default: () => null }));
 // The viewer's Copy link is covered by FileViewerLayoutCopyLink.test.tsx.
@@ -28,6 +28,7 @@ vi.mock("../../useExistingLinks", () => ({
 vi.mock("../../useCopyExistingLink", () => ({ useCopyExistingLink: () => vi.fn() }));
 
 import FileViewerLayout from "../FileViewerLayout";
+import { chooseFromMoreMenu, openMoreMenu } from "./moreMenu";
 
 const picture = (over: Partial<FormattedUserFile> = {}) =>
   ({
@@ -58,38 +59,40 @@ beforeEach(() => {
   capture.availability = "available";
 });
 
-describe("the viewer's Edit image button", () => {
+describe("the viewer's Edit image item", () => {
   it("opens the picture in the editor after closing the viewer", () => {
     const onClose = show(picture());
-    fireEvent.click(screen.getByRole("button", { name: "Edit image" }));
+    chooseFromMoreMenu("Edit image");
     expect(onClose).toHaveBeenCalled();
     expect(openFileInEditor).toHaveBeenCalledWith("Captures", "Captures/Shot.png", { fileId: "f-1", arionHash: "cid-1" });
   });
 
   it("is offered for a JPEG too", () => {
     show(picture({ name: "Photo.JPG", actualFileName: "Photos/Photo.JPG" }));
-    expect(screen.getByRole("button", { name: "Edit image" })).toBeInTheDocument();
+    expect(openMoreMenu()).toContain("Edit image");
   });
 
-  it("is not offered for a file the editor cannot save", () => {
+  it("is not offered for a file the editor cannot save, whose other items stay", () => {
     show(picture({ name: "Clip.mp4", actualFileName: "Captures/Clip.mp4" }));
-    expect(screen.queryByRole("button", { name: "Edit image" })).not.toBeInTheDocument();
+    const items = openMoreMenu();
+    expect(items).toContain("Rename");
+    expect(items).not.toContain("Edit image");
   });
 
   it("is not offered in a drive shared with this account", () => {
     memberLabels.set = new Set(["Captures"]);
     show(picture());
-    expect(screen.queryByRole("button", { name: "Edit image" })).not.toBeInTheDocument();
+    expect(openMoreMenu()).not.toContain("Edit image");
   });
 
   // A production build on Windows or Linux: the flag is on, Rust says no.
   it("is not offered where capture is unavailable on this computer, or not known yet", () => {
     capture.availability = "unavailable";
     show(picture());
-    expect(screen.queryByRole("button", { name: "Edit image" })).not.toBeInTheDocument();
+    expect(openMoreMenu()).not.toContain("Edit image");
     cleanup();
     capture.availability = "unknown";
     show(picture());
-    expect(screen.queryByRole("button", { name: "Edit image" })).not.toBeInTheDocument();
+    expect(openMoreMenu()).not.toContain("Edit image");
   });
 });

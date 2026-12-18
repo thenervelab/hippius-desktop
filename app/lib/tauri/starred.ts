@@ -134,8 +134,7 @@ export function setStars(accountId: string, targets: StarTarget[], favorite: boo
 
 /**
  * Every item this account starred (up to the 1,000 cap). The Starred page
- * sorts and searches the whole list itself until the server can search it
- * (hcfs#1452).
+ * sorts and searches the whole list itself until the server can search it.
  */
 export function listStarred(accountId: string): Promise<StarredListing> {
   return invoke<StarredListing>("list_starred", { accountId });

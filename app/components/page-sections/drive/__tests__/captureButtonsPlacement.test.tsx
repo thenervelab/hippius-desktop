@@ -1,9 +1,6 @@
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { createRef } from "react";
+import { createRef, type ComponentProps } from "react";
 import { describe, it, expect, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { Provider, createStore } from "jotai";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -18,21 +15,18 @@ vi.mock("@/app/lib/featureFlags", async (importOriginal) => ({
 }));
 // The header's navigation and credit hooks reach for the router and the
 // wallet; only the toolbar's capture controls are under test here.
-vi.mock("@/lib/hooks/useFilesNavigation", () => ({ useFilesNavigation: () => ({ navigateToFilesView: vi.fn() }) }));
 vi.mock("@/app/lib/hooks/useNavigationLoader", () => ({ default: () => ({ push: vi.fn() }) }));
-vi.mock("@/lib/hooks/useCreditCheck", () => ({ useCreditCheck: () => ({ requireUploadRoom: vi.fn() }) }));
 
-// The upload dialogs and the File button bring the wallet and the sync
-// config with them; the capture buttons sit beside them, not inside.
+// The upload dialogs bring the wallet and the sync config with them.
 vi.mock("../FolderUploadDialog", () => ({ default: () => null }));
 vi.mock("../FolderToFolderUploadDialog", () => ({ default: () => null }));
-vi.mock("../AddFileButton", () => ({ default: () => <button type="button">File</button> }));
+vi.mock("../UploadFileHost", () => ({ default: () => null }));
 
 import DriveHeader from "../DriveHeader";
 
 const noop = () => {};
 
-function renderHeader(props: { isReadOnlyDrive?: boolean; browsedSharedDrive?: { ownerSs58: string; folderHash: string } | null }) {
+function renderHeader(props: Partial<ComponentProps<typeof DriveHeader>> = {}) {
   const store = createStore();
   store.set(captureSupportedAtom, true);
   store.set(captureRecordingAtom, true);
@@ -49,7 +43,7 @@ function renderHeader(props: { isReadOnlyDrive?: boolean; browsedSharedDrive?: {
         activeFilters={[]}
         handleRemoveFilter={noop}
         refetchUserFiles={noop}
-        addButtonRef={createRef()}
+        uploadFileRef={createRef()}
         selectedFileSizes={[]}
         onFileExtensionChange={noop}
         onDateRangeChange={noop}
@@ -71,45 +65,44 @@ function expectBoth() {
 }
 
 /**
- * Inside every drive. A capture is filed in the capture drive the user
- * chose, not the drive on screen, so the buttons do not follow the open
- * drive's role: a Viewer on somebody else's drive still gets them.
+ * The line over an open folder is its name and path. Uploads and captures are
+ * in the New menus, and what is left of the old buttons is in a small menu.
  */
-describe("the capture buttons inside a drive", () => {
-  it("are in the toolbar of the user's own drive", () => {
-    renderHeader({});
+describe("the title line of an open drive", () => {
+  it("has no upload or capture buttons", () => {
+    renderHeader();
+    expect(screen.queryByRole("group", { name: "Screen capture" })).toBeNull();
+    for (const name of [/^File$/, /^Folder$/, "New Folder", "Download Folder", "Shared Links"]) {
+      expect(screen.queryByRole("button", { name })).toBeNull();
+    }
+  });
+
+  // Nothing above it lists captures, so the page they land on keeps them.
+  it("keeps the capture buttons on the Captures page", () => {
+    renderHeader({ hideBreadcrumbRoot: true });
     expectBoth();
   });
 
-  it("are in the toolbar of a shared drive the user may only view", () => {
-    renderHeader({ isReadOnlyDrive: true, browsedSharedDrive: { ownerSs58: "5Owner", folderHash: "abc" } });
-    expectBoth();
-    // The same header offers the Viewer no way to write.
-    expect(screen.queryByRole("button", { name: /^File$/ })).toBeNull();
-  });
-});
-
-const here = dirname(fileURLToPath(import.meta.url));
-const onboarding = readFileSync(join(here, "../DriveOnboarding.tsx"), "utf8");
-
-/**
- * The folder list's toolbar. DriveOnboarding is the whole Drive page (plans,
- * banners, dialogs), too much to render for one row; its source is pinned.
- */
-describe("the capture buttons on the Drive main page", () => {
-  const toolbar = onboarding.slice(onboarding.indexOf("headerAction={"), onboarding.indexOf("onOpenRow={handleOpenRow}"));
-
-  it("lead the folder list's toolbar at its compact size", () => {
-    expect(toolbar).toContain('<CaptureButtons size="compact" />');
-    expect(toolbar.indexOf("<CaptureButtons")).toBeLessThan(toolbar.indexOf("UPLOAD_FOLDER_BUTTON_LABEL"));
+  // The top bar already says Captures: the trail starts one folder down.
+  it("leaves the trail out at the root of the Captures page only", () => {
+    const { unmount } = renderHeader({ hideBreadcrumbRoot: true, breadcrumbSegments: [{ label: "Hippius Captures" }] });
+    expect(screen.queryByRole("navigation")).toBeNull();
+    unmount();
+    renderHeader({
+      hideBreadcrumbRoot: true,
+      isNested: true,
+      breadcrumbSegments: [{ label: "Hippius Captures", onClick: noop }, { label: "2026" }],
+    });
+    expect(screen.getByRole("heading", { name: "2026" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Back to Hippius Captures" })).toBeInTheDocument();
   });
 
-  // Uploads need a drive picked here; a capture does not.
-  it("are not gated on being able to upload", () => {
-    expect(toolbar.indexOf("<CaptureButtons")).toBeLessThan(toolbar.indexOf("{canUpload &&"));
-  });
-
-  it("replace the old Capture dropdown", () => {
-    expect(onboarding).not.toContain("CaptureMenu");
+  it("offers Download folder inside a folder, and Shared links", async () => {
+    const onDownloadFolder = vi.fn();
+    renderHeader({ isNested: true, nestedFolderName: "Photos", onDownloadFolder });
+    fireEvent.keyDown(screen.getByRole("button", { name: "Folder actions" }), { key: "Enter" });
+    expect(await screen.findByRole("menuitem", { name: "Shared links" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Download folder" }));
+    expect(onDownloadFolder).toHaveBeenCalledTimes(1);
   });
 });

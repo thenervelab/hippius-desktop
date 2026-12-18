@@ -6,6 +6,9 @@ import LinkEngagementSwitches, {
   FREE_OFF_NOTE,
   INSIGHTS_LOCKED_DESCRIPTION,
   LINK_SWITCHES,
+  PAID,
+  SWITCHES_NOTE,
+  SWITCHES_NOTE_LOCKED,
   UPGRADE_NOTICE_LABEL,
 } from "../LinkEngagementSwitches";
 import { LOCKED_ACTION, LOCKED_PROMPT } from "@/components/page-sections/shares/insights/insightsView";
@@ -13,7 +16,7 @@ import { LOCKED_ACTION, LOCKED_PROMPT } from "@/components/page-sections/shares/
 const ALL = { insights: true, comments: true, reactions: true };
 const OFF = { insights: false, comments: false, reactions: false };
 
-function setup(switchesInPlan: boolean | null, value = OFF) {
+function setup(switchesInPlan: boolean | null, value = OFF, layout?: "stack" | "list") {
   const onChange = vi.fn();
   const onUpgrade = vi.fn();
   render(
@@ -23,6 +26,7 @@ function setup(switchesInPlan: boolean | null, value = OFF) {
       switchesInPlan={switchesInPlan}
       onChange={onChange}
       onUpgrade={onUpgrade}
+      layout={layout}
     />,
   );
   return { onChange, onUpgrade };
@@ -59,7 +63,7 @@ describe("LinkEngagementSwitches and the plan", () => {
   });
 
   it("shows the upgrade prompt instead of turning Insights on for a free plan", () => {
-    const { onChange, onUpgrade } = setup(false);
+    const { onChange, onUpgrade } = setup(false, OFF, "list");
     expect(screen.getByText(INSIGHTS_LOCKED_DESCRIPTION)).toBeInTheDocument();
     expect(screen.queryByText(LOCKED_PROMPT)).toBeNull();
 
@@ -80,9 +84,21 @@ describe("LinkEngagementSwitches and the plan", () => {
     expect(screen.getByRole("region", { name: UPGRADE_NOTICE_LABEL })).toHaveTextContent(LOCKED_PROMPT);
   });
 
-  it("marks every switch as a paid feature on a free plan", () => {
-    setup(false);
+  it("says on every row of the Insights sheet's list that the switch is paid, on a free plan", () => {
+    setup(false, OFF, "list");
     for (const s of LINK_SWITCHES) expect(screen.getByText(s.locked)).toBeInTheDocument();
+  });
+
+  it("marks every switch in the share dialog as paid on a free plan, with one line under them", () => {
+    setup(false);
+    expect(screen.getAllByText(PAID)).toHaveLength(LINK_SWITCHES.length);
+    expect(screen.getByText(SWITCHES_NOTE_LOCKED)).toBeInTheDocument();
+  });
+
+  it("marks none on a paid plan", () => {
+    setup(true);
+    expect(screen.queryByText(PAID)).toBeNull();
+    expect(screen.getByText(SWITCHES_NOTE)).toBeInTheDocument();
   });
 
   it("lets a free link that already has comments and reactions turn them off", () => {

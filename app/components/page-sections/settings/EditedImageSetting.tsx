@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { PenLine } from "lucide-react";
 import { toast } from "sonner";
 
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
@@ -44,19 +43,17 @@ export default function EditedImageSetting() {
 
   return (
     <SettingRow
-      wide
-      icon={<PenLine className="size-[18px]" strokeWidth={2} />}
+      settingId="edited-image"
       title="When saving an edited image"
       description="What Save does in the screenshot editor."
       control={
         <SegmentedControl
+          size="compact"
           ariaLabel="When saving an edited image"
           options={OPTIONS}
           value={value}
           onChange={change}
           disabled={value === null}
-          fullWidth
-          showActiveIndicator={false}
         />
       }
     />

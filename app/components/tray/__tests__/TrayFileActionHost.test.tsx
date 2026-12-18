@@ -46,6 +46,9 @@ vi.mock("@/app/lib/tauri/capture", async (importOriginal) => ({
   getCaptureDriveStatus: () => (captureStatus ? Promise.resolve(captureStatus) : Promise.reject(new Error("no capture"))),
 }));
 
+let unclearDrives = new Set<string>();
+vi.mock("@/app/lib/hooks/useUnclearDrives", () => ({ useUnclearDrives: () => unclearDrives }));
+
 const downloadFile = vi.fn();
 vi.mock("@/app/lib/utils/downloadFile", () => ({
   downloadFile: (...args: unknown[]) => downloadFile(...args),
@@ -119,6 +122,22 @@ function mount(caps: ServerCapabilities | null = null) {
   );
   return store;
 }
+
+describe("a file of an online drive that shares its name with another", () => {
+  it("is not shown, shared, downloaded or opened", async () => {
+    unclearDrives = new Set(["Docs"]);
+    const store = mount();
+    for (const action of ["preview", "share", "download", "show-in-drive"]) {
+      await send({ action, file: file({ source: "" }) });
+    }
+    expect(toastError).toHaveBeenCalledTimes(4);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(store.get(shareModalFileAtom)).toBeNull();
+    expect(downloadFile).not.toHaveBeenCalled();
+    expect(push).not.toHaveBeenCalled();
+    unclearDrives = new Set();
+  });
+});
 
 async function send(payload: unknown) {
   await waitFor(() => expect(handler).not.toBeNull());
@@ -228,9 +247,17 @@ describe("tray file actions in the main window", () => {
     expect(toastError).toHaveBeenCalledWith(TRAY_RENAME_NOT_ALLOWED);
   });
 
-  it("refuses Rename for a file with no copy here, with the Drive's reason", async () => {
+  // A file of a drive not synced here, named like no other drive: the
+  // rename goes to the server, as in a drive browsed from it.
+  it("opens Rename for a file of a drive not synced here", async () => {
     const store = mount();
     await send({ action: "rename", file: file({ source: "" }) });
+    expect(store.get(renameModalFileAtom)).toMatchObject({ name: "report.pdf", remoteDriveLabel: "Docs" });
+  });
+
+  it("refuses Rename for a file still syncing here, with the Drive's reason", async () => {
+    const store = mount();
+    await send({ action: "rename", file: file({ syncStatus: "pending" }) });
     expect(store.get(renameModalFileAtom)).toBeNull();
     expect(toastError).toHaveBeenCalledWith(RENAME_DISABLED_TOOLTIP);
   });

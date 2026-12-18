@@ -4,6 +4,8 @@
 // after its retention (`trash_retention_days`, 30 when absent); the app
 // only says when.
 
+import { formatDate } from "@/app/lib/utils/formatters/formatDate";
+
 /** "1 item" / "1,234 items". */
 export function itemCount(count: number): string {
   return `${count.toLocaleString("en-US")} ${count === 1 ? "item" : "items"}`;
@@ -121,22 +123,16 @@ export function daysUntilDeleted(
   return Math.max(0, Math.round((startOf(purgeAt) - startOf(now)) / DAY));
 }
 
-/** The Trash column under "Deleted forever": "In 12 days", "Today", "Soon". */
-export function deletedForeverIn(days: number | null): string {
+/** Trash's "Deleted in" column, as Drive web words it: "12 days", "Today", "Soon". */
+export function deletedInLabel(days: number | null): string {
   if (days === null) return "Soon";
   if (days === 0) return "Today";
-  return `In ${dayCount(days)}`;
+  return dayCount(days);
 }
 
 /** The full date and time it was moved to Trash, for a tooltip. */
 export function deletedExact(trashedAt: number): string {
-  return new Date(trashedAt * 1000).toLocaleString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
+  return formatDate(new Date(trashedAt * 1000));
 }
 
 /** Where an item was: "My Drive / Legal" style, the drive then its folder. */

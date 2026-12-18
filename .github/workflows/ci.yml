@@ -62,6 +62,9 @@ name: ci
 # the packages install on the exact ubuntu-22.04 image the releases build on.
 on:
   pull_request:
+    # Pull requests into the long-running redesign branch skip CI to keep that
+    # work fast; the full checks run on its pull request into staging.
+    branches-ignore: [feat/redesign]
   push:
     branches: [main, staging]
 

@@ -12,22 +12,21 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { invoke } from "@tauri-apps/api/core";
 import { useSetAtom } from "jotai";
 import { useWalletAuth } from "@/app/lib/wallet-auth-context";
-import { Loader2, AlertCircle } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import type { OAuthSession } from "@/app/lib/types/oAuth";
 import {
-    OAUTH_SESSION_EXPIRY_KEY,
-    OAUTH_SESSION_KEY,
     clearOAuthSessionHint,
+    oauthSessionHintState,
     persistOAuthSessionHint,
 } from "@/app/lib/auth/oauthSessionHint";
 import { oauthCallbackErrorMessage } from "@/app/lib/auth/oauthCallbackError";
 import { activeRecoveryCheckAtom } from "@/app/lib/global-atoms/recoveryAtoms";
 import { checkRecoveryState } from "@/app/lib/utils/recovery";
 import { Button } from "@/components/ui/button";
-import { BackgroundContainer } from "@/components/ui/BackgroundContainer";
-import { LogoMark } from "@/components/ui/LogoMark";
 import AppVersion from "@/components/ui/AppVersion";
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { TITLEBAR_BAND_H_44 } from "@/app/lib/utils/platformChrome";
+import { AuthCard } from "@/components/auth/AuthCard";
+import { AUTH_BACKDROP_CLASS } from "@/components/auth/authBackdrop";
 import SignInConfirmDialog from "@/components/auth/SignInConfirmDialog";
 
 /** The session `complete_oauth_flow` / `confirm_oauth_sign_in` return. */
@@ -141,23 +140,14 @@ export default function OAuthCallbackPage() {
         const handleCallback = async () => {
             try {
                 hasProcessed.current = true;
-                // FIRST: Check if user is already authenticated via localStorage
-                // This check happens before processing any parameters to handle app restarts
-                const storedSession = localStorage.getItem(OAUTH_SESSION_KEY);
-                const storedExpiry = localStorage.getItem(OAUTH_SESSION_EXPIRY_KEY);
-
-                if (storedSession && storedExpiry) {
-                    const expiryTime = isNaN(Number(storedExpiry))
-                        ? new Date(storedExpiry).getTime()
-                        : parseInt(storedExpiry, 10);
-
-                    if (Date.now() < expiryTime) {
-                        router.replace("/");
-                        return;
-                    } else {
-                        clearOAuthSessionHint();
-                    }
+                // Before the parameters: after a restart the system can send an
+                // old callback again while somebody is signed in.
+                const hint = oauthSessionHintState();
+                if (hint === "live") {
+                    router.replace("/");
+                    return;
                 }
+                if (hint === "expired") clearOAuthSessionHint();
 
                 // Fix malformed URL with multiple question marks (backend issue workaround)
                 // Example: ?source=desktop?code=xxx should be ?source=desktop&code=xxx
@@ -217,80 +207,41 @@ export default function OAuthCallbackPage() {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    // The callback is reached straight from the login screen, so it reuses
-    // that screen's branded frame (BackgroundContainer) and footer
-    // (Terms/Privacy + version, matching `LoginForm`) instead of a bare white
-    // page — otherwise the flash between login → callback reads as a jarring
-    // unstyled screen, and in dark mode the old `bg-white` blinded the user.
-    const heading = error ? "Authentication Failed" : "Completing Sign In";
-    const description =
-        error ?? "Please wait while we securely authenticate your account...";
-
+    // Reached straight from the sign-in screen, so it stands on the same
+    // backdrop with the same card: going from one to the other changes only
+    // what the card says. It covers the whole window, so it brings its own
+    // strip to drag the window by.
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-white dark:bg-[#0a0a0a]">
-            <BackgroundContainer
-                addDotWithBlurryEffect
-                hippoIconClassName="fill-[#989898] dark:fill-[#5e5e5e]"
-                cardClassName="w-full max-w-[461px] items-center gap-4 p-6 text-center"
+        <div className={`fixed inset-0 z-50 flex items-center justify-center overflow-hidden p-6 ${AUTH_BACKDROP_CLASS}`}>
+            <div data-tauri-drag-region className={`absolute inset-x-0 top-0 ${TITLEBAR_BAND_H_44}`} />
+            <AuthCard
+                title={error ? "We couldn't sign you in" : "Signing you in"}
+                description={error ?? undefined}
             >
-                <LogoMark />
-
-                <h1 className="w-full text-center font-medium text-[28px] leading-9 tracking-[-0.03em] text-grey-10 dark:text-grey-light-100">
-                    {heading}
-                </h1>
-
-                {error ? (
-                    <div className="flex size-12 items-center justify-center rounded-full bg-error-100 dark:bg-error-50/15">
-                        <AlertCircle className="size-6 text-error-50" />
-                    </div>
-                ) : (
-                    <Loader2 className="size-6 animate-spin text-primary-50 dark:text-primary-65" />
-                )}
-
-                <p className="w-full text-center text-[14px] font-medium leading-5 text-grey-60 dark:text-grey-dark-600">
-                    {description}
-                </p>
-
                 {error ? (
                     <Button
+                        type="button"
                         variant="primary"
-                        className="h-12 w-full"
+                        size="gate"
                         onClick={() => {
                             // Mark as manual navigation to prevent deep link re-processing
                             sessionStorage.setItem("manual_navigation", "true");
                             router.replace("/login");
                         }}
                     >
-                        Back to Login
+                        Back to sign in
                     </Button>
-                ) : null}
+                ) : (
+                    <Loader2
+                        aria-hidden
+                        className="size-5 animate-spin self-center text-drive-accent"
+                    />
+                )}
 
-                <div className="h-px w-full bg-grey-80 dark:bg-[#494949]" />
-
-                <p className="w-full text-center text-[12px] font-medium leading-[18px] tracking-[-0.02em] text-grey-dark-800">
-                    By continuing you agree to our
-                    <br />
-                    <button
-                        type="button"
-                        onClick={() => openUrl("https://hippius.com/terms-and-conditions")}
-                        className="cursor-pointer font-semibold text-primary-50 transition-colors hover:text-primary-60 dark:text-primary-65"
-                    >
-                        Terms and Conditions
-                    </button>{" "}
-                    and{" "}
-                    <button
-                        type="button"
-                        onClick={() => openUrl("https://hippius.com/privacy-policy")}
-                        className="cursor-pointer font-semibold text-primary-50 transition-colors hover:text-primary-60 dark:text-primary-65"
-                    >
-                        Privacy Policy
-                    </button>
-                </p>
-
-                <p className="text-[12px] font-medium leading-[18px] tracking-[-0.02em] text-grey-dark-600">
+                <p className="text-center text-body-04 text-drive-text-muted">
                     Version <AppVersion />
                 </p>
-            </BackgroundContainer>
+            </AuthCard>
             {confirm ? (
                 <SignInConfirmDialog
                     account={confirm.account}

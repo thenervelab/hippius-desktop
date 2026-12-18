@@ -1,9 +1,12 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Trash2 } from "lucide-react";
+import { useAtomValue } from "jotai";
 
 import ConfirmationDialog from "@/app/components/ConfirmationDialog";
 import { useFileSelection } from "@/app/contexts/FileSelectionContext";
+import { selectionKey } from "@/app/contexts/fileSelectionLogic";
+import { driveStatusesAtom } from "@/app/lib/global-atoms/unpinAtoms";
 import { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
+import { driveRelativePathFor } from "@/app/lib/utils/driveRelativePath";
 import { deleteShareLinksNote } from "./deleteShareLinksNote";
 import TurnOffLinksOption from "./TurnOffLinksOption";
 import { useCaptureLinkTokens } from "./useCaptureInsightsItem";
@@ -30,16 +33,15 @@ interface DeleteConfirmationDialogProps {
   forever?: boolean;
 }
 
+/** A drive's label where it reads as a name: a shared drive's is an address. */
+const labelAsName = (label: string) => (label.includes(":") ? null : label);
+
 /**
  * Drive-specific delete confirm.
  *
  * Owns the FileSelection -> filesToDelete mapping and the multi-file
- * bullet-list rendering; defers all chrome (FramedDialog frame, coral
- * destructive pill, ghost cancel) to the canonical `ConfirmationDialog`
- * so style fixes propagate everywhere from one component.
+ * list of names; the card and its buttons are `ConfirmationDialog`'s.
  */
-const DESTRUCTIVE_BG = "bg-[#fc7d73]";
-
 const DeleteConfirmationDialog: React.FC<DeleteConfirmationDialogProps> = ({
   open,
   onOpenChange,
@@ -81,6 +83,14 @@ const DeleteConfirmationDialog: React.FC<DeleteConfirmationDialogProps> = ({
       ? DELETE_FOREVER_BUTTON
       : `Delete ${isMultiple ? "Files" : "File"}`;
   const names = selectedFiles.map((f) => (f.actualFileName || f.name).split("/").pop() || f.name);
+  // Two picked files of one name are told apart by where they are.
+  const drives = useAtomValue(driveStatusesAtom);
+  const paths = selectedFiles.map((f) => {
+    const drive = f.label ? (drives.get(f.label)?.folderName ?? labelAsName(f.label)) : null;
+    return [drive, driveRelativePathFor(f)].filter(Boolean).join("/");
+  });
+  const seen = new Map<string, number>();
+  for (const name of names) seen.set(name.toLowerCase(), (seen.get(name.toLowerCase()) ?? 0) + 1);
 
   return (
     <ConfirmationDialog
@@ -103,36 +113,33 @@ const DeleteConfirmationDialog: React.FC<DeleteConfirmationDialogProps> = ({
       // The box says what happens to the links when there are any to find.
       helperText={linkCount > 0 ? undefined : deleteShareLinksNote(selectedFiles)}
       button={confirmLabel}
-      icon={<Trash2 className="size-[18px] text-white" strokeWidth={2.5} />}
-      iconBgColor={DESTRUCTIVE_BG}
       confirmVariant="destructive"
       disableButton={isLoading || fileCount === 0}
       disableBackButton={isLoading}
     >
       {selectedFiles.length > 0 && (
-        <div className="mb-6 max-h-32 overflow-y-auto rounded-md border border-grey-80 bg-grey-95/40 px-3 py-2 dark:border-[#2c2c2c] dark:bg-[#1f1f1f]/60">
-          <div className="mb-1.5 text-xs font-medium text-grey-50 dark:text-grey-dark-600">
-            {forever ? "Deleting:" : "Files to delete:"}
-          </div>
-          <ul className="space-y-1 text-sm">
+        <ul
+            aria-label="Files to delete"
+            className="max-h-40 divide-y divide-drive-border overflow-y-auto rounded-lg border border-drive-border bg-drive-surface"
+          >
             {selectedFiles.slice(0, 5).map((file, index) => (
               <li
-                key={
-                  file.arionHash ||
-                  `${file.actualFileName || file.name}-${index}`
-                }
-                className="truncate text-grey-20 dark:text-grey-dark-800"
+                key={selectionKey(file)}
+                className="px-3 py-2 text-body-03 text-drive-text"
+                title={paths[index]}
               >
-                • {file.actualFileName || file.name}
+                <p className="truncate">{names[index]}</p>
+                {(seen.get(names[index].toLowerCase()) ?? 0) > 1 && (
+                  <p className="break-all text-body-04 text-drive-text-muted">{paths[index]}</p>
+                )}
               </li>
             ))}
             {selectedFiles.length > 5 && (
-              <li className="text-xs text-grey-50 dark:text-grey-dark-600">
-                ... and {selectedFiles.length - 5} more
+              <li className="px-3 py-2 text-body-04 text-drive-text-muted">
+                and {selectedFiles.length - 5} more
               </li>
             )}
           </ul>
-        </div>
       )}
       <TurnOffLinksOption
         checked={turnOff}

@@ -11,19 +11,28 @@
  *   3. `cancel_account_recovery()` — request an in-flight pull to stop
  * and listens to the `recovery_progress` event for a determinate bar.
  *
+ * While files are being recovered the dialog stays up: there is no close
+ * button and Escape and a click outside do nothing, because closing it would
+ * leave the run going with nowhere to see it or stop it. Stop is the way out.
+ *
  * The mnemonic lives in component state only while the dialog is open and is
  * cleared on close.
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
 import { invoke } from "@tauri-apps/api/core";
-import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 
-import { FramedDialog } from "@/components/ui/FramedDialog";
-import { Button, Icons } from "@/components/ui";
+import Dialog from "@/components/ui/Dialog";
+import { Button } from "@/components/ui/button";
+import {
+  inputFieldCompactControlClassName,
+  inputFieldCompactShellClassName,
+} from "@/components/ui/input";
+import { focusDialogCard } from "@/app/lib/utils/focus-dialog-card";
+import { cn } from "@/lib/utils";
 import { errorMessage } from "@/lib/utils/errorUtils";
+import { onTauriEvent } from "@/app/lib/utils/tauriListeners";
 import { useMainWindowCaptureProtection } from "@/app/lib/hooks/useMainWindowCaptureProtection";
 
 interface RecoverableAccount {
@@ -50,6 +59,27 @@ interface RecoveryProgress {
 
 type Step = "input" | "select" | "running" | "done";
 
+/** The line under the title on each step; the last two say it in the body. */
+const STEP_SUBTITLE: Record<Step, string | undefined> = {
+  input:
+    "Enter your 12-word recovery seed. We'll find the account and download its files to a folder you choose.",
+  select: "Choose the account to recover and where to save its files.",
+  running: undefined,
+  done: undefined,
+};
+
+const ERROR_CLASS = "text-body-04 text-drive-danger";
+
+/** While files are being recovered, closing does nothing (see above). */
+const stayOpen = () => {};
+
+/** "1 file", "12 files". */
+const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+
+/** Rust's reason, or that there is no connection, which its reason hides. */
+const failureText = (err: unknown) =>
+  navigator.onLine ? errorMessage(err) : "You're offline. Connect to the internet and try again.";
+
 function shortAddr(addr: string): string {
   return addr.length > 16 ? `${addr.slice(0, 8)}…${addr.slice(-6)}` : addr;
 }
@@ -70,13 +100,18 @@ export function RecoverAccountDialog({
   const [destDir, setDestDir] = useState<string | null>(null);
   const [progress, setProgress] = useState<RecoveryProgress | null>(null);
   const [summary, setSummary] = useState<RecoverySummary | null>(null);
+  const [stopping, setStopping] = useState(false);
+  // Goes up on every reset, so an answer to a question asked before the
+  // dialog was closed does not move the next one on.
+  const session = useRef(0);
   // The pasted phrase shows in clear text on the first step.
   useMainWindowCaptureProtection(
     isOpen && step === "input" && mnemonic.length > 0
   );
-  const unlistenRef = useRef<UnlistenFn | null>(null);
+  const stopListening = useRef<(() => void) | null>(null);
 
   const reset = useCallback(() => {
+    session.current += 1;
     setStep("input");
     setMnemonic("");
     setBusy(false);
@@ -86,35 +121,31 @@ export function RecoverAccountDialog({
     setDestDir(null);
     setProgress(null);
     setSummary(null);
+    setStopping(false);
   }, []);
 
   // Tear down the progress listener whenever the dialog closes or unmounts so a
   // stale subscription never leaks across opens.
   useEffect(() => {
-    if (!isOpen) {
-      unlistenRef.current?.();
-      unlistenRef.current = null;
-      reset();
-    }
-    return () => {
-      unlistenRef.current?.();
-      unlistenRef.current = null;
-    };
+    if (!isOpen) reset();
+    return () => stopListening.current?.();
   }, [isOpen, reset]);
 
   const handleFindAccounts = async () => {
     const phrase = mnemonic.trim();
     if (!phrase) {
-      setError("Enter your recovery seed or access key.");
+      setError("Enter your recovery seed.");
       return;
     }
+    const asked = session.current;
     setBusy(true);
     setError(null);
     try {
       const found = await invoke<RecoverableAccount[]>("list_recoverable_accounts", { mnemonic: phrase });
+      if (asked !== session.current) return;
       if (found.length === 0) {
         setError(
-          "This mnemonic isn't registered to recover any account. On a device where you're still signed in, enable recovery in Settings → Recovery first."
+          "No account found for these words. If they are your access key, close this and choose Continue with access key. If they are your recovery seed, open Hippius on a computer where you're still signed in, then try again here."
         );
         return;
       }
@@ -122,15 +153,22 @@ export function RecoverAccountDialog({
       setSelected(found[0]?.ownerAddress ?? null);
       setStep("select");
     } catch (err) {
-      setError(errorMessage(err));
+      if (asked === session.current) setError(failureText(err));
     } finally {
-      setBusy(false);
+      if (asked === session.current) setBusy(false);
     }
   };
 
   const handleChooseFolder = async () => {
-    const picked = await open({ directory: true, multiple: false, title: "Choose a folder to restore files into" });
-    if (typeof picked === "string") setDestDir(picked);
+    const asked = session.current;
+    try {
+      const picked = await open({ directory: true, multiple: false, title: "Choose a folder to restore files into" });
+      if (asked !== session.current || typeof picked !== "string") return;
+      setDestDir(picked);
+      setError(null);
+    } catch {
+      if (asked === session.current) setError("Couldn't open the folder picker. Try again.");
+    }
   };
 
   const handleRecover = async () => {
@@ -138,12 +176,14 @@ export function RecoverAccountDialog({
     setBusy(true);
     setError(null);
     setProgress(null);
+    setStopping(false);
     setStep("running");
 
-    unlistenRef.current?.();
-    unlistenRef.current = await listen<RecoveryProgress>("recovery_progress", (e) => setProgress(e.payload));
-
     try {
+      const stop = onTauriEvent<RecoveryProgress>("recovery_progress", (e) => setProgress(e.payload));
+      stopListening.current = stop;
+      // Progress sent before the listener is in place would be lost.
+      await stop.ready;
       const result = await invoke<RecoverySummary>("recover_account_files", {
         mnemonic: mnemonic.trim(),
         ownerAddress: selected,
@@ -152,21 +192,21 @@ export function RecoverAccountDialog({
       setSummary(result);
       setStep("done");
     } catch (err) {
-      setError(errorMessage(err));
+      setError(failureText(err));
       setStep("select");
     } finally {
       setBusy(false);
-      unlistenRef.current?.();
-      unlistenRef.current = null;
+      stopListening.current?.();
     }
   };
 
-  const handleCancel = async () => {
+  const handleStop = async () => {
+    setStopping(true);
     try {
       await invoke("cancel_account_recovery");
-      toast.message("Stopping recovery after the current file…");
     } catch {
-      // Best-effort; the pull may already be finishing.
+      // Not heard: offer Stop again. The run may already be finishing.
+      setStopping(false);
     }
   };
 
@@ -175,114 +215,151 @@ export function RecoverAccountDialog({
       ? Math.min(100, Math.round((progress.filesDone / progress.filesTotal) * 100))
       : 0;
 
+  const running = step === "running";
+
   return (
-    <FramedDialog
+    <Dialog
       open={isOpen}
-      onClose={onClose}
-      title="Recover an Account"
-      icon={<Icons.Key className="size-5 text-white" />}
-      maxWidth="max-w-[560px]"
+      onClose={running ? stayOpen : onClose}
+      // The centred header draws no close button, as in the recovery gates.
+      header={running ? "center" : "start"}
+      layer="gate"
+      title="Recover an account"
+      subtitle={STEP_SUBTITLE[step]}
+      onOpenAutoFocus={focusDialogCard}
     >
       {step === "input" && (
-        <div className="flex flex-col gap-4">
-          <p className="text-sm text-[#7D7D7D] dark:text-grey-dark-600">
-            Paste the 12 words you backed up: your recovery seed or access key. We&apos;ll find the account they restore and download your files to a folder you choose.
-          </p>
-          <textarea
-            value={mnemonic}
-            onChange={(e) => setMnemonic(e.target.value)}
-            placeholder="Enter or paste your 12 words"
-            rows={3}
-            className="w-full rounded-md border border-grey-80 bg-white p-3 font-mono text-sm text-grey-10 dark:border-[#3a3a3a] dark:bg-[#1a1a1a] dark:text-white"
-          />
-          {error && <p className="text-sm text-error-50">{error}</p>}
-          <Button variant="primary" size="auto" onClick={handleFindAccounts} loading={busy} disabled={busy} className="h-[44px] w-full rounded-[6px]">
-            Find My Accounts
+        <>
+          <div className={cn(inputFieldCompactShellClassName, "h-auto items-start py-2.5")}>
+            <textarea
+              value={mnemonic}
+              onChange={(e) => setMnemonic(e.target.value)}
+              placeholder="Your 12-word recovery seed"
+              aria-label="Recovery seed"
+              rows={3}
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="off"
+              spellCheck={false}
+              className={cn(inputFieldCompactControlClassName, "h-auto min-h-[60px] resize-none")}
+            />
+          </div>
+          {error && <p className={ERROR_CLASS}>{error}</p>}
+          <Button type="button" variant="primary" size="gate" onClick={handleFindAccounts} loading={busy} disabled={busy}>
+            Find my accounts
           </Button>
-        </div>
+        </>
       )}
 
       {step === "select" && (
-        <div className="flex flex-col gap-4">
-          <p className="text-sm text-[#7D7D7D] dark:text-grey-dark-600">Choose the account to recover and where to save its files.</p>
+        <>
           <div className="flex flex-col gap-2">
             {accounts.map((acc) => (
               <button
                 key={acc.ownerAddress}
                 type="button"
                 onClick={() => setSelected(acc.ownerAddress)}
-                className={`flex items-center justify-between rounded-md border p-3 text-left text-sm ${
+                className={cn(
+                  "flex items-center gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent/40",
                   selected === acc.ownerAddress
-                    ? "border-[#3167DD] bg-[#3167dd]/5"
-                    : "border-grey-80 dark:border-[#3a3a3a]"
-                }`}
+                    ? "border-drive-accent bg-drive-accent/5"
+                    : "border-drive-border hover:bg-drive-row-active",
+                )}
               >
-                <span className="font-mono text-grey-10 dark:text-white">{shortAddr(acc.ownerAddress)}</span>
-                <span className="text-xs text-grey-40 dark:text-grey-dark-600">{acc.scope}</span>
+                <span className="font-mono text-body-03 text-drive-text">{shortAddr(acc.ownerAddress)}</span>
               </button>
             ))}
           </div>
-          <div className="flex items-center gap-2">
-            <Button variant="defaultStable" size="auto" onClick={handleChooseFolder} className="h-[40px] rounded-md px-3 text-sm">
-              Choose Folder
+          <div className="flex items-center gap-2.5">
+            <Button type="button" variant="plain" size="compact" onClick={handleChooseFolder}>
+              Choose folder
             </Button>
-            <span className="flex-1 truncate rounded-md border border-grey-80 px-3 py-2 text-sm text-grey-40 dark:border-[#3a3a3a] dark:text-grey-dark-600">
+            <span
+              className={cn(
+                "min-w-0 flex-1 truncate text-body-04",
+                destDir ? "text-drive-text" : "text-drive-text-muted",
+              )}
+            >
               {destDir ?? "No folder selected"}
             </span>
           </div>
-          {error && <p className="text-sm text-error-50">{error}</p>}
+          {error && <p className={ERROR_CLASS}>{error}</p>}
           <Button
+            type="button"
             variant="primary"
-            size="auto"
+            size="gate"
             onClick={handleRecover}
             disabled={!selected || !destDir || busy}
             loading={busy}
-            className="h-[44px] w-full rounded-[6px]"
           >
-            Recover Files
+            Recover files
           </Button>
-        </div>
+        </>
       )}
 
-      {step === "running" && (
-        <div className="flex flex-col gap-4">
-          <p className="text-sm font-medium text-grey-10 dark:text-white">Recovering your files…</p>
-          <div className="h-2 w-full overflow-hidden rounded-full bg-grey-80 dark:bg-[#3a3a3a]">
-            <div className="h-full bg-[#3167DD] transition-[width] duration-300" style={{ width: `${pct}%` }} />
+      {running && (
+        <>
+          <p role="status" className="text-body-03 text-drive-text">
+            {stopping ? "Stopping after the current file…" : "Recovering your files…"}
+          </p>
+          <div
+            role="progressbar"
+            aria-label="Files recovered"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={pct}
+            className="h-1 w-full overflow-hidden rounded-full bg-drive-border"
+          >
+            <div className="h-full rounded-full bg-drive-accent transition-[width] duration-300" style={{ width: `${pct}%` }} />
           </div>
-          <p className="text-xs text-grey-40 dark:text-grey-dark-600">
+          <p className="truncate text-body-04 text-drive-text-muted">
             {progress ? `${progress.filesDone} of ${progress.filesTotal} files · ${progress.file}` : "Preparing…"}
           </p>
-          <Button variant="defaultStable" size="auto" onClick={handleCancel} className="h-[40px] self-start rounded-md px-3 text-sm">
-            Cancel
+          <Button
+            type="button"
+            variant="plain"
+            size="compact"
+            onClick={() => void handleStop()}
+            disabled={stopping}
+            loading={stopping}
+            className="self-end"
+          >
+            Stop
           </Button>
-        </div>
+        </>
       )}
 
       {step === "done" && summary && (
-        <div className="flex flex-col gap-4">
-          <p className="text-sm font-medium text-grey-10 dark:text-white">
-            {summary.cancelled ? "Recovery cancelled (partial)" : "Recovery complete"}
-          </p>
-          <div className="rounded-md border border-grey-80 bg-[#fafafa] p-3 text-sm dark:border-[#3a3a3a] dark:bg-[#2a2a2a]">
-            <p className="text-grey-10 dark:text-white">{summary.filesRecovered} files recovered across {summary.folders} folders</p>
-            {summary.filesFailed > 0 && <p className="text-error-50">{summary.filesFailed} files could not be recovered</p>}
+        <>
+          <div className="flex flex-col gap-1">
+            <p className="text-body-03 text-drive-text">
+              {summary.cancelled ? "Recovery stopped before it finished" : "Recovery complete"}
+            </p>
+            <p className="text-body-03 text-drive-text-muted">
+              {count(summary.filesRecovered, "file")} recovered
+              {summary.cancelled ? "" : ` from ${count(summary.folders, "folder")}`}
+            </p>
+            {summary.filesFailed > 0 && (
+              <p className="text-body-03 text-drive-danger">
+                {count(summary.filesFailed, "file")} could not be recovered
+              </p>
+            )}
           </div>
           {summary.errors.length > 0 && (
-            <details className="text-xs text-grey-40 dark:text-grey-dark-600">
-              <summary className="cursor-pointer">Show {summary.errors.length} issue(s)</summary>
-              <ul className="mt-2 list-disc pl-4">
+            <details className="text-body-04 text-drive-text-muted">
+              <summary className="cursor-pointer">Show {count(summary.errors.length, "problem")}</summary>
+              <ul className="mt-2 list-disc break-words pl-4">
                 {summary.errors.map((e, i) => (
                   <li key={i}>{e}</li>
                 ))}
               </ul>
             </details>
           )}
-          <Button variant="primary" size="auto" onClick={onClose} className="h-[44px] w-full rounded-[6px]">
+          <Button type="button" variant="primary" size="gate" onClick={onClose}>
             Done
           </Button>
-        </div>
+        </>
       )}
-    </FramedDialog>
+    </Dialog>
   );
 }

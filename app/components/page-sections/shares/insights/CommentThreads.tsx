@@ -27,6 +27,7 @@ import {
 } from "@/app/lib/tauri/shareInsights";
 import { deleteShareComment } from "@/app/lib/tauri/shareLinkWrites";
 import { useIsOnline } from "@/app/lib/hooks/useIsOnline";
+import { formatDate } from "@/app/lib/utils/formatters/formatDate";
 import { InsightsAvatar } from "./InsightsAvatar";
 import { DriveLockedLine, useDriveLocked } from "./DriveUnlock";
 import { commentsQueryKey, insightsQueryKey, PANEL_MUTATION, PANEL_QUERY } from "./queryKeys";
@@ -230,8 +231,8 @@ function MentionsFilter({ count, on, onChange }: { count: number; on: boolean; o
         "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-[11.5px] font-medium transition-colors",
         FOCUS,
         on
-          ? "border-[#e5c96a] bg-[#fff0c2] text-[#6b4700] dark:border-[#ffc933]/40 dark:bg-[#ffc933]/[0.18] dark:text-[#ffd666]"
-          : cn("border-grey-80 hover:text-grey-10 dark:border-white/10 dark:hover:text-white", MUTED),
+          ? "border-drive-banner-warning-border bg-drive-banner-warning-bg text-drive-banner-warning-text"
+          : cn("border-drive-border hover:text-drive-text", MUTED),
       )}
     >
       Mentions you
@@ -241,9 +242,9 @@ function MentionsFilter({ count, on, onChange }: { count: number; on: boolean; o
 }
 
 const MENTION_CHIP =
-  "rounded-[4px] bg-primary-50/10 px-[3px] py-px font-medium text-primary-50 [box-decoration-break:clone] dark:bg-primary-50/20 dark:text-primary-brand-dark";
+  "rounded-[4px] bg-drive-accent/10 px-[3px] py-px font-medium text-drive-accent-link [box-decoration-break:clone]";
 const MENTION_CHIP_YOU =
-  "rounded-[4px] bg-[#fff0c2] px-[3px] py-px font-semibold text-[#6b4700] [box-decoration-break:clone] dark:bg-[#ffc933]/[0.18] dark:text-[#ffd666]";
+  "rounded-[4px] bg-drive-banner-warning-bg px-[3px] py-px font-semibold text-drive-banner-warning-text [box-decoration-break:clone]";
 
 /** A comment's text with its @mentions highlighted; a mention of the owner stands out. */
 export function MentionText({ text, mentions }: { text: string; mentions?: readonly ShareCommentMention[] }) {
@@ -275,7 +276,7 @@ function MentionedYou() {
   return (
     <span
       data-testid="mentioned-you"
-      className="inline-flex h-5 shrink-0 items-center whitespace-nowrap rounded-full bg-[#fff0c2] px-[7px] text-[11px] font-semibold text-[#6b4700] dark:bg-[#ffc933]/[0.18] dark:text-[#ffd666]"
+      className="inline-flex h-5 shrink-0 items-center whitespace-nowrap rounded-full bg-drive-banner-warning-bg px-[7px] text-[11px] font-semibold text-drive-banner-warning-text"
     >
       Mentioned you
     </span>
@@ -288,7 +289,7 @@ function SortToggle({ order, onChange }: { order: CommentOrder; onChange: (next:
     ["oldest", "Oldest"],
   ];
   return (
-    <div role="group" aria-label="Sort comments" className="inline-flex shrink-0 rounded-[7px] bg-grey-90 p-0.5 dark:bg-white/[0.06]">
+    <div role="group" aria-label="Sort comments" className="inline-flex shrink-0 rounded-[7px] bg-drive-muted p-0.5">
       {options.map(([value, label]) => {
         const active = order === value;
         return (
@@ -301,8 +302,8 @@ function SortToggle({ order, onChange }: { order: CommentOrder; onChange: (next:
               "h-6 rounded-[5px] px-2 text-[11.5px] font-medium transition-colors",
               FOCUS,
               active
-                ? "bg-white text-grey-10 shadow-sm dark:bg-white/[0.12] dark:text-white"
-                : cn(MUTED, "hover:text-grey-10 dark:hover:text-white"),
+                ? "bg-drive-raised text-drive-text shadow-sm"
+                : cn(MUTED, "hover:text-drive-text"),
             )}
           >
             {label}
@@ -373,12 +374,12 @@ function ClampedText({
 
 const MENU_ITEM = cn(
   "flex items-start gap-2.5 rounded-[8px] px-2.5 py-2 text-left",
-  "hover:bg-grey-90 focus:bg-grey-90 dark:hover:bg-[#2a2a2a] dark:focus:bg-[#2a2a2a]",
+  "hover:bg-drive-method-hover focus:bg-drive-method-hover",
 );
 
 function MomentChip({ atMs }: { atMs: number }) {
   return (
-    <span className="shrink-0 rounded-[5px] bg-primary-50/10 px-1.5 py-0.5 font-mono text-[11px] font-medium leading-none text-primary-50 dark:bg-primary-50/20 dark:text-primary-brand-dark">
+    <span className="shrink-0 rounded-[5px] bg-drive-accent/10 px-1.5 py-0.5 font-mono text-[11px] font-medium leading-none text-drive-accent-link">
       <span className="sr-only">at </span>
       {formatWatched(atMs)}
     </span>
@@ -390,7 +391,7 @@ function When({ at }: { at: string }) {
   return (
     <time
       dateTime={at}
-      title={Number.isNaN(date.getTime()) ? undefined : date.toLocaleString()}
+      title={Number.isNaN(date.getTime()) ? undefined : formatDate(date)}
       className={cn("shrink-0 whitespace-nowrap text-xs", MUTED)}
     >
       {formatAgo(at)}
@@ -443,7 +444,7 @@ function CommentRow({
           {blocked ? (
             <span
               title="They can't comment or react on this link."
-              className="inline-flex h-5 shrink-0 items-center gap-1 rounded-full bg-error-70/10 px-[7px] text-[11px] font-semibold text-error-70"
+              className="inline-flex h-5 shrink-0 items-center gap-1 rounded-full bg-drive-danger/10 px-[7px] text-[11px] font-semibold text-drive-danger"
             >
               <Ban className="size-2.5" strokeWidth={2.5} aria-hidden />
               Blocked
@@ -484,7 +485,7 @@ function CommentRow({
         )}
         {asking && (
           <RowQuestion onCancel={onCancel}>
-            <span className="text-xs text-grey-30 dark:text-grey-dark-700">
+            <span className="text-xs text-drive-text-body">
               {asking === "delete"
                 ? blocked
                   ? "Delete this comment for everyone? Its author stays blocked."
@@ -493,7 +494,7 @@ function CommentRow({
             </span>
             <Button
               variant="destructive"
-              size="sm"
+              size="compact"
               disabled={busy}
               onClick={asking === "delete" ? onDelete : () => onBlock(true)}
               autoFocus
@@ -501,7 +502,7 @@ function CommentRow({
               {busy ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : null}
               {asking === "delete" ? "Delete" : "Block"}
             </Button>
-            <Button variant="defaultStable" size="sm" disabled={busy} onClick={onCancel}>
+            <Button variant="secondary" size="compact" disabled={busy} onClick={onCancel}>
               Cancel
             </Button>
           </RowQuestion>
@@ -534,8 +535,7 @@ function CommentRow({
                 className={cn(
                   "flex size-6 items-center justify-center rounded-[6px] transition-colors disabled:opacity-50",
                   MUTED,
-                  "hover:bg-grey-90 data-[state=open]:bg-grey-90 data-[state=open]:text-grey-10",
-                  "dark:hover:bg-[#2a2a2a] dark:data-[state=open]:bg-[#2a2a2a] dark:data-[state=open]:text-white",
+                  "hover:bg-drive-row-active data-[state=open]:bg-drive-row-active data-[state=open]:text-drive-text",
                   FOCUS,
                 )}
               >
@@ -577,9 +577,9 @@ function CommentRow({
                   onAsk("delete");
                 }}
               >
-                <Trash2 className="mt-0.5 size-4 shrink-0 text-error-70" aria-hidden />
+                <Trash2 className="mt-0.5 size-4 shrink-0 text-drive-danger" aria-hidden />
                 <span className="flex min-w-0 flex-col">
-                  <span className="text-[13px] font-medium text-error-70">Delete comment</span>
+                  <span className="text-[13px] font-medium text-drive-danger">Delete comment</span>
                   <span className={cn("text-[11.5px] leading-4", MUTED)}>{DELETE_EXPLAINER}</span>
                 </span>
               </DropdownMenuItem>
@@ -613,7 +613,7 @@ function ReplyRow({ reply: r }: { reply: ShareCommentReply }) {
         <p className="flex min-w-0 items-center gap-1.5 leading-5">
           <PersonName name={r.name} className="text-[12.5px]" />
           {r.byOwner && (
-            <span className="shrink-0 text-[11px] font-semibold text-primary-50 dark:text-primary-brand-dark">Owner</span>
+            <span className="shrink-0 text-[11px] font-semibold text-drive-accent-link">Owner</span>
           )}
           <When at={r.createdAt} />
           {r.mentionsYou && <MentionedYou />}

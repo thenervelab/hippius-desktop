@@ -3,8 +3,8 @@
 import type { FC } from "react";
 
 import { Button } from "@/components/ui/button";
-import { FramedDialog } from "@/components/ui/FramedDialog";
-import { ArrowRight, CoinsIcon } from "@/components/ui/icons";
+import Dialog from "@/components/ui/Dialog";
+import { CoinsIcon } from "@/components/ui/icons";
 import {
   formatPlanPrice,
   formatPlanStorage,
@@ -53,70 +53,64 @@ const DriveSubscribeDialog: FC<{
         : "You're about to subscribe to";
 
   return (
-    <FramedDialog
+    <Dialog
       open={open}
       onClose={() => !isWriting && onClose()}
-      preventClose={isWriting}
+      onEscapeKeyDown={(event) => {
+        if (isWriting) event.preventDefault();
+      }}
+      header="center"
+      icon={<CoinsIcon />}
+      eyebrow={lead}
       title={
         <>
-          <span className="block text-black-700/50 dark:text-grey-dark-700">
-            {lead}
-          </span>
-          <span className="block">
-            {plan.name} Plan at {formatPlanPrice(plan)}
-            <span className="text-black-700/50 dark:text-grey-dark-700">
-              /mo
-            </span>
-          </span>
+          {plan.name} Plan at {formatPlanPrice(plan)}
+          <span className="text-drive-text-muted">/mo</span>
         </>
       }
-      icon={<CoinsIcon className="size-[18px] text-white" />}
-      // The standard width for every action, subscribe included. The
-      // payment chooser used to need a card of its own at 880px, because
-      // each rail ran as a full-width row; two short rows spread across a
-      // card that wide read as stretched. It is two side-by-side tiles now,
-      // built for this width, so it needs no exception.
-      maxWidth="max-w-[560px]"
+      size="lg"
+      footer={
+        <>
+          <Button
+            variant="secondary"
+            size="xs"
+            onClick={onClose}
+            disabled={isWriting}
+          >
+            Cancel
+          </Button>
+          <Button
+            variant="primary"
+            size="xs"
+            onClick={onConfirm}
+            // Account Balance stays selectable when it cannot cover the
+            // plan, so the user sees the shortfall and the Top up link. What
+            // it cannot do is pay, so the button waits until they top up or
+            // switch to card.
+            disabled={isWriting || creditsCannotPay}
+          >
+            {isWriting ? "Working…" : isSubscribe ? "Pay" : "Confirm"}
+          </Button>
+        </>
+      }
     >
-      <div className="flex flex-col gap-[18px] font-geist">
-        {isSubscribe ? (
-          <PaymentMethodChoice
-            value={rail}
-            creditsBalance={credits}
-            creditsShort={creditsShort}
-            onChange={onRailChange}
-          />
-        ) : (
-          <p className="text-center text-base font-medium leading-[22px] tracking-[-0.32px] text-[#4f4f4f] dark:text-grey-dark-700">
-            {formatPlanPrice(plan)} for the first month, and the plan gives you{" "}
-            {formatPlanStorage(plan.storage_bytes)} of storage.
-            {action === "downgrade"
-              ? " A downgrade is refused if you are already storing more than the smaller plan holds."
-              : ""}
-          </p>
-        )}
-        <Button
-          variant="primary"
-          className="h-[52px] w-full text-[18px] font-normal tracking-[-0.36px]"
-          onClick={onConfirm}
-          // Credits stays selectable when it cannot cover the plan, so the
-          // user sees the shortfall and the Top up link. What it cannot do
-          // is pay, so the button waits until they top up or switch to card.
-          disabled={isWriting || creditsCannotPay}
-        >
-          {isWriting ? "Working…" : isSubscribe ? "Make Payment" : "Confirm"}
-          <ArrowRight className="ml-2.5 size-4" />
-        </Button>
-        <Button
-          variant="raised"
-          className="h-[52px] w-full text-[18px] font-normal tracking-[-0.36px]"
-          onClick={onClose}
-          disabled={isWriting}
-        >
-          Cancel
-        </Button>
-      </div>
-    </FramedDialog>
+      {isSubscribe ? (
+        <PaymentMethodChoice
+          value={rail}
+          creditsBalance={credits}
+          creditsShort={creditsShort}
+          onChange={onRailChange}
+        />
+      ) : (
+        <p className="text-center text-body-03 text-drive-text-muted">
+          {formatPlanPrice(plan)} for the first month, and the plan gives you{" "}
+          {formatPlanStorage(plan.storage_bytes)} of storage.
+          {action === "downgrade"
+            ? " A downgrade is refused if you are already storing more than the smaller plan holds."
+            : ""}
+        </p>
+      )}
+    </Dialog>
   );
 };
 

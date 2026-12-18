@@ -25,6 +25,8 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push, replace: vi.fn() }),
   useSearchParams: () => searchParams,
 }));
+// The "..." menu goes to Shared links through it.
+vi.mock("@/app/lib/hooks/useNavigationLoader", () => ({ default: () => ({ push }) }));
 // The Drive's container is tested with the Drive; here it says which page hosts it.
 vi.mock("@/components/page-sections/drive/DriveContainer", async () => {
   const { useDriveRoute } = await import("@/components/page-sections/drive/driveRoute");
@@ -62,16 +64,18 @@ vi.mock("@/components/page-sections/drive/DriveContent", async () => {
       viewMode,
       searchTerm,
       isLoading,
+      showLocation,
     }: {
       filteredData: FormattedUserFile[];
       viewMode: string;
       searchTerm: string;
       isLoading: boolean;
+      showLocation?: boolean;
     }) {
       const route = useDriveRoute();
       const { toggleRow } = useStars(filteredData.map((r) => r.label ?? ""));
       return (
-        <div data-testid="drive-content" data-view={viewMode} data-search={searchTerm} data-loading={String(isLoading)}>
+        <div data-testid="drive-content" data-view={viewMode} data-search={searchTerm} data-loading={String(isLoading)} data-location-column={String(Boolean(showLocation))}>
           {filteredData.map((row) => (
             <div key={`${row.label}:${row.actualFileName}:${row.name}`} data-testid="drive-row">
               <span>{row.name}</span>
@@ -141,13 +145,14 @@ function renderView(syncedDrives: Record<string, string> = {}) {
     driveStatusesAtom,
     new Map(Object.entries(syncedDrives).map(([label, path]) => [label, { folderName: label, path, status: "active" } as never])),
   );
-  return render(
+  const view = render(
     <QueryClientProvider client={queryClient}>
       <Provider store={store}>
         <StarredView />
       </Provider>
     </QueryClientProvider>,
   );
+  return { ...view, queryClient };
 }
 
 beforeEach(() => {
@@ -166,9 +171,11 @@ describe("StarredView", () => {
   it("says what goes here when nothing is starred", async () => {
     renderView();
     expect(screen.getByRole("heading", { name: "Starred" })).toBeTruthy();
-    expect(screen.getByText("Files, folders and drives you starred")).toBeTruthy();
     expect(await screen.findByText("No starred items yet")).toBeTruthy();
     expect(screen.getByText("Star files, folders and drives to find them here.")).toBeTruthy();
+    // No toolbar band above an empty list.
+    expect(screen.queryByRole("button", { name: "Folder actions" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Search Starred" })).toBeNull();
   });
 
   it("says Starred is not available on an older server, with no error and no retry", async () => {
@@ -187,6 +194,7 @@ describe("StarredView", () => {
     listing = { available: true, items: [item()] };
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByText("plan.pdf")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Folder actions" })).toBeTruthy();
   });
 
   it("shows the starred items in the Drive's own view, as Drive rows", async () => {
@@ -205,10 +213,12 @@ describe("StarredView", () => {
     expect(rows.map((r) => r.firstChild?.textContent)).toEqual(["Photos", "Taxes", "a.pdf"]);
     expect(screen.getAllByTestId("row-kind").map((k) => k.textContent)).toEqual(["drive", "folder", "file"]);
     expect(screen.getAllByTestId("row-location").map((k) => k.textContent)).toEqual(["", "Docs / Work", "Docs / Work"]);
+    // Where each row lives gets a column of its own, as on Drive web.
+    expect(screen.getByTestId("drive-content").getAttribute("data-location-column")).toBe("true");
     // No stats row: the search, the list/cards switch and refresh sit on the
     // title's line, and the rows right under it.
     expect(screen.queryByText("Total size:")).toBeNull();
-    expect(screen.getByPlaceholderText("Search starred")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Search Starred" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Card View" })).toBeTruthy();
   });
 
@@ -239,7 +249,8 @@ describe("StarredView", () => {
     listing = { available: true, items: [item({ name: "Q3 tax report.pdf" }), item({ name: "budget.xlsx", fileId: "cd".repeat(32) })] };
     renderView();
     await screen.findByText("budget.xlsx");
-    fireEvent.change(screen.getByPlaceholderText("Search starred"), { target: { value: "report q3" } });
+    fireEvent.click(screen.getByRole("button", { name: "Search Starred" }));
+    fireEvent.change(screen.getByPlaceholderText("Search Starred"), { target: { value: "report q3" } });
     await waitFor(() => expect(screen.queryByText("budget.xlsx")).toBeNull());
     expect(screen.getByText("Q3 tax report.pdf")).toBeTruthy();
     expect(screen.getByTestId("drive-content").getAttribute("data-search")).toBe("report q3");
@@ -255,6 +266,20 @@ describe("StarredView", () => {
     fireEvent.click(screen.getByRole("button", { name: "List View" }));
     expect(screen.getByTestId("drive-content").getAttribute("data-view")).toBe("list");
     expect(viewPrefs.saved).toEqual(["list"]);
+  });
+
+  it("keeps the list when reading it again fails", async () => {
+    listing = { available: true, items: [item()] };
+    const { queryClient } = renderView();
+    await screen.findByText("plan.pdf");
+    listing = () => {
+      throw { kind: "Api", message: "no answer" };
+    };
+    await act(async () => {
+      await queryClient.refetchQueries();
+    });
+    expect(screen.getByText("plan.pdf")).toBeTruthy();
+    expect(screen.queryByText("Couldn't load Starred.")).toBeNull();
   });
 
   it("drops an item at once when the Drive's menu unstars it", async () => {
@@ -281,6 +306,6 @@ describe("StarredView", () => {
     expect(drive.textContent).toBe("Starred");
     // The list gives way to the drive.
     expect(screen.queryByTestId("drive-content")).toBeNull();
-    expect(screen.queryByPlaceholderText("Search starred")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Search Starred" })).toBeNull();
   });
 });
