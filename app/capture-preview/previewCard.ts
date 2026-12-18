@@ -46,6 +46,12 @@ export interface CardView {
   settled: boolean;
   failed: boolean;
   /**
+   * In the drive, but the link that was copied won't open: its own upload
+   * failed. The card leads with that ("Link failed"), not with "Uploaded",
+   * and Retry, which makes a new link, is its main action.
+   */
+  linkFailed: boolean;
+  /**
    * Not uploaded because nobody has said where captures go yet. Still a
    * `failed` status to Rust (the file is kept and Retry asks for the folder),
    * but the card waits instead of alarming: no red, and "Choose folder".
@@ -84,6 +90,7 @@ export function cardView(
           done: false,
           settled: false,
           failed: false,
+          linkFailed: false,
           waiting: false,
         };
       }
@@ -98,6 +105,7 @@ export function cardView(
         done: false,
         settled: false,
         failed: false,
+        linkFailed: false,
         waiting: false,
       };
     }
@@ -114,10 +122,27 @@ export function cardView(
         done: false,
         settled: false,
         failed: false,
+        linkFailed: false,
         waiting: false,
       };
     }
     case "uploaded":
+      // In the drive, but the link handed out won't open. That is what the
+      // person needs to know, so it is the whole line; "Uploaded" beside
+      // "won't open" read as a contradiction. Rust's note under it says why
+      // and what Retry does.
+      if (card.link.state === "broken") {
+        return {
+          percent: 100,
+          text: "Link failed",
+          announce: "Link failed",
+          done: true,
+          settled: card.settled ?? false,
+          failed: false,
+          linkFailed: true,
+          waiting: false,
+        };
+      }
       return {
         percent: 100,
         text: joinLink("Uploaded", card.linkText),
@@ -125,12 +150,13 @@ export function cardView(
         done: true,
         settled: card.settled ?? true,
         failed: false,
+        linkFailed: false,
         waiting: false,
       };
     case "failed":
       return status.reason === "needsFolder"
-        ? { percent: null, text: "Waiting for a folder", announce: "Waiting for a folder", done: false, settled: false, failed: true, waiting: true }
-        : { percent: null, text: "Couldn't upload", announce: "Couldn't upload", done: false, settled: false, failed: true, waiting: false };
+        ? { percent: null, text: "Waiting for a folder", announce: "Waiting for a folder", done: false, settled: false, failed: true, linkFailed: false, waiting: true }
+        : { percent: null, text: "Couldn't upload", announce: "Couldn't upload", done: false, settled: false, failed: true, linkFailed: false, waiting: false };
   }
 }
 

@@ -21,6 +21,19 @@ vi.mock("@/app/lib/hooks/useCreditCheck", () => ({
 const toast = vi.hoisted(() => ({ warning: vi.fn() }));
 vi.mock("sonner", () => ({ toast }));
 
+// The Sync a folder dialog itself is tested on its own; here only whether the
+// menu opens it, and what it does once a folder is added.
+vi.mock("@/components/page-sections/settings/AddLocalFolderDialog", () => ({
+  AddLocalFolderDialog: ({ open, onSuccess }: { open: boolean; onSuccess: () => void }) =>
+    open ? (
+      <div role="dialog" aria-label="Sync a folder">
+        <button type="button" onClick={onSuccess}>
+          Added
+        </button>
+      </div>
+    ) : null,
+}));
+
 
 import NewMenu from "../NewMenu";
 import SidebarNewButton from "@/components/sidebar/SidebarNewButton";
@@ -30,6 +43,7 @@ import {
   type PageContextActions,
 } from "@/app/lib/global-atoms/contextMenuAtoms";
 import { OPEN_UPLOAD_DIALOG_EVENT, OPEN_UPLOAD_PICKER_EVENT } from "@/app/lib/drive/uploadDialogRequest";
+import { triggerSyncPathRefreshAtom } from "@/app/lib/global-atoms/unpinAtoms";
 
 /** What the upload picker was asked for ("files", "folder"), in order. */
 const picker: string[] = [];
@@ -56,7 +70,7 @@ beforeEach(() => {
 });
 
 describe("NewMenu", () => {
-  it("offers New folder, Upload files and Upload folder, in that order", async () => {
+  it("offers New folder, Sync a folder, Upload files and Upload folder, in that order", async () => {
     mount(
       <NewMenu>
         <button type="button">New</button>
@@ -65,9 +79,51 @@ describe("NewMenu", () => {
     await openMenu("New");
     expect(screen.getAllByRole("menuitem").map((el) => el.textContent)).toEqual([
       "New folder",
+      "Sync a folder",
       "Upload files",
       "Upload folder",
     ]);
+  });
+
+  it("leaves Sync a folder out where its own button sits beside the menu", async () => {
+    mount(
+      <NewMenu sync={false}>
+        <button type="button">New</button>
+      </NewMenu>,
+    );
+    await openMenu("New");
+    expect(screen.queryByRole("menuitem", { name: "Sync a folder" })).toBeNull();
+  });
+
+  it("opens Sync a folder after the allowance check and refreshes the drive lists once added", async () => {
+    const store = mount(
+      <NewMenu>
+        <button type="button">New</button>
+      </NewMenu>,
+    );
+    await openMenu("New");
+    await act(async () => {
+      fireEvent.click(screen.getByRole("menuitem", { name: "Sync a folder" }));
+    });
+    expect(room.calls).toEqual([["folder-sync"]]);
+    const before = store.get(triggerSyncPathRefreshAtom);
+    fireEvent.click(await screen.findByRole("button", { name: "Added" }));
+    expect(store.get(triggerSyncPathRefreshAtom)).toBe(before + 1);
+    expect(screen.queryByRole("dialog", { name: "Sync a folder" })).toBeNull();
+  });
+
+  it("opens no Sync a folder dialog when the allowance is refused", async () => {
+    room.allowed = false;
+    mount(
+      <NewMenu>
+        <button type="button">New</button>
+      </NewMenu>,
+    );
+    await openMenu("New");
+    await act(async () => {
+      fireEvent.click(screen.getByRole("menuitem", { name: "Sync a folder" }));
+    });
+    expect(screen.queryByRole("dialog", { name: "Sync a folder" })).toBeNull();
   });
 
   it("opens the shared New Folder dialog for a local drive", async () => {

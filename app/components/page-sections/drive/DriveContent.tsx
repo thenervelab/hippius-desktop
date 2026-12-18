@@ -91,6 +91,8 @@ interface DriveContentProps {
    * filter: only inside a shared drive (or shared folder context).
    */
   showUploadedBy?: boolean;
+  /** Show the Location column in list view, on a list that mixes drives (Starred). */
+  showLocation?: boolean;
   driveOwnerSs58?: string;
   driveOwnerName?: string;
 }
@@ -128,6 +130,7 @@ const DriveContent: FC<DriveContentProps> = ({
   newFolderTarget,
   readOnly = false,
   showUploadedBy = false,
+  showLocation = false,
   driveOwnerSs58,
   driveOwnerName,
 }) => {
@@ -294,6 +297,7 @@ const DriveContent: FC<DriveContentProps> = ({
         <FilesTableSkeleton
           rows={skeletonRows ?? 8}
           showUploadedBy={showUploadedBy}
+          showLocation={showLocation}
         />
       );
     }
@@ -369,6 +373,7 @@ const DriveContent: FC<DriveContentProps> = ({
             searchTerm={searchTerm}
             activeFilterCount={activeFilters.length}
             showUploadedBy={showUploadedBy}
+            showLocation={showLocation}
             driveOwnerSs58={driveOwnerSs58}
             driveOwnerName={driveOwnerName}
           />

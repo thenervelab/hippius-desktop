@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useSetAtom } from "jotai";
+import { useSetAtom, useStore } from "jotai";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CloudUploadIcon, HardDrive } from "lucide-react";
 import { toast } from "sonner";
@@ -24,10 +24,13 @@ import {
 import {
   addFilesToSyncedDrive,
   addFolderToSyncedDrive,
-  chooseLocalPaths,
   listUploadDestinations,
   startingDrive,
 } from "@/app/lib/drive/uploadDestination";
+import { lastUploadDrive, menuUploadDrive } from "@/app/lib/drive/lastUploadDrive";
+import { driveStatusesAtom } from "@/app/lib/global-atoms/unpinAtoms";
+import { REMOTE_UPLOAD_TARGETS_QUERY_KEY } from "@/components/ui/SyncFolderSelect";
+import { listRemoteFolders } from "@/app/lib/utils/restoreUtils";
 import { OPEN_UPLOAD_PICKER_EVENT, type UploadPickerKind } from "@/app/lib/drive/uploadDialogRequest";
 import type { MoveDestination } from "@/app/lib/drive-move/driveMoves";
 import { isInAppDragActive } from "@/app/lib/drive-move/inAppDrag";
@@ -51,20 +54,16 @@ type FileDialog = {
 
 type FolderDialog = { path: string; defaultFolderLabel: string | null };
 
-/** What is to be uploaded: dropped already, or chosen once the folder is (`choose`). */
-type PickPlan = Extract<DropPlan, { action: "files" | "folder" }> | { action: "choose"; kind: UploadPickerKind };
+/** What was dropped outside a drive. */
+type PickPlan = Extract<DropPlan, { action: "files" | "folder" }>;
 
-/** An upload outside a drive, waiting for the person to say where it goes. */
+/** A drop outside a drive, waiting for the person to say where it goes. */
 type Pick = { plan: PickPlan; target: OsDropTarget };
-
-/** The New menus' upload: no view to refresh, nothing known to be full yet. */
-const MENU_TARGET: OsDropTarget = { destination: { kind: "choose" }, name: "Drive" };
 
 export const NO_DRIVE_FOR_DROP = "There is no drive to upload to yet. Make one on My Drive first.";
 
 /** "Upload 3 files", or "Upload "Holiday.jpg"" for one. */
 export function dropTitle(plan: PickPlan): string {
-  if (plan.action === "choose") return plan.kind === "files" ? "Upload files" : "Upload a folder";
   const name = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
   if (plan.action === "folder") return `Upload "${name(plan.folder)}"`;
   return plan.files.length === 1 ? `Upload "${name(plan.files[0])}"` : `Upload ${plan.files.length} files`;
@@ -85,6 +84,11 @@ export function dropTitle(plan: PickPlan): string {
  *   (the Move to… picker, in its upload form); the files then go where the
  *   person chose, by the same commands. Nothing needs a folder synced here.
  *
+ * Upload files and Upload folder outside a drive folder (the New menus, the
+ * empty states, the tray) open the short upload dialogs a drive's own
+ * buttons open: choose or drop first, the drive in an "Upload to" select,
+ * opened on the drive last uploaded to (`menuUploadDrive`).
+ *
  * It listens through `getCurrentWebview().onDragDropEvent`, which hears
  * this window only: a plain `listen("tauri://drag-drop")` also hears drops
  * on the tray popover. Popover drops arrive through `trayDrop` instead.
@@ -100,6 +104,7 @@ export default function OsDropHost() {
   const { requireUploadRoom } = useCreditCheck();
   const { polkadotAddress } = useWalletAuth();
   const queryClient = useQueryClient();
+  const store = useStore();
 
   const dispatch = useCallback(
     async (paths: string[], target: OsDropTarget) => {
@@ -217,14 +222,7 @@ export default function OsDropHost() {
 
   const uploadPicked = useCallback(
     async (waiting: Pick, drive: MoveDestination, folder: string) => {
-      const { target } = waiting;
-      let plan = waiting.plan;
-      if (plan.action === "choose") {
-        // From a New menu: the folder is known, now the files (or folder).
-        const paths = await chooseLocalPaths(plan.kind);
-        if (!paths) return;
-        plan = plan.kind === "files" ? { action: "files", files: paths, note: null } : { action: "folder", folder: paths[0], note: null };
-      }
+      const { target, plan } = waiting;
       const reason = plan.action === "files" ? "file-upload" : "folder-upload";
       if (!(await requireUploadRoom(reason, Boolean(target.storageBlocked), drive.label))) return;
       const uploaded = () => {
@@ -310,14 +308,55 @@ export default function OsDropHost() {
   }, [handleDrop]);
 
   // Upload files or Upload folder from outside a drive folder (the New
-  // menus, the right-click menu, the empty states): the same picker, and
-  // the files are chosen once the folder is. Never while another upload
-  // dialog is up.
+  // menus, the right-click menu, the empty states, the tray): the short
+  // dialog a drive's own Upload buttons open, on the drive last uploaded to.
+  // It opens at once when that drive, or any, is synced here; the drives
+  // online are read first only when they decide it (the select reads the
+  // same cached list). Never while another upload dialog is up.
+  const openMenuUpload = useCallback(
+    async (kind: UploadPickerKind) => {
+      const synced = Array.from(store.get(driveStatusesAtom).entries())
+        .filter(([, drive]) => Boolean(drive.path))
+        .map(([label]) => label);
+      const last = lastUploadDrive(polkadotAddress);
+      let online: string[] = [];
+      if ((last && !synced.includes(last)) || synced.length === 0) {
+        if (!polkadotAddress) return;
+        try {
+          const folders = await queryClient.fetchQuery({
+            queryKey: [REMOTE_UPLOAD_TARGETS_QUERY_KEY, polkadotAddress],
+            queryFn: () => listRemoteFolders(polkadotAddress),
+            staleTime: 60_000,
+          });
+          online = folders.map((f) => f.label).filter(Boolean);
+        } catch (err) {
+          if (synced.length === 0) {
+            toast.error(`Couldn't list your drives: ${errorMessage(err)}`);
+            return;
+          }
+        }
+        if (synced.length === 0 && online.length === 0) {
+          toast.warning(NO_DRIVE_FOR_DROP);
+          return;
+        }
+      }
+      if (dialogOpenRef.current) return;
+      const defaultFolderLabel = menuUploadDrive(last, synced, online);
+      if (kind === "files") setFileDialog({ paths: [], defaultFolderLabel });
+      else setFolderDialog({ path: "", defaultFolderLabel });
+    },
+    [store, polkadotAddress, queryClient],
+  );
+  const openMenuUploadRef = useRef(openMenuUpload);
+  openMenuUploadRef.current = openMenuUpload;
+
   useEffect(() => {
     const onRequest = (event: Event) => {
       if (dialogOpenRef.current) return;
       const kind = (event as CustomEvent<UploadPickerKind>).detail === "folder" ? "folder" : "files";
-      setPick({ plan: { action: "choose", kind }, target: MENU_TARGET });
+      void openMenuUploadRef.current(kind).catch((err) => {
+        console.error("[OsDrop] could not open the upload dialog:", err);
+      });
     };
     window.addEventListener(OPEN_UPLOAD_PICKER_EVENT, onRequest);
     return () => window.removeEventListener(OPEN_UPLOAD_PICKER_EVENT, onRequest);

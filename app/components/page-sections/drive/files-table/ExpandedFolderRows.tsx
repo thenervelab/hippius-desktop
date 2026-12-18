@@ -636,6 +636,9 @@ const ExpandedFolderRows: React.FC<ExpandedFolderRowsProps> = ({
                   <span ref={sentinelRef} aria-hidden className="absolute bottom-0 left-0 size-px" />
                 ) : null}
               </td>
+              {/* Empty, not repeated: every row under a folder lives where it
+                  does. The cell is here so the columns line up. */}
+              {orderedColumnIds.includes("location") ? <td className={BASE_CELL_CLASS} /> : null}
               <td className={BASE_CELL_CLASS}>
                 <SizeCell file={childFile} />
               </td>

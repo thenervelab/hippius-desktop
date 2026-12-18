@@ -112,6 +112,8 @@ interface FilesTableProps {
    * the console's `showUploadedBy` and desktop's Added by filter visibility.
    */
   showUploadedBy?: boolean;
+  /** Show the Location column: where each row lives, on a list that mixes drives (Starred). */
+  showLocation?: boolean;
   /** The drive's owner ss58, for UploaderCell's You/Owner/Not-recorded cases. */
   driveOwnerSs58?: string;
   /** The drive owner's display name when known. */
@@ -137,6 +139,7 @@ const FilesTable: FC<FilesTableProps> = memo(
     onSortingChange,
     serverSorted = false,
     showUploadedBy = false,
+    showLocation = false,
     driveOwnerSs58,
     driveOwnerName,
   }) => {
@@ -284,6 +287,7 @@ const FilesTable: FC<FilesTableProps> = memo(
 
     const columns = useFilesTableColumns({
       showUploadedBy,
+      showLocation,
       cellCtx: {
         files,
         getFolderKey,
@@ -303,6 +307,7 @@ const FilesTable: FC<FilesTableProps> = memo(
 
     const { columnIds, widths, justResized, handleResizeStart } = useColumnWidths({
       showUploadedBy,
+      showLocation,
     });
 
     const sortingRef = useRef(sorting);
