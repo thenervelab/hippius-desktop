@@ -111,9 +111,47 @@ describe("SidebarStorageCard", () => {
     expect(card()).not.toHaveTextContent("plan.");
   });
 
-  it("is not drawn on the collapsed rail", () => {
+});
+
+// On the collapsed rail the card is a ring with the percent under it; the
+// figures it would show move to its name and tooltip.
+describe("SidebarStorageCard on the collapsed rail", () => {
+  const meter = () => screen.getByRole("link", { name: /^Storage:/ });
+
+  it("shows the percent and names the figures and the plan", () => {
     render(<SidebarStorageCard collapsed />);
-    expect(screen.queryByRole("region", { name: "Storage" })).not.toBeInTheDocument();
+    expect(meter()).toHaveTextContent(/^24%$/);
+    expect(meter()).toHaveAccessibleName("Storage: 2.4 GB of 10 GB used. Plus plan");
+    expect(meter()).toHaveAttribute("href", "/billing");
+    // Not the card: no figures or plan link on the rail.
+    expect(screen.queryByRole("link", { name: /Manage plan/ })).not.toBeInTheDocument();
+  });
+
+  it("colours a nearly full plan like the plan chip does", () => {
+    query.data = overviewFixture({ percent: 96, planAction: "upgrade" });
+    render(<SidebarStorageCard collapsed />);
+    expect(screen.getByText("96%")).toHaveClass("text-error-50");
+  });
+
+  it("says <1% rather than 0% for a drive with a few files", () => {
+    query.data = overviewFixture({ percent: 0.2 });
+    render(<SidebarStorageCard collapsed />);
+    expect(meter()).toHaveTextContent("<1%");
+  });
+
+  it("claims no percent it could not read", () => {
+    query.data = undefined;
+    query.isError = true;
+    render(<SidebarStorageCard collapsed />);
+    expect(meter()).toHaveTextContent(/^Storage$/);
+    expect(meter()).toHaveAccessibleName("Storage: Couldn\u2019t load storage");
+  });
+
+  it("claims no percent while the used figure is still being counted", () => {
+    query.data = overviewFixture({ usedPending: true });
+    render(<SidebarStorageCard collapsed />);
+    expect(meter()).toHaveTextContent(/^Storage$/);
+    expect(meter()).not.toHaveTextContent("%");
   });
 });
 

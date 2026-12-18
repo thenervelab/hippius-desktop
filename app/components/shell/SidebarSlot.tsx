@@ -10,6 +10,7 @@ import TopBarLogoMenu from "@/components/top-bar/TopBarLogoMenu";
 import { sidebarCollapsedAtom } from "@/components/sidebar/sideBarAtoms";
 import { routeSidebarAtom, type RouteSidebar } from "./routeSidebar";
 import styles from "./SidebarSlot.module.css";
+import { RAIL_W, SIDEBAR_W } from "./sidebarWidth";
 
 /** How long the whole swap takes; matches SidebarSlot.module.css. */
 export const SIDEBAR_SWAP_MS = 260;
@@ -123,41 +124,55 @@ export default function SidebarSlot() {
   return (
     <div
       data-testid="sidebar-slot"
+      data-collapsed={collapsed || undefined}
       className={cn(
         // Animate ONLY width. `transform-gpu` promotes this fixed,
         // transparent column onto its own compositor layer so the page
         // behind it is not repainted on every frame of the slide.
         // On the chrome layer: over the page, under every dialog's backdrop.
-        "fixed inset-y-0 left-0 z-chrome flex flex-col overflow-hidden bg-transparent transition-[width] duration-300 ease-in-out transform-gpu",
-        collapsed ? "w-[3.8125rem]" : "w-[16.4375rem]",
+        "fixed inset-y-0 left-0 z-chrome flex flex-col overflow-hidden bg-transparent transition-[width] duration-300 ease-in-out transform-gpu motion-reduce:transition-none",
+        collapsed ? RAIL_W : SIDEBAR_W,
       )}
     >
-      <TopBarLogoMenu />
-      <div className="relative min-h-0 flex-1">
-        {layers.map((name) => {
-          const SidebarComponent = SIDEBARS[name];
-          const leaving = name !== swap.shown;
-          return (
-            <div
-              key={name}
-              aria-hidden={leaving || undefined}
-              inert={leaving}
-              className={cn(
-                "absolute inset-0 flex flex-col",
-                leaving && cn(styles.leave, "pointer-events-none z-[1]"),
-                !leaving && swap.leaving !== null && styles.enter,
-              )}
-            >
-              {/* The Settings sidebar reads the URL's search params, which
-                  needs a Suspense boundary in a static export. */}
-              <Suspense>
-                <SidebarComponent />
-              </Suspense>
-            </div>
-          );
-        })}
+      {/* The content is laid out at the width it is going to, never at the
+          width of a frame: the column only uncovers or clips it while it
+          slides, so no label is squeezed, cut short or moved on the way.
+          It fades in at its new width; the classes swap names so each
+          toggle plays the fade again. */}
+      <div
+        data-testid="sidebar-slot-content"
+        className={cn(
+          "flex h-full shrink-0 flex-col",
+          collapsed ? cn(RAIL_W, styles.toRail) : cn(SIDEBAR_W, styles.toFull),
+        )}
+      >
+        <TopBarLogoMenu />
+        <div className="relative min-h-0 flex-1">
+          {layers.map((name) => {
+            const SidebarComponent = SIDEBARS[name];
+            const leaving = name !== swap.shown;
+            return (
+              <div
+                key={name}
+                aria-hidden={leaving || undefined}
+                inert={leaving}
+                className={cn(
+                  "absolute inset-0 flex flex-col",
+                  leaving && cn(styles.leave, "pointer-events-none z-[1]"),
+                  !leaving && swap.leaving !== null && styles.enter,
+                )}
+              >
+                {/* The Settings sidebar reads the URL's search params, which
+                    needs a Suspense boundary in a static export. */}
+                <Suspense>
+                  <SidebarComponent />
+                </Suspense>
+              </div>
+            );
+          })}
+        </div>
+        <SidebarFooter collapsed={collapsed} />
       </div>
-      <SidebarFooter collapsed={collapsed} />
     </div>
   );
 }

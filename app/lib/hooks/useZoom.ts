@@ -6,7 +6,7 @@ import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 const ZOOM_STEP = 10;
 export const MIN_ZOOM = 50;
 // Capped at 160%: beyond this the effective viewport is so narrow that the
-// fixed-width chrome (61px collapsed rail, header) is fundamentally too cramped
+// fixed-width chrome (84px collapsed rail, header) is fundamentally too cramped
 // to lay out cleanly. Past the cap is diminishing returns vs. breakage.
 // Exported so the on-screen indicator's "(max)" label can't drift from the cap.
 export const MAX_ZOOM = 160;

@@ -16,6 +16,7 @@ import { GoldenHippoSidebarCard } from "@/components/golden-hippo/GoldenHippoBan
 import { useGoldenHippo } from "@/components/golden-hippo/GoldenHippoProvider";
 import { sidebarShowsGiftCard } from "@/components/golden-hippo/giftPlacement";
 import SidebarStorageCard from "./SidebarStorageCard";
+import { RailDivider } from "./RailTile";
 
 /**
  * Whether the nav list has more below the fold, so the sidebar can say so
@@ -116,7 +117,7 @@ const Sidebar: React.FC = () => {
           ref={ref}
           className="flex min-h-0 flex-1 flex-col overflow-hidden bg-transparent"
         >
-            <div className="shrink-0 px-3 pb-1">
+            <div className={cn("shrink-0 pb-1", collapsed ? "px-2" : "px-3")}>
               <SidebarNewButton collapsed={collapsed} />
             </div>
 
@@ -125,27 +126,39 @@ const Sidebar: React.FC = () => {
               onScroll={navScroll.onScroll}
               data-more-below={navScroll.moreBelow || undefined}
               className={cn(
-                // The design's 44px from row to row, and less of it on a short
-                // window, so the whole list stays on screen.
-                "flex flex-col flex-1 min-h-0 overflow-y-auto px-3 pt-[13px] pb-3 overflow-x-hidden border-b border-transparent transition-colors",
-                "gap-y-4 [--nav-gap:12px] [@media(max-height:900px)]:gap-y-2.5 [@media(max-height:900px)]:[--nav-gap:4px]",
+                "flex flex-col flex-1 min-h-0 overflow-y-auto pb-3 overflow-x-hidden border-b border-transparent transition-colors",
+                collapsed
+                  ? // The rail: the sections one under the other, a line
+                    // where each heading is, the tiles 2px apart.
+                    "px-2 pt-0"
+                  : // The design's 44px from row to row, and less of it on a
+                    // short window, so the whole list stays on screen.
+                    "px-3 pt-[13px] gap-y-4 [--nav-gap:12px] [@media(max-height:900px)]:gap-y-2.5 [@media(max-height:900px)]:[--nav-gap:4px]",
                 navScroll.moreBelow && "border-drive-border",
               )}
             >
               {visibleSections.map((section) => (
                 <div
                   key={section.key}
-                  className="flex w-full flex-col gap-y-1.5 first:gap-y-[17px] first:[--nav-gap:10px] [@media(max-height:900px)]:first:gap-y-2.5 [@media(max-height:900px)]:first:[--nav-gap:4px]"
+                  className={cn(
+                    "flex w-full flex-col",
+                    !collapsed &&
+                      "gap-y-1.5 first:gap-y-[17px] first:[--nav-gap:10px] [@media(max-height:900px)]:first:gap-y-2.5 [@media(max-height:900px)]:first:[--nav-gap:4px]",
+                  )}
                 >
-                  {!collapsed && section.label && (
-                    <div className="flex items-center justify-start px-2">
-                      <span className="font-mono text-[10px] font-medium leading-3 tracking-[-0.2px] text-drive-text/40 dark:text-drive-text-label uppercase whitespace-nowrap overflow-hidden text-ellipsis">
-                        {section.label}
-                      </span>
-                    </div>
+                  {collapsed ? (
+                    <RailDivider />
+                  ) : (
+                    section.label && (
+                      <div className="flex items-center justify-start px-2">
+                        <span className="font-mono text-[10px] font-medium leading-3 tracking-[-0.2px] text-drive-text/40 dark:text-drive-text-label uppercase whitespace-nowrap overflow-hidden text-ellipsis">
+                          {section.label}
+                        </span>
+                      </div>
+                    )
                   )}
 
-                  <div className="flex w-full flex-col gap-y-[var(--nav-gap)]">
+                  <div className={cn("flex w-full flex-col", collapsed ? "gap-y-0.5" : "gap-y-[var(--nav-gap)]")}>
                     {section.items.map((item) => {
                       // Only the most specific entry looks active; see
                       // `isNavItemActive` (sub-items, home, alsoActiveOn).
@@ -160,6 +173,7 @@ const Sidebar: React.FC = () => {
                               : item.icon
                           }
                           label={item.label}
+                          railLabel={item.railLabel}
                           href={item.path}
                           inView={inView}
                           active={isActive}
