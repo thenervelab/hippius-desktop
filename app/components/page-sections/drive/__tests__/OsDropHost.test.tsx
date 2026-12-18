@@ -39,7 +39,8 @@ vi.mock("@/lib/utils/filterDroppedPaths", () => ({
 }));
 
 // The account's drives online, as the upload dialogs' select reads them.
-const online = vi.hoisted(() => ({ labels: [] as string[], fail: false, asked: 0 }));
+// `shared` are the drives shared with it that it can add to, not synced here.
+const online = vi.hoisted(() => ({ labels: [] as string[], fail: false, asked: 0, shared: [] as string[] }));
 
 // Roles on drives shared with this account, by the label synced here.
 const roles = vi.hoisted(() => ({ map: new Map<string, string>() }));
@@ -60,7 +61,8 @@ vi.mock("@/app/lib/wallet-auth-context", () => ({
 }));
 vi.mock("@tanstack/react-query", () => ({
   useQueryClient: () => ({
-    fetchQuery: async () => {
+    fetchQuery: async ({ queryKey }: { queryKey: unknown[] }) => {
+      if (queryKey[0] === "sharedUploadTargets") return online.shared.map((label) => ({ label, name: label }));
       online.asked += 1;
       if (online.fail) throw new Error("offline");
       return online.labels.map((label) => ({ label }));
@@ -190,6 +192,7 @@ beforeEach(() => {
   online.labels = [];
   online.fail = false;
   online.asked = 0;
+  online.shared = [];
   window.localStorage.clear();
 });
 afterEach(() => {
@@ -451,6 +454,27 @@ describe("an upload from a New menu", () => {
     await mount(["default"]);
     await act(async () => requestUploadPicker("files"));
     expect(screen.getByRole("dialog", { name: "Upload File" })).toHaveAttribute("data-drive", "Photos");
+  });
+
+  // The old drop picker offered them; Upload to does too, and remembers one.
+  it("opens on a drive shared with the account that it last uploaded to", async () => {
+    rememberUploadDrive("5Account", "shared:5Ann~feedfacecafebeef");
+    online.shared = ["shared:5Ann~feedfacecafebeef"];
+    await mount(["default"]);
+    await act(async () => requestUploadPicker("files"));
+    expect(screen.getByRole("dialog", { name: "Upload File" })).toHaveAttribute(
+      "data-drive",
+      "shared:5Ann~feedfacecafebeef",
+    );
+  });
+
+  it("opens with only a shared drive to upload to, when the account's own cannot be listed", async () => {
+    online.fail = true;
+    online.shared = ["shared:5Ann~feedfacecafebeef"];
+    await mount();
+    await act(async () => requestUploadPicker("folder"));
+    expect(screen.getByRole("dialog", { name: "Upload Folder" })).toBeInTheDocument();
+    expect(toast.error).not.toHaveBeenCalled();
   });
 
   it("forgets a last drive that is gone", async () => {

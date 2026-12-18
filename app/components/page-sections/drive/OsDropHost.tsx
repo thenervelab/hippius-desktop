@@ -23,7 +23,12 @@ import {
 } from "@/app/lib/drive/osDrop";
 import { lastUploadDrive, menuUploadDrive } from "@/app/lib/drive/lastUploadDrive";
 import { driveStatusesAtom } from "@/app/lib/global-atoms/unpinAtoms";
-import { REMOTE_UPLOAD_TARGETS_QUERY_KEY, takesFiles } from "@/components/ui/SyncFolderSelect";
+import {
+  fetchSharedUploadTargets,
+  REMOTE_UPLOAD_TARGETS_QUERY_KEY,
+  SHARED_UPLOAD_TARGETS_QUERY_KEY,
+  takesFiles,
+} from "@/components/ui/SyncFolderSelect";
 import { useSharedDriveRoles } from "@/app/lib/hooks/useSharedDriveRoles";
 import { listRemoteFolders } from "@/app/lib/utils/restoreUtils";
 import { OPEN_UPLOAD_PICKER_EVENT, type UploadPickerKind } from "@/app/lib/drive/uploadDialogRequest";
@@ -124,7 +129,8 @@ export default function OsDropHost() {
   // yet, or with what was dropped where no drive is on screen. The drive in
   // its select is the one last uploaded to. It opens at once when that
   // drive, or any, is synced here; the drives online are read first only
-  // when they decide it (the select reads the same cached list). Never
+  // when they decide it (the select reads the same cached lists): the
+  // account's own, and the drives shared with it that it can add to. Never
   // while another upload dialog is up.
   const openShortUpload = useCallback(
     async (kind: UploadPickerKind, paths: string[] = []) => {
@@ -135,18 +141,23 @@ export default function OsDropHost() {
       let online: string[] = [];
       if ((last && !synced.includes(last)) || synced.length === 0) {
         if (!polkadotAddress) return;
-        try {
-          const folders = await queryClient.fetchQuery({
+        const [own, shared] = await Promise.allSettled([
+          queryClient.fetchQuery({
             queryKey: [REMOTE_UPLOAD_TARGETS_QUERY_KEY, polkadotAddress],
             queryFn: () => listRemoteFolders(polkadotAddress),
             staleTime: 60_000,
-          });
-          online = folders.map((f) => f.label).filter(Boolean);
-        } catch (err) {
-          if (synced.length === 0) {
-            toast.error(`Couldn't list your drives: ${errorMessage(err)}`);
-            return;
-          }
+          }),
+          queryClient.fetchQuery({
+            queryKey: [SHARED_UPLOAD_TARGETS_QUERY_KEY, polkadotAddress],
+            queryFn: () => fetchSharedUploadTargets(polkadotAddress),
+            staleTime: 60_000,
+          }),
+        ]);
+        if (own.status === "fulfilled") online = own.value.map((f) => f.label).filter(Boolean);
+        if (shared.status === "fulfilled") online.push(...shared.value.map((d) => d.label));
+        if (own.status === "rejected" && synced.length === 0 && online.length === 0) {
+          toast.error(`Couldn't list your drives: ${errorMessage(own.reason)}`);
+          return;
         }
         if (synced.length === 0 && online.length === 0) {
           toast.warning(NO_DRIVE_FOR_DROP);

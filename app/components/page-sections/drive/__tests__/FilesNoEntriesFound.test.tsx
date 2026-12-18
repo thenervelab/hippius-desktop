@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import React from "react";
 
 import FilesNoEntriesFound from "../files-table/FilesNoEntriesFound";
@@ -32,5 +32,22 @@ describe("FilesNoEntriesFound", () => {
 
     expect(screen.getByText("This folder is empty")).toBeInTheDocument();
     expect(screen.getByText("Upload files")).toBeInTheDocument();
+  });
+
+  // Upload folder, as from the New menu, beside Upload files.
+  it("offers Upload folder too when the folder takes one", () => {
+    const onUploadFolder = vi.fn();
+    render(<FilesNoEntriesFound onUploadFolder={onUploadFolder} />);
+    expect(screen.getByRole("button", { name: "Upload files" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Upload folder" }));
+    expect(onUploadFolder).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Upload files or a folder to get started.")).toBeInTheDocument();
+  });
+
+  it("offers no Upload folder before a sync folder is set up, or out of room", () => {
+    const { rerender } = render(<FilesNoEntriesFound onUploadFolder={vi.fn()} isSyncPathConfigured={false} />);
+    expect(screen.queryByRole("button", { name: "Upload folder" })).not.toBeInTheDocument();
+    rerender(<FilesNoEntriesFound onUploadFolder={vi.fn()} isStorageFull />);
+    expect(screen.queryByRole("button", { name: "Upload folder" })).not.toBeInTheDocument();
   });
 });
