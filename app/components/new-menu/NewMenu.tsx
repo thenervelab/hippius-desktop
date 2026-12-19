@@ -44,10 +44,10 @@ import { cn } from "@/app/lib/utils";
  * `variant="full"` (the sidebar's) groups the same items under CREATE and
  * UPLOAD, adds CAPTURE where this platform can capture, and ends on the
  * note that files are encrypted on this device. The default `compact` menu
- * (the top bar's) is the same items, in the same order, alone.
+ * is the same items, in the same order, alone.
  *
- * `children` is the button that opens it. Shared by the sidebar's and the
- * top bar's "+ New".
+ * `children` is the button that opens it. The sidebar's "+ New" is the app's
+ * one primary action.
  */
 export default function NewMenu({
   children,
@@ -55,12 +55,17 @@ export default function NewMenu({
   variant = "compact",
   sync = true,
   contentClassName,
+  open,
+  onOpenChange,
 }: {
   children: ReactNode;
   align?: "start" | "center" | "end";
   variant?: "compact" | "full";
   sync?: boolean;
   contentClassName?: string;
+  /** Set both to open the menu from outside, as the keyboard shortcut does. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
   const setNewFolderTarget = useSetAtom(newFolderTargetAtom);
   const refreshDriveLists = useSetAtom(triggerSyncPathRefreshAtom);
@@ -115,7 +120,7 @@ export default function NewMenu({
 
   return (
     <>
-      <DropdownMenu>
+      <DropdownMenu open={open} onOpenChange={onOpenChange}>
         <DropdownMenuTrigger asChild>{children}</DropdownMenuTrigger>
         <DropdownMenuContent
           align={align}
