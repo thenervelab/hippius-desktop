@@ -31,6 +31,8 @@ Write it to the narrowest scope that holds it. This file is loaded into **every*
 | Subsystem detail, gotchas, design rationale | `.claude/rules/<subsystem>.md` (loads only when Claude reads a matching file) |
 | Design docs and plans | `docs/plans/` |
 
+`AGENTS.md` mirrors this file for other agents: when you change this file, copy the change there.
+
 Do not paste incident narratives, dates, report attributions, or debugging chronology into any of them — record the rule and, in one clause, why it exists. If a test pins the rule, say so in one clause and stop.
 
 **A rule whose `paths:` glob matches nothing fails silently** — it simply never loads, and nothing reports it. After adding or editing a rule, confirm it actually fires:

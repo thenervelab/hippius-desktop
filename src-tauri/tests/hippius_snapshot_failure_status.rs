@@ -1,7 +1,5 @@
 //! Defense-in-depth regression test for the snapshot-error contract.
 //!
-//! Phase 1 / Task 1.3 of `docs/plans/2026-05-13-sync-402-data-integrity.md`.
-//!
 //! # Why this suite exists
 //!
 //! The end-to-end chain a 402 (Insufficient balance) upload travels is:

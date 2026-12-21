@@ -559,7 +559,7 @@ mod tests {
         // pass through here, NOT error — HcfsServerCtx::resolve turns the
         // empty string into a concrete URL via region::pick_fastest. The
         // old ConfigMissing rejection broke every fresh-OAuth-device
-        // recovery (see docs/plans/2026-05-18-oauth-recovery-region-resolution.md).
+        // recovery.
         let pool = make_empty_pool_with_hcfs_config().await;
         let account = "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY";
         let owner = crate::auth::account_key::account_key(account);
