@@ -90,7 +90,6 @@ When you resolve a conflict in this file, check that no entry was dropped.
 - Storage & Plan offers a plan only once it knows which one you have, and shows a card payment you finished in the browser when you come back.
 - A new account sees the same plans under an empty Drive as on Storage & Plan, and the plan you pick there opens right away.
 - **Choose what syncs counts only for the drive you opened it for.** Files you left out of one drive could stay out of the next one you synced.
-- When two drives that are only online have the same name, Sync, Share, Manage access and Delete tell you so and leave both alone.
 - Taking one file out of a selection changes only the folder it is in.
 - A folder inside another one of the same name now opens itself.
 - **Only the file that is moving shows as uploading or downloading**, not another one of the same name in a different folder or drive.
@@ -122,7 +121,6 @@ When you resolve a conflict in this file, check that no entry was dropped.
 ### Security
 
 - **Markdown previews no longer load pictures from the internet.** Pictures stored inside the file still show; any other picture appears as its description instead.
-- **Signing in with your recovery phrase uses an updated signing library that fixes a timing weakness.**
 - **Payment pages only open when they are genuine Stripe pages.** Before Hippius opens a checkout or subscription-management page in your browser, it checks the link points to Stripe, and shows a message instead of opening anything else.
 - **Your recovery phrase and shown passwords stay out of screenshots and screen sharing.** On macOS and Windows, while your recovery phrase or a password you chose to show is on screen, the Hippius window is hidden from screenshots, recordings and screen sharing, and shows again once you hide it.
 - **Hippius's log files no longer hold secrets or personal details.** Keys, tokens, recovery phrases, addresses and file names are removed as each line is written, not only when logs are sent to support, and the log files can be read only by your own user account.
@@ -308,17 +306,25 @@ No notes were written for this release.
 - **Ask for an email before a share link opens.** A file link can now ask viewers to confirm their email with a code before it opens, from the Share dialog and from Insights' Link settings. Let in only certain addresses or whole company domains, or keep some out. It comes with paid Drive plans and appears once Hippius offers it for your account.
 - **See who opened a link that asks for an email.** Insights names each viewer by the email they confirmed, so you know exactly who read your document.
 - **Allow download on a new link, and watermarked PDFs.** The Share dialog's finished link now has the Allow download switch too, and it says what turning it off does: the link's page hides its download button and marks each page of a PDF with who is looking.
+- **Turn off downloads on a share link.** Insights' Link settings has an Allow download switch for each file link. Turn it off and the link's page hides its download button, so people view the file without a one-click download. It only discourages saving: anyone with the link can still keep what they see. Turning it off comes with paid Drive plans, and on the free plan the switch shows an upgrade prompt instead. It appears once Hippius offers it for your account.
+- **Move files and folders within a drive.** Choose Move to… from a file or folder's menu, the right-click menu or the selection bar, pick a folder (or make a new one) and press Move to. The Move to… window shows where you are with a Back button, and New folder sits beside it. Or drag files onto a folder, an open folder's rows or a folder in the path at the top. Cmd-click (Ctrl-click on Windows and Linux) and Shift-click pick several files at once. Moved files are not uploaded again, the message after a move has Undo, and when a file of the same name is already there you choose Keep both, Replace or Skip.
+- **Insights for every file, not just captures.** Any file in any drive now has "View insights" in its menu. A file without a share link opens Insights with a "Create link" button: press it and the link is made and copied, with views, comments and reactions counted where your plan includes them. Insights says beforehand exactly what the new link will count.
 
 ### Changed
 
 - **Dragging works the way Finder does.** Drop on any row of an open folder, file or subfolder, at any depth, and the item goes into the folder that row belongs to, with that whole folder lit up while you hover. In Move to…, New folder now has its own Create folder and Cancel buttons, then opens the new folder ready to move into.
 - **The unlock screen speaks plainly.** It asks for your unlock password, says "Wrong password. Try again." when it doesn't match, and keeps what you typed selected so you can retype straight away. It calls your 12 words your recovery seed, or your access key if you sign in with them, and "Forgot your password?" explains that we can't reset it and how to set a new one. The show and hide button works from the keyboard, password managers can fill the field, and a note appears when Caps Lock is on.
+- **Shared Links shows a page at a time.** Active links and History each show 10 rows per page with a pager underneath, the same as Shared Drives, and sorting goes back to the first page. A link the Drive points you to opens on the page it sits on.
+- **One "Secure link" section in the share dialog.** Who can open the link, its password, how long it lasts and "Email me when a link is first opened" now sit together when you share a file or folder. Once the link is made you can change how long it lasts right there, without going to Shared Links.
+- **Insights start on for PDF, Word and PowerPoint links on paid plans.** A new share link for a .pdf, .docx or .pptx file now starts with Insights on, the way screenshots and recordings do, so you see who opened it without turning anything on. Comments and reactions stay off, you can still turn Insights off before or after sharing, and links on the free plan are unchanged.
 
 ### Fixed
 
 - **Moving and renaming in a drive shared with you works.** Moving a file or renaming it in someone else's drive said it was done but left it where it was. It now moves, and anything the server could not move says so instead of claiming success.
 - **Upload to a drive shared with you without a plan of your own.** The drive's owner pays for its storage, so uploading files and folders into it no longer asks you to subscribe or upgrade. If the drive is out of space or frozen, Hippius now says the owner needs to sort it out.
 - **Pages seen per viewer.** Insights for a PDF, Word or PowerPoint link now says how many pages each viewer saw ("3 of 12 pages"); the count was missing for every viewer.
+- **No empty Pages tab in Insights.** Insights for a PDF, Word or PowerPoint link shows its Pages tab only once Hippius reports page by page numbers for it, so you no longer see an empty tab, or a locked one on the free plan, for numbers that aren't there yet.
+- **A link made in the web app, the browser extension or on another computer now shows on any file, not only screenshots and recordings.** A PDF or any other file you shared elsewhere gets its link icon, Copy link in its menu and its existing link in Share via link, without restarting the app.
 
 ### Security
 
@@ -328,23 +334,9 @@ No notes were written for this release.
 
 Dropping files onto the app uploads them again.
 
-### Added
-
-- **Turn off downloads on a share link.** Insights' Link settings has an Allow download switch for each file link. Turn it off and the link's page hides its download button, so people view the file without a one-click download. It only discourages saving: anyone with the link can still keep what they see. Turning it off comes with paid Drive plans, and on the free plan the switch shows an upgrade prompt instead. It appears once Hippius offers it for your account.
-- **Move files and folders within a drive.** Choose Move to… from a file or folder's menu, the right-click menu or the selection bar, pick a folder (or make a new one) and press Move to. The Move to… window shows where you are with a Back button, and New folder sits beside it. Or drag files onto a folder, an open folder's rows or a folder in the path at the top. Cmd-click (Ctrl-click on Windows and Linux) and Shift-click pick several files at once. Moved files are not uploaded again, the message after a move has Undo, and when a file of the same name is already there you choose Keep both, Replace or Skip.
-- **Insights for every file, not just captures.** Any file in any drive now has "View insights" in its menu. A file without a share link opens Insights with a "Create link" button: press it and the link is made and copied, with views, comments and reactions counted where your plan includes them. Insights says beforehand exactly what the new link will count.
-
-### Changed
-
-- **Shared Links shows a page at a time.** Active links and History each show 10 rows per page with a pager underneath, the same as Shared Drives, and sorting goes back to the first page. A link the Drive points you to opens on the page it sits on.
-- **One "Secure link" section in the share dialog.** Who can open the link, its password, how long it lasts and "Email me when a link is first opened" now sit together when you share a file or folder. Once the link is made you can change how long it lasts right there, without going to Shared Links.
-- **Insights start on for PDF, Word and PowerPoint links on paid plans.** A new share link for a .pdf, .docx or .pptx file now starts with Insights on, the way screenshots and recordings do, so you see who opened it without turning anything on. Comments and reactions stay off, you can still turn Insights off before or after sharing, and links on the free plan are unchanged.
-
 ### Fixed
 
 - **Dropping files onto the app uploads them again.** Drag files or a folder from Finder, Explorer or your file manager onto Overview, the Drive page, Shared Drives, or any drive or folder, including drives that are not synced to this computer. Inside a drive or folder they go straight there; elsewhere the app asks which drive to put them in. When a drop cannot be uploaded, the app now says why instead of doing nothing.
-- **No empty Pages tab in Insights.** Insights for a PDF, Word or PowerPoint link shows its Pages tab only once Hippius reports page by page numbers for it, so you no longer see an empty tab, or a locked one on the free plan, for numbers that aren't there yet.
-- **A link made in the web app, the browser extension or on another computer now shows on any file, not only screenshots and recordings.** A PDF or any other file you shared elsewhere gets its link icon, Copy link in its menu and its existing link in Share via link, without restarting the app.
 
 ## [0.6.19] - 2026-11-04
 
@@ -497,9 +489,7 @@ carries security updates.
 
 ### Security
 
-- **Signing in with your recovery phrase uses an updated signing library.** It
-  fixes a timing weakness found in the library Hippius used before. Nothing
-  changes in how you sign in.
+- **Signing in with your recovery phrase uses an updated signing library that fixes a timing weakness.**
 - **A compression library Hippius uses is updated.** It fixes four security
   issues reported in it.
 
@@ -552,10 +542,6 @@ card after a screenshot or recording no longer starts its wait over.
 - **The capture bar's tooltips are easy to read.** Pointing at a button in the capture bar, such as Record entire screen, now shows its name straight away in a label above the bar, instead of a system tooltip that came late and sat behind the bar. Moving through the bar with the keyboard shows the same labels, and a choice you can't use says why.
 - **The card after a screenshot or recording no longer starts its wait over.** Pointing at it still keeps it open, and when you move away it closes once the time it had left runs out, its bar carrying on from where it stopped. On Windows and Linux, moving through its buttons with the keyboard holds it the same way.
 - **Large uploads no longer show an error when the connection drops after Hippius has already saved the file.** This covers files you add to a folder you don't sync on this computer, and failed uploads there now say what went wrong in plain words.
-- **No false error after a dropped connection.** When you add a large file to
-  a folder you don't sync on this computer and the connection drops after
-  Hippius has already saved it, the upload now finishes as a success instead
-  of showing an error.
 - **Failed uploads say what went wrong in plain words.** An upload to a folder
   you don't sync on this computer that does fail now shows Hippius's own
   message, such as "Couldn't reach the server", instead of a technical error.
@@ -612,6 +598,9 @@ drive with a share link ready to paste.
 - **A capture's card says who can open its link.** Capture links are public and never expire, and the card now says so. Manage link in its More menu opens the link in Shared Links, where you can change it.
 - **The capture bar tells the free plan what to expect.** Before you capture, a short line says free captures carry a small Hippius watermark, recordings stop at 5 minutes, and how many of your 25 free recordings you have used. The Captures page shows the count too.
 - **Edit a picture straight from the viewer.** An Edit button sits next to Share, Download and Delete when you open a PNG or JPEG in your drives, and opens it in the screenshot editor.
+- **Edit pictures in your remote folders.** Edit image now works on PNG and
+  JPEG files that are only on Hippius, not just ones synced to this computer.
+  Save a copy adds an edited copy beside the original; Replace updates it.
 - **A keyboard shortcut for screen recording.** Press Option-Shift-Command-2 (Ctrl+Alt+Shift+2 on Windows and Linux) from any app to open the capture bar ready to record, and press it again to stop. Change it or turn it off in Settings.
 - **Screenshots & Recording settings in one place.** Both shortcuts, where captures are saved, what happens after a capture and the recording countdown now have their own tab in Settings.
 - **Open a file straight from the menu bar.** Click a screenshot, recording or any file you can preview in the menu bar list and it opens in the Hippius viewer, ready to flip through the rest of that list.
@@ -826,6 +815,7 @@ drive with a share link ready to paste.
 
 - **Recordings and screenshots are no longer lost when something goes wrong.** A recording that does not stop cleanly is kept and uploaded instead of thrown away. A capture that fails to upload after you closed its card, or that was still recording or uploading when Hippius quit, comes back with Retry on your next capture or the next time you open Hippius. If your Captures folder was moved or deleted, Hippius asks you to choose it again instead of making a new empty one, so earlier captures are never removed from your drive.
 - **Screen recording on Linux works again on Ubuntu and other GNOME desktops.** Recordings no longer stop the moment you press Record or fail when you stop them, the area you draw lines up with your screen on scaled displays, and the camera is not asked for again each time the bubble opens.
+- **Videos that keep stopping in the Linux viewer can open in your video player.** If a video in the Hippius viewer on Linux keeps stopping to load, Hippius offers to open it in your video player, and a stalled video now picks up where it stopped instead of starting over.
 - **Screenshots on Linux with Wayland take one step again.** Screenshot opens your desktop's own screenshot tool straight away, where you choose an area, a window or a whole screen, and Hippius uploads the result like any other capture. You are no longer shown the Hippius capture bar first and then asked by GNOME to share a picture of your whole screen. The Screenshot menu says how it works on your desktop.
 - **The camera and microphone menus show on the Linux recording bar.** On Wayland they opened behind the bar's buttons; they now open over them, where you can pick a device.
 - **Videos play in the viewer on Linux.** Screen recordings and other videos in your drives now play inside Hippius on Linux instead of showing a black screen. If your system is missing the video decoder, the viewer tells you which package to install and still lets you open the video in your own player.
@@ -834,14 +824,21 @@ drive with a share link ready to paste.
 - **The camera bubble shows your camera on Ubuntu 22.04 and similar Linux systems.** It used to stay on its placeholder there; if a camera still cannot start, the bubble now says so instead of waiting for ever.
 - **Linux: a tidier recording bar, and the dock opens Hippius mid-recording.** On Wayland the recording bar is now just the bar, not a large dark box around it, and clicking Hippius in the dock or picking it in Alt+Tab while recording brings the app back.
 - **The recording controls show again while you record** (macOS). Stop, the timer, mute and the menus were missing, leaving only the camera bubble and the menu bar.
+- **Command-comma opens Settings from the main window** (Ctrl+comma on Windows and Linux), not only from the menu bar window.
 - **The recording controls stay still when you open the microphone or camera menu.** The bar no longer jumps up for a moment before the menu appears.
 - **The capture card no longer waits for the rest of your sync.** When other files were still syncing, the card could keep saying "waiting for sync" even though the capture's link was ready and already opened. It now says Uploaded as soon as the link works, and shows progress only while the capture itself is uploading. If the link can't be made on the first try (a dropped connection), Hippius tries again, and if it still fails the card stays open with Create link instead of sliding away.
+- **Files in Recent Files open right after they upload.** A file you just
+  uploaded used to say it couldn't be previewed until you left the page and
+  came back, and after a big upload some older files stayed stuck at the top
+  of the list.
 - **Blur in the screenshot editor now hides text.** Blurred text, even large
   or bold, can no longer be read through the blur.
 - **Shapes in the screenshot editor can be moved and resized after you draw
   them.** Drag a selected arrow, box or blur by its middle to move it, or by a
   corner or end to resize it, without switching to the select tool.
+- **The menu bar window shows your balance and plan.** An empty balance read as "---" instead of $0.00, and the plan in the "..." menu kept loading and never appeared. Both now show, and if the plan can't be loaded the menu says so.
 - **Save is always visible in the screenshot editor.** On a wide window the toolbar covered Save and Copy image; they now sit in their own top bar, clear of the Mac's window buttons, and Save offers Save copy or Replace original.
+- **Upload in the menu bar window opens the upload dialog.** It brings Hippius forward with the Upload File dialog open on the page you were on, instead of only switching to Drive.
 - **The camera options in the recording controls now appear as soon as a recording starts.** You can change the camera bubble's size or switch to another camera (your iPhone too) mid-recording, and pointing at the bubble no longer shows a pause button that did nothing and ended up in the video.
 - **Drag anywhere outside the area to start a new one.** When choosing an
   area for a screenshot or recording, the first drag outside the current area
@@ -973,7 +970,6 @@ drive with a share link ready to paste.
 - **A moved or deleted Captures folder is never recreated.** Hippius asks you
   to choose the folder again, so older captures are not removed from your
   drive.
-- **Command-comma opens Settings** from the main window.
 
 ### Notes
 
@@ -982,22 +978,8 @@ drive with a share link ready to paste.
 
 ## [0.6.8] - 2026-10-12
 
-### Added
-
-- **Edit pictures in your remote folders.** Edit image now works on PNG and
-  JPEG files that are only on Hippius, not just ones synced to this computer.
-  Save a copy adds an edited copy beside the original; Replace updates it.
-
 ### Fixed
 
-- **Videos that keep stopping in the Linux viewer can open in your video player.** If a video in the Hippius viewer on Linux keeps stopping to load, Hippius offers to open it in your video player, and a stalled video now picks up where it stopped instead of starting over.
-- **Command-comma opens Settings from the main window** (Ctrl+comma on Windows and Linux), not only from the menu bar window.
-- **Files in Recent Files open right after they upload.** A file you just
-  uploaded used to say it couldn't be previewed until you left the page and
-  came back, and after a big upload some older files stayed stuck at the top
-  of the list.
-- **The menu bar window shows your balance and plan.** An empty balance read as "---" instead of $0.00, and the plan in the "..." menu kept loading and never appeared. Both now show, and if the plan can't be loaded the menu says so.
-- **Upload in the menu bar window opens the upload dialog.** It brings Hippius forward with the Upload File dialog open on the page you were on, instead of only switching to Drive.
 - **Uploads, syncing and share links are reliable again.** Fixed an issue that could make them unavailable on some accounts.
 
 ## [0.6.7] - 2026-10-06
@@ -1134,6 +1116,10 @@ computer.
 - **Editors can share a folder by link from a drive someone else owns.** Viewers and frozen drives do not see the option.
 - **Invite people to a shared drive by email.** The owner can send a single-use invitation from the Share dialog, see where each one is on the Links tab, and approve it once the person opens it.
 - **Shared drives show people by name.** Members, invite links, Shared with me, the Added by column and File Details name each person, with their full address and email on hover.
+- **Viewer and Editor now read as coloured badges**, the same ones the
+  web console uses, so a list of drives can be read for access at a glance.
+- **An Editor can upload into a shared drive they are only browsing.** That used
+  to need a copy of the drive on this computer.
 
 ### Changed
 
@@ -1274,16 +1260,12 @@ computer.
 - **Uploading and dropping files inside a shared drive works.** Opening a folder
   inside one lost track of the drive, so uploads quietly went to a folder on this
   computer instead. Drag and drop works there too.
-- **Viewer and Editor now read as coloured badges**, the same ones the
-  web console uses, so a list of drives can be read for access at a glance.
 - **The Drive breakdown cards no longer list categories nothing is in.** A drive
   uploaded only from the console showed "Desktop 0", "Mobile 0" and "Other 0"
   under the bar; those rows are gone.
 - **The file-types card no longer says "(before tracking)".** That caveat is true
   of where a file was uploaded from, which older files do not record, but a file's
   type has always been known.
-- **An Editor can upload into a shared drive they are only browsing.** That used
-  to need a copy of the drive on this computer.
 - **Drives shared with you show their size, file count and last change**, the
   same facts your own drives show. A drive whose figures have not arrived yet
   shows none rather than claiming to be empty.
