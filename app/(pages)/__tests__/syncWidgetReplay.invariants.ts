@@ -1,7 +1,7 @@
 /**
  * Replay-harness primitives for the sync widget.
  *
- * The widget's recurring defects (AUDIT_SYNC_WIDGET_2026-06-22.md) are not
+ * The widget's recurring defects (the 2026-06-22 sync widget audit) are not
  * "does a button work" bugs — they are data-projection bugs that only surface
  * across a *sequence* of snapshot frames (a stuck-high smoothed percent, a
  * header byte source that diverges from the ring, a stale frame that freezes).
@@ -145,7 +145,7 @@ export function checkFrameInvariants(
 // ── Scenario fixtures ──────────────────────────────────────────────────────
 //
 // Hand-authored sequences that encode the *triggering shape* of each audit
-// bug (traced from production code in AUDIT_SYNC_WIDGET_2026-06-22.md). These
+// bug (traced from production code in the 2026-06-22 sync widget audit). These
 // have teeth today via the cross-frame stateful bugs; once the dev recorder
 // captures a real session, that JSON drops in beside these with no harness
 // change.

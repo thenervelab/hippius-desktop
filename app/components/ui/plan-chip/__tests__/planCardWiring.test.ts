@@ -192,7 +192,7 @@ describe("the low-credit warning reads one sentence, from one place", () => {
 
   // Billing is where the user acts on it, so the card must be on the page
   // the Billing route actually renders. It used to be pinned into
-  // `SubscriptionPlansSection`, which that page stopped rendering when the
+  // the old Subscription Plans section, which that page stopped rendering when the
   // credit-reload products were withdrawn — so this assertion passed while
   // the warning appeared nowhere.
   it("the billing page itself shows the card", () => {

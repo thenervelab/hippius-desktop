@@ -286,6 +286,14 @@ Nested folder browsing in the FE uses `list_sync_folder_grouped` (`sync/files/li
 
 This overlay is what makes a not-yet-downloaded subtree visible: the directory doesn't exist on disk but the cache still knows the rel-paths, and the grouped listing surfaces them with `sync_status="pending"`. Pre-backfill drives (`sync_paths.relative_paths_backfilled_at IS NULL`) flip `pending_backfill=true` so the FE can render an "Indexing folders…" banner; the flag is owned by the one-shot backfill at `sync::relative_path_backfill::run_backfill_for_drive`, spawned from `initialize_sync_inner` — the single funnel every init path goes through. `tests/hippius_relative_path_backfill.rs` asserts `initialize_sync_inner`'s body references `spawn_backfill` so a refactor can't drop the trigger.
 
+## Uploader attribution on synced shared drives
+
+`sync/fileops/attribution.rs` (`AppState.uploader_attribution`). `hcfs-client`'s `SyncedFileInfo` carries no uploader, so local listings (`get_user_files`, `list_sync_folder`, `list_sync_folder_grouped`, `search_user_files_recursive`) enrich synced files on **shared** drives from the directory-scoped `GET /browse`, keyed by hex `path_hash` and cached per `(label, wire ss58, wire folder hash, subfolder)`.
+
+- Listings never wait on HTTP: they apply cached or stale attribution at once and schedule a single-flight background fetch (offline cooldown, bounded pages and timeouts) that emits `hcfs_attribution_updated` (handled in `useSyncEvents.ts`) only when names change.
+- Solo private drives make zero `/browse` calls: member drives are known from `sync_paths.is_member`, owned shared drives (`member_count > 0`) from an account-scoped set.
+- `SyncCompleted` marks a drive stale only when the cycle changed files; `SyncStopped` drops its slots; invite/member changes drop the owned set; `SyncReset`/logout clear everything and bump a generation so an in-flight fetch cannot write back.
+
 ## First-class empty folders
 
 Empty directories synced from the desktop appear in the web Console via a first-class server `folder_entries` entity (hcfs side). The desktop mirrors that entity set with a `folder_entries_local(owner, label, relative_path)` SQLite cache (`utils/schema.rs`) and a per-drive `sync_paths.folder_entries_backfilled_at` flag. Two write paths keep the server's folder entities and the on-disk directory tree in step, delegating to hcfs-client's `register_folder_entries` / `unregister_folder_entries` (local→server) and `list_folder_entries` (server→local).

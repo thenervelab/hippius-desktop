@@ -1,5 +1,4 @@
-//! Regression pins for `SyncEvent::FileFailed` consumption — Task 2.7 of
-//! `docs/plans/2026-05-13-sync-402-data-integrity.md`.
+//! Regression pins for `SyncEvent::FileFailed` consumption.
 //!
 //! # What this suite covers
 //!

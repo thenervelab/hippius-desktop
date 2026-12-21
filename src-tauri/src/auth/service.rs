@@ -101,7 +101,7 @@ impl std::fmt::Display for IdentityError {
 /// mnemonic is minted locally by `ensure_sync_mnemonic` — challenge-
 /// response with it would authenticate as (and potentially CREATE) a
 /// different server account, then persist that phantom identity's
-/// session/token rows (audit `AUDIT_LOGIN_2026-08-06.md` H-3/H-4).
+/// session/token rows (login audit of 2026-08-06, findings H-3/H-4).
 /// Fresh logins (`login_with_mnemonic`) have no expected account yet and
 /// correctly use `derive_keys` directly.
 pub(crate) fn derive_verified_keys(

@@ -1,5 +1,4 @@
-//! Regression pins for the `hcfs_credits_exhausted` banner event —
-//! Task 3.2 of `docs/plans/2026-05-13-sync-402-data-integrity.md`.
+//! Regression pins for the `hcfs_credits_exhausted` banner event.
 //!
 //! # What this suite covers
 //!

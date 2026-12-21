@@ -2649,7 +2649,6 @@ mod tests {
     /// resolver must NOT reject the seeded row. This pins the fix for the
     /// fresh-OAuth-device dead-end where empty server_url → ConfigMissing
     /// → probe (None,None) → RecoveryFlow::Unknown forever.
-    /// See docs/plans/2026-05-18-oauth-recovery-region-resolution.md.
     #[tokio::test]
     async fn seeded_row_is_accepted_by_base_url_resolver() {
         let pool = crate::console_access::tests_support_make_hcfs_config_pool().await;
