@@ -30,6 +30,7 @@ When you resolve a conflict in this file, check that no entry was dropped.
 
 ### Changed
 
+- **Every page shows its name the same way.** Overview and My Drive no longer repeat a large title and subtitle under the top bar; like Shared, Starred and the rest, they show their name once, in the top bar.
 - **Dropping files on Overview, My Drive or Shared opens the short upload dialog.** What you dropped is already in it, ready to check or trim, with the drive in "Upload to" set to the one you last uploaded to, the same dialog Upload files and Upload folder open from the New menu. A drive shared with you as Viewer is no longer offered there, since files put in it would be refused.
 - **Settings always shows its full sidebar, and the version sits beside "End-to-end encrypted".** Settings no longer collapses to a rail, so the sidebar toggle is hidden there and your Drive sidebar choice comes back untouched when you leave. At the foot of the sidebar the version (for example v0.6.28) is now on the same line as the encryption note.
 - **The collapsed sidebar shows each item's name under its icon.** The same names as the open sidebar, on up to two lines, in Settings too. It is wide enough for the Mac window buttons, which no longer hang over the page, and Back and Search in Settings are full size. Your storage shows as a small ring with the percent used.

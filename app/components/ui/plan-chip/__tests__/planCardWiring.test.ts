@@ -18,59 +18,6 @@ const readCode = (rel: string) =>
     .replace(/\/\*[\s\S]*?\*\//g, "")
     .replace(/^\s*\/\/.*$/gm, "");
 
-describe("the Drive page's header", () => {
-  const drivePage = read("../../../../(pages)/files/page.tsx");
-
-  // The top bar's chip and the sidebar's storage card state the plan on every
-  // page; a third copy over the folder list said nothing new.
-  it("states no plan of its own", () => {
-    expect(drivePage).not.toMatch(/<Plan|Subscription Plans/);
-  });
-
-  // The bug this replaced: the page asked the URL, and the URL does not know.
-  // Opening a synced drive from the folder list is a state change inside
-  // DriveContainer, not a navigation, so `/files` stays `/files` all the way
-  // into a drive and a URL-only check reported "folder list" while a drive's
-  // contents were on screen. The header survived one level in because of it.
-  it("takes the view from DriveContainer rather than deciding from the URL", () => {
-    expect(drivePage).toContain("driveAtFolderListAtom");
-    expect(drivePage).toMatch(/showHeader\s*=\s*atFolderList\s*&&/);
-  });
-
-  // The URL check stays alongside it, for the one case the atom cannot answer
-  // in time: a link opened straight into a subfolder paints once before
-  // DriveContainer's effect runs, with the atom still at its initial true.
-  it("still covers a deep link into a subfolder on first paint", () => {
-    expect(drivePage).toContain("isNestedFolderView");
-    expect(drivePage).not.toMatch(/Boolean\(\s*getParam\("folderName"\)/);
-  });
-});
-
-describe("DriveContainer publishes which view is on screen", () => {
-  const container = readCode(
-    "../../../page-sections/drive/drive-container/useDriveRouteState.ts",
-  );
-
-  // The page cannot see `isOnLocalView` — it is useState in the container —
-  // so the container has to hand the answer over.
-  it("writes the folder-list flag to the atom the page reads", () => {
-    expect(container).toContain("driveAtFolderListAtom");
-    expect(container).toContain("setAtFolderList");
-  });
-
-  // One rule, in one place, so the flag cannot be spelled differently here
-  // than it is reasoned about elsewhere.
-  it("derives the flag from the shared resolver", () => {
-    expect(container).toContain("isDriveFolderListView");
-  });
-
-  // Otherwise the next visit to Drive opens with the card hidden because the
-  // last visit ended inside a folder.
-  it("resets the flag when the page unmounts", () => {
-    expect(container).toMatch(/=>\s*\(\)\s*=>\s*setAtFolderList\(true\)/);
-  });
-});
-
 describe("the header card and the storage card share one usage scale", () => {
   const chip = readCode("../index.tsx");
 
@@ -126,15 +73,6 @@ describe("the header cards drop the action cell, not just its button", () => {
   it("never short-circuits the hook behind a prop", () => {
     const home = readCode("../../../page-sections/home/PageHeader.tsx");
     expect(home).not.toMatch(/showTopUpCredits\s*&&\s*usePlanActionView/);
-  });
-});
-
-describe("the Overview header carries no plan card", () => {
-  // The Storage card sits immediately below it and already states the plan,
-  // the usage and Manage/Upgrade, with room to do it properly.
-  it("the home page turns the header card off", () => {
-    const home = readCode("../../../page-sections/home/index.tsx");
-    expect(home).toMatch(/<PageHeader[^>]*showPlanCard=\{false\}/);
   });
 });
 
