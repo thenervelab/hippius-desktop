@@ -1,18 +1,17 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { useAtomValue, useSetAtom } from "jotai";
+import { useAtomValue } from "jotai";
 
 import { useUrlParams } from "@/app/utils/hooks/useUrlParams";
 import { remoteLabelFromSource } from "@/app/lib/hooks/use-nested-folder-listing";
-import { driveAtFolderListAtom } from "@/app/lib/global-atoms/driveViewAtoms";
 import { driveStatusesAtom } from "@/app/lib/global-atoms/unpinAtoms";
 import {
   browseNameFromUrl,
   parseSharedDriveLabel,
 } from "@/app/lib/shared-drives/sharedDriveLabel";
-import { isDriveFolderListView, isNestedFolderView } from "@/lib/utils/filesViewMode";
+import { isNestedFolderView } from "@/lib/utils/filesViewMode";
 
 import { useDriveRoute } from "../driveRoute";
 import { initialDriveView, isPathInside } from "../driveTrail";
@@ -137,22 +136,6 @@ export function useDriveRouteState() {
   // it (a reload, Back from Settings): its trail, its filters and New all need
   // the drive it is in.
   const isOnLocalView = noDriveOpened && !isNested;
-
-  // Tell the page which view is on screen, because it cannot work this out
-  // for itself: opening a synced drive from the folder list is a state
-  // change here, not a navigation, so the URL still reads `/files` inside a
-  // drive.
-  const setAtFolderList = useSetAtom(driveAtFolderListAtom);
-  const atFolderList = isDriveFolderListView({
-    isOnLocalView,
-    isNested,
-  });
-  useEffect(() => {
-    setAtFolderList(atFolderList);
-  }, [atFolderList, setAtFolderList]);
-  // Leaving the page hands the next visitor the view it will actually open
-  // on, rather than whichever folder this visit ended in.
-  useEffect(() => () => setAtFolderList(true), [setAtFolderList]);
 
   // Resolve which sync drive the nested URL points at. `folderSource` is the
   // local FS path the user navigated from, so we match it against
