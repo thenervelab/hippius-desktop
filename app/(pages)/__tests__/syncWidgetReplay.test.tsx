@@ -9,7 +9,7 @@
  * invariants after every frame.
  *
  * That extra reach is the point: the surviving bugs in
- * AUDIT_SYNC_WIDGET_2026-06-22.md are stateful across frames (smoother sticks
+ * the 2026-06-22 sync widget audit are stateful across frames (smoother sticks
  * high — Bug 7; seed clobbers a newer live frame — Bug 6) and a single-frame
  * test structurally cannot exercise them. The same {@link ReplaySession} shape
  * is what `app/lib/sync/syncEventRecorder.ts` dumps from a real session, so a

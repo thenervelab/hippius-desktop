@@ -1,5 +1,5 @@
 //! Static wiring pins for the auth-flow fixes from
-//! `AUDIT_LOGIN_2026-08-06.md` (H-1, H-3, H-4).
+//! the 2026-08-06 login audit (findings H-1, H-3, H-4).
 //!
 //! The guarded behaviors themselves are unit-tested next to their code
 //! (`auth/service.rs::derive_verified_keys_*`,

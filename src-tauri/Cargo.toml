@@ -72,7 +72,6 @@ tauri-plugin-webdriver = { version = "=0.2.1", optional = true }
 netbird-embed = { version = "0.3", optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-serde_yaml = "0.9"
 tokio = { version = "1.49.0", features = [
     "rt-multi-thread",
     "macros",
@@ -86,7 +85,6 @@ tokio = { version = "1.49.0", features = [
 futures-util = { version = "0.3", default-features = false, features = ["std", "alloc"] }
 tokio-util = "0.7"
 dirs = "6.0.0"
-flate2 = "1.1.2"
 reqwest = { version = "0.13.1", default-features = false, features = [
     "multipart",
     "json",
@@ -145,7 +143,6 @@ chrono = { version = "0.4", default-features = false, features = ["std", "clock"
 # than the 0.8 line bip39 2.x still pulls in for hcfs-client/subxt-signer.
 rand = "=0.10.3"
 tauri-plugin-process = "2"
-which = "4.4"
 hostname = "0.4"
 zeroize = "1"
 chacha20poly1305 = "0.10"
@@ -557,8 +554,6 @@ drag = "=2.1.1"
 tauri-plugin-updater = { version = "2", default-features = false, features = [
     "rustls-tls",
 ] }
-# Ergonomic Error Handling
-anyhow = "1.0"
 
 [lints.clippy]
 pedantic = { level = "warn", priority = -1 }
@@ -618,10 +613,8 @@ tokio = { version = "1", features = [
     "process",
     "test-util",
 ] }
-anyhow = "1"
-aes = "0.8"
-cbc = "0.1"
-md5 = "0.7"
+# Only tests/release_lane_pins.rs parses YAML (the workflow files).
+serde_yaml = "0.9"
 reqwest = { version = "0.13.1", default-features = false, features = [
     "json",
     "rustls",

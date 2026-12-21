@@ -18,6 +18,7 @@ Conventions:
 
 ## 1. Build, install & update
 
+- [ ] `CHANGELOG.md` on `staging` has a `## [version] - date` section holding what this release ships, and `[Unreleased]` holds only what it does not (see the note at the top of that file).
 - [ ] Install from the release DMG **[mac]** / installer **[win]** / package **[linux]** on a clean machine or VM.
 - [ ] **[mac]** App launches from `/Applications` with no Gatekeeper warning (signed + notarized).
 - [ ] **[mac]** Launch the app directly from the mounted DMG (do not copy to /Applications): the "move Hippius to /Applications" translocation notice appears and persists.

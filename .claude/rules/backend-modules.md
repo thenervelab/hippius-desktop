@@ -119,3 +119,9 @@ App-scoped NetBird VPN for **VM connections only**. Embeds a NetBird **userspace
 IPC: `vpn_status` / `vpn_connect` / `vpn_disconnect` / `vpn_open_vm_connection` / `vpn_close_vm_connection` / `vpn_list_connections`. The desktop credential comes from the Hippius-backend seam (`config.rs` — `NotConfigured` until that endpoint exists; dev `HIPPIUS_NETBIRD_SETUP_KEY` env override for manual testing) and the peer name from `sync::device::get_device_name_internal`; the VPN is torn down on logout. Typed `VpnError` (`error.rs`) → `AppError::Vpn` + `NotReadyKind::VpnNotConnected`.
 
 Known limitation: `netbird-embed` 0.3 has no per-proxy stop, so `close_proxy` is best-effort until `disconnect`. See `docs/plans/2026-06-29-netbird-vpn-vm-connections.md`.
+
+## Build profile and release DevTools (`src-tauri/Cargo.toml`)
+
+- `[profile.dev] debug = false` (`[profile.test]` inherits it): no debug info in dev or test builds, to keep `target/` and CI caches small. Do not add it back. Release builds keep function symbols so `diagnostics.rs` crash reports stay readable.
+- `[lib] crate-type = ["rlib"]`: desktop only, so no unused mobile `staticlib`/`cdylib` is linked on every build.
+- Tauri's `devtools` feature is off in shipped builds (pinned by `tests/release_lane_pins.rs`). Debug builds open DevTools with `HIPPIUS_DEVTOOLS=1`; to inspect a release build, compile with `--features release-devtools` and launch with the same variable.

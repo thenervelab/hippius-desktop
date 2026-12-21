@@ -620,6 +620,10 @@ const DriveOnboarding: React.FC<DriveOnboardingProps> = ({
           there is nothing to say. */}
       <DriveStatusBanner />
 
+      {/* The page's heading for screen readers. Seen, the top bar names the
+          page; inside a drive the breadcrumb's last crumb is the heading. */}
+      <h1 className="sr-only">My Drive</h1>
+
       <div className="w-full flex flex-col gap-3 px-3">
         {/* One list for every folder on the account. */}
         <FolderList
