@@ -78,7 +78,6 @@ When you resolve a conflict in this file, check that no entry was dropped.
 - **Upload to lists drives shared with you.** Upload files and Upload folder offer the shared drives you can add to that are not synced on this computer, as uploads from a drop did before, and remember one you used last. Upload folder inside a folder takes a dropped folder like the one at a drive's top, an empty folder offers Upload folder beside Upload files, and the upload message names the drive: "Uploading 2 files to Work".
 - On Overview, pointing at a bar in the storage or uploads chart shows its count right above that bar again, with the sidebar open or collapsed, instead of near the top of the window. The filter menus on Shared, Trash and a shared drive's Added by also open under their button again.
 - **Fewer jumps and clearer errors while pages load.** If notifications cannot be read, the bell and the Notifications page keep what they showed and offer Try again, instead of saying there are none. Error cards with a Try again button no longer also say "Try again later". Shared links appear once, in their final order, rather than shuffling when folder links arrive, and say so quickly when folder links cannot be read. Trash holds the place of its retention line and search while it loads, and the email settings load at the height they end up.
-- **A support ticket that cannot be sent now says why.** If something in the text stops it, the form tells you what to change and keeps what you typed, instead of showing a page of code. Logs are still sent as a file, and tickets are sent the same way as from Hippius Drive on the web.
 - Starred shows where each item lives in a Location column with its own heading, as on drive.hippius.com.
 - **A long recording's link keeps working if you step away while it uploads.** Your computer no longer goes to sleep on its own in the middle of the upload, which used to break the link you had already copied. The screen can still turn off, and closing the lid still puts it to sleep.
 - A capture's link is never copied or opened without the part at the end that unlocks it. If that part is ever missing, the card says the link could not be made and offers to try again, instead of handing out a link that opens to "This link is incomplete".
@@ -110,7 +109,6 @@ When you resolve a conflict in this file, check that no entry was dropped.
 - Revoking a folder link right after making it now works.
 - The copy button in the Share link dialog only says the link is copied once it is.
 - **A folder named "migration" shows up as a drive.** The app used to hide any drive with that name and never start syncing it. If you added one, add it again after updating.
-- File previews are more careful: a file is only shown in the app as the type it really is, and the app's windows always stay on the app's own pages.
 - **On Windows, a Hippius window left open on screen no longer grows for days.** After six hours with no clicks or typing it refreshes itself to give its memory back, whether it sits behind your other windows or in front of a locked screen. It waits while you have a dialog open or unsent text in a box.
 - Setting an unlock password no longer stops drives from opening on this computer.
 - A recovery phrase pasted with extra spaces, line breaks or capital letters now works everywhere it is used.
@@ -137,10 +135,18 @@ When you resolve a conflict in this file, check that no entry was dropped.
 - **Try again after a failed card payment opens the card payment again.** It never pays from your account balance instead. If a payment was accepted but has not shown up yet, Try again only checks for it and never pays twice.
 - **Sharing a drive always shares the one you picked.** With two synced folders of the same name, Share and Manage access could open the other one; the Share a drive list now also says where each of the two is.
 - **Two online drives with the same name can no longer be mixed up.** If a drive that is only online has the same name as another drive, Delete, Share, Manage access and Sync now do nothing and tell you why, instead of possibly acting on the other drive.
+- **A support ticket that cannot be sent now says why.** If something in the text stops it, the form tells you what to change and keeps what you typed, instead of showing a page of code. Logs are still sent as a file, and tickets are sent the same way as from Hippius Drive on the web.
+- **Logs attach to support tickets again.** When you send a ticket with your logs, they now arrive as one text file, and if a file is refused the app tells you why.
+
+### Security
+
+- **Updated a web framework component** the app is built with to its latest patched version.
 
 ## [0.6.29] - 2026-12-17
 
-No notes were written for this release.
+### Fixed
+
+- File previews are more careful: a file is only shown in the app as the type it really is, and the app's windows always stay on the app's own pages.
 
 ## [0.6.28] - 2026-12-11
 
@@ -157,10 +163,17 @@ No notes were written for this release.
 ### Changed
 
 - **You hear that a shared drive is full before you invite someone, not after.** When a drive already has as many people as your plan allows, the Share dialog says so ("8 of 8 people, plus you") and offers to upgrade, and it won't send an invite that could not get anyone in. The Subscription Plans page now shows how many people you can share a drive with on each plan (Plus 3, Max 8, Scale 20), and marks Plus as the most popular.
+- **Plans show how many people can share a drive.** Each plan that includes sharing now says how many people one shared drive can hold.
+
+### Fixed
+
+- **File names line up.** When Trash holds only files, there is no empty gap before the names any more.
 
 ## [0.6.26] - 2026-12-09
 
-No notes were written for this release.
+### Security
+
+- **Up-to-date libraries.** The app framework, the sign-in carousel and several other libraries Hippius uses are updated to versions with security fixes. Everything works as before.
 
 ## [0.6.25] - 2026-12-08
 
@@ -194,8 +207,9 @@ No notes were written for this release.
 - **Link settings read more clearly.** Rules that are off say what that means ("Not asked", "None") instead of describing what they would do, and the Allow list and Expiry show their value without an On or Off beside it.
 - **Link settings open in the Insights panel itself.** The gear slides Link settings in over the panel, for file and folder links alike, with a back arrow that returns you to the same tab and place. The Allow list and NDA open a step further in, Escape goes back one step, and closing the panel and opening it again for the same link brings you back where you were.
 - **Links per person show how to upgrade on the free plan.** Links per person come with paid Drive plans, so on the free plan the box for adding people is replaced by an upgrade card, and any links already made stay listed to copy or turn off.
-- **A recording's link is copied the moment you stop recording.** You can paste it in chat straight away while the recording finishes uploading, and the chat shows its preview picture right away; the card shows how far the upload has got, and if the upload fails the card and the notification tell you the copied link won't open, and the card offers Retry. Long recordings also upload faster.
 - **Word, PowerPoint and web page previews work better.** Word previews show which page you are on and fit the window, numbered lists, drawings and slide pictures show correctly, links open in your browser from a Links button, and Escape and the arrow keys keep working after you click inside a preview.
+- **Apple comes first** among the sign-in options.
+- **The app is about 7 MB smaller.**
 
 ### Removed
 
@@ -220,6 +234,8 @@ No notes were written for this release.
 - **"Show in folder" in the sync queue opens the right place.** A screenshot or recording opens on the Captures page with it pointed out, instead of an empty folder in My Drive; a file in a paused drive or a shared folder opens where it really is.
 - **A recording's card finishes as soon as its link is ready.** When your captures folder is inside a synced drive, the card no longer shows the copy saved to your drive as a second upload; that copy carries on in the sync queue.
 - **A recording's card shows one upload, its link's.** Once the link is ready the card says it was copied and closes as usual, also when your captures go to a drive that isn't synced on this computer, where it used to start uploading again from 0. An info icon on the card explains that the link has its own encrypted copy and a backup goes to your Drive, and the upload list shows that backup as "Backing up to Drive", then "Backed up to Drive". If the backup fails, it says "Couldn't back up to Drive", the card or a notification tells you, and Retry sends it again.
+- **Renaming a folder to a name with an accent works on a Mac.**
+- **A link whose upload fails says so,** and offers Retry to make a new one.
 
 ### Security
 
@@ -248,6 +264,7 @@ No notes were written for this release.
 - **Updates finish on their own.** After an update installs, Hippius restarts by itself, and only asks first if a recording or upload is in progress.
 - **A recording's link is ready sooner, and the card shows how long is left.** When you stop a recording, its share link is now made before the file goes into your drive, so the two no longer compete for your connection, and the link is copied the moment it exists. While it is made, the capture card shows how far the link has got and roughly how much time is left, instead of "Creating link…".
 - **A clearer Free plan watermark.** Free plan screenshots and recordings now carry a small dark pill reading "Recorded with Hippius" with the Hippius logo, so it is easy to read on light screens as well as dark ones. It sits in the same corner as before.
+- **A recording's link is copied the moment you stop recording.** You can paste it in chat straight away while the recording finishes uploading, and the chat shows its preview picture right away; the card shows how far the upload has got, and if the upload fails the card and the notification tell you the copied link won't open, and the card offers Retry. Long recordings also upload faster.
 
 ### Fixed
 
@@ -296,7 +313,9 @@ No notes were written for this release.
 
 ## [0.6.22] - 2026-11-13
 
-No notes were written for this release.
+### Changed
+
+- **Move to… is easier to use.** The window is wider, so file and folder names fit, and it reads clearly in light and dark mode. The path is at the top, with a Back button once you're inside a folder and New folder beside it. Cancel sits next to Move to, and when a folder can't take the move, the reason appears beside the buttons.
 
 ## [0.6.21] - 2026-11-13
 
@@ -309,6 +328,7 @@ No notes were written for this release.
 - **Turn off downloads on a share link.** Insights' Link settings has an Allow download switch for each file link. Turn it off and the link's page hides its download button, so people view the file without a one-click download. It only discourages saving: anyone with the link can still keep what they see. Turning it off comes with paid Drive plans, and on the free plan the switch shows an upgrade prompt instead. It appears once Hippius offers it for your account.
 - **Move files and folders within a drive.** Choose Move to… from a file or folder's menu, the right-click menu or the selection bar, pick a folder (or make a new one) and press Move to. The Move to… window shows where you are with a Back button, and New folder sits beside it. Or drag files onto a folder, an open folder's rows or a folder in the path at the top. Cmd-click (Ctrl-click on Windows and Linux) and Shift-click pick several files at once. Moved files are not uploaded again, the message after a move has Undo, and when a file of the same name is already there you choose Keep both, Replace or Skip.
 - **Insights for every file, not just captures.** Any file in any drive now has "View insights" in its menu. A file without a share link opens Insights with a "Create link" button: press it and the link is made and copied, with views, comments and reactions counted where your plan includes them. Insights says beforehand exactly what the new link will count.
+- **A note when a video plays without its sound.** If a video's audio can't be played on your computer, the viewer says so instead of staying silent.
 
 ### Changed
 
@@ -317,6 +337,9 @@ No notes were written for this release.
 - **Shared Links shows a page at a time.** Active links and History each show 10 rows per page with a pager underneath, the same as Shared Drives, and sorting goes back to the first page. A link the Drive points you to opens on the page it sits on.
 - **One "Secure link" section in the share dialog.** Who can open the link, its password, how long it lasts and "Email me when a link is first opened" now sit together when you share a file or folder. Once the link is made you can change how long it lasts right there, without going to Shared Links.
 - **Insights start on for PDF, Word and PowerPoint links on paid plans.** A new share link for a .pdf, .docx or .pptx file now starts with Insights on, the way screenshots and recordings do, so you see who opened it without turning anything on. Comments and reactions stay off, you can still turn Insights off before or after sharing, and links on the free plan are unchanged.
+- **Forgot your password? shows the way back for your account.** Signed in with Google or GitHub, it offers your recovery seed. Signed in with an access key, it offers to set a new password with your access key, or to sign in with it instead.
+- **One name for the 12 words.** Settings, onboarding, recovery and the sync banner now call them your recovery seed, or your access key if you sign in with one, instead of a "mnemonic seed" or "passphrase".
+- **Change Unlock Password keeps what you typed** after a wrong current password, instead of clearing it.
 
 ### Fixed
 
@@ -329,6 +352,7 @@ No notes were written for this release.
 ### Security
 
 - **A damaged Word, Excel or PowerPoint file can no longer freeze Hippius.** Previews now check these files before opening them, and one that is broken or built to overload the viewer shows a Download button instead.
+- **A compression library Hippius uses is updated.** It fixes security issues reported in it.
 
 ## [0.6.20] - 2026-11-06
 
