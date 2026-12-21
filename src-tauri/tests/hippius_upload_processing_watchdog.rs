@@ -1,5 +1,4 @@
-//! Regression pins for the upload-processing **banner watchdog** —
-//! Task 4.2 of `docs/plans/2026-05-13-sync-402-data-integrity.md`.
+//! Regression pins for the upload-processing **banner watchdog**.
 //!
 //! # What this suite covers
 //!

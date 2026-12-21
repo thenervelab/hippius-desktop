@@ -1,14 +1,14 @@
-//! Subscribe and Cancel Subscription, from the billing API's answer to the
-//! exact IPC payload the plan screens receive.
+//! Subscribe and the customer portal, from the billing API's answer to the
+//! exact IPC payload the billing screens receive.
 //!
 //! Drives the REAL command bodies (`create_subscription_with`,
 //! `get_customer_portal_url_with`) through the real `ApiClient` against a
 //! stand-in billing API, and serialises what each returns the way Tauri does.
 //! Those payloads must equal the shared fixture
 //! `app/components/page-sections/billing/__tests__/fixtures/billingPaymentIpc.json`,
-//! which the frontend journey (`billingPaymentJourney.test.tsx`) feeds to the
-//! real Subscription Plans screen and Cancel dialog. So a change to what Rust
-//! sends fails here, and a change to what the screens do with it fails there.
+//! which the frontend journeys (`autoTopUpJourney.test.tsx`, `TopUpDialog.test.tsx`)
+//! feed to the real billing screens. So a change to what Rust sends fails here,
+//! and a change to what the screens do with it fails there.
 
 use axum::extract::State;
 use axum::http::StatusCode;

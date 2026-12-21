@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   filterCriteriaAreActive,
-  isDriveFolderListView,
   isNestedFolderView,
   shouldHintSearchTermTooShort,
   shouldUseDriveScopedSearch,
@@ -162,32 +161,5 @@ describe("isNestedFolderView", () => {
       isNestedFolderView({ folderName: null, subFolderPath: "Documents" }),
     ).toBe(false);
     expect(isNestedFolderView({ folderName: "", subFolderPath: "" })).toBe(false);
-  });
-});
-
-describe("isDriveFolderListView", () => {
-  const view = (over: Partial<Parameters<typeof isDriveFolderListView>[0]> = {}) =>
-    isDriveFolderListView({
-      isOnLocalView: true,
-      isNested: false,
-      ...over,
-    });
-
-  it("is the drive root, where the plan card belongs", () => {
-    expect(view()).toBe(true);
-  });
-
-  // The regression this exists for. Opening a synced drive from the folder
-  // list clears `isOnLocalView` and changes no URL, so a check that only
-  // looked for nested URL params reported the folder list while the drive's
-  // contents were on screen, and the plan card stayed up one level in.
-  it("is false inside a drive, even though the URL never changed", () => {
-    expect(view({ isOnLocalView: false, isNested: false })).toBe(false);
-  });
-
-  // A link opened straight into a subfolder arrives with `isOnLocalView`
-  // still at its initial true, so the nested flag has to be consulted too.
-  it("is false for a link opened straight into a subfolder", () => {
-    expect(view({ isOnLocalView: true, isNested: true })).toBe(false);
   });
 });
