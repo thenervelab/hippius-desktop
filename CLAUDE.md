@@ -19,7 +19,7 @@ Hippius Desktop is a Tauri 2.0 application combining a Next.js 15 frontend with 
 - Put business logic in Rust (`src-tauri/`) and interface with the frontend (`app/`), not the other way round.
 - Every change needs tests. Do not add dummy tests that will never identify a real issue.
 - Document non-obvious code where you change it.
-- When a change is user-visible, add a one-line entry to the `[Unreleased]` section of `CHANGELOG.md` **in the same PR**. That file is read by non-engineers (marketing writes release announcements from it), so describe the outcome, not the mechanism — "uploads are faster on slow connections", never "parallel chunk uploads with per-chunk retry". Internal refactors, dependency bumps with no user-visible effect, and test-only changes get no entry. On release, rename `[Unreleased]` to the version + date and open a fresh `[Unreleased]` above it.
+- When a change is user-visible, add a one-line entry to the `[Unreleased]` section of `CHANGELOG.md` **in the same PR**. That file is read by non-engineers (marketing writes release announcements from it), so describe the outcome, not the mechanism — "uploads are faster on slow connections", never "parallel chunk uploads with per-chunk retry". Internal refactors, dependency bumps with no user-visible effect, and test-only changes get no entry. On release, move the shipped entries from `[Unreleased]` into a new `## [version] - date` section, in a PR into `staging`: done only on `main`, the next promotion overwrites it. After resolving a conflict in `CHANGELOG.md`, check no entry was dropped.
 
 ### Where new knowledge goes
 
