@@ -123,6 +123,15 @@ describe("TrashView", () => {
     expect(store.get(dashboardPageHeaderAtom).mainText).toBe("Trash");
   });
 
+  // The info icon beside the name quotes the server's number, never a guess.
+  it("explains the page with the server's own number of days", async () => {
+    listing.retentionDays = 14;
+    const { store } = renderView();
+    const said = () => store.get(dashboardPageHeaderAtom).info?.text;
+    expect(said()).not.toMatch(/days/);
+    await waitFor(() => expect(said()).toContain("after 14 days"));
+  });
+
   it("says Trash is empty, with no Empty Trash and no filters", async () => {
     listing.items = [];
     renderView();
