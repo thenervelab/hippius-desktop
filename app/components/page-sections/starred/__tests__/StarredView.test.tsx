@@ -39,15 +39,6 @@ vi.mock("@/components/page-sections/drive/DriveContainer", async () => {
     },
   };
 });
-vi.mock("@/components/ui/page-header", () => ({
-  default: ({ title, subtitle, actions }: { title: string; subtitle?: string; actions?: React.ReactNode }) => (
-    <header>
-      <h1>{title}</h1>
-      <p>{subtitle}</p>
-      {actions}
-    </header>
-  ),
-}));
 vi.mock("sonner", () => ({
   toast: { loading: vi.fn(() => "t"), success: vi.fn(), warning: vi.fn(), error: vi.fn(), dismiss: vi.fn() },
 }));
@@ -166,7 +157,6 @@ describe("StarredView", () => {
   it("says what goes here when nothing is starred", async () => {
     renderView();
     expect(screen.getByRole("heading", { name: "Starred" })).toBeTruthy();
-    expect(screen.getByText("Files, folders and drives you starred")).toBeTruthy();
     expect(await screen.findByText("No starred items yet")).toBeTruthy();
     expect(screen.getByText("Star files, folders and drives to find them here.")).toBeTruthy();
   });

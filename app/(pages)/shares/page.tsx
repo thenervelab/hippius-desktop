@@ -28,6 +28,7 @@ import { toast } from "sonner";
 import { openUrl } from "@tauri-apps/plugin-opener";
 
 import DashboardTitleWrapper from "@/components/dashboard-title-wrapper";
+import { PAGE_INFO } from "@/components/dashboard-title-wrapper/pageInfo";
 import { AbstractIconWrapper, Icons } from "@/components/ui";
 import MiddleTruncatedName from "@/components/ui/MiddleTruncatedName";
 import NoEntriesFound from "@/components/ui/NoEntriesFound";
@@ -396,8 +397,9 @@ function MySharesContent() {
   };
 
   return (
-    <DashboardTitleWrapper mainText="Shared Links">
+    <DashboardTitleWrapper mainText="Shared Links" info={PAGE_INFO.sharedLinks}>
       <div className="flex flex-col px-4 pb-6">
+        <h1 className="sr-only">Shared Links</h1>
         <button
           onClick={() => router.push("/files")}
           className="mt-3 mb-4 flex items-center gap-2 font-semibold text-base text-grey-10 dark:text-grey-light-100 hover:text-primary-50 transition-colors rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-50 focus-visible:ring-offset-2 w-fit"

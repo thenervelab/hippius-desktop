@@ -13,7 +13,7 @@ const PLANS_DOCS_URL = "https://docs.hippius.com/use/desktop/billing";
 /** The subscriptions page. */
 export default function DrivePlans() {
   return (
-    <DashboardTitleWrapper mainText="Subscription Plans">
+    <DashboardTitleWrapper mainText="Subscription Plans" info={null}>
       <div className="flex flex-col px-4 pb-6">
         {/* Same header as home/Billing — title + info, and the identical
             plan-chip + "+ Top up Credits" cell on the right. The page is

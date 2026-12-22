@@ -49,7 +49,7 @@ describe("the home page's width", () => {
   it("does not cap the whole page column", () => {
     const wrapper = page.slice(
       page.indexOf("<DashboardTitleWrapper"),
-      page.indexOf("<PageHeader"),
+      page.indexOf("<NoStoragePlanBanner"),
     );
     expect(wrapper).not.toMatch(/max-w-\[/);
     expect(wrapper).not.toContain("mx-auto");

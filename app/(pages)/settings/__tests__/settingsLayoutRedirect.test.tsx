@@ -4,6 +4,7 @@ import { Provider, createStore } from "jotai";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { dashboardPageHeaderAtom } from "@/components/dashboard-title-wrapper/dashboardAtoms";
+import { PAGE_INFO } from "@/components/dashboard-title-wrapper/pageInfo";
 
 const nav = vi.hoisted(() => ({ replace: vi.fn(), search: "" }));
 vi.mock("next/navigation", () => ({
@@ -58,6 +59,6 @@ describe("a section still in Settings", () => {
     expect(nav.replace).not.toHaveBeenCalled();
     expect(screen.getByTestId("settings-sidebar")).toBeInTheDocument();
     expect(screen.getByTestId("settings-page")).toBeInTheDocument();
-    expect(store.get(dashboardPageHeaderAtom).mainText).toBe("Settings");
+    expect(store.get(dashboardPageHeaderAtom)).toMatchObject({ mainText: "Settings", info: PAGE_INFO.settings });
   });
 });

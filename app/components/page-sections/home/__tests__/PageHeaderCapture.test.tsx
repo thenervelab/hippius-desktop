@@ -16,7 +16,7 @@ import PageHeader from "../PageHeader";
 describe("the shared home header", () => {
   // Overview offers Capture in its Recent Files toolbar beside Folder and
   // File (recentFilesCapture.test.tsx); one up here too would show it twice,
-  // and Billing, Referrals and Plans share this header.
+  // and Referrals and Plans share this header.
   it("never offers Capture itself", () => {
     render(<PageHeader showPlanCard={false} />);
     expect(screen.queryByRole("button", { name: "Capture" })).toBeNull();

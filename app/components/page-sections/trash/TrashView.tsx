@@ -14,7 +14,8 @@ import { ChevronDown, ChevronRight, MoreVertical, RotateCcw, Trash2 } from "luci
 import { toast } from "sonner";
 
 import DashboardTitleWrapper from "@/components/dashboard-title-wrapper";
-import PageHeader from "@/components/ui/page-header";
+import { trashInfo } from "@/components/dashboard-title-wrapper/pageInfo";
+import PageTop from "@/components/ui/page-top";
 import { Button } from "@/components/ui/button";
 import { FilterPillSelect } from "@/components/ui/filter-pill";
 import { SearchInput } from "@/components/ui/search-input";
@@ -452,10 +453,9 @@ export default function TrashView() {
   });
 
   const header = (
-    <PageHeader
-      hideStats
+    <PageTop
       title={TRASH_TITLE}
-      className="!shadow-none"
+      className="px-4"
       actions={
         <>
           <SearchInput
@@ -492,7 +492,7 @@ export default function TrashView() {
   // The top bar names the page, as on My Drive and Starred; without it the
   // bar kept the default "Welcome to Hippius Drive".
   return (
-    <DashboardTitleWrapper mainText={TRASH_TITLE}>
+    <DashboardTitleWrapper mainText={TRASH_TITLE} info={trashInfo(listing ? retention : null)}>
       <div className="flex min-w-0 flex-col">
         {header}
         <div className={cn("flex flex-col gap-3 px-4", selectedRows.length > 0 ? "pb-28" : "pb-8")}>

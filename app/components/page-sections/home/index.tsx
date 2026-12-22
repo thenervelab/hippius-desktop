@@ -5,7 +5,7 @@ import {
   isViewingRecentFilesAtom,
 } from "@/app/components/sidebar/sideBarAtoms";
 import DashboardTitleWrapper from "@/components/dashboard-title-wrapper";
-import PageHeader from "./PageHeader";
+import { PAGE_INFO } from "@/components/dashboard-title-wrapper/pageInfo";
 import StorageOverviewCard from "./storage-overview";
 import DriveBreakdownCard from "./breakdown/DriveBreakdownCard";
 import NoStoragePlanBanner from "./NoStoragePlanBanner";
@@ -27,14 +27,15 @@ const Home: React.FC = () => {
 
   return (
     <>
-      <DashboardTitleWrapper mainText="Overview">
+      <DashboardTitleWrapper mainText="Overview" info={PAGE_INFO.overview}>
         <div className="px-3">
-          {/* No plan card up here: the Storage and Plan cards immediately
-              below already carry the plan, the usage and Manage/Upgrade,
-              with the room to show them properly. Capture sits in the
-              Recent Files toolbar beside Folder and File, as it does in a
-              drive's toolbar, not up here on its own. */}
-          <PageHeader showPlanCard={false} />
+          {/* No title or subtitle of its own: the top bar names the page, as
+              on every other page. No plan card up here either: the storage
+              card immediately below already carries the plan, the usage and
+              Manage/Upgrade, with the room to show them properly. Capture
+              sits in the Recent Files toolbar beside Folder and File, as it
+              does in a drive's toolbar, not up here on its own. */}
+          <h1 className="sr-only">Overview</h1>
           <div className="mt-3">
             {/* Above the pair, not inside either one: it is about both
                 of them, and it is the only thing on the page worth

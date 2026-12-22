@@ -28,14 +28,11 @@ vi.mock("@radix-ui/react-tooltip", () => ({
 vi.mock("../BillingSections", () => ({
   default: () => <div data-testid="billing-sections" />,
 }));
-// The header's plan cells read plan data, with their own tests.
-vi.mock("@/components/ui/plan-chip", () => ({ default: () => <div data-testid="plan-chip" /> }));
-vi.mock("@/components/ui/plan-chip/PlanActionButton", () => ({ default: () => null }));
-vi.mock("@/components/ui/plan-chip/usePlanActionView", () => ({ usePlanActionView: () => null }));
 
-import Billing, { BILLING_DOCS_URL } from "..";
-
-const SUBTITLE = "Your plan, your account balance, and everything you have been charged for.";
+import Billing from "..";
+import { BILLING_DOCS_URL } from "../billingDocs";
+import PaymentGuide from "../PaymentGuide";
+import { PAGE_INFO } from "@/components/dashboard-title-wrapper/pageInfo";
 
 function renderPage() {
   const store = createStore();
@@ -65,30 +62,30 @@ describe("the Plans & Billing page", () => {
     expect(store.get(dashboardPageHeaderAtom).mainText).not.toBe("Plans & Billing");
   });
 
-  it("carries the heading, the subtitle and the billing body", () => {
-    renderPage();
-    expect(screen.getByText("Plans & Billing")).toBeInTheDocument();
-    expect(screen.getByText(SUBTITLE)).toBeInTheDocument();
+  // The top bar says the name and what the page is, so the page starts with
+  // the billing itself.
+  it("draws no title or subtitle over the billing body", () => {
+    const { store } = renderPage();
+    expect(store.get(dashboardPageHeaderAtom).info).toEqual(PAGE_INFO.billing);
+    expect(screen.getByRole("heading", { name: "Plans & Billing" })).toHaveClass("sr-only");
+    expect(screen.queryByText(PAGE_INFO.billing.text)).toBeNull();
     expect(screen.getByTestId("billing-sections")).toBeInTheDocument();
-  });
-
-  // The balance and next charge cards right below already state the plan
-  // and the balance; the header's plan card would say it a third time.
-  it("draws no plan card in its header", () => {
-    renderPage();
-    expect(screen.queryByTestId("plan-chip")).toBeNull();
   });
 });
 
-/**
- * The tooltip falls back to nothing here: it is a guide of its own. With no
- * tooltip of its own the hint behind the icon was the subtitle again.
- */
-describe("the Plans & Billing tooltip is a guide, not the subtitle again", () => {
+/** The guide behind the icon beside the plans. */
+describe("the ways to pay for a plan", () => {
+  const renderGuide = () => render(<PaymentGuide />);
   const tooltip = () => screen.getByTestId("tooltip");
 
+  // It is about the plans, so it stands in their card's head.
+  it("stands beside the plans", () => {
+    const plans = readFileSync(resolve(process.cwd(), "app/components/page-sections/drive-plans/DrivePlansSection.tsx"), "utf8");
+    expect(plans).toMatch(/Subscription plans\s*<\/p>\s*<PaymentGuide \/>/);
+  });
+
   it("explains both ways to pay: by card, or from the account balance", () => {
-    renderPage();
+    renderGuide();
     expect(tooltip()).toHaveTextContent("Two ways to pay for a storage plan");
     expect(tooltip()).toHaveTextContent(/By card:/);
     expect(tooltip()).toHaveTextContent(/From your account balance:/);
@@ -97,29 +94,23 @@ describe("the Plans & Billing tooltip is a guide, not the subtitle again", () =>
 
   // The balance is the account balance, in dollars, as on the console and
   // the balance card: "credits" asked the reader to learn an exchange rate.
-  it("never speaks of credits, in the guide or the subtitle", () => {
-    renderPage();
+  it("never speaks of credits, in the guide or the page's info", () => {
+    renderGuide();
     expect(tooltip().textContent).not.toMatch(/credit/i);
-    expect(SUBTITLE).not.toMatch(/credit/i);
-    expect(screen.getByText(SUBTITLE)).toBeInTheDocument();
-  });
-
-  it("does not repeat the subtitle", () => {
-    renderPage();
-    expect(tooltip()).not.toHaveTextContent(SUBTITLE);
+    expect(PAGE_INFO.billing.text).not.toMatch(/credit/i);
   });
 
   // Plain punctuation: the tooltip is a short guide, and em dashes read as
   // an aside inside instructions.
   it("uses no em dashes", () => {
-    renderPage();
+    renderGuide();
     expect(tooltip().textContent).not.toContain("—");
   });
 
   // Documentation opens in the user's browser through Tauri, never in the
   // app webview.
   it("links to the desktop billing docs, opened outside the app", () => {
-    renderPage();
+    renderGuide();
     fireEvent.click(screen.getByRole("button", { name: "Learn More" }));
     expect(openUrlMock).toHaveBeenCalledWith(BILLING_DOCS_URL);
     expect(BILLING_DOCS_URL).toBe("https://docs.hippius.com/use/desktop/billing");

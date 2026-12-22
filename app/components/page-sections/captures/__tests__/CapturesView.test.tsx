@@ -11,16 +11,6 @@ const tauri = await vi.hoisted(async () => {
 vi.mock("@tauri-apps/api/core", () => tauri.core);
 vi.mock("@tauri-apps/api/event", () => tauri.event);
 vi.mock("@/app/lib/wallet-auth-context", () => ({ useWalletAuth: () => ({ polkadotAddress: "5Alice" }) }));
-// The global header reads plan state; it has its own tests.
-vi.mock("@/components/ui/page-header", () => ({
-  default: ({ title, subtitle, actions }: { title: string; subtitle?: string; actions?: React.ReactNode }) => (
-    <header data-testid="page-header">
-      <h1>{title}</h1>
-      <p>{subtitle}</p>
-      {actions}
-    </header>
-  ),
-}));
 // Capture's own buttons are pinned by CaptureButtons.test.tsx; here only
 // where they appear matters.
 vi.mock("@/app/components/capture/CaptureButtons", () => ({
@@ -117,8 +107,8 @@ describe("the Captures page", () => {
     expect(drive).toHaveAttribute("data-remote", "false");
     expect(within(drive).getByTestId("captures-empty")).toBeInTheDocument();
     // Record and Screenshot live in the drive's own toolbar, as on every
-    // drive, so the page header does not repeat them.
-    expect(within(screen.getByTestId("page-header")).queryByTestId("capture-buttons")).toBeNull();
+    // drive, so the top of the page does not repeat them.
+    expect(within(drive).getAllByTestId("capture-buttons")).toEqual(screen.getAllByTestId("capture-buttons"));
   });
 
   // Captures kept in a folder the user picked inside one of their synced
@@ -147,7 +137,7 @@ describe("the Captures page", () => {
     expect(within(drive).getByTestId("captures-empty")).toBeInTheDocument();
     expect(screen.queryByTestId("captures-in-folder")).toBeNull();
     // Record and Screenshot are in the drive's toolbar, as for a drive of its own.
-    expect(within(screen.getByTestId("page-header")).queryByTestId("capture-buttons")).toBeNull();
+    expect(within(drive).getAllByTestId("capture-buttons")).toEqual(screen.getAllByTestId("capture-buttons"));
   });
 
   it("browses a captures drive that is not synced here from the server", async () => {

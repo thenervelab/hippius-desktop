@@ -34,14 +34,6 @@ vi.mock("@/app/lib/wallet-auth-context", () => ({ useWalletAuth: () => ({ polkad
 vi.mock("@/lib/wallet-auth-context", () => ({ useWalletAuth: () => ({ polkadotAddress: "5Me" }) }));
 const push = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push, replace: vi.fn() }) }));
-vi.mock("@/components/ui/page-header", () => ({
-  default: ({ title, actions }: { title: string; actions?: React.ReactNode }) => (
-    <header>
-      <h1>{title}</h1>
-      {actions}
-    </header>
-  ),
-}));
 vi.mock("sonner", () => ({
   toast: { loading: vi.fn(() => "t"), success: vi.fn(), warning: vi.fn(), error: vi.fn(), dismiss: vi.fn() },
 }));

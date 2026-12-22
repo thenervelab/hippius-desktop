@@ -5,7 +5,8 @@ import { useSetAtom } from "jotai";
 import { Camera, HardDrive } from "lucide-react";
 
 import DashboardTitleWrapper from "@/components/dashboard-title-wrapper";
-import PageHeader from "@/components/ui/page-header";
+import { PAGE_INFO } from "@/components/dashboard-title-wrapper/pageInfo";
+import PageTop from "@/components/ui/page-top";
 import { Button } from "@/components/ui/button";
 import CaptureButtons from "@/app/components/capture/CaptureButtons";
 import DriveContainer from "@/app/components/page-sections/drive/DriveContainer";
@@ -32,7 +33,6 @@ const NOTE = cn(
 );
 
 export const CAPTURES_TITLE = "Captures";
-const SUBTITLE = "Your screenshots and recordings, in a drive of their own.";
 
 /**
  * The sidebar's Captures: the captures drive, shown by the Drive page's own
@@ -83,12 +83,9 @@ export default function CapturesView() {
   // The top bar names the page, as on My Drive and Starred; without it the
   // bar kept the default "Welcome to Hippius Drive".
   return (
-    <DashboardTitleWrapper mainText={CAPTURES_TITLE}>
-      <PageHeader
+    <DashboardTitleWrapper mainText={CAPTURES_TITLE} info={PAGE_INFO.captures}>
+      <PageTop
         title={CAPTURES_TITLE}
-        subtitle={SUBTITLE}
-        hideStats
-        className="!shadow-none"
         // In the drive, Record and Screenshot sit in its own toolbar, as on
         // every drive; before it exists they are here and in the card.
         actions={route ? null : <CaptureButtons />}
