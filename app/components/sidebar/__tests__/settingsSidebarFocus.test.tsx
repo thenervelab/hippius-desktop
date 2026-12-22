@@ -27,6 +27,8 @@ it("puts the focus on Back only for someone who came by the keyboard", () => {
   fireEvent.keyDown(document.body, { key: "Enter" });
   const second = open();
   expect(screen.getByRole("button", { name: "Back" })).toHaveFocus();
+  // Inside the button: the sidebar clips at its top edge.
+  expect(screen.getByRole("button", { name: "Back" })).toHaveClass("focus-visible:ring-inset");
   second.unmount();
 
   fireEvent.pointerDown(document.body);

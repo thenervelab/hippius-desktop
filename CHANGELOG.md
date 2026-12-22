@@ -73,6 +73,7 @@ When you resolve a conflict in this file, check that no entry was dropped.
 
 ### Fixed
 
+- **The outline around "+ New" is no longer cut off.** Moving to it with the keyboard draws a complete outline, on Back in Settings too, and picking something from its menu with the mouse no longer leaves an outline behind.
 - The links to the guide in the unlock password and encryption setup windows work again, instead of opening a page that no longer exists.
 - **Photos attach to support tickets again.** A photo over 1 MB is made smaller before it is sent, and a file that could not be attached now stays in the reply with the reason and Try again, instead of disappearing.
 - **Sync a folder ends the same way from everywhere.** Once the folder is added you stay where you are, the new drive's row shows it syncing, and Open in the message takes you into it. A folder you picked before cancelling the drive password setup is no longer still picked the next time, a folder dropped on the tray popover no longer lands in the open dialog, and the folder picker is titled "Choose a folder to sync".
