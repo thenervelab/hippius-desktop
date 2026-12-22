@@ -27,6 +27,8 @@ Path aliases (tsconfig.json): `@/components/*` → `app/components/*`, `@/lib/*`
 
 **Every page names itself once, in the top bar** (`DashboardTitleWrapper` → `TopBarTitle`), and draws no title or subtitle in its body; its heading for screen readers is `sr-only` (inside a drive, the breadcrumb's last crumb is the `h1`). The two in-page headers, `ui/page-header` and `home/PageHeader`, are left only on pages behind flags that are off (VM, Referrals), because a page with its own big title and subtitle looks unlike every other page. Pinned by `top-bar/__tests__/pageTitleInTopBar.test.ts`, which also fails when one of those flags is turned on.
 
+**The page's info icon is beside its name in the top bar**, on every page, as on Drive web (`PageTitleWithInfo`), never in the page or on a panel's head. Its words are in one list, `dashboard-title-wrapper/pageInfo.ts`; `DashboardTitleWrapper` requires `info`, so a page cannot be left without one (`null` only for the flagged-off VM and Referrals pages). Use Drive web's sentence only where it is true of this app, and give a "Learn more" only to a slug the docs have. Trash's quotes the server's retention, never a default. Pinned by `TopBarTitle.test.tsx`, `pageInfo.test.tsx` and `pageTitleInTopBar.test.ts`.
+
 ## Theme selection (System/Light/Dark)
 
 Tailwind runs `darkMode: "selector"` — `dark:` variants apply under the `.dark` class on `<html>`, **NOT** the OS media query.

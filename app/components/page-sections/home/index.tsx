@@ -1,4 +1,5 @@
 import DashboardTitleWrapper from "@/components/dashboard-title-wrapper";
+import { PAGE_INFO } from "@/components/dashboard-title-wrapper/pageInfo";
 import StorageOverviewCard from "./storage-overview";
 import UploadSources from "./UploadSources";
 import NoStoragePlanBanner from "./NoStoragePlanBanner";
@@ -10,7 +11,7 @@ const Home: React.FC = () => {
   useOverviewRefresh();
   return (
     <>
-      <DashboardTitleWrapper mainText="Overview">
+      <DashboardTitleWrapper mainText="Overview" info={PAGE_INFO.overview}>
         <div className="px-3">
           {/* No title or subtitle of its own: the top bar names the page, as
               on every other page. The plan, the usage and Manage/Upgrade are

@@ -3,6 +3,7 @@
 import React from "react";
 
 import DashboardTitleWrapper from "@/components/dashboard-title-wrapper";
+import { PAGE_INFO } from "@/components/dashboard-title-wrapper/pageInfo";
 import BillingSections from "./BillingSections";
 
 /** The page's name, in the top bar, as in the sidebar. */
@@ -16,7 +17,7 @@ export const BILLING_PAGE_TITLE = "Storage & Plan";
  */
 export default function Billing() {
   return (
-    <DashboardTitleWrapper mainText={BILLING_PAGE_TITLE}>
+    <DashboardTitleWrapper mainText={BILLING_PAGE_TITLE} info={PAGE_INFO.storagePlan}>
       <div className="flex flex-col px-3 pb-10">
         <h1 className="sr-only">{BILLING_PAGE_TITLE}</h1>
         <BillingSections />

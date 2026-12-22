@@ -3,6 +3,7 @@
 import { FC, useEffect } from "react";
 import { useSetAtom } from "jotai";
 import DashboardTitleWrapper from "@/components/dashboard-title-wrapper";
+import { PAGE_INFO } from "@/components/dashboard-title-wrapper/pageInfo";
 import StarredView, { STARRED_TITLE } from "@/components/page-sections/starred/StarredView";
 import { fileDetailsPanelAtom } from "@/app/lib/global-atoms/fileDetailsAtoms";
 
@@ -17,7 +18,7 @@ const StarredPage: FC = () => {
   useEffect(() => () => setFileDetails(null), [setFileDetails]);
   // The top bar names the page, as on My Drive and Overview.
   return (
-    <DashboardTitleWrapper mainText={STARRED_TITLE}>
+    <DashboardTitleWrapper mainText={STARRED_TITLE} info={PAGE_INFO.starred}>
       <StarredView />
     </DashboardTitleWrapper>
   );

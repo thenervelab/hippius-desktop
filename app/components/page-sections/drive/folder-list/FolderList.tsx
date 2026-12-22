@@ -36,8 +36,6 @@ export interface FolderListProps {
   isLoading?: boolean;
   /** Card heading. */
   label?: string;
-  /** An info button beside the heading. */
-  labelInfo?: React.ReactNode;
   /** Rendered to the right of the heading (e.g. the Sync a folder button). */
   headerAction?: React.ReactNode;
   /** Opening a folder — a click anywhere on the row that is not the menu. */
@@ -107,7 +105,6 @@ const FolderList: React.FC<FolderListProps> = ({
   rows,
   isLoading = false,
   label = "Your folders",
-  labelInfo,
   headerAction,
   onOpenRow,
   buildActions,
@@ -268,7 +265,6 @@ const FolderList: React.FC<FolderListProps> = ({
     <DriveListCard
       label={label}
       icon={<Icons.Folder className="size-[18px]" />}
-      info={labelInfo}
       headerAction={headerAction}
     >
       {body}

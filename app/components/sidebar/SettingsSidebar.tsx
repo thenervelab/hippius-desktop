@@ -83,9 +83,10 @@ const SettingsSidebar: React.FC = () => {
           onClick={goBack}
           className={cn(
             // Glass in every state, not only on hover: it is the way out. The
-            // size and place of "+ New", so the swap only changes the words.
+            // size and place of "+ New", so the swap only changes the words,
+            // and its ring is inside for the same reason: the top is clipped.
             "flex h-10 w-full items-center gap-1.5 rounded-xl border border-white/60 bg-white/60 px-[9px] text-left text-[16px] font-medium leading-5 tracking-[-0.32px] text-drive-text shadow-bevel backdrop-blur-drive transition-colors",
-            "hover:bg-white/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent",
+            "hover:bg-white/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-drive-accent",
             "dark:border-white/10 dark:bg-white/10 dark:hover:bg-white/15",
           )}
         >
