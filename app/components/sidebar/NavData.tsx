@@ -1,8 +1,8 @@
 import { Icons } from "@/components/ui";
 import {
   Camera,
+  Cloud,
   CreditCard,
-  HardDrive,
   MessagesSquare,
   Settings2,
   Share2Icon,
@@ -27,7 +27,11 @@ export interface NavItemData {
   label: string;
   path: string;
   icon: React.ReactNode;
-  /** Drawn instead of `icon` while this is the page you are on (Starred's filled star). */
+  /**
+   * Drawn instead of `icon` while this is the page you are on: My Drive's
+   * cloud and Starred's star, filled. Only for an icon that is one closed
+   * shape, as a fill hides the lines in others.
+   */
   activeIcon?: React.ReactNode;
   isActive?: boolean;
   /** Other routes that keep this item selected (Shared stays on for the links page). */
@@ -85,7 +89,9 @@ export const navSections: NavSection[] = [
         // "My" only because Shared exists beside it.
         label: "My Drive",
         path: "/files",
-        icon: <HardDrive className={ICON_CLASS} strokeWidth={ICON_STROKE} />,
+        // Drive's own mark on hippius.com, and the Drive web app's My Drive.
+        icon: <Cloud className={ICON_CLASS} strokeWidth={ICON_STROKE} />,
+        activeIcon: <Cloud className={ICON_CLASS} strokeWidth={ICON_STROKE} fill="currentColor" />,
       },
     ],
   },
@@ -105,23 +111,22 @@ export const navSections: NavSection[] = [
         icon: <Users className={ICON_CLASS} strokeWidth={ICON_STROKE} />,
         featureFlag: "sharedDrives",
       },
-      // Right after Shared Drives, as on the web Drive and the phone: what
-      // this account starred, in every drive. Ungated: the page itself says
-      // so when the server has no Starred yet.
+      // Right under Shared, as on the Drive web app. Its own row: every
+      // capture is a file in a drive, so this reads as a view of Drive.
+      {
+        label: "Captures",
+        path: "/captures",
+        icon: <Camera className={ICON_CLASS} strokeWidth={ICON_STROKE} />,
+        featureFlag: "capture",
+      },
+      // What this account starred, in every drive. Ungated: the page itself
+      // says so when the server has no Starred yet.
       {
         label: "Starred",
         path: STARRED_ROUTE,
         icon: <Star className={ICON_CLASS} strokeWidth={ICON_STROKE} />,
         // Filled on its own page, as a starred item's mark is.
         activeIcon: <Star className={ICON_CLASS} strokeWidth={ICON_STROKE} fill="currentColor" />,
-      },
-      // In Drive, as its own row: every capture is a file in a drive, so
-      // this reads as a view of Drive.
-      {
-        label: "Captures",
-        path: "/captures",
-        icon: <Camera className={ICON_CLASS} strokeWidth={ICON_STROKE} />,
-        featureFlag: "capture",
       },
       // Last under Drive: where deleted items wait 30 days (the server's
       // retention) before they are deleted forever.

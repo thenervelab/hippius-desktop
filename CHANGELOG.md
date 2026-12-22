@@ -30,6 +30,7 @@ When you resolve a conflict in this file, check that no entry was dropped.
 
 ### Changed
 
+- **The sidebar matches drive.hippius.com.** Captures now sits right under Shared, My Drive has the Drive cloud as its icon, and the icon of the page you are on is the same deeper blue in dark mode. My Drive and Starred fill in while you are on them.
 - **Every page shows its name the same way.** Overview and My Drive no longer repeat a large title and subtitle under the top bar; like Shared, Starred and the rest, they show their name once, in the top bar.
 - **Every page explains itself in the same place.** The small info icon now sits right beside the page name at the top of every page, as on drive.hippius.com. Point at it for a short line about the page, and open its guide from Learn more on My Drive, Shared, Starred, Captures, Storage & Plan, Notifications, Help and Settings.
 - **Dropping files on Overview, My Drive or Shared opens the short upload dialog.** What you dropped is already in it, ready to check or trim, with the drive in "Upload to" set to the one you last uploaded to, the same dialog Upload files and Upload folder open from the New menu. A drive shared with you as Viewer is no longer offered there, since files put in it would be refused.

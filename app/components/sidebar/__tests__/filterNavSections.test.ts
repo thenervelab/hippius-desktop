@@ -90,18 +90,18 @@ describe("filterNavSections", () => {
     expect(out.at(-1)?.key).toBe("apps");
   });
 
-  // Captures is a view of Drive: it sits in Files (after Shared and
-  // Starred) and follows the capture feature flag like every other capture
+  // Captures is a view of Drive: it sits in Files (right under Shared, the
+  // Drive web app's order) and follows the capture feature flag like every other capture
   // surface.
-  it("puts Captures under Shared and Starred in Files, behind the capture flag", () => {
+  it("puts Captures between Shared and Starred in Files, behind the capture flag", () => {
     const drive = (captureEnabled: boolean) =>
       filterNavSections(navSections, { shareEnabled: true, chatEnabled: true, captureEnabled })
         .find((s) => s.key === "files")
         ?.items.map((i) => `${i.label} ${i.path}`);
     expect(drive(true)).toEqual([
       "Shared /shared-drives",
-      "Starred /starred",
       "Captures /captures",
+      "Starred /starred",
     ]);
     expect(drive(false)).not.toContain("Captures /captures");
   });
@@ -118,9 +118,9 @@ describe("filterNavSections", () => {
     expect(drive(false)).not.toContain("Trash /trash");
   });
 
-  // Starred sits right after Shared on every lane, ungated: the page says
-  // so itself when the server has no Starred yet.
-  it("puts Starred right after Shared, ungated", () => {
+  // Starred is on every lane, ungated: the page says so itself when the
+  // server has no Starred yet. Where capture is off it follows Shared.
+  it("puts Starred right after Shared where capture is off, ungated", () => {
     const drive = (sharedDrivesEnabled: boolean) =>
       filterNavSections(navSections, { shareEnabled: false, sharedDrivesEnabled })
         .find((s) => s.key === "files")
@@ -215,7 +215,7 @@ describe("filterNavSections", () => {
     });
     expect(out.map((s) => [s.label ?? `(${s.key})`, ...s.items.map((i) => i.label)])).toEqual([
       ["ESSENTIALS", "Overview", "My Drive"],
-      ["FILES", "Shared", "Starred", "Captures"],
+      ["FILES", "Shared", "Captures", "Starred"],
       ["ACCOUNT", "Storage & Plan", "Referrals", "Settings"],
       ["APPS", "Chat"],
     ]);
