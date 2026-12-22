@@ -6,6 +6,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import DashboardTitleWrapper from "@/components/dashboard-title-wrapper";
+import { trashInfo } from "@/components/dashboard-title-wrapper/pageInfo";
 import Link from "next/link";
 import FolderSearch from "@/components/page-sections/drive/FolderSearch";
 import { SkeletonBlock } from "@/components/ui/SkeletonLoader";
@@ -461,7 +462,7 @@ export default function TrashView() {
 
   // The top bar names the page; the panel starts with what happens here.
   return (
-    <DashboardTitleWrapper mainText={TRASH_TITLE}>
+    <DashboardTitleWrapper mainText={TRASH_TITLE} info={trashInfo(listing ? retention : null)}>
       <div className="flex min-w-0 flex-col">
         <div className="flex w-full flex-col gap-3 px-3 pb-10">
           {listing?.incomplete && (

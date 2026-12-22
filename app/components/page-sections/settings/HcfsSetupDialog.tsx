@@ -9,7 +9,7 @@ import { PasswordField } from "@/components/recovery/_shared";
 import { HCFS_CONFIG } from "@/app/lib/config";
 
 const ENCRYPTION_DOCS_URL =
-  "https://docs.hippius.com/use/desktop/file-system#encryption";
+  "https://docs.hippius.com/use/desktop/drive#encryption";
 
 interface HcfsSetupDialogProps {
   open: boolean;
