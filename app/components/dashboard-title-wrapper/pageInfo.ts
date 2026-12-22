@@ -46,7 +46,8 @@ export const PAGE_INFO = {
     learnMoreUrl: BILLING_DOCS_URL,
   },
   notifications: {
-    text: "News about your drives, your shared links and your account balance. Choose which ones you get in Settings.",
+    // "Most": Hippius's own rows (a new version, the welcome) have no switch.
+    text: "Alerts about your drives, shared links, account balance, app updates and more. You can turn most of them off in Settings.",
     learnMoreUrl: `${DOCS}/desktop/notifications`,
   },
   chat: {
