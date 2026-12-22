@@ -1,8 +1,8 @@
 import { Icons } from "@/components/ui";
 import {
   Camera,
-  Cloud,
   CreditCard,
+  HardDrive,
   MessagesSquare,
   Settings2,
   Share2Icon,
@@ -28,9 +28,9 @@ export interface NavItemData {
   path: string;
   icon: React.ReactNode;
   /**
-   * Drawn instead of `icon` while this is the page you are on: My Drive's
-   * cloud and Starred's star, filled. Only for an icon that is one closed
-   * shape, as a fill hides the lines in others.
+   * Drawn instead of `icon` while this is the page you are on: Starred's
+   * star, filled. Only for an icon that is one closed shape, as a fill hides
+   * the lines in others.
    */
   activeIcon?: React.ReactNode;
   isActive?: boolean;
@@ -89,9 +89,7 @@ export const navSections: NavSection[] = [
         // "My" only because Shared exists beside it.
         label: "My Drive",
         path: "/files",
-        // Drive's own mark on hippius.com, and the Drive web app's My Drive.
-        icon: <Cloud className={ICON_CLASS} strokeWidth={ICON_STROKE} />,
-        activeIcon: <Cloud className={ICON_CLASS} strokeWidth={ICON_STROKE} fill="currentColor" />,
+        icon: <HardDrive className={ICON_CLASS} strokeWidth={ICON_STROKE} />,
       },
     ],
   },

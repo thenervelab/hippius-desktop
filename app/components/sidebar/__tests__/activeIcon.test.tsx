@@ -5,7 +5,7 @@ import "@testing-library/jest-dom";
 import { Provider, createStore } from "jotai";
 
 // The icon of the page you are on: the Drive web app's accent blue, and filled
-// for My Drive's cloud and Starred's star. Both sidebars, folded or open.
+// for Starred's star. Both sidebars, folded or open.
 
 const nav = vi.hoisted(() => ({ pathname: "/files" }));
 vi.mock("next/navigation", () => ({
@@ -52,21 +52,22 @@ describe.each([
   ["on the rail", true],
   ["expanded", false],
 ])("the main sidebar %s", (_, collapsed) => {
-  it.each([
-    ["My Drive", "/files", "Starred"],
-    ["Starred", "/starred", "My Drive"],
-  ])("fills %s's icon only on its own page", (current, pathname, other) => {
-    nav.pathname = pathname;
+  it("fills Starred's star on its own page", () => {
+    nav.pathname = "/starred";
     renderSidebar(collapsed);
-    expect(iconOf(current)).toHaveAttribute("fill", "currentColor");
-    expect(iconOf(other)).toHaveAttribute("fill", "none");
+    expect(iconOf("Starred")).toHaveAttribute("fill", "currentColor");
   });
 
-  it("keeps an icon made of several lines an outline on its own page", () => {
-    nav.pathname = "/captures";
+  // A fill would hide the lines inside these.
+  it.each([
+    ["My Drive", "/files"],
+    ["Captures", "/captures"],
+  ])("keeps %s's icon an outline on its own page, and the star with it", (current, pathname) => {
+    nav.pathname = pathname;
     renderSidebar(collapsed);
-    expect(screen.getByRole("link", { name: "Captures" })).toHaveAttribute("aria-current", "page");
-    expect(iconOf("Captures")).toHaveAttribute("fill", "none");
+    expect(screen.getByRole("link", { name: current })).toHaveAttribute("aria-current", "page");
+    expect(iconOf(current)).toHaveAttribute("fill", "none");
+    expect(iconOf("Starred")).toHaveAttribute("fill", "none");
   });
 
   it("colours the current page's icon in the accent, not the paler link blue", () => {
