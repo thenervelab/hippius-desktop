@@ -10,7 +10,7 @@ import { HCFS_CONFIG } from "@/app/lib/config";
 import { cn } from "@/lib/utils";
 
 const ENCRYPTION_DOCS_URL =
-  "https://docs.hippius.com/use/desktop/file-system#encryption";
+  "https://docs.hippius.com/use/desktop/drive#encryption";
 
 interface HcfsSetupDialogProps {
   open: boolean;
