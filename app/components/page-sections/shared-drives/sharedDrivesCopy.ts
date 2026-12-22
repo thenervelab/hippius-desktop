@@ -14,6 +14,9 @@ export const SHARE_A_DRIVE_LABEL = "Share a drive";
 export const UPGRADE_PLAN_LABEL = "Upgrade plan";
 export const TRY_AGAIN_LABEL = "Try again";
 
+/** The page's docs, from its info icon and its empty state. */
+export const SHARED_DRIVES_DOCS_URL = "https://docs.hippius.com/use/desktop/shared-drives";
+
 /** The lowest plan that shares, on the header button's pill. */
 export const SHARING_PLAN_PILL = "Plus";
 

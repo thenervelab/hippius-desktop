@@ -7,6 +7,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { toast } from "sonner";
 
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import PaymentGuide from "@/components/page-sections/billing/PaymentGuide";
 import { CoinsIcon } from "@/components/ui/icons";
 import useDrivePlans from "@/lib/hooks/api/useDrivePlans";
 import {
@@ -321,6 +322,7 @@ const DrivePlansSection: FC<{ className?: string }> = ({ className }) => {
         <p className="font-mono text-[12px] font-medium uppercase leading-[18px] tracking-[-0.24px] text-primary-40 dark:text-primary-brand-dark">
           Subscription plans
         </p>
+        <PaymentGuide />
       </div>
       {/* Inner panel: border-t + top corners only — the outer card supplies
           the other three edges (billing's CreditsWidget pattern). */}

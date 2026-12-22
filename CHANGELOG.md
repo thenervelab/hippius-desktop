@@ -21,6 +21,8 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 
 ### Changed
 
+- **Every page shows its name the same way.** Pages no longer repeat a large title and subtitle under the top bar; every page shows its name once, in the top bar, and what you came for starts higher up.
+- **Every page explains itself in the same place.** A small info icon now sits right beside the page name at the top of every page. Point at it for a short line about the page, and open its guide from Learn More on My Drive, Shared Drives, Shared Links, Starred, Captures, Plans & Billing, Notifications, Help and Settings.
 - **Links now open in Hippius Drive on the web (drive.hippius.com) instead of the console.** That covers new share links and shared drive invites, signing in with Google, GitHub or Apple, Billing and Top up, and referral links. Links you already sent still work.
 - **You hear that a shared drive is full before you invite someone, not after.** When a drive already has as many people as your plan allows, the Share dialog says so ("8 of 8 people, plus you") and offers to upgrade, and it won't send an invite that could not get anyone in. The Subscription Plans page now shows how many people you can share a drive with on each plan (Plus 3, Max 8, Scale 20), and marks Plus as the most popular.
 - The unlock password strength bar now has four steps, Too short, Weak, Almost there and Strong, so you can see how far you are from Strong. It no longer shows a "bits" number.
@@ -305,6 +307,7 @@ not "parallel chunk uploads with per-chunk retry". One line each. On release, re
 ### Fixed
 
 - **Photos attach to support tickets again.** A photo over 1 MB is made smaller before it is sent, and a file that could not be attached now stays in the reply with the reason and Try again, instead of disappearing.
+- The links to the guide in the unlock password and encryption setup windows work again, instead of opening a page that no longer exists.
 - **Try again after a failed plan payment pays the way you chose.** If a card payment fails, Try again now opens the card payment again instead of paying from your account balance. If a payment was accepted but has not shown up yet, Try again only checks for it and never pays twice.
 - **Share drive and Manage access always act on the drive you picked.** If you sync two folders with the same name, an invite could go to the other one. The Share a drive list now also shows where each of them is on your computer.
 - **Two online drives with the same name can no longer be mixed up.** If a drive that is only online has the same name as another drive, Delete, Share, Manage access and Sync now do nothing and tell you why, instead of possibly acting on the other drive.

@@ -10,9 +10,6 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
   useSearchParams: () => new URLSearchParams(url.search),
 }));
-vi.mock("@/components/ui/page-header", () => ({
-  default: ({ title }: { title: string }) => <h1>{title}</h1>,
-}));
 // The list keeps its own tab in state; the stub stands in for that state.
 vi.mock("@/components/page-sections/shared-drives/SharedDrivesView", () => ({
   default: function ListStub() {

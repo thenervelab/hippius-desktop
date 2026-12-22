@@ -4,6 +4,7 @@ import React, { useEffect, useState, useMemo, useCallback } from "react";
 import { cn } from "@/lib/utils";
 import { Settings } from "lucide-react";
 import DashboardTitleWrapper from "@/components/dashboard-title-wrapper";
+import { PAGE_INFO } from "@/components/dashboard-title-wrapper/pageInfo";
 import NotificationList from "./NotificationList";
 import NotificationDetailView from "./NotificationDetailView";
 import NoNotificationsFound from "./NoNotificationsFound";
@@ -25,7 +26,7 @@ import { deleteAllNotifications } from "@/app/lib/helpers/notificationsDb";
 import { revealHeldDelete } from "@/app/lib/massDelete/notificationLink";
 import { revealEmptyRemote } from "@/app/lib/emptyRemote/notificationLink";
 import ArchiveAllConfirmationDialog from "./ArchiveAllConfirmationDialog";
-import PageHeader from "@/components/ui/page-header";
+import PageTop from "@/components/ui/page-top";
 
 const Notifications = () => {
   const [activeTab, setActiveTab] = useState("All");
@@ -156,13 +157,9 @@ const Notifications = () => {
   const handleRefreshNotifications = useCallback(() => { refresh(); }, [refresh]);
 
   return (
-    <DashboardTitleWrapper mainText="Notifications">
+    <DashboardTitleWrapper mainText="Notifications" info={PAGE_INFO.notifications}>
       <div className="flex flex-1 flex-col rounded-[11px] pb-3 bg-[#fbfbfb] dark:bg-black-primary-bg">
-
-        <PageHeader
-          title="Notifications Hub"
-          subtitle="Your files, encrypted, always yours."
-        />
+        <PageTop title="Notifications" />
 
         <div className="px-3 flex-1 flex flex-col min-h-0">
           <div className="border border-grey-dark-100 dark:border-black-300 rounded-lg overflow-hidden flex flex-col flex-1 bg-[#f8f8f8] dark:bg-black-400">

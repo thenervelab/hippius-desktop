@@ -32,13 +32,11 @@ import CreateButton from "../../ui/button/CreateButton";
 import ConfirmModal from "./SupportConfirmModal";
 import { logsNotAttachedDescription } from "./logsNotAttached";
 import { OAuthButtonsGroup } from "../../auth/OAuthButtons";
-import InfoTooltip from "@/components/ui/info-tooltip";
 
 // Single-page tickets fetch — the help-and-support page now lists all
 // tickets in one shot rather than paginating. 1000 is a safe ceiling
 // for any realistic user; the backend caps far below this in practice.
 const ALL_TICKETS_LIMIT = 1000;
-const SUPPORT_DOCS_URL = "https://docs.hippius.com/use/help-support";
 
 const Support: React.FC = () => {
   const { oauthSession, polkadotAddress } = useWalletAuth();
@@ -312,31 +310,17 @@ const Support: React.FC = () => {
               ref={ref}
               className="flex flex-col px-4 pb-6 w-full"
             >
-              {/* Page header — title + info tooltip on the left, New Ticket on the right.
-                  Staggered RevealTextLine mirrors the entrance animation used on the
-                  Settings page so navigating between sections feels consistent. */}
+              <h1 className="sr-only">Help and Support</h1>
+              {/* Staggered RevealTextLine mirrors the entrance animation used on
+                  the Settings page so navigating between sections feels
+                  consistent. */}
               <RevealTextLine
                 rotate
                 reveal={inView}
                 className="delay-150 w-full"
                 parentClassName="w-full mt-3"
               >
-                <div className="flex items-center justify-between gap-3 px-1 w-full">
-                  <div className="flex items-center gap-2">
-                    <p className="text-[24px] font-medium leading-8 text-black-700 dark:text-white">
-                      My Tickets
-                    </p>
-                    <InfoTooltip
-                      ariaLabel="About support tickets"
-                      align="start"
-                      contentClassName="max-w-[280px]"
-                      learnMoreUrl={SUPPORT_DOCS_URL}
-                    >
-                      View and manage your support tickets. Click &ldquo;New
-                      Ticket&rdquo; to start a conversation with our support team.
-                    </InfoTooltip>
-                  </div>
-
+                <div className="flex w-full items-center justify-end">
                   <CreateButton
                     text="+ New Ticket"
                     isLoading={false}
@@ -346,12 +330,12 @@ const Support: React.FC = () => {
               </RevealTextLine>
 
               {/* Tickets card — outer ring with search/refresh header, inner table.
-                  Reveals slightly after the header so the eye lands on the title first. */}
+                  Reveals slightly after the header so the eye lands on the button first. */}
               <RevealTextLine
                 rotate
                 reveal={inView}
                 className="delay-300 w-full"
-                parentClassName="w-full mt-6 overflow-visible"
+                parentClassName="w-full mt-3 overflow-visible"
               >
                 <div className="flex flex-col items-center w-full rounded-[8px] border overflow-hidden bg-grey-light-300 border-grey-dark-100 dark:bg-black-primary-bg dark:border-black-300 shadow-[0px_1px_1.1px_rgba(0,0,0,0.04)]">
                   <div className="flex h-[46px] w-full items-center justify-end gap-2 pl-[14px] pr-[10px]">

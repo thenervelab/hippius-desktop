@@ -27,9 +27,9 @@ describe("the Drive header shows the plan card, not a standing plans button", ()
     expect(drivePage).not.toMatch(/Subscription Plans/);
   });
 
-  // It has to go in `actions`, not the header's own stats card: that card
-  // is xl-only and this page hides it, so the plan surface would vanish on
-  // a smaller window and in the cards view.
+  // It has to go in `actions`, which renders at every width and in the cards
+  // view: the old header's own stats card was xl-only, so the plan surface
+  // vanished on a smaller window.
   it("renders the shared card through the actions slot", () => {
     expect(drivePage).toContain("PlanSummaryCard");
     expect(drivePage).toMatch(/actions=\{[\s\S]*?PlanSummaryCard/);
@@ -154,15 +154,15 @@ describe("the header cards drop the action cell, not just its button", () => {
   });
 });
 
-describe("the Overview header carries no plan card", () => {
+describe("the Overview carries no plan card above its storage card", () => {
   // The Storage card sits immediately below it and already states the plan,
   // the usage and Manage/Upgrade, with room to do it properly.
-  it("the home page turns the header card off", () => {
+  it("the home page draws neither the plan chip nor a header with one", () => {
     const home = readCode("../../../page-sections/home/index.tsx");
-    expect(home).toMatch(/<PageHeader[^>]*showPlanCard=\{false\}/);
+    expect(home).not.toMatch(/<(PageHeader|PlanChip|PlanSummaryCard)\b/);
   });
 
-  // Drive has no cards of its own, so its header card is the only place
+  // Drive has no cards of its own, so the card at its top is the only place
   // the plan appears on that page — and it must survive this change.
   it("the Drive page keeps its card", () => {
     const drive = readCode("../../../../(pages)/files/page.tsx");

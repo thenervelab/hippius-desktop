@@ -94,8 +94,8 @@ export const TOTAL_SIZE_LABEL = "Total size:";
 
 export interface SharedDrivesViewProps {
   /**
-   * Draws the page header with the page's actions ("Share a drive") on its
-   * right. The page passes its `PageHeader`; without it the actions render
+   * Draws the top of the page with the page's actions ("Share a drive") on
+   * its right. The page passes its `PageTop`; without it the actions render
    * on their own row.
    */
   renderHeader?: (_actions: React.ReactNode) => React.ReactNode;

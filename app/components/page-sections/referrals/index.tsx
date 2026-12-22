@@ -157,7 +157,7 @@ const Referrals: React.FC = () => {
     useState<HTMLDivElement | null>(null);
 
   return (
-    <DashboardTitleWrapper mainText="Referrals">
+    <DashboardTitleWrapper mainText="Referrals" info={null}>
       {/* `relative` so the absolute-positioned coming-soon overlay
        *  hangs off this container instead of the dashboard chrome
        *  around it. The page itself stays interactive (no

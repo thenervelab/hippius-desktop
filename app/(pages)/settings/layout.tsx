@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useSetAtom } from "jotai";
 import { RESET } from "jotai/utils";
 import { dashboardPageHeaderAtom } from "@/components/dashboard-title-wrapper/dashboardAtoms";
+import { PAGE_INFO } from "@/components/dashboard-title-wrapper/pageInfo";
 import SettingsSidebar from "@/components/sidebar/SettingsSidebar";
 import { movedSettingsSectionRoute } from "@/components/sidebar/settingsNavGating";
 
@@ -27,7 +28,7 @@ function SettingsShell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (movedTo) return;
-    setTitle({ mainText: "Settings" });
+    setTitle({ mainText: "Settings", info: PAGE_INFO.settings });
     return () => {
       setTitle(RESET);
     };

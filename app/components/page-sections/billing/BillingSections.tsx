@@ -10,7 +10,7 @@ import DriveSubscriptionHistory from "@/components/page-sections/drive-plans/Dri
 
 /**
  * Everything on the Plans & Billing page except the page chrome, which
- * (DashboardTitleWrapper + PageHeader) stays with the route in `./index.tsx`.
+ * (DashboardTitleWrapper) stays with the route in `./index.tsx`.
  * The page is `/billing` only; it is no longer also a Settings section.
  *
  * **The plans shown here are the Drive plans, not the credit-reload
