@@ -1,89 +1,154 @@
-//! Regional fallback for HCFS server endpoints.
+//! Region choice for HCFS calls the desktop sends itself.
 //!
-//! `get_server_url` returns the empty string when the user is in
-//! "auto-detect" mode — the sentinel hcfs-client interprets as "race
-//! the regional endpoints and pick the fastest". hcfs-client handles
-//! that internally for every request it issues, but the desktop has a
-//! handful of one-shot HTTP calls (capability fetch, search, shared-drive
-//! invites) that go through `reqwest` directly. Those
-//! call sites need a concrete URL or `reqwest` rejects the request
-//! builder for missing scheme.
+//! `get_server_url` returns the empty string in auto-detect mode: the
+//! sentinel hcfs-client reads as "race the regional endpoints and use the
+//! fastest". hcfs-client does that for every request it issues, but the
+//! desktop also sends some calls through `reqwest` directly (search, browse,
+//! favorites, share insights, ...), and `reqwest` rejects a schemeless URL.
 //!
-//! This module owns the local mirror of hcfs-client's regional URL
-//! list and a small helper that resolves to a usable base URL. The
-//! drift-detection test below pins the mirror to the upstream values
-//! so a future region addition fails CI on the next bump.
+//! [`RegionCache`] gives those calls the same race, run once and shared.
+//! The drift test below pins the local URL list to the upstream values.
 
-/// Mirrors `hcfs_client::client::region::REGIONAL_BASE_URLS` (gated
-/// `pub(crate)` upstream so we cannot import it directly).
-///
-/// Source of truth: `hcfs/hcfs-client/src/client/region.rs:21`.
-const REGIONAL_FALLBACK_URLS: &[&str] = &["https://eu-central-1-arion.hippius.com", "https://us-east-1-arion.hippius.com"];
+use std::future::Future;
+use std::time::{Duration, Instant};
 
-/// Return a usable HCFS base URL for one-shot `reqwest` calls.
+/// Mirrors `hcfs_client::client::region::REGIONAL_BASE_URLS` (its module is
+/// `pub(crate)` upstream, so it cannot be imported).
+const REGIONAL_BASE_URLS: &[&str] = &["https://eu-central-1-arion.hippius.com", "https://us-east-1-arion.hippius.com"];
+
+/// How long one race result is used before the regions are raced again.
 ///
-/// - If `configured` is non-empty, return it verbatim. The user (or
-///   `auto_init_sync`) explicitly chose this URL, so we trust it.
-/// - If `configured` is empty (auto-detect mode), return the first
-///   regional URL. Callers that need actual fastest-region racing
-///   should go through `HcfsClient`, which caches the resolved URL
-///   for the lifetime of the client. For one-shot calls, a single
-///   regional URL avoids both the schemeless-URL crash and the cost
-///   of racing twice on every invocation.
-///
-/// Returns a borrowed `&str` so the caller can stitch it directly
-/// into `format!("{base}/search_files")` without an extra
-/// allocation.
-pub(crate) fn resolve_base_url(configured: &str) -> &str {
-    if configured.is_empty() {
-        // SAFETY: `REGIONAL_FALLBACK_URLS` is non-empty (asserted at
-        // compile time in `regional_fallback_list_is_non_empty`).
-        REGIONAL_FALLBACK_URLS[0]
-    } else {
-        configured
-    }
-}
+/// These calls have no failover of their own, so this bounds how long they
+/// keep using a region that went down, or one that a lost packet or an
+/// earlier network made look fastest.
+const REGION_TTL: Duration = Duration::from_mins(5);
 
 /// All regional URLs, in the same order as hcfs-client's race list.
-/// Exposed for callers (capability check, etc.) that want to try
-/// every region rather than just the first.
-pub(crate) fn regional_fallback_urls() -> &'static [&'static str] {
-    REGIONAL_FALLBACK_URLS
+pub(crate) fn regional_base_urls() -> &'static [&'static str] {
+    REGIONAL_BASE_URLS
+}
+
+/// Whether `url` is one of the regional endpoints, i.e. a race result rather
+/// than a server somebody chose.
+pub(crate) fn is_regional(url: &str) -> bool {
+    REGIONAL_BASE_URLS.contains(&url.trim_end_matches('/'))
+}
+
+/// The region the desktop's own HCFS calls use, shared by the process.
+#[derive(Default)]
+pub struct RegionCache {
+    /// Held across the race, so calls that arrive together run one race.
+    choice: tokio::sync::Mutex<Option<(String, Instant)>>,
+}
+
+impl RegionCache {
+    /// The base URL for a call: `configured` verbatim when set, otherwise
+    /// the fastest region.
+    pub(crate) async fn base_url(&self, http: &reqwest::Client, configured: &str) -> String {
+        if !configured.is_empty() {
+            return configured.to_string();
+        }
+        self.get_or_race(REGION_TTL, || async {
+            // Falls back to the first region itself when no probe answers;
+            // it errors only on an empty region list.
+            hcfs_client::client::pick_fastest(http)
+                .await
+                .unwrap_or_else(|_| REGIONAL_BASE_URLS[0].to_string())
+        })
+        .await
+    }
+
+    async fn get_or_race<F, Fut>(&self, ttl: Duration, race: F) -> String
+    where
+        F: FnOnce() -> Fut,
+        Fut: Future<Output = String>,
+    {
+        let mut choice = self.choice.lock().await;
+        if let Some((url, raced_at)) = choice.as_ref()
+            && raced_at.elapsed() < ttl
+        {
+            return url.clone();
+        }
+        let url = race().await;
+        *choice = Some((url.clone(), Instant::now()));
+        url
+    }
+
+    /// A cache that already holds `url`, so a test never probes the network.
+    #[cfg(test)]
+    pub(crate) fn holding(url: &str) -> Self {
+        Self {
+            choice: tokio::sync::Mutex::new(Some((url.to_string(), Instant::now()))),
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
-    /// The local copy of the regional URL list must include every base
-    /// URL hcfs-client would race. If a new region is added upstream
-    /// (or one is removed), this assert fires until the desktop mirror
-    /// is updated. We can't import the upstream constant directly
-    /// because `pub(crate) mod region` hides it — see module docs.
+    const EU: &str = "https://eu-central-1-arion.hippius.com";
+    const US: &str = "https://us-east-1-arion.hippius.com";
+
+    /// Snapshot of `hcfs_client::client::region::REGIONAL_BASE_URLS` at rev
+    /// da0b0758. Check it on every hcfs bump.
     #[test]
-    fn regional_fallback_urls_match_hcfs_client_known_set() {
-        // Snapshot of `hcfs_client::client::region::REGIONAL_BASE_URLS`
-        // at rev 3ff8e9f. Update both sides (and bump the rev comment)
-        // when the upstream list changes.
-        let upstream = ["https://eu-central-1-arion.hippius.com", "https://us-east-1-arion.hippius.com"];
-        assert_eq!(REGIONAL_FALLBACK_URLS, &upstream, "regional URL drift between desktop and hcfs-client");
+    fn regional_urls_match_hcfs_client_known_set() {
+        assert_eq!(REGIONAL_BASE_URLS, &[EU, US], "regional URL drift between desktop and hcfs-client");
     }
 
     #[test]
-    fn regional_fallback_list_is_non_empty() {
-        // `resolve_base_url` indexes [0] when configured is empty;
-        // an empty fallback list would panic at runtime. Pin the
-        // invariant so a future edit can't drop it silently.
-        assert!(!REGIONAL_FALLBACK_URLS.is_empty(), "fallback list must contain at least one region");
+    fn only_the_regional_endpoints_are_regional() {
+        assert!(is_regional(EU));
+        assert!(is_regional("https://us-east-1-arion.hippius.com/"));
+        assert!(!is_regional(""));
+        assert!(!is_regional("https://my-self-hosted.example"));
+        assert!(!is_regional("https://eu-central-1-arion.hippius.com.example.org"));
     }
 
-    #[test]
-    fn resolve_returns_configured_when_non_empty() {
-        assert_eq!(resolve_base_url("https://example.test"), "https://example.test");
+    #[tokio::test]
+    async fn a_configured_server_is_used_verbatim() {
+        let cache = RegionCache::holding(US);
+        assert_eq!(
+            cache.base_url(&reqwest::Client::new(), "https://example.test").await,
+            "https://example.test"
+        );
     }
 
-    #[test]
-    fn resolve_falls_back_to_first_regional_when_empty() {
-        assert_eq!(resolve_base_url(""), REGIONAL_FALLBACK_URLS[0]);
+    /// Auto-detect uses the race's winner, not the first region in the list.
+    #[tokio::test]
+    async fn auto_detect_uses_the_winning_region() {
+        let cache = RegionCache::holding(US);
+        assert_eq!(cache.base_url(&reqwest::Client::new(), "").await, US);
+    }
+
+    #[tokio::test]
+    async fn calls_that_arrive_together_share_one_race() {
+        let cache = RegionCache::default();
+        let races = AtomicUsize::new(0);
+        let call = || {
+            cache.get_or_race(REGION_TTL, || async {
+                races.fetch_add(1, Ordering::SeqCst);
+                tokio::task::yield_now().await;
+                US.to_string()
+            })
+        };
+        let (a, b, c) = tokio::join!(call(), call(), call());
+        assert_eq!([a, b, c], [US, US, US]);
+        assert_eq!(races.load(Ordering::SeqCst), 1);
+    }
+
+    /// An expired choice is raced again, so a bad pick or a region that went
+    /// down does not last for the life of the process.
+    #[tokio::test]
+    async fn an_expired_choice_is_raced_again() {
+        let cache = RegionCache::holding(EU);
+        assert_eq!(cache.get_or_race(Duration::ZERO, || async { US.to_string() }).await, US);
+        assert_eq!(
+            cache.get_or_race(REGION_TTL, || async { EU.to_string() }).await,
+            US,
+            "the new choice is kept"
+        );
     }
 }

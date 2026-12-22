@@ -356,8 +356,8 @@ struct Transport {
 struct BaseUrl(String);
 
 impl BaseUrl {
-    fn resolve(configured: &str) -> Self {
-        Self(crate::sync::region::resolve_base_url(configured).trim_end_matches('/').to_string())
+    async fn resolve(region: &crate::sync::region::RegionCache, http: &reqwest::Client, configured: &str) -> Self {
+        Self(region.base_url(http, configured).await.trim_end_matches('/').to_string())
     }
 
     /// `path` is one of the `*_PATH` constants — it always starts with `/`.
@@ -369,7 +369,12 @@ impl BaseUrl {
 async fn transport_for(state: &crate::app_state::AppState, account_id: &str) -> Option<Transport> {
     let pool = state.pool().ok()?;
     let mnemonic = crate::sync::mnemonic::get_mnemonic_for_account(state, account_id).await.ok()?;
-    let base_url = BaseUrl::resolve(&crate::sync::remote::get_server_url(pool, account_id).await.ok()?);
+    let base_url = BaseUrl::resolve(
+        &state.hcfs_region,
+        &state.api_client,
+        &crate::sync::remote::get_server_url(pool, account_id).await.ok()?,
+    )
+    .await;
     let bearer = get_api_token(pool, account_id).await.ok().flatten()?;
     Some(Transport { mnemonic, base_url, bearer })
 }
@@ -719,8 +724,9 @@ mod tests {
 
     /// Every URL this module builds, from the base a given `hcfs_config`
     /// value resolves to. Mirrors the four `format!`s in the request paths.
-    fn endpoints_for(configured: &str) -> Vec<String> {
-        let base = BaseUrl::resolve(configured);
+    async fn endpoints_for(configured: &str) -> Vec<String> {
+        let region = crate::sync::region::RegionCache::holding("https://us-east-1-arion.hippius.com");
+        let base = BaseUrl::resolve(&region, &reqwest::Client::new(), configured).await;
         [SHARES_LISTING_PATH, FOLDER_SHARES_LISTING_PATH, FILE_WRAPS_PATH, FOLDER_WRAPS_PATH]
             .iter()
             .map(|path| base.join(path))
@@ -731,21 +737,18 @@ mod tests {
     /// the legacy default URL, and the old code concatenated that straight
     /// into the path — `reqwest` then failed at *builder* time with no
     /// request sent, so no wrap was ever pushed or hydrated.
-    #[test]
-    fn auto_detect_server_url_still_builds_absolute_endpoints() {
-        for url in endpoints_for("") {
+    #[tokio::test]
+    async fn auto_detect_server_url_still_builds_absolute_endpoints() {
+        for url in endpoints_for("").await {
             let parsed = reqwest::Url::parse(&url).unwrap_or_else(|e| panic!("{url} must be absolute: {e}"));
             assert!(parsed.has_host(), "{url} must carry a host");
         }
     }
 
-    #[test]
-    fn explicit_server_url_is_used_verbatim() {
-        let urls = endpoints_for("https://eu-central-1-arion.hippius.com");
-        assert!(
-            urls.iter().all(|u| u.starts_with("https://eu-central-1-arion.hippius.com/v1/")),
-            "{urls:?}"
-        );
+    #[tokio::test]
+    async fn explicit_server_url_is_used_verbatim() {
+        let urls = endpoints_for("https://my-self-hosted.example").await;
+        assert!(urls.iter().all(|u| u.starts_with("https://my-self-hosted.example/v1/")), "{urls:?}");
     }
 
     /// `BaseUrl::join` concatenates verbatim, and a host-relative path that
@@ -760,9 +763,9 @@ mod tests {
 
     /// A stored URL with a trailing slash must not produce `//v1/...`; the
     /// server routes that as a different path.
-    #[test]
-    fn trailing_slash_in_the_stored_url_is_dropped_once() {
-        for url in endpoints_for("https://example.test/") {
+    #[tokio::test]
+    async fn trailing_slash_in_the_stored_url_is_dropped_once() {
+        for url in endpoints_for("https://example.test/").await {
             assert!(url.starts_with("https://example.test/v1/"), "{url}");
         }
     }

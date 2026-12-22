@@ -488,7 +488,12 @@ pub fn render_file(path: &Path, file_name: &str) -> Option<Vec<u8>> {
 async fn endpoint(state: &AppState, account_id: &str, share_token: &str) -> Result<(String, String)> {
     let pool = state.pool()?;
     let server_url = crate::sync::remote::get_server_url(pool, account_id).await?;
-    let base = crate::sync::region::resolve_base_url(&server_url).trim_end_matches('/').to_string();
+    let base = state
+        .hcfs_region
+        .base_url(&state.api_client, &server_url)
+        .await
+        .trim_end_matches('/')
+        .to_string();
     let bearer = get_api_token(pool, account_id)
         .await?
         .ok_or_else(|| AppError::Auth("No authentication token found. Please log in again.".into()))?;

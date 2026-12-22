@@ -20,7 +20,7 @@
 //! The bearer-token + region-resolution plumbing mirrors the desktop's other
 //! one-shot Arion calls (`shared_drives::commands`): the
 //! `HcfsClient` is reserved for sync, so direct `reqwest` calls resolve a
-//! concrete regional URL via [`crate::sync::region::resolve_base_url`].
+//! concrete regional URL via [`crate::sync::region::RegionCache`].
 
 use crate::app_state::AppState;
 use crate::error::{AppError, Result};
@@ -425,11 +425,11 @@ async fn fetch_search_page(
     let account_id = session_account;
     let pool = state.pool()?;
 
-    // `server_url` is empty in auto-detect mode; `resolve_base_url` collapses
-    // that to a concrete regional URL so reqwest doesn't reject a schemeless
+    // `server_url` is empty in auto-detect mode; `RegionCache` turns
+    // that into a concrete regional URL so reqwest doesn't reject a schemeless
     // builder.
     let server_url = crate::sync::remote::get_server_url(pool, account_id).await?;
-    let base = crate::sync::region::resolve_base_url(&server_url);
+    let base = state.hcfs_region.base_url(&state.api_client, &server_url).await;
     let token = crate::auth::tokens::get_api_token(pool, account_id)
         .await?
         .ok_or_else(|| AppError::Auth("No authentication token found. Please log in again.".into()))?;

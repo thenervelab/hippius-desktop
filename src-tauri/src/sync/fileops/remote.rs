@@ -33,7 +33,7 @@ fn master_mnemonic_path(account_id: &str) -> Result<PathBuf> {
 /// hcfs-client's region probe.
 ///
 /// Returns an empty string when the DB row is missing, holds an empty
-/// string, or holds the legacy single-region URL — those three cases all
+/// string, or holds the legacy or a regional URL — those cases all
 /// signal hcfs-client to race the regional endpoints and pick the
 /// faster one. Any explicitly chosen URL is passed through verbatim.
 ///
@@ -1323,13 +1323,13 @@ async fn browse_remote_page(
 ) -> Result<BrowsePage> {
     let pool = state.pool()?;
     let server_url = get_server_url(pool, account_id).await?;
-    let base = crate::sync::region::resolve_base_url(&server_url);
+    let base = state.hcfs_region.base_url(&state.api_client, &server_url).await;
     let token = get_api_token(pool, account_id)
         .await?
         .ok_or_else(|| AppError::Auth("No authentication token found. Please log in again.".into()))?;
 
     let url = build_browse_url(
-        base,
+        &base,
         &identity.wire_ss58,
         &identity.wire_folder_hash,
         path,

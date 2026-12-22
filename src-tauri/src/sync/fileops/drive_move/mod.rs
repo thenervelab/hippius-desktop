@@ -1145,7 +1145,7 @@ async fn move_api(state: &AppState, pool: &sqlx::SqlitePool, account_id: &str) -
         .ok_or_else(|| AppError::Auth("No authentication token found. Please log in again.".into()))?;
     Ok(MoveApi {
         http: state.api_client.clone(),
-        base_url: crate::sync::region::resolve_base_url(&server_url).to_string(),
+        base_url: state.hcfs_region.base_url(&state.api_client, &server_url).await,
         bearer,
         ledger: Some(ledger::MoveLedger {
             pool: Some(pool.clone()),

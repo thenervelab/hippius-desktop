@@ -610,10 +610,10 @@ pub(crate) async fn fetch_level_attribution_http(
 
 /// Resolve `(base_url, bearer_token)` for HCFS HTTP calls once per background
 /// refresh task.
-async fn resolve_hcfs_http_target(pool: &sqlx::SqlitePool, account_id: &str) -> Result<(String, String)> {
-    let server_url = get_server_url(pool, account_id).await?;
-    let base = crate::sync::region::resolve_base_url(&server_url).to_string();
-    let token = get_api_token(pool, account_id)
+async fn resolve_hcfs_http_target(ctx: &BackgroundCtx) -> Result<(String, String)> {
+    let server_url = get_server_url(&ctx.pool, &ctx.account_id).await?;
+    let base = ctx.region.base_url(&ctx.http, &server_url).await;
+    let token = get_api_token(&ctx.pool, &ctx.account_id)
         .await?
         .ok_or_else(|| AppError::Auth("No authentication token".into()))?;
     Ok((base, token))
@@ -625,6 +625,7 @@ struct BackgroundCtx {
     cache: Arc<UploaderAttributionCache>,
     sync_bridge: Arc<TauriSyncBridge>,
     http: reqwest::Client,
+    region: Arc<crate::sync::region::RegionCache>,
     pool: sqlx::SqlitePool,
     account_id: String,
 }
@@ -635,6 +636,7 @@ impl BackgroundCtx {
             cache: Arc::clone(&state.uploader_attribution),
             sync_bridge: Arc::clone(&state.sync_bridge),
             http: state.api_client.clone(),
+            region: Arc::clone(&state.hcfs_region),
             pool: pool.clone(),
             account_id: account_id.to_string(),
         }
@@ -661,7 +663,7 @@ fn spawn_levels_refresh(ctx: BackgroundCtx, label: String, identity: DriveIdenti
     }
 
     tokio::spawn(async move {
-        let target = resolve_hcfs_http_target(&ctx.pool, &ctx.account_id).await;
+        let target = resolve_hcfs_http_target(&ctx).await;
         let mut any_changed = false;
         match target {
             Ok((base_url, token)) => {
@@ -709,7 +711,7 @@ fn spawn_owned_probe(ctx: BackgroundCtx, label: String, identity: DriveIdentity,
     };
 
     tokio::spawn(async move {
-        let target = resolve_hcfs_http_target(&ctx.pool, &ctx.account_id).await;
+        let target = resolve_hcfs_http_target(&ctx).await;
         let probe_res: Result<(HashSet<String>, String, String)> = match target {
             Ok((base, token)) => match tokio::time::timeout(
                 REQUEST_TIMEOUT,
