@@ -9,6 +9,7 @@ export default function CreateVMPage() {
       <DashboardTitleWrapper
         mainText="Virtual Machines"
         subText="All virtual machines run in isolated enclaves with hardware-level encryption"
+        info={null}
       >
         <div className="p-3">
           <CreateVM />

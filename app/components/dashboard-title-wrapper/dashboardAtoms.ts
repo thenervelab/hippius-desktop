@@ -1,10 +1,12 @@
 import { atomWithReset } from "jotai/utils";
-import { ReactNode } from "react";
+
+import type { PageInfo } from "./pageInfo";
 
 export const dashboardPageHeaderAtom = atomWithReset<{
   mainText: string;
   subText?: string;
-  infoTooltip?: ReactNode;
+  /** What the info icon beside the name says; none, no icon. */
+  info?: PageInfo;
 }>({
   mainText: "Welcome to Hippius Drive",
   subText: "Your distributed storage solution",

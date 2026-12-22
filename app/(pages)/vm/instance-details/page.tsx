@@ -16,6 +16,7 @@ export default function InstanceDetailsPage() {
       <DashboardTitleWrapper
         mainText="Virtual Machines"
         subText="All virtual machines run in isolated enclaves with hardware-level encryption"
+        info={null}
       >
         <div className="m-3">
           <InstanceDetails />
