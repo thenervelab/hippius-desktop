@@ -38,12 +38,17 @@ const LEGACY_SINGLE_REGION_URL: &str = "https://arion.hippius.com";
 /// Normalise a server URL read from the DB or supplied by the FE so that
 /// hcfs-client's region probe fires when the user is on the legacy default.
 ///
-/// Returns `""` for the empty input AND for [`LEGACY_SINGLE_REGION_URL`];
-/// any other value is passed through untouched. The empty string is the
+/// Returns `""` for the empty input, for [`LEGACY_SINGLE_REGION_URL`] AND for
+/// a regional endpoint; any other value is passed through untouched. The app
+/// has no region picker, so a stored regional endpoint is a race winner that
+/// the recovery flows saved (they pass the URL they resolved), never a
+/// choice: honouring it would pin the account to that region with no race
+/// and no failover. Applied on read and on write, so rows saved by older
+/// builds need no migration. The empty string is the
 /// signal hcfs-client uses to enable [`hcfs_client::client::region::pick_fastest`]
 /// — see `client/mod.rs::resolve_base_url` upstream.
 pub(crate) fn normalize_for_region_probe(server_url: &str) -> String {
-    if server_url.is_empty() || server_url == LEGACY_SINGLE_REGION_URL {
+    if server_url.is_empty() || server_url == LEGACY_SINGLE_REGION_URL || crate::sync::region::is_regional(server_url) {
         String::new()
     } else {
         server_url.to_string()
@@ -119,6 +124,7 @@ pub async fn save_hcfs_config(
 ) -> Result<()> {
     let account_id = state.require_session_account(&account_id)?;
     validate_server_url(&server_url)?;
+    let server_url = normalize_for_region_probe(&server_url);
     let db = state.pool()?;
     let owner = account_key(&account_id);
 
@@ -174,7 +180,7 @@ pub(crate) async fn get_hcfs_config_internal(pool: &SqlitePool, account_id: &str
 
     match result {
         Some((server_url, password, enc_ver)) => Ok(HcfsConfigResult {
-            server_url,
+            server_url: normalize_for_region_probe(&server_url),
             has_password: enc_ver > 0 || !password.is_empty(),
         }),
         None => Ok(HcfsConfigResult {
@@ -323,6 +329,7 @@ pub(crate) async fn save_hcfs_config_internal(
     // Same SSRF/token-exfil gate as the `save_hcfs_config` command (audit H-5):
     // this internal path is reached via `setup_and_init_sync`.
     validate_server_url(server_url)?;
+    let server_url = normalize_for_region_probe(server_url);
     let owner = account_key(account_id);
 
     let (stored_password, enc_version) = match mnemonic {
@@ -345,7 +352,7 @@ pub(crate) async fn save_hcfs_config_internal(
         ",
     )
     .bind(&owner)
-    .bind(server_url)
+    .bind(&server_url)
     .bind(&stored_password)
     .bind(enc_version)
     .execute(pool)
@@ -452,19 +459,19 @@ mod tests {
         assert_eq!(normalize_for_region_probe("https://arion.hippius.com"), "");
     }
 
-    /// Any other value (regional URL the probe might have written back, a
-    /// self-hosted server, an internal staging endpoint) is an explicit
-    /// user override — pass through verbatim.
+    /// A stored regional URL is a race winner an older build saved, never a
+    /// choice; honouring it pins the account with no race and no failover.
+    #[test]
+    fn normalize_rewrites_a_saved_race_winner_to_empty() {
+        for url in crate::sync::region::regional_base_urls() {
+            assert_eq!(normalize_for_region_probe(url), "");
+        }
+    }
+
+    /// Any other value (a self-hosted server, an internal staging endpoint)
+    /// is an explicit override — pass through verbatim.
     #[test]
     fn normalize_passes_explicit_overrides_through() {
-        assert_eq!(
-            normalize_for_region_probe("https://eu-central-1-arion.hippius.com"),
-            "https://eu-central-1-arion.hippius.com"
-        );
-        assert_eq!(
-            normalize_for_region_probe("https://us-east-1-arion.hippius.com"),
-            "https://us-east-1-arion.hippius.com"
-        );
         assert_eq!(
             normalize_for_region_probe("https://my-self-hosted.example"),
             "https://my-self-hosted.example"
@@ -503,8 +510,8 @@ mod tests {
     #[test]
     fn health_probe_url_appends_health_to_explicit_override() {
         assert_eq!(
-            health_probe_url("https://eu-central-1-arion.hippius.com"),
-            Some("https://eu-central-1-arion.hippius.com/health".to_string())
+            health_probe_url("https://my-self-hosted.example"),
+            Some("https://my-self-hosted.example/health".to_string())
         );
         assert_eq!(
             health_probe_url("http://localhost:8080"),

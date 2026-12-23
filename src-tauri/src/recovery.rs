@@ -2219,6 +2219,52 @@ mod tests {
         assert_eq!(folder_check.to_string(), alpha_folder_mnemonic);
     }
 
+    /// The recovery flows pass the URL they resolved, which in auto-detect
+    /// mode is the winner of a region race. Saving it would pin the account
+    /// to that region for good. A row an older build already pinned must
+    /// read as auto-detect too, and a chosen server must survive.
+    #[tokio::test]
+    #[allow(clippy::await_holding_lock)]
+    async fn setting_the_password_never_pins_the_account_to_a_region() {
+        use sqlx::sqlite::SqlitePoolOptions;
+
+        let tmp = tempfile::TempDir::new().unwrap();
+        let _home = crate::test_helpers::set_test_home(tmp.path());
+        let pool = SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
+        for ddl in [
+            "CREATE TABLE hcfs_config (owner TEXT PRIMARY KEY, server_url TEXT NOT NULL DEFAULT '', drive_password TEXT NOT NULL DEFAULT '', encryption_version INTEGER NOT NULL DEFAULT 0, updated_at TIMESTAMP)",
+            "CREATE TABLE sync_paths (owner TEXT NOT NULL, path TEXT NOT NULL, label TEXT NOT NULL, is_paused INTEGER NOT NULL DEFAULT 0, owner_ss58 TEXT, wire_folder_hash TEXT)",
+        ] {
+            sqlx::query(ddl).execute(&pool).await.unwrap();
+        }
+        let account = "5TestRegionPinAccount";
+        let owner = crate::auth::account_key::account_key(account);
+        let master = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+        let stored = || sqlx::query_scalar::<_, String>("SELECT server_url FROM hcfs_config WHERE owner = ?").bind(&owner);
+
+        for winner in crate::sync::region::regional_base_urls() {
+            super::align_drive_password(&pool, account, winner, master, "drive password")
+                .await
+                .unwrap();
+            assert_eq!(stored().fetch_one(&pool).await.unwrap(), "", "{winner} must not be saved");
+
+            sqlx::query("UPDATE hcfs_config SET server_url = ? WHERE owner = ?")
+                .bind(winner)
+                .bind(&owner)
+                .execute(&pool)
+                .await
+                .unwrap();
+            assert_eq!(crate::sync::remote::get_server_url(&pool, account).await.unwrap(), "");
+            let config = crate::sync::config::get_hcfs_config_internal(&pool, account).await.unwrap();
+            assert_eq!(config.server_url, "", "an older build's pin must read as auto-detect");
+        }
+
+        super::align_drive_password(&pool, account, "https://my-self-hosted.example", master, "drive password")
+            .await
+            .unwrap();
+        assert_eq!(stored().fetch_one(&pool).await.unwrap(), "https://my-self-hosted.example");
+    }
+
     /// Seed a poolable hcfs_config + sync_paths schema in memory, set `HOME`
     /// to a tempdir, and plant a regular FILE where `bad_label`'s config dir
     /// must be created so that folder's `create_dir_all` fails. Returns the
