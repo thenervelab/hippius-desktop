@@ -266,7 +266,7 @@ pub(crate) async fn fetch_capabilities(state: &crate::app_state::AppState, accou
 
     // Auto-detect mode: the shared fastest region first, then the others, so
     // one region failing between two races does not hide the share UI.
-    let fastest = state.hcfs_region.base_url(&state.api_client, "").await;
+    let fastest = state.hcfs_region.base_url("").await;
     let others = regional_base_urls().iter().copied().filter(|base| *base != fastest);
     let mut last_err: Option<AppError> = None;
     for base in std::iter::once(fastest.as_str()).chain(others) {

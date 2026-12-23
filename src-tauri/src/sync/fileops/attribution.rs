@@ -612,7 +612,7 @@ pub(crate) async fn fetch_level_attribution_http(
 /// refresh task.
 async fn resolve_hcfs_http_target(ctx: &BackgroundCtx) -> Result<(String, String)> {
     let server_url = get_server_url(&ctx.pool, &ctx.account_id).await?;
-    let base = ctx.region.base_url(&ctx.http, &server_url).await;
+    let base = ctx.region.base_url(&server_url).await;
     let token = get_api_token(&ctx.pool, &ctx.account_id)
         .await?
         .ok_or_else(|| AppError::Auth("No authentication token".into()))?;

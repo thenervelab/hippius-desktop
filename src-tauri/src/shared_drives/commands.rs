@@ -921,7 +921,7 @@ async fn api_ctx(state: &AppState) -> Result<ApiCtx> {
     let pool = state.pool()?;
 
     let server_url = crate::sync::remote::get_server_url(pool, &account_id).await?;
-    let base_url = state.hcfs_region.base_url(&state.api_client, &server_url).await;
+    let base_url = state.hcfs_region.base_url(&server_url).await;
     let bearer = crate::auth::tokens::get_api_token(pool, &account_id)
         .await?
         .ok_or_else(|| AppError::Auth("No authentication token found. Please log in again.".into()))?;

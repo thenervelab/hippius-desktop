@@ -196,7 +196,7 @@ async fn favorites_api(state: &AppState, account_id: &str) -> Result<FavoritesAp
         .ok_or_else(|| AppError::Auth("No authentication token found. Please log in again.".into()))?;
     Ok(FavoritesApi {
         http: state.api_client.clone(),
-        base_url: state.hcfs_region.base_url(&state.api_client, &server_url).await,
+        base_url: state.hcfs_region.base_url(&server_url).await,
         bearer,
     })
 }

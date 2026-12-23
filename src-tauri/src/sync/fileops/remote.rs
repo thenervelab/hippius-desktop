@@ -1323,7 +1323,7 @@ async fn browse_remote_page(
 ) -> Result<BrowsePage> {
     let pool = state.pool()?;
     let server_url = get_server_url(pool, account_id).await?;
-    let base = state.hcfs_region.base_url(&state.api_client, &server_url).await;
+    let base = state.hcfs_region.base_url(&server_url).await;
     let token = get_api_token(pool, account_id)
         .await?
         .ok_or_else(|| AppError::Auth("No authentication token found. Please log in again.".into()))?;

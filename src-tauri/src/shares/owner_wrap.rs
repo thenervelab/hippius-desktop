@@ -356,8 +356,8 @@ struct Transport {
 struct BaseUrl(String);
 
 impl BaseUrl {
-    async fn resolve(region: &crate::sync::region::RegionCache, http: &reqwest::Client, configured: &str) -> Self {
-        Self(region.base_url(http, configured).await.trim_end_matches('/').to_string())
+    async fn resolve(region: &crate::sync::region::RegionCache, configured: &str) -> Self {
+        Self(region.base_url(configured).await.trim_end_matches('/').to_string())
     }
 
     /// `path` is one of the `*_PATH` constants — it always starts with `/`.
@@ -369,12 +369,7 @@ impl BaseUrl {
 async fn transport_for(state: &crate::app_state::AppState, account_id: &str) -> Option<Transport> {
     let pool = state.pool().ok()?;
     let mnemonic = crate::sync::mnemonic::get_mnemonic_for_account(state, account_id).await.ok()?;
-    let base_url = BaseUrl::resolve(
-        &state.hcfs_region,
-        &state.api_client,
-        &crate::sync::remote::get_server_url(pool, account_id).await.ok()?,
-    )
-    .await;
+    let base_url = BaseUrl::resolve(&state.hcfs_region, &crate::sync::remote::get_server_url(pool, account_id).await.ok()?).await;
     let bearer = get_api_token(pool, account_id).await.ok().flatten()?;
     Some(Transport { mnemonic, base_url, bearer })
 }
@@ -726,7 +721,7 @@ mod tests {
     /// value resolves to. Mirrors the four `format!`s in the request paths.
     async fn endpoints_for(configured: &str) -> Vec<String> {
         let region = crate::sync::region::RegionCache::holding("https://us-east-1-arion.hippius.com");
-        let base = BaseUrl::resolve(&region, &reqwest::Client::new(), configured).await;
+        let base = BaseUrl::resolve(&region, configured).await;
         [SHARES_LISTING_PATH, FOLDER_SHARES_LISTING_PATH, FILE_WRAPS_PATH, FOLDER_WRAPS_PATH]
             .iter()
             .map(|path| base.join(path))

@@ -303,7 +303,7 @@ async fn preflight_target(state: &AppState, account: &SessionAccount) -> Option<
             return None;
         }
     };
-    let base_url = state.hcfs_region.base_url(&state.api_client, &stored).await;
+    let base_url = state.hcfs_region.base_url(&stored).await;
 
     Some((base_url, token))
 }

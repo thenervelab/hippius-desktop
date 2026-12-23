@@ -302,7 +302,7 @@ pub async fn devices_api(state: &AppState, account_id: &str) -> crate::error::Re
         .ok_or_else(|| crate::error::AppError::Auth("No authentication token found. Please log in again.".into()))?;
     Ok(DevicesApi {
         http: state.api_client.clone(),
-        base_url: state.hcfs_region.base_url(&state.api_client, &server_url).await,
+        base_url: state.hcfs_region.base_url(&server_url).await,
         bearer,
     })
 }

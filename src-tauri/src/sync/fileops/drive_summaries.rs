@@ -83,7 +83,7 @@ where
     // that into a concrete regional URL so reqwest does not reject a schemeless
     // builder. Same contract `/search_files` relies on.
     let server_url = crate::sync::remote::get_server_url(pool, account_id).await?;
-    let base = state.hcfs_region.base_url(&state.api_client, &server_url).await;
+    let base = state.hcfs_region.base_url(&server_url).await;
     let token = crate::auth::tokens::get_api_token(pool, account_id)
         .await?
         .ok_or_else(|| AppError::Auth("No authentication token found. Please log in again.".into()))?;
