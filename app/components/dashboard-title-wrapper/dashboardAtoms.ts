@@ -8,6 +8,7 @@ export const dashboardPageHeaderAtom = atomWithReset<{
   /** What the info icon beside the name says; none, no icon. */
   info?: PageInfo;
 }>({
-  mainText: "Welcome to Hippius Drive",
-  subText: "Your distributed storage solution",
+  // Empty until the page names itself: a default name would show on any
+  // page for a moment, or for good on one that forgot to set its own.
+  mainText: "",
 });

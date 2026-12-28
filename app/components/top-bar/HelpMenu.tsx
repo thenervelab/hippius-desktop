@@ -8,7 +8,7 @@
  * button when it closes.
  */
 
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { CircleHelp } from "lucide-react";
 
 import {
@@ -20,10 +20,12 @@ import {
 import { Button } from "@/components/ui/button";
 import {
   TOP_BAR_ICON_BUTTON_CLASS,
+  TOP_BAR_ICON_BUTTON_CURRENT_CLASS,
   TOP_BAR_ICON_CLASS,
 } from "@/components/dashboard-title-wrapper/notifications-menu/NotificationIconButton";
 import { openAppLink } from "@/app/lib/utils/links";
 import cn from "@/app/lib/utils/cn";
+import { isOnRoute } from "./isOnRoute";
 
 export const HELP_MENU_LABEL = "Help";
 
@@ -110,6 +112,7 @@ function GlyphTile({ paths }: { paths: GlyphPath[] }) {
 
 export default function HelpMenu() {
   const router = useRouter();
+  const onHelpPage = isOnRoute(usePathname(), SUPPORT_ROUTE);
 
   const open = (entry: HelpMenuEntry) => {
     if ("route" in entry.target) {
@@ -129,8 +132,10 @@ export default function HelpMenu() {
           aria-label={HELP_MENU_LABEL}
           title={HELP_MENU_LABEL}
           data-testid="help-menu-trigger"
+          data-current={onHelpPage ? "" : undefined}
           className={cn(
             TOP_BAR_ICON_BUTTON_CLASS,
+            onHelpPage && TOP_BAR_ICON_BUTTON_CURRENT_CLASS,
             "data-[state=open]:bg-[rgba(0,0,0,0.12)] dark:data-[state=open]:bg-white/15",
           )}
         >

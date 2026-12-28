@@ -2,7 +2,8 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const push = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+const nav = vi.hoisted(() => ({ pathname: "/" }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }), usePathname: () => nav.pathname }));
 
 const openAppLink = vi.fn<(url: string) => Promise<void>>(() => Promise.resolve());
 vi.mock("@/app/lib/utils/links", () => ({
@@ -10,8 +11,11 @@ vi.mock("@/app/lib/utils/links", () => ({
 }));
 
 import HelpMenu, { DOCS_URL, SUPPORT_ROUTE } from "../HelpMenu";
+import { isOnRoute } from "../isOnRoute";
+import "@testing-library/jest-dom";
 
 afterEach(() => {
+  nav.pathname = "/";
   cleanup();
   push.mockClear();
   openAppLink.mockClear();
@@ -49,5 +53,33 @@ describe("the top bar's help menu", () => {
     expect(openAppLink).toHaveBeenCalledWith(DOCS_URL);
     expect(DOCS_URL).toBe("https://docs.hippius.com/");
     expect(push).not.toHaveBeenCalled();
+  });
+});
+
+// The Help page is not in the sidebar, so the "?" shows you are on it.
+describe("the help button on the Help page", () => {
+  it("is held as pressed on the Help page and the pages under it", () => {
+    nav.pathname = "/support";
+    const { unmount } = render(<HelpMenu />);
+    expect(screen.getByRole("button", { name: "Help" })).toHaveAttribute("data-current");
+    unmount();
+    nav.pathname = "/support/42";
+    render(<HelpMenu />);
+    expect(screen.getByRole("button", { name: "Help" })).toHaveAttribute("data-current");
+  });
+
+  it("is not pressed anywhere else", () => {
+    nav.pathname = "/files";
+    render(<HelpMenu />);
+    expect(screen.getByRole("button", { name: "Help" })).not.toHaveAttribute("data-current");
+  });
+});
+
+describe("isOnRoute", () => {
+  it("matches the route and pages under it, not a longer name", () => {
+    expect(isOnRoute("/support", "/support")).toBe(true);
+    expect(isOnRoute("/support/1", "/support")).toBe(true);
+    expect(isOnRoute("/supported", "/support")).toBe(false);
+    expect(isOnRoute(null, "/support")).toBe(false);
   });
 });
