@@ -23,6 +23,11 @@ describe("isOtherModalOpen", () => {
     expect(isOtherModalOpen(document)).toBe(true);
   });
 
+  it("is true while a menu is open, so a shortcut does not open behind it", () => {
+    document.body.innerHTML = '<div role="menu"></div>';
+    expect(isOtherModalOpen(document)).toBe(true);
+  });
+
   it("ignores a closed dialog", () => {
     document.body.innerHTML = '<div role="dialog" data-state="closed"></div>';
     expect(isOtherModalOpen(document)).toBe(false);

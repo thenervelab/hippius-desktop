@@ -68,6 +68,9 @@ When you resolve a conflict in this file, check that no entry was dropped.
 - **Signing in with Google, GitHub or Apple only finishes the sign-in you started.** Hippius Drive accepts the browser's answer only for a sign-in it opened in the last ten minutes, and if that sign-in is for a different account from the one on this computer, it asks "Sign in as ...?" before switching.
 - **Exclude rules match the way you write them.** A rule that starts with `/` now matches only at the top of the drive (before, it matched nothing), and a rule with accented letters matches those names however your computer stores them. Files a rule newly matches stop syncing; nothing is deleted on either side.
 - The bottom of the sidebar now says your files are end-to-end encrypted, above the app's version.
+- **Search shows where each file is.** Every result now has its drive and folder under its name, like "My Drive / Work", and Cmd K (Ctrl K on Windows and Linux) opens search on every page outside Settings, as well as Cmd F.
+- **Hide or show the sidebar with Cmd \\ (Ctrl \\ on Windows and Linux).** Pointing at the page name says so. Shortcuts are written the same way everywhere, like "Ctrl+F".
+- **Easier with a keyboard or screen reader.** Tab first offers "Skip to content", search keeps Tab inside it and puts you back where you were when it closes, and a screen reader hears the highlighted result. Shortcuts no longer open search or the New menu behind a menu that is already open.
 
 ### Removed
 
