@@ -74,6 +74,7 @@ When you resolve a conflict in this file, check that no entry was dropped.
 
 ### Fixed
 
+- **A recording link you already copied keeps working when the server is slow to finish it.** Once the whole recording is uploaded, Hippius Drive keeps trying to finish the link in the background, even after a restart, instead of turning it off. You are told only if it really can't be finished.
 - **The outline around "+ New" is no longer cut off.** Moving to it with the keyboard draws a complete outline, on Back in Settings too, and picking something from its menu with the mouse no longer leaves an outline behind.
 - The links to the guide in the unlock password and encryption setup windows work again, instead of opening a page that no longer exists.
 - **Photos attach to support tickets again.** A photo over 1 MB is made smaller before it is sent, and a file that could not be attached now stays in the reply with the reason and Try again, instead of disappearing.

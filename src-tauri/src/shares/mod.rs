@@ -30,6 +30,7 @@ pub mod nda_records;
 pub mod origin;
 pub mod outside_folder;
 pub(crate) mod owner_wrap;
+pub mod pending_complete;
 pub mod preview;
 pub mod quick_link;
 pub mod recipients;

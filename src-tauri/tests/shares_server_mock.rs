@@ -387,6 +387,12 @@ async fn make_pool(dir: &std::path::Path) -> sqlx::SqlitePool {
         .await
         .expect("share_file_link_key schema");
 
+    // A capture link whose `complete` is still to be sent (production DDL).
+    sqlx::query(tauri_project_lib::utils::schema::share_pending_complete_ddl())
+        .execute(&pool)
+        .await
+        .expect("share_pending_complete schema");
+
     // The Finder folder badge's source; same shape as `utils/schema.rs`.
     sqlx::query(
         "CREATE TABLE folder_share_origin (
@@ -2838,6 +2844,15 @@ struct FileShareRecorded {
     chunks: Arc<Mutex<u32>>,
     completes: Arc<Mutex<u32>>,
     revokes: Arc<Mutex<Vec<String>>>,
+    /// What `complete` answers, in turn; the last one is repeated. Empty
+    /// answers 200.
+    complete_answers: Arc<Mutex<Vec<u16>>>,
+}
+
+impl FileShareRecorded {
+    fn answer_complete_with(&self, answers: &[u16]) {
+        *self.complete_answers.lock().unwrap() = answers.to_vec();
+    }
 }
 
 /// A chunked file share as hcfs-server takes it: `init` opens the share and
@@ -2846,6 +2861,7 @@ struct FileShareRecorded {
 /// client does not retry, as for a share reaped mid-upload.
 fn file_share_routes(chunk_fails: bool, rec: &FileShareRecorded) -> Router {
     let (inits, chunks, completes, revokes) = (rec.inits.clone(), rec.chunks.clone(), rec.completes.clone(), rec.revokes.clone());
+    let answers = rec.complete_answers.clone();
     Router::new()
         .route(
             "/can_upload",
@@ -2886,9 +2902,25 @@ fn file_share_routes(chunk_fails: bool, rec: &FileShareRecorded) -> Router {
         )
         .route(
             "/v1/shares/{token}/complete",
-            post(move |Path(_): Path<String>| async move {
+            post(move |headers: HeaderMap, Path(_): Path<String>| async move {
+                if let Some(resp) = bearer_rejection(&headers) {
+                    return resp;
+                }
+                // The server's ingress refuses a bodiless POST without a
+                // length before the server sees it.
+                if headers.get("content-length").is_none() {
+                    return StatusCode::LENGTH_REQUIRED.into_response();
+                }
                 *completes.lock().unwrap() += 1;
-                StatusCode::OK.into_response()
+                let status = {
+                    let mut answers = answers.lock().unwrap();
+                    match answers.len() {
+                        0 => 200,
+                        1 => answers[0],
+                        _ => answers.remove(0),
+                    }
+                };
+                StatusCode::from_u16(status).expect("status").into_response()
             }),
         )
         .route(
@@ -2972,8 +3004,11 @@ async fn a_capture_link_handed_out_while_it_uploads_is_the_link_returned() {
     assert_eq!(link.share_token, CAPTURE_TOKEN);
     assert_eq!(*rec.inits.lock().unwrap(), 1);
     assert_eq!(*seen.lock().unwrap(), vec![CAPTURE_TOKEN.to_string()]);
-    assert_eq!(*rec.completes.lock().unwrap(), 1);
+    // The app sends `complete` itself once the chunks are up; hcfs-client's
+    // own may have gone out first. A repeat is answered alike.
+    assert!((1..=2).contains(&*rec.completes.lock().unwrap()));
     assert!(rec.revokes.lock().unwrap().is_empty());
+    assert!(pending_row(&state).await.is_none(), "nothing left to finish");
 }
 
 /// A link offered but not handed out (a server that has not said it shows
@@ -2995,4 +3030,157 @@ async fn a_capture_link_not_handed_out_is_tried_again_on_failure() {
     assert_eq!(*rec.inits.lock().unwrap(), 3, "three tries in all");
     assert_eq!(seen.lock().unwrap().len(), 3, "each new link offered once");
     assert_eq!(rec.revokes.lock().unwrap().len(), 3, "each failed link revoked");
+}
+
+// ── A capture link whose `complete` the server does not take ──────────────
+
+/// The pending row for the capture's link, if any.
+async fn pending_row(state: &AppState) -> Option<tauri_project_lib::shares::pending_complete::Pending> {
+    tauri_project_lib::shares::pending_complete::get(state.pool().expect("pool"), CAPTURE_TOKEN)
+        .await
+        .expect("read pending")
+}
+
+fn secret_kept(state: &AppState) -> bool {
+    SqliteShareKeystore::new(state.pool().expect("pool").clone())
+        .get(CAPTURE_TOKEN)
+        .expect("keystore")
+        .is_some()
+}
+
+/// Every chunk is stored, but the server answers `complete` with a 500 every
+/// time. The link already handed out is kept: never revoked, its secret
+/// kept, and the share recorded to be finished in the background. Once the
+/// server takes `complete`, a background try finishes it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_handed_out_link_survives_a_failing_complete_and_is_finished_later() {
+    use tauri_project_lib::capture::deliver::{LinkSource, mint_reporting_link};
+    use tauri_project_lib::shares::pending_complete::{Step, try_once};
+    let account = "5CaptureCompleteFailsAccount";
+    let (state, rec, _dir, capture) = capture_link_harness(account, false).await;
+    rec.answer_complete_with(&[500]);
+    let (on_link, seen) = counting_on_link(true);
+
+    let link = mint_reporting_link(&state, account, &LinkSource::External(capture), None, Some(on_link))
+        .await
+        .expect("the link handed out is the link returned");
+
+    assert_eq!(link.share_token, CAPTURE_TOKEN);
+    assert_eq!(*seen.lock().unwrap(), vec![CAPTURE_TOKEN.to_string()]);
+    assert_eq!(*rec.inits.lock().unwrap(), 1, "never a second link");
+    assert!(
+        rec.revokes.lock().unwrap().is_empty(),
+        "a server fault on complete never revokes the link"
+    );
+    assert!(*rec.completes.lock().unwrap() >= 3, "tried a few times before going to the background");
+    assert!(secret_kept(&state), "its secret stays, so the link can be rebuilt");
+    let mut row = pending_row(&state).await.expect("left to finish in the background");
+    assert_eq!(row.account_id, account);
+    assert_eq!(row.attempts, 0);
+
+    // Still failing: tried again later, nothing given up.
+    assert_eq!(try_once(&state, &mut row).await.expect("try"), Step::Later);
+    let again = pending_row(&state).await.expect("still pending");
+    assert_eq!(again.attempts, 1);
+    assert!(again.next_at > again.started_at, "pushed back");
+
+    // The server takes it now.
+    rec.answer_complete_with(&[200]);
+    assert_eq!(try_once(&state, &mut row).await.expect("try"), Step::Completed);
+    assert!(pending_row(&state).await.is_none());
+    assert!(rec.revokes.lock().unwrap().is_empty());
+    assert!(secret_kept(&state));
+}
+
+/// A `complete` that fails once and then works is finished during the
+/// delivery: nothing is left pending and nothing revoked.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_complete_that_fails_once_is_finished_at_once() {
+    use tauri_project_lib::capture::deliver::{LinkSource, mint_reporting_link};
+    let account = "5CaptureCompleteOnceAccount";
+    let (state, rec, _dir, capture) = capture_link_harness(account, false).await;
+    // hcfs-client's own `complete` may take the first answer; two 500s make
+    // sure the app's first try fails too.
+    rec.answer_complete_with(&[500, 500, 200]);
+    let (on_link, _) = counting_on_link(true);
+
+    let link = mint_reporting_link(&state, account, &LinkSource::External(capture), None, Some(on_link))
+        .await
+        .expect("the link is made");
+
+    assert_eq!(link.share_token, CAPTURE_TOKEN);
+    assert!(rec.revokes.lock().unwrap().is_empty());
+    assert!(pending_row(&state).await.is_none(), "finished, nothing pending");
+}
+
+/// A `complete` the server refuses for good (a chunk missing) is a failed
+/// upload: the link is revoked and the card says the copied link won't open.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_complete_refused_for_good_revokes_the_link() {
+    use tauri_project_lib::capture::deliver::{LINK_BROKEN, LinkSource, mint_reporting_link};
+    let account = "5CaptureCompleteRefusedAccount";
+    let (state, rec, _dir, capture) = capture_link_harness(account, false).await;
+    rec.answer_complete_with(&[400]);
+    let (on_link, _) = counting_on_link(true);
+
+    let err = mint_reporting_link(&state, account, &LinkSource::External(capture), None, Some(on_link))
+        .await
+        .expect_err("refused");
+
+    assert_eq!(err, LINK_BROKEN);
+    assert_eq!(*rec.inits.lock().unwrap(), 1, "never made again");
+    assert!(rec.revokes.lock().unwrap().contains(&CAPTURE_TOKEN.to_string()), "revoked");
+    assert!(pending_row(&state).await.is_none());
+    assert!(!secret_kept(&state));
+}
+
+/// A link offered but not handed out reached nobody: a failing `complete`
+/// is left to hcfs-client, which revokes it, and the capture's link is made
+/// again as for any failure.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_link_not_handed_out_is_not_kept_over_a_failing_complete() {
+    use tauri_project_lib::capture::deliver::{LINK_BROKEN, LinkSource, mint_reporting_link};
+    let account = "5CaptureCompleteDeclinedAccount";
+    let (state, rec, _dir, capture) = capture_link_harness(account, false).await;
+    rec.answer_complete_with(&[500, 500, 500, 200]);
+    let (on_link, _) = counting_on_link(false);
+
+    let link = mint_reporting_link(&state, account, &LinkSource::External(capture), None, Some(on_link)).await;
+
+    assert_ne!(link.as_ref().err().map(String::as_str), Some(LINK_BROKEN));
+    assert_eq!(rec.revokes.lock().unwrap().len(), 1, "the first link, nobody had, is revoked");
+    assert_eq!(*rec.inits.lock().unwrap(), 2, "and a new one is made");
+    assert!(pending_row(&state).await.is_none());
+}
+
+/// In the background, a `404` means the share is gone. If this app still
+/// holds its secret, the server dropped it (its upload deadline passed):
+/// the link is lost, revoked and its secret forgotten. If the owner revoked
+/// it meanwhile (the secret is gone), nothing is said.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_gone_share_is_lost_unless_its_owner_revoked_it() {
+    use tauri_project_lib::capture::deliver::{LinkSource, mint_reporting_link};
+    use tauri_project_lib::shares::pending_complete::{Step, record, try_once};
+    let account = "5CaptureCompleteGoneAccount";
+    let (state, rec, _dir, capture) = capture_link_harness(account, false).await;
+    rec.answer_complete_with(&[503]);
+    let (on_link, _) = counting_on_link(true);
+    mint_reporting_link(&state, account, &LinkSource::External(capture), None, Some(on_link))
+        .await
+        .expect("kept");
+
+    rec.answer_complete_with(&[404]);
+    let mut row = pending_row(&state).await.expect("pending");
+    assert_eq!(try_once(&state, &mut row).await.expect("try"), Step::Lost);
+    assert!(pending_row(&state).await.is_none());
+    assert!(!secret_kept(&state), "a lost link's secret is forgotten");
+    assert_eq!(*rec.revokes.lock().unwrap(), vec![CAPTURE_TOKEN.to_string()]);
+
+    // Recorded again, but the secret is gone, as after a revoke from the app.
+    let pool = state.pool().expect("pool");
+    record(pool, account, CAPTURE_TOKEN, "Recording.mp4").await.expect("record");
+    let mut row = pending_row(&state).await.expect("pending");
+    assert_eq!(try_once(&state, &mut row).await.expect("try"), Step::Revoked);
+    assert!(pending_row(&state).await.is_none());
+    assert_eq!(rec.revokes.lock().unwrap().len(), 1, "nothing more sent");
 }
