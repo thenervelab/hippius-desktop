@@ -522,6 +522,26 @@ describe("row menu", () => {
     expect(document.activeElement).toBe(dots);
   });
 
+  // A real press is a mousedown then a click on the same button.
+  it("closes when the three dots are pressed again", () => {
+    renderRow();
+    const dots = screen.getByRole("button", { name: "More actions for report.pdf" });
+    fireEvent.mouseDown(dots);
+    fireEvent.click(dots);
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+    fireEvent.mouseDown(dots);
+    fireEvent.click(dots);
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(dots).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("still closes on a press outside the menu and its button", () => {
+    renderRow();
+    fireEvent.click(screen.getByRole("button", { name: "More actions for report.pdf" }));
+    fireEvent.mouseDown(document.body);
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+  });
+
   it("moves through the items with the arrow keys", () => {
     renderRow();
     fireEvent.click(screen.getByRole("button", { name: "More actions for report.pdf" }));

@@ -253,6 +253,10 @@ export function useTrayPanelData(capturesEnabled: boolean) {
       const current = liveUnlisteners;
       liveUnlisteners = [];
       for (const un of current) un();
+      // Hidden, the popover misses the rest of a direct upload, so its last
+      // row would read "43%" forever on the next open. Rust sends the next
+      // step of one still running, and the server list has a finished one.
+      setRemoteUploads({});
     };
     const keep = (generation: number, un: () => void) => {
       // A hide that landed while `listen` was still registering: drop it.
