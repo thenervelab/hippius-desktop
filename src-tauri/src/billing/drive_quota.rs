@@ -303,27 +303,7 @@ async fn preflight_target(state: &AppState, account: &SessionAccount) -> Option<
             return None;
         }
     };
-    let base_url = if stored.is_empty() {
-        // Resolved once per process: nearly every install stores the
-        // auto-detect sentinel, and racing the regions in front of every
-        // upload, share and sync-init click (twice — the proactive check and
-        // the gate) put two probes and up to the probe timeout ahead of each
-        // one. Either region answers identically, so the first winner is as
-        // good as any later one.
-        let resolved = state
-            .hcfs_region
-            .get_or_try_init(|| hcfs_client::client::pick_fastest(&state.api_client))
-            .await;
-        match resolved {
-            Ok(url) => url.clone(),
-            Err(err) => {
-                tracing::warn!(%err, "can_upload pre-flight skipped: no region answered");
-                return None;
-            }
-        }
-    } else {
-        stored
-    };
+    let base_url = state.hcfs_region.base_url(&stored).await;
 
     Some((base_url, token))
 }
