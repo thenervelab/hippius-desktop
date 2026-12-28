@@ -432,12 +432,13 @@ const DriveContent: FC<DriveContentProps> = ({
               ? "folder"
               : "file";
 
-          const toastId = toast.loading(`Deleting ${truncatedName}...`);
+          const toastId = toast.loading(`Deleting ${truncatedName}…`);
 
           setTimeout(() => {
             deleteFile()
               .then(() => {
-                toast.success(`${truncatedName} deleted successfully.`, {
+                // This dialog's delete skips Trash (no mode), so it says Deleted.
+                toast.success(`Deleted ${truncatedName}`, {
                   id: toastId,
                 });
                 setFileToDelete(null);

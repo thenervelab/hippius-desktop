@@ -198,7 +198,7 @@ export default function MultiFolderSyncManager() {
       // Status flips via the driveStatusesAtom reconciliation effect.
     } catch (error) {
       console.error("Failed to pause sync:", error);
-      toast.error("Failed to pause sync");
+      toast.error("Couldn't pause syncing. Try again.");
     } finally {
       setIsPausing(false);
       setPauseDialog({ open: false, folder: null });
@@ -219,7 +219,7 @@ export default function MultiFolderSyncManager() {
       // Status flips via the driveStatusesAtom reconciliation effect.
     } catch (error) {
       console.error("Failed to resume sync:", error);
-      toast.error("Failed to resume sync");
+      toast.error("Couldn't resume syncing. Try again.");
     }
   };
 

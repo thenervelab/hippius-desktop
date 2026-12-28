@@ -75,6 +75,21 @@ export const TRASH_TITLE = "Trash";
  * restores and deletes (`src-tauri/src/sync/fileops/trash`); this page is
  * the list, the selection and the questions.
  */
+/** What a Trash call that failed outright could not do, said per action. */
+function failedMessage(action: TrashProgress["action"], count: number): string {
+  const them = count === 1 ? "it" : "them";
+  switch (action) {
+    case "restore":
+      return `Couldn't restore ${them}. Try again.`;
+    case "empty":
+      return "Couldn't empty Trash. Try again.";
+    case "trash":
+      return `Couldn't move ${them} to Trash. Try again.`;
+    default:
+      return `Couldn't delete ${them}. Try again.`;
+  }
+}
+
 export default function TrashView() {
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -187,7 +202,7 @@ export default function TrashView() {
       try {
         return { result: await run(jobId), toastId };
       } catch (err) {
-        toast.error("Something went wrong", { id: toastId, description: errorMessage(err) });
+        toast.error(failedMessage(action, count), { id: toastId, description: errorMessage(err) });
         throw err;
       } finally {
         stop?.();

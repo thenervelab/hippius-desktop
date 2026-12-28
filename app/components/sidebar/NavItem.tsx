@@ -169,7 +169,7 @@ const NavItem: React.FC<NavItemProps> = ({
 
         {comingSoon && (
           <span className="text-[0.5625rem] text-amber-700 px-1.5 py-0.5 rounded-sm whitespace-nowrap absolute right-0 -top-1">
-            Coming Soon
+            Soon
           </span>
         )}
 
@@ -244,7 +244,7 @@ const NavItem: React.FC<NavItemProps> = ({
                         {sub.label}
                       </span>
                       <span className="absolute right-2 top-1 whitespace-nowrap text-[10px] font-medium text-amber-600 dark:text-amber-500">
-                        Coming Soon
+                        Soon
                       </span>
                     </span>
                   );

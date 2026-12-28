@@ -30,7 +30,7 @@ describe("failureMessage", () => {
       balanceCents: 12,
       requiredCents: 100,
     });
-    expect(msg).toBe("Insufficient credits — needs $1.00, you have $0.12.");
+    expect(msg).toBe("Not enough account balance. Needs $1.00, you have $0.12.");
   });
 
   it("gives undecryptable its own copy and never promises a retry", () => {
@@ -39,7 +39,7 @@ describe("failureMessage", () => {
     // Telling the user to wait would be telling them to wait forever.
     const msg = failureMessage({ ...base, kind: "undecryptable" });
     expect(msg).toBe(
-      "Can't be decrypted on this device — needs to be re-uploaded or removed."
+      "Can't be opened on this computer. Upload it again or remove it."
     );
     expect(msg.toLowerCase()).not.toContain("retry");
     expect(msg.toLowerCase()).not.toContain("try again");
@@ -75,7 +75,7 @@ describe("failureMessage", () => {
 
   it("phrases a session-limit 429 as self-resolving, not as too many devices", () => {
     const msg = failureMessage({ ...base, kind: "serverError", httpStatus: 429 });
-    expect(msg).toBe("Too many uploads in progress — will retry.");
+    expect(msg).toBe("Too many uploads in progress. Trying again soon.");
     expect(msg.toLowerCase()).not.toContain("device");
   });
 
@@ -85,14 +85,14 @@ describe("failureMessage", () => {
       kind: "other",
       message: "Too many active upload sessions",
     });
-    expect(msg).toBe("Too many uploads in progress — will retry.");
+    expect(msg).toBe("Too many uploads in progress. Trying again soon.");
   });
 
   it("phrases a network failure as self-resolving, not as the user's connection", () => {
     // Must read identically to Rust's
     // `FileFailureKindPayload::Network::display_reason()`.
     const msg = failureMessage({ ...base, kind: "network" });
-    expect(msg).toBe("Couldn't reach the server — will retry.");
+    expect(msg).toBe("Couldn't reach Hippius. Trying again soon.");
     expect(msg.toLowerCase()).not.toContain("connection");
     expect(msg.toLowerCase()).not.toContain("http");
   });
@@ -110,7 +110,7 @@ describe("failureMessage", () => {
     // drive-table badge and the sync widget describe the same failure from two
     // different data sources (persisted row vs live snapshot string).
     const msg = failureMessage({ ...base, kind: "changedWhileUploading" });
-    expect(msg).toBe("File changed while uploading — will retry.");
+    expect(msg).toBe("The file changed while uploading. Trying again soon.");
     expect(msg.toLowerCase()).not.toContain("encryption");
   });
 
@@ -118,7 +118,7 @@ describe("failureMessage", () => {
     // Must read identically to Rust's
     // `FileFailureKindPayload::Gone::display_reason()`.
     const msg = failureMessage({ ...base, kind: "gone" });
-    expect(msg).toBe("File disappeared before upload — will retry.");
+    expect(msg).toBe("The file was moved or deleted before it uploaded.");
     expect(msg.toLowerCase()).not.toContain("connection");
   });
 

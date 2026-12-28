@@ -74,7 +74,7 @@ afterEach(() => {
 
 describe("the account menu, as the Drive web app has it", () => {
   // Who, Theme, Settings, the other place your Drive opens, the desktop's
-  // own update items, then Log Out last.
+  // own update items, then Sign out last.
   it("lists its rows in the Drive web app's order, the desktop's own after them", async () => {
     const menu = openMenu();
     await waitFor(() => expect(labels(menu)).toContain("Explore beta"));
@@ -83,7 +83,7 @@ describe("the account menu, as the Drive web app has it", () => {
       OPEN_DRIVE_WEB_LABEL,
       "Check for updates",
       "Explore beta",
-      "Log Out",
+      "Sign out",
     ]);
     expect(within(menu).getByRole("radiogroup", { name: "Theme" })).toBeInTheDocument();
   });

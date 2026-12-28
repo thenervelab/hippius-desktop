@@ -24,7 +24,7 @@ When you resolve a conflict in this file, check that no entry was dropped.
 - **Keep both or Replace when an upload's name is already used.** Uploading a file or folder whose name is already in that place no longer fails: choose Keep both to add it as "report (1).pdf", Replace to put the new file in place of the old one, or Skip, with "Do this for all" when several names clash.
 - **One "+ New".** The big blue button in the top bar is gone; the sidebar's "+ New" is now the main action, in blue, and the rail's New tile matches. Press Cmd N (Ctrl N on Windows and Linux) to open its menu from any Drive page.
 - **Drop files on a folder to upload them into it.** Dragging files or a folder from your computer over a folder in My Drive lights that folder, and letting go puts them inside it, as on drive.hippius.com. Anywhere else in the folder they go into the folder that is open, as before.
-- **Open Drive on the web from the account menu.** The menu is laid out like the one on drive.hippius.com: who is signed in, Theme, Settings, Open Drive on the web, Check for updates, then Log Out. Your account address, with Copy and View on Hipstats, is now in Settings, Security.
+- **Open Drive on the web from the account menu.** The menu is laid out like the one on drive.hippius.com: who is signed in, Theme, Settings, Open Drive on the web, Check for updates, then Sign out. Your account address, with Copy and View on Hipstats, is now in Settings, Security.
 - **Sync a folder from the New menu.** The "+ New" menus in the top bar and the sidebar now offer Sync a folder, from any page.
 - **Search Settings.** Type in the field at the top of the Settings sidebar, or press Cmd K (Ctrl K on Windows and Linux), to find any setting by its name or a word you would use for it, like "dark" or "password". Pick a result to go straight to it.
 - **Help shows whether Hippius is up.** A System status card beside Docs and Community says if all systems are normal, slow or down, and opens the status page. Your tickets can be filtered to open or solved ones and sorted by status or by when they were last updated.
@@ -110,6 +110,7 @@ When you resolve a conflict in this file, check that no entry was dropped.
 - Notifications tell you when one could not be deleted or marked as read, and a row that could not be deleted comes back.
 - A reply you are writing stays with its own support ticket when you open another one, and is still there if it could not be sent.
 - "Folder added" shows only once the folder was taken, and a folder that can't be synced tells you why.
+- **Plainer words in messages.** Sync problems read as short sentences ("Couldn't reach Hippius. Trying again soon."), the account menu says Sign out, the sidebar search says Search files, and setup, Trash and shared link messages say what happened instead of "successfully" or "Something went wrong".
 - The window keeps taking clicks after you close a dialog you opened from a menu.
 - The message box in chat always stays in view.
 - With the keyboard, you stay where you were in Trash, Shared links, support tickets and the files of an online drive when you tick a row or close a question.

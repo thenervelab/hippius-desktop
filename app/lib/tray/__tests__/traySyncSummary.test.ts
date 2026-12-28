@@ -103,7 +103,7 @@ describe("getTraySyncSummary", () => {
         effectiveCompleted: true,
         widgetVisible: true,
         files: [
-          errorFile("vanished.tmp", "File disappeared before upload — will retry."),
+          errorFile("vanished.tmp", "The file was moved or deleted before it uploaded."),
         ],
       }),
     );
@@ -114,7 +114,7 @@ describe("getTraySyncSummary", () => {
   });
 
   it("appends the shared reason when every failed file failed the same way", () => {
-    const reason = "Insufficient credits — needs $1.00, you have $0.12.";
+    const reason = "Not enough account balance. Needs $1.00, you have $0.12.";
     const out = getTraySyncSummary(
       snap({
         totalFiles: 2,
@@ -142,7 +142,7 @@ describe("getTraySyncSummary", () => {
         effectiveCompleted: true,
         widgetVisible: true,
         files: [
-          errorFile("a.txt", "Couldn't reach the server — will retry."),
+          errorFile("a.txt", "Couldn't reach Hippius. Trying again soon."),
           errorFile("b.txt", "Server error (500). Please try again."),
         ],
       }),

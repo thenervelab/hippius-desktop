@@ -50,8 +50,8 @@ describe("Delete a drive from Hippius", () => {
 
   it("keeps today's words with Trash off", () => {
     renderDialog(false);
-    expect(screen.getByText("Delete Folder from Server")).toBeInTheDocument();
-    expect(screen.getByText(/This will permanently delete all files for/)).toBeInTheDocument();
+    expect(screen.getByText("Delete folder from Hippius Drive?")).toBeInTheDocument();
+    expect(screen.getByText(/is deleted from Hippius Drive for good/)).toBeInTheDocument();
     expect(screen.queryByText(/go to Trash/)).toBeNull();
     expect(screen.getByRole("button", { name: "Delete forever" })).toBeInTheDocument();
   });

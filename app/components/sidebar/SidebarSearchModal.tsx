@@ -262,7 +262,7 @@ const SidebarSearchModal: FC<SidebarSearchModalProps> = ({
             value={value}
             onChange={(event) => setValue(event.target.value)}
             onKeyDown={handleInputKeyDown}
-            placeholder="Search Files"
+            placeholder="Search files"
             autoComplete="off"
             spellCheck={false}
             className="min-w-0 flex-1 border-0 bg-transparent p-0 outline-none text-[15px] leading-6 font-medium text-drive-text placeholder:text-drive-text/30"

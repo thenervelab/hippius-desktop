@@ -272,7 +272,7 @@ describe("SyncStatusDialog", () => {
   });
 
   it("shows the failure reason on an error row instead of the byte size", () => {
-    const reason = "Insufficient credits — needs $1.00, you have $0.12.";
+    const reason = "Not enough account balance. Needs $1.00, you have $0.12.";
     const files = [
       makeFileProgress("invoice.pdf", {
         status: "error",
@@ -324,7 +324,7 @@ describe("SyncStatusDialog", () => {
     // A file rewritten by a build tool mid-upload fails, then succeeds on the
     // next cycle unattended. Rendering it identically to a hard failure is what
     // made a wall of these read as "sync is broken".
-    const reason = "File changed while uploading — will retry.";
+    const reason = "The file changed while uploading. Trying again soon.";
     const files = [
       makeFileProgress("6.pack.gz", {
         path: "node_modules/.cache/6.pack.gz",
@@ -801,7 +801,7 @@ describe("SyncStatusDialog", () => {
       makeFileProgress("a.txt", { status: "completed", progressPercent: 100, bytesTransferred: 1000, totalBytes: 1000 }),
       makeFileProgress("vanished.tmp", {
         status: "error",
-        error: "File disappeared before upload — will retry.",
+        error: "The file was moved or deleted before it uploaded.",
         totalBytes: 500,
       }),
     ];

@@ -162,7 +162,7 @@ const FileStatusBadge: FC<{
   // bucketed value already; the snapshot may not have produced one yet
   // (indeterminate) in which case we omit it from the label.
   const renderPercent = (n: number | null) =>
-    n === null ? "" : ` ${n}%`;
+    n === null ? "" : `, ${n}%`;
 
   if (status === "excluded" || status === "hidden") {
     const isHidden = status === "hidden";
@@ -214,7 +214,7 @@ const FileStatusBadge: FC<{
           data-testid="sync-status-failed"
           role={onRetry ? "button" : undefined}
           tabIndex={onRetry ? 0 : undefined}
-          aria-label={onRetry ? "Upload failed — click to retry" : "Upload failed"}
+          aria-label={onRetry ? "Upload failed. Retry" : "Upload failed"}
           onClick={
             onRetry
               ? (e) => {
@@ -262,8 +262,8 @@ const FileStatusBadge: FC<{
   const indeterminate = progressPercent === null;
   const tooltipText =
     status === "uploading"
-      ? `Uploading${renderPercent(progressPercent)} — Your file is being synced to the Hippius network. This process may take a few minutes.`
-      : `Downloading${renderPercent(progressPercent)} — Your file is being downloaded from the Hippius network.`;
+      ? `Uploading${renderPercent(progressPercent)}`
+      : `Downloading${renderPercent(progressPercent)}`;
   return (
     <span
       data-testid={testId}

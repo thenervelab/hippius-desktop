@@ -230,7 +230,7 @@ export function useDriveSetup({
         setShowHcfsSetup(false);
 
         if (initResult) {
-          toast.success("Sync folder set — syncing started!");
+          toast.success("Syncing started");
           // Mark sync path as configured and hide selectors so files view shows
           setIsSyncPathConfigured(true);
           setShowPrivateStartSyncingSelector(false);
@@ -252,7 +252,7 @@ export function useDriveSetup({
         }
       } catch (err) {
         console.error("Failed to setup HCFS:", err);
-        toast.error("Sync setup failed. Please try again.");
+        toast.error("Couldn't start syncing. Try again.");
       }
     },
     [
