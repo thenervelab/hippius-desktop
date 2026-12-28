@@ -52,8 +52,6 @@ vi.mock("@tauri-apps/api/core", () => ({
         return answer(unreadResult);
       case "chat_get_unread_count":
         return Promise.resolve(chatUnreadSeed);
-      case "get_block_status":
-        return Promise.resolve({ blockNumber: 1234, isConnected: true });
       case "update_available_version":
         return Promise.resolve(updateSeed);
       default:
@@ -262,11 +260,11 @@ describe("useTrayPanelData captures", () => {
 });
 
 // The popover lives hidden for the whole run. On Windows every distinct event
-// a webview receives stays in WebView2's memory, so the frequent feeds (the
-// chain block every ~6 s, sync progress, direct uploads) are listened to only
-// while it is on screen, and re-read when it opens.
+// a webview receives stays in WebView2's memory, so the frequent feeds (sync
+// progress, direct uploads) are listened to only while it is on screen, and
+// re-read when it opens. The chain block is not listened to at all.
 describe("useTrayPanelData live feeds follow visibility", () => {
-  const LIVE = ["block_number_updated", "sync_progress_snapshot", "remote_upload_progress"];
+  const LIVE = ["sync_progress_snapshot", "remote_upload_progress"];
 
   beforeEach(() => {
     eventHandlers.clear();
@@ -286,22 +284,28 @@ describe("useTrayPanelData live feeds follow visibility", () => {
     for (const name of LIVE) expect(eventHandlers.has(name)).toBe(false);
   });
 
-  it("reads the block on show, follows it while shown, and stops on hide", async () => {
-    const { result } = renderHook(() => useTrayPanelData(flags.capture));
+  it("follows them while shown and stops on hide", async () => {
+    renderHook(() => useTrayPanelData(flags.capture));
     await waitFor(() => expect(focusHandler).not.toBeNull());
 
     act(() => focusHandler?.({ payload: true }));
-    await waitFor(() => expect(result.current.blockNumber).toBe(1234));
     await waitFor(() => {
       for (const name of LIVE) expect(eventHandlers.has(name)).toBe(true);
     });
-    act(() => {
-      eventHandlers.get("block_number_updated")?.({ payload: { blockNumber: 1240, isConnected: true } });
-    });
-    expect(result.current.blockNumber).toBe(1240);
 
     act(() => focusHandler?.({ payload: false }));
     for (const name of LIVE) expect(eventHandlers.has(name)).toBe(false);
+  });
+
+  // Nothing in the popover shows the chain block, and a feed every ~6 s is
+  // what grew WebView2's memory: it is never asked for or listened to.
+  it("never asks for the chain block", async () => {
+    renderHook(() => useTrayPanelData(flags.capture));
+    await waitFor(() => expect(focusHandler).not.toBeNull());
+    act(() => focusHandler?.({ payload: true }));
+    await waitFor(() => expect(eventHandlers.has("sync_progress_snapshot")).toBe(true));
+    expect(eventHandlers.has("block_number_updated")).toBe(false);
+    expect(invoke).not.toHaveBeenCalledWith("get_block_status");
   });
 
   // The popover does not hear the rest of an upload while hidden, so the row

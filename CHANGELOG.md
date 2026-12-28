@@ -67,6 +67,7 @@ When you resolve a conflict in this file, check that no entry was dropped.
 - **Signing in with Google, GitHub or Apple only finishes the sign-in you started.** Hippius Drive accepts the browser's answer only for a sign-in it opened in the last ten minutes, and if that sign-in is for a different account from the one on this computer, it asks "Sign in as ...?" before switching.
 - **Exclude rules match the way you write them.** A rule that starts with `/` now matches only at the top of the drive (before, it matched nothing), and a rule with accented letters matches those names however your computer stores them. Files a rule newly matches stop syncing; nothing is deleted on either side.
 - The bottom of the sidebar now says your files are end-to-end encrypted, above the app's version.
+- **Point at the menu bar icon to see if you are synced.** Its tooltip now says Hippius Drive is up to date, how many files are syncing, or how many failed. On Linux the tray menu has a single Open item, and the menu bar window no longer shows a chain block number under an access-key account.
 
 ### Removed
 
