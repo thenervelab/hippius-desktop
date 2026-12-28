@@ -81,7 +81,7 @@ describe("the tray's ⋮ menu", () => {
     const menu = await openMenu();
     await within(menu).findByTestId("tray-menu-plan");
     expect(itemTexts(menu)).toEqual([
-      "Balance$12.35Top up",
+      "Balance$12.34Top up", // 12.3456 is cut down to the cent, never rounded up
       "PlanPlus · 640 GB / 2 TB",
       "Open Hippius Drive⌘O",
       "Open captures folder",
