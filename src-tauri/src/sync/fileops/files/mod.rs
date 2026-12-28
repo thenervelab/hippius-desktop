@@ -34,6 +34,9 @@ mod refused_rows;
 mod rename;
 mod resolve;
 mod synced_state;
+// `pub(crate)` so the upload to a drive not synced here (`remote_upload`)
+// applies the same clash rules as an add to a drive synced here.
+pub(crate) mod upload_clash;
 mod user_files;
 
 pub use add::{AddFilesResult, AddFolderResult, add_file, add_files, add_folder};
@@ -47,6 +50,7 @@ pub use new_folder::create_sync_folder;
 pub use recent::{RecentFile, get_recent_files};
 pub use rename::{FileRenameRequest, RenameEntryResult, rename_entry};
 pub use resolve::{FilePathInfo, export_file, resolve_file_info, resolve_file_path};
+pub use upload_clash::find_upload_clashes;
 pub use user_files::{
     DateRangeFilter, FileFilterCriteria, LabelStats, UserFileEntry, UserFilesResult, filter_file_entries, get_user_files, search_user_files_recursive,
 };

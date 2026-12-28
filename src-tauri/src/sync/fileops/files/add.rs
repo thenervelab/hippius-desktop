@@ -5,7 +5,9 @@
 
 use super::delete::FileDeleteError;
 use super::dir_stats::invalidate_dir_stats_for_change;
+use super::move_entries::ClashChoice;
 use super::pathops::{copy_dir_recursive, is_engine_hidden_name};
+use super::upload_clash::{self, ClashChoices, Placement};
 use crate::error::Result;
 use hcfs_client::engine::runner::trigger_sync;
 use serde::Serialize;
@@ -175,9 +177,10 @@ async fn picked_file_upload_bytes(file_path: &str) -> Result<u64> {
     }
 }
 
-async fn add_file_internal(canonical_parent: &Path, file_path: &str, overwrite: bool) -> Result<String> {
-    let source = Path::new(file_path);
-    let name = source
+/// The name a picked file is added under: its own last part, refused when it
+/// could name anything but a plain entry in the destination folder.
+fn picked_file_name(file_path: &str) -> Result<String> {
+    let name = Path::new(file_path)
         .file_name()
         .and_then(|n| n.to_str())
         .ok_or(crate::error::AppError::Validation("Invalid file name".into()))?
@@ -185,6 +188,24 @@ async fn add_file_internal(canonical_parent: &Path, file_path: &str, overwrite: 
 
     // Reject names containing path separators or traversal components
     if name.contains('/') || name.contains('\\') || name == ".." || name == "." {
+        return Err(crate::error::AppError::Validation("Invalid file name".into()));
+    }
+    Ok(name)
+}
+
+async fn add_file_internal(canonical_parent: &Path, file_path: &str, overwrite: bool) -> Result<String> {
+    let name = picked_file_name(file_path)?;
+    copy_file_as(canonical_parent, file_path, &name, overwrite).await
+}
+
+/// Copy the picked file into `canonical_parent` under `name`: its own, or
+/// the Keep both name its clash choice gave it. `overwrite` replaces a file
+/// already there; the old one stays in place until the new copy is whole,
+/// then one `rename` swaps them.
+async fn copy_file_as(canonical_parent: &Path, file_path: &str, name: &str, overwrite: bool) -> Result<String> {
+    let source = Path::new(file_path);
+    let name = name.to_string();
+    if name.contains('/') || name.contains('\\') || name == ".." || name == "." || name.is_empty() {
         return Err(crate::error::AppError::Validation("Invalid file name".into()));
     }
 
@@ -397,6 +418,10 @@ pub async fn add_folder<R: tauri::Runtime>(
     sync_path: String,
     folder_path: String,
     subfolder: Option<String>,
+    // The answer to the name clash dialog when a folder of this name is
+    // already there: Keep both adds it as "Name (1)". None merges into the
+    // folder that is there, as before.
+    on_clash: Option<ClashChoice>,
 ) -> Result<AddFolderResult> {
     // Enforce credit eligibility at the IPC boundary — same rationale
     // as `add_file`, but priced by the recursive byte total of the
@@ -411,6 +436,13 @@ pub async fn add_folder<R: tauri::Runtime>(
     // A picked folder that is a link is refused before the walk below, which
     // would otherwise size the link's target for the gate.
     refuse_picked_link(Path::new(&folder_path)).await?;
+    // Skip is answered by not adding the folder at all.
+    if on_clash == Some(ClashChoice::Skip) {
+        return Ok(AddFolderResult {
+            name: upload_clash::picked_name(&folder_path).unwrap_or_default(),
+            skipped_hidden: 0,
+        });
+    }
     // One walk of the source tree for BOTH the credit-gate byte total and the
     // banner file count (previously two separate full traversals). The byte
     // total is a best-effort lower bound on permission-denied subdirs, which
@@ -453,7 +485,7 @@ pub async fn add_folder<R: tauri::Runtime>(
         state.upload_processing.begin(&app, label, count, epoch);
     }
 
-    let result = add_folder_with_app_inner(&sync_path, &folder_path, subfolder.as_deref()).await;
+    let result = add_folder_with_app_inner(&sync_path, &folder_path, subfolder.as_deref(), on_clash.unwrap_or_default()).await;
     match result {
         Ok(name) => {
             // Same mtime hole as a nested delete: creating `root/sub/New`
@@ -486,7 +518,7 @@ pub async fn add_folder<R: tauri::Runtime>(
 /// Validation + copy logic for `add_folder`, factored out so the public
 /// command can wrap the result in begin/clear-on-Err bookkeeping for
 /// the upload-processing banner without nesting too deeply.
-async fn add_folder_with_app_inner(sync_path: &str, folder_path: &str, subfolder: Option<&str>) -> Result<String> {
+async fn add_folder_with_app_inner(sync_path: &str, folder_path: &str, subfolder: Option<&str>, on_clash: ClashChoice) -> Result<String> {
     let source = Path::new(folder_path);
     let name = source
         .file_name()
@@ -511,6 +543,18 @@ async fn add_folder_with_app_inner(sync_path: &str, folder_path: &str, subfolder
 
     // Validate destination is within the sync folder BEFORE writing.
     let canonical_parent = tokio::fs::canonicalize(&target_dir).await?;
+    // Keep both gives a folder whose name is taken the first free
+    // "Name (N)"; with no answer it merges into the folder that is there.
+    // Replace never deletes a folder, so `place` keeps both instead.
+    let name = if matches!(on_clash, ClashChoice::KeepBoth | ClashChoice::Replace) {
+        let taken = upload_clash::Taken::new(upload_clash::list_local(&canonical_parent).await?);
+        match upload_clash::place(&name, true, on_clash, &taken)? {
+            Placement::As(target) | Placement::Replace(target) => target,
+            Placement::Skip => name,
+        }
+    } else {
+        name
+    };
     let canonical_dest = canonical_parent.join(&name);
     if !canonical_dest.starts_with(&canonical_parent) {
         return Err(crate::error::AppError::Validation("Path escapes sync folder".into()));
@@ -787,15 +831,16 @@ fn sum_and_count_batch_std(paths: &[String]) -> (u64, u64) {
 ///
 /// Takes an already-canonicalized parent so the batch caller can canonicalize
 /// once outside the loop instead of per-folder.
-async fn add_folder_internal(canonical_parent: &Path, folder_path: &str) -> Result<String> {
+async fn add_folder_internal(canonical_parent: &Path, folder_path: &str, target_name: Option<&str>) -> Result<String> {
     let source = Path::new(folder_path);
-    let name = source
+    let own_name = source
         .file_name()
         .and_then(|n| n.to_str())
-        .ok_or(crate::error::AppError::Validation("Invalid folder name".into()))?
-        .to_string();
+        .ok_or(crate::error::AppError::Validation("Invalid folder name".into()))?;
+    // A Keep both name replaces the folder's own; both pass the same check.
+    let name = target_name.unwrap_or(own_name).to_string();
 
-    if name.contains('/') || name.contains('\\') || name == ".." || name == "." {
+    if name.contains('/') || name.contains('\\') || name == ".." || name == "." || name.is_empty() {
         return Err(crate::error::AppError::Validation("Invalid folder name".into()));
     }
 
@@ -820,6 +865,40 @@ async fn add_folder_internal(canonical_parent: &Path, folder_path: &str) -> Resu
 
     copy_tree_into_sync_dest(source, &canonical_dest).await?;
     Ok(name)
+}
+
+/// Add one entry of an `add_files` batch under its clash choice: the name it
+/// was added under and whether it is a folder, or `None` when skipped.
+async fn add_one(
+    canonical_target: &Path,
+    file_path: &str,
+    choice: ClashChoice,
+    overwrite: bool,
+    taken: &upload_clash::Taken,
+) -> Result<Option<(String, bool)>> {
+    let is_folder = Path::new(file_path).is_dir();
+    let name = upload_clash::picked_name(file_path).ok_or(crate::error::AppError::Validation("Invalid file name".into()))?;
+    let added = match upload_clash::place(&name, is_folder, choice, taken)? {
+        Placement::Skip => return Ok(None),
+        Placement::As(target) if is_folder => {
+            // No subfolder here: it is already resolved into the target, and
+            // `add_files` triggers one sync at the end, not one per folder.
+            let renamed = (target != name).then_some(target.as_str());
+            add_folder_internal(canonical_target, file_path, renamed).await?
+        }
+        Placement::As(target) => {
+            // The batch eligibility check at the top of `add_files` covers
+            // every file. The old `overwrite` flag still means what it did,
+            // for the item's own name only: a Keep both name is new and never
+            // overwrites.
+            let overwrite = target == name && overwrite;
+            copy_file_as(canonical_target, file_path, &target, overwrite).await?
+        }
+        // `place` offers Replace only for a file over a file of this very
+        // name; the copy swaps it in with one `rename`.
+        Placement::Replace(target) => copy_file_as(canonical_target, file_path, &target, true).await?,
+    };
+    Ok(Some((added, is_folder)))
 }
 
 /// Add multiple files to the sync folder in one call.
@@ -851,6 +930,7 @@ pub struct AddFilesResult {
 /// would silently use the wrong threshold if the FE classified
 /// incorrectly.
 #[tauri::command]
+#[allow(clippy::too_many_arguments)] // the IPC payload's shape, not a call site's
 pub async fn add_files<R: tauri::Runtime>(
     app: AppHandle<R>,
     state: tauri::State<'_, crate::app_state::AppState>,
@@ -859,6 +939,10 @@ pub async fn add_files<R: tauri::Runtime>(
     subfolder: Option<String>,
     for_folder: bool,
     overwrite: Option<bool>,
+    // Keep both / Replace / Skip per picked path, answered in the name clash
+    // dialog after `find_upload_clashes`. A path with no answer is added as
+    // before: a file of a taken name is refused, a folder merges.
+    on_clash: Option<ClashChoices>,
 ) -> Result<AddFilesResult> {
     // Enforce credit eligibility once for the whole batch at the IPC
     // boundary. The per-file `add_file_internal` calls inside the loop
@@ -942,22 +1026,33 @@ pub async fn add_files<R: tauri::Runtime>(
     let mut added = Vec::new();
     let mut failed = Vec::new();
 
+    // The names already in the destination, read once and only when an
+    // answer needs them (Keep both picks a free name, Replace checks there is
+    // a file of that name to replace). Each name this batch adds is claimed
+    // in it, so two Keep both answers never pick the same name.
+    let mut taken = if upload_clash::needs_listing(on_clash.as_ref()) {
+        match upload_clash::list_local(&canonical_target).await {
+            Ok(present) => upload_clash::Taken::new(present),
+            Err(e) => {
+                reset_banner(&app, &state);
+                return Err(e);
+            }
+        }
+    } else {
+        upload_clash::Taken::default()
+    };
+
     let total = file_paths.len();
     for (i, file_path) in file_paths.iter().enumerate() {
-        let source = Path::new(file_path);
-        let result = if source.is_dir() {
-            // Pass app handle but no subfolder — subfolder already resolved into target_path.
-            // Don't trigger sync per-folder — add_files triggers once at the end.
-            add_folder_internal(&canonical_target, file_path).await
-        } else {
-            // Use the internal helper that skips the per-file eligibility
-            // check — the batch eligibility check at the top of `add_files`
-            // covers the whole operation.
-            add_file_internal(&canonical_target, file_path, overwrite.unwrap_or(false)).await
-        };
-        match result {
-            Ok(name) => added.push(name),
+        let choice = upload_clash::choice_for(on_clash.as_ref(), file_path);
+        match add_one(&canonical_target, file_path, choice, overwrite.unwrap_or(false), &taken).await {
+            Ok(Some((name, is_folder))) => {
+                taken.claim(&name, is_folder);
+                added.push(name);
+            }
+            Ok(None) => {}
             Err(e) => {
+                let source = Path::new(file_path);
                 let name = source.file_name().map_or_else(|| file_path.clone(), |n| n.to_string_lossy().to_string());
                 warn!(file = %name, error = %e, "Failed to add file");
                 failed.push(FileDeleteError { name, error: e.to_string() });
@@ -1087,7 +1182,7 @@ mod tests {
         tokio::fs::write(src.join("a.txt"), b"hi").await.unwrap();
         tokio::fs::write(src.join(".hidden"), b"dot").await.unwrap();
 
-        let name = add_folder_with_app_inner(sync.to_str().unwrap(), src.to_str().unwrap(), None)
+        let name = add_folder_with_app_inner(sync.to_str().unwrap(), src.to_str().unwrap(), None, ClashChoice::Ask)
             .await
             .unwrap();
         assert_eq!(name, "photos");
@@ -1238,6 +1333,106 @@ mod tests {
 
         let (size, count) = super::super::dir_stats::dir_stats_recursive(root, None).await;
         assert_eq!((size, count), (9, 2), "the root total must pick up a file added under sub");
+    }
+
+    /// Replace swaps the new bytes in with one rename: no staging sibling is
+    /// left, and the name keeps exactly one file.
+    #[tokio::test]
+    async fn replace_swaps_the_new_file_in_whole() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let drive = tmp.path().join("drive");
+        tokio::fs::create_dir(&drive).await.unwrap();
+        tokio::fs::write(drive.join("report.pdf"), b"old").await.unwrap();
+        let picked = tmp.path().join("report.pdf");
+        tokio::fs::write(&picked, b"new bytes").await.unwrap();
+        let parent = tokio::fs::canonicalize(&drive).await.unwrap();
+
+        let name = copy_file_as(&parent, picked.to_str().unwrap(), "report.pdf", true).await.unwrap();
+        assert_eq!(name, "report.pdf");
+        assert_eq!(tokio::fs::read(drive.join("report.pdf")).await.unwrap(), b"new bytes");
+        let names: Vec<_> = std::fs::read_dir(&drive).unwrap().map(|e| e.unwrap().file_name()).collect();
+        assert_eq!(names.len(), 1, "no staging copy left behind: {names:?}");
+    }
+
+    /// A failed copy leaves the file it was to replace exactly as it was.
+    #[tokio::test]
+    async fn a_failed_replace_keeps_the_old_file() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let drive = tmp.path().join("drive");
+        tokio::fs::create_dir(&drive).await.unwrap();
+        tokio::fs::write(drive.join("report.pdf"), b"old").await.unwrap();
+        let parent = tokio::fs::canonicalize(&drive).await.unwrap();
+        let missing = tmp.path().join("gone").join("report.pdf");
+
+        copy_file_as(&parent, missing.to_str().unwrap(), "report.pdf", true)
+            .await
+            .expect_err("nothing to copy");
+        assert_eq!(tokio::fs::read(drive.join("report.pdf")).await.unwrap(), b"old");
+    }
+
+    /// Keep both adds the file under the free name and leaves the one there.
+    #[tokio::test]
+    async fn keep_both_adds_beside_the_file_that_is_there() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let drive = tmp.path().join("drive");
+        tokio::fs::create_dir(&drive).await.unwrap();
+        tokio::fs::write(drive.join("report.pdf"), b"old").await.unwrap();
+        let picked = tmp.path().join("report.pdf");
+        tokio::fs::write(&picked, b"new").await.unwrap();
+        let parent = tokio::fs::canonicalize(&drive).await.unwrap();
+
+        let taken = upload_clash::Taken::new(upload_clash::list_local(&parent).await.unwrap());
+        let Placement::As(target) = upload_clash::place("report.pdf", false, ClashChoice::KeepBoth, &taken).unwrap() else {
+            panic!("keep both names it");
+        };
+        let name = copy_file_as(&parent, picked.to_str().unwrap(), &target, false).await.unwrap();
+        assert_eq!(name, "report (1).pdf");
+        assert_eq!(tokio::fs::read(drive.join("report.pdf")).await.unwrap(), b"old");
+        assert_eq!(tokio::fs::read(drive.join("report (1).pdf")).await.unwrap(), b"new");
+    }
+
+    /// A Keep both name taken in between is never written over.
+    #[tokio::test]
+    async fn a_keep_both_name_taken_meanwhile_is_not_overwritten() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let drive = tmp.path().join("drive");
+        tokio::fs::create_dir(&drive).await.unwrap();
+        tokio::fs::write(drive.join("a (1).txt"), b"theirs").await.unwrap();
+        let picked = tmp.path().join("a.txt");
+        tokio::fs::write(&picked, b"mine").await.unwrap();
+        let parent = tokio::fs::canonicalize(&drive).await.unwrap();
+
+        copy_file_as(&parent, picked.to_str().unwrap(), "a (1).txt", false)
+            .await
+            .expect_err("refused");
+        assert_eq!(tokio::fs::read(drive.join("a (1).txt")).await.unwrap(), b"theirs");
+    }
+
+    /// A folder kept both is added whole under "Name (1)"; the folder there
+    /// is untouched rather than merged into.
+    #[tokio::test]
+    async fn a_folder_kept_both_is_added_beside_the_one_there() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let sync = tmp.path().join("sync");
+        std::fs::create_dir_all(sync.join("Photos")).unwrap();
+        std::fs::write(sync.join("Photos").join("a.jpg"), b"old").unwrap();
+        let src = tmp.path().join("pick").join("Photos");
+        std::fs::create_dir_all(&src).unwrap();
+        std::fs::write(src.join("a.jpg"), b"new").unwrap();
+
+        let name = add_folder_with_app_inner(sync.to_str().unwrap(), src.to_str().unwrap(), None, ClashChoice::KeepBoth)
+            .await
+            .unwrap();
+        assert_eq!(name, "Photos (1)");
+        assert_eq!(std::fs::read(sync.join("Photos").join("a.jpg")).unwrap(), b"old");
+        assert_eq!(std::fs::read(sync.join("Photos (1)").join("a.jpg")).unwrap(), b"new");
+
+        // Replace never deletes a folder: it keeps both too.
+        let again = add_folder_with_app_inner(sync.to_str().unwrap(), src.to_str().unwrap(), None, ClashChoice::Replace)
+            .await
+            .unwrap();
+        assert_eq!(again, "Photos (2)");
+        assert_eq!(std::fs::read(sync.join("Photos").join("a.jpg")).unwrap(), b"old");
     }
 
     #[test]
@@ -1494,10 +1689,10 @@ mod tests {
         let link_str = link.to_str().unwrap().to_string();
 
         // `add_files` routes a link to a folder to `add_folder_internal`.
-        let err = add_folder_internal(&sync_root, &link_str).await.expect_err("batch copy refuses it");
+        let err = add_folder_internal(&sync_root, &link_str, None).await.expect_err("batch copy refuses it");
         assert!(is_folder_link_refusal(&err, "Photos"), "got {err:?}");
 
-        let err = add_folder_with_app_inner(sync_root.to_str().unwrap(), &link_str, None)
+        let err = add_folder_with_app_inner(sync_root.to_str().unwrap(), &link_str, None, ClashChoice::Ask)
             .await
             .expect_err("add_folder refuses it");
         assert!(is_folder_link_refusal(&err, "Photos"), "got {err:?}");
@@ -1525,9 +1720,9 @@ mod tests {
     async fn a_folder_link_with_a_trailing_separator_is_still_refused() {
         let (_tmp, sync_root, link) = folder_link_fixture();
         for spelled in [format!("{}/", link.display()), format!("{}/.", link.display())] {
-            let err = add_folder_internal(&sync_root, &spelled).await.expect_err("batch copy refuses it");
+            let err = add_folder_internal(&sync_root, &spelled, None).await.expect_err("batch copy refuses it");
             assert!(is_folder_link_refusal(&err, "Photos"), "{spelled}: got {err:?}");
-            let err = add_folder_with_app_inner(sync_root.to_str().unwrap(), &spelled, None)
+            let err = add_folder_with_app_inner(sync_root.to_str().unwrap(), &spelled, None, ClashChoice::Ask)
                 .await
                 .expect_err("add_folder refuses it");
             assert!(is_folder_link_refusal(&err, "Photos"), "{spelled}: got {err:?}");
@@ -1563,7 +1758,7 @@ mod tests {
         let walk = walk_regular_files_stats_std(&real);
         assert_eq!((walk.count, walk.bytes), (1, 3), "the gate sees only the real file");
 
-        let name = add_folder_internal(&sync_root, real.to_str().unwrap())
+        let name = add_folder_internal(&sync_root, real.to_str().unwrap(), None)
             .await
             .expect("a real folder is added");
         let dest = sync_root.join(&name);
@@ -1591,7 +1786,9 @@ mod tests {
 
         assert!(refuse_picked_link(&real).await.is_ok());
         assert_eq!(sum_and_count_batch_std(std::slice::from_ref(&real_str)), (2, 1));
-        let name = add_folder_with_app_inner(sync_root.to_str().unwrap(), &real_str, None).await.unwrap();
+        let name = add_folder_with_app_inner(sync_root.to_str().unwrap(), &real_str, None, ClashChoice::Ask)
+            .await
+            .unwrap();
         assert_eq!(name, "Docs");
         assert_eq!(std::fs::read(sync_root.join("Docs/sub/x.txt")).unwrap(), b"xy");
     }
@@ -1616,7 +1813,9 @@ mod tests {
         assert!(status.success(), "mklink /J failed");
         let junction_str = junction.to_str().unwrap().to_string();
 
-        let err = add_folder_internal(&sync_root, &junction_str).await.expect_err("a junction is refused");
+        let err = add_folder_internal(&sync_root, &junction_str, None)
+            .await
+            .expect_err("a junction is refused");
         assert!(is_folder_link_refusal(&err, "Photos"), "got {err:?}");
         assert_eq!(sum_and_count_batch_std(std::slice::from_ref(&junction_str)), (0, 0));
         assert_eq!(std::fs::read_dir(&sync_root).unwrap().count(), 0);
@@ -1731,7 +1930,7 @@ mod tests {
         tokio::fs::write(sync_dir.path().join("sentinel.txt"), b"x").await.unwrap();
 
         let sync_path = sync_dir.path().to_string_lossy().to_string();
-        let err = add_folder_with_app_inner(&sync_path, &sync_path, None)
+        let err = add_folder_with_app_inner(&sync_path, &sync_path, None, ClashChoice::Ask)
             .await
             .expect_err("must reject sync root as source");
         // Pin the taxonomy: a self-add reject is Validation, not the old Other.
@@ -1754,7 +1953,7 @@ mod tests {
         let sync_path = sync_dir.to_string_lossy().to_string();
         let outer_path = outer.path().to_string_lossy().to_string();
 
-        let err = add_folder_with_app_inner(&sync_path, &outer_path, None)
+        let err = add_folder_with_app_inner(&sync_path, &outer_path, None, ClashChoice::Ask)
             .await
             .expect_err("must reject ancestor as source");
         let msg = err.to_string();
@@ -1770,7 +1969,7 @@ mod tests {
         let canonical_sync = tokio::fs::canonicalize(sync_dir.path()).await.unwrap();
         let folder_path = sync_dir.path().to_string_lossy().to_string();
 
-        let err = add_folder_internal(&canonical_sync, &folder_path)
+        let err = add_folder_internal(&canonical_sync, &folder_path, None)
             .await
             .expect_err("must reject sync root as source");
         let msg = err.to_string();

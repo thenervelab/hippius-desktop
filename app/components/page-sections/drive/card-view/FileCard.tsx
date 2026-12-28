@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState } from "react";
 import { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
 import { getFilePartsFromFileName } from "@/lib/utils/getFilePartsFromFileName";
 import { cn } from "@/lib/utils";
@@ -20,11 +20,11 @@ import { StarMark } from "@/components/page-sections/drive/StarMark";
 import { folderShareRelativePath } from "@/app/lib/utils/folderShareGating";
 import { resolveRowRelativePath } from "@/app/lib/utils/rowRelativePath";
 import { useUrlParams } from '@/app/utils/hooks/useUrlParams';
-import { getFileUrl } from "@/app/lib/utils/fileUrlResolver";
 import { formatShortDay } from "@/app/lib/utils/formatters/formatDate";
 import { sharesPageHref } from "@/app/lib/utils/sharesPageLink";
 import { useThumbnail, evictResolvedThumbnailUrl } from "@/app/lib/hooks/useThumbnail";
 import { useInView } from "@/app/lib/hooks/useInView";
+import { useVideoThumbnail } from "./useVideoThumbnail";
 import { buildFolderPath } from '@/app/utils/folderPathUtils';
 import { useRouter } from "next/navigation";
 import { nameActivation } from "@/app/lib/selection/nameActivation";
@@ -87,12 +87,6 @@ const FileCard: React.FC<FileCardProps> = ({
   const pageHref = file.isFolder ? pageFolderHref(driveRoute, file) : null;
   const { fileName, fileFormat } = getFilePartsFromFileName(file.name);
   const router = useRouter();
-  const [thumbnailUrl, setThumbnailUrl] = useState<string | null>(null);
-  const [thumbnailError, setThumbnailError] = useState(false);
-  const [isLoadingThumbnail, setIsLoadingThumbnail] = useState(false);
-  const [loadAttempts, setLoadAttempts] = useState(0);
-  const timeoutRef = useRef<NodeJS.Timeout | null>(null);
-  const fileIdRef = useRef<string>("");
 
   const fileType = getFileTypeFromExtension(fileFormat || null);
   const shouldLoadThumbnail = !file.isFolder && (fileType === "image" || fileType === "video");
@@ -104,6 +98,7 @@ const FileCard: React.FC<FileCardProps> = ({
   // through the shared thumbnailer; cloud fetches are gated on `inView`. Videos
   // keep the canvas-frame path in the effect below (local only for now).
   const imageThumb = useThumbnail(isImageType ? file : null, { enabled: inView, maxDim: CARD_THUMB_MAX_DIM });
+  const videoThumb = useVideoThumbnail(file, fileType === "video" && !file.isFolder && inView);
 
   // An image url whose fetch fails degrades to the icon. Storing the FAILED
   // url (not a boolean like the video path's `thumbnailError`, which never
@@ -135,151 +130,13 @@ const FileCard: React.FC<FileCardProps> = ({
     subFolderPath
   );
 
-  // Reset thumbnail state when file changes
-  useEffect(() => {
-    // Generate a unique ID for this file to track changes
-    const currentFileId = `${file.arionHash}-${file.name}`;
-
-    // If the file changed, reset all thumbnail states
-    if (fileIdRef.current !== currentFileId) {
-      fileIdRef.current = currentFileId;
-      setThumbnailUrl(null);
-      setThumbnailError(false);
-      setIsLoadingThumbnail(false);
-      setLoadAttempts(0);
-
-      // Clear any existing timeout
-      if (timeoutRef.current) {
-        clearTimeout(timeoutRef.current);
-        timeoutRef.current = null;
-      }
-    }
-  }, [file.arionHash, file.name]);
-
-  useEffect(() => {
-    // Video-only: images now resolve through `useThumbnail` (which also handles
-    // cloud-only files). This canvas-frame grab stays for local videos and is
-    // deferred until the card is in view.
-    if (
-      fileType !== "video" ||
-      !inView ||
-      thumbnailUrl ||
-      thumbnailError ||
-      loadAttempts >= 2 ||
-      isLoadingThumbnail ||
-      file.isFolder
-    ) {
-      return;
-    }
-
-    if (timeoutRef.current) {
-      clearTimeout(timeoutRef.current);
-    }
-
-    setIsLoadingThumbnail(true);
-    setLoadAttempts((prev) => prev + 1);
-
-    const handleError = () => {
-      setThumbnailError(true);
-      setIsLoadingThumbnail(false);
-      if (timeoutRef.current) {
-        clearTimeout(timeoutRef.current);
-        timeoutRef.current = null;
-      }
-    };
-
-    const handleSuccess = (url: string) => {
-      setThumbnailUrl(url);
-      setIsLoadingThumbnail(false);
-      if (timeoutRef.current) {
-        clearTimeout(timeoutRef.current);
-        timeoutRef.current = null;
-      }
-    };
-
-    try {
-      const { url: localUrl, isLocal: isFromLocal } = getFileUrl(file);
-
-      timeoutRef.current = setTimeout(handleError, 15000);
-
-      // Cloud-only videos have no local URL to grab a frame from; fall back to
-      // the file-type icon. Downloading a whole video just for a card frame is
-      // too costly — only images go through the cached Rust thumbnailer.
-      if (!isFromLocal || !localUrl) {
-        handleError();
-        return;
-      }
-
-      const video = document.createElement("video");
-      video.src = localUrl;
-      video.preload = "metadata";
-
-      video.onloadedmetadata = () => {
-        try {
-          const seekTime = Math.min(1, video.duration * 0.25);
-          video.currentTime = seekTime;
-
-          video.onseeked = () => {
-            try {
-              const canvas = document.createElement("canvas");
-              canvas.width = video.videoWidth || 300;
-              canvas.height = video.videoHeight || 200;
-              const ctx = canvas.getContext("2d");
-
-              if (ctx) {
-                ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-                const dataUrl = canvas.toDataURL("image/jpeg");
-                handleSuccess(dataUrl);
-              } else {
-                console.error(`Failed to get canvas context for ${file.name}`);
-                handleError();
-              }
-            } catch (error) {
-              console.error(`Failed to generate thumbnail for ${file.name}:`, error);
-              handleError();
-            }
-          };
-        } catch (error) {
-          console.error(`Failed to seek video for ${file.name}:`, error);
-          handleError();
-        }
-      };
-
-      video.onerror = (error) => {
-        console.warn(`Video load error for ${file.name}:`, error);
-        handleError();
-      };
-    } catch (error) {
-      console.error(`Thumbnail generation error for ${file.name}:`, error);
-      handleError();
-    }
-
-    return () => {
-      if (timeoutRef.current) {
-        clearTimeout(timeoutRef.current);
-        timeoutRef.current = null;
-      }
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    file.arionHash,
-    file.name,
-    file.isFolder,
-    fileType,
-    inView,
-    thumbnailUrl,
-    thumbnailError,
-    loadAttempts,
-    isLoadingThumbnail
-  ]);
-
   // Images come from the shared thumbnailer (local + cloud); videos from the
   // canvas grab above. One pair of display vars so the render stays uniform.
-  const displayUrl = isImageType ? imageThumb.url : thumbnailUrl;
-  const displayLoading = isImageType ? imageThumb.isLoading : isLoadingThumbnail;
+  const displayUrl = isImageType ? imageThumb.url : videoThumb.url;
+  const displayLoading = isImageType ? imageThumb.isLoading : videoThumb.loading;
   const displayFailed = isImageType
     ? !!imageThumb.error || (displayUrl !== null && displayUrl === failedImageUrl)
-    : thumbnailError;
+    : videoThumb.failed;
 
   const date = cardDate(file.createdAt);
   const kind = uploaderKind(file, { sessionSs58: polkadotAddress ?? undefined, driveOwnerSs58 });
@@ -349,7 +206,7 @@ const FileCard: React.FC<FileCardProps> = ({
                   evictResolvedThumbnailUrl(file, CARD_THUMB_MAX_DIM);
                   setFailedImageUrl(displayUrl);
                 } else {
-                  setThumbnailError(true);
+                  videoThumb.markFailed();
                 }
               }}
             />

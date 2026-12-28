@@ -27,6 +27,7 @@ import { isNotReady } from "@/app/lib/utils/dispatchTauriError";
 import { insufficientCreditsDialogOpenAtom } from "@/app/components/page-sections/drive/atoms/query-atoms";
 import { useClaimOsDrops } from "@/app/lib/drive/useOsDropTarget";
 import { useDroppedFolder } from "@/app/lib/drive/useDroppedFolder";
+import { folderDisplayName, resolveUploadClashes } from "@/app/lib/tauri/uploadClashes";
 
 type Props = {
     open: boolean;
@@ -49,6 +50,7 @@ export default function FolderToFolderUploadDialog({
     onClose,
     onSuccess,
     onRefresh,
+    parentFolderName,
     mainFolderActualName,
     subFolderPath,
     syncBasePath,
@@ -117,12 +119,22 @@ export default function FolderToFolderUploadDialog({
                 ((await getPrivateSyncPath(polkadotAddress ?? undefined))?.path ?? "");
             const subfolder = getFullPath(mainFolderActualName, subFolderPath);
 
+            // A folder of the same name already in this one: Keep both or Skip.
+            const resolved = await resolveUploadClashes(
+                polkadotAddress,
+                { kind: "local", syncPath: baseSyncPath, subfolder: subfolder || null },
+                [folderPath],
+                folderDisplayName(subfolder, parentFolderName || "this folder"),
+            );
+            if (!resolved) return;
+
             const result = await invoke<{ name: string; skippedHidden: number }>(
                 "add_folder",
                 {
                     syncPath: baseSyncPath,
                     folderPath,
                     subfolder: subfolder || null,
+                    onClash: resolved.onClash[folderPath] ?? null,
                 },
             );
             const name = result.name;

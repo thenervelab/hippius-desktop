@@ -356,4 +356,23 @@ describe("when the list cannot be read", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't refresh notifications.");
     expect(name(6)).toBeInTheDocument();
   });
+
+  it("says it could not load, not that notifications are off, when the categories cannot be read", async () => {
+    const answer = invoke.getMockImplementation()!;
+    invoke.mockImplementation(async (command: string, args?: { id?: number }) => {
+      if (command === "get_local_enabled_notification_types") throw { kind: "Database", message: "database is locked" };
+      return answer(command, args);
+    });
+    render(
+      <Provider store={createStore()}>
+        <Notifications />
+      </Provider>,
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't load notifications.");
+    expect(screen.queryByText("Notifications are off")).not.toBeInTheDocument();
+    invoke.mockImplementation(answer);
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await screen.findAllByRole("button", { name: /Note 6$/ });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
 });
