@@ -43,19 +43,21 @@ const EDGE = 8;
 
 /**
  * The row menu. A small hand-rolled menu rather than a Radix dropdown: the
- * popover is a provider-free webview that keeps its bundle small, and this is
- * the only menu it needs.
+ * popover is a provider-free webview that keeps its bundle small.
  *
  * Opens at `anchor`, then moves itself fully on screen once it knows its own
  * size (the popover is narrow and short; a menu from the last row opens
  * upward). Keyboard: focus starts on the first item, arrows/Home/End move,
  * Enter/Space run, Escape and Tab close. A click outside, or the popover
- * losing focus, closes it.
+ * losing focus, closes it. A press on `trigger` is left to the trigger's own
+ * click, which closes the menu: closing on its mousedown too would let the
+ * same press's click open the menu again.
  */
 export default function TrayRowMenu({
   actions,
   anchor,
   label,
+  trigger,
   onSelect,
   onClose,
 }: {
@@ -63,6 +65,8 @@ export default function TrayRowMenu({
   anchor: TrayMenuAnchor;
   /** Accessible name, e.g. "Actions for report.pdf". */
   label: string;
+  /** The button that toggles this menu, when it was opened from one. */
+  trigger?: React.RefObject<HTMLElement | null>;
   onSelect: (id: TrayRowActionId) => void;
   onClose: () => void;
 }) {
@@ -92,7 +96,10 @@ export default function TrayRowMenu({
 
   useEffect(() => {
     const onPointerDown = (event: MouseEvent) => {
-      if (!menuRef.current?.contains(event.target as Node)) onClose();
+      const target = event.target as Node;
+      if (menuRef.current?.contains(target)) return;
+      if (trigger?.current?.contains(target)) return;
+      onClose();
     };
     const onBlur = () => onClose();
     document.addEventListener("mousedown", onPointerDown);
@@ -101,7 +108,7 @@ export default function TrayRowMenu({
       document.removeEventListener("mousedown", onPointerDown);
       window.removeEventListener("blur", onBlur);
     };
-  }, [onClose]);
+  }, [onClose, trigger]);
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     const items = Array.from(

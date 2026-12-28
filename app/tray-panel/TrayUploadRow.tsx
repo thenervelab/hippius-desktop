@@ -250,6 +250,7 @@ export default function TrayUploadRow({
           actions={actions}
           anchor={menuAnchor}
           label={`Actions for ${name}`}
+          trigger={triggerRef}
           onClose={closeMenu}
           onSelect={(id) => {
             closeMenu();
