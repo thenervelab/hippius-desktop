@@ -121,7 +121,7 @@ describe("UnifiedFilePreview: fallbacks", () => {
     expect(invoke).toHaveBeenCalledWith("open_in_default_app", { path: "/drive/bundle.zip" });
   });
 
-  it.each(["setup.exe", "run.command", "install.sh", "thing.unknown", "noextension"])(
+  it.each(["setup.exe", "run.command", "install.bat", "thing.unknown", "noextension"])(
     "shows %s in its folder, because opening it could run it",
     (name) => {
       render(<UnifiedFilePreview file={fileNamed(name)} handleFileDownload={noop} />);

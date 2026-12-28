@@ -68,6 +68,11 @@ When you resolve a conflict in this file, check that no entry was dropped.
 - **Signing in with Google, GitHub or Apple only finishes the sign-in you started.** Hippius Drive accepts the browser's answer only for a sign-in it opened in the last ten minutes, and if that sign-in is for a different account from the one on this computer, it asks "Sign in as ...?" before switching.
 - **Exclude rules match the way you write them.** A rule that starts with `/` now matches only at the top of the drive (before, it matched nothing), and a rule with accented letters matches those names however your computer stores them. Files a rule newly matches stop syncing; nothing is deleted on either side.
 - The bottom of the sidebar now says your files are end-to-end encrypted, above the app's version.
+- **The same file menu wherever you open it.** Right-click and the card menu now offer Retry sync on a file that failed to upload, and Share folder and Manage access on a folder, like the row's menu. The folder's "..." menu no longer lists Shared links, which is in the sidebar.
+- **Code and config files open in the viewer.** Python, JavaScript, shell scripts, SQL, YAML, TOML and INI files now show their text instead of asking you to download them.
+- **Drive remembers how you sorted.** A folder or Overview sorted by name or size stays that way while you move around the app, and the grid no longer flashes the list for a moment when it opens.
+- **Selecting a whole page says what it covers.** With a long folder split into pages, the selection reads "20 of 3,214 selected", so it is clear only the page on screen was picked.
+- Dropping files from your computer now shows one clear "Drop to upload to" line over the folder, and Space on a selected row no longer scrolls the list.
 
 ### Removed
 

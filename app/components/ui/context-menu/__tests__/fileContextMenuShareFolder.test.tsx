@@ -37,6 +37,11 @@ vi.mock("@/app/components/page-sections/drive/useExistingLinks", () => ({
 vi.mock("@/app/components/page-sections/drive/useCopyExistingLink", () => ({
   useCopyExistingLink: () => vi.fn(),
 }));
+// Folders shared on their own in the drive whose menu is open.
+const sharedFolders = new Map<string, unknown>();
+vi.mock("@/app/lib/hooks/useOwnedFolderSharing", () => ({
+  useOwnedFolderSharing: () => sharedFolders,
+}));
 vi.mock("@/app/lib/hooks/useSharedDriveRoles", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/app/lib/hooks/useSharedDriveRoles")>();
   const empty = new Set<string>();
@@ -49,8 +54,10 @@ vi.mock("@/app/lib/hooks/useSharedDriveRoles", async (importOriginal) => {
 });
 
 import FileContextMenu from "../index";
+import { openSubmenu } from "./openSubmenu";
 import {
   shareDialogAtom,
+  shareDriveModalAtom,
   serverCapabilitiesAtom,
 } from "@/app/lib/global-atoms/sharesAtoms";
 import type { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
@@ -90,6 +97,7 @@ function open(basePath: string | null) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  sharedFolders.clear();
 });
 
 describe("right-click Share folder", () => {
@@ -106,5 +114,25 @@ describe("right-click Share folder", () => {
       folderName: "Photos",
       pathPrefix: "Trips/2026/Photos",
     });
+  });
+
+  it("offers Manage access on a folder shared on its own, as the row menu does", async () => {
+    sharedFolders.set("Trips/2026/Photos", {});
+    const store = open("Trips/2026");
+    // Two share items: they sit under the Share submenu.
+    const rows = await openSubmenu("Share");
+    expect(rows.map((row) => row.textContent)).toEqual(["Share folder", "Manage access"]);
+    fireEvent.click(rows[1]);
+    expect(store.get(shareDriveModalAtom)).toEqual({
+      label: "mine",
+      folderName: "Photos",
+      pathPrefix: "Trips/2026/Photos",
+    });
+  });
+
+  it("offers no Manage access on a folder that is not shared on its own", async () => {
+    open("Trips/2026");
+    await screen.findByText("Share folder");
+    expect(screen.queryByText("Manage access")).not.toBeInTheDocument();
   });
 });

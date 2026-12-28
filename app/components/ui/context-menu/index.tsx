@@ -24,19 +24,16 @@ import {
   shareTargetFor,
 } from "@/app/lib/utils/folderShareGating";
 import {
-  canShareFolderGrant,
-  folderGrantPathPrefix,
-  FOLDER_GRANT_DISABLED_TOOLTIP,
-} from "@/app/lib/utils/folderGrantGating";
-import {
-  useManageableMemberDriveLabels,
   useMemberDriveLabels,
   useWritableMemberDriveLabels,
-  useFolderShareInviteOffered,
 } from "@/app/lib/hooks/useSharedDriveRoles";
 import { revealFile } from "@/lib/utils/revealFile";
 import { saveFileToDesktop } from "@/lib/utils/saveFileToDesktop";
-import { useAtomValue, useSetAtom } from "jotai";
+import { useAtomValue } from "jotai";
+import { queryClientAtom } from "jotai-tanstack-query";
+import { useFolderAccessItems } from "@/app/components/page-sections/drive/folderAccessItems";
+import { failedRowMenuItem } from "@/app/components/page-sections/drive/files-table/failedRowMenu";
+import { resolveRowRelativePath } from "@/app/lib/utils/rowRelativePath";
 import { toast } from "sonner";
 import { tauriErrorMessage } from "@/lib/utils/dispatchTauriError";
 import { revealMenuLabel } from "@/lib/utils/isMacPlatform";
@@ -51,13 +48,11 @@ import { Folder } from "@/components/ui/icons";
 import { menuGroups, type ActionItem } from "@/app/components/ui/alt-table/TableActionMenu";
 import PointerMenu from "@/components/ui/context-menu/PointerMenu";
 import {
-  shareDialogAtom,
   driveTrashEnabledAtom,
   folderShareFeatureEnabledAtom,
   memberFolderSharesEnabledAtom,
   shareFeatureEnabledAtom,
 } from "@/app/lib/global-atoms/sharesAtoms";
-import { FOLDER_ROLES_ENABLED, SHARED_DRIVES_ENABLED } from "@/app/lib/featureFlags";
 import { canRenameFile, MOVE_DISABLED_TOOLTIP, RENAME_DISABLED_TOOLTIP } from "@/app/lib/utils/renameGating";
 import { copyLinkLabel, linkPathFor } from "@/app/components/page-sections/drive/existingLink";
 import { useExistingLinks } from "@/app/components/page-sections/drive/useExistingLinks";
@@ -138,18 +133,12 @@ export default function FileContextMenu({
   const shareEnabled = useAtomValue(shareFeatureEnabledAtom);
   const trashEnabled = useAtomValue(driveTrashEnabledAtom);
   const folderSharesEnabled = useAtomValue(folderShareFeatureEnabledAtom);
-  // "Share folder" is live: always behind the folder-roles flag, else once
-  // the server advertises folder grants.
-  const folderInvitesOffered = useFolderShareInviteOffered();
-  const setInviteDialogTarget = useSetAtom(shareDialogAtom);
   // Which of this listing's rows sit in a drive shared WITH this account.
   const memberDriveLabels = useMemberDriveLabels();
   // Whether a folder in one of those drives may be shared by link: an
   // Editor or Manager, on a server that takes `owner_ss58` (hcfs #458).
   const memberFolderShares = useAtomValue(memberFolderSharesEnabledAtom);
   const writableMemberDriveLabels = useWritableMemberDriveLabels();
-  const folderRolesEnabled = FOLDER_ROLES_ENABLED;
-  const manageableMemberDriveLabels = useManageableMemberDriveLabels();
   // Copy link for a file or folder that already has a live link, by the same
   // lookup as the row's link icon and the three-dots menu.
   const { linkFor } = useExistingLinks();
@@ -161,6 +150,10 @@ export default function FileContextMenu({
   const imageEditorEnabled = useCaptureAvailability() === "available";
   // Star / Unstar, first in the organize group.
   const stars = useStars(file ? [starLabelOf(file)] : []);
+  // Share folder and Manage access for a folder row.
+  const folderAccessItems = useFolderAccessItems(file?.label);
+  // Retry sync / Dismiss on a failed file reads the drive's saved failures.
+  const queryClient = useAtomValue(queryClientAtom);
 
   if (!file) return null;
 
@@ -277,30 +270,9 @@ export default function FileContextMenu({
     // View insights: a file with a link, after Share via link.
     shareGroup.push(...insightsItems);
 
-    // Share folder: a folder invite. Join is console-only.
-    if (SHARED_DRIVES_ENABLED && file.isFolder) {
-      const canGrant = canShareFolderGrant(
-        file,
-        folderInvitesOffered,
-        memberDriveLabels,
-        folderRolesEnabled ? manageableMemberDriveLabels : undefined,
-      );
-      const notYet = !folderInvitesOffered && !isMemberDriveLabel(file.label, memberDriveLabels);
-      if (canGrant || notYet) {
-        shareGroup.push(
-          item(
-            "Share folder",
-            <FolderInput className="size-4" />,
-            () => {
-              const pathPrefix = folderGrantPathPrefix(file, basePath);
-              if (!file.label || !pathPrefix) return;
-              setInviteDialogTarget({ label: file.label, folderName: file.name, pathPrefix });
-            },
-            canGrant ? {} : { disabled: true, tooltip: FOLDER_GRANT_DISABLED_TOOLTIP },
-          ),
-        );
-      }
-    }
+    // Share folder and Manage access, as in the row and card menus
+    // (`folderAccessItems`). Join is console-only.
+    shareGroup.push(...folderAccessItems(file, { basePath }));
   }
 
   const organizeGroup: ActionItem[] = [];
@@ -354,9 +326,23 @@ export default function FileContextMenu({
     }
   }
 
+  // Retry sync or Dismiss for a file that failed to upload, as in the row
+  // menu (`failedRowMenuItem`), before File details.
+  const failedItem =
+    !wholeDrive && !file.isFolder && file.syncStatus === "failed" && file.label
+      ? failedRowMenuItem({
+          label: file.label,
+          relativePath: resolveRowRelativePath(basePath ?? "", file.actualFileName || file.name),
+          queryClient,
+          polkadotAddress,
+          disabled: false,
+        })
+      : null;
+
   const infoGroup: ActionItem[] = wholeDrive
     ? []
     : [
+        ...(failedItem ? [failedItem] : []),
         item(
           `${file.isFolder ? "Folder" : "File"} details`,
           <Icons.InfoCircle className="size-4" />,

@@ -2,7 +2,10 @@
 
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useAtom } from "jotai";
+import { usePathname } from "next/navigation";
 import type { SortingState } from "@tanstack/react-table";
+
+import { useSessionSort } from "@/app/lib/drive/sessionSort";
 
 import { browsePageSizeAtom } from "@/app/lib/global-atoms/drivePagingAtoms";
 
@@ -46,7 +49,10 @@ export function useBrowsePaging(route: DriveRouteState) {
   // (`BrowseQuery.sort_by`/`sort_order`), which is the only way an order can
   // be right across page boundaries; a table sorting the rows it was handed
   // can only ever reorder one page.
-  const [browseSorting, setBrowseSorting] = useState<SortingState>([]);
+  //
+  // Remembered per page for the session (`sessionSort`), so coming back to
+  // My Drive from the Overview keeps the order picked there.
+  const [browseSorting, setBrowseSorting] = useSessionSort(`drive:${usePathname() ?? ""}`);
   const browseSort = useMemo(() => {
     const active = browseSorting[0];
     if (!active) return { sortBy: undefined, sortDir: undefined } as const;
@@ -61,7 +67,7 @@ export function useBrowsePaging(route: DriveRouteState) {
   const handleBrowseSortingChange = useCallback((next: SortingState) => {
     setBrowseSorting(next);
     setBrowsePage(1);
-  }, []);
+  }, [setBrowseSorting]);
 
   // Page 1 whenever the level changes. Landing on page 4 of a folder the user
   // just opened shows them a window they did not ask for, and for a folder
