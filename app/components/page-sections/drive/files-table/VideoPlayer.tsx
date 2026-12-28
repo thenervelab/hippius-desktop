@@ -209,17 +209,35 @@ const VideoPlayer: React.FC<VideoPlayerProps> = ({
     }, 750) as unknown as number;
   }, [handleReload, stopStallWatch, onPlaybackStuttered]);
 
+  // Whether this player put the window into fullscreen, for the cleanup
+  // below, which runs after the state is gone.
+  const windowFullscreenRef = useRef(false);
+
   // Enter fullscreen - both Tauri window and CSS
   const enterFullscreen = useCallback(async () => {
     setIsFullscreen(true);
+    windowFullscreenRef.current = true;
     await setTauriFullscreen(true);
   }, []);
 
   // Exit fullscreen - both Tauri window and CSS
   const exitFullscreen = useCallback(async () => {
     setIsFullscreen(false);
+    windowFullscreenRef.current = false;
     await setTauriFullscreen(false);
   }, []);
+
+  // The viewer can replace this player (the arrow keys go to the next file)
+  // or close while the window is fullscreen, and the exit button goes with
+  // it: give the window back as it was.
+  useEffect(
+    () => () => {
+      if (!windowFullscreenRef.current) return;
+      windowFullscreenRef.current = false;
+      void setTauriFullscreen(false);
+    },
+    [],
+  );
 
   // Toggle fullscreen
   const toggleFullscreen = useCallback(async () => {
