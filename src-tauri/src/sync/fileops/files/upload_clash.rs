@@ -20,7 +20,7 @@
 use super::move_entries::{ClashChoice, keep_both_name};
 use crate::error::{AppError, Result};
 use serde::{Deserialize, Serialize};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use unicode_normalization::UnicodeNormalization;
 
@@ -136,13 +136,16 @@ pub(crate) fn place(name: &str, is_folder: bool, choice: ClashChoice, taken: &Ta
     }
 }
 
+/// The answers to the name clash dialog, one per picked path.
+pub type ClashChoices = BTreeMap<String, ClashChoice>;
+
 /// The choice the UI sent for one picked path; none means ask.
-pub(crate) fn choice_for(choices: Option<&HashMap<String, ClashChoice>>, path: &str) -> ClashChoice {
+pub(crate) fn choice_for(choices: Option<&ClashChoices>, path: &str) -> ClashChoice {
     choices.and_then(|c| c.get(path)).copied().unwrap_or_default()
 }
 
 /// Whether any choice needs the destination listed first.
-pub(crate) fn needs_listing(choices: Option<&HashMap<String, ClashChoice>>) -> bool {
+pub(crate) fn needs_listing(choices: Option<&ClashChoices>) -> bool {
     choices.is_some_and(|c| c.values().any(|choice| matches!(choice, ClashChoice::KeepBoth | ClashChoice::Replace)))
 }
 
@@ -386,12 +389,12 @@ mod tests {
 
     #[test]
     fn choices_are_read_per_picked_path() {
-        let choices: HashMap<String, ClashChoice> = [("/p/a.txt".to_string(), ClashChoice::Replace)].into();
+        let choices: ClashChoices = [("/p/a.txt".to_string(), ClashChoice::Replace)].into();
         assert_eq!(choice_for(Some(&choices), "/p/a.txt"), ClashChoice::Replace);
         assert_eq!(choice_for(Some(&choices), "/p/b.txt"), ClashChoice::Ask);
         assert_eq!(choice_for(None, "/p/a.txt"), ClashChoice::Ask);
         assert!(needs_listing(Some(&choices)));
-        let skips: HashMap<String, ClashChoice> = [("/p/a.txt".to_string(), ClashChoice::Skip)].into();
+        let skips: ClashChoices = [("/p/a.txt".to_string(), ClashChoice::Skip)].into();
         assert!(!needs_listing(Some(&skips)));
         assert!(!needs_listing(None));
     }

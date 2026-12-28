@@ -7,11 +7,10 @@ use super::delete::FileDeleteError;
 use super::dir_stats::invalidate_dir_stats_for_change;
 use super::move_entries::ClashChoice;
 use super::pathops::{copy_dir_recursive, is_engine_hidden_name};
-use super::upload_clash::{self, Placement};
+use super::upload_clash::{self, ClashChoices, Placement};
 use crate::error::Result;
 use hcfs_client::engine::runner::trigger_sync;
 use serde::Serialize;
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Emitter};
 use tracing::{info, warn};
@@ -868,15 +867,38 @@ async fn add_folder_internal(canonical_parent: &Path, folder_path: &str, target_
     Ok(name)
 }
 
-/// One more entry of an `add_files` batch is done (added, failed or skipped).
-fn emit_add_progress<R: tauri::Runtime>(app: &AppHandle<R>, index: usize, total: usize) {
-    let _ = app.emit(
-        "add_files_progress",
-        serde_json::json!({
-            "completed": index + 1,
-            "total": total,
-        }),
-    );
+/// Add one entry of an `add_files` batch under its clash choice: the name it
+/// was added under and whether it is a folder, or `None` when skipped.
+async fn add_one(
+    canonical_target: &Path,
+    file_path: &str,
+    choice: ClashChoice,
+    overwrite: bool,
+    taken: &upload_clash::Taken,
+) -> Result<Option<(String, bool)>> {
+    let is_folder = Path::new(file_path).is_dir();
+    let name = upload_clash::picked_name(file_path).ok_or(crate::error::AppError::Validation("Invalid file name".into()))?;
+    let added = match upload_clash::place(&name, is_folder, choice, taken)? {
+        Placement::Skip => return Ok(None),
+        Placement::As(target) if is_folder => {
+            // No subfolder here: it is already resolved into the target, and
+            // `add_files` triggers one sync at the end, not one per folder.
+            let renamed = (target != name).then_some(target.as_str());
+            add_folder_internal(canonical_target, file_path, renamed).await?
+        }
+        Placement::As(target) => {
+            // The batch eligibility check at the top of `add_files` covers
+            // every file. The old `overwrite` flag still means what it did,
+            // for the item's own name only: a Keep both name is new and never
+            // overwrites.
+            let overwrite = target == name && overwrite;
+            copy_file_as(canonical_target, file_path, &target, overwrite).await?
+        }
+        // `place` offers Replace only for a file over a file of this very
+        // name; the copy swaps it in with one `rename`.
+        Placement::Replace(target) => copy_file_as(canonical_target, file_path, &target, true).await?,
+    };
+    Ok(Some((added, is_folder)))
 }
 
 /// Add multiple files to the sync folder in one call.
@@ -908,6 +930,7 @@ pub struct AddFilesResult {
 /// would silently use the wrong threshold if the FE classified
 /// incorrectly.
 #[tauri::command]
+#[allow(clippy::too_many_arguments)] // the IPC payload's shape, not a call site's
 pub async fn add_files<R: tauri::Runtime>(
     app: AppHandle<R>,
     state: tauri::State<'_, crate::app_state::AppState>,
@@ -919,7 +942,7 @@ pub async fn add_files<R: tauri::Runtime>(
     // Keep both / Replace / Skip per picked path, answered in the name clash
     // dialog after `find_upload_clashes`. A path with no answer is added as
     // before: a file of a taken name is refused, a folder merges.
-    on_clash: Option<HashMap<String, ClashChoice>>,
+    on_clash: Option<ClashChoices>,
 ) -> Result<AddFilesResult> {
     // Enforce credit eligibility once for the whole batch at the IPC
     // boundary. The per-file `add_file_internal` calls inside the loop
@@ -1021,50 +1044,27 @@ pub async fn add_files<R: tauri::Runtime>(
 
     let total = file_paths.len();
     for (i, file_path) in file_paths.iter().enumerate() {
-        let source = Path::new(file_path);
-        let is_folder = source.is_dir();
         let choice = upload_clash::choice_for(on_clash.as_ref(), file_path);
-        let placement = match upload_clash::picked_name(file_path) {
-            Some(name) => upload_clash::place(&name, is_folder, choice, &taken).map(|p| (name, p)),
-            None => Err(crate::error::AppError::Validation("Invalid file name".into())),
-        };
-        let result = match placement {
-            Ok((_, Placement::Skip)) => {
-                emit_add_progress(&app, i, total);
-                continue;
-            }
-            Ok((name, Placement::As(target))) if is_folder => {
-                // Pass app handle but no subfolder — subfolder already resolved into target_path.
-                // Don't trigger sync per-folder — add_files triggers once at the end.
-                let renamed = (target != name).then_some(target.as_str());
-                add_folder_internal(&canonical_target, file_path, renamed).await
-            }
-            Ok((name, Placement::As(target))) => {
-                // Use the internal helper that skips the per-file eligibility
-                // check — the batch eligibility check at the top of `add_files`
-                // covers the whole operation. The old `overwrite` flag still
-                // means what it did, for the item's own name only: a Keep
-                // both name is new and never overwrites.
-                let overwrite = target == name && overwrite.unwrap_or(false);
-                copy_file_as(&canonical_target, file_path, &target, overwrite).await
-            }
-            // `place` offers Replace only for a file over a file of this very
-            // name; the copy swaps it in with one `rename`.
-            Ok((_, Placement::Replace(target))) => copy_file_as(&canonical_target, file_path, &target, true).await,
-            Err(e) => Err(e),
-        };
-        match result {
-            Ok(name) => {
+        match add_one(&canonical_target, file_path, choice, overwrite.unwrap_or(false), &taken).await {
+            Ok(Some((name, is_folder))) => {
                 taken.claim(&name, is_folder);
                 added.push(name);
             }
+            Ok(None) => {}
             Err(e) => {
+                let source = Path::new(file_path);
                 let name = source.file_name().map_or_else(|| file_path.clone(), |n| n.to_string_lossy().to_string());
                 warn!(file = %name, error = %e, "Failed to add file");
                 failed.push(FileDeleteError { name, error: e.to_string() });
             }
         }
-        emit_add_progress(&app, i, total);
+        let _ = app.emit(
+            "add_files_progress",
+            serde_json::json!({
+                "completed": i + 1,
+                "total": total,
+            }),
+        );
     }
 
     // If the batch was a total failure (every entry errored during

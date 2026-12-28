@@ -51,9 +51,8 @@ use crate::app_state::AppState;
 use crate::error::{AppError, Result};
 use crate::sync::files::move_entries::ClashChoice;
 use crate::sync::files::pathops::{VisibleKind, visible_children};
-use crate::sync::files::upload_clash::{self, Placement, Present};
+use crate::sync::files::upload_clash::{self, ClashChoices, Placement, Present};
 use crate::sync::identity::DriveIdentity;
-use std::collections::HashMap;
 
 /// One file's position in a remote upload, as the widget renders it.
 #[derive(serde::Serialize, Clone, Debug)]
@@ -285,6 +284,35 @@ pub(crate) struct Replaces {
 pub(crate) struct UploadAs {
     pub name: Option<String>,
     pub replaces: Option<Replaces>,
+}
+
+impl UploadAs {
+    /// The file's id and the path sealed for it. A Replace keeps the id and
+    /// path spelling the file already has (a Mac sync hashes NFD names, a
+    /// Windows one backslashes), so the server sees a new revision of that
+    /// file, not a second file beside it.
+    fn wire_ids(&self, relative_path: &str) -> ([u8; 32], String) {
+        match &self.replaces {
+            Some(r) => (r.path_hash, r.form.sealed(relative_path)),
+            None => (hcfs_crypto::compute_path_hash(relative_path), relative_path.to_string()),
+        }
+    }
+
+    /// For a Replace, the next revision of the file it replaces: the server
+    /// accepts it only while that file is still at the listed revision, so a
+    /// newer upload from another device is never overwritten, and swaps it
+    /// in only once the whole upload has landed. The signature covers only
+    /// the ciphertext hash, so it still holds.
+    fn revision_of(&self, manifest: Manifest) -> Manifest {
+        match &self.replaces {
+            Some(r) => Manifest {
+                revision_seq: r.revision_seq.saturating_add(1),
+                base_revision_id: Some(r.revision_id),
+                ..manifest
+            },
+            None => manifest,
+        }
+    }
 }
 
 /// Apply a clash choice to one picked file going into `wire_parent`.
@@ -778,13 +806,7 @@ pub(crate) async fn upload_to_remote_folder_with_progress<R: tauri::Runtime>(
         .map_err(|e| AppError::Crypto(format!("Failed to hash {}: {e}", source.display())))?;
 
     let relative_path = wire_relative_path(parent_path, &file_name);
-    // A Replace keeps the id and path spelling the file already has (a Mac
-    // sync hashes NFD names, a Windows one backslashes), so the server sees
-    // a new revision of that file, not a second file beside it.
-    let (path_hash, sealed_path) = match &upload_as.replaces {
-        Some(r) => (r.path_hash, r.form.sealed(&relative_path)),
-        None => (hcfs_crypto::compute_path_hash(&relative_path), relative_path.clone()),
-    };
+    let (path_hash, sealed_path) = upload_as.wire_ids(&relative_path);
     let encrypted_path =
         hcfs_crypto::encrypt_small(sealed_path.as_bytes(), &encryption_key).map_err(|e| AppError::Crypto(format!("Failed to seal path: {e}")))?;
 
@@ -844,19 +866,7 @@ pub(crate) async fn upload_to_remote_folder_with_progress<R: tauri::Runtime>(
             return Err(e);
         }
     };
-    // The next revision of the file it replaces: the server accepts it only
-    // while that file is still at the listed revision, so a newer upload
-    // from another device is never overwritten, and swaps it in only once
-    // the whole upload has landed. The signature covers only the ciphertext
-    // hash, so it still holds.
-    let manifest = match &upload_as.replaces {
-        Some(r) => Manifest {
-            revision_seq: r.revision_seq.saturating_add(1),
-            base_revision_id: Some(r.revision_id),
-            ..manifest
-        },
-        None => manifest,
-    };
+    let manifest = upload_as.revision_of(manifest);
 
     let client = crate::sync::fileops::remote::build_client(pool, account_id, identity).await?;
 
@@ -919,7 +929,7 @@ pub async fn upload_files_to_remote_folder<R: tauri::Runtime>(
     // Keep both / Replace / Skip per picked path, from the name clash dialog.
     // A path with no answer uploads as before, and the server refuses it if
     // its name is taken.
-    on_clash: Option<HashMap<String, ClashChoice>>,
+    on_clash: Option<ClashChoices>,
 ) -> Result<Vec<RemoteUploadFailure>> {
     let account_id = state.require_session_account(&account_id)?;
     upload_files_to_remote_folder_inner(
@@ -960,7 +970,7 @@ pub(crate) async fn upload_files_to_remote_folder_inner<R: tauri::Runtime>(
     folder_hash: Option<String>,
     capture: Option<hcfs_shared::network::Capture>,
     capture_backup: bool,
-    on_clash: Option<&HashMap<String, ClashChoice>>,
+    on_clash: Option<&ClashChoices>,
 ) -> Result<Vec<RemoteUploadFailure>> {
     let account_id = account_id.to_string();
     let label = label.to_string();
@@ -1120,13 +1130,10 @@ const REMOTE_FOLDER_WALK_MAX_DEPTH: usize = hcfs_shared::path_validator::MAX_DEP
 /// [`AppError::Validation`] naming the first folder whose wire path leaves
 /// no room for a file under [`REMOTE_FOLDER_WALK_MAX_DEPTH`]. Refused rather
 /// than skipped: a silently partial upload is what this used to do.
-fn plan_folder_upload(root: &Path, wire_parent: &str) -> Result<Vec<PlannedUpload>> {
-    plan_folder_upload_as(root, wire_parent, None)
-}
-
-/// [`plan_folder_upload`] under `name` instead of the folder's own: the
-/// Keep both name a clash answer gave it.
-fn plan_folder_upload_as(root: &Path, wire_parent: &str, name: Option<&str>) -> Result<Vec<PlannedUpload>> {
+///
+/// `name` puts the folder under another name than its own: the Keep both
+/// name a clash answer gave it.
+fn plan_folder_upload(root: &Path, wire_parent: &str, name: Option<&str>) -> Result<Vec<PlannedUpload>> {
     let Some(folder_name) = name.or_else(|| root.file_name().and_then(|n| n.to_str())) else {
         return Ok(Vec::new());
     };
@@ -1235,7 +1242,7 @@ pub async fn upload_folder_to_remote_folder<R: tauri::Runtime>(
     let planned = tokio::task::spawn_blocking({
         let root = root.to_path_buf();
         let parent = parent.clone();
-        move || plan_folder_upload_as(&root, &parent, folder_name.as_deref())
+        move || plan_folder_upload(&root, &parent, folder_name.as_deref())
     })
     .await
     .map_err(|e| AppError::Other(format!("Could not read that folder: {e}")))??;
@@ -1482,7 +1489,7 @@ mod tests {
         std::fs::write(root.join("a.jpg"), b"a").expect("root file");
         std::fs::write(root.join("2024").join("b.jpg"), b"b").expect("nested file");
 
-        let mut planned: Vec<String> = plan_folder_upload(&root, "")
+        let mut planned: Vec<String> = plan_folder_upload(&root, "", None)
             .expect("plan")
             .into_iter()
             .map(|p| wire_relative_path(&p.parent, p.source.file_name().unwrap().to_str().unwrap()))
@@ -1500,7 +1507,7 @@ mod tests {
         std::fs::create_dir_all(root.join("2024")).expect("nested dir");
         std::fs::write(root.join("2024").join("b.jpg"), b"b").expect("nested file");
 
-        let planned: Vec<String> = plan_folder_upload_as(&root, "Trips", Some("Photos (1)"))
+        let planned: Vec<String> = plan_folder_upload(&root, "Trips", Some("Photos (1)"))
             .expect("plan")
             .into_iter()
             .map(|p| wire_relative_path(&p.parent, p.source.file_name().unwrap().to_str().unwrap()))
@@ -1519,7 +1526,7 @@ mod tests {
 
     fn listing(files: Vec<ListedFile>, folders: &[&str]) -> RemoteListing {
         RemoteListing {
-            folders: folders.iter().map(|f| f.to_string()).collect(),
+            folders: folders.iter().map(ToString::to_string).collect(),
             files,
         }
     }
@@ -1594,7 +1601,7 @@ mod tests {
         std::fs::write(root.join("a.jpg"), b"abc").expect("root file");
         std::fs::write(root.join("2024").join("b.jpg"), vec![0u8; 1_000]).expect("nested file");
 
-        let mut sizes: Vec<u64> = plan_folder_upload(&root, "").expect("plan").iter().map(|p| p.size).collect();
+        let mut sizes: Vec<u64> = plan_folder_upload(&root, "", None).expect("plan").iter().map(|p| p.size).collect();
         sizes.sort_unstable();
         assert_eq!(sizes, vec![3, 1_000]);
     }
@@ -1607,7 +1614,7 @@ mod tests {
         std::fs::create_dir_all(&root).expect("dir");
         std::fs::write(root.join("a.jpg"), b"a").expect("file");
 
-        let planned = plan_folder_upload(&root, "Archive/2023").expect("plan");
+        let planned = plan_folder_upload(&root, "Archive/2023", None).expect("plan");
         assert_eq!(planned.len(), 1);
         assert_eq!(planned[0].parent, "Archive/2023/Photos");
     }
@@ -1623,7 +1630,7 @@ mod tests {
         std::fs::write(root.join(".git").join("config"), b"x").expect("file in hidden dir");
         std::fs::write(root.join("a.jpg"), b"a").expect("visible file");
 
-        let planned = plan_folder_upload(&root, "").expect("plan");
+        let planned = plan_folder_upload(&root, "", None).expect("plan");
         assert_eq!(planned.len(), 1, "only the visible file is uploaded");
         assert_eq!(planned[0].source.file_name().unwrap(), "a.jpg");
     }
@@ -1640,7 +1647,7 @@ mod tests {
         std::os::unix::fs::symlink(root.join("a.jpg"), root.join("link.jpg")).expect("file link");
         std::os::unix::fs::symlink(&root, root.join("loop")).expect("dir link");
 
-        let planned = plan_folder_upload(&root, "").expect("plan");
+        let planned = plan_folder_upload(&root, "", None).expect("plan");
         assert_eq!(planned.len(), 1);
         assert_eq!(planned[0].source.file_name().unwrap(), "a.jpg");
     }
@@ -1717,7 +1724,7 @@ mod tests {
             std::fs::write(sub.join("a.jpg"), b"a").expect("file");
         }
 
-        let planned = plan_folder_upload(&root, "").expect("plan");
+        let planned = plan_folder_upload(&root, "", None).expect("plan");
         assert_eq!(planned.len(), 70);
     }
 
@@ -1733,13 +1740,13 @@ mod tests {
         let at_cap = root.join(vec!["d"; REMOTE_FOLDER_WALK_MAX_DEPTH - 3].join("/"));
         std::fs::create_dir_all(&at_cap).expect("deep folders");
         std::fs::write(at_cap.join("a.txt"), b"a").expect("deepest file");
-        let planned = plan_folder_upload(&root, "Archive").expect("the deepest valid file is allowed");
+        let planned = plan_folder_upload(&root, "Archive", None).expect("the deepest valid file is allowed");
         assert_eq!(planned.len(), 1);
         let wire = wire_relative_path(&planned[0].parent, "a.txt");
         assert_eq!(hcfs_shared::path_validator::validate(&wire), Ok(()), "{wire}");
 
         std::fs::create_dir_all(at_cap.join("too-deep")).expect("one level more");
-        let err = plan_folder_upload(&root, "Archive").err().expect("one level more is refused");
+        let err = plan_folder_upload(&root, "Archive", None).err().expect("one level more is refused");
         let AppError::Validation(message) = err else {
             panic!("expected a validation error, got {err:?}");
         };
@@ -1757,7 +1764,7 @@ mod tests {
         std::fs::write(root.join("a.jpg"), b"a").expect("file");
         let target = vec!["t"; REMOTE_FOLDER_WALK_MAX_DEPTH - 1].join("/");
 
-        let err = plan_folder_upload(&root, &target).err().expect("no room for a file");
+        let err = plan_folder_upload(&root, &target, None).err().expect("no room for a file");
         assert!(matches!(err, AppError::Validation(_)), "{err:?}");
     }
 
@@ -1778,7 +1785,7 @@ mod tests {
         std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o400)).expect("chmod");
         // Root ignores permissions; the case is unobservable there.
         let examinable_anyway = std::fs::symlink_metadata(locked.join("b.jpg")).is_ok();
-        let planned = plan_folder_upload(&root, "").expect("plan");
+        let planned = plan_folder_upload(&root, "", None).expect("plan");
         std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).expect("restore");
         if examinable_anyway {
             return;
