@@ -130,7 +130,7 @@ const NotificationMenuContent: React.FC<Props> = ({
 
       <div className="flex-1 min-h-0 overflow-y-auto">
         {/* A read that failed over a list kept from before: one line. */}
-        {loadFailed && enabledTypes.length > 0 && filteredNotifications.length > 0 ? (
+        {loadFailed && filteredNotifications.length > 0 ? (
           <NotificationsLoadError inline onRetry={refresh} />
         ) : null}
         {giftShown ? (
@@ -138,7 +138,7 @@ const NotificationMenuContent: React.FC<Props> = ({
             <GoldenHippoBellItem onSelect={onClose} />
           </div>
         ) : null}
-        {enabledTypes.length === 0 ? (
+        {enabledTypes.length === 0 && !loadFailed ? (
           <div className="p-4">
             <NoNotificationsEnabled
               heightClassName="min-h-[15rem]"
