@@ -153,7 +153,7 @@ export function useSharedLinkActions(folderData: FolderShareSummary[] | undefine
     }
     try {
       await navigator.clipboard.writeText(url);
-      toast.success("Link copied to clipboard");
+      toast.success("Link copied");
     } catch (err) {
       toast.error(`Could not copy link: ${errorMessage(err)}`);
     }

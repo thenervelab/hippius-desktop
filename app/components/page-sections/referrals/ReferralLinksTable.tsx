@@ -118,7 +118,7 @@ const ReferralLinksTable: React.FC<ReferralLinksTableProps> = ({
           return (
             <CopyableCell
               title="Copy Referral Code"
-              toastMessage="Referral Code Copied Successfully!"
+              toastMessage="Referral code copied"
               copyAbleText={url}
               showCopyAbleText={false}
             />

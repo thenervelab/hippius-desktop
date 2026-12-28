@@ -31,6 +31,7 @@ When you resolve a conflict in this file, check that no entry was dropped.
 
 ### Changed
 
+- **Shorter, calmer messages.** Confirmations read "Link copied", "Ticket created" or "Copied" instead of "Copied Successfully!" or "copied to clipboard!", and they now appear centred under the page instead of half over the sidebar.
 - **The sidebar matches drive.hippius.com.** Captures now sits right under Shared, and in dark mode the icon of the page you are on is the same deeper blue as on the web.
 - **Every page shows its name the same way.** Overview and My Drive no longer repeat a large title and subtitle under the top bar; like Shared, Starred and the rest, they show their name once, in the top bar.
 - **Every page explains itself in the same place.** The small info icon now sits right beside the page name at the top of every page, as on drive.hippius.com. Point at it for a short line about the page, and open its guide from Learn more on My Drive, Shared, Starred, Captures, Storage & Plan, Notifications, Help and Settings.

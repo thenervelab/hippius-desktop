@@ -119,7 +119,7 @@ export const REVOKE_QUESTION = "Revoke this link?";
 export const REVOKE_WARNING = "Anyone with the link will lose access immediately. This can't be undone.";
 export const REVOKE_CONFIRM = "Revoke link";
 
-export const LINK_COPIED = "Link copied to clipboard";
+export const LINK_COPIED = "Link copied";
 export const LINK_REVOKED = "Share link revoked";
 export const copyLinkFailed = (reason: string) => `Could not copy link: ${reason}`;
 export const openLinkFailed = (reason: string) => `Could not open link: ${reason}`;

@@ -49,7 +49,7 @@ export const useDeleteInstance = (options?: UseDeleteInstanceOptions) => {
     try {
       await terminateVM(selectedInstance.id);
 
-      toast.success("Virtual Machine Deleted Successfully");
+      toast.success("Virtual machine deleted");
       setOpenDeleteModal(false);
       setSelectedInstance(null);
 
