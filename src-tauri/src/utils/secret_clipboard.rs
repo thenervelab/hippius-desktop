@@ -67,27 +67,27 @@ fn still_holds(copied: &Copied, now: &Now) -> bool {
 }
 
 impl SecretClipboard {
-/// Remember a new copy; it replaces any earlier one still waiting.
-fn remember(&self, digest: [u8; 32], change_count: Option<i64>) -> Copied {
-    let mut slot = self.copied.lock().unwrap_or_else(|e| e.into_inner());
-    let generation = slot.map_or(1, |c| c.generation.wrapping_add(1));
-    let copied = Copied {
-        generation,
-        digest,
-        change_count,
-    };
-    *slot = Some(copied);
-    copied
-}
-
-/// Take the copy whose wait is over, unless a newer copy replaced it.
-fn take_if_current(&self, generation: u64) -> Option<Copied> {
-    let mut slot = self.copied.lock().unwrap_or_else(|e| e.into_inner());
-    match *slot {
-        Some(c) if c.generation == generation => slot.take(),
-        _ => None,
+    /// Remember a new copy; it replaces any earlier one still waiting.
+    fn remember(&self, digest: [u8; 32], change_count: Option<i64>) -> Copied {
+        let mut slot = self.copied.lock().unwrap_or_else(|e| e.into_inner());
+        let generation = slot.map_or(1, |c| c.generation.wrapping_add(1));
+        let copied = Copied {
+            generation,
+            digest,
+            change_count,
+        };
+        *slot = Some(copied);
+        copied
     }
-}
+
+    /// Take the copy whose wait is over, unless a newer copy replaced it.
+    fn take_if_current(&self, generation: u64) -> Option<Copied> {
+        let mut slot = self.copied.lock().unwrap_or_else(|e| e.into_inner());
+        match *slot {
+            Some(c) if c.generation == generation => slot.take(),
+            _ => None,
+        }
+    }
 }
 
 #[cfg(target_os = "macos")]
