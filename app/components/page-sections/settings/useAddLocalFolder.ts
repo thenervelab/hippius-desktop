@@ -288,7 +288,7 @@ export function useAddLocalFolder({
 
   const handleAddFolder = async () => {
     if (!polkadotAddress) {
-      toast.error("Wallet authentication is required");
+      toast.error("Sign in to sync a folder.");
       return;
     }
     if (!selectedPath) {

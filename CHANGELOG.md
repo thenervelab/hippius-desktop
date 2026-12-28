@@ -68,6 +68,7 @@ When you resolve a conflict in this file, check that no entry was dropped.
 - **Signing in with Google, GitHub or Apple only finishes the sign-in you started.** Hippius Drive accepts the browser's answer only for a sign-in it opened in the last ten minutes, and if that sign-in is for a different account from the one on this computer, it asks "Sign in as ...?" before switching.
 - **Exclude rules match the way you write them.** A rule that starts with `/` now matches only at the top of the drive (before, it matched nothing), and a rule with accented letters matches those names however your computer stores them. Files a rule newly matches stop syncing; nothing is deleted on either side.
 - The bottom of the sidebar now says your files are end-to-end encrypted, above the app's version.
+- **Pausing a synced folder no longer asks first.** Pause syncing takes effect at once, and its message has a Resume button. In Settings the Finder switch is now called Finder integration, and says it covers the sync badges and right-click sharing.
 
 ### Removed
 
@@ -127,6 +128,7 @@ When you resolve a conflict in this file, check that no entry was dropped.
 - Changing a capture option in the capture bar no longer undoes a link lifetime, or any other choice, you just set in Settings.
 - Plan and cancellation screens now say why a payment page wasn't opened, instead of a general error.
 - **Sync a folder says what went wrong in the dialog.** A folder that is already synced, sits inside one, cannot be read or cannot reach Hippius is explained under the folder you picked, in plain words, so you can pick another one. A folder that was added but could not start syncing closes the dialog and shows up in Your folders with its error. Your folders updates in place after you add one, without the list blinking.
+- **Fewer update and sync messages that say nothing useful.** A background update check that fails, for example when the computer starts offline, no longer shows a red "Update failed"; one you started still does. Sync notifications name the folder instead of an internal label or the word "default", and a signed-out add or upload says to sign in rather than mentioning a wallet.
 
 ### Security
 

@@ -47,6 +47,7 @@ const { tauri, state, refreshUnread } = h;
 
 import { useFilesNotification } from "@/lib/hooks/useFilesNotification";
 import { enabledNotificationTypesAtom } from "@/components/page-sections/notifications/notificationStore";
+import { driveStatusesAtom } from "@/app/lib/global-atoms/unpinAtoms";
 
 const AGGREGATION_MS = 10_000;
 
@@ -87,8 +88,15 @@ function completed(o: CompletedOverrides) {
   };
 }
 
+/** The folders this computer syncs, by sync label, as `useDriveStatuses` keeps them. */
+const DRIVES = new Map([
+  ["drive-7f3a", { folderName: "Photos", path: "/Users/sam/Photos", status: { kind: "active" as const } }],
+  ["drive-91c2", { folderName: "Camera Uploads", path: "/Users/sam/Camera Uploads", status: { kind: "active" as const } }],
+]);
+
 function mount(enabled: boolean) {
   const store = createStore();
+  store.set(driveStatusesAtom, DRIVES);
   if (enabled) store.set(enabledNotificationTypesAtom, ["Files"]);
   const wrapper = ({ children }: { children: React.ReactNode }) => (
     <Provider store={store}>{children}</Provider>
@@ -295,14 +303,15 @@ describe("useFilesNotification — failure path", () => {
     mount(true);
     await flushRegistration();
     await act(async () => {
-      await tauri.emitEvent("hcfs_sync_failed_notify", { label: "photos", error: "boom" });
+      await tauri.emitEvent("hcfs_sync_failed_notify", { label: "drive-7f3a", error: "boom" });
     });
-    // No timer advance — the error path is not debounced.
+    // No timer advance: the error path is not debounced.
     const calls = syncNotificationCalls();
     expect(calls).toHaveLength(1);
+    // The folder's name, never its sync label.
     expect(calls[0]?.[1]).toMatchObject({
       outcome: "error",
-      description: 'Sync failed for folder "photos": boom',
+      description: "Couldn't sync \u201cPhotos\u201d: boom",
     });
     // A failure carries no counts: Rust's title must come from the outcome
     // alone, never from a number a success path happened to leave.
@@ -335,15 +344,18 @@ describe("useFilesNotification — failure path", () => {
     expect(refreshUnread).toHaveBeenCalledTimes(1);
   });
 
-  it("falls back to the 'default' label when the failure payload omits it", async () => {
+  // Never the word "default" or a raw label the user has never seen.
+  it("says 'a folder' when the payload has no label or the folder is not known here", async () => {
     mount(true);
     await flushRegistration();
     await act(async () => {
       await tauri.emitEvent("hcfs_sync_failed_notify", { error: "down" });
+      await tauri.emitEvent("hcfs_sync_failed_notify", { label: "drive-0000", error: "down" });
     });
-    expect(syncNotificationCalls()[0]?.[1]).toMatchObject({
-      description: 'Sync failed for folder "default": down',
-    });
+    for (const call of syncNotificationCalls()) {
+      expect(call[1]).toMatchObject({ description: "Couldn't sync a folder: down" });
+    }
+    expect(syncNotificationCalls()).toHaveLength(2);
   });
 });
 
@@ -374,7 +386,7 @@ describe("useFilesNotification — folder restored", () => {
     mount(true);
     await flushRegistration();
     await act(async () => {
-      await tauri.emitEvent("hcfs_folder_restored_notify", { label: "Camera Uploads" });
+      await tauri.emitEvent("hcfs_folder_restored_notify", { label: "drive-91c2" });
     });
     // Not debounced: the Rust gate consumes its armed flag, so at most one
     // event per init reaches here and there is nothing to aggregate.
@@ -383,11 +395,11 @@ describe("useFilesNotification — folder restored", () => {
     expect(calls[0]?.[1]).toMatchObject({
       outcome: "folder_restored",
       description:
-        'Folder "Camera Uploads" was missing on the server, so Hippius restored it from this device. Its files are being uploaded again.',
+        "\u201cCamera Uploads\u201d was missing on the server, so Hippius restored it from this device. Its files are being uploaded again.",
     });
   });
 
-  it("falls back to the 'default' label when the payload omits it", async () => {
+  it("says 'A folder' when the payload omits the label", async () => {
     mount(true);
     await flushRegistration();
     await act(async () => {
@@ -396,7 +408,7 @@ describe("useFilesNotification — folder restored", () => {
     expect(syncNotificationCalls()[0]?.[1]).toMatchObject({
       outcome: "folder_restored",
       description:
-        'Folder "default" was missing on the server, so Hippius restored it from this device. Its files are being uploaded again.',
+        "A folder was missing on the server, so Hippius restored it from this device. Its files are being uploaded again.",
     });
   });
 

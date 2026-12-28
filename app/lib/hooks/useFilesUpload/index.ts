@@ -44,7 +44,7 @@ export function useFilesUpload(handlers: UploadFilesHandlers) {
     syncPathOverride?: string,
   ) {
     if (!polkadotAddress) {
-      throw new Error("Wallet not connected. Please log in first.");
+      throw new Error("Sign in to upload.");
     }
 
     // The drive is found before anything is shown, so a name already used

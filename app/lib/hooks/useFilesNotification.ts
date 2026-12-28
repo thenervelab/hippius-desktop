@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useAtomValue, useSetAtom } from "jotai";
 import {
@@ -12,6 +12,7 @@ import { CANCELLED_SHARE_LINK_LIVE_NOTIFY } from "@/app/lib/tauri/shares";
 import { EMPTY_REMOTE_EVENTS } from "@/app/lib/tauri/emptyRemote";
 import { onTauriEvent } from "@/app/lib/utils/tauriListeners";
 import { errorMessage } from "@/app/lib/utils/errorUtils";
+import { driveStatusesAtom, type DriveEntry } from "@/app/lib/global-atoms/unpinAtoms";
 
 /**
  * Events Rust sends after saving a Files notification itself: the held
@@ -82,6 +83,32 @@ function emptyBatch() {
   };
 }
 
+/**
+ * How a notification names the folder an event is about: its name as the
+ * folder list shows it ("Photos"), never the sync label the event carries
+ * (an internal id) and never a made-up "default". `null` when the folder is
+ * not known here, and the sentence says "a folder" instead.
+ */
+export function folderNameFor(
+  label: string | undefined,
+  drives: ReadonlyMap<string, DriveEntry>,
+): string | null {
+  if (!label) return null;
+  return drives.get(label)?.folderName?.trim() || null;
+}
+
+/** "Couldn't sync “Photos”: …", or "Couldn't sync a folder: …". */
+export function syncFailedDescription(name: string | null, error: string): string {
+  const what = name ? `\u201c${name}\u201d` : "a folder";
+  return `Couldn't sync ${what}: ${error}`;
+}
+
+/** The folder came back from this computer after it was missing on the server. */
+export function folderRestoredDescription(name: string | null): string {
+  const what = name ? `\u201c${name}\u201d` : "A folder";
+  return `${what} was missing on the server, so Hippius restored it from this device. Its files are being uploaded again.`;
+}
+
 /** One Files notification through Rust, then the bell. */
 async function createSyncNotification(
   args: {
@@ -107,6 +134,11 @@ export function useFilesNotification() {
   const { polkadotAddress, oauthSession } = useWalletAuth();
   const userAddress = oauthSession?.substrateAddress || polkadotAddress;
   const areFilesNotificationsEnabled = useAtomValue(enabledNotificationTypesAtom).includes("Files");
+  // Read when an event lands, not a dependency: the listeners below must not
+  // be torn down and re-added each time a folder's status changes.
+  const drives = useAtomValue(driveStatusesAtom);
+  const drivesRef = useRef(drives);
+  drivesRef.current = drives;
 
   // Rust saves these Files rows itself (for the account they belong to,
   // respecting that account's Files toggle) and then sends the event; all
@@ -171,7 +203,10 @@ export function useFilesNotification() {
         void createSyncNotification(
           {
             userAddress,
-            description: `Sync failed for folder "${payload.label || "default"}": ${payload.error}`,
+            description: syncFailedDescription(
+              folderNameFor(payload.label, drivesRef.current),
+              payload.error,
+            ),
             fileDetailsJson: "",
             outcome: "error",
           },
@@ -185,7 +220,7 @@ export function useFilesNotification() {
         void createSyncNotification(
           {
             userAddress,
-            description: `Folder "${payload.label || "default"}" was missing on the server, so Hippius restored it from this device. Its files are being uploaded again.`,
+            description: folderRestoredDescription(folderNameFor(payload.label, drivesRef.current)),
             fileDetailsJson: "",
             outcome: "folder_restored",
           },

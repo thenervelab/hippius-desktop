@@ -233,7 +233,7 @@ export const useDeleteFile = ({
         },
         mutationFn: async (options) => {
             if (files.length === 0) throw new Error("No files to delete");
-            if (!polkadotAddress) throw new Error("Wallet not connected");
+            if (!polkadotAddress) throw new Error("Sign in first.");
 
             if (options && options.mode === "trash") {
                 const jobId = newTrashJobId();
