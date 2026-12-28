@@ -44,6 +44,7 @@ pub const MAIN_WINDOW_ONLY: &[&str] = &[
     "login_with_mnemonic",
     "seal_and_upload_mnemonic",
     "create_encrypted_backup",
+    "copy_secret_to_clipboard",
     "probe_rekey_recovery",
     "chat_derive_secret_storage_key",
     "chat_get_session",
@@ -200,6 +201,8 @@ pub const MAIN_WINDOW_ONLY: &[&str] = &[
     "add_file",
     "add_folder",
     "add_files",
+    // Reads which names are taken in a drive folder, synced here or not.
+    "find_upload_clashes",
     "upload_files_to_remote_folder",
     "upload_folder_to_remote_folder",
     "upload_ticket_attachment",
@@ -496,6 +499,7 @@ mod tests {
         for window in ["tray-panel", "capture-preview", "capture-overlay-1", "capture-controls", "capture-camera"] {
             for command in [
                 "get_drive_mnemonic",
+                "copy_secret_to_clipboard",
                 "chat_derive_secret_storage_key",
                 "delete_files",
                 "move_to_trash",

@@ -47,14 +47,15 @@ export async function updateAllNotificationPreferences(
   }
 }
 
-export async function getEnabledNotificationTypes(): Promise<string[]> {
+// `null` when the categories could not be read, so a failed read is never
+// shown as every category being turned off. Before a session there are none.
+export async function getEnabledNotificationTypes(): Promise<string[] | null> {
   try {
     return await invoke<string[]>("get_local_enabled_notification_types");
   } catch (error) {
-    if (!isExpectedNoSessionError(error)) {
-      console.error("Failed to get enabled notification types:", error);
-    }
-    return [];
+    if (isExpectedNoSessionError(error)) return [];
+    console.error("Failed to get enabled notification types:", error);
+    return null;
   }
 }
 

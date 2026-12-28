@@ -95,8 +95,8 @@ use crate::sync::device::{get_device_name, set_device_name};
 use crate::sync::drive_summaries::{get_file_type_summary, get_source_summary};
 use crate::sync::files::{
     add_file, add_files, add_folder, allow_asset_scope, create_sync_folder, delete_files, export_file, export_folder_zip, filter_file_entries,
-    get_recent_files, get_user_files, list_sync_folder, list_sync_folder_grouped, move_entries, rename_entry, resolve_file_info, resolve_file_path,
-    search_user_files_recursive,
+    find_upload_clashes, get_recent_files, get_user_files, list_sync_folder, list_sync_folder_grouped, move_entries, rename_entry, resolve_file_info,
+    resolve_file_path, search_user_files_recursive,
 };
 use crate::sync::folders::{delete_remote_folder, get_sync_folders_with_stats, list_remote_folders, restore_remote_folders};
 use crate::sync::lifecycle::{
@@ -439,6 +439,7 @@ fn main() {
             // File operations
             add_file,
             add_files,
+            find_upload_clashes,
             add_folder,
             delete_files,
             rename_entry,
@@ -519,6 +520,7 @@ fn main() {
             crate::sync::control::cancel_review,
             // Encrypted backup
             crate::sync::mnemonic::create_encrypted_backup,
+            crate::utils::secret_clipboard::copy_secret_to_clipboard,
             // Remote folder discovery
             list_remote_folders,
             restore_remote_folders,

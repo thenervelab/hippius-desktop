@@ -136,6 +136,9 @@ const SyncFileItem = memo<SyncFileItemProps>(
     const nextFile = next.file;
 
     return (
+      // Which file the row is: Show in folder opens it by drive and path.
+      previousFile.label === nextFile.label &&
+      previousFile.path === nextFile.path &&
       previousFile.status === nextFile.status &&
       previousFile.progressPercent === nextFile.progressPercent &&
       previousFile.bytesTransferred === nextFile.bytesTransferred &&

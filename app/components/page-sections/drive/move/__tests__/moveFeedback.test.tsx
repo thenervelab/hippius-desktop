@@ -61,7 +61,7 @@ function setup() {
     move = useDriveMove();
     return null;
   }
-  render(
+  const { unmount } = render(
     <QueryClientProvider client={queryClient}>
       <Provider store={store}>
         <DriveMoveProvider target={TARGET}>
@@ -71,8 +71,18 @@ function setup() {
     </QueryClientProvider>,
   );
   const hidden = () => isPendingRemoval(store.get(pendingRemovalsAtom), "Main", "Docs/a.txt", Date.now());
-  return { move: () => move!, hidden };
+  return { move: () => move!, hidden, unmount };
 }
+
+const CLASH = {
+  results: [
+    { path: "Docs/a.txt", isFolder: false, status: "clash", newPath: null, message: null, clashIsFolder: false, replaced: false },
+  ],
+};
+
+/** "settled", or "hung" when the move is still waiting after a while. */
+const outcome = (done: Promise<void>) =>
+  Promise.race([done.then(() => "settled"), new Promise((r) => setTimeout(() => r("hung"), 1000))]);
 
 describe("move feedback", () => {
   beforeEach(() => {
@@ -137,6 +147,39 @@ describe("move feedback", () => {
     });
     expect(mocks.toast.error).toHaveBeenCalledWith(expect.stringContaining("couldn't be moved"), expect.objectContaining({ id: "toast-id" }));
     expect(hidden()).toBe(false);
+  });
+
+  // The name clash question is a dialog of this provider. Leaving the folder
+  // (the drive list replaces it) must not leave the move waiting for an
+  // answer nobody can give, behind a "Moving" toast that never goes.
+  it("ends the move when the folder closes while its name question is open", async () => {
+    const { move, hidden, unmount } = setup();
+    let done: Promise<void> = Promise.resolve();
+    act(() => {
+      done = move().moveTo([ITEM], "Archive", "Archive");
+    });
+    await waitFor(() => expect(mocks.answer).not.toBeNull());
+    await act(async () => {
+      mocks.answer!.resolve(CLASH);
+    });
+    unmount();
+    expect(await outcome(done)).toBe("settled");
+    expect(mocks.toast.dismiss).toHaveBeenCalledWith("toast-id");
+    expect(hidden()).toBe(false);
+  });
+
+  it("does not ask once the folder has closed", async () => {
+    const { move, unmount } = setup();
+    let done: Promise<void> = Promise.resolve();
+    act(() => {
+      done = move().moveTo([ITEM], "Archive", "Archive");
+    });
+    await waitFor(() => expect(mocks.answer).not.toBeNull());
+    unmount();
+    await act(async () => {
+      mocks.answer!.resolve(CLASH);
+    });
+    expect(await outcome(done)).toBe("settled");
   });
 
   it("says so when another move is still running instead of doing nothing", async () => {
