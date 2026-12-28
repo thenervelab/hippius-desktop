@@ -236,12 +236,54 @@ export default function DriveMoveProvider({
     useSensor(KeyboardSensor, { keyboardCodes: MOVE_KEYS }),
   );
 
-  const askClashes = useCallback(
-    (destinationName: string) => (clashes: Clash[]) =>
-      new Promise<ClashAnswers | null>((resolve) => {
-        setClashRequest({ clashes, destinationName, resolve });
+  // The clash and sharing questions are answered by dialogs this provider
+  // draws. Once it is gone (the drive list replaced the folder) or has no
+  // target, nobody can answer them: each open question is given its "no"
+  // answer then, and a later one gets it at once, so a move never waits
+  // forever behind a "Moving" toast that has no Cancel yet.
+  const canAsk = useRef(Boolean(target));
+  const openQuestions = useRef(new Set<() => void>());
+  const settleOpenQuestions = useCallback(() => {
+    const open = [...openQuestions.current];
+    openQuestions.current.clear();
+    for (const settle of open) settle();
+    setClashRequest(null);
+    setConfirmRequest(null);
+  }, []);
+  useEffect(() => {
+    canAsk.current = Boolean(target);
+    if (!target) settleOpenQuestions();
+  }, [target, settleOpenQuestions]);
+  useEffect(
+    () => () => {
+      canAsk.current = false;
+      settleOpenQuestions();
+    },
+    [settleOpenQuestions],
+  );
+  const ask = useCallback(
+    <T,>(unanswered: T, show: (answer: (value: T) => void) => void) =>
+      new Promise<T>((resolve) => {
+        if (!canAsk.current) {
+          resolve(unanswered);
+          return;
+        }
+        const settle = () => resolve(unanswered);
+        openQuestions.current.add(settle);
+        show((value) => {
+          openQuestions.current.delete(settle);
+          resolve(value);
+        });
       }),
     [],
+  );
+
+  const askClashes = useCallback(
+    (destinationName: string) => (clashes: Clash[]) =>
+      ask<ClashAnswers | null>(null, (resolve) => {
+        setClashRequest({ clashes, destinationName, resolve });
+      }),
+    [ask],
   );
 
   const moveTo = useCallback(
@@ -343,11 +385,11 @@ export default function DriveMoveProvider({
           items,
           {
             askClashes: (clashes) =>
-              new Promise<ClashAnswers | null>((resolve) => {
+              ask<ClashAnswers | null>(null, (resolve) => {
                 setClashRequest({ clashes, destinationName, noReplace: true, resolve });
               }),
             confirmSharing: (sentence) =>
-              new Promise<boolean>((resolve) => {
+              ask<boolean>(false, (resolve) => {
                 setConfirmRequest({ sentence, resolve });
               }),
             onStart: () => {
@@ -397,7 +439,7 @@ export default function DriveMoveProvider({
         driveMoveBusy.current = false;
       }
     },
-    [target, polkadotAddress, queryClient, clearSelection, removals],
+    [target, polkadotAddress, queryClient, clearSelection, removals, ask],
   );
 
   const offersMove = useCallback(

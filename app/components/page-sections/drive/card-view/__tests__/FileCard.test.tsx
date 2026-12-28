@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
-import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import type { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
 
@@ -17,6 +17,10 @@ vi.mock("@/app/lib/hooks/useThumbnail", () => ({
   evictResolvedThumbnailUrl: vi.fn(),
 }));
 vi.mock("@/app/lib/hooks/useInView", () => ({ useInView: () => [() => {}, true] }));
+vi.mock("@tauri-apps/api/core", async (original) => ({
+  ...(await original<typeof import("@tauri-apps/api/core")>()),
+  convertFileSrc: (path: string) => `asset://localhost${path}`,
+}));
 const empty = vi.hoisted(() => ({ default: () => null as ReactNode }));
 vi.mock("@/components/page-sections/drive/SharedLinkBadge", () => empty);
 vi.mock("@/components/page-sections/drive/CaptureInsightsButton", () => empty);
@@ -24,6 +28,7 @@ vi.mock("@/components/page-sections/drive/FolderSharingMark", () => empty);
 vi.mock("@/components/page-sections/drive/StarMark", () => ({ StarMark: () => null }));
 
 import FileCard, { cardDate, cardName } from "../FileCard";
+import { VIDEO_THUMBNAIL_TIMEOUT_MS } from "../useVideoThumbnail";
 
 const YEAR = new Date().getFullYear();
 const inMarch = (year: number) => new Date(year, 2, 5, 12).getTime();
@@ -117,5 +122,46 @@ describe("a folder's card", () => {
     expect(params.get("folderName")).toBe(name);
     expect(params.get("folderSource")).toBe(source);
     expect(() => decodeURI(href)).not.toThrow();
+  });
+});
+
+// A local video's card shows a frame of it. One that neither loads nor fails
+// (a file the WebView cannot read) must give up and show its icon.
+describe("a video's card", () => {
+  const video = () =>
+    doc({ name: "talk.mp4", actualFileName: "talk.mp4", arionHash: "h1", source: "/Users/me/Drive/talk.mp4" });
+  const loading = (tile: HTMLElement) => tile.querySelector(".animate-pulse") !== null;
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it("shows its icon once the frame has not come in time", () => {
+    vi.useFakeTimers();
+    vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => undefined);
+    const { tile } = card(video());
+    expect(loading(tile)).toBe(true);
+    act(() => {
+      vi.advanceTimersByTime(VIDEO_THUMBNAIL_TIMEOUT_MS);
+    });
+    expect(loading(tile)).toBe(false);
+  });
+
+  it("lets go of the video when the card goes", () => {
+    const load = vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => undefined);
+    const created: HTMLVideoElement[] = [];
+    const create = document.createElement.bind(document);
+    vi.spyOn(document, "createElement").mockImplementation(((tag: string, options?: ElementCreationOptions) => {
+      const el = create(tag, options);
+      if (tag === "video") created.push(el as HTMLVideoElement);
+      return el;
+    }) as typeof document.createElement);
+    const { unmount } = render(<FileCard file={video()} state="success" actionMenu={null} />);
+    expect(created).toHaveLength(1);
+    expect(created[0].getAttribute("src")).toContain("talk.mp4");
+    unmount();
+    expect(created[0].hasAttribute("src")).toBe(false);
+    expect(load).toHaveBeenCalled();
   });
 });
