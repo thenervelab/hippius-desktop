@@ -3,7 +3,7 @@
 //! HTTP plumbing mirrors the desktop's other one-shot hcfs-server calls
 //! (`sync::recent_uploads`): the `HcfsClient` is reserved
 //! for sync, so these are direct `reqwest` calls against
-//! `region::resolve_base_url` with `Authorization: Bearer`. Every call is
+//! `region::RegionCache` with `Authorization: Bearer`. Every call is
 //! bounded by [`REQUEST_TIMEOUT`]. The endpoint functions take
 //! `(client, base_url, bearer, ...)` so the mock-server integration tests
 //! (`tests/shared_drive_server_mock.rs`) exercise the real request/response
@@ -921,7 +921,7 @@ async fn api_ctx(state: &AppState) -> Result<ApiCtx> {
     let pool = state.pool()?;
 
     let server_url = crate::sync::remote::get_server_url(pool, &account_id).await?;
-    let base_url = crate::sync::region::resolve_base_url(&server_url).to_string();
+    let base_url = state.hcfs_region.base_url(&server_url).await;
     let bearer = crate::auth::tokens::get_api_token(pool, &account_id)
         .await?
         .ok_or_else(|| AppError::Auth("No authentication token found. Please log in again.".into()))?;

@@ -23,7 +23,7 @@
 //! drift-detection test in that module.
 
 use crate::error::{AppError, Result};
-use crate::sync::region::regional_fallback_urls;
+use crate::sync::region::regional_base_urls;
 use serde::{Deserialize, Serialize};
 use tracing::{debug, warn};
 
@@ -264,12 +264,12 @@ pub(crate) async fn fetch_capabilities(state: &crate::app_state::AppState, accou
         return fetch_one(&state.api_client, &server_url).await;
     }
 
-    // Auto-detect mode: walk the regional fallbacks. We don't replicate
-    // hcfs-client's parallel race because (a) capabilities is a one-shot
-    // call per session and (b) the FE atom caches the result, so the
-    // savings of a parallel probe wouldn't repay the complexity.
+    // Auto-detect mode: the shared fastest region first, then the others, so
+    // one region failing between two races does not hide the share UI.
+    let fastest = state.hcfs_region.base_url("").await;
+    let others = regional_base_urls().iter().copied().filter(|base| *base != fastest);
     let mut last_err: Option<AppError> = None;
-    for base in regional_fallback_urls() {
+    for base in std::iter::once(fastest.as_str()).chain(others) {
         debug!(base, "[capabilities] probing regional URL");
         match fetch_one(&state.api_client, base).await {
             Ok(caps) => return Ok(caps),
