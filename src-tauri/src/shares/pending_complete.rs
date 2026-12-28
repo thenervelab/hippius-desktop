@@ -48,16 +48,16 @@ const INLINE_WAITS: [Duration; 2] = [Duration::from_secs(1), Duration::from_secs
 const FIRST_WAIT: Duration = Duration::from_secs(30);
 
 /// The longest wait between background tries.
-const MAX_WAIT: Duration = Duration::from_secs(10 * 60);
+const MAX_WAIT: Duration = Duration::from_mins(10);
 
 /// How long a share is tried for, counted from when its chunks were all up.
 /// The server's own upload deadline (an hour from `init` today) usually ends
 /// it sooner with a `404`; this bounds a server that keeps failing.
-pub const GIVE_UP_AFTER: Duration = Duration::from_secs(6 * 60 * 60);
+pub const GIVE_UP_AFTER: Duration = Duration::from_hours(6);
 
 /// How long one `complete` may take. It finalizes every chunk of the share
 /// on the server, so it is given longer than an ordinary owner request.
-const COMPLETE_TIMEOUT: Duration = Duration::from_secs(120);
+const COMPLETE_TIMEOUT: Duration = Duration::from_mins(2);
 
 /// The notification's title when a link handed out could not be finished.
 pub const LINK_LOST_TITLE: &str = "Link won't open";
@@ -234,11 +234,10 @@ async fn post_complete(state: &AppState, account_id: &str, token: &str) -> Answe
         Ok(api) => api,
         Err(e) => return Answer::Retry(format!("no session: {e}")),
     };
-    let url = match api.share_url(token, "/complete") {
-        Ok(url) => url,
-        // A token this app minted always passes; one that does not can
-        // never be completed.
-        Err(_) => return Answer::Refused(400),
+    // A token this app minted always passes; one that does not can never
+    // be completed.
+    let Ok(url) = api.share_url(token, "/complete") else {
+        return Answer::Refused(400);
     };
     let sent = state
         .api_client
@@ -627,9 +626,9 @@ mod tests {
     #[test]
     fn background_waits_grow_and_stop_growing() {
         assert_eq!(wait_after(1), Duration::from_secs(30));
-        assert_eq!(wait_after(2), Duration::from_secs(60));
-        assert_eq!(wait_after(3), Duration::from_secs(120));
-        assert_eq!(wait_after(5), Duration::from_secs(480));
+        assert_eq!(wait_after(2), Duration::from_mins(1));
+        assert_eq!(wait_after(3), Duration::from_mins(2));
+        assert_eq!(wait_after(5), Duration::from_mins(8));
         assert_eq!(wait_after(6), MAX_WAIT);
         assert_eq!(wait_after(1_000), MAX_WAIT, "never past the cap, never overflows");
         assert_eq!(wait_after(0), FIRST_WAIT);
