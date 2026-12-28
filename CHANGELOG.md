@@ -19,20 +19,20 @@ When you resolve a conflict in this file, check that no entry was dropped.
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-28
+
 ### Added
 
 - **One "+ New".** The big blue button in the top bar is gone; the sidebar's "+ New" is now the main action, in blue, and the rail's New tile matches. Press Cmd N (Ctrl N on Windows and Linux) to open its menu from any Drive page.
 - **Drop files on a folder to upload them into it.** Dragging files or a folder from your computer over a folder in My Drive lights that folder, and letting go puts them inside it, as on drive.hippius.com. Anywhere else in the folder they go into the folder that is open, as before.
 - **Open Drive on the web from the account menu.** The menu is laid out like the one on drive.hippius.com: who is signed in, Theme, Settings, Open Drive on the web, Check for updates, then Log Out. Your account address, with Copy and View on Hipstats, is now in Settings, Security.
-- **Sync a folder from the New menu.** The "+ New" menus in the top bar and the sidebar now offer Sync a folder, from any page.
+- **Sync a folder from the New menu.** The "+ New" menu now offers Sync a folder, from any page.
 - **Search Settings.** Type in the field at the top of the Settings sidebar, or press Cmd K (Ctrl K on Windows and Linux), to find any setting by its name or a word you would use for it, like "dark" or "password". Pick a result to go straight to it.
 - **Help shows whether Hippius is up.** A System status card beside Docs and Community says if all systems are normal, slow or down, and opens the status page. Your tickets can be filtered to open or solved ones and sorted by status or by when they were last updated.
 
 ### Changed
 
 - **The sidebar matches drive.hippius.com.** Captures now sits right under Shared, and in dark mode the icon of the page you are on is the same deeper blue as on the web.
-- **Every page shows its name the same way.** Overview and My Drive no longer repeat a large title and subtitle under the top bar; like Shared, Starred and the rest, they show their name once, in the top bar.
-- **Every page explains itself in the same place.** The small info icon now sits right beside the page name at the top of every page, as on drive.hippius.com. Point at it for a short line about the page, and open its guide from Learn more on My Drive, Shared, Starred, Captures, Storage & Plan, Notifications, Help and Settings.
 - **Dropping files on Overview, My Drive or Shared opens the short upload dialog.** What you dropped is already in it, ready to check or trim, with the drive in "Upload to" set to the one you last uploaded to, the same dialog Upload files and Upload folder open from the New menu. A drive shared with you as Viewer is no longer offered there, since files put in it would be refused.
 - **Settings always shows its full sidebar, and the version sits beside "End-to-end encrypted".** Settings no longer collapses to a rail, so the sidebar toggle is hidden there and your Drive sidebar choice comes back untouched when you leave. At the foot of the sidebar the version (for example v0.6.28) is now on the same line as the encryption note.
 - **The collapsed sidebar shows each item's name under its icon.** The same names as the open sidebar, on up to two lines, in Settings too. It is wide enough for the Mac window buttons, which no longer hang over the page, and Back and Search in Settings are full size. Your storage shows as a small ring with the percent used.
@@ -53,20 +53,18 @@ When you resolve a conflict in this file, check that no entry was dropped.
 - **Captures show their link and Insights as two small icons.** In the list and on the cards, a capture's link and its Insights sit side by side in the same place on every row, with what they say (views, Insights off, no link yet) in their tooltips.
 - The Overview's Upload sources card looks like the storage card beside it: one row of bars for Desktop, Web, Mobile and Other, with each one's number of files.
 - Delete shows red only when it cannot be undone. Move to Trash stays plain, as Undo brings it back.
-- The app version is back at the bottom of the sidebar, under your account.
 - On and off switches look like switches, in light and dark.
-- **Pick files with a click, and open them by name.** A click picks a file or folder, Cmd or Ctrl adds more and Shift takes everything in between; a click on the name or a double click opens it. The arrow keys, Enter, F2 and Delete work too, and a right click acts on everything you picked. The "Select" menu item is gone, as a click does it.
+- **Pick files with a click, and open them by name.** A click picks a file or folder, Cmd or Ctrl adds more and Shift takes everything in between; a click on the name or a double click opens it. While something is picked, the line above the files shows how many, their size and what you can do with all of them. The arrow keys, Enter, F2 and Delete work too, and a right click acts on everything you picked. The "Select" menu item is gone, as a click does it.
 - **My Drive's lists are easier to read.** Folders show their size, files and date on one line, every menu in the app looks the same, and file details and the share dialog are short cards in the middle of the window. A new link's rules, links per person and emails are under More settings.
-- **Pick files with a click, and open them by name or with a double click.** Cmd or Ctrl adds to the selection and Shift takes everything in between. While something is picked, the line above the files shows how many, their size and what you can do with all of them. The arrow keys, Enter, F2 and Delete work too.
 - My Drive shows each folder's size, number of files and date on one line, then where it is on this computer.
 - The messages at the top of a page look the same everywhere and use fewer words: amber needs an answer, red is a stop, blue is under way.
 - **The Overview starts with your latest files.** It lists them from every drive and every device, and you can narrow the list by file type, size and date. Above it, your storage shows how full it is and what fills it, and a new card shows how much came from this app, the web and your phone. Your drives are on My Drive.
-- The sidebar and the top bar have a lighter look, and your storage and plan are always in view in the sidebar. The app's version is now in the account menu, beside Check for updates.
+- The sidebar and the top bar have a lighter look, and your storage and plan are always in view in the sidebar.
 - **Settings is easier to find your way around.** It now opens on General, with the choices people look for first on one screen: theme, "Skip Trash when deleting", how long links last, "Share with Hippius" in Finder and this computer's name. The rest is grouped under General, Account and App, and Back always returns you to the page you came from.
 - The upload panel in the corner is smaller and calmer. It goes away by itself a few seconds after everything is synced, and stays while a file is waiting or has failed.
 - **Signing in with Google, GitHub or Apple only finishes the sign-in you started.** Hippius Drive accepts the browser's answer only for a sign-in it opened in the last ten minutes, and if that sign-in is for a different account from the one on this computer, it asks "Sign in as ...?" before switching.
 - **Exclude rules match the way you write them.** A rule that starts with `/` now matches only at the top of the drive (before, it matched nothing), and a rule with accented letters matches those names however your computer stores them. Files a rule newly matches stop syncing; nothing is deleted on either side.
-- The bottom of the sidebar now says your files are end-to-end encrypted, above the app's version.
+- The bottom of the sidebar now says your files are end-to-end encrypted, beside the app's version.
 
 ### Removed
 
@@ -75,8 +73,6 @@ When you resolve a conflict in this file, check that no entry was dropped.
 ### Fixed
 
 - **The outline around "+ New" is no longer cut off.** Moving to it with the keyboard draws a complete outline, on Back in Settings too, and picking something from its menu with the mouse no longer leaves an outline behind.
-- The links to the guide in the unlock password and encryption setup windows work again, instead of opening a page that no longer exists.
-- **Photos attach to support tickets again.** A photo over 1 MB is made smaller before it is sent, and a file that could not be attached now stays in the reply with the reason and Try again, instead of disappearing.
 - **Sync a folder ends the same way from everywhere.** Once the folder is added you stay where you are, the new drive's row shows it syncing, and Open in the message takes you into it. A folder you picked before cancelling the drive password setup is no longer still picked the next time, a folder dropped on the tray popover no longer lands in the open dialog, and the folder picker is titled "Choose a folder to sync".
 - Pages no longer show wrong facts while they load: My Drive keeps your folders when the file list could not be read, a drive shows no "0 B" before its size is known, Storage & Plan says nothing about a payment method until your plan is read and lays out the plans as they will appear, and Synced folders says once, not twice, when it could not load. With Reduce motion on in your system settings, loading placeholders and entrances stand still.
 - **"Share with Hippius" in Finder turns on when another copy of Hippius is installed.** macOS lets only one copy of the app use the Finder extension; turning it on now moves it to the copy you are using, and if that is not possible the app names the other copy with a button to show it. When System Settings is needed, a button opens the right page for your version of macOS.
@@ -132,6 +128,18 @@ When you resolve a conflict in this file, check that no entry was dropped.
 - **New screenshot, recording and Copy link links now expire after 30 days.** You can choose a different time, or Never, in Settings, under General.
 - **Only the main window can create links or invite people.** Creating or changing share links, inviting people to a drive, approving invitations, resolving sync conflicts and starting or stopping virtual machines now work only from the main Hippius window. The menu bar's Copy link still makes a link for the file you pick.
 - **Adding or uploading a linked folder to a drive is refused, like a linked file, so nothing outside what you picked is uploaded.** Hippius says the folder is a shortcut and asks you to add the folder it points to instead.
+
+## [0.6.31] - 2026-12-22
+
+### Changed
+
+- **Every page shows its name the same way.** Overview and My Drive no longer repeat a large title and subtitle under the top bar; like Shared, Starred and the rest, they show their name once, in the top bar.
+- **Every page explains itself in the same place.** The small info icon now sits right beside the page name at the top of every page, as on drive.hippius.com. Point at it for a short line about the page, and open its guide from Learn more on My Drive, Shared, Starred, Captures, Storage & Plan, Notifications, Help and Settings.
+
+### Fixed
+
+- **Photos attach to support tickets again.** A photo over 1 MB is made smaller before it is sent, and a file that could not be attached now stays in the reply with the reason and Try again, instead of disappearing.
+- The links to the guide in the unlock password and encryption setup windows work again, instead of opening a page that no longer exists.
 
 ## [0.6.30] - 2026-12-18
 
