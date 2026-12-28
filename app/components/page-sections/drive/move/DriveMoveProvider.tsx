@@ -389,7 +389,7 @@ export default function DriveMoveProvider({
                 setClashRequest({ clashes, destinationName, noReplace: true, resolve });
               }),
             confirmSharing: (sentence) =>
-              ask(false, (resolve) => {
+              ask<boolean>(false, (resolve) => {
                 setConfirmRequest({ sentence, resolve });
               }),
             onStart: () => {
