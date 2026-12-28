@@ -531,6 +531,7 @@ fn main() {
             crate::sync::control::cancel_review,
             // Encrypted backup
             crate::sync::mnemonic::create_encrypted_backup,
+            crate::utils::secret_clipboard::copy_secret_to_clipboard,
             // Remote folder discovery
             list_remote_folders,
             restore_remote_folders,

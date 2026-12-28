@@ -133,6 +133,7 @@ When you resolve a conflict in this file, check that no entry was dropped.
 - **New screenshot, recording and Copy link links now expire after 30 days.** You can choose a different time, or Never, in Settings, under General.
 - **Only the main window can create links or invite people.** Creating or changing share links, inviting people to a drive, approving invitations, resolving sync conflicts and starting or stopping virtual machines now work only from the main Hippius window. The menu bar's Copy link still makes a link for the file you pick.
 - **Adding or uploading a linked folder to a drive is refused, like a linked file, so nothing outside what you picked is uploaded.** Hippius says the folder is a shortcut and asks you to add the folder it points to instead.
+- **A copied recovery phrase no longer clears what you copy after it.** Hippius still takes the phrase off the clipboard after 30 seconds, but only if it is still there, and keeps it out of clipboard history.
 
 ## [0.6.30] - 2026-12-18
 

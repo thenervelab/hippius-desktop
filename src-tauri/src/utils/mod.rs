@@ -12,6 +12,7 @@ pub mod platform_info;
 pub mod preferences;
 pub mod reveal;
 pub mod schema;
+pub mod secret_clipboard;
 pub mod support;
 pub mod ticket_attachment;
 pub mod ticket_attachment_size;
