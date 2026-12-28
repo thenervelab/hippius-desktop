@@ -876,9 +876,22 @@ the switches and the preview during the upload (and answers `/meta`,
 `/link-key`, `/blob` with `409 share_uploading`). Without the capability all
 of that waits for the upload, as on an older server, where such a link
 answers 404. `link_first` returns only when the upload has finished, so the
-drive's upload never shares the connection. A link handed out and then
-failed is revoked by hcfs-client, never re-minted by the retry
-(`LINK_BROKEN`; one offered but not taken is retried as usual), and the
+drive's upload never shares the connection. **A handed-out link is never
+revoked over a failed `complete`**: once every chunk is stored
+(hcfs-client's `Finalizing` after `on_link`), `shares::pending_complete::create_keeping_link`
+drops hcfs-client's create before its own `complete` retries can revoke,
+keeps the secret, records the share (`share_pending_complete`) and sends
+`complete` itself (3 tries inline, then `resume` in the background with
+waits from 30 s doubling to 10 min, for up to 6 h, resumed on sign-in after a
+restart; `complete` is idempotent on the server). Only a `404` (server
+deadline) or a lasting `4xx` loses the link: revoked, the card goes to
+`Broken` (`capture::commands::link_lost`) and a notification names the file;
+a `404` after the owner revoked it (secret gone) says nothing. Pinned by
+the `pending_complete` unit tests and
+`a_handed_out_link_survives_a_failing_complete_and_is_finished_later`. A link
+handed out whose upload itself failed is revoked by hcfs-client, never
+re-minted by the retry (`LINK_BROKEN`; one offered but not taken is
+retried as usual), and the
 card says `LinkState::Broken` ("Copied link won't open", also joined to the
 `uploading` and `syncing` status lines) with Retry in Create link's place;
 `announce_link` keeps it through placement, and a capture with no card says
