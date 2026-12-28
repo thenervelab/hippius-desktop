@@ -520,7 +520,7 @@ mod tests {
             "the user-facing copy must not blame encryption — nothing is wrong with the crypto: {reason}"
         );
         assert!(
-            reason.to_lowercase().contains("retry"),
+            reason.to_lowercase().contains("trying again"),
             "the copy must tell the user it resolves itself: {reason}"
         );
     }
@@ -741,7 +741,7 @@ mod tests {
         let reason = FileFailureKindPayload::Network.display_reason();
         assert_eq!(reason, NETWORK_DISPLAY_REASON);
         assert!(
-            reason.to_lowercase().contains("retry"),
+            reason.to_lowercase().contains("trying again"),
             "the copy must tell the user it resolves itself: {reason}"
         );
         assert!(
