@@ -59,6 +59,6 @@ describe("the access key form", () => {
     expect(await signIn()).toHaveTextContent("You're offline.");
     online.mockReturnValue(true);
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
-    expect(await screen.findByText(/^Invalid access key/)).toBeInTheDocument();
+    expect(await screen.findByText(/^That access key didn't work/)).toBeInTheDocument();
   });
 });

@@ -16,13 +16,13 @@ describe("OAuth provider buttons", () => {
   // reintroduce, so it is pinned here.
   it("offers every supported provider on the same terms", () => {
     for (const provider of ["apple", "google", "github"]) {
-      expect(source).toContain(`<OAuthButton provider="${provider}" disabled={disabled} />`);
+      expect(source).toContain(`<OAuthButton provider="${provider}" disabled={providerDisabled} />`);
     }
   });
 
   it("lists Apple, Google, then GitHub", () => {
     const at = (provider: string) =>
-      source.indexOf(`<OAuthButton provider="${provider}" disabled={disabled} />`);
+      source.indexOf(`<OAuthButton provider="${provider}" disabled={providerDisabled} />`);
     expect(at("apple")).toBeLessThan(at("google"));
     expect(at("google")).toBeLessThan(at("github"));
   });

@@ -20,8 +20,9 @@ const recoveryMocks = vi.hoisted(() => ({
 }));
 vi.mock("@/app/lib/utils/recovery", () => recoveryMocks);
 
+const auth = vi.hoisted(() => ({ authType: "oauth" as "oauth" | "mnemonic" }));
 vi.mock("@/app/lib/wallet-auth-context", () => ({
-  useWalletAuth: () => ({ getMnemonic: vi.fn(), polkadotAddress: null }),
+  useWalletAuth: () => ({ getMnemonic: vi.fn(), polkadotAddress: null, authType: auth.authType }),
 }));
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
@@ -164,5 +165,27 @@ describe("RecoveryPhraseSettings — Unlock Password row", () => {
         screen.getByRole("button", { name: "Change Unlock Password" })
       ).toBeInTheDocument()
     );
+  });
+});
+
+describe("RecoveryPhraseSettings: Recovery seed row", () => {
+  // A Google, Apple or GitHub account still has its unlock password: losing
+  // the seed alone loses nothing, so the row says what the seed is for.
+  it("tells a sign-in account the seed opens its files if the password is forgotten", async () => {
+    auth.authType = "oauth";
+    recoveryMocks.checkRecoveryState.mockResolvedValueOnce(check(true));
+    render(<RecoveryPhraseSettings />);
+    expect(await screen.findByText("Opens your files if you forget your unlock password.")).toBeInTheDocument();
+  });
+
+  it("tells an access-key account the seed is its access key", async () => {
+    auth.authType = "mnemonic";
+    try {
+      recoveryMocks.checkRecoveryState.mockResolvedValueOnce(check(true));
+      render(<RecoveryPhraseSettings />);
+      expect(await screen.findByText(/It is also your access key/)).toBeInTheDocument();
+    } finally {
+      auth.authType = "oauth";
+    }
   });
 });

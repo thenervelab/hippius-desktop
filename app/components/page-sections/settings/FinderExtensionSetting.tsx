@@ -23,7 +23,7 @@ export default function FinderExtensionSetting() {
     <SettingRow
       settingId="finder"
       title={<>Show &ldquo;Share with Hippius&rdquo; in Finder</>}
-      description="Right-click a file in your Hippius folder to share it."
+      description="Right-click a file to share it."
       control={
         <ToggleSwitch
           ariaLabel="Show Share with Hippius in Finder"

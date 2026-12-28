@@ -247,7 +247,7 @@ const ChangeRecoveryPasswordDialog: React.FC<Props> = ({
         }
       >
         Your files stay as they are. Use the new password the next time you
-        unlock on another computer or in Hippius Console.
+        unlock on another computer or on the web.
       </RecoveryNote>
     </Dialog>
   );

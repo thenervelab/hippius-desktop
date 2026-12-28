@@ -38,7 +38,7 @@ const SETTINGS_FALLBACK_DESCRIPTION =
  * that to a user: relaunching Finder closes every open window and tab, which is
  * a real cost to spare them a short wait.
  */
-const ENABLED_DESCRIPTION = "Right-click a file in your Hippius folder to share it. It can take a moment to appear.";
+const ENABLED_DESCRIPTION = "Right-click a file in Finder to share it. It can take a moment to appear.";
 
 /** Wire value of the "never ask again" preference, matched by Rust. */
 const PREFERENCE_UNWANTED = "unwanted";
@@ -62,7 +62,9 @@ const PREFERENCE_UNWANTED = "unwanted";
  * which a user who had just pressed Enable experienced as a notice that
  * "doesn't go away".
  *
- * Renders nothing. Mounted once in the main-window branch of `AppShell`.
+ * Renders nothing. Mounted once in the signed-in layout (`(pages)/layout.tsx`),
+ * inside the onboarding guard, so it never shows over the sign-in screen or
+ * the tour.
  */
 export default function FinderExtensionGuard() {
   // Whether our notice is currently on screen, so a stray second mount-check
@@ -73,10 +75,9 @@ export default function FinderExtensionGuard() {
   // "Don't ask again", or an Enable was verified. Nothing raises it again
   // until the next launch, which is the right cadence for a nag.
   //
-  // Per-instance, so a re-mount forgets it. This component does not re-mount
-  // in the main window (AppShell's branch changes only for the tray-panel/e2e
-  // routes), and module-level state would leak between tests. The worst case
-  // is one extra nudge, never a suppressed one.
+  // Per-instance, so a re-mount forgets it. The signed-in layout re-mounts
+  // only on a new sign-in, and module-level state would leak between tests.
+  // The worst case is one extra nudge, never a suppressed one.
   const dismissed = useRef(false);
 
   useEffect(() => {
