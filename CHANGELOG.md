@@ -74,6 +74,7 @@ When you resolve a conflict in this file, check that no entry was dropped.
 
 ### Fixed
 
+- **Drive keeps using the fastest Hippius server for where you are.** Setting or changing your unlock password could tie the app to one region for good, even after you travelled or that region had a problem. It now goes back to choosing automatically, and search, browsing, favorites and share pages use the fastest region too, not always Europe.
 - **The outline around "+ New" is no longer cut off.** Moving to it with the keyboard draws a complete outline, on Back in Settings too, and picking something from its menu with the mouse no longer leaves an outline behind.
 - The links to the guide in the unlock password and encryption setup windows work again, instead of opening a page that no longer exists.
 - **Photos attach to support tickets again.** A photo over 1 MB is made smaller before it is sent, and a file that could not be attached now stays in the reply with the reason and Try again, instead of disappearing.
