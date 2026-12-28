@@ -321,7 +321,7 @@ const Notifications = () => {
           )}
 
           {/* A read that failed over a list kept from before: one line. */}
-          {loadFailed && enabledTypes.length > 0 && visible.length > 0 && (
+          {loadFailed && visible.length > 0 && (
             <NotificationsLoadError inline onRetry={refresh} />
           )}
 
@@ -331,7 +331,7 @@ const Notifications = () => {
             ref={panesRef}
             className="flex min-h-0 flex-1 overflow-hidden rounded-t-lg border-t border-drive-border bg-drive-surface"
           >
-            {enabledTypes.length === 0 ? (
+            {enabledTypes.length === 0 && !loadFailed ? (
               <div className="flex flex-1 items-center justify-center">
                 <NoNotificationsEnabled onOpenSettings={openSettings} />
               </div>

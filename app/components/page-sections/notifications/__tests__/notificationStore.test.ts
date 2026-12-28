@@ -20,7 +20,9 @@ vi.mock("@/app/lib/helpers/notificationsDb", () => ({
 import { createStore } from "jotai";
 import {
   buildNotificationView,
+  enabledNotificationTypesAtom,
   markReadAtom,
+  refreshEnabledTypesAtom,
   refreshNotificationsAtom,
   notificationsAtom,
   notificationsLoadFailedAtom,
@@ -151,6 +153,24 @@ describe("refreshNotificationsAtom when the list cannot be read", () => {
     await store.set(refreshNotificationsAtom);
     expect(store.get(notificationsAtom)).toEqual([]);
     expect(store.get(notificationsLoadFailedAtom)).toBe(false);
+  });
+
+  it("keeps the list and its categories when the categories cannot be read", async () => {
+    getEnabledNotificationTypes.mockResolvedValueOnce(["Files"]);
+    listNotifications.mockResolvedValue([row({ id: 11, isUnread: true })]);
+    unreadCount.mockResolvedValue(1);
+    const store = createStore();
+    await store.set(refreshNotificationsAtom);
+
+    getEnabledNotificationTypes.mockResolvedValueOnce(null);
+    await store.set(refreshNotificationsAtom);
+    expect(store.get(enabledNotificationTypesAtom)).toEqual(["Files"]);
+    expect(store.get(notificationsAtom).map((n) => n.id)).toEqual([11]);
+    expect(store.get(notificationsLoadFailedAtom)).toBe(true);
+
+    getEnabledNotificationTypes.mockResolvedValueOnce(null);
+    await store.set(refreshEnabledTypesAtom);
+    expect(store.get(enabledNotificationTypesAtom)).toEqual(["Files"]);
   });
 });
 
