@@ -65,7 +65,7 @@ export function RailTileBody({
         aria-hidden
         className={cn(
           "flex size-[18px] shrink-0 items-center justify-center",
-          active ? "text-drive-accent-link" : "text-drive-icon",
+          active ? "text-drive-accent" : "text-drive-icon",
         )}
       >
         {icon}

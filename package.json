@@ -78,7 +78,7 @@
   "devDependencies": {
     "@eslint/eslintrc": "^3",
     "@tailwindcss/container-queries": "^0.1.1",
-    "@tauri-apps/cli": "2.12.4",
+    "@tauri-apps/cli": "2.12.6",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.2",
     "@types/mocha": "10.0.10",
