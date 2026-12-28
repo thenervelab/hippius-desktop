@@ -63,8 +63,8 @@ export default function Reactions({ client, room, reactions, onToggle }: Reactio
               className={cn(
                 "inline-flex h-6 items-center gap-1 rounded-full border px-1.5 text-xs transition-colors",
                 mine
-                  ? "border-primary-50 bg-primary-50/10 text-primary-50 dark:border-primary-40 dark:bg-primary-40/20 dark:text-primary-40"
-                  : "border-grey-80 bg-grey-light-600 text-grey-10 hover:border-grey-60 dark:border-black-500 dark:bg-black-primary-bg dark:text-grey-light-100 dark:hover:border-grey-dark-700",
+                  ? "border-drive-accent bg-drive-accent/10 text-drive-accent-link"
+                  : "border-drive-border bg-drive-muted text-drive-text hover:border-drive-border-strong",
               )}
             >
               <span className="text-sm leading-none">{reaction.key}</span>
@@ -81,7 +81,7 @@ export default function Reactions({ client, room, reactions, onToggle }: Reactio
           <button
             type="button"
             aria-label="Add reaction"
-            className="inline-flex h-6 items-center rounded-full border border-grey-80 bg-grey-light-600 px-1.5 text-grey-60 hover:border-grey-60 hover:text-grey-10 dark:border-black-500 dark:bg-black-primary-bg dark:text-grey-dark-700 dark:hover:border-grey-dark-700 dark:hover:text-grey-light-100"
+            className="inline-flex h-6 items-center rounded-full border border-drive-border bg-drive-muted px-1.5 text-drive-text-muted hover:border-drive-border-strong hover:text-drive-text"
           >
             <SmilePlus className="size-3.5" aria-hidden />
           </button>

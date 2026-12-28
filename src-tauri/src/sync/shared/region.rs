@@ -4,8 +4,8 @@
 //! "auto-detect" mode — the sentinel hcfs-client interprets as "race
 //! the regional endpoints and pick the fastest". hcfs-client handles
 //! that internally for every request it issues, but the desktop has a
-//! handful of one-shot HTTP calls (migration check, capability fetch,
-//! migration start/cancel) that go through `reqwest` directly. Those
+//! handful of one-shot HTTP calls (capability fetch, search, shared-drive
+//! invites) that go through `reqwest` directly. Those
 //! call sites need a concrete URL or `reqwest` rejects the request
 //! builder for missing scheme.
 //!
@@ -32,7 +32,7 @@ const REGIONAL_FALLBACK_URLS: &[&str] = &["https://eu-central-1-arion.hippius.co
 ///   of racing twice on every invocation.
 ///
 /// Returns a borrowed `&str` so the caller can stitch it directly
-/// into `format!("{base}/migration/{user_id}")` without an extra
+/// into `format!("{base}/search_files")` without an extra
 /// allocation.
 pub(crate) fn resolve_base_url(configured: &str) -> &str {
     if configured.is_empty() {

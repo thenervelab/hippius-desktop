@@ -1,12 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { readFileSync } from "node:fs";
-import { join, dirname } from "node:path";
-import { fileURLToPath } from "node:url";
 
-const here = dirname(fileURLToPath(import.meta.url));
-const container = readFileSync(join(here, "../DriveContainer.tsx"), "utf8")
-  .replace(/\/\*[\s\S]*?\*\//g, "")
-  .replace(/^\s*\/\/.*$/gm, "");
+import { driveContainerSource } from "./driveContainerSource";
+
+const container = driveContainerSource();
 
 /**
  * The browsed file list pages; the search result that replaces it does not.
@@ -25,11 +21,6 @@ describe("the browse pager", () => {
     expect(container).toMatch(
       /showBrowsePager = shouldShowBrowsePager\(\{[\s\S]{0,120}pagingActive: browsePagingActive/,
     );
-  });
-
-  // Recent Files is a synthetic cross-drive merge with no level to page.
-  it("is hidden on Recent Files", () => {
-    expect(container).toMatch(/browsePagingActive =[\s\S]{0,120}!isRecentFiles/);
   });
 
   // The drive ROOT was excluded from paging, which is why the main Drive

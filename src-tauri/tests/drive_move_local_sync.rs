@@ -117,6 +117,7 @@ fn config(base_url: String) -> HcfsClientConfig {
         bearer_token: "test-token".into(),
         accept_invalid_certs: true,
         billing_bypass_token: None,
+        edge_ci_secret: None,
         ss58_address: OWNER.into(),
         folder_hash: FOLDER_HASH.into(),
         shared_drive_member: false,
@@ -200,7 +201,7 @@ async fn a_placed_copy_is_already_synced_in_the_destination() {
     assert_eq!(server.uploads(), 0);
 
     let state = manager.load_sync_state().await.unwrap();
-    let id = hcfs_crypto::compute_path_hash("In/a.txt");
+    let id = hcfs_shared::path_hash::PathHash::of("In/a.txt");
     let base = state.synced.files.get(&id).expect("the moved file is synced");
     assert_eq!(base.revision_id.as_bytes(), &COPY_REVISION, "the merge base is the server's revision");
 }
@@ -249,7 +250,14 @@ async fn a_removed_source_is_settled_in_the_source_drive() {
     assert_eq!(server.uploads(), 2);
 
     let state = manager.load_sync_state().await.unwrap();
-    let base = |path: &str| state.synced.files.get(&hcfs_crypto::compute_path_hash(path)).expect("synced").clone();
+    let base = |path: &str| {
+        state
+            .synced
+            .files
+            .get(&hcfs_shared::path_hash::PathHash::of(path))
+            .expect("synced")
+            .clone()
+    };
     let keep = base("keep.txt");
     // The commit landed: only keep.txt is left on the server.
     server.serve(vec![row(
@@ -282,7 +290,7 @@ async fn a_removed_source_is_settled_in_the_source_drive() {
     assert!(server.transfers().is_empty(), "{:?}", server.transfers());
     let state = manager.load_sync_state().await.unwrap();
     assert!(
-        !state.synced.files.contains_key(&hcfs_crypto::compute_path_hash("F/a.txt")),
+        !state.synced.files.contains_key(&hcfs_shared::path_hash::PathHash::of("F/a.txt")),
         "the merge base forgets the moved file"
     );
     assert!(root.path().join("keep.txt").exists());
@@ -306,7 +314,7 @@ async fn synced_to_synced_moves_the_file_and_neither_engine_transfers() {
     dst.sync_with_resolutions(HashMap::new()).await.expect("destination first sync");
 
     let state = src.load_sync_state().await.unwrap();
-    let b = state.synced.files.get(&hcfs_crypto::compute_path_hash("b.txt")).unwrap().clone();
+    let b = state.synced.files.get(&hcfs_shared::path_hash::PathHash::of("b.txt")).unwrap().clone();
     let a_path = src_root.path().join("a.txt");
     let stamp = FileStamp::of(&a_path).unwrap();
     let (salted, size) = sealed(&a_path);

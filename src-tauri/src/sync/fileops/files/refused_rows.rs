@@ -106,7 +106,7 @@ impl RefusedRows {
             return;
         };
         let on_server = |path: &str| {
-            let id: [u8; 32] = blake3::hash(path.as_bytes()).into();
+            let id = hcfs_shared::path_hash::PathHash::from_bytes(blake3::hash(path.as_bytes()).into());
             synced.is_some_and(|synced| synced.contains_key(path)) || state.remote.files.contains_key(&id)
         };
         for path in missing.iter().filter(|path| !on_server(path)) {
@@ -148,7 +148,7 @@ mod tests {
     }
 
     fn remote_has(state: &mut SyncState, rel: &str) {
-        let id: [u8; 32] = blake3::hash(rel.as_bytes()).into();
+        let id = hcfs_shared::path_hash::PathHash::from_bytes(blake3::hash(rel.as_bytes()).into());
         state.remote.files.insert(
             id,
             hcfs_client::drive::FileMetadata {

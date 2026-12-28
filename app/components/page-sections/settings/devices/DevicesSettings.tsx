@@ -8,10 +8,11 @@
 import React, { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Laptop, Loader2, MonitorSmartphone, RotateCw, Smartphone, Unlink } from "lucide-react";
+import { Laptop, MonitorSmartphone, Smartphone } from "lucide-react";
 
 import ConfirmationDialog from "@/app/components/ConfirmationDialog";
-import { Skeleton } from "@/components/ui";
+import { Button } from "@/components/ui/button";
+import { SkeletonBlock } from "@/components/ui/SkeletonLoader";
 import { cn } from "@/lib/utils";
 import { useWalletAuth } from "@/app/lib/wallet-auth-context";
 import {
@@ -20,12 +21,10 @@ import {
   type AccountDevice,
   type DeviceListing,
 } from "@/app/lib/tauri/devices";
-import { SettingsCard } from "../SettingsCard";
-import { SettingIcon } from "../SettingIcon";
+import { SETTING_ROW_CLASS, SettingGroup, SettingLoadError, SettingNote } from "../SettingRow";
 import {
   DEVICES_EMPTY,
   DEVICES_LOAD_ERROR,
-  DEVICES_TITLE,
   DEVICES_UNAVAILABLE,
   THIS_DEVICE_PILL,
   UNLINK_BUTTON,
@@ -45,10 +44,12 @@ export function accountDevicesQueryKey(accountId: string | null | undefined) {
 
 const SKELETON_ROWS = 3;
 
+/** A device's row, as Drive lists them: 8px above and below, no lines. */
+const DEVICE_ROW_CLASS = cn(SETTING_ROW_CLASS, "gap-x-3 py-2");
+
 function DeviceIcon({ kind }: { kind: AccountDevice["kind"] }) {
-  if (kind === "phone") return <Smartphone className="size-4" strokeWidth={2} />;
-  if (kind === "computer") return <Laptop className="size-4" strokeWidth={2} />;
-  return <MonitorSmartphone className="size-4" strokeWidth={2} />;
+  const Icon = kind === "phone" ? Smartphone : kind === "computer" ? Laptop : MonitorSmartphone;
+  return <Icon aria-hidden className="size-3.5 shrink-0 text-drive-accent" strokeWidth={1.75} />;
 }
 
 function DeviceRow({
@@ -63,44 +64,33 @@ function DeviceRow({
   onUnlink: (device: AccountDevice) => void;
 }) {
   return (
-    <li
-      aria-label={device.label}
-      data-testid="device-row"
-      className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3.5"
-    >
-      <div className="flex min-w-0 flex-1 basis-[220px] items-start gap-3">
-        <SettingIcon tone={device.isThisDevice ? "brand" : "muted"}>
+    <li aria-label={device.label} data-testid="device-row" className={DEVICE_ROW_CLASS}>
+      <div className="flex min-w-0 flex-1 basis-[240px] flex-col">
+        <div className="flex min-w-0 items-center gap-2">
           <DeviceIcon kind={device.kind} />
-        </SettingIcon>
-        <div className="min-w-0 pt-[1px]">
-          <div className="flex min-w-0 items-center gap-2">
-            <p className="truncate text-sm font-medium text-grey-10 dark:text-white">{device.label}</p>
-            {device.isThisDevice && (
-              <span className="flex-shrink-0 rounded-full bg-primary-50/10 px-2 py-[1px] text-[11px] font-medium leading-[18px] text-primary-50 dark:bg-primary-brand-dark/15 dark:text-primary-brand-dark">
-                {THIS_DEVICE_PILL}
-              </span>
-            )}
-          </div>
-          <p className="mt-0.5 text-[13px] leading-snug text-[#7D7D7D] dark:text-grey-dark-600">
-            {deviceSubtitle(device)}
+          <p title={device.label} className="truncate text-body-03 text-drive-text">
+            {device.label}
           </p>
+          {device.isThisDevice && (
+            <span className="shrink-0 inline-flex h-5 items-center rounded-full bg-drive-accent-soft px-[7px] text-[10px] font-semibold leading-none tracking-[-0.2px] text-drive-accent-link">
+              {THIS_DEVICE_PILL}
+            </span>
+          )}
         </div>
+        <p className="text-body-03 text-drive-text-muted">{deviceSubtitle(device)}</p>
       </div>
       {!device.isThisDevice && (
-        <button
+        <Button
           type="button"
+          variant="secondary"
+          size="xs"
           onClick={() => onUnlink(device)}
           disabled={unlinkDisabled}
+          loading={unlinking}
           aria-label={`${UNLINK_BUTTON} ${device.label}`}
-          className={cn(
-            "inline-flex flex-shrink-0 items-center gap-1.5 rounded-[6px] px-2 py-1 text-sm font-medium",
-            "text-error-70 hover:bg-error-50/10 dark:text-error-50",
-            "disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent",
-          )}
         >
-          {unlinking && <Loader2 className="size-3.5 animate-spin" aria-hidden />}
           {UNLINK_BUTTON}
-        </button>
+        </Button>
       )}
     </li>
   );
@@ -108,25 +98,17 @@ function DeviceRow({
 
 function SkeletonRows() {
   return (
-    <ul aria-busy="true" aria-label="Loading devices" className="divide-y divide-grey-dark-100 dark:divide-black-300">
+    <ul aria-busy="true" aria-label="Loading devices">
       {Array.from({ length: SKELETON_ROWS }, (_, i) => (
-        <li key={i} data-testid="device-row-skeleton" className="flex items-center gap-3 px-4 py-3.5">
-          <Skeleton width={32} height={32} className="rounded-[8px]" />
+        <li key={i} data-testid="device-row-skeleton" className={DEVICE_ROW_CLASS}>
           <div className="flex flex-col gap-1.5">
-            <Skeleton width={160} height={14} />
-            <Skeleton width={120} height={12} />
+            <SkeletonBlock className="h-4 w-48 max-w-full" />
+            <SkeletonBlock className="h-4 w-64 max-w-full" />
           </div>
+          <SkeletonBlock className="h-7 w-[66px]" />
         </li>
       ))}
     </ul>
-  );
-}
-
-function Message({ children, role }: { children: React.ReactNode; role?: "alert" | "status" }) {
-  return (
-    <div role={role} className="px-4 py-4 text-sm font-medium text-[#7D7D7D] dark:text-grey-dark-600">
-      {children}
-    </div>
   );
 }
 
@@ -169,31 +151,17 @@ export default function DevicesSettings() {
     body = <SkeletonRows />;
   } else if (query.isError) {
     body = (
-      <div role="alert" className="flex flex-wrap items-center justify-between gap-3 px-4 py-4">
-        <p className="text-sm font-medium text-grey-10 dark:text-white">{DEVICES_LOAD_ERROR}</p>
-        <button
-          type="button"
-          onClick={() => void query.refetch()}
-          disabled={query.isFetching}
-          className={cn(
-            "inline-flex items-center gap-1.5 rounded-[6px] border px-3 h-[30px] text-sm font-medium",
-            "border-grey-dark-100 bg-[#FEFEFE] text-[#4F4F4F] hover:bg-[#F5F5F5]",
-            "dark:border-black-300 dark:bg-black-600 dark:text-grey-dark-700 dark:hover:bg-black-500",
-            "disabled:opacity-60",
-          )}
-        >
-          <RotateCw className={cn("size-3.5", query.isFetching && "animate-spin")} aria-hidden />
-          Try again
-        </button>
-      </div>
+      <SettingLoadError onRetry={() => void query.refetch()} retrying={query.isFetching}>
+        {DEVICES_LOAD_ERROR}
+      </SettingLoadError>
     );
   } else if (query.data && !query.data.available) {
-    body = <Message role="status">{DEVICES_UNAVAILABLE}</Message>;
+    body = <SettingNote role="status">{DEVICES_UNAVAILABLE}</SettingNote>;
   } else if (!query.data || query.data.devices.length === 0) {
-    body = <Message role="status">{DEVICES_EMPTY}</Message>;
+    body = <SettingNote role="status">{DEVICES_EMPTY}</SettingNote>;
   } else {
     body = (
-      <ul className="divide-y divide-grey-dark-100 dark:divide-black-300">
+      <ul>
         {query.data.devices.map((device) => (
           <DeviceRow
             key={device.deviceId}
@@ -210,10 +178,10 @@ export default function DevicesSettings() {
   const confirmBody = confirming ? unlinkBody(confirming.kind) : null;
 
   return (
-    <section aria-label={DEVICES_TITLE}>
-      <SettingsCard label="Linked devices" icon={<MonitorSmartphone className="size-4" />}>
+    <>
+      <SettingGroup label="Linked devices" icon={<MonitorSmartphone />} settingId="linked-devices" className="gap-2">
         {body}
-      </SettingsCard>
+      </SettingGroup>
 
       <ConfirmationDialog
         open={confirming !== null}
@@ -228,7 +196,7 @@ export default function DevicesSettings() {
         // The dialog's text is a <p>, so the bullets are block spans, not a list.
         text={
           confirmBody && confirmBody.bullets.length > 0 ? (
-            <span className="mx-auto flex w-fit flex-col gap-1 text-left">
+            <span className="flex flex-col gap-1 text-left">
               {confirmBody.bullets.map((line) => (
                 <span key={line} className="flex gap-2">
                   <span aria-hidden>•</span>
@@ -243,11 +211,9 @@ export default function DevicesSettings() {
         helperText={confirmBody && confirmBody.bullets.length > 0 ? confirmBody.closing : null}
         button={UNLINK_BUTTON}
         cancelLabel="Cancel"
-        icon={<Unlink className="size-[18px] text-white" strokeWidth={2.5} />}
-        iconBgColor="bg-[#fc7d73]"
         confirmVariant="destructive"
         disableButton={unlinkingId !== null}
       />
-    </section>
+    </>
   );
 }

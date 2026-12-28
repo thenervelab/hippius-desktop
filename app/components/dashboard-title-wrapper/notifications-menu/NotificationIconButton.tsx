@@ -10,6 +10,26 @@ type NotificationIconButtonProps = {
   count: number;
 } & React.ButtonHTMLAttributes<HTMLButtonElement>;
 
+/** The bell's name: the badge alone would read as a bare number. */
+export function notificationsLabel(count: number): string {
+  return count > 0 ? `Notifications, ${count} unread` : "Notifications";
+}
+
+/**
+ * The top bar's round icon chip: the bell, and the "?" beside it
+ * (`top-bar/HelpMenu.tsx`), so the two always match.
+ */
+export const TOP_BAR_ICON_BUTTON_CLASS = cn(
+  "relative inline-flex h-[34px] w-[35px] items-center justify-center rounded-[12px] bg-[rgba(0,0,0,0.08)] p-[10px] text-grey-60 hover:bg-[rgba(0,0,0,0.12)]",
+  "dark:bg-white/10 dark:hover:bg-white/15",
+  "transition-colors duration-150 active:translate-y-0 active:scale-100",
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-50 focus-visible:ring-offset-2",
+);
+
+/** The glyph inside that chip: 14px, the bell's grey. */
+export const TOP_BAR_ICON_CLASS =
+  "size-3.5 text-grey-10 opacity-40 dark:text-grey-light-100 dark:opacity-70";
+
 // forwardRef so a Radix `Trigger asChild` (the notifications Menubar) can clone
 // this and merge its menu-item behavior — role, aria, ref, pointer handlers —
 // straight onto the single underlying <button>. Without forwarding, the trigger
@@ -25,21 +45,16 @@ const NotificationIconButton = React.forwardRef<
       type="button"
       variant="ghost"
       size="noStyle"
-      className={cn(
-        "relative inline-flex h-[34px] w-[34px] items-center justify-center rounded-[12px] bg-[rgba(0,0,0,0.08)] p-[10px] text-grey-60 hover:bg-[rgba(0,0,0,0.12)]",
-        "dark:bg-white/20 dark:opacity-60 dark:hover:bg-white/30 dark:hover:opacity-100",
-        "transition-colors duration-150 active:translate-y-0 active:scale-100",
-        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-50 focus-visible:ring-offset-2",
-        className,
-      )}
+      aria-label={notificationsLabel(count)}
+      className={cn(TOP_BAR_ICON_BUTTON_CLASS, className)}
       {...props}
     >
-      <Icons.Notification className="size-3.5 text-grey-10 opacity-40 dark:text-grey-light-100 dark:opacity-100" />
+      <Icons.Notification className={TOP_BAR_ICON_CLASS} />
       {count > 0 && (
         <span
           className={cn(
-            "absolute top-0.5 right-0.5 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-primary-50 px-1.5 py-[1px] text-[0.5625rem] text-white",
-            count > 99 && "right-0 h-5 w-5",
+            // On the button's corner, clear of the bell.
+            "absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary-50 px-1 text-[10px] font-medium leading-none tabular-nums text-white ring-2 ring-grey-light-200 dark:ring-black-900",
           )}
           data-testid="notification-unread-count"
         >

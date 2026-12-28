@@ -186,7 +186,7 @@ export function MediaPreview({
           title={OPEN_CAPTURE}
           onClick={() => void openInDefaultApp(localPath).catch(() => toast.error("Couldn't open the file."))}
           className={cn(
-            "absolute right-2 top-2 flex size-[30px] items-center justify-center rounded-[8px] bg-[#000]/55 text-white transition-colors hover:bg-[#000]/75",
+            "absolute right-2 top-2 flex size-[30px] items-center justify-center rounded-[8px] bg-[#000]/55 text-drive-on-accent transition-colors hover:bg-[#000]/75",
             FOCUS,
           )}
         >

@@ -56,7 +56,7 @@ async fn find_entry(client: &hcfs_client::client::HcfsClient, identity: &DriveId
             .await
             .map_err(|e| AppError::Hcfs(format!("Could not read the drive: {e}")))?;
         let returned = page.files.len();
-        if let Some(found) = page.files.into_iter().find(|f| &f.path_hash == path_hash) {
+        if let Some(found) = page.files.into_iter().find(|f| f.path_hash.as_bytes() == path_hash) {
             return Ok(Some(found));
         }
         if !page.has_more || returned == 0 {

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
@@ -28,11 +28,12 @@ function Harness() {
 
 function renderIt() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+  render(
     <QueryClientProvider client={client}>
       <Harness />
     </QueryClientProvider>,
   );
+  return client;
 }
 
 describe("PeopleTab", () => {
@@ -66,6 +67,20 @@ describe("PeopleTab", () => {
     const row = screen.getAllByTestId("people-row")[1];
     fireEvent.click(within(row).getByRole("button", { name: "Revoke" }));
     await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("share_revoke_recipient_link", { shareToken: "a" }));
+  });
+
+  it("keeps the people on screen when reading them again fails", async () => {
+    let reads = 0;
+    invokeMock.mockImplementation((cmd: string) => {
+      if (cmd !== "share_group_insights") return Promise.resolve(undefined);
+      reads += 1;
+      return reads === 1 ? Promise.resolve(GROUP) : Promise.reject(new Error("offline"));
+    });
+    const client = renderIt();
+    await screen.findByText("Alice");
+    await act(() => client.refetchQueries());
+    expect(reads).toBe(2);
+    expect(screen.getByText("Alice")).toBeInTheDocument();
   });
 
   it("words the numbers in the singular and plural", () => {

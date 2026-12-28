@@ -7,15 +7,15 @@ import { Check, FolderInput, Hash } from "lucide-react";
 import { toast } from "sonner";
 
 import { moveChannelAtom } from "@/components/chat/chat-ui-atoms";
-import { dialogContentClassName, dialogListClassName, dialogSecondaryButtonClassName, dialogTitleClassName } from "@/components/chat/dialog-styles";
+import { dialogListClassName } from "@/components/chat/dialog-styles";
 import type { WorkspacesState } from "@/components/chat/hooks/useWorkspaces";
 import { Button } from "@/components/ui/button";
-import FramedDialog from "@/components/ui/FramedDialog";
+import Dialog from "@/components/ui/Dialog";
 import { moveChannelToCategory } from "@/lib/chat/spaces";
 import { cn } from "@/lib/utils";
 
 const rowClassName =
-  "flex h-9 w-full items-center gap-2 rounded px-2 text-left text-sm text-grey-10 outline-none hover:bg-grey-90 focus-visible:ring-2 focus-visible:ring-primary-50 disabled:opacity-60 dark:text-grey-light-100 dark:hover:bg-black-500 dark:focus-visible:ring-primary-40";
+  "flex h-9 w-full items-center gap-2 rounded px-2 text-left text-sm text-drive-text outline-none hover:bg-drive-row-active focus-visible:ring-2 focus-visible:ring-drive-accent disabled:opacity-60";
 
 /**
  * "Move to category…" from a channel's menu: the workspace's categories
@@ -55,16 +55,18 @@ export default function MoveChannelDialog({ client, workspaces }: { client: Matr
   const currentId = currentCategory?.id ?? active?.id ?? null;
 
   return (
-    <FramedDialog
+    <Dialog
       open={open}
       onClose={close}
       title={channel ? <span title={channel.name}>Move #{channel.name} to…</span> : "Move channel"}
-      icon={<FolderInput className="size-[17px] text-white" aria-hidden />}
-      maxWidth="max-w-[480px]"
-      contentClassName={dialogContentClassName}
-      titleClassName={dialogTitleClassName}
+      layer="gate"
+      footer={
+        <Button type="button" variant="secondary" size="xs" onClick={close} disabled={moving !== null}>
+          Cancel
+        </Button>
+      }
     >
-      <div className="mt-4 flex flex-col gap-4 font-geist">
+      <div className="flex flex-col gap-4 font-geist">
         <ul aria-label="Categories" className={cn(dialogListClassName, "h-auto max-h-60")}>
           {options.map((option) => {
             const current = option.id === currentId;
@@ -78,24 +80,21 @@ export default function MoveChannelDialog({ client, workspaces }: { client: Matr
                   className={rowClassName}
                 >
                   {option.id === active?.id ? (
-                    <Hash className="size-4 shrink-0 text-grey-60 dark:text-grey-dark-700" aria-hidden />
+                    <Hash className="size-4 shrink-0 text-drive-text-muted" aria-hidden />
                   ) : (
-                    <FolderInput className="size-4 shrink-0 text-grey-60 dark:text-grey-dark-700" aria-hidden />
+                    <FolderInput className="size-4 shrink-0 text-drive-text-muted" aria-hidden />
                   )}
                   <span className="min-w-0 flex-1 truncate" title={option.name}>
                     {option.name}
                   </span>
-                  {current ? <Check className="size-4 shrink-0 text-primary-50 dark:text-primary-40" aria-hidden /> : null}
-                  {moving === option.id ? <span className="text-xs text-grey-60 dark:text-grey-dark-700">Moving…</span> : null}
+                  {current ? <Check className="size-4 shrink-0 text-drive-accent-link" aria-hidden /> : null}
+                  {moving === option.id ? <span className="text-xs text-drive-text-muted">Moving…</span> : null}
                 </button>
               </li>
             );
           })}
         </ul>
-        <Button type="button" size="auto" onClick={close} disabled={moving !== null} className={dialogSecondaryButtonClassName}>
-          Cancel
-        </Button>
       </div>
-    </FramedDialog>
+    </Dialog>
   );
 }

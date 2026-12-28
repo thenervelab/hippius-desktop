@@ -4,7 +4,7 @@
 **Date:** 2026-06-22
 **Related:** `2026-04-13-console-password-blob-design.md` (decision #8, the `oauth_sub → ss58`
 bind sketch), `2026-04-14-oauth-account-recovery.md` (the sealed-blob recovery flow this
-extends), `OAUTH_ENCRYPTION_ASSOCIATION_2026-06-22.md` (the association map this builds on).
+extends).
 
 ## 1. Problem
 

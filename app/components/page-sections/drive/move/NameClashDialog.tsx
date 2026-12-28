@@ -1,8 +1,8 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Copy } from "lucide-react";
-import { FramedDialog } from "@/components/ui/FramedDialog";
+import Dialog from "@/components/ui/Dialog";
+import Checkbox from "@/components/ui/Checkbox";
 import { Button } from "@/components/ui/button";
 import type { Clash, ClashAnswers } from "@/app/lib/drive-move/runMove";
 
@@ -53,63 +53,53 @@ export default function NameClashDialog({
   };
 
   return (
-    <FramedDialog
+    <Dialog
       open={Boolean(clash)}
       onClose={() => onDone(answers.size > 0 ? answers : null)}
-      title={
+      title="Name already used"
+      size="md"
+      footer={
         clash ? (
-          <span className="block truncate">
-            &ldquo;{clash.item.name}&rdquo; is already in {request?.destinationName}
-          </span>
-        ) : (
-          ""
-        )
-      }
-      icon={<Copy className="size-4 text-white" aria-hidden />}
-      maxWidth="max-w-[440px]"
-    >
-      <div className="flex flex-col gap-4">
-        {remaining > 1 && (
-          <label className="flex cursor-pointer items-center gap-2 text-sm text-grey-50 dark:text-grey-dark-600">
-            <input
-              type="checkbox"
-              checked={forAll}
-              onChange={(e) => setForAll(e.target.checked)}
-              className="size-4 accent-primary-50"
-            />
-            Do this for all {remaining}
-          </label>
-        )}
-        <div className="flex flex-col gap-2 sm:flex-row">
-          <Button
-            variant="defaultStable"
-            size="auto"
-            onClick={() => answer("skip")}
-            className="h-[44px] flex-1 rounded-[6px] text-sm font-medium"
-          >
-            Skip
-          </Button>
-          {canReplace && (
-            <Button
-              variant="defaultStable"
-              size="auto"
-              onClick={() => answer("replace")}
-              className="h-[44px] flex-1 rounded-[6px] text-sm font-medium"
-            >
-              Replace
+          <>
+            <Button type="button" variant="secondary" size="xs" onClick={() => answer("skip")}>
+              Skip
             </Button>
+            {canReplace && (
+              <Button type="button" variant="secondary" size="xs" onClick={() => answer("replace")}>
+                Replace
+              </Button>
+            )}
+            <Button type="button" variant="primary" size="xs" autoFocus onClick={() => answer("keepBoth")}>
+              Keep both
+            </Button>
+          </>
+        ) : null
+      }
+    >
+      {clash ? (
+        <>
+          <p className="text-body-03 text-drive-text-muted">
+            <span className="break-all text-drive-text">{clash.item.name}</span> is already in{" "}
+            <span className="break-all text-drive-text">{request?.destinationName}</span>
+          </p>
+          {remaining > 1 && (
+            // Our checkbox is not a form control, so a label alone would leave
+            // a click on the words doing nothing. The box handles its own.
+            <label
+              className="flex cursor-pointer items-center gap-2 text-body-03 text-drive-text"
+              onClick={() => setForAll((value) => !value)}
+            >
+              <Checkbox
+                checked={forAll}
+                onChange={() => setForAll((value) => !value)}
+                ariaLabel={`Do this for all ${remaining}`}
+                size="md"
+              />
+              Do this for all {remaining}
+            </label>
           )}
-          <Button
-            variant="primary"
-            size="auto"
-            autoFocus
-            onClick={() => answer("keepBoth")}
-            className="h-[44px] flex-1 rounded-[6px] text-sm font-medium"
-          >
-            Keep both
-          </Button>
-        </div>
-      </div>
-    </FramedDialog>
+        </>
+      ) : null}
+    </Dialog>
   );
 }

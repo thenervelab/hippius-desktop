@@ -2,12 +2,13 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, RefreshCw } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { WifiOff } from "lucide-react";
+import Banner from "@/components/ui/Banner";
+import { Button } from "@/components/ui/button";
 import useIsOnline from "@/lib/hooks/useIsOnline";
 
 /**
- * WhatsApp-style "Computer not connected" banner.
+ * "You're offline" banner.
  *
  * Mounted inside the page content area (the `<main>` in `ResponsiveContent`),
  * NOT in the top bar / sidebar — so reconnecting only refreshes the current
@@ -57,46 +58,20 @@ export default function OfflineBanner({ className }: { className?: string }) {
   if (isOnline) return null;
 
   return (
-    <div
-      className={cn(
-        "relative overflow-hidden rounded-xl border px-4 py-3 mt-2",
-        "border-warning-50/35 bg-warning-50/[0.07]",
-        "dark:border-warning-50/25 dark:bg-warning-50/[0.12]",
-        "shadow-[0_1px_2px_rgba(0,0,0,0.04)] dark:shadow-none",
-        className,
-      )}
+    <Banner
+      tone="warning"
+      icon={WifiOff}
+      title="You're offline"
+      className={className}
       role="status"
       aria-live="polite"
+      actions={
+        <Button variant="plain" size="xs" onClick={refreshActiveData} loading={isReconnecting}>
+          {isReconnecting ? "Reconnecting..." : "Reconnect"}
+        </Button>
+      }
     >
-      <div className="flex items-center gap-3">
-        <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-warning-50/15 text-warning-50 dark:bg-warning-50/20 dark:text-warning-40">
-          <AlertTriangle className="size-[18px]" />
-        </div>
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-semibold text-grey-10 dark:text-white">
-            Computer not connected
-          </p>
-          <p className="text-xs text-grey-50 dark:text-grey-dark-700">
-            Make sure your computer has an active internet connection.
-          </p>
-        </div>
-        <button
-          onClick={refreshActiveData}
-          disabled={isReconnecting}
-          className={cn(
-            "flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1.5",
-            "text-sm font-semibold text-success-40 transition-colors",
-            "hover:bg-success-50/10 hover:text-success-50",
-            "dark:text-success-50 dark:hover:bg-success-50/15",
-            "disabled:cursor-not-allowed disabled:opacity-60",
-          )}
-        >
-          <RefreshCw
-            className={cn("size-3.5", isReconnecting && "animate-spin")}
-          />
-          {isReconnecting ? "Reconnecting…" : "Reconnect"}
-        </button>
-      </div>
-    </div>
+      Changes sync when the connection is back.
+    </Banner>
   );
 }

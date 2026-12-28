@@ -1,13 +1,13 @@
 //! Invite/membership IPC commands over hcfs-server's shared-drive endpoints.
 //!
 //! HTTP plumbing mirrors the desktop's other one-shot hcfs-server calls
-//! (`sync::recent_uploads`, `sync::migration`): the `HcfsClient` is reserved
+//! (`sync::recent_uploads`): the `HcfsClient` is reserved
 //! for sync, so these are direct `reqwest` calls against
 //! `region::resolve_base_url` with `Authorization: Bearer`. Every call is
 //! bounded by [`REQUEST_TIMEOUT`]. The endpoint functions take
 //! `(client, base_url, bearer, ...)` so the mock-server integration tests
 //! (`tests/shared_drive_server_mock.rs`) exercise the real request/response
-//! code with no Tauri runtime — the `migration_server_mock` seam.
+//! code with no Tauri runtime.
 //!
 //! **Feature-off servers**: the routes are mounted only under
 //! `HCFS_FEATURE_SHARED_DRIVES=1`; an unmounted route answers axum's bare 404

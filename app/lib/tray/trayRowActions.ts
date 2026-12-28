@@ -1,5 +1,6 @@
 import type { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
 import type { UploadFeedItem } from "@/app/lib/upload-feed/mergeUploadFeed";
+import { unclearDriveName } from "@/app/lib/drive/unclearDrive";
 import { isCloudOnlyRow } from "@/app/lib/utils/cloudOnly";
 import { isPreviewableFileName } from "@/app/lib/utils/filePreviewType";
 import {
@@ -148,7 +149,7 @@ function hasDrive(item: FormattedUserFile): boolean {
  */
 export function canLinkTrayRow(item: UploadFeedItem): boolean {
   if (item.feedStatus !== "completed" || item.isFolder) return false;
-  if (!hasDrive(item) || item.syncStatus !== "synced") return false;
+  if (!hasDrive(item) || unclearDriveName(item) !== null || item.syncStatus !== "synced") return false;
   if (isCloudOnlyRow(item)) return Boolean(item.fileId);
   return true;
 }
@@ -198,6 +199,7 @@ export function trayDriveLocation(item: FormattedUserFile): {
 export function canEditTrayRow(item: UploadFeedItem, editorEnabled: boolean): boolean {
   return (
     item.feedStatus === "completed" &&
+    unclearDriveName(item) === null &&
     offersImageEditor({
       name: item.actualFileName || item.name,
       isFolder: Boolean(item.isFolder),
@@ -242,6 +244,8 @@ export function getTrayRowActions(
   editorEnabled: boolean,
   isCapture = false,
 ): TrayRowAction[] {
+  // One item, for which the main window says why there is nothing more.
+  if (unclearDriveName(item) !== null) return [{ id: "preview", label: "View" }];
   const actions: TrayRowAction[] = [];
   const completed = item.feedStatus === "completed";
 

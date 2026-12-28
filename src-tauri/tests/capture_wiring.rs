@@ -516,6 +516,26 @@ fn the_link_is_made_from_the_capture_before_it_is_placed() {
 /// the two never share the connection. A link that was handed out and then
 /// failed is never minted again behind the user's back, and the card keeps
 /// saying it won't open.
+/// A capture's link never leaves the app without its key: the browser, the
+/// clipboard and the card only ever get a link whose fragment holds it, and
+/// both ways a minted link comes back (offered early, or returned) check it.
+#[test]
+fn a_capture_link_never_leaves_the_app_without_its_key() {
+    let src = read("src/capture/commands.rs");
+    for sig in [
+        "fn open_link_in_browser(",
+        "pub(super) fn copy_link_to_clipboard(",
+        "pub fn capture_preview_copy_link(",
+    ] {
+        assert!(fn_body(&src, sig).contains("link_key_kind("), "{sig} checks the link's key");
+    }
+    let deliver = read("src/capture/deliver.rs");
+    let mint = fn_body(&deliver, "pub async fn mint_reporting_link(");
+    assert!(mint.contains("offer_early_link("), "an early link is offered only with its key");
+    assert!(!mint.contains("on_link(EarlyLink"), "never straight to the caller");
+    assert!(mint.contains("return require_link_key(link)"), "a returned link is checked too");
+}
+
 #[test]
 fn the_link_is_copied_while_its_upload_runs() {
     let src = read("src/capture/commands.rs");
@@ -3613,4 +3633,24 @@ fn a_new_capture_is_copied_to_the_desktop_before_it_is_delivered() {
     let card = fn_body(&src, "pub async fn capture_preview_save_to_desktop(");
     assert!(card.contains("c.actions.save_to_desktop"), "only when the card offers it");
     assert!(card.contains("desktop_copy::save_to_desktop("));
+}
+
+/// A capture's link is handed out while its file still uploads, and dies if
+/// that upload fails. A long recording's upload outlasts the minutes before
+/// an idle Mac sleeps, so the machine is kept awake for the whole mint: the
+/// hold is taken before the first attempt and bound to a name, so it lives
+/// until the mint returns (`let _ = ...` would drop it at once).
+#[test]
+fn the_machine_stays_awake_while_a_capture_link_uploads() {
+    let deliver = read("src/capture/deliver.rs");
+    let mint = fn_body(&deliver, "pub async fn mint_reporting_link(");
+    let held = mint
+        .find("let _awake = crate::power::keep_awake_while_uploading(")
+        .expect("the mint keeps the machine awake under a named binding");
+    let first_try = mint.find("loop {").expect("the mint tries in a loop");
+    assert!(held < first_try, "held before the first attempt, across every retry");
+    assert!(!mint.contains("let _ = crate::power::keep_awake_while_uploading("));
+    let power = read("src/power.rs");
+    assert!(power.contains(".idle(true)"), "idle system sleep only");
+    assert!(power.contains(".display(false)"), "the screen may still sleep");
 }

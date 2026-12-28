@@ -276,7 +276,7 @@ export default function CaptureAreaPage() {
             <button
               type="button"
               onClick={() => void cancelCapture()}
-              className={`inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-[8px] px-3 text-[13px] ${GLASS_BUTTON}`}
+              className={`inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-[13px] ${GLASS_BUTTON}`}
             >
               <X className="size-3.5" aria-hidden />
               Cancel
@@ -285,7 +285,7 @@ export default function CaptureAreaPage() {
               type="button"
               onClick={record}
               aria-disabled={!ready || sending}
-              className={`inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-[8px] px-3 text-[13px] ${GLASS_PRIMARY} ${
+              className={`inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-[13px] ${GLASS_PRIMARY} ${
                 !ready || sending ? "opacity-45" : ""
               }`}
             >

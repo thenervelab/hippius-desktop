@@ -1,6 +1,5 @@
 "use client";
 import { Inter as InterFont, Geist, Geist_Mono } from "next/font/google";
-import localFont from "next/font/local";
 import "@/app/globals.css";
 import "sonner/dist/styles.css";
 import AppShell from "@/app/components/AppShell";
@@ -38,12 +37,6 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
-const digitalFonts = localFont({
-  src: "./fonts/DigitalNumbers-Regular.ttf",
-  variable: "--font-digital",
-  display: "swap",
-});
-
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -56,7 +49,6 @@ export default function RootLayout({
           inter.variable,
           geistSans.variable,
           geistMono.variable,
-          digitalFonts.variable,
           geistSans.className,
           "bg-grey-100 text-grey-10 antialiased font-geist",
         )}

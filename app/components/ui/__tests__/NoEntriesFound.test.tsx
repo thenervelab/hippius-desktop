@@ -47,3 +47,18 @@ describe("NoEntriesFound optional parts", () => {
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 });
+
+describe("NoEntriesFound look", () => {
+  it("draws no illustration or textured frame unless one is given", () => {
+    const { container } = render(<NoEntriesFound title="t" description="d" />);
+    expect(container.querySelector("svg")).toBeNull();
+    expect(screen.getByRole("heading", { name: "t" })).toBeInTheDocument();
+  });
+
+  it("has no card border by default and takes one on request", () => {
+    const { container, rerender } = render(<NoEntriesFound title="t" description="d" />);
+    expect((container.firstChild as HTMLElement).className).not.toContain("border-drive-border");
+    rerender(<NoEntriesFound title="t" description="d" cardView />);
+    expect((container.firstChild as HTMLElement).className).toContain("border-drive-border");
+  });
+});

@@ -119,7 +119,17 @@ mod native {
     /// same thread by construction. On macOS the IOPMAssertion is
     /// process-scoped, so the thread is merely harmless there. It spends its
     /// whole life blocked on a channel `recv` — zero CPU.
-    pub(super) struct NativeSleepBlocker;
+    pub(super) struct NativeSleepBlocker {
+        /// Why the machine is kept awake, as the OS shows it
+        /// (`pmset -g assertions` on macOS).
+        reason: &'static str,
+    }
+
+    impl NativeSleepBlocker {
+        pub(super) fn new(reason: &'static str) -> Self {
+            Self { reason }
+        }
+    }
 
     struct NativeSleepGuard {
         /// Dropping this sender disconnects the holder thread's `recv`,
@@ -147,6 +157,7 @@ mod native {
         fn acquire(&self) -> Result<Box<dyn SleepGuard>, AcquireError> {
             let (ready_tx, ready_rx) = mpsc::channel();
             let (release_tx, release_rx) = mpsc::channel::<()>();
+            let reason = self.reason;
             let thread = std::thread::Builder::new()
                 .name("keep-awake-holder".into())
                 .spawn(move || {
@@ -159,7 +170,7 @@ mod native {
                         .display(false)
                         .idle(true)
                         .sleep(false)
-                        .reason("Syncing files")
+                        .reason(reason)
                         .app_name("Hippius")
                         .app_reverse_domain("hippius.com")
                         .create();
@@ -211,6 +222,12 @@ mod native {
     /// on every snapshot.
     pub(super) struct NativeSleepBlocker;
 
+    impl NativeSleepBlocker {
+        pub(super) fn new(_reason: &'static str) -> Self {
+            Self
+        }
+    }
+
     struct NoopSleepGuard;
 
     impl SleepGuard for NoopSleepGuard {}
@@ -248,7 +265,7 @@ impl SyncKeepAwake {
     /// The production orchestrator, backed by the platform-native blocker.
     #[must_use]
     pub fn new_native() -> Self {
-        Self::new(Box::new(native::NativeSleepBlocker))
+        Self::new(Box::new(native::NativeSleepBlocker::new("Syncing files")))
     }
 
     /// Drive the assertion toward `hold`. Edge-triggered and idempotent:
@@ -286,6 +303,80 @@ impl SyncKeepAwake {
     #[must_use]
     pub fn is_held(&self) -> bool {
         self.held.lock().unwrap_or_else(PoisonError::into_inner).is_some()
+    }
+}
+
+// ── Keep-awake while a link's file uploads ─────────────────────────────
+
+/// What the OS shows as the reason while an upload holds the machine awake.
+const UPLOAD_REASON: &str = "Uploading a shared file";
+
+/// The machine kept from idle sleep while one share link's file uploads,
+/// until this is dropped.
+///
+/// A capture's link is handed out the moment it exists, while its file is
+/// still uploading (`capture::deliver::mint_reporting_link`). That upload is
+/// not a sync transfer, so [`SyncKeepAwake`] does not cover it, and a Mac
+/// that idle-sleeps in the middle of a long recording's upload drops the
+/// connection: the upload fails, and the link already copied never opens.
+/// This holds the same idle-system-sleep assertion for the upload alone.
+/// The display may still sleep, and closing the lid or choosing Sleep still
+/// wins.
+///
+/// Each upload holds its own assertion, so uploads that overlap never
+/// release each other's. A hold the OS refuses is logged and does nothing
+/// more: the upload goes on as it would have without it.
+#[must_use = "the machine is kept awake only while this is held"]
+pub struct UploadKeepAwake {
+    guard: Option<Box<dyn SleepGuard>>,
+    context: &'static str,
+    /// Wall-clock start, so the time logged at the end counts any sleep.
+    started: std::time::SystemTime,
+}
+
+impl UploadKeepAwake {
+    /// Whether the OS assertion is held.
+    #[must_use]
+    pub fn is_held(&self) -> bool {
+        self.guard.is_some()
+    }
+}
+
+impl Drop for UploadKeepAwake {
+    fn drop(&mut self) {
+        let held = self.guard.take().is_some();
+        let elapsed_secs = self.started.elapsed().map_or(0, |d| d.as_secs());
+        info!(
+            context = self.context,
+            held, elapsed_secs, "keep-awake: upload ended, idle-system-sleep block released"
+        );
+    }
+}
+
+/// Keep the machine from idle sleep until the returned hold is dropped:
+/// bind it for as long as the upload runs (`let _awake = ...`, never
+/// `let _ = ...`, which drops it at once). `context` names the upload in
+/// the log lines.
+pub fn keep_awake_while_uploading(context: &'static str) -> UploadKeepAwake {
+    hold_while_uploading(&native::NativeSleepBlocker::new(UPLOAD_REASON), context)
+}
+
+/// [`keep_awake_while_uploading`] on any [`SleepBlocker`].
+fn hold_while_uploading(blocker: &dyn SleepBlocker, context: &'static str) -> UploadKeepAwake {
+    let guard = match blocker.acquire() {
+        Ok(guard) => {
+            info!(context, "keep-awake: acquired idle-system-sleep block (upload running)");
+            Some(guard)
+        }
+        Err(err) => {
+            warn!(context, error = %err, "keep-awake: could not block idle system sleep; the machine may sleep mid-upload");
+            None
+        }
+    };
+    UploadKeepAwake {
+        guard,
+        context,
+        started: std::time::SystemTime::now(),
     }
 }
 
@@ -540,6 +631,64 @@ mod tests {
         assert_eq!(h.acquires.load(Ordering::SeqCst), 1);
     }
 
+    // ── Upload hold (fake blocker) ────────────────────────────────────
+
+    fn fake_blocker() -> (FakeBlocker, Arc<AtomicUsize>, Arc<AtomicUsize>, Arc<AtomicBool>) {
+        let acquires = Arc::new(AtomicUsize::new(0));
+        let releases = Arc::new(AtomicUsize::new(0));
+        let fail_next = Arc::new(AtomicBool::new(false));
+        let blocker = FakeBlocker {
+            acquires: Arc::clone(&acquires),
+            releases: Arc::clone(&releases),
+            fail_next: Arc::clone(&fail_next),
+        };
+        (blocker, acquires, releases, fail_next)
+    }
+
+    /// The machine stays awake for exactly as long as the upload holds on,
+    /// and is let go when the hold is dropped, as when the mint returns or
+    /// its future is dropped.
+    #[test]
+    fn an_upload_keeps_the_machine_awake_until_its_hold_drops() {
+        let (blocker, acquires, releases, _) = fake_blocker();
+        let hold = hold_while_uploading(&blocker, "test upload");
+        assert!(hold.is_held());
+        assert_eq!(acquires.load(Ordering::SeqCst), 1);
+        assert_eq!(releases.load(Ordering::SeqCst), 0, "held while the upload runs");
+        drop(hold);
+        assert_eq!(releases.load(Ordering::SeqCst), 1, "released when the upload ends");
+    }
+
+    /// Two uploads at once each hold their own assertion: the first to end
+    /// does not let the machine sleep under the other.
+    #[test]
+    fn overlapping_uploads_each_keep_their_own_hold() {
+        let (blocker, acquires, releases, _) = fake_blocker();
+        let first = hold_while_uploading(&blocker, "first upload");
+        let second = hold_while_uploading(&blocker, "second upload");
+        assert_eq!(acquires.load(Ordering::SeqCst), 2);
+        drop(first);
+        assert_eq!(releases.load(Ordering::SeqCst), 1);
+        assert!(second.is_held(), "the other upload still keeps the machine awake");
+        drop(second);
+        assert_eq!(releases.load(Ordering::SeqCst), 2);
+    }
+
+    /// A hold the OS refuses does not stop the upload and releases nothing;
+    /// the next upload asks again.
+    #[test]
+    fn a_refused_upload_hold_is_inert_and_the_next_upload_asks_again() {
+        let (blocker, acquires, releases, fail_next) = fake_blocker();
+        fail_next.store(true, Ordering::SeqCst);
+        let refused = hold_while_uploading(&blocker, "refused upload");
+        assert!(!refused.is_held());
+        drop(refused);
+        assert_eq!(releases.load(Ordering::SeqCst), 0);
+        let next = hold_while_uploading(&blocker, "next upload");
+        assert!(next.is_held());
+        assert_eq!(acquires.load(Ordering::SeqCst), 1);
+    }
+
     /// Smoke test for the real macOS/Windows blocker: the dedicated-thread
     /// handshake must complete (no deadlock) and the guard drop must join the
     /// holder thread. Briefly takes and releases a REAL (idle-system-sleep
@@ -552,5 +701,13 @@ mod tests {
         assert!(keep_awake.is_held(), "native acquire should succeed on macOS/Windows");
         keep_awake.apply(false, "smoke test");
         assert!(!keep_awake.is_held());
+    }
+
+    /// The upload hold takes a real (idle-system-sleep only) assertion too.
+    #[cfg(any(target_os = "macos", windows))]
+    #[test]
+    fn native_upload_hold_smoke() {
+        let hold = keep_awake_while_uploading("smoke test");
+        assert!(hold.is_held(), "native acquire should succeed on macOS/Windows");
     }
 }

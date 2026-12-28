@@ -148,6 +148,17 @@ export function isDriveOpenInUrl(getParam: (key: string) => string | null | unde
   });
 }
 
+/**
+ * Whether `path` on disk is `root` or inside it. By whole folder names, so
+ * "/Users/me/Work 2" is not inside "/Users/me/Work".
+ */
+export function isPathInside(path: string, root: string): boolean {
+  const base = root.replace(/[\\/]+$/, "");
+  if (!base || !path.startsWith(base)) return false;
+  const next = path.charAt(base.length);
+  return next === "" || next === "/" || next === "\\";
+}
+
 // ── A page rooted at a folder inside a drive ─────────────────────────────
 //
 // Captures kept in a folder of another drive (`PinnedDrive.folder`): the

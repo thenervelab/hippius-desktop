@@ -88,11 +88,11 @@ function Tile({
       title={subcaption ? `${caption} (${subcaption})` : caption}
       onClick={onPick}
       onDoubleClick={onChoose}
-      className={`group flex min-w-0 flex-col gap-2 rounded-[12px] p-2 text-left transition-colors ${GLASS_FOCUS} ${
-        picked ? "bg-[#3167DD]/25 ring-2 ring-[#3167DD]" : "hover:bg-white/[0.07]"
+      className={`group flex min-w-0 flex-col gap-2 rounded-panel p-2 text-left transition-colors ${GLASS_FOCUS} ${
+        picked ? "bg-drive-accent/25 ring-2 ring-drive-accent" : "hover:bg-white/[0.07]"
       }`}
     >
-      <span className="grid h-[132px] w-full place-items-center overflow-hidden rounded-[8px] bg-[#000]/40">
+      <span className="grid h-[132px] w-full place-items-center overflow-hidden rounded-lg bg-[#000]/40">
         {thumbnail ? (
           <img src={thumbnail} alt="" className="max-h-full max-w-full object-contain" draggable={false} />
         ) : (
@@ -284,7 +284,7 @@ export default function SharePicker({ kind, firstTab, barDisplayId, onChoose, on
         aria-modal="true"
         aria-labelledby="share-picker-title"
         tabIndex={-1}
-        className={`flex max-h-[80vh] w-full max-w-[880px] flex-col overflow-hidden rounded-[16px] outline-none ${GLASS_PANEL}`}
+        className={`flex max-h-[80vh] w-full max-w-[880px] flex-col overflow-hidden rounded-card outline-none ${GLASS_PANEL}`}
       >
         <div className="px-5 pb-3 pt-4">
           <h2 id="share-picker-title" className="text-[15px] font-semibold">
@@ -307,7 +307,7 @@ export default function SharePicker({ kind, firstTab, barDisplayId, onChoose, on
                 aria-controls="share-panel"
                 tabIndex={tab === t ? 0 : -1}
                 onClick={() => switchTab(t)}
-                className={`flex h-7 items-center gap-1.5 rounded-[7px] px-3 text-[12.5px] transition-colors ${GLASS_FOCUS} ${
+                className={`flex h-7 items-center gap-1.5 rounded-chip px-3 text-[12.5px] transition-colors ${GLASS_FOCUS} ${
                   tab === t ? "bg-white/15 text-white" : "text-white/65 hover:text-white"
                 }`}
               >
@@ -380,7 +380,7 @@ export default function SharePicker({ kind, firstTab, barDisplayId, onChoose, on
           <button
             type="button"
             onClick={onClose}
-            className={`h-8 rounded-[8px] px-3.5 text-[13px] ${GLASS_BUTTON}`}
+            className={`h-8 rounded-lg px-3.5 text-[13px] ${GLASS_BUTTON}`}
           >
             Cancel
           </button>
@@ -388,7 +388,7 @@ export default function SharePicker({ kind, firstTab, barDisplayId, onChoose, on
             type="button"
             disabled={!pickedHere}
             onClick={choose}
-            className={`h-8 rounded-[8px] px-4 text-[13px] ${GLASS_PRIMARY}`}
+            className={`h-8 rounded-lg px-4 text-[13px] ${GLASS_PRIMARY}`}
           >
             {confirmLabel(kind)}
           </button>

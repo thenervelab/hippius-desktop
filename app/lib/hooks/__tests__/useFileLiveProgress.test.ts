@@ -104,6 +104,13 @@ describe("buildLiveProgressIndex / lookupLiveProgress", () => {
     ).toBe(55);
   });
 
+  it("never shows the upload of a file of the same name in another folder", () => {
+    const index = buildLiveProgressIndex([fp("/src/index.ts", { progressPercent: 55 })]);
+    expect(lookupLiveProgress(index, "index.ts", "index.ts").status).toBeNull();
+    expect(lookupLiveProgress(index, "index.ts", "index.ts", "Docs").status).toBeNull();
+    expect(lookupLiveProgress(index, "src/index.ts", "index.ts").progressPercent).toBe(55);
+  });
+
   it("scopes by label so the same path in another drive cannot collide", () => {
     const files = [
       fp("/a.pdf", { label: "Docs", progressPercent: 10 }),

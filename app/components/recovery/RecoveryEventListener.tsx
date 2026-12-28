@@ -82,7 +82,7 @@ const RecoveryEventListener: React.FC = () => {
   // shape Unknown — but their recovery is re-entering the seed phrase
   // (the reauth banner restore already raised), which needs no network;
   // trapping them behind the non-dismissable connection-retry modal
-  // blocked the whole app for nothing (PR #124 review). `unlock`/`signup`
+  // blocked the whole app for nothing. `unlock`/`signup`
   // stay auth-type-blind: both are genuinely actionable for mnemonic
   // users too (an unlock password set in settings).
   useEffect(() => {

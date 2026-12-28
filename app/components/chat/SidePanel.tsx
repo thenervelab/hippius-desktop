@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
 
+import Sheet from "@/components/ui/Sheet";
 import { cn } from "@/lib/utils";
 
 interface SidePanelProps {
@@ -25,34 +26,50 @@ interface SidePanelProps {
  * page from assistive technology.
  */
 export default function SidePanel({ side, open, onClose, title, children }: SidePanelProps) {
+  const closeButton = (
+    <Dialog.Close asChild>
+      <button
+        type="button"
+        aria-label="Close"
+        className="absolute right-2 top-2 z-10 inline-flex size-8 items-center justify-center rounded-md text-drive-text-muted hover:bg-drive-row-active hover:text-drive-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent/40"
+      >
+        <X className="size-4" aria-hidden />
+      </button>
+    </Dialog.Close>
+  );
+
+  // The right panel is the app's side sheet; the sheet only opens from the
+  // right, so the navigation drawer keeps its own dialog in the same look.
+  if (side === "right") {
+    return (
+      <Sheet
+        open={open}
+        onOpenChange={(next) => (!next ? onClose() : undefined)}
+        title={title}
+        layer="dialog"
+        className="w-[min(360px,90vw)]"
+      >
+        {closeButton}
+        <div className="flex min-h-0 flex-1 flex-col">{children}</div>
+      </Sheet>
+    );
+  }
+
   return (
     <Dialog.Root open={open} onOpenChange={(next) => (!next ? onClose() : undefined)}>
       <Dialog.Portal>
-        <div>
-          <Dialog.Overlay className="fixed inset-0 z-40 bg-black-900/40 backdrop-blur-[2px] dark:bg-black-900/60 data-[state=open]:animate-fade-in-0.3" />
-          <Dialog.Content
-            aria-describedby={undefined}
-            className={cn(
-              "fixed inset-y-0 z-50 flex w-[min(360px,90vw)] flex-col bg-white shadow-dialog outline-none data-[state=open]:animate-fade-in-0.3 dark:bg-black-300",
-              side === "left" ? "left-0 border-r border-grey-80 dark:border-black-300" : "right-0 border-l border-grey-80 dark:border-black-300",
-            )}
-          >
-            <Dialog.Title className="sr-only">{title}</Dialog.Title>
-            <Dialog.Close asChild>
-              <button
-                type="button"
-                aria-label="Close"
-                className={cn(
-                  "absolute top-2 z-10 inline-flex size-8 items-center justify-center rounded-md text-grey-60 hover:bg-grey-90 hover:text-grey-10 dark:text-grey-dark-700 dark:hover:bg-black-500 dark:hover:text-grey-light-100",
-                  side === "left" ? "right-2" : "right-2",
-                )}
-              >
-                <X className="size-4" aria-hidden />
-              </button>
-            </Dialog.Close>
-            <div className="flex min-h-0 flex-1 flex-col">{children}</div>
-          </Dialog.Content>
-        </div>
+        <Dialog.Overlay className="fixed inset-0 z-backdrop animate-fade-in-0.2 bg-[var(--drive-sheet-backdrop)] backdrop-blur-[5.75px] dark:backdrop-blur-[11.5px]" />
+        <Dialog.Content
+          aria-describedby={undefined}
+          className={cn(
+            "fixed inset-y-0 left-0 z-dialog flex w-[min(360px,90vw)] flex-col border-r border-drive-sheet-border bg-drive-shell font-geist shadow-menu outline-none",
+            "data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left [animation-duration:200ms]",
+          )}
+        >
+          <Dialog.Title className="sr-only">{title}</Dialog.Title>
+          {closeButton}
+          <div className="flex min-h-0 flex-1 flex-col">{children}</div>
+        </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
   );

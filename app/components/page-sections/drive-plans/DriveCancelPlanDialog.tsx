@@ -1,0 +1,137 @@
+"use client";
+
+import type { FC, ReactNode } from "react";
+import { AlertTriangle } from "lucide-react";
+
+import { Button } from "@/components/ui/button";
+import Dialog from "@/components/ui/Dialog";
+import { NO_PLAN_RETENTION_DAYS } from "@/components/page-sections/drive/service-status/driveStatusBannerState";
+import { drivePlanLabel, formatPlanPrice, formatPlanStorage, type DrivePlan } from "@/lib/types/drive-plans";
+
+export interface DriveCancelPlanDialogProps {
+  open: boolean;
+  /** The plan being cancelled, as its card names it. */
+  planName: string;
+  /** The last paid day of a backend-billed plan; null for one that ends at once. */
+  endsOn: string | null;
+  /** What the account falls back to; null when it has no free tier. */
+  freePlan: DrivePlan | null;
+  /** Bytes stored, null while unknown. */
+  usedBytes: number | null;
+  /** The smallest paid plan that holds what is stored, when Free does not. */
+  fitPlan: DrivePlan | null;
+  /** The plan can own shared drives and Free cannot. */
+  losesSharedDrives: boolean;
+  /** The cancel is under way. */
+  busy: boolean;
+  /** Another plan write is under way, so this one has to wait. */
+  blocked?: boolean;
+  onKeep: () => void;
+  onConfirm: () => void;
+}
+
+const Row: FC<{ label: string; children: ReactNode }> = ({ label, children }) => (
+  <div className="flex items-center justify-between gap-3 text-[13px] leading-[18px]">
+    <span className="text-drive-text-stat">{label}</span>
+    <span className="min-w-0 truncate text-right text-drive-text-menu">{children}</span>
+  </div>
+);
+
+/**
+ * Cancel the plan, as Drive web asks it: when it ends and what the account
+ * is on after, a warning when the files stored will not fit there, and how
+ * to change one's mind. Keep is the first answer; Cancel plan is the red one.
+ */
+const DriveCancelPlanDialog: FC<DriveCancelPlanDialogProps> = ({
+  open,
+  planName,
+  endsOn,
+  freePlan,
+  usedBytes,
+  fitPlan,
+  losesSharedDrives,
+  busy,
+  blocked = false,
+  onKeep,
+  onConfirm,
+}) => {
+  const freeBytes = freePlan?.storage_bytes ?? 0;
+  const freeSize = freePlan ? formatPlanStorage(freeBytes) : null;
+  const over = freePlan !== null && typeof usedBytes === "number" && usedBytes > freeBytes;
+  const description = endsOn
+    ? `${planName} stays active until ${endsOn} and is not renewed.`
+    : `${planName} ends as soon as you confirm.`;
+
+  return (
+    <Dialog
+      open={open}
+      onClose={() => {
+        if (!busy) onKeep();
+      }}
+      title={`Cancel ${planName}?`}
+      header="band"
+      size="panel"
+      srDescription={description}
+      footer={
+        <>
+          <Button type="button" variant="plain" size="xs" className="font-normal" onClick={onKeep} disabled={busy}>
+            {`Keep ${planName}`}
+          </Button>
+          <Button
+            type="button"
+            variant="destructiveSolid"
+            size="xs"
+            className="font-normal"
+            onClick={onConfirm}
+            loading={busy}
+            disabled={busy || blocked}
+          >
+            {busy ? "Cancelling…" : "Cancel plan"}
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-2 rounded-[10px] border border-drive-border bg-drive-method px-3 py-2.5">
+          <Row label={endsOn ? `${planName} ends on` : `${planName} ends`}>{endsOn ?? "Now"}</Row>
+          <Row label="Then you're on">
+            {freePlan && freeSize ? `${drivePlanLabel(freePlan)} · ${freeSize}` : "No plan"}
+          </Row>
+        </div>
+        {over || !freePlan ? (
+          <div
+            role="note"
+            className="flex gap-2 rounded-[10px] border border-drive-warning/40 bg-drive-warning/10 px-3 py-2.5 text-[13px] leading-[17px] text-drive-text"
+          >
+            <AlertTriangle aria-hidden className="mt-px size-4 shrink-0 text-drive-warning" />
+            <div className="flex min-w-0 flex-col gap-1">
+              {freePlan && freeSize && typeof usedBytes === "number" ? (
+                <>
+                  <p className="font-medium">{`You store ${formatPlanStorage(usedBytes)}. ${drivePlanLabel(freePlan)} has ${freeSize}.`}</p>
+                  <p>{`${endsOn ? `From ${endsOn}, uploads` : "Uploads"} pause until you're under ${freeSize}.`}</p>
+                  <p>
+                    {fitPlan
+                      ? `If you're still over ${freeSize}, your Drive moves to ${drivePlanLabel(fitPlan)} (${formatPlanPrice(fitPlan)} a month), the smallest plan that fits, paid from your Account Balance. If it can't be paid, your Drive becomes read-only and your files are deleted after a grace period.`
+                      : `If you're still over ${freeSize}, your Drive becomes read-only and your files are deleted after a grace period, unless you choose a plan or free up space.`}
+                  </p>
+                </>
+              ) : (
+                <p>{`This account has no free storage. Files are deleted ${NO_PLAN_RETENTION_DAYS} days after the plan ends unless you subscribe again.`}</p>
+              )}
+            </div>
+          </div>
+        ) : null}
+        {losesSharedDrives ? (
+          <p className="text-[13px] leading-[17px] text-drive-text">
+            Shared drives you own keep everyone in them, but you can&apos;t invite anyone new.
+          </p>
+        ) : null}
+        <p className="text-[13px] leading-[17px] text-drive-text-stat">
+          {endsOn ? `You can resume ${planName} any time before ${endsOn} and nothing changes.` : "You can subscribe again at any time."}
+        </p>
+      </div>
+    </Dialog>
+  );
+};
+
+export default DriveCancelPlanDialog;

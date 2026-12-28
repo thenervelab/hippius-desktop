@@ -1,6 +1,7 @@
 "use client";
 
-import { useRef, useEffect, useState, FC, ReactNode } from "react";
+import { useRef, useEffect, useState, FC, ReactNode, type MouseEvent as ReactMouseEvent } from "react";
+import Link from "next/link";
 import * as Tooltip from "@radix-ui/react-tooltip";
 import { cn } from "@/lib/utils";
 
@@ -16,6 +17,17 @@ interface MiddleTruncatedNameProps {
    *  Its width is subtracted from the available space before truncation is computed,
    *  so the icon always stays visible next to the text. */
   suffix?: ReactNode;
+  /**
+   * Makes the text itself a control: a link with `href`, a button without.
+   * Only the words, so the room beside a short name stays the row's.
+   */
+  action?: NameAction;
+}
+
+export interface NameAction {
+  href?: string;
+  onClick: (event: ReactMouseEvent) => void;
+  onDoubleClick?: (event: ReactMouseEvent) => void;
 }
 
 /* ------------------------------------------------------------------ */
@@ -95,14 +107,18 @@ function middleTruncate(
 /*  Component — direct DOM updates, zero React re-renders on resize    */
 /* ------------------------------------------------------------------ */
 
+const NAME_CONTROL_CLASS =
+  "cursor-pointer rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent/40";
+
 const MiddleTruncatedName: FC<MiddleTruncatedNameProps> = ({
   name,
   className,
   textClassName,
   suffix,
+  action,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
-  const textRef = useRef<HTMLSpanElement>(null);
+  const textRef = useRef<HTMLElement>(null);
   const suffixRef = useRef<HTMLSpanElement>(null);
   const fontRef = useRef<string>("");
   const isTruncatedRef = useRef(false);
@@ -173,10 +189,38 @@ const MiddleTruncatedName: FC<MiddleTruncatedNameProps> = ({
         >
           <span className="whitespace-nowrap inline-flex items-center">
             <Tooltip.Trigger asChild>
-              <span ref={textRef} className={textClassName}>{name}</span>
+              {action ? (
+                action.href ? (
+                  <Link
+                    ref={textRef as React.Ref<HTMLAnchorElement>}
+                    href={action.href}
+                    prefetch={false}
+                    draggable={false}
+                    data-row-name
+                    className={cn(NAME_CONTROL_CLASS, textClassName)}
+                    onClick={action.onClick}
+                    onDoubleClick={action.onDoubleClick}
+                  >
+                    {name}
+                  </Link>
+                ) : (
+                  <button
+                    ref={textRef as React.Ref<HTMLButtonElement>}
+                    type="button"
+                    data-row-name
+                    className={cn(NAME_CONTROL_CLASS, textClassName)}
+                    onClick={action.onClick}
+                    onDoubleClick={action.onDoubleClick}
+                  >
+                    {name}
+                  </button>
+                )
+              ) : (
+                <span ref={textRef} className={textClassName}>{name}</span>
+              )}
             </Tooltip.Trigger>
             {suffix && (
-              <span ref={suffixRef} className="inline-flex flex-shrink-0">
+              <span ref={suffixRef} className="inline-flex flex-shrink-0 items-center">
                 {suffix}
               </span>
             )}

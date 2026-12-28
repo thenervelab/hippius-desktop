@@ -2,23 +2,12 @@ import { describe, it, expect } from "vitest";
 import {
   isPasswordMismatch,
   isSameAsCurrent,
-  canSubmitRecoveryRotation,
-  canSubmitNewPasswordOnly,
-  canSubmitPhraseRestore,
+  canSubmitPasswordChange,
   classifyRotationError,
-  isWrongUnlockPassword,
+  isNewPasswordReady,
 } from "@/components/recovery/recoveryRotationLogic";
 
 const ok = { acceptableForSubmit: true };
-
-// A fully-valid form; tests flip one field at a time.
-const validForm = {
-  submitting: false,
-  current: "old-pass",
-  next: "new-strong-pass",
-  confirm: "new-strong-pass",
-  strength: ok,
-};
 
 describe("isPasswordMismatch", () => {
   it("is false until confirm is typed", () => {
@@ -41,38 +30,51 @@ describe("isSameAsCurrent", () => {
   });
 });
 
-describe("canSubmitRecoveryRotation", () => {
-  it("accepts a fully-valid form", () => {
-    expect(canSubmitRecoveryRotation(validForm)).toBe(true);
+describe("isNewPasswordReady", () => {
+  const form = { next: "new-strong-pass", confirm: "new-strong-pass", strength: ok };
+
+  it("accepts a strong password typed twice", () => {
+    expect(isNewPasswordReady(form)).toBe(true);
   });
 
-  it("rejects while submitting", () => {
-    expect(canSubmitRecoveryRotation({ ...validForm, submitting: true })).toBe(false);
+  it("rejects an empty or different second field, and no password at all", () => {
+    expect(isNewPasswordReady({ ...form, confirm: "" })).toBe(false);
+    expect(isNewPasswordReady({ ...form, confirm: "different" })).toBe(false);
+    expect(isNewPasswordReady({ ...form, next: "", confirm: "" })).toBe(false);
   });
 
-  it("requires all three fields", () => {
-    expect(canSubmitRecoveryRotation({ ...validForm, current: "" })).toBe(false);
-    expect(canSubmitRecoveryRotation({ ...validForm, next: "" })).toBe(false);
-    expect(canSubmitRecoveryRotation({ ...validForm, confirm: "" })).toBe(false);
+  it("waits for a score that accepts it", () => {
+    expect(isNewPasswordReady({ ...form, strength: null })).toBe(false);
+    expect(isNewPasswordReady({ ...form, strength: { acceptableForSubmit: false } })).toBe(false);
+  });
+});
+
+describe("canSubmitPasswordChange", () => {
+  const rotate = {
+    submitting: false,
+    mode: "rotate" as const,
+    current: "old-pass",
+    next: "new-strong-pass",
+    mnemonic: "",
+    newPasswordReady: true,
+  };
+
+  it("needs a new password that is ready, and one submit at a time, in every mode", () => {
+    for (const mode of ["rotate", "reset", "phrase"] as const) {
+      const form = { ...rotate, mode, mnemonic: "abandon about" };
+      expect(canSubmitPasswordChange(form)).toBe(true);
+      expect(canSubmitPasswordChange({ ...form, newPasswordReady: false })).toBe(false);
+      expect(canSubmitPasswordChange({ ...form, submitting: true })).toBe(false);
+    }
   });
 
-  it("requires the strength meter to accept", () => {
-    expect(canSubmitRecoveryRotation({ ...validForm, strength: null })).toBe(false);
-    expect(
-      canSubmitRecoveryRotation({ ...validForm, strength: { acceptableForSubmit: false } })
-    ).toBe(false);
+  it("rotating needs the current password, and a different new one", () => {
+    expect(canSubmitPasswordChange({ ...rotate, current: "" })).toBe(false);
+    expect(canSubmitPasswordChange({ ...rotate, current: rotate.next })).toBe(false);
   });
 
-  it("rejects a mismatched confirm", () => {
-    expect(
-      canSubmitRecoveryRotation({ ...validForm, confirm: "different" })
-    ).toBe(false);
-  });
-
-  it("rejects a no-op rotation (next === current)", () => {
-    expect(
-      canSubmitRecoveryRotation({ ...validForm, next: "old-pass", confirm: "old-pass" })
-    ).toBe(false);
+  it("restoring needs the words", () => {
+    expect(canSubmitPasswordChange({ ...rotate, mode: "phrase", mnemonic: "   " })).toBe(false);
   });
 });
 
@@ -86,7 +88,6 @@ describe("classifyRotationError", () => {
     expect(classifyRotationError({ kind: "WrongUnlockPassword", message: "anything" })).toBe(
       "wrong_password"
     );
-    expect(isWrongUnlockPassword({ kind: "WrongUnlockPassword", message: "" })).toBe(true);
   });
 
   it("does not treat the old wording as a wrong password without the kind", () => {
@@ -115,40 +116,5 @@ describe("classifyRotationError", () => {
     expect(classifyRotationError({ kind: "Hcfs", message: "Network timeout" })).toBe("generic");
     expect(classifyRotationError(null)).toBe("generic");
     expect(classifyRotationError(undefined)).toBe("generic");
-  });
-});
-
-describe("canSubmitNewPasswordOnly", () => {
-  const form = {
-    submitting: false,
-    next: "new-strong-pass",
-    confirm: "new-strong-pass",
-    strength: ok,
-  };
-
-  it("accepts a matching strong pair", () => {
-    expect(canSubmitNewPasswordOnly(form)).toBe(true);
-  });
-
-  it("rejects an empty confirm", () => {
-    expect(canSubmitNewPasswordOnly({ ...form, confirm: "" })).toBe(false);
-  });
-});
-
-describe("canSubmitPhraseRestore", () => {
-  const form = {
-    submitting: false,
-    mnemonic: "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
-    next: "new-strong-pass",
-    confirm: "new-strong-pass",
-    strength: ok,
-  };
-
-  it("accepts a phrase plus matching strong password", () => {
-    expect(canSubmitPhraseRestore(form)).toBe(true);
-  });
-
-  it("rejects a blank phrase", () => {
-    expect(canSubmitPhraseRestore({ ...form, mnemonic: "   " })).toBe(false);
   });
 });

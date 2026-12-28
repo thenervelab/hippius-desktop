@@ -35,7 +35,7 @@ describe("Move within a drive", () => {
     // Menus, the selection bar, drag rows and the hint all render nothing
     // without a move target, so this one gate is what hides Move.
     const container = readFileSync(
-      join(here, "../../components/page-sections/drive/DriveContainer.tsx"),
+      join(here, "../../components/page-sections/drive/drive-container/useOpenDrive.ts"),
       "utf8",
     );
     expect(container).toMatch(

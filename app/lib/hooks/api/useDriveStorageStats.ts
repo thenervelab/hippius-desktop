@@ -30,7 +30,7 @@ export function useDriveStorageStats() {
     queryKey: (addr) => [DRIVE_STORAGE_STATS_QUERY_KEY, addr],
     options: {
       // The indexer ingests new shards asynchronously and can run hours
-      // behind the chain when load spikes (observed 26h on 2026-05-06).
+      // behind the chain when load spikes.
       // We can't fix the lag, but the tile must never be the bottleneck
       // once the indexer catches up: staleTime matches the poll so a
       // remount inside the interval does not refetch, focus refetch

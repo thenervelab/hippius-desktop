@@ -76,7 +76,7 @@ export default function E2eSyncWidgetPage() {
         data-testid="e2e-sync-host"
         style={{ position: "fixed", bottom: 16, right: 16 }}
       >
-        <SyncStatusHandler host="portal" />
+        <SyncStatusHandler />
       </div>
     </Provider>
   );

@@ -55,7 +55,7 @@ export default function AccountLabel({
         focusable &&
           // An underline, not a ring: the row clips its words column, which
           // would cut a ring off.
-          "outline-none focus-visible:underline focus-visible:decoration-primary-50 focus-visible:underline-offset-2 dark:focus-visible:decoration-primary-brand-dark",
+          "outline-none focus-visible:underline focus-visible:decoration-drive-accent focus-visible:underline-offset-2",
       )}
       tooltipContent={
         <span className="flex flex-col gap-0.5">

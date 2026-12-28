@@ -14,7 +14,7 @@ const table = readFileSync(join(here, "../index.tsx"), "utf8");
 describe("the rendered window", () => {
   it("is taken from both ends, not just the length", () => {
     expect(table).toMatch(
-      /rows\.slice\(windowStart, windowStart \+ files\.length\)/,
+      /sortedRows\(\)\.slice\(windowStart, windowStart \+ files\.length\)/,
     );
     // `slice(0, …)` is the bug this replaces: it renders the first page of
     // the sorted order no matter which page the reader is on.

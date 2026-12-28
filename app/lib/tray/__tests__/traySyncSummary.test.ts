@@ -44,7 +44,7 @@ describe("getTraySyncSummary", () => {
     expect(out).toEqual({
       tone: "active",
       percent: 40,
-      statusLabel: "In Progress",
+      statusLabel: "In progress",
       detail: "2 of 5 synced · 3 remaining",
     });
   });

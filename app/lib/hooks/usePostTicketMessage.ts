@@ -61,7 +61,8 @@ export default function usePostTicketMessage(
     },
     onSuccess: (data, variables) => {
       queryClient.invalidateQueries({
-        queryKey: ["supportTicketMessages", variables.ticket_id],
+        // The list is kept under the ticket's number.
+        queryKey: ["supportTicketMessages", Number(variables.ticket_id)],
       });
       queryClient.invalidateQueries({
         queryKey: ["supportTicket", variables.ticket_id],

@@ -275,6 +275,14 @@ pub fn scopes_for_device(device_id: &str) -> String {
     format!("openid urn:matrix:client:api:* urn:matrix:client:device:{device_id}")
 }
 
+/// When tokens that live `expires_in` seconds from `now_ms` expire, in ms.
+/// The value is the homeserver's, so it is never trusted to fit: a huge one
+/// saturates (an expiry far away) rather than overflowing, which panics a
+/// debug build and wraps to a past expiry (a re-login loop) in release.
+fn expires_at_ms(now_ms: i64, expires_in: i64) -> i64 {
+    now_ms.saturating_add(expires_in.saturating_mul(1000))
+}
+
 fn now_ms() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -551,7 +559,10 @@ async fn token_request(http: &reqwest::Client, endpoint: &str, form: &[(&str, &s
         } else {
             parsed.error
         },
-        description: parsed.error_description.unwrap_or(body),
+        // The description (or, when the body is not OAuth JSON, the whole body:
+        // an HTML error page, a proxy's text) reaches an `AppError` and the
+        // log, so it is capped and scrubbed: the server wrote it.
+        description: crate::utils::logs::redact_untrusted_text(&parsed.error_description.unwrap_or(body), 200),
     })
 }
 
@@ -648,7 +659,7 @@ pub fn build_session(
         device_id: device_id.to_string(),
         access_token: tokens.access_token,
         refresh_token: tokens.refresh_token,
-        expires_at: tokens.expires_in.map(|s| now_ms() + s * 1000),
+        expires_at: tokens.expires_in.map(|s| expires_at_ms(now_ms(), s)),
         store_layout: ChatStoreLayout::UserDevice,
     })
 }
@@ -895,7 +906,7 @@ pub async fn chat_refresh_tokens(state: tauri::State<'_, AppState>) -> Result<Re
     if tokens.refresh_token.is_some() {
         session.refresh_token = tokens.refresh_token.clone();
     }
-    session.expires_at = tokens.expires_in.map(|s| now_ms() + s * 1000);
+    session.expires_at = tokens.expires_in.map(|s| expires_at_ms(now_ms(), s));
     let out = RefreshedTokens {
         access_token: session.access_token.clone(),
         refresh_token: session.refresh_token.clone(),
@@ -933,6 +944,15 @@ pub async fn chat_sign_out(state: tauri::State<'_, AppState>) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_huge_expires_in_saturates_instead_of_overflowing() {
+        let now = 1_765_000_000_000;
+        assert_eq!(expires_at_ms(now, 60), now + 60_000);
+        assert_eq!(expires_at_ms(now, 1 << 62), i64::MAX);
+        assert_eq!(expires_at_ms(now, i64::MAX), i64::MAX);
+        assert!(expires_at_ms(now, i64::MIN) < now, "a nonsense negative is already expired");
+    }
 
     #[test]
     fn pkce_challenge_matches_rfc7636_appendix_b() {

@@ -244,6 +244,7 @@ fn make_client(base_url: &str) -> HcfsClient {
         bearer_token: "test-bearer-token".to_string(),
         accept_invalid_certs: true,
         billing_bypass_token: None,
+        edge_ci_secret: None,
         ss58_address: TEST_ACCOUNT.to_string(),
         folder_hash: TEST_FOLDER_HASH.to_string(),
         read_timeout_ms: None,
@@ -260,7 +261,7 @@ fn fixture_entries(count: usize) -> Vec<RegisterRelativePathEntry> {
     (0..count)
         .map(|i| RegisterRelativePathEntry {
             #[expect(clippy::cast_possible_truncation, reason = "i is bounded by `count` which is small in tests")]
-            path_hash: [i as u8; 32],
+            path_hash: hcfs_shared::path_hash::PathHash::from_bytes([i as u8; 32]),
             relative_path: format!("nested/folder_{i}/file_{i}.txt"),
         })
         .collect()

@@ -424,9 +424,9 @@ fn drive_invite_meta_response_wire_pinned() {
         }"#,
     )
     .expect("deserialize");
-    assert_eq!(meta.owner_ss58, "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY");
-    assert_eq!(meta.folder_hash, "0123456789abcdef");
-    assert_eq!(meta.display_label, "team-docs");
+    assert_eq!(meta.owner_ss58.as_deref(), Some("5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY"));
+    assert_eq!(meta.folder_hash.as_deref(), Some("0123456789abcdef"));
+    assert_eq!(meta.display_label.as_deref(), Some("team-docs"));
     assert_eq!(meta.expires_at, "2026-08-27T00:00:00Z");
     assert!(meta.valid);
 
@@ -1249,7 +1249,7 @@ fn expected_content_download_surface_is_pinned() {
     let _ = hcfs_client::drive::remote::download_remote_file_expecting::<fn(u64, u64)>;
 
     let entry = RemoteFileEntry {
-        path_hash: [1; 32],
+        path_hash: hcfs_shared::path_hash::PathHash::from_bytes([1; 32]),
         salted_hash: hcfs_shared::salted_hash::SaltedHash::from_bytes([2; 32]),
         size_bytes: 3,
         revision_seq: 4,
@@ -1587,6 +1587,8 @@ fn open_drive_moves_listing_is_pinned() {
     };
     let expected = OpenDriveMove {
         move_id: "00112233445566778899aabbccddeeff".into(),
+        // Absent from the body above, as from a server older than the field.
+        opened_by_ss58: String::new(),
         source: DriveRef {
             ss58_address: "5Owner".into(),
             folder_hash: "0123456789abcdef".into(),
@@ -1599,6 +1601,7 @@ fn open_drive_moves_listing_is_pinned() {
         expires_at: 1_794_916_400,
         staged_files: 12,
         staged_bytes: 48_210_944,
+        held_bytes: 0,
     };
     assert_eq!(listed.moves, vec![expected]);
 }

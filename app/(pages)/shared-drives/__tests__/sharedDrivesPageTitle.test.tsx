@@ -10,9 +10,11 @@ vi.mock("@/app/utils/hooks/useUrlParams", () => ({
   useUrlParams: () => ({ getParam: (key: string) => url.params[key] ?? null }),
 }));
 vi.mock("@/app/lib/drive/useOsDropTarget", () => ({ useOsDropTarget: () => undefined }));
-// The list and an open drive have their own tests (and their own IPC); which page names itself in the top bar is what matters here.
+// The list, an open drive and the header have their own tests (and their own
+// IPC); which page names itself in the top bar is what matters here.
 vi.mock("@/components/page-sections/shared-drives/SharedDrivesView", () => ({ default: () => null }));
 vi.mock("@/components/page-sections/shared-drives/SharedDriveOpenView", () => ({ default: () => null }));
+vi.mock("@/components/ui/page-header", () => ({ default: () => null }));
 
 import SharedDrivesPage from "../page";
 
@@ -36,12 +38,12 @@ beforeEach(() => {
 describe("the Shared Drives page's top bar", () => {
   it("names the page on the list", () => {
     const store = renderPage({});
-    expect(store.get(dashboardPageHeaderAtom).mainText).toBe("Shared Drives");
+    expect(store.get(dashboardPageHeaderAtom).mainText).toBe("Shared");
   });
 
   // An open drive is still this page: the trail and Back lead to the list.
   it("still names the page with a drive open", () => {
     const store = renderPage({ openLabel: "team-drive" });
-    expect(store.get(dashboardPageHeaderAtom).mainText).toBe("Shared Drives");
+    expect(store.get(dashboardPageHeaderAtom).mainText).toBe("Shared");
   });
 });

@@ -107,6 +107,22 @@ describe("SharedLinkBadge", () => {
     expect(screen.queryByLabelText(/shared/i)).not.toBeInTheDocument();
   });
 
+  // Captures draws the link as an icon button beside Insights: one 24px
+  // target, named for its file, that still opens the link's management.
+  it("draws as a named icon button in its icon form", () => {
+    getUnplacedSharesNamedMock.mockReturnValue([
+      { shareToken: "web", filename: "clip.mp4", plaintextSize: 9, createdAt: "2026-10-30T09:00:00Z", expiresAt: null },
+    ]);
+    const onManageShare = vi.fn();
+    render(
+      <SharedLinkBadge label="Captures" actualName="clip.mp4" fileSize={9} variant="icon" itemName="clip.mp4" onManageShare={onManageShare} />,
+    );
+    const button = screen.getByRole("button", { name: "Manage share link for clip.mp4" });
+    expect(button.className).toContain("size-6");
+    fireEvent.click(button);
+    expect(onManageShare).toHaveBeenCalledTimes(1);
+  });
+
   it("renders nothing for an unshared folder", () => {
     render(
       <SharedLinkBadge

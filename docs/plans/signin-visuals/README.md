@@ -28,6 +28,7 @@ To change one and re-render it:
 Keep each GIF near 1.5 MB or under; `app/components/auth/__tests__/swipeContent.test.ts`
 fails above 4.5 MB. GIF only: video formats pick up OS player styling.
 
-`clips/` holds the Share & Track clips while that slide is hidden, outside
-`public/` so the app does not ship them. See `SHARE_TRACK_SLIDE_ENABLED` in
-`app/components/auth/SwipeContent.tsx` for how to bring it back.
+`clips/` holds the Share & Track (4) and Referrals (5) clips while those
+slides are hidden, outside `public/` so the app does not ship them. See
+`SHARE_TRACK_SLIDE_ENABLED` and `REFERRALS_SLIDE` in
+`app/components/auth/SwipeContent.tsx` for how to bring them back.

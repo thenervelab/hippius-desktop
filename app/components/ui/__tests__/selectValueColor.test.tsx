@@ -22,16 +22,16 @@ function classesOf(el: Element): string[] {
 }
 
 describe("Select value colour", () => {
-  it("shows a chosen value in the normal text colour in light mode, white in dark", () => {
+  it("shows a chosen value in the normal text colour", () => {
     render(<Select ariaLabel="Role" value="writer" onValueChange={vi.fn()} options={OPTIONS} size="compact" />);
     const trigger = screen.getByLabelText("Role");
     expect(trigger).toHaveTextContent("Editor");
     const classes = classesOf(trigger);
-    expect(SELECT_VALUE_TEXT).toBe("text-grey-10 dark:text-white");
-    expect(classes).toEqual(expect.arrayContaining(["text-grey-10", "dark:text-white"]));
+    expect(SELECT_VALUE_TEXT).toBe("text-drive-text");
+    expect(classes).toEqual(expect.arrayContaining(["text-drive-text"]));
     // The placeholder grey applies only while there is no value.
-    expect(classes).not.toContain("text-grey-dark-800");
-    expect(classes).toContain("data-[placeholder]:text-grey-dark-800");
+    expect(classes).not.toContain("text-drive-text-subtle");
+    expect(classes).toContain("data-[placeholder]:text-drive-text-subtle");
   });
 
   it("keeps the same colour for a quiet select in a list row", () => {
@@ -39,7 +39,7 @@ describe("Select value colour", () => {
       <Select ariaLabel="Role for Ann" value="writer" onValueChange={vi.fn()} options={OPTIONS} size="compact" chrome="quiet" minimal />,
     );
     const classes = classesOf(screen.getByLabelText("Role for Ann"));
-    expect(classes).toEqual(expect.arrayContaining(["text-grey-10", "dark:text-white"]));
+    expect(classes).toEqual(expect.arrayContaining(["text-drive-text"]));
   });
 
   it("still dims a genuinely disabled select", () => {
@@ -53,6 +53,6 @@ describe("Select value colour", () => {
     render(<Select ariaLabel="Role" onValueChange={vi.fn()} options={OPTIONS} placeholder="Pick a role" />);
     const trigger = screen.getByLabelText("Role");
     expect(trigger).toHaveAttribute("data-placeholder");
-    expect(classesOf(trigger)).toContain("dark:data-[placeholder]:text-[#7d7d7d]");
+    expect(classesOf(trigger)).toContain("data-[placeholder]:text-drive-text-subtle");
   });
 });

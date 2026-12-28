@@ -2,24 +2,6 @@ import { formatBytesFromBigInt } from "./formatBytes";
 import { getFileExtensions, type FileExtension } from "./fileTypeMapper";
 import type { DateRange } from "@/app/lib/types/dateRange";
 
-/**
- * Filter criteria for the files page / folder view. Mirrors
- * `FileFilterCriteria` on the Rust side (`src-tauri/src/sync/files.rs`).
- * Every rule (date ranges, size thresholds, search behaviour) lives in
- * Rust — this frontend helper only handles presentation concerns
- * (active-filter chip labels) and threading state into
- * `filter_file_entries` / `search_user_files_recursive`.
- */
-export interface FilterCriteria {
-    searchTerm: string;
-    /** Specific extension to match (e.g. "mp4"). Console-equivalent. */
-    fileExtension?: FileExtension;
-    /** Inclusive date window — `{from, to}` are YYYY-MM-DD. */
-    dateRange?: DateRange;
-    fileSize: number;
-    fileSizes?: number[];
-}
-
 export interface ActiveFilter {
     type: 'fileExtension' | 'dateRange' | 'fileSize' | 'excludedOnly' | 'uploadedBy';
     value: string;
@@ -96,7 +78,7 @@ export function generateActiveFilters(
             1: 'Small (< 1 MB)',
             [1_000_000]: 'Medium (1 MB - 100 MB)',
             [100_000_000]: 'Large (100 MB - 1 GB)',
-            [1_000_000_000]: 'Very Large (> 1 GB)'
+            [1_000_000_000]: 'Very large (> 1 GB)'
         };
 
         fileSizes.forEach(size => {

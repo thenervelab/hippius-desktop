@@ -31,7 +31,7 @@ function startOfDay(d: Date): number {
  * Bucket bounds are lower-inclusive and checked most-recent-first, so an item
  * is assigned to the first (newest) bucket it qualifies for — this keeps the
  * assignment correct even when bounds aren't strictly monotonic (e.g. early in
- * a month, where "This Month" starts after "Last Week"). Weeks are Monday-based.
+ * a month, where "This month" starts after "Last week"). Weeks are Monday-based.
  */
 export function groupUploadFeed(
   items: UploadFeedItem[],
@@ -54,9 +54,9 @@ export function groupUploadFeed(
   const buckets: { label: string; min: number }[] = [
     { label: "Today", min: startToday },
     { label: "Yesterday", min: startYesterday },
-    { label: "This Week", min: startThisWeek },
-    { label: "Last Week", min: startLastWeek },
-    { label: "This Month", min: startThisMonth },
+    { label: "This week", min: startThisWeek },
+    { label: "Last week", min: startLastWeek },
+    { label: "This month", min: startThisMonth },
   ];
 
   const groups: UploadFeedGroup[] = buckets.map((b) => ({

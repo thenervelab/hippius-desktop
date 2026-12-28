@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   daysUntilDeleted,
   deleteForeverText,
-  deletedForeverIn,
+  deletedInLabel,
   emptyTrashNote,
   emptyTrashText,
   locationOf,
@@ -13,9 +13,21 @@ import {
   retentionNotice,
   undoneMessage,
 } from "../copy";
-import { deleteLabel, deleteScope, engineSendsDeletesToTrash, resolveDeleteMode, rowDriveLabel } from "../deleteMode";
+import { deleteLabel, deleteScope, deleteTone, engineSendsDeletesToTrash, resolveDeleteMode, rowDriveLabel } from "../deleteMode";
 import { failedNote } from "../trashToast";
 import { clashDestinationName, rowKey, sizeLabel } from "@/app/components/page-sections/trash/trashRows";
+
+describe("how a Delete is drawn", () => {
+  it("is neutral while it moves to Trash, and red where it cannot be undone", () => {
+    expect(deleteTone("trash")).toBe("default");
+    expect(deleteTone("forever")).toBe("destructive");
+    expect(deleteTone("legacy")).toBe("destructive");
+    // Option held, or Skip Trash on, turns the same button red.
+    expect(deleteTone(resolveDeleteMode(true, false, false))).toBe("default");
+    expect(deleteTone(resolveDeleteMode(true, false, true))).toBe("destructive");
+    expect(deleteTone(resolveDeleteMode(true, true, false))).toBe("destructive");
+  });
+});
 
 describe("which delete runs", () => {
   it("is today's delete while the server has no Trash, whatever else is set", () => {
@@ -117,17 +129,17 @@ describe("Trash copy", () => {
     const left = (purgeAt: Date | null) => daysUntilDeleted({ trashedAt, purgeAt: purgeAt ? at(purgeAt) : null }, 30, now);
 
     expect(left(new Date(2026, 10, 18, 20))).toBe(0);
-    expect(deletedForeverIn(0)).toBe("Today");
+    expect(deletedInLabel(0)).toBe("Today");
 
     expect(left(new Date(2026, 10, 19, 1))).toBe(1);
-    expect(deletedForeverIn(1)).toBe("In 1 day");
+    expect(deletedInLabel(1)).toBe("1 day");
 
     expect(left(new Date(2026, 10, 30, 9))).toBe(12);
-    expect(deletedForeverIn(12)).toBe("In 12 days");
+    expect(deletedInLabel(12)).toBe("12 days");
 
     // The time has passed and the server has not got to it yet.
     expect(left(new Date(2026, 10, 18, 11))).toBeNull();
-    expect(deletedForeverIn(null)).toBe("Soon");
+    expect(deletedInLabel(null)).toBe("Soon");
   });
 
   it("counts from when it was trashed when the server sends no purge time", () => {
@@ -152,10 +164,10 @@ describe("Trash rows", () => {
     expect(locationOf("My Drive", "")).toBe("My Drive");
   });
 
-  it("sizes a file in bytes and a folder in files", () => {
+  it("sizes a file and a folder in bytes, and says when a folder is empty", () => {
     const bytes = (n: number) => `${n} B`;
     expect(sizeLabel(row, bytes)).toBe("2048 B");
-    expect(sizeLabel({ ...row, isFolder: true, fileCount: 12 }, bytes)).toBe("12 files");
+    expect(sizeLabel({ ...row, isFolder: true, fileCount: 12 }, bytes)).toBe("2048 B");
     expect(sizeLabel({ ...row, isFolder: true, fileCount: 0 }, bytes)).toBe("Empty");
   });
 

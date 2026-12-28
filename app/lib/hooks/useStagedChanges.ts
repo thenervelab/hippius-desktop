@@ -8,7 +8,7 @@ import type { StagedChanges, ConflictResolution } from "@/lib/types/syncTypes";
 
 /**
  * Outcome of a reviewed sync, so callers can react instead of treating every
- * completion as success (a failed resolve used to close the dialog silently).
+ * completion as success.
  *
  * `syncInProgress` marks the `NotReady(SyncInProgress)` rejection: the
  * auto-sync loop currently holds this drive's manager for an in-flight cycle
@@ -22,14 +22,9 @@ export type SyncWithResolutionsResult =
 /**
  * Hook for staging sync changes and resolving conflicts on a specific drive.
  *
- * @param label - The drive label to operate on. Defaults to "default" for
- *   single-drive setups. When multi-drive UI is implemented, callers should
- *   pass the actual drive label from their context.
+ * @param label - The drive's sync label.
  */
-export function useStagedChanges(
-  // TODO: use actual drive label when multi-drive UI is implemented
-  label: string = "default"
-) {
+export function useStagedChanges(label: string = "default") {
   const [stagedChanges, setStagedChanges] = useState<StagedChanges | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
@@ -92,7 +87,7 @@ export function useStagedChanges(
     setError(null);
   }, [label]);
 
-  // NOTE: cancel-on-unmount is intentionally NOT done here (upstream F16/F42).
+  // NOTE: cancel-on-unmount is intentionally NOT done here.
   // `cancel_review` arms a per-drive cooldown that suppresses fresh conflict
   // dialogs; firing it on every unmount would re-arm that cooldown after a
   // normal resolution. Explicit dismiss/resolve cancels this drive's review;

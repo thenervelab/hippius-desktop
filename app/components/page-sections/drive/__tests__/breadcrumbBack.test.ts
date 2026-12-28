@@ -61,8 +61,8 @@ describe("resolveBreadcrumbBack", () => {
   // page, and the button says so rather than promising "all folders".
   it("names the page the drive was opened from at the drive's root", () => {
     const root = vi.fn();
-    const back = resolveBreadcrumbBack([{ label: "Design team" }], root, { rootLabel: "Shared Drives" });
-    expect(back?.label).toBe("Back to Shared Drives");
+    const back = resolveBreadcrumbBack([{ label: "Design team" }], root, { rootLabel: "Shared" });
+    expect(back?.label).toBe("Back to Shared");
     back?.go();
     expect(root).toHaveBeenCalledOnce();
   });
@@ -72,7 +72,7 @@ describe("resolveBreadcrumbBack", () => {
     const back = resolveBreadcrumbBack(
       [{ label: "Design team", onClick: vi.fn() }, { label: "Clients", onClick: parent }, { label: "ACME" }],
       vi.fn(),
-      { rootLabel: "Shared Drives" },
+      { rootLabel: "Shared" },
     );
     expect(back?.label).toBe("Back to Clients");
     back?.go();

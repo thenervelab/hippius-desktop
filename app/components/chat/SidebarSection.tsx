@@ -41,7 +41,7 @@ export default function SidebarSection({
           onClick={() => setOpen((v) => !v)}
           aria-expanded={open}
           aria-controls={contentId}
-          className="flex min-w-0 flex-1 items-center gap-1 rounded px-1 text-left text-xs font-semibold uppercase tracking-wide text-grey-60 outline-none hover:text-grey-10 focus-visible:ring-2 focus-visible:ring-primary-50 dark:text-grey-dark-700 dark:hover:text-grey-light-100 dark:focus-visible:ring-primary-40"
+          className="flex min-w-0 flex-1 items-center gap-1 rounded px-1 text-left text-xs font-semibold uppercase tracking-wide text-drive-text-muted outline-none hover:text-drive-text focus-visible:ring-2 focus-visible:ring-drive-accent"
         >
           <ChevronDown
             className={cn("size-3.5 shrink-0 transition-transform", !open && "-rotate-90")}
@@ -51,7 +51,7 @@ export default function SidebarSection({
             {title}
           </span>
           {!open && collapsedBadge > 0 ? (
-            <span className="ml-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-error-50 px-1 text-[10px] font-semibold text-white dark:bg-error-40">
+            <span className="ml-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-drive-danger-solid px-1 text-[10px] font-semibold text-white">
               {collapsedBadge > 99 ? "99+" : collapsedBadge}
             </span>
           ) : null}
@@ -61,7 +61,7 @@ export default function SidebarSection({
             type="button"
             onClick={onAdd}
             aria-label={addLabel ?? `Add to ${title}`}
-            className="inline-flex size-6 items-center justify-center rounded text-grey-60 opacity-0 outline-none transition-opacity hover:bg-grey-90 hover:text-grey-10 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-primary-50 group-hover:opacity-100 dark:text-grey-dark-700 dark:hover:bg-black-500 dark:hover:text-grey-light-100 dark:focus-visible:ring-primary-40"
+            className="inline-flex size-6 items-center justify-center rounded text-drive-text-muted opacity-0 outline-none transition-opacity hover:bg-drive-raised hover:text-drive-text focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-drive-accent group-hover:opacity-100"
           >
             <Plus className="size-3.5" aria-hidden />
           </button>

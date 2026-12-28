@@ -5,6 +5,7 @@ import {
   OAUTH_SESSION_EXPIRY_KEY,
   OAUTH_SESSION_KEY,
   clearOAuthSessionHint,
+  oauthSessionHintState,
   persistOAuthSessionHint,
   scrubLegacyOAuthToken,
   toOAuthSessionHint,
@@ -111,5 +112,25 @@ describe("oauthSessionHint", () => {
       expect(scrubLegacyOAuthToken()).toBe(true);
       expect(localStorage.getItem(OAUTH_SESSION_KEY)).toBeNull();
     });
+  });
+});
+
+describe("oauthSessionHintState", () => {
+  const EXPIRY = Date.parse(SESSION.expiresAt);
+  beforeEach(() => localStorage.clear());
+
+  it("is live until the session's own end", () => {
+    expect(oauthSessionHintState(EXPIRY - 1)).toBe("none");
+    persistOAuthSessionHint(SESSION);
+    expect(oauthSessionHintState(EXPIRY - 1)).toBe("live");
+    expect(oauthSessionHintState(EXPIRY)).toBe("expired");
+  });
+
+  it("reads an end written as milliseconds, and never trusts one it cannot read", () => {
+    persistOAuthSessionHint(SESSION);
+    localStorage.setItem(OAUTH_SESSION_EXPIRY_KEY, String(EXPIRY));
+    expect(oauthSessionHintState(EXPIRY - 1)).toBe("live");
+    localStorage.setItem(OAUTH_SESSION_EXPIRY_KEY, "soon");
+    expect(oauthSessionHintState(EXPIRY - 1)).toBe("expired");
   });
 });

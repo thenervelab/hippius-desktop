@@ -25,7 +25,7 @@ export const PREVIEW_CARD_CLASS = cn(
 /**
  * The one theme-aware canvas every preview body renders into.
  *
- * `FileViewerLayout` already paints the frosted app background, so the surface
+ * `FileViewerLayout` already dims the app behind it, so the surface
  * itself is transparent and only owns the box model. Renderers must not
  * introduce their own shell — that is exactly the per-type drift this replaces.
  */

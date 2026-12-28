@@ -9,9 +9,7 @@ import {
   folderGrantMemberCountTitle,
   folderGrantRowView,
   getMembershipRowAction,
-  getSharedWithMeView,
   sharedWithMeDataFrom,
-  type SharedWithMeData,
 } from "../sharedWithMeState";
 
 const MEMBERSHIP = {
@@ -23,27 +21,6 @@ const MEMBERSHIP = {
   syncedLocally: false,
   localLabel: null,
 };
-
-describe("getSharedWithMeView", () => {
-  it("hides every non-rows state — flag off, loading, unavailable, error, empty", () => {
-    const states: SharedWithMeData[] = [
-      { kind: "idle" },
-      { kind: "loading" },
-      { kind: "unavailable" },
-      { kind: "error" },
-      { kind: "ready", memberships: [] },
-    ];
-    for (const data of states) {
-      expect(getSharedWithMeView(true, data)).toBe("hidden");
-    }
-    // Flag off hides even a populated list.
-    expect(getSharedWithMeView(false, { kind: "ready", memberships: [MEMBERSHIP] })).toBe("hidden");
-  });
-
-  it("shows rows only when enabled with at least one membership", () => {
-    expect(getSharedWithMeView(true, { kind: "ready", memberships: [MEMBERSHIP] })).toBe("rows");
-  });
-});
 
 describe("sharedWithMeDataFrom", () => {
   const base = {
@@ -120,13 +97,6 @@ describe("the Shared with me row's role", () => {
 });
 
 describe("shared folders (folder roles)", () => {
-  it("shows the section for folders alone, whatever the drive listing did", () => {
-    expect(getSharedWithMeView(true, { kind: "loading" }, 1)).toBe("rows");
-    expect(getSharedWithMeView(true, { kind: "ready", memberships: [] }, 2)).toBe("rows");
-    expect(getSharedWithMeView(true, { kind: "ready", memberships: [] }, 0)).toBe("hidden");
-    expect(getSharedWithMeView(false, { kind: "ready", memberships: [] }, 3)).toBe("hidden");
-  });
-
   // The drive's name is left out on purpose: the owner shared a folder, not
   // the drive (console parity).
   it("names the folder by its own name and keeps the path, not the drive", () => {
@@ -149,29 +119,5 @@ describe("shared folders (folder roles)", () => {
     expect(folderGrantMemberCountTitle(3)).toBe(
       "3 people have access to this folder, you included, plus the drive's owner",
     );
-  });
-});
-
-describe("on the Shared Drives page (alwaysShow)", () => {
-  const always = { alwaysShow: true };
-
-  it("is there whenever the flag is on: skeleton, then rows or the empty state", () => {
-    expect(getSharedWithMeView(true, { kind: "idle" }, 0, always)).toBe("loading");
-    expect(getSharedWithMeView(true, { kind: "loading" }, 0, always)).toBe("loading");
-    expect(getSharedWithMeView(true, { kind: "ready", memberships: [] }, 0, always)).toBe("empty");
-    expect(getSharedWithMeView(true, { kind: "ready", memberships: [MEMBERSHIP] }, 0, always)).toBe("rows");
-    expect(getSharedWithMeView(true, { kind: "ready", memberships: [] }, 1, always)).toBe("rows");
-  });
-
-  it("waits for the folder listing before saying nothing is shared", () => {
-    expect(
-      getSharedWithMeView(true, { kind: "ready", memberships: [] }, 0, { alwaysShow: true, grantsSettled: false }),
-    ).toBe("loading");
-  });
-
-  it("still offers sharing after a failed fetch, and hides on a feature-off server or with the flag off", () => {
-    expect(getSharedWithMeView(true, { kind: "error" }, 0, always)).toBe("empty");
-    expect(getSharedWithMeView(true, { kind: "unavailable" }, 0, always)).toBe("hidden");
-    expect(getSharedWithMeView(false, { kind: "ready", memberships: [] }, 0, always)).toBe("hidden");
   });
 });

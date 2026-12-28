@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Film } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
 import VideoPlayer from "@/app/components/page-sections/drive/files-table/VideoPlayer";
 import { getFilePartsFromFileName } from "@/lib/utils/getFilePartsFromFileName";
@@ -162,7 +163,7 @@ const VideoPreviewBody: React.FC<{
     return (
       <PreviewSurface className="items-center justify-center">
         <PreviewFallback
-          icon={<Film className="mx-auto mb-3 size-12 text-primary-50" aria-hidden />}
+          icon={<Film />}
           title={
             fallbackLine === rustLine || fallbackLine === CANNOT_PREVIEW
               ? "Can't preview this video"
@@ -201,7 +202,7 @@ const VideoPreviewBody: React.FC<{
       <div
         className={cn(
           "relative w-full flex-1 min-h-0 min-w-0 flex flex-col rounded-[8px] overflow-hidden",
-          "bg-grey-light-300 dark:bg-black-primary-bg",
+          "bg-[#000] text-white",
           "shadow-[0_14px_31px_rgba(0,0,0,0.06),0_56px_56px_rgba(0,0,0,0.05)]",
           "animate-scale-in-95-0.4",
         )}
@@ -224,7 +225,7 @@ const VideoPreviewBody: React.FC<{
             {hlsUrl && !started ? (
               // The first segment is being converted; the player's own
               // spinner would say nothing about why it takes a moment.
-              <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-grey-light-300 dark:bg-black-primary-bg">
+              <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-[#000]">
                 <PreviewLoading title="Preparing preview…" />
               </div>
             ) : null}
@@ -236,7 +237,7 @@ const VideoPreviewBody: React.FC<{
       {converted?.notice ? (
         <p
           role="status"
-          className="mt-3 w-full shrink-0 px-4 text-center text-sm text-grey-50 dark:text-grey-light-300"
+          className="mt-3 w-full shrink-0 px-4 text-center text-sm text-drive-text-muted"
         >
           {converted.notice}
         </p>
@@ -244,16 +245,12 @@ const VideoPreviewBody: React.FC<{
       {stuttered && localPath ? (
         <div
           role="status"
-          className="mt-3 flex w-full shrink-0 flex-wrap items-center justify-center gap-x-3 gap-y-2 px-4 text-center text-sm text-grey-50 dark:text-grey-light-300"
+          className="mt-3 flex w-full shrink-0 flex-wrap items-center justify-center gap-x-3 gap-y-2 px-4 text-center text-sm text-drive-text-muted"
         >
           <span>{STUTTER_LINE}</span>
-          <button
-            type="button"
-            onClick={() => void openInVideoPlayer(localPath)}
-            className="rounded-[8px] border border-primary-50 px-3 py-1.5 text-sm font-medium text-primary-50 hover:bg-primary-50 hover:text-white"
-          >
+          <Button type="button" variant="secondary" size="xs" onClick={() => void openInVideoPlayer(localPath)}>
             Open in your video player
-          </button>
+          </Button>
         </div>
       ) : null}
     </PreviewSurface>

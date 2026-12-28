@@ -19,7 +19,7 @@ import { toast } from "sonner";
 
 import ShareFileModal, { PASSWORD_NO_COMMENTS, SWITCHES_NOT_ON } from "../ShareFileModal";
 import { FIRST_VIEW_EMAIL, LINK_EMAILS_NEED_SIGN_IN, SECURE_LINK } from "../SecureLinkSection";
-import { DOWNLOAD_SWITCH } from "../LinkEngagementSwitches";
+import { DOWNLOAD_SWITCH, PAID, SWITCHES_NOTE_LOCKED } from "../LinkEngagementSwitches";
 import { GATE_LABEL } from "@/components/page-sections/shares/insights/EmailGateSettings";
 import {
   DOWNLOAD_LOCKED_PROMPT,
@@ -33,6 +33,7 @@ import {
   finderShareAtom,
   shareModalFileAtom,
   type FinderShareState,
+  type ShareModalTarget,
 } from "@/app/lib/global-atoms/sharesAtoms";
 
 // `invoke` is the only side effect the modal performs; mocking it
@@ -196,8 +197,23 @@ function confirmChooser() {
   fireEvent.click(screen.getByRole("button", { name: /create share link/i }));
 }
 
-/** Opens a rule card on the finished link: its editor is pushed in its place. */
+/** A link with a password is the one asked for with this switch. */
+function passwordSwitch() {
+  return screen.getByRole("switch", { name: "Require a password" });
+}
+
+/** The four lifetimes, beside "Expires". */
+function expiryChoices() {
+  return within(screen.getByRole("group", { name: "Link expires" }));
+}
+
+function chooseExpiry(name: string) {
+  fireEvent.click(expiryChoices().getByRole("button", { name }));
+}
+
+/** Opens a rule card under the finished link's More settings: its editor is pushed in its place. */
 async function openRule(id: string) {
+  fireEvent.click(await screen.findByRole("button", { name: "More settings" }));
   const card = await screen.findByTestId(`rule-${id}`);
   fireEvent.click(within(card).getByRole("button"));
 }
@@ -246,7 +262,7 @@ describe("ShareFileModal", () => {
     /* eslint-enable @typescript-eslint/no-explicit-any */
 
     // The second share must begin at the chooser with nothing minted yet.
-    expect(await screen.findByText(/^secure link$/i)).toBeInTheDocument();
+    expect(await screen.findByRole("group", { name: "Secure link" })).toBeInTheDocument();
     expect(screen.queryByDisplayValue(/tok-first/)).not.toBeInTheDocument();
     expect(screen.getByText("second.pdf")).toBeInTheDocument();
   });
@@ -270,7 +286,7 @@ describe("ShareFileModal", () => {
 
     // The in-app flow opens on the chooser, not a spinner — nothing is minted
     // until the user has picked an expiry and a visibility.
-    expect(screen.getByText(/^secure link$/i)).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Secure link" })).toBeInTheDocument();
     expect(invokeMock).not.toHaveBeenCalled();
     confirmChooser();
 
@@ -444,13 +460,13 @@ describe("ShareFileModal", () => {
 
   it("opens into the visibility chooser (not a spinner) for a Finder request", async () => {
     // `finder:share-choosing` fires the instant a right-click is received —
-    // before anything is minted. The modal must show the public/private picker,
+    // before anything is minted. The modal must show the password and expiry choices,
     // NOT a spinner, and must not call any mint IPC until the user confirms.
     render(withFinderState(<ShareFileModal />, CHOOSING));
 
-    expect(screen.getByText(/^secure link$/i)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /anyone with the link/i })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /password protected/i })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Secure link" })).toBeInTheDocument();
+    // Open to anyone with the link until a password is asked for.
+    expect(passwordSwitch()).toHaveAttribute("aria-checked", "false");
     expect(screen.getByText("big-movie.mov")).toBeInTheDocument();
     // Nothing minted yet, and never the in-app create path.
     expect(screen.queryByText(/encrypting and uploading/i)).not.toBeInTheDocument();
@@ -493,7 +509,7 @@ describe("ShareFileModal", () => {
 
   it("confirms a password-protected Finder share and shows the generated password", async () => {
     installClipboard();
-    // Switching to "Password protected" asks the backend for a default first,
+    // Turning "Require a password" on asks the backend for a default first,
     // then the confirm mints with it.
     invokeMock.mockImplementation((cmd: string) => {
       if (cmd === "hcfs_generate_share_password") {
@@ -512,9 +528,9 @@ describe("ShareFileModal", () => {
 
     render(withFinderState(<ShareFileModal />, CHOOSING));
 
-    // Switch to "Password protected"; the field pre-fills with the generated
+    // Require a password; the field pre-fills with the generated
     // password so the common path is strong without the user inventing one.
-    fireEvent.click(screen.getByRole("button", { name: /password protected/i }));
+    fireEvent.click(passwordSwitch());
     await screen.findByDisplayValue("s3cretPASSWORD123abc");
 
     confirmChooser();
@@ -548,7 +564,7 @@ describe("ShareFileModal", () => {
     });
 
     render(withFinderState(<ShareFileModal />, CHOOSING));
-    fireEvent.click(screen.getByRole("button", { name: /password protected/i }));
+    fireEvent.click(passwordSwitch());
     const field = await screen.findByDisplayValue("generated-one-here");
 
     fireEvent.change(field, { target: { value: "my own strong password" } });
@@ -569,7 +585,7 @@ describe("ShareFileModal", () => {
     );
 
     render(withFinderState(<ShareFileModal />, CHOOSING));
-    fireEvent.click(screen.getByRole("button", { name: /password protected/i }));
+    fireEvent.click(passwordSwitch());
     const field = await screen.findByDisplayValue("generated-one-here");
 
     fireEvent.change(field, { target: { value: "short" } });
@@ -590,15 +606,9 @@ describe("ShareFileModal", () => {
 
     render(withFinderState(<ShareFileModal />, CHOOSING));
 
-    // The expiry picker is the shared Radix `Select`: drive it entirely by
-    // keyboard (open the trigger, Enter on the option) — jsdom has no real
-    // pointer events, and Radix items select on Enter/Space.
-    const trigger = screen.getByLabelText(/link expires/i);
-    fireEvent.keyDown(trigger, { key: "Enter" });
-    fireEvent.keyDown(
-      await screen.findByRole("option", { name: /until i revoke it/i }),
-      { key: "Enter" },
-    );
+    expect(expiryChoices().getByRole("button", { name: "1 day" })).toHaveAttribute("aria-pressed", "true");
+    chooseExpiry("Never");
+    expect(expiryChoices().getByRole("button", { name: "Never" })).toHaveAttribute("aria-pressed", "true");
     confirmChooser();
 
     await screen.findByDisplayValue(/share\/never-tok#k=K/);
@@ -607,7 +617,7 @@ describe("ShareFileModal", () => {
       expect.objectContaining({ ttl: "never" }),
     );
     // A never-expiring link must not render a countdown line.
-    expect(screen.queryByText(/^Expires /)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Ends /)).not.toBeInTheDocument();
   });
 
   it("cancels a Finder request without minting when the chooser is dismissed", async () => {
@@ -644,14 +654,14 @@ describe("ShareFileModal", () => {
     expect(screen.getByText(/uploads a copy of this folder/i)).toBeInTheDocument();
     expect(screen.getByText(/copy is removed when the link expires/i)).toBeInTheDocument();
     expect(screen.getByText("6.77 MB")).toBeInTheDocument();
-    expect(screen.getByText(/view and download this folder/i)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Share folder link" })).toBeInTheDocument();
     // A copy is NOT a live link — that notice would be false here.
     expect(screen.queryByText(/always shows the current contents/i)).not.toBeInTheDocument();
   });
 
   it("words a Finder folder in a drive as a live folder link", () => {
     render(withFinderState(<ShareFileModal />, FINDER_DRIVE_FOLDER));
-    expect(screen.getByText(/view and download this folder/i)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Share folder link" })).toBeInTheDocument();
     expect(screen.getByText(/always shows the current contents/i)).toBeInTheDocument();
     expect(screen.queryByText(/uploads a copy of this folder/i)).not.toBeInTheDocument();
   });
@@ -717,7 +727,7 @@ describe("ShareFileModal", () => {
 
   it("promises neither a live link nor a copy when the placement is unknown", () => {
     render(withFinderState(<ShareFileModal />, FINDER_UNKNOWN_FOLDER));
-    expect(screen.getByText(/view and download this folder/i)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Share folder link" })).toBeInTheDocument();
     expect(screen.queryByText(/always shows the current contents/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/uploads a copy of this folder/i)).not.toBeInTheDocument();
   });
@@ -725,7 +735,7 @@ describe("ShareFileModal", () => {
   it("does not show the copy notice for a file", () => {
     render(withFinderState(<ShareFileModal />, CHOOSING));
     expect(screen.queryByText(/uploads a copy of this folder/i)).not.toBeInTheDocument();
-    expect(screen.getByText(/view and download this file/i)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Share link" })).toBeInTheDocument();
   });
 
   it("streams a folder copy's upload into the determinate bar", async () => {
@@ -777,6 +787,52 @@ describe("ShareFileModal", () => {
     confirmChooser();
 
     expect(await screen.findByText(message)).toBeInTheDocument();
+  });
+
+  it("names the Finder item, and shares it, when its click replaces an in-app share", async () => {
+    invokeMock.mockResolvedValue({
+      shareToken: "tok-b",
+      shareUrl: "https://drive.hippius.com/share/tok-b#k=B",
+      expiresAt: null,
+    });
+    existing.link = {
+      kind: "file",
+      state: "ready",
+      url: "https://drive.hippius.com/share/tok-a#k=A",
+      shareToken: "tok-a",
+      needsPassword: false,
+      isPrivate: false,
+      createdAt: "2026-12-01T10:00:00Z",
+      expiresAt: null,
+      count: 1,
+      manageRowIds: ["file:tok-a"],
+    };
+    try {
+      const store = createStore();
+      const file = { name: "doc.pdf", actualFileName: "doc.pdf", label: "Drive" };
+      store.set(shareModalFileAtom, { file, relativePath: "doc.pdf" } as unknown as ShareModalTarget);
+      render(
+        <Provider store={store}>
+          <ShareFileModal />
+        </Provider>,
+      );
+      expect(screen.getByTestId("existing-link")).toBeInTheDocument();
+
+      act(() => store.set(finderShareAtom, { ...CHOOSING, sizeBytes: 6_765_321 }));
+      expect(screen.queryByTestId("existing-link")).not.toBeInTheDocument();
+      expect(screen.queryByText("doc.pdf")).not.toBeInTheDocument();
+      expect(screen.getByTitle("big-movie.mov")).toBeInTheDocument();
+
+      confirmChooser();
+      await screen.findByDisplayValue(/tok-b/);
+      expect(invokeMock).toHaveBeenCalledWith(
+        "hcfs_finder_confirm_share",
+        expect.objectContaining({ requestId: "req-1" }),
+      );
+      expect(invokeMock).not.toHaveBeenCalledWith("hcfs_create_share", expect.anything());
+    } finally {
+      existing.link = null;
+    }
   });
 
   describe("a Finder click arriving while another share runs", () => {
@@ -834,7 +890,7 @@ describe("ShareFileModal", () => {
           expiresAt: null,
         });
       });
-      expect(screen.getByText(/^secure link$/i)).toBeInTheDocument();
+      expect(screen.getByRole("group", { name: "Secure link" })).toBeInTheDocument();
       expect(screen.getByText("b.txt")).toBeInTheDocument();
       expect(screen.queryByDisplayValue(/tok-a/)).not.toBeInTheDocument();
     });
@@ -844,7 +900,7 @@ describe("ShareFileModal", () => {
       await act(async () => {
         settle().reject({ kind: "Validation", message: "Share cancelled." });
       });
-      expect(screen.getByText(/^secure link$/i)).toBeInTheDocument();
+      expect(screen.getByRole("group", { name: "Secure link" })).toBeInTheDocument();
       expect(screen.queryByText(/couldn.?t create share link/i)).not.toBeInTheDocument();
     });
   });
@@ -863,11 +919,71 @@ describe("ShareFileModal", () => {
 
     await screen.findByDisplayValue(/tok-rev/);
 
-    fireEvent.click(screen.getByRole("button", { name: /revoke/i }));
+    // Revoke asks first: nothing is revoked until the question is answered.
+    fireEvent.click(screen.getByRole("button", { name: /revoke share/i }));
+    expect(screen.getByText("Revoke this link?")).toBeInTheDocument();
+    expect(invokeMock).not.toHaveBeenCalledWith("hcfs_revoke_share", expect.anything());
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByText("Revoke this link?")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: /revoke share/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Revoke link" }));
 
     await waitFor(() => {
       expect(invokeMock).toHaveBeenCalledWith("hcfs_revoke_share", { shareToken: "tok-rev" });
     });
+  });
+
+  it("offers a copy button on the password field of the create form", async () => {
+    const { writeText } = installClipboard();
+    invokeMock.mockImplementation((cmd: string) =>
+      cmd === "hcfs_generate_share_password" ? Promise.resolve("generated-one-here") : Promise.resolve(undefined),
+    );
+    render(withProvider(<ShareFileModal />, { name: "doc.pdf", actualFileName: "doc.pdf", label: "Drive" }));
+    fireEvent.click(await screen.findByRole("switch", { name: "Require a password" }));
+    // The generated default fills the field first; then the sender types their own.
+    const field = await screen.findByDisplayValue("generated-one-here");
+    fireEvent.change(field, { target: { value: "plum-otter-41" } });
+    fireEvent.click(screen.getByRole("button", { name: "Copy password" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith("plum-otter-41"));
+  });
+
+  it("says the new link was copied on its button, not over the dialog", async () => {
+    invokeMock.mockResolvedValueOnce({
+      shareToken: "tok-auto",
+      shareUrl: "https://drive.hippius.com/share/tok-auto#k=K",
+      expiresAt: null,
+    });
+    installClipboard();
+    vi.mocked(toast.success).mockClear();
+    render(withProvider(<ShareFileModal />, { name: "doc.pdf", actualFileName: "doc.pdf", label: "Drive" }));
+    confirmChooser();
+    await screen.findByDisplayValue(/tok-auto/);
+    expect(await screen.findByText("Link copied to clipboard")).toHaveAttribute("role", "status");
+    expect(screen.getByRole("button", { name: "Copy link" })).toHaveAttribute("title", "Copied!");
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it("ticks the copy button only once the link is on the clipboard", async () => {
+    invokeMock.mockResolvedValueOnce({
+      shareToken: "tok-copy",
+      shareUrl: "https://drive.hippius.com/share/tok-copy#k=K",
+      expiresAt: null,
+    });
+    const { writeText } = installClipboard();
+    // The copy made with the link can be refused too.
+    writeText.mockRejectedValueOnce(new Error("denied"));
+    render(withProvider(<ShareFileModal />, { name: "doc.pdf", actualFileName: "doc.pdf", label: "Drive" }));
+    confirmChooser();
+    await screen.findByDisplayValue(/tok-copy/);
+    const button = screen.getByRole("button", { name: "Copy link" });
+    expect(button).not.toHaveAttribute("title", "Copied!");
+
+    writeText.mockRejectedValueOnce(new Error("denied"));
+    await act(async () => void fireEvent.click(button));
+    expect(button).not.toHaveAttribute("title", "Copied!");
+    await act(async () => void fireEvent.click(button));
+    expect(button).toHaveAttribute("title", "Copied!");
   });
 
   it("mints a cloud-only file through hcfs_create_remote_share, not the local command", async () => {
@@ -916,22 +1032,22 @@ describe("ShareFileModal", () => {
       expiresAt: null,
     };
 
-    it("opens the Link-expires dropdown for a folder target", async () => {
-      // Field report (2026-08-27, old zip-era build): the expiry dropdown did
-      // not open when sharing a FOLDER. The #128 shared-Select rewrite fixed
-      // the underlying paint-behind (its content portals above FramedDialog);
-      // this pins that a folder target's chooser actually opens the picker
-      // and renders its options, so the folder path can't regress separately
-      // from the file path again.
+    it("offers every expiry for a folder, and mints with the one picked", async () => {
+      // A field report had the expiry picker dead for a FOLDER only: pin that
+      // the folder path offers the same choices as the file path and uses them.
+      invokeMock.mockResolvedValueOnce(FOLDER_LINK);
       render(withProvider(<ShareFileModal />, FOLDER));
-      const trigger = screen.getByLabelText(/link expires/i);
-      fireEvent.keyDown(trigger, { key: "Enter" });
-      expect(
-        await screen.findByRole("option", { name: /until i revoke it/i }),
-      ).toBeInTheDocument();
-      expect(
-        screen.getByRole("option", { name: /24 hours/i }),
-      ).toBeInTheDocument();
+      expect(expiryChoices().getAllByRole("button").map((b) => b.textContent)).toEqual([
+        "Never",
+        "1 day",
+        "7 days",
+        "30 days",
+      ]);
+      chooseExpiry("7 days");
+      confirmChooser();
+      await waitFor(() =>
+        expect(invokeMock).toHaveBeenCalledWith("hcfs_create_folder_share", expect.objectContaining({ ttl: "7d" })),
+      );
     });
 
     it("mints a folder through hcfs_create_folder_share, not the file command", async () => {
@@ -955,7 +1071,7 @@ describe("ShareFileModal", () => {
     it("opens straight on the chooser with the live-link notice — no preflight", async () => {
       render(withProvider(<ShareFileModal />, FOLDER));
 
-      expect(screen.getByText(/^secure link$/i)).toBeInTheDocument();
+      expect(screen.getByRole("group", { name: "Secure link" })).toBeInTheDocument();
       // The link is LIVE: the sender must be told later changes are visible.
       expect(
         screen.getByText(/the link always shows the current contents/i),
@@ -1088,7 +1204,7 @@ describe("ShareFileModal chat previews", () => {
     render(withProvider(<ShareFileModal />, SCREENSHOT));
 
     await screen.findByRole("switch", { name: "Show a preview in chats" });
-    fireEvent.click(screen.getByRole("button", { name: "Password protected" }));
+    fireEvent.click(passwordSwitch());
     await waitFor(() => expect(screen.queryByRole("switch", { name: "Show a preview in chats" })).toBeNull());
     await waitFor(() => expect(screen.getByRole("button", { name: /create share link/i })).toBeEnabled());
 
@@ -1255,7 +1371,7 @@ describe("ShareFileModal link switches", () => {
     );
     render(withProvider(<ShareFileModal />, RECORDING));
     await screen.findByRole("switch", { name: "Comments" });
-    fireEvent.click(screen.getByRole("button", { name: "Password protected" }));
+    fireEvent.click(passwordSwitch());
     await waitFor(() => expect(screen.queryByRole("switch", { name: "Comments" })).toBeNull());
     expect(screen.getByText(PASSWORD_NO_COMMENTS)).toBeInTheDocument();
     expect(screen.getByRole("switch", { name: "Insights" })).toBeInTheDocument();
@@ -1287,7 +1403,7 @@ describe("ShareFileModal link switches", () => {
       expect(screen.getByRole("switch", { name: "Comments" })).toHaveAttribute("aria-checked", "false"),
     );
     expect(getLinkMock).toHaveBeenCalledWith("share_get_link_settings", { shareToken: "tok-rec" });
-    expect(screen.getByRole("status")).toHaveTextContent(SWITCHES_NOT_ON);
+    expect(screen.getByText(SWITCHES_NOT_ON)).toHaveAttribute("role", "status");
   });
 
   it("on the free plan, starts every switch off and shows the upgrade prompt instead of turning one on", async () => {
@@ -1302,7 +1418,8 @@ describe("ShareFileModal link switches", () => {
 
     const insights = await screen.findByRole("switch", { name: "Insights" });
     expect(insights).toHaveAttribute("aria-checked", "false");
-    expect(screen.getByText("Count views and watch time. On paid Drive plans.")).toBeInTheDocument();
+    expect(screen.getAllByText(PAID)).toHaveLength(3);
+    expect(screen.getByText(SWITCHES_NOTE_LOCKED)).toBeInTheDocument();
     expect(screen.queryByText(LOCKED_PROMPT)).toBeNull();
 
     fireEvent.click(insights);
@@ -1467,6 +1584,17 @@ describe("ShareFileModal on a file that already has a link", () => {
     expect(invokeMock).not.toHaveBeenCalled();
   });
 
+  it("says Copied only when the copy worked", async () => {
+    existing.link = READY;
+    copyExisting.mockResolvedValueOnce(false);
+    render(withProvider(<ShareFileModal />, FILE));
+    await act(async () => void fireEvent.click(screen.getAllByRole("button", { name: "Copy link" })[1]));
+    expect(screen.queryByText("Copied")).toBeNull();
+    copyExisting.mockResolvedValueOnce(true);
+    await act(async () => void fireEvent.click(screen.getAllByRole("button", { name: "Copy link" })[1]));
+    expect(screen.getByText("Copied")).toBeInTheDocument();
+  });
+
   it("shows the full link only when asked", () => {
     existing.link = READY;
     render(withProvider(<ShareFileModal />, FILE));
@@ -1538,17 +1666,12 @@ describe("ShareFileModal secure link section", () => {
     installClipboard();
   });
 
-  function chooseExpiry(name: RegExp) {
-    fireEvent.keyDown(screen.getByLabelText(/link expires/i), { key: "Enter" });
-    return screen.findByRole("option", { name }).then((option) => fireEvent.keyDown(option, { key: "Enter" }));
-  }
-
   it("groups access, password and expiry in one Secure link section", async () => {
     render(withProvider(<ShareFileModal />, DOC));
     const section = screen.getByRole("group", { name: "Secure link" });
-    expect(within(section).getByRole("group", { name: "Share access" })).toBeInTheDocument();
-    expect(within(section).getByLabelText(/link expires/i)).toBeInTheDocument();
-    fireEvent.click(within(section).getByRole("button", { name: "Password protected" }));
+    expect(within(section).getByRole("group", { name: "Link expires" })).toBeInTheDocument();
+    expect(within(section).queryByLabelText("Password")).toBeNull();
+    fireEvent.click(within(section).getByRole("switch", { name: "Require a password" }));
     expect(within(section).getByLabelText("Password")).toBeInTheDocument();
     expect(screen.queryByText("General access")).toBeNull();
   });
@@ -1603,25 +1726,23 @@ describe("ShareFileModal secure link section", () => {
     confirmChooser();
     await screen.findByDisplayValue(/tok-doc#k=KEY/);
 
-    const section = screen.getByRole("group", { name: "Secure link" });
-    // Expiry is a date, not a switch: no On or Off beside it.
-    expect(within(section).getByTestId("rule-expiry")).toHaveTextContent(/2099/);
-    expect(within(section).getByTestId("rule-expiry")).not.toHaveTextContent(/\b(On|Off)\b/);
+    expect(screen.getByTestId("link-expiry-ends")).toHaveTextContent(/^Ends .*2099/);
+    expect(expiryChoices().getByRole("button", { name: "1 day" })).toHaveAttribute("aria-pressed", "true");
+    // It is a row of its own here, never a rule card as well.
+    expect(screen.queryByTestId("rule-expiry")).toBeNull();
 
     invokeMock.mockResolvedValueOnce(null);
-    await openRule("expiry");
-    await chooseExpiry(/until i revoke it/i);
+    chooseExpiry("Never");
     await waitFor(() =>
       expect(invokeMock).toHaveBeenCalledWith("hcfs_update_share_expiry", { shareToken: "tok-doc", ttl: "never" }),
     );
-    fireEvent.click(screen.getByRole("button", { name: "Back" }));
-    expect(await within(section).findByTestId("rule-expiry")).toHaveTextContent("Never");
-    await openRule("expiry");
+    await waitFor(() => expect(screen.queryByTestId("link-expiry-ends")).toBeNull());
+    await waitFor(() => expect(expiryChoices().getByRole("button", { name: "7 days" })).toBeEnabled());
 
     invokeMock.mockRejectedValueOnce(new Error("This link is no longer active."));
-    await chooseExpiry(/7 days/i);
+    chooseExpiry("7 days");
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(expect.stringContaining("no longer active")));
-    expect(screen.getByLabelText(/link expires/i)).toHaveTextContent(/until i revoke it/i);
+    expect(expiryChoices().getByRole("button", { name: "Never" })).toHaveAttribute("aria-pressed", "true");
   });
 
   it("changes a folder link's expiry with the folder command", async () => {
@@ -1632,8 +1753,7 @@ describe("ShareFileModal secure link section", () => {
     await screen.findByDisplayValue(/tok-doc#k=KEY/);
 
     invokeMock.mockResolvedValueOnce("2099-02-01T00:00:00Z");
-    await openRule("expiry");
-    await chooseExpiry(/30 days/i);
+    chooseExpiry("30 days");
     await waitFor(() =>
       expect(invokeMock).toHaveBeenCalledWith("hcfs_update_folder_share_expiry", { shareToken: "tok-folder", ttl: "30d" }),
     );

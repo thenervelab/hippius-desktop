@@ -28,18 +28,16 @@ export const SAVE_TO_LIST_LABEL = "Save to my NDAs";
 export const MANAGE_LABEL = "Manage saved NDAs";
 
 export const QUIET_BUTTON = cn(
-  "inline-flex items-center gap-1 rounded text-xs font-medium text-grey-30 hover:text-grey-10",
-  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-50 disabled:opacity-50",
-  "dark:text-grey-dark-700 dark:hover:text-white",
+  "inline-flex items-center gap-1 rounded text-xs font-medium text-drive-text-body hover:text-drive-text",
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent disabled:opacity-50",
 );
 const MENU_ITEM = cn(
-  "cursor-pointer rounded-md px-2 py-1.5 text-xs text-grey-10 outline-none",
-  "hover:bg-grey-90 focus:bg-grey-90 dark:text-white dark:hover:bg-white/5 dark:focus:bg-white/5",
+  "cursor-pointer rounded-md px-2 py-1.5 text-xs text-drive-text outline-none",
+  "hover:bg-drive-method-hover focus:bg-drive-method-hover",
 );
 const INPUT = cn(
   "h-7 min-w-0 flex-1 rounded-md border px-2 text-xs outline-none",
-  "border-grey-80 bg-white text-grey-10 focus:border-primary-50",
-  "dark:border-[#494949] dark:bg-[#1f1f1f] dark:text-grey-dark-800",
+  "border-drive-border bg-drive-surface text-drive-text focus:border-drive-accent",
 );
 
 /** Rust's sentence for a refusal it worded, else a line naming what failed. */
@@ -134,7 +132,7 @@ export function SavedNdaPicker({
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="start"
-        className="z-[70] w-[260px] max-w-[calc(100vw-2rem)] rounded-lg border border-grey-80 bg-white p-1 dark:border-black-300 dark:bg-black-500"
+        className="z-[70] w-[260px] max-w-[calc(100vw-2rem)] rounded-lg border border-drive-border bg-drive-overlay p-1 shadow-popover"
       >
         <div className="max-h-[200px] overflow-y-auto">
           {ndas.map((n) => (
@@ -145,7 +143,7 @@ export function SavedNdaPicker({
             </DropdownMenuItem>
           ))}
         </div>
-        <DropdownMenuSeparator className="my-1 h-px bg-grey-80 dark:bg-black-300" />
+        <DropdownMenuSeparator className="my-1 h-px bg-drive-border" />
         <DropdownMenuItem className={MENU_ITEM} onSelect={onManage}>
           {MANAGE_LABEL}
         </DropdownMenuItem>
@@ -224,14 +222,14 @@ function ManagedRow({ nda, store }: { nda: SavedNda; store: SavedNdasStore }) {
 
   return (
     <li className="flex min-w-0 items-center gap-3 py-1.5">
-      <span className="min-w-0 flex-1 truncate text-xs text-grey-10 dark:text-white" title={nda.title}>
+      <span className="min-w-0 flex-1 truncate text-xs text-drive-text" title={nda.title}>
         {mode === "deleting" ? `Delete "${nda.title}"?` : nda.title}
       </span>
       {mode === "deleting" ? (
         <>
           <button
             type="button"
-            className={cn(QUIET_BUTTON, "text-error-50 hover:text-error-50 dark:text-error-70 dark:hover:text-error-70")}
+            className={cn(QUIET_BUTTON, "text-drive-danger hover:text-drive-danger")}
             disabled={busy}
             onClick={() => void remove()}
           >
@@ -276,15 +274,15 @@ export function SavedNdasManager({ store, onDone }: { store: SavedNdasStore; onD
   return (
     <div className="flex flex-col gap-1" data-testid="saved-ndas-manager">
       <div className="flex items-center justify-between gap-3">
-        <p className="text-xs font-medium text-grey-30 dark:text-grey-dark-700">Saved NDAs</p>
+        <p className="text-xs font-medium text-drive-text-body">Saved NDAs</p>
         <button type="button" className={QUIET_BUTTON} onClick={onDone}>
           Done
         </button>
       </div>
       {store.ndas.length === 0 ? (
-        <p className="py-1.5 text-xs text-grey-50 dark:text-grey-dark-600">No saved NDAs</p>
+        <p className="py-1.5 text-xs text-drive-text-muted">No saved NDAs</p>
       ) : (
-        <ul className="max-h-[220px] divide-y divide-grey-80 overflow-y-auto dark:divide-[#494949]">
+        <ul className="max-h-[220px] divide-y divide-drive-border overflow-y-auto">
           {store.ndas.map((n) => (
             <ManagedRow key={n.id} nda={n} store={store} />
           ))}

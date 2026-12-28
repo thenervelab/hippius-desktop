@@ -168,9 +168,9 @@ export function RowConfirm({
       {leading}
       <div className="min-w-0 flex-1 basis-[150px] overflow-hidden">
         {title}
-        <p className="break-words text-xs text-grey-10 [overflow-wrap:anywhere] dark:text-white">{question}</p>
+        <p className="break-words text-xs text-drive-text [overflow-wrap:anywhere]">{question}</p>
         {detail ? (
-          <p className="mt-0.5 break-words text-xs text-grey-50 [overflow-wrap:anywhere] dark:text-grey-dark-600">
+          <p className="mt-0.5 break-words text-xs text-drive-text-muted [overflow-wrap:anywhere]">
             {detail}
           </p>
         ) : null}
@@ -179,16 +179,16 @@ export function RowConfirm({
         <Button
           ref={confirmRef}
           type="button"
-          variant={destructive ? "destructive" : "primary"}
+          variant={destructive ? "destructiveSolid" : "primary"}
           size="auto"
           onClick={onConfirm}
-          className={cn("h-8 shrink-0 rounded-[6px] px-3 text-xs font-medium", destructive && "text-white")}
+          className="h-8 shrink-0 rounded-[6px] px-3 text-xs font-medium"
         >
           {confirmLabel}
         </Button>
         <Button
           type="button"
-          variant="defaultStable"
+          variant="secondary"
           size="auto"
           onClick={onCancel}
           className="h-8 shrink-0 rounded-[6px] px-3 text-xs font-medium"

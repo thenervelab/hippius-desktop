@@ -60,7 +60,7 @@ export function tabIndexForKey(key: string, index: number, count: number): numbe
   }
 }
 
-const FOCUS_RING = "outline-none focus-visible:ring-2 focus-visible:ring-primary-50/40";
+const FOCUS_RING = "outline-none focus-visible:ring-2 focus-visible:ring-drive-accent/40";
 
 const TabList: React.FC<TabListProps> = ({
   tabs,
@@ -89,7 +89,7 @@ const TabList: React.FC<TabListProps> = ({
       role={accessible ? "tablist" : undefined}
       aria-label={accessible ? ariaLabel : undefined}
       className={cn(
-        "inline-flex rounded-[6px] bg-[#ebebeb] p-1 dark:bg-black-900",
+        "inline-flex items-center rounded-lg border border-drive-border bg-drive-shell p-1",
         gap,
         className,
       )}

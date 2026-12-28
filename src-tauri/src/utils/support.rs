@@ -66,7 +66,7 @@ fn upload_error_from_http(status: u16, body: String) -> AppError {
     match status {
         413 => return AppError::Validation(UPLOAD_TOO_LARGE.into()),
         429 => return AppError::Validation(UPLOAD_TOO_MANY.into()),
-        500..=599 => return AppError::Other(UPLOAD_SERVER_FAILED.into()),
+        500..=599 => return AppError::ServiceUnavailable(UPLOAD_SERVER_FAILED.into()),
         _ => {}
     }
     match support_error_from_http(status, body) {
@@ -286,59 +286,31 @@ pub struct TicketAttachment {
     pub uploaded_at: String,
 }
 
+/// Upload a file the user picked with `pick_ticket_attachment`, by the
+/// token that command returned. The webview never names a path: a path from
+/// it could be any file the app can read, sent off this machine on the
+/// account's own ticket.
 #[tauri::command]
 pub async fn upload_ticket_attachment(
     state: tauri::State<'_, crate::app_state::AppState>,
     account_id: crate::app_state::SessionAccount,
     ticket_id: String,
     message_id: String,
-    file_path: String,
-    filename: Option<String>,
+    attachment: String,
 ) -> Result<TicketAttachment, AppError> {
     info!(ticket_id = %ticket_id, message_id = %message_id, "Uploading ticket attachment");
 
-    // Read file from disk; the multipart/auth wiring is shared (see
+    let picks = &state.ticket_attachments;
+    let (path, file_name) = picks.resolve(&attachment, &account_id, std::time::Instant::now())?;
+    // Checked again on read: the file may have been swapped or grown since it
+    // was picked. The multipart/auth wiring is shared (see
     // `upload_attachment_bytes`) with the log-bundle command.
-    let path = std::path::Path::new(&file_path);
-
-    // `to_string_lossy` (not `to_str().unwrap_or("attachment")`) so a non-UTF-8
-    // final path component (legal on macOS/Linux) degrades to a recognizable
-    // lossy name keeping the extension, instead of collapsing every such file to
-    // the generic "attachment".
-    let file_name = filename.unwrap_or_else(|| {
-        path.file_name()
-            .map_or_else(|| "attachment".to_string(), |n| n.to_string_lossy().into_owned())
-    });
-
-    let (file_bytes, file_name) = read_attachment_for_upload(path, file_name).await?;
-    upload_attachment_bytes(&state, &account_id, &ticket_id, &message_id, file_bytes, file_name).await
-}
-
-/// Read a file to attach, within its cap: a photo over the 1 MB limit comes
-/// back smaller, as JPEG, under a `.jpg` name; any other file over it is
-/// refused with one plain line ([`crate::utils::ticket_attachment_size`]).
-/// The read stops one byte past the cap, so a file that grows mid-read is
-/// refused rather than read whole.
-async fn read_attachment_for_upload(path: &std::path::Path, file_name: String) -> Result<(Vec<u8>, String), AppError> {
-    use crate::utils::ticket_attachment_size::{check_size, prepare, size_cap};
-    use tokio::io::AsyncReadExt;
-    let meta = tokio::fs::metadata(path)
-        .await
-        .map_err(|e| AppError::Other(format!("Failed to read attachment file: {e}")))?;
-    check_size(&file_name, meta.len())?;
-    let cap = size_cap(&file_name);
-    let file = tokio::fs::File::open(path)
-        .await
-        .map_err(|e| AppError::Other(format!("Failed to read attachment file: {e}")))?;
-    let mut bytes = Vec::with_capacity(usize::try_from(meta.len().min(cap)).unwrap_or(0));
-    file.take(cap + 1)
-        .read_to_end(&mut bytes)
-        .await
-        .map_err(|e| AppError::Other(format!("Failed to read attachment file: {e}")))?;
-    check_size(&file_name, bytes.len() as u64)?;
-    tokio::task::spawn_blocking(move || prepare(bytes, &file_name))
-        .await
-        .map_err(|e| AppError::Other(format!("Failed to prepare attachment: {e}")))?
+    // A photo over the limit comes back smaller, as JPEG, under a `.jpg` name.
+    let file = crate::utils::ticket_attachment::read_attachment(&path, &file_name).await?;
+    let uploaded = upload_attachment_bytes(&state, &account_id, &ticket_id, &message_id, file.bytes, file.name).await?;
+    // Kept until now so a failed upload can be retried with the same pick.
+    picks.forget(&attachment);
+    Ok(uploaded)
 }
 
 /// Shared core for uploading attachment bytes to a ticket message.
@@ -398,7 +370,7 @@ pub(crate) async fn upload_attachment_bytes(
         .await
         .map_err(|e| {
             tracing::warn!(error = %e, "Ticket attachment upload got no answer");
-            AppError::Other(UPLOAD_NOT_SENT.into())
+            AppError::ServiceUnavailable(UPLOAD_NOT_SENT.into())
         })?;
 
     if !resp.status().is_success() {
@@ -539,35 +511,9 @@ mod tests {
         assert!(matches!(&err, AppError::Validation(m) if m == UPLOAD_TOO_MANY), "{err:?}");
         for status in [500, 502, 503, 504] {
             let err = upload_error_from_http(status, "<html><body>Bad Gateway</body></html>".into());
-            assert!(matches!(&err, AppError::Other(m) if m == UPLOAD_SERVER_FAILED), "{err:?}");
+            assert!(matches!(&err, AppError::ServiceUnavailable(m) if m == UPLOAD_SERVER_FAILED), "{err:?}");
             assert!(!err.to_string().contains('<'));
         }
-    }
-
-    #[tokio::test]
-    async fn an_attachment_is_read_within_its_cap_and_a_large_photo_made_smaller() {
-        use crate::utils::ticket_attachment_size::test_pictures::{jpeg, noisy};
-        use crate::utils::ticket_attachment_size::{MAX_ATTACHMENT_BYTES, PHOTO_TARGET_BYTES};
-        let dir = tempfile::tempdir().expect("tempdir");
-
-        let photo = dir.path().join("LARGE-PHOTO.JPG");
-        std::fs::write(&photo, jpeg(&noisy(1600, 1000), 95)).unwrap();
-        assert!(std::fs::metadata(&photo).unwrap().len() > MAX_ATTACHMENT_BYTES);
-        let (bytes, name) = read_attachment_for_upload(&photo, "LARGE-PHOTO.JPG".into()).await.expect("made smaller");
-        assert_eq!(name, "LARGE-PHOTO.jpg");
-        assert!(bytes.len() as u64 <= PHOTO_TARGET_BYTES);
-
-        let small = dir.path().join("notes.txt");
-        std::fs::write(&small, b"hello").unwrap();
-        let (bytes, name) = read_attachment_for_upload(&small, "notes.txt".into()).await.unwrap();
-        assert_eq!((bytes.as_slice(), name.as_str()), (b"hello".as_slice(), "notes.txt"));
-
-        let big = dir.path().join("big.pdf");
-        std::fs::File::create(&big).unwrap().set_len(MAX_ATTACHMENT_BYTES + 1).unwrap();
-        assert!(matches!(
-            read_attachment_for_upload(&big, "big.pdf".into()).await,
-            Err(AppError::Validation(m)) if m.contains("over 1 MB")
-        ));
     }
 
     #[test]

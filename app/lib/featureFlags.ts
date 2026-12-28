@@ -15,29 +15,9 @@
 // production through a hunk nobody read.
 
 /**
- * Switch the home-page Credit Usage chart and the Total Credit Used
- * tile between the wallet-wide marketplace credits source (`false`,
- * default — covers drive + S3 + every other product) and the
- * drive-scoped source backed by `/user-credits-by-storage-history`
- * (`true` — matches the Storage Usage chart and Total Storage Used
- * tile, both already drive-scoped).
- *
- * Off in this release because the indexer event stream still reports
- * subscription-driven charges that aren't fully attributable to drive
- * usage; an explanatory `<InfoTooltip>` next to the chart title makes
- * the wallet-wide scope visible to users while the gate is off.
- *
- * Flip to `true` when the next release wants to surface drive-only
- * usage. The Rust `get_drive_credits_chart` / `get_drive_credits_total`
- * IPCs and the `useDriveCreditsTotal` FE hook stay live so the flip
- * needs no other code changes.
- */
-export const DRIVE_SCOPED_CREDITS_ENABLED = true;
-
-/**
  * VPN feature. When `false`, every VPN UI surface is hidden:
  *   - the top-bar VPN menu/button (`TopBarActions`),
- *   - the "VPN Settings" item in the settings sidebar (`SettingsSidebar`),
+ *   - the "VPN" item in the settings sidebar (`SettingsSidebar`),
  *   - the VPN section on the settings page (`app/(pages)/settings/page.tsx`).
  *
  * No VPN code is deleted — all components, atoms and styles remain under
@@ -79,12 +59,11 @@ export const VM_VPN_ENABLED = false;
 /**
  * Shared drives (cross-account team drives). When `false`, every shared-drive
  * UI surface is hidden:
- *   - the "Share drive…" item in both LocalFoldersSection menus (the row's
+ *   - the "Share drive" item in both LocalFoldersSection menus (the row's
  *     3-dot `TableActionMenu` and the right-click `FolderCardContextMenu`),
  *   - `ShareDriveModal` (mounted in `app/(pages)/layout.tsx` beside
  *     `ShareFileModal` — renders nothing while the flag is off),
- *   - the "Shared with me" section in `MultiFolderSyncManager` (settings)
- *     and `DriveOnboarding` (files page),
+ *   - the "Shared with me" rows of the Shared page,
  *   - the cosmetic owner badge on member rows in `LocalFoldersSection`.
  *
  * Deliberately NOT flag-gated: the member-row menu protections
@@ -130,7 +109,7 @@ export const SHARED_DRIVES_ENABLED = true;
  * Folder collaboration: share ONE folder of a drive as Viewer or Editor, by
  * link or by email, and let an Editor holder write inside it.
  *
- * Built against HCFS #475, documented in one place: the module doc of
+ * The rules are described in the module doc of
  * `src-tauri/src/shared_drives/folder_roles.rs`. Inside this flag nothing is
  * hidden on a server capability: "Share folder" is always offered to owners
  * and drive Managers, and whatever the server refuses (folder invites off,
@@ -138,10 +117,7 @@ export const SHARED_DRIVES_ENABLED = true;
  * its own when the server turns it on. With the flag off, folder sharing
  * stays the read-only, capability-gated version.
  *
- * **On everywhere**, production included. It was held to staging until #475
- * merged; #475 is merged and deployed with folder-grant writes on, and the
- * console ships folder sharing in production, so the two apps offer the
- * same thing.
+ * On in every build, as in the web app.
  */
 export const FOLDER_ROLES_ENABLED = true;
 

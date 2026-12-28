@@ -80,10 +80,10 @@ export default function RoomHeader({ client, room, summary, searchQuery, onSearc
     setRightPanel(detailsOpen ? null : { kind: "details", roomId: room.roomId });
 
   const iconButton =
-    "size-8 text-grey-60 hover:text-grey-10 dark:text-grey-dark-700 dark:hover:text-grey-light-100";
+    "size-8 text-drive-text-muted hover:text-drive-text";
 
   return (
-    <header className="flex h-12 shrink-0 items-center gap-2 border-b border-grey-80 px-3 dark:border-black-300">
+    <header className="flex h-12 shrink-0 items-center gap-2 border-b border-drive-border px-3">
       <Button
         variant="ghost"
         size="icon"
@@ -104,21 +104,21 @@ export default function RoomHeader({ client, room, summary, searchQuery, onSearc
             presence={presenceOf(summary.dmUserId).state}
           />
         ) : summary.isPublic ? (
-          <Hash className="size-4 shrink-0 text-grey-60 dark:text-grey-dark-700" aria-hidden />
+          <Hash className="size-4 shrink-0 text-drive-text-muted" aria-hidden />
         ) : (
-          <Lock className="size-4 shrink-0 text-grey-60 dark:text-grey-dark-700" aria-hidden />
+          <Lock className="size-4 shrink-0 text-drive-text-muted" aria-hidden />
         )}
         <div className="min-w-0">
           <button
             type="button"
             onClick={toggleDetails}
-            className="block max-w-full truncate text-left text-sm font-semibold text-grey-10 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-primary-50 dark:text-grey-light-100 dark:focus-visible:ring-primary-40"
+            className="block max-w-full truncate text-left text-sm font-semibold text-drive-text outline-none hover:underline focus-visible:ring-2 focus-visible:ring-drive-accent"
             aria-label={`${summary.kind === "dm" ? "" : "#"}${summary.name}, open details`}
           >
             {summary.name}
           </button>
           {summary.kind === "dm" && summary.dmUserId ? (
-            <p className="truncate text-[11px] leading-tight text-grey-60 dark:text-grey-dark-700">
+            <p className="truncate text-[11px] leading-tight text-drive-text-muted">
               {presenceLabel(presenceOf(summary.dmUserId))}
             </p>
           ) : editingTopic ? (
@@ -130,7 +130,7 @@ export default function RoomHeader({ client, room, summary, searchQuery, onSearc
               onKeyDown={onTopicKeyDown}
               maxLength={250}
               aria-label="Channel topic"
-              className="w-full max-w-md bg-transparent text-[11px] leading-tight text-grey-10 outline-none placeholder:text-grey-60 dark:text-grey-light-100 dark:placeholder:text-grey-dark-700"
+              className="w-full max-w-md bg-transparent text-[11px] leading-tight text-drive-text outline-none placeholder:text-drive-text-muted"
               placeholder="Add a topic"
             />
           ) : (
@@ -140,8 +140,8 @@ export default function RoomHeader({ client, room, summary, searchQuery, onSearc
               onClick={() => setEditingTopic(true)}
               title={editable ? "Edit topic" : undefined}
               className={cn(
-                "block max-w-full truncate text-left text-[11px] leading-tight text-grey-60 outline-none dark:text-grey-dark-700",
-                editable && "hover:text-grey-10 hover:underline focus-visible:ring-2 focus-visible:ring-primary-50 dark:hover:text-grey-light-100 dark:focus-visible:ring-primary-40",
+                "block max-w-full truncate text-left text-[11px] leading-tight text-drive-text-muted outline-none",
+                editable && "hover:text-drive-text hover:underline focus-visible:ring-2 focus-visible:ring-drive-accent",
                 !editable && "cursor-default",
               )}
             >
@@ -152,8 +152,8 @@ export default function RoomHeader({ client, room, summary, searchQuery, onSearc
       </div>
 
       {searchQuery !== null ? (
-        <div className="flex h-8 w-64 max-w-[45%] items-center gap-1 rounded-md border border-grey-80 bg-white px-2 dark:border-black-300 dark:bg-black-300">
-          <Search className="size-3.5 shrink-0 text-grey-60 dark:text-grey-dark-700" aria-hidden />
+        <div className="flex h-8 w-64 max-w-[45%] items-center gap-1 rounded-md border border-drive-border bg-drive-surface px-2">
+          <Search className="size-3.5 shrink-0 text-drive-text-muted" aria-hidden />
           <input
             autoFocus
             value={searchQuery}
@@ -163,13 +163,13 @@ export default function RoomHeader({ client, room, summary, searchQuery, onSearc
             }}
             placeholder="Search in this conversation"
             aria-label="Search in this conversation"
-            className="min-w-0 flex-1 bg-transparent text-xs text-grey-10 outline-none placeholder:text-grey-60 dark:text-grey-light-100 dark:placeholder:text-grey-dark-700"
+            className="min-w-0 flex-1 bg-transparent text-xs text-drive-text outline-none placeholder:text-drive-text-muted"
           />
           <button
             type="button"
             onClick={() => onSearchChange(null)}
             aria-label="Close search"
-            className="text-grey-60 hover:text-grey-10 dark:text-grey-dark-700 dark:hover:text-grey-light-100"
+            className="text-drive-text-muted hover:text-drive-text"
           >
             <X className="size-3.5" aria-hidden />
           </button>
@@ -192,10 +192,10 @@ export default function RoomHeader({ client, room, summary, searchQuery, onSearc
           onClick={toggleDetails}
           aria-label={`${summary.memberCount} members, open member list`}
           className={cn(
-            "inline-flex h-8 items-center gap-1 rounded-md px-2 text-xs outline-none transition-colors focus-visible:ring-2 focus-visible:ring-primary-50 dark:focus-visible:ring-primary-40",
+            "inline-flex h-8 items-center gap-1 rounded-md px-2 text-xs outline-none transition-colors focus-visible:ring-2 focus-visible:ring-drive-accent",
             detailsOpen
-              ? "bg-grey-90 text-grey-10 dark:bg-black-500 dark:text-grey-light-100"
-              : "text-grey-60 hover:bg-grey-90 hover:text-grey-10 dark:text-grey-dark-700 dark:hover:bg-black-500 dark:hover:text-grey-light-100",
+              ? "bg-drive-muted text-drive-text"
+              : "text-drive-text-muted hover:bg-drive-row-active hover:text-drive-text",
           )}
         >
           <Users className="size-4" aria-hidden />
@@ -214,7 +214,7 @@ export default function RoomHeader({ client, room, summary, searchQuery, onSearc
       <Button
         variant="ghost"
         size="icon"
-        className={cn(iconButton, detailsOpen && "bg-grey-90 text-grey-10 dark:bg-black-500 dark:text-grey-light-100")}
+        className={cn(iconButton, detailsOpen && "bg-drive-muted text-drive-text")}
         aria-label={detailsOpen ? "Close details" : "Open details"}
         aria-pressed={detailsOpen}
         onClick={toggleDetails}

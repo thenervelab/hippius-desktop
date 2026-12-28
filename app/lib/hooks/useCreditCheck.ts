@@ -95,11 +95,8 @@ export function useCreditCheck() {
         }
         return true;
       } catch (err) {
-        // A failed IPC is NOT the same as "not eligible". Conflating
-        // them previously showed the Insufficient Credits dialog on any
-        // network blip or hung request. Surface a generic error toast
-        // instead and let the action IPC's own `require_eligible` gate
-        // enforce the real answer if/when the user retries.
+        // A question that failed is not a "no": it must not open the
+        // Insufficient Credits dialog. The action asks Rust again itself.
         console.warn("[useCreditCheck] check_action_eligibility failed:", err);
         toast.error(
           "Couldn't verify your credit balance. Check your connection and try again.",

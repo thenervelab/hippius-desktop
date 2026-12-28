@@ -53,6 +53,12 @@ function context(over: { path: string; name: string; rowPath?: string } | null) 
   };
 }
 
+/** A file's row, with the picking every row has. */
+function Row(props: Omit<React.ComponentProps<typeof MoveTr>, "select">) {
+  const select = { file: props.file, toggle: () => {}, open: () => {}, selectable: true };
+  return <MoveTr {...props} select={select} />;
+}
+
 function table(children: React.ReactNode) {
   return render(
     <table>
@@ -74,21 +80,21 @@ describe("rows as drop targets", () => {
   it("maps every row to a folder: folders to themselves, files to the folder they are listed in", () => {
     table(
       <>
-        <MoveTr file={entry("Folder 1", true, "")} currentFolder="">
+        <Row file={entry("Folder 1", true, "")} currentFolder="">
           <td>Folder 1</td>
-        </MoveTr>
-        <MoveTr file={entry("Folder 1/notes.txt", false)} currentFolder="Folder 1">
+        </Row>
+        <Row file={entry("Folder 1/notes.txt", false)} currentFolder="Folder 1">
           <td>notes.txt</td>
-        </MoveTr>
-        <MoveTr file={entry("Folder 1/Sub", true, "Folder 1")} currentFolder="Folder 1">
+        </Row>
+        <Row file={entry("Folder 1/Sub", true, "Folder 1")} currentFolder="Folder 1">
           <td>Sub</td>
-        </MoveTr>
-        <MoveTr file={entry("Folder 1/Sub/Deep/inner.png", false)} currentFolder="Folder 1/Sub/Deep">
+        </Row>
+        <Row file={entry("Folder 1/Sub/Deep/inner.png", false)} currentFolder="Folder 1/Sub/Deep">
           <td>inner.png</td>
-        </MoveTr>
-        <MoveTr file={entry("top.txt", false)} currentFolder="">
+        </Row>
+        <Row file={entry("top.txt", false)} currentFolder="">
           <td>top.txt</td>
-        </MoveTr>
+        </Row>
       </>,
     );
     expect(dataFor("Folder 1")).toMatchObject({ path: "Folder 1", name: "Folder 1" });
@@ -122,24 +128,24 @@ describe("rows as drop targets", () => {
     mocks.move = context({ path: "Folder 1", name: "Folder 1", rowPath: "Folder 1/notes.txt" });
     table(
       <>
-        <MoveTr data-testid="folder1" file={entry("Folder 1", true, "")} currentFolder="">
+        <Row data-testid="folder1" file={entry("Folder 1", true, "")} currentFolder="">
           <td />
-        </MoveTr>
-        <MoveTr data-testid="notes" file={entry("Folder 1/notes.txt", false)} currentFolder="Folder 1">
+        </Row>
+        <Row data-testid="notes" file={entry("Folder 1/notes.txt", false)} currentFolder="Folder 1">
           <td />
-        </MoveTr>
-        <MoveTr data-testid="sub" file={entry("Folder 1/Sub", true, "Folder 1")} currentFolder="Folder 1">
+        </Row>
+        <Row data-testid="sub" file={entry("Folder 1/Sub", true, "Folder 1")} currentFolder="Folder 1">
           <td />
-        </MoveTr>
+        </Row>
         <MoveDropTr data-testid="sub-empty" folderPath="Folder 1/Sub">
           <td />
         </MoveDropTr>
-        <MoveTr data-testid="folder2" file={entry("Folder 2", true, "")} currentFolder="">
+        <Row data-testid="folder2" file={entry("Folder 2", true, "")} currentFolder="">
           <td />
-        </MoveTr>
-        <MoveTr data-testid="test" file={entry("Folder 2/test.pdf", false)} currentFolder="Folder 2">
+        </Row>
+        <Row data-testid="test" file={entry("Folder 2/test.pdf", false)} currentFolder="Folder 2">
           <td />
-        </MoveTr>
+        </Row>
       </>,
     );
     expect(screen.getByTestId("folder1").className).toMatch(/outline-primary-50/);
@@ -157,12 +163,12 @@ describe("rows as drop targets", () => {
     mocks.move = context({ path: "Folder 2", name: "Folder 2", rowPath: "Folder 2/other.pdf" });
     table(
       <>
-        <MoveTr data-testid="folder2" file={entry("Folder 2", true, "")} currentFolder="">
+        <Row data-testid="folder2" file={entry("Folder 2", true, "")} currentFolder="">
           <td />
-        </MoveTr>
-        <MoveTr data-testid="other" file={entry("Folder 2/other.pdf", false)} currentFolder="Folder 2">
+        </Row>
+        <Row data-testid="other" file={entry("Folder 2/other.pdf", false)} currentFolder="Folder 2">
           <td />
-        </MoveTr>
+        </Row>
       </>,
     );
     expect(screen.getByTestId("folder2").className).not.toMatch(/primary/);

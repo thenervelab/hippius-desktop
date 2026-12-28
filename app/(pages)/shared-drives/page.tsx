@@ -1,21 +1,17 @@
 "use client";
 
-import { FC, type ReactNode } from "react";
+import { FC } from "react";
 
 import DashboardTitleWrapper from "@/components/dashboard-title-wrapper";
 import { PAGE_INFO } from "@/components/dashboard-title-wrapper/pageInfo";
 import FeatureDisabledRedirect from "@/components/FeatureDisabledRedirect";
 import SharedDrivesView from "@/components/page-sections/shared-drives/SharedDrivesView";
 import SharedDriveOpenView from "@/components/page-sections/shared-drives/SharedDriveOpenView";
+import { SHARED_TITLE, SharedPageHead } from "@/components/page-sections/shared-drives/SharedPageFrame";
 import { isDriveOpenInUrl } from "@/components/page-sections/drive/driveTrail";
-import PageTop from "@/components/ui/page-top";
 import { SHARED_DRIVES_ENABLED } from "@/app/lib/featureFlags";
 import { useUrlParams } from "@/app/utils/hooks/useUrlParams";
 import { useOsDropTarget } from "@/app/lib/drive/useOsDropTarget";
-
-const SHARED_DRIVES_TITLE = "Shared Drives";
-
-const renderTop = (actions?: ReactNode) => <PageTop title={SHARED_DRIVES_TITLE} actions={actions} />;
 
 /**
  * `/shared-drives`: the drives this account shared and the ones shared with
@@ -37,9 +33,9 @@ const SharedDrivesPage: FC = () => {
   // The top bar names the page, with a drive open too, as on My Drive and
   // Starred; without it the bar kept the default "Welcome to Hippius Drive".
   return (
-    <DashboardTitleWrapper mainText={SHARED_DRIVES_TITLE} info={PAGE_INFO.sharedDrives}>
+    <DashboardTitleWrapper mainText={SHARED_TITLE} info={PAGE_INFO.sharedDrives}>
       <FeatureDisabledRedirect enabled={SHARED_DRIVES_ENABLED}>
-        {driveOpen && <SharedDriveOpenView header={renderTop()} />}
+        {driveOpen && <SharedDriveOpenView />}
         {/* The list stays mounted, hidden, while a drive is open, so coming
             back to it keeps the tab and page it was left on (and does not
             load from scratch). `contents` keeps the wrapper out of the
@@ -51,9 +47,9 @@ const SharedDrivesPage: FC = () => {
           className={driveOpen ? "hidden" : "contents"}
         >
           <SharedDrivesView
-            // Drawn by the view so "Share a drive" can sit in it and open the
+            // The head is drawn by the view so "Share a drive" can open the
             // view's own picker.
-            renderHeader={renderTop}
+            renderHeader={(actions) => <SharedPageHead tab="drives" actions={actions} />}
           />
         </div>
       </FeatureDisabledRedirect>

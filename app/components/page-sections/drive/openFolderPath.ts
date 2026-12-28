@@ -40,6 +40,19 @@ export function folderUrlForPath(
 }
 
 /**
+ * The rows of one synced drive's root. The Drive page reads every synced
+ * drive in one list, and two of them can each have a "Photos": a folder
+ * looked for by name has to be looked for in its own drive. `label` is null
+ * where the rows are already one drive's (a drive browsed from the server).
+ */
+export function rowsOfDrive(
+  rows: readonly FormattedUserFile[],
+  label: string | null,
+): readonly FormattedUserFile[] {
+  return label === null ? rows : rows.filter((row) => row.label === label);
+}
+
+/**
  * A folder to step into once the drive's rows have loaded ("Show in folder"
  * on a capture). `missedOn` is the listing it was last looked for in.
  */

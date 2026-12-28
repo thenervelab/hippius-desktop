@@ -15,8 +15,9 @@ const dialog = readFileSync(join(here, "../NewFolderDialog.tsx"), "utf8")
  */
 describe("the New Folder dialog", () => {
   it("creates in a synced drive and in a browsed one", () => {
-    expect(dialog).toContain("create_sync_folder");
-    expect(dialog).toContain("create_remote_folder");
+    expect(dialog).toContain("useCreateFolder()");
+    // The one other place that makes a folder goes through the same hook.
+    expect(readFileSync(join(here, "../move/MoveDialog.tsx"), "utf8")).toContain("useCreateFolder()");
   });
 
   // The app's own picker, not a native control: it already lists local and
@@ -56,5 +57,11 @@ describe("the New Folder dialog", () => {
     expect(dialog).not.toMatch(/includes\(\s*["'`]\.\.["'`]\s*\)/);
     expect(dialog).not.toMatch(/includes\(\s*["'`]\/["'`]\s*\)/);
     expect(dialog).not.toMatch(/startsWith\(\s*["'`]\.["'`]\s*\)/);
+  });
+});
+
+describe("the picked drive keeps its name", () => {
+  it("stores the name the picker reports so Created in says it", () => {
+    expect(dialog).toMatch(/driveName:\s*name \?\? label/);
   });
 });

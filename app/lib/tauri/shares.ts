@@ -43,10 +43,10 @@ export interface ServerCapabilities {
    * Absent on older servers; Rust collapses missing to `false`.
    */
   folder_grants: boolean;
-  /** `POST /v1/folder-shares` takes `owner_ss58` (hcfs #458). */
+  /** `POST /v1/folder-shares` takes `owner_ss58`. */
   member_folder_shares?: boolean;
   /**
-   * Editor folder invites are accepted (HCFS #475). A HINT only: an Editor
+   * Editor folder invites are accepted. A HINT only: an Editor
    * folder invite is still offered and sent without it, and a refusal reads
    * "coming soon".
    */
@@ -71,13 +71,13 @@ export interface ServerCapabilities {
   share_link_notifications?: boolean;
   /** The NDA accepted and refused viewer emails. Absent on older servers. */
   share_event_notifications?: boolean;
-  /** Per-link view and comment counts on the share listing (hcfs #805). Absent on older servers. */
+  /** Per-link view and comment counts on the share listing. Absent on older servers. */
   share_listing_counts?: boolean;
-  /** When the owner last looked at a link's Insights (hcfs #805). Absent on older servers. */
+  /** When the owner last looked at a link's Insights. Absent on older servers. */
   share_insights_seen?: boolean;
-  /** Replies to comments and the owner's replies (hcfs #804). Absent on older servers. */
+  /** Replies to comments and the owner's replies. Absent on older servers. */
   share_comment_replies?: boolean;
-  /** The moment of the recording each reaction was made at (hcfs #803). Absent on older servers. */
+  /** The moment of the recording each reaction was made at. Absent on older servers. */
   share_reaction_moments?: boolean;
   /**
    * Document views and the per-page Insights they feed. Read by Rust only
@@ -112,12 +112,12 @@ export interface ServerCapabilities {
   /** Insights grouped by person. Read by Rust only; listed so the type matches the wire. */
   share_group_insights?: boolean;
   /**
-   * Link-secret folder links (`#s=` / `#sp=`, hcfs#665). Read by Rust only;
+   * Link-secret folder links (`#s=` / `#sp=`). Read by Rust only;
    * listed so the type matches the wire.
    */
   folder_share_link_envelopes?: boolean;
   /**
-   * Link-secret drive invites (`#i=`, hcfs#686). Read by Rust only; listed
+   * Link-secret drive invites (`#i=`). Read by Rust only; listed
    * so the type matches the wire.
    */
   drive_invite_link_envelopes?: boolean;
@@ -347,7 +347,7 @@ export interface ShareSummary {
    * The link's views and comments, whether it counts views, and whether
    * anything happened since the owner last opened its Insights. Only once
    * the server's listing carries them (`share_listing_counts` /
-   * `share_insights_seen`, hcfs #805); Rust sends none yet, and nothing
+   * `share_insights_seen`); Rust sends none yet, and nothing
    * reads them without the capability.
    */
   views?: number;
@@ -460,7 +460,7 @@ export interface CaptureLink {
 
 /**
  * "Create link" in the Insights panel of a capture with no link: Rust makes
- * a public link that lasts until it is revoked, through the same funnels as
+ * a public link that lasts Settings' "Links expire after" (30 days by default), through the same funnels as
  * the tray's Copy link, turns on its insights, comments and reactions where
  * the plan includes them, and copies it. `fileId` only for a capture with no
  * copy on this computer, `size` when known (a link made elsewhere is matched

@@ -40,7 +40,7 @@ export default function UploaderCell({
   driveOwnerName?: string;
   className?: string;
 }) {
-  const muted = "text-grey-60 dark:text-grey-dark-700";
+  const muted = "text-drive-text-subtle";
   const name = presentText(uploadedByName);
   const email = displayEmail(uploadedByEmail);
   const kind = uploaderKind({ uploadedBy, isFolder }, { sessionSs58, driveOwnerSs58 });

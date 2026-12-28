@@ -29,12 +29,3 @@ export const Tr: React.FC<TrProps> = ({
     {children}
   </tr>
 );
-
-export const TrSpacer = () => <tr className="h-2" />;
-
-export const BodyTr: React.FC<TrProps> = (props) => (
-  <>
-    <Tr {...props} />
-    <TrSpacer />
-  </>
-);

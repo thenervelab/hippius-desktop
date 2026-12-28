@@ -139,5 +139,3 @@ function isHeicFileName(fileName: string): boolean {
   const extension = fileName.split(".").pop()?.toLowerCase();
   return extension === "heic" || extension === "heif";
 }
-
-export default usePreparedImagePreview;

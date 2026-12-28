@@ -6,6 +6,25 @@ import React from "react";
  * FilesTableSkeleton, etc.) — this is the inline "block of pulse" used
  * by stat cards and similar free-form layouts. */
 
+/**
+ * The look every loading placeholder shares: a see-through grey that shows on
+ * the page ground and on a card in both themes, pulsing unless the system
+ * asks for less motion. For a one-off placeholder in a class list.
+ */
+export const SKELETON_CLASS =
+  "animate-pulse bg-drive-skeleton motion-reduce:animate-none";
+
+/**
+ * A grey block where words or a control will be, sized by its classes
+ * (`h-4 w-36`, `size-8 rounded-full`). Hidden from screen readers: the
+ * region it sits in says it is busy.
+ */
+export function SkeletonBlock({ className }: { className?: string }) {
+  return (
+    <div aria-hidden className={cn(SKELETON_CLASS, "rounded-md", className)} />
+  );
+}
+
 type SkeletonProps = {
   /**
    * The shape of the skeleton
@@ -47,8 +66,8 @@ const Skeleton: React.FC<SkeletonProps> = ({
   lines = 1,
 }) => {
   const skeletonStyles = cn(
-    "bg-grey-80 dark:bg-grey-60 rounded",
-    animated && "animate-pulse",
+    "bg-drive-skeleton rounded",
+    animated && "animate-pulse motion-reduce:animate-none",
     variant === "circle" && "rounded-full",
     variant === "text" && "rounded-md",
     className,
@@ -61,7 +80,7 @@ const Skeleton: React.FC<SkeletonProps> = ({
 
   if (variant === "text" && lines > 1) {
     return (
-      <div className="flex flex-col gap-2">
+      <div aria-hidden className="flex flex-col gap-2">
         {Array(lines)
           .fill(0)
           .map((_, i) => (
@@ -79,7 +98,7 @@ const Skeleton: React.FC<SkeletonProps> = ({
     );
   }
 
-  return <div className={skeletonStyles} style={variantStyles} />;
+  return <div aria-hidden className={skeletonStyles} style={variantStyles} />;
 };
 
 export default Skeleton;

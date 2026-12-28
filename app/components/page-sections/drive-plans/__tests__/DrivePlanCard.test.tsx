@@ -2,13 +2,10 @@ import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import React from "react";
 
-import DrivePlanCard, { sharedDriveLine } from "../DrivePlanCard";
+import DrivePlanCard, { type DrivePlanAction } from "../DrivePlanCard";
+import { planFeatures, sharedDrivePerk } from "../planFeatures";
 import type { DrivePlan } from "@/lib/types/drive-plans";
 
-/**
- * Shared drives are live, so the plans that include them list the perk as
- * available, not greyed as coming soon. Plans without it list nothing.
- */
 const plan = (over: Partial<DrivePlan> = {}): DrivePlan =>
   ({
     code: "duo",
@@ -20,168 +17,110 @@ const plan = (over: Partial<DrivePlan> = {}): DrivePlan =>
     ...over,
   }) as DrivePlan;
 
-const renderCard = (p: DrivePlan) =>
+const FREE = plan({ code: "free", name: "Free Drive Plan", is_free: true, price_credits_monthly: 0, storage_bytes: 10 * 1024 ** 3 });
+const STARTER = plan({ code: "solo", name: "Starter", storage_bytes: 1024 ** 4, price_credits_monthly: 4 });
+const PLANS = [FREE, STARTER, plan()];
+
+const renderCard = (p: DrivePlan, action: DrivePlanAction = "subscribe", extra: Partial<React.ComponentProps<typeof DrivePlanCard>> = {}) =>
   render(
-    <DrivePlanCard
-      plan={p}
-      action="subscribe"
-      isCurrent={false}
-      isBusy={false}
-      onAction={vi.fn()}
-    />,
+    <DrivePlanCard plan={p} plans={PLANS} action={action} isCurrent={false} isBusy={false} onAction={vi.fn()} {...extra} />,
   );
 
-describe("DrivePlanCard shared drive perk", () => {
-  it("lists the perk as available, like the other lines", () => {
+describe("a plan card, as Drive web draws it", () => {
+  it("states the price once, in dollars a month, and the storage", () => {
     renderCard(plan());
-
-    const perk = screen.getByText("Shared team drive");
-    const normal = screen.getByText("Automatic renewal");
-
-    expect(perk.className).not.toContain("text-grey-70");
-    expect(perk.className).toBe(normal.className);
+    expect(screen.getByText("$7")).toBeTruthy();
+    expect(screen.getByText("/ month")).toBeTruthy();
+    expect(screen.getByText("2 TB Storage")).toBeTruthy();
+    expect(screen.queryByText(/credits/i)).toBeNull();
   });
 
-  it("no longer says coming soon", () => {
-    renderCard(plan());
-    expect(screen.queryByText(", coming soon")).toBeNull();
-    expect(screen.queryByText("Coming soon")).toBeNull();
+  it("names the free plan without the words the page already says", () => {
+    renderCard(FREE, "none", { isCurrent: true });
+    expect(screen.getByText("Free")).toBeTruthy();
+    expect(screen.getByText("$0")).toBeTruthy();
+    expect(screen.queryByText("Free Drive Plan")).toBeNull();
   });
 
-  it("shows no perk row on a plan that does not include it", () => {
-    renderCard(plan({ code: "solo", name: "Starter" }));
-    expect(screen.queryByText("Shared team drive")).toBeNull();
-  });
-});
-
-/**
- * The card states a plan's cost ONCE, in the price figure. A second line
- * under it restated the same number in credits ("A charge of 7 credits
- * monthly", "No monthly charge"), which said the same thing twice in a
- * different unit and pushed the one fact the card is chosen on — how much
- * storage — further down.
- */
-describe("DrivePlanCard price", () => {
-  it("states the cost once and does not restate it in credits", () => {
-    renderCard(plan());
-    expect(screen.getByText(/\$7/)).toBeTruthy();
-    expect(screen.queryByText(/credits monthly/i)).toBeNull();
-  });
-
-  it("says nothing about a monthly charge on the free plan either", () => {
-    renderCard(plan({ is_free: true, price_credits_monthly: 0, name: "Free Drive Plan" }));
-    expect(screen.queryByText(/monthly charge/i)).toBeNull();
-  });
-
-  // The line that replaced it is the one the plan is actually chosen on.
-  it("still names the storage the plan grants", () => {
-    renderCard(plan());
-    expect(screen.getByText(/storage on Hippius/i)).toBeTruthy();
-  });
-});
-
-/**
- * Two cards claiming to be the plan in use is the bug this replaces: the
- * free card returned "none" for every account, and "none" is labelled
- * "Current Plan" — so a subscriber saw it beside their paid plan's
- * "Cancel subscription".
- *
- * "Default Plan" is what it actually is: the plan underneath a
- * subscription, which cancelling returns you to. Inert, because the way
- * back is the paid card's own Cancel.
- */
-describe("the free plan card beside a paid subscription", () => {
-  const freePlan = plan({ code: "free", name: "Free Drive Plan", is_free: true });
-
-  it("says Default Plan, not Current Plan", () => {
-    render(
-      <DrivePlanCard
-        plan={freePlan}
-        action="default"
-        isCurrent={false}
-        isBusy={false}
-        onAction={vi.fn()}
-      />,
-    );
-    expect(screen.getByText("Default Plan")).toBeTruthy();
-    expect(screen.queryByText("Current Plan")).toBeNull();
-  });
-
-  it("is not clickable", () => {
-    const onAction = vi.fn();
-    render(
-      <DrivePlanCard
-        plan={freePlan}
-        action="default"
-        isCurrent={false}
-        isBusy={false}
-        onAction={onAction}
-      />,
-    );
-    fireEvent.click(screen.getByText("Default Plan"));
-    expect(onAction).not.toHaveBeenCalled();
-  });
-
-  // An account genuinely on the free tier still reads "Current Plan".
-  it("still says Current Plan for an account actually on it", () => {
-    render(
-      <DrivePlanCard
-        plan={freePlan}
-        action="none"
-        isCurrent
-        isBusy={false}
-        onAction={vi.fn()}
-      />,
-    );
-    expect(screen.getByText("Current Plan")).toBeTruthy();
-  });
-});
-
-/**
- * Each plan that includes sharing says how many people one drive holds, from
- * the number Rust adds to the catalogue (Plus 3, Max 8, Scale 20).
- */
-describe("DrivePlanCard people per drive", () => {
-  it.each([
-    ["duo", "Plus", 3],
-    ["max", "Max", 8],
-    ["scale", "Scale", 20],
-  ] as const)("says how many people a %s drive holds", (code, name, people) => {
-    renderCard(plan({ code, name, included_people: people }));
-    expect(screen.getByText(`Share a drive with up to ${people} people`)).toBeTruthy();
-    expect(screen.queryByText("Shared team drive")).toBeNull();
-  });
-
-  it("falls back to the plain perk when the number is missing", () => {
-    renderCard(plan());
-    expect(screen.getByText("Shared team drive")).toBeTruthy();
-  });
-
-  it("states no people on a plan without sharing, even if a number arrives", () => {
-    renderCard(plan({ code: "solo", name: "Starter", included_people: 3 }));
-    expect(screen.queryByText(/Share a drive with/)).toBeNull();
-  });
-
-  it("words one person and nonsense numbers", () => {
-    expect(sharedDriveLine(1)).toBe("Share a drive with up to 1 person");
-    expect(sharedDriveLine(0)).toBe("Shared team drive");
-    expect(sharedDriveLine(undefined)).toBe("Shared team drive");
-  });
-
-  it("never mentions seats", () => {
+  it("lists the plan below as a label and only what this plan adds", () => {
     renderCard(plan({ included_people: 3 }));
-    expect(screen.queryByText(/seat/i)).toBeNull();
+    expect(screen.getByText("Everything in Starter, plus:")).toBeTruthy();
+    expect(screen.getByText("Shared drives for up to 3 people")).toBeTruthy();
+    expect(screen.getByText("Invite people and set roles")).toBeTruthy();
+    expect(screen.queryByText("Link insights and comments")).toBeNull();
+  });
+
+  it("says Choose on every plan the account can move to", () => {
+    for (const action of ["subscribe", "upgrade", "downgrade"] as const) {
+      const onAction = vi.fn();
+      const { unmount } = renderCard(STARTER, action, { onAction });
+      fireEvent.click(screen.getByRole("button", { name: "Choose" }));
+      expect(onAction).toHaveBeenCalledTimes(1);
+      unmount();
+    }
+  });
+
+  it("marks Plus as Popular, but not when it is the plan held", () => {
+    renderCard(plan());
+    expect(screen.getByText("Popular")).toBeTruthy();
+  });
+
+  it("does not mark the other plans", () => {
+    renderCard(STARTER);
+    expect(screen.queryByText("Popular")).toBeNull();
   });
 });
 
-describe("DrivePlanCard Most popular badge", () => {
-  it("marks Plus as the most popular", () => {
-    renderCard(plan());
-    expect(screen.getByText("Most popular")).toBeTruthy();
+describe("the plan held", () => {
+  it("says Current plan, inert, with its options beside the name", () => {
+    const onAction = vi.fn();
+    renderCard(STARTER, "cancel", { isCurrent: true, onAction });
+    const button = screen.getByRole("button", { name: "Current plan" });
+    expect(button).toBeDisabled();
+    fireEvent.click(button);
+    expect(onAction).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Starter plan options" })).toBeTruthy();
   });
 
-  it.each(["free", "solo", "max", "scale"] as const)("does not mark %s", (code) => {
-    renderCard(plan({ code, name: code }));
-    expect(screen.queryByText("Most popular")).toBeNull();
+  it("offers Resume while it is set to end, and says when it ends", () => {
+    const onAction = vi.fn();
+    renderCard(STARTER, "resume", { isCurrent: true, badge: "Ends Dec 16", onAction });
+    expect(screen.getByText("Ends Dec 16")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Resume Starter" }));
+    expect(onAction).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the booked plan as Scheduled, not as something to buy", () => {
+    renderCard(STARTER, "scheduled", { badge: "From Dec 16", badgeTone: "accent" });
+    expect(screen.getByRole("button", { name: "Scheduled" })).toBeDisabled();
+  });
+
+  it("draws no button on Free beside a plan already ending", () => {
+    renderCard(FREE, "none");
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("says why a plan cannot be taken right now", () => {
+    renderCard(STARTER, "upgrade", { disabledReason: "Managed in the App Store" });
+    const button = screen.getByRole("button", { name: "Choose" });
+    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute("title", "Managed in the App Store");
+  });
+});
+
+describe("what a plan includes", () => {
+  it("never promises sharing on a plan without it, whatever number arrives", () => {
+    expect(sharedDrivePerk(plan({ code: "solo", included_people: 3 }))).toBeNull();
+    expect(sharedDrivePerk(plan({ code: "max", included_people: 8 }))).toBe("Shared drives for up to 8 people");
+    expect(sharedDrivePerk(plan({ code: "duo", included_people: 1 }))).toBe("Shared drives for up to 1 person");
+    expect(sharedDrivePerk(plan({ code: "duo" }))).toBe("Shared drives");
+  });
+
+  it("gives Starter what every paid plan has, and a code it does not know nothing", () => {
+    expect(planFeatures(STARTER, PLANS)).toEqual({
+      base: "Everything in Free, plus:",
+      items: ["Link insights and comments", "NDA, email check and watermarks", "Recordings with no time limit"],
+    });
+    expect(planFeatures(plan({ code: "mega" as DrivePlan["code"] }))).toEqual({ base: null, items: [] });
   });
 });

@@ -40,16 +40,14 @@ export function scheduleOAuthSyncInit(
             if (isMasterMnemonicUnrecoverable(err)) {
                 appStore.set(syncRequiresReauthAtom, true);
             } else {
-                // Transient failure (e.g. network): surface a non-silent signal
-                // so the user knows sync didn't start (audit R-25 — the prior
-                // code failed completely silently). Sync re-attempts on the next
-                // auth cycle; the reauth banner covers the unrecoverable case.
+                // Transient failure (e.g. network): say that sync did not
+                // start. It is tried again at the next sign-in.
                 toast.error("Couldn't start file sync. It will retry the next time you sign in.");
             }
             // Do NOT call onReady on failure. `onReady` is `initSync`, which
             // latches `syncInitialized=true` and runs `tryAutoInitSync`; doing
             // that with no usable mnemonic in AuthInfo wedges the sync engine
-            // and suppresses re-init until the next full auth cycle (audit R-25).
+            // and suppresses re-init until the next full auth cycle.
             return;
         }
         onReady(accountId);

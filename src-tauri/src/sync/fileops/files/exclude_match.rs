@@ -274,18 +274,20 @@ mod tests {
             prop_assert_eq!(path_is_excluded(&rules, &rel, false), rel.as_bytes().ends_with(b".log"), "rel = {}", rel);
         }
 
-        /// Oracle for the directory form. `d/` compiles to two globs with
-        /// different jobs: `**/d` decides the FOLDER row (last component is
-        /// `d`), `**/d/**` decides files (some non-final component is `d`).
-        /// Together they are what makes excluding a folder hide its subtree.
+        /// Oracle for the directory form. `d/` compiles to directory globs
+        /// `**/d` and `**/d/**`, so a FOLDER row is excluded when any of its
+        /// components is `d` (the folder itself or one inside it; hcfs#1515
+        /// added the second), and a file glob `**/d/**`, so a file is
+        /// excluded when some non-final component is `d`. Together they are
+        /// what makes excluding a folder hide its subtree.
         #[test]
         fn directory_rule_prunes_the_folder_row_and_everything_under_it(rel in rel_path()) {
             let rules = rules(&["d/"]);
             let components: Vec<&str> = rel.split('/').collect();
-            let last_is_d = components.last() == Some(&"d");
+            let has_d = components.contains(&"d");
             let has_non_final_d = components[..components.len() - 1].contains(&"d");
 
-            prop_assert_eq!(path_is_excluded(&rules, &rel, true), last_is_d, "dir rel = {}", rel);
+            prop_assert_eq!(path_is_excluded(&rules, &rel, true), has_d, "dir rel = {}", rel);
             prop_assert_eq!(path_is_excluded(&rules, &rel, false), has_non_final_d, "file rel = {}", rel);
         }
 

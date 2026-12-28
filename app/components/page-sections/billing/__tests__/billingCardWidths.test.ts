@@ -10,34 +10,36 @@ const readCode = (rel: string) =>
     .replace(/^\s*\/\/.*$/gm, "");
 
 /**
- * The billing top row is the balance and the next charge, half each.
- *
- * It used to be sized around a third card holding the TAO deposit address:
- * bounded columns with a floor wide enough for a 48-character SS58, because
- * a fraction of the row truncated it on a small window and sprawled on a
- * large one. That card is withdrawn, so the row is sized for the two cards
- * actually in it.
+ * The page is laid out as Drive web's Storage & Plan: usage and balance in
+ * one row, two thirds and one third, then the plans, then the payments.
  */
-describe("the billing top row", () => {
+describe("the Storage & Plan page's order", () => {
   const sections = readCode("../BillingSections.tsx");
 
-  it("holds the balance and the next charge, and nothing else", () => {
-    expect(sections).toContain("<CreditsWidget />");
-    expect(sections).toContain("<NextChargeCard />");
+  it("puts usage beside the balance, above the plans, and the payments last", () => {
+    const usage = sections.indexOf("<UsageCard />");
+    const balance = sections.indexOf("<BalanceCard />");
+    const plans = sections.indexOf("<DrivePlansSection");
+    const payments = sections.indexOf("<PaymentsCard");
+    expect(usage).toBeGreaterThan(-1);
+    expect(usage).toBeLessThan(balance);
+    // The row is handed to the plans section as its summary, so it renders
+    // above the plans, under anything the account must act on.
+    expect(sections).toMatch(/summary=\{[\s\S]*<UsageCard \/>[\s\S]*<BalanceCard \/>/);
+    expect(plans).toBeLessThan(payments);
+  });
+
+  it("splits the row two to one, with room for the balance, and stacks before it squeezes", () => {
+    expect(sections).toMatch(/grid-cols-1[\s\S]{0,40}@3xl:grid-cols-\[minmax\(0,2fr\)_minmax\(300px,1fr\)\]/);
+  });
+
+  it("gives the payments card Drive web's three tabs", () => {
+    expect(sections).toMatch(/<PaymentsCard[\s\S]*value: "invoices"[\s\S]*value: "details"/);
+  });
+
+  it("keeps the old cards off the page", () => {
+    expect(sections).not.toContain("CreditsWidget");
+    expect(sections).not.toContain("NextChargeCard");
     expect(sections).not.toContain("TaoDepositWidget");
-  });
-
-  // Equal halves, so neither card absorbs the spare width on a wide window
-  // and neither is squeezed on a narrow one.
-  it("splits the row evenly rather than bounding either column", () => {
-    expect(sections).toMatch(/@3xl:grid-cols-2/);
-    // The bounded-column shape belonged to the deposit address; carrying it
-    // forward would size this row around a card that is no longer in it.
-    expect(sections).not.toMatch(/grid-cols-\[minmax/);
-    expect(sections).not.toMatch(/grid-cols-3/);
-  });
-
-  it("stacks before it splits, so neither card is squeezed", () => {
-    expect(sections).toMatch(/grid-cols-1[\s\S]{0,40}@3xl:grid-cols-2/);
   });
 });

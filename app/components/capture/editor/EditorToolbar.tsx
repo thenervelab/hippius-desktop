@@ -48,12 +48,12 @@ const GROUPS: ToolId[][] = [
 ];
 
 /** Shared by every piece of the editor's dark chrome. */
-export const FOCUS = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-50 focus-visible:ring-offset-2 focus-visible:ring-offset-black-600";
-export const PILL = "rounded-full border border-black-200 bg-black-primary-bg/95 shadow-[0_8px_24px_rgba(0,0,0,0.45)] backdrop-blur";
-export const ICON_BUTTON = `grid size-8 shrink-0 place-items-center rounded-full text-grey-70 transition-colors hover:bg-black-300 hover:text-grey-100 disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-grey-70 motion-reduce:transition-none ${FOCUS}`;
+export const FOCUS = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent focus-visible:ring-offset-2 focus-visible:ring-offset-drive-canvas";
+export const PILL = "rounded-full border border-drive-border bg-drive-overlay/95 shadow-popover-strong backdrop-blur";
+export const ICON_BUTTON = `grid size-8 shrink-0 place-items-center rounded-full text-drive-text-muted transition-colors hover:bg-drive-raised hover:text-drive-text disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-drive-text-muted motion-reduce:transition-none ${FOCUS}`;
 /** The active tool: filled with the brand blue. */
-export const ACTIVE = "bg-primary-50 text-grey-100 hover:bg-primary-50 hover:text-grey-100";
-const DIVIDER = "mx-1 h-5 w-px shrink-0 bg-black-200";
+export const ACTIVE = "bg-drive-accent text-drive-on-accent hover:bg-drive-accent hover:text-drive-on-accent";
+const DIVIDER = "mx-1 h-5 w-px shrink-0 bg-drive-border";
 
 interface Props {
   tool: ToolId;
@@ -132,9 +132,9 @@ export default function EditorToolbar(p: Props) {
           aria-haspopup="dialog"
           aria-expanded={p.styleOpen}
           onClick={() => p.onStyleOpen(!p.styleOpen)}
-          className={`${ICON_BUTTON} ${p.styleOpen ? "bg-black-300" : ""}`}
+          className={`${ICON_BUTTON} ${p.styleOpen ? "bg-drive-raised" : ""}`}
         >
-          <span aria-hidden className="size-[18px] rounded-full border-2 border-grey-100/80" style={{ backgroundColor: p.color }} />
+          <span aria-hidden className="size-[18px] rounded-full border-2 border-drive-text/80" style={{ backgroundColor: p.color }} />
         </button>
         <span className={DIVIDER} aria-hidden />
         <button type="button" onClick={p.onUndo} disabled={!p.canUndo} className={ICON_BUTTON} aria-label="Undo" title={`Undo (${p.modKey}Z)`}>
@@ -150,7 +150,7 @@ export default function EditorToolbar(p: Props) {
           ref={panel}
           role="dialog"
           aria-label="Colour and thickness"
-          className="absolute left-1/2 top-full z-10 mt-2 w-[min(17rem,calc(100vw-2rem))] -translate-x-1/2 rounded-[14px] border border-black-200 bg-black-primary-bg p-3 shadow-[0_12px_32px_rgba(0,0,0,0.5)]"
+          className="absolute left-1/2 top-full z-10 mt-2 w-[min(17rem,calc(100vw-2rem))] -translate-x-1/2 rounded-panel border border-drive-border bg-drive-overlay p-3 shadow-popover-strong"
         >
           <ColourChoices color={p.color} onColor={p.onColor} />
           <div className="mt-3">
@@ -176,10 +176,10 @@ export function ColourChoices({ color, onColor, compact = false }: { color: stri
           title={c.name}
           onClick={() => onColor(c.color)}
           className={`grid ${compact ? "size-6" : "size-7"} place-items-center rounded-full ${FOCUS} ${
-            color === c.color ? "ring-2 ring-primary-50 ring-offset-1 ring-offset-black-primary-bg" : ""
+            color === c.color ? "ring-2 ring-drive-accent ring-offset-1 ring-offset-drive-overlay" : ""
           }`}
         >
-          <span aria-hidden className={`${compact ? "size-4" : "size-5"} rounded-full border border-grey-100/30`} style={{ backgroundColor: c.color }} />
+          <span aria-hidden className={`${compact ? "size-4" : "size-5"} rounded-full border border-drive-text/30`} style={{ backgroundColor: c.color }} />
         </button>
       ))}
     </div>
@@ -233,7 +233,7 @@ export function CropBar({
             aria-checked={aspect === a.id}
             onClick={() => onAspect(a.id)}
             className={`h-7 whitespace-nowrap rounded-full px-2.5 text-[12px] font-medium ${FOCUS} ${
-              aspect === a.id ? "bg-black-300 text-grey-100" : "text-grey-70 hover:text-grey-100"
+              aspect === a.id ? "bg-drive-raised text-drive-text" : "text-drive-text-muted hover:text-drive-text"
             }`}
           >
             {a.label}
@@ -246,7 +246,7 @@ export function CropBar({
       <button
         type="button"
         onClick={onDone}
-        className={`h-7 whitespace-nowrap rounded-full bg-primary-50 px-3 text-[12px] font-medium text-grey-100 hover:bg-primary-60 ${FOCUS}`}
+        className={`h-7 whitespace-nowrap rounded-full bg-drive-accent px-3 text-[12px] font-medium text-drive-on-accent hover:bg-drive-accent/90 ${FOCUS}`}
       >
         Done cropping
       </button>

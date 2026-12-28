@@ -7,6 +7,15 @@ import * as React from "react";
 import * as SelectPrimitive from "@radix-ui/react-select";
 import { ChevronDown, Loader } from "lucide-react";
 import { cn } from "@/lib/utils";
+import {
+  SELECT_CONTENT_CLASS,
+  SELECT_ITEM_CLASS,
+  SELECT_NOTE_CLASS,
+  SELECT_SCROLL_BUTTON_CLASS,
+  SELECT_TRIGGER_CLASS,
+  SELECT_TRIGGER_INVALID_CLASS,
+  SELECT_TRIGGER_MINIMAL_CLASS,
+} from "./selectClasses";
 
 export type SelectOption = {
   value: string;
@@ -37,9 +46,9 @@ export interface SelectProps {
   id?: string;
   "aria-invalid"?: boolean | "true" | "false";
   /**
-   * `compact`: a 32px trigger with 13px text and a small chevron, and a
+   * `compact`: a 34px trigger with 13px text and a small chevron, and a
    * tighter menu (13px labels, 12px descriptions) for selects that sit in a
-   * row beside other controls, such as a role picker. Default is the tall
+   * row beside other controls, such as a role picker. Default is the 40px
    * form-field select.
    */
   size?: "default" | "compact";
@@ -51,19 +60,11 @@ export interface SelectProps {
   chrome?: "field" | "quiet";
 }
 
-const inputShell =
-  "flex w-full gap-2 overflow-hidden rounded-[8px] border border-grey-80 bg-white px-4 py-4 " +
-  "shadow-[0px_0px_0px_4px_rgba(10,10,10,0.05)] transition-[border-color,box-shadow] duration-200 " +
-  "focus-within:border-primary-50 focus-within:shadow-[0px_0px_0px_4px_rgba(49,103,221,0.12)] " +
-  "dark:border-[#494949] dark:bg-[#1f1f1f] dark:shadow-[0px_0px_0px_4px_rgba(255,255,255,0.03)] " +
-  "dark:focus-within:border-primary-65 dark:focus-within:shadow-[0px_0px_0px_4px_rgba(97,140,232,0.15)]";
-
 /**
- * The trigger's text colour: the value a select holds reads as normal text,
- * near black in light mode and white in dark. Exported for the test that
- * pins it.
+ * The trigger's text colour: the value a select holds reads as normal text
+ * in both themes. Exported for the test that pins it.
  */
-export const SELECT_VALUE_TEXT = "text-grey-10 dark:text-white";
+export const SELECT_VALUE_TEXT = "text-drive-text";
 
 const Select = React.forwardRef<
   React.ElementRef<typeof SelectPrimitive.Trigger>,
@@ -111,31 +112,23 @@ const Select = React.forwardRef<
             aria-label={ariaLabel ?? placeholder}
             aria-invalid={ariaInvalid}
             className={cn(
-              inputShell,
-              compact
-                ? "group h-[34px] min-h-0 min-w-0 items-center justify-between gap-1 px-2.5 py-0 text-left shadow-none dark:shadow-none focus-within:shadow-[0px_0px_0px_3px_rgba(49,103,221,0.12)]"
-                : "group min-h-[52px] sm:min-h-[54px] min-w-0 items-center justify-between text-left",
+              SELECT_TRIGGER_CLASS,
+              compact && "h-[34px] gap-1 text-[13px] font-medium leading-5 tracking-normal",
               quiet &&
-                "border-transparent bg-transparent hover:border-grey-80 hover:bg-white focus-visible:border-primary-50 data-[state=open]:border-grey-80 data-[state=open]:bg-white dark:border-transparent dark:bg-transparent dark:hover:border-[#494949] dark:hover:bg-[#1f1f1f] dark:data-[state=open]:border-[#494949] dark:data-[state=open]:bg-[#1f1f1f]",
+                "border-transparent bg-transparent shadow-none hover:border-drive-border hover:bg-drive-surface focus-visible:border-drive-accent data-[state=open]:border-drive-border data-[state=open]:bg-drive-surface",
               // The chosen value is ordinary text in both themes. Only the
               // placeholder is muted, and a disabled select dims as a whole
               // (opacity), so a value never borrows the placeholder's grey
               // and reads as disabled in light mode.
               SELECT_VALUE_TEXT,
-              "data-[placeholder]:text-grey-dark-800 dark:data-[placeholder]:text-[#7d7d7d]",
-              "disabled:cursor-not-allowed disabled:opacity-60",
-              isInvalid &&
-                "border-error-70 shadow-[0px_0px_0px_4px_rgba(235,87,87,0.12)]",
-              minimal &&
-                "shadow-none dark:shadow-none focus-within:shadow-none dark:focus-within:shadow-none",
+              isInvalid && SELECT_TRIGGER_INVALID_CLASS,
+              minimal && SELECT_TRIGGER_MINIMAL_CLASS,
               triggerClassName,
             )}
           >
             <span
               className={cn(
-                compact
-                  ? "min-w-0 flex-1 truncate text-left text-[13px] font-medium leading-5 tracking-normal"
-                  : "min-w-0 flex-1 truncate text-left font-medium text-base leading-[22px] tracking-[-0.32px]",
+                "min-w-0 flex-1 truncate text-left",
                 valueClassName,
               )}
             >
@@ -144,13 +137,12 @@ const Select = React.forwardRef<
 
             <SelectPrimitive.Icon asChild>
               {isLoading ? (
-                <Loader className="size-[14px] sm:size-5 shrink-0 animate-spin text-black-900 dark:text-[#7d7d7d]" />
+                <Loader className="size-4 shrink-0 animate-spin text-drive-icon" />
               ) : (
                 <ChevronDown
                   className={cn(
-                    compact
-                      ? "size-3.5 shrink-0 text-grey-50 transition-transform duration-200 dark:text-[#7d7d7d]"
-                      : "size-[14px] sm:size-5 shrink-0 text-black-900 transition-transform duration-200 dark:text-[#7d7d7d]",
+                    "shrink-0 text-drive-icon transition-transform duration-200",
+                    compact ? "size-3.5" : "size-4",
                     isOpen && "rotate-180",
                   )}
                 />
@@ -173,19 +165,13 @@ const Select = React.forwardRef<
                 // (`SidePanel`, z-[1003]), where Link settings' Expiry and
                 // Manage access's role selects live. Below either, the list
                 // opens invisibly behind it (only the chevron flips).
-                "z-[1010] overflow-hidden rounded-[8px] border border-grey-80 bg-white",
-                "shadow-[0px_20px_50px_-20px_rgba(10,10,10,0.45)]",
-                "dark:border-[#494949] dark:bg-[#1f1f1f]",
-                "data-[state=open]:animate-in data-[state=closed]:animate-out",
-                "data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
+                "z-[1010]",
+                SELECT_CONTENT_CLASS,
                 contentClassName,
               )}
             >
               <SelectPrimitive.ScrollUpButton
-                className={cn(
-                  "flex h-8 items-center justify-center bg-white text-grey-dark-800 dark:bg-[#1f1f1f] dark:text-[#7d7d7d]",
-                  minimal && "hidden",
-                )}
+                className={cn(SELECT_SCROLL_BUTTON_CLASS, minimal && "hidden")}
               >
                 <ChevronDown className="size-4 rotate-180" />
               </SelectPrimitive.ScrollUpButton>
@@ -201,17 +187,17 @@ const Select = React.forwardRef<
                   <SelectPrimitive.Item
                     value="__loading__"
                     disabled
-                    className="flex w-full items-center justify-center px-3 py-4 outline-none"
+                    className={SELECT_NOTE_CLASS}
                   >
                     <SelectPrimitive.ItemText>
-                      <Loader className="size-5 animate-spin text-grey-dark-800 dark:text-[#7d7d7d]" />
+                      <Loader className="size-4 animate-spin" />
                     </SelectPrimitive.ItemText>
                   </SelectPrimitive.Item>
                 ) : options.length === 0 ? (
                   <SelectPrimitive.Item
                     value="__empty__"
                     disabled
-                    className="flex w-full items-center justify-center px-3 py-4 text-sm text-grey-dark-800 outline-none dark:text-[#7d7d7d]"
+                    className={SELECT_NOTE_CLASS}
                   >
                     <SelectPrimitive.ItemText>
                       {emptyMessage ?? "No options available"}
@@ -225,14 +211,10 @@ const Select = React.forwardRef<
                       disabled={option.disabled}
                       title={option.title}
                       className={cn(
-                        "flex w-full min-w-0 cursor-pointer select-none items-center rounded-[6px]",
-                        compact ? "px-2.5 py-1.5" : "px-3 py-3",
+                        SELECT_ITEM_CLASS,
                         compact
-                          ? "text-[13px] font-medium leading-5 text-grey-40 outline-none transition-colors"
-                          : "text-base font-medium leading-[22px] tracking-[-0.32px] text-grey-40 outline-none transition-colors",
-                        "data-[highlighted]:bg-grey-90 data-[state=checked]:bg-grey-90 data-[state=checked]:text-grey-10",
-                        "data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50",
-                        "dark:text-[#a3a3a3] dark:data-[highlighted]:bg-[#2c2c2c] dark:data-[state=checked]:bg-[#2c2c2c] dark:data-[state=checked]:text-white",
+                          ? "px-2.5 py-1.5 text-[13px] font-medium leading-5"
+                          : "px-2.5 py-2 text-body-03",
                         itemClassName,
                       )}
                     >
@@ -243,7 +225,7 @@ const Select = React.forwardRef<
                         {option.description && (
                           <span
                             className={cn(
-                              "text-xs text-grey-60 dark:text-[#7d7d7d] tracking-normal leading-4",
+                              "text-xs leading-4 tracking-normal text-drive-text-muted",
                               compact ? "font-normal" : "font-mono truncate",
                             )}
                           >
@@ -257,10 +239,7 @@ const Select = React.forwardRef<
               </SelectPrimitive.Viewport>
 
               <SelectPrimitive.ScrollDownButton
-                className={cn(
-                  "flex h-8 items-center justify-center bg-white text-grey-dark-800 dark:bg-[#1f1f1f] dark:text-[#7d7d7d]",
-                  minimal && "hidden",
-                )}
+                className={cn(SELECT_SCROLL_BUTTON_CLASS, minimal && "hidden")}
               >
                 <ChevronDown className="size-4" />
               </SelectPrimitive.ScrollDownButton>

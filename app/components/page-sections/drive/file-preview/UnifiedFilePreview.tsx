@@ -5,7 +5,6 @@ import React from "react";
 import { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
 import {
   derivePreviewType,
-  isLegacyOfficeFilename,
   officePreviewFormat,
   type PreviewType,
 } from "@/app/lib/utils/filePreviewType";
@@ -16,6 +15,7 @@ import HtmlPreview from "./HtmlPreview";
 import ImagePreviewBody from "./ImagePreviewBody";
 import JsonPreview from "./JsonPreview";
 import MarkdownPreview from "./MarkdownPreview";
+import NoPreview from "./NoPreview";
 import PdfPreviewBody from "./PdfPreviewBody";
 import PlainTextPreview from "./PlainTextPreview";
 import PresentationPreview from "./PresentationPreview";
@@ -53,9 +53,7 @@ const BYTES_RENDERERS: Partial<
  * (image/video/PDF) keeps its existing URL-based path with all its
  * platform-specific behaviour; everything else is read through Rust's
  * `read_preview_bytes` by the renderer itself. A file whose type has no
- * renderer never reaches here as a preview — `UnifiedMediaDialog` only opens
- * for previewable files — but the unsupported branch is kept so a
- * classification change can never produce a blank viewer.
+ * renderer gets `NoPreview`: a way to open it elsewhere.
  */
 export default function UnifiedFilePreview({
   file,
@@ -93,24 +91,7 @@ export default function UnifiedFilePreview({
 
   const Renderer = previewType ? BYTES_RENDERERS[previewType] : undefined;
   if (!Renderer) {
-    return (
-      <PreviewSurface className="items-center justify-center">
-        <PreviewFallback
-          title={
-            isLegacyOfficeFilename(file.name)
-              ? "This older Office format can't be previewed"
-              : "This file can't be previewed"
-          }
-          description={
-            isLegacyOfficeFilename(file.name)
-              ? "Download it and open it in a desktop app. Saving it as .docx, .xlsx or .pptx makes it previewable here."
-              : "Download it to open it in an app that supports this format."
-          }
-          file={file}
-          handleFileDownload={handleFileDownload}
-        />
-      </PreviewSurface>
-    );
+    return <NoPreview file={file} handleFileDownload={handleFileDownload} />;
   }
 
   // The bytes come from disk, so the only wait here is the cloud decrypt for a

@@ -100,7 +100,7 @@ export function LinkField({ link }: { link: PanelLink }) {
           </button>
           <Button
             variant="primary"
-            size="sm"
+            size="compact"
             onClick={() => void copy(link.url)}
             className={COPY_BUTTON}
             data-testid="insights-copy-link"
@@ -138,7 +138,7 @@ function UnlockButton() {
   return (
     <Button
       variant="primary"
-      size="sm"
+      size="compact"
       onClick={() => void unlock()}
       disabled={busy}
       aria-busy={busy || undefined}

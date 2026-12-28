@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  accountMenuHeadName,
   resolveAccountIdentity,
   truncateAddress,
 } from "../accountIdentity";
@@ -125,5 +126,30 @@ describe("resolveAccountIdentity", () => {
     expect(id.primary).toBe(ADDRESS);
     expect(id.menuName).toBe(ADDRESS);
     expect(id.providerLabel).toBe("Apple");
+  });
+});
+
+describe("accountMenuHeadName", () => {
+  // The open menu names the account, as the Drive web app's does.
+  it("is the account's name when it has one", () => {
+    const id = resolveAccountIdentity(
+      session({ provider: "google", username: "Ahmad", email: "a@b.com" }),
+      ADDRESS,
+    );
+    expect(accountMenuHeadName(id)).toBe("Ahmad");
+  });
+
+  // The head never shows the address: users took it for a deposit address.
+  it("says what kind of account it is instead of showing the address", () => {
+    const mnemonic = resolveAccountIdentity(
+      session({ provider: "mnemonic", username: undefined }),
+      ADDRESS,
+    );
+    expect(accountMenuHeadName(mnemonic)).toBe("Access key account");
+    const nameless = resolveAccountIdentity(
+      session({ provider: "google", username: undefined, email: undefined }),
+      ADDRESS,
+    );
+    expect(accountMenuHeadName(nameless)).toBe("Hippius account");
   });
 });

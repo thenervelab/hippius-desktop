@@ -2,10 +2,15 @@
 
 import React from "react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import * as Checkbox from "@radix-ui/react-checkbox";
 import { Check, X } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { Icons } from "@/components/ui";
+import { MENU_GROUP_LABEL_CLASS, MENU_SEPARATOR_CLASS } from "@/components/ui/dropdown-menu";
+import {
+  FILTER_PILL_CONTENT,
+  FILTER_PILL_ITEM,
+  FILTER_PILL_TRIGGER,
+  FilterPillChevron,
+} from "@/components/ui/filter-pill";
 import {
   Document,
   Video,
@@ -29,22 +34,11 @@ import {
  * UI shape mirrors `hippius-console`'s `FileExtensionSelector`: a single
  * "File Type" trigger, a dropdown grouped by category (Video, Image,
  * Document, Spreadsheet, Presentation, Code, Database), and a single-
- * select model with a "Clear Type Filter" item at the top when something
+ * select model with a "Clear type filter" item at the top when something
  * is already selected. This replaces the desktop's previous coarse
  * multi-select category list so a search/filter session matches whatever
  * the user is used to from the web app.
  */
-const FILTER_PILL_TRIGGER_CLASSES = cn(
-  "group inline-flex h-8 items-center gap-2 whitespace-nowrap",
-  "rounded-[7px] border px-[8px] pr-[10px]",
-  "bg-[#fefefe] border-[#e0e0e0]",
-  "shadow-[0px_5px_2.3px_0px_rgba(0,0,0,0.03),0px_1px_1.9px_0px_rgba(0,0,0,0.14),0px_0px_1px_0px_rgba(0,0,0,0.16)]",
-  "text-[12px] font-medium font-mono uppercase tracking-[-0.24px] leading-[20px]",
-  "text-black-700 transition-colors hover:bg-grey-light-700",
-  "dark:bg-[rgba(255,255,255,0.02)] dark:border-black-300 dark:text-white",
-  "dark:shadow-[0px_0px_0px_1px_rgba(0,0,0,1)] dark:hover:bg-black-500",
-);
-
 const ICON_BY_NAME: Record<string, React.FC<Record<string, unknown>>> = {
   video: Video,
   image: Image,
@@ -99,66 +93,62 @@ const FileExtensionSelector: React.FC<FileExtensionSelectorProps> = ({
   return (
     <DropdownMenu.Root>
       <DropdownMenu.Trigger asChild>
-        <button className={FILTER_PILL_TRIGGER_CLASSES} type="button">
-          <div className="text-black-700 dark:text-white">
-            {triggerText}
-          </div>
-          <Icons.ChevronDown className="size-4 text-black-700 transition-transform duration-200 group-data-[state=open]:rotate-180 dark:text-white" />
+        <button className={FILTER_PILL_TRIGGER} type="button">
+          <span className="leading-5">{triggerText}</span>
+          <FilterPillChevron />
         </button>
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content
           sideOffset={4}
           align="start"
-          className="z-50 mt-1 max-h-[400px] min-w-[180px] overflow-y-auto rounded-lg border border-grey-80 bg-white px-2 py-1 shadow-menu dark:border-black-300 dark:bg-black-primary-bg"
+          className={FILTER_PILL_CONTENT}
         >
           {selectedExtension && (
             <>
               <DropdownMenu.Item
-                className="flex w-full cursor-pointer items-center gap-2 rounded p-2 text-xs font-medium text-red-600 outline-none hover:bg-grey-80 dark:text-[#ff8b8b] dark:hover:bg-[#2a171b]"
+                className={cn(FILTER_PILL_ITEM, "text-drive-danger")}
                 onSelect={(e) => {
                   e.preventDefault();
                   onExtensionSelect?.(undefined);
                 }}
               >
                 <X className="size-3.5" />
-                <span>Clear Type Filter</span>
+                <span>Clear type filter</span>
               </DropdownMenu.Item>
-              <div className="my-1 border-t border-grey-90 dark:border-black-300" />
+              <div className={MENU_SEPARATOR_CLASS} />
             </>
           )}
           {Object.entries(grouped).map(([category, exts]) => (
-            <div key={category}>
-              <div className="px-2 py-1 text-[11px] font-semibold uppercase text-grey-50 dark:text-grey-dark-700">
+            <div key={category} className="flex flex-col gap-0.5">
+              <div className={MENU_GROUP_LABEL_CLASS}>
                 {category}
               </div>
               {exts.map((ext) => {
                 const IconComponent = ICON_BY_NAME[ext.icon];
                 return (
-                  <DropdownMenu.Item
+                  <DropdownMenu.CheckboxItem
                     key={ext.value}
-                    className="group flex w-full cursor-pointer items-center gap-2 rounded p-2 text-xs font-medium text-grey-40 outline-none hover:bg-grey-80 dark:text-grey-light-100 dark:hover:bg-black-300/40 dark:hover:text-white"
+                    className={FILTER_PILL_ITEM}
+                    checked={selectedExtension === ext.value}
                     onSelect={(e) => {
                       e.preventDefault();
                       handleToggle(ext.value);
                     }}
                   >
-                    <Checkbox.Root
-                      className="flex h-4 w-4 items-center justify-center rounded border border-grey-70 bg-grey-90 transition-colors data-[state=checked]:border-primary-50 data-[state=checked]:bg-primary-50 dark:border-black-300 dark:bg-black-500"
-                      checked={selectedExtension === ext.value}
-                      onCheckedChange={() => handleToggle(ext.value)}
+                    {/* Drawn only: the item itself is the checkbox. */}
+                    <span
+                      aria-hidden
+                      data-state={selectedExtension === ext.value ? "checked" : "unchecked"}
+                      className="flex size-4 shrink-0 items-center justify-center rounded border border-drive-text-subtle/80 bg-drive-surface transition-colors data-[state=checked]:border-drive-accent data-[state=checked]:bg-drive-accent"
                     >
-                      <Checkbox.Indicator>
-                        <Check className="size-4 text-white" />
-                      </Checkbox.Indicator>
-                    </Checkbox.Root>
-                    {IconComponent && (
-                      <IconComponent className="size-4 text-grey-40 dark:text-grey-light-100" />
-                    )}
-                    <span className="font-medium text-grey-40 dark:text-grey-light-100 dark:group-hover:text-white">
-                      {ext.label}
+                      {selectedExtension === ext.value && <Check className="size-4 text-drive-on-accent" />}
                     </span>
-                  </DropdownMenu.Item>
+                    {IconComponent && (
+                      <IconComponent className="size-4 text-drive-icon" />
+                    )}
+                    <span>{ext.label}</span>
+                  </DropdownMenu.CheckboxItem>
                 );
               })}
             </div>

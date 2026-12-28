@@ -1,7 +1,5 @@
 //! End-to-end regression for the 402 -> 402 -> 200 sync flow.
 //!
-//! Phase 5 / Task 5.1 of `docs/plans/2026-05-13-sync-402-data-integrity.md`.
-//!
 //! # Why this test exists
 //!
 //! The original "phantom uploads on 402" bug was a multi-component
@@ -160,9 +158,7 @@ fn end_cycle(sync: &SyncRunner) {
 // The E2E test
 // ─────────────────────────────────────────────────────────────────────
 
-/// Three-cycle 402 -> 402 -> 200 simulation, asserting every invariant
-/// from `docs/plans/2026-05-13-sync-402-data-integrity.md` Task 5.1
-/// Step 2.
+/// Three-cycle 402 -> 402 -> 200 simulation, asserting each invariant below.
 ///
 /// Each cycle:
 /// 1. Begins with `seed_one_upload` (the planner's "session is live"
@@ -476,8 +472,7 @@ fn bridge_routes_file_failed_to_credits_exhausted_state() {
     assert!(
         src.contains("record_failure"),
         "TauriSyncBridge must call CreditsExhaustedState::record_failure on InsufficientBalance — \
-         the banner emit depends on the post-increment count. See \
-         docs/plans/2026-05-13-sync-402-data-integrity.md Task 3.2."
+         the banner emit depends on the post-increment count."
     );
 
     // The bridge silently drops `SyncError::Cancelled` events (the

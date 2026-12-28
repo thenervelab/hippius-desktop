@@ -88,16 +88,24 @@ fn validate_pattern(pattern: &str) -> Result<String> {
 /// rule — and match nothing, forever, with the only trace in a log file.
 /// Refusing it at the point the user types it turns a silent no-op into an
 /// error next to the input box. The expansions must stay in step with
-/// upstream: file patterns become `**/{p}`, a trailing-slash pattern becomes
-/// both `**/{dir}` and `**/{dir}/**`.
+/// upstream (hcfs `drive/exclude.rs`, anchoring since hcfs #1515): a pattern
+/// matches at any depth (`**/` in front) unless it starts with `/`, which
+/// anchors it at the drive root (nothing in front); then a file pattern
+/// becomes `{prefix}{p}`, and a trailing-slash pattern both
+/// `{prefix}{dir}` and `{prefix}{dir}/**`. The engine also compares in NFC,
+/// which changes what a pattern matches, never whether it compiles.
 fn compile_like_the_engine(pattern: &str) -> std::result::Result<(), globset::Error> {
-    match pattern.strip_suffix('/') {
+    let (prefix, body) = match pattern.strip_prefix('/') {
+        Some(rest) => ("", rest),
+        None => ("**/", pattern),
+    };
+    match body.strip_suffix('/') {
         Some(dir) => {
-            globset::Glob::new(&format!("**/{dir}"))?;
-            globset::Glob::new(&format!("**/{dir}/**"))?;
+            globset::Glob::new(&format!("{prefix}{dir}"))?;
+            globset::Glob::new(&format!("{prefix}{dir}/**"))?;
         }
         None => {
-            globset::Glob::new(&format!("**/{pattern}"))?;
+            globset::Glob::new(&format!("{prefix}{body}"))?;
         }
     }
     Ok(())
@@ -373,6 +381,25 @@ mod tests {
         for pattern in ["log[0-9].txt", "?.tmp", "cache[abc]/", "{a,b}.log", "*.pack.gz"] {
             assert!(validate_pattern(pattern).is_ok(), "{pattern:?} is valid glob syntax and must be accepted");
         }
+    }
+
+    /// A leading `/` anchors a pattern at the drive root (hcfs #1515); it
+    /// compiles as the engine compiles it, without the `**/` in front.
+    #[test]
+    fn root_anchored_patterns_compile_as_the_engine_compiles_them() {
+        for pattern in ["/build/", "/notes.txt", "/docs/*.md", "/cache[abc]/"] {
+            assert!(validate_pattern(pattern).is_ok(), "{pattern:?} is a valid anchored pattern");
+        }
+        for pattern in ["/[", "/bad[/", "/a[b"] {
+            assert!(compile_like_the_engine(pattern).is_err(), "{pattern:?} must fail to compile");
+            assert!(validate_pattern(pattern).is_err(), "{pattern:?} must be refused");
+        }
+        // Agrees with the engine on what it keeps.
+        let rules = hcfs_client::drive::ExcludeRules::parse("/build/\n/notes.txt\n");
+        assert!(rules.is_excluded(std::path::Path::new("build"), true));
+        assert!(!rules.is_excluded(std::path::Path::new("sub/build"), true));
+        assert!(rules.is_excluded(std::path::Path::new("notes.txt"), false));
+        assert!(!rules.is_excluded(std::path::Path::new("sub/notes.txt"), false));
     }
 
     #[test]

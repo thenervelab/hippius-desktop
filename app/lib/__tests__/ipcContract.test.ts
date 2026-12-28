@@ -151,8 +151,7 @@ function rustEmittedEvents(): Set<string> {
       names.add(m[1]);
     }
   }
-  // Literal emits not routed through a const (migration_progress,
-  // recovery_progress, block_number_updated, …). Match any event-shaped quoted
+  // Literal emits not routed through a const (recovery_progress, block_number_updated, …). Match any event-shaped quoted
   // string on a line that calls `.emit*` — a superset that only ever makes the
   // subset assertion MORE permissive, never falsely failing, while the const
   // registry above still pins every renamed canonical event exactly.

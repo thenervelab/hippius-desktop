@@ -1,22 +1,21 @@
 import React from 'react';
 import {
-    Document,
-    Video,
-    Image,
-    ImageWhite,
-    PDF,
-    Presentation,
-    Sheet,
-    SVG,
-    Terminal,
-    TerminalWhite,
-    EC,
-    File,
-    Folder2,
-    Zip,
-    Note,
-    DocumentText,
-} from "@/components/ui/icons";
+    FileTypeArchive,
+    FileTypeAudio,
+    FileTypeCode,
+    FileTypeDisk,
+    FileTypeDoc,
+    FileTypeEc,
+    FileTypeFolder,
+    FileTypeImage,
+    FileTypePdf,
+    FileTypePpt,
+    FileTypeSql,
+    FileTypeSvg,
+    FileTypeText,
+    FileTypeVideo,
+    FileTypeXls,
+} from "@/components/ui/icons/file-type-filled";
 import { FileTypes } from "@/lib/types/fileTypes";
 
 export const DIRECTORY_SUFFIX = ".ec_metadata";
@@ -46,95 +45,48 @@ export const formatDisplayName = (rawName: string): string => {
     return name;
 }
 
+/**
+ * A file's glyph and colour, from the design's filled set. Every glyph is
+ * drawn on the same 20px grid in `currentColor`, so a list of mixed files
+ * lines up and the dark colours come with the `drive-type-*` tokens.
+ */
 export const getFileIcon = (fileType: FileTypes | undefined, isFolder: boolean): {
     icon: React.FC<Record<string, unknown>>;
     color: string;
 } => {
     if (isFolder) {
-        return { icon: Folder2, color: "text-primary-40" };
+        return { icon: FileTypeFolder, color: "text-drive-type-folder" };
     }
 
     switch (fileType) {
         case "video":
-            return { icon: Video, color: "text-[#ea4335]" };
+            return { icon: FileTypeVideo, color: "text-drive-type-video" };
         case "audio":
-            return { icon: Note, color: "text-[#9b59b6]" };
+            return { icon: FileTypeAudio, color: "text-[#9b59b6]" };
         case "ec":
-            return { icon: EC, color: "text-primary-40" };
-        case "document":
-            return { icon: File, color: "text-primary-70 fill-primary-60" };
+            return { icon: FileTypeEc, color: "text-drive-type-folder" };
         case "PDF":
-            return { icon: PDF, color: "text-[#ea4335]" };
+            return { icon: FileTypePdf, color: "text-drive-type-pdf" };
         case "PPT":
-            return { icon: Presentation, color: "text-[#fbbc04]" };
+            return { icon: FileTypePpt, color: "text-drive-type-ppt" };
         case "XLS":
-            return { icon: Sheet, color: "text-[#34a853]" };
+            return { icon: FileTypeXls, color: "text-drive-type-xls" };
         case "code":
-            return { icon: Terminal, color: "text-[#4285F4]" };
-        case "svg":
-            // SVG icon paints with `fill="currentColor"`, so the text color is
-            // the icon color. Plain `text-black` is invisible on dark surfaces
-            // (sidebar search palette, dark file rows) — pair it with a light
-            // dark-mode variant so the icon stays legible in both themes.
-            return { icon: SVG, color: "text-black dark:text-white" };
-        case "doc":
-            return { icon: Document, color: "text-[#4285F4]" };
-        case "image":
-            return { icon: Image, color: "text-[#ea4335]" };
-        case "archive":
-            return { icon: Zip, color: "text-[#f39c12]" };
-        case "disk_image":
-            return { icon: File, color: "text-primary-70 fill-primary-60" };
-        case "markdown":
-            return { icon: DocumentText, color: "text-[#4285F4]" };
+            return { icon: FileTypeCode, color: "text-drive-type-code" };
         case "sql":
-            return { icon: Terminal, color: "text-[#4285F4]" };
-        default:
-            return { icon: File, color: "text-primary-70 fill-primary-60" };
-    }
-}
-
-// Get icon for thumbnails/white icons (used in FileTypeIcon)
-export const getFileIconForThumbnail = (fileType: FileTypes | undefined, isFolder: boolean): {
-    icon: React.FC<Record<string, unknown>>;
-    color?: string;
-} => {
-    if (isFolder) {
-        return { icon: Folder2, color: "fill-white" };
-    }
-
-    switch (fileType) {
-        case "video":
-            return { icon: Video };
-        case "audio":
-            return { icon: Note, color: "fill-white" };
-        case "ec":
-            return { icon: EC, color: "fill-white" };
-        case "document":
-            return { icon: File, color: "fill-white" };
-        case "PDF":
-            return { icon: PDF };
-        case "PPT":
-            return { icon: Presentation };
-        case "XLS":
-            return { icon: Sheet };
-        case "code":
-            return { icon: TerminalWhite };
+            return { icon: FileTypeSql, color: "text-drive-type-sql" };
         case "svg":
-            return { icon: SVG };
+            return { icon: FileTypeSvg, color: "text-drive-type-svg" };
         case "doc":
-            return { icon: Document };
+            return { icon: FileTypeDoc, color: "text-drive-type-doc" };
         case "image":
-            return { icon: ImageWhite };
+            return { icon: FileTypeImage, color: "text-drive-type-image" };
         case "archive":
-            return { icon: Zip, color: "fill-white" };
+            return { icon: FileTypeArchive, color: "text-[#f39c12]" };
         case "disk_image":
-            return { icon: File, color: "fill-white" };
-        case "markdown":
-            return { icon: DocumentText, color: "fill-white" };
-        case "sql":
-            return { icon: TerminalWhite };
+            return { icon: FileTypeDisk, color: "text-drive-type-code" };
+        // Plain text, Markdown and every file no group claims: a page of lines.
         default:
-            return { icon: File, color: "fill-white" };
+            return { icon: FileTypeText, color: "text-drive-type-doc" };
     }
 }

@@ -28,14 +28,9 @@ import {
   type ReferralLink,
 } from "@/lib/hooks/api/useReferralLinks";
 import { REFERRAL_CODE_CONFIG } from "@/lib/config";
-import { cn } from "@/lib/utils";
 
-/* "Your Referral Links" table.
- *
- * Restyled to mirror BillingnHistoryTable / TransactionHistoryTable:
- * the same Th/Td primitives, the same #E3E3E3 / #313131 border palette,
- * banded #fbfbfb / #f5f5f5 (light) and #161616 / #1e1e1e (dark) row
- * fills, SkeletonTableRow on load, NoEntriesFound empty state, and the
+/* "Your Referral Links" table: the Th/Td primitives on the Drive web surface tokens,
+ * SkeletonTableRow on load, NoEntriesFound when empty, and the
  * MiniPaginationControl-in-header / full-Pagination-below pair. */
 
 const columnHelper = createColumnHelper<ReferralLink>();
@@ -88,7 +83,7 @@ const ReferralLinksTable: React.FC<ReferralLinksTableProps> = ({
         cell: ({ getValue }) => {
           const fullReferralCode = `${REFERRAL_CODE_CONFIG.link}${getValue()}`;
           return (
-            <span className="font-medium text-grey-20 dark:text-grey-dark-200">
+            <span className="font-medium text-drive-text-menu">
               <span className="hidden lg:inline">{fullReferralCode}</span>
               <span className="lg:hidden">
                 {fullReferralCode.slice(0, 5)}…
@@ -105,7 +100,7 @@ const ReferralLinksTable: React.FC<ReferralLinksTableProps> = ({
           </span>
         ),
         cell: (info) => (
-          <span className="font-medium text-grey-20 dark:text-grey-dark-200">
+          <span className="font-medium text-drive-text-menu">
             {info.getValue()}
           </span>
         ),
@@ -146,7 +141,7 @@ const ReferralLinksTable: React.FC<ReferralLinksTableProps> = ({
 
   if (loading) {
     return (
-      <TableWrapper className="border-0 shadow-none bg-transparent dark:bg-transparent dark:border-0 dark:shadow-none rounded-none">
+      <TableWrapper className="border-0 shadow-none bg-transparent rounded-none">
         <div className="overflow-x-auto custom-scrollbar-thin">
           <Table className={MIN_W}>
             <THead>
@@ -154,7 +149,7 @@ const ReferralLinksTable: React.FC<ReferralLinksTableProps> = ({
                 {HEADERS.map((h) => (
                   <th
                     key={h}
-                    className="h-[var(--table-row-height,36px)] border-b border-r border-[#E3E3E3] bg-white px-[var(--table-cell-padding-x,10px)] py-0 text-left text-[length:var(--table-header-font-size,10px)] font-semibold uppercase text-grey-dark-600 last:border-r-0 dark:border-[#313131] dark:!bg-[#111111] dark:text-grey-dark-700"
+                    className="h-[var(--table-row-height,36px)] border-b border-drive-border bg-drive-raised px-[var(--table-cell-padding-x,10px)] py-0 text-left text-[length:var(--table-header-font-size,10px)] font-semibold uppercase text-drive-text-subtle"
                   >
                     {h}
                   </th>
@@ -166,8 +161,7 @@ const ReferralLinksTable: React.FC<ReferralLinksTableProps> = ({
                 rows={DEFAULT_PAGE_SIZE}
                 columns={HEADERS.length}
                 columnWidths={SKELETON_WIDTHS}
-                rowClassName="odd:bg-[#fbfbfb] even:bg-[#f5f5f5] dark:odd:bg-[#161616] dark:even:bg-[#1e1e1e]"
-                cellClassName="!border-[#E3E3E3] dark:!border-[#313131]"
+                showBorders={false}
               />
             </TBody>
           </Table>
@@ -211,7 +205,7 @@ const ReferralLinksTable: React.FC<ReferralLinksTableProps> = ({
         ? createPortal(miniPaginationEl, headerPortalTarget)
         : null}
 
-      <TableWrapper className="border-0 shadow-none bg-transparent dark:bg-transparent dark:border-0 dark:shadow-none rounded-none">
+      <TableWrapper className="border-0 shadow-none bg-transparent rounded-none">
         <div className="overflow-x-auto custom-scrollbar-thin">
           <Table className={MIN_W}>
             <THead>
@@ -221,7 +215,7 @@ const ReferralLinksTable: React.FC<ReferralLinksTableProps> = ({
                     <Th
                       key={h.id}
                       header={h}
-                      className="bg-white dark:!bg-[#111111] !border-[#E3E3E3] dark:!border-[#313131]"
+                      className="border-r-0 bg-drive-raised"
                     />
                   ))}
                 </Tr>
@@ -229,17 +223,12 @@ const ReferralLinksTable: React.FC<ReferralLinksTableProps> = ({
             </THead>
             <TBody>
               {table.getRowModel().rows.map((row) => (
-                <Tr key={row.id}>
+                <Tr key={row.id} rowHover className="bg-drive-surface">
                   {row.getVisibleCells().map((cell) => (
                     <Td
                       key={cell.id}
                       cell={cell}
-                      className={cn(
-                        "!border-[#E3E3E3] dark:!border-[#313131]",
-                        row.index % 2 === 0
-                          ? "bg-[#fbfbfb] dark:bg-[#161616]"
-                          : "bg-[#f5f5f5] dark:bg-[#1e1e1e]",
-                      )}
+                      className="border-r-0"
                     />
                   ))}
                 </Tr>

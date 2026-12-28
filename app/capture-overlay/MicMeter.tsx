@@ -44,7 +44,7 @@ export default function MicMeter({ deviceId }: { deviceId: string | null }) {
       {Array.from({ length: BARS }, (_, i) => (
         <span
           key={i}
-          className={`w-[3px] rounded-full transition-colors duration-75 ${i < lit ? "bg-[#30D158]" : "bg-white/20"}`}
+          className={`w-[3px] rounded-full transition-colors duration-75 ${i < lit ? "bg-drive-success" : "bg-white/20"}`}
           style={{ height: `${40 + i * 15}%` }}
         />
       ))}

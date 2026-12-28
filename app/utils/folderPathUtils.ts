@@ -61,18 +61,3 @@ export function getFullPath(
     if (!subFolderPath || subFolderPath.length === 0) return mainFolderName;
     return subFolderPath; // The subFolderPath already contains the full path
 }
-
-/**
- * Parses the full path into an array of folder names
- * @param mainFolderName - The main/root folder name
- * @param subFolderPath - The subfolder path
- * @returns Array of folder names in the path
- */
-export function getFolderPathArray(
-    mainFolderName?: string | null,
-    subFolderPath?: string | null
-): string[] {
-    const fullPath = getFullPath(mainFolderName, subFolderPath);
-    if (!fullPath) return [];
-    return fullPath.split('/');
-}

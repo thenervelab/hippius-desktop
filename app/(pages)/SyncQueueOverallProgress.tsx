@@ -17,9 +17,6 @@ interface SyncQueueOverallProgressProps {
   indeterminate?: boolean;
   showLabel?: boolean;
   size?: ProgressSize;
-  detailsStart?: React.ReactNode;
-  detailsEnd?: React.ReactNode;
-  detailsSize?: ProgressSize;
 }
 
 const TONE_STYLES: Record<
@@ -54,9 +51,6 @@ const SIZE_CONFIG: Record<
     circleClassName: string;
     labelClassName: string;
     gapClassName: string;
-    detailsClassName: string;
-    detailsGapClassName: string;
-    dividerClassName: string;
   }
 > = {
   sm: {
@@ -64,18 +58,12 @@ const SIZE_CONFIG: Record<
     circleClassName: "size-3",
     labelClassName: "font-geist-mono text-[10px] tracking-[-0.2px] uppercase",
     gapClassName: "gap-1.5",
-    detailsClassName: "text-[10px] tracking-[-0.2px]",
-    detailsGapClassName: "gap-[6px]",
-    dividerClassName: "h-[10px] w-px bg-[#606060]/40 dark:bg-white/40",
   },
   xs: {
     viewBox: 8,
     circleClassName: "size-2",
     labelClassName: "text-[6.75px] tracking-[-0.08px]",
     gapClassName: "gap-1",
-    detailsClassName: "text-[8px] tracking-[-0.16px]",
-    detailsGapClassName: "gap-[6px]",
-    dividerClassName: "h-[10px] w-px bg-[#606060]/40 dark:bg-white/40",
   },
 };
 
@@ -121,16 +109,11 @@ const SyncQueueOverallProgress: React.FC<SyncQueueOverallProgressProps> = ({
   indeterminate = false,
   showLabel = true,
   size = "sm",
-  detailsStart,
-  detailsEnd,
-  detailsSize = "sm",
 }) => {
   const config = SIZE_CONFIG[size];
-  const detailsConfig = SIZE_CONFIG[detailsSize];
   const toneStyle = TONE_STYLES[tone];
   const circleRadius = config.viewBox / 2;
   const circleCenter = config.viewBox / 2;
-  const hasDetails = Boolean(detailsStart || detailsEnd);
   const clampedPercent =
     percentage === null ? null : Math.max(0, Math.min(100, percentage));
   const effectivePercent =
@@ -149,7 +132,7 @@ const SyncQueueOverallProgress: React.FC<SyncQueueOverallProgressProps> = ({
       className={cn(
         "inline-flex items-center font-medium leading-none",
         config.gapClassName,
-        !hasDetails && className,
+        className,
       )}
       data-testid={size === "sm" ? "overall-progress-trigger" : undefined}
     >
@@ -204,7 +187,7 @@ const SyncQueueOverallProgress: React.FC<SyncQueueOverallProgressProps> = ({
     </div>
   );
 
-  const trigger = tooltipContent ? (
+  return tooltipContent ? (
     <CustomTooltip2
       tooltipContent={tooltipContent}
       side="top"
@@ -214,37 +197,6 @@ const SyncQueueOverallProgress: React.FC<SyncQueueOverallProgressProps> = ({
     </CustomTooltip2>
   ) : (
     indicator
-  );
-
-  if (!hasDetails) {
-    return trigger;
-  }
-
-  return (
-    <div
-      className={cn(
-        "flex w-full items-center justify-between gap-[6px]",
-        className,
-      )}
-    >
-      {trigger}
-
-      <div
-        className={cn(
-          "flex min-w-0 items-center justify-end font-medium leading-none text-grey-10/50 dark:text-white/50",
-          detailsConfig.detailsClassName,
-          detailsConfig.detailsGapClassName,
-        )}
-      >
-        {detailsStart && <span className="truncate">{detailsStart}</span>}
-
-        {detailsStart && detailsEnd && (
-          <span className={detailsConfig.dividerClassName} />
-        )}
-
-        {detailsEnd && <span className="truncate">{detailsEnd}</span>}
-      </div>
-    </div>
   );
 };
 

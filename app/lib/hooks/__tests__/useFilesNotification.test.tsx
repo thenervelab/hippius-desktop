@@ -179,6 +179,32 @@ describe("useFilesNotification — completion aggregation", () => {
     expect((calls[0]?.[1] as { description?: string }).description).toBeUndefined();
   });
 
+  it("never counts one account's files in the next account's notification", async () => {
+    const store = createStore();
+    store.set(enabledNotificationTypesAtom, ["Files"]);
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <Provider store={store}>{children}</Provider>
+    );
+    const view = renderHook(() => useFilesNotification(), { wrapper });
+    await flushRegistration();
+    await act(async () => {
+      await tauri.emitEvent("hcfs_sync_completed", completed({ files_uploaded: 40 }));
+    });
+
+    for (const address of [null, "5next"]) {
+      state.polkadotAddress = address;
+      view.rerender();
+      await flushRegistration();
+    }
+    await act(async () => {
+      await tauri.emitEvent("hcfs_sync_completed", completed({ files_uploaded: 1 }));
+    });
+    await advance(AGGREGATION_MS);
+
+    expect(syncNotificationCalls()).toHaveLength(1);
+    expect(syncNotificationCalls()[0]?.[1]).toMatchObject({ userAddress: "5next", counts: { uploaded: 1 } });
+  });
+
   it("sends how many deletes went to Trash, summed over the window", async () => {
     mount(true);
     await flushRegistration();

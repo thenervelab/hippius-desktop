@@ -24,7 +24,7 @@ export default function WorkspaceAvatar({ client, name, avatarMxc, size = 36, cl
   return (
     <span
       className={cn(
-        "inline-flex shrink-0 select-none items-center justify-center overflow-hidden rounded-lg bg-primary-50 font-semibold text-white dark:bg-primary-40",
+        "inline-flex shrink-0 select-none items-center justify-center overflow-hidden rounded-lg bg-drive-accent font-semibold text-white",
         className,
       )}
       style={{ width: size, height: size, fontSize: Math.round(size * 0.38) }}

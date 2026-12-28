@@ -2,15 +2,13 @@
 
 import { type FormEvent, useState } from "react";
 import type { MatrixClient } from "matrix-js-sdk";
-import { ArrowRight, Hash, Plus, X } from "lucide-react";
+import { Hash, Plus, X } from "lucide-react";
 import { toast } from "sonner";
 
 import {
   dialogControlClassName,
   dialogHintClassName,
   dialogLabelClassName,
-  dialogPrimaryButtonClassName,
-  dialogSecondaryButtonClassName,
 } from "@/components/chat/dialog-styles";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -96,6 +94,7 @@ export default function CreateWorkspaceForm({ client, onCreated, onCancel, idPre
           Workspace name
         </label>
         <Input
+          fieldSize="dialog"
           id={`${idPrefix}-name`}
           autoFocus
           value={name}
@@ -110,9 +109,10 @@ export default function CreateWorkspaceForm({ client, onCreated, onCancel, idPre
 
       <div>
         <label htmlFor={`${idPrefix}-topic`} className={dialogLabelClassName}>
-          Description <span className="font-normal text-grey-60 dark:text-grey-dark-700">(optional)</span>
+          Description <span className="font-normal text-drive-text-muted">(optional)</span>
         </label>
         <Input
+          fieldSize="dialog"
           id={`${idPrefix}-topic`}
           value={topic}
           onChange={(e) => setTopic(e.target.value)}
@@ -131,16 +131,16 @@ export default function CreateWorkspaceForm({ client, onCreated, onCancel, idPre
           {channels.map((channel) => (
             <li
               key={channel}
-              className="inline-flex h-7 items-center gap-1 rounded-md border border-grey-80 bg-grey-light-600 pl-2 pr-1 text-xs font-medium text-grey-10 dark:border-black-300 dark:bg-black-primary-bg dark:text-grey-light-100"
+              className="inline-flex h-7 items-center gap-1 rounded-md border border-drive-border bg-drive-muted pl-2 pr-1 text-xs font-medium text-drive-text"
             >
-              <Hash className="size-3 text-grey-60 dark:text-grey-dark-700" aria-hidden />
+              <Hash className="size-3 text-drive-text-muted" aria-hidden />
               {channel}
               <button
                 type="button"
                 onClick={() => setChannels((list) => list.filter((c) => c !== channel))}
                 disabled={submitting || channels.length === 1}
                 aria-label={`Remove #${channel}`}
-                className="ml-0.5 inline-flex size-4 items-center justify-center rounded text-grey-60 outline-none hover:bg-grey-80 hover:text-grey-10 focus-visible:ring-2 focus-visible:ring-primary-50 disabled:opacity-40 dark:text-grey-dark-700 dark:hover:bg-black-500 dark:hover:text-grey-light-100 dark:focus-visible:ring-primary-40"
+                className="ml-0.5 inline-flex size-4 items-center justify-center rounded text-drive-text-muted outline-none hover:bg-drive-border hover:text-drive-text focus-visible:ring-2 focus-visible:ring-drive-accent disabled:opacity-40"
               >
                 <X className="size-3" aria-hidden />
               </button>
@@ -149,6 +149,7 @@ export default function CreateWorkspaceForm({ client, onCreated, onCancel, idPre
         </ul>
         <div className="mt-2 flex items-center gap-2">
           <Input
+            fieldSize="dialog"
             id={`${idPrefix}-channel-draft`}
             aria-label="Add a channel"
             value={channelDraft}
@@ -163,14 +164,14 @@ export default function CreateWorkspaceForm({ client, onCreated, onCancel, idPre
             placeholder="Add a channel…"
             maxLength={64}
             disabled={submitting}
-            wrapperClassName="min-h-9 flex-1 items-center"
-            startAdornment={<Hash className="size-3.5 text-grey-60 dark:text-grey-dark-700" aria-hidden />}
+            wrapperClassName="flex-1"
+            startAdornment={<Hash className="size-3.5 text-drive-text-muted" aria-hidden />}
           />
           <Button
             type="button"
             variant="ghost"
             size="icon"
-            className="size-9 shrink-0 text-grey-60 hover:text-grey-10 dark:text-grey-dark-700 dark:hover:text-grey-light-100"
+            className="size-[38px] shrink-0 text-drive-text-muted hover:text-drive-text"
             aria-label="Add channel"
             onClick={commitDraft}
             disabled={submitting || !channelDraft.trim()}
@@ -181,21 +182,22 @@ export default function CreateWorkspaceForm({ client, onCreated, onCancel, idPre
         <p className={dialogHintClassName}>Everyone you invite joins these channels. Channels are visible to the whole workspace.</p>
       </div>
 
-      <div className="space-y-3 pt-1">
-        <Button type="submit" variant="primary" size="auto" className={dialogPrimaryButtonClassName} disabled={!canSubmit} loading={submitting}>
-          <span>Create workspace</span>
-          {!submitting ? <ArrowRight className="size-[18px]" strokeWidth={2} aria-hidden /> : null}
-        </Button>
+      <div className="flex flex-col gap-2.5 pt-1">
         {status ? (
-          <p role="status" className="text-center text-xs text-grey-60 dark:text-grey-dark-700">
+          <p role="status" className="text-center text-xs text-drive-text-muted">
             {status}
           </p>
         ) : null}
-        {onCancel ? (
-          <Button type="button" size="auto" onClick={onCancel} disabled={submitting} className={dialogSecondaryButtonClassName}>
-            Cancel
+        <div className="flex items-center justify-end gap-2.5">
+          {onCancel ? (
+            <Button type="button" variant="secondary" size="xs" onClick={onCancel} disabled={submitting}>
+              Cancel
+            </Button>
+          ) : null}
+          <Button type="submit" variant="primary" size="xs" disabled={!canSubmit} loading={submitting}>
+            Create workspace
           </Button>
-        ) : null}
+        </div>
       </div>
     </form>
   );

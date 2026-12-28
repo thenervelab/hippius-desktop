@@ -9,8 +9,8 @@ import { isSharedDriveLabel } from "@/app/lib/shared-drives/sharedDriveLabel";
  * so the three surfaces can't drift. Mirrors `canRenameFile`.
  *
  * A folder share is a live browsable link minted from the SERVER's state (one
- * metadata POST — nothing is packed from disk), so local settlement no longer
- * matters: a cloud-only or still-syncing folder is just as mintable. The only
+ * metadata POST — nothing is packed from disk), so local settlement does not
+ * matter: a cloud-only or still-syncing folder is just as mintable. The only
  * FE gate left is the server capability — `/v1/folder-shares` exists only on
  * new servers, so the item disables (with {@link FOLDER_SHARE_DISABLED_TOOLTIP})
  * until `capabilities.folder_shares` is confirmed.
@@ -33,7 +33,7 @@ export function canShareFolder(
  * re-encrypted copy to the sharer's own share storage.
  *
  * A FOLDER in somebody else's drive is a reference, not a copy: the mint
- * names the drive's owner (`owner_ss58`, hcfs #458), which the server accepts
+ * names the drive's owner (`owner_ss58`), which the server accepts
  * from an Editor or a Manager of a drive that is not frozen, and only once it
  * advertises `member_folder_shares`. Anywhere else the item is ABSENT rather
  * than disabled: a Viewer's answer will not change by waiting, and a dead
@@ -108,7 +108,7 @@ export const FOLDER_SHARE_DISABLED_TOOLTIP =
  * `basePath`. Handing the bare name to the backend would resolve a nested
  * `Trips/Photos` to a root-level `Photos` and share the wrong folder.
  *
- * Mirrors `resolveRelativePath` in the files table, which computes the same
+ * Mirrors `expandedFolderPath` in the files table, which computes the same
  * value for folder keys.
  */
 export function folderShareRelativePath(
@@ -133,17 +133,9 @@ export function folderShareRelativePath(
 /**
  * Whether a FILE row can be shared.
  *
- * The viewer used to require a local `source`, on the reasoning that a
- * share is minted from the file's synced copy on disk. That stopped being
- * true when `createRemoteShare` landed: for a cloud-only row Rust
- * downloads the file, re-encrypts it under a fresh share key and mints
- * from that, so nothing local is needed. The gate outlived its reason and
- * hid the share button on every file in a drive this device does not
- * sync.
- *
- * What a cloud-only share DOES need is the server id of the file and the
- * drive it lives in — without either there is nothing to fetch — so those
- * are what is checked instead of a disk path.
+ * No copy on disk is needed: for a cloud-only row Rust downloads the file and
+ * encrypts it again for the share (`createRemoteShare`). What that does need
+ * is the file's server id and its drive, so those are checked.
  */
 export function canShareFile(file: FormattedUserFile): boolean {
   if (file.isFolder) return false;

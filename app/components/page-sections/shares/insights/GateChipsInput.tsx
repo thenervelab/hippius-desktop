@@ -12,13 +12,12 @@ const SEPARATOR = /[\s,;]/;
 
 const BOX = cn(
   "flex min-h-[38px] w-full cursor-text flex-wrap items-center gap-1 rounded-[8px] border px-1.5 py-1",
-  "border-grey-80 bg-white focus-within:border-primary-50",
-  "dark:border-[#494949] dark:bg-[#1f1f1f]",
+  "border-drive-border bg-drive-surface focus-within:border-drive-accent",
 );
 
 const CHIP = "inline-flex max-w-full items-center gap-0.5 rounded-[6px] py-0.5 pl-2 pr-0.5 text-xs";
-const CHIP_OK = "bg-grey-90 text-grey-10 dark:bg-white/10 dark:text-grey-dark-800";
-const CHIP_BAD = "bg-error-50/10 text-error-50 ring-1 ring-inset ring-error-50/40 dark:text-error-70 dark:ring-error-70/40";
+const CHIP_OK = "bg-drive-muted text-drive-text";
+const CHIP_BAD = "bg-drive-danger/10 text-drive-danger ring-1 ring-inset ring-drive-danger/40";
 
 interface GateChipsProps {
   label: string;
@@ -131,7 +130,7 @@ export const GateChipsInput = forwardRef<GateChipsHandle, GateChipsProps>(functi
   return (
     <div className="flex flex-col gap-1">
       <div className="flex items-baseline justify-between gap-2">
-        <label htmlFor={inputId} className="text-xs font-medium text-grey-30 dark:text-grey-dark-700">
+        <label htmlFor={inputId} className="text-xs font-medium text-drive-text-body">
           {label}
         </label>
         {aside && entries.length === 0 && <span className={cn("text-xs", MUTED)}>{aside}</span>}
@@ -158,7 +157,7 @@ export const GateChipsInput = forwardRef<GateChipsHandle, GateChipsProps>(functi
                     onChange(entries.filter((_, j) => j !== i));
                     inputRef.current?.focus();
                   }}
-                  className="flex size-4 shrink-0 items-center justify-center rounded-[4px] hover:bg-grey-80 dark:hover:bg-white/15"
+                  className="flex size-4 shrink-0 items-center justify-center rounded-[4px] hover:bg-drive-method-hover"
                 >
                   <X aria-hidden className="size-3" />
                 </button>
@@ -191,12 +190,12 @@ export const GateChipsInput = forwardRef<GateChipsHandle, GateChipsProps>(functi
           placeholder={entries.length === 0 ? placeholder : ""}
           className={cn(
             "h-7 min-w-[8rem] flex-1 bg-transparent px-1.5 text-xs outline-none",
-            "text-grey-10 placeholder:text-grey-60 dark:text-grey-dark-800 dark:placeholder:text-grey-dark-600",
+            "text-drive-text placeholder:text-drive-text-subtle",
           )}
         />
       </div>
       {bad && (
-        <p id={errorId} role="alert" className="break-words text-xs text-error-50 dark:text-error-70">
+        <p id={errorId} role="alert" className="break-words text-xs text-drive-danger">
           {bad.error}
         </p>
       )}

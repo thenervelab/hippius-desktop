@@ -27,7 +27,7 @@ describe("Drive's Edit image item", () => {
   });
 
   it("is offered in the row, card and right-click menus, each against its own folder", () => {
-    const table = densified("app/components/page-sections/drive/files-table/index.tsx");
+    const table = densified("app/components/page-sections/drive/files-table/useRowMenu.tsx");
     expect(table).toContain(
       "...editImageItems(file,{enabled:imageEditorEnabled,memberDrive:isMemberDriveLabel(file.label,memberDriveLabels),basePath:parentSubFolderPath??normalizedSubfolderPath,",
     );

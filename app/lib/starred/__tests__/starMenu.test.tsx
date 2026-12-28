@@ -22,8 +22,8 @@ describe("withStarItem", () => {
   });
 
   it("goes right after Open when there is no Download", () => {
-    const out = withStarItem([item("Expand Folder"), item("Open"), item("Details")], starMenuItem(true, () => {}));
-    expect(titles(out)).toEqual(["Expand Folder", "Open", "Unstar", "Details"]);
+    const out = withStarItem([item("Expand folder"), item("Open"), item("Details")], starMenuItem(true, () => {}));
+    expect(titles(out)).toEqual(["Expand folder", "Open", "Unstar", "Details"]);
   });
 
   it("leads a menu with neither, and leaves a menu alone with no star", () => {

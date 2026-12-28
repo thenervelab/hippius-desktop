@@ -20,7 +20,7 @@ export default function RightPanelContent({ client }: { client: MatrixClient }) 
     return (
       <div className="flex min-h-0 flex-1 flex-col">
         <PanelHeader title="Details" />
-        <p className="px-4 py-10 text-center text-sm text-grey-60 dark:text-grey-dark-700">This conversation is not available.</p>
+        <p className="px-4 py-10 text-center text-sm text-drive-text-muted">This conversation is not available.</p>
       </div>
     );
   }

@@ -535,10 +535,36 @@ describe("skipping the countdown", () => {
 });
 
 describe("the Options menu", () => {
-  const saved = (options: CaptureOverlayContext["options"], countdownSecs: number) => ({
-    options,
+  // Rust merges the bar's change into what is stored (`CaptureOptionsPatch`)
+  // and numbers every save.
+  let seq = 0;
+  const saved = (options: Partial<CaptureOverlayContext["options"]>, countdownSecs: number) => ({
+    options: { ...context().options, ...options },
     countdownSecs,
     cameraFilmed: true,
+    seq: ++seq,
+  });
+
+  // Settings changed the recording countdown while the bar was open: the
+  // bar shows it AND counts it (Rust's countdown comes with the event).
+  it("follows a save made elsewhere, countdown included", async () => {
+    setup({ kind: "recording", countdownSecs: 3 });
+    fireEvent.click(await screen.findByRole("button", { name: /Options/ }));
+    await screen.findByRole("menuitemradio", { name: "3 seconds" });
+    await act(() =>
+      tauri.emitEvent("capture_options_changed", { ...saved({ recordCountdownSecs: 5 }, 5), seq: 1000 }),
+    );
+    await waitFor(() => expect(screen.getByRole("menuitemradio", { name: "5 seconds" })).toHaveAttribute("aria-checked", "true"));
+    // An older save arriving late is not shown over it.
+    await act(() => tauri.emitEvent("capture_options_changed", { ...saved({ recordCountdownSecs: 0 }, 0), seq: 999 }));
+    expect(screen.getByRole("menuitemradio", { name: "5 seconds" })).toHaveAttribute("aria-checked", "true");
+    fireEvent.keyDown(window, { key: "Escape" });
+    vi.useFakeTimers();
+    fireEvent.keyDown(window, { key: "Enter" });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(screen.getByText("Recording in 5")).toBeInTheDocument();
   });
 
   it("offers a recording countdown, and the overlay counts what Rust says", async () => {
@@ -629,6 +655,23 @@ describe("the Options menu", () => {
       }),
     );
     await waitFor(() => expect(screen.queryByTestId("chat-preview-note")).toBeNull());
+  });
+
+  // A link lifetime (or any option only Settings shows) saved while the bar
+  // was open must not be written back from the bar's older copy.
+  it("sends only the option it changed, never its copy of the rest", async () => {
+    tauri.onInvoke("capture_set_options", (args) => saved((args as { options: CaptureOverlayContext["options"] }).options, 0));
+    setup();
+    fireEvent.click(await screen.findByRole("button", { name: /Options/ }));
+    fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: "Show a preview in chats" }));
+    await waitFor(() =>
+      expect(tauri.core.invoke).toHaveBeenCalledWith("capture_set_options", { options: { chatPreview: false } }),
+    );
+    // The next change, made from the copy Rust sent back, is sent alone too.
+    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "Copy a share link after capture" }));
+    await waitFor(() =>
+      expect(tauri.core.invoke).toHaveBeenCalledWith("capture_set_options", { options: { copyLink: false } }),
+    );
   });
 
   it("turns copying a share link after capture on and off", async () => {
@@ -924,9 +967,10 @@ describe("the camera and microphone menus", () => {
 
   it("records from the microphone picked: its system id is what is saved", async () => {
     tauri.onInvoke("capture_set_options", (args) => ({
-      options: (args as { options: CaptureOverlayContext["options"] }).options,
+      options: { ...context().options, ...(args as { options: Partial<CaptureOverlayContext["options"]> }).options },
       countdownSecs: 3,
       cameraFilmed: true,
+      seq: 1,
     }));
     setup(recording);
     tauri.onInvoke("capture_microphones", () => [BUILT_IN, PHONE_MIC]);

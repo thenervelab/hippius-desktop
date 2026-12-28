@@ -107,8 +107,8 @@ describe("the Captures page", () => {
     expect(drive).toHaveAttribute("data-remote", "false");
     expect(within(drive).getByTestId("captures-empty")).toBeInTheDocument();
     // Record and Screenshot live in the drive's own toolbar, as on every
-    // drive, so the top of the page does not repeat them.
-    expect(within(drive).getAllByTestId("capture-buttons")).toEqual(screen.getAllByTestId("capture-buttons"));
+    // drive, so the page header does not repeat them.
+    expect(screen.getAllByTestId("capture-buttons")).toHaveLength(1);
   });
 
   // Captures kept in a folder the user picked inside one of their synced
@@ -137,7 +137,7 @@ describe("the Captures page", () => {
     expect(within(drive).getByTestId("captures-empty")).toBeInTheDocument();
     expect(screen.queryByTestId("captures-in-folder")).toBeNull();
     // Record and Screenshot are in the drive's toolbar, as for a drive of its own.
-    expect(within(drive).getAllByTestId("capture-buttons")).toEqual(screen.getAllByTestId("capture-buttons"));
+    expect(screen.getAllByTestId("capture-buttons")).toHaveLength(1);
   });
 
   it("browses a captures drive that is not synced here from the server", async () => {

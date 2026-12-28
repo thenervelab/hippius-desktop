@@ -3,7 +3,7 @@
 // on the whole drive folder. Every way into the selection refuses it.
 import React from "react";
 import { describe, expect, it } from "vitest";
-import { act, renderHook } from "@testing-library/react";
+import { act, render, renderHook } from "@testing-library/react";
 
 import { FileSelectionProvider, useFileSelection } from "../FileSelectionContext";
 import type { FormattedUserFile } from "../../lib/hooks/use-user-files";
@@ -35,9 +35,9 @@ describe("selecting a whole drive's row", () => {
     });
     act(() => result.current.toggleFolderSelection(drive));
     act(() => result.current.toggleFileSelection(drive));
-    act(() => result.current.enterSelectionModeAndSelectFile(drive));
+    act(() => result.current.replaceSelection([drive]));
     expect(result.current.selectedFiles).toEqual([]);
-    act(() => result.current.selectAllFiles([drive, folder]));
+    act(() => result.current.replaceSelection([drive, folder]));
     expect(result.current.selectedFiles.map((f) => f.name)).toEqual(["Work"]);
     act(() => result.current.addFilesToSelection([drive]));
     expect(result.current.selectedFiles.map((f) => f.name)).toEqual(["Work"]);
@@ -64,12 +64,11 @@ describe("selecting rows browsed from the server", () => {
     const { result } = renderHook(() => useFileSelection(), {
       wrapper: ({ children }) => <FileSelectionProvider>{children}</FileSelectionProvider>,
     });
-    act(() => result.current.enterSelectionModeAndSelectFile(remoteFile));
+    act(() => result.current.replaceSelection([remoteFile]));
     act(() => result.current.toggleFolderSelection(remoteFolder));
     act(() => result.current.toggleFileSelection(recent));
-    expect(result.current.isSelectionMode).toBe(true);
     expect(result.current.selectedFiles.map((f) => f.name)).toEqual(["a.jpg", "Trip", "b.mp4"]);
-    act(() => result.current.selectAllFiles([remoteFile, remoteFolder, recent, uploading]));
+    act(() => result.current.replaceSelection([remoteFile, remoteFolder, recent, uploading]));
     expect(result.current.selectedFiles.map((f) => f.name)).toEqual(["a.jpg", "Trip", "b.mp4"]);
   });
 
@@ -78,5 +77,29 @@ describe("selecting rows browsed from the server", () => {
     expect(isSelectableRow(remoteFolder)).toBe(true);
     expect(isSelectableRow(recent)).toBe(true);
     expect(isSelectableRow(uploading)).toBe(false);
+  });
+});
+
+describe("going to another folder", () => {
+  it("lets go of the selection, and staying keeps it", () => {
+    let picked: string[] = [];
+    let replace: (files: readonly FormattedUserFile[]) => void = () => {};
+    const Probe = () => {
+      const selection = useFileSelection();
+      picked = selection.selectedFiles.map((f) => f.name);
+      replace = selection.replaceSelection;
+      return null;
+    };
+    const at = (place: string) => (
+      <FileSelectionProvider place={place}>
+        <Probe />
+      </FileSelectionProvider>
+    );
+    const { rerender } = render(at("Docs/"));
+    act(() => replace([folder]));
+    rerender(at("Docs/"));
+    expect(picked).toEqual(["Work"]);
+    rerender(at("Docs/Work"));
+    expect(picked).toEqual([]);
   });
 });

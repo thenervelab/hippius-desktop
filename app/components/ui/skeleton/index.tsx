@@ -41,8 +41,8 @@ const Skeleton: React.FC<SkeletonProps> = ({
   lines = 1,
 }) => {
   const skeletonStyles = cn(
-    "bg-grey-90 dark:bg-grey-70 rounded",
-    animated && "animate-pulse",
+    "bg-drive-skeleton rounded",
+    animated && "animate-pulse motion-reduce:animate-none",
     variant === "circle" && "rounded-full",
     variant === "text" && "rounded-md",
     className
@@ -57,7 +57,7 @@ const Skeleton: React.FC<SkeletonProps> = ({
   // For multi-line text skeletons
   if (variant === "text" && lines > 1) {
     return (
-      <div className="flex flex-col gap-2">
+      <div aria-hidden className="flex flex-col gap-2">
         {Array(lines)
           .fill(0)
           .map((_, i) => (
@@ -75,7 +75,7 @@ const Skeleton: React.FC<SkeletonProps> = ({
     );
   }
 
-  return <div className={skeletonStyles} style={variantStyles} />;
+  return <div aria-hidden className={skeletonStyles} style={variantStyles} />;
 };
 
 export default Skeleton;

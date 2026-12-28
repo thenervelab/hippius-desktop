@@ -3,7 +3,7 @@
 import React from "react";
 
 import { useStorageOverview } from "@/app/lib/hooks/api/useStorageOverview";
-import SubscriptionPlansSection from "@/components/page-sections/billing/SubscriptionPlansSection";
+import DriveEmptyStatePlans from "@/components/page-sections/drive-plans/DriveEmptyStatePlans";
 
 import { shouldShowFreshAccountPlans } from "./freshAccountPlansState";
 
@@ -11,9 +11,8 @@ import { shouldShowFreshAccountPlans } from "./freshAccountPlansState";
  * The plan catalogue, under the Drive page's empty state, for an account
  * that has neither a folder nor a plan.
  *
- * The same section the billing page renders, rather than a second
- * catalogue: the plans, their prices and the subscribe flow are one thing,
- * and a copy of them here would be a copy to keep in step.
+ * The storage plans Billing sells. Picking one opens it there, where the
+ * payment happens.
  */
 const FreshAccountPlans: React.FC<{
   hasFolders: boolean;
@@ -28,7 +27,7 @@ const FreshAccountPlans: React.FC<{
   });
   if (!show) return null;
 
-  return <SubscriptionPlansSection />;
+  return <DriveEmptyStatePlans />;
 };
 
 export default FreshAccountPlans;

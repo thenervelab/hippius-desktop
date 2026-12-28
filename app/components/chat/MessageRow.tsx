@@ -24,7 +24,8 @@ import CustomTooltip from "@/components/chat/ChatTooltip";
 import { cancelSend, deleteMessage, retrySend, toggleReaction } from "@/lib/chat/actions";
 import { eventPermalink, findRoomByIdOrAlias } from "@/lib/chat/rooms";
 import { eventPreview } from "@/lib/chat/threads";
-import { attachmentCaption, attachmentOf, canEdit, canRedact, formatTime, messageBody, reactionsFor, readersOf, sendStateOf } from "@/lib/chat/timeline";
+import { formatDate, formatTime } from "@/app/lib/utils/formatters/formatDate";
+import { attachmentCaption, attachmentOf, canEdit, canRedact, messageBody, reactionsFor, readersOf, sendStateOf } from "@/lib/chat/timeline";
 import { cn } from "@/lib/utils";
 
 interface MessageRowProps {
@@ -47,7 +48,7 @@ interface MessageRowProps {
 }
 
 const HOVER_BUTTON =
-  "inline-flex size-7 items-center justify-center rounded-md text-grey-60 hover:bg-grey-90 hover:text-grey-10 dark:text-grey-dark-700 dark:hover:bg-black-500 dark:hover:text-grey-light-100";
+  "inline-flex size-7 items-center justify-center rounded-md text-drive-text-muted hover:bg-drive-row-active hover:text-drive-text";
 
 function MessageRowInner({ client, room, event, groupStart, tick, highlighted, threadRootId = null, replyTo }: MessageRowProps) {
   const inThread = threadRootId !== null;
@@ -139,7 +140,7 @@ function MessageRowInner({ client, room, event, groupStart, tick, highlighted, t
   ];
 
   const time = formatTime(event.getTs());
-  const fullDate = new Date(event.getTs()).toLocaleString();
+  const fullDate = formatDate(new Date(event.getTs()));
 
   return (
     <div
@@ -147,11 +148,11 @@ function MessageRowInner({ client, room, event, groupStart, tick, highlighted, t
       role="article"
       aria-label={`${senderName} at ${time}`}
       className={cn(
-        "group relative flex gap-3 px-4 py-0.5 hover:bg-grey-light-600 dark:hover:bg-black-primary-bg",
+        "group relative flex gap-3 px-4 py-0.5 hover:bg-drive-row-active",
         groupStart && "mt-2",
-        highlighted && "bg-warning-50/10 dark:bg-warning-50/20",
-        sendState === "failed" && "bg-error-50/5 dark:bg-error-50/10",
-        (menuOpen || pickerOpen) && "bg-grey-light-600 dark:bg-black-primary-bg",
+        highlighted && "bg-drive-warning/10",
+        sendState === "failed" && "bg-drive-danger/5",
+        (menuOpen || pickerOpen) && "bg-drive-muted",
       )}
     >
       <div className="w-9 shrink-0">
@@ -160,7 +161,7 @@ function MessageRowInner({ client, room, event, groupStart, tick, highlighted, t
             <UserAvatar client={client} seed={sender} avatarMxc={member?.getMxcAvatarUrl() ?? null} size={36} shape="square" />
           </button>
         ) : (
-          <span className="block pt-1 text-right text-[10px] leading-4 text-grey-60 opacity-0 group-hover:opacity-100 dark:text-grey-dark-700" aria-hidden>
+          <span className="block pt-1 text-right text-[10px] leading-4 text-drive-text-muted opacity-0 group-hover:opacity-100" aria-hidden>
             {time}
           </span>
         )}
@@ -172,11 +173,11 @@ function MessageRowInner({ client, room, event, groupStart, tick, highlighted, t
             <button
               type="button"
               onClick={() => setRightPanel({ kind: "member", roomId: room.roomId, userId: sender })}
-              className="truncate text-[15px] font-bold text-grey-10 hover:underline dark:text-grey-light-100"
+              className="truncate text-[15px] font-bold text-drive-text hover:underline"
             >
               {senderName}
             </button>
-            <time dateTime={new Date(event.getTs()).toISOString()} title={fullDate} className="text-xs text-grey-60 dark:text-grey-dark-700">
+            <time dateTime={new Date(event.getTs()).toISOString()} title={fullDate} className="text-xs text-drive-text-muted">
               {time}
             </time>
           </div>
@@ -189,7 +190,7 @@ function MessageRowInner({ client, room, event, groupStart, tick, highlighted, t
               const id = replyTo.getId();
               if (id) setJump({ roomId: room.roomId, eventId: id });
             }}
-            className="mb-0.5 flex max-w-full items-center gap-1 border-l-2 border-grey-80 pl-2 text-left text-xs text-grey-60 hover:text-grey-10 dark:border-black-500 dark:text-grey-dark-700 dark:hover:text-grey-light-100"
+            className="mb-0.5 flex max-w-full items-center gap-1 border-l-2 border-drive-border pl-2 text-left text-xs text-drive-text-muted hover:text-drive-text"
           >
             <span className="font-medium">{room.getMember(replyTo.getSender() ?? "")?.name ?? replyTo.getSender()}</span>
             <span className="truncate">{eventPreview(replyTo, 80)}</span>
@@ -205,7 +206,7 @@ function MessageRowInner({ client, room, event, groupStart, tick, highlighted, t
               onEventLinkClick={openEventLink}
               onRoomLinkClick={openRoomLink}
             />
-            {body.edited ? <span className="ml-1 text-[11px] text-grey-60 dark:text-grey-dark-700">(edited)</span> : null}
+            {body.edited ? <span className="ml-1 text-[11px] text-drive-text-muted">(edited)</span> : null}
           </div>
         ) : null}
 
@@ -217,16 +218,16 @@ function MessageRowInner({ client, room, event, groupStart, tick, highlighted, t
           <button
             type="button"
             onClick={openThread}
-            className="mt-1 inline-flex items-center gap-1.5 rounded-md px-1 py-0.5 text-xs font-medium text-primary-50 hover:underline dark:text-primary-40"
+            className="mt-1 inline-flex items-center gap-1.5 rounded-md px-1 py-0.5 text-xs font-medium text-drive-accent-link hover:underline"
           >
             <MessageSquare className="size-3.5" aria-hidden />
             {threadReplies} {threadReplies === 1 ? "reply" : "replies"}
-            {thread?.lastReply() ? <span className="font-normal text-grey-60 dark:text-grey-dark-700">· last {formatTime(thread.lastReply()!.getTs())}</span> : null}
+            {thread?.lastReply() ? <span className="font-normal text-drive-text-muted">· last {formatTime(thread.lastReply()!.getTs())}</span> : null}
           </button>
         ) : null}
 
         {sendState === "failed" ? (
-          <div className="mt-1 flex items-center gap-2 text-xs text-error-50 dark:text-error-50" role="alert">
+          <div className="mt-1 flex items-center gap-2 text-xs text-drive-danger" role="alert">
             <AlertCircle className="size-3.5" aria-hidden />
             <span>Not sent.</span>
             <button type="button" className="inline-flex items-center gap-1 underline" onClick={() => void retrySend(client, room, event).catch(() => toast.error("Still failing"))}>
@@ -241,12 +242,12 @@ function MessageRowInner({ client, room, event, groupStart, tick, highlighted, t
 
       {/* Delivery state for own messages: sending clock, sent tick, read names on hover. */}
       {isMine && sendState !== "failed" ? (
-        <div className="absolute bottom-1 right-3 hidden text-grey-60 group-hover:block dark:text-grey-dark-700">
+        <div className="absolute bottom-1 right-3 hidden text-drive-text-muted group-hover:block">
           {sendState === "sending" ? (
             <Clock className="size-3" aria-label="Sending" />
           ) : readers.length ? (
             <CustomTooltip tooltipContent={`Seen by ${readers.map((id) => room.getMember(id)?.name ?? id).join(", ")}`} side="left" asChild>
-              <span className="inline-flex items-center text-primary-50 dark:text-primary-40" aria-label={`Seen by ${readers.length}`}>
+              <span className="inline-flex items-center text-drive-accent-link" aria-label={`Seen by ${readers.length}`}>
                 <Check className="-mr-1.5 size-3" aria-hidden />
                 <Check className="size-3" aria-hidden />
               </span>
@@ -261,7 +262,7 @@ function MessageRowInner({ client, room, event, groupStart, tick, highlighted, t
       {!body.redacted && sendState === "sent" ? (
         <div
           className={cn(
-            "absolute -top-3 right-3 z-10 hidden items-center gap-0.5 rounded-md border border-grey-80 bg-white p-0.5 shadow-dialog group-hover:flex group-focus-within:flex dark:border-black-500 dark:bg-black-300",
+            "absolute -top-3 right-3 z-10 hidden items-center gap-0.5 rounded-md border border-drive-border bg-drive-surface p-0.5 shadow-dialog group-hover:flex group-focus-within:flex",
             (menuOpen || pickerOpen) && "flex",
           )}
           role="toolbar"
@@ -309,13 +310,13 @@ function MessageRowInner({ client, room, event, groupStart, tick, highlighted, t
         <div
           role="alertdialog"
           aria-label="Delete this message?"
-          className="absolute right-3 top-1 z-20 flex items-center gap-2 rounded-md border border-grey-80 bg-white px-2 py-1.5 text-xs shadow-dialog dark:border-black-500 dark:bg-black-300"
+          className="absolute right-3 top-1 z-20 flex items-center gap-2 rounded-md border border-drive-border bg-drive-surface px-2 py-1.5 text-xs shadow-dialog"
         >
-          <span className="text-grey-10 dark:text-grey-light-100">Delete this message?</span>
-          <button type="button" className="rounded px-2 py-0.5 font-medium text-white bg-error-50 hover:opacity-90 dark:bg-error-50 dark:text-white" onClick={() => void remove()}>
+          <span className="text-drive-text">Delete this message?</span>
+          <button type="button" className="rounded px-2 py-0.5 font-medium text-white bg-drive-danger-solid hover:opacity-90" onClick={() => void remove()}>
             Delete
           </button>
-          <button type="button" className="rounded px-2 py-0.5 text-grey-60 hover:text-grey-10 dark:text-grey-dark-700 dark:hover:text-grey-light-100" onClick={() => setConfirmDelete(false)}>
+          <button type="button" className="rounded px-2 py-0.5 text-drive-text-muted hover:text-drive-text" onClick={() => setConfirmDelete(false)}>
             Cancel
           </button>
         </div>

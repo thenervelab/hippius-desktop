@@ -5,32 +5,8 @@ import type { MassDeleteHolds } from "@/app/lib/massDelete/holds";
 import type { EmptyRemoteDrives } from "@/app/lib/emptyRemote/drives";
 
 // Per-drive pending conflicts detected during auto-sync, keyed by drive label.
-// The multi-drive engine emits conflict-review events per drive (each carries a
-// `label`) and syncs drives concurrently, so a single global StagedChanges let
-// one drive's conflicts overwrite another's, and any drive's completion cleared
-// them all. Keyed by label, each drive's review is independent (upstream F16).
+// Drives sync at the same time, so each one's review is kept apart.
 export const pendingConflictsAtom = atom<Map<string, StagedChanges>>(new Map());
-
-// Tracks whether we've already updated the tray for the current percentage
-export const lastUpdatedPercentAtom = atom<number | null>(null);
-
-/**
- * UI-only flag: the user collapsed the floating sync widget into its compact
- * circular form by clicking the close (✕) icon. This is pure presentation
- * state (the same category as the widget's expand/collapse of its file list),
- * so it lives in the frontend rather than Rust.
- *
- * `true` → the widget renders {@link SyncStatusMini} (a percentage ring) instead
- * of the full card. Clicking the ring (or a new sync session starting) clears
- * it. It deliberately does NOT call `sp_dismiss_sync_widget`: minimizing keeps
- * the widget reachable, whereas dismissing tells Rust to hide it entirely
- * (still used by the `hcfs_sync_stopped` path).
- *
- * The sidebar's own collapsed state ALSO forces the mini form, but that is
- * driven by `sidebarCollapsedAtom`, not this atom — the two are OR'd together
- * at the render site so either trigger produces the compact view.
- */
-export const syncWidgetMinimizedAtom = atom<boolean>(false);
 
 // Connectivity health state from periodic backend health checks
 export type ConnectivityStatusType =
@@ -54,9 +30,9 @@ export const CONNECTIVITY_STATUS_LABELS: Record<
   string
 > = {
   network_offline: "Offline",
-  server_unreachable: "Server Unreachable",
-  auth_expired: "Session Expired",
-  degraded: "Connection Issues",
+  server_unreachable: "Server unreachable",
+  auth_expired: "Session expired",
+  degraded: "Connection issues",
 };
 
 export const DEFAULT_SYNC_ENGINE_HEALTH: SyncEngineHealthState = {

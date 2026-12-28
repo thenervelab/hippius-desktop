@@ -2,22 +2,13 @@
 
 import React, { useCallback, useState } from "react";
 import { toast } from "sonner";
-import { OctagonAlert } from "lucide-react";
 
-import { FramedDialog } from "@/components/ui/FramedDialog";
+import Dialog from "@/components/ui/Dialog";
 import { Button } from "@/components/ui/button";
-import { Icons } from "@/components/ui";
-import {
-  PassphraseStrength,
-  sealAndUploadMnemonic,
-} from "@/app/lib/utils/recovery";
-import {
-  PasswordField,
-  StrengthMeter,
-  errMessage,
-  useLiveStrength,
-} from "./_shared";
-import { cn } from "@/lib/utils";
+import { focusDialogCard } from "@/app/lib/utils/focus-dialog-card";
+import { sealAndUploadMnemonic } from "@/app/lib/utils/recovery";
+import { errorMessage } from "@/app/lib/utils/errorUtils";
+import { NewPasswordFields, RecoveryNote, useNewPassword } from "./_shared";
 
 interface Props {
   open: boolean;
@@ -44,30 +35,16 @@ const SetRecoveryPasswordDialog: React.FC<Props> = ({
   onSuccess,
   onError,
 }) => {
-  const [password, setPassword] = useState("");
-  const [confirm, setConfirm] = useState("");
-  const [strength, setStrength] = useState<PassphraseStrength | null>(null);
+  const newPassword = useNewPassword();
+  const { password, reset } = newPassword;
   const [submitting, setSubmitting] = useState(false);
-
-  useLiveStrength(password, setStrength);
-
-  const reset = () => {
-    setPassword("");
-    setConfirm("");
-    setStrength(null);
-  };
 
   const handleClose = () => {
     reset();
     onOpenChange(false);
   };
 
-  const mismatch = confirm.length > 0 && confirm !== password;
-  const canSubmit =
-    !submitting &&
-    strength?.acceptableForSubmit === true &&
-    !mismatch &&
-    password === confirm;
+  const canSubmit = !submitting && newPassword.ready;
 
   const handleSubmit = useCallback(async () => {
     if (!canSubmit) return;
@@ -81,74 +58,46 @@ const SetRecoveryPasswordDialog: React.FC<Props> = ({
       onOpenChange(false);
       onSuccess?.();
     } catch (err) {
-      toast.error(`Could not save unlock password: ${errMessage(err)}`);
+      toast.error(`Could not save unlock password: ${errorMessage(err)}`);
       onError?.();
     } finally {
       setSubmitting(false);
     }
-  }, [canSubmit, password, onOpenChange, onSuccess, onError]);
+  }, [canSubmit, password, reset, onOpenChange, onSuccess, onError]);
 
   return (
-    <FramedDialog
+    <Dialog
       open={open}
       onClose={handleClose}
-      title="Protect Your Account"
-      icon={<Icons.ShieldTick className="size-5 text-white" />}
-      maxWidth="max-w-[680px]"
-    >
-      <p className="mb-5 text-center text-sm text-[#7D7D7D] dark:text-grey-dark-600">
-        Set an unlock password to open your files on other computers and in
-        Hippius Console.
-      </p>
-
-      <div className="flex flex-col gap-4">
-        <PasswordField
-          label="Create Unlock Password"
-          value={password}
-          onChange={setPassword}
-          placeholder="Create a Strong Password"
-        />
-        <StrengthMeter strength={strength} />
-        <PasswordField
-          label="Confirm Password"
-          placeholder="Confirm Your Password"
-          value={confirm}
-          onChange={setConfirm}
-          errorMessage={mismatch ? "Passwords do not match." : undefined}
-          onSubmit={handleSubmit}
-        />
-
-        <div className="flex flex-col gap-1.5">
-          <div className="flex items-center gap-1.5">
-            <OctagonAlert className="size-4 text-[#feb101]" />
-            <p className="font-geist text-[14px] leading-[1.109] tracking-[-0.28px] font-medium text-black dark:text-white">
-              Important
-            </p>
-          </div>
-          <p className="font-geist text-[14px] leading-[1.4] tracking-[-0.28px] text-[#7d7d7d] dark:text-grey-dark-600">
-            This password doesn&apos;t encrypt your files, so changing it later
-            never touches them. It opens your account on a new computer and in
-            Hippius Console.
-          </p>
-        </div>
-
+      layer="gate"
+      title="Protect your account"
+      subtitle="Set an unlock password to open your files on other computers and in Hippius Console."
+      onOpenAutoFocus={focusDialogCard}
+      footer={
         <Button
+          type="button"
           variant="primary"
-          size="auto"
+          size="xs"
           onClick={handleSubmit}
           disabled={!canSubmit}
           loading={submitting}
-          className={cn(
-            "h-[42px] w-full rounded-[6px] border text-sm font-medium",
-            "border-[#3167DD] bg-[#3167DD] text-white",
-            "hover:bg-[#2454c4] hover:border-[#2454c4]",
-            "dark:hover:bg-[#2a5ad0] dark:hover:border-[#2a5ad0]"
-          )}
         >
-          {submitting ? "Creating..." : "Create Password"}
+          {submitting ? "Creating..." : "Create password"}
         </Button>
-      </div>
-    </FramedDialog>
+      }
+    >
+      <NewPasswordFields
+        value={newPassword}
+        label="Create unlock password"
+        placeholder="Create a strong password"
+        onSubmit={handleSubmit}
+      />
+
+      <RecoveryNote>
+        This password doesn&apos;t encrypt your files, so changing it later
+        never touches them.
+      </RecoveryNote>
+    </Dialog>
   );
 };
 

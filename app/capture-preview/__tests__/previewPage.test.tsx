@@ -630,7 +630,7 @@ describe("the card's actions (Rust decides which)", () => {
     expect(called("capture_preview_mint_link")).toBe(1);
   });
 
-  it("offers Retry in Create link's place when the copied link's upload failed", async () => {
+  it("says the link failed and offers Retry first when the copied link's upload failed", async () => {
     await setup(
       card({ state: "uploaded", linkCopied: false }, 1, { mintLink: true }, {
         link: { state: "broken", message: "The link you copied won't open because its upload failed. Retry to make a new link." },
@@ -639,7 +639,13 @@ describe("the card's actions (Rust decides which)", () => {
       }),
     );
     expect(screen.queryByRole("button", { name: "Create link" })).toBeNull();
+    // The link is the news: not "Uploaded" beside "won't open".
+    expect(screen.getAllByText("Link failed").length).toBeGreaterThan(0);
+    expect(screen.queryByText(/Uploaded/)).toBeNull();
     expect(screen.getByText("Its upload failed. Retry to make a new link.")).toBeInTheDocument();
+    // Retry is the main action, the folder the secondary.
+    expect(screen.getAllByRole("button", { name: "Retry" })).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "Retry" }).nextElementSibling).toHaveTextContent("Show in folder");
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     await act(async () => {
       await Promise.resolve();

@@ -91,7 +91,7 @@ describe("right-click on a whole drive's row", () => {
     const open = await screen.findByText("Open");
     expect(open.closest("a")?.getAttribute("href")).toBe("/files?openLabel=Photos");
     expect(screen.getByText(/^(Star|Unstar)$/)).toBeInTheDocument();
-    for (const absent of [/Download/, /Details/, /Rename/, /Delete/, /Trash/, /Reveal/, /Share/, /Move/]) {
+    for (const absent of [/Download/, /details/, /Rename/, /Delete/, /Trash/, /Reveal/, /Share/, /Move/]) {
       expect(screen.queryByText(absent)).toBeNull();
     }
   });

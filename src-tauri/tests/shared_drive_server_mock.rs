@@ -1,6 +1,6 @@
 //! Integration tests for the shared-drive HTTP layer and the member-drive
 //! install path (`shared_drives::commands`), against a mock axum server —
-//! the `migration_server_mock` seam: no live server, no Tauri AppHandle.
+//! no live server, no Tauri AppHandle.
 //!
 //! Covers:
 //! - Bearer auth + request/response shapes on the invite/membership endpoints.

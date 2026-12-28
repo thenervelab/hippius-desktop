@@ -1,9 +1,8 @@
 //! Per-label running counter for `InsufficientBalance` file failures.
 //!
 //! Bridges the gap between an individual `FileFailed { kind: InsufficientBalance }`
-//! event and the "Out of credits" banner UX (Task 3.2 of
-//! `docs/plans/2026-05-13-sync-402-data-integrity.md`): the banner needs to
-//! report how many files in the *current* sync cycle have been blocked by
+//! event and the "Out of credits" banner UX: the banner needs to report how
+//! many files in the *current* sync cycle have been blocked by
 //! the 402, not just the most recent one. Without a counter, the FE would
 //! either flicker (one event per file replacing the previous payload) or
 //! under-count (showing only "1 file paused" while N files actually were).

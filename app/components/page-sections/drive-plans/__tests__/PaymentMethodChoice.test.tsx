@@ -69,7 +69,7 @@ describe("PaymentMethodChoice", () => {
   it("explains the selected rail under the tiles, not inside them", () => {
     const { rerender } = renderChoice({ value: "card" });
     expect(screen.getByText(/Checkout opens on Stripe/i)).toBeTruthy();
-    expect(screen.queryByText(/Hippius balance/i)).toBeNull();
+    expect(screen.queryByText(/Charged from your/i)).toBeNull();
 
     rerender(
       <PaymentMethodChoice
@@ -79,7 +79,7 @@ describe("PaymentMethodChoice", () => {
         onChange={vi.fn()}
       />,
     );
-    expect(screen.getByText(/Charged from your Hippius balance/i)).toBeTruthy();
+    expect(screen.getByText("Charged from your account balance.")).toBeTruthy();
     expect(screen.queryByText(/Checkout opens on Stripe/i)).toBeNull();
   });
 
@@ -100,13 +100,13 @@ describe("PaymentMethodChoice", () => {
 
   it("shows the shortfall and a Top up link only when short", () => {
     renderChoice({ creditsBalance: 0.19, creditsShort: true });
-    expect(screen.getByText("0.19 available")).toBeTruthy();
+    expect(screen.getByText("$0.19 available")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Top up" })).toBeTruthy();
   });
 
   it("offers no Top up link when the balance covers the plan", () => {
     renderChoice({ creditsBalance: 20, creditsShort: false });
-    expect(screen.getByText("20.00 available")).toBeTruthy();
+    expect(screen.getByText("$20.00 available")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Top up" })).toBeNull();
   });
 

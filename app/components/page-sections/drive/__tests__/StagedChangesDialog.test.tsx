@@ -67,7 +67,7 @@ describe("StagedChangesDialog", () => {
   it("never renders a bare FileId as if it were a filename", () => {
     renderDialog();
     // "Delete from Server" is collapsed; open it to reach the row.
-    fireEvent.click(screen.getByRole("button", { name: /delete from server/i }));
+    fireEvent.click(screen.getByRole("button", { name: /delete online/i }));
 
     expect(screen.getByText("Unknown file")).toBeInTheDocument();
     // The id is still discoverable (truncated), just not presented as a name.
@@ -101,11 +101,11 @@ describe("StagedChangesDialog", () => {
 
   it("shows no active bulk segment while the rows disagree", () => {
     // The reported bug inverted: the bar must not claim a selection that the
-    // rows don't share. Previously "Keep Both" was always highlighted.
+    // rows don't share. Previously "Keep both" was always highlighted.
     renderDialog({ resolutions: { c1: "keep_local", c2: "keep_both" } });
 
     const bar = screen.getByRole("group", { name: /apply one resolution/i });
-    for (const label of ["Keep Local", "Accept Remote", "Keep Both", "Skip for now"]) {
+    for (const label of ["Keep local", "Keep online", "Keep both", "Skip for now"]) {
       expect(
         within(bar).getByRole("button", { name: label }),
       ).toHaveAttribute("aria-pressed", "false");
@@ -117,10 +117,10 @@ describe("StagedChangesDialog", () => {
 
     const bar = screen.getByRole("group", { name: /apply one resolution/i });
     expect(
-      within(bar).getByRole("button", { name: "Accept Remote" }),
+      within(bar).getByRole("button", { name: "Keep online" }),
     ).toHaveAttribute("aria-pressed", "true");
     expect(
-      within(bar).getByRole("button", { name: "Keep Both" }),
+      within(bar).getByRole("button", { name: "Keep both" }),
     ).toHaveAttribute("aria-pressed", "false");
   });
 
@@ -128,7 +128,7 @@ describe("StagedChangesDialog", () => {
     const { onResolutionsChange } = renderDialog();
     const bar = screen.getByRole("group", { name: /apply one resolution/i });
 
-    fireEvent.click(within(bar).getByRole("button", { name: "Accept Remote" }));
+    fireEvent.click(within(bar).getByRole("button", { name: "Keep online" }));
 
     expect(onResolutionsChange).toHaveBeenCalledWith({
       c1: "accept_remote",
@@ -136,7 +136,7 @@ describe("StagedChangesDialog", () => {
     });
   });
 
-  it("gates Sync Now until every conflict is resolved", () => {
+  it("gates Sync now until every conflict is resolved", () => {
     renderDialog({ resolutions: { c1: "keep_local" } });
     expect(screen.getByRole("button", { name: /sync now/i })).toBeDisabled();
   });

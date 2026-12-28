@@ -44,9 +44,9 @@ export type FormattedUserFile = {
    * solo drive it is always the reader, which is noise.
    */
   uploadedBy?: string;
-  /** Display name beside uploadedBy (hcfs #455). */
+  /** Display name beside uploadedBy. */
   uploadedByName?: string;
-  /** Uploader email beside uploadedBy (hcfs #455); tooltip only, never a key. */
+  /** Uploader email beside uploadedBy; tooltip only, never a key. */
   uploadedByEmail?: string;
   isFolder?: boolean;
   type?: string;

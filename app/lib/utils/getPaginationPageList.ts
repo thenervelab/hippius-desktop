@@ -4,9 +4,6 @@ type Data = {
   window?: number[];
 };
 
-// TODO - Add prop to customise the number of digits to show outside the window before adding delims???
-// TODO - Ability to customise delimiter position
-
 export const DEFAULT_PAGINATION_WINDOW = [-1, 0, 1];
 
 export const getPaginationPageList = (data: Data) => {
@@ -41,7 +38,6 @@ export const getPaginationPageList = (data: Data) => {
     if (b === 0) {
       return a;
     } else if (b === -2) {
-      // TODO - consider leaving the -2 in as it gives more information
       a.push(-1);
     } else {
       a.push(b);

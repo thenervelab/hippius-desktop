@@ -63,8 +63,8 @@ describe("getChannelView", () => {
       status({ current: "beta", target: "production", targetVersion: "0.4.0" }),
     );
 
-    expect(view.menuLabel).toBe("Leave Beta");
-    expect(view.confirmText).toBe("Leave Beta");
+    expect(view.menuLabel).toBe("Leave beta");
+    expect(view.confirmText).toBe("Leave beta");
     // Moving TOWARD the more tested build needs a restart notice, not a
     // warning — repeating the instability copy here would be nonsense.
     expect(view.description).not.toMatch(/not fully stabilized/i);
@@ -72,10 +72,10 @@ describe("getChannelView", () => {
   });
 
   it("labels the menu item by what it does, never by where you are", () => {
-    expect(getChannelView(status()).menuLabel).toBe("Explore Beta");
+    expect(getChannelView(status()).menuLabel).toBe("Explore beta");
     expect(
       getChannelView(status({ current: "beta", target: "production" })).menuLabel,
-    ).toBe("Leave Beta");
+    ).toBe("Leave beta");
   });
 
   it("refuses the switch when the backend blocked it", () => {
@@ -171,7 +171,7 @@ describe("wiring", () => {
   });
 
   it("registers the settings section", () => {
-    expect(read("app", "components", "sidebar", "SettingsSidebar.tsx")).toContain(
+    expect(read("app", "components", "sidebar", "settingsNavItems.tsx")).toContain(
       'section: "updates"',
     );
     expect(read("app", "(pages)", "settings", "page.tsx")).toContain(

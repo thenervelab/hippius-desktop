@@ -184,6 +184,15 @@ describe("dialogView", () => {
     });
   });
 
+  it("asks an account whose Drive has files for a new upload, in its own words", () => {
+    expect(view(mockState("needs-upload"), { hasFiles: true })).toMatchObject({
+      screen: "needs-upload",
+      title: "Upload a file to play",
+      lines: ["Upload a new file, then come back to unwrap. Your gift waits here until Tue 15 Dec."],
+      primary: "upload",
+    });
+  });
+
   it("shows the card to scratch, and nothing else to press", () => {
     expect(view(mockState("ready"))).toMatchObject({
       screen: "ready",
@@ -501,6 +510,24 @@ describe("entryView", () => {
       kind: "unlocking",
       title: "Your gift is unlocking",
       hideFor: "session",
+    });
+  });
+
+  it("says a gift whose upload is long past the few minutes is still locked, not counting", () => {
+    expect(entryView(mockState("needs-upload"), { counting: true, slow: true })).toMatchObject({
+      kind: "unlocking",
+      title: "Your gift is still locked",
+      line: "Your upload hasn't been counted yet. Check again later.",
+      cta: "Open",
+    });
+  });
+
+  it("asks an account that has files for a new one, not a first one", () => {
+    expect(entryView(mockState("needs-upload"), { hasFiles: true })).toMatchObject({
+      kind: "needs-upload",
+      title: "Upload a new file to unlock your gift",
+      sidebarTitle: "Upload a new file to unlock your gift",
+      action: "upload",
     });
   });
 

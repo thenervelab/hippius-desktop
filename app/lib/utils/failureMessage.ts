@@ -76,7 +76,7 @@ export function failureMessage(rec: FileFailureRecord): string {
       // Must read identically to Rust's
       // `FileFailureKindPayload::Network::display_reason()`. Origin/edge
       // resets stringify like "no wifi" in reqwest — do not send the user
-      // to their router (report 2026-08-26).
+      // to their router.
       return "Couldn't reach the server — will retry.";
     case "changedWhileUploading":
       // Self-resolving: the next cycle rescans and re-uploads. Deliberately

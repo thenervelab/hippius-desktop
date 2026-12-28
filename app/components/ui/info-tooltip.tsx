@@ -2,9 +2,9 @@
 
 import { type ReactNode } from "react";
 import * as Tooltip from "@radix-ui/react-tooltip";
-import { Info } from "lucide-react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 
+import InfoCircle from "@/components/ui/icons/InfoCircle";
 import { cn } from "@/app/lib/utils";
 
 interface InfoTooltipProps {
@@ -17,7 +17,8 @@ interface InfoTooltipProps {
 }
 
 /**
- * Shared information tooltip for page and section headings.
+ * Shared information tooltip for page and section headings, drawn as Drive
+ * web's page info badge.
  *
  * Documentation links open through Tauri instead of navigating the app webview,
  * keeping users on their current desktop route.
@@ -37,11 +38,11 @@ const InfoTooltip = ({
           type="button"
           aria-label={ariaLabel}
           className={cn(
-            "inline-flex h-7 w-7 items-center justify-center rounded-full border border-grey-80 bg-white text-grey-50 transition-colors hover:bg-grey-90 hover:text-primary-50 dark:border-black-300 dark:bg-black-primary-bg dark:text-grey-dark-400 dark:hover:bg-black-300 dark:hover:text-white",
+            "inline-flex size-6 shrink-0 items-center justify-center rounded-[4px] border border-drive-border bg-drive-muted text-drive-icon shadow-bevel-both outline-none transition-colors hover:bg-drive-method-hover hover:text-drive-text focus-visible:ring-2 focus-visible:ring-drive-accent",
             className,
           )}
         >
-          <Info className="size-3.5" />
+          <InfoCircle aria-hidden className="size-3.5 opacity-60" />
         </button>
       </Tooltip.Trigger>
       <Tooltip.Portal>
@@ -52,7 +53,7 @@ const InfoTooltip = ({
           avoidCollisions
           collisionPadding={8}
           className={cn(
-            "z-[9999] max-w-[260px] rounded-[8px] border border-grey-dark-100 bg-white px-3 py-[10px] text-[12px] font-medium leading-4 tracking-[-0.24px] text-[#52525c] shadow-[0px_4px_24px_0px_rgba(0,0,0,0.08)] dark:border-[#494949] dark:bg-[#2c2c2c] dark:text-[#a3a3a3] dark:shadow-black/25",
+            "z-[9999] max-w-[260px] rounded-lg border border-drive-border bg-drive-surface px-3 py-2 text-body-04 text-drive-text-account shadow-popover dark:border-drive-border-strong dark:bg-drive-raised",
             contentClassName,
           )}
         >
@@ -63,13 +64,13 @@ const InfoTooltip = ({
               <button
                 type="button"
                 onClick={() => void openUrl(learnMoreUrl)}
-                className="font-semibold text-primary-50 underline hover:text-primary-40"
+                className="font-medium text-drive-accent-link underline underline-offset-2"
               >
-                Learn More
+                Learn more
               </button>
             </>
           )}
-          <Tooltip.Arrow className="fill-white dark:fill-[#2c2c2c]" />
+          <Tooltip.Arrow className="fill-drive-surface dark:fill-drive-raised" />
         </Tooltip.Content>
       </Tooltip.Portal>
     </Tooltip.Root>

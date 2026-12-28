@@ -45,5 +45,3 @@ export function useInView<T extends Element = HTMLDivElement>(opts?: {
 
   return [ref, inView];
 }
-
-export default useInView;

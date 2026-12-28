@@ -67,12 +67,12 @@ export function getChannelView(status: ChannelStatus): ChannelView {
     canSwitch && status.installInPlace === false
       ? "Open GitHub Releases"
       : status.current === "beta"
-        ? "Leave Beta"
+        ? "Leave beta"
         : "Switch to Beta";
 
   if (status.current === "beta") {
     return {
-      menuLabel: "Leave Beta",
+      menuLabel: "Leave beta",
       title: "Leave the beta channel",
       // Returning to stable needs a restart notice, not a warning — the user is
       // moving toward the more tested build, not away from it.
@@ -84,7 +84,7 @@ export function getChannelView(status: ChannelStatus): ChannelView {
   }
 
   return {
-    menuLabel: "Explore Beta",
+    menuLabel: "Explore beta",
     title: "Explore the beta channel",
     description: withVersion(JOIN_DESCRIPTION, status),
     confirmText,

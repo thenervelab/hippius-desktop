@@ -8,46 +8,72 @@ vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: openUrlMock }));
 
 import TopBarTitle from "../TopBarTitle";
 import { sidebarCollapsedAtom } from "@/components/sidebar/sideBarAtoms";
+import { routeSidebarAtom } from "@/components/shell/routeSidebar";
 import { dashboardPageHeaderAtom } from "@/components/dashboard-title-wrapper/dashboardAtoms";
-import { PAGE_INFO, type PageInfo } from "@/components/dashboard-title-wrapper/pageInfo";
+import { PAGE_INFO } from "@/components/dashboard-title-wrapper/pageInfo";
 
-function renderTitle(mainText: string, info?: PageInfo) {
+function renderTitle() {
   const store = createStore();
-  store.set(sidebarCollapsedAtom, false);
   render(
     <Provider store={store}>
       <TopBarTitle />
     </Provider>,
   );
-  act(() => store.set(dashboardPageHeaderAtom, { mainText, info }));
   return store;
 }
 
-/** Right after the page's name, on every page. */
+describe("the top bar's sidebar toggle", () => {
+  it("is there on the Drive pages", () => {
+    renderTitle();
+    expect(screen.getByRole("button", { name: "Collapse sidebar" })).toBeInTheDocument();
+  });
+
+  it("is gone in Settings, and the stored choice is untouched", () => {
+    const store = renderTitle();
+    act(() => store.set(sidebarCollapsedAtom, true));
+    act(() => store.set(routeSidebarAtom, "settings"));
+    expect(screen.queryByRole("button", { name: /sidebar/i })).toBeNull();
+    expect(store.get(sidebarCollapsedAtom)).toBe(true);
+
+    act(() => store.set(routeSidebarAtom, "main"));
+    expect(screen.getByRole("button", { name: "Expand sidebar" })).toBeInTheDocument();
+  });
+});
+
+/** Drive web's place for it: right after the page's name, on every page. */
 describe("the info icon beside the page's name", () => {
+  const nameThePage = (store: ReturnType<typeof renderTitle>, mainText: string, info?: { text: string; learnMoreUrl?: string }) =>
+    act(() => store.set(dashboardPageHeaderAtom, { mainText, info }));
+
   it("says what the page is, and opens its docs in the browser", async () => {
-    renderTitle("Shared Drives", PAGE_INFO.sharedDrives);
-    act(() => screen.getByRole("button", { name: "About Shared Drives" }).focus());
+    const store = renderTitle();
+    nameThePage(store, "Shared", PAGE_INFO.sharedDrives);
+    act(() => screen.getByRole("button", { name: "About Shared" }).focus());
     const tip = (await screen.findAllByText(new RegExp(PAGE_INFO.sharedDrives.text)))[0];
-    fireEvent.click(within(tip.parentElement!).getAllByRole("button", { name: "Learn More" })[0]);
+    fireEvent.click(within(tip.parentElement!).getAllByRole("button", { name: "Learn more" })[0]);
     expect(openUrlMock).toHaveBeenCalledWith("https://docs.hippius.com/use/desktop/shared-drives");
   });
 
   // The name is the sidebar's toggle; the icon beside it must not be part of it.
   it("does not fold the sidebar", () => {
-    const store = renderTitle("My Drive", PAGE_INFO.myDrive);
+    const store = renderTitle();
+    act(() => store.set(sidebarCollapsedAtom, false));
+    nameThePage(store, "My Drive", PAGE_INFO.myDrive);
     fireEvent.click(screen.getByRole("button", { name: "About My Drive" }));
     expect(store.get(sidebarCollapsedAtom)).toBe(false);
+    expect(within(screen.getByRole("button", { name: "Collapse sidebar" })).queryByRole("button")).toBeNull();
+  });
 
-    const toggle = screen.getByRole("button", { name: "Collapse sidebar" });
-    expect(within(toggle).queryByRole("button")).toBeNull();
-    fireEvent.click(toggle);
-    expect(store.get(sidebarCollapsedAtom)).toBe(true);
+  it("is there in Settings too, where the name is not a toggle", () => {
+    const store = renderTitle();
+    act(() => store.set(routeSidebarAtom, "settings"));
+    nameThePage(store, "Settings", PAGE_INFO.settings);
+    expect(screen.getByRole("button", { name: "About Settings" })).toBeInTheDocument();
   });
 
   it("is not drawn for a page with nothing to say", () => {
-    renderTitle("Virtual Machines");
-    expect(screen.getByText("Virtual Machines")).toBeInTheDocument();
+    const store = renderTitle();
+    nameThePage(store, "Virtual Machines");
     expect(screen.queryByRole("button", { name: /^About / })).toBeNull();
   });
 });

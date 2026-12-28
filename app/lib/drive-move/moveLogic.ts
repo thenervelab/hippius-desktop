@@ -182,14 +182,3 @@ export function rangeBetween<T>(
   const [from, to] = start <= end ? [start, end] : [end, start];
   return rows.slice(from, to + 1);
 }
-
-/** Whether a drive view should show the one-time drag hint. */
-export function shouldShowMoveHint(
-  rows: readonly Pick<FormattedUserFile, "isFolder">[],
-  seen: boolean,
-): boolean {
-  if (seen || rows.length < 2) return false;
-  return rows.some((row) => row.isFolder);
-}
-
-export const MOVE_HINT_PREF = "drive_move_hint_seen_v1";

@@ -36,12 +36,11 @@ export const RECIPIENTS_UPGRADE_LABEL = "Upgrade for links per person";
 
 const INPUT = cn(
   "h-[38px] min-w-0 flex-1 rounded-[8px] border px-3 text-[13px] outline-none disabled:opacity-60",
-  "border-grey-80 bg-white text-grey-10 placeholder:text-grey-60 focus:border-primary-50",
-  "dark:border-[#494949] dark:bg-[#1f1f1f] dark:text-grey-dark-800 dark:placeholder:text-grey-dark-600",
+  "border-drive-border bg-drive-surface text-drive-text placeholder:text-drive-text-subtle focus:border-drive-accent",
 );
 const ICON_BUTTON = cn(
-  "flex size-8 shrink-0 items-center justify-center rounded-md text-grey-50 transition-colors",
-  "hover:bg-grey-90 hover:text-grey-10 dark:text-grey-dark-600 dark:hover:bg-white/10 dark:hover:text-white",
+  "flex size-8 shrink-0 items-center justify-center rounded-md text-drive-text-muted transition-colors",
+  "hover:bg-drive-row-active hover:text-drive-text",
   FOCUS,
 );
 const SMALL_BUTTON = cn("rounded px-2 py-1 text-[13px] font-medium", FOCUS);
@@ -219,14 +218,14 @@ export default function RecipientLinks({
   return (
     <section
       aria-labelledby={`recipients-${shareToken}`}
-      className={cn("flex flex-col gap-2", list ? "rounded-[12px] border border-grey-80 px-3 py-2.5 dark:border-[#494949]" : "mt-3")}
+      className={cn("flex flex-col gap-2", list ? "rounded-[12px] border border-drive-border px-3 py-2.5" : "mt-3")}
       data-testid="recipient-links"
     >
       <h3
         id={`recipients-${shareToken}`}
         className={cn(
           "font-medium",
-          list ? "text-[13px] text-grey-10 dark:text-white" : "text-xs text-grey-30 dark:text-grey-dark-700",
+          list ? "text-[13px] text-drive-text" : "text-xs text-drive-text-body",
         )}
       >
         {RECIPIENTS_TITLE}
@@ -267,7 +266,7 @@ export default function RecipientLinks({
         </form>
       )}
       {error && (
-        <p role="alert" className="break-words text-xs text-error-50 dark:text-error-70">
+        <p role="alert" className="break-words text-xs text-drive-danger">
           {error}
         </p>
       )}
@@ -288,7 +287,7 @@ export default function RecipientLinks({
           <button
             type="button"
             className={cn(
-              "inline-flex items-center gap-1.5 rounded text-[13px] font-medium text-primary-50 hover:underline dark:text-primary-brand-dark",
+              "inline-flex items-center gap-1.5 rounded text-[13px] font-medium text-drive-accent-link hover:underline",
               FOCUS,
             )}
             onClick={() => void copyText(allText, "Links copied")}
@@ -326,7 +325,7 @@ function PersonRow({
   if (confirming) {
     return (
       <li className="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-1 py-1" data-testid="recipient-row">
-        <span className="min-w-0 flex-1 truncate text-[13px] text-grey-10 dark:text-white">Revoke link for {name}?</span>
+        <span className="min-w-0 flex-1 truncate text-[13px] text-drive-text">Revoke link for {name}?</span>
         <span className="flex items-center gap-1">
           <button
             type="button"
@@ -335,14 +334,14 @@ function PersonRow({
               setRevoking(true);
               void onRevoke().finally(() => setRevoking(false));
             }}
-            className={cn(SMALL_BUTTON, "text-error-50 hover:bg-error-50/10 dark:text-error-70")}
+            className={cn(SMALL_BUTTON, "text-drive-danger hover:bg-drive-danger/10")}
           >
             Revoke
           </button>
           <button
             type="button"
             onClick={() => setConfirming(false)}
-            className={cn(SMALL_BUTTON, "text-grey-10 hover:bg-grey-90 dark:text-white dark:hover:bg-white/10")}
+            className={cn(SMALL_BUTTON, "text-drive-text hover:bg-drive-row-active")}
           >
             Cancel
           </button>
@@ -354,10 +353,10 @@ function PersonRow({
   return (
     <li className="flex min-h-10 min-w-0 items-center gap-1 py-1" data-testid="recipient-row">
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate text-[13px] text-grey-10 dark:text-white" title={name}>
+        <span className="truncate text-[13px] text-drive-text" title={name}>
           {name}
         </span>
-        {person.ndaPending && <span className="text-xs text-error-50 dark:text-error-70">{NDA_PENDING_NOTE}</span>}
+        {person.ndaPending && <span className="text-xs text-drive-danger">{NDA_PENDING_NOTE}</span>}
       </span>
       {person.ndaPending && (
         <button
@@ -367,7 +366,7 @@ function PersonRow({
             setRetrying(true);
             void onRetryNda().finally(() => setRetrying(false));
           }}
-          className={cn(SMALL_BUTTON, "shrink-0 text-primary-50 hover:bg-grey-90 dark:text-primary-brand-dark dark:hover:bg-white/10")}
+          className={cn(SMALL_BUTTON, "shrink-0 text-drive-accent-link hover:bg-drive-row-active")}
         >
           {retrying ? <Loader2 className="size-4 animate-spin" aria-label="Adding the NDA" /> : "Try again"}
         </button>
@@ -393,7 +392,7 @@ function PersonRow({
             void copyText(person.url!, person.name ? `Link for ${person.name} copied` : "Link copied").then(setCopied)
           }
         >
-          {copied ? <Check className="size-4 text-success-50" aria-hidden /> : <Copy className="size-4" aria-hidden />}
+          {copied ? <Check className="size-4 text-drive-success" aria-hidden /> : <Copy className="size-4" aria-hidden />}
         </button>
       )}
       <button
@@ -421,7 +420,7 @@ function LockedAddRow({ onUnlocked }: { onUnlocked: () => void }) {
       type="button"
       onClick={() => unlock(onUnlocked)}
       data-testid="recipient-links-locked"
-      className={cn(INPUT, "flex h-[38px] w-full flex-none items-center justify-between gap-2 text-left text-grey-60 dark:text-grey-dark-600", FOCUS)}
+      className={cn(INPUT, "flex h-[38px] w-full flex-none items-center justify-between gap-2 text-left text-drive-text-muted", FOCUS)}
     >
       <span className="truncate">Unlock your Drive to add people</span>
       <LockMark />

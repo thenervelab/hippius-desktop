@@ -17,6 +17,7 @@ vi.mock("@/app/lib/chat/stores", () => stores);
 
 const { signOutChat } = await import("@/app/lib/chat/client");
 const { loadDraft, saveDraft } = await import("@/app/lib/chat/compose");
+const { mediaObjectUrl } = await import("@/app/lib/chat/media");
 
 const ALICE = "@alice:hippius.com";
 const BOB = "@bob:hippius.com";
@@ -49,5 +50,18 @@ describe("signOutChat", () => {
     expect(loadDraft(ALICE, ROOM, "$root")).toBe("");
     expect(loadDraft(BOB, ROOM, null)).toBe("bob's unsent text");
     expect(tauri.chatSignOut).toHaveBeenCalledTimes(1);
+  });
+
+  it("lets go of the pictures it had loaded", async () => {
+    const revoke = vi.fn();
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: () => "blob:picture", revokeObjectURL: revoke }));
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("x")));
+    const client = { mxcUrlToHttp: () => "https://chat.hippius.com/media/1", getAccessToken: () => null };
+    await mediaObjectUrl(client as unknown as Parameters<typeof mediaObjectUrl>[0], "mxc://hippius.com/1");
+
+    await signOutChat(null, session);
+
+    await vi.waitFor(() => expect(revoke).toHaveBeenCalledWith("blob:picture"));
+    vi.unstubAllGlobals();
   });
 });

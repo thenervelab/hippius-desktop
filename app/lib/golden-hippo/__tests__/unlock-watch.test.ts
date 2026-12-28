@@ -5,14 +5,16 @@ import type { GoldenHippoState } from "../contract";
 import { createMockClient, mockState } from "../mock";
 import {
   UNLOCK_RECHECK_CADENCE,
+  UPLOAD_COUNT_WINDOW_MS,
   createUnlockWatch,
-  forgetUploadedThisSession,
+  forgetUploaded,
   isLocked,
-  markUploadedThisSession,
+  markUploaded,
   nextRecheckIn,
   onUnlockRecheck,
   requestUnlockRecheck,
-  uploadedThisSession,
+  uploadPhase,
+  uploadedAt,
   within,
 } from "../unlock-watch";
 
@@ -181,23 +183,37 @@ describe("createUnlockWatch", () => {
   });
 });
 
-describe("the upload remembered for this session", () => {
-  it("is kept per account in sessionStorage, and forgotten", () => {
+describe("the round's upload remembered on this computer", () => {
+  it("is kept per account and round with its time, keeps the first, and is forgotten", () => {
     const store = new Map<string, string>();
     vi.stubGlobal("window", {
-      sessionStorage: {
+      localStorage: {
         getItem: (k: string) => store.get(k) ?? null,
         setItem: (k: string, v: string) => void store.set(k, v),
         removeItem: (k: string) => void store.delete(k),
       },
     });
-    expect(uploadedThisSession("7")).toBe(false);
-    markUploadedThisSession("7");
-    expect(uploadedThisSession("7")).toBe(true);
-    expect(uploadedThisSession("8")).toBe(false);
-    forgetUploadedThisSession("7");
-    expect(uploadedThisSession("7")).toBe(false);
+    expect(uploadedAt("7", 3)).toBeNull();
+    markUploaded("7", 3, 1_000);
+    markUploaded("7", 3, 9_000);
+    expect(uploadedAt("7", 3)).toBe(1_000);
+    expect(uploadedAt("8", 3)).toBeNull();
+    expect(uploadedAt("7", 2)).toBeNull();
+    forgetUploaded("7", 3);
+    expect(uploadedAt("7", 3)).toBeNull();
+    // What an older build kept for the session is no time at all.
+    store.set("golden-hippo:uploaded:7:3", "garbage");
+    expect(uploadedAt("7", 3)).toBeNull();
     vi.unstubAllGlobals();
+  });
+
+  it("is counting for a few minutes after the upload, then stuck", () => {
+    expect(UPLOAD_COUNT_WINDOW_MS).toBe(10 * 60_000);
+    expect(uploadPhase(null, 5_000)).toBe("none");
+    expect(uploadPhase(1_000, 1_000)).toBe("counting");
+    expect(uploadPhase(1_000, 1_000 + UPLOAD_COUNT_WINDOW_MS - 1)).toBe("counting");
+    expect(uploadPhase(1_000, 1_000 + UPLOAD_COUNT_WINDOW_MS)).toBe("stuck");
+    expect(uploadPhase(0, 500, 400)).toBe("stuck");
   });
 });
 

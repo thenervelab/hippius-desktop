@@ -1,0 +1,27 @@
+/*
+ * The usage bars' entrance: each bar grows up from its foot, one a moment
+ * after the other from the left, so the row fills in as a chart rather than
+ * appearing at once. Only the transform moves, so the hover's dimming (an
+ * opacity class) is never held back by the animation. Plain keyframes, like
+ * the sidebar slot's, so it does not depend on an animation plugin.
+ */
+
+@keyframes bar-in {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+.barIn {
+  transform-origin: bottom;
+  animation: bar-in 420ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .barIn {
+    animation: none;
+  }
+}

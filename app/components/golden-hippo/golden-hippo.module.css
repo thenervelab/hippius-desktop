@@ -114,9 +114,13 @@
 
 /* ---------- The small panel ---------- */
 
+/* Layers are fixed numbers (61, the backdrop 60): globals.css now defines
+   --z-dialog as 50 for the redesign's dialogs, which would put this panel
+   under the app chrome it used to cover. */
+
 .panel {
   position: fixed;
-  z-index: var(--z-dialog, 61);
+  z-index: 61;
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%);
@@ -247,7 +251,7 @@
   position: fixed;
   inset: 0;
   /* One layer under the dialog, whichever of the two the portal adds last. */
-  z-index: calc(var(--z-dialog, 61) - 1);
+  z-index: 60;
   background: rgba(0, 0, 0, 0.4);
   -webkit-backdrop-filter: blur(5.75px);
   backdrop-filter: blur(5.75px);
@@ -596,7 +600,7 @@
   --gh-muted: #52525b;
   position: fixed;
   inset: 0;
-  z-index: var(--z-dialog, 61);
+  z-index: 61;
   overflow: hidden;
   outline: none;
   background: var(--gh-bg) radial-gradient(var(--gh-dot) 1px, transparent 1.3px) 0 0 / 30px 30px;
@@ -741,4 +745,81 @@
 /* The status lines sit close together, under the headline. */
 .boardUi .cardFooter .dbody > div {
   gap: 6px;
+}
+
+/* Until the window is very tall the sidebar has no room for the picture over
+   the words beside the open storage card, and the gift pushed the pages out of
+   view. There it is one row: a small picture, the title and the link. */
+@media (max-height: 1200px) {
+  .side {
+    display: grid;
+    grid-template-columns: 52px minmax(0, 1fr);
+    column-gap: 10px;
+    row-gap: 2px;
+    padding: 4px;
+  }
+
+  /* The close button belongs to the card, not to the small picture. */
+  .side > :first-child {
+    position: static;
+    grid-row: 1 / span 2;
+  }
+
+  .sideArt {
+    height: 52px;
+  }
+
+  /* Off the picture it is the sidebar's own small icon button: the muted
+     icon colour of the theme (it inherited the page's black ink, which
+     vanished on the dark sidebar), darker under the pointer, with the
+     focus ring every control has. 24px, the least target a control gets. */
+  .side .artClose {
+    top: 4px;
+    right: 4px;
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--drive-icon);
+    transition: background-color 150ms, color 150ms;
+  }
+
+  .side .artClose:hover {
+    background: var(--drive-method-hover);
+    color: var(--drive-text);
+  }
+
+  .side .artClose:focus-visible {
+    outline: 2px solid var(--drive-accent);
+    outline-offset: 0;
+    color: var(--drive-text);
+  }
+
+  .side .artClose svg {
+    width: 14px;
+    height: 14px;
+  }
+
+  .sideText {
+    align-self: end;
+    padding: 0 28px 0 0;
+  }
+
+  .sideTitle {
+    font-size: 14px;
+    line-height: 20px;
+    letter-spacing: -0.28px;
+  }
+
+  .sideLine {
+    display: none;
+  }
+
+  .side .sideLink {
+    align-self: start;
+    justify-self: start;
+    margin: 0;
+    font-size: 12px;
+    line-height: 18px;
+  }
 }

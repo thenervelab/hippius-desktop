@@ -194,12 +194,12 @@ export function RetentionChart({
           <>
             <div
               aria-hidden
-              className="pointer-events-none absolute inset-y-0 border-l border-grey-70 dark:border-white/20"
+              className="pointer-events-none absolute inset-y-0 border-l border-drive-border-strong"
               style={{ left: `${at * 100}%` }}
             />
             <span
               aria-hidden
-              className="pointer-events-none absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-primary-50 bg-white dark:border-primary-brand-dark dark:bg-[#1f1f1f]"
+              className="pointer-events-none absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-drive-accent bg-drive-surface"
               style={{ left: `${at * 100}%`, top: `${y(atValue)}%` }}
             />
             <span

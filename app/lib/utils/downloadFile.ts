@@ -2,6 +2,7 @@ import { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
 import { toast } from "sonner";
 import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
+import { refuseUnclearDrive } from "@/app/lib/drive/unclearDrive";
 import { downloadFolder } from "@/app/lib/utils/downloadFolder";
 
 interface FilePathInfo {
@@ -29,6 +30,7 @@ export const downloadFile = async (
   file: FormattedUserFile,
   polkadotAddress: string,
 ) => {
+  if (refuseUnclearDrive(file)) return;
   if (file.isFolder) {
     return downloadFolder({
       folderName: file.name,

@@ -1,4 +1,4 @@
-// The dialog must be gone the moment Rename is pressed — it used to stay
+// The dialog must be gone the moment Save is pressed — it used to stay
 // up for the whole mutation and then disappear as the toast arrived, which
 // reads as the toast dismissing the dialog. A rename in a browsed remote
 // drive made that seconds long (it walks the folder, moves every record
@@ -56,7 +56,7 @@ describe("RenameDialog dismissal", () => {
     const { store } = renderDialog();
     typeName("Holiday");
 
-    fireEvent.click(screen.getByRole("button", { name: "Rename" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
     // The mutation is in flight and will never resolve; the dialog is
     // already closed.
@@ -78,7 +78,7 @@ describe("RenameDialog dismissal", () => {
     renderDialog();
     typeName("  Holiday  ");
 
-    fireEvent.click(screen.getByRole("button", { name: "Rename" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
     expect(renameMock).toHaveBeenCalledWith(
       expect.objectContaining({ newName: "Holiday" }),
@@ -112,14 +112,14 @@ describe("RenameDialog dismissal", () => {
     renderDialog();
     typeName("bad/name");
 
-    fireEvent.click(screen.getByRole("button", { name: "Rename" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
     expect(renameMock).not.toHaveBeenCalled();
   });
 });
 
 /**
- * With the dialog gone the instant Rename is pressed, the toast is the only
+ * With the dialog gone the instant Save is pressed, the toast is the only
  * thing left reporting the rename — so the hook has to open a pending one
  * and REPLACE it, rather than leaving the user with a silent screen and
  * then a success message out of nowhere.

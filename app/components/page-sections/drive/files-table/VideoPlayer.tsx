@@ -13,6 +13,7 @@ import {
 } from "@vidstack/react";
 import "@vidstack/react/player/styles/default/theme.css";
 import "@vidstack/react/player/styles/default/layouts/video.css";
+import "./VideoPlayer.css";
 import {
   defaultLayoutIcons,
   DefaultVideoLayout
@@ -376,7 +377,7 @@ const VideoPlayer: React.FC<VideoPlayerProps> = ({
       <MediaPlayer
         key={reloadKey}
         ref={playerRef}
-        className="w-full h-full [--media-buffering-size:48px]"
+        className="hippius-video w-full h-full [--media-buffering-size:48px]"
         // `load="eager"` starts loading immediately; `preload="metadata"`
         // limits the first fetch to the moov atom + a small prefix so
         // the player can fire `loadedmetadata` quickly even on large

@@ -172,5 +172,3 @@ export function useRecursiveFileSearch(
     const isFetching = shouldFire && loadedInputsRef.current !== currentInputs;
     return { data: result, isFetching };
 }
-
-export default useRecursiveFileSearch;

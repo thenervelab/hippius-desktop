@@ -16,7 +16,11 @@ const browser = vi.hoisted(() => ({ open: vi.fn() }));
 const uploads = vi.hoisted(() => ({ request: vi.fn() }));
 /** The reads after an unlocking action: four (at once, then every 40 ms), unless a test sets more. */
 const SHORT_CADENCE = [{ everyMs: 40, untilMs: 130 }];
-const timing = vi.hoisted(() => ({ cadence: [] as Array<{ everyMs: number; untilMs: number }> }));
+const timing = vi.hoisted(() => ({
+  cadence: [] as Array<{ everyMs: number; untilMs: number }>,
+  /** How long an upload is said to be counted; the app's ten minutes unless a test sets less. */
+  countWindowMs: 10 * 60_000,
+}));
 /** The signed-in session; a test signs out and in again by replacing it. */
 const auth = vi.hoisted(() => ({
   session: { token: "tok", userId: 7, expiresAt: "2027-01-03T10:00:00.000Z" } as Record<string, unknown>,
@@ -76,6 +80,9 @@ vi.mock("@/lib/golden-hippo/unlock-watch", async (importOriginal) => {
     ...actual,
     get UNLOCK_RECHECK_CADENCE() {
       return timing.cadence;
+    },
+    get UPLOAD_COUNT_WINDOW_MS() {
+      return timing.countWindowMs;
     },
   };
 });
@@ -184,6 +191,7 @@ beforeEach(() => {
   auth.session = { ...FIRST_SIGN_IN };
   auth.address = "5Grw";
   timing.cadence = SHORT_CADENCE;
+  timing.countWindowMs = 10 * 60_000;
   flags.enabled = true;
   api.fetch.mockReset();
   browser.open.mockReset();
@@ -866,7 +874,9 @@ describe("an access key session", () => {
 
 describe("an upload the server has not counted yet", () => {
   const kind = async () => (await banner()).getAttribute("data-kind");
-  const UPLOADED_KEY = "golden-hippo:uploaded:7";
+  /** This account's upload in round 1, the round the mock's states are in. */
+  const UPLOADED_KEY = "golden-hippo:uploaded:7:1";
+  const uploadedAt = () => Number(localStorage.getItem(UPLOADED_KEY));
 
   /** State reads answer each of `states` in turn, then keep answering the last. */
   function answerInTurn(states: GoldenHippoState[]) {
@@ -890,7 +900,7 @@ describe("an upload the server has not counted yet", () => {
     await waitFor(() => expect(entry.getAttribute("data-kind")).toBe("unlocking"));
     expect(within(entry).getByText("Your gift is unlocking")).toBeInTheDocument();
     expect(within(entry).getByText("We're counting your upload. This can take a few minutes.")).toBeInTheDocument();
-    expect(sessionStorage.getItem(UPLOADED_KEY)).toBe("1");
+    expect(uploadedAt()).toBeGreaterThan(0);
     // Past where the short cadence would stop (four reads), it keeps reading until it is counted.
     await waitFor(() => expect(screen.getByRole("dialog", { name: "Your gift is unlocked!" })).toBeInTheDocument(), {
       timeout: 3000,
@@ -898,7 +908,7 @@ describe("an upload the server has not counted yet", () => {
     expect(stateReads()).toBe(7);
     expect(uploads.request).not.toHaveBeenCalled();
     // Counted: nothing left to remember.
-    await waitFor(() => expect(sessionStorage.getItem(UPLOADED_KEY)).toBeNull());
+    await waitFor(() => expect(localStorage.getItem(UPLOADED_KEY)).toBeNull());
   });
 
   it("hears a finished upload from the upload hook", async () => {
@@ -910,31 +920,39 @@ describe("an upload the server has not counted yet", () => {
     });
     act(() => result.current());
     await waitFor(async () => expect(await kind()).toBe("unlocking"));
-    expect(sessionStorage.getItem(UPLOADED_KEY)).toBe("1");
+    expect(uploadedAt()).toBeGreaterThan(0);
   });
 
-  it("keeps unlocking after a reload, and keeps reading", async () => {
-    sessionStorage.setItem(UPLOADED_KEY, "1");
+  it("keeps unlocking after a restart soon after the upload, and keeps reading", async () => {
+    localStorage.setItem(UPLOADED_KEY, String(Date.now() - 60_000));
     timing.cadence = LONG_CADENCE;
     answer(mockState("needs-upload"));
     renderHippo();
     expect(await kind()).toBe("unlocking");
-    // No action on this page: the reload carries on reading.
+    // No action on this page: the restart carries on reading.
     await waitFor(() => expect(stateReads()).toBeGreaterThanOrEqual(4), { timeout: 2000 });
   });
 
-  it("says unlocking when the Drive's own figures already show files", async () => {
+  // An account with thousands of files that the server still asks for an
+  // upload: nothing of it is being counted, so the gift never says so.
+  it("asks an account whose Drive has files for a new file, and does not say it is counting them", async () => {
     answer(mockState("needs-upload"));
     const { queryClient } = renderHippo();
     expect(await kind()).toBe("needs-upload");
     act(() => {
-      queryClient.setQueryData(["drive-storage-stats", "5Grw"], { totalBytes: 44_000, fileCount: 1 });
+      queryClient.setQueryData(["drive-storage-stats", "5Grw"], { totalBytes: 180e9, fileCount: 54_096 });
     });
-    await waitFor(async () => expect(await kind()).toBe("unlocking"));
+    const entry = await banner();
+    await waitFor(() => expect(within(entry).getByText("Upload a new file to unlock your gift")).toBeInTheDocument());
+    expect(entry.getAttribute("data-kind")).toBe("needs-upload");
+    expect(within(entry).queryByText(/counting/)).toBeNull();
+    // No reads on a timer either: nothing was uploaded.
+    expect(await readsSettle()).toBe(1);
   });
 
-  it("does not say unlocking for another account's upload, or for a batch that failed", async () => {
-    sessionStorage.setItem("golden-hippo:uploaded:8", "1");
+  it("does not say unlocking for another account's upload, another round's, or a batch that failed", async () => {
+    localStorage.setItem("golden-hippo:uploaded:8:1", String(Date.now()));
+    localStorage.setItem("golden-hippo:uploaded:7:2", String(Date.now()));
     answer(mockState("needs-upload"));
     renderHippo();
     expect(await kind()).toBe("needs-upload");
@@ -946,12 +964,12 @@ describe("an upload the server has not counted yet", () => {
   });
 
   it("a click while unlocking checks first and opens the gift when it has been counted", async () => {
-    sessionStorage.setItem(UPLOADED_KEY, "1");
+    localStorage.setItem(UPLOADED_KEY, String(Date.now()));
     answer(mockState("needs-upload"));
     renderHippo();
     const entry = await banner();
     await waitFor(() => expect(entry.getAttribute("data-kind")).toBe("unlocking"));
-    // Let the reload's own reads finish first.
+    // Let the restart's own reads finish first.
     await readsSettle();
     answerInTurn([mockState("ready")]);
     fireEvent.click(within(await banner()).getByRole("button", { name: "Open" }));
@@ -960,7 +978,7 @@ describe("an upload the server has not counted yet", () => {
   });
 
   it("a click while still counting opens the unlocking panel, whose Check again reads again", async () => {
-    sessionStorage.setItem(UPLOADED_KEY, "1");
+    localStorage.setItem(UPLOADED_KEY, String(Date.now()));
     answer(mockState("needs-upload"));
     renderHippo();
     await waitFor(async () => expect(await kind()).toBe("unlocking"));
@@ -979,20 +997,55 @@ describe("an upload the server has not counted yet", () => {
   });
 });
 
-describe("an upload still not counted after the re-reads run out", () => {
-  it("keeps saying unlocking, says it can take a little longer, and checks again on a click", async () => {
-    sessionStorage.setItem("golden-hippo:uploaded:7", "1");
+describe("an upload still not counted well past the few minutes", () => {
+  const UPLOADED_KEY = "golden-hippo:uploaded:7:1";
+
+  it("stops saying it is counting once the window closes, without a reload", async () => {
+    timing.countWindowMs = 300;
+    answer(mockState("needs-upload"));
+    renderHippo();
+    expect((await banner()).getAttribute("data-kind")).toBe("needs-upload");
+    act(() => {
+      requestUnlockRecheck("upload");
+    });
+    await waitFor(async () => expect(within(await banner()).getByText("Your gift is unlocking")).toBeInTheDocument());
+    await waitFor(async () => expect(within(await banner()).getByText("Your gift is still locked")).toBeInTheDocument(), {
+      timeout: 2000,
+    });
+  });
+
+  it("says the gift is still locked, checks again on a click, and never asks for another upload", async () => {
+    localStorage.setItem(UPLOADED_KEY, String(Date.now() - 11 * 60_000));
     answer(mockState("needs-upload"));
     renderHippo();
     const entry = await banner();
-    await waitFor(() => expect(within(entry).getByText("This is taking a little longer. Check back soon.")).toBeInTheDocument(), {
-      timeout: 2000,
-    });
+    await waitFor(() => expect(within(entry).getByText("Your gift is still locked")).toBeInTheDocument());
+    expect(within(entry).getByText("Your upload hasn't been counted yet. Check again later.")).toBeInTheDocument();
     expect(entry.getAttribute("data-kind")).toBe("unlocking");
     const reads = stateReads();
     fireEvent.click(within(entry).getByRole("button", { name: "Open" }));
     await waitFor(async () => expect(await dialogScreen()).toBe("unlocking"));
+    expect(screen.getByRole("dialog", { name: "Your gift is still locked" })).toBeInTheDocument();
     expect(stateReads()).toBe(reads + 1);
     expect(screen.queryByRole("button", { name: "Upload a file" })).toBeNull();
+  });
+
+  // A drive that syncs all day finishes uploads all day: only the round's
+  // first one starts the count, so the gift does not say "counting" forever.
+  it("does not start counting again with a later upload", async () => {
+    const first = Date.now() - 11 * 60_000;
+    localStorage.setItem(UPLOADED_KEY, String(first));
+    answer(mockState("needs-upload"));
+    renderHippo();
+    await waitFor(async () => expect(within(await banner()).getByText("Your gift is still locked")).toBeInTheDocument());
+    const before = await readsSettle();
+    act(() => {
+      requestUnlockRecheck("upload");
+    });
+    await act(async () => new Promise((r) => setTimeout(r, 100)));
+    expect(within(await banner()).getByText("Your gift is still locked")).toBeInTheDocument();
+    expect(Number(localStorage.getItem(UPLOADED_KEY))).toBe(first);
+    // One read for the upload, not a stretch of them.
+    expect(await readsSettle()).toBe(before + 1);
   });
 });

@@ -86,7 +86,7 @@ export interface StorageOverview {
   /**
    * Present when usage exceeds capacity (e.g. after a downgrade onto Free).
    * Render this in place of the clamped percent so "12.56 GB of 10.00 GB"
-   * is never paired with "100%". Authored in Rust (H-109).
+   * is never paired with "100%". Authored in Rust.
    */
   overDisplay: string | null;
   /**

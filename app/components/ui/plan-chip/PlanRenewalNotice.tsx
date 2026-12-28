@@ -18,7 +18,7 @@ import { getRenewalNotice } from "./planActionView";
  * balance is. The reader had to work that out.
  *
  * It also never actually appeared. It was mounted only in
- * `SubscriptionPlansSection`, which the Billing page stopped rendering
+ * the old Subscription Plans section, which the Billing page stopped rendering
  * when the credit-reload products were withdrawn — so the one screen
  * where the user can act on this showed nothing at all.
  *

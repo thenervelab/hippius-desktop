@@ -1,15 +1,13 @@
 import React from "react";
 import { describe, it, expect } from "vitest";
 import { render, screen } from "@testing-library/react";
-import { readFileSync } from "node:fs";
-import { join, dirname } from "node:path";
-import { fileURLToPath } from "node:url";
 
 import {
   DriveIndexerBanner,
   pickIndexerBannerError,
   STATS_UNAVAILABLE,
 } from "../driveIndexerStatus";
+import { driveContainerSource } from "./driveContainerSource";
 
 const SESSION_REJECTED = {
   kind: "SessionRejected",
@@ -26,7 +24,7 @@ describe("Files page indexer banner", () => {
   it("names a rejected session in the banner", () => {
     render(<DriveIndexerBanner error={pickIndexerBannerError(SESSION_REJECTED, null)} />);
     const alert = screen.getByRole("alert");
-    expect(alert).toHaveTextContent("Couldn't load storage metrics");
+    expect(alert).toHaveTextContent("Couldn't load your storage total");
     expect(alert).toHaveTextContent(SESSION_REJECTED.message);
   });
 
@@ -45,8 +43,7 @@ describe("Files page indexer banner", () => {
 // DriveContainer is too large to mount here; pin that it uses the helpers
 // above for the header stats and the banner rather than a "0 B" fallback.
 describe("DriveContainer wiring", () => {
-  const here = dirname(fileURLToPath(import.meta.url));
-  const source = readFileSync(join(here, "../DriveContainer.tsx"), "utf8");
+  const source = driveContainerSource();
 
   it("blanks the header stats only on a real indexer failure", () => {
     expect(source).toContain(

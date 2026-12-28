@@ -10,7 +10,7 @@ import React, {
 } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { useAtomValue, useSetAtom } from "jotai";
-import { Share2, Download, Trash2, X, ArrowLeft, ArrowRight, PenLine, Link2 } from "lucide-react";
+import { Share2, Download, Trash2, X, ArrowLeft, ArrowRight, PenLine, Pencil, Link2, MoreHorizontal } from "lucide-react";
 import { toast } from "sonner";
 import { offersImageEditor } from "@/app/lib/capture/editor/driveEntry";
 import { useCaptureAvailability } from "@/app/lib/capture/useCaptureAvailability";
@@ -38,9 +38,13 @@ import {
   shareModalFileAtom,
 } from "@/app/lib/global-atoms/sharesAtoms";
 import { canShareFile, shareTargetFor } from "@/app/lib/utils/folderShareGating";
+import { renameModalFileAtom } from "@/app/lib/global-atoms/renameAtoms";
+import { canRenameFile, RENAME_DISABLED_TOOLTIP } from "@/app/lib/utils/renameGating";
+import type { MenuItem } from "@/components/ui/Menu";
 
 import FileViewerThumbnailStrip from "./FileViewerThumbnailStrip";
 import FileViewerTitle from "./FileViewerTitle";
+import ViewerMoreMenu from "./ViewerMoreMenu";
 import { copyLinkLabel, linkPathFor } from "../existingLink";
 import { useExistingLinks } from "../useExistingLinks";
 import { useCopyExistingLink } from "../useCopyExistingLink";
@@ -78,32 +82,36 @@ interface FileViewerLayoutProps {
   children: ReactNode;
 }
 
-const ActionButton: React.FC<{
-  onClick: () => void;
-  ariaLabel: string;
-  /** Hover text, for a button whose icon alone may not say what it does. */
-  title?: string;
-  children: ReactNode;
-}> = ({ onClick, ariaLabel, title, children }) => (
+const ActionButton = React.forwardRef<
+  HTMLButtonElement,
+  {
+    onClick?: () => void;
+    ariaLabel: string;
+    /** Hover text, for a button whose icon alone may not say what it does. */
+    title?: string;
+    children: ReactNode;
+  } & Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, "onClick" | "title" | "aria-label" | "children">
+>(({ onClick, ariaLabel, title, children, className, ...rest }, ref) => (
   <button
+    ref={ref}
     type="button"
     onClick={onClick}
     aria-label={ariaLabel}
     title={title}
+    {...rest}
     className={cn(
-      "flex items-center justify-center p-2 rounded-[8px]",
-      "border border-grey-dark-100 bg-white",
-      "shadow-[0_1px_0_0_rgba(255,255,255,1),0_2px_5px_0_rgba(0,0,0,0.05)]",
-      "text-grey-30 hover:text-grey-10 hover:bg-grey-light-700",
-      "dark:border-black-300 dark:bg-black-primary-bg",
-      "dark:shadow-[0_1px_0_0_rgba(0,0,0,1),0_2px_5px_0_rgba(0,0,0,0.05)]",
-      "dark:text-grey-light-300 dark:hover:text-white dark:hover:bg-black-300",
+      "flex size-[34px] items-center justify-center rounded-[8px]",
+      "border border-drive-border bg-drive-surface shadow-raised-bevel",
+      "text-drive-icon hover:text-drive-text hover:bg-drive-muted",
+      "outline-none focus-visible:ring-2 focus-visible:ring-drive-accent/40",
       "transition-colors duration-150",
+      className,
     )}
   >
     {children}
   </button>
-);
+));
+ActionButton.displayName = "ActionButton";
 
 const NavButton: React.FC<{
   onClick: () => void;
@@ -115,13 +123,10 @@ const NavButton: React.FC<{
     onClick={onClick}
     aria-label={ariaLabel}
     className={cn(
-      "size-[44px] flex items-center justify-center rounded-[11px]",
-      "border-[1.4px] border-[#e4e4e7] bg-white",
-      "shadow-[0_1px_0_0_rgba(255,255,255,1),0_2px_5px_0_rgba(0,0,0,0.05)]",
-      "text-grey-30 hover:text-grey-10",
-      "dark:border-black-300 dark:bg-black-primary-bg",
-      "dark:shadow-[0_1px_0_0_rgba(0,0,0,1),0_2px_5px_0_rgba(0,0,0,0.05)]",
-      "dark:text-grey-light-300 dark:hover:text-white",
+      "flex size-[44px] items-center justify-center rounded-[11px]",
+      "border border-drive-border bg-drive-surface shadow-raised-bevel",
+      "text-drive-icon hover:text-drive-text",
+      "outline-none focus-visible:ring-2 focus-visible:ring-drive-accent/40",
       "transition-colors duration-150",
     )}
   >
@@ -151,6 +156,27 @@ const FileViewerLayout: React.FC<FileViewerLayoutProps> = ({
   // The screenshot editor is offered where capture is.
   const imageEditorEnabled = useCaptureAvailability() === "available";
 
+  // What had focus when the viewer opened (the row, a search result). Closing
+  // hands focus back there, so the keyboard picks up where it left off
+  // instead of starting again from the page.
+  const [opener] = useState<HTMLElement | null>(() => {
+    if (typeof document === "undefined") return null;
+    const active = document.activeElement;
+    return active instanceof HTMLElement && active !== document.body ? active : null;
+  });
+  const returnFocusToOpener = useCallback(
+    (event: Event) => {
+      // Something else already took focus (a dialog the viewer handed over
+      // to, such as Share or Rename): leave it there.
+      const active = document.activeElement;
+      if (active && active !== document.body) return;
+      if (!opener?.isConnected) return;
+      event.preventDefault();
+      opener.focus({ preventScroll: true });
+    },
+    [opener],
+  );
+
   const [isMac] = useState(() => {
     if (typeof navigator === "undefined") return false;
     const platform = (navigator.platform || "").toLowerCase();
@@ -167,8 +193,8 @@ const FileViewerLayout: React.FC<FileViewerLayoutProps> = ({
   const navigationOptions = useMemo(() => ({ localOnly: false }), []);
 
   const viewableFiles = useMemo(
-    () => getViewableFiles(allFiles, navigationOptions),
-    [allFiles, navigationOptions],
+    () => getViewableFiles(allFiles, navigationOptions, file),
+    [file, allFiles, navigationOptions],
   );
 
   const nextFile = useMemo(
@@ -253,18 +279,94 @@ const FileViewerLayout: React.FC<FileViewerLayoutProps> = ({
   const handleDelete = useCallback(() => {
     onClose();
     // A direct handler (sidebar search preview) deletes straight away via its
-    // own confirm + `useDeleteFile`; the drive page falls back to selection
-    // mode, where the bottom action bar drives the confirm + delete.
+    // own confirm + `useDeleteFile`; on the drive page the view behind does.
     if (onDelete) {
       onDelete(file);
     } else {
-      // Ticks the file in the drive view behind; its selection bar deletes.
+      // The drive view behind moves it to Trash, or asks first.
       deleteMenu.run(file);
     }
   }, [onDelete, file, onClose, deleteMenu]);
 
+  // Rename, as the Drive row's menu has it: absent where the role cannot
+  // write, greyed until the file is synced here. The viewer closes first so
+  // the rename dialog is not stacked under the full-screen preview.
+  const setRenameModalFile = useSetAtom(renameModalFileAtom);
+  const offersRename = offersWriteAction(file, memberDriveLabels, writableMemberDriveLabels);
+  const renameAllowed = canRenameFile(file);
+  const handleRename = useCallback(() => {
+    if (!renameAllowed) return;
+    onClose();
+    setRenameModalFile(file);
+  }, [renameAllowed, onClose, setRenameModalFile, file]);
+
+  // Share is gated on the same conditions as the table-row "Share via link"
+  // menu item: server advertises support, file is not a folder, file is
+  // fully synced. `canShareFile` owns the rest of the rule, including
+  // cloud-only rows, which Rust can share by fetching and re-encrypting.
+  const canShare = shareEnabled && canShareFile(file);
+
+  const canDelete =
+    file.isAssigned &&
+    offersDeleteOnRow(
+      file,
+      trashEnabled,
+      offersWriteAction(file, memberDriveLabels, writableMemberDriveLabels),
+    );
+  const deleteLabel =
+    deleteMenu.modeFor(file) === "legacy" ? "Delete file" : deleteMenu.labelFor(file);
+
+  // The design's More menu: Rename, Copy link, Star, then what the design
+  // leaves out (Edit image), and the destructive entry last.
+  const moreItems: MenuItem[] = [
+    {
+      key: "rename",
+      label: "Rename",
+      icon: <Pencil />,
+      onSelect: handleRename,
+      hidden: !offersRename,
+      disabled: !renameAllowed,
+      disabledReason: renameAllowed ? undefined : RENAME_DISABLED_TOOLTIP,
+    },
+    {
+      key: "copy-link",
+      label: existingLink ? copyLinkLabel(existingLink) : "Copy link",
+      icon: <Link2 />,
+      onSelect: handleCopyLink,
+      hidden: !existingLink,
+    },
+    {
+      key: "star",
+      label: starMenuLabel(starred),
+      icon: <StarMenuIcon starred={starred} />,
+      onSelect: handleStar,
+      hidden: !starrable,
+    },
+    {
+      key: "edit-image",
+      label: "Edit image",
+      icon: <PenLine />,
+      onSelect: handleEdit,
+      hidden: !canEdit,
+    },
+    {
+      key: "delete",
+      label: deleteLabel,
+      icon: <Trash2 />,
+      onSelect: handleDelete,
+      // Red only where it cannot be undone; Move to Trash is neutral.
+      destructive: deleteMenu.toneFor(file) === "destructive",
+      // Set apart from the rest either way, as a red item is.
+      separatorBefore: true,
+      hidden: !canDelete,
+    },
+  ];
+
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      // Keys inside the More menu belong to the menu (its arrows, its Escape).
+      if (e.defaultPrevented) return;
+      if (e.target instanceof Element && e.target.closest("[role='menu']")) return;
       if (e.key === "ArrowRight" && nextFile) handleNext();
       else if (e.key === "ArrowLeft" && prevFile) handlePrev();
       else if (e.key === "Escape") onClose();
@@ -289,12 +391,6 @@ const FileViewerLayout: React.FC<FileViewerLayoutProps> = ({
     };
   }, []);
 
-  // Share is gated on the same conditions as the table-row "Share via link"
-  // menu item: server advertises support, file is not a folder, file is
-  // fully synced. `canShareFile` owns the rest of the rule, including
-  // cloud-only rows, which Rust can share by fetching and re-encrypting.
-  const canShare = shareEnabled && canShareFile(file);
-
   return (
     <Dialog.Root
       open
@@ -312,30 +408,15 @@ const FileViewerLayout: React.FC<FileViewerLayoutProps> = ({
         >
           <Dialog.Content
             aria-describedby={undefined}
-            className={cn(
-              "fixed inset-0 flex flex-col overflow-hidden",
-              "bg-cover bg-center bg-no-repeat",
-              "bg-[url('/logged-in-app-background.png')]",
-              "dark:bg-[url('/logged-in-app-background-dark.png')]",
-            )}
+            onCloseAutoFocus={returnFocusToOpener}
+            className="fixed inset-0 flex flex-col overflow-hidden bg-drive-backdrop backdrop-blur-drive focus:outline-none"
           >
-            {/* Frosted glass layer over the background image, matches the
-                Figma's app-frame fill (light: white 70%, dark: #1e1e1e 75%). */}
-            <div
-              aria-hidden="true"
-              className={cn(
-                "absolute inset-0 backdrop-blur-[13px]",
-                "bg-white/70 dark:bg-[#1e1e1e]/75",
-              )}
-            />
-
-            {/* All visible content lives above the frosted layer */}
-            <div className="relative z-10 flex flex-col h-full">
-              {/* Top bar: filename on the left, action buttons on the right.
-                  Outer header is drag-region so window dragging still works
-                  from the empty band; individual buttons stop the drag via
-                  pointer events. Left padding reserves space for the macOS
-                  traffic-light controls. */}
+            <div className="relative z-10 flex h-full flex-col">
+              {/* Top bar: filename on the left, Share, Download, More and
+                  Close on the right. Outer header is drag-region so window
+                  dragging still works from the empty band; individual
+                  buttons stop the drag via pointer events. Left padding
+                  reserves space for the macOS traffic-light controls. */}
               <header
                 data-tauri-drag-region
                 className={cn(
@@ -353,29 +434,6 @@ const FileViewerLayout: React.FC<FileViewerLayoutProps> = ({
                   <FileViewerTitle file={file} />
                 </div>
                 <div className="flex items-center gap-[13px] pr-[19px]">
-                  {canEdit && (
-                    <ActionButton onClick={handleEdit} ariaLabel="Edit image">
-                      <PenLine className="size-[17px]" strokeWidth={1.8} />
-                    </ActionButton>
-                  )}
-                  {existingLink && (
-                    <ActionButton
-                      onClick={handleCopyLink}
-                      ariaLabel={copyLinkLabel(existingLink)}
-                      title={copyLinkLabel(existingLink)}
-                    >
-                      <Link2 className="size-[17px]" strokeWidth={1.8} />
-                    </ActionButton>
-                  )}
-                  {starrable && (
-                    <ActionButton
-                      onClick={handleStar}
-                      ariaLabel={starMenuLabel(starred)}
-                      title={starMenuLabel(starred)}
-                    >
-                      <StarMenuIcon starred={starred} className="size-[17px]" />
-                    </ActionButton>
-                  )}
                   {canShare && (
                     <ActionButton onClick={handleShare} ariaLabel="Share file">
                       <Share2 className="size-[17px]" strokeWidth={1.8} />
@@ -387,19 +445,11 @@ const FileViewerLayout: React.FC<FileViewerLayoutProps> = ({
                   >
                     <Download className="size-[17px]" strokeWidth={1.8} />
                   </ActionButton>
-                  {file.isAssigned &&
-                    offersDeleteOnRow(
-                      file,
-                      trashEnabled,
-                      offersWriteAction(file, memberDriveLabels, writableMemberDriveLabels),
-                    ) && (
-                    <ActionButton
-                      onClick={handleDelete}
-                      ariaLabel={deleteMenu.modeFor(file) === "legacy" ? "Delete file" : deleteMenu.labelFor(file)}
-                    >
-                      <Trash2 className="size-[17px]" strokeWidth={1.8} />
+                  <ViewerMoreMenu items={moreItems} layer={FILE_VIEWER_OVERLAY_Z_INDEX + 1}>
+                    <ActionButton ariaLabel="More actions">
+                      <MoreHorizontal className="size-[17px]" strokeWidth={1.8} />
                     </ActionButton>
-                  )}
+                  </ViewerMoreMenu>
                   <ActionButton onClick={onClose} ariaLabel="Close viewer">
                     <X className="size-[17px]" strokeWidth={1.8} />
                   </ActionButton>

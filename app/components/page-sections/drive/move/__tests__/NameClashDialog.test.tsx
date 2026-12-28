@@ -1,6 +1,7 @@
 import React from "react";
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
+import "@testing-library/jest-dom";
 import NameClashDialog from "../NameClashDialog";
 
 const fileClash = (name: string, takenByFolder = false) => ({
@@ -17,9 +18,9 @@ describe("NameClashDialog", () => {
         onDone={onDone}
       />,
     );
-    expect(screen.getByText(/a\.txt.*is already in Reports/)).toBeTruthy();
+    expect(screen.getByRole("dialog").textContent).toContain("a.txt is already in Reports");
     fireEvent.click(screen.getByRole("button", { name: "Keep both" }));
-    expect(screen.getByText(/b\.txt.*is already in Reports/)).toBeTruthy();
+    expect(screen.getByRole("dialog").textContent).toContain("b.txt is already in Reports");
     fireEvent.click(screen.getByRole("button", { name: "Replace" }));
     expect(onDone).toHaveBeenCalledWith(
       new Map([
@@ -49,7 +50,10 @@ describe("NameClashDialog", () => {
     expect(screen.queryByRole("button", { name: "Replace" })).toBeNull();
   });
 
-  it("answers the rest with one choice, skipping Replace where it cannot apply", () => {
+  it.each([
+    ["its words", () => screen.getByText(/Do this for all 3/)],
+    ["its box", () => screen.getByRole("checkbox", { name: "Do this for all 3" })],
+  ])("answers the rest with one choice, picked by %s, skipping Replace where it cannot apply", (_name, target) => {
     const onDone = vi.fn();
     render(
       <NameClashDialog
@@ -60,7 +64,8 @@ describe("NameClashDialog", () => {
         onDone={onDone}
       />,
     );
-    fireEvent.click(screen.getByLabelText(/Do this for all 3/));
+    fireEvent.click(target());
+    expect(screen.getByRole("checkbox")).toHaveAttribute("aria-checked", "true");
     fireEvent.click(screen.getByRole("button", { name: "Replace" }));
     expect(onDone).toHaveBeenCalledWith(
       new Map([

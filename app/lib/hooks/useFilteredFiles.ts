@@ -9,10 +9,8 @@ import type { DateRange } from "@/app/lib/types/dateRange";
  * IPC. Mirrors `FileFilterCriteria` in `src-tauri/src/sync/files.rs`
  * (all fields optional, camelCase via serde rename_all).
  *
- * `fileExtensions` and `dateRange` line up with the new console-style
- * filter dropdowns. The legacy `fileTypes` (coarse categories) and
- * `dateFilter` (preset string) fields are still accepted by Rust for
- * backward-compat but the desktop UI no longer sets them.
+ * Rust also takes `fileTypes` and `dateFilter` from older callers; nothing
+ * here sends them.
  */
 export interface FileFilterRequest {
     searchTerm?: string;

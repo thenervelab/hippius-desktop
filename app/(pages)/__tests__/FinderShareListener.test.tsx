@@ -11,7 +11,7 @@ import { Provider, createStore } from "jotai";
 import React from "react";
 
 import FinderShareListener from "../FinderShareListener";
-import { finderShareAtom } from "@/app/lib/global-atoms/sharesAtoms";
+import { finderShareAtom, shareModalFileAtom, type ShareModalTarget } from "@/app/lib/global-atoms/sharesAtoms";
 
 // `listen` captures each registered handler so the test can dispatch a Rust
 // event by invoking it directly.
@@ -69,6 +69,25 @@ describe("FinderShareListener", () => {
       sizePending: false,
       refusal: null,
     });
+  });
+
+  // The dialog is open on one share at a time: the newest request has it.
+  it("takes the dialog over from an in-app share, and not back with late facts", async () => {
+    const { store } = renderWithStore();
+    await waitFor(() => expect(listenHandlers.has("finder:share-facts")).toBe(true));
+    const inApp = { file: { name: "a.pdf", label: "Drive" }, relativePath: "a.pdf" } as unknown as ShareModalTarget;
+
+    store.set(shareModalFileAtom, inApp);
+    listenHandlers.get("finder:share-choosing")!({
+      payload: { id: "req-60", name: "Trips", isFolder: true, isFolderCopy: true },
+    });
+    expect(store.get(finderShareAtom)).toMatchObject({ id: "req-60", name: "Trips" });
+    expect(store.get(shareModalFileAtom)).toBeNull();
+
+    store.set(shareModalFileAtom, inApp);
+    listenHandlers.get("finder:share-facts")!({ payload: { id: "req-60", sizeBytes: 3_048, refusal: null } });
+    expect(store.get(shareModalFileAtom)).toBe(inApp);
+    expect(store.get(finderShareAtom)).toBeNull();
   });
 
   // Rust could not read the drive roots, so it cannot say whether the

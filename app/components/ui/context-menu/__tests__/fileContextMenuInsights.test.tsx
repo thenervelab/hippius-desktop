@@ -45,6 +45,7 @@ vi.mock("@/app/lib/hooks/useSharedFiles", () => ({
 }));
 
 import FileContextMenu from "../index";
+import { openSubmenu } from "./openSubmenu";
 import { insightsSheetAtom, serverCapabilitiesAtom } from "@/app/lib/global-atoms/sharesAtoms";
 import type { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
 
@@ -79,10 +80,6 @@ function open(file: FormattedUserFile, caps: Record<string, boolean> = { shares:
   return { store, onClose };
 }
 
-function itemLabels(): string[] {
-  return screen.getAllByRole("button").map((b) => b.textContent ?? "");
-}
-
 beforeEach(() => {
   listing.rows.clear();
 });
@@ -93,10 +90,10 @@ const LINKS = [
 ];
 
 describe("right-click View insights", () => {
-  it("is offered for a file with a link, right after Share via link", () => {
+  it("is offered for a file with a link, right after Share via link", async () => {
     listing.rows.set("My Drive/Work/report.pdf", LINKS);
     open(PDF);
-    const labels = itemLabels();
+    const labels = (await openSubmenu("Share")).map((row) => row.textContent);
     const share = labels.indexOf("Share via link");
     expect(share).toBeGreaterThanOrEqual(0);
     expect(labels[share + 1]).toBe("View insights");
@@ -108,9 +105,10 @@ describe("right-click View insights", () => {
     expect(screen.queryByText("View insights")).toBeNull();
   });
 
-  it("opens the file's newest link, and closes the menu", () => {
+  it("opens the file's newest link, and closes the menu", async () => {
     listing.rows.set("My Drive/Work/report.pdf", LINKS);
     const { store, onClose } = open(PDF);
+    await openSubmenu("Share");
     fireEvent.click(screen.getByText("View insights"));
     expect(store.get(insightsSheetAtom)).toMatchObject({
       shareToken: "new",

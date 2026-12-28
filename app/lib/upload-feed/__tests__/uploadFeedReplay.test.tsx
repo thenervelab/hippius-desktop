@@ -10,7 +10,7 @@
  * retention hook → the real `mergeUploadFeed`) through an ordered STREAM and
  * asserts the user-visible feed after each frame, closing the same
  * component-wiring blind spot the dialog replay closes — for the feed surface
- * (AUDIT_SYNC_WIDGET_2026-06-22.md bugs 3, 4, 8).
+ * (the 2026-06-22 sync widget audit bugs 3, 4, 8).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";

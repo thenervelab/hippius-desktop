@@ -27,7 +27,7 @@ import { ArrowLeft, Plus } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { Button, Icons, SearchInput, Skeleton } from "@/components/ui";
-import { FramedDialog } from "@/components/ui/FramedDialog";
+import Dialog from "@/components/ui/Dialog";
 import { Input } from "@/components/ui/input";
 import type { DriveSharing } from "@/app/lib/hooks/useOwnedDriveSharing";
 import { NotEntitledNotice } from "../share-dialog/SectionNoticeView";
@@ -50,8 +50,6 @@ export const NEW_DRIVE_SUBTITLE = "Give it a name. You'll choose who to share it
 export const NEW_DRIVE_NOTE =
   "It lives on Hippius, not on this computer. You can sync it to a folder later from its menu.";
 export const CREATE_DRIVE_LABEL = "Create drive";
-
-const FOOTER_BUTTON = "h-[38px] w-full rounded-[8px] px-5 text-sm font-medium sm:w-auto sm:min-w-[96px]";
 
 export interface ShareDrivePickerProps {
   /** This account's own drives. Never a drive shared with it. */
@@ -130,36 +128,35 @@ export default function ShareDrivePicker({
   if (naming && newDrive) {
     const error = newDrive.error;
     return (
-      <FramedDialog
+      <Dialog
         open
         // Nothing closes the dialog while the drive is being made: its Share
         // dialog is on the way.
-        onClose={onClose}
-        preventClose={busy}
+        onClose={() => {
+          if (!busy) onClose();
+        }}
         // Escape is a step back to the list, not a way out of the dialog.
         onEscapeKeyDown={(e) => {
           e.preventDefault();
-          newDrive.onBack();
+          if (!busy) newDrive.onBack();
         }}
-        headerLayout="leading"
         title={NEW_DRIVE_LABEL}
         subtitle={NEW_DRIVE_SUBTITLE}
-        maxWidth="max-w-[560px]"
-        contentClassName="min-w-0"
       >
         <form
           noValidate
-          className="flex min-w-0 flex-col gap-4 font-geist"
+          className="flex min-w-0 shrink-0 flex-col gap-6"
           onSubmit={(e) => {
             e.preventDefault();
             newDrive.onSubmit();
           }}
         >
           <div className="flex min-w-0 flex-col gap-1.5">
-            <label htmlFor={nameId} className="text-sm font-medium text-grey-10 dark:text-white">
+            <label htmlFor={nameId} className="text-body-04 text-drive-text-muted">
               Drive name
             </label>
             <Input
+              fieldSize="dialog"
               ref={nameRef}
               id={nameId}
               type="text"
@@ -172,34 +169,31 @@ export default function ShareDrivePicker({
               disabled={busy}
               aria-invalid={error ? true : undefined}
               aria-describedby={error ? `${nameErrorId} ${noteId}` : noteId}
-              wrapperClassName="min-h-11 py-2.5 sm:min-h-11"
             />
             {error ? (
-              <p id={nameErrorId} role="alert" className="break-words text-xs leading-[18px] text-error-60">
+              <p id={nameErrorId} role="alert" className="break-words text-xs leading-[18px] text-drive-danger">
                 {error}
               </p>
             ) : null}
-            <p id={noteId} className="text-xs leading-[18px] text-grey-50 dark:text-grey-dark-600">
+            <p id={noteId} className="text-xs leading-[18px] text-drive-text-muted">
               {NEW_DRIVE_NOTE}
             </p>
           </div>
-          <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
+          <div className="flex items-center justify-end gap-2.5">
             <Button
               type="button"
-              variant="defaultStable"
-              size="auto"
-              className={FOOTER_BUTTON}
+              variant="secondary"
+              size="xs"
               disabled={busy}
               onClick={newDrive.onBack}
             >
-              <ArrowLeft aria-hidden className="mr-1.5 size-4" />
+              <ArrowLeft aria-hidden className="size-4" />
               Back
             </Button>
             <Button
               type="submit"
               variant="primary"
-              size="auto"
-              className={FOOTER_BUTTON}
+              size="xs"
               loading={busy}
               disabled={busy || !newDrive.name.trim()}
             >
@@ -207,21 +201,46 @@ export default function ShareDrivePicker({
             </Button>
           </div>
         </form>
-      </FramedDialog>
+      </Dialog>
     );
   }
 
   return (
-    <FramedDialog
+    <Dialog
       open
       onClose={onClose}
-      headerLayout="leading"
       title={SHARE_DRIVE_PICKER_TITLE}
       subtitle={SHARE_DRIVE_PICKER_SUBTITLE}
-      maxWidth="max-w-[720px]"
-      contentClassName="min-w-0"
+      size="lg"
+      // The list's scrollbar lane reaches into the body's side padding.
+      bodyClassName="overflow-x-hidden"
+      footer={
+        <>
+          <Button type="button" variant="secondary" size="xs" onClick={onClose}>
+            Cancel
+          </Button>
+          {empty ? (
+            canCreate ? (
+              <Button ref={newDriveRef} type="button" variant="primary" size="xs" onClick={newDrive?.onOpen}>
+                <Plus aria-hidden className="size-4" />
+                {NEW_DRIVE_LABEL}
+              </Button>
+            ) : null
+          ) : upgrade ? null : (
+            <Button
+              type="button"
+              variant="primary"
+              size="xs"
+              disabled={settling || !selected}
+              onClick={() => selected && onContinue(selected)}
+            >
+              Continue
+            </Button>
+          )}
+        </>
+      }
     >
-      <div className="flex min-w-0 flex-col gap-4 font-geist">
+      <div className="flex min-w-0 shrink-0 flex-col gap-4">
         {settling ? (
           <div aria-busy="true" aria-label="Loading your drives" className="flex min-w-0 flex-col gap-2">
             {[0, 1, 2].map((i) => (
@@ -231,9 +250,9 @@ export default function ShareDrivePicker({
         ) : empty ? (
           <>
             <div className="flex min-w-0 flex-col items-center gap-1 px-2 py-4 text-center">
-              <p className="text-sm font-medium text-grey-10 dark:text-white">{NO_DRIVE_TITLE}</p>
+              <p className="text-sm font-medium text-drive-text">{NO_DRIVE_TITLE}</p>
               {canCreate ? (
-                <p className="max-w-[36ch] text-xs leading-[18px] text-grey-50 dark:text-grey-dark-600">
+                <p className="max-w-[36ch] text-xs leading-[18px] text-drive-text-muted">
                   {NO_DRIVE_BODY}
                 </p>
               ) : null}
@@ -260,7 +279,7 @@ export default function ShareDrivePicker({
                 {canCreate ? (
                   <Button
                     type="button"
-                    variant="primaryOutline"
+                    variant="accent"
                     size="auto"
                     // The search field's height, so the row reads as one.
                     ref={newDriveRef}
@@ -303,33 +322,33 @@ export default function ShareDrivePicker({
                     onClick={() => setPickedId(drive.id)}
                     className={cn(
                       "flex min-h-11 w-full min-w-0 items-center gap-2.5 rounded-[8px] border px-3 py-2 text-left transition-colors",
-                      "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-50/40 disabled:cursor-not-allowed",
+                      "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent/40 disabled:cursor-not-allowed",
                       on
-                        ? "border-primary-50 bg-primary-50/[0.06] dark:border-primary-brand-dark dark:bg-primary-brand-dark/10"
-                        : "border-grey-dark-100 bg-white hover:bg-grey-light-700 dark:border-black-300 dark:bg-transparent dark:hover:bg-white/5",
+                        ? "border-drive-accent bg-drive-accent/[0.06]"
+                        : "border-drive-border bg-drive-surface hover:bg-drive-row-active",
                     )}
                   >
                     <span
                       aria-hidden
                       className={cn(
                         "flex size-4 shrink-0 items-center justify-center rounded-full border",
-                        on ? "border-primary-50 dark:border-primary-brand-dark" : "border-grey-80 dark:border-grey-dark-800",
+                        on ? "border-drive-accent" : "border-drive-border",
                       )}
                     >
-                      {on ? <span className="size-2 rounded-full bg-primary-50 dark:bg-primary-brand-dark" /> : null}
+                      {on ? <span className="size-2 rounded-full bg-drive-accent" /> : null}
                     </span>
-                    <Icons.Folder aria-hidden className="size-4 shrink-0 text-[#1F50BD]" />
+                    <Icons.Folder aria-hidden className="size-4 shrink-0 text-drive-accent" />
                     <span
-                      className="min-w-0 flex-1 truncate text-sm text-grey-10 dark:text-white"
+                      className="min-w-0 flex-1 truncate text-sm text-drive-text"
                       title={drive.path ?? drive.name}
                     >
                       {drive.name}
                       {drive.path ? (
-                        <span className="ml-2 text-xs text-grey-50 dark:text-grey-dark-600">{drive.path}</span>
+                        <span className="ml-2 text-xs text-drive-text-muted">{drive.path}</span>
                       ) : null}
                     </span>
                     {meta ? (
-                      <span className="shrink-0 whitespace-nowrap text-xs text-grey-50 dark:text-grey-dark-600">
+                      <span className="shrink-0 whitespace-nowrap text-xs text-drive-text-muted">
                         {meta}
                       </span>
                     ) : null}
@@ -338,45 +357,13 @@ export default function ShareDrivePicker({
               })}
             </div>
             {shown.length === 0 ? (
-              <p role="status" className="text-center text-xs text-grey-50 dark:text-grey-dark-600">
+              <p role="status" className="text-center text-xs text-drive-text-muted">
                 No drives match &ldquo;{query.trim()}&rdquo;.
               </p>
             ) : null}
           </>
         )}
-
-        <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
-          <Button type="button" variant="defaultStable" size="auto" className={FOOTER_BUTTON} onClick={onClose}>
-            Cancel
-          </Button>
-          {empty ? (
-            canCreate ? (
-              <Button
-                ref={newDriveRef}
-                type="button"
-                variant="primary"
-                size="auto"
-                className={cn(FOOTER_BUTTON, "gap-1.5")}
-                onClick={newDrive?.onOpen}
-              >
-                <Plus aria-hidden className="size-4" />
-                {NEW_DRIVE_LABEL}
-              </Button>
-            ) : null
-          ) : upgrade ? null : (
-            <Button
-              type="button"
-              variant="primary"
-              size="auto"
-              className={FOOTER_BUTTON}
-              disabled={settling || !selected}
-              onClick={() => selected && onContinue(selected)}
-            >
-              Continue
-            </Button>
-          )}
-        </div>
       </div>
-    </FramedDialog>
+    </Dialog>
   );
 }

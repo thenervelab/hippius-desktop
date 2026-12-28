@@ -72,15 +72,15 @@ const REMOVE = "remove";
 export const ROW = "flex min-h-[48px] min-w-0 items-center gap-3 py-2";
 /** The words column: never wider than what the avatar and the role leave. */
 export const TEXT_COLUMN = "min-w-0 flex-1 overflow-hidden";
-const META = "truncate text-xs text-grey-50 dark:text-grey-dark-600";
+const META = "truncate text-xs text-drive-text-muted";
 /** META's type, for a line that is an email or an address: `MiddleTruncate` shortens it. */
-const META_TEXT = "text-xs text-grey-50 dark:text-grey-dark-600";
+const META_TEXT = "text-xs text-drive-text-muted";
 /** A pending invitation's address, the row's name line. */
-const ADDRESS_TEXT = "text-sm text-grey-10 dark:text-white";
+const ADDRESS_TEXT = "text-sm text-drive-text";
 /** The right-hand slot: as wide as the role select, its contents at the right end. */
 export const ROLE_SLOT = "flex w-[98px] shrink-0 items-center justify-end";
 /** A role as plain text, ending where the column ends. */
-export const ROLE_TEXT = "min-w-0 truncate text-right text-xs text-grey-50 dark:text-grey-dark-600";
+export const ROLE_TEXT = "min-w-0 truncate text-right text-xs text-drive-text-muted";
 /**
  * A quiet select's chevron sits inside the trigger's padding; pulled right by
  * that padding, the chevron ends flush with the plain-text roles.
@@ -88,7 +88,7 @@ export const ROLE_TEXT = "min-w-0 truncate text-right text-xs text-grey-50 dark:
 export const FLUSH_SELECT = "w-auto min-w-0 -mr-2.5";
 /** A row's destructive action as red text, like the console's. */
 export const DANGER_TEXT_BUTTON =
-  "inline-flex h-8 shrink-0 items-center text-xs font-medium text-error-70 hover:underline dark:text-error-70";
+  "inline-flex h-8 shrink-0 items-center text-xs font-medium text-drive-danger hover:underline";
 const SMALL_BUTTON = "h-8 shrink-0 rounded-[6px] px-3 text-xs font-medium";
 
 /** What a row is waiting on, while a change is on the wire. */
@@ -255,14 +255,14 @@ export function PeopleWithAccessSection({
   return (
     <section aria-labelledby="share-people-heading" className="@container">
       <div className="mb-1 flex items-center justify-between gap-3">
-        <h3 id="share-people-heading" className="text-sm font-medium text-grey-10 dark:text-white">
+        <h3 id="share-people-heading" className="text-sm font-medium text-drive-text">
           People with access{" "}
-          {count !== null ? <span className="text-grey-50 dark:text-grey-dark-600">({count})</span> : null}
+          {count !== null ? <span className="text-drive-text-muted">({count})</span> : null}
         </h3>
         <button
           type="button"
           onClick={() => onManage()}
-          className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-primary-50 hover:underline dark:text-primary-brand-dark"
+          className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-drive-accent-link hover:underline"
         >
           Manage access
           <ArrowRight className="size-3.5" aria-hidden />
@@ -280,7 +280,7 @@ export function PeopleWithAccessSection({
           tone="error"
           className="mt-2"
           action={
-            <Button type="button" variant="defaultStable" size="auto" onClick={retry} className={SMALL_BUTTON}>
+            <Button type="button" variant="secondary" size="auto" onClick={retry} className={SMALL_BUTTON}>
               Try again
             </Button>
           }
@@ -291,7 +291,7 @@ export function PeopleWithAccessSection({
 
       {access ? (
         <RowConfirmProvider>
-          <ul className="divide-y divide-grey-90 dark:divide-white/10">
+          <ul className="divide-y divide-drive-border">
             {visible.map((row) => (
               <li key={row.key}>
                 {row.node}
@@ -307,11 +307,11 @@ export function PeopleWithAccessSection({
                 <button
                   type="button"
                   onClick={() => onManage("people")}
-                  className={cn(ROW, "w-full text-left text-xs font-medium text-primary-50 hover:underline dark:text-primary-brand-dark")}
+                  className={cn(ROW, "w-full text-left text-xs font-medium text-drive-accent-link hover:underline")}
                 >
                   <span
                     aria-hidden
-                    className="flex size-8 shrink-0 items-center justify-center rounded-full bg-grey-90 text-grey-50 dark:bg-white/10 dark:text-grey-dark-600"
+                    className="flex size-8 shrink-0 items-center justify-center rounded-full bg-drive-muted text-drive-text-muted"
                   >
                     <Users className="size-4" />
                   </span>
@@ -326,11 +326,11 @@ export function PeopleWithAccessSection({
       {access && folder !== null ? (
         <div className="mt-2 flex flex-col gap-1">
           {access.driveMemberCount > 0 ? (
-            <p className="text-xs text-grey-50 dark:text-grey-dark-600">
+            <p className="text-xs text-drive-text-muted">
               People with access to the whole drive can open this folder too.
             </p>
           ) : null}
-          <p className="text-xs text-grey-50 dark:text-grey-dark-600">{FOLDER_ACCESS_HINT}</p>
+          <p className="text-xs text-drive-text-muted">{FOLDER_ACCESS_HINT}</p>
         </div>
       ) : null}
     </section>
@@ -348,7 +348,7 @@ export function BusyLabel({ busy, className }: { busy: Busy; className?: string 
   return (
     <span
       role="status"
-      className={cn("inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs text-grey-50 dark:text-grey-dark-600", className)}
+      className={cn("inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs text-drive-text-muted", className)}
     >
       <Loader2 className="size-3.5 animate-spin" aria-hidden />
       {BUSY_WORD[busy]}
@@ -369,8 +369,8 @@ export function OwnerRow({ ss58, isYou, name }: { ss58: string; isYou: boolean; 
     <div className={ROW}>
       <PersonAvatar ss58={ss58} />
       <div className={cn(TEXT_COLUMN, "flex items-baseline gap-1.5")}>
-        <AccountLabel ss58={ss58} name={name} focusable className="text-sm text-grey-10 dark:text-white" />
-        {isYou ? <span className="shrink-0 text-xs text-grey-50 dark:text-grey-dark-600">(you)</span> : null}
+        <AccountLabel ss58={ss58} name={name} focusable className="text-sm text-drive-text" />
+        {isYou ? <span className="shrink-0 text-xs text-drive-text-muted">(you)</span> : null}
       </div>
       <span className={ROLE_SLOT}>
         <span className={ROLE_TEXT}>Owner</span>
@@ -383,8 +383,8 @@ export function OwnerRow({ ss58, isYou, name }: { ss58: string; isYou: boolean; 
 function NameLine({ ss58, name, email, isYou }: { ss58: string; name?: string; email?: string; isYou?: boolean }) {
   return (
     <div className="flex min-w-0 items-baseline gap-1.5">
-      <AccountLabel ss58={ss58} name={name} email={email} focusable className="text-sm text-grey-10 dark:text-white" />
-      {isYou ? <span className="shrink-0 text-xs text-grey-50 dark:text-grey-dark-600">(you)</span> : null}
+      <AccountLabel ss58={ss58} name={name} email={email} focusable className="text-sm text-drive-text" />
+      {isYou ? <span className="shrink-0 text-xs text-drive-text-muted">(you)</span> : null}
     </div>
   );
 }
@@ -614,7 +614,7 @@ export function PendingRow({
   const icon = (
     <span
       aria-hidden
-      className="flex size-8 shrink-0 items-center justify-center rounded-full bg-grey-90 text-grey-50 dark:bg-white/10 dark:text-grey-dark-600"
+      className="flex size-8 shrink-0 items-center justify-center rounded-full bg-drive-muted text-drive-text-muted"
     >
       <Mail className="size-4" />
     </span>
@@ -650,11 +650,11 @@ export function PendingRow({
       <div className="min-w-0 flex-1 basis-[150px] overflow-hidden">
         <MiddleTruncate text={address} className={ADDRESS_TEXT} />
         {meta !== undefined ? (
-          <div className="mt-0.5 flex min-w-0 items-center gap-1.5 overflow-hidden text-xs text-grey-50 dark:text-grey-dark-600">
+          <div className="mt-0.5 flex min-w-0 items-center gap-1.5 overflow-hidden text-xs text-drive-text-muted">
             {meta}
           </div>
         ) : (
-          <p className={cn(META, needsApproval && "text-warning-50 dark:text-warning-50")} title={pendingInviteMeta(invite)}>
+          <p className={cn(META, needsApproval && "text-drive-warning")} title={pendingInviteMeta(invite)}>
             {pendingInviteMeta(invite)}
             <span className="@sm:hidden"> · {driveRoleLabel(parseDriveRole(invite.role))}</span>
           </p>
@@ -674,7 +674,7 @@ export function PendingRow({
           ) : null}
           <Button
             type="button"
-            variant="defaultStable"
+            variant="secondary"
             size="auto"
             onClick={() => ask("cancel")}
             aria-label={`Cancel invite to ${address}`}

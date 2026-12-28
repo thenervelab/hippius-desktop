@@ -87,16 +87,16 @@ export default function ThreadPanel({ client, room, summary, rootEventId }: Thre
 
       <div ref={scrollRef} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto py-2">
         {missing ? (
-          <p className="px-4 py-10 text-center text-sm text-grey-60 dark:text-grey-dark-700">This message is no longer available.</p>
+          <p className="px-4 py-10 text-center text-sm text-drive-text-muted">This message is no longer available.</p>
         ) : null}
         {!root && loading ? <ThreadSkeleton /> : null}
         {root ? <MessageRow client={client} room={room} event={root} groupStart tick={tick} threadRootId={rootEventId} /> : null}
         {root ? (
           <div className="my-2 flex items-center gap-2 px-4" role="separator">
-            <span className="text-xs text-grey-60 dark:text-grey-dark-700">
+            <span className="text-xs text-drive-text-muted">
               {thread && thread.length > count ? `${thread.length} replies` : count === 0 ? "No replies yet" : `${count} ${count === 1 ? "reply" : "replies"}`}
             </span>
-            <span className="h-px flex-1 bg-grey-80 dark:bg-black-500" />
+            <span className="h-px flex-1 bg-drive-border" />
           </div>
         ) : null}
         {root && loading ? <ThreadSkeleton /> : null}
@@ -125,11 +125,11 @@ function ThreadSkeleton() {
   return (
     <div className="animate-pulse space-y-3 px-4 py-3" aria-hidden>
       <div className="flex gap-3">
-        <div className="size-9 rounded-md bg-grey-90 dark:bg-black-500" />
+        <div className="size-9 rounded-md bg-drive-muted" />
         <div className="flex-1 space-y-2">
-          <div className="h-3 w-1/3 rounded bg-grey-90 dark:bg-black-500" />
-          <div className="h-3 w-5/6 rounded bg-grey-90 dark:bg-black-500" />
-          <div className="h-3 w-2/3 rounded bg-grey-90 dark:bg-black-500" />
+          <div className="h-3 w-1/3 rounded bg-drive-muted" />
+          <div className="h-3 w-5/6 rounded bg-drive-muted" />
+          <div className="h-3 w-2/3 rounded bg-drive-muted" />
         </div>
       </div>
     </div>

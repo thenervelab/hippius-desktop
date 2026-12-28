@@ -18,11 +18,8 @@ import type { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
  * SCOPE, because it is easy to over-read these: this covers clicking a folder
  * row from INSIDE a drive's listing, the only entry point that builds a URL.
  * Opening a drive from the Drive page's folder list is a different path
- * entirely — it sets state in `DriveContainer` and changes no URL — so none of
- * this says anything about whether the plan card is visible there. That is
- * `driveAtFolderListAtom`, pinned in `plan-chip/__tests__/planCardWiring.test.ts`
- * and `lib/utils/__tests__/filesViewMode.test.ts`. Reading these tests as
- * covering it is what left the card on screen one level in.
+ * entirely: it sets state in `DriveContainer` and changes no URL, so none of
+ * this says anything about that view.
  */
 
 const folder = (name: string): FormattedUserFile =>

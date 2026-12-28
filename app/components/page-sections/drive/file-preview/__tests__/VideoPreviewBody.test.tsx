@@ -185,7 +185,7 @@ describe("VideoPreviewBody", () => {
     await waitFor(() =>
       expect(tauri.core.invoke).toHaveBeenCalledWith("open_in_default_app", { path: "/drive/Captures/Recording.mp4" }),
     );
-    fireEvent.click(screen.getByRole("button", { name: /Download File/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Download/ }));
     expect(download).toHaveBeenCalledWith(file, "5Test");
   });
 
@@ -233,7 +233,7 @@ describe("VideoPreviewBody", () => {
     expect(await screen.findByText(DECODER_LINE)).toBeInTheDocument();
     expect(screen.queryByTestId("video-player")).toBeNull();
     expect(screen.getByRole("button", { name: /Open in your video player/ })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Download File/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Download/ })).toBeInTheDocument();
   });
 
   it("offers the system player when Rust refuses the file", async () => {
@@ -261,7 +261,7 @@ describe("VideoPreviewBody", () => {
     resolved.value = { url: "", localPath: "", isLoading: false, error: "This file can't be previewed." };
     render(<VideoPreviewBody file={file} handleFileDownload={vi.fn()} />);
     expect(await screen.findByText("This file can't be previewed.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Download File/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Download/ })).toBeInTheDocument();
     expect(tauri.core.invoke).not.toHaveBeenCalledWith("video_playback_source", expect.anything());
   });
 });
@@ -374,7 +374,7 @@ describe("VideoPreviewBody conversion", () => {
     expect(await screen.findByText("This video can't be previewed. Download it to play it.")).toBeInTheDocument();
     expect(screen.getByText("Can't preview this video")).toBeInTheDocument();
     expect(screen.queryByTestId("video-player")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /Download File/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Download/ }));
     expect(download).toHaveBeenCalledWith(wmv, "5Test");
   });
 

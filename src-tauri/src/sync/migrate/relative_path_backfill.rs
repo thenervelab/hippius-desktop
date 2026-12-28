@@ -220,7 +220,7 @@ pub async fn is_backfilled(pool: &SqlitePool, owner: &str, label: &str) -> Resul
 /// it. That's acceptable because the one-shot backfill is strictly a
 /// bootstrapping pass for pre-existing legacy rows — steady-state writes
 /// are handled by `sync_async`.
-async fn snapshot_path_index(state: &AppState, label: &str) -> Option<std::collections::HashMap<[u8; 32], PathBuf>> {
+async fn snapshot_path_index(state: &AppState, label: &str) -> Option<std::collections::HashMap<hcfs_shared::path_hash::PathHash, PathBuf>> {
     let drive_arc = state.sync.drive_manager(label).await?;
     // Short lock: only while `load_sync_state` reads the persisted state
     // (disk I/O runs on a blocking task inside hcfs-client). Dropping the
@@ -251,7 +251,10 @@ async fn snapshot_path_index(state: &AppState, label: &str) -> Option<std::colle
 /// unrelated and the row never recovers). hcfs-client does the same
 /// normalisation in `path_to_posix_relative` for the upload + rename manifest
 /// paths; this is the matching chokepoint for backfill.
-fn path_index_to_entries(path_index: &std::collections::HashMap<[u8; 32], PathBuf>, label: &str) -> Vec<RegisterRelativePathEntry> {
+fn path_index_to_entries(
+    path_index: &std::collections::HashMap<hcfs_shared::path_hash::PathHash, PathBuf>,
+    label: &str,
+) -> Vec<RegisterRelativePathEntry> {
     use unicode_normalization::UnicodeNormalization;
 
     let mut out = Vec::with_capacity(path_index.len());
@@ -496,9 +499,9 @@ mod tests {
     #[test]
     fn path_index_to_entries_skips_empty_and_keeps_unicode() {
         let mut idx = std::collections::HashMap::new();
-        idx.insert([1u8; 32], PathBuf::from("docs/readme.md"));
-        idx.insert([2u8; 32], PathBuf::from(""));
-        idx.insert([3u8; 32], PathBuf::from("café/résumé.txt"));
+        idx.insert(hcfs_shared::path_hash::PathHash::from_bytes([1u8; 32]), PathBuf::from("docs/readme.md"));
+        idx.insert(hcfs_shared::path_hash::PathHash::from_bytes([2u8; 32]), PathBuf::from(""));
+        idx.insert(hcfs_shared::path_hash::PathHash::from_bytes([3u8; 32]), PathBuf::from("café/résumé.txt"));
 
         let out = path_index_to_entries(&idx, "test-label");
 
@@ -525,10 +528,10 @@ mod tests {
         // MARK) is already NFC; `e\u{0301}` decomposes to `\u{00E9}` (é),
         // `a\u{0300}` decomposes to `\u{00E0}` (à).
         let nfd = "Capture d\u{2019}e\u{0301}cran a\u{0300} 17.40.png";
-        idx.insert([1u8; 32], PathBuf::from(nfd));
+        idx.insert(hcfs_shared::path_hash::PathHash::from_bytes([1u8; 32]), PathBuf::from(nfd));
         // Nested: both parent dir and filename in NFD.
         let nfd_nested = "cafe\u{0301}/re\u{0301}sume\u{0301}.txt";
-        idx.insert([2u8; 32], PathBuf::from(nfd_nested));
+        idx.insert(hcfs_shared::path_hash::PathHash::from_bytes([2u8; 32]), PathBuf::from(nfd_nested));
 
         let out = path_index_to_entries(&idx, "test-label");
 
@@ -553,7 +556,7 @@ mod tests {
     fn chunking_respects_max_batch_size() {
         let entries: Vec<RegisterRelativePathEntry> = (0..501u32)
             .map(|i| RegisterRelativePathEntry {
-                path_hash: [i as u8; 32],
+                path_hash: hcfs_shared::path_hash::PathHash::from_bytes([i as u8; 32]),
                 relative_path: format!("file_{i}.txt"),
             })
             .collect();
@@ -575,7 +578,7 @@ mod tests {
     fn chunking_produces_two_full_chunks_at_exact_double() {
         let entries: Vec<RegisterRelativePathEntry> = (0..1000u32)
             .map(|i| RegisterRelativePathEntry {
-                path_hash: [0u8; 32],
+                path_hash: hcfs_shared::path_hash::PathHash::from_bytes([0u8; 32]),
                 relative_path: format!("file_{i}"),
             })
             .collect();

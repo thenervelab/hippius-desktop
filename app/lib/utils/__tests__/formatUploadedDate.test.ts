@@ -39,16 +39,16 @@ describe("formatUploadedDate", () => {
   it("falls back to a short date (no year) within the current year", () => {
     // ~10 days earlier → 2026-06-05, same year as NOW.
     const tenDaysAgo = new Date(2026, 5, 5, 9, 0, 0).getTime();
-    expect(formatUploadedDate(tenDaysAgo, NOW)).toBe("5 Jun");
+    expect(formatUploadedDate(tenDaysAgo, NOW)).toBe("Jun 5");
   });
 
   it("includes the year for dates in a different year", () => {
     const lastYear = new Date(2025, 0, 5, 9, 0, 0).getTime();
-    expect(formatUploadedDate(lastYear, NOW)).toBe("5 Jan 2025");
+    expect(formatUploadedDate(lastYear, NOW)).toBe("Jan 5, 2025");
   });
 
   it("uses the absolute form for future timestamps (clock skew)", () => {
     const future = new Date(2026, 7, 1, 9, 0, 0).getTime();
-    expect(formatUploadedDate(future, NOW)).toBe("1 Aug");
+    expect(formatUploadedDate(future, NOW)).toBe("Aug 1");
   });
 });

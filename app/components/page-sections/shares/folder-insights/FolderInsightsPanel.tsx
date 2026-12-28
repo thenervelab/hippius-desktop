@@ -7,7 +7,7 @@
 // or off, sits in Link settings.
 //
 // Opened from a folder link's row on Shared Links (`folderInsightsAtom`), in
-// the side panels' one slot (`SidePanel`), so it closes File Details, the
+// the side panels' one slot (`SidePanel`), so it closes the
 // file link's Insights and Manage access. Read by the listing's token hash,
 // so it works for a link made on another device. Every number, and whether
 // it is locked, comes from Rust.
@@ -29,7 +29,7 @@ import { Button } from "@/components/ui/button";
 import { SidePanel } from "@/components/ui/SidePanel";
 import TabList from "@/components/ui/tabs/TabList";
 import TabPanel from "@/components/ui/tabs/TabPanel";
-import { SettingsToggle } from "@/app/components/page-sections/settings/SettingsToggle";
+import ToggleSwitch from "@/components/ui/ToggleSwitch";
 import { cn } from "@/lib/utils";
 import { PAUSED_BADGE, pausedTooltip } from "@/app/lib/utils/folderLinkPause";
 import { BILLING_ROUTE } from "@/app/lib/routes";
@@ -172,7 +172,7 @@ function PanelFor({ target, onClose }: { target: FolderInsightsTarget; onClose: 
             </p>
             {target.paused === true && !target.revoked && (
               <span
-                className="mt-1.5 inline-flex items-center rounded-[4px] bg-grey-90 px-2 py-0.5 text-xs font-medium text-grey-30 dark:bg-black-400 dark:text-grey-dark-500"
+                className="mt-1.5 inline-flex items-center rounded-[4px] bg-drive-muted px-2 py-0.5 text-xs font-medium text-drive-text-body"
                 title={pausedTooltip(target)}
                 data-testid="folder-link-paused"
               >
@@ -378,11 +378,11 @@ function FolderInsightsSwitch({
           <p className={cn("text-[13px] font-medium", STRONG)}>Insights</p>
           <p className={cn("text-xs", MUTED)}>{plan === "free" ? SWITCH_LINE_FREE : SWITCH_LINE}</p>
         </div>
-        <SettingsToggle
+        <ToggleSwitch
           checked={on}
           ariaLabel="Insights"
           disabled={save.isPending}
-          onCheckedChange={(value) => save.mutate(value)}
+          onChange={(value) => save.mutate(value)}
         />
       </div>
       {needsPlan && (
@@ -390,7 +390,7 @@ function FolderInsightsSwitch({
           <p className={cn("text-xs", MUTED)}>{SWITCH_NEEDS_PLAN}</p>
           <Button
             variant="primary"
-            size="sm"
+            size="compact"
             onClick={() => {
               onLeave();
               router.push(BILLING_ROUTE);

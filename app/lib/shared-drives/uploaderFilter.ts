@@ -2,12 +2,10 @@
  * Who added a file, as the ADDED BY column says it, and which files each
  * choice in the "Added by" filter therefore has to return.
  *
- * The column and the filter used to answer this separately. The column draws
- * a file with no uploader recorded as the owner's (see `UploaderCell`), while
- * the filter sent the owner's address to the server as an exact match, which
- * by design never matches a row with nothing recorded (hcfs #456). In a drive
- * whose files all predate attribution every row read "Owner" and picking the
- * owner found nothing. Both sides now read the same rules from here, and
+ * The column draws a file with no uploader recorded as the owner's (see
+ * `UploaderCell`), so choosing the owner must find those files too, although
+ * the server never matches an address to a row with nothing recorded. Both
+ * sides read the rules from here, and
  * Rust asks the server with the same rule (`uploader_search_values` in
  * `sync/fileops/recent_uploads.rs`): the owner is two queries, the address
  * and the unrecorded sentinel, merged in the server's order.
@@ -17,7 +15,7 @@ import { sameAccount } from "@/lib/utils/ss58";
 
 /**
  * `uploaded_by` value selecting the files with no uploader recorded: rows
- * that predate attribution, and admin-tool writes (hcfs #456). Safe as a
+ * that predate attribution, and admin-tool writes. Safe as a
  * sentinel because `_` is not in the base58 alphabet, so no account can be
  * called this.
  */

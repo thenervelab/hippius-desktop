@@ -40,7 +40,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 
 import { Button } from "@/components/ui";
-import { FramedDialog } from "@/components/ui/FramedDialog";
+import Dialog from "@/components/ui/Dialog";
 import { FOLDER_ROLES_ENABLED, SHARED_DRIVES_ENABLED } from "@/app/lib/featureFlags";
 import {
   driveInvitesVersionAtom,
@@ -49,6 +49,7 @@ import {
   shareDriveModalAtom,
   type ShareDriveModalTarget,
 } from "@/app/lib/global-atoms/sharesAtoms";
+import { driveStatusesAtom } from "@/app/lib/global-atoms/unpinAtoms";
 import { useSharedDrivesInPlan } from "@/app/lib/hooks/useSharedDrivesInPlan";
 import { invalidateOwnedDriveSharing } from "@/app/lib/hooks/useOwnedDriveSharing";
 import { useSharedDriveMemberships } from "@/app/lib/hooks/useSharedDriveRoles";
@@ -69,7 +70,7 @@ import { canManageDrive, parseDriveRole } from "@/app/lib/shared-drives/roles";
 
 const NO_EMAILS: readonly string[] = [];
 
-const DIVIDER = <hr className="my-5 border-grey-80 dark:border-white/10" />;
+const DIVIDER = <hr className="my-5 border-drive-border" />;
 
 export default function ShareDialog() {
   const [target, setTarget] = useAtom(shareDialogAtom);
@@ -172,7 +173,7 @@ function ShareDialogBody({ target, close }: { target: ShareDriveModalTarget; clo
     router.push(BILLING_ROUTE);
   }, [close, router]);
 
-  const driveName = driveDisplayName(target, membership);
+  const driveName = useDriveDisplayName(target, membership);
   const folderPath = pathPrefix?.replace(/^\/+|\/+$/g, "") ?? null;
   const name = folder ? folderPath || target.folderName || "this folder" : driveName;
 
@@ -198,20 +199,23 @@ function ShareDialogBody({ target, close }: { target: ShareDriveModalTarget; clo
       : "Drive";
 
   return (
-    <FramedDialog
+    <Dialog
       open
       onClose={close}
-      headerLayout="leading"
       title={<span title={name}>Share “{name}”</span>}
       subtitle={
         <span className="block truncate" title={subtitle}>
           {subtitle}
         </span>
       }
-      maxWidth="max-w-[720px]"
-      contentClassName="min-w-0 sm:px-6 sm:pt-5"
+      size="xl"
+      footer={
+        <Button type="button" variant="primary" size="xs" onClick={close} className="min-w-[89px]">
+          Done
+        </Button>
+      }
     >
-      <div className="font-geist">
+      <div className="min-w-0 shrink-0">
         {gate === "upgrade" ? (
           <>
             <NotEntitledNotice onUpgrade={upgrade} />
@@ -286,20 +290,8 @@ function ShareDialogBody({ target, close }: { target: ShareDriveModalTarget; clo
           canAddAccess={gate === "allowed" || gate === "full"}
           onNotEntitled={onNotEntitled}
         />
-
-        <div className="mt-6 flex justify-end">
-          <Button
-            type="button"
-            variant="primary"
-            size="auto"
-            onClick={close}
-            className="h-[38px] w-full rounded-[8px] px-6 text-sm font-medium sm:w-auto sm:min-w-[96px]"
-          >
-            Done
-          </Button>
-        </div>
       </div>
-    </FramedDialog>
+    </Dialog>
   );
 }
 
@@ -323,15 +315,17 @@ export function findMembership(
 
 /**
  * The drive's human name. A `shared:…` browse label is a wire id, never a
- * title. For a folder target `folderName` is the FOLDER, so only the label
- * and the membership can name the drive.
+ * title, and a synced drive's label is not always its name ("default",
+ * "Photos-2"). For a folder target `folderName` may be the FOLDER, so the
+ * drive is named by what is synced here, its label or the membership.
  */
-export function driveDisplayName(
+export function useDriveDisplayName(
   target: ShareDriveModalTarget,
   membership: DriveMembershipInfo | undefined,
 ): string {
-  const folder = target.pathPrefix !== undefined;
-  const preferred = inviteDriveDisplayName(folder ? undefined : target.folderName, target.label);
+  const synced = useAtomValue(driveStatusesAtom).get(target.label)?.folderName;
+  const known = target.pathPrefix === undefined ? target.folderName : synced;
+  const preferred = inviteDriveDisplayName(known, target.label);
   if (preferred !== "this drive") return preferred;
   return inviteDriveDisplayName(membership?.displayLabel, target.label);
 }

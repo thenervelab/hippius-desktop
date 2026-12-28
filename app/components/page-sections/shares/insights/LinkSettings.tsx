@@ -9,11 +9,11 @@ import { cn } from "@/lib/utils";
 import { BILLING_ROUTE } from "@/app/lib/routes";
 import {
   getLinkSettings,
-  setLinkSettings,
   switchChange,
   type LinkSettingsChange,
   type LinkSettingsDefault,
 } from "@/app/lib/tauri/shareInsights";
+import { setLinkSettings } from "@/app/lib/tauri/shareLinkWrites";
 import { useIsOnline } from "@/app/lib/hooks/useIsOnline";
 import LinkEngagementSwitches from "@/components/page-sections/drive/LinkEngagementSwitches";
 import RecipientLinks from "./RecipientLinks";
@@ -218,7 +218,7 @@ export function HowWeCountViews() {
       <dl className="mt-2 flex flex-col gap-2">
         {DEFINITIONS.map(({ term, meaning }) => (
           <div key={term}>
-            <dt className="text-xs font-medium text-grey-20 dark:text-grey-dark-800">{term}</dt>
+            <dt className="text-xs font-medium text-drive-text-body">{term}</dt>
             <dd className={cn("text-xs", MUTED)}>{meaning}</dd>
           </div>
         ))}
@@ -233,7 +233,7 @@ export function HowWeCountViews() {
  */
 export function SwitchOffNotice({ line, onTurnOn }: { line: string; onTurnOn: (from: HTMLElement) => void }) {
   return (
-    <div className={cn("mb-3 flex items-center justify-between gap-3 rounded-[10px] px-3 py-2", "bg-[#0000000A] dark:bg-white/[0.04]")}>
+    <div className={cn("mb-3 flex items-center justify-between gap-3 rounded-[10px] px-3 py-2", "bg-drive-muted")}>
       <p className={cn("min-w-0 text-xs leading-[1.45]", MUTED)}>{line}</p>
       <button
         type="button"

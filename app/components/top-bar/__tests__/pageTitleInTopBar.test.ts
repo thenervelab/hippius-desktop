@@ -7,9 +7,9 @@ import { REFERRALS_FEATURE_ENABLED, VM_FEATURE_ENABLED } from "@/app/lib/feature
 
 /**
  * Every page names itself once, in the top bar (`DashboardTitleWrapper` →
- * `TopBarTitle`), and draws no title or subtitle in its body. Pages used to
- * draw a second, larger title with a subtitle under the top bar's, some of
- * them another name than the bar's ("Your Files" under "My Drive").
+ * `TopBarTitle`), and draws no title or subtitle in its body. Overview and
+ * My Drive used to draw a second, larger title with a subtitle under the top
+ * bar's, which made them the only two pages that looked different.
  *
  * The two in-page title headers are what drew it, so the guard is on who
  * imports them.
@@ -31,12 +31,10 @@ function sourceFiles(dir: string): string[] {
 const importsInPageTitle = (src: string) =>
   /from\s+["'](?:[^"']*\/ui\/page-header|[^"']*\/home\/PageHeader|\.\/PageHeader)["']/.test(src);
 
-// Pages that still draw one. Nobody can reach them: VM and Referrals are each
-// behind a flag that is off, and `/drive-plans` sends on to Plans & Billing.
-const OUT_OF_REACH = [
-  "components/page-sections/drive-plans/index.tsx",
-  "components/page-sections/referrals/index.tsx",
+// Pages that still draw one, each unreachable while its flag is off.
+const BEHIND_A_FLAG = [
   "components/vm/index.tsx",
+  "components/page-sections/referrals/index.tsx",
 ];
 
 describe("page titles", () => {
@@ -45,20 +43,20 @@ describe("page titles", () => {
       .filter((path) => importsInPageTitle(readFileSync(path, "utf8")))
       .map((path) => relative(appRoot, path).split(sep).join("/"))
       .sort();
-    expect(importers).toEqual([...OUT_OF_REACH].sort());
+    expect(importers).toEqual([...BEHIND_A_FLAG].sort());
   });
 
-  // Turning one of these flags on puts a page with its own title and subtitle in
+  // Turning one of these on puts a page with its own title and subtitle in
   // front of users again. Take the header out of that page first, then drop
-  // it from OUT_OF_REACH.
+  // it from BEHIND_A_FLAG.
   it("stay out of sight on the pages that still draw one", () => {
     expect(VM_FEATURE_ENABLED).toBe(false);
     expect(REFERRALS_FEATURE_ENABLED).toBe(false);
   });
 
-  // The info icon belongs beside the name, in the top bar. The others here say
-  // something about a part of a page: the ways to pay stand beside the plans,
-  // and each Settings section has its own.
+  // The info icon belongs beside the name, in the top bar. My Drive and Shared
+  // each drew their own in the page, in two places and two looks. The ways to
+  // pay are about the plans they stand beside, not about the page.
   it("carry the page's info icon with them, so no page draws its own", () => {
     const importers = sourceFiles(appRoot)
       .filter((path) => /from\s+["'][^"']*\/info-tooltip["']/.test(readFileSync(path, "utf8")))
@@ -66,10 +64,9 @@ describe("page titles", () => {
       .sort();
     expect(importers).toEqual([
       "components/page-sections/billing/PaymentGuide.tsx",
-      "components/page-sections/drive-plans/index.tsx",
+      "components/page-sections/referrals/index.tsx",
       "components/top-bar/TopBarTitle.tsx",
-      "(pages)/settings/page.tsx",
-    ].sort());
+    ]);
   });
 
   // The scan is only as good as its pattern: it must see the imports the

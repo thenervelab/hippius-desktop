@@ -5,22 +5,15 @@ import { Copy } from "lucide-react";
 import { toast } from "sonner";
 import { openUrl } from "@tauri-apps/plugin-opener";
 
-import {
-  Discord,
-  Link as LinkIcon,
-  RefreshCcwDot,
-  X,
-} from "@/components/ui/icons";
+import IconButton from "@/components/ui/IconButton";
+import { Discord, RefreshCcwDot, X } from "@/components/ui/icons";
 import { cn } from "@/lib/utils";
 
 import { useReferralLinks } from "@/lib/hooks/api/useReferralLinks";
 import { REFERRAL_CODE_CONFIG } from "@/lib/config";
 
-/* Compact referral-link block used as the rightSlot of the page-level
- * PageHeader. The previous 3-column layout with PlusCrossIcon /
- * CornerBracket overlays was a holdover from the hippius-web port; the
- * desktop's PageHeader already provides the title + subtitle column,
- * so we drop the duplicated heading and the corner-junction icons. */
+/* Compact referral-link block used as the rightSlot of the page header: the
+ * link to copy, the share buttons and a refresh. */
 
 const TelegramIcon = ({ className }: { className?: string }) => (
   <svg className={className} viewBox="0 0 24 24" fill="currentColor">
@@ -111,87 +104,57 @@ const ReferralLinkHeader: React.FC<ReferralLinkHeaderProps> = ({
     toast.success("Refreshing referral data…");
   }, [onRefresh, reload]);
 
-  // Tile dimensions, border, fill and inset highlight per the Figma
-  // share-icon spec. Light mode gets the double-inset white shadow
-  // (top-inner + 1px below) that gives the tile its embossed look;
-  // dark mode drops the shadow entirely since the dark fill swallows it.
-  const iconButtonBase =
-    "inline-flex shrink-0 items-center justify-center gap-1 w-[39px] h-[37px] px-2 py-1.5 rounded-md cursor-pointer transition-colors border border-[#E3E3E3] bg-[#F2F2F2] shadow-[inset_0_2px_0_0_#FFF,0_1px_0_0_#FFF] hover:bg-[#E8E8E8] dark:border-[#313131] dark:bg-[#161616] dark:shadow-none dark:hover:bg-[#1F1F1F] disabled:opacity-50 disabled:cursor-not-allowed";
-  const iconClass = "size-4 text-[#0a0a0a] dark:text-[#bbb]";
-
   return (
-    <div
-      className={cn(
-        "flex items-stretch overflow-hidden rounded-[8px] border",
-        "border-grey-light-500 bg-grey-light-600",
-        "dark:border-black-300 dark:bg-black-primary-bg",
-      )}
-    >
-      {/* Label + subtitle column */}
-      <div className="flex flex-col items-start justify-center gap-[2px] border-r border-grey-dark-100 dark:border-black-500 px-3.5 py-2 shrink-0">
-        <div className="flex items-center gap-1">
-          <LinkIcon className="size-[14px] text-primary-40 dark:text-primary-brand-dark" />
-          <span className="font-mono text-[12px] font-medium uppercase leading-[18px] tracking-[-0.24px] text-primary-40 dark:text-primary-brand-dark">
-            Referral Link
-          </span>
-        </div>
-        <span className="text-[11px] leading-[14px] text-grey-dark-800 dark:text-grey-dark-600 whitespace-nowrap">
-          Copy and share your link.
+    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+      <button
+        type="button"
+        onClick={handleCopy}
+        disabled={!referralUrl}
+        aria-label="Copy referral link"
+        className="flex h-9 w-[227px] shrink-0 cursor-pointer items-center gap-2 rounded-lg border border-drive-border bg-drive-surface px-3 shadow-inset-bevel transition-colors hover:bg-drive-row-active focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent/40 disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        <span className="min-w-0 flex-1 truncate text-left font-mono text-body-04 text-drive-text">
+          {displayUrl}
         </span>
-      </div>
+        <Copy className="size-4 shrink-0 text-drive-text-muted" />
+      </button>
 
-      {/* URL chip + share icons */}
-      <div className="flex flex-1 min-w-0 items-center gap-1.5 px-3 py-2">
-        <button
-          onClick={handleCopy}
-          disabled={!referralUrl}
-          className="flex w-[227px] shrink-0 items-center gap-2 rounded-lg border border-[#e3e3e3] bg-white px-3 py-1.5 cursor-pointer transition-colors hover:bg-grey-light-400 dark:border-[#313131] dark:bg-[rgba(255,255,255,0.02)] dark:hover:bg-[rgba(255,255,255,0.05)] disabled:opacity-50 disabled:cursor-not-allowed"
-        >
-          <span className="min-w-0 flex-1 truncate text-left font-mono text-[13px] text-[#0a0a0a] dark:text-[#bbb]">
-            {displayUrl}
-          </span>
-          <Copy className="size-4 shrink-0 text-[#0a0a0a] opacity-60 dark:text-[#bbb]" />
-        </button>
-
-        <button
-          onClick={handleShareX}
-          disabled={!referralUrl}
-          className={iconButtonBase}
-          title="Share on X"
-        >
-          <X className={iconClass} />
-        </button>
-        <button
-          onClick={handleShareTelegram}
-          disabled={!referralUrl}
-          className={iconButtonBase}
-          title="Share on Telegram"
-        >
-          <TelegramIcon className={iconClass} />
-        </button>
-        <button
-          onClick={handleShareDiscord}
-          disabled={!referralUrl}
-          className={iconButtonBase}
-          title="Share on Discord"
-        >
-          <Discord className={iconClass} />
-        </button>
-        <span
-          aria-hidden="true"
-          className="mx-1 h-5 w-px shrink-0 bg-[#e3e3e3] dark:bg-[#313131]"
-        />
-        <button
-          onClick={handleRefresh}
-          disabled={isRefreshing}
-          className={iconButtonBase}
-          title="Refresh"
-        >
-          <RefreshCcwDot
-            className={cn(iconClass, isRefreshing && "animate-spin")}
-          />
-        </button>
-      </div>
+      <IconButton
+        label="Share on X"
+        variant="secondary"
+        size="regular"
+        onClick={handleShareX}
+        disabled={!referralUrl}
+      >
+        <X />
+      </IconButton>
+      <IconButton
+        label="Share on Telegram"
+        variant="secondary"
+        size="regular"
+        onClick={handleShareTelegram}
+        disabled={!referralUrl}
+      >
+        <TelegramIcon className="size-[18px]" />
+      </IconButton>
+      <IconButton
+        label="Share on Discord"
+        variant="secondary"
+        size="regular"
+        onClick={handleShareDiscord}
+        disabled={!referralUrl}
+      >
+        <Discord />
+      </IconButton>
+      <IconButton
+        label="Refresh"
+        variant="secondary"
+        size="regular"
+        onClick={handleRefresh}
+        disabled={isRefreshing}
+      >
+        <RefreshCcwDot className={cn(isRefreshing && "animate-spin")} />
+      </IconButton>
     </div>
   );
 };

@@ -20,8 +20,27 @@ export interface SettingsNavFlags {
   captureEnabled?: boolean;
 }
 
-/** The Screenshots & Recording section, after Sync & Storage. */
+/** The Screenshots & Recording section. */
 export const CAPTURE_SETTINGS_SECTION = "capture";
+
+/**
+ * Every section, by its `?section=` value. `sync` is Synced folders: it
+ * keeps its old value, which links all over the app already use.
+ */
+export const SETTINGS_SECTIONS = [
+  "general",
+  "notifications",
+  "sync",
+  CAPTURE_SETTINGS_SECTION,
+  "security",
+  "devices",
+  "updates",
+  "network",
+  "api-key",
+  "vpn",
+] as const;
+
+export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 
 export function filterSettingsNavItems<T extends GatedSettingsItem>(
   items: T[],
@@ -36,7 +55,18 @@ export function filterSettingsNavItems<T extends GatedSettingsItem>(
 }
 
 /** The section shown when none is named, or the named one is unavailable. */
-export const DEFAULT_SETTINGS_SECTION = "sync";
+export const DEFAULT_SETTINGS_SECTION: SettingsSection = "general";
+
+/**
+ * Sections that were renamed or folded into another one, keyed by their old
+ * `?section=` value. The old values are still bookmarked and restored at
+ * launch, so they keep opening the place their settings are in now.
+ */
+const RENAMED_SETTINGS_SECTIONS: Record<string, SettingsSection> = {
+  // The theme is the first block of General.
+  appearance: "general",
+  "customize-rpc": "network",
+};
 
 /**
  * Sections that used to live in Settings and are now pages of their own,
@@ -55,7 +85,7 @@ const MOVED_SETTINGS_SECTIONS: Record<string, string> = {
  * across launches and saved in notification rows already in the user's
  * database (the low-credits warning linked `/settings?section=billing`), so
  * the old address has to keep landing on the page rather than falling back
- * to Sync & Storage.
+ * to General.
  */
 export function movedSettingsSectionRoute(
   requested: string | null | undefined,
@@ -67,31 +97,27 @@ export function movedSettingsSectionRoute(
 }
 
 /**
- * Which settings section to actually render.
+ * Which settings section to actually render, and to mark in the sidebar.
  *
  * A gated-off section is not merely unlinked, it is unreachable: the
  * section is chosen by query string, which is typed, bookmarked and
  * restored across launches, so hiding the sidebar entry alone leaves the
- * page reachable. Rendering it then produced the worst of both — the
- * section's own heading and description above an empty body, because the
- * heading lookup never consulted the flag.
+ * page reachable. Rendering it then produced the worst of both: the
+ * section's own heading above an empty body.
  *
- * Falls back to the default, which is what an unrecognised section
- * already did.
+ * An old name opens the section its settings moved to. Anything else that
+ * is not a section (the removed `wallets`, a typo) falls back to the
+ * default, for the same reason as a gated one.
  */
 export function resolveSettingsSection(
   requested: string | null | undefined,
   flags: SettingsNavFlags,
-): string {
-  const section = requested ?? DEFAULT_SETTINGS_SECTION;
-  const available: Record<string, boolean> = {
-    vpn: flags.vpnEnabled,
-    // The Wallets section was removed with the Wallet page; an old
-    // `?section=wallets` link lands on the default instead of an empty page.
-    wallets: false,
-    "api-key": flags.apiTokenEnabled,
-    [CAPTURE_SETTINGS_SECTION]: flags.captureEnabled === true,
-  };
-  return available[section] === false ? DEFAULT_SETTINGS_SECTION : section;
+): SettingsSection {
+  if (!requested) return DEFAULT_SETTINGS_SECTION;
+  const renamed = Object.prototype.hasOwnProperty.call(RENAMED_SETTINGS_SECTIONS, requested)
+    ? RENAMED_SETTINGS_SECTIONS[requested]
+    : null;
+  const section = renamed ?? SETTINGS_SECTIONS.find((known) => known === requested);
+  if (!section) return DEFAULT_SETTINGS_SECTION;
+  return filterSettingsNavItems([{ section }], flags).length > 0 ? section : DEFAULT_SETTINGS_SECTION;
 }
-

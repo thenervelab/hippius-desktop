@@ -36,9 +36,7 @@ import {
   serverCapabilitiesAtom,
   shareDriveModalAtom,
 } from "@/app/lib/global-atoms/sharesAtoms";
-import { fileDetailsPanelAtom } from "@/app/lib/global-atoms/fileDetailsAtoms";
 import { syncRequiresReauthAtom } from "@/app/lib/global-atoms/unpinAtoms";
-import type { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
 import type { ServerCapabilities } from "@/app/lib/tauri/shares";
 import type { ShareComments, ShareInsights } from "@/app/lib/tauri/shareInsights";
 
@@ -1897,23 +1895,17 @@ describe("the Insights side panel", () => {
     expect(store.get(insightsSheetAtom)).not.toBeNull();
   });
 
-  it("takes the place of File Details or Manage access rather than opening beside them", () => {
+  it("takes the place of Manage access rather than opening beside it", () => {
     const store = createStore();
-    const file = { name: "Recording.mp4" } as FormattedUserFile;
-    store.set(fileDetailsPanelAtom, file);
     store.set(insightsSheetAtom, { shareToken: "tok", fileName: NAME });
-    expect(store.get(fileDetailsPanelAtom)).toBeNull();
-
     store.set(shareDriveModalAtom, { label: "Captures", folderName: "Captures" });
     expect(store.get(insightsSheetAtom)).toBeNull();
 
     store.set(insightsSheetAtom, { shareToken: "tok", fileName: NAME });
     expect(store.get(shareDriveModalAtom)).toBeNull();
-    store.set(fileDetailsPanelAtom, file);
-    expect(store.get(insightsSheetAtom)).toBeNull();
     // Closing one opens nothing else.
-    store.set(fileDetailsPanelAtom, null);
-    expect(store.get(insightsSheetAtom)).toBeNull();
+    store.set(insightsSheetAtom, null);
+    expect(store.get(shareDriveModalAtom)).toBeNull();
   });
 });
 

@@ -90,7 +90,7 @@ export async function markRecoverySkipped(): Promise<void> {
  * If the local rewrite fails after a successful upload, a sidecar is
  * written and the next launch finishes it. That case resolves with
  * `alignPending: true` so the caller can warn instead of claiming a clean
- * success (audit R-19); a fully-applied rotation resolves with `false`.
+ * success; a fully-applied rotation resolves with `false`.
  */
 export async function changeRecoveryPassword(
   currentPassword: string,

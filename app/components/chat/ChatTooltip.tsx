@@ -29,7 +29,7 @@ export default function ChatTooltip({ children, tooltipContent, side = "top", as
         <TooltipTrigger asChild={asChild}>{children}</TooltipTrigger>
         <TooltipContent
           side={side}
-          className="max-w-xs bg-grey-10 text-grey-100 dark:bg-grey-light-100 dark:text-grey-10 shadow-dialog"
+          className="max-w-xs bg-drive-text text-drive-surface shadow-dialog"
         >
           {tooltipContent}
         </TooltipContent>

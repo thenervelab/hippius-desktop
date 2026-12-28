@@ -2869,7 +2869,12 @@ fn file_share_routes(chunk_fails: bool, rec: &FileShareRecorded) -> Router {
         )
         .route(
             "/v1/shares/{token}/chunks/{n}",
-            put(move |Path((_, _)): Path<(String, u32)>| async move {
+            // The body is taken in full before answering, as hcfs-server
+            // does. A handler that answers without reading it closes the
+            // connection under a client still writing several MiB, which
+            // the client sees as a reset (a retried network error, not this
+            // answer): under load, the uploading twin failed that way.
+            put(move |Path((_, _)): Path<(String, u32)>, _body: axum::body::Bytes| async move {
                 *chunks.lock().unwrap() += 1;
                 if chunk_fails {
                     return StatusCode::NOT_FOUND.into_response();

@@ -5,7 +5,7 @@ import "@testing-library/jest-dom";
 import FilterPills from "../FilterPills";
 
 describe("FilterPills", () => {
-  it("uses moe pill styling for filter triggers", () => {
+  it("gives every filter trigger the shared filter chip look", () => {
     render(
       <FilterPills
         selectedFileExtension={undefined}
@@ -24,11 +24,8 @@ describe("FilterPills", () => {
     ];
 
     for (const button of buttons) {
-      expect(button).toHaveClass("rounded-[7px]");
-      expect(button).toHaveClass("bg-[#fefefe]");
-      expect(button).toHaveClass("border-[#e0e0e0]");
-      expect(button).toHaveClass("font-mono");
-      expect(button).toHaveClass("uppercase");
+      expect(button).toHaveClass("h-8", "rounded-chip", "border-drive-chip-border", "bg-drive-raised");
+      expect(button).toHaveClass("font-mono", "uppercase");
     }
   });
 });

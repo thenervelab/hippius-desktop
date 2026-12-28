@@ -32,7 +32,7 @@ export const BILLING_ROUTE = "/billing";
  *
  * `remote` distinguishes a folder synced on this machine from one that is
  * only on the server — the two open through different paths on the Drive
- * page, and guessing from the label alone is the H-077 mistake.
+ * page, and the label alone does not say which.
  */
 export function driveFolderRoute(label: string, remote: boolean, subfolder?: string, openFile?: string): string {
   const params = new URLSearchParams({ openLabel: label });
@@ -72,19 +72,7 @@ export const SHARED_DRIVES_ROUTE = "/shared-drives";
 /** Starred: the files, folders and drives this account starred, across every drive. */
 export const STARRED_ROUTE = "/starred";
 
-/**
- * Open a drive somebody shared with this account, or a folder of one, on the
- * Drive page without syncing it here. `label` is its browse label
- * (`makeSharedDriveLabel` / `makeFolderGrantLabel`), which browses like any
- * server-only drive; `name` is what the breadcrumb shows instead of that
- * label, which names the owner and a hash rather than anything a person
- * would recognise.
- */
-export function sharedDriveRoute(label: string, name: string): string {
-  return openDriveHref("/files", { label, remote: true, name });
-}
-
-/** A drive to open at its root: the fields `driveFolderRoute` and `sharedDriveRoute` carry. */
+/** A drive to open at its root. */
 export interface DriveToOpen {
   label: string;
   /** Not synced on this computer: browsed from the server. */

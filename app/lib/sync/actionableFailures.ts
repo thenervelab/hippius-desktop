@@ -11,14 +11,11 @@ import type { SyncSnapshot } from "@/app/lib/types/syncSnapshot";
  * a non-zero `failedFiles` — a pairing hcfs-client's own `build_snapshot` never
  * produces, so trusting it changes nothing else.
  *
- * The widget, the tray popover and the tray icon each re-derived "failed" from
- * the raw count, which overrode that verdict and kept painting a cleared sync
- * red (H-080).
+ * The widget, the tray popover and the tray icon all ask here, never the raw
+ * count, so a sync Rust has cleared does not stay red.
  */
 export function hasActionableFailures(
   snapshot: Pick<SyncSnapshot, "failedFiles" | "statusVariant">,
 ): boolean {
   return snapshot.failedFiles > 0 && snapshot.statusVariant !== "success";
 }
-
-export default hasActionableFailures;

@@ -134,11 +134,11 @@ function Banner({
   children: ReactNode;
 }) {
   const toneClasses = {
-    info: "border-primary-50/30 bg-primary-50/10 text-grey-10 dark:border-primary-50/40 dark:bg-primary-50/20 dark:text-grey-light-100",
+    info: "border-drive-accent/30 bg-drive-accent/10 text-drive-text",
     warning:
-      "border-warning-50/40 bg-warning-50/10 text-grey-10 dark:border-warning-50/50 dark:bg-warning-50/20 dark:text-grey-light-100",
+      "border-drive-warning/40 bg-drive-warning/10 text-drive-text",
     error:
-      "border-error-50/40 bg-error-50/10 text-grey-10 dark:border-error-50/50 dark:bg-error-50/20 dark:text-grey-light-100",
+      "border-drive-danger/40 bg-drive-danger/10 text-drive-text",
   }[tone];
 
   return (
@@ -146,7 +146,7 @@ function Banner({
       role="status"
       className={`flex items-center gap-3 border-b px-4 py-2 text-sm ${toneClasses}`}
     >
-      <span className="shrink-0 text-grey-60 dark:text-grey-dark-700">{icon}</span>
+      <span className="shrink-0 text-drive-text-muted">{icon}</span>
       <span className="min-w-0 flex-1">{children}</span>
       {action ? <span className="shrink-0">{action}</span> : null}
     </div>

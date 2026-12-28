@@ -4,6 +4,8 @@ import { useEffect, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { toast } from "sonner";
 
+import { loadFinderExtensionHelp, showOtherCopyNotice } from "@/app/lib/finderExtensionHelp";
+
 /**
  * Stable toast id so a re-mount (navigation) reuses the notice instead of
  * stacking duplicates, and so the focus re-check can dismiss the one it raised.
@@ -107,6 +109,16 @@ export default function FinderExtensionGuard() {
       } catch {
         // An older backend without the command, or a build with no extension
         // to register. Either way the pane is still worth offering.
+      }
+
+      // Another installed copy of Hippius holds the extension: no switch in
+      // System Settings can give it to this copy, so name that copy instead
+      // of sending the user to a pane that already shows Hippius as on.
+      const help = await loadFinderExtensionHelp();
+      const otherCopy = help?.otherCopies[0];
+      if (otherCopy) {
+        showOtherCopyNotice(otherCopy);
+        return;
       }
 
       try {

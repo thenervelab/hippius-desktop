@@ -31,11 +31,11 @@ export function Th<TData, TValue>({
   return (
     <th
       className={cn(
-        "h-[var(--table-row-height,36px)] border-b border-r border-grey-dark-100",
+        "h-[var(--table-row-height,36px)] border-b border-r border-drive-border",
         "px-[var(--table-cell-padding-x,10px)] py-0 text-left",
-        "text-[length:var(--table-header-font-size,10px)]",
-        "leading-[var(--table-header-line-height,14px)] font-semibold uppercase",
-        "last:border-r-0 dark:border-black-300",
+        "text-[length:var(--table-header-font-size,12px)]",
+        "leading-[var(--table-header-line-height,16px)] font-medium",
+        "last:border-r-0",
         canSort && "cursor-pointer select-none",
         // Sorted column gets an emphasized color; unsorted columns stay dim.
         // The default is applied even when `activeSortClassName` is omitted so
@@ -43,8 +43,8 @@ export function Th<TData, TValue>({
         // #111111 thead surface. Callers can still override via the prop —
         // tailwind-merge dedupes when the override repeats the default.
         sortOrder && canSort
-          ? cn("text-grey-10 dark:text-grey-light-100", activeSortClassName)
-          : "text-grey-dark-600 dark:text-grey-dark-700",
+          ? cn("text-drive-text", activeSortClassName)
+          : "text-drive-text-muted",
         headerClassName,
         className,
       )}
@@ -65,13 +65,13 @@ export function Th<TData, TValue>({
               e.stopPropagation();
               toggleSort?.(e);
             }}
-            className="inline-flex items-center gap-1 whitespace-nowrap uppercase"
+            className="inline-flex items-center gap-1 whitespace-nowrap"
           >
             {flexRender(header.column.columnDef.header, header.getContext())}
             {sortOrder && (
               <ChevronDown
                 className={cn(
-                  "size-[calc(var(--table-header-font-size,10px)+2px)] transition-transform",
+                  "size-[calc(var(--table-header-font-size,12px)+2px)] transition-transform",
                   sortOrder === "asc" && "rotate-180",
                 )}
               />

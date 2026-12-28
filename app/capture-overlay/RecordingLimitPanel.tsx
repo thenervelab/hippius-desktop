@@ -78,14 +78,14 @@ export default function RecordingLimitPanel({
         </div>
       </div>
       <div className="mt-4 flex flex-wrap justify-end gap-2">
-        <button type="button" onClick={onClose} className={`h-8 whitespace-nowrap rounded-[8px] px-3 text-[13px] ${GLASS_BUTTON}`}>
+        <button type="button" onClick={onClose} className={`h-8 whitespace-nowrap rounded-lg px-3 text-[13px] ${GLASS_BUTTON}`}>
           Not now
         </button>
         <button
           ref={upgradeRef}
           type="button"
           onClick={onUpgrade}
-          className={`flex h-8 items-center gap-1.5 whitespace-nowrap rounded-[8px] px-3 text-[13px] ${GLASS_PRIMARY}`}
+          className={`flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-[13px] ${GLASS_PRIMARY}`}
         >
           <Sparkles aria-hidden className="size-3.5" /> Upgrade
         </button>

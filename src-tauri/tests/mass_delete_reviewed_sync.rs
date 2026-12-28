@@ -98,6 +98,7 @@ fn config(base_url: String) -> HcfsClientConfig {
         bearer_token: "test-token".to_string(),
         accept_invalid_certs: true,
         billing_bypass_token: None,
+        edge_ci_secret: None,
         ss58_address: "test_user".to_string(),
         folder_hash: "abcdef0123456789".to_string(),
         shared_drive_member: false,

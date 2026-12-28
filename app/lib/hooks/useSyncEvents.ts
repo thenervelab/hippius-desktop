@@ -10,12 +10,12 @@
  *  - Resets atoms on stop / full reset
  */
 
-import { listen } from "@tauri-apps/api/event";
 import { useEffect } from "react";
 import { useSetAtom, useAtomValue } from "jotai";
 import { invoke } from "@tauri-apps/api/core";
 import { toast } from "sonner";
 import { errorMessage } from "../utils/errorUtils";
+import { registerTauriListeners } from "../utils/tauriListeners";
 import {
   syncEngineHealthAtom,
   DEFAULT_SYNC_ENGINE_HEALTH,
@@ -49,9 +49,8 @@ export function useSyncEvents() {
 
   useEffect(() => {
     let cancelled = false;
-    const unsubs: (() => void)[] = [];
 
-    // Coalesced "files completed" dispatch (fixes Bug 3 — refresh flicker).
+    // Coalesced "files completed" dispatch.
     //
     // Three backend events can each trigger a file-list refetch:
     //   - hcfs_sync_completed         (whole-cycle summary)
@@ -81,12 +80,10 @@ export function useSyncEvents() {
     // timer still guarantees the final completion always lands.
     const MIN_DISPATCH_INTERVAL_MS = 3000;
     let lastDispatchAt = 0;
-    // NOTE: dispatches are throttled, never held. An earlier iteration
-    // suppressed them entirely while a session was transferring, which
-    // starved every listing that refreshes off this event — a folder the
-    // user had just dropped files into stayed visibly empty until a manual
-    // refresh. Liveness wins; row-stability is handled where it belongs
-    // (stable row keys + the coarse actionable-files atom).
+    // Throttled, never held back while files are moving: a folder the user
+    // has just dropped files into must fill up during the sync. Keeping rows
+    // steady is the listings' job (stable keys, the coarse actionable-files
+    // atom).
     const scheduleCompletedDispatch = (filesCompleted: number) => {
       pendingFilesCompleted = Math.max(pendingFilesCompleted, filesCompleted);
       if (pendingDispatchTimer) clearTimeout(pendingDispatchTimer);
@@ -118,121 +115,98 @@ export function useSyncEvents() {
         console.warn("[SyncEvents] Failed to get initial health state:", errorMessage(err));
       });
 
-    const register = async () => {
-      const handlers: Array<[string, (e: import("@tauri-apps/api/event").Event<unknown>) => void]> = [
-        // Invalidate queries when sync completes with file changes
-        // (no-op for `hcfs_sync_started` — drive-configured state is
-        // derived from `driveStatusesAtom` via `hasConfiguredDrivesAtom`)
-        ["hcfs_sync_completed", (e) => {
-          const p = e.payload as SyncOutcome;
-          const totalCompleted =
-            p.files_uploaded +
-            p.files_downloaded +
-            p.files_deleted_locally +
-            p.files_deleted_remotely;
+    const { cleanup } = registerTauriListeners([
+      // Invalidate queries when sync completes with file changes
+      // (no-op for `hcfs_sync_started` — drive-configured state is
+      // derived from `driveStatusesAtom` via `hasConfiguredDrivesAtom`)
+      ["hcfs_sync_completed", (e) => {
+        const p = e.payload as SyncOutcome;
+        const totalCompleted =
+          p.files_uploaded +
+          p.files_downloaded +
+          p.files_deleted_locally +
+          p.files_deleted_remotely;
 
-          // Always dispatch so file listings refresh metadata (arion
-          // hashes, sync status, timestamps) even when no files were
-          // transferred — the first sync after login typically has
-          // zero transfers but populates server-side metadata.  Routed
-          // through the coalescing scheduler so a near-simultaneous
-          // hcfs_file_transfer_complete or hcfs_activity_updated does
-          // not produce a second refetch.
-          scheduleCompletedDispatch(totalCompleted);
+        // Always dispatch so file listings refresh metadata (arion
+        // hashes, sync status, timestamps) even when no files were
+        // transferred — the first sync after login typically has
+        // zero transfers but populates server-side metadata.  Routed
+        // through the coalescing scheduler so a near-simultaneous
+        // hcfs_file_transfer_complete or hcfs_activity_updated does
+        // not produce a second refetch.
+        scheduleCompletedDispatch(totalCompleted);
 
-          // Always refetch BOTH storage surfaces. Empty indexer data is
-          // success + 0 bytes, so a no-op / first-sync cycle still has
-          // to re-probe: gating this on `totalCompleted > 0` stuck the
-          // home card at "0 B". The Files header reads the SAME indexer
-          // row, so gating one and not the other is exactly how the two
-          // surfaces come to disagree about one number — they refresh
-          // together or the bug is merely relocated.
-          queryClient.invalidateQueries({
-            queryKey: [STORAGE_OVERVIEW_QUERY_KEY],
-          });
-          queryClient.invalidateQueries({
-            queryKey: [DRIVE_STORAGE_STATS_QUERY_KEY],
-          });
-        }],
-        // Per-file completion — Rust emits this when bytes == total.
-        // Coalesced with the rest so a multi-file batch produces one
-        // refetch, not one per file.
-        ["hcfs_file_transfer_complete", () => {
-          scheduleCompletedDispatch(1);
-        }],
-        // Activity updated (e.g. file renamed on disk) — coalesced
-        // with siblings so a sync-completed burst doesn't flicker.
-        ["hcfs_activity_updated", () => {
-          scheduleCompletedDispatch(0);
-        }],
-        // A folder-entity sync changed a drive's registered directory set.
-        // This is the completion signal for a folder delete: the listing's
-        // `folder_entries_local` overlay still returns the deleted folder
-        // until the server unregister lands, which is long after the delete
-        // IPC returned and the FE already refreshed off `hippius:files-mutated`.
-        // Without this the row would linger as `pending` until an unrelated
-        // refresh — a folder-only delete never completes a sync cycle.
-        ["hcfs_folder_entities_changed", () => {
-          scheduleCompletedDispatch(0);
-        }],
-        // Background uploader-attribution refresh populated or changed cached
-        // "Added by" metadata for a locally synced shared drive. Coalesced
-        // through the same scheduler so local listings re-read from the warm
-        // in-memory cache without blocking initial folder opens on network I/O.
-        ["hcfs_attribution_updated", () => {
-          scheduleCompletedDispatch(0);
-        }],
-        // The engine could not re-authenticate this account — e.g. an
-        // OAuth session past its 30-day token, which has no client-side
-        // refresh path (the refresh guard in auth/service.rs refuses to
-        // re-auth as the sync-mnemonic identity). Without this listener
-        // the refusal was silent: sync degraded with no UI signal until
-        // the next launch's expiry logout (PR #102 review follow-up).
-        // The sonner `id` dedups the repeated per-cycle emits into one
-        // persistent toast.
-        ["hcfs_auth_relogin_required", () => {
-          toast.error("Your session has expired. Please sign out and sign back in.", {
-            id: AUTH_RELOGIN_TOAST_ID,
-            duration: Infinity,
-          });
-        }],
-        // Connectivity health updates
-        ["hcfs_connectivity_changed", (e) => {
-          setSyncEngineHealthAtom(e.payload as SyncEngineHealthState);
-        }],
-        // User-initiated stop — reset health to connected
-        ["hcfs_sync_stopped", () => {
-          setSyncEngineHealthAtom(DEFAULT_SYNC_ENGINE_HEALTH);
-        }],
-        // Full reset — show setup UI. The "is configured?" state is
-        // derived from driveStatusesAtom (via hasConfiguredDrivesAtom),
-        // which empties on its own when Rust emits hcfs_drive_removed
-        // for each drive during the reset.
-        ["hcfs_sync_reset", () => {
-          invoke("sp_clear_all_data").catch(() => {});
-          setSyncEngineHealthAtom(DEFAULT_SYNC_ENGINE_HEALTH);
-        }],
-      ];
-
-      for (const [event, handler] of handlers) {
-        if (cancelled) break;
-        try {
-          const unsub = await listen(event, handler);
-          if (cancelled) { unsub(); } else { unsubs.push(unsub); }
-        } catch (err) {
-          console.warn(`[SyncEvents] Failed to register ${event}:`, errorMessage(err));
-        }
-      }
-    };
-
-    register();
+        // Both storage figures, always and together: they show one number.
+        // Also after a cycle that moved nothing, because a first reading can
+        // be an honest 0 bytes that only a later one corrects.
+        queryClient.invalidateQueries({
+          queryKey: [STORAGE_OVERVIEW_QUERY_KEY],
+        });
+        queryClient.invalidateQueries({
+          queryKey: [DRIVE_STORAGE_STATS_QUERY_KEY],
+        });
+      }],
+      // Per-file completion — Rust emits this when bytes == total.
+      // Coalesced with the rest so a multi-file batch produces one
+      // refetch, not one per file.
+      ["hcfs_file_transfer_complete", () => {
+        scheduleCompletedDispatch(1);
+      }],
+      // Activity updated (e.g. file renamed on disk) — coalesced
+      // with siblings so a sync-completed burst doesn't flicker.
+      ["hcfs_activity_updated", () => {
+        scheduleCompletedDispatch(0);
+      }],
+      // A folder-entity sync changed a drive's registered directory set.
+      // This is the completion signal for a folder delete: the listing's
+      // `folder_entries_local` overlay still returns the deleted folder
+      // until the server unregister lands, which is long after the delete
+      // IPC returned and the FE already refreshed off `hippius:files-mutated`.
+      // Without this the row would linger as `pending` until an unrelated
+      // refresh — a folder-only delete never completes a sync cycle.
+      ["hcfs_folder_entities_changed", () => {
+        scheduleCompletedDispatch(0);
+      }],
+      // Background uploader-attribution refresh populated or changed cached
+      // "Added by" metadata for a locally synced shared drive. Coalesced
+      // through the same scheduler so local listings re-read from the warm
+      // in-memory cache without blocking initial folder opens on network I/O.
+      ["hcfs_attribution_updated", () => {
+        scheduleCompletedDispatch(0);
+      }],
+      // The engine could not re-authenticate this account, for example
+      // because a browser sign-in has run out, which only a new sign-in
+      // mends. Sent every cycle; the toast's id keeps it to one.
+      ["hcfs_auth_relogin_required", () => {
+        toast.error("Your session has expired. Please sign out and sign back in.", {
+          id: AUTH_RELOGIN_TOAST_ID,
+          duration: Infinity,
+        });
+      }],
+      // Connectivity health updates
+      ["hcfs_connectivity_changed", (e) => {
+        setSyncEngineHealthAtom(e.payload as SyncEngineHealthState);
+      }],
+      // User-initiated stop — reset health to connected
+      ["hcfs_sync_stopped", () => {
+        setSyncEngineHealthAtom(DEFAULT_SYNC_ENGINE_HEALTH);
+      }],
+      // Full reset — show setup UI. The "is configured?" state is
+      // derived from driveStatusesAtom (via hasConfiguredDrivesAtom),
+      // which empties on its own when Rust emits hcfs_drive_removed
+      // for each drive during the reset.
+      ["hcfs_sync_reset", () => {
+        invoke("sp_clear_all_data").catch(() => {});
+        setSyncEngineHealthAtom(DEFAULT_SYNC_ENGINE_HEALTH);
+      }],
+    ]);
 
     return () => {
       cancelled = true;
       // Drop any pending debounced dispatch so an unmount mid-burst
       // doesn't fire a refetch against a stale store or torn-down hook.
       if (pendingDispatchTimer) clearTimeout(pendingDispatchTimer);
-      unsubs.forEach((u) => u());
+      cleanup();
     };
   }, [setSyncEngineHealthAtom, queryClient]);
 }

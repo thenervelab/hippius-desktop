@@ -1,8 +1,10 @@
 // What each page's info icon says, beside its name in the top bar.
 //
-// One list, so every page has one and they read alike. A docs link is only
-// given where the docs cover the page, by its `slug:` and a heading's own id.
-// They have nothing on Overview, Trash or Team chat yet.
+// One list, so every page has one and they read alike. The words are Drive
+// web's (`PageTitleWithInfo`) wherever they are also true of this app; a page
+// that works differently here, or that the web does not have, has its own.
+// A docs link is only given where the docs cover the page, by its `slug:` and
+// a heading's own id. They have nothing on Overview, Trash or Team chat yet.
 
 import { BILLING_DOCS_URL } from "@/components/page-sections/billing/billingDocs";
 import { SHARED_DRIVES_DOCS_URL } from "@/components/page-sections/shared-drives/sharedDrivesCopy";
@@ -10,42 +12,37 @@ import { retentionNotice } from "@/app/lib/trash/copy";
 
 export interface PageInfo {
   text: string;
-  /** The page's docs, opened in the browser from "Learn More". */
+  /** The page's docs, opened in the browser from "Learn more". */
   learnMoreUrl?: string;
 }
 
 const DOCS = "https://docs.hippius.com/use";
 
+const SHARED_TEXT = "Drives you shared, drives shared with you, and the links you made to files and folders.";
+
 export const PAGE_INFO = {
   overview: {
-    text: "How much storage you use, what kinds of files you have, which apps they came from, and your recent files.",
+    text: "How much storage you use, which apps your files came from, and your latest files from every drive.",
   },
   myDrive: {
     text: "Every folder you sync from this computer shows up here. Files are encrypted on your device before they upload, so only your unlock password can open them.",
     learnMoreUrl: `${DOCS}/desktop/drive`,
   },
-  sharedDrives: {
-    text: "A shared drive is one of your drives that other people can open too. Its files stay encrypted, and you decide who can see or change them.",
-    learnMoreUrl: SHARED_DRIVES_DOCS_URL,
-  },
-  sharedLinks: {
-    text: "The links you made to files and folders. Copy a link, change when it expires, or revoke it here.",
-    learnMoreUrl: `${DOCS}/desktop/shared-links`,
-  },
+  // One page with two tabs: the same words, and each tab's own guide.
+  sharedDrives: { text: SHARED_TEXT, learnMoreUrl: SHARED_DRIVES_DOCS_URL },
+  sharedLinks: { text: SHARED_TEXT, learnMoreUrl: `${DOCS}/desktop/shared-links` },
   starred: {
     text: "Files, folders and drives you starred, from every drive you can open.",
     learnMoreUrl: `${DOCS}/desktop/drive#starred`,
   },
+  // Not the web's "each with a link": copying one after a capture is a
+  // choice in this app's Settings.
   captures: {
     text: "Screenshots and screen recordings you take. Share any of them with a link you can paste anywhere.",
     learnMoreUrl: `${DOCS}/captures`,
   },
-  // The balance is the "account balance", in dollars, as on the console and
-  // the balance card: never "credits", which asked the reader to learn an
-  // exchange rate. The two ways to pay are not here: that guide is about the
-  // plans, and sits beside them (`PaymentGuide`).
-  billing: {
-    text: "Your plan, your account balance, and everything you have been charged for.",
+  storagePlan: {
+    text: "Your Drive plan, how much of it you use, when it renews, and your payments and invoices.",
     learnMoreUrl: BILLING_DOCS_URL,
   },
   notifications: {
@@ -56,7 +53,7 @@ export const PAGE_INFO = {
     text: "Channels and direct messages for your team.",
   },
   help: {
-    text: "View and manage your support tickets. Click “New Ticket” to start a conversation with our support team.",
+    text: "Your direct line to our team. Open a ticket and we'll reply inside it. For faster help you can also reach us on Discord.",
     learnMoreUrl: `${DOCS}/help-support`,
   },
   settings: {

@@ -295,6 +295,21 @@ pub async fn get_provider(pool: &SqlitePool, account_id: &str) -> Result<Option<
     Ok(row.and_then(|(provider,)| provider))
 }
 
+/// The account this computer is signed in to, or was last signed in to and
+/// never signed out of: the address [`get_latest`] would restore.
+///
+/// Reads only the address, never the OS keychain, so asking it cannot raise a
+/// system password prompt in the middle of a sign-in. Skips cleared husk rows
+/// for the same reason [`get_latest`] does.
+pub async fn latest_account(pool: &SqlitePool) -> Result<Option<String>> {
+    let row: Option<(String,)> =
+        sqlx::query_as("SELECT substrate_address FROM auth_session WHERE substrate_address IS NOT NULL ORDER BY updated_at DESC LIMIT 1")
+            .fetch_optional(pool)
+            .await?;
+
+    Ok(row.map(|(address,)| address))
+}
+
 /// How an account signs in, as stored on its session row.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SessionIdentity {
@@ -819,6 +834,30 @@ mod tests {
             Some(ALICE),
             "a cleared row must not shadow another account's live session"
         );
+    }
+
+    /// A sign-in asks before replacing this account, so the answer must be
+    /// the one a launch would restore, and nobody after a sign-out.
+    #[tokio::test]
+    async fn latest_account_is_the_one_a_launch_would_restore() {
+        let pool = setup_db().await;
+        assert_eq!(latest_account(&pool).await.unwrap(), None, "a fresh install has no account");
+
+        upsert_simple(&pool, ALICE, "alice-token").await;
+        upsert_simple(&pool, BOB, "bob-token").await;
+        set_updated_at(&pool, ALICE, "2020-01-01 00:00:00").await;
+        set_updated_at(&pool, BOB, "2020-01-02 00:00:00").await;
+        assert_eq!(latest_account(&pool).await.unwrap().as_deref(), Some(BOB));
+
+        clear(&pool, BOB).await.unwrap();
+        assert_eq!(
+            latest_account(&pool).await.unwrap().as_deref(),
+            Some(ALICE),
+            "a signed-out row must not count as the signed-in account"
+        );
+
+        clear(&pool, ALICE).await.unwrap();
+        assert_eq!(latest_account(&pool).await.unwrap(), None);
     }
 
     /// M-6 companion: when every account is logged out there is no

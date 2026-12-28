@@ -118,11 +118,10 @@ interface AutoInitResult {
 /**
  * Standalone function for use outside React components (e.g., in wallet-auth-context).
  *
- * All business logic (migration lock, mnemonic persistence, path queries,
+ * All business logic (mnemonic persistence, path queries,
  * HCFS config check, path filtering, sequential init) lives in Rust.
- * This function is a thin wrapper that calls Rust and updates the
- * `isSyncConfigured` atom — per-drive sync status is mirrored from
- * Rust by `useDriveStatuses`.
+ * This is a thin wrapper around it; `useDriveStatuses` mirrors what each
+ * drive does.
  *
  * ## Retry behavior
  *
@@ -142,17 +141,6 @@ interface AutoInitResult {
  *      additional event fired during earlier attempts is still captured
  *      because the listener is subscribed BEFORE attempt 1.
  *
- * ### Why the listener subscribes before attempt 1
- *
- * Previous versions installed `listen()` only after attempts 1 and 2
- * had returned. On slow-system cold starts where
- * `rehydrate_full_session` finishes during attempt 1 or the backoff,
- * Rust's `hippius_auth_ready` emit landed before the listener was
- * installed and the signal was silently lost — the FE then waited the
- * full 10 s for an event that had already fired, and eventually gave
- * up. Subscribing first guarantees we never miss the signal regardless
- * of which attempt is in flight when it arrives.
- *
  * Any error other than `MasterMnemonicUnrecoverable` (network,
  * validation, credits) is terminal and must not retry — those need
  * user action.
@@ -160,13 +148,8 @@ interface AutoInitResult {
 export async function tryAutoInitSync(
   accountId: string
 ): Promise<boolean> {
-  // `auto_init_sync` no longer takes a mnemonic argument. Rust reads the
-  // active mnemonic from `AuthInfo` via `get_mnemonic_for_account` (stage
-  // 1 of the fallback chain), which every login path — mnemonic, OAuth
-  // via `ensure_sync_mnemonic`, and keychain-backed session restore —
-  // populates before reaching this call. Passing the phrase from JS
-  // offered no capability beyond keeping it alive in heap memory longer
-  // than necessary.
+  // Rust reads the mnemonic from its own session, which every way of signing
+  // in fills first, so the phrase never passes through here.
   const attempt = async (): Promise<"retry" | boolean> => {
     try {
       // 15s wall-clock cap per attempt. `auto_init_sync_inner`
@@ -193,10 +176,9 @@ export async function tryAutoInitSync(
       // skipped reason (matches lifecycle.rs). Treat it as retryable, not
       // terminal: the in-flight run may be the Rust-side post-unlock spawn
       // (`spawn_post_unlock_sync_init`), and it can be superseded mid-run by
-      // this very chain's preceding `stop_sync` epoch bump — swallowing the
-      // skip as `false` left drives silently uninitialized until the next
-      // launch (PR #124 review). The other skip reasons (no paths, migration
-      // in progress, stale account) stay terminal.
+      // this very chain's preceding `stop_sync` epoch bump. Giving up then
+      // would leave the drives off until the next launch. The other reasons
+      // (no paths, stale account) are final.
       if (
         !result.anyInitialized &&
         result.skippedReason === "Auto-init already in progress"

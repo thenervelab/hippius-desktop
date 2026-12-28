@@ -13,7 +13,7 @@ export interface FolderMenuFlags {
   /**
    * Kept for callers that still pass it, and deliberately unread.
    *
-   * The plan no longer decides whether "Share drive…" APPEARS: the mint
+   * The plan no longer decides whether "Share drive" APPEARS: the mint
    * dialog turns a plan without the perk into an upgrade prompt, so the
    * feature stays discoverable. Removing the field would be a churn of call
    * sites for no behaviour.
@@ -37,7 +37,7 @@ export interface FolderMenuFlags {
  */
 export interface FolderMenuPlan {
   /**
-   * "Share drive…": an own drive, or one this account manages for somebody
+   * "Share drive": an own drive, or one this account manages for somebody
    * else. Gated on the flag either way.
    */
   showShareDrive: boolean;
@@ -59,16 +59,6 @@ export interface FolderMenuPlan {
   removeIsLeave: boolean;
 }
 
-/**
- * Tooltip for a member row's "Leave shared drive" item on a surface that
- * did not wire `onLeaveDrive`. The item renders DISABLED rather than
- * falling back to the plain remove handler — a plain Remove tears down
- * only this device's sync and strands the live server-side membership,
- * which is exactly what the member gating exists to prevent.
- */
-export const LEAVE_UNAVAILABLE_TOOLTIP =
-  "Leaving a shared drive isn't available from this view. Use Settings → Sync & Storage.";
-
 /** A row is a member drive iff Rust threaded an owner onto it. */
 export function isMemberDrive(folder: Pick<SyncFolder, "ownerSs58">): boolean {
   return typeof folder.ownerSs58 === "string" && folder.ownerSs58.length > 0;
@@ -86,7 +76,7 @@ export function isMemberDrive(folder: Pick<SyncFolder, "ownerSs58">): boolean {
  * server-side membership; `leave_shared_drive` works regardless of the UI
  * flag and both parent surfaces wire `onLeaveDrive` unconditionally.
  *
- * The flag gates only the OPT-IN surface: "Share drive…" (and, in
+ * The flag gates only the OPT-IN surface: "Share drive" (and, in
  * the folder list, the cosmetic owner badge) stays hidden until the
  * feature ships, since minting invites against a feature-off server is a
  * dead control.

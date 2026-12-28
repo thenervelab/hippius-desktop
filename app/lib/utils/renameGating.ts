@@ -1,4 +1,5 @@
 import type { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
+import { unclearDriveName } from "@/app/lib/drive/unclearDrive";
 import { isCloudOnlyRow } from "@/app/lib/utils/cloudOnly";
 import { remoteLabelFromSource } from "@/app/lib/utils/remoteSource";
 
@@ -8,7 +9,9 @@ import { remoteLabelFromSource } from "@/app/lib/utils/remoteSource";
  * Folder rows carry it in the `remote://` sentinel source and file rows in
  * `remoteDriveLabel`; this is the one place that difference is absorbed,
  * so the gate and the rename itself cannot disagree about which rows are
- * renameable.
+ * renameable. A file the server listed across drives (Recent files,
+ * search) gets `remoteDriveLabel` from `withClearDrives` when its drive is
+ * not synced here and its name is clear.
  */
 export function remoteDriveLabel(file: FormattedUserFile): string | null {
   return file.remoteDriveLabel ?? remoteLabelFromSource(file.source);
@@ -24,17 +27,18 @@ export function remoteDriveLabel(file: FormattedUserFile): string | null {
  * needs the entry to actually be on this device and at rest:
  *
  * - `!isAssigned`: still mid-upload — no settled server identity to rename.
- * - `isCloudOnlyRow`: nothing on disk to rename. A row of a browsable
- *   REMOTE drive is the exception — it renames on the SERVER
+ * - `isCloudOnlyRow`: nothing on disk to rename. A row of a drive that is
+ *   not synced here is the exception, browsed or listed by the server
+ *   (Recent files, search): it renames on the SERVER
  *   (`rename_remote_file`), and `remoteDriveLabel` names the drive to
- *   rename in. A cloud-only search hit or a pending download has no such
- *   context and stays disabled.
+ *   rename in. A pending download (a drive synced here whose copy is not
+ *   down yet) stays disabled: the sync engine is about to write that path.
  * - explicit non-"synced" status: pending download / uploading / failed rows
  *   are races waiting to happen. `undefined` status (plain local listings
  *   that never set one) stays renameable.
  */
 export function canRenameFile(file: FormattedUserFile): boolean {
-  if (!file.isAssigned) return false;
+  if (!file.isAssigned || unclearDriveName(file) !== null) return false;
   if (file.syncStatus !== undefined && file.syncStatus !== "synced") return false;
   if (isCloudOnlyRow(file)) {
     // A row inside a REMOTE drive we are browsing knows which drive it
@@ -45,16 +49,15 @@ export function canRenameFile(file: FormattedUserFile): boolean {
     // is only ever set on FOLDER rows, so keying on it offered rename on
     // a remote folder while every file inside it stayed disabled.
     //
-    // The other two cloud-only shapes stay disabled: a search hit from
-    // another drive and a pending download both lack the folder context,
-    // and renaming the wrong drive's file is worse than not offering it.
+    // A pending download never gets here (its status is not "synced"),
+    // and a search hit whose drive is unclear or synced here names none.
     return remoteDriveLabel(file) !== null;
   }
   return true;
 }
 
 export const RENAME_DISABLED_TOOLTIP =
-  "Only items synced on this device can be renamed. Wait for sync to finish and try again.";
+  "This item is still syncing. Try again when sync finishes.";
 
 export const MOVE_DISABLED_TOOLTIP =
-  "Only items synced on this device can be moved. Wait for sync to finish and try again.";
+  "This item is still syncing. Try again when sync finishes.";

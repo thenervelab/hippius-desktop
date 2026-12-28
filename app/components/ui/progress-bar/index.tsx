@@ -11,13 +11,13 @@ const ProgressBar = React.forwardRef<
   <Progress.Root
     ref={ref}
     className={cn(
-      "relative h-2 w-full overflow-hidden rounded-full bg-blue-500/10",
+      "relative h-2 w-full overflow-hidden rounded-full bg-drive-accent/15",
       className
     )}
     {...props}
   >
     <Progress.Indicator
-      className="h-full w-full flex-1 bg-gradient-to-r from-blue-500 to-blue-600 transition-all"
+      className="h-full w-full flex-1 bg-drive-accent transition-all"
       style={{ transform: `translateX(-${100 - (value || 0)}%)` }}
     />
   </Progress.Root>

@@ -423,7 +423,7 @@ export default function CaptureCameraPage() {
           className={`flex flex-col items-center justify-center gap-2 overflow-hidden bg-gradient-to-br from-[#2a2c33] to-[#1c1d21] px-4 text-center ring-2 ring-white/85 ${cameraFrameShape(false)}`}
         >
           <span aria-hidden className="pointer-events-none flex items-center gap-2">
-            <span className="size-2.5 rounded-full bg-[#e5484d]" />
+            <span className="size-2.5 rounded-full bg-drive-danger-solid" />
             <Video className="size-6 text-white/75" />
           </span>
           <span className="pointer-events-none text-[13px] font-medium leading-snug text-white/85">
@@ -478,7 +478,7 @@ export default function CaptureCameraPage() {
       <div
         data-tauri-drag-region
         data-testid="camera-frame"
-        className={`relative cursor-grab overflow-hidden bg-[#1c1d21] shadow-[0_10px_30px_rgba(0,0,0,0.45)] ring-2 ring-white/85 transition-[border-radius] duration-200 active:cursor-grabbing motion-reduce:transition-none ${cameraFrameShape(round)}`}
+        className={`relative cursor-grab overflow-hidden bg-drive-overlay shadow-[0_10px_30px_rgba(0,0,0,0.45)] ring-2 ring-white/85 transition-[border-radius] duration-200 active:cursor-grabbing motion-reduce:transition-none ${cameraFrameShape(round)}`}
       >
         {problemCopy ? (
           <div

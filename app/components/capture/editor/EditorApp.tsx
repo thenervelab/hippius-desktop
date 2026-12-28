@@ -34,6 +34,7 @@ import { finishText, type Style } from "@/app/lib/capture/editor/gesture";
 import { exportPng } from "@/app/lib/capture/editor/render";
 import { PALETTE, SIZES, type SizeId, commandFor } from "@/app/lib/capture/editor/shortcuts";
 import { ASPECT_PRESETS, ZOOM_LEVELS, fitCropToRatio, nextZoom, redactionBlock, resolveRatio, strokeUnit } from "@/app/lib/capture/editor/view";
+import { focusDialogCard } from "@/app/lib/utils/focus-dialog-card";
 import { isMacPlatform } from "@/app/lib/utils/isMacPlatform";
 import { TITLEBAR_BAND_H_54, titlebarClearanceClass } from "@/app/lib/utils/platformChrome";
 import { cn } from "@/lib/utils";
@@ -77,7 +78,7 @@ async function decode(bytes: ArrayBuffer, mime: string): Promise<Loaded> {
 }
 
 /** The editor layer sits over every page and every other dialog of the app. */
-const LAYER = "fixed inset-0 z-[1000] flex flex-col bg-black-600 text-grey-100 outline-none";
+const LAYER = "dark fixed inset-0 z-[1000] flex flex-col bg-drive-canvas text-drive-text outline-none";
 
 interface Props {
   /**
@@ -272,6 +273,8 @@ export default function EditorApp({ onClose }: Props) {
     if (context.savePreference === "ask") {
       setDialogMode(mode ?? "copy");
       setSaveError(null);
+      // The style popover would stay open behind the dialog.
+      setStyleOpen(false);
       setSaveOpen(true);
       return;
     }
@@ -369,6 +372,7 @@ export default function EditorApp({ onClose }: Props) {
           <Dialog.Content
             className={LAYER}
             aria-describedby={undefined}
+            onOpenAutoFocus={focusDialogCard}
             // Esc is the editor's own: it steps back through what is open first.
             onEscapeKeyDown={(e) => e.preventDefault()}
             onPointerDownOutside={(e) => e.preventDefault()}
@@ -379,7 +383,7 @@ export default function EditorApp({ onClose }: Props) {
               <div className="grid flex-1 place-items-center p-6 text-center">
                 <div className="max-w-sm">
                   <Dialog.Title className="text-[15px] font-semibold">The picture couldn&apos;t be opened</Dialog.Title>
-                  <p role="alert" className="mt-1 text-[14px] text-grey-70">
+                  <p role="alert" className="mt-1 text-[14px] text-drive-text-muted">
                     {loadError}
                   </p>
                   <button type="button" onClick={() => void finish(null)} className={`${SECONDARY} mx-auto mt-4`}>
@@ -409,7 +413,7 @@ export default function EditorApp({ onClose }: Props) {
                     <button type="button" onClick={requestClose} disabled={busy === "save"} className={ICON_BUTTON} aria-label="Close (Esc)" title="Close (Esc)">
                       <X aria-hidden className="size-[18px]" />
                     </button>
-                    <p data-tauri-drag-region className="min-w-0 truncate text-[13px] font-medium text-grey-100" title={context.fileName}>
+                    <p data-tauri-drag-region className="min-w-0 truncate text-[13px] font-medium text-drive-text" title={context.fileName}>
                       {context.fileName}
                     </p>
                   </div>
@@ -472,7 +476,8 @@ export default function EditorApp({ onClose }: Props) {
                       onPan={setCenter}
                       onZoomStep={zoomStep}
                       selectionBar={
-                        selectedAnnotation && !preview ? (
+                        // Not behind a question.
+                        selectedAnnotation && !preview && !saveOpen && !confirmClose ? (
                           <SelectionBar
                             annotation={selectedAnnotation}
                             color={color}
@@ -504,8 +509,8 @@ export default function EditorApp({ onClose }: Props) {
                     {status && (
                       <p
                         role={status.tone === "error" ? "alert" : "status"}
-                        className={`max-w-full truncate rounded-full bg-black-primary-bg/95 px-3 py-1 text-[12px] ${
-                          status.tone === "error" ? "text-[#FF6B60]" : "text-grey-70"
+                        className={`max-w-full truncate rounded-full bg-drive-overlay/95 px-3 py-1 text-[12px] ${
+                          status.tone === "error" ? "text-drive-danger" : "text-drive-text-muted"
                         }`}
                         title={status.text}
                       >
@@ -513,7 +518,7 @@ export default function EditorApp({ onClose }: Props) {
                       </p>
                     )}
                     {!status && context.saveKind === "newCapture" && dirty && (
-                      <p className="max-w-full truncate text-[12px] text-grey-70" title={context.saveNote}>
+                      <p className="max-w-full truncate text-[12px] text-drive-text-muted" title={context.saveNote}>
                         {context.saveNote}
                       </p>
                     )}

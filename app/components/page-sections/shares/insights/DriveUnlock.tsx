@@ -77,7 +77,7 @@ export function DriveLockedLine({
   const unlock = useDriveUnlock();
   return (
     <div
-      className={cn("flex items-center gap-2 rounded-[10px] px-3 py-2", "bg-[#0000000A] dark:bg-white/[0.04]", className)}
+      className={cn("flex items-center gap-2 rounded-[10px] px-3 py-2", "bg-drive-muted", className)}
       data-testid="drive-locked-line"
     >
       <Lock aria-hidden className={cn("size-3.5 shrink-0", MUTED)} />

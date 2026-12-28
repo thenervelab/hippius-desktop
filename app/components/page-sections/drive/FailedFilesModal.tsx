@@ -18,16 +18,17 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { useAtom } from "jotai";
+import { useAtom, useAtomValue } from "jotai";
 import { invoke } from "@tauri-apps/api/core";
 import { toast } from "sonner";
-import { AlertTriangle } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import FramedDialog from "@/components/ui/FramedDialog";
+import Dialog from "@/components/ui/Dialog";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import MiddleTruncatedName from "@/components/ui/MiddleTruncatedName";
+import { driveStatusesAtom } from "@/app/lib/global-atoms/unpinAtoms";
 import { failedFilesAtom, type FailedFileInfo } from "@/lib/store/syncAtoms";
+import { errorMessage } from "@/app/lib/utils/errorUtils";
 import { isRetryableFailedFile } from "@/app/lib/utils/failureMessage";
 import { getFileIcon } from "@/lib/utils/fileTypeUtils";
 import { getFileTypeFromExtension } from "@/lib/utils/getTileTypeFromExtension";
@@ -90,7 +91,7 @@ export default function FailedFilesModal() {
         toast.success(ACTION_TO_TOAST[action], { duration: 4000 });
         removeFromList((f) => f.label === file.label && f.path === file.path);
       } catch (err) {
-        toast.error(`Failed to ${action} file: ${err}`);
+        toast.error(`Failed to ${action} file: ${errorMessage(err)}`);
       } finally {
         setInFlight((prev) => {
           const next = new Set(prev);
@@ -181,39 +182,39 @@ export default function FailedFilesModal() {
 
   return (
     <>
-      <FramedDialog
+      <Dialog
         // Hide this dialog while the "Exclude all" confirm is up so the two
         // don't stack. Setting `open` to false programmatically does NOT fire
         // Radix's `onOpenChange`, so `handleDismiss` is not called and the
         // failed-files list survives — it reappears when the confirm closes.
         open={open && !excludeAllOpen}
         onClose={handleDismiss}
-        title="Sync Issues"
-        // Frame + icon badge use the destructive coral (#fc7d73) — the same
-        // colour as the Exclude / Exclude-all buttons and the exclude-confirm
-        // dialog — so the whole "Sync Issues" surface reads as one consistent
-        // destructive family. The single hex renders identically in light/dark.
-        icon={<AlertTriangle className="size-5 text-white" />}
-        iconBgClassName="bg-[#fc7d73]"
-        borderClassName="bg-[#fc7d73]"
-        maxWidth="max-w-[685px]"
-        cardClassName="bg-white dark:bg-[#161616]"
+        title={count === 1 ? "1 file couldn't be synced" : `${count} files couldn't be synced`}
+        layer="gate"
+        size="xl"
+        description={
+          "Try again, skip until the app restarts, or leave a file out of syncing for good."
+        }
+        footer={
+          <Button
+            type="button"
+            variant="secondary"
+            size="xs"
+            onClick={handleDismiss}
+          >
+            Dismiss
+          </Button>
+        }
       >
-        <p className="mb-5 text-center text-sm font-medium leading-5 text-grey-50 dark:text-grey-dark-700">
-          {count === 1
-            ? "1 file failed to sync after multiple attempts. Choose to retry, skip, or permanently exclude it."
-            : `${count} files failed to sync after multiple attempts. Choose to retry, skip, or permanently exclude each.`}
-        </p>
-
         {showBulkActions && (
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-grey-80 bg-grey-95/40 px-3 py-2 dark:border-[#2c2c2c] dark:bg-[#1f1f1f]/60">
-            <span className="text-xs font-medium text-grey-50 dark:text-grey-dark-700">
-              Apply to all {count} files:
+          <div className="flex flex-wrap items-center justify-between gap-2 px-3">
+            <span className="text-body-04 text-drive-text-muted">
+              All {count} files
             </span>
             <div className="flex items-center gap-2">
               <Button
-                variant="defaultStable"
-                size="sm"
+                variant="secondary"
+                size="mini"
                 onClick={() => runBulk("retry")}
                 title="Files that cannot be decrypted are left out — retrying them has no effect."
                 disabled={bulkBusy}
@@ -221,17 +222,16 @@ export default function FailedFilesModal() {
                 Retry all
               </Button>
               <Button
-                variant="defaultStable"
-                size="sm"
+                variant="secondary"
+                size="mini"
                 onClick={() => runBulk("skip")}
                 disabled={bulkBusy}
               >
                 Skip all
               </Button>
               <Button
-                variant="destructive"
-                size="sm"
-                className="text-white"
+                variant="destructiveSoft"
+                size="mini"
                 onClick={() => setExcludeAllOpen(true)}
                 disabled={bulkBusy}
               >
@@ -241,10 +241,10 @@ export default function FailedFilesModal() {
           </div>
         )}
 
-        {/* File list. Cap inside the dialog so the FramedDialog scrollable
-            content area never has to scroll for the chrome — only the
-            file list itself scrolls when there are many failures. */}
-        <div className="mb-5 max-h-[22rem] overflow-y-auto rounded-md border border-grey-80 bg-grey-95/40 dark:border-[#2c2c2c] dark:bg-[#1f1f1f]/60 [scrollbar-gutter:stable]">
+        {/* File list. Cap inside the dialog so the card itself never has to
+            scroll for the chrome — only the file list itself scrolls when
+            there are many failures. */}
+        <div className="max-h-[22rem] overflow-y-auto rounded-lg border border-drive-border bg-drive-surface">
           {failedFiles?.map((file, idx) => (
             <FileRow
               key={rowKey(file)}
@@ -255,29 +255,14 @@ export default function FailedFilesModal() {
             />
           ))}
         </div>
-
-        <Button
-          // `defaultStable` keeps the rounded-md shape on hover — the
-          // `default` variant morphs to a pill, which reads wrong on
-          // a full-width footer button.
-          variant="defaultStable"
-          className={cn(
-            "h-[52px] w-full border border-[#e3e3e3] !bg-transparent text-grey-10",
-            "hover:!bg-grey-90",
-            "dark:border-[#494949] dark:!bg-transparent dark:text-white dark:hover:!bg-[#2c2c2c]",
-          )}
-          onClick={handleDismiss}
-        >
-          Dismiss
-        </Button>
-      </FramedDialog>
+      </Dialog>
 
       <ConfirmDialog
         open={excludeAllOpen}
         onOpenChange={(open) => !open && setExcludeAllOpen(false)}
         variant="danger"
         title={`Exclude ${count} ${count === 1 ? "file" : "files"} from sync?`}
-        description="These files will be permanently excluded from sync on this device. You can re-add them later by editing the exclude list in Settings."
+        description="They stay on this computer but are no longer synced. You can undo this in Settings, Synced folders."
         confirmText="Exclude all"
         cancelText="Cancel"
         onConfirm={() => runBulk("exclude")}
@@ -295,6 +280,8 @@ interface FileRowProps {
 }
 
 function FileRow({ file, busy, onAction, isLast }: FileRowProps) {
+  // The drive as the lists name it; its label is an internal key.
+  const driveName = useAtomValue(driveStatusesAtom).get(file.label)?.folderName;
   const { fileFormat } = getFilePartsFromFileName(file.fileName);
   const fileType = getFileTypeFromExtension(fileFormat || null) ?? undefined;
   const { icon: Icon, color } = getFileIcon(fileType, false);
@@ -303,7 +290,7 @@ function FileRow({ file, busy, onAction, isLast }: FileRowProps) {
     <div
       className={cn(
         "flex items-center gap-3 px-3 py-3 transition-opacity",
-        !isLast && "border-b border-grey-80 dark:border-[#2c2c2c]",
+        !isLast && "border-b border-drive-border",
         busy && "opacity-60",
       )}
     >
@@ -312,14 +299,16 @@ function FileRow({ file, busy, onAction, isLast }: FileRowProps) {
       <div className="flex-1 min-w-0">
         <MiddleTruncatedName
           name={file.fileName}
-          className="text-sm font-medium text-grey-10 dark:text-white"
+          className="text-body-03 text-drive-text"
         />
-        <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-grey-50 dark:text-grey-dark-600">
+        <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-body-04 text-drive-text-muted">
           <span className="truncate">{file.error || "Sync failed"}</span>
-          <span className="text-grey-70 dark:text-grey-dark-400">·</span>
-          <span className="shrink-0 rounded bg-grey-90 px-1.5 py-0.5 font-medium text-grey-30 dark:bg-[#2c2c2c] dark:text-grey-dark-800">
-            {file.label}
-          </span>
+          {driveName ? (
+            <>
+              <span aria-hidden>·</span>
+              <span className="shrink-0">{driveName}</span>
+            </>
+          ) : null}
         </div>
       </div>
 
@@ -330,8 +319,8 @@ function FileRow({ file, busy, onAction, isLast }: FileRowProps) {
             badge and promise a sync that never happens. */}
         {isRetryableFailedFile(file) && (
           <Button
-            variant="defaultStable"
-            size="sm"
+            variant="secondary"
+            size="mini"
             onClick={() => onAction(file, "retry")}
             disabled={busy}
           >
@@ -339,17 +328,16 @@ function FileRow({ file, busy, onAction, isLast }: FileRowProps) {
           </Button>
         )}
         <Button
-          variant="defaultStable"
-          size="sm"
+          variant="secondary"
+          size="mini"
           onClick={() => onAction(file, "skip")}
           disabled={busy}
         >
           Skip
         </Button>
         <Button
-          variant="destructive"
-          size="sm"
-          className="text-white"
+          variant="destructiveSoft"
+          size="mini"
           onClick={() => onAction(file, "exclude")}
           // Title is the only signal that Exclude is irreversible — bulk
           // exclude routes through ConfirmDialog, per-row does not.

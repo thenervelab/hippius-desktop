@@ -38,8 +38,8 @@ const ScrambleCell: React.FC<{ delay: number; resolved: boolean }> = ({
     <span
       className={
         resolved
-          ? "text-primary-50 dark:text-primary-40 opacity-90"
-          : "text-[#666] dark:text-[#555] opacity-60"
+          ? "text-drive-accent opacity-90"
+          : "text-drive-text-subtle opacity-60"
       }
       style={{ transition: "color 0.3s, opacity 0.3s" }}
     >
@@ -113,7 +113,7 @@ const DecryptingAnimation: React.FC<{
         className="absolute inset-0 rounded-full animate-[pulse_3s_ease-in-out_infinite]"
         style={{
           background:
-            "radial-gradient(circle, rgba(59,130,246,0.07) 0%, transparent 70%)",
+            "radial-gradient(circle, color-mix(in srgb, var(--drive-accent) 7%, transparent) 0%, transparent 70%)",
         }}
       />
 
@@ -129,7 +129,7 @@ const DecryptingAnimation: React.FC<{
           r="56"
           stroke="currentColor"
           strokeWidth="1.5"
-          className="text-primary-50/10 dark:text-primary-50/[0.07]"
+          className="text-drive-accent/10"
         />
         <circle
           cx="60"
@@ -141,15 +141,15 @@ const DecryptingAnimation: React.FC<{
           strokeDasharray="352"
           className={
             ringFill === "once"
-              ? "text-primary-50/40 dark:text-primary-40/30 animate-[decrypt-progress_1.2s_ease-out_forwards]"
-              : "text-primary-50/40 dark:text-primary-40/30 animate-[decrypt-progress_2.5s_linear_infinite]"
+              ? "text-drive-accent/40 animate-[decrypt-progress_1.2s_ease-out_forwards]"
+              : "text-drive-accent/40 animate-[decrypt-progress_2.5s_linear_infinite]"
           }
         />
       </svg>
 
       {/* Unlock icon — centre piece */}
       <svg
-        className="relative z-10 w-[44px] h-[44px] text-primary-50 dark:text-primary-40 drop-shadow-[0_0_12px_rgba(59,130,246,0.25)]"
+        className="relative z-10 w-[44px] h-[44px] text-drive-accent drop-shadow-[0_0_12px_rgba(59,130,246,0.25)]"
         viewBox="0 0 64 64"
         fill="none"
       >
@@ -200,7 +200,7 @@ const DecryptingAnimation: React.FC<{
           style={{ transform: `rotate(${angle}deg)` }}
         >
           <div
-            className="absolute w-[2.5px] h-[2.5px] rounded-full bg-primary-50/50 dark:bg-primary-40/40 animate-[decrypt-burst_2.5s_ease-out_infinite]"
+            className="absolute w-[2.5px] h-[2.5px] rounded-full bg-drive-accent/50 animate-[decrypt-burst_2.5s_ease-out_infinite]"
             style={{
               animationDelay: `${i * 0.1}s`,
               left: "-1.25px",

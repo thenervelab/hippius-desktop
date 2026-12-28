@@ -48,7 +48,7 @@ function LoadedRoom({ client, room, summary }: { client: MatrixClient; room: Roo
           placeholder={summary.kind === "dm" ? `Message ${summary.name}` : `Message #${summary.name}`}
         />
       ) : (
-        <p className="shrink-0 border-t border-grey-80 px-4 py-3 text-center text-xs text-grey-60 dark:border-black-300 dark:text-grey-dark-700">
+        <p className="shrink-0 border-t border-drive-border px-4 py-3 text-center text-xs text-drive-text-muted">
           You don’t have permission to post in this channel.
         </p>
       )}

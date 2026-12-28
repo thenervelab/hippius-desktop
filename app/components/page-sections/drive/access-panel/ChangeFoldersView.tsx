@@ -19,9 +19,6 @@ import { FOLDER_INVITE_ROLES } from "../shareDriveModalState";
 /** Viewer or Editor: the roles a folder can be granted with. */
 export type FolderRole = Exclude<DriveRole, "manager">;
 
-/** Replace a holder's folders; `role` applies to folders being added. */
-export type ChangeGrantFolders = (memberSs58: string, folders: string[], role?: FolderRole) => Promise<void>;
-
 /**
  * Change which folders a holder has: untick to take one away, or add a
  * folder with Viewer or Editor access. At least one must stay: removing every
@@ -72,11 +69,11 @@ export default function ChangeFoldersView({
 
   return (
     <section ref={rootRef} aria-labelledby="change-folders-heading" className="font-geist">
-      <div className="-mx-4 mb-3 flex min-w-0 items-center gap-2 border-b border-grey-80 px-4 pb-2.5 pt-2 dark:border-white/10">
+      <div className="-mx-4 mb-3 flex min-w-0 items-center gap-2 border-b border-drive-border px-4 pb-2.5 pt-2">
         <button
           type="button"
           onClick={onClose}
-          className="inline-flex shrink-0 items-center gap-0.5 rounded-md py-1 pl-0.5 pr-1.5 text-xs font-medium text-primary-50 hover:bg-grey-90/60 dark:text-primary-brand-dark dark:hover:bg-white/5"
+          className="inline-flex shrink-0 items-center gap-0.5 rounded-md py-1 pl-0.5 pr-1.5 text-xs font-medium text-drive-accent-link hover:bg-drive-row-active"
         >
           <ChevronLeft className="size-4" aria-hidden />
           Back
@@ -85,24 +82,24 @@ export default function ChangeFoldersView({
           id="change-folders-heading"
           ref={headingRef}
           tabIndex={-1}
-          className="min-w-0 truncate text-sm font-semibold text-grey-10 outline-none dark:text-white"
+          className="min-w-0 truncate text-sm font-semibold text-drive-text outline-none"
         >
           Change folders
         </h3>
       </div>
       <div>
-        <p className="mb-4 break-words text-sm text-grey-50 [overflow-wrap:anywhere] dark:text-grey-dark-600">
+        <p className="mb-4 break-words text-sm text-drive-text-muted [overflow-wrap:anywhere]">
           Which folders {who} has access to.
         </p>
         <div className="mb-4 flex flex-col gap-2">
           {folders.map((folder) => (
             <label
               key={folder}
-              className="flex cursor-pointer items-center gap-2 rounded-lg border border-grey-80 p-3 transition-colors hover:bg-grey-90 dark:border-white/10 dark:hover:bg-white/5"
+              className="flex cursor-pointer items-center gap-2 rounded-lg border border-drive-border p-3 transition-colors hover:bg-drive-row-active"
             >
               <input
                 type="checkbox"
-                className="accent-primary-50"
+                className="accent-drive-accent"
                 checked={kept.has(folder)}
                 onChange={(e) =>
                   setKept((prev) => {
@@ -113,7 +110,7 @@ export default function ChangeFoldersView({
                   })
                 }
               />
-              <span className="min-w-0 truncate text-sm text-grey-10 dark:text-white" title={folder}>
+              <span className="min-w-0 truncate text-sm text-drive-text" title={folder}>
                 {folder}
               </span>
             </label>
@@ -121,10 +118,11 @@ export default function ChangeFoldersView({
         </div>
 
         <div className="mb-4">
-          <p className="mb-1.5 text-xs font-medium text-grey-10 dark:text-white">Add a folder</p>
+          <p className="mb-1.5 text-xs font-medium text-drive-text">Add a folder</p>
           <div className="flex flex-col gap-2 @[300px]:flex-row">
             <div className="min-w-0 flex-1">
               <Input
+                fieldSize="compact"
                 aria-label="Folder to add"
                 placeholder="Clients/ACME"
                 value={added}
@@ -132,8 +130,6 @@ export default function ChangeFoldersView({
                   setAdded(e.target.value);
                   setNotice(null);
                 }}
-                wrapperClassName="min-h-[40px] py-2 sm:min-h-[40px]"
-                className="text-sm"
               />
             </div>
             <Select
@@ -144,18 +140,17 @@ export default function ChangeFoldersView({
                 setNotice((n) => (n?.kind === "folderEditor" ? null : n));
               }}
               options={FOLDER_INVITE_ROLES.map((r) => ({ label: driveRoleLabel(r), value: r }))}
+              size="compact"
               className="@[300px]:w-[116px] @[300px]:shrink-0"
-              triggerClassName="min-h-[40px] py-2 sm:min-h-[40px] px-3"
-              valueClassName="text-sm"
             />
           </div>
-          <p className="mt-1.5 text-xs text-grey-50 dark:text-grey-dark-600">
+          <p className="mt-1.5 text-xs text-drive-text-muted">
             A path inside the drive. Folders they already have keep their access.
           </p>
         </div>
 
         {next.length === 0 && (
-          <p className="mb-4 text-xs text-grey-50 dark:text-grey-dark-600">
+          <p className="mb-4 text-xs text-drive-text-muted">
             Keep at least one folder. To take everything away, use Remove access instead.
           </p>
         )}
@@ -185,10 +180,10 @@ export default function ChangeFoldersView({
           </Button>
           <Button
             type="button"
-            variant="defaultStable"
+            variant="secondary"
             size="auto"
             onClick={onClose}
-            className="h-[38px] w-full rounded-[8px] border border-grey-80 text-[14px] font-medium leading-[1.4] tracking-[-0.28px] text-grey-10 dark:border-white/10 dark:text-white"
+            className="h-[38px] w-full rounded-[8px] border border-drive-border text-[14px] font-medium leading-[1.4] tracking-[-0.28px] text-drive-text"
           >
             Cancel
           </Button>

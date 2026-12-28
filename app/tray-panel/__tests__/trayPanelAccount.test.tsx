@@ -98,16 +98,18 @@ describe("tray popover header balance", () => {
 describe("tray popover header name", () => {
   beforeEach(() => seed({}));
 
-  // The header showed only the logo, so the popover never said which app it was.
+  // The main sidebar's lockup: the tile with the mark, "Hippius", "Drive".
   it("names the app beside the logo, on one line, before the balance", () => {
     render(<TrayPanelPage />);
     const header = screen.getByRole("banner");
-    const name = within(header).getByText("Hippius Drive");
-    const logo = header.querySelector("svg");
-    expect(logo).not.toBeNull();
-    // One row: the mark and the name are siblings in the same flex line.
-    expect(name.parentElement).toBe(logo?.parentElement);
-    expect(name.parentElement).toHaveClass("flex", "items-center");
+    const name = within(header).getByText("Hippius");
+    const tile = header.querySelector("svg")?.parentElement;
+    const words = name.parentElement;
+    expect(words).toHaveTextContent("HippiusDrive");
+    // One row: the tile and the words are siblings in the same flex line.
+    expect(words?.previousElementSibling).toBe(tile);
+    expect(words?.parentElement).toHaveClass("flex", "items-center");
+    expect(words).toHaveClass("whitespace-nowrap");
     expect(
       name.compareDocumentPosition(screen.getByTestId("tray-balance")) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
@@ -119,22 +121,23 @@ describe("tray popover header name", () => {
   it("lets the name give way before the balance pill does", () => {
     seed({ balance: "-12345678.91" });
     render(<TrayPanelPage />);
-    const name = within(screen.getByRole("banner")).getByText("Hippius Drive");
+    const name = within(screen.getByRole("banner")).getByText("Hippius");
     expect(name).toHaveClass("min-w-0", "truncate");
-    expect(name.parentElement).toHaveClass("min-w-0");
+    expect(name.parentElement).toHaveClass("min-w-0", "overflow-hidden");
+    expect(name.parentElement?.parentElement).toHaveClass("min-w-0");
     const pill = screen.getByTestId("tray-balance").closest(".rounded-xl");
     expect(pill).toHaveClass("shrink-0");
     expect(within(pill as HTMLElement).getByRole("button", { name: "More" })).toBeInTheDocument();
   });
 
-  // Brand kit: the flat mark in blue (lighter on dark), the name in black
-  // (white on dark).
-  it("has its own colour in dark mode, not only the light one", () => {
+  // --drive-text and the tile's colours are set for light and for dark, so
+  // neither word nor mark can keep the light theme's colour in the dark.
+  it("takes its colours from the theme, not from one mode", () => {
     render(<TrayPanelPage />);
     const header = screen.getByRole("banner");
-    const name = within(header).getByText("Hippius Drive");
-    expect(name).toHaveClass("text-black-700", "dark:text-white");
-    expect(header.querySelector("svg")).toHaveClass("text-primary-50", "dark:text-primary-60");
+    expect(within(header).getByText("Hippius")).toHaveClass("text-drive-text");
+    expect(within(header).getByText("Drive")).toHaveClass("text-drive-wordmark");
+    expect(header.querySelector("svg")?.parentElement).toHaveClass("bg-drive-accent", "text-drive-on-accent");
   });
 });
 

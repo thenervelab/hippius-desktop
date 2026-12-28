@@ -49,9 +49,9 @@ describe("groupUploadFeed", () => {
     expect(groups.map((g) => g.label)).toEqual([
       "Today",
       "Yesterday",
-      "This Week",
-      "Last Week",
-      "This Month",
+      "This week",
+      "Last week",
+      "This month",
       "Older",
     ]);
     expect(groups.map((g) => g.items[0].name)).toEqual([

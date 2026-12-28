@@ -35,6 +35,8 @@ vi.mock("sonner", () => ({
   toast: toastMock,
 }));
 
+vi.mock("@tauri-apps/plugin-opener", () => ({ revealItemInDir: vi.fn() }));
+
 type ToastOptions = {
   id?: string;
   duration?: number;
@@ -63,6 +65,8 @@ type Kind = "enabled" | "disabled" | "muted" | "unsupported";
 let state: Kind;
 let enableExtension: () => unknown;
 let openSettings: () => unknown;
+/** What `finder_extension_help` answers; undefined is an older backend. */
+let help: unknown;
 
 /** Set what `finder_extension_state` reports from here on. */
 function stateIs(kind: Kind) {
@@ -97,6 +101,7 @@ describe("FinderExtensionGuard", () => {
     // off), which is the path that must fall back to the settings pane.
     enableExtension = () => ({ kind: state });
     openSettings = () => undefined;
+    help = undefined;
 
     invokeMock.mockImplementation(async (command: string) => {
       switch (command) {
@@ -106,6 +111,8 @@ describe("FinderExtensionGuard", () => {
           return enableExtension();
         case "open_finder_extension_settings":
           return openSettings();
+        case "finder_extension_help":
+          return help;
         default:
           return undefined;
       }
@@ -177,6 +184,19 @@ describe("FinderExtensionGuard", () => {
     expect(invokeMock).toHaveBeenCalledWith("enable_finder_extension");
     expect(invokeMock).toHaveBeenCalledWith("open_finder_extension_settings");
     expect(toastMock.success).not.toHaveBeenCalled();
+  });
+
+  // Another installed copy of Hippius holds the extension. The pane would
+  // show Hippius as already on, so the notice names that copy instead.
+  it("names the other copy instead of opening the pane when one holds the extension", async () => {
+    help = { otherCopies: ["/Applications/Hippius 2.app"], settingsPath: null };
+    await pressAction();
+
+    await waitFor(() => expect(toastMock.warning).toHaveBeenCalledTimes(2));
+    const [title, options] = toastMock.warning.mock.calls[1] as [string, ToastOptions];
+    expect(title).toMatch(/Another copy of Hippius/);
+    expect(options.description).toContain("/Applications/Hippius 2.app");
+    expect(invokeMock).not.toHaveBeenCalledWith("open_finder_extension_settings");
   });
 
   // An older backend has no such command, and a build embedding no extension

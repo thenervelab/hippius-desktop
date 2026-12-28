@@ -3,9 +3,8 @@
 import { useCallback } from "react";
 import { useAtom } from "jotai";
 import { creditsExhaustedAtom } from "@/lib/store/syncAtoms";
-import { Icons } from "@/components/ui";
+import Banner from "@/components/ui/Banner";
 import { Button } from "@/components/ui/button";
-import { X } from "lucide-react";
 import { openLinkByKey } from "@/lib/utils/links";
 
 /**
@@ -27,7 +26,7 @@ import { openLinkByKey } from "@/lib/utils/links";
  *                        next 402 event re-raises it)
  *   - `hcfs_sync_started` for any drive → atom cleared by the hook
  *
- * Design parity with `ConflictsBanner` / `MigrationBanner` —
+ * Design parity with `ConflictsBanner` / `MassDeleteBanner` —
  * intentionally so: same horizontal toolbar slot, same dismissal
  * affordance, same visual weight.
  */
@@ -57,36 +56,17 @@ export default function CreditsExhaustedBanner() {
   const fileWord = info.fileCount === 1 ? "file" : "files";
 
   return (
-    <div className="relative overflow-hidden rounded-xl border border-warning-50/40 bg-gradient-to-r from-warning-50/[0.14] to-warning-50/[0.04] px-4 py-3.5 mt-2 dark:border-warning-50/35 dark:from-warning-50/[0.16] dark:to-warning-50/[0.05]">
-      <button
-        onClick={handleDismiss}
-        className="absolute right-3 top-3 text-grey-50 transition-colors hover:text-grey-10 dark:text-grey-dark-700 dark:hover:text-white"
-        title="Dismiss — banner reappears on the next 402"
-        aria-label="Dismiss credits-exhausted banner"
-      >
-        <X className="size-4" />
-      </button>
-      <div className="flex items-center gap-3 pr-8">
-        <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-warning-50">
-          <Icons.OctagonAlert className="size-4 text-white" />
-        </div>
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-semibold text-grey-10 dark:text-white">
-            Out of credits
-          </p>
-          <p className="text-xs text-grey-50 dark:text-grey-dark-700">
-            Need ${required}, have ${balance}. {info.fileCount} {fileWord} paused.
-          </p>
-        </div>
-        <Button
-          variant="primary"
-          size="auto"
-          className="h-[30px] gap-[10px] rounded-[6px] px-3 py-[10px] font-geist text-[14px] leading-[1.109] tracking-[-0.28px]"
-          onClick={handleTopUp}
-        >
+    <Banner
+      tone="warning"
+      title="Account balance too low"
+      actions={
+        <Button variant="primary" size="xs" onClick={handleTopUp}>
           Top up
         </Button>
-      </div>
-    </div>
+      }
+      onDismiss={handleDismiss}
+    >
+      {info.fileCount} {fileWord} waiting. This needs ${required} and you have ${balance}.
+    </Banner>
   );
 }

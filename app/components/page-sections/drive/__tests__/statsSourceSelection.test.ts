@@ -15,7 +15,6 @@ import { formatBytes } from "@/app/lib/utils/formatBytes";
 // ─── Extract the decision logic from DriveContainer for testability ──
 
 interface StatsSourceInput {
-  isRecentFiles: boolean;
   selectedFolderTab: string | null;
   searchTerm: string;
   activeFiltersLength: number;
@@ -32,8 +31,6 @@ interface StatsSourceInput {
  * Returns the storage size string that would be displayed.
  */
 function resolveStorageSize(input: StatsSourceInput): string {
-  if (input.isRecentFiles) return "";
-
   if (input.selectedFolderTab) {
     const bytes = input.labelStats[input.selectedFolderTab]?.totalBytes ?? 0;
     return formatBytes(bytes, 2);
@@ -74,7 +71,6 @@ function resolveFileCount(input: StatsSourceInput): number {
 // ─── Tests ──────────────────────────────────────────────────────
 
 const defaults: StatsSourceInput = {
-  isRecentFiles: false,
   selectedFolderTab: null,
   searchTerm: "",
   activeFiltersLength: 0,
@@ -117,14 +113,6 @@ describe("Storage Size Source Selection", () => {
       labelStats: {},
     });
     expect(result).toBe("0 B");
-  });
-
-  it("returns empty for recent files view", () => {
-    const result = resolveStorageSize({
-      ...defaults,
-      isRecentFiles: true,
-    });
-    expect(result).toBe("");
   });
 
   it("returns '0 B' when indexer has no data and no folder selected", () => {

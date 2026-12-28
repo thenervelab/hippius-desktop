@@ -33,6 +33,4 @@ export const TITLEBAR_BAND_H_54 =
   "h-[max(54px,calc(54px*var(--zoom-inverse,1)))]";
 export const TITLEBAR_BAND_H_44 =
   "h-[max(44px,calc(44px*var(--zoom-inverse,1)))]";
-/** Top offset for sidebars pinned below the 54px title band — same formula. */
-export const BELOW_TITLEBAR_TOP_54 =
-  "top-[max(54px,calc(54px*var(--zoom-inverse,1)))]";
+

@@ -13,6 +13,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
 import ShareDialog from "../ShareDialog";
+import { driveStatusesAtom, type DriveEntry } from "@/app/lib/global-atoms/unpinAtoms";
 import {
   driveInvitesVersionAtom,
   inviteKeyDeliveredVersionAtom,
@@ -231,6 +232,17 @@ describe("the dialog", () => {
   it("is titled with the folder path for a folder", () => {
     renderDialog(folderTarget());
     expect(screen.getByText("Share “Clients/ACME”")).toBeInTheDocument();
+  });
+
+  it("says which drive a folder is in by its name, not by its label", async () => {
+    const store = renderDialog({ ...folderTarget(), label: "default" });
+    act(() =>
+      store.set(
+        driveStatusesAtom,
+        new Map([["default", { folderName: "Hippius", path: "/Users/me/Hippius" } as DriveEntry]]),
+      ),
+    );
+    expect(screen.getByText("Clients/ACME in Hippius")).toBeInTheDocument();
   });
 
   it("puts the By email | By link box first, then People with access, then one Done", async () => {
@@ -1709,7 +1721,7 @@ describe("People with access lines up on the right", () => {
     const row = remove.parentElement!;
     expect(row.lastElementChild).toBe(remove);
     expect(remove.previousElementSibling).toHaveClass("w-[98px]", "justify-end");
-    expect(remove).toHaveClass("text-error-70");
+    expect(remove).toHaveClass("text-drive-danger");
     expect(remove.className).not.toMatch(/(^|\s)border(\s|$)|rounded/);
   });
 });

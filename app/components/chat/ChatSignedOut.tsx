@@ -29,27 +29,27 @@ export default function ChatSignedOut({
   return (
     <div className="flex h-full min-h-[480px] w-full items-center justify-center p-6">
       <div className="flex max-w-md flex-col items-center text-center">
-        <div className="mb-5 flex size-14 items-center justify-center rounded-full bg-primary-50/10 text-primary-50 dark:bg-primary-50/20 dark:text-primary-40">
+        <div className="mb-5 flex size-14 items-center justify-center rounded-full bg-drive-accent/10 text-drive-accent-link">
           <MessagesSquare className="size-7" aria-hidden />
         </div>
-        <h2 className="text-xl font-medium text-grey-10 dark:text-grey-light-100">Team chat</h2>
-        <p className="mt-2 text-sm text-grey-60 dark:text-grey-dark-700">
+        <h2 className="text-xl font-medium text-drive-text">Team chat</h2>
+        <p className="mt-2 text-sm text-drive-text-muted">
           End-to-end encrypted channels and direct messages for your team. Messages are readable
           only on your devices; the server never sees the contents.
         </p>
         {signingIn ? (
-          <p className="mt-3 text-sm text-grey-60 dark:text-grey-dark-700" role="status">
+          <p className="mt-3 text-sm text-drive-text-muted" role="status">
             Finish signing in with your browser. This page updates on its own when you are done.
           </p>
         ) : (
-          <p className="mt-3 text-sm text-grey-60 dark:text-grey-dark-700">
+          <p className="mt-3 text-sm text-drive-text-muted">
             Sign in with your Hippius account.
           </p>
         )}
         {errorMessage ? (
           <p
             role="alert"
-            className="mt-4 rounded-md border border-error-50 bg-error-50/10 px-3 py-2 text-sm text-error-50 dark:border-error-40 dark:bg-error-50/20 dark:text-error-40"
+            className="mt-4 rounded-md border border-drive-danger bg-drive-danger/10 px-3 py-2 text-sm text-drive-danger"
           >
             {errorMessage}
           </p>

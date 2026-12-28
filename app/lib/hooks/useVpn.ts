@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
 import type {
   MeshStatus,
@@ -12,6 +11,7 @@ import type {
   VmVpnTarget,
 } from "@/app/lib/vpn/types";
 import { resolveVmVpnView, type VmVpnView } from "@/app/lib/vpn/vmVpnView";
+import { onTauriEvent } from "@/app/lib/utils/tauriListeners";
 
 const targetKey = (t: { address: string; port: number }) => `${t.address}:${t.port}`;
 
@@ -64,18 +64,16 @@ export function useVpn(): UseVpnResult {
 
   useEffect(() => {
     mounted.current = true;
-    // `disposed` guards the listener-registration race: if the component
-    // unmounts while `listen(...)` is still awaiting, any UnlistenFn that
-    // resolves afterward is torn down immediately rather than leaked (the
-    // cleanup closure captured an empty array). `track` centralizes that.
     let disposed = false;
-    const unlisteners: UnlistenFn[] = [];
-    const track = (un: UnlistenFn) => {
-      if (disposed) un();
-      else unlisteners.push(un);
-    };
+    const stopStatus = onTauriEvent<MeshStatus>("vpn_status_changed", (e) => setStatus(e.payload));
+    const stopReady = onTauriEvent<VpnConnectionReadyPayload>("vpn_connection_ready", (e) => {
+      const { address, port, endpoint } = e.payload;
+      setEndpoints((prev) => ({ ...prev, [targetKey({ address, port })]: endpoint }));
+    });
 
     (async () => {
+      await Promise.all([stopStatus.ready, stopReady.ready]);
+      if (disposed) return;
       try {
         const info = await invoke<VpnStatusInfo>("vpn_status");
         if (!disposed) {
@@ -95,25 +93,13 @@ export function useVpn(): UseVpnResult {
         // Status/connection bootstrap is best-effort; the resolver treats the
         // absence as unsupported/disconnected.
       }
-
-      track(
-        await listen<MeshStatus>("vpn_status_changed", (e) => {
-          if (mounted.current) setStatus(e.payload);
-        })
-      );
-      track(
-        await listen<VpnConnectionReadyPayload>("vpn_connection_ready", (e) => {
-          if (!mounted.current) return;
-          const { address, port, endpoint } = e.payload;
-          setEndpoints((prev) => ({ ...prev, [targetKey({ address, port })]: endpoint }));
-        })
-      );
     })();
 
     return () => {
       mounted.current = false;
       disposed = true;
-      for (const un of unlisteners) un();
+      stopStatus();
+      stopReady();
     };
   }, []);
 

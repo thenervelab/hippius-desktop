@@ -19,3 +19,27 @@ body {
 body {
   font-family: system-ui, -apple-system, "Segoe UI", sans-serif !important;
 }
+
+/*
+ * These windows float over other apps, so their glass is dark whatever the
+ * app's theme. The tokens the glass uses are pinned to their dark values
+ * here (the same as the `.dark` block in globals.css), on a selector that
+ * out-ranks both `:root` and `.dark`, so every `drive-*` class in a capture
+ * window is dark in light mode too.
+ */
+:root:root {
+  --drive-overlay: #1f1f1f;
+  --drive-skeleton: rgba(255, 255, 255, 0.08);
+  --drive-border: #313131;
+  --drive-text: #ffffff;
+  --drive-text-body: #e3e3e3;
+  --drive-text-muted: #a3a3a3;
+  --drive-text-subtle: #868686;
+  --drive-accent: #3167dd;
+  --drive-on-accent: #ffffff;
+  --drive-danger: #fc7d73;
+  --drive-danger-solid: #fb4337;
+  --drive-danger-fill: #dd3226;
+  --drive-success: #04c870;
+  --drive-warning: #e89702;
+}

@@ -1,4 +1,5 @@
 import React from "react";
+import { THUMB_CLASS } from "@/components/ui/SegmentedControl";
 import { cn } from "@/lib/utils";
 import { middleTruncate } from "@/lib/utils/middleTruncate";
 import * as Tooltip from "@radix-ui/react-tooltip";
@@ -61,13 +62,13 @@ const TabItem = React.forwardRef<HTMLDivElement, TabItemProps>(function TabItem(
       {...tabAttributes}
       data-tab-label={dataLabel ?? label}
       className={cn(
-        "flex shrink-0 cursor-pointer items-center justify-center rounded-[3.065px] transition-opacity duration-200 border-[0.766px]",
+        "relative flex shrink-0 items-center justify-center rounded-[5px] border border-transparent transition-colors duration-200",
         paddingX,
         paddingY ? paddingY : height,
         iconOnly ? "w-[2.5rem]" : width,
         isActive
-          ? "bg-grey-light-300 border-grey-dark-100 text-black-900 shadow-[0px_12.26px_3.831px_0px_rgba(0,0,0,0.00),0px_8.429px_3.065px_0px_rgba(0,0,0,0.01),0px_4.597px_3.065px_0px_rgba(0,0,0,0.04),0px_2.299px_2.299px_0px_rgba(0,0,0,0.08),0px_0.766px_0.766px_0px_rgba(0,0,0,0.09)] dark:bg-black-primary-bg dark:border-black-300 dark:text-white"
-          : "border-transparent opacity-50 text-black-900 hover:opacity-75 dark:text-white",
+          ? cn("cursor-pointer text-drive-text", THUMB_CLASS)
+          : "cursor-pointer text-drive-text-nav hover:text-drive-text",
         tabItemClassName,
       )}
       onClick={onClick}
@@ -82,7 +83,6 @@ const TabItem = React.forwardRef<HTMLDivElement, TabItemProps>(function TabItem(
           <span
             className={cn(
               "flex shrink-0 items-center justify-center text-current",
-              isActive && "text-[#3167dd]",
             )}
           >
             {icon}
@@ -107,10 +107,10 @@ const TabItem = React.forwardRef<HTMLDivElement, TabItemProps>(function TabItem(
               side="right"
               align="center"
               sideOffset={6}
-              className="z-[9999] max-w-[18.75rem] bg-white border border-grey-80 rounded-lg px-3 py-1.5 text-xs font-medium text-grey-40 shadow-lg break-all animate-in fade-in-0 zoom-in-95 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95"
+              className="z-[9999] max-w-[18.75rem] rounded-lg border border-drive-border bg-drive-overlay px-3 py-1.5 text-xs font-medium text-drive-text shadow-overlay break-all animate-in fade-in-0 zoom-in-95 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95"
             >
               {label}
-              <Tooltip.Arrow className="fill-white" width={10} height={5} />
+              <Tooltip.Arrow className="fill-drive-overlay" width={10} height={5} />
             </Tooltip.Content>
           </Tooltip.Portal>
         </Tooltip.Root>
@@ -129,10 +129,10 @@ const TabItem = React.forwardRef<HTMLDivElement, TabItemProps>(function TabItem(
             side="bottom"
             align="center"
             sideOffset={6}
-            className="z-[9999] max-w-[18.75rem] bg-white border border-grey-80 rounded-lg px-3 py-1.5 text-xs font-medium text-grey-40 shadow-lg break-all animate-in fade-in-0 zoom-in-95 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95"
+            className="z-[9999] max-w-[18.75rem] rounded-lg border border-drive-border bg-drive-overlay px-3 py-1.5 text-xs font-medium text-drive-text shadow-overlay break-all animate-in fade-in-0 zoom-in-95 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95"
           >
             {label}
-            <Tooltip.Arrow className="fill-white" width={10} height={5} />
+            <Tooltip.Arrow className="fill-drive-overlay" width={10} height={5} />
           </Tooltip.Content>
         </Tooltip.Portal>
       </Tooltip.Root>

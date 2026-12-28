@@ -2,6 +2,8 @@
 // puts the held copies back (Rust, `undo_move_to_trash`); once the toast
 // closes any other way the held copies are released.
 
+import { createElement } from "react";
+import { Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { releaseTrashHold, undoMoveToTrash, type MoveToTrashResult } from "@/app/lib/tauri/trash";
 import { errorMessage } from "@/app/lib/utils/errorUtils";
@@ -67,6 +69,8 @@ export function showMovedToTrashToast({
   };
   toast.success(movedToTrashMessage(names, result.trashed), {
     id: toastId,
+    // The design draws the toast with a trash can, not the success check.
+    icon: createElement(Trash2, { className: "size-4", "aria-hidden": true }),
     duration: UNDO_TOAST_MS,
     description: [failedNote(result.failed), retentionNotice(retentionDays(result.retentionDays))].filter(Boolean).join(" "),
     action: result.undoable && hold ? { label: "Undo", onClick: () => void undo() } : undefined,

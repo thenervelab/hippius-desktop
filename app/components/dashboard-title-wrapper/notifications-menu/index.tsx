@@ -68,7 +68,7 @@ export default function NotificationMenu({ className = "delay-500" }: Props) {
       await refreshUnread();
       toast.success("All notifications deleted");
     } catch (error) {
-      console.log("Delete all notifications error:", error);
+      console.error("Failed to delete all notifications:", error);
       toast.error("Failed to delete notifications");
     } finally {
       setIsClearing(false);
@@ -92,7 +92,7 @@ export default function NotificationMenu({ className = "delay-500" }: Props) {
             <Menubar.Content
               align="end"
               sideOffset={8}
-              className="max-w-[26.75rem] min-w-[26.75rem] bg-white dark:bg-black-500 shadow-[0px_4px_24px_0px_rgba(0,0,0,0.15)] dark:shadow-[0_12px_36px_rgba(0,0,0,0.5)] rounded-lg border border-grey-dark-100 dark:border-black-300 z-50 max-h-[calc(100vh-5rem)] flex flex-col overflow-hidden"
+              className="z-50 flex max-h-[calc(100vh-5rem)] w-[26.75rem] max-w-[calc(100vw-1rem)] flex-col overflow-hidden rounded-lg border border-drive-border bg-drive-surface shadow-popover-strong"
             >
               <NotificationMenuContent
                 count={count}

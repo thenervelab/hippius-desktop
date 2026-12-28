@@ -220,6 +220,71 @@ impl ApiClient {
         Self::handle_response(resp).await
     }
 
+    /// PUT request with auth and JSON body.
+    pub async fn put<T: DeserializeOwned, B: Serialize>(
+        &self,
+        path: &str,
+        body: &B,
+        account_id: &crate::app_state::SessionAccount,
+    ) -> Result<T, ApiError> {
+        let token = get_auth_token_for_account(&self.pool, account_id).await?;
+        let url = format!("{}{}", self.base_url, path);
+
+        let resp = self
+            .client
+            .put(&url)
+            .header(AUTHORIZATION, format!("Token {token}"))
+            .header(CONTENT_TYPE, "application/json")
+            .header(ACCEPT, "application/json")
+            .json(body)
+            .send()
+            .await
+            .map_err(|e| ApiError::Other(e.to_string()))?;
+
+        Self::handle_response(resp).await
+    }
+
+    /// GET request with auth whose answer is a file (an invoice PDF), read
+    /// whole up to `max_bytes`. A larger answer is refused rather than cut,
+    /// because half a PDF is a broken one.
+    pub async fn get_bytes(
+        &self,
+        path: &str,
+        accept: &str,
+        max_bytes: usize,
+        account_id: &crate::app_state::SessionAccount,
+    ) -> Result<Vec<u8>, ApiError> {
+        let token = get_auth_token_for_account(&self.pool, account_id).await?;
+        let url = format!("{}{}", self.base_url, path);
+
+        let resp = self
+            .client
+            .get(&url)
+            .header(AUTHORIZATION, format!("Token {token}"))
+            .header(ACCEPT, accept)
+            .send()
+            .await
+            .map_err(|e| ApiError::Other(e.to_string()))?;
+
+        let status = resp.status();
+        if !status.is_success() {
+            let body = resp.text().await.unwrap_or_default();
+            warn!(status = status.as_u16(), "API file request failed");
+            return Err(ApiError::Http {
+                status: status.as_u16(),
+                body,
+            });
+        }
+        if resp.content_length().is_some_and(|n| n > max_bytes as u64) {
+            return Err(ApiError::Other("The file is too large to save.".into()));
+        }
+        let bytes = resp.bytes().await.map_err(|e| ApiError::Other(e.to_string()))?;
+        if bytes.len() > max_bytes {
+            return Err(ApiError::Other("The file is too large to save.".into()));
+        }
+        Ok(bytes.to_vec())
+    }
+
     /// DELETE request with auth.
     pub async fn delete(&self, path: &str, account_id: &crate::app_state::SessionAccount) -> Result<(), ApiError> {
         let token = get_auth_token_for_account(&self.pool, account_id).await?;

@@ -30,12 +30,11 @@ const FileViewerTitle: React.FC<FileViewerTitleProps> = ({
         className,
       )}
     >
-      <FileIcon className={cn("size-[24px] shrink-0", fileIconColor)} />
+      <FileIcon aria-hidden className={cn("size-[22px] shrink-0", fileIconColor)} />
       <span
         title={file.name}
         className={cn(
-          "font-semibold text-[14px] leading-[22px] tracking-[-0.28px]",
-          "text-grey-10 dark:text-grey-light-100",
+          "text-body-02 text-white",
           "truncate",
         )}
       >

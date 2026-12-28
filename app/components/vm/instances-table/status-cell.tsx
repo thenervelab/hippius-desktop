@@ -50,7 +50,7 @@ const StatusCell: React.FC<StatusCellProps> = ({ value, className }) => {
           getStatusColor(),
         )}
       ></div>
-      <span className="text-[10px] font-medium text-black">{displayValue}</span>
+      <span className="text-[10px] font-medium text-drive-text">{displayValue}</span>
     </div>
   );
 };

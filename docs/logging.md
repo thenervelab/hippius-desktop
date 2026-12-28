@@ -94,8 +94,7 @@ When the user ticks "include logs" on the support form
    are all blocking work).
 3. Takes the **newest 7 files by mtime** (`MAX_FILES`, matching retention).
 4. Caps the whole bundle at **5 MB** (`MAX_TOTAL_BYTES`, headers and system
-   info included): the API documents no limit for a ticket attachment, and its
-   support chat takes files of up to 5 MB. Files go in newest first; a file
+   info included): the API takes files of up to 5 MB. Files go in newest first; a file
    over what is left is **truncated to its tail** (`read_tail_lossy` and
    `keep_newest`: drop the partial first line, prepend `TRUNCATION_NOTICE`),
    never dropped. The incident is at the end of the file, and the day a user
@@ -119,8 +118,10 @@ every failure is `warn!`-logged in Rust before being returned (so the *next*
 bundle explains why the previous one never arrived), and the support page
 shows a `toast.warning` after the ticket's own result. When the API refused
 the file and said why (HTTP 400 with a `detail`), the toast shows that reason.
-The attachment picker is deliberately unfiltered so a user can hand-attach
-their own file.
+The attachment picker offers only the types the API accepts (PNG, JPEG, GIF,
+WebP, PDF, and `.txt` or `.log` text, up to 5 MB each). Rust checks the same
+list again before upload and refuses another type or a larger file with one
+plain line.
 
 ## 5. Scrubbing — what never leaves the machine
 

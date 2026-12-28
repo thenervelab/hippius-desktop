@@ -11,62 +11,43 @@ export const isPasswordMismatch = (next: string, confirm: string): boolean =>
 export const isSameAsCurrent = (current: string, next: string): boolean =>
   next.length > 0 && next === current;
 
+/** A new password may be saved: Rust's score accepts it and both fields agree. */
+export function isNewPasswordReady(form: {
+  next: string;
+  confirm: string;
+  strength: { acceptableForSubmit: boolean } | null | undefined;
+}): boolean {
+  return (
+    form.next.length > 0 &&
+    form.strength?.acceptableForSubmit === true &&
+    form.next === form.confirm
+  );
+}
+
 /**
- * Whether the rotation form may be submitted: not already submitting, all three
- * fields present, the strength meter accepts it, confirm matches, and it isn't
- * a no-op (next === current).
+ * How the password is changed: with the current one, without it on a computer
+ * that can open the seed, or with the seed itself.
  */
-export function canSubmitRecoveryRotation(form: {
+export type ChangeMode = "rotate" | "reset" | "phrase";
+
+/** What each way asks for besides a new password that is ready. */
+export function canSubmitPasswordChange(form: {
   submitting: boolean;
+  mode: ChangeMode;
   current: string;
   next: string;
-  confirm: string;
-  strength: { acceptableForSubmit: boolean } | null | undefined;
-}): boolean {
-  return (
-    !form.submitting &&
-    form.current.length > 0 &&
-    form.next.length > 0 &&
-    form.strength?.acceptableForSubmit === true &&
-    !isPasswordMismatch(form.next, form.confirm) &&
-    !isSameAsCurrent(form.current, form.next) &&
-    form.next === form.confirm
-  );
-}
-
-/** Settings forgot-password when the session already holds the master. */
-export function canSubmitNewPasswordOnly(form: {
-  submitting: boolean;
-  next: string;
-  confirm: string;
-  strength: { acceptableForSubmit: boolean } | null | undefined;
-}): boolean {
-  return (
-    !form.submitting &&
-    form.next.length > 0 &&
-    form.strength?.acceptableForSubmit === true &&
-    form.next === form.confirm
-  );
-}
-
-/** Unlock/settings phrase restore: seed + new password + confirm. */
-export function canSubmitPhraseRestore(form: {
-  submitting: boolean;
   mnemonic: string;
-  next: string;
-  confirm: string;
-  strength: { acceptableForSubmit: boolean } | null | undefined;
+  newPasswordReady: boolean;
 }): boolean {
-  return (
-    !form.submitting &&
-    form.mnemonic.trim().length > 0 &&
-    canSubmitNewPasswordOnly({
-      submitting: form.submitting,
-      next: form.next,
-      confirm: form.confirm,
-      strength: form.strength,
-    })
-  );
+  if (form.submitting || !form.newPasswordReady) return false;
+  switch (form.mode) {
+    case "rotate":
+      return form.current.length > 0 && !isSameAsCurrent(form.current, form.next);
+    case "reset":
+      return true;
+    case "phrase":
+      return form.mnemonic.trim().length > 0;
+  }
 }
 
 export type RotationError = "wrong_password" | "mnemonic_missing" | "generic";
@@ -88,7 +69,3 @@ export const classifyRotationError = (err: unknown): RotationError => {
   if (kind === "NotReady" && subkind === "RECOVERY_SEED_REQUIRED") return "mnemonic_missing";
   return "generic";
 };
-
-/** True when Rust refused an unlock password as wrong. */
-export const isWrongUnlockPassword = (err: unknown): boolean =>
-  classifyRotationError(err) === "wrong_password";

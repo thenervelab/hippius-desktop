@@ -74,7 +74,7 @@ async function flush(ms = 0) {
 
 async function installTheUpdate() {
   render(<UpdateDialog />);
-  act(() => openUpdateDialog({ version: update.version, body: update.notes }));
+  act(() => openUpdateDialog());
   await flush();
   fireEvent.click(screen.getByRole("button", { name: "Update" }));
   // Download resolves at once; the install phases take 5 x 500 ms.
@@ -100,7 +100,7 @@ describe("UpdateDialog restarts by itself", () => {
 
   it("says before installing that it will restart by itself", async () => {
     render(<UpdateDialog />);
-    act(() => openUpdateDialog({ version: update.version, body: update.notes }));
+    act(() => openUpdateDialog());
     await flush();
     expect(
       screen.getByText("Hippius restarts by itself when the update is installed."),
@@ -110,9 +110,9 @@ describe("UpdateDialog restarts by itself", () => {
   it("shows Restarting and relaunches with no button press when nothing is running", async () => {
     await installTheUpdate();
 
-    expect(screen.getByRole("heading", { level: 1, name: "Restarting Hippius" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Restarting Hippius" })).toBeTruthy();
     expect(screen.getByTestId("update-restarting")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Restart App" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Restart app" })).toBeNull();
     expect(relaunch).not.toHaveBeenCalled();
 
     await flush(AUTO_RESTART_DELAY_MS);
@@ -164,6 +164,6 @@ describe("UpdateDialog restarts by itself", () => {
     await installTheUpdate();
     await flush(AUTO_RESTART_DELAY_MS);
 
-    expect(screen.getByRole("button", { name: "Restart App" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Restart app" })).toBeTruthy();
   });
 });

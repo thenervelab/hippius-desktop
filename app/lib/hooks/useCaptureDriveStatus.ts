@@ -2,8 +2,8 @@
 
 import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { listen } from "@tauri-apps/api/event";
 import { useWalletAuth } from "@/app/lib/wallet-auth-context";
+import { onTauriEvent } from "@/app/lib/utils/tauriListeners";
 import {
   CAPTURE_DRIVE_CHANGED_EVENT,
   getCaptureDriveStatus,
@@ -32,13 +32,13 @@ export function useCaptureDriveStatus(enabled = true) {
   useEffect(() => {
     if (!enabled) return;
     const again = () => void refetch();
-    const unlisteners = [listen(CAPTURE_DRIVE_CHANGED_EVENT, again), listen("capture_delivered", again)];
+    const stopDrive = onTauriEvent(CAPTURE_DRIVE_CHANGED_EVENT, again);
+    const stopDelivered = onTauriEvent("capture_delivered", again);
     return () => {
-      for (const u of unlisteners) void u.then((fn) => fn()).catch(() => undefined);
+      stopDrive();
+      stopDelivered();
     };
   }, [enabled, refetch]);
 
   return query;
 }
-
-export default useCaptureDriveStatus;

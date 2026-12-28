@@ -963,7 +963,7 @@ mod tests {
 
     fn make_remote_file(path_hash: [u8; 32], uploaded_by: Option<&str>, name: Option<&str>, email: Option<&str>) -> RemoteFileEntry {
         RemoteFileEntry {
-            path_hash,
+            path_hash: hcfs_shared::path_hash::PathHash::from_bytes(path_hash),
             salted_hash: hcfs_shared::salted_hash::SaltedHash::from_bytes([0u8; 32]),
             size_bytes: 100,
             revision_seq: 1,

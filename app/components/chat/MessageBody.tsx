@@ -26,19 +26,19 @@ interface MessageBodyProps {
  * timeline and the thread panel render identically.
  */
 export const messageProseClassName = cn(
-  "break-words text-[15px] leading-[1.45] text-grey-10 dark:text-grey-light-100",
+  "break-words text-[15px] leading-[1.45] text-drive-text",
   "[&_p]:my-0 [&_p+p]:mt-2",
-  "[&_a]:text-primary-50 [&_a]:underline [&_a]:underline-offset-2 hover:[&_a]:opacity-80 dark:[&_a]:text-primary-40",
-  "[&_a[data-mention]]:no-underline [&_a[data-mention]]:rounded [&_a[data-mention]]:bg-primary-50/10 [&_a[data-mention]]:px-1 [&_a[data-mention]]:font-medium dark:[&_a[data-mention]]:bg-primary-40/20",
-  "[&_code]:rounded [&_code]:bg-grey-90 [&_code]:px-1 [&_code]:py-px [&_code]:font-mono [&_code]:text-[13px] [&_code]:text-error-50 dark:[&_code]:bg-black-500 dark:[&_code]:text-error-50",
-  "[&_pre]:my-1 [&_pre]:overflow-x-auto [&_pre]:rounded-md [&_pre]:border [&_pre]:border-grey-80 [&_pre]:bg-grey-light-600 [&_pre]:p-2 dark:[&_pre]:border-black-500 dark:[&_pre]:bg-black-primary-bg",
-  "[&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_pre_code]:text-grey-10 dark:[&_pre_code]:bg-transparent dark:[&_pre_code]:text-grey-light-100",
-  "[&_blockquote]:my-1 [&_blockquote]:border-l-4 [&_blockquote]:border-grey-80 [&_blockquote]:pl-3 [&_blockquote]:text-grey-60 dark:[&_blockquote]:border-black-500 dark:[&_blockquote]:text-grey-dark-700",
+  "[&_a]:text-drive-accent-link [&_a]:underline [&_a]:underline-offset-2 hover:[&_a]:opacity-80",
+  "[&_a[data-mention]]:no-underline [&_a[data-mention]]:rounded [&_a[data-mention]]:bg-drive-accent/10 [&_a[data-mention]]:px-1 [&_a[data-mention]]:font-medium",
+  "[&_code]:rounded [&_code]:bg-drive-muted [&_code]:px-1 [&_code]:py-px [&_code]:font-mono [&_code]:text-[13px] [&_code]:text-drive-danger",
+  "[&_pre]:my-1 [&_pre]:overflow-x-auto [&_pre]:rounded-md [&_pre]:border [&_pre]:border-drive-border [&_pre]:bg-drive-muted [&_pre]:p-2",
+  "[&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_pre_code]:text-drive-text",
+  "[&_blockquote]:my-1 [&_blockquote]:border-l-4 [&_blockquote]:border-drive-border [&_blockquote]:pl-3 [&_blockquote]:text-drive-text-muted",
   "[&_ul]:my-1 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:my-1 [&_ol]:list-decimal [&_ol]:pl-5",
   "[&_h1]:text-lg [&_h1]:font-semibold [&_h2]:text-base [&_h2]:font-semibold [&_h3]:text-[15px] [&_h3]:font-semibold",
-  "[&_del]:text-grey-60 dark:[&_del]:text-grey-dark-700",
-  "[&_span[data-mx-spoiler]]:rounded [&_span[data-mx-spoiler]]:bg-grey-10 [&_span[data-mx-spoiler]]:text-grey-10 hover:[&_span[data-mx-spoiler]]:bg-transparent dark:[&_span[data-mx-spoiler]]:bg-grey-light-100 dark:[&_span[data-mx-spoiler]]:text-grey-light-100 dark:hover:[&_span[data-mx-spoiler]]:bg-transparent",
-  "[&_table]:my-1 [&_table]:border-collapse [&_td]:border [&_td]:border-grey-80 [&_td]:px-2 [&_td]:py-0.5 [&_th]:border [&_th]:border-grey-80 [&_th]:px-2 [&_th]:py-0.5 dark:[&_td]:border-black-500 dark:[&_th]:border-black-500",
+  "[&_del]:text-drive-text-muted",
+  "[&_span[data-mx-spoiler]]:rounded [&_span[data-mx-spoiler]]:bg-drive-text [&_span[data-mx-spoiler]]:text-drive-text hover:[&_span[data-mx-spoiler]]:bg-transparent",
+  "[&_table]:my-1 [&_table]:border-collapse [&_td]:border [&_td]:border-drive-border [&_td]:px-2 [&_td]:py-0.5 [&_th]:border [&_th]:border-drive-border [&_th]:px-2 [&_th]:py-0.5",
 );
 
 /** Message content as safe HTML, with mention / permalink click routing. */
@@ -50,11 +50,11 @@ export default function MessageBody({ body, senderName, onMentionClick, onEventL
   }, [body, senderName]);
 
   if (body.redacted) {
-    return <p className={cn("text-sm italic text-grey-60 dark:text-grey-dark-700", className)}>This message was deleted.</p>;
+    return <p className={cn("text-sm italic text-drive-text-muted", className)}>This message was deleted.</p>;
   }
   if (body.decryptionFailed) {
     return (
-      <p className={cn("text-sm italic text-grey-60 dark:text-grey-dark-700", className)}>
+      <p className={cn("text-sm italic text-drive-text-muted", className)}>
         Unable to decrypt: the keys for this message are not on this device yet.
       </p>
     );
@@ -66,12 +66,16 @@ export default function MessageBody({ body, senderName, onMentionClick, onEventL
   // the webview's: the sanitiser gives them no `target="_blank"`, so letting
   // the default action run would navigate the app window itself to them.
   // Percent-encoded and raw forms are decoded by `parseMatrixLink` before
-  // routing.
+  // routing. One this app cannot route (an id it does not know the form of)
+  // does nothing.
   const onClick = (event: MouseEvent<HTMLDivElement>) => {
     const anchor = (event.target as HTMLElement).closest("a");
     if (!anchor) return;
     const link = parseMatrixLink(anchor.getAttribute("href") ?? "");
-    if (!link) return;
+    if (!link) {
+      if (anchor.target !== "_blank") event.preventDefault();
+      return;
+    }
     event.preventDefault();
     switch (link.kind) {
       case "user":
@@ -88,7 +92,7 @@ export default function MessageBody({ body, senderName, onMentionClick, onEventL
 
   return (
     <div
-      className={cn(messageProseClassName, big && "text-[40px] leading-tight", body.notice && "text-grey-60 dark:text-grey-dark-700", className)}
+      className={cn(messageProseClassName, big && "text-[40px] leading-tight", body.notice && "text-drive-text-muted", className)}
       onClick={onClick}
       // Sanitised by `sanitizeHtml` / produced by `plainTextToHtml`; both escape text nodes.
       dangerouslySetInnerHTML={{ __html: html }}

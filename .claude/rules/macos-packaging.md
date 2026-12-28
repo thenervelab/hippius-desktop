@@ -27,8 +27,6 @@ export APPLE_SIGNING_IDENTITY="Developer ID Application: <Company> (<TEAMID>)"
 
 `tauri.conf.json`'s `bundle.macOS.signingIdentity` is `null`, which means Tauri reads the signing identity from this env var at build time. No config changes needed.
 
-The default migration sync root (`~/Hippius-Migration-YYYY-MM-DD`, see `sync::migration::compute_default_sync_path`) lives outside every TCC-protected folder, so new installs never trigger a prompt at all.
-
 ## The bridge socket must stay out of `~/Library/Group Containers/`
 
 The app↔extension socket lives at `~/.hippius/finder.sock`, and **neither bundle may claim `com.apple.security.application-groups`**. Since macOS 15 a non-sandboxed process touching `~/Library/Group Containers/` is gated by `kTCCServiceSystemPolicyAppData` — this app is non-sandboxed on purpose (`pluginkit(8)` fails from inside a sandbox), so the App Group cost a "Hippius would like to access data from other apps" consent dialog on *every* launch, which Allow never ended: tccd wrote a fresh grant each time instead of matching the previous one. No entitlement opts out of that service, and the container's creator identity is irrelevant — TCC gates on the path prefix, so deleting the container does not help.
@@ -116,16 +114,17 @@ MEGA's post-update step, and the fix for "updated macOS and it is off again");
 wanted + off in steady state → register only, and the nudge asks ONCE per launch;
 `unwanted` → nothing, ever. The user's answer is `FinderExtensionPreference`
 (`wanted` / `unwanted`), written by a verified Enable, by "Don't ask again" on
-the nudge, and by the Settings › Sync & Storage switch (`set_finder_extension_preference`,
+the nudge, and by the Settings › General switch (`set_finder_extension_preference`,
 which also runs `use`/`ignore`). `Disabled` + `unwanted` reports as **`muted`**:
 the nudge treats it as silence, the switch renders it as off so there is a way
 back. `finder_extension_state` waits (≤ `LAUNCH_CHECK_CAP`) on
 `AppState::finder_launch_check` so the frontend cannot nudge over an election
 in progress. The `ignore` verb exists in exactly one helper and is called from
 exactly two places, pinned by `only_the_preference_and_the_reelection_may_switch_the_extension_off`.
-Every election attempt logs `pluginkit -m -p com.apple.FinderSync` verbatim
-(`finder sync extensions registered with the system`) so a support bundle shows
-a second registered copy without a Terminal round-trip. Tahoe 26.6.2 keeps an
+Every election attempt logs `pluginkit -m -D -v -i hippius.com.FinderSync` verbatim
+(`finder sync extensions registered with the system`), every instance with its
+path, so a support bundle shows a second registered copy without a Terminal
+round-trip. Tahoe 26.6.2 keeps an
 election across `pluginkit -a` and `lsregister -f`, so a nudge that returns after
 Enable is a second copy or a real flip, never launch-time registration. The
 launch check also skips a translocated bundle — `lsregister -f` on a
@@ -163,6 +162,8 @@ Both commands hop to the main thread (`run_on_main_thread`); anything unanswerab
 **The `enablement.rs::hosting` gate is load-bearing**: `isExtensionEnabled` reports on the CALLING app's own extension, so `pnpm tauri:dev`'s raw binary (in no `.app` at all) and any bundle built without the Finder embed step get `false` unconditionally — meaning "there is no extension here", NOT "the user switched it off". Reading that as `Disabled` makes the nudge fire on every focus of every dev build while the INSTALLED app's extension is genuinely enabled. The gate resolves `current_exe`, walks out to the OUTERMOST `.app` ancestor (an `.appex` is itself a bundle, so the host app must win), and requires a `Contents/PlugIns/*.appex`; the path rule is pure and unit-tested on every platform. The commands are registered on **every** platform so the frontend needs no platform branch.
 
 **Testing gotcha:** the answer is about the SYSTEM-ELECTED instance, not merely "is this identifier enabled" — with two registered copies of the app (a `pnpm finder:dev` bundle alongside `/Applications/Hippius.app`, which `pluginkit -mADvvv -i hippius.com.FinderSync` shows as two entries), the copy that is not the elected one reports `Disabled` while `pluginkit` shows `+`. Unregister the other instance (`pluginkit -r <appex>`) before concluding the check is broken.
+
+**Two installed copies (a test build beside the release) is a field case, not only a dev one.** Every copy embeds `hippius.com.FinderSync` at version 1, PlugInKit keeps one instance per identifier, `-e use` cannot pick a copy (it applies to every instance), and a fresh `pluginkit -a` from the losing copy does not displace the winner. So when the user's own Enable still reads `Disabled`, `claim_from_other_copies` lists the other copies through LaunchServices (`NSWorkspace URLsForApplicationsWithBundleIdentifier:`, not pluginkit output), unregisters their extensions with `-r`, registers and elects this one, and restores the others with `-a` if that did not take. Never from the launch check, or two copies would trade the extension every launch; pinned by `only_the_users_enable_takes_the_extension_from_another_copy`. `finder_extension_help` gives the frontend the other copies and the pane path for this macOS (`copies::settings_location`: 11-12 System Preferences, 13-14 Privacy & Security, 15.0-15.1 none, 15.2+ Login Items & Extensions › File Providers); `app/lib/finderExtensionHelp.ts` turns it into a notice with Show copy or Open Settings.
 
 **FE**: `app/components/FinderExtensionGuard.tsx` (mounted in `AppShell`'s full-app branch beside `TranslocationGuard`) raises one persistent sonner notice whose action is **"Enable"** — it calls `enable_finder_extension` and only falls back to `open_finder_extension_settings` when the result is not an explicit `enabled`. `unsupported` deliberately does NOT count as success: it means the backend could not verify the outcome. The notice styling is inherited from `AppShell`'s `ThemedToaster` — per-call `classNames` would make it inconsistent with every other toast. It is raised **at most once per launch**: the re-check on every **window focus** (Apple's documented flow) may only DISMISS it when the user returns from System Settings, never raise it again — the per-focus re-raise was the "it doesn't go away" loop. Its cancel button is "Don't ask again" (`set_finder_extension_preference` → `unwanted`), and a verified Enable latches the session.
 

@@ -26,22 +26,8 @@ export function filterCriteriaAreActive(opts: {
 export function shouldUseRecursiveSearch(opts: {
   hasActiveSearchOrFilter: boolean;
   recursiveSearchLabel: string | null;
-  isRecentFiles: boolean;
 }): boolean {
-  return (
-    opts.hasActiveSearchOrFilter &&
-    Boolean(opts.recursiveSearchLabel) &&
-    !opts.isRecentFiles
-  );
-}
-
-/** When the in-memory `filter_file_entries` IPC should run. */
-export function shouldRunInMemoryFilter(opts: {
-  hasActiveSearchOrFilter: boolean;
-  recursiveSearchLabel: string | null;
-  isRecentFiles: boolean;
-}): boolean {
-  return !shouldUseRecursiveSearch(opts);
+  return opts.hasActiveSearchOrFilter && Boolean(opts.recursiveSearchLabel);
 }
 
 /**
@@ -60,13 +46,11 @@ export function shouldUseDriveScopedSearch(opts: {
   hasActiveSearchOrFilter: boolean;
   isRemoteView: boolean;
   remoteLabel: string | null;
-  isRecentFiles: boolean;
   /** When set, prefer server search even on a synced shared drive. */
   uploadedBy?: string | null;
   /** Local or remote label that can scope `search_files_in_drive`. */
   driveLabel?: string | null;
 }): boolean {
-  if (opts.isRecentFiles) return false;
   if (
     opts.uploadedBy?.trim() &&
     Boolean(opts.driveLabel ?? opts.remoteLabel) &&
@@ -112,9 +96,7 @@ export function shouldHintSearchTermTooShort(opts: {
  * the other is a half-built link that should keep showing the root rather
  * than an empty folder.
  *
- * Shared so the page and `DriveContainer` cannot answer this differently.
- * The page hides the plan card in here, and a second definition of "inside
- * a folder" is how that would start disagreeing with what is on screen.
+ * Shared so every part of the Drive that asks answers it the same way.
  */
 export function isNestedFolderView(opts: {
   folderName: string | null | undefined;
@@ -123,28 +105,3 @@ export function isNestedFolderView(opts: {
   return Boolean(opts.folderName && opts.subFolderPath);
 }
 
-/**
- * Whether the Drive page is showing its list of folders, rather than the
- * inside of a drive.
- *
- * This is the drive root, and the only view the plan card belongs on.
- *
- * Deliberately not derived from the URL. Opening a synced drive from the
- * folder list is a state change in `DriveContainer`, not a navigation, so
- * `/files` stays `/files` all the way into a drive. A URL-only check reports
- * the folder list while a drive's contents are on screen.
- *
- * - `isOnLocalView` is the folder list itself, and is what a drive click
- *   clears.
- * - `isNested` covers a link opened straight into a subfolder, which arrives
- *   with `isOnLocalView` still at its initial true.
- * - `isRecentFiles` is a different listing on the same container, and is not
- *   the drive root either.
- */
-export function isDriveFolderListView(opts: {
-  isOnLocalView: boolean;
-  isNested: boolean;
-  isRecentFiles: boolean;
-}): boolean {
-  return opts.isOnLocalView && !opts.isNested && !opts.isRecentFiles;
-}

@@ -2,6 +2,8 @@
 
 import React from "react";
 import type { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
+import { selectionKey } from "@/app/contexts/fileSelectionLogic";
+import { useSelectableRow, type RowEntry } from "@/app/lib/selection/RowSelection";
 import { cn } from "@/lib/utils";
 import { rowDropClass, useHoverExpand, useMoveRow } from "./useMoveDnd";
 
@@ -16,6 +18,8 @@ export default function MoveTr({
   currentFolder,
   disabled,
   onHoverExpand,
+  select,
+  selected = false,
   className,
   children,
   ...rest
@@ -26,14 +30,21 @@ export default function MoveTr({
   disabled?: boolean;
   /** Opens the folder when it is hovered mid-drag; unset when it is open. */
   onHoverExpand?: () => void;
+  /** What a click, a double click and the keys do (`useSelectableRow`). */
+  select: RowEntry;
+  selected?: boolean;
 }) {
+  const selectProps = useSelectableRow(selectionKey(select.file), select);
   const move = useMoveRow(file, currentFolder, { disabled });
   useHoverExpand(Boolean(onHoverExpand) && move.dropState === "valid", () => onHoverExpand?.());
   return (
     <tr
       ref={move.setRef}
       {...rest}
+      tabIndex={-1}
       {...move.dragProps}
+      {...selectProps}
+      aria-selected={selected}
       className={cn(className, move.isDragging && "opacity-50", rowDropClass(move.dropState, move.groupRole))}
     >
       {children}

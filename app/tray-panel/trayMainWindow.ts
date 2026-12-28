@@ -144,7 +144,7 @@ export type QuickLinkOutcome =
 
 /**
  * "Copy link": Rust reuses the file's existing public link or makes one
- * (public, until revoked), and puts it on the clipboard itself, so the copy
+ * (public, expiring per Settings, 30 days by default), and puts it on the clipboard itself, so the copy
  * lands even if the popover lost focus while a link was being made. The
  * file's size lets Rust find a capture's link made in the web console or the
  * extension, as the row's link icon does, so that link is copied rather than

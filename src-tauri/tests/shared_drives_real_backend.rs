@@ -293,6 +293,7 @@ fn engine_config(server_url: &str, bearer: &str, identity: &DriveIdentity) -> Hc
         bearer_token: bearer.to_string(),
         accept_invalid_certs: false,
         billing_bypass_token: None,
+        edge_ci_secret: None,
         ss58_address: identity.wire_ss58.clone(),
         folder_hash: identity.wire_folder_hash.clone(),
         read_timeout_ms: None,

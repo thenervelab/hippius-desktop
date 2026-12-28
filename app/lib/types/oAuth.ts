@@ -1,76 +1,17 @@
-/**
- * OAuth Type Definitions
- * 
- * This module defines types and interfaces for OAuth authentication flows
- * supporting Google, GitHub, and Apple providers.
- */
-
-/**
- * Supported OAuth providers
- */
+/** The providers an account can sign in with in the browser. */
 export type OAuthProvider = "google" | "github" | "apple";
 
 /**
- * OAuth provider configuration
- */
-export interface OAuthProviderConfig {
-    provider: OAuthProvider;
-    authUrl: string;
-    clientId?: string;
-    scope?: string;
-    redirectUri: string;
-}
-
-/**
- * OAuth token response from the backend
- */
-export interface OAuthTokenResponse {
-    token: string;
-    user: {
-        id: number;
-        username: string;
-        email: string;
-        substrate_address?: string;
-    };
-}
-
-/**
- * OAuth session data stored in cookies/localStorage
- * Also used for mnemonic-based auth after verification
+ * The signed-in session, whichever way the account signed in. One made from
+ * an access key has the provider "mnemonic" and no email.
  */
 export interface OAuthSession {
     token: string;
     userId: number;
     username: string;
-    email?: string; // Optional for mnemonic auth
+    email?: string;
     substrateAddress?: string;
-    provider?: OAuthProvider | "mnemonic"; // Can be OAuth provider or "mnemonic"
+    provider?: OAuthProvider | "mnemonic";
     expiresAt: string;
-    isNew?: boolean; // From verify response
-}
-
-/**
- * OAuth error response
- */
-export interface OAuthError {
-    error: string;
-    error_description?: string;
-}
-
-/**
- * OAuth callback query parameters
- * Backend may return either code (for exchange) or token directly
- */
-export interface OAuthCallbackParams {
-    code?: string;
-    token?: string;
-    state?: string;
-    error?: string;
-    error_description?: string;
-    user?: {
-        id?: number | string;
-        username?: string;
-        email?: string;
-        substrate_address?: string;
-    };
+    isNew?: boolean;
 }

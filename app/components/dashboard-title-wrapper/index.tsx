@@ -12,8 +12,8 @@ const DashboardTitleWrapper: React.FC<{
   subText?: string;
   /**
    * The info icon beside the name (`PAGE_INFO`). Required, so a new page
-   * cannot be the one without it; `null` only for a page nobody can reach
-   * that still has a header of its own (VM, Referrals, the old plans page).
+   * cannot be the one without it; `null` only for a page behind a flag that
+   * is off and still has a header of its own (VM, Referrals).
    */
   info: PageInfo | null;
 }> = ({ children, mainText, subText, info }) => {

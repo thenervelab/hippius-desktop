@@ -190,9 +190,6 @@ pub(crate) async fn list_move_destinations_inner(state: &AppState, account_id: &
     let mut own = Vec::new();
     let mut member_rows: HashMap<(String, String), String> = HashMap::new();
     for row in &rows {
-        if row.label == "migration" {
-            continue;
-        }
         let identity = crate::sync::identity::resolve_drive_identity_or_own(pool, account_id, &row.label).await?;
         if identity.is_member {
             member_rows.insert((identity.wire_ss58, identity.wire_folder_hash), row.label.clone());
@@ -210,7 +207,7 @@ pub(crate) async fn list_move_destinations_inner(state: &AppState, account_id: &
     match crate::sync::folders::list_remote_folders_internal(pool, account_id).await {
         Ok(remote) => {
             for folder in remote {
-                if !rows.iter().any(|r| r.label == folder.label) && folder.label != "migration" {
+                if !rows.iter().any(|r| r.label == folder.label) {
                     own.push(MoveDestination {
                         label: folder.label.clone(),
                         name: folder.label,
@@ -372,7 +369,7 @@ async fn read_sources(side: &Side, items: &[MoveItem]) -> Result<Vec<ItemSource>
         let found = parents[&parent].iter().find_map(|file| {
             (entry_path(file, &side.key).as_deref() == Some(wire.as_str())).then(|| RemoteEntry {
                 path: wire.clone(),
-                path_hash: file.path_hash,
+                path_hash: *file.path_hash.as_bytes(),
                 revision_id: file.revision_id,
                 salted_hash: *file.salted_hash.as_bytes(),
                 size_bytes: file.size_bytes,
@@ -395,8 +392,14 @@ async fn read_destination(side: &Side, destination: &str) -> Result<HashMap<Stri
             listed.entry(plan::listed_name(&path)).or_insert(Existing::File);
         }
     }
+    // `destination` is normalized (plain segments, or empty for the root).
     if let Some(root) = &side.root
-        && let Ok(entries) = std::fs::read_dir(root.join(destination))
+        && let Some(dir) = if destination.is_empty() {
+            Some(root.clone())
+        } else {
+            local::join_plan_path(root, destination)
+        }
+        && let Ok(entries) = std::fs::read_dir(dir)
     {
         for entry in entries.flatten() {
             let name = entry.file_name().to_string_lossy().to_lowercase();
@@ -997,7 +1000,9 @@ async fn execute(
                 .root
                 .as_ref()
                 .filter(|_| crate::sync::identity::folder_grant_browse(&source.label).is_none())
-                .map(|root| root.join(&copy.source.path))
+                // Only a path of plain segments under the drive is read here;
+                // anything else is downloaded, never read from disk.
+                .and_then(|root| local::join_plan_path(root, &copy.source.path))
                 .filter(|path| path.symlink_metadata().is_ok_and(|m| m.is_file()));
             CopyJob {
                 copy: copy.clone(),
@@ -1096,6 +1101,7 @@ async fn bring_in_line(source: &Side, dest: &Side, locks: &[(String, DriveLock)]
         placed = report.placed,
         removed = report.removed,
         left = report.left,
+        refused = report.refused,
         "Drive move: local folders brought in line"
     );
     crate::sync::files::invalidate_dir_stats_after_cycle(1, 0);

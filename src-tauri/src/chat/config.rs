@@ -2,16 +2,19 @@
 //!
 //! The gate is decided here, in Rust, from the release channel baked into
 //! the binary (`release_channel`), so the frontend cannot flip it and a
-//! production build cannot be talked into showing chat by a bundled `.env`.
+//! production build cannot be talked into showing chat by a bundled `.env`:
+//! the `HIPPIUS_CHAT_ENABLED` override is read only where
+//! `release_channel::honors_dev_switches` allows it (debug and staging).
 //! Staging builds get it on by default — that lane is the internal gate
 //! where the feature is exercised — and the public lanes keep it off until
 //! the channel flips [`CHAT_ENABLED_ON_PUBLIC_LANES`] in a release.
 //!
 //! Local `cargo build`s report the production channel (nothing sets
 //! `HIPPIUS_RELEASE_CHANNEL`), which would hide the feature from every
-//! developer; debug binaries therefore default to on. Either default can be
-//! overridden at runtime with `HIPPIUS_CHAT_ENABLED=0|1`, the same escape
-//! hatch shape the other env toggles use.
+//! developer; debug binaries therefore default to on. On debug and staging
+//! builds either default can be overridden at runtime with
+//! `HIPPIUS_CHAT_ENABLED=0|1`, the same escape hatch shape the other env
+//! toggles use.
 
 use serde::Serialize;
 
@@ -65,7 +68,9 @@ pub fn chat_enabled_for(channel: ReleaseChannel, debug_build: bool, env_override
 
 /// Whether this binary exposes chat.
 pub fn chat_enabled() -> bool {
-    let env = std::env::var(ENABLE_ENV_VAR).ok();
+    let env = release_channel::this_build_honors_dev_switches()
+        .then(|| std::env::var(ENABLE_ENV_VAR).ok())
+        .flatten();
     chat_enabled_for(release_channel::current(), cfg!(debug_assertions), env.as_deref())
 }
 

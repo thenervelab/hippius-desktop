@@ -63,7 +63,7 @@ type Suggestion =
 export const GIF_UNAVAILABLE_MESSAGE = "GIFs are not available in the desktop app yet";
 
 const TOOL_BUTTON =
-  "inline-flex size-7 items-center justify-center rounded-md text-grey-60 hover:bg-grey-90 hover:text-grey-10 disabled:opacity-40 dark:text-grey-dark-700 dark:hover:bg-black-500 dark:hover:text-grey-light-100";
+  "inline-flex size-7 items-center justify-center rounded-md text-drive-text-muted hover:bg-drive-row-active hover:text-drive-text disabled:opacity-40";
 
 /**
  * Slack-style composer: Enter sends, Shift+Enter breaks, Esc cancels an
@@ -417,7 +417,7 @@ export default function Composer({ client, room, threadRootId = null, events, pl
 
   return (
     <div
-      className={cn("relative shrink-0 px-4 pb-3 pt-1", dragging && "outline-dashed outline-2 -outline-offset-4 outline-primary-50 dark:outline-primary-40")}
+      className={cn("relative shrink-0 px-4 pb-3 pt-1", dragging && "outline-dashed outline-2 -outline-offset-4 outline-drive-accent")}
       onDragOver={(e) => {
         e.preventDefault();
         if (!dragging) setDragging(true);
@@ -428,20 +428,20 @@ export default function Composer({ client, room, threadRootId = null, events, pl
       onDrop={onDrop}
     >
       {activeBanner ? (
-        <div className="mb-1 flex items-center gap-2 rounded-t-lg border border-b-0 border-grey-80 bg-grey-light-600 px-3 py-1.5 text-xs text-grey-60 dark:border-black-300 dark:bg-black-primary-bg dark:text-grey-dark-700">
+        <div className="mb-1 flex items-center gap-2 rounded-t-lg border border-b-0 border-drive-border bg-drive-muted px-3 py-1.5 text-xs text-drive-text-muted">
           {activeBanner === "edit" ? <Pencil className="size-3.5 shrink-0" aria-hidden /> : <Reply className="size-3.5 shrink-0" aria-hidden />}
           <span className="min-w-0 flex-1 truncate">
             {activeBanner === "edit" ? (
               "Editing message"
             ) : (
               <>
-                Replying to <span className="font-medium text-grey-10 dark:text-grey-light-100">{room.getMember(replyTo!.getSender() ?? "")?.name ?? replyTo!.getSender()}</span>
+                Replying to <span className="font-medium text-drive-text">{room.getMember(replyTo!.getSender() ?? "")?.name ?? replyTo!.getSender()}</span>
                 {" — "}
                 {eventPreview(replyTo!, 60)}
               </>
             )}
           </span>
-          <button type="button" onClick={cancelEditOrReply} aria-label="Cancel" className="text-grey-60 hover:text-grey-10 dark:text-grey-dark-700 dark:hover:text-grey-light-100">
+          <button type="button" onClick={cancelEditOrReply} aria-label="Cancel" className="text-drive-text-muted hover:text-drive-text">
             <X className="size-3.5" aria-hidden />
           </button>
         </div>
@@ -449,7 +449,7 @@ export default function Composer({ client, room, threadRootId = null, events, pl
 
       <div
         className={cn(
-          "rounded-lg border border-grey-80 bg-white focus-within:border-primary-50 dark:border-black-500 dark:bg-black-300 dark:focus-within:border-primary-40",
+          "rounded-lg border border-drive-border bg-drive-surface focus-within:border-drive-accent",
           activeBanner && "rounded-t-none",
         )}
       >
@@ -457,7 +457,7 @@ export default function Composer({ client, room, threadRootId = null, events, pl
           <ul
             role="listbox"
             aria-label="Suggestions"
-            className="absolute bottom-full left-4 right-4 z-20 mb-1 max-h-64 overflow-y-auto rounded-lg border border-grey-80 bg-white p-1 shadow-dialog dark:border-black-300 dark:bg-black-300"
+            className="absolute bottom-full left-4 right-4 z-20 mb-1 max-h-64 overflow-y-auto rounded-lg border border-drive-border bg-drive-surface p-1 shadow-dialog"
           >
             {suggestions.map((s, i) => (
               <li
@@ -470,15 +470,15 @@ export default function Composer({ client, room, threadRootId = null, events, pl
                   accept(s);
                 }}
                 className={cn(
-                  "flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm text-grey-10 dark:text-grey-light-100",
-                  i === activeSuggestion && "bg-grey-90 dark:bg-black-500",
+                  "flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm text-drive-text",
+                  i === activeSuggestion && "bg-drive-muted",
                 )}
               >
                 {s.kind === "mention" ? (
                   <>
                     <UserAvatar client={client} seed={s.userId} avatarMxc={s.avatarMxc} size={20} />
                     <span className="font-medium">{s.displayName}</span>
-                    <span className="truncate text-xs text-grey-60 dark:text-grey-dark-700">{s.userId}</span>
+                    <span className="truncate text-xs text-drive-text-muted">{s.userId}</span>
                   </>
                 ) : s.kind === "emoji" ? (
                   <>
@@ -488,9 +488,9 @@ export default function Composer({ client, room, threadRootId = null, events, pl
                 ) : (
                   <>
                     <span className="font-mono text-xs">
-                      /{s.name} <span className="text-grey-60 dark:text-grey-dark-700">{s.args}</span>
+                      /{s.name} <span className="text-drive-text-muted">{s.args}</span>
                     </span>
-                    <span className="ml-auto truncate text-xs text-grey-60 dark:text-grey-dark-700">{s.description}</span>
+                    <span className="ml-auto truncate text-xs text-drive-text-muted">{s.description}</span>
                   </>
                 )}
               </li>
@@ -511,7 +511,7 @@ export default function Composer({ client, room, threadRootId = null, events, pl
           placeholder={placeholder}
           aria-label={placeholder}
           aria-autocomplete="list"
-          className="block w-full resize-none bg-transparent px-3 pt-2.5 text-[15px] leading-[1.45] text-grey-10 outline-none placeholder:text-grey-60 dark:text-grey-light-100 dark:placeholder:text-grey-dark-700"
+          className="block w-full resize-none bg-transparent px-3 pt-2.5 text-[15px] leading-[1.45] text-drive-text outline-none placeholder:text-drive-text-muted"
         />
 
         <UploadList items={uploads} onCancel={(id) => setUploads((prev) => prev.filter((u) => (u.id === id ? (u.abort.abort(), false) : true)))} />
@@ -542,7 +542,7 @@ export default function Composer({ client, room, threadRootId = null, events, pl
               <Code className="size-4" aria-hidden />
             </button>
           </CustomTooltip>
-          <span className="mx-1 h-4 w-px bg-grey-80 dark:bg-black-500" aria-hidden />
+          <span className="mx-1 h-4 w-px bg-drive-border" aria-hidden />
           <EmojiPicker
             quickRow={false}
             side="top"
@@ -559,7 +559,7 @@ export default function Composer({ client, room, threadRootId = null, events, pl
           </button>
           <input ref={fileInputRef} type="file" multiple className="hidden" onChange={onFileInput} aria-hidden tabIndex={-1} />
 
-          <span className="ml-auto hidden text-[11px] text-grey-60 sm:inline dark:text-grey-dark-700" aria-hidden>
+          <span className="ml-auto hidden text-[11px] text-drive-text-muted sm:inline" aria-hidden>
             {editing ? "Enter to save · Esc to cancel" : "Enter to send · Shift+Enter for a new line"}
           </span>
           <button
@@ -570,8 +570,8 @@ export default function Composer({ client, room, threadRootId = null, events, pl
             className={cn(
               "ml-1 inline-flex size-7 items-center justify-center rounded-md transition-colors",
               canSend
-                ? "bg-primary-50 text-white hover:opacity-90 dark:bg-primary-40 dark:text-white"
-                : "text-grey-60 dark:text-grey-dark-700",
+                ? "bg-drive-accent text-white hover:opacity-90"
+                : "text-drive-text-muted",
             )}
           >
             <SendHorizontal className="size-4" aria-hidden />

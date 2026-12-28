@@ -41,7 +41,7 @@ describe("InfoTooltip", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("Upload and sync encrypted files.")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Learn More" }));
+    fireEvent.click(screen.getByRole("button", { name: "Learn more" }));
 
     expect(openUrlMock).toHaveBeenCalledOnce();
     expect(openUrlMock).toHaveBeenCalledWith(docsUrl);
@@ -54,7 +54,7 @@ describe("InfoTooltip", () => {
       screen.getByRole("button", { name: "More information" }),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "Learn More" }),
+      screen.queryByRole("button", { name: "Learn more" }),
     ).not.toBeInTheDocument();
   });
 });

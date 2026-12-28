@@ -4,7 +4,6 @@ import {
   useQuery,
   UseQueryOptions,
   UseQueryResult,
-  keepPreviousData,
 } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
 import { useWalletAuth } from "@/lib/wallet-auth-context";
@@ -79,7 +78,6 @@ export default function useSupportTicketMessages(
       );
     },
     enabled: !!polkadotAddress && !!ticket_id,
-    placeholderData: keepPreviousData,
     refetchOnWindowFocus: false,
     staleTime: 1 * 60 * 1000,
     ...options,

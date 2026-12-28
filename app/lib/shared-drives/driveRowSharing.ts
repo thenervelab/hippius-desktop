@@ -198,8 +198,8 @@ export interface FolderGrantRow {
 /**
  * Labels (local and `shared:`) of the drives this account MANAGES in
  * somebody else's name: a Manager role, not frozen. Drives the folder "Share
- * folder" item there. Never a `grant:` label: Manager is not a folder role
- * (HCFS #475), so a folder holder never manages the folder.
+ * folder" item there. Never a `grant:` label: Manager is not a folder role,
+ * so a folder holder never manages the folder.
  */
 export function manageableMemberDriveLabels(
   memberships: Parameters<typeof writableMemberDriveLabels>[0],

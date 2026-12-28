@@ -118,21 +118,6 @@ export function openFileInEditor(
   });
 }
 
-/** The latest screenshot the tray's Annotate offers. Mirrors Rust's `LatestScreenshot`. */
-export interface LatestScreenshot {
-  fileName: string;
-}
-
-/** The latest screenshot, when there is one (Rust decides which). */
-export function getLatestScreenshot(): Promise<LatestScreenshot | null> {
-  return invoke("capture_annotate_latest");
-}
-
-/** Open the latest screenshot in the editor; `false` when there is none any more. */
-export function annotateLatestScreenshot(): Promise<boolean> {
-  return invoke("capture_annotate_open_latest");
-}
-
 /**
  * Rust shows the system's file dialog and opens the picked picture; no path
  * crosses the IPC. `false` when the user cancelled.

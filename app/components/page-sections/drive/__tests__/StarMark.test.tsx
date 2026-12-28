@@ -59,7 +59,10 @@ describe("StarMark", () => {
         <StarMark file={folder} basePath="2026" />
       </>,
     );
-    expect((await screen.findAllByRole("img", { name: "Starred" })).length).toBe(2);
+    const marks = await screen.findAllByRole("img", { name: "Starred" });
+    expect(marks.length).toBe(2);
+    // The same amber star as Drive web, on every list.
+    for (const mark of marks) expect(mark.className).toContain("text-drive-star");
   });
 
   it("draws nothing for an item that is not starred, and trusts the row's own answer", async () => {

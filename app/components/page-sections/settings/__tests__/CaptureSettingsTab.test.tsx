@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { Provider, createStore } from "jotai";
 import { serverCapabilitiesAtom } from "@/app/lib/global-atoms/sharesAtoms";
@@ -69,6 +69,7 @@ const MAC: CaptureSurfaces = {
 type Kind = "screenshot" | "record";
 let shortcuts: Record<Kind, string | null>;
 let stored: CaptureOptions;
+let seq = 0;
 
 function setup({
   recording = true,
@@ -92,9 +93,11 @@ function setup({
   tauri.onInvoke("capture_drive_status", () => ({ state: "needsSetup", suggested: { path: "/x", place: "Documents" }, waiting: 0 }));
   tauri.onInvoke("capture_editor_save_preference", () => "ask");
   tauri.onInvoke("capture_get_options", () => stored);
+  // Rust merges the change into what is stored (`CaptureOptionsPatch`)
+  // and numbers every save.
   tauri.onInvoke("capture_set_options", (args) => {
-    stored = { ...(args as { options: CaptureOptions }).options };
-    return { options: stored, countdownSecs: 3, cameraFilmed: true };
+    stored = { ...stored, ...(args as { options: Partial<CaptureOptions> }).options };
+    return { options: stored, countdownSecs: 3, cameraFilmed: true, seq: ++seq };
   });
   const store = createStore();
   store.set(captureSupportedAtom, true);
@@ -109,6 +112,15 @@ function setup({
   );
 }
 
+/** A store where this computer captures but does not record. */
+function readyStore() {
+  const store = createStore();
+  store.set(captureSupportedAtom, true);
+  store.set(captureRecordingAtom, false);
+  store.set(captureSurfacesAtom, MAC);
+  return store;
+}
+
 const card = (name: string) => screen.findByRole("group", { name });
 
 beforeEach(() => {
@@ -116,6 +128,12 @@ beforeEach(() => {
   shortcuts = { screenshot: SCREENSHOT_DEFAULT, record: RECORD_DEFAULT };
   stored = { ...OPTIONS };
 });
+
+/** Each group band's name, as a screen reader hears it (its label). */
+const groupNames = () =>
+  screen
+    .getAllByRole("region")
+    .map((r) => document.getElementById(r.getAttribute("aria-labelledby") ?? "")?.textContent ?? null);
 
 describe("the Screenshots & Recording tab", () => {
   it("lists the shortcuts first, Record before Screenshot, then the folder, then the editor's save", async () => {
@@ -135,7 +153,7 @@ describe("the Screenshots & Recording tab", () => {
   it("puts every setting in its group: Shortcuts, Saving, Sharing, Recording", async () => {
     setup();
     await screen.findByRole("switch", { name: "Copy a share link after capture" });
-    const groups = screen.getAllByRole("region").map((r) => r.getAttribute("aria-label"));
+    const groups = groupNames();
     expect(groups).toEqual(["Shortcuts", "Saving", "Sharing", "Recording"]);
     const group = (name: string) => screen.getByRole("region", { name });
     expect(within(group("Shortcuts")).getByRole("group", { name: "Recording shortcut" })).toBeInTheDocument();
@@ -150,22 +168,41 @@ describe("the Screenshots & Recording tab", () => {
   });
 
   // A dependent row is indented under its parent but drawn like every other
-  // row: its own icon chip, no background of its own.
-  it("draws the dependent rows with an icon like the rows they belong to", async () => {
+  // row, with no background of its own.
+  it("indents the dependent rows under the rows they belong to", async () => {
     stored = { ...OPTIONS, desktopCopy: true };
     setup();
     for (const name of ["Save a copy of recordings to the Desktop", "Open the link in your browser"]) {
       const row = (await screen.findByRole("switch", { name })).closest("[data-setting-row]") as HTMLElement;
       expect(row).toHaveAttribute("data-setting-row", "sub");
-      expect(row.querySelector("[aria-hidden] svg")).not.toBeNull();
-      expect(row.className).not.toMatch(/\bbg-|dark:bg-/);
+      expect(row.className).not.toMatch(/(^|\s)(dark:)?bg-/);
     }
+  });
+
+  // The whole group used to be missing, as if there were nothing to choose.
+  it("says when the options could not be read, and reads them again", async () => {
+    setup();
+    tauri.onInvoke("capture_get_options", () => {
+      throw new Error("locked");
+    });
+    // The first read ran before the failure was mocked: start over.
+    cleanup();
+    render(
+      <Provider store={readyStore()}>
+        <CaptureSettings />
+      </Provider>,
+    );
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Couldn't load your capture options.");
+    tauri.onInvoke("capture_get_options", () => stored);
+    fireEvent.click(within(alert).getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("switch", { name: "Copy a share link after capture" })).toBeInTheDocument();
   });
 
   it("has no Recording group where this computer cannot record", async () => {
     setup({ recording: false });
     await screen.findByRole("switch", { name: "Copy a share link after capture" });
-    expect(screen.getAllByRole("region").map((r) => r.getAttribute("aria-label"))).toEqual(["Shortcuts", "Saving", "Sharing"]);
+    expect(groupNames()).toEqual(["Shortcuts", "Saving", "Sharing"]);
   });
 
   it("offers no recording shortcut where this computer cannot record", async () => {
@@ -242,20 +279,70 @@ describe("the recording shortcut", () => {
 });
 
 describe("the capture bar's options, here as well", () => {
-  it("turns copying a share link off through Rust's own options, keeping the rest", async () => {
+  // Two quick changes whose replies come back in the other order: the
+  // screen keeps the newer save, not the reply that arrived last.
+  it("keeps the newest save when replies arrive out of order", async () => {
+    stored = { ...OPTIONS };
+    setup();
+    const replies: (() => void)[] = [];
+    tauri.onInvoke(
+      "capture_set_options",
+      (args) =>
+        new Promise((resolve) => {
+          stored = { ...stored, ...(args as { options: Partial<CaptureOptions> }).options };
+          const reply = { options: stored, countdownSecs: 3, cameraFilmed: true, seq: ++seq };
+          replies.push(() => resolve(reply));
+        }),
+    );
+    fireEvent.click(await screen.findByRole("switch", { name: "Copy a share link after capture" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Show a preview in chats" }));
+    await waitFor(() => expect(replies).toHaveLength(2));
+    await act(async () => replies[1]());
+    await act(async () => replies[0]());
+    expect(screen.getByRole("switch", { name: "Copy a share link after capture" })).toHaveAttribute("aria-checked", "false");
+    expect(screen.getByRole("switch", { name: "Show a preview in chats" })).toHaveAttribute("aria-checked", "false");
+  });
+
+  it("follows a change saved from the capture bar", async () => {
+    stored = { ...OPTIONS };
+    setup();
+    const copy = await screen.findByRole("switch", { name: "Copy a share link after capture" });
+    expect(copy).toHaveAttribute("aria-checked", "true");
+    await act(() =>
+      tauri.emitEvent("capture_options_changed", {
+        options: { ...OPTIONS, copyLink: false },
+        countdownSecs: 3,
+        cameraFilmed: true,
+        seq: ++seq,
+      }),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("switch", { name: "Copy a share link after capture" })).toHaveAttribute("aria-checked", "false"),
+    );
+  });
+
+  it("turns copying a share link off through Rust's own options, sending only that change", async () => {
     stored = { ...OPTIONS, microphoneDevice: "usb-mic" };
     setup();
     fireEvent.click(await screen.findByRole("switch", { name: "Copy a share link after capture" }));
     await waitFor(() =>
       expect(tauri.core.invoke).toHaveBeenCalledWith("capture_set_options", {
-        options: { ...OPTIONS, microphoneDevice: "usb-mic", copyLink: false },
+        options: { copyLink: false },
       }),
     );
-    // Opening the link means nothing without one.
-    await waitFor(() => expect(screen.queryByRole("switch", { name: "Open the link in your browser" })).toBeNull());
+    // Nothing is read back to be written whole: a choice the bar makes
+    // meanwhile is Rust's to keep.
+    expect(vi.mocked(tauri.core.invoke).mock.calls.filter(([c]) => c === "capture_get_options")).toHaveLength(1);
+    expect(stored.microphoneDevice).toBe("usb-mic");
+    // Opening the link means nothing without one: off, with the reason, and its
+    // own choice left as it was.
+    const openLink = screen.getByRole("switch", { name: "Open the link in your browser" });
+    await waitFor(() => expect(openLink).toBeDisabled());
+    expect(openLink).toHaveAttribute("aria-checked", "false");
+    expect(screen.getByText("Turn on \u201cCopy a share link after capture\u201d first.")).toBeInTheDocument();
   });
 
-  it("turns showing a preview in chats off and on, saved with the rest of the options", async () => {
+  it("turns showing a preview in chats off and on", async () => {
     setup();
     const preview = await screen.findByRole("switch", { name: "Show a preview in chats" });
     expect(preview).toHaveAttribute("aria-checked", "true");
@@ -263,7 +350,7 @@ describe("the capture bar's options, here as well", () => {
     fireEvent.click(preview);
     await waitFor(() =>
       expect(tauri.core.invoke).toHaveBeenCalledWith("capture_set_options", {
-        options: { ...OPTIONS, chatPreview: false },
+        options: { chatPreview: false },
       }),
     );
     await waitFor(() => expect(stored.chatPreview).toBe(false));
@@ -279,7 +366,7 @@ describe("the capture bar's options, here as well", () => {
     fireEvent.click(track);
     await waitFor(() =>
       expect(tauri.core.invoke).toHaveBeenCalledWith("capture_set_options", {
-        options: { ...OPTIONS, linkInsights: false },
+        options: { linkInsights: false },
       }),
     );
     await waitFor(() => expect(stored.linkInsights).toBe(false));
@@ -344,15 +431,17 @@ describe("the capture bar's options, here as well", () => {
     setup();
     const desktop = await screen.findByRole("switch", { name: "Also save a copy to the Desktop" });
     expect(desktop).toHaveAttribute("aria-checked", "false");
-    // Recordings are a choice under it, shown only once copies are on.
-    expect(screen.queryByRole("switch", { name: "Save a copy of recordings to the Desktop" })).toBeNull();
+    // Recordings are a choice under it, which waits for copies to be on.
+    const recordings = screen.getByRole("switch", { name: "Save a copy of recordings to the Desktop" });
+    expect(recordings).toBeDisabled();
+    expect(screen.getByText("Turn on \u201cAlso save a copy to the Desktop\u201d first.")).toBeInTheDocument();
     fireEvent.click(desktop);
     await waitFor(() =>
       expect(tauri.core.invoke).toHaveBeenCalledWith("capture_set_options", {
-        options: { ...OPTIONS, desktopCopy: true },
+        options: { desktopCopy: true },
       }),
     );
-    const recordings = await screen.findByRole("switch", { name: "Save a copy of recordings to the Desktop" });
+    await waitFor(() => expect(recordings).toBeEnabled());
     expect(recordings).toHaveAttribute("aria-checked", "false");
     fireEvent.click(recordings);
     await waitFor(() => expect(stored.desktopCopyRecordings).toBe(true));
@@ -372,4 +461,13 @@ describe("the capture bar's options, here as well", () => {
     expect(await screen.findByRole("switch", { name: "Also save a copy to the Desktop" })).toHaveAttribute("aria-checked", "true");
     expect(screen.queryByRole("switch", { name: "Save a copy of recordings to the Desktop" })).toBeNull();
   });
+});
+
+// The link lifetime is in General, where it also covers links made without a
+// capture. Offered twice, the two could be read as two settings.
+it("leaves how long links last to General", async () => {
+  stored = { ...OPTIONS, linkExpiry: null, defaultLinkExpiry: "30d" };
+  setup();
+  await screen.findByRole("switch", { name: "Copy a share link after capture" });
+  expect(screen.queryByRole("group", { name: "Links expire after" })).toBeNull();
 });

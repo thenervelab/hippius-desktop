@@ -7,13 +7,7 @@
  * Files page (from local filesystem). They must agree.
  */
 import { describe, it, expect } from "vitest";
-import {
-  formatBytes,
-  formatBytesFromBigInt,
-  bytesToUnit,
-  unitToBytes,
-  BYTE_UNITS,
-} from "@/app/lib/utils/formatBytes";
+import { formatBytes, formatBytesFromBigInt } from "@/app/lib/utils/formatBytes";
 
 describe("formatBytes (number input)", () => {
   it("returns '0 B' for zero", () => {
@@ -111,32 +105,4 @@ describe("formatBytes and formatBytesFromBigInt produce identical output", () =>
       expect(fromNumber).toBe(fromBigInt);
     });
   }
-});
-
-describe("Unit conversion helpers", () => {
-  it("bytesToUnit converts correctly", () => {
-    expect(bytesToUnit(5000000000, "GB")).toBe(5);
-    expect(bytesToUnit(1500000, "MB")).toBe(1.5);
-    expect(bytesToUnit(1000, "KB")).toBe(1);
-  });
-
-  it("unitToBytes converts correctly", () => {
-    expect(unitToBytes(5, "GB")).toBe(5000000000);
-    expect(unitToBytes(1.5, "MB")).toBe(1500000);
-    expect(unitToBytes(1, "KB")).toBe(1000);
-  });
-
-  it("round-trips correctly", () => {
-    const originalBytes = 5000000000;
-    const gb = bytesToUnit(originalBytes, "GB");
-    const backToBytes = unitToBytes(gb, "GB");
-    expect(backToBytes).toBe(originalBytes);
-  });
-
-  it("BYTE_UNITS constants are SI (1000-based)", () => {
-    expect(BYTE_UNITS.KB).toBe(1000);
-    expect(BYTE_UNITS.MB).toBe(1000000);
-    expect(BYTE_UNITS.GB).toBe(1000000000);
-    expect(BYTE_UNITS.TB).toBe(1000000000000);
-  });
 });

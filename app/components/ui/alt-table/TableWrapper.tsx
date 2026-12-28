@@ -16,5 +16,3 @@ export const TableWrapper: React.FC<Props> = ({ children, className }) => (
     <div className="w-0 grow">{children}</div>
   </div>
 );
-
-export default TableWrapper;

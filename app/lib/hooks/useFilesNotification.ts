@@ -1,7 +1,6 @@
-import { useEffect, useRef } from "react";
-import { listen } from "@tauri-apps/api/event";
+import { useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { useSetAtom, useAtom } from "jotai";
+import { useAtomValue, useSetAtom } from "jotai";
 import {
   refreshUnreadCountAtom,
   enabledNotificationTypesAtom,
@@ -11,6 +10,8 @@ import { useWalletAuth } from "@/lib/wallet-auth-context";
 import { MASS_DELETE_EVENTS } from "@/app/lib/tauri/massDelete";
 import { CANCELLED_SHARE_LINK_LIVE_NOTIFY } from "@/app/lib/tauri/shares";
 import { EMPTY_REMOTE_EVENTS } from "@/app/lib/tauri/emptyRemote";
+import { onTauriEvent } from "@/app/lib/utils/tauriListeners";
+import { errorMessage } from "@/app/lib/utils/errorUtils";
 
 /**
  * Events Rust sends after saving a Files notification itself: the held
@@ -27,31 +28,15 @@ const RUST_SAVED_NOTIFICATION_EVENTS = [
 ] as const;
 
 /**
- * Aggregation window for the "Sync Complete" notification. The sync
- * engine can run several cycles back-to-back for a single user action
- * (e.g. an initial scan finishes with 2 files, then a rescan picks up
- * 84 more) — this window bundles them into one notification instead
- * of producing one per cycle.
- *
- * Also acts as a coalescing window across drives: if two drives
- * complete within this interval, the counts merge into a single
- * "N files uploaded" row.
- *
- * 10 seconds is a tradeoff: long enough to catch the "initial scan
- * then rescan" pattern we're fixing, short enough that the user still
- * sees the notification promptly after clicking away.
+ * How long finished cycles are collected before one notification is made. One
+ * action often takes several cycles (a first scan finds 2 files, the next 84),
+ * and several drives can finish together.
  */
 const SYNC_NOTIFICATION_AGGREGATION_MS = 10_000;
 
 /**
- * Hard cap on the `pendingFilesRef` buffer so a pathological burst of
- * sync cycles within the debounce window can't grow it unbounded.
- * Matches the Rust-side `MAX_NOTIFICATION_FILES = 200` cap in
- * `src-tauri/src/sync/progress.rs`; the notification detail view only
- * renders a scrollable list this long anyway, and the file summary
- * counters (the "N uploaded" badges) would double-count after the cap
- * if the buffer grew past 200, which is why we truncate here rather
- * than silently drop.
+ * How many file names are kept for one notification, the same as Rust's
+ * `MAX_NOTIFICATION_FILES`. The counts are kept apart and stay exact.
  */
 const MAX_PENDING_NOTIFICATION_FILES = 200;
 
@@ -75,17 +60,7 @@ interface SyncOutcome {
   files_deleted_remotely: number;
   /** How many of `files_deleted_remotely` went to Trash. */
   files_trashed_remotely?: number;
-  /**
-   * Per-file details for this cycle, populated by Rust from the
-   * `sync.progress.current_session.files` HashMap in
-   * `tauri_bridge::on_event::SyncCompleted`. This is the single source
-   * of truth for the notification's file list — previously the FE
-   * scraped `snapshotAtom`, which is truncated to `MAX_EVENT_FILES`
-   * (50) entries and caused count/list mismatches for cycles with
-   * more than 50 files. Always present on current Rust builds but
-   * typed as optional for forward compatibility with any stray
-   * consumer that may not populate it yet.
-   */
+  /** The cycle's files, from Rust's own session. The sync snapshot holds fewer. */
   files?: SyncedFileDetail[];
 }
 
@@ -99,24 +74,39 @@ interface FolderRecovered {
   label?: string;
 }
 
-/** The counts summed over the aggregation window, as Rust's
- *  `SyncCycleCounts` reads them. */
-function emptyCounts() {
-  return { uploaded: 0, downloaded: 0, deletedLocally: 0, deletedRemotely: 0, trashedRemotely: 0 };
+/** What the finished cycles add up to. `counts` is Rust's `SyncCycleCounts`. */
+function emptyBatch() {
+  return {
+    counts: { uploaded: 0, downloaded: 0, deletedLocally: 0, deletedRemotely: 0, trashedRemotely: 0 },
+    files: [] as SyncedFileDetail[],
+  };
+}
+
+/** One Files notification through Rust, then the bell. */
+async function createSyncNotification(
+  args: {
+    userAddress: string;
+    fileDetailsJson: string;
+    outcome: "success" | "error" | "folder_restored";
+    description?: string;
+    counts?: ReturnType<typeof emptyBatch>["counts"];
+  },
+  refreshUnread: () => Promise<void> | void,
+): Promise<void> {
+  try {
+    await invoke("create_sync_notification", args);
+    await refreshUnread();
+  } catch (err) {
+    console.warn("[FilesNotification] Failed to save a notification:", errorMessage(err));
+  }
 }
 
 export function useFilesNotification() {
   const refreshUnread = useSetAtom(refreshUnreadCountAtom);
   const refreshEnabledTypes = useSetAtom(refreshEnabledTypesAtom);
   const { polkadotAddress, oauthSession } = useWalletAuth();
-
-  const [enabledTypes] = useAtom(enabledNotificationTypesAtom);
-  const areFilesNotificationsEnabled = enabledTypes.includes("Files");
-
-  // Accumulate counts across multi-drive completion events
-  const pendingCountsRef = useRef(emptyCounts());
-  const pendingFilesRef = useRef<SyncedFileDetail[]>([]);
-  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const userAddress = oauthSession?.substrateAddress || polkadotAddress;
+  const areFilesNotificationsEnabled = useAtomValue(enabledNotificationTypesAtom).includes("Files");
 
   // Rust saves these Files rows itself (for the account they belong to,
   // respecting that account's Files toggle) and then sends the event; all
@@ -126,179 +116,89 @@ export function useFilesNotification() {
   // loaded, and a cancelled share's live-link row comes after its modal
   // has closed.
   useEffect(() => {
-    let cancelled = false;
-    const unlisteners: Array<() => void> = [];
-    for (const event of RUST_SAVED_NOTIFICATION_EVENTS) {
-      listen(event, () => {
-        void refreshUnread();
-      })
-        .then((u) => {
-          if (cancelled) u();
-          else unlisteners.push(u);
-        })
-        .catch((err) => {
-          console.warn(`[FilesNotification] Failed to listen for ${event}:`, err);
-        });
-    }
-    return () => {
-      cancelled = true;
-      for (const u of unlisteners) u();
-    };
+    const stops = RUST_SAVED_NOTIFICATION_EVENTS.map((event) =>
+      onTauriEvent(event, () => void refreshUnread()),
+    );
+    return () => stops.forEach((stop) => stop());
   }, [refreshUnread]);
 
   useEffect(() => {
-    if (!areFilesNotificationsEnabled || !polkadotAddress) return;
+    if (!areFilesNotificationsEnabled || !polkadotAddress || !userAddress) return;
 
-    let cancelled = false;
-    const unsubs: (() => void)[] = [];
+    // Kept inside the effect, so what one account synced is never counted in
+    // the next account's notification.
+    let batch = emptyBatch();
+    let timer: ReturnType<typeof setTimeout> | null = null;
 
-    const userAddress = oauthSession?.substrateAddress || polkadotAddress;
-
-    const flushNotification = async () => {
-      if (cancelled || !userAddress) return;
-      const counts = { ...pendingCountsRef.current };
-      const capturedFiles = [...pendingFilesRef.current];
-      pendingCountsRef.current = emptyCounts();
-      pendingFilesRef.current = [];
-
-      const total = counts.uploaded + counts.downloaded + counts.deletedLocally + counts.deletedRemotely;
-      if (total === 0) return;
-
-      const fileDetailsJson = capturedFiles.length > 0
-        ? JSON.stringify(capturedFiles)
-        : "";
-
-      // Single Rust call creates the notification. Rust writes the title
-      // AND the description from `counts` ("Moved 12 files to Trash"), so
-      // a delete that went to Trash never reads as deleted.
-      //
-      // The counts are the aggregate above, NOT `capturedFiles.length`:
-      // the detail list is capped at MAX_PENDING_NOTIFICATION_FILES here
-      // and again at MAX_NOTIFICATION_FILES in Rust, so counting the list
-      // would title a 5,000-file sync "Synced 200 files".
-      await invoke("create_sync_notification", {
-        userAddress,
-        fileDetailsJson,
-        outcome: "success",
-        counts,
-      });
-      await refreshUnread();
+    const flush = () => {
+      timer = null;
+      const { counts, files } = batch;
+      batch = emptyBatch();
+      // Rust writes the title and the description from the counts, which can
+      // be larger than the list of names.
+      void createSyncNotification(
+        {
+          userAddress,
+          fileDetailsJson: files.length > 0 ? JSON.stringify(files) : "",
+          outcome: "success",
+          counts,
+        },
+        refreshUnread,
+      );
     };
 
-    (async () => {
-      try {
-        const results = await Promise.all([
-          listen<SyncOutcome>("hcfs_sync_completed", (e) => {
-            const o = e.payload;
-            const totalCompleted =
-              o.files_uploaded + o.files_downloaded + o.files_deleted_locally + o.files_deleted_remotely;
-            if (totalCompleted === 0) return;
+    const stops = [
+      onTauriEvent<SyncOutcome>("hcfs_sync_completed", ({ payload: o }) => {
+        const total =
+          o.files_uploaded + o.files_downloaded + o.files_deleted_locally + o.files_deleted_remotely;
+        if (total === 0) return;
 
-            pendingCountsRef.current.uploaded += o.files_uploaded;
-            pendingCountsRef.current.downloaded += o.files_downloaded;
-            pendingCountsRef.current.deletedLocally += o.files_deleted_locally;
-            pendingCountsRef.current.deletedRemotely += o.files_deleted_remotely;
-            pendingCountsRef.current.trashedRemotely += o.files_trashed_remotely ?? 0;
+        batch.counts.uploaded += o.files_uploaded;
+        batch.counts.downloaded += o.files_downloaded;
+        batch.counts.deletedLocally += o.files_deleted_locally;
+        batch.counts.deletedRemotely += o.files_deleted_remotely;
+        batch.counts.trashedRemotely += o.files_trashed_remotely ?? 0;
+        batch.files = [...batch.files, ...(o.files ?? [])].slice(0, MAX_PENDING_NOTIFICATION_FILES);
 
-            // File details are carried on the event payload itself,
-            // populated by Rust from the session state. This is the
-            // authoritative source for both count and list — previously
-            // the FE scraped `snapshotAtom`, which is capped at
-            // `MAX_EVENT_FILES = 50` and caused the 84-vs-48 mismatch.
-            if (o.files && o.files.length > 0) {
-              pendingFilesRef.current.push(...o.files);
-              // Bound the buffer so a runaway burst (many cycles inside
-              // the aggregation window) can't grow it past the Rust-side
-              // cap. The counts in `pendingCountsRef` remain accurate
-              // regardless; only the detailed list is truncated.
-              if (pendingFilesRef.current.length > MAX_PENDING_NOTIFICATION_FILES) {
-                pendingFilesRef.current = pendingFilesRef.current.slice(
-                  0,
-                  MAX_PENDING_NOTIFICATION_FILES
-                );
-              }
-            }
-
-            // Sliding-window debounce: reset on every event received.
-            // Aggregates across multiple cycles of the same folder AND
-            // across concurrent drives into a single notification.
-            if (debounceTimerRef.current) {
-              clearTimeout(debounceTimerRef.current);
-            }
-            debounceTimerRef.current = setTimeout(() => {
-              debounceTimerRef.current = null;
-              flushNotification();
-            }, SYNC_NOTIFICATION_AGGREGATION_MS);
-          }),
-          listen<SyncError>("hcfs_sync_failed_notify", async (e) => {
-            if (cancelled || !userAddress) return;
-            const label = e.payload.label || "default";
-            // Single Rust call for error notification. `outcome: "error"`
-            // makes the backend pick the "Sync Failed" title and the
-            // `FileSyncError-<ts>` subtype. We listen to the GATED
-            // `hcfs_sync_failed_notify` event, not the raw `hcfs_sync_error`:
-            // a flaky endpoint emits a sync error every retry cycle, so the
-            // Rust bridge gates this channel on a per-label "genuinely down"
-            // threshold (see `sync::error_notify`) and fires it once per
-            // outage. Cancels and transient single-cycle blips never reach
-            // here, so every event is a real, sustained failure.
-            // An unplugged disk never reaches here: Rust saves its own
-            // "Drive Disconnected" row (see RUST_SAVED_NOTIFICATION_EVENTS).
-            await invoke("create_sync_notification", {
-              userAddress,
-              description: `Sync failed for folder "${label}": ${e.payload.error}`,
-              fileDetailsJson: "",
-              outcome: "error",
-            });
-            await refreshUnread();
-          }),
-          listen<FolderRecovered>("hcfs_folder_restored_notify", async (e) => {
-            if (cancelled || !userAddress) return;
-            const label = e.payload.label || "default";
-            // The engine found this folder missing on the server and put it
-            // back from this device, discarding the local baseline — so the
-            // whole drive re-uploads. Without this notification the user sees
-            // the usual cause (deleting the folder from the web console) as
-            // the folder returning by itself alongside a large unexplained
-            // upload.
-            //
-            // We listen to the GATED `hcfs_folder_restored_notify`, not the
-            // raw `hcfs_folder_recovered`: the engine re-emits the raw event
-            // on every cycle whose listing still lacks the folder, and also
-            // fires it for a BRAND-NEW folder whose detached registration has
-            // not reached the server yet — which would tell a user who just
-            // added a folder that it "was missing on the server". Rust owns
-            // both gates (`sync::folder_restore_notify`), so every event that
-            // reaches here is a real restore of a drive that had already
-            // synced.
-            await invoke("create_sync_notification", {
-              userAddress,
-              description: `Folder "${label}" was missing on the server, so Hippius restored it from this device. Its files are being uploaded again.`,
-              fileDetailsJson: "",
-              outcome: "folder_restored",
-            });
-            await refreshUnread();
-          }),
-        ]);
-        if (cancelled) {
-          results.forEach((u) => u());
-        } else {
-          unsubs.push(...results);
-        }
-      } catch (err) {
-        console.warn("[FilesNotification] Failed to register event listeners:", err);
-      }
-    })();
+        // Every finished cycle, of any drive, starts the wait again.
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(flush, SYNC_NOTIFICATION_AGGREGATION_MS);
+      }),
+      // Rust sends this once for an outage that lasts, never for a single
+      // failed cycle (`sync::error_notify`). The plain `hcfs_sync_error`
+      // comes with every retry.
+      onTauriEvent<SyncError>("hcfs_sync_failed_notify", ({ payload }) => {
+        void createSyncNotification(
+          {
+            userAddress,
+            description: `Sync failed for folder "${payload.label || "default"}": ${payload.error}`,
+            fileDetailsJson: "",
+            outcome: "error",
+          },
+          refreshUnread,
+        );
+      }),
+      // The folder was missing on the server and this computer put it back, so
+      // all of it uploads again. Rust sends it once, for a drive that had
+      // synced before (`sync::folder_restore_notify`).
+      onTauriEvent<FolderRecovered>("hcfs_folder_restored_notify", ({ payload }) => {
+        void createSyncNotification(
+          {
+            userAddress,
+            description: `Folder "${payload.label || "default"}" was missing on the server, so Hippius restored it from this device. Its files are being uploaded again.`,
+            fileDetailsJson: "",
+            outcome: "folder_restored",
+          },
+          refreshUnread,
+        );
+      }),
+    ];
 
     return () => {
-      cancelled = true;
-      unsubs.forEach((u) => u());
-      if (debounceTimerRef.current) {
-        clearTimeout(debounceTimerRef.current);
-        debounceTimerRef.current = null;
-      }
+      stops.forEach((stop) => stop());
+      if (timer) clearTimeout(timer);
     };
-  }, [areFilesNotificationsEnabled, polkadotAddress, oauthSession, refreshUnread]);
+  }, [areFilesNotificationsEnabled, polkadotAddress, userAddress, refreshUnread]);
 
   useEffect(() => {
     refreshEnabledTypes();

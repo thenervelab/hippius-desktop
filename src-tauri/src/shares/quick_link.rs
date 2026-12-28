@@ -4,7 +4,8 @@
 //! The Drive's Share dialog asks how long a link should live and whether it
 //! needs a password; a quick action cannot ask anything, so this command
 //! settles both the way the capture card's automatic link does: a public link
-//! that lasts until it is revoked. Before minting it looks for the file's live
+//! that expires after Settings' "Links expire after" choice, 30 days unless
+//! the user chose otherwise ([`link_ttl`]). Before minting it looks for the file's live
 //! link, by the same rule the Captures page uses to show one
 //! ([`link_belongs_to_file`]): one this device made for the file's path, or,
 //! for a capture, one made elsewhere (the web console, the browser extension,
@@ -84,8 +85,8 @@ pub fn pick_reusable_link(links: &[ExistingLink], now: DateTime<Utc>) -> Option<
 }
 
 /// Create link in Insights, when the capture's links could not be read: no
-/// link is made, since that is how a capture ends up with two public,
-/// never-expiring links and a second full upload.
+/// link is made, since that is how a capture ends up with two public links
+/// and a second full upload.
 pub const LINKS_UNREADABLE: &str = "Couldn't check whether this capture already has a link. Try again.";
 
 /// Copy link, when the file's links could not be read: nothing is made, for
@@ -253,8 +254,34 @@ async fn existing_links(state: &AppState, account_id: &str, folder_label: &str, 
         .collect())
 }
 
-/// Mint a public, never-expiring link through the Share dialog's funnels.
+/// How long a quick or capture link lasts when the user has not chosen
+/// (F-31): a link made without a question should not stay public forever.
+pub const DEFAULT_LINK_TTL: ShareTtl = ShareTtl::Days30;
+
+/// The lifetime of a quick or capture link: the user's saved choice
+/// (`CaptureOptions.link_expiry`, "never" included), else [`DEFAULT_LINK_TTL`].
+#[must_use]
+pub const fn link_ttl(choice: Option<ShareTtl>) -> ShareTtl {
+    match choice {
+        Some(ttl) => ttl,
+        None => DEFAULT_LINK_TTL,
+    }
+}
+
+/// [`link_ttl`] for the saved options. Options that cannot be read count as
+/// no choice, so the link gets the default rather than never expiring.
+pub async fn chosen_link_ttl(state: &AppState) -> ShareTtl {
+    let choice = match state.pool() {
+        Ok(pool) => crate::capture::bar::load_options(pool).await.ok().and_then(|o| o.link_expiry),
+        Err(_) => None,
+    };
+    link_ttl(choice)
+}
+
+/// Mint a public link through the Share dialog's funnels, lasting
+/// [`chosen_link_ttl`].
 async fn mint(state: &AppState, account_id: &str, folder_label: &str, relative_path: &str, file_id: Option<&str>) -> Result<ShareLink> {
+    let ttl = chosen_link_ttl(state).await;
     match file_id {
         Some(id) => {
             crate::shares::commands::create_remote_share_inner(
@@ -263,7 +290,7 @@ async fn mint(state: &AppState, account_id: &str, folder_label: &str, relative_p
                 folder_label,
                 relative_path,
                 id,
-                ShareTtl::Never,
+                ttl,
                 ShareChoice::Public,
                 None,
                 // The tray's one-click copy sends no chat preview: there is no
@@ -272,10 +299,7 @@ async fn mint(state: &AppState, account_id: &str, folder_label: &str, relative_p
             )
             .await
         }
-        None => {
-            crate::shares::commands::share_synced_file(state, account_id, folder_label, relative_path, ShareTtl::Never, ShareChoice::Public, None)
-                .await
-        }
+        None => crate::shares::commands::share_synced_file(state, account_id, folder_label, relative_path, ttl, ShareChoice::Public, None).await,
     }
 }
 
@@ -468,7 +492,7 @@ fn reused_capture_link(app: &AppHandle, link: &ExistingLink, url: String) -> Cap
 
 /// "Create link" in the Insights panel of a file that has no link yet (a
 /// screenshot or recording, or any other file):
-/// a public link that lasts until it is revoked, made through the same
+/// a public link that lasts [`chosen_link_ttl`], made through the same
 /// funnels as the tray's Copy link (so the storage gate, the share-origin
 /// row that matches it to the capture's row and the owner wrap all apply),
 /// then its switches, then its chat preview when Settings asks for one, as
@@ -478,7 +502,7 @@ fn reused_capture_link(app: &AppHandle, link: &ExistingLink, url: String) -> Cap
 /// because the listing it read was stale or failed. So the capture's links
 /// are looked up first: one this device can hand out is given again, and a
 /// lookup that fails makes nothing (`LINKS_UNREADABLE`), since a second
-/// public, never-expiring link and a second full upload is the cost of
+/// public link and a second full upload is the cost of
 /// guessing wrong.
 ///
 /// The switches are sent before this returns, unlike after other mints, so
@@ -916,5 +940,54 @@ mod tests {
         assert_eq!(copied, serde_json::json!({"status": "copied", "url": "https://x/#k=1", "reused": true}));
         let failed = serde_json::to_value(QuickLinkOutcome::Failed { message: "m".into() }).expect("json");
         assert_eq!(failed, serde_json::json!({"status": "failed", "message": "m"}));
+    }
+
+    /// F-31: a quick or capture link made with no choice saved lasts 30
+    /// days; a saved "never" stays never; any other saved choice is used.
+    /// Unreadable options count as no choice, never as "never".
+    #[tokio::test]
+    async fn a_link_lasts_30_days_unless_the_user_chose_otherwise() {
+        use crate::capture::bar::{CaptureOptions, save_options};
+
+        assert_eq!(link_ttl(None), ShareTtl::Days30);
+        let no_database = AppState::new();
+        assert_eq!(chosen_link_ttl(&no_database).await, ShareTtl::Days30);
+
+        let pool = sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .expect("pool");
+        crate::utils::schema::ensure_table_schema(&pool).await.expect("schema");
+        let state = AppState::new();
+        state.set_pool(pool.clone());
+        assert_eq!(chosen_link_ttl(&state).await, ShareTtl::Days30, "nothing saved");
+
+        for chosen in [ShareTtl::Never, ShareTtl::Days7, ShareTtl::Hours24] {
+            let options = CaptureOptions {
+                link_expiry: Some(chosen),
+                ..CaptureOptions::default()
+            };
+            save_options(&pool, options).await.expect("save");
+            assert_eq!(chosen_link_ttl(&state).await, chosen, "{chosen:?}");
+        }
+    }
+
+    /// Every mint of a quick or capture link takes its lifetime from
+    /// [`chosen_link_ttl`]; a hard-coded `Never` made every such link public
+    /// for good.
+    #[test]
+    fn every_quick_and_capture_mint_uses_the_chosen_lifetime() {
+        fn body<'a>(src: &'a str, start: &str) -> &'a str {
+            let from = src.find(start).expect(start);
+            let rest = &src[from..];
+            &rest[..rest.find("\n}\n").expect("end of fn")]
+        }
+        let quick = body(include_str!("quick_link.rs"), "async fn mint(");
+        let capture = body(include_str!("../capture/deliver.rs"), "pub async fn mint_reporting_link(");
+        for (name, src) in [("quick_link::mint", quick), ("deliver::mint_reporting_link", capture)] {
+            assert!(src.contains("chosen_link_ttl(state).await"), "{name} must read the chosen lifetime");
+            assert!(!src.contains("ShareTtl::"), "{name} must not hard-code a lifetime");
+        }
     }
 }

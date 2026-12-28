@@ -16,10 +16,12 @@
 // the enricher and the live snapshot subscription depend on.
 
 import { describe, it, expect, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom";
 
 import NameCell from "./NameCell";
+import { DriveRouteContext, type DriveRoute } from "@/components/page-sections/drive/driveRoute";
+import { CAPTURES_ROUTE } from "@/app/lib/routes";
 import type { FileFailureRecord } from "@/app/lib/types/fileFailure";
 
 // `next/link` reaches for the router context; replacing it with a plain
@@ -39,6 +41,8 @@ vi.mock("next/link", () => ({
     </a>
   ),
 }));
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
 // `useUrlParams` reads from `useSearchParams`/`usePathname` — both unavailable
 // in jsdom without a Next Router. The cell only uses the parameter values
@@ -69,6 +73,9 @@ vi.mock("@/components/page-sections/drive/CaptureInsightsButton", () => ({
     return null;
   },
 }));
+
+// Asks the server who the folder is shared with; not what these tests are about.
+vi.mock("@/components/page-sections/drive/FolderSharingMark", () => ({ default: () => null }));
 
 // The file-status badge subscribes to the sync snapshot. The hook's only
 // job here is to merge the live snapshot status with the static prop —
@@ -131,12 +138,24 @@ vi.mock("@/components/ui/MiddleTruncatedName", () => ({
   default: ({
     name,
     suffix,
+    action,
   }: {
     name: string;
     suffix?: React.ReactNode;
+    action?: { href?: string; onClick: (event: React.MouseEvent) => void };
   }) => (
     <span>
-      {name}
+      {action?.href ? (
+        <a href={action.href} onClick={action.onClick}>
+          {name}
+        </a>
+      ) : action ? (
+        <button type="button" onClick={action.onClick}>
+          {name}
+        </button>
+      ) : (
+        <span>{name}</span>
+      )}
       {suffix}
     </span>
   ),
@@ -268,83 +287,35 @@ describe("NameCell sync-status badge", () => {
   });
 });
 
-// The hover preview icon used to be an absolutely-positioned overlay in the
-// dialog triggers, which faded in directly on top of the Pending/Failed pill.
-// It now renders inline inside NameCell, strictly BEFORE the badge in DOM
-// order (i.e. to its left), so the two can never overlap.
-describe("NameCell hover preview icon", () => {
-  it("renders the icon in the trailing group, after the status badge, where it never moves the Insights pill", () => {
+// The name and its icon open the file; the rest of the row is for picking it.
+describe("NameCell's name", () => {
+  it("opens the file on one click, and leaves a click with a key held to the row", () => {
+    const onOpen = vi.fn();
+    const row = vi.fn();
     render(
-      <NameCell
-        {...baseProps}
-        isPreviewable
-        fileType="image"
-        syncStatus="pending"
-      />,
+      <div onClick={row}>
+        <NameCell {...baseProps} onOpen={onOpen} />
+      </div>,
     );
-
-    const icon = screen.getByTestId("hover-preview-icon");
-    const badge = screen.getByTestId("sync-status-pending");
-    // The trailing group ends the cell: the hover icon sits inside it, just
-    // before the Insights pill's slot, so the pills line up row to row.
-    expect(screen.getByTestId("name-cell-trailing")).toContainElement(icon);
-    expect(
-      badge.compareDocumentPosition(icon) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+    const name = screen.getByRole("button", { name: "photo.jpg" });
+    fireEvent.click(name, { metaKey: true });
+    fireEvent.click(name, { shiftKey: true });
+    expect(onOpen).not.toHaveBeenCalled();
+    expect(row).toHaveBeenCalledTimes(2);
+    fireEvent.click(name);
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    expect(row).toHaveBeenCalledTimes(2);
   });
 
-  it("renders no icon for files that don't open a preview", () => {
-    // The affordance is decided by the same classifier the row's trigger and
-    // the viewer use, so it is driven by the filename rather than the icon
-    // category: an archive has no renderer and must not look clickable.
-    render(
-      <NameCell
-        {...baseProps}
-        rawName="bundle.zip"
-        actualName="bundle.zip"
-        isPreviewable
-        fileType="archive"
-        syncStatus="pending"
-      />,
-    );
-
-    expect(
-      screen.queryByTestId("hover-preview-icon"),
-    ).not.toBeInTheDocument();
+  it("is plain text where there is nothing to open the file in", () => {
+    render(<NameCell {...baseProps} rawName="bundle.zip" actualName="bundle.zip" />);
+    expect(screen.queryByRole("button", { name: "bundle.zip" })).toBeNull();
+    expect(screen.getByText("bundle.zip")).toBeInTheDocument();
   });
 
-  it("renders the icon for the newly previewable document formats", () => {
-    // Adding a format must light up its row affordance automatically; before
-    // the classifier existed this gate carried its own hard-coded triple.
-    for (const name of ["contract.docx", "budget.xlsx", "deck.pptx", "notes.txt"]) {
-      const { unmount } = render(
-        <NameCell
-          {...baseProps}
-          rawName={name}
-          actualName={name}
-          isPreviewable
-          fileType="doc"
-          syncStatus="synced"
-        />,
-      );
-      expect(screen.getByTestId("hover-preview-icon")).toBeInTheDocument();
-      unmount();
-    }
-  });
-
-  it("renders no icon when previews are disabled (selection mode)", () => {
-    render(
-      <NameCell
-        {...baseProps}
-        isPreviewable={false}
-        fileType="image"
-        syncStatus="pending"
-      />,
-    );
-
-    expect(
-      screen.queryByTestId("hover-preview-icon"),
-    ).not.toBeInTheDocument();
+  it("is a link for a folder, to where it opens", () => {
+    render(<NameCell {...baseProps} rawName="Trips" actualName="Trips" isFolder />);
+    expect(screen.getByRole("link", { name: "Trips" }).getAttribute("href")).toMatch(/folderName=Trips/);
   });
 });
 
@@ -419,6 +390,34 @@ describe("NameCell failure lookup", () => {
       />,
     );
     expect(linkLookups).toContainEqual(["badge", "2026-10/Screenshot 2026-10-28 at 16.10.31.png"]);
-    expect(linkLookups).toContainEqual(["insights", "2026-10/Screenshot 2026-10-28 at 16.10.31.png"]);
+    // Off Captures there is no Insights icon at the row's end.
+    expect(linkLookups.some(([kind]) => kind === "insights")).toBe(false);
+  });
+
+  // On Captures the link and its Insights are two icons in one group at the
+  // cell's end, so the link is not drawn after the name as well.
+  it("draws a capture's link and Insights together at the row's end on Captures", () => {
+    linkLookups.length = 0;
+    render(
+      <DriveRouteContext.Provider value={{ basePath: CAPTURES_ROUTE, pinned: null } as unknown as DriveRoute}>
+        <NameCell
+          {...baseProps}
+          rawName="Screenshot 2026-10-28 at 16.10.31.png"
+          actualName="Screenshot 2026-10-28 at 16.10.31.png"
+          label="Hippius Captures"
+          parentSubFolderPath="2026-10"
+          syncStatus="synced"
+        />
+      </DriveRouteContext.Provider>,
+    );
+    const group = screen.getByTestId("capture-link-actions");
+    expect(screen.getByTestId("name-cell-trailing")).toContainElement(group);
+    // One badge per render, from the group only: none after the name.
+    const path = "2026-10/Screenshot 2026-10-28 at 16.10.31.png";
+    const badges = linkLookups.filter(([kind]) => kind === "badge");
+    const insights = linkLookups.filter(([kind]) => kind === "insights");
+    expect(badges.length).toBeGreaterThan(0);
+    expect(badges.length).toBe(insights.length);
+    expect([...badges, ...insights].every(([, p]) => p === path)).toBe(true);
   });
 });

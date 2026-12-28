@@ -236,4 +236,30 @@ describe("useDriveStatuses", () => {
 
     expect(store.get(driveStatusesAtom).size).toBe(1);
   });
+
+  // Rust can add, pause or remove a drive while the first read is under way.
+  it("keeps what the events said while the first read was on its way", async () => {
+    let answer: (entries: DriveStatusEntry[]) => void = () => {};
+    const { invoke } = await import("@tauri-apps/api/core");
+    vi.mocked(invoke).mockClear();
+    vi.mocked(invoke).mockReturnValueOnce(new Promise((resolve) => (answer = resolve as typeof answer)));
+    const entry = (label: string, kind: "active" | "paused") => ({
+      label,
+      folderName: label,
+      path: `/Users/me/${label}`,
+      status: { kind },
+    });
+
+    const { store } = renderWithStore();
+    await waitFor(() => expect(invoke).toHaveBeenCalled());
+    act(() => {
+      listenHandlers.get("hcfs_drive_status_changed")!({ payload: entry("docs", "paused") });
+      listenHandlers.get("hcfs_drive_removed")!({ payload: { label: "gone" } });
+    });
+    await act(async () => answer([entry("docs", "active"), entry("gone", "active"), entry("pics", "active")]));
+
+    const map = store.get(driveStatusesAtom);
+    expect([...map.keys()].sort()).toEqual(["docs", "pics"]);
+    expect(map.get("docs")?.status).toEqual({ kind: "paused" });
+  });
 });

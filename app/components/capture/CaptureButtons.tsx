@@ -102,27 +102,11 @@ const captureButton = cva(
   },
 );
 
-// Explicit colours: the shared DropdownMenuContent's base is `bg-popover`, a
-// token this theme does not define, so an unstyled menu has no background.
-export const CONTENT_CLASSES = cn(
-  "min-w-[15rem] max-w-[calc(100vw-2rem)] rounded-lg p-1.5",
-  "bg-white border border-grey-80",
-  "dark:bg-black-500 dark:border-black-300",
-  "shadow-[0px_12px_32px_8px_rgba(51,51,51,0.1)] dark:shadow-[0px_12px_32px_8px_rgba(0,0,0,0.3)]",
-);
-export const ITEM_CLASSES = cn(
-  "flex cursor-pointer items-center gap-2.5 rounded-md px-1.5 py-1.5 outline-none",
-  "font-geist text-[14px] font-medium tracking-[-0.4px]",
-  "text-grey-50 hover:bg-grey-90 hover:text-grey-10 focus:bg-grey-90 focus:text-grey-10",
-  "dark:text-grey-dark-200 dark:hover:bg-white/5 dark:hover:text-grey-light-100",
-  "dark:focus:bg-white/5 dark:focus:text-grey-light-100",
-);
-export const SEPARATOR_CLASSES = "my-1 h-px bg-grey-80 dark:bg-black-300";
+/** Room for the note under the items; the rest is the menu's own look. */
+export const CONTENT_CLASSES = "min-w-[15rem]";
 // A line of explanation inside a menu: wraps within the menu's width.
-export const NOTE_CLASSES = cn(
-  "max-w-[17rem] whitespace-normal px-1.5 pb-1 pt-0.5",
-  "font-geist text-[12px] leading-[16px] tracking-normal text-grey-50 dark:text-grey-dark-600",
-);
+export const NOTE_CLASSES =
+  "max-w-[17rem] whitespace-normal px-2.5 pb-1 pt-0.5 text-body-04 text-drive-text-muted";
 
 /** The Record glyph: a ring with a red dot, the way record reads everywhere. */
 export function RecordGlyph({ className }: { className?: string }) {
@@ -199,13 +183,13 @@ export default function CaptureButtons({ size = "regular", labels = "auto", clas
    */
   const systemPickerMenu = (name: string) => (
     <DropdownMenuContent align="start" aria-label={name} className={CONTENT_CLASSES}>
-      <DropdownMenuItem className={ITEM_CLASSES} onSelect={() => void startCapture("screenshot")}>
+      <DropdownMenuItem onSelect={() => void startCapture("screenshot")}>
         <Camera aria-hidden className="size-4 shrink-0" />
         {SYSTEM_PICKER_LABEL}
       </DropdownMenuItem>
       {surfaces?.systemPickerNote && <p className={NOTE_CLASSES}>{surfaces.systemPickerNote}</p>}
-      <DropdownMenuSeparator className={SEPARATOR_CLASSES} />
-      <DropdownMenuItem className={ITEM_CLASSES} onSelect={() => setDialog({ kind: "captureDrive" })}>
+      <DropdownMenuSeparator />
+      <DropdownMenuItem onSelect={() => setDialog({ kind: "captureDrive" })}>
         <Settings2 aria-hidden className="size-4 shrink-0" />
         {CHANGE_DRIVE_LABEL}
       </DropdownMenuItem>
@@ -220,20 +204,20 @@ export default function CaptureButtons({ size = "regular", labels = "auto", clas
         // The shortcut takes an area screenshot in one step, so its keys sit on that item.
         const keys = kind === "screenshot" && mode === "area" ? shortcut : [];
         return (
-          <DropdownMenuItem key={mode} className={ITEM_CLASSES} onSelect={() => void startCapture(kind, mode)}>
+          <DropdownMenuItem key={mode} onSelect={() => void startCapture(kind, mode)}>
             <ModeIcon aria-hidden className="size-4 shrink-0" />
             <span className="flex-1">{modeLabel(kind, mode)}</span>
             <ShortcutKeys keys={keys} className="ml-4" />
           </DropdownMenuItem>
         );
       })}
-      <DropdownMenuSeparator className={SEPARATOR_CLASSES} />
+      <DropdownMenuSeparator />
       {/* The bar on this kind, on its last mode: from here the bar can switch to anything. */}
-      <DropdownMenuItem className={ITEM_CLASSES} onSelect={() => void startCapture(kind)}>
+      <DropdownMenuItem onSelect={() => void startCapture(kind)}>
         <PanelBottom aria-hidden className="size-4 shrink-0" />
         {OPEN_BAR_LABEL}
       </DropdownMenuItem>
-      <DropdownMenuItem className={ITEM_CLASSES} onSelect={() => setDialog({ kind: "captureDrive" })}>
+      <DropdownMenuItem onSelect={() => setDialog({ kind: "captureDrive" })}>
         <Settings2 aria-hidden className="size-4 shrink-0" />
         {CHANGE_DRIVE_LABEL}
       </DropdownMenuItem>

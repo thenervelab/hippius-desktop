@@ -39,8 +39,8 @@ export function InsightsAvatar({
       className={cn(
         "inline-flex shrink-0 select-none items-center justify-center rounded-full font-semibold leading-none tracking-[0.02em]",
         SIZE[size],
-        avatar ? "text-white" : "bg-grey-90 text-grey-50 dark:bg-[#333] dark:text-grey-dark-600",
-        ring && "ring-2 ring-white dark:ring-[#1f1f1f]",
+        avatar ? "text-drive-on-accent" : "bg-drive-muted text-drive-text-muted",
+        ring && "ring-2 ring-drive-surface",
         className,
       )}
       style={avatar ? { backgroundColor: avatar.color } : undefined}

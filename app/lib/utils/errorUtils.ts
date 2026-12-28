@@ -49,12 +49,16 @@ export function isExpectedNoSessionError(e: unknown): boolean {
 
 /**
  * Error kinds whose Rust `message` is written as user-facing copy
- * (`AppError::SessionRejected`, `AppError::KeychainUnavailable` in
- * `src-tauri/src/error.rs`), so a screen can show it as is.
+ * (`AppError::SessionRejected`, `AppError::KeychainUnavailable`,
+ * `AppError::UntrustedPaymentLink`, `AppError::ServiceUnavailable` in
+ * `src-tauri/src/error.rs`), so a screen can show it as is. A kind added here must have a `#[error]` string that is
+ * a full sentence for the user, not a technical description.
  */
 const USER_COPY_KINDS: ReadonlySet<string> = new Set([
   "SessionRejected",
   "KeychainUnavailable",
+  "UntrustedPaymentLink",
+  "ServiceUnavailable",
 ]);
 
 /** Copy for any other failed load: no cause the user can act on. */
@@ -62,8 +66,9 @@ export const GENERIC_LOAD_FAILURE =
   "Couldn't load this right now. Try again later.";
 
 /**
- * True when the error names something the user can fix (sign in again,
- * unlock the keychain) and its Rust `message` says how. By `kind` only.
+ * True when the error names something the user can act on (sign in again,
+ * unlock the keychain, retry a refused payment page, check the connection)
+ * and its Rust `message` says so. By `kind` only.
  */
 export function hasUserFacingCopy(e: unknown): boolean {
   if (!e || typeof e !== "object") return false;
@@ -76,11 +81,31 @@ export function hasUserFacingCopy(e: unknown): boolean {
 }
 
 /**
+ * Rust's own message when the error carries user-facing copy, else
+ * `fallback` (the screen's generic sentence for its action). Chosen by the
+ * structured `kind` only, never by message text, so a raw API or transport
+ * error never reaches a toast.
+ */
+export function userFacingErrorOr(e: unknown, fallback: string): string {
+  return hasUserFacingCopy(e) ? errorMessage(e).trim() : fallback;
+}
+
+/**
  * The sentence an indexer-backed screen shows under its "Couldn't load …"
  * heading. Chosen by the structured `kind` only, never by message text.
  */
 export function loadFailureCopy(e: unknown): string {
-  return hasUserFacingCopy(e) ? errorMessage(e).trim() : GENERIC_LOAD_FAILURE;
+  return userFacingErrorOr(e, GENERIC_LOAD_FAILURE);
+}
+
+/**
+ * The line under a "Couldn't load …" heading that has its own Try again
+ * button: Rust's sentence when it names something the person can act on,
+ * else none. The generic "Try again later" beside a Try again button says
+ * the same thing twice, and "later" argues with the button.
+ */
+export function loadFailureDetail(e: unknown): string | null {
+  return hasUserFacingCopy(e) ? errorMessage(e).trim() : null;
 }
 
 /**

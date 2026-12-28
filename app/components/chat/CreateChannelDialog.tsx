@@ -3,24 +3,20 @@
 import { type FormEvent, useState } from "react";
 import { useAtom, useSetAtom } from "jotai";
 import type { MatrixClient } from "matrix-js-sdk";
-import { ArrowRight, Hash, Lock, Star } from "lucide-react";
+import { Hash, Lock, Star } from "lucide-react";
 import { toast } from "sonner";
 
 import { createChannelCategoryAtom, createChannelOpenAtom, rightPanelAtom, selectedRoomIdAtom } from "@/components/chat/chat-ui-atoms";
 import type { WorkspacesState } from "@/components/chat/hooks/useWorkspaces";
 import {
-  dialogContentClassName,
   dialogControlClassName,
   dialogHintClassName,
   dialogLabelClassName,
-  dialogPrimaryButtonClassName,
-  dialogSecondaryButtonClassName,
-  dialogTitleClassName,
   dialogToggleRowClassName,
 } from "@/components/chat/dialog-styles";
-import ToggleSwitch from "@/components/chat/ToggleSwitch";
+import ToggleSwitch from "@/components/ui/ToggleSwitch";
 import { Button } from "@/components/ui/button";
-import FramedDialog from "@/components/ui/FramedDialog";
+import Dialog from "@/components/ui/Dialog";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select/Select";
 import { createChannel, slugifyChannelName } from "@/lib/chat/rooms";
@@ -111,31 +107,32 @@ export default function CreateChannelDialog({ client, workspaces }: { client: Ma
   };
 
   return (
-    <FramedDialog
+    <Dialog
       open={open}
       onClose={close}
       title={active ? <span title={active.name}>Create a channel in {active.name}</span> : "Create a channel"}
-      icon={<Hash className="size-[17px] text-white" aria-hidden />}
-      maxWidth="max-w-[600px]"
-      contentClassName={dialogContentClassName}
-      titleClassName={dialogTitleClassName}
+      layer="gate"
+      size="lg"
     >
       {forbidden && active ? (
-        <div className="mt-4 font-geist">
-          <p role="status" className="rounded-md border border-grey-80 bg-grey-90/60 px-3 py-2.5 text-sm text-grey-30 dark:border-black-500 dark:bg-black-500/60 dark:text-grey-dark-200">
+        <div className="font-geist">
+          <p role="status" className="rounded-md border border-drive-border bg-drive-muted/60 px-3 py-2.5 text-sm text-drive-text-muted">
             Only admins and owners can add channels to {active.name}. Ask one of them to create it, or to make you an admin.
           </p>
-          <Button type="button" variant="default" size="default" className="mt-4 w-full" onClick={close}>
-            Close
-          </Button>
+          <div className="mt-4 flex justify-end">
+            <Button type="button" variant="secondary" size="xs" onClick={close}>
+              Close
+            </Button>
+          </div>
         </div>
       ) : (
-      <form onSubmit={submit} className="mt-4 flex flex-col gap-4 font-geist">
+      <form onSubmit={submit} className="flex flex-col gap-4 font-geist">
         <div>
           <label htmlFor="chat-new-channel-name" className={dialogLabelClassName}>
             Name
           </label>
           <Input
+            fieldSize="dialog"
             id="chat-new-channel-name"
             autoFocus
             value={name}
@@ -143,9 +140,9 @@ export default function CreateChannelDialog({ client, workspaces }: { client: Ma
             placeholder="e.g. product-design"
             maxLength={80}
             wrapperClassName={dialogControlClassName}
-            startAdornment={<Hash className="size-4 text-grey-60 dark:text-grey-dark-700" aria-hidden />}
+            startAdornment={<Hash className="size-4 text-drive-text-muted" aria-hidden />}
           />
-          <p className={cn(dialogHintClassName, duplicate && "text-error-50 dark:text-error-40")}>
+          <p className={cn(dialogHintClassName, duplicate && "text-drive-danger")}>
             {duplicate
               ? `#${slug} already exists in this workspace.`
               : slug
@@ -158,9 +155,10 @@ export default function CreateChannelDialog({ client, workspaces }: { client: Ma
 
         <div>
           <label htmlFor="chat-new-channel-topic" className={dialogLabelClassName}>
-            Topic <span className="font-normal text-grey-60 dark:text-grey-dark-700">(optional)</span>
+            Topic <span className="font-normal text-drive-text-muted">(optional)</span>
           </label>
           <Input
+            fieldSize="dialog"
             id="chat-new-channel-topic"
             value={topic}
             onChange={(e) => setTopic(e.target.value)}
@@ -189,10 +187,10 @@ export default function CreateChannelDialog({ client, workspaces }: { client: Ma
         {active ? (
           <div className={dialogToggleRowClassName}>
             <div className="min-w-0">
-              <p className="flex items-center gap-1.5 text-sm font-medium text-grey-10 dark:text-grey-light-100">
+              <p className="flex items-center gap-1.5 text-sm font-medium text-drive-text">
                 <Star className="size-3.5" aria-hidden /> Default channel
               </p>
-              <p className="mt-0.5 text-xs text-grey-60 dark:text-grey-dark-700">
+              <p className="mt-0.5 text-xs text-drive-text-muted">
                 {toggle ? "New members are added to this channel when they join." : "Members join it themselves from the channel list."}
               </p>
             </div>
@@ -201,10 +199,10 @@ export default function CreateChannelDialog({ client, workspaces }: { client: Ma
         ) : (
           <div className={dialogToggleRowClassName}>
             <div className="min-w-0">
-              <p className="flex items-center gap-1.5 text-sm font-medium text-grey-10 dark:text-grey-light-100">
+              <p className="flex items-center gap-1.5 text-sm font-medium text-drive-text">
                 <Lock className="size-3.5" aria-hidden /> Make private
               </p>
-              <p className="mt-0.5 text-xs text-grey-60 dark:text-grey-dark-700">
+              <p className="mt-0.5 text-xs text-drive-text-muted">
                 {toggle
                   ? "Only invited people can find and join. Messages are end-to-end encrypted."
                   : "Anyone in your team can find and join this channel."}
@@ -214,24 +212,16 @@ export default function CreateChannelDialog({ client, workspaces }: { client: Ma
           </div>
         )}
 
-        <div className="space-y-3 pt-1">
-          <Button
-            type="submit"
-            variant="primary"
-            size="auto"
-            className={dialogPrimaryButtonClassName}
-            disabled={!canSubmit}
-            loading={submitting}
-          >
-            <span>Create channel</span>
-            {!submitting ? <ArrowRight className="size-[18px]" strokeWidth={2} aria-hidden /> : null}
-          </Button>
-          <Button type="button" size="auto" onClick={close} disabled={submitting} className={dialogSecondaryButtonClassName}>
+        <div className="flex items-center justify-end gap-2.5">
+          <Button type="button" variant="secondary" size="xs" onClick={close} disabled={submitting}>
             Cancel
+          </Button>
+          <Button type="submit" variant="primary" size="xs" disabled={!canSubmit} loading={submitting}>
+            Create channel
           </Button>
         </div>
       </form>
       )}
-    </FramedDialog>
+    </Dialog>
   );
 }

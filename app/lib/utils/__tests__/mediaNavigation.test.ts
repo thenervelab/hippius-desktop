@@ -26,6 +26,13 @@ const sheet = f({ name: "budget.XLSX", source: "/Users/me/Hippius/budget.XLSX" }
 const legacyDoc = f({ name: "old.doc", source: "/Users/me/Hippius/old.doc" });
 
 describe("isViewableFile / getViewableFiles", () => {
+  it("counts an open file with no preview in, so the arrows lead away from it", () => {
+    const files = [localImg, archive, cloudImg];
+    expect(getViewableFiles(files, undefined, archive)).toEqual(files);
+    expect(getNextViewableFile(archive, files)).toBe(cloudImg);
+    expect(getPrevViewableFile(archive, files)).toBe(localImg);
+  });
+
   it("treats a cloud-only image (no local source) as viewable by default", () => {
     // The gallery must include server/other-device files so their thumbnails
     // can render — the regression this fix targets.

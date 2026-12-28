@@ -3,15 +3,12 @@
 import { useCallback } from "react";
 import { useAtom } from "jotai";
 import { useRouter } from "next/navigation";
-import { Video } from "lucide-react";
 
-import { FramedDialog } from "@/components/ui/FramedDialog";
+import Dialog from "@/components/ui/Dialog";
 import { Button } from "@/components/ui/button";
 import { captureDialogAtom } from "@/app/lib/capture/captureFlow";
 import { RECORDING_LIMIT_BODY, RECORDING_LIMIT_TITLE } from "@/app/lib/capture/recordingLimit";
 import { BILLING_ROUTE, CAPTURES_ROUTE } from "@/app/lib/routes";
-
-const BUTTON = "h-[44px] min-w-[8rem] flex-1 rounded-[6px] text-sm font-medium";
 
 /**
  * A Record start refused because the free plan's recordings are used up
@@ -33,21 +30,24 @@ export default function RecordingLimitDialog() {
   };
 
   return (
-    <FramedDialog open={open} onClose={close} title={RECORDING_LIMIT_TITLE} icon={<Video className="size-4 text-white" />}>
-      <div className="flex flex-col gap-5">
-        <p className="text-sm text-grey-50 dark:text-grey-dark-600">{RECORDING_LIMIT_BODY}</p>
-        <div className="flex flex-wrap gap-3">
-          <Button variant="primary" size="auto" onClick={() => go(BILLING_ROUTE)} className={BUTTON}>
-            Upgrade
-          </Button>
-          <Button variant="defaultStable" size="auto" onClick={() => go(CAPTURES_ROUTE)} className={BUTTON}>
-            Open Captures
-          </Button>
-          <Button variant="defaultStable" size="auto" onClick={close} className={BUTTON}>
+    <Dialog
+      open={open}
+      onClose={close}
+      title={RECORDING_LIMIT_TITLE}
+      description={RECORDING_LIMIT_BODY}
+      footer={
+        <>
+          <Button variant="secondary" size="xs" onClick={close}>
             Not now
           </Button>
-        </div>
-      </div>
-    </FramedDialog>
+          <Button variant="secondary" size="xs" onClick={() => go(CAPTURES_ROUTE)}>
+            Open Captures
+          </Button>
+          <Button variant="primary" size="xs" onClick={() => go(BILLING_ROUTE)}>
+            Upgrade
+          </Button>
+        </>
+      }
+    />
   );
 }

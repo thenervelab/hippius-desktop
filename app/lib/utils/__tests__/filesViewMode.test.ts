@@ -1,10 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   filterCriteriaAreActive,
-  isDriveFolderListView,
   isNestedFolderView,
   shouldHintSearchTermTooShort,
-  shouldRunInMemoryFilter,
   shouldUseDriveScopedSearch,
   shouldUseRecursiveSearch,
 } from "@/lib/utils/filesViewMode";
@@ -30,31 +28,6 @@ describe("filesViewMode", () => {
       shouldUseRecursiveSearch({
         hasActiveSearchOrFilter: true,
         recursiveSearchLabel: "docs",
-        isRecentFiles: false,
-      }),
-    ).toBe(true);
-    expect(
-      shouldRunInMemoryFilter({
-        hasActiveSearchOrFilter: true,
-        recursiveSearchLabel: "docs",
-        isRecentFiles: false,
-      }),
-    ).toBe(false);
-  });
-
-  it("does not use recursive search on recent files", () => {
-    expect(
-      shouldUseRecursiveSearch({
-        hasActiveSearchOrFilter: true,
-        recursiveSearchLabel: "docs",
-        isRecentFiles: true,
-      }),
-    ).toBe(false);
-    expect(
-      shouldRunInMemoryFilter({
-        hasActiveSearchOrFilter: true,
-        recursiveSearchLabel: "docs",
-        isRecentFiles: true,
       }),
     ).toBe(true);
   });
@@ -64,7 +37,6 @@ describe("filesViewMode", () => {
       shouldUseRecursiveSearch({
         hasActiveSearchOrFilter: true,
         recursiveSearchLabel: null,
-        isRecentFiles: false,
       }),
     ).toBe(false);
   });
@@ -75,7 +47,6 @@ describe("shouldUseDriveScopedSearch", () => {
     hasActiveSearchOrFilter: true,
     isRemoteView: true,
     remoteLabel: "Camera Uploads",
-    isRecentFiles: false,
   };
 
   // The recursive search walks local disk, which a browsed drive has none
@@ -123,10 +94,6 @@ describe("shouldUseDriveScopedSearch", () => {
   // would silently return the whole account.
   it("does not fire without a drive to scope to", () => {
     expect(shouldUseDriveScopedSearch({ ...base, remoteLabel: null })).toBe(false);
-  });
-
-  it("never fires on Recent Files, which is not one drive", () => {
-    expect(shouldUseDriveScopedSearch({ ...base, isRecentFiles: true })).toBe(false);
   });
 });
 
@@ -194,37 +161,5 @@ describe("isNestedFolderView", () => {
       isNestedFolderView({ folderName: null, subFolderPath: "Documents" }),
     ).toBe(false);
     expect(isNestedFolderView({ folderName: "", subFolderPath: "" })).toBe(false);
-  });
-});
-
-describe("isDriveFolderListView", () => {
-  const view = (over: Partial<Parameters<typeof isDriveFolderListView>[0]> = {}) =>
-    isDriveFolderListView({
-      isOnLocalView: true,
-      isNested: false,
-      isRecentFiles: false,
-      ...over,
-    });
-
-  it("is the drive root, where the plan card belongs", () => {
-    expect(view()).toBe(true);
-  });
-
-  // The regression this exists for. Opening a synced drive from the folder
-  // list clears `isOnLocalView` and changes no URL, so a check that only
-  // looked for nested URL params reported the folder list while the drive's
-  // contents were on screen, and the plan card stayed up one level in.
-  it("is false inside a drive, even though the URL never changed", () => {
-    expect(view({ isOnLocalView: false, isNested: false })).toBe(false);
-  });
-
-  // A link opened straight into a subfolder arrives with `isOnLocalView`
-  // still at its initial true, so the nested flag has to be consulted too.
-  it("is false for a link opened straight into a subfolder", () => {
-    expect(view({ isOnLocalView: true, isNested: true })).toBe(false);
-  });
-
-  it("is false on Recent Files, which is a listing rather than the root", () => {
-    expect(view({ isRecentFiles: true })).toBe(false);
   });
 });

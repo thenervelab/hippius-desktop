@@ -1,21 +1,12 @@
 "use client";
 
-import { listen } from "@tauri-apps/api/event";
 import { useEffect } from "react";
 import { toast } from "sonner";
+import { onTauriEvent } from "@/app/lib/utils/tauriListeners";
 
 /**
- * Stable Sonner toast ID. The IPC call sites
- * (`useFilesUpload/index.ts` and
- * `app/components/page-sections/drive/upload-files-flow/index.tsx`)
- * SHOW the loading toast with this ID; this hook is responsible for
- * DISMISSING it when Rust signals the sync cycle has actually started
- * (i.e. the upload-processing window is over).
- *
- * Sharing one ID across "show" and "dismiss" sites prevents the
- * stacked-toasts UX bug where a separate "Processing N files…" toast
- * would briefly appear alongside the IPC site's "Adding codex.dmg…"
- * toast.
+ * The id of the "Adding ..." toast. The upload code shows it, with the file
+ * names it knows; this hook takes it away. One id, so there is one toast.
  */
 export const UPLOAD_PROCESSING_TOAST_ID = "hcfs-upload-processing";
 
@@ -25,41 +16,17 @@ interface UploadProcessingPayload {
 }
 
 /**
- * Listens to `hcfs_upload_processing` and dismisses the IPC-site
- * loading toast (`UPLOAD_PROCESSING_TOAST_ID`) when Rust signals
- * `active: false` — i.e. the sync cycle for the user's upload has
- * begun and the bottom-right widget now has real per-file data.
- *
- * No business logic — Rust owns lifecycle. This hook is a pure
- * dismiss-on-event adapter. We deliberately do NOT show a toast on
- * `active: true` — that's the IPC call site's job (it has the
- * filename / batch count for the toast text).
+ * Takes the "Adding ..." toast away once Rust says the sync cycle for the
+ * upload has started, when the sync widget has the files to show.
  */
 export function useUploadProcessing() {
   useEffect(() => {
-    let cancelled = false;
-    let unsub: (() => void) | undefined;
-
-    listen<UploadProcessingPayload>("hcfs_upload_processing", (e) => {
-      if (cancelled) return;
-      if (!e.payload.active) {
-        toast.dismiss(UPLOAD_PROCESSING_TOAST_ID);
-      }
-    })
-      .then((u) => {
-        if (cancelled) {
-          u();
-        } else {
-          unsub = u;
-        }
-      })
-      .catch(() => {});
-
+    const stop = onTauriEvent<UploadProcessingPayload>("hcfs_upload_processing", (e) => {
+      if (!e.payload.active) toast.dismiss(UPLOAD_PROCESSING_TOAST_ID);
+    });
     return () => {
-      cancelled = true;
-      unsub?.();
-      // Belt-and-suspenders: dismiss on unmount so a stuck toast
-      // can't survive a hot reload during dev or auth-driven re-render.
+      stop();
+      // Nobody would be left to take it away.
       toast.dismiss(UPLOAD_PROCESSING_TOAST_ID);
     };
   }, []);

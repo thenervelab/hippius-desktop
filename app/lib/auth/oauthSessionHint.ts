@@ -16,8 +16,7 @@ export type OAuthSessionHint = Omit<OAuthSession, "token">;
  * localStorage copy is only a *hint* — it lets `/auth/callback` and
  * `DeepLinkListener` answer "is someone signed in?" synchronously, before
  * the `restore_session` IPC resolves. Neither reads the token, and keeping
- * a live 30-day bearer token in Web Storage is exactly what OWASP warns
- * against (audit S-4).
+ * a live bearer token in Web Storage is exactly what OWASP warns against.
  */
 export function toOAuthSessionHint(session: OAuthSession): OAuthSessionHint {
   // Deliberately an allowlist rather than `{...session}` minus `token`: a
@@ -34,6 +33,21 @@ export function toOAuthSessionHint(session: OAuthSession): OAuthSessionHint {
     expiresAt: session.expiresAt,
     isNew: session.isNew,
   };
+}
+
+/**
+ * What the hint says about the browser sign-in on this computer. `expired`
+ * also covers an entry whose date cannot be read.
+ */
+export function oauthSessionHintState(
+  nowMs: number = Date.now(),
+): "none" | "live" | "expired" {
+  if (typeof window === "undefined") return "none";
+  const expiry = localStorage.getItem(OAUTH_SESSION_EXPIRY_KEY);
+  if (!expiry || !localStorage.getItem(OAUTH_SESSION_KEY)) return "none";
+  // Epoch milliseconds or an ISO date, depending on the build that wrote it.
+  const expiresAtMs = Number.isNaN(Number(expiry)) ? Date.parse(expiry) : Number(expiry);
+  return nowMs < expiresAtMs ? "live" : "expired";
 }
 
 /** Persist the token-free hint for the synchronous boot checks. */
@@ -53,7 +67,7 @@ export function clearOAuthSessionHint(): void {
 }
 
 /**
- * Remove a bearer token written by a pre-S-4 build.
+ * Remove a bearer token an older build wrote into the entry.
  *
  * Ignoring the legacy value is not enough — it was already written to
  * disk, so it has to be actively deleted. Runs on every boot; rewrites the

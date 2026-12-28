@@ -1,11 +1,12 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, act } from "@testing-library/react";
+import { afterEach, describe, it, expect, vi, beforeEach } from "vitest";
+import { render, act, fireEvent } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { Provider, createStore, type WritableAtom } from "jotai";
 import SyncStatusHandler from "../SyncStatusHandler";
 import { snapshotAtom } from "@/lib/hooks/useSyncSnapshot";
-import { makeSnapshot } from "@/lib/test-utils/syncSnapshotFactory";
-import { EMPTY_SNAPSHOT, type SyncSnapshot } from "@/lib/types/syncSnapshot";
+import { makeFileProgress, makeSnapshot } from "@/lib/test-utils/syncSnapshotFactory";
+import { EMPTY_SNAPSHOT, type FileProgress, type SyncSnapshot } from "@/lib/types/syncSnapshot";
+import { SETTLED_HIDE_MS } from "../useSyncPanelVisibility";
 
 // ── Tauri mocks ─────────────────────────────────────────────────────
 //
@@ -37,26 +38,18 @@ vi.mock("@tauri-apps/api/event", () => ({
 // `snapshot.widgetVisible`. We surface intent fields as data attributes
 // so we can pin that the handler hands the new optional fields to the
 // dialog without reading or mutating them — they should pass straight
-// through. `data-minimized` lets us assert the collapse/expand wiring
-// (✕ → minimize, ring click → expand) without depending on the real
-// SyncStatusMini visuals. Rendering of the actual "X of Y" line is
-// verified directly against SyncStatusDialog in `SyncStatusDialog.test.tsx`.
-const mockOnClose = vi.fn();
-const mockOnExpand = vi.fn();
+// through. Rendering of the actual "X of Y" line is verified directly against SyncStatusDialog in `SyncStatusDialog.test.tsx`.
+const listClosed = vi.hoisted(() => ({ call: () => {} }));
 vi.mock("../SyncStatusDialog", () => ({
-  default: ({ snapshot, open, minimized, onClose, onExpand }: {
+  default: ({ snapshot, open, onListClosed }: {
     snapshot: SyncSnapshot;
     open: boolean;
-    minimized?: boolean;
-    onClose: () => void;
-    onExpand?: () => void;
+    onListClosed: () => void;
   }) => {
-    mockOnClose.mockImplementation(onClose);
-    mockOnExpand.mockImplementation(onExpand ?? (() => {}));
+    listClosed.call = onListClosed;
     return open ? (
       <div
         data-testid="sync-widget"
-        data-minimized={String(Boolean(minimized))}
         data-started-at={snapshot.startedAt}
         data-intent-active={String(snapshot.intentActive ?? "undefined")}
         data-intent-total-bytes={String(snapshot.intentTotalBytes ?? "undefined")}
@@ -289,69 +282,96 @@ describe("SyncStatusHandler – projection of widgetVisible", () => {
   });
 });
 
-describe("SyncStatusHandler – user actions", () => {
+describe("SyncStatusHandler – leaving by itself", () => {
+  const file = (status: FileProgress["status"], over: Partial<FileProgress> = {}) =>
+    makeFileProgress("a.txt", { status, totalBytes: 10, ...over });
+  const done = (over: Partial<SyncSnapshot> = {}) =>
+    makeSnapshot([file("completed", { progressPercent: 100 })], {
+      startedAt: 1000,
+      isActive: false,
+      widgetVisible: true,
+      widgetState: "completed",
+      statusVariant: "success",
+      effectiveInProgress: false,
+      effectiveCompleted: true,
+      ...over,
+    });
+  const failed = (over: Partial<SyncSnapshot> = {}) =>
+    done({ files: [file("error")], completedFiles: 0, failedFiles: 1, statusVariant: "error", ...over });
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    listenHandlers.clear();
+    invokeCalls.length = 0;
+  });
+  afterEach(() => vi.useRealTimers());
+
+  function mount(snapshot: SyncSnapshot) {
+    const store = createTestStore([[snapshotAtom, snapshot]]);
+    const { queryByTestId } = render(<Provider store={store}><SyncStatusHandler /></Provider>);
+    return {
+      panel: () => queryByTestId("sync-widget"),
+      push: (next: SyncSnapshot) => act(() => store.set(snapshotAtom, next)),
+      wait: (ms: number) => act(() => vi.advanceTimersByTime(ms)),
+    };
+  }
+
+  it("goes a few seconds after everything is synced, without telling Rust to forget it", () => {
+    const { panel, wait } = mount(done());
+    wait(SETTLED_HIDE_MS - 1);
+    expect(panel()).toBeInTheDocument();
+    wait(1);
+    expect(panel()).toBeNull();
+    // The tray and the bell still read the same snapshot.
+    expect(invokeCalls.map((call) => call.cmd)).not.toContain("sp_dismiss_sync_widget");
+  });
+
+  it.each<[string, Partial<SyncSnapshot>]>([
+    ["a file is waiting", { files: [file("completed"), file("pending", { path: "/b" })] }],
+    ["a file is moving", { files: [file("inProgress")], effectiveInProgress: true, effectiveCompleted: false }],
+    ["the next try is coming", { retryInSecs: 30 }],
+    ["the next sync is being prepared", { widgetState: "preparing" }],
+  ])("stays while %s", (_case, over) => {
+    const { panel, wait } = mount(done(over));
+    wait(SETTLED_HIDE_MS * 10);
+    expect(panel()).toBeInTheDocument();
+  });
+
+  it("keeps a failure until its list has been opened and closed", () => {
+    const { panel, wait } = mount(failed());
+    wait(SETTLED_HIDE_MS * 10);
+    expect(panel()).toBeInTheDocument();
+    act(() => listClosed.call());
+    wait(SETTLED_HIDE_MS);
+    expect(panel()).toBeNull();
+  });
+
+  it("stays while the pointer is on it", () => {
+    const { panel, wait } = mount(done());
+    fireEvent.pointerOver(panel()!);
+    wait(SETTLED_HIDE_MS * 2);
+    expect(panel()).toBeInTheDocument();
+    fireEvent.pointerOut(panel()!);
+    wait(SETTLED_HIDE_MS);
+    expect(panel()).toBeNull();
+  });
+
+  it("comes back with the next sync, not with an empty cycle", () => {
+    const { panel, push, wait } = mount(done());
+    wait(SETTLED_HIDE_MS);
+    expect(panel()).toBeNull();
+    push(makeSnapshot([], { startedAt: 2000, isActive: true, widgetVisible: true, widgetState: "completed" }));
+    expect(panel()).toBeNull();
+    push(done({ startedAt: 3000, isActive: true, files: [file("inProgress")], effectiveInProgress: true, effectiveCompleted: false, widgetState: "active" }));
+    expect(panel()).toBeInTheDocument();
+  });
+});
+
+describe("SyncStatusHandler – a stopped sync", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     listenHandlers.clear();
     invokeCalls.length = 0;
-  });
-
-  it("minimizes (not dismisses) the widget when the user clicks ✕", () => {
-    // The ✕ now collapses the widget into its compact ring instead of telling
-    // Rust to hide it. It must NOT call sp_dismiss_sync_widget, and the widget
-    // must stay rendered — just in minimized form.
-    const store = createTestStore([[snapshotAtom, visibleSnapshot()]]);
-
-    const { queryByTestId } = render(
-      <Provider store={store}><SyncStatusHandler /></Provider>,
-    );
-    expect(queryByTestId("sync-widget")?.dataset.minimized).toBe("false");
-
-    act(() => { mockOnClose(); });
-
-    const widget = queryByTestId("sync-widget");
-    expect(widget).toBeInTheDocument();
-    expect(widget?.dataset.minimized).toBe("true");
-    expect(invokeCalls).not.toContainEqual({
-      cmd: "sp_dismiss_sync_widget",
-      args: undefined,
-    });
-  });
-
-  it("restores the full widget when the user clicks the minimized ring", () => {
-    const store = createTestStore([[snapshotAtom, visibleSnapshot()]]);
-
-    const { queryByTestId } = render(
-      <Provider store={store}><SyncStatusHandler /></Provider>,
-    );
-
-    act(() => { mockOnClose(); });
-    expect(queryByTestId("sync-widget")?.dataset.minimized).toBe("true");
-
-    act(() => { mockOnExpand(); });
-    expect(queryByTestId("sync-widget")?.dataset.minimized).toBe("false");
-  });
-
-  it("re-opens the full widget when a new sync session starts", () => {
-    // A prior minimize must not permanently shrink every future sync: when
-    // Rust publishes a snapshot with a new startedAt, the widget pops back to
-    // full (mirrors the old dismiss→reappear behavior).
-    const store = createTestStore([
-      [snapshotAtom, visibleSnapshot({ startedAt: 1000 })],
-    ]);
-
-    const { queryByTestId } = render(
-      <Provider store={store}><SyncStatusHandler /></Provider>,
-    );
-
-    act(() => { mockOnClose(); });
-    expect(queryByTestId("sync-widget")?.dataset.minimized).toBe("true");
-
-    act(() => {
-      store.set(snapshotAtom, visibleSnapshot({ startedAt: 2000, widgetState: "active" }));
-    });
-
-    expect(queryByTestId("sync-widget")?.dataset.minimized).toBe("false");
   });
 
   it("invokes sp_dismiss_sync_widget on hcfs_sync_stopped event", async () => {

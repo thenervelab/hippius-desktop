@@ -109,6 +109,72 @@ async fn refuse_unconfirmed_overwrite(dest: &Path, name: &str, overwrite: bool) 
     }
 }
 
+/// Why a picked symlink is not added. A copy would follow the link and put
+/// the bytes of whatever it points at into the drive, a file the person did
+/// not pick; folder uploads already skip links for the same reason.
+fn symlink_refused_message(name: &str) -> String {
+    format!("\"{name}\" is a shortcut to another file, so it wasn't added. Add the file it points to instead.")
+}
+
+/// The folder counterpart of [`symlink_refused_message`]: copying through a
+/// linked folder would upload everything under its target, which can sit
+/// anywhere on disk (F-24).
+fn symlinked_folder_refused_message(name: &str) -> String {
+    format!("\"{name}\" is a shortcut to another folder, so it wasn't added. Add the folder it points to instead.")
+}
+
+/// `path` with trailing separators and `.` parts folded away, for an lstat
+/// that must not follow a link. The OS resolves a link spelled `Photos/` or
+/// `Photos/.` before `lstat` sees it, so a link picked that way would read
+/// as a plain folder; `Path::components` drops both, and is also how
+/// `file_name` and the copy name the pick.
+fn link_probe_path(path: &Path) -> PathBuf {
+    path.components().collect()
+}
+
+/// Refuse a picked path that is itself a symlink (or, on Windows, a
+/// junction: std reports both as `is_symlink`). Every add path calls this on
+/// what the person picked, before sizing or copying, so no link is ever
+/// followed out of the picked location. Links INSIDE a picked folder are
+/// skipped by the walkers and by hcfs `copy_dir_recursive`, never followed.
+///
+/// The wording follows the link's target: a folder link says "folder", a file
+/// or dangling link says "file". `symlink_metadata` does not follow the link;
+/// a stat failure is left for the copy to report in its own words.
+pub(in crate::sync) async fn refuse_picked_link(source: &Path) -> Result<()> {
+    match tokio::fs::symlink_metadata(link_probe_path(source)).await {
+        Ok(meta) if meta.file_type().is_symlink() => {
+            let name = source
+                .file_name()
+                .map_or_else(|| source.to_string_lossy().into_owned(), |n| n.to_string_lossy().into_owned());
+            let points_at_folder = tokio::fs::metadata(source).await.is_ok_and(|m| m.is_dir());
+            let message = if points_at_folder {
+                symlinked_folder_refused_message(&name)
+            } else {
+                symlink_refused_message(&name)
+            };
+            Err(crate::error::AppError::Validation(message))
+        }
+        _ => Ok(()),
+    }
+}
+
+/// The byte size `add_file` gates on: the picked file itself, never a
+/// symlink's target. A symlink is refused here, before the gate, so the
+/// quota pre-flight never sees a size the upload would not carry. A stat
+/// failure sizes as 0 (see `add_file`).
+async fn picked_file_upload_bytes(file_path: &str) -> Result<u64> {
+    let path = Path::new(file_path);
+    refuse_picked_link(path).await?;
+    match tokio::fs::symlink_metadata(path).await {
+        Ok(meta) => Ok(meta.len()),
+        Err(e) => {
+            warn!(file = %file_path, error = %e, "could not size file for credit gate; falling back to legacy >0 floor");
+            Ok(0)
+        }
+    }
+}
+
 async fn add_file_internal(canonical_parent: &Path, file_path: &str, overwrite: bool) -> Result<String> {
     let source = Path::new(file_path);
     let name = source
@@ -127,6 +193,7 @@ async fn add_file_internal(canonical_parent: &Path, file_path: &str, overwrite: 
         return Err(crate::error::AppError::Validation("Path escapes sync folder".into()));
     }
 
+    refuse_picked_link(source).await?;
     refuse_unconfirmed_overwrite(&canonical_dest, &name, overwrite).await?;
 
     // Stage then rename, rather than writing the destination directly.
@@ -213,10 +280,14 @@ async fn resolve_safe_subfolder(sync_root: &Path, sub: &str) -> Result<PathBuf> 
 }
 
 /// Add file to sync folder (Drive auto-syncs)
+///
+/// The three add commands are generic over the runtime only so
+/// `tests/picked_links_journey.rs` can run them, body and all, under
+/// tauri's mock runtime; the app registers them for `Wry` as before.
 #[tauri::command]
-pub async fn add_file(
+pub async fn add_file<R: tauri::Runtime>(
     state: tauri::State<'_, crate::app_state::AppState>,
-    app: tauri::AppHandle,
+    app: tauri::AppHandle<R>,
     sync_path: String,
     file_path: String,
     overwrite: Option<bool>,
@@ -241,14 +312,8 @@ pub async fn add_file(
     // A stat failure falls back to bytes=0, which collapses the byte-priced
     // credit gate to the legacy `> 0` floor (intentional — see above). Log it
     // so the under-pricing is observable instead of silent; the server 402
-    // path remains the real backstop.
-    let bytes = match tokio::fs::metadata(Path::new(&file_path)).await {
-        Ok(m) => m.len(),
-        Err(e) => {
-            warn!(file = %file_path, error = %e, "could not size file for credit gate; falling back to legacy >0 floor");
-            0
-        }
-    };
+    // path remains the real backstop. A symlink is refused before the gate.
+    let bytes = picked_file_upload_bytes(&file_path).await?;
     // A drive shared WITH this account is paid for by its owner, so the gate
     // names it; see `member_drive_for_sync_path`.
     let drive = crate::billing::eligibility::member_drive_for_sync_path(&state, &account_id, &sync_path).await;
@@ -326,8 +391,8 @@ pub struct AddFolderResult {
 
 /// Add folder to sync folder
 #[tauri::command]
-pub async fn add_folder(
-    app: AppHandle,
+pub async fn add_folder<R: tauri::Runtime>(
+    app: AppHandle<R>,
     state: tauri::State<'_, crate::app_state::AppState>,
     sync_path: String,
     folder_path: String,
@@ -343,6 +408,9 @@ pub async fn add_folder(
     let pool = state.pool()?;
     let owner = crate::auth::account_key::account_key(&account_id);
     super::resolve::require_registered_sync_path(pool, &owner, &sync_path).await?;
+    // A picked folder that is a link is refused before the walk below, which
+    // would otherwise size the link's target for the gate.
+    refuse_picked_link(Path::new(&folder_path)).await?;
     // One walk of the source tree for BOTH the credit-gate byte total and the
     // banner file count (previously two separate full traversals). The byte
     // total is a best-effort lower bound on permission-denied subdirs, which
@@ -430,6 +498,8 @@ async fn add_folder_with_app_inner(sync_path: &str, folder_path: &str, subfolder
     if name.contains('/') || name.contains('\\') || name == ".." || name == "." {
         return Err(crate::error::AppError::Validation("Invalid folder name".into()));
     }
+
+    refuse_picked_link(source).await?;
 
     // Resolve target directory (with optional subfolder)
     let sync_root = Path::new(sync_path);
@@ -674,7 +744,8 @@ fn compute_startup_pending_summary_std(folder_dir: &std::path::Path, sync_root: 
 /// directories) returning `(total_bytes, regular_file_count)`. Used by
 /// `add_files` for both the credit-eligibility byte total and the banner count
 /// — previously two separate passes that each walked every directory. Each
-/// file is sized via `tokio::fs::metadata`; each directory is walked once via
+/// path is classified via `symlink_metadata` (a picked link, to a file or a
+/// folder, is sized 0 and not counted: the copy refuses it); each directory is walked once via
 /// [`walk_regular_files_stats`]. Per-path metadata failures degrade to zero so
 /// a missing/unreadable entry doesn't reject the rest of the batch — the copy
 /// loop surfaces the real I/O error.
@@ -690,17 +761,23 @@ fn sum_and_count_batch_std(paths: &[String]) -> (u64, u64) {
     let mut count: u64 = 0;
     for fp in paths {
         let p = std::path::Path::new(fp);
-        // `is_dir()` follows, matching the previous top-level classification
-        // so a symlink-to-folder in the batch is still walked.
-        if p.is_dir() {
-            let walk = walk_regular_files_stats_std(p);
-            bytes = bytes.saturating_add(walk.bytes);
-            // Floor a directory's count at 1 so an unwalkable subdir still
-            // raises the banner (mirrors the prior `count_regular_files().max(1)`).
-            count = count.saturating_add(walk.count.max(1));
-        } else {
-            bytes = bytes.saturating_add(std::fs::metadata(p).map_or(0, |m| m.len()));
-            count = count.saturating_add(1);
+        // `symlink_metadata`: a picked link, to a file or a folder, is
+        // refused by the copy, so it carries no bytes and no banner count,
+        // and its target's size never reaches the gate.
+        match std::fs::symlink_metadata(link_probe_path(p)) {
+            Ok(meta) if meta.file_type().is_symlink() => {}
+            Ok(meta) if meta.is_dir() => {
+                let walk = walk_regular_files_stats_std(p);
+                bytes = bytes.saturating_add(walk.bytes);
+                // Floor a directory's count at 1 so an unwalkable subdir still
+                // raises the banner (mirrors the prior `count_regular_files().max(1)`).
+                count = count.saturating_add(walk.count.max(1));
+            }
+            Ok(meta) => {
+                bytes = bytes.saturating_add(meta.len());
+                count = count.saturating_add(1);
+            }
+            Err(_) => count = count.saturating_add(1),
         }
     }
     (bytes, count)
@@ -726,6 +803,10 @@ async fn add_folder_internal(canonical_parent: &Path, folder_path: &str) -> Resu
     if !canonical_dest.starts_with(canonical_parent) {
         return Err(crate::error::AppError::Validation("Path escapes sync folder".into()));
     }
+
+    // `copy_dir_recursive` skips links inside the tree but reads through the
+    // top-level path it is given, so the picked folder itself must not be one.
+    refuse_picked_link(source).await?;
 
     // Same guard as `add_folder_with_app_inner` — see that function for the
     // bug that motivated this check. `add_files` reaches this helper when
@@ -770,8 +851,8 @@ pub struct AddFilesResult {
 /// would silently use the wrong threshold if the FE classified
 /// incorrectly.
 #[tauri::command]
-pub async fn add_files(
-    app: AppHandle,
+pub async fn add_files<R: tauri::Runtime>(
+    app: AppHandle<R>,
     state: tauri::State<'_, crate::app_state::AppState>,
     sync_path: String,
     file_paths: Vec<String>,
@@ -826,7 +907,7 @@ pub async fn add_files(
     // returning so the banner doesn't sit until the watchdog timeout.
     // Unconditional reset is correct here because the IPC failed
     // before any sync cycle could run.
-    let reset_banner = |app: &AppHandle, state: &crate::app_state::AppState| {
+    let reset_banner = |app: &AppHandle<R>, state: &crate::app_state::AppState| {
         if let Some(label) = label_opt.as_deref() {
             state.upload_processing.reset(app, label);
         }
@@ -1042,7 +1123,11 @@ mod tests {
     #[test]
     fn every_add_path_invalidates_listing_dir_stats() {
         let src = include_str!("add.rs");
-        for sig in ["pub async fn add_file(", "pub async fn add_folder(", "pub async fn add_files("] {
+        for sig in [
+            "pub async fn add_file<R: tauri::Runtime>(",
+            "pub async fn add_folder<R: tauri::Runtime>(",
+            "pub async fn add_files<R: tauri::Runtime>(",
+        ] {
             assert!(
                 fn_body(src, sig).contains("invalidate_dir_stats_for_change"),
                 "`{sig}` must drop the listing dir-stats cache after a copy"
@@ -1054,7 +1139,7 @@ mod tests {
         // upload to the watcher, so a body that ran on into `add_folder`
         // would carry that function's `trigger_sync`.
         assert!(
-            !fn_body(src, "pub async fn add_file(").contains("trigger_sync"),
+            !fn_body(src, "pub async fn add_file<R: tauri::Runtime>(").contains("trigger_sync"),
             "fn_body over-ran `add_file` — the wiring assertions above prove nothing"
         );
     }
@@ -1333,6 +1418,208 @@ mod tests {
         copy_tree_into_sync_dest(&src, &dest).await.unwrap();
         assert_eq!(tokio::fs::read(dest.join("old.txt")).await.unwrap(), b"o");
         assert_eq!(tokio::fs::read(dest.join("new.txt")).await.unwrap(), b"n");
+    }
+
+    /// A picked symlink to a large file outside the picked location is refused
+    /// with the Rust-owned message, its target's size never reaches the quota
+    /// gate (single and batch), and nothing lands in the drive.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_symlinked_file_is_refused_and_never_sized_as_its_target() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let sync_root = tmp.path().join("sync");
+        let picked = tmp.path().join("picked");
+        let elsewhere = tmp.path().join("elsewhere");
+        for dir in [&sync_root, &picked, &elsewhere] {
+            tokio::fs::create_dir(dir).await.unwrap();
+        }
+        let target = elsewhere.join("big.bin");
+        std::fs::File::create(&target).unwrap().set_len(5 * 1024 * 1024).unwrap();
+        let link = picked.join("report.pdf");
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+        let real = picked.join("notes.txt");
+        tokio::fs::write(&real, b"hello").await.unwrap();
+        let link_str = link.to_str().unwrap().to_string();
+
+        let err = picked_file_upload_bytes(&link_str)
+            .await
+            .expect_err("a symlink is refused before the gate");
+        assert!(
+            matches!(&err, crate::error::AppError::Validation(m) if m == &symlink_refused_message("report.pdf")),
+            "got {err:?}"
+        );
+        assert_eq!(picked_file_upload_bytes(real.to_str().unwrap()).await.unwrap(), 5);
+
+        let (bytes, count) = sum_and_count_batch_std(&[link_str.clone(), real.to_str().unwrap().to_string()]);
+        assert_eq!((bytes, count), (5, 1), "the batch gate sees only the real file");
+
+        let err = add_file_internal(&sync_root, &link_str, false)
+            .await
+            .expect_err("the copy refuses it too");
+        assert!(matches!(&err, crate::error::AppError::Validation(m) if m == &symlink_refused_message("report.pdf")));
+        assert_eq!(std::fs::read_dir(&sync_root).unwrap().count(), 0, "nothing lands in the drive");
+        assert_eq!(std::fs::metadata(&target).unwrap().len(), 5 * 1024 * 1024);
+    }
+
+    /// A tree outside anything the person picked, and a picked folder that
+    /// is a link to it. Returns `(tmp, sync_root, link)`.
+    #[cfg(unix)]
+    fn folder_link_fixture() -> (tempfile::TempDir, PathBuf, PathBuf) {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let sync_root = tmp.path().join("sync");
+        let picked = tmp.path().join("picked");
+        let elsewhere = tmp.path().join("elsewhere");
+        for dir in [&sync_root, &picked, &elsewhere] {
+            std::fs::create_dir(dir).unwrap();
+        }
+        std::fs::create_dir(elsewhere.join("nested")).unwrap();
+        std::fs::write(elsewhere.join("secret.txt"), b"not picked").unwrap();
+        std::fs::write(elsewhere.join("nested/deep.txt"), b"also not").unwrap();
+        let link = picked.join("Photos");
+        std::os::unix::fs::symlink(&elsewhere, &link).unwrap();
+        (tmp, sync_root, link)
+    }
+
+    fn is_folder_link_refusal(err: &crate::error::AppError, name: &str) -> bool {
+        matches!(err, crate::error::AppError::Validation(m) if m == &symlinked_folder_refused_message(name))
+    }
+
+    /// A picked folder that is a link is refused by every add path (batch
+    /// copy, `add_folder` copy, the gate's sizing), with the folder wording,
+    /// and nothing under its target reaches the drive or the gate (F-24).
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_picked_folder_link_is_refused_and_never_walked() {
+        let (_tmp, sync_root, link) = folder_link_fixture();
+        let link_str = link.to_str().unwrap().to_string();
+
+        // `add_files` routes a link to a folder to `add_folder_internal`.
+        let err = add_folder_internal(&sync_root, &link_str).await.expect_err("batch copy refuses it");
+        assert!(is_folder_link_refusal(&err, "Photos"), "got {err:?}");
+
+        let err = add_folder_with_app_inner(sync_root.to_str().unwrap(), &link_str, None)
+            .await
+            .expect_err("add_folder refuses it");
+        assert!(is_folder_link_refusal(&err, "Photos"), "got {err:?}");
+
+        // `add_file` handed a folder link names it as a folder too.
+        let err = picked_file_upload_bytes(&link_str).await.expect_err("add_file refuses it");
+        assert!(is_folder_link_refusal(&err, "Photos"), "got {err:?}");
+        let err = add_file_internal(&sync_root, &link_str, false)
+            .await
+            .expect_err("add_file copy refuses it");
+        assert!(is_folder_link_refusal(&err, "Photos"), "got {err:?}");
+
+        assert_eq!(
+            sum_and_count_batch_std(std::slice::from_ref(&link_str)),
+            (0, 0),
+            "the batch gate never sizes the link's target"
+        );
+        assert_eq!(std::fs::read_dir(&sync_root).unwrap().count(), 0, "nothing lands in the drive");
+    }
+
+    /// A folder link spelled with a trailing `/` or `/.` is still a link:
+    /// the OS would resolve it before a plain `lstat` saw it.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_folder_link_with_a_trailing_separator_is_still_refused() {
+        let (_tmp, sync_root, link) = folder_link_fixture();
+        for spelled in [format!("{}/", link.display()), format!("{}/.", link.display())] {
+            let err = add_folder_internal(&sync_root, &spelled).await.expect_err("batch copy refuses it");
+            assert!(is_folder_link_refusal(&err, "Photos"), "{spelled}: got {err:?}");
+            let err = add_folder_with_app_inner(sync_root.to_str().unwrap(), &spelled, None)
+                .await
+                .expect_err("add_folder refuses it");
+            assert!(is_folder_link_refusal(&err, "Photos"), "{spelled}: got {err:?}");
+            assert_eq!(sum_and_count_batch_std(std::slice::from_ref(&spelled)), (0, 0), "{spelled}");
+        }
+        assert_eq!(std::fs::read_dir(&sync_root).unwrap().count(), 0, "nothing lands in the drive");
+    }
+
+    /// `add_folder` refuses the link BEFORE the pre-gate walk, which reads
+    /// through its root and would otherwise price the link's target.
+    #[test]
+    fn add_folder_refuses_a_link_before_sizing_it() {
+        let src = include_str!("add.rs");
+        let body = fn_body(src, "pub async fn add_folder<R: tauri::Runtime>(");
+        let refuse = body.find("refuse_picked_link(").expect("add_folder refuses a picked link");
+        let walk = body.find("walk_regular_files_stats(").expect("add_folder sizes the folder");
+        assert!(refuse < walk, "the link check must run before the sizing walk");
+    }
+
+    /// Links inside a picked real folder, to a folder or a file outside it,
+    /// are not followed by the upload copy, matching the gate's walk.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn links_inside_a_picked_folder_are_not_followed() {
+        let (tmp, sync_root, _) = folder_link_fixture();
+        let elsewhere = tmp.path().join("elsewhere");
+        let real = tmp.path().join("Trip");
+        std::fs::create_dir_all(real.join("day1")).unwrap();
+        std::fs::write(real.join("day1/a.jpg"), b"abc").unwrap();
+        std::os::unix::fs::symlink(&elsewhere, real.join("linked-dir")).unwrap();
+        std::os::unix::fs::symlink(elsewhere.join("secret.txt"), real.join("day1/linked.txt")).unwrap();
+
+        let walk = walk_regular_files_stats_std(&real);
+        assert_eq!((walk.count, walk.bytes), (1, 3), "the gate sees only the real file");
+
+        let name = add_folder_internal(&sync_root, real.to_str().unwrap())
+            .await
+            .expect("a real folder is added");
+        let dest = sync_root.join(&name);
+        assert_eq!(std::fs::read(dest.join("day1/a.jpg")).unwrap(), b"abc");
+        assert!(
+            std::fs::symlink_metadata(dest.join("linked-dir")).is_err(),
+            "inner folder link not copied"
+        );
+        assert!(
+            std::fs::symlink_metadata(dest.join("day1/linked.txt")).is_err(),
+            "inner file link not copied"
+        );
+    }
+
+    /// A plain picked folder still goes through every add path.
+    #[tokio::test]
+    async fn a_plain_picked_folder_is_still_added() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let sync_root = tmp.path().join("sync");
+        let real = tmp.path().join("Docs");
+        std::fs::create_dir_all(real.join("sub")).unwrap();
+        std::fs::create_dir(&sync_root).unwrap();
+        std::fs::write(real.join("sub/x.txt"), b"xy").unwrap();
+        let real_str = real.to_str().unwrap().to_string();
+
+        assert!(refuse_picked_link(&real).await.is_ok());
+        assert_eq!(sum_and_count_batch_std(std::slice::from_ref(&real_str)), (2, 1));
+        let name = add_folder_with_app_inner(sync_root.to_str().unwrap(), &real_str, None).await.unwrap();
+        assert_eq!(name, "Docs");
+        assert_eq!(std::fs::read(sync_root.join("Docs/sub/x.txt")).unwrap(), b"xy");
+    }
+
+    /// A Windows junction is a link too: refused with the folder wording.
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn a_picked_junction_is_refused() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let sync_root = tmp.path().join("sync");
+        let elsewhere = tmp.path().join("elsewhere");
+        std::fs::create_dir(&sync_root).unwrap();
+        std::fs::create_dir(&elsewhere).unwrap();
+        std::fs::write(elsewhere.join("secret.txt"), b"not picked").unwrap();
+        let junction = tmp.path().join("Photos");
+        let status = std::process::Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .arg(&junction)
+            .arg(&elsewhere)
+            .status()
+            .unwrap();
+        assert!(status.success(), "mklink /J failed");
+        let junction_str = junction.to_str().unwrap().to_string();
+
+        let err = add_folder_internal(&sync_root, &junction_str).await.expect_err("a junction is refused");
+        assert!(is_folder_link_refusal(&err, "Photos"), "got {err:?}");
+        assert_eq!(sum_and_count_batch_std(std::slice::from_ref(&junction_str)), (0, 0));
+        assert_eq!(std::fs::read_dir(&sync_root).unwrap().count(), 0);
     }
 
     #[cfg(unix)]

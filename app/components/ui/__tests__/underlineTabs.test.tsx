@@ -102,8 +102,9 @@ describe("UnderlineTabs", () => {
   it("marks the active tab in the brand colour with an underline, and mutes the others", () => {
     render(<Harness />);
     const [on, off] = tabs();
-    expect(on).toHaveClass("text-primary-50", "after:bg-primary-50", "dark:text-primary-brand-dark");
-    expect(off).toHaveClass("text-grey-60", "after:bg-transparent");
+    // Drive tokens follow the theme on their own, so there is no dark: twin.
+    expect(on).toHaveClass("text-drive-accent", "after:bg-drive-accent");
+    expect(off).toHaveClass("text-drive-text-muted", "after:bg-transparent");
     expect(on).toHaveClass("after:h-0.5");
   });
 

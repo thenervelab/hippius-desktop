@@ -9,16 +9,16 @@ const page = readFileSync(join(here, "../index.tsx"), "utf8")
   .replace(/^\s*\/\/.*$/gm, "");
 
 /**
- * Nothing on the home page is width-capped: the card row and Recent Files
+ * Nothing on the home page is width-capped: the card row and the Files list
  * below it both run the full width of the page column.
  *
  * The row was capped when a single card sat in it and stretched into an
- * empty banner past about 700px. Split into two halves, each card is half
- * of whatever the window gives, so the cap was holding the row narrower
- * than the page for a reason that had stopped applying.
+ * empty banner past about 700px. Split between two cards, each takes its
+ * share of whatever the window gives, so the cap was holding the row
+ * narrower than the page for a reason that had stopped applying.
  *
  * A page-wide cap on the WRAPPER is still wrong, and always was: it narrows
- * Recent Files too, and that table spends real width on filenames.
+ * the Files list too, and that table spends real width on names.
  */
 describe("the home page's width", () => {
   const caps = page.match(/max-w-\[[^\]]+\]/g) ?? [];
@@ -27,15 +27,15 @@ describe("the home page's width", () => {
     expect(caps).toHaveLength(0);
   });
 
-  // Half each, so the row fills the page rather than leaving a margin the
-  // files table below it does not have.
+  // Two equal halves of the whole row, so it fills the page rather than
+  // leaving a margin the files table below it does not have.
   it("splits the card row in two", () => {
     const row = page.slice(
       page.lastIndexOf("<div", page.indexOf("<StorageOverviewCard")),
       page.indexOf("<StorageOverviewCard"),
     );
     expect(row).toMatch(/w-full/);
-    expect(row).toMatch(/@4xl:grid-cols-2/);
+    expect(row).toContain("@3xl:grid-cols-2");
   });
 
   it("stacks the pair before it splits them", () => {
@@ -43,7 +43,7 @@ describe("the home page's width", () => {
       page.lastIndexOf("<div", page.indexOf("<StorageOverviewCard")),
       page.indexOf("<StorageOverviewCard"),
     );
-    expect(row).toMatch(/grid-cols-1[\s\S]{0,60}@4xl:grid-cols-2/);
+    expect(row).toMatch(/grid-cols-1[\s\S]{0,60}@3xl:grid-cols-2/);
   });
 
   it("does not cap the whole page column", () => {
@@ -55,38 +55,48 @@ describe("the home page's width", () => {
     expect(wrapper).not.toContain("mx-auto");
   });
 
-  it("does not cap the recent-files block", () => {
-    const recent = page.slice(page.indexOf('id="recent-files"'));
-    expect(recent).not.toMatch(/max-w-\[/);
+  it("does not cap the files block", () => {
+    const files = page.slice(page.indexOf('id="files"'));
+    expect(files).toContain("<OverviewFiles");
+    expect(files).not.toMatch(/max-w-\[/);
   });
 });
 
 /**
- * The two Overview cards sit side by side, so their headers must line up.
- * A mismatch is most visible exactly there, at the top of the row.
+ * The two Overview cards sit side by side: the grid stretches them to one
+ * height, so they only read as a pair if neither opts out and both have the
+ * same frame.
  */
-describe("the Overview cards' headers", () => {
+describe("the Overview's two cards", () => {
   const read = (rel: string) =>
     readFileSync(join(here, rel), "utf8")
       .replace(/\/\*[\s\S]*?\*\//g, "")
       .replace(/^\s*\/\/.*$/gm, "");
 
   const storage = read("../storage-overview/index.tsx");
-  const breakdown = read("../breakdown/BreakdownCard.tsx");
+  const sources = read("../UploadSources.tsx");
 
-  const headerHeight = (src: string) =>
-    src.match(/min-h-\[(\d+)px\]/)?.[1] ?? null;
-
-  it("agree on one height", () => {
-    expect(headerHeight(storage)).not.toBeNull();
-    expect(headerHeight(storage)).toBe(headerHeight(breakdown));
+  it.each([["storage", storage], ["upload sources", sources]])("gives the %s card the shared frame", (_name, card) => {
+    expect(card).toMatch(/"[^"]*flex-col[^"]* rounded-lg border border-drive-border [^"]*shadow-bevel"/);
+    expect(card).not.toMatch(/self-start|items-start w-full/);
   });
 
-  // The action moved out of the body, where it shared a row with the figure
-  // and the bar and forced that row to reflow at narrow widths.
-  it("puts the storage card's plan action in its header", () => {
-    const header = storage.slice(0, storage.indexOf("Drive storage") + 1 || 4000);
-    expect(storage).toMatch(/min-h-\[52px\][\s\S]{0,1400}Manage/);
-    expect(header.length).toBeGreaterThan(0);
+  // One frame, one body: the grid gives them one height, and the same
+  // paddings put the two rows of bars level.
+  it("draws the two cards with the same frame and body", () => {
+    const frame = (card: string) => card.match(/"flex w-full flex-col rounded-lg[^"]*"/)?.[0];
+    const body = (card: string) => card.match(/"flex min-h-\[186px\][^"]*"/)?.[0];
+    expect(frame(sources)).toBeDefined();
+    expect(frame(sources)).toBe(frame(storage));
+    expect(body(sources)).toBeDefined();
+    expect(body(sources)).toBe(body(storage));
+  });
+
+  // The action sits on the figure's own line, which wraps when it has to.
+  it("keeps the storage card's plan action beside the figure", () => {
+    const row = storage.slice(storage.indexOf('data-testid="storage-usage-row"'), storage.lastIndexOf("<UsageBars"));
+    expect(row).toContain("flex-wrap");
+    expect(row).toContain("Manage");
+    expect(row).toContain("Upgrade");
   });
 });

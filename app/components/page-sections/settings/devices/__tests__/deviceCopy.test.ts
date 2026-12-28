@@ -35,13 +35,13 @@ describe("deviceActivityText", () => {
   it("counts days up to six, then names the date", () => {
     expect(deviceActivityText(seconds(local(2026, 11, 21)), 0, NOW)).toBe("Active 2 days ago");
     expect(deviceActivityText(seconds(local(2026, 11, 17, 23, 59)), 0, NOW)).toBe("Active 6 days ago");
-    expect(deviceActivityText(seconds(local(2026, 11, 16, 0, 0)), 0, NOW)).toBe("Active 16 Nov 2026");
-    expect(deviceActivityText(seconds(local(2026, 11, 3)), 0, NOW)).toBe("Active 3 Nov 2026");
-    expect(deviceActivityText(seconds(local(2025, 1, 9)), 0, NOW)).toBe("Active 9 Jan 2025");
+    expect(deviceActivityText(seconds(local(2026, 11, 16, 0, 0)), 0, NOW)).toBe("Active Nov 16, 2026");
+    expect(deviceActivityText(seconds(local(2026, 11, 3)), 0, NOW)).toBe("Active Nov 3, 2026");
+    expect(deviceActivityText(seconds(local(2025, 1, 9)), 0, NOW)).toBe("Active Jan 9, 2025");
   });
 
   it("falls back to when the device was added when the server has no activity", () => {
-    expect(deviceActivityText(0, seconds(local(2026, 11, 3)), NOW)).toBe("Active 3 Nov 2026");
+    expect(deviceActivityText(0, seconds(local(2026, 11, 3)), NOW)).toBe("Active Nov 3, 2026");
     expect(deviceActivityText(0, seconds(local(2026, 11, 23, 9)), NOW)).toBe("Active today");
   });
 

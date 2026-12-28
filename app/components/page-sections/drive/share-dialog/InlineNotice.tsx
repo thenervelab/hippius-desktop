@@ -1,9 +1,7 @@
 "use client";
 
 // One inline message recipe for the Share dialog's two sections, in the three
-// tones it needs. The amber is the dialogs' existing "coming soon" note (the
-// migration prompt's), the red is the old invite dialog's error box, and the
-// green is the success chip's palette, so none of them is new to the app.
+// tones it needs, on the app's banner colours.
 
 import React from "react";
 import { AlertCircle, Check } from "lucide-react";
@@ -13,17 +11,17 @@ import { cn } from "@/lib/utils";
 export type InlineNoticeTone = "info" | "error" | "success";
 
 const TONE_CLASS: Record<InlineNoticeTone, string> = {
-  info: "border-warning-50/40 bg-warning-50/10 dark:border-warning-50/35 dark:bg-warning-50/[0.12]",
-  error: "border-error-90 bg-error-100/40 dark:border-error-30/60 dark:bg-error-30/10",
-  success: "border-success-50/40 bg-success-100 dark:border-success-50/30 dark:bg-success-50/15",
+  info: "border-drive-banner-warning-border bg-drive-banner-warning-bg",
+  error: "border-drive-banner-danger-border bg-drive-banner-danger-bg",
+  success: "border-drive-banner-success-border/40 bg-drive-banner-success-bg",
 };
 
 function ToneIcon({ tone }: { tone: InlineNoticeTone }) {
-  if (tone === "error") return <AlertCircle className="mt-0.5 size-4 shrink-0 text-error-70" />;
+  if (tone === "error") return <AlertCircle className="mt-0.5 size-4 shrink-0 text-drive-danger" />;
   if (tone === "success") {
-    return <Check className="mt-0.5 size-4 shrink-0 text-success-40 dark:text-success-50" />;
+    return <Check className="mt-0.5 size-4 shrink-0 text-drive-success" />;
   }
-  return <Icons.InfoCircle className="mt-0.5 size-4 shrink-0 text-warning-50" />;
+  return <Icons.InfoCircle className="mt-0.5 size-4 shrink-0 text-drive-warning" />;
 }
 
 export function InlineNotice({
@@ -45,7 +43,7 @@ export function InlineNotice({
     >
       <ToneIcon tone={tone} />
       <div className="min-w-0 flex-1">
-        <p className="break-words text-xs leading-5 text-grey-30 dark:text-grey-dark-700">
+        <p className="break-words text-xs leading-5 text-drive-text-body">
           {children}
         </p>
         {action ? <div className="mt-2">{action}</div> : null}

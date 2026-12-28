@@ -1,8 +1,9 @@
 "use client";
 
-// The small filled star after a starred item's name, beside its link and
-// sharing marks. In the normal text colour (not yellow): it says "starred",
-// it does not ask to be looked at. Renders nothing for an item that is not.
+// The small filled amber star after a starred item's name, beside its link
+// and sharing marks, as Drive web draws it (14px, `--drive-star`, 8px after
+// the name): one mark for every list, card and drive row. Renders nothing for
+// an item that is not starred.
 
 import React from "react";
 import { Star } from "lucide-react";
@@ -19,9 +20,9 @@ export function StarredGlyph({ className }: { className?: string }) {
       role="img"
       aria-label="Starred"
       title="Starred"
-      className={cn("inline-flex shrink-0 items-center text-grey-30 dark:text-grey-light-300", className)}
+      className={cn("inline-flex shrink-0 items-center text-drive-star", className)}
     >
-      <Star className="size-3" fill="currentColor" strokeWidth={1.5} aria-hidden="true" />
+      <Star className="size-3.5" fill="currentColor" aria-hidden="true" />
     </span>
   );
 }

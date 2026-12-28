@@ -4,40 +4,24 @@
 // lifecycle is independent of sync drive state — old code paths
 // shouldn't accidentally couple to the share UI.
 
-import { atom } from "jotai";
+import { atom, type Getter, type SetStateAction, type WritableAtom } from "jotai";
 import type { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
 import type { ServerCapabilities, ShareRefusal } from "@/app/lib/tauri/shares";
 import { insightsPanelTargetAtom, shareDrivePanelTargetAtom } from "./sidePanelAtoms";
 
 /**
- * Cached server capabilities. Populated once after login by
- * `useServerCapabilities` and refreshed on reconnect; `null` means
- * "not yet known" — consumers should treat that as "hide the feature
- * until we know" rather than "feature available".
+ * Cached server capabilities. Populated after login by
+ * `useServerCapabilities`, which asks again after a failed fetch until the
+ * server answers; `null` means "not yet known": consumers should treat that
+ * as "hide the feature until we know" rather than "feature available".
  */
 export const serverCapabilitiesAtom = atom<ServerCapabilities | null>(null);
 
 /**
- * Derived: should the share UI surfaces (context-menu item, "My Shares"
- * page link) render at all?
- *
- * TEMPORARY (2026-05-06): hard-coded to `false` to ship a release
- * without the share-via-link feature. Every share entry point in the
- * app reads this atom, so flipping it here hides the whole surface
- * (sidebar nav, context menu, files header, card/table affordances,
- * `useSharedFiles` query, and the `/shares` page's unavailable state).
- *
- * To re-enable next release, restore the original derivation:
- *
- *   export const shareFeatureEnabledAtom = atom((get) => {
- *     const caps = get(serverCapabilitiesAtom);
- *     return caps?.shares === true;
- *   });
- *
- * The capability fetch in `useServerCapabilities` is intentionally
- * left running — its result is ignored while disabled, but keeping it
- * means the re-enable PR is a single-line revert with no behavioural
- * coupling to untangle.
+ * Whether sharing by link is offered. On for everybody, whatever the server
+ * advertises. Every entry point reads this one atom (menus, files header,
+ * cards and rows, the share listing, the Shared Links page), so turning it
+ * off here hides them all.
  */
 export const shareFeatureEnabledAtom = atom(() => true);
 
@@ -73,18 +57,8 @@ export const folderShareRevokeByHashEnabledAtom = atom((get) => {
 });
 
 /**
- * Derived: does the connected server support folder grants (share one folder
- * of a shared drive, read-only)? Hidden until `capabilities.folder_grants`
- * is confirmed — `null` capabilities collapse to false.
- */
-export const folderGrantsFeatureEnabledAtom = atom((get) => {
-  const caps = get(serverCapabilitiesAtom);
-  return caps?.folder_grants === true;
-});
-
-/**
  * Whether an Editor or Manager may share a folder by link inside a drive
- * somebody else owns (`capabilities.member_folder_shares`, hcfs #458).
+ * somebody else owns (`capabilities.member_folder_shares`).
  * `null` capabilities collapse to `false`.
  */
 export const memberFolderSharesEnabledAtom = atom((get) => {
@@ -178,7 +152,7 @@ export type InsightsSheetTarget = {
   file?: FormattedUserFile;
 };
 
-/** Opening it closes File Details and Manage access (`sidePanelAtoms`). */
+/** Opening it closes the other side panels (`sidePanelAtoms`). */
 export const insightsSheetAtom = insightsPanelTargetAtom;
 
 /**
@@ -199,8 +173,6 @@ export type ShareModalTarget = {
   file: FormattedUserFile;
   relativePath: string;
 };
-
-export const shareModalFileAtom = atom<ShareModalTarget | null>(null);
 
 /**
  * A pending "Share with Hippius" request from the macOS Finder right-click, as
@@ -243,7 +215,48 @@ export type FinderShareState = {
   refusal: ShareRefusal | null;
 };
 
-export const finderShareAtom = atom<FinderShareState | null>(null);
+/**
+ * The one share `ShareFileModal` is open on, from either entry point. A single
+ * value, so the dialog can never draw one item while it acts on another.
+ */
+type OpenShare =
+  | { from: "app"; share: ShareModalTarget }
+  | { from: "finder"; share: FinderShareState };
+
+const openShareAtom = atom<OpenShare | null>(null);
+
+type EntryAtom<T> = WritableAtom<T | null, [SetStateAction<T | null>], void>;
+
+/**
+ * One entry point's view of the open share: `null` while the dialog is closed
+ * or open on the other entry point's item. Setting a share takes the dialog
+ * over, whatever it was open on: the newest request wins. Setting `null`
+ * closes only this entry point's own share.
+ */
+function shareFrom<T extends OpenShare["share"]>(
+  read: (open: OpenShare | null) => T | null,
+  wrap: (share: T) => OpenShare,
+): EntryAtom<T> {
+  const own = (get: Getter) => read(get(openShareAtom));
+  return atom(own, (get, set, next: SetStateAction<T | null>) => {
+    const before = own(get);
+    const share = typeof next === "function" ? (next as (prev: T | null) => T | null)(before) : next;
+    if (share !== null) set(openShareAtom, wrap(share));
+    else if (before !== null) set(openShareAtom, null);
+  });
+}
+
+/** The share opened from the app's own menus. */
+export const shareModalFileAtom = shareFrom<ShareModalTarget>(
+  (open) => (open?.from === "app" ? open.share : null),
+  (share) => ({ from: "app", share }),
+);
+
+/** The share opened from Finder (see {@link FinderShareState}). */
+export const finderShareAtom = shareFrom<FinderShareState>(
+  (open) => (open?.from === "finder" ? open.share : null),
+  (share) => ({ from: "finder", share }),
+);
 
 /**
  * What `ShareDriveModal` (invite + members management for an OWN shared
@@ -253,7 +266,7 @@ export const finderShareAtom = atom<FinderShareState | null>(null);
  *
  * `label` is the local drive label (the IPC key); `folderName` is the
  * user-facing basename shown in the modal header. Only own drives may be
- * set here — the "Share drive…" menu item is hidden for member rows
+ * set here — the "Share drive" menu item is hidden for member rows
  * (`folderMenuGating.ts`), and the backend refuses a member label anyway.
  */
 export type ShareDriveModalTarget = {
@@ -288,7 +301,7 @@ export type ShareDriveModalTarget = {
   openOn?: "people";
 };
 
-/** A side panel: opening it closes File Details and Insights (`sidePanelAtoms`). */
+/** A side panel: opening it closes the others (`sidePanelAtoms`). */
 export const shareDriveModalAtom = shareDrivePanelTargetAtom;
 
 /**

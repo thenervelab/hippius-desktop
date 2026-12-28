@@ -1,0 +1,94 @@
+/*
+ * The video player's controls, to the file preview frame: a thin progress
+ * bar with a round white handle over one row of plain white icons, the
+ * time as "current | total", no button backgrounds until hover. Only the
+ * skin changes; vidstack's layout, shortcuts and controls are untouched.
+ * Imported after vidstack's own stylesheets so the rules below win.
+ */
+
+.hippius-video[data-media-player] {
+  --video-bg: #000;
+  --video-border: none;
+  --video-border-radius: 4px;
+  --video-brand: #fff;
+  --video-controls-color: #fff;
+  --video-focus-ring-color: rgb(255 255 255 / 0.6);
+  --video-font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --video-volume-bg: var(--drive-overlay);
+  --video-volume-border: 1px solid var(--drive-border);
+  --video-volume-border-radius: 8px;
+
+  /* Icon buttons: 32px targets, 20px glyphs, a soft wash on hover. */
+  --media-button-size: 32px;
+  --media-fullscreen-button-size: 32px;
+  --media-sm-fullscreen-button-size: 32px;
+  --media-button-icon-size: 20px;
+  --media-button-border-radius: 6px;
+  --media-button-hover-bg: rgb(255 255 255 / 0.15);
+  --media-button-hover-transform: none;
+
+  /* Progress and volume: a 4px track, a 12px white handle, no outline. */
+  --media-slider-height: 20px;
+  --media-slider-track-height: 4px;
+  --media-slider-track-bg: rgb(255 255 255 / 0.3);
+  --media-slider-track-fill-bg: #fff;
+  --media-slider-track-progress-bg: rgb(255 255 255 / 0.5);
+  --media-slider-track-border-radius: 9999px;
+  --media-slider-thumb-size: 12px;
+  --media-slider-thumb-bg: #fff;
+  --media-slider-thumb-border: none;
+
+  /* Time: 13px, medium. */
+  --media-time-font-size: 13px;
+  --media-time-font-weight: 500;
+  --media-time-letter-spacing: -0.26px;
+  --media-time-color: #fff;
+
+  /* Settings menu and tooltips take the app's overlay look. */
+  --media-menu-bg: var(--drive-overlay);
+  --media-menu-border: 1px solid var(--drive-border);
+  --media-menu-border-radius: 12px;
+  --media-menu-text-color: var(--drive-text);
+  --media-menu-text-secondary-color: var(--drive-text-muted);
+  --media-menu-hint-color: var(--drive-text-muted);
+  --media-menu-font-size: 14px;
+  --media-menu-font-weight: 500;
+  --media-menu-item-hover-bg: var(--drive-row-active);
+  --media-menu-divider: 1px solid var(--drive-border);
+  --media-tooltip-bg-color: var(--drive-overlay);
+  --media-tooltip-color: var(--drive-text);
+  --media-tooltip-border: 1px solid var(--drive-border);
+  --media-tooltip-border-radius: 8px;
+  --media-tooltip-font-size: 12px;
+  --media-tooltip-font-weight: 500;
+}
+
+/* The progress bar sits 20px in from the card's sides, right over the buttons. */
+.hippius-video[data-media-player] .vds-video-layout .vds-controls-group:nth-last-child(2) {
+  padding: 0 20px;
+  margin-bottom: 0;
+}
+
+.hippius-video[data-media-player] .vds-video-layout .vds-controls-group:last-child {
+  padding: 0 14px 12px;
+}
+
+.hippius-video[data-media-player] .vds-video-layout .vds-time-slider .vds-slider-value {
+  text-shadow: none;
+  background-color: rgb(0 0 0 / 0.6);
+  border-radius: 4px;
+  padding: 2px 6px;
+}
+
+/* "00:00 | 04:13": the slash becomes a thin rule. */
+.hippius-video[data-media-player] .vds-video-layout .vds-time-divider {
+  width: 1px;
+  height: 12px;
+  margin: 0 8px;
+  font-size: 0;
+  background-color: rgb(255 255 255 / 0.4);
+}
+
+.hippius-video[data-media-player] .vds-video-layout .vds-time {
+  padding: 0;
+}

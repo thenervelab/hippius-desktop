@@ -518,10 +518,25 @@ already drops every Hippius window by pid (`targets::is_pickable`), so the
 overlay, bar, pill, card and camera can never be picked.
 The countdown (`CaptureOptions::countdown_secs`: the screenshot timer 0/5/10,
 `record_countdown_secs` 0/3/5 for recordings, both normalised in Rust) runs in
-the overlay BEFORE it confirms. `capture_set_options` returns `SavedOptions
-{ options, countdownSecs, cameraFilmed }` and IGNORES the bar's
-`lastKind/lastMode` (the session's are kept; a stale bar copy flipped the next
-shortcut's mode). The last area per display is Rust's
+the overlay BEFORE it confirms. `capture_set_options` takes a
+`CaptureOptionsPatch` (only the fields the caller changed; `null` clears a
+nullable one), merges it into the stored row through `bar::update_options`
+(one lock for every read-change-write of the row, internal writers too),
+and returns `SavedOptions { options, countdownSecs, cameraFilmed, seq }`.
+Every save that changes what a page shows goes through
+`commands::store_options`, which sends the same `SavedOptions` as
+`capture_options_changed` while the lock is still held; `seq` is numbered
+under the lock, and the bar and Settings apply a reply or event only when
+its `seq` is newer than the one shown (`isNewerSave`), since a reply and
+an event, or two saves, can arrive in either order. The bar sends `changedOptions(itsCopy,
+next)` and Settings its own change, never a whole copy: either page's copy
+goes stale when the other saves, and a whole write undid a link lifetime set
+in Settings. `lastKind/lastMode` are never the page's (a stale bar copy
+flipped the next shortcut's mode). Pinned by
+`bar::tests::a_bar_save_from_a_stale_copy_keeps_what_settings_saved`,
+`concurrent_saves_keep_each_others_change`,
+`a_save_is_announced_before_the_next_one_stores`, `barText.test.ts`,
+`overlayPage.test.tsx` and `CaptureSettingsTab.test.tsx`. The last area per display is Rust's
 (`capture_last_areas_v1`, `bar::fit_area`), seeded as `pending` at start. The
 window-mode refusal is `ConfirmError::NeedsWindowClick`; the bar shows Rust's
 message. `capture_refresh_windows(displayId)` re-lists windows for live hover:
@@ -657,8 +672,8 @@ bubble (small / large / full / ×) calls `capture_camera_set_size` (saved,
 then the window glides via `camera::resize_bubble`, which keeps a bubble in
 its corner or grows it from its centre, always on screen) and
 `capture_camera_dismiss` (camera off while choosing, bubble hidden
-mid-recording). Both emit `capture_options_changed` so the bar never saves a
-stale copy back. The strip exists only on a bubble that is not recording
+mid-recording). Both emit `capture_options_changed` so the bar's menus show
+what is stored. The strip exists only on a bubble that is not recording
 (`stripShown`, from `CameraState.recording`, which Rust sets from Capturing a
 recording on; the camera page follows no phase of its own): the camera window
 is filmed, so a strip shown mid-recording was in the video; the pill hides
@@ -868,7 +883,11 @@ card says `LinkState::Broken` ("Copied link won't open", also joined to the
 `uploading` and `syncing` status lines) with Retry in Create link's place;
 `announce_link` keeps it through placement, and a capture with no card says
 `LINK_BROKEN` in its notification (`delivered_notice`). Pinned by
-`capture_wiring::the_link_is_copied_while_its_upload_runs`. The chat preview
+`capture_wiring::the_link_is_copied_while_its_upload_runs`. The mint holds
+`power::keep_awake_while_uploading` (idle system sleep only, like sync's
+hold) for its whole run, since a Mac that idle-sleeps mid-upload breaks a
+link already handed out; pinned by
+`capture_wiring::the_machine_stays_awake_while_a_capture_link_uploads`. The chat preview
 is read from the same file while the link is made and awaited before the
 file can move. Once placed,
 `remember_placed_origin` records the link as the placed file's
@@ -936,13 +955,13 @@ link failed stays up with Create link. `deliver::mint` tries a link three
 times in all (`mint_retry_after`: 1 s, then 3 s) unless the drive is full, since
 a request that did not get through is often fine a second later.
 Rust also owns `link` (`LinkState`), `linkText` ("Public link copied"),
-`linkNote` (`LinkState::note`, `PUBLIC_LINK_NOTE` "Anyone with the link can
-view. Never expires." for a public link; drawn in the destination line's
+`linkNote` (`public_link_note` from the card's `link_expires_at` for a
+public link, "Expires in 30 days." by default; drawn in the destination line's
 place, destination in its `title`, so the card's height is unchanged; a
 `notice` still wins that slot) and
 `actions` (`CardActions`: retry, discard, copyLink, mintLink, revokeLink,
-manageLink, reveal, upgrade). Capture links stay public and never expire by
-design; More > Manage link (`capture_preview_manage_link`) shows the main
+manageLink, reveal, upgrade). Capture links are public and expire per
+`quick_link::chosen_link_ttl` (30 days unless Settings says otherwise); More > Manage link (`capture_preview_manage_link`) shows the main
 window and emits `capture_manage_link { shareToken }` to it only, and
 `CaptureHost` opens `sharesPageHref([fileShareRowId(token)])`. All of it comes
 through `PreviewCard::refreshed`; every change goes through
@@ -1865,10 +1884,10 @@ kind's last mode)
 and "Captures folder…" (the captures drive dialog). The modes come from `offeredModes(kind,
 captureModesAtom)`: Rust's `capture_support.modes` (`supportedModesOf`, set
 by `CaptureHost`), else all three until it has answered. Rendered in
-the folder list's toolbar (`DriveOnboarding`, `size="compact"`, 26px), the
-in-drive toolbar (`DriveHeader`, every drive, a Viewer's shared drive included:
-a capture is filed in the capture drive, not the open one) and Overview's Recent Files toolbar
-(`DriveHeader`'s recent layout, just before Folder and File; never in the
+the toolbar over the captures themselves on the Captures page (`DriveHeader` on
+a pinned page) and its empty states. My Drive has no capture buttons of its own,
+in its list or in an open drive: the sidebar's New menu offers both
+kinds on every page (`NewMenuCapture`; never in the
 shared home `PageHeader`, which Billing, Referrals and Plans use too). Labels show at `@[52rem]` of the app's scroll
 `@container`; below it the buttons are an icon and the chevron, named by
 `aria-label` + `title`.
@@ -1882,22 +1901,25 @@ trigger, so no menu opens. The reason is `capture_support.recordingUnavailable`
 disable it. The capture bar's Record modes and Settings show the same line. The tray popover has its labelled Capture button
 (`TrayCaptureButton`, opens the bar on the last mode; its slot is held while
 support is asked). Mode names and icons come from `app/lib/capture/modes.ts`.
-Settings › Screenshots & Recording (section `capture`, after Sync & Storage,
+Settings › Screenshots & Recording (section `capture`, after Synced folders,
 shown where `useCaptureAvailability` is `available`, kept while `unknown`) holds every
 capture setting: `CaptureShortcutSetting` per kind, the captures folder,
 `EditedImageSetting`, and `CaptureOptionsSetting` (copy link, open link,
-recording countdown, system audio, read fresh through `capture_get_options`
-before each `capture_set_options`, once for the tab by `useCaptureChoices`). Layout:
-four labelled groups (`SettingGroup` = `SettingsCard` + hairline rows,
-`SettingRow` = icon chip, title, one line, control at the right edge), in
+recording countdown, system audio, read once for the section by
+`useCaptureChoices`, which then follows `capture_options_changed`; each change
+is sent alone to `capture_set_options` as a patch, and the newest save wins by
+its `seq`).
+How long links last is the one that is not there: it is in General
+(`LinkExpirySetting`), because it also covers links made without a capture. Layout:
+four labelled groups of rows (`SettingGroup`, `SettingRow`), in
 order Shortcuts (Record's row first), Saving (captures folder with "Show in
 Finder" / "Show in folder" only for a drive synced here, Desktop copy,
 `EditedImageSetting`), Sharing (copy link, preview, tracking), Recording
 (countdown, system audio; absent where this computer cannot record). A
 setting that only means something while another is on ("Include
 recordings", "Open the link in your browser") is a `sub` row: indented
-under its parent's words, with its own icon and the same background as
-every row (a bare, tinted row read as broken in dark mode). A grid of equal cards was tried and read as having no
+under its parent, with the same background as every row (a tinted row
+read as broken in dark mode). A grid of equal cards was tried and read as having no
 starting point. Pinned by `CaptureSettingsTab.test.tsx` ("puts every
 setting in its group") and
 `CaptureButtons.test.tsx`, `drive/__tests__/captureButtonsPlacement.test.tsx`,

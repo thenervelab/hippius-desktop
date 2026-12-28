@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 
-import type { RemoteFolder, SyncFolder } from "@/app/lib/types/sync-folder";
+import type { HostedBy, RemoteFolder, SyncFolder } from "@/app/lib/types/sync-folder";
 
 /**
  * Every drive on the account, as the Drive page and the Shared Drives page
@@ -30,6 +30,7 @@ export async function fetchSyncFoldersWithStats(
       totalBytes: number | null;
       lastModified: number | null;
       ownerSs58: string | null;
+      hostedBy?: HostedBy | null;
     }>;
     remote: Array<{
       folderName: string;
@@ -53,6 +54,7 @@ export async function fetchSyncFoldersWithStats(
       totalBytes: f.totalBytes ?? undefined,
       lastModified: f.lastModified ?? undefined,
       ownerSs58: f.ownerSs58 ?? undefined,
+      hostedBy: f.hostedBy ?? undefined,
     })),
     remote: result.remote.map((f) => ({
       folderName: f.folderName,

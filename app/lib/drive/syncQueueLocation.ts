@@ -2,7 +2,7 @@ import { capturesRoute, driveFolderRoute } from "@/app/lib/routes";
 import { parseFolderGrantLabel } from "@/app/lib/shared-drives/sharedDriveLabel";
 import type { CaptureDriveStatus } from "@/app/lib/tauri/capture";
 import type { DriveEntry } from "@/app/lib/global-atoms/unpinAtoms";
-import { baseNameOf, parentOf } from "@/app/components/page-sections/drive/uploadingHere";
+import { baseNameOf, parentOf } from "./drivePath";
 
 /**
  * Where captures go, which the Captures page shows: a drive of their own,

@@ -4,50 +4,52 @@ import { useEffect, useRef, useState, useMemo } from "react";
 import { initialise } from "./functions";
 import { GraphsheetData } from "./types";
 import { DEFAULT_GRAPH_DATA } from "./constants";
+import { errorMessage } from "@/app/lib/utils/errorUtils";
 
 const useGraph = (graphData?: Partial<GraphsheetData>) => {
   const data: GraphsheetData = useMemo(
     () => ({ ...DEFAULT_GRAPH_DATA, ...(graphData || {}) }),
     [graphData]
   );
+  // The sheet is drawn with the data of its first render; a later change does
+  // not start it again.
+  const firstData = useRef(data);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState("");
-  const observer = useRef<ResizeObserver | null>(null);
 
-  useEffect(
-    () => {
-      if (canvasRef.current) {
-        let cleanupFn: () => void;
-        initialise(canvasRef.current)
-          .then(({ render, cleanup }) => {
-            cleanupFn = cleanup;
-            observer.current = new ResizeObserver(() => {
-              render(data);
-            });
-            if (canvasRef.current) observer.current.observe(canvasRef.current);
-            setLoaded(true);
-          })
-          .catch((error) => {
-            setError(error);
-          });
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    let disposed = false;
+    let stop: (() => void) | null = null;
 
-        return () => {
-          if (cleanupFn) cleanupFn();
+    initialise(canvas)
+      .then(({ render, cleanup }) => {
+        // Gone while the shaders compiled: let the GPU resources go at once.
+        if (disposed) {
+          cleanup();
+          return;
+        }
+        const observer = new ResizeObserver(() => render(firstData.current));
+        observer.observe(canvas);
+        stop = () => {
+          observer.disconnect();
+          cleanup();
         };
-      }
-    },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [
-      // data
-    ]
-  );
+        setLoaded(true);
+      })
+      .catch((err) => {
+        if (!disposed) setError(errorMessage(err));
+      });
 
-  return {
-    canvasRef,
-    loaded,
-    error,
-  };
+    return () => {
+      disposed = true;
+      stop?.();
+    };
+  }, []);
+
+  return { canvasRef, loaded, error };
 };
 
 export default useGraph;

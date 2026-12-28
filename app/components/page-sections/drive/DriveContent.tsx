@@ -9,11 +9,10 @@ import FilesTableSkeleton from "./files-table/FilesTableSkeleton";
 import CardViewSkeleton from "./card-view/CardViewSkeleton";
 import CardView from "./card-view";
 import FilesNoEntriesFound from "./files-table/FilesNoEntriesFound";
+import FilesLoadError from "./FilesLoadError";
 import DriveEmptyStatePlans from "@/components/page-sections/drive-plans/DriveEmptyStatePlans";
-import UploadStatusWidget from "./UploadStatusWidget";
 import { ActiveFilter } from "@/lib/utils/fileFilterUtils";
 import ConfirmationDialog from "@/app/components/ConfirmationDialog";
-import { Trash2 } from "lucide-react";
 import { UnifiedMediaDialog } from "./file-preview";
 import { toast } from "sonner";
 import { useFileViewShared } from "./shared/FileViewUtils";
@@ -36,11 +35,12 @@ import { useDriveRoute } from "./driveRoute";
 import { isPinnedRoot } from "./driveTrail";
 import { deleteShareLinksNote } from "./deleteShareLinksNote";
 import { useDriveMove } from "./move/DriveMoveProvider";
-import MoveHint from "./move/MoveHint";
 import { useDeleteMenuAction } from "@/app/lib/trash/deleteMode";
+import TrashNowHost from "./TrashNowHost";
 
 interface DriveContentProps {
-  isRecentFiles?: boolean;
+  /** The rows are the account's drives (Overview), not what is in one. */
+  listsDrives?: boolean;
   isLoading: boolean;
   filteredData: Array<FormattedUserFile & { timestamp?: Date | null }>;
   displayedData: Array<FormattedUserFile & { timestamp?: Date | null }>;
@@ -72,6 +72,10 @@ interface DriveContentProps {
   /** The typed term is too short for the server-side search that backs this
    *  view, so the empty list means "not searched", not "no matches". */
   searchTermTooShort?: boolean;
+  /** The open folder, or the search in it, could not be read: an empty list
+   *  then means "not known", and says so. */
+  loadError?: unknown;
+  onRetryLoad?: () => void;
   onSyncPathConfigured?: () => void;
   onUploadFile?: () => void;
   onAddFolder?: () => void;
@@ -80,17 +84,21 @@ interface DriveContentProps {
   currentSubfolderPath?: string | null;
   /** Where the menu's New Folder creates; defaults to the main drive. */
   newFolderTarget?: NewFolderTarget;
+  /** The open drive takes nothing from this account, so "+ New" asks for another. */
+  readOnly?: boolean;
   /**
    * Show the Added by column in list view. Same gate as the Added by
    * filter: only inside a shared drive (or shared folder context).
    */
   showUploadedBy?: boolean;
+  /** Show the Location column in list view, on a list that mixes drives (Starred). */
+  showLocation?: boolean;
   driveOwnerSs58?: string;
   driveOwnerName?: string;
 }
 
 const DriveContent: FC<DriveContentProps> = ({
-  isRecentFiles = false,
+  listsDrives = false,
   isLoading,
   filteredData,
   displayedData,
@@ -111,6 +119,8 @@ const DriveContent: FC<DriveContentProps> = ({
   isStorageFull = false,
   isRemoteView = false,
   searchTermTooShort = false,
+  loadError,
+  onRetryLoad,
   onSyncPathConfigured,
   onUploadFile,
   onAddFolder,
@@ -118,7 +128,9 @@ const DriveContent: FC<DriveContentProps> = ({
   drivePathsByLabel,
   currentSubfolderPath,
   newFolderTarget,
+  readOnly = false,
   showUploadedBy = false,
+  showLocation = false,
   driveOwnerSs58,
   driveOwnerName,
 }) => {
@@ -214,7 +226,7 @@ const DriveContent: FC<DriveContentProps> = ({
   // A browsed drive has no local sync root, so the local upload handlers
   // are withheld from this view — which left its menu with nothing but
   // New Folder. Its uploads go straight to the server instead, through
-  // the same actions the remote toolbar buttons run.
+  // `useRemoteUploadActions`, as the New menus' do.
   const remoteTarget = newFolderTarget?.kind === "remote" ? newFolderTarget : null;
   const remoteFile = useRemoteFileUpload({
     label: remoteTarget?.label ?? null,
@@ -246,14 +258,16 @@ const DriveContent: FC<DriveContentProps> = ({
         : canUpload
           ? onAddFolder
           : undefined,
-      // Only where drives are chosen — the drive list and Recent Files.
+      // Only where drives are chosen: the drive list, Overview's list of
+      // drives and Recent Files.
       // Inside a drive, local or remote, "Sync a Folder" answers a
       // question the user is no longer asking, and registering a NEW sync
       // folder from inside another one reads as doing something to the
       // folder they are looking at.
-      onSyncFolder: isRecentFiles ? onAddSyncFolder : undefined,
+      onSyncFolder: listsDrives ? onAddSyncFolder : undefined,
       uploadsBlocked: isStorageFull,
       newFolderTarget,
+      readOnly,
     }),
     [
       remoteTarget,
@@ -262,9 +276,10 @@ const DriveContent: FC<DriveContentProps> = ({
       canUpload,
       onUploadFile,
       onAddFolder,
-      isRecentFiles,
+      listsDrives,
       onAddSyncFolder,
       newFolderTarget,
+      readOnly,
       isStorageFull,
     ],
   );
@@ -276,21 +291,26 @@ const DriveContent: FC<DriveContentProps> = ({
     if (isLoading) {
       return viewMode === "card" ? (
         <CardViewSkeleton
-          isRecentFiles={isRecentFiles}
-          cards={skeletonRows ?? (isRecentFiles ? 4 : 8)}
+          cards={skeletonRows ?? 8}
         />
       ) : (
         <FilesTableSkeleton
-          isRecentFiles={isRecentFiles}
-          rows={skeletonRows ?? (isRecentFiles ? 5 : 8)}
+          rows={skeletonRows ?? 8}
           showUploadedBy={showUploadedBy}
+          showLocation={showLocation}
         />
       );
     }
 
+    if (loadError && onRetryLoad && !filteredData.length) {
+      return <FilesLoadError error={loadError} onRetry={onRetryLoad} />;
+    }
+
+    // `error` is the account's whole file list failing. A folder that was read
+    // has its rows, whatever became of that list.
     if (
-      (!filteredData.length && !searchTerm && activeFilters.length === 0) ||
-      error
+      !filteredData.length &&
+      ((!searchTerm && activeFilters.length === 0) || error)
     ) {
       if (pinnedEmptyState && !error && isPinnedRoot(pinned, currentSubfolderPath)) {
         return <>{pinnedEmptyState}</>;
@@ -298,17 +318,19 @@ const DriveContent: FC<DriveContentProps> = ({
       return (
         <>
           <FilesNoEntriesFound
-            isRecentFiles={isRecentFiles}
             isSyncPathConfigured={!isSyncPathEmpty}
             isStorageFull={isStorageFull}
             isRemoteView={isRemoteView}
             onStartSyncing={onSyncPathConfigured}
+            // The New menu's Upload folder for this folder; none where it
+            // takes no files (a Viewer's drive).
+            onUploadFolder={readOnly ? undefined : contextActions.onUploadFolder}
           />
           {/* An account with no files and no plan is offered the plans right
               here. The component decides that for itself and renders nothing
-              for anyone who already holds one. Recent-files and remote views
+              for anyone who already holds one. Remote views
               are not the user's own empty drive, so they never show it. */}
-          {!isRecentFiles && !isRemoteView && !error ? (
+          {!isRemoteView && !error ? (
             <DriveEmptyStatePlans className="mt-6" />
           ) : null}
         </>
@@ -337,7 +359,6 @@ const DriveContent: FC<DriveContentProps> = ({
       return (
         <>
           <FilesTable
-            isRecentFiles={isRecentFiles}
             files={displayedData}
             allFiles={filteredData}
             sorting={sorting}
@@ -355,6 +376,7 @@ const DriveContent: FC<DriveContentProps> = ({
             searchTerm={searchTerm}
             activeFilterCount={activeFilters.length}
             showUploadedBy={showUploadedBy}
+            showLocation={showLocation}
             driveOwnerSs58={driveOwnerSs58}
             driveOwnerName={driveOwnerName}
           />
@@ -371,6 +393,8 @@ const DriveContent: FC<DriveContentProps> = ({
             loadMore={loadMore}
             isLoadingMore={isLoadingMore}
             currentSubfolderPath={currentSubfolderPath}
+            driveOwnerSs58={driveOwnerSs58}
+            driveOwnerName={driveOwnerName}
           />
         </>
       );
@@ -382,14 +406,9 @@ const DriveContent: FC<DriveContentProps> = ({
         className={cn(
           "w-full relative select-none",
           viewMode === "card" && filteredData.length > 0 && "px-2.5",
-          viewMode === "card" &&
-            filteredData.length > 0 &&
-            !isRecentFiles &&
-            "mt-[11px]",
-          isRecentFiles && "-mt-3",
+          viewMode === "card" && filteredData.length > 0 && "mt-[11px]",
         )}
       >
-        {!isRecentFiles && !isLoading && <MoveHint rows={filteredData} />}
         {renderContent()}
       </div>
 
@@ -451,8 +470,6 @@ const DriveContent: FC<DriveContentProps> = ({
         }
         helperText={deleteShareLinksNote(fileToDelete ? [fileToDelete] : [])}
         heading={`Delete ${fileToDelete?.isFolder ? "Folder" : "File"}`}
-        icon={<Trash2 className="size-[18px] text-white" strokeWidth={2.5} />}
-        iconBgColor="bg-[#fc7d73]"
         confirmVariant="destructive"
         disableButton={isDeleting}
         disableBackButton={isDeleting}
@@ -465,8 +482,8 @@ const DriveContent: FC<DriveContentProps> = ({
           file={contextMenu.file}
           onClose={() => setContextMenu(null)}
           onDelete={(file) => {
-            // Opens the checkboxes with this row ticked; the selection bar
-            // deletes (`useDeleteMenuAction`).
+            // Moves to Trash at once, or asks first where the delete is
+            // permanent (`useDeleteMenuAction`).
             deleteMenu.run(file);
             setContextMenu(null);
           }}
@@ -499,6 +516,8 @@ const DriveContent: FC<DriveContentProps> = ({
         />
       )}
 
+      <TrashNowHost />
+
       {/* One dialog for every previewable type. It renders nothing when
           `selectedFile` is null, so the page keeps a single viewer state. */}
       <UnifiedMediaDialog
@@ -508,8 +527,6 @@ const DriveContent: FC<DriveContentProps> = ({
         allFiles={viewerFiles}
         onNavigate={handleViewerNavigate}
       />
-
-      <UploadStatusWidget />
     </>
   );
 };

@@ -6,6 +6,7 @@ import {
   FOREIGN_FOLDER_EXPIRY_TOOLTIP,
   FOREIGN_FOLDER_REVOKE_TOOLTIP,
   folderShareRowPlan,
+  folderScopeIsName,
   folderShareScope,
   mergeActiveShareRows,
   pickHistoryRowDisplay,
@@ -310,5 +311,18 @@ describe("withLinkActivity", () => {
     const rows = withLinkActivity(merged, { files: [{ shareToken: "t1", insightsOn: null, counts: null }], folders: [] });
     expect(rows[1]).toEqual({ kind: "file", file });
     expect(rows[0]).toEqual(merged[0]);
+  });
+});
+
+describe("folderScopeIsName", () => {
+  it("is true only where the path says the name again", () => {
+    expect(folderScopeIsName(folderRow({ displayName: "Projects", pathPrefix: "Projects" }))).toBe(true);
+    expect(folderScopeIsName(folderRow({ displayName: "Photos", pathPrefix: "Trips/Photos" }))).toBe(false);
+    expect(folderScopeIsName(folderRow({ displayName: "Whole team", pathPrefix: "" }))).toBe(false);
+  });
+
+  it("keeps saying that an uploaded copy is a copy, whatever it is called", () => {
+    const copy = folderRow({ source: "uploadedCopy", displayName: "Uploaded copy", folderHash: "", pathPrefix: "" });
+    expect(folderScopeIsName(copy)).toBe(false);
   });
 });

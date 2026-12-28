@@ -190,33 +190,54 @@ export function requestUnlockRecheck(reason: RecheckReason = "other"): boolean {
   return true;
 }
 
-// This account's finished upload, kept for this run of the app (sessionStorage), so a
-// reload keeps saying "unlocking" (not "Upload a file") while the server
-// counts it.
+// This account's upload in this round, kept on this computer (localStorage,
+// per account and round) with the time it finished: a reload or a restart
+// keeps saying "unlocking" (not "Upload a file") while the server counts it,
+// and the time lets the gift stop saying so once it is well past the few
+// minutes counting takes. Only the first upload of the round is kept, so a
+// drive that syncs all day does not start the count again with every file.
 
-const uploadedKey = (account: string) => `golden-hippo:uploaded:${account}`;
+/** How long after an upload the gift says it is being counted ("a few minutes"). */
+export const UPLOAD_COUNT_WINDOW_MS = 10 * 60_000;
 
-/** Whether this account finished an upload in this run of the app. */
-export function uploadedThisSession(account: string): boolean {
+/**
+ * Where an upload stands for a gift that still asks for one. `none`: no
+ * upload this round. `counting`: one finished within the window. `stuck`:
+ * one finished longer ago and the server has still not counted it.
+ */
+export type UploadPhase = "none" | "counting" | "stuck";
+
+export function uploadPhase(at: number | null, now: number, windowMs: number = UPLOAD_COUNT_WINDOW_MS): UploadPhase {
+  if (at === null) return "none";
+  return now - at < windowMs ? "counting" : "stuck";
+}
+
+const uploadedKey = (account: string, round: number) => `golden-hippo:uploaded:${account}:${round}`;
+
+/** When this account first finished an upload in this round, or null. */
+export function uploadedAt(account: string, round: number): number | null {
   try {
-    return window.sessionStorage.getItem(uploadedKey(account)) === "1";
+    const at = Number(window.localStorage.getItem(uploadedKey(account, round)));
+    return Number.isFinite(at) && at > 0 ? at : null;
   } catch {
-    return false;
+    return null;
   }
 }
 
-export function markUploadedThisSession(account: string): void {
+/** Keeps the round's first upload: a later one does not move the time. */
+export function markUploaded(account: string, round: number, at: number = Date.now()): void {
   try {
-    window.sessionStorage.setItem(uploadedKey(account), "1");
+    if (uploadedAt(account, round) !== null) return;
+    window.localStorage.setItem(uploadedKey(account, round), String(at));
   } catch {
-    // Storage refused: the provider still remembers it for this page load.
+    // Storage refused: the gift goes on asking for an upload.
   }
 }
 
 /** The server has counted it (or the gift moved on): nothing left to remember. */
-export function forgetUploadedThisSession(account: string): void {
+export function forgetUploaded(account: string, round: number): void {
   try {
-    window.sessionStorage.removeItem(uploadedKey(account));
+    window.localStorage.removeItem(uploadedKey(account, round));
   } catch {
     // Nothing kept.
   }

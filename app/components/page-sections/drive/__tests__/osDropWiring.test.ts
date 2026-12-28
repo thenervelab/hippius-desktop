@@ -27,19 +27,22 @@ describe("one handler for files dropped from the OS", () => {
   });
 
   it("is told where every drive view's drops go, whichever branch renders", () => {
+    // In a hook the container itself runs, not in the view the gate picks,
+    // so the drive list and its onboarding screens (which render no drive
+    // table) register too.
+    const actions = read("../drive-container/useDriveActions.ts");
+    expect(actions).toContain("useOsDropTarget({");
+    expect(actions).toContain("resolveDriveDropDestination(");
     const container = read("../DriveContainer.tsx");
-    const register = container.indexOf("useOsDropTarget({");
-    // Before the branches pick the content, so the drive list and its
-    // onboarding screens (which render no drive table) register too.
-    expect(register).toBeGreaterThan(0);
-    expect(register).toBeLessThan(container.indexOf("let content;"));
-    expect(container).toContain("resolveDriveDropDestination(");
+    expect(container).toContain("= useDriveActions({");
+    expect(container.indexOf("= useDriveActions({")).toBeLessThan(container.indexOf("<DriveGate"));
   });
 
   it("stands aside for every dialog that takes drops itself", () => {
     for (const file of [
       "../upload-files-flow/FileDropzone.tsx",
       "../FolderUploadDialog.tsx",
+      "../FolderToFolderUploadDialog.tsx",
       "../../settings/AddLocalFolderDialog.tsx",
     ]) {
       expect(read(file), file).toContain("useClaimOsDrops(");

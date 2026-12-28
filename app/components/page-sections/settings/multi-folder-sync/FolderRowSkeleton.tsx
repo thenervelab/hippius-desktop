@@ -3,46 +3,32 @@
 import { Skeleton } from "@/components/ui";
 
 interface FolderRowSkeletonProps {
-  /**
-   * When true, renders a small pill placeholder next to the folder name
-   * (mirrors the Syncing/Paused/Error badge on Local rows).
-   */
+  /** A pill beside the name, as a drive on this computer has (Syncing, Paused). */
   hasStatusBadge?: boolean;
 }
 
 /**
- * Skeleton placeholder shaped like a real Local / Remote folder row.
- * Uses the shared `Skeleton` primitive so the pulse animation and
- * light/dark surface colors stay consistent with the rest of the app.
+ * Skeleton placeholder shaped like `DriveRow`: the name, its facts, then the
+ * line under them, at the heights the real row has.
  */
 export default function FolderRowSkeleton({
   hasStatusBadge = false,
 }: FolderRowSkeletonProps) {
   return (
-    <div className="flex items-start justify-between p-3">
-      <div className="flex-1 min-w-0">
-        {/* Top row — icon + name + (optional pill) + separator + meta blocks */}
-        <div className="flex items-center gap-[7px] flex-wrap">
-          <Skeleton variant="circle" width={16} height={16} />
-          <Skeleton width={120} height={14} />
-          {hasStatusBadge && (
-            <Skeleton width={68} height={22} className="rounded-full" />
-          )}
-          <span
-            aria-hidden="true"
-            className="h-4 w-px bg-grey-80 dark:bg-[#3a3a3a] flex-shrink-0"
-          />
-          <Skeleton width={56} height={14} />
-          <Skeleton width={64} height={14} />
-          <Skeleton width={140} height={14} />
+    <div className="flex items-start gap-[7px] pb-2.5 pl-[9px] pr-0.5 pt-[11px]">
+      <Skeleton width={18} height={18} className="mt-px shrink-0 rounded" />
+      <div className="min-w-0 flex-1">
+        <div className="flex h-[21px] items-center gap-2">
+          <Skeleton width={120} height={12} />
+          {hasStatusBadge && <Skeleton width={62} height={19} className="rounded-full" />}
         </div>
-
-        {/* Subtitle line — path (Local) or device name (Remote) */}
-        <Skeleton width={220} height={14} className="mt-2 ml-6" />
+        <div className="mt-2 flex h-3.5 items-center pl-[5px]">
+          <Skeleton width={220} height={10} />
+        </div>
+        <div className="mt-2 flex h-[18px] items-center pl-[5px]">
+          <Skeleton width={180} height={12} />
+        </div>
       </div>
-
-      {/* 3-dot action button placeholder */}
-      <Skeleton width={32} height={32} className="rounded-md flex-shrink-0" />
     </div>
   );
 }

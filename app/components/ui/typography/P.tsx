@@ -1,9 +1,8 @@
 import { cn } from "@/app/lib/utils";
-import { cva, type VariantProps } from "cva";
+import { cva, type VariantProps } from "class-variance-authority";
 import { Ref } from "react";
 
-const pVariants = cva({
-  base: "font-medium",
+const pVariants = cva("font-medium", {
   variants: {
     size: {
       xl: "text-lg md:text-xl lg:text-2xl",

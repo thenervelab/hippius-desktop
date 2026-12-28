@@ -11,9 +11,7 @@ import {
   openVirtualMachinesPage,
 } from "@/app/lib/tray/trayWindowActions";
 
-import { lastUpdatedPercentAtom } from "@/app/lib/store/syncAtoms";
 import { VM_FEATURE_ENABLED } from "@/app/lib/featureFlags";
-import { useAtom } from "jotai";
 import type { SyncSnapshot } from "../types/syncSnapshot";
 import { errorMessage } from "@/app/lib/utils/errorUtils";
 import { singleFlight } from "@/app/lib/utils/singleFlight";
@@ -60,6 +58,15 @@ let latchedComplete = false;
 let latchedSnapshot: SyncSnapshot | null = null;
 
 /* ─ Backend payload types ─────────────────────────────────────── */
+
+// React Fast Refresh runs this module again. What the last run started is kept
+// on `window`, so the new run can stop it.
+declare global {
+  interface Window {
+    __hippiusLoginWatcher?: ReturnType<typeof setInterval>;
+    __hippiusSyncWatcherUnsub?: () => void;
+  }
+}
 
 // Tray data cache — refreshed via get_tray_menu_data Rust command
 let trayDataCache: {
@@ -289,29 +296,15 @@ export function useTrayInit(isAuthenticated: boolean) {
     void reportSignedIn(isAuthenticated);
   }, [isAuthenticated]);
 
-  // Use atom to watch for sync percentage changes
-  const [lastUpdatedPercent, setLastUpdatedPercent] = useAtom(
-    lastUpdatedPercentAtom,
-  );
-
-  // Effect to update tray when sync state changes — derived entirely from
-  // snapshot. Icon management is handled exclusively by
-  // `startSyncActivityWatcher` (which latches to prevent flicker on backend
-  // snapshot resets). This effect only handles logout cleanup.
+  // Signed out: the default icon, and nothing latched from the account that
+  // left. While signed in, `startSyncActivityWatcher` owns the icon.
   useEffect(() => {
-    // When logged out, force the default icon and clear latched sync state so
-    // the next account starts fresh.
-    if (!isAuthenticated) {
-      void setTrayIconSyncing(false, false);
-      latchedComplete = false;
-      latchedSnapshot = null;
-      lastSyncSummarySignature = "";
-      if (lastUpdatedPercent !== null) {
-        setLastUpdatedPercent(null);
-      }
-      return;
-    }
-  }, [isAuthenticated, lastUpdatedPercent, setLastUpdatedPercent]);
+    if (isAuthenticated) return;
+    void setTrayIconSyncing(false, false);
+    latchedComplete = false;
+    latchedSnapshot = null;
+    lastSyncSummarySignature = "";
+  }, [isAuthenticated]);
 
   useEffect(() => {
     if (trayInitStarted) return;
@@ -402,9 +395,8 @@ async function reattachTrayMenu() {
   }
 }
 
-// Add these explicit debug logs
-function logTrayAction(action: string, details?: unknown) {
-  console.log(`[Tray] ${action}`, details ? details : "");
+function logTrayAction(action: string, details: unknown = "") {
+  console.log(`[Tray] ${action}`, details);
 }
 
 async function updateOpenFilesMenuItem() {
@@ -538,10 +530,7 @@ async function setTrayIconSyncing(
 /* ─ Login status watcher (updates context-menu items on login/logout) ──── */
 //
 // Polls Rust for login status and toggles the login-gated context-menu rows
-// when the user signs in/out. The interval handle is parked on `window` so
-// React Fast Refresh can clear the previous instance before the new module run
-// starts a fresh one — without that, HMR would leave a stack of intervals
-// running.
+// when the user signs in/out.
 let lastLoginStatus: boolean | null = null;
 
 function startLoginStatusWatcher() {
@@ -566,17 +555,8 @@ function startLoginStatusWatcher() {
 
   void tick();
   const h = setInterval(tick, INTERVAL_MS);
-  if (typeof window !== "undefined") {
-    // The handle is stashed on `window` so an HMR re-run can clear the
-    // previous interval. Window has no such property, so widen via a local
-    // cast — `@ts-expect-error` comments only cover the next line and left
-    // the second access failing `next build`'s type check.
-    const w = window as Window & {
-      __hippiusLoginWatcher?: ReturnType<typeof setInterval>;
-    };
-    if (w.__hippiusLoginWatcher) clearInterval(w.__hippiusLoginWatcher);
-    w.__hippiusLoginWatcher = h;
-  }
+  if (window.__hippiusLoginWatcher) clearInterval(window.__hippiusLoginWatcher);
+  window.__hippiusLoginWatcher = h;
 }
 
 /* ─ Sync Activity watcher — drives the tray icon from snapshots ─ */
@@ -589,14 +569,7 @@ let isUpdatingTraySnapshot = false;
 let pendingTraySnapshot: SyncSnapshot | null = null;
 
 function startSyncActivityWatcher() {
-  // Clear any old watcher from HMR
-  if (typeof window !== "undefined") {
-    // @ts-expect-error custom watcher handle
-    if (window.__hippiusSyncWatcherUnsub) {
-      // @ts-expect-error custom watcher handle
-      (window.__hippiusSyncWatcherUnsub as () => void)();
-    }
-  }
+  window.__hippiusSyncWatcherUnsub?.();
 
   const tick = async (progress: SyncSnapshot) => {
     // Coalesce a second concurrent tick into the next run. The latest snapshot
@@ -669,10 +642,7 @@ function startSyncActivityWatcher() {
     void tick(e.payload);
   })
     .then((unsub) => {
-      if (typeof window !== "undefined") {
-        // @ts-expect-error custom watcher handle
-        window.__hippiusSyncWatcherUnsub = unsub;
-      }
+      window.__hippiusSyncWatcherUnsub = unsub;
     })
     .catch((err: unknown) => console.error("[TraySync] listen failed:", err));
 }

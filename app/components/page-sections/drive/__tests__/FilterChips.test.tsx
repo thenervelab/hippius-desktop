@@ -4,9 +4,10 @@ import "@testing-library/jest-dom";
 
 import FilterChips from "../filter-chips";
 import type { ActiveFilter } from "../filter-chips";
+import { FILTER_CHIP_APPLIED } from "@/components/ui/filter-chips";
 
 describe("FilterChips", () => {
-  it("applies moe chip styling to active filters", () => {
+  it("draws applied filters as the Drive chip with a remove button", () => {
     const filters: ActiveFilter[] = [
       {
         type: "dateRange",
@@ -20,17 +21,17 @@ describe("FilterChips", () => {
 
     const label = screen.getByText("Date");
     const chip = label.closest("div");
-    const closeButton = screen.getByRole("button");
+    const closeButton = screen.getByRole("button", { name: "Remove Date filter" });
 
     expect(chip).not.toBeNull();
     if (!chip) return;
 
-    expect(chip).toHaveClass("rounded-[4.364px]");
-    expect(chip).toHaveClass("border-[0.727px]");
-    expect(chip).toHaveClass("bg-grey-light-700");
-    expect(chip).toHaveClass("font-mono");
-    expect(chip).toHaveClass("uppercase");
-    expect(closeButton).toHaveClass("bg-grey-dark-100");
-    expect(closeButton).toHaveClass("rounded-[3px]");
+    // The shared applied-chip style (7px radius, chip border, raised
+    // surface); its label stays Geist, not mono capitals.
+    expect(chip).toHaveClass(...FILTER_CHIP_APPLIED.split(" "));
+    expect(chip).toHaveClass("rounded-chip", "border-drive-chip-border", "bg-drive-raised");
+    expect(chip).not.toHaveClass("uppercase");
+    expect(chip).toHaveTextContent("DateLast 7 days");
+    expect(closeButton).toHaveClass("rounded-full");
   });
 });

@@ -148,10 +148,10 @@ function StagePill({ status }: { status?: string }) {
       className={cn(
         "inline-flex shrink-0 items-center rounded-full px-1.5 text-[11px] font-semibold leading-[18px]",
         needsApproval
-          ? "bg-warning-50/15 text-warning-50"
+          ? "bg-drive-warning/15 text-drive-warning"
           : approved
-            ? "bg-success-100 text-success-40 dark:bg-success-50/15 dark:text-success-50"
-            : "bg-primary-50/10 text-primary-50 dark:bg-primary-50/15 dark:text-primary-brand-dark",
+            ? "bg-drive-success/10 text-drive-success"
+            : "bg-drive-accent/10 text-drive-accent-link",
       )}
     >
       {pendingStage(status)}
@@ -221,11 +221,11 @@ export function PanelSearch({
   return (
     <div
       className={cn(
-        "flex h-8 min-w-0 items-center gap-1.5 rounded-[8px] border border-grey-80 bg-white px-2.5 focus-within:border-primary-50 dark:border-white/10 dark:bg-[#1f1f1f] dark:focus-within:border-primary-brand-dark",
+        "flex h-8 min-w-0 items-center gap-1.5 rounded-[8px] border border-drive-border bg-drive-surface px-2.5 focus-within:border-drive-accent",
         className,
       )}
     >
-      <Search className="size-3.5 shrink-0 text-grey-50 dark:text-grey-dark-600" aria-hidden />
+      <Search className="size-3.5 shrink-0 text-drive-text-muted" aria-hidden />
       <input
         ref={input}
         type="search"
@@ -235,7 +235,7 @@ export function PanelSearch({
         onChange={(e) => onChange(e.target.value)}
         autoComplete="off"
         spellCheck={false}
-        className="h-full min-w-0 flex-1 bg-transparent text-[13px] text-grey-10 outline-none placeholder:text-grey-60 dark:text-white dark:placeholder:text-grey-dark-600 [&::-webkit-search-cancel-button]:hidden"
+        className="h-full min-w-0 flex-1 bg-transparent text-[13px] text-drive-text outline-none placeholder:text-drive-text-subtle [&::-webkit-search-cancel-button]:hidden"
       />
       {value ? (
         <button
@@ -245,7 +245,7 @@ export function PanelSearch({
             onChange("");
             input.current?.focus();
           }}
-          className="flex size-5 shrink-0 items-center justify-center rounded-full text-grey-50 hover:text-grey-10 dark:text-grey-dark-600 dark:hover:text-white"
+          className="flex size-5 shrink-0 items-center justify-center rounded-full text-drive-text-muted hover:text-drive-text"
         >
           <X className="size-3.5" aria-hidden />
         </button>
@@ -266,22 +266,22 @@ export function SummaryBar({ items, onJump }: { items: SummaryItem[]; onJump: (g
   return (
     <nav
       aria-label="Jump to a group"
-      className="flex shrink-0 flex-wrap items-center gap-x-1 gap-y-0.5 border-b border-grey-80 px-3 py-1.5 dark:border-white/10"
+      className="flex shrink-0 flex-wrap items-center gap-x-1 gap-y-0.5 border-b border-drive-border px-3 py-1.5"
     >
       {items.map((item, i) => (
         <React.Fragment key={item.group}>
           {i > 0 ? (
-            <span aria-hidden className="text-xs text-grey-60 dark:text-grey-dark-700">
+            <span aria-hidden className="text-xs text-drive-text-muted">
               ·
             </span>
           ) : null}
           <button
             type="button"
             onClick={() => onJump(item.group)}
-            className="inline-flex items-center gap-1 whitespace-nowrap rounded-md px-1.5 py-1 text-xs text-grey-40 transition-colors hover:bg-grey-90 hover:text-grey-10 dark:text-grey-dark-500 dark:hover:bg-white/10 dark:hover:text-white"
+            className="inline-flex items-center gap-1 whitespace-nowrap rounded-md px-1.5 py-1 text-xs text-drive-text-muted transition-colors hover:bg-drive-row-active hover:text-drive-text"
           >
             {GROUP_SHORT[item.group]}
-            <span className="font-semibold text-grey-10 dark:text-white">{item.count}</span>
+            <span className="font-semibold text-drive-text">{item.count}</span>
           </button>
         </React.Fragment>
       ))}
@@ -314,8 +314,8 @@ function FilterChips<T extends string>({
             className={cn(
               "h-7 whitespace-nowrap rounded-full border px-2.5 text-xs font-medium transition-colors",
               on
-                ? "border-primary-50 bg-primary-50/10 text-primary-50 dark:border-primary-brand-dark dark:bg-primary-brand-dark/15 dark:text-primary-brand-dark"
-                : "border-grey-80 text-grey-40 hover:bg-grey-90 dark:border-white/10 dark:text-grey-dark-500 dark:hover:bg-white/10",
+                ? "border-drive-accent bg-drive-accent/10 text-drive-accent-link"
+                : "border-drive-border text-drive-text-muted hover:bg-drive-row-active",
             )}
           >
             {o.label}
@@ -351,18 +351,18 @@ export function FullViewHeader({
 }) {
   const title = GROUP_TITLE[view.group];
   return (
-    <div className="flex shrink-0 flex-col gap-2 border-b border-grey-80 px-4 pb-3 pt-2 dark:border-white/10">
+    <div className="flex shrink-0 flex-col gap-2 border-b border-drive-border px-4 pb-3 pt-2">
       <div className="flex min-w-0 items-center gap-2">
         <button
           type="button"
           onClick={onBack}
-          className="inline-flex shrink-0 items-center gap-0.5 rounded-md py-1 pl-0.5 pr-1.5 text-xs font-medium text-primary-50 hover:bg-grey-90/60 dark:text-primary-brand-dark dark:hover:bg-white/5"
+          className="inline-flex shrink-0 items-center gap-0.5 rounded-md py-1 pl-0.5 pr-1.5 text-xs font-medium text-drive-accent-link hover:bg-drive-row-active"
         >
           <ChevronLeft className="size-4" aria-hidden />
           Back
         </button>
-        <h3 className="min-w-0 truncate text-sm font-semibold text-grey-10 dark:text-white">
-          {title} <span className="font-medium text-grey-50 dark:text-grey-dark-600">{total}</span>
+        <h3 className="min-w-0 truncate text-sm font-semibold text-drive-text">
+          {title} <span className="font-medium text-drive-text-muted">{total}</span>
         </h3>
       </div>
       <PanelSearch
@@ -463,7 +463,7 @@ export function FullViewList({
         </InlineNotice>
       ) : null}
       {empty ? (
-        <p role="status" className="px-1 py-8 text-center text-sm text-grey-50 dark:text-grey-dark-600">
+        <p role="status" className="px-1 py-8 text-center text-sm text-drive-text-muted">
           {empty}
         </p>
       ) : null}

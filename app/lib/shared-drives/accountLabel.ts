@@ -1,7 +1,7 @@
 /**
  * Display label for an account in shared-drive UI.
  *
- * Name when HCFS sent one (hcfs #455); shortened ss58 otherwise. Every
+ * Name when HCFS sent one; shortened ss58 otherwise. Every
  * surface that names a person — Shared by, members list, remove confirm,
  * Created by on links, File Details — should go through this so they cannot
  * disagree about what someone is called.

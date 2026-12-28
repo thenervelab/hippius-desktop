@@ -1,71 +1,24 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { KeyRound } from "lucide-react";
 import { toast } from "sonner";
 import { invoke } from "@tauri-apps/api/core";
-import { InView } from "react-intersection-observer";
-import { Key, Lock } from "@/components/ui/icons";
 import { Button } from "@/components/ui/button";
 import { useWalletAuth } from "@/app/lib/wallet-auth-context";
 import { MnemonicBackupDialog } from "./MnemonicBackupDialog";
-import { SettingsWarningNotice } from "./SettingsWarningNotice";
+import { SettingGroup, SettingRow } from "./SettingRow";
 import ChangeRecoveryPasswordDialog from "@/components/recovery/ChangeRecoveryPasswordDialog";
 import SetRecoveryPasswordDialog from "@/components/recovery/SetRecoveryPasswordDialog";
 import { seedWordsFor } from "@/components/recovery/_shared";
 import { checkRecoveryState } from "@/app/lib/utils/recovery";
 import type { RecoveryCheck } from "@/app/lib/global-atoms/recoveryAtoms";
-import { cn } from "@/lib/utils";
-
-interface SecurityRowProps {
-  Icon: React.ComponentType<React.SVGProps<SVGSVGElement>>;
-  title: string;
-  description: string;
-  actionLabel: string;
-  onAction: () => void;
-}
 
 /**
- * Flat horizontal row used in the Security section (mnemonic seed,
- * unlock password). Icon + title/description on the left, primary
- * action button on the right.
+ * Security: the recovery seed (Back up opens the dialog that shows it) and
+ * the unlock password, set or changed in a dialog of its own. Nothing secret
+ * is ever drawn on this page.
  */
-function SecurityRow({
-  Icon,
-  title,
-  description,
-  actionLabel,
-  onAction,
-}: SecurityRowProps) {
-  return (
-    <div className="flex items-center justify-between gap-4 px-4 py-3 rounded-[8px] border border-grey-dark-100 bg-white dark:bg-black-600 dark:border-black-300">
-      <div className="flex items-start gap-3 min-w-0">
-        <Icon className="size-[18px] text-primary-50 dark:text-primary-brand-dark flex-shrink-0 mt-0.5" />
-        <div className="min-w-0">
-          <p className="text-sm font-medium text-grey-10 dark:text-white">
-            {title}
-          </p>
-          <p className="text-sm text-[#7D7D7D] dark:text-grey-dark-600 mt-1">
-            {description}
-          </p>
-        </div>
-      </div>
-      <Button
-        variant="primary"
-        size="auto"
-        onClick={onAction}
-        className={cn(
-          "h-[30px] px-3 py-[10px] gap-[10px] rounded-[6px] border text-sm font-medium flex-shrink-0",
-          "border-[#3167DD] bg-[#3167DD] text-white",
-          "hover:bg-[#2454c4] hover:border-[#2454c4]",
-          "dark:hover:bg-[#2a5ad0] dark:hover:border-[#2a5ad0]"
-        )}
-      >
-        {actionLabel}
-      </Button>
-    </div>
-  );
-}
-
 const RecoveryPhraseSettings: React.FC = () => {
   const { getMnemonic, polkadotAddress, authType } = useWalletAuth();
   const [mnemonic, setMnemonic] = useState<string | null>(null);
@@ -73,6 +26,9 @@ const RecoveryPhraseSettings: React.FC = () => {
   const [showChangePassword, setShowChangePassword] = useState(false);
   const [showSetPassword, setShowSetPassword] = useState(false);
   const [hasServerBlob, setHasServerBlob] = useState(false);
+  // Whether Rust has ever known the answer, so the row claims neither "set"
+  // nor "not set" before it, or offline.
+  const [passwordKnown, setPasswordKnown] = useState(false);
   // Mirror of `hasServerBlob` readable from async handlers without a stale
   // closure, so a click that lands mid-probe still falls back correctly.
   const hasServerBlobRef = useRef(false);
@@ -86,6 +42,7 @@ const RecoveryPhraseSettings: React.FC = () => {
     if (check.recommendedFlow === "unknown") return hasServerBlobRef.current;
     hasServerBlobRef.current = check.hasServerBlob;
     setHasServerBlob(check.hasServerBlob);
+    setPasswordKnown(true);
     return check.hasServerBlob;
   }, []);
 
@@ -157,62 +114,49 @@ const RecoveryPhraseSettings: React.FC = () => {
 
   return (
     <>
-      <InView triggerOnce>
-        {({ inView, ref }) => (
-          <div ref={ref} className="flex flex-col gap-4">
-            {/* Row 1: recovery seed backup */}
-            <div
-              className={cn(
-                "transition-all duration-500 ease-out",
-                inView ? "opacity-100 translate-y-0" : "opacity-0 translate-y-3"
-              )}
+      <SettingGroup label="Encryption" icon={<KeyRound />}>
+        <SettingRow
+          settingId="recovery-seed"
+          title="Recovery seed"
+          description="If you lose it, you lose your encrypted files for good. Nobody can recover it for you."
+          control={
+            <Button
+              type="button"
+              variant="secondary"
+              size="xs"
+              aria-label="Back Up Recovery Seed"
+              onClick={() => void handleBackup()}
             >
-              <SecurityRow
-                Icon={Key}
-                title="Recovery Seed"
-                description="Your recovery seed is the only way to restore your wallet and encrypted files."
-                actionLabel="Back Up Recovery Seed"
-                onAction={handleBackup}
-              />
-            </div>
-
-            {/* Warning notice */}
-            <div
-              className={cn(
-                "transition-all duration-500 ease-out delay-150",
-                inView ? "opacity-100 translate-y-0" : "opacity-0 translate-y-3"
-              )}
+              Back up
+            </Button>
+          }
+        />
+        <SettingRow
+          settingId="unlock-password"
+          title="Unlock password"
+          description={
+            !passwordKnown
+              ? "Opens your files on the web and on other computers."
+              : hasServerBlob
+                ? "Your password is set. It opens your files on the web and on other computers."
+                : "Not set yet. Without it you can't open your files on the web."
+          }
+          control={
+            // Named in full for a screen reader, and as the messages that
+            // send people here call it ("Use Change Unlock Password in
+            // Settings").
+            <Button
+              type="button"
+              variant={passwordKnown && !hasServerBlob ? "primary" : "secondary"}
+              size="xs"
+              aria-label={hasServerBlob ? "Change Unlock Password" : "Set Unlock Password"}
+              onClick={() => void handleUnlockPasswordAction()}
             >
-              <SettingsWarningNotice
-                title="Keep your recovery seed safe"
-                description="If you lose your recovery seed, you lose your encrypted files for good. Nobody can recover it for you."
-              />
-            </div>
-
-            {/* Row 2: Unlock password */}
-            <div
-              className={cn(
-                "transition-all duration-500 ease-out delay-300",
-                inView ? "opacity-100 translate-y-0" : "opacity-0 translate-y-3"
-              )}
-            >
-              <SecurityRow
-                Icon={Lock}
-                title="Unlock Password"
-                description={
-                  hasServerBlob
-                    ? "Your unlock password is set. You can change it at any time."
-                    : "You haven't set an unlock password yet. Without it you can't preview or download files in Hippius Console."
-                }
-                actionLabel={
-                  hasServerBlob ? "Change Unlock Password" : "Set Unlock Password"
-                }
-                onAction={() => void handleUnlockPasswordAction()}
-              />
-            </div>
-          </div>
-        )}
-      </InView>
+              {hasServerBlob ? "Change" : "Set"}
+            </Button>
+          }
+        />
+      </SettingGroup>
 
       {mnemonic && (
         <MnemonicBackupDialog

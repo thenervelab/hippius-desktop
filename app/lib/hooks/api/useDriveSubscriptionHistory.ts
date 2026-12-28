@@ -1,5 +1,4 @@
 import { useInvokeQuery } from "./useInvokeQuery";
-import type { TransactionObject } from "./useBillingTransactions";
 
 /**
  * One line of the drive plan ledger, as the API is expected to return it.
@@ -30,8 +29,16 @@ interface HistoryResponse {
   results?: DriveSubscriptionEvent[];
 }
 
-/** A history row: the billing table's shape plus what the event was. */
-export type DriveHistoryRow = TransactionObject & { description: string };
+/** A row of the history table. */
+export interface DriveHistoryRow {
+  id: string;
+  transaction_type: string;
+  amount: number;
+  transaction_date: string;
+  status: string;
+  /** What the event was: "Renewal · Plus". */
+  description: string;
+}
 
 export const DRIVE_SUBSCRIPTION_HISTORY_QUERY_KEY =
   "drive-subscription-history";

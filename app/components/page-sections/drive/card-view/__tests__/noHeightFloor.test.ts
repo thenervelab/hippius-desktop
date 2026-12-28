@@ -28,6 +28,6 @@ describe("the file box's height", () => {
   });
 
   it("keeps the selection bar's room out of the list's box", () => {
-    expect(source("../../files-table/index.tsx")).not.toMatch(/isSelectionMode && "m[bt]-/);
+    expect(source("../../files-table/index.tsx")).not.toMatch(/selectedFiles.length > 0 && "m[bt]-/);
   });
 });

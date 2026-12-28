@@ -8,10 +8,7 @@ const tauri = await vi.hoisted(async () => {
 vi.mock("@tauri-apps/api/core", () => tauri.core);
 vi.mock("@tauri-apps/api/event", () => tauri.event);
 
-const nav = vi.hoisted(() => ({ push: vi.fn(), toFiles: vi.fn() }));
-vi.mock("@/app/lib/hooks/useFilesNavigation", () => ({
-  useFilesNavigation: () => ({ navigateToFilesView: nav.toFiles }),
-}));
+const nav = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock("@/app/lib/hooks/useNavigationLoader", () => ({
   default: () => ({ push: nav.push }),
 }));
@@ -25,7 +22,6 @@ import { TRAY_OPEN_PAGE_EVENT } from "@/app/lib/tray/trayHeaderMenu";
 beforeEach(() => {
   tauri.reset();
   nav.push.mockClear();
-  nav.toFiles.mockClear();
   links.openLinkByKey.mockClear();
   takeTrayDrop();
 });
@@ -70,7 +66,6 @@ describe("files dropped on the tray popover, in the main window", () => {
     render(<TrayNavigationListener />);
     await waitFor(() => expect(tauri.event.listen).toHaveBeenCalledWith(TRAY_UPLOAD_PATHS_EVENT, expect.any(Function)));
     await tauri.emitEvent(TRAY_UPLOAD_PATHS_EVENT, { paths: ["/Users/me/a.png"] });
-    expect(nav.toFiles).toHaveBeenCalled();
     expect(nav.push).toHaveBeenCalledWith("/files");
     expect(takeTrayDrop()).toEqual(["/Users/me/a.png"]);
   });
@@ -85,18 +80,17 @@ describe("files dropped on the tray popover, in the main window", () => {
 });
 
 describe("registration", () => {
-  // Every navigation re-renders this component with new function identities;
+  // Every navigation re-renders this component with a new `push`;
   // each re-registration used to leave script behind in WebView2.
   it("listens once however often the window re-renders", async () => {
     const { rerender } = render(<TrayNavigationListener />);
     await waitFor(() => expect(tauri.event.listen).toHaveBeenCalledWith(TRAY_OPEN_PAGE_EVENT, expect.any(Function)));
     const registered = tauri.event.listen.mock.calls.length;
     nav.push = vi.fn();
-    nav.toFiles = vi.fn();
     for (let i = 0; i < 5; i++) rerender(<TrayNavigationListener />);
     expect(tauri.event.listen.mock.calls.length).toBe(registered);
 
-    // And the latest functions are the ones used.
+    // And the latest one is the one used.
     await tauri.emitEvent(TRAY_OPEN_PAGE_EVENT, { page: "settings" });
     expect(nav.push).toHaveBeenCalledWith("/settings");
   });

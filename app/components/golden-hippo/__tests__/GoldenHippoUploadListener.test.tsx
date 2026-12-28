@@ -68,7 +68,7 @@ describe("GoldenHippoUploadListener", () => {
     const before = stateReads();
     await act(() => tauri.emitEvent("hcfs_sync_completed", { files_uploaded: 1, files_downloaded: 0 }));
     await waitFor(async () => expect(await kind()).toBe("unlocking"));
-    expect(window.sessionStorage.getItem("golden-hippo:uploaded:7")).toBe("1");
+    expect(Number(window.localStorage.getItem("golden-hippo:uploaded:7:1"))).toBeGreaterThan(0);
     await waitFor(() => expect(stateReads()).toBeGreaterThan(before));
   });
 

@@ -45,11 +45,11 @@ const PaginationButton = ({
     aria-label={label}
     aria-current={active ? "page" : undefined}
     className={cn(
-      "inline-flex h-8 min-w-8 items-center justify-center rounded-[8px] border",
+      "inline-flex h-8 min-w-8 items-center justify-center rounded-lg border",
       "px-[13px] text-[14px] font-medium tracking-[-0.28px] transition-colors",
       active
-        ? "border-[#e4e4e7] bg-white text-[#585858] shadow-[0px_1px_0px_0px_white,0px_2px_5px_0px_rgba(0,0,0,0.05)] dark:border-black-300 dark:bg-white/[0.02] dark:text-grey-light-100 dark:shadow-[0px_0px_0px_1px_black]"
-        : "border-[rgba(0,0,0,0.16)] bg-white/10 text-[rgba(0,0,0,0.47)] dark:border-black-300 dark:bg-white/[0.02] dark:text-grey-light-100/60",
+        ? "border-drive-chip-border bg-drive-raised text-drive-text shadow-raised"
+        : "border-drive-border bg-transparent text-drive-text-muted",
       disabled && "cursor-not-allowed opacity-50",
       className,
     )}
@@ -102,7 +102,7 @@ export const Pagination: React.FC<TablePaginationProps> = ({
       {/* Range label — desktop left */}
       <div className="hidden sm:order-1 sm:block sm:flex-1">
         {rangeLabel && (
-          <p className="font-geist text-[14px] font-medium uppercase tracking-[-0.28px] text-[rgba(0,0,0,0.47)] dark:text-[#ffffff79]">
+          <p className="font-geist text-[14px] font-medium uppercase tracking-[-0.28px] text-drive-text-muted">
             {rangeLabel}
           </p>
         )}
@@ -122,14 +122,14 @@ export const Pagination: React.FC<TablePaginationProps> = ({
             className="px-0"
             label="Previous page"
           >
-            <ChevronLeft aria-hidden className="size-4 text-[#6A7282] dark:text-grey-light-100" />
+            <ChevronLeft aria-hidden className="size-4 text-drive-text-muted" />
           </PaginationButton>
 
           {pageData.map((p, i) =>
             p < 0 ? (
               <span
                 key={`${p}-${i}`}
-                className="px-1 text-[14px] font-medium tracking-[-0.28px] text-[rgba(0,0,0,0.47)] dark:text-[#ffffff79]"
+                className="px-1 text-[14px] font-medium tracking-[-0.28px] text-drive-text-muted"
               >
                 ...
               </span>
@@ -150,7 +150,7 @@ export const Pagination: React.FC<TablePaginationProps> = ({
             className="px-0"
             label="Next page"
           >
-            <ChevronRight aria-hidden className="size-4 text-[#6A7282] dark:text-grey-light-100" />
+            <ChevronRight aria-hidden className="size-4 text-drive-text-muted" />
           </PaginationButton>
         </div>
       )}
@@ -159,7 +159,7 @@ export const Pagination: React.FC<TablePaginationProps> = ({
       <div className="order-3 flex items-center justify-between sm:flex-1 sm:justify-end">
         <div className="sm:hidden">
           {rangeLabel && (
-            <p className="font-geist text-[14px] font-medium uppercase tracking-[-0.28px] text-[rgba(0,0,0,0.47)] dark:text-[#ffffff79]">
+            <p className="font-geist text-[14px] font-medium uppercase tracking-[-0.28px] text-drive-text-muted">
               {rangeLabel}
             </p>
           )}

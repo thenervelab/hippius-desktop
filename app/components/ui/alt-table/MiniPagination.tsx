@@ -69,5 +69,3 @@ export const MiniPaginationControl: React.FC<MiniPaginationControlProps> = ({
     </div>
   );
 };
-
-export default MiniPaginationControl;

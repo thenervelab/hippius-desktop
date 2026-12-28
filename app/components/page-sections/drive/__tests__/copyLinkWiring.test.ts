@@ -17,7 +17,7 @@ function densified(relativePath: string): string {
 
 describe("Copy link wiring", () => {
   it("puts the table menu's Copy link directly above Share via link, under the subtree's path", () => {
-    const source = densified("app/components/page-sections/drive/files-table/index.tsx");
+    const source = densified("app/components/page-sections/drive/files-table/useRowMenu.tsx");
     const copy = source.indexOf("...copyLinkItem(file,linkPathFor(file,parentSubFolderPath??normalizedSubfolderPath),),");
     const share = source.indexOf('itemTitle:"Sharevialink"');
     expect(copy, "the table menu must offer Copy link, resolved like Share via link").toBeGreaterThan(-1);
@@ -27,11 +27,12 @@ describe("Copy link wiring", () => {
   });
 
   it("builds a top-level row's menu when it opens, not when the memoized row last rendered", () => {
-    const source = densified("app/components/page-sections/drive/files-table/index.tsx");
-    expect(source).toContain("<RowActionMenubuildItems={buildMenuItems}>");
-    expect(source).toContain("items={open?buildItems():NO_ITEMS}");
+    const columns = densified("app/components/page-sections/drive/files-table/useFilesTableColumns.tsx");
+    expect(columns).toContain("<RowActionMenubuildItems={buildMenuItems}>");
+    const menu = densified("app/components/page-sections/drive/files-table/RowActionMenu.tsx");
+    expect(menu).toContain("items={open?buildItems():NO_ITEMS}");
     // ...and from the table's latest snapshot, not the one the cell rendered with.
-    expect(source).toContain("constbuildMenuItems=()=>cellCtxRef.current.createTableItems(");
+    expect(columns).toContain("constbuildMenuItems=()=>cellCtxRef.current.createTableItems(");
   });
 
   it("puts the card menu's Copy link directly above Share via link", () => {

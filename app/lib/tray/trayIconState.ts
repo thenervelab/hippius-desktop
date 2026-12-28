@@ -53,12 +53,8 @@ function countDeletes(snapshot: SyncSnapshot): number {
 /**
  * Pure fold of a sync snapshot (plus the prior latch) into the tray-icon state.
  *
- * This is the icon half of what `startSyncActivityWatcher` used to compute
- * inline alongside the now-deleted native-menu rows; extracting it keeps the
- * stateful watcher a thin shell and makes the latch/preparing/stalled-completion
- * behaviour unit-testable without a Tauri menu mock.
+ * Apart from `startSyncActivityWatcher`, so it can be tested without a tray.
  *
- * Key derivations preserved verbatim from the old inline logic:
  * - `isActive` prefers `effectiveInProgress` over raw `isActive` so the
  *   stalled-completion fixup (engine leaves `isActive=true` at 100%) doesn't pin
  *   the icon on "syncing"; `isPreparing` (`widgetState === "preparing"`) surfaces

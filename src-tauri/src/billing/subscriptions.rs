@@ -1,6 +1,8 @@
 //! Stripe subscription management — plans, active sub, create, portal URL.
 
 use crate::api::client::ApiClient;
+use crate::app_state::SessionAccount;
+use crate::billing::payment_link::check_payment_link_field;
 use crate::error::AppError;
 use serde::Serialize;
 use tracing::info;
@@ -80,7 +82,8 @@ fn current_meets_highest_plan(active: &serde_json::Value, plans: &serde_json::Va
 
 /// Initiate a Stripe checkout session for a new subscription.
 ///
-/// Returns a Stripe checkout URL that the frontend opens in the system browser.
+/// Returns the API's answer with its `checkout_url`, which the frontend opens
+/// in the system browser, checked to be a Stripe Checkout page first.
 #[tauri::command]
 pub async fn create_subscription(
     state: tauri::State<'_, crate::app_state::AppState>,
@@ -89,19 +92,36 @@ pub async fn create_subscription(
     success_url: Option<String>,
     cancel_url: Option<String>,
 ) -> Result<serde_json::Value, AppError> {
-    info!(price_id = %price_id, "Creating subscription");
     let client = ApiClient::new(state.api_client.clone(), state.pool()?.clone());
+    create_subscription_with(&client, &account_id, price_id, success_url, cancel_url).await
+}
+
+/// [`create_subscription`] against a given client, so the payment-link check
+/// is testable against a mock API without a Tauri runtime.
+pub async fn create_subscription_with(
+    client: &ApiClient,
+    account_id: &SessionAccount,
+    price_id: String,
+    success_url: Option<String>,
+    cancel_url: Option<String>,
+) -> Result<serde_json::Value, AppError> {
+    info!(price_id = %price_id, "Creating subscription");
     let body = serde_json::json!({
         "price_id": price_id,
         "success_url": success_url,
         "cancel_url": cancel_url,
     });
-    Ok(client
-        .post::<serde_json::Value, _>("/api/billing/stripe/create-subscription/", &body, &account_id)
-        .await?)
+    let mut out = client
+        .post::<serde_json::Value, _>("/api/billing/stripe/create-subscription/", &body, account_id)
+        .await?;
+    check_payment_link_field(&mut out, "checkout_url")?;
+    Ok(out)
 }
 
 /// Get a Stripe Customer Portal URL for managing an existing subscription.
+///
+/// The `portal_url` is checked to be a Stripe billing-portal page before the
+/// frontend opens it.
 #[tauri::command]
 pub async fn get_customer_portal_url(
     state: tauri::State<'_, crate::app_state::AppState>,
@@ -109,10 +129,22 @@ pub async fn get_customer_portal_url(
     return_url: Option<String>,
 ) -> Result<serde_json::Value, AppError> {
     let client = ApiClient::new(state.api_client.clone(), state.pool()?.clone());
+    get_customer_portal_url_with(&client, &account_id, return_url).await
+}
+
+/// [`get_customer_portal_url`] against a given client (see
+/// [`create_subscription_with`]).
+pub async fn get_customer_portal_url_with(
+    client: &ApiClient,
+    account_id: &SessionAccount,
+    return_url: Option<String>,
+) -> Result<serde_json::Value, AppError> {
     let body = serde_json::json!({ "return_url": return_url });
-    Ok(client
-        .post::<serde_json::Value, _>("/api/billing/stripe/customer-portal/", &body, &account_id)
-        .await?)
+    let mut out = client
+        .post::<serde_json::Value, _>("/api/billing/stripe/customer-portal/", &body, account_id)
+        .await?;
+    check_payment_link_field(&mut out, "portal_url")?;
+    Ok(out)
 }
 
 #[cfg(test)]

@@ -175,7 +175,7 @@ describe("the Captures | All files tabs", () => {
     window.localStorage.setItem(TRAY_TAB_STORAGE_KEY, "captures");
     render(<TrayPanelPage />);
     expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Your Uploads" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Your uploads" })).toBeInTheDocument();
     expect(screen.getAllByRole("listitem")).toHaveLength(2);
   });
 
@@ -242,6 +242,6 @@ describe("the sync line", () => {
     render(<TrayPanelPage />);
     expect(line()).toHaveAttribute("data-tone", "failed");
     expect(line()).toHaveTextContent("2 failed");
-    expect(line().className).toContain("text-[#FF6D61]");
+    expect(line().className).toContain("text-drive-danger");
   });
 });

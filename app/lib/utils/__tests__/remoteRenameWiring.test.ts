@@ -31,7 +31,7 @@ describe("renaming a file in a browsed remote drive", () => {
   // navigates away, which reads as the rename having failed.
   it("a remote listing refreshes on an in-app mutation", () => {
     const container = readCode(
-      "../../../components/page-sections/drive/DriveContainer.tsx",
+      "../../../components/page-sections/drive/drive-container/useDriveListing.ts",
     );
     // The sync-cycle event stays local-only; the mutation event does not.
     expect(container).toMatch(

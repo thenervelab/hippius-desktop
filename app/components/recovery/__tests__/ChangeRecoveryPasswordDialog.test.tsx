@@ -105,8 +105,8 @@ SEED_REQUIRED
       ).toBeInTheDocument()
     );
     const seedField = screen.getByPlaceholderText(/12-word recovery seed/i);
-    expect(seedField.parentElement?.className).toContain("rounded-[8px]");
-    expect(seedField.parentElement?.className).toContain("dark:border-[#494949]");
+    expect(seedField.parentElement?.className).toContain("rounded-field");
+    expect(seedField.parentElement?.className).toContain("border-drive-border");
     expect(recoveryMocks.restoreWithMnemonic).not.toHaveBeenCalled();
   });
 

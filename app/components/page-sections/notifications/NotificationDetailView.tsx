@@ -6,6 +6,7 @@ import { handleButtonLink } from "@/app/lib/utils/links";
 import { ArrowUpCircle, ArrowDownCircle, Trash2, MoreVertical } from "lucide-react";
 import TimeAgo from "react-timeago";
 import NotificationContextMenu from "./NotificationContextMenu";
+import { useDeleteNotification } from "./useDeleteNotification";
 import { InView } from "react-intersection-observer";
 import { useRouter } from "next/navigation";
 import BasicMarkdown from "@/components/updater/BasicMarkdown";
@@ -32,15 +33,8 @@ export function isTrashedDetail(file: SyncedFileDetail): boolean {
   return file.action === "remote_delete" && file.trashed === true;
 }
 
-const ICON_BG: Record<string, string> = {
-  Subscription: "#fc7d73",
-  Balance:      "#fc7d73",
-  Credits:      "#fc7d73",
-  Files:        "#3067dd",
-  Hippius:      "#3067dd",
-  Blockchain:   "#3067dd",
-  Storage:      "#3067dd",
-};
+/** Money notifications wear a red badge, the rest a blue one. */
+const WARNING_TYPES = new Set(["Subscription", "Balance", "Credits"]);
 
 interface NotificationDetailViewProps {
   selectedNotification: {
@@ -66,6 +60,7 @@ const NotificationDetailView: React.FC<NotificationDetailViewProps> = ({
 }) => {
   const router = useRouter();
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
+  const { remove } = useDeleteNotification(selectedNotification?.id);
   const [currentVersion, setCurrentVersion] = useState<string>("");
 
   useEffect(() => {
@@ -95,7 +90,7 @@ const NotificationDetailView: React.FC<NotificationDetailViewProps> = ({
   if (!selectedNotification) {
     return (
       <div className="w-full h-full flex items-center justify-center">
-        <p className="text-[14px] font-medium text-grey-dark-500 dark:text-grey-dark-400">
+        <p className="text-body-03 text-drive-text-subtle">
           Select a notification to view details
         </p>
       </div>
@@ -131,7 +126,7 @@ const NotificationDetailView: React.FC<NotificationDetailViewProps> = ({
     ? `${description}${description.endsWith(".") ? "" : "."} See what's new below.`
     : description;
 
-  const iconBg = ICON_BG[type] ?? "#3067dd";
+  const iconBgClass = WARNING_TYPES.has(type) ? "bg-drive-danger" : "bg-drive-accent";
 
   const handleMoreClick = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -154,7 +149,7 @@ const NotificationDetailView: React.FC<NotificationDetailViewProps> = ({
       {({ ref }) => (
         <div ref={ref} className="flex flex-col h-full overflow-y-auto">
           {/* Header */}
-          <div className="flex items-start gap-3 px-3 py-3 border-b border-grey-dark-100 dark:border-black-300 flex-shrink-0">
+          <div className="flex items-start gap-3 px-3 py-3 border-b border-drive-border flex-shrink-0">
             {/* Hippius-type notifications show the brand logo exactly as
                 the top bar does — the bare blue mark, never on a filled
                 blue circle. Every other type keeps its colored badge so
@@ -163,37 +158,35 @@ const NotificationDetailView: React.FC<NotificationDetailViewProps> = ({
               <Icon className="size-9 flex-shrink-0" />
             ) : (
               <div
-                className="size-9 rounded-full flex items-center justify-center flex-shrink-0 overflow-hidden"
-                style={{ backgroundColor: iconBg }}
+                className={cn("size-9 rounded-full flex items-center justify-center flex-shrink-0 overflow-hidden", iconBgClass)}
               >
                 <Icon className="text-white size-5" />
               </div>
             )}
 
             <div className="flex flex-col flex-1 min-w-0">
-              <p className="text-[14px] font-medium truncate text-[#0a0a0a] dark:text-white">
+              <p className="text-body-03 text-drive-text">{title}</p>
+              <p className="truncate text-body-04 text-drive-text-muted">
                 {notificationCategoryLabel(type)}
-              </p>
-              <p className="text-[13px] font-medium truncate text-[#0a0a0a] dark:text-grey-dark-700">
-                {title}
               </p>
             </div>
 
-            <span className="text-[13px] font-medium flex-shrink-0 text-[#0a0a0a] dark:text-grey-dark-400">
+            <span className="flex-shrink-0 text-body-04 text-drive-text-subtle">
               {timestamp ? <TimeAgo date={timestamp} /> : time}
             </span>
 
             <button
-              className="text-grey-dark-500 dark:text-grey-dark-400 hover:text-[#0a0a0a] dark:hover:text-white p-1 rounded transition-colors flex-shrink-0"
+              className="text-drive-text-subtle hover:text-drive-text p-1 rounded transition-colors flex-shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent"
               onClick={handleMoreClick}
+              aria-label="More actions"
             >
               <MoreVertical className="size-4" />
             </button>
           </div>
 
           {/* Body */}
-          <div className="px-6 py-[9px] flex flex-col gap-4 flex-1">
-            <p className="text-[14px] font-medium leading-[20px] break-words text-[#0a0a0a] dark:text-grey-light-100">
+          <div className="flex flex-1 flex-col gap-4 px-3 py-3">
+            <p className="text-body-03 break-words text-drive-text">
               {descriptionText}
             </p>
 
@@ -202,13 +195,13 @@ const NotificationDetailView: React.FC<NotificationDetailViewProps> = ({
               <div className="flex flex-col gap-3">
                 <div className="flex items-center gap-2 flex-wrap">
                   {fileSummary.uploaded.length > 0 && (
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-[#eef2ff] dark:bg-[#0d1a3d] border border-[#c7d7f8] dark:border-[#1e3a6e] rounded-full text-xs font-medium text-[#3067dd] dark:text-[#7aaeff]">
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-medium bg-drive-banner-info-bg border-drive-banner-info-border text-drive-banner-info-text">
                       <ArrowUpCircle className="size-3.5" />
                       {fileSummary.uploaded.length} uploaded
                     </span>
                   )}
                   {fileSummary.downloaded.length > 0 && (
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-[#f0fdf4] dark:bg-[#0a2015] border border-[#bbf7d0] dark:border-[#155e32] rounded-full text-xs font-medium text-[#16a34a] dark:text-[#34d872]">
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-medium bg-drive-banner-success-bg border-drive-banner-success-border text-drive-banner-success-text">
                       <ArrowDownCircle className="size-3.5" />
                       {fileSummary.downloaded.length} downloaded
                     </span>
@@ -216,21 +209,21 @@ const NotificationDetailView: React.FC<NotificationDetailViewProps> = ({
                   {fileSummary.trashed.length > 0 && (
                     <span
                       data-testid="sync-summary-trashed"
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-grey-90 dark:bg-[#2a2a2a] border border-grey-80 dark:border-[#3a3a3a] rounded-full text-xs font-medium text-grey-30 dark:text-grey-dark-400"
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-medium bg-drive-row-active border-drive-border text-drive-text-subtle"
                     >
                       <Trash2 className="size-3.5" />
                       {fileSummary.trashed.length} moved to Trash
                     </span>
                   )}
                   {fileSummary.deleted.length > 0 && (
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-[#fef2f2] dark:bg-[#2b100d] border border-[#fecaca] dark:border-[#6b1c18] rounded-full text-xs font-medium text-[#dc2626] dark:text-[#ff7d7d]">
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-medium bg-drive-banner-danger-bg border-drive-banner-danger-border text-drive-banner-danger-text">
                       <Trash2 className="size-3.5" />
                       {fileSummary.deleted.length} deleted
                     </span>
                   )}
                 </div>
 
-                <div className="max-h-[17.5rem] overflow-y-auto rounded-lg border border-grey-dark-100 dark:border-[#3a3a3a] divide-y divide-grey-dark-100 dark:divide-[#2e2e2e]">
+                <div className="max-h-[17.5rem] overflow-y-auto rounded-lg border border-drive-border divide-y divide-drive-border">
                   {fileDetails.map((file, index) => {
                     const { fileFormat } = getFilePartsFromFileName(file.fileName);
                     const fileType = getFileTypeFromExtension(fileFormat || null);
@@ -241,36 +234,36 @@ const NotificationDetailView: React.FC<NotificationDetailViewProps> = ({
                     return (
                       <div
                         key={`${file.fileName}-${index}`}
-                        className="flex items-center gap-3 px-3 py-2.5 bg-white dark:bg-[#1e1e1e] hover:bg-[#f8f8f8] dark:hover:bg-[#252525] transition-colors"
+                        className="flex items-center gap-3 px-3 py-2.5 bg-drive-surface hover:bg-drive-row-active transition-colors"
                       >
-                        <div className="size-8 flex-shrink-0 flex items-center justify-center rounded-lg bg-[#f3f3f3] dark:bg-[#2a2a2a] border border-transparent dark:border-[#3a3a3a]">
+                        <div className="size-8 flex-shrink-0 flex items-center justify-center rounded-lg bg-drive-row-active">
                           <FileIcon className={cn("size-5", color)} />
                         </div>
                         <div className="flex flex-col justify-center min-w-0 flex-1">
-                          <span className="text-[14px] font-medium truncate text-[#0a0a0a] dark:text-white" title={file.fileName}>
+                          <span className="text-body-03 truncate text-drive-text" title={file.fileName}>
                             {formatDisplayName(file.fileName)}
                           </span>
                           {file.totalBytes > 0 && (
-                            <span className="text-[12px] text-grey-dark-500 dark:text-grey-dark-600">
+                            <span className="text-body-04 text-drive-text-subtle">
                               {formatBytes(file.totalBytes)}
                             </span>
                           )}
                         </div>
                         <div className="flex-shrink-0">
                           {isTrashed ? (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium bg-grey-90 dark:bg-[#2a2a2a] text-grey-30 dark:text-grey-dark-400">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium bg-drive-row-active text-drive-text-subtle">
                               <Trash2 className="size-3" /> Moved to Trash
                             </span>
                           ) : isDeleted ? (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium bg-[#fef2f2] dark:bg-[#2b100d] text-[#dc2626] dark:text-[#ff7d7d]">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium bg-drive-banner-danger-bg text-drive-banner-danger-text">
                               <Trash2 className="size-3" /> Deleted
                             </span>
                           ) : isUpload ? (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium bg-[#eef2ff] dark:bg-[#0d1a3d] text-[#3067dd] dark:text-[#7aaeff]">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium bg-drive-banner-info-bg text-drive-banner-info-text">
                               <ArrowUpCircle className="size-3" /> Uploaded
                             </span>
                           ) : (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium bg-[#f0fdf4] dark:bg-[#0a2015] text-[#16a34a] dark:text-[#34d872]">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium bg-drive-banner-success-bg text-drive-banner-success-text">
                               <ArrowDownCircle className="size-3" /> Downloaded
                             </span>
                           )}
@@ -291,19 +284,17 @@ const NotificationDetailView: React.FC<NotificationDetailViewProps> = ({
 
             {/* Action buttons */}
             {shouldShowButton && (
-              <div className="flex items-center gap-6 pt-2">
+              <div className="flex items-center gap-2">
                 <Button
-                  variant="defaultStable"
-                  size="auto"
-                  className="px-[19px] py-2 text-[14px] font-medium tracking-[-0.28px]"
+                  variant="secondary"
+                  size="xs"
                   onClick={handleReadStatusToggle}
                 >
                   {unread ? "Mark as read" : "Mark as unread"}
                 </Button>
                 <Button
-                  variant="primary"
-                  size="auto"
-                  className="px-[19px] py-2 text-[14px] font-medium tracking-[-0.28px]"
+                  variant="accent"
+                  size="xs"
                   onClick={handleLinkClick}
                 >
                   {actionText}
@@ -312,11 +303,10 @@ const NotificationDetailView: React.FC<NotificationDetailViewProps> = ({
             )}
 
             {!shouldShowButton && id && (
-              <div className="flex items-center gap-6 pt-2">
+              <div className="flex items-center gap-2">
                 <Button
-                  variant="defaultStable"
-                  size="auto"
-                  className="px-[19px] py-2 text-[14px] font-medium tracking-[-0.28px]"
+                  variant="secondary"
+                  size="xs"
                   onClick={handleReadStatusToggle}
                 >
                   {unread ? "Mark as read" : "Mark as unread"}
@@ -332,9 +322,7 @@ const NotificationDetailView: React.FC<NotificationDetailViewProps> = ({
               isUnread={unread}
               onClose={() => setContextMenu(null)}
               onToggleReadStatus={handleReadStatusToggle}
-              notificationId={id}
-              onArchived={() => setContextMenu(null)}
-              onArchiveStart={() => {}}
+              onDelete={id ? () => void remove() : undefined}
             />
           )}
         </div>
