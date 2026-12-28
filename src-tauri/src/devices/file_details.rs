@@ -198,7 +198,7 @@ pub async fn get_file_source_details(state: tauri::State<'_, AppState>, account_
     let Ok(Some(bearer)) = crate::auth::tokens::get_api_token(pool, &account_id).await else {
         return Ok(FileSourceDetails::default());
     };
-    let base = crate::sync::region::resolve_base_url(&server_url).to_string();
+    let base = state.hcfs_region.base_url(&server_url).await;
     let now = chrono::Utc::now().timestamp();
     Ok(lookup(&state.api_client, &base, &bearer, &owner, &folder_hash, &file_id, now).await)
 }
