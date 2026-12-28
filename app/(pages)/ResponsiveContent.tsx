@@ -2,6 +2,8 @@
 import { useAtomValue } from "jotai";
 import { usePathname } from "next/navigation";
 import { shellSidebarCollapsedAtom } from "@/components/sidebar/sideBarAtoms";
+import { CONTENT_COLUMN_MAX_W } from "@/components/shell/contentColumn";
+import cn from "@/app/lib/utils/cn";
 import ConflictsBanner from "@/components/ui/ConflictsBanner";
 import MassDeleteBanner from "@/components/ui/MassDeleteBanner";
 import EmptyRemoteBanner from "@/components/ui/EmptyRemoteBanner";
@@ -17,8 +19,6 @@ import ShareDialog from "../components/page-sections/drive/share-dialog/ShareDia
 import GoldenHippoBanner from "@/components/golden-hippo/GoldenHippoBanner";
 import { sidebarShowsGiftCard } from "@/components/golden-hippo/giftPlacement";
 import SyncFilesHandler from "./SyncFilesHandler";
-import { CONTENT_COLUMN_MAX_W } from "@/components/shell/contentColumn";
-import cn from "@/app/lib/utils/cn";
 
 export default function ResponsiveContent({
   children,
