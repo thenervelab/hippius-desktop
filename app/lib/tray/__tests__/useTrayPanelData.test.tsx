@@ -304,6 +304,34 @@ describe("useTrayPanelData live feeds follow visibility", () => {
     for (const name of LIVE) expect(eventHandlers.has(name)).toBe(false);
   });
 
+  // The popover does not hear the rest of an upload while hidden, so the row
+  // it last saw must not come back at that percentage on the next open.
+  it("does not keep a direct upload's last row across a hide", async () => {
+    const { result } = renderHook(() => useTrayPanelData(flags.capture));
+    await waitFor(() => expect(focusHandler).not.toBeNull());
+    act(() => focusHandler?.({ payload: true }));
+    await waitFor(() => expect(eventHandlers.has("remote_upload_progress")).toBe(true));
+    act(() => {
+      eventHandlers.get("remote_upload_progress")?.({
+        payload: {
+          batchId: 1,
+          path: "Captures/clip.mov",
+          fileName: "clip.mov",
+          label: "Captures",
+          bytesTransferred: 43,
+          totalBytes: 100,
+          status: "inProgress",
+        },
+      });
+    });
+    expect(result.current.snapshot.files.map((f) => f.path)).toContain("Captures/clip.mov");
+
+    act(() => focusHandler?.({ payload: false }));
+    act(() => focusHandler?.({ payload: true }));
+    await waitFor(() => expect(eventHandlers.has("remote_upload_progress")).toBe(true));
+    expect(result.current.snapshot.files.map((f) => f.path)).not.toContain("Captures/clip.mov");
+  });
+
   it("shows the update Rust found when it opens", async () => {
     updateSeed = "0.6.30";
     const { result } = renderHook(() => useTrayPanelData(flags.capture));
