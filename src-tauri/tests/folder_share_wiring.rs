@@ -87,8 +87,24 @@ fn every_file_mint_path_uploads_an_owner_wrap() {
         "async fn mint_remote_share_at(",
     ] {
         let body = fn_body(source, name);
-        assert!(body.contains("push_for_account"), "{name} must PUT a file owner wrap after mint");
+        assert!(
+            body.contains("push_for_account") || body.contains("keep_new_file_link("),
+            "{name} must PUT a file owner wrap after mint"
+        );
     }
+}
+
+/// `keep_new_file_link` is how a mint funnel (and a capture link finished
+/// later, through `after_file_mint`) keeps the share key and pushes the owner
+/// wrap, so the funnels that call it are covered only while it does both.
+#[test]
+fn the_shared_after_mint_step_keeps_the_key_and_pushes_the_wrap() {
+    let source = include_str!("../src/shares/commands.rs");
+    let body = fn_body(source, "async fn keep_new_file_link(");
+    assert!(body.contains("file_link_key::keep_after_mint("), "keep_new_file_link keeps the share key");
+    assert!(body.contains("push_for_account"), "keep_new_file_link PUTs the file owner wrap");
+    let later = fn_body(source, "pub(crate) async fn after_file_mint(");
+    assert!(later.contains("keep_new_file_link("), "a link finished later gets the same step");
 }
 
 /// Every file mint keeps a `#s=` link's share key right after the mint, before
@@ -108,7 +124,7 @@ fn every_file_mint_keeps_a_file_links_share_key() {
         let rest = &source[at..];
         let fn_end = rest.find("\n}\n").expect("the mint sits in a top-level fn");
         assert!(
-            rest[..fn_end].contains("file_link_key::keep_after_mint("),
+            rest[..fn_end].contains("file_link_key::keep_after_mint(") || rest[..fn_end].contains("keep_new_file_link("),
             "the create_share call at byte {at} of commands.rs must be followed by keep_after_mint"
         );
     }

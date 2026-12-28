@@ -2168,6 +2168,9 @@ pub async fn auto_init_sync(
             crate::sync::drive_move::abort_left_behind_moves(&state, &account_id).await;
         });
     }
+    // Finish the file links whose `complete` a quit or a crash left unsent,
+    // so a link already handed out starts opening (`shares::pending_complete`).
+    crate::shares::pending_complete::resume(&app, &account_id);
     // Register the configured drive roots with the macOS Finder extension so a
     // right-click inside a synced folder offers "Share via Hippius". Best-effort.
     #[cfg(target_os = "macos")]
