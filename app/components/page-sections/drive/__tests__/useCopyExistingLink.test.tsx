@@ -24,6 +24,7 @@ vi.mock("@/app/lib/hooks/useUnlockFlow", () => ({ useUnlockFlow: () => ({ unlock
 
 import { useCopyLinkItem } from "../useCopyExistingLink";
 import { LINK_ELSEWHERE_MESSAGE, UNLOCK_TO_COPY_LINK_LABEL } from "../existingLink";
+import { WHOLE_LINK_NOTE } from "@/components/page-sections/shares/insights/panelLinkMedia";
 
 const SHOT: FormattedUserFile = {
   name: "Screenshot 2026-10-30 at 11.58.27.png",
@@ -97,7 +98,7 @@ describe("the Copy link menu item", () => {
     expect(item.itemTitle).toBe("Copy link");
     act(() => item.onItemClick?.());
     await waitFor(() => expect(writeText).toHaveBeenCalledWith("https://drive.hippius.com/s/tok#k=KEY"));
-    expect(toast.success).toHaveBeenCalledWith("Link copied", undefined);
+    expect(toast.success).toHaveBeenCalledWith("Link copied", { description: WHOLE_LINK_NOTE });
     expect(mintCalls()).toEqual([]);
   });
 

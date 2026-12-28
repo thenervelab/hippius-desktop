@@ -2,13 +2,14 @@
 
 import { useEffect, useState } from "react";
 import { useAtomValue } from "jotai";
-import { Camera, MonitorDot } from "lucide-react";
+import { Camera } from "lucide-react";
 
 import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
+import { RecordGlyph } from "@/app/components/capture/CaptureButtons";
 import { SCREEN_CAPTURE_ENABLED } from "@/app/lib/featureFlags";
 import {
   captureSupportedAtom,
@@ -111,13 +112,14 @@ export default function NewMenuCapture() {
             void startCapture("recording");
           }}
         >
-          <MonitorDot aria-hidden className="size-4 shrink-0" />
+          {/* The same record mark as the toolbar's Record button. */}
+          <RecordGlyph className="size-4" />
           <span className="flex-1">Record screen</span>
           <Shortcut keys={shortcuts.recording} />
         </DropdownMenuItem>
       )}
       <DropdownMenuItem onSelect={() => void startCapture("screenshot")}>
-        <Camera aria-hidden className="size-4 shrink-0" strokeWidth={1.5} />
+        <Camera aria-hidden className="size-4 shrink-0" />
         <span className="flex-1">Take screenshot</span>
         <Shortcut keys={shortcuts.screenshot} />
       </DropdownMenuItem>

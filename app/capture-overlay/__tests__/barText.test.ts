@@ -16,6 +16,7 @@ import {
   toggleScreen,
 } from "@/app/capture-overlay/barText";
 import type { CaptureOptions } from "@/app/lib/tauri/capture";
+import { offeredModes } from "@/app/lib/capture/modes";
 
 const OPTIONS: CaptureOptions = {
   timerSecs: 0,
@@ -40,11 +41,17 @@ describe("the capture bar", () => {
   it("offers screenshots everywhere and recordings only where they work", () => {
     expect(barGroups(false)).toHaveLength(1);
     const [recordings, shots] = barGroups(true);
-    expect(shots.map((m) => m.mode)).toEqual(["screen", "window", "area"]);
+    expect(shots.map((m) => m.mode)).toEqual(["area", "window", "screen"]);
     expect(recordings.every((m) => m.kind === "recording")).toBe(true);
     // One vocabulary with the Drive Capture menu: area, window, entire screen.
-    expect(recordings.map((m) => m.label)).toEqual(["Record entire screen", "Record a window", "Record an area"]);
-    expect(shots.map((m) => m.label)).toEqual(["Capture entire screen", "Capture a window", "Capture an area"]);
+    expect(recordings.map((m) => m.label)).toEqual(["Record an area", "Record a window", "Record entire screen"]);
+    expect(shots.map((m) => m.label)).toEqual(["Capture an area", "Capture a window", "Capture entire screen"]);
+  });
+
+  it("lists modes in the same order as the menus", () => {
+    const [recordings, shots] = barGroups(true);
+    expect(shots.map((m) => m.mode)).toEqual(offeredModes("screenshot", null));
+    expect(recordings.map((m) => m.mode)).toEqual(offeredModes("recording", null));
   });
 
   // A local build without the helper used to drop the Record group, so the
@@ -53,7 +60,7 @@ describe("the capture bar", () => {
     const note = "Screen recording isn't included in this build.";
     const [recordings, shots] = barGroups(false, note);
     expect(shots.every((m) => m.unavailable === undefined)).toBe(true);
-    expect(recordings.map((m) => m.label)).toEqual(["Record entire screen", "Record a window", "Record an area"]);
+    expect(recordings.map((m) => m.label)).toEqual(["Record an area", "Record a window", "Record entire screen"]);
     expect(recordings.every((m) => m.unavailable === note)).toBe(true);
     expect(barGroups(false, null)).toHaveLength(1);
     expect(barGroups(true, note)[0].every((m) => m.unavailable === undefined)).toBe(true);
@@ -75,8 +82,8 @@ describe("the capture bar", () => {
       screenshot: ["area", "screen", "window"],
       recording: ["window", "screen"],
     });
-    expect(shots.map((m) => m.mode)).toEqual(["screen", "window", "area"]);
-    expect(recordings.map((m) => m.mode)).toEqual(["screen", "window"]);
+    expect(shots.map((m) => m.mode)).toEqual(["area", "window", "screen"]);
+    expect(recordings.map((m) => m.mode)).toEqual(["window", "screen"]);
     const onlyShots = barGroups(true, null, { screenshot: ["area"], recording: [] });
     expect(onlyShots).toHaveLength(1);
     expect(onlyShots[0].map((m) => m.label)).toEqual(["Capture an area"]);
@@ -214,14 +221,12 @@ describe("the panel's line (the desktop's dialog chooses)", () => {
 
 describe("the shortcut's one-step screenshot line", () => {
   it("says to drag, how to move the area, and how to get out", () => {
-    expect(instantHint("area", true)).toBe(
-      "Drag to capture an area. Hold Space to move it, press Space for a window, Esc to cancel",
-    );
-    expect(instantHint("area", false)).toBe("Drag to capture an area. Hold Space to move it, Esc to cancel");
+    expect(instantHint("area", true)).toBe("Drag an area. Space for a window. Esc to cancel.");
+    expect(instantHint("area", false)).toBe("Drag an area. Esc to cancel.");
   });
 
   it("says how to get back to an area from window mode", () => {
-    expect(instantHint("window", true)).toBe("Click a window to capture it. Space to drag an area, Esc to cancel");
+    expect(instantHint("window", true)).toBe("Click a window. Space for an area. Esc to cancel.");
   });
 
   it("uses no em dash", () => {

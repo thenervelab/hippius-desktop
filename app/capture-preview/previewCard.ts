@@ -165,9 +165,14 @@ function joinLink(status: string, linkText: string | undefined): string {
   return linkText ? `${status} · ${linkText}` : status;
 }
 
-/** Where the file is going, on the card's own line under the status. */
+/**
+ * Where the file is going, on the card's own line under the status: the
+ * drive, then the folders of the card's own path. The captures folder can be
+ * changed (or be the drive itself), so the path is read, never assumed.
+ */
 export function destinationText(card: CapturePreviewCard): string {
-  return `${card.driveName} › Captures`;
+  const folders = card.relPath.split("/").filter(Boolean).slice(0, -1);
+  return [card.driveName, ...folders].join(" › ");
 }
 
 /** Whether the card listens to upload progress: only while there is some to show. */

@@ -175,8 +175,10 @@ describe("the capture overlay's keyboard", () => {
   it("moves through an open menu with the arrow keys, Home and End", async () => {
     setup();
     fireEvent.click(await screen.findByRole("button", { name: /Options/ }));
-    // Where captures go is said, not chosen, here: the captures drive.
-    expect(await screen.findByTestId("capture-save-to")).toHaveTextContent("Work");
+    // Where captures go is chosen in Settings, so the menu does not show it.
+    await screen.findByRole("menu", { name: "Capture options" });
+    expect(screen.queryByTestId("capture-save-to")).toBeNull();
+    expect(screen.queryByText("Save to")).toBeNull();
     // Every item, the radios and the copy-link checkbox, in menu order.
     const items = Array.from(
       screen.getByRole("menu", { name: "Capture options" }).querySelectorAll<HTMLElement>('[role^="menuitem"]'),
@@ -282,7 +284,7 @@ describe("the capture overlay's keyboard", () => {
     expect(area).toHaveAttribute("aria-checked", "true");
     expect(area).toHaveAttribute("tabindex", "0");
     area.focus();
-    fireEvent.keyDown(group, { key: "ArrowLeft" });
+    fireEvent.keyDown(group, { key: "ArrowRight" });
     expect(screen.getByRole("radio", { name: "Capture a window" })).toHaveFocus();
     await waitFor(() =>
       expect(tauri.core.invoke).toHaveBeenCalledWith("capture_set_mode", { kind: "screenshot", mode: "window" }),
@@ -1231,7 +1233,7 @@ describe("the shortcut's one-step area screenshot", () => {
   it("shows a crosshair with no bar and nothing drawn, only a line saying what to do", async () => {
     const { container } = setup(INSTANT);
     const hint = await screen.findByTestId("capture-instant-hint");
-    expect(hint).toHaveTextContent("Drag to capture an area");
+    expect(hint).toHaveTextContent("Drag an area. Space for a window. Esc to cancel.");
     expect(hint).toHaveTextContent("Esc to cancel");
     expect(screen.queryByRole("toolbar", { name: "Capture" })).toBeNull();
     expect(surface(container).style.cursor).toBe("crosshair");
@@ -1316,7 +1318,7 @@ describe("the shortcut's one-step area screenshot", () => {
 
   it("switches to clicking a window on Space before a drag, still without a bar", async () => {
     setup(INSTANT);
-    expect(await screen.findByTestId("capture-instant-hint")).toHaveTextContent("press Space for a window");
+    expect(await screen.findByTestId("capture-instant-hint")).toHaveTextContent("Space for a window.");
     fireEvent.keyDown(window, { key: " " });
     await waitFor(() =>
       expect(tauri.core.invoke).toHaveBeenCalledWith("capture_set_mode", { kind: "screenshot", mode: "window" }),
@@ -1325,7 +1327,7 @@ describe("the shortcut's one-step area screenshot", () => {
 
   it("says how to get back to an area in window mode", async () => {
     setup({ ...INSTANT, mode: "window", windows: [] });
-    expect(await screen.findByTestId("capture-instant-hint")).toHaveTextContent("Space to drag an area");
+    expect(await screen.findByTestId("capture-instant-hint")).toHaveTextContent("Space for an area.");
     expect(screen.queryByRole("toolbar", { name: "Capture" })).toBeNull();
   });
 

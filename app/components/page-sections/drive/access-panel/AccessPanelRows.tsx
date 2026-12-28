@@ -444,7 +444,8 @@ export function LinkRow({ link, busy, locked, unlocking, onUnlock, onRevoke, onR
         }
         question="Revoke this link?"
         detail="Nobody new can join with it. People who already joined keep their access."
-        confirmLabel="Revoke"
+        confirmLabel="Revoke link"
+        cancelLabel="Keep link"
         onConfirm={() => {
           done();
           onRevoke();

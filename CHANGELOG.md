@@ -68,6 +68,8 @@ When you resolve a conflict in this file, check that no entry was dropped.
 - **Signing in with Google, GitHub or Apple only finishes the sign-in you started.** Hippius Drive accepts the browser's answer only for a sign-in it opened in the last ten minutes, and if that sign-in is for a different account from the one on this computer, it asks "Sign in as ...?" before switching.
 - **Exclude rules match the way you write them.** A rule that starts with `/` now matches only at the top of the drive (before, it matched nothing), and a rule with accented letters matches those names however your computer stores them. Files a rule newly matches stop syncing; nothing is deleted on either side.
 - The bottom of the sidebar now says your files are end-to-end encrypted, above the app's version.
+- **Capturing is calmer.** The card after a capture shows the whole picture, not a cropped middle, and names the folder it really went to. Capture modes are listed in the same order in every menu and on the capture bar, the screenshot hint is one short line, and the Captures page and its folder dialog say less.
+- **Revoking a link asks the same question everywhere:** "Revoke this link?", with Keep link and Revoke link. Copying a link now reminds you to share all of it, since the part after # is what opens it.
 
 ### Removed
 
