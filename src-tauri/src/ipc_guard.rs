@@ -146,11 +146,9 @@ pub const MAIN_WINDOW_ONLY: &[&str] = &[
     "mark_recovery_skipped",
     "delete_notification",
     "delete_all_notifications",
-    "delete_system_notification_by_version",
     "restore_mass_delete",
     "release_trash_hold",
-    // Sync decisions that delete files or move a drive root, like
-    // `confirm_mass_delete` and `set_sync_path`.
+    // Sync decisions that delete files, like `confirm_mass_delete`.
     "sync_with_conflict_resolutions",
     "stage_changes",
     "apply_sync_selection",
@@ -178,7 +176,6 @@ pub const MAIN_WINDOW_ONLY: &[&str] = &[
     "saved_ndas_remove",
     "saved_ndas_rename",
     "start_block_subscription",
-    "stop_block_subscription",
     "ensure_billing_auth",
     "chat_clear_session",
     "generate_referral_link",
@@ -215,9 +212,7 @@ pub const MAIN_WINDOW_ONLY: &[&str] = &[
     "share_save_nda_record",
     "attach_logs_to_ticket",
     "allow_asset_scope",
-    "set_sync_path",
     "get_sync_path",
-    "change_sync_folder",
     "update_wss_endpoint_command",
     "switch_release_channel",
     "install_update",
@@ -241,10 +236,6 @@ const ANY_WINDOW_BY_DESIGN: &[(&str, &str)] = &[
     ("capture_preview_revoke_link", "revokes only the capture card's own link"),
     ("check_recovery_state", "returns which recovery flow to show, never the phrase"),
     ("hcfs_generate_share_password", "returns a fresh random password and touches no state"),
-    (
-        "validate_mnemonic",
-        "checks a phrase the caller already holds and returns only whether it is valid",
-    ),
 ];
 
 /// Whether a command's name says it mints, loosens, seals, deletes, spends or
@@ -404,8 +395,6 @@ pub const CAPTURE_PREVIEW_COMMANDS: &[&str] = &[
 /// (it starts captures and opens the editor).
 pub const TRAY_PANEL_COMMANDS: &[&str] = &[
     "app_close",
-    "capture_annotate_latest",
-    "capture_annotate_open_latest",
     "capture_annotate_pick",
     "capture_editor_close",
     "capture_editor_context",
@@ -546,7 +535,6 @@ mod tests {
                 "sp_skip_file",
                 "set_stars",
                 "saved_ndas_save",
-                "stop_block_subscription",
                 "chat_clear_session",
                 "generate_referral_link",
             ] {

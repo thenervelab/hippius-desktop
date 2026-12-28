@@ -90,10 +90,7 @@ fn the_page_writes_no_file_through_the_fs_plugin() {
             }
             let text = std::fs::read_to_string(&path).unwrap_or_default();
             for line in text.lines().filter(|l| l.contains("@tauri-apps/plugin-fs")) {
-                assert!(
-                    line.contains("{ stat }"),
-                    "{name} takes more than stat from the fs plugin: {line}"
-                );
+                assert!(line.contains("{ stat }"), "{name} takes more than stat from the fs plugin: {line}");
             }
         }
     }

@@ -34,8 +34,8 @@ pub fn allow_asset_directory(app: &tauri::AppHandle, path: &str) {
 /// active account. Without this an unauthenticated renderer could grant itself
 /// recursive `asset://` read of any directory (e.g. `/` or `$HOME`), defeating
 /// the `$HOME/.hippius/**` capability scope in `tauri.conf.json`. Internal
-/// callers that already hold a server-trusted path (`set_sync_path`,
-/// `initialize_sync_inner`) call `allow_asset_directory` directly and bypass
+/// callers that already hold a server-trusted path
+/// (`initialize_sync_inner`) call `allow_asset_directory` directly and bypass
 /// this gate by construction. Mirrors `export_file`'s registered-path gate.
 #[tauri::command]
 pub async fn allow_asset_scope(state: tauri::State<'_, crate::app_state::AppState>, app: tauri::AppHandle, path: String) -> Result<()> {

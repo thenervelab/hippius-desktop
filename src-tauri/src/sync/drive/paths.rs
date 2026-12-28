@@ -12,16 +12,6 @@ use sqlx::sqlite::SqlitePool;
 use std::path::Path;
 use tracing::{info, warn};
 
-/// Parameters for registering or updating a sync folder via IPC.
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SetSyncPathParams {
-    pub path: String,
-    pub is_public: bool,
-    pub account_id: String,
-    pub label: Option<String>,
-}
-
 /// Parameters for querying sync paths via IPC.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -295,42 +285,6 @@ async fn insert_allocated_row(
     .await
     .map_err(crate::error::AppError::Db)?;
     Ok(())
-}
-
-/// Set or update a sync path for an account, expanding the asset protocol scope.
-#[tauri::command]
-pub async fn set_sync_path(
-    state: tauri::State<'_, crate::app_state::AppState>,
-    app_handle: tauri::AppHandle,
-    params: SetSyncPathParams,
-) -> Result<String> {
-    info!(
-        "Setting sync path for label '{}': path='{}', is_public={}",
-        params.label.as_deref().unwrap_or("default"),
-        params.path,
-        params.is_public
-    );
-    // The row is written under the SESSION account, never the one the webview
-    // names: a write for another account on this device would plant a drive
-    // root (and an asset-protocol scope) in a profile it does not own.
-    let account_id = state.require_session_account(&params.account_id)?;
-    let pool = state.pool()?;
-    let path_type = if params.is_public { "public" } else { "private" };
-    // The command always targets an explicit label (or the default drive), so
-    // it upserts via `Exact`; only the multi-drive add path needs `Allocate`.
-    set_sync_path_internal(
-        pool,
-        &account_id,
-        &params.path,
-        params.is_public,
-        LabelMode::Exact(params.label.as_deref().unwrap_or("default")),
-    )
-    .await?;
-
-    crate::sync::files::allow_asset_directory(&app_handle, &params.path);
-
-    info!("Sync path set successfully for label '{}'", params.label.as_deref().unwrap_or("default"));
-    Ok(format!("Sync path for '{path_type}' set successfully."))
 }
 
 /// Fetch a single sync path by type for the given account.
@@ -1187,22 +1141,12 @@ mod tests {
         assert_eq!(owner_of(&pool, "/legacy/private").await, "");
     }
 
-    /// The path commands act for the session account only: `set_sync_path`
-    /// writes under the checked account, never the webview's raw value, and
-    /// `get_sync_path` refuses another account. Source pins because both take
+    /// The path command acts for the session account only: `get_sync_path`
+    /// refuses another account. A source pin because it takes
     /// `tauri::State`, which a unit test cannot build.
     #[test]
     fn the_path_commands_act_for_the_session_account_only() {
         let src = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/sync/drive/paths.rs")).expect("read paths.rs");
-        let set = fn_body(&src, "pub async fn set_sync_path(");
-        assert!(
-            set.contains("require_session_account(&params.account_id)"),
-            "set_sync_path must check the account"
-        );
-        assert!(
-            !set.contains("&params.account_id,"),
-            "set_sync_path must not write under the unchecked account"
-        );
         let get = fn_body(&src, "pub async fn get_sync_path(");
         assert!(
             get.contains("require_session_account(requested)"),
