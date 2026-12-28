@@ -31,7 +31,6 @@ When you resolve a conflict in this file, check that no entry was dropped.
 
 ### Changed
 
-- **Shorter, calmer messages.** Confirmations read "Link copied", "Ticket created" or "Copied" instead of "Copied Successfully!" or "copied to clipboard!", and they now appear centred under the page instead of half over the sidebar.
 - **The sidebar matches drive.hippius.com.** Captures now sits right under Shared, and in dark mode the icon of the page you are on is the same deeper blue as on the web.
 - **Every page shows its name the same way.** Overview and My Drive no longer repeat a large title and subtitle under the top bar; like Shared, Starred and the rest, they show their name once, in the top bar.
 - **Every page explains itself in the same place.** The small info icon now sits right beside the page name at the top of every page, as on drive.hippius.com. Point at it for a short line about the page, and open its guide from Learn more on My Drive, Shared, Starred, Captures, Storage & Plan, Notifications, Help and Settings.
@@ -62,6 +61,7 @@ When you resolve a conflict in this file, check that no entry was dropped.
 - **Pick files with a click, and open them by name or with a double click.** Cmd or Ctrl adds to the selection and Shift takes everything in between. While something is picked, the line above the files shows how many, their size and what you can do with all of them. The arrow keys, Enter, F2 and Delete work too.
 - My Drive shows each folder's size, number of files and date on one line, then where it is on this computer.
 - The messages at the top of a page look the same everywhere and use fewer words: amber needs an answer, red is a stop, blue is under way.
+- **Shorter, calmer messages.** Confirmations read "Link copied", "Ticket created" or "Copied" instead of "Copied Successfully!" or "copied to clipboard!", and they now appear centred under the page instead of half over the sidebar.
 - **The Overview starts with your latest files.** It lists them from every drive and every device, and you can narrow the list by file type, size and date. Above it, your storage shows how full it is and what fills it, and a new card shows how much came from this app, the web and your phone. Your drives are on My Drive.
 - The sidebar and the top bar have a lighter look, and your storage and plan are always in view in the sidebar. The app's version is now in the account menu, beside Check for updates.
 - **Settings is easier to find your way around.** It now opens on General, with the choices people look for first on one screen: theme, "Skip Trash when deleting", how long links last, "Share with Hippius" in Finder and this computer's name. The rest is grouped under General, Account and App, and Back always returns you to the page you came from.
