@@ -85,7 +85,8 @@ fn the_page_writes_no_file_through_the_fs_plugin() {
                 continue;
             }
             let name = path.to_string_lossy().into_owned();
-            if !(name.ends_with(".ts") || name.ends_with(".tsx")) || name.contains(".test.") {
+            let source = path.extension().and_then(|e| e.to_str()).is_some_and(|e| e == "ts" || e == "tsx");
+            if !source || name.contains(".test.") {
                 continue;
             }
             let text = std::fs::read_to_string(&path).unwrap_or_default();
