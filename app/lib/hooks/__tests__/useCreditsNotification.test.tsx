@@ -104,4 +104,21 @@ describe("useCreditsNotification — low-credit check", () => {
       expect(refreshUnread).toHaveBeenCalled();
     });
   });
+
+  it("cuts the balance in the warning down, never up", async () => {
+    tauri.onInvoke("check_low_credit_notification_live", () => ({
+      shouldNotify: true,
+      creditBalance: 0.99999,
+    }));
+
+    mount();
+
+    await waitFor(() => {
+      expect(addNotification).toHaveBeenCalled();
+    });
+    const [{ notificationDescription }] = addNotification.mock.calls[0] as [
+      { notificationDescription: string },
+    ];
+    expect(notificationDescription).toContain("only got 0.9999 credit left");
+  });
 });

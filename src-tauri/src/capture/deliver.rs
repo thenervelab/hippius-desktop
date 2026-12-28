@@ -454,7 +454,10 @@ pub const LINK_BROKEN: &str = "The link you copied won't open because its upload
 /// A failure before the link was handed out is tried again as in [`mint`].
 /// One after `on_link` took it is not: that link is already out and is now
 /// revoked, and a new one would be a different link nobody was given. It
-/// comes back as [`LINK_BROKEN`].
+/// comes back as [`LINK_BROKEN`]. Only a failed upload (or a `complete` the
+/// server refuses for good) does that: once every chunk is stored, a server
+/// fault on `complete` keeps the link and the share is finished later
+/// (`shares::pending_complete`).
 ///
 /// # Errors
 ///
@@ -483,7 +486,8 @@ pub async fn mint_reporting_link(
             LinkSource::External(path) => {
                 let report = on_link.clone().map(|on_link| {
                     let reported = reported.clone();
-                    Box::new(move |link: &hcfs_client::client::share::ShareResult| {
+                    let flag = reported.clone();
+                    let report = Box::new(move |link: &hcfs_client::client::share::ShareResult| {
                         let handed_out = offer_early_link(
                             &on_link,
                             EarlyLink {
@@ -493,7 +497,13 @@ pub async fn mint_reporting_link(
                         );
                         // Read back on this same task once the mint returns.
                         reported.store(handed_out, Ordering::Relaxed);
-                    }) as hcfs_client::client::share::ShareLinkFn
+                    }) as hcfs_client::client::share::ShareLinkFn;
+                    // The same flag tells the share a link is out, so a
+                    // failing `complete` never revokes it.
+                    crate::shares::pending_complete::LinkOut {
+                        on_link: report,
+                        handed_out: flag,
+                    }
                 });
                 crate::shares::commands::share_external_file_reporting_link(
                     state,
