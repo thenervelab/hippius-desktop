@@ -1,5 +1,6 @@
 import type { StorageOverview } from "@/app/lib/hooks/api/useStorageOverview";
 import type { CaptureDriveStatus } from "@/app/lib/tauri/capture";
+import { BILLING_ROUTE } from "@/app/lib/routes";
 
 /**
  * The tray popover's ⋮ menu: what it says and where each item goes. Pure,
@@ -33,7 +34,8 @@ export function parseTrayPagePayload(payload: unknown): TrayPage | null {
 export function trayPageRoute(page: TrayPage): string | null {
   switch (page) {
     case "plans":
-      return "/drive-plans";
+      // Storage & Plan itself, not the old address that redirects there.
+      return BILLING_ROUTE;
     case "settings":
       return "/settings";
     case "support":

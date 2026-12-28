@@ -189,7 +189,7 @@ const Support: React.FC = () => {
           } else {
             setIsModalOpen(false);
             createTicketModalRef.current?.resetForm();
-            toast.success("Ticket created successfully!");
+            toast.success("Ticket sent. We’ll reply here.");
           }
           // Reported after the ticket's own outcome so the primary result reads
           // first: the ticket did succeed, only the logs did not.
@@ -218,7 +218,7 @@ const Support: React.FC = () => {
     setAttachmentFailure(null);
     setIsModalOpen(false);
     createTicketModalRef.current?.resetForm();
-    toast.success("Ticket created successfully!");
+    toast.success("Ticket sent. We’ll reply here.");
   };
 
   const handleRetryTicketAttachment = async () => {

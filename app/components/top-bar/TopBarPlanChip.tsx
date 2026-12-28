@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useRef } from "react";
 
 import { useStorageOverview } from "@/app/lib/hooks/api/useStorageOverview";
@@ -31,7 +32,10 @@ const TopBarPlanChip: React.FC = () => {
     isError,
     source: overview?.source,
   });
-  const action = getPlanActionView(overview?.planAction);
+  const pathname = usePathname();
+  const offered = getPlanActionView(overview?.planAction);
+  // On the page the button would open, it would only link to itself.
+  const action = offered && pathname?.startsWith(offered.href) ? null : offered;
 
   // A plan that could not be read is left out: any name here would be a guess.
   if (isError && !overview) return null;
@@ -46,7 +50,7 @@ const TopBarPlanChip: React.FC = () => {
           aria-hidden
           className="grid size-4 shrink-0 place-items-center rounded-full bg-drive-accent-soft"
         >
-          <span className="size-[7px] rounded-full bg-[#1f51be] dark:bg-drive-accent" />
+          <span className="size-[7px] rounded-full bg-drive-accent-deep dark:bg-drive-accent" />
         </span>
         {planView === "skeleton" ? (
           <span
@@ -54,7 +58,7 @@ const TopBarPlanChip: React.FC = () => {
             aria-label="Loading plan"
           />
         ) : (
-          <span className="whitespace-nowrap font-mono text-[12px] font-medium uppercase leading-5 tracking-[-0.24px] text-[#1f51be] dark:text-drive-accent-link">
+          <span className="whitespace-nowrap font-mono text-[12px] font-medium uppercase leading-5 tracking-[-0.24px] text-drive-accent-deep">
             {planView === "none" ? "No plan" : getPlanHeading(planView, overview?.plan?.name)}
           </span>
         )}

@@ -12,6 +12,7 @@ import {
   showEmptyRemote,
 } from "@/app/lib/emptyRemote/notificationLink";
 import { DRIVE_BILLING_URL, DRIVE_TOP_UP_URL } from "@/app/lib/driveOrigin";
+import { BILLING_ROUTE } from "@/app/lib/routes";
 
 /** The app's own links, all in the Drive web app. Its Billing page holds the plans too. */
 export const APP_LINKS = {
@@ -78,7 +79,8 @@ export const handleButtonLink = (
     } else if (buttonLink.includes("Install")) {
       void checkForUpdates();
     } else if (buttonLink.includes("BILLING")) {
-      void openLinkByKey("BILLING");
+      // Older rows: Storage & Plan is in the app, so it opens here.
+      router.push(BILLING_ROUTE);
     } else {
       router.push(buttonLink);
     }

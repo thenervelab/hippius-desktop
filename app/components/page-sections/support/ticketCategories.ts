@@ -11,7 +11,7 @@ import type { SelectOption } from "@/components/ui/select/SelectOptions";
 export const ticketCategories: SelectOption[] = [
   { value: "drive", label: "Drive & sync" },
   { value: "shared_drives", label: "Shared drives" },
-  { value: "credits", label: "Credits & payments" },
+  { value: "credits", label: "Plans & payments" },
   { value: "subscription", label: "Subscription" },
   { value: "account", label: "Account & sign in" },
   { value: "feedback", label: "Feedback" },

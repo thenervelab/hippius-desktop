@@ -15,7 +15,9 @@ const relaunch = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 vi.mock("@tauri-apps/plugin-process", () => ({ relaunch }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 
-import CustomizeRPC from "../CustomizeRPC";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import CustomizeRPC, { DEFAULT_RPC_ENDPOINT } from "../CustomizeRPC";
 
 const NOW = "wss://rpc.hippius.network";
 const NEW = "wss://node.example.com";
@@ -84,5 +86,27 @@ describe("the RPC endpoint", () => {
     tauri.onInvoke("get_wss_endpoint", () => NOW);
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByText(NOW)).toBeInTheDocument();
+  });
+});
+
+describe("Reset to the default endpoint", () => {
+  it("is offered only when another endpoint is in use, and is tested and confirmed like any other", async () => {
+    tauri.onInvoke("get_wss_endpoint", () => NEW);
+    render(<CustomizeRPC />);
+    fireEvent.click(await screen.findByRole("button", { name: "Reset RPC endpoint to the default" }));
+    expect(await screen.findByText("Confirm RPC endpoint")).toBeInTheDocument();
+    expect(calls("test_rpc_endpoint_command")).toEqual([{ endpoint: DEFAULT_RPC_ENDPOINT }]);
+    expect(calls("update_wss_endpoint_command")).toEqual([]);
+  });
+
+  it("is not offered on the default", async () => {
+    render(<CustomizeRPC />);
+    await screen.findByRole("button", { name: "Edit RPC endpoint" });
+    expect(screen.queryByRole("button", { name: "Reset RPC endpoint to the default" })).toBeNull();
+  });
+
+  it("is the address Rust ships with", () => {
+    const rust = readFileSync(join(process.cwd(), "src-tauri/src/blockchain/client.rs"), "utf8");
+    expect(rust).toContain(`pub const WSS_ENDPOINT: &str = "${DEFAULT_RPC_ENDPOINT}";`);
   });
 });

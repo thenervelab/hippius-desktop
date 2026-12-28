@@ -32,9 +32,12 @@ describe("getDriveStatusBanner", () => {
     expect(banner?.dismissKey).toBeTruthy();
   });
 
-  it("explains a failed renewal and offers a top-up", () => {
+  it("explains a failed renewal and offers to fix the payment, card or balance", () => {
     const banner = getDriveStatusBanner({ state: "past_due" });
     expect(banner?.tone).toBe("warning");
+    // A card-paid plan must not be told only to top up its balance.
+    expect(banner?.description).toMatch(/Update your card or top up/);
+    expect(banner?.action?.label).toBe("Fix payment");
     expect(banner?.action?.href).toBe(BILLING_ROUTE);
     // A failed renewal is not the user's choice, so it cannot be dismissed.
     expect(banner?.dismissKey).toBeUndefined();
