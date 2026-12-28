@@ -203,6 +203,8 @@ pub const MAIN_WINDOW_ONLY: &[&str] = &[
     "add_file",
     "add_folder",
     "add_files",
+    // Reads which names are taken in a drive folder, synced here or not.
+    "find_upload_clashes",
     "upload_files_to_remote_folder",
     "upload_folder_to_remote_folder",
     "upload_ticket_attachment",

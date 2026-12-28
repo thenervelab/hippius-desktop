@@ -1176,6 +1176,7 @@ async fn upload_remote_copy(
             // A screenshot: the server counts none, so none is declared.
             None,
             false,
+            None,
         )
         .await
         {
@@ -1389,6 +1390,7 @@ async fn write_edited(state: &AppState, app: &AppHandle, account_id: &str, sessi
                 // A screenshot: the server counts none, so none is declared.
                 None,
                 false,
+                None,
             )
             .await;
             let failure = match uploaded {
