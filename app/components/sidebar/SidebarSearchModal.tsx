@@ -265,7 +265,7 @@ const SidebarSearchModal: FC<SidebarSearchModalProps> = ({
             placeholder="Search Files"
             autoComplete="off"
             spellCheck={false}
-            className="min-w-0 flex-1 border-0 bg-transparent p-0 outline-none text-[15px] leading-6 font-medium text-drive-text placeholder:text-drive-text/30"
+            className="min-w-0 flex-1 border-0 bg-transparent p-0 outline-none text-[15px] leading-6 font-medium text-drive-text placeholder:text-drive-text-subtle"
           />
           {hasQuery ? (
             <button

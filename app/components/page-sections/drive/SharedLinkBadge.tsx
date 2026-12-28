@@ -129,10 +129,10 @@ const SharedLinkBadge: FC<SharedLinkBadgeProps> = ({
   const triggerClassName = icon
     ? cn(CAPTURE_ICON_BUTTON, "text-drive-accent-link", className)
     : cn(
-        "inline-flex items-center justify-center text-primary-50 flex-shrink-0",
-        "bg-primary-95 rounded-full px-1 py-0.5",
+        "inline-flex items-center justify-center text-drive-accent-link flex-shrink-0",
+        "bg-drive-accent-soft rounded-full px-1 py-0.5",
         interactive &&
-          "cursor-pointer transition-colors hover:bg-primary-90 hover:text-primary-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-50/40",
+          "cursor-pointer transition-colors hover:bg-drive-accent/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent",
         className,
       );
   const named = icon && itemName ? ` for ${itemName}` : "";

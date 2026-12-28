@@ -626,6 +626,7 @@ const ExpandedFolderRows: React.FC<ExpandedFolderRowsProps> = ({
                       expanded={isSubfolderExpanded}
                       interactive
                       isFolder={isChildFolder}
+                      name={childFile.actualFileName || childFile.name}
                       onToggle={() => handleToggleSubfolder(childFile, childRelativePath)}
                     />
                   }

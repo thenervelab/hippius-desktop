@@ -30,6 +30,10 @@ export function Th<TData, TValue>({
 
   return (
     <th
+      // The sorted column says which way to a screen reader, as the arrow does on screen.
+      aria-sort={
+        canSort ? (sortOrder === "asc" ? "ascending" : sortOrder === "desc" ? "descending" : "none") : undefined
+      }
       className={cn(
         "h-[var(--table-row-height,36px)] border-b border-r border-drive-border",
         "px-[var(--table-cell-padding-x,10px)] py-0 text-left",

@@ -19,10 +19,12 @@ html {
   font-size: 16px;
 }
 
-/* Reduce motion: the app's pulses, entrances and slides end where they would
-   anyway, at once. Spinners and the indeterminate bar keep moving: they are
-   how the app says it is still working. Some views already stop their own
-   (`motion-reduce:animate-none`); this covers the rest. */
+/* Reduce motion: the app's pulses, entrances, slides and fades end where they
+   would anyway, at once, CSS transitions included. Spinners and the
+   indeterminate bar keep moving: they are how the app says it is still
+   working. Some views already stop their own (`motion-reduce:animate-none`);
+   this covers the rest. Framer Motion ignores CSS: its components read
+   `useReducedMotion()` themselves. */
 @media (prefers-reduced-motion: reduce) {
   *:not(.animate-spin):not(.animate-indeterminate-sweep),
   *::before,
@@ -30,6 +32,8 @@ html {
     animation-duration: 1ms !important;
     animation-delay: 0s !important;
     animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    transition-delay: 0s !important;
   }
 }
 
