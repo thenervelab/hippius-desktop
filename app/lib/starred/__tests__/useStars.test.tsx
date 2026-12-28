@@ -104,7 +104,7 @@ describe("useStars", () => {
     expect(result.current.isStarred(file(FILE_B))).toBe(false);
   });
 
-  it("stars at once, keeps it under Rust's key, and says so", async () => {
+  it("stars at once, keeps it under Rust's key, and stays quiet (the star shows it)", async () => {
     let resolve: (v: unknown) => void = () => {};
     tauri.onInvoke("set_star", () => new Promise((r) => (resolve = r)));
     const { result } = setup();
@@ -127,7 +127,30 @@ describe("useStars", () => {
       await done;
     });
     expect(result.current.isStarred(file(FILE_B, { favorite: false }))).toBe(true);
-    expect(toast.success).toHaveBeenCalledWith('"bb.pdf" added to Starred');
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it("unstars one row with a toast whose Undo stars it again", async () => {
+    tauri.onInvoke("set_star", (args) => ({ key: keyOf(FILE_A), favorite: args?.favorite as boolean }));
+    const { result } = setup();
+    await waitFor(() => expect(result.current.isStarred(file(FILE_A))).toBe(true));
+    await act(async () => {
+      await result.current.toggleRow(file(FILE_A));
+    });
+    expect(result.current.isStarred(file(FILE_A))).toBe(false);
+    expect(toast.success).toHaveBeenCalledTimes(1);
+    const [message, options] = vi.mocked(toast.success).mock.calls[0] as [string, { action: { label: string; onClick: () => void } }];
+    expect(message).toBe('"aa.pdf" removed from Starred');
+    expect(options.action.label).toBe("Undo");
+
+    await act(async () => {
+      options.action.onClick();
+    });
+    await waitFor(() => expect(result.current.isStarred(file(FILE_A))).toBe(true));
+    const sends = tauri.core.invoke.mock.calls.filter(([cmd]) => cmd === "set_star");
+    expect(sends.map(([, args]) => (args as { favorite: boolean }).favorite)).toEqual([false, true]);
+    // Starring it back is silent, so Undo offers no Undo.
+    expect(toast.success).toHaveBeenCalledTimes(1);
   });
 
   it("puts the star back and shows Rust's sentence when the server refuses", async () => {
@@ -159,7 +182,26 @@ describe("useStars", () => {
     expect(sent?.[1]).toMatchObject({ favorite: false });
     expect(result.current.isStarred(file(FILE_A))).toBe(false);
     expect(toast.success).toHaveBeenCalledTimes(1);
-    expect(toast.success).toHaveBeenCalledWith("2 items removed from Starred");
+    expect(toast.success).toHaveBeenCalledWith(
+      "2 items removed from Starred",
+      expect.objectContaining({ action: expect.objectContaining({ label: "Undo" }) }),
+    );
+  });
+
+  it("stars a selection without a toast", async () => {
+    tauri.onInvoke("set_stars", (args) => ({
+      done: ((args?.targets as Array<{ fileId: string }>) ?? []).map((t) => ({ key: keyOf(t.fileId), favorite: true })),
+      failed: [],
+      full: false,
+    }));
+    const { result } = setup();
+    const rows = [file(FILE_B), file("cc".repeat(32))];
+    await waitFor(() => expect(result.current.isStarred(file(FILE_A))).toBe(true));
+    await act(async () => {
+      await result.current.toggleRows(rows);
+    });
+    expect(result.current.allStarred(rows)).toBe(true);
+    expect(toast.success).not.toHaveBeenCalled();
   });
 
   it("forgets this session's stars when the account changes", async () => {

@@ -1,5 +1,5 @@
 import React from "react";
-import { deleteLabel, deleteTone, offersDeleteOnRow, useDeleteMode } from "@/app/lib/trash/deleteMode";
+import { DELETE_AFTER_UPLOAD_HINT, deleteLabel, deleteTone, offersDeleteOnRow, useDeleteMode } from "@/app/lib/trash/deleteMode";
 import {
   Copy,
   Download,
@@ -370,15 +370,13 @@ export default function FileContextMenu({
     !wholeDrive && offersDeleteOnRow(file, trashEnabled, mayWrite)
       ? [
           item(
-            file.isAssigned ? deleteLabel(deleteMode) : "Delete (Syncing in progress...)",
+            deleteLabel(deleteMode),
             <Trash2 className="size-4" />,
             () => onDelete?.(file),
             {
               variant: deleteTone(deleteMode),
               disabled: !file.isAssigned,
-              tooltip: file.isAssigned
-                ? undefined
-                : "This file is currently being synced and cannot be deleted yet. Please wait for the sync to complete.",
+              tooltip: file.isAssigned ? undefined : DELETE_AFTER_UPLOAD_HINT,
             },
           ),
         ]

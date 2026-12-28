@@ -68,7 +68,7 @@ import { selectionKey } from "@/app/contexts/fileSelectionLogic";
 import { RowSelectionArea } from "@/app/lib/selection/RowSelection";
 import { isSelectableRow } from "@/app/lib/utils/selectableRow";
 import useDeleteFile from "@/app/lib/hooks/use-delete-file";
-import { offersDeleteOnRow, useDeleteMenuAction, type DeleteMode } from "@/app/lib/trash/deleteMode";
+import { DELETE_AFTER_UPLOAD_HINT, offersDeleteOnRow, useDeleteMenuAction, type DeleteMode } from "@/app/lib/trash/deleteMode";
 import { revealFile } from "@/lib/utils/revealFile";
 import { saveFileToDesktop } from "@/lib/utils/saveFileToDesktop";
 import { revealMenuLabel } from "@/lib/utils/isMacPlatform";
@@ -576,15 +576,13 @@ const CardView: FC<CardViewProps> = ({
                               : [
                                   {
                                     icon: <Trash2 className="size-4" />,
-                                    itemTitle: !file.isAssigned
-                                      ? "Delete (Syncing in progress...)"
-                                      : deleteMenu.labelFor(file),
+                                    itemTitle: deleteMenu.labelFor(file),
                                     disabled: !file.isAssigned,
                                     className: !file.isAssigned
                                       ? "cursor-not-allowed opacity-60"
                                       : "",
                                     tooltip: !file.isAssigned
-                                      ? "This file is currently being synced and cannot be deleted yet. Please wait for the sync to complete."
+                                      ? DELETE_AFTER_UPLOAD_HINT
                                       : undefined,
                                     onItemClick: (e?: React.MouseEvent) => {
                                       // Always prevent event bubbling to avoid triggering card's onClick

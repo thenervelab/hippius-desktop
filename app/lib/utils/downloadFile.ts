@@ -4,6 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
 import { refuseUnclearDrive } from "@/app/lib/drive/unclearDrive";
 import { downloadFolder } from "@/app/lib/utils/downloadFolder";
+import { downloadedToastOptions } from "@/app/lib/utils/downloadToast";
 
 interface FilePathInfo {
   sync_path: string;
@@ -46,7 +47,9 @@ const downloadFileExport = async (
   polkadotAddress: string
 ) => {
   const { name } = file;
-  const toastId = toast.loading(`Preparing download: ${name}`);
+  // No toast until a path is chosen: a spinner behind the OS Save dialog
+  // reads as stuck, and cancelling the dialog is not a failure.
+  let toastId: string | number | undefined;
 
   try {
     // Only a server-only hit (no `source`) or a pending *search* hit (carries a
@@ -66,12 +69,9 @@ const downloadFileExport = async (
     }
 
     const filePath = await getFileSavePath(name, saveDir);
-    if (!filePath) {
-      toast.error("Download cancelled", { id: toastId });
-      return;
-    }
+    if (!filePath) return;
 
-    toast.loading(`Exporting: ${name}`, { id: toastId });
+    toastId = toast.loading(`Downloading ${name}`);
 
     if (isCloudOnly) {
       if (!file.fileId || !file.label) {
@@ -98,7 +98,7 @@ const downloadFileExport = async (
       });
     }
 
-    toast.success(`Download complete: ${name}`, { id: toastId });
+    toast.success(`Downloaded ${name}`, downloadedToastOptions(filePath, toastId));
     return { success: true };
   } catch (err) {
     console.error("Download failed:", err);

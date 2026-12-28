@@ -48,7 +48,7 @@ import { folderSharingKey } from "@/app/lib/shared-drives/folderRowSharing";
 import { canStar } from "@/app/lib/starred/starState";
 import { starMenuItem } from "@/app/lib/starred/starMenu";
 import { rowLabels, useStars } from "@/app/lib/starred/useStars";
-import { offersDeleteOnRow } from "@/app/lib/trash/deleteMode";
+import { DELETE_AFTER_UPLOAD_HINT, offersDeleteOnRow } from "@/app/lib/trash/deleteMode";
 import { isCloudOnlyRow } from "@/app/lib/utils/cloudOnly";
 import { isPreviewableFileName } from "@/app/lib/utils/filePreviewType";
 import {
@@ -582,14 +582,12 @@ export function useRowMenu({
             : [
                 {
                   icon: <Trash2 className="size-4" />,
-                  itemTitle: !file.isAssigned
-                    ? "Delete (Syncing in progress...)"
-                    : itemDeleting
-                      ? "Deleting..."
-                      : deleteMenuLabelFor(file),
+                  itemTitle: itemDeleting && file.isAssigned
+                    ? "Deleting..."
+                    : deleteMenuLabelFor(file),
                   disabled: !file.isAssigned || itemDeleting,
                   tooltip: !file.isAssigned
-                    ? "This file is currently being synced and cannot be deleted yet. Please wait for the sync to complete."
+                    ? DELETE_AFTER_UPLOAD_HINT
                     : itemDeleting
                       ? "This item is already being deleted."
                       : undefined,
