@@ -127,6 +127,7 @@ When you resolve a conflict in this file, check that no entry was dropped.
 - Changing a capture option in the capture bar no longer undoes a link lifetime, or any other choice, you just set in Settings.
 - Plan and cancellation screens now say why a payment page wasn't opened, instead of a general error.
 - **Sync a folder says what went wrong in the dialog.** A folder that is already synced, sits inside one, cannot be read or cannot reach Hippius is explained under the folder you picked, in plain words, so you can pick another one. A folder that was added but could not start syncing closes the dialog and shows up in Your folders with its error. Your folders updates in place after you add one, without the list blinking.
+- **Sync messages read as plain sentences.** A file waiting to retry says so simply, and a payment shortfall now talks about your account balance instead of credits.
 
 ### Security
 
