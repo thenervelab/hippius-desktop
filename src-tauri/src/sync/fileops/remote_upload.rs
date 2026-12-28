@@ -49,8 +49,11 @@ const PROGRESS_EMIT_INTERVAL: std::time::Duration = std::time::Duration::from_mi
 
 use crate::app_state::AppState;
 use crate::error::{AppError, Result};
+use crate::sync::files::move_entries::ClashChoice;
 use crate::sync::files::pathops::{VisibleKind, visible_children};
+use crate::sync::files::upload_clash::{self, Placement, Present};
 use crate::sync::identity::DriveIdentity;
+use std::collections::HashMap;
 
 /// One file's position in a remote upload, as the widget renders it.
 #[derive(serde::Serialize, Clone, Debug)]
@@ -193,6 +196,138 @@ pub(crate) fn wire_relative_path(parent_path: &str, file_name: &str) -> String {
         file_name.to_string()
     } else {
         format!("{parent}/{file_name}")
+    }
+}
+
+/// One file in the folder an upload goes into, as the server lists it: what
+/// a Replace needs to write the next revision of exactly that file.
+#[derive(Clone, Debug)]
+pub(crate) struct ListedFile {
+    pub name: String,
+    pub path_hash: [u8; 32],
+    pub revision_id: hcfs_shared::revision_id::RevisionId,
+    pub revision_seq: u64,
+}
+
+/// What is already in the folder an upload goes into.
+#[derive(Default, Debug)]
+pub(crate) struct RemoteListing {
+    pub folders: Vec<String>,
+    pub files: Vec<ListedFile>,
+}
+
+impl RemoteListing {
+    /// The listing as the clash rules read it (`files::upload_clash`).
+    pub(crate) fn present(&self) -> Vec<Present> {
+        let folders = self.folders.iter().map(|name| Present {
+            name: name.clone(),
+            is_folder: true,
+        });
+        let files = self.files.iter().map(|file| Present {
+            name: file.name.clone(),
+            is_folder: false,
+        });
+        folders.chain(files).collect()
+    }
+
+    /// The file of exactly this name, the one a Replace writes over.
+    fn file_named(&self, name: &str) -> Option<&ListedFile> {
+        self.files.iter().find(|file| file.name == name)
+    }
+}
+
+/// List one folder of a drive this device does not sync: every page, so a
+/// Keep both name is free of everything there, not just the first page.
+pub(crate) async fn list_remote_destination(
+    pool: &SqlitePool,
+    account_id: &str,
+    identity: &DriveIdentity,
+    wire_parent: &str,
+) -> Result<RemoteListing> {
+    let client = crate::sync::fileops::remote::build_client(pool, account_id, identity).await?;
+    let (folders, entries) =
+        crate::sync::remote_rename::browse_directory(&client, &identity.wire_ss58, &identity.wire_folder_hash, wire_parent.trim_matches('/')).await?;
+    let mut files = Vec::with_capacity(entries.len());
+    for entry in entries {
+        let name = entry
+            .relative_path
+            .as_deref()
+            .map(|p| p.trim_end_matches('/').rsplit('/').next().unwrap_or_default().to_string())
+            .or(entry.file_name.clone())
+            .filter(|n| !n.is_empty());
+        if let Some(name) = name {
+            files.push(ListedFile {
+                name,
+                path_hash: *entry.path_hash.as_bytes(),
+                revision_id: entry.revision_id,
+                revision_seq: entry.revision_seq,
+            });
+        }
+    }
+    Ok(RemoteListing { folders, files })
+}
+
+/// The file a Replace uploads over: its id in the form its device hashed it
+/// in, and the revision the new one follows. The server takes the new bytes
+/// only as the next revision of exactly that one, so nothing is deleted, and
+/// the file is not touched at all unless the upload completes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Replaces {
+    pub path_hash: [u8; 32],
+    pub form: crate::sync::remote_move::PathForm,
+    pub revision_id: hcfs_shared::revision_id::RevisionId,
+    pub revision_seq: u64,
+}
+
+/// Where one file of an upload lands: under its own name unless a Keep both
+/// gave it another, and over the file it replaces, if any.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct UploadAs {
+    pub name: Option<String>,
+    pub replaces: Option<Replaces>,
+}
+
+/// Apply a clash choice to one picked file going into `wire_parent`.
+///
+/// Replace is honoured only when the listed file's id is one this path can
+/// have (`PathForm::candidates`); otherwise the upload keeps both, so a
+/// choice never writes over a file it cannot name exactly. `None` skips it.
+pub(crate) fn upload_as_for(
+    name: &str,
+    choice: ClashChoice,
+    listing: &RemoteListing,
+    taken: &upload_clash::Taken,
+    wire_parent: &str,
+) -> Result<Option<UploadAs>> {
+    let replaces = |target: &str| {
+        let file = listing.file_named(target)?;
+        let wire = wire_relative_path(wire_parent, target);
+        let (_, form) = crate::sync::remote_move::PathForm::candidates(&wire)
+            .into_iter()
+            .find(|(hash, _)| *hash == file.path_hash)?;
+        Some(Replaces {
+            path_hash: file.path_hash,
+            form,
+            revision_id: file.revision_id,
+            revision_seq: file.revision_seq,
+        })
+    };
+    match upload_clash::place(name, false, choice, taken)? {
+        Placement::Skip => Ok(None),
+        Placement::As(target) => Ok(Some(UploadAs {
+            name: (target != name).then_some(target),
+            replaces: None,
+        })),
+        Placement::Replace(target) => match replaces(&target) {
+            Some(r) => Ok(Some(UploadAs {
+                name: None,
+                replaces: Some(r),
+            })),
+            None => Ok(Some(UploadAs {
+                name: taken.keep_both(name, false),
+                replaces: None,
+            })),
+        },
     }
 }
 
@@ -585,7 +720,19 @@ pub async fn upload_to_remote_folder(
 ) -> Result<()> {
     let mnemonic = crate::sync::fileops::remote::session_mnemonic(state)?;
     let keys = crate::sync::fileops::remote::drive_key_material_for_label(state, account_id, label, &mnemonic, identity).await?;
-    upload_to_remote_folder_with_progress(pool, account_id, label, parent_path, source, identity, &keys, None::<&UploadBatch>, None).await
+    upload_to_remote_folder_with_progress(
+        pool,
+        account_id,
+        label,
+        parent_path,
+        source,
+        identity,
+        &keys,
+        None::<&UploadBatch>,
+        None,
+        &UploadAs::default(),
+    )
+    .await
 }
 
 #[allow(clippy::too_many_arguments)] // one file's worth of context, not a call site's
@@ -604,12 +751,15 @@ pub(crate) async fn upload_to_remote_folder_with_progress<R: tauri::Runtime>(
     keys: &crate::sync::fileops::remote::DriveKeyMaterial,
     batch: Option<&UploadBatch<R>>,
     capture: Option<hcfs_shared::network::Capture>,
+    upload_as: &UploadAs,
 ) -> Result<()> {
-    let file_name = source
+    let own_name = source
         .file_name()
         .and_then(|n| n.to_str())
-        .ok_or_else(|| AppError::Validation("File has no usable name".into()))?
-        .to_string();
+        .ok_or_else(|| AppError::Validation("File has no usable name".into()))?;
+    // A Keep both answer gives it a new name; everything below names the
+    // file by what it is called on the server.
+    let file_name = upload_as.name.clone().unwrap_or_else(|| own_name.to_string());
 
     // ONE source for both keys: they must agree, and only the encryption
     // path used to have a member branch. A folder grant holder's material is
@@ -628,9 +778,15 @@ pub(crate) async fn upload_to_remote_folder_with_progress<R: tauri::Runtime>(
         .map_err(|e| AppError::Crypto(format!("Failed to hash {}: {e}", source.display())))?;
 
     let relative_path = wire_relative_path(parent_path, &file_name);
-    let path_hash = hcfs_crypto::compute_path_hash(&relative_path);
+    // A Replace keeps the id and path spelling the file already has (a Mac
+    // sync hashes NFD names, a Windows one backslashes), so the server sees
+    // a new revision of that file, not a second file beside it.
+    let (path_hash, sealed_path) = match &upload_as.replaces {
+        Some(r) => (r.path_hash, r.form.sealed(&relative_path)),
+        None => (hcfs_crypto::compute_path_hash(&relative_path), relative_path.clone()),
+    };
     let encrypted_path =
-        hcfs_crypto::encrypt_small(relative_path.as_bytes(), &encryption_key).map_err(|e| AppError::Crypto(format!("Failed to seal path: {e}")))?;
+        hcfs_crypto::encrypt_small(sealed_path.as_bytes(), &encryption_key).map_err(|e| AppError::Crypto(format!("Failed to seal path: {e}")))?;
 
     // Encrypt beside the app's own temp area, not next to the user's file:
     // the source may sit on a read-only volume or one the app cannot write.
@@ -687,6 +843,19 @@ pub(crate) async fn upload_to_remote_folder_with_progress<R: tauri::Runtime>(
             emit("error", 0, Some(e.to_string()));
             return Err(e);
         }
+    };
+    // The next revision of the file it replaces: the server accepts it only
+    // while that file is still at the listed revision, so a newer upload
+    // from another device is never overwritten, and swaps it in only once
+    // the whole upload has landed. The signature covers only the ciphertext
+    // hash, so it still holds.
+    let manifest = match &upload_as.replaces {
+        Some(r) => Manifest {
+            revision_seq: r.revision_seq.saturating_add(1),
+            base_revision_id: Some(r.revision_id),
+            ..manifest
+        },
+        None => manifest,
     };
 
     let client = crate::sync::fileops::remote::build_client(pool, account_id, identity).await?;
@@ -747,6 +916,10 @@ pub async fn upload_files_to_remote_folder<R: tauri::Runtime>(
     file_paths: Vec<String>,
     owner_ss58: Option<String>,
     folder_hash: Option<String>,
+    // Keep both / Replace / Skip per picked path, from the name clash dialog.
+    // A path with no answer uploads as before, and the server refuses it if
+    // its name is taken.
+    on_clash: Option<HashMap<String, ClashChoice>>,
 ) -> Result<Vec<RemoteUploadFailure>> {
     let account_id = state.require_session_account(&account_id)?;
     upload_files_to_remote_folder_inner(
@@ -760,6 +933,7 @@ pub async fn upload_files_to_remote_folder<R: tauri::Runtime>(
         folder_hash,
         None,
         false,
+        on_clash.as_ref(),
     )
     .await
 }
@@ -786,6 +960,7 @@ pub(crate) async fn upload_files_to_remote_folder_inner<R: tauri::Runtime>(
     folder_hash: Option<String>,
     capture: Option<hcfs_shared::network::Capture>,
     capture_backup: bool,
+    on_clash: Option<&HashMap<String, ClashChoice>>,
 ) -> Result<Vec<RemoteUploadFailure>> {
     let account_id = account_id.to_string();
     let label = label.to_string();
@@ -817,6 +992,36 @@ pub(crate) async fn upload_files_to_remote_folder_inner<R: tauri::Runtime>(
     // rooted at its folder, so the grant goes in front (`rooted_path`).
     let parent = crate::sync::identity::rooted_path(&label, &parent_path.unwrap_or_default());
 
+    // Each file's name and what it replaces, decided before anything is
+    // announced so a renamed file's rows carry its new name. The folder is
+    // listed only when an answer needs it.
+    let listing = if upload_clash::needs_listing(on_clash) {
+        list_remote_destination(pool, &account_id, &identity, &parent).await?
+    } else {
+        RemoteListing::default()
+    };
+    let mut taken = upload_clash::Taken::new(listing.present());
+    let mut planned: Vec<(&String, UploadAs)> = Vec::with_capacity(file_paths.len());
+    for path in file_paths {
+        let Some(name) = upload_clash::picked_name(path) else {
+            planned.push((path, UploadAs::default()));
+            continue;
+        };
+        let choice = upload_clash::choice_for(on_clash, path);
+        match upload_as_for(&name, choice, &listing, &taken, &parent) {
+            Ok(Some(upload_as)) => {
+                taken.claim(upload_as.name.as_deref().unwrap_or(&name), false);
+                planned.push((path, upload_as));
+            }
+            Ok(None) => {}
+            Err(e) => failures.push(RemoteUploadFailure {
+                name,
+                error: failure_text(&e),
+                cause: e,
+            }),
+        }
+    }
+
     // Announce the WHOLE batch before uploading any of it, so the widget
     // shows a queue rather than one row that is replaced each time the
     // next file starts. Sizes come from disk here because nothing has
@@ -834,9 +1039,9 @@ pub(crate) async fn upload_files_to_remote_folder_inner<R: tauri::Runtime>(
         let mnemonic = crate::sync::fileops::remote::session_mnemonic(state)?;
         crate::sync::fileops::remote::drive_key_material_for_label(state, &account_id, &label, &mnemonic, &identity).await?
     };
-    for path in file_paths {
-        let source = std::path::Path::new(path);
-        let Some(name) = source.file_name().and_then(|n| n.to_str()) else {
+    for (path, upload_as) in &planned {
+        let source = std::path::Path::new(path.as_str());
+        let Some(name) = upload_as.name.as_deref().or_else(|| source.file_name().and_then(|n| n.to_str())) else {
             continue;
         };
         batch.emit(RemoteUploadProgress {
@@ -852,9 +1057,22 @@ pub(crate) async fn upload_files_to_remote_folder_inner<R: tauri::Runtime>(
         });
     }
 
-    for path in file_paths {
+    for (path, upload_as) in &planned {
+        let path = path.as_str();
         let source = std::path::Path::new(path);
-        let sent = upload_to_remote_folder_with_progress(pool, &account_id, &label, &parent, source, &identity, &keys, Some(&batch), capture).await;
+        let sent = upload_to_remote_folder_with_progress(
+            pool,
+            &account_id,
+            &label,
+            &parent,
+            source,
+            &identity,
+            &keys,
+            Some(&batch),
+            capture,
+            upload_as,
+        )
+        .await;
         if let Err(e) = sent {
             tracing::warn!(file = %path, error = %e, "remote upload failed");
             failures.push(RemoteUploadFailure {
@@ -903,7 +1121,13 @@ const REMOTE_FOLDER_WALK_MAX_DEPTH: usize = hcfs_shared::path_validator::MAX_DEP
 /// no room for a file under [`REMOTE_FOLDER_WALK_MAX_DEPTH`]. Refused rather
 /// than skipped: a silently partial upload is what this used to do.
 fn plan_folder_upload(root: &Path, wire_parent: &str) -> Result<Vec<PlannedUpload>> {
-    let Some(folder_name) = root.file_name().and_then(|n| n.to_str()) else {
+    plan_folder_upload_as(root, wire_parent, None)
+}
+
+/// [`plan_folder_upload`] under `name` instead of the folder's own: the
+/// Keep both name a clash answer gave it.
+fn plan_folder_upload_as(root: &Path, wire_parent: &str, name: Option<&str>) -> Result<Vec<PlannedUpload>> {
+    let Some(folder_name) = name.or_else(|| root.file_name().and_then(|n| n.to_str())) else {
         return Ok(Vec::new());
     };
     let base = wire_relative_path(wire_parent, folder_name);
@@ -976,18 +1200,42 @@ pub async fn upload_folder_to_remote_folder<R: tauri::Runtime>(
     folder_path: String,
     owner_ss58: Option<String>,
     folder_hash: Option<String>,
+    // The answer to the name clash dialog when a folder of this name is
+    // already there: Keep both uploads it as "Name (1)", Skip uploads
+    // nothing. None uploads into the folder that is there, as before.
+    on_clash: Option<ClashChoice>,
 ) -> Result<Vec<RemoteUploadFailure>> {
     let account_id = state.require_session_account(&account_id)?;
     let root = std::path::Path::new(&folder_path);
     check_picked_folder(root).await?;
+    let on_clash = on_clash.unwrap_or_default();
+    if on_clash == ClashChoice::Skip {
+        return Ok(Vec::new());
+    }
 
     // Relative to what the user is looking at; a folder grant is browsed
     // rooted at its folder, so the grant goes in front (`rooted_path`).
     let parent = crate::sync::identity::rooted_path(&label, &parent_path.unwrap_or_default());
+
+    // Keep both names the folder before the walk, so every file's wire path
+    // is under the new name. Replace never deletes a folder: `place` keeps
+    // both instead.
+    let pool = state.pool()?;
+    let identity = crate::sync::fileops::remote::upload_target_identity(pool, &account_id, &label, owner_ss58, folder_hash).await?;
+    let folder_name = match (on_clash, root.file_name().and_then(|n| n.to_str())) {
+        (ClashChoice::KeepBoth | ClashChoice::Replace, Some(own)) => {
+            let listing = list_remote_destination(pool, &account_id, &identity, &parent).await?;
+            match upload_clash::place(own, true, on_clash, &upload_clash::Taken::new(listing.present()))? {
+                Placement::As(name) | Placement::Replace(name) if name != own => Some(name),
+                _ => None,
+            }
+        }
+        _ => None,
+    };
     let planned = tokio::task::spawn_blocking({
         let root = root.to_path_buf();
         let parent = parent.clone();
-        move || plan_folder_upload(&root, &parent)
+        move || plan_folder_upload_as(&root, &parent, folder_name.as_deref())
     })
     .await
     .map_err(|e| AppError::Other(format!("Could not read that folder: {e}")))??;
@@ -995,11 +1243,8 @@ pub async fn upload_folder_to_remote_folder<R: tauri::Runtime>(
     if planned.is_empty() {
         return Err(AppError::Validation("That folder has no files to upload.".into()));
     }
-
-    let pool = state.pool()?;
-    // See the sibling above: the drive is named so the OWNER's allowance is
-    // what the pre-flight asks about.
-    let identity = crate::sync::fileops::remote::upload_target_identity(pool, &account_id, &label, owner_ss58, folder_hash).await?;
+    // The drive was resolved above, before the walk; it is named so the
+    // OWNER's allowance is what the pre-flight asks about.
 
     let total_bytes: u64 = planned.iter().map(|p| p.size).sum();
     crate::billing::eligibility::require_eligible_for_drive(
@@ -1050,6 +1295,7 @@ pub async fn upload_folder_to_remote_folder<R: tauri::Runtime>(
             &keys,
             Some(&batch),
             None,
+            &UploadAs::default(),
         )
         .await;
         if let Err(e) = sent {
@@ -1244,6 +1490,98 @@ mod tests {
         planned.sort();
 
         assert_eq!(planned, vec!["Photos/2024/b.jpg", "Photos/a.jpg"]);
+    }
+
+    /// Keep both on a folder upload puts every file under the new name.
+    #[test]
+    fn a_folder_kept_both_uploads_under_its_new_name() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let root = dir.path().join("Photos");
+        std::fs::create_dir_all(root.join("2024")).expect("nested dir");
+        std::fs::write(root.join("2024").join("b.jpg"), b"b").expect("nested file");
+
+        let planned: Vec<String> = plan_folder_upload_as(&root, "Trips", Some("Photos (1)"))
+            .expect("plan")
+            .into_iter()
+            .map(|p| wire_relative_path(&p.parent, p.source.file_name().unwrap().to_str().unwrap()))
+            .collect();
+        assert_eq!(planned, vec!["Trips/Photos (1)/2024/b.jpg"]);
+    }
+
+    fn listed(name: &str, wire: &str, seq: u64) -> ListedFile {
+        ListedFile {
+            name: name.to_string(),
+            path_hash: hcfs_crypto::compute_path_hash(wire),
+            revision_id: hcfs_shared::revision_id::RevisionId::from_bytes([seq as u8; 32]),
+            revision_seq: seq,
+        }
+    }
+
+    fn listing(files: Vec<ListedFile>, folders: &[&str]) -> RemoteListing {
+        RemoteListing {
+            folders: folders.iter().map(|f| f.to_string()).collect(),
+            files,
+        }
+    }
+
+    /// Replace writes the next revision of exactly the listed file: its id,
+    /// its revision as the base, and the sequence after it.
+    #[test]
+    fn replace_targets_the_listed_revision_of_that_file() {
+        let there = listing(vec![listed("report.pdf", "Docs/report.pdf", 4)], &[]);
+        let taken = upload_clash::Taken::new(there.present());
+        let placed = upload_as_for("report.pdf", ClashChoice::Replace, &there, &taken, "Docs")
+            .unwrap()
+            .expect("uploaded");
+        assert_eq!(placed.name, None, "a replace keeps the name");
+        let r = placed.replaces.expect("replaces the file there");
+        assert_eq!(r.path_hash, hcfs_crypto::compute_path_hash("Docs/report.pdf"));
+        assert_eq!(r.revision_seq, 4);
+        assert_eq!(r.revision_id, hcfs_shared::revision_id::RevisionId::from_bytes([4; 32]));
+    }
+
+    /// A file a Mac synced is hashed under its NFD spelling: Replace finds
+    /// that form, so the server sees a new revision and not a second file.
+    #[test]
+    fn replace_keeps_the_form_the_file_was_hashed_in() {
+        use unicode_normalization::UnicodeNormalization;
+        let nfc = "caf\u{e9}.txt";
+        let nfd: String = nfc.nfd().collect();
+        let mut file = listed(nfc, &nfd, 1);
+        file.path_hash = hcfs_crypto::compute_path_hash(&nfd);
+        let there = listing(vec![file], &[]);
+        let taken = upload_clash::Taken::new(there.present());
+        let r = upload_as_for(nfc, ClashChoice::Replace, &there, &taken, "")
+            .unwrap()
+            .unwrap()
+            .replaces
+            .expect("replaces");
+        assert_eq!(r.form.sealed(nfc), nfd);
+    }
+
+    /// A listed id this path cannot have is never written over: the file is
+    /// kept beside it instead.
+    #[test]
+    fn replace_without_a_matching_id_keeps_both() {
+        let there = listing(vec![listed("a.txt", "elsewhere/a.txt", 2)], &[]);
+        let taken = upload_clash::Taken::new(there.present());
+        let placed = upload_as_for("a.txt", ClashChoice::Replace, &there, &taken, "").unwrap().unwrap();
+        assert_eq!(placed.replaces, None);
+        assert_eq!(placed.name.as_deref(), Some("a (1).txt"));
+    }
+
+    #[test]
+    fn keep_both_skip_and_no_clash_on_a_remote_folder() {
+        let there = listing(vec![listed("a.txt", "a.txt", 1)], &["Photos"]);
+        let taken = upload_clash::Taken::new(there.present());
+        let kept = upload_as_for("a.txt", ClashChoice::KeepBoth, &there, &taken, "").unwrap().unwrap();
+        assert_eq!(kept.name.as_deref(), Some("a (1).txt"));
+        assert_eq!(kept.replaces, None);
+        assert!(upload_as_for("a.txt", ClashChoice::Skip, &there, &taken, "").unwrap().is_none());
+        let over_folder = upload_as_for("Photos", ClashChoice::Replace, &there, &taken, "").unwrap().unwrap();
+        assert_eq!(over_folder.name.as_deref(), Some("Photos (1)"), "a folder is never replaced");
+        let fresh = upload_as_for("new.txt", ClashChoice::Ask, &there, &taken, "").unwrap().unwrap();
+        assert_eq!((fresh.name, fresh.replaces), (None, None));
     }
 
     /// Each planned file carries the length the walk listed, which is what

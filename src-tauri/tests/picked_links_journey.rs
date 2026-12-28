@@ -287,6 +287,7 @@ async fn remote_files(app: &tauri::App<MockRuntime>, paths: Vec<String>) -> Resu
         paths,
         None,
         None,
+        None,
     )
     .await
     .map(|failures| {
@@ -308,6 +309,7 @@ async fn remote_folder(app: &tauri::App<MockRuntime>, folder: String) -> Result<
         REMOTE.into(),
         None,
         folder,
+        None,
         None,
         None,
     )
@@ -336,7 +338,7 @@ async fn a_picked_link_is_refused_on_every_local_add_path() {
             .expect_err("add_file refuses a link");
         assert_refused(&err, refusal, &format!("add_file {picked}"));
 
-        let Err(err) = add_folder(app.handle().clone(), app.state::<AppState>(), drive.clone(), picked.clone(), None).await else {
+        let Err(err) = add_folder(app.handle().clone(), app.state::<AppState>(), drive.clone(), picked.clone(), None, None).await else {
             panic!("add_folder refuses a link: {picked}");
         };
         assert_refused(&err, refusal, &format!("add_folder {picked}"));
@@ -355,6 +357,7 @@ async fn a_picked_link_is_refused_on_every_local_add_path() {
                 vec![picked.clone()],
                 None,
                 for_folder,
+                None,
                 None,
             )
             .await
@@ -420,6 +423,7 @@ async fn a_mixed_batch_adds_the_real_files_and_reports_the_links() {
         None,
         false,
         None,
+        None,
     )
     .await
     .expect("batch");
@@ -457,7 +461,7 @@ async fn an_ordinary_folder_with_inner_links_uploads_everything_else() {
     let app = signed_in(&disk, &url).await;
     let drive = drive_path(&disk);
 
-    let added = add_folder(app.handle().clone(), app.state::<AppState>(), drive.clone(), s(&disk.trip), None)
+    let added = add_folder(app.handle().clone(), app.state::<AppState>(), drive.clone(), s(&disk.trip), None, None)
         .await
         .expect("a real folder is added");
     let added = serde_json::to_value(&added).unwrap();
@@ -471,6 +475,7 @@ async fn an_ordinary_folder_with_inner_links_uploads_everything_else() {
         vec![s(&disk.trip)],
         Some("Batch".into()),
         true,
+        None,
         None,
     )
     .await
@@ -509,7 +514,7 @@ async fn plain_adds_and_uploads_still_work() {
 
     let day1 = disk.trip.join("day1");
     std::fs::remove_file(day1.join("linked.txt")).unwrap();
-    add_folder(app.handle().clone(), app.state::<AppState>(), drive, s(&day1), None)
+    add_folder(app.handle().clone(), app.state::<AppState>(), drive, s(&day1), None, None)
         .await
         .expect("a plain folder is added");
     assert_eq!(tree(&disk.drive), vec!["a.txt", "day1", "day1/a.jpg"]);

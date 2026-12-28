@@ -24,6 +24,8 @@ export interface Clash {
   item: MoveItem;
   /** The name is taken by a folder, so Replace is not offered. */
   takenByFolder: boolean;
+  /** `false` when Replace does not fit for another reason; unset offers it. */
+  replaceable?: boolean;
 }
 
 /** The answer to the clashes: one choice per item path. */
