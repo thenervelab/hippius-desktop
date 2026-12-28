@@ -110,6 +110,12 @@ describe("PaymentMethodChoice", () => {
     expect(screen.queryByRole("button", { name: "Top up" })).toBeNull();
   });
 
+  it("cuts the balance down to the cent, never up", () => {
+    // $9.999 is not yet $10.00: the chip must not promise money that is not there.
+    renderChoice({ creditsBalance: 9.999, creditsShort: false });
+    expect(screen.getByText("$9.99 available")).toBeTruthy();
+  });
+
   it("sends Top up to the console, from outside every label", () => {
     openLinkByKey.mockClear();
     renderChoice({ creditsBalance: 0.19, creditsShort: true });

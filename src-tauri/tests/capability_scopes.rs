@@ -59,6 +59,44 @@ fn dropped_files_can_be_sorted_into_files_and_folders() {
     assert!(classify.contains("await stat("), "drops are sorted with the fs plugin's stat");
 }
 
+/// The page writes no file itself: saves (backups, invoices, attachments,
+/// exports) go through app commands that check where they write. So the
+/// main window holds no fs permission that writes, and the page uses the fs
+/// plugin only to `stat` what was dropped.
+#[test]
+fn the_page_writes_no_file_through_the_fs_plugin() {
+    let capability = json("capabilities/default.json");
+    for permission in capability["permissions"].as_array().expect("permissions") {
+        let id = permission.as_str().or_else(|| permission["identifier"].as_str()).unwrap_or_default();
+        if let Some(command) = id.strip_prefix("fs:allow-") {
+            for write in ["write", "create", "mkdir", "remove", "rename", "copy", "truncate"] {
+                assert!(!command.starts_with(write), "{id} lets the page change files on disk");
+            }
+        }
+    }
+    let mut stack = vec![Path::new(env!("CARGO_MANIFEST_DIR")).join("../app")];
+    while let Some(dir) = stack.pop() {
+        for entry in std::fs::read_dir(&dir).expect("app dir").flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                if path.file_name().is_some_and(|n| n != "__tests__") {
+                    stack.push(path);
+                }
+                continue;
+            }
+            let name = path.to_string_lossy().into_owned();
+            let source = path.extension().and_then(|e| e.to_str()).is_some_and(|e| e == "ts" || e == "tsx");
+            if !source || name.contains(".test.") {
+                continue;
+            }
+            let text = std::fs::read_to_string(&path).unwrap_or_default();
+            for line in text.lines().filter(|l| l.contains("@tauri-apps/plugin-fs")) {
+                assert!(line.contains("{ stat }"), "{name} takes more than stat from the fs plugin: {line}");
+            }
+        }
+    }
+}
+
 #[test]
 fn files_open_in_their_app_through_the_checked_command() {
     let main = read("src/main.rs");

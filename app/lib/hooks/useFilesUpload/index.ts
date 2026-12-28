@@ -13,6 +13,7 @@ import {
   isValidationError,
   tauriErrorDetail,
 } from "@/app/lib/utils/dispatchTauriError";
+import { resolveUploadClashes } from "@/app/lib/tauri/uploadClashes";
 
 export type UploadFilesHandlers = {
   onSuccess?: () => void;
@@ -38,12 +39,43 @@ export function useFilesUpload(handlers: UploadFilesHandlers) {
   const queryClient = useAtomValue(queryClientAtom);
 
   async function upload(
-    filePaths: string[],
+    picked: string[],
     options?: UploadOptions,
     syncPathOverride?: string,
   ) {
     if (!polkadotAddress) {
       throw new Error("Wallet not connected. Please log in first.");
+    }
+
+    // The drive is found before anything is shown, so a name already used
+    // there can be asked about first (Keep both, Replace or Skip). A
+    // failure to find it is reported below, as it always was.
+    let syncPath = syncPathOverride ?? "";
+    let syncPathError: unknown = null;
+    if (!syncPath) {
+      try {
+        syncPath = (await getPrivateSyncPath(polkadotAddress))?.path ?? "";
+      } catch (err) {
+        syncPathError = err;
+      }
+    }
+    let filePaths = picked;
+    let onClash = {};
+    if (syncPath) {
+      const resolved = await resolveUploadClashes(
+        polkadotAddress,
+        { kind: "local", syncPath, subfolder: null },
+        picked,
+        options?.driveName ?? "this drive",
+      );
+      // Closed, or every file skipped: nothing to upload, nothing to say,
+      // and a "preparing" toast the caller put up goes too.
+      if (!resolved) {
+        if (options?.toastId !== undefined) toast.dismiss(options.toastId);
+        return;
+      }
+      filePaths = resolved.paths;
+      onClash = resolved.onClash;
     }
 
     const what =
@@ -75,7 +107,7 @@ export function useFilesUpload(handlers: UploadFilesHandlers) {
     });
 
     try {
-      const syncPath = syncPathOverride ?? (await getPrivateSyncPath(polkadotAddress))?.path ?? "";
+      if (syncPathError) throw syncPathError;
       if (!syncPath) {
         throw new Error("Sync path not configured. Please set a sync folder first.");
       }
@@ -89,6 +121,7 @@ export function useFilesUpload(handlers: UploadFilesHandlers) {
         syncPath,
         filePaths,
         forFolder: false,
+        onClash,
       });
 
       if (result.failed.length > 0) {

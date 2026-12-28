@@ -20,6 +20,7 @@ import ScreenshotEditorHost from "@/components/capture/editor/ScreenshotEditorHo
 import TrayFileActionHost from "@/components/tray/TrayFileActionHost";
 import TrayUploadDialogHost from "@/components/tray/TrayUploadDialogHost";
 import OsDropHost from "@/components/page-sections/drive/OsDropHost";
+import UploadClashHost from "@/components/page-sections/drive/UploadClashHost";
 import AppContextMenu from "@/components/ui/context-menu/AppContextMenu";
 import AccountRecoveryDialog from "@/components/recovery/AccountRecoveryDialog";
 import RecoveryEventListener from "@/components/recovery/RecoveryEventListener";
@@ -63,6 +64,8 @@ export default function ProtectedLayout({
         {/* Files and folders dropped on the window from the OS, on any page
             whose view takes them (useOsDropTarget). */}
         <OsDropHost />
+        {/* "Name already used" for every upload: Keep both, Replace or Skip. */}
+        <UploadClashHost />
         {/* Replaces the WebView's Back / Reload / Inspect Element menu.
           Yields to the row and card menus, which handle their own
           right-clicks. */}

@@ -43,7 +43,9 @@ const SyncStatusList: React.FC<SyncStatusListProps> = ({
         >
           {snapshot.files.map((file) => (
             <SyncFileItem
-              key={file.path}
+              // A path is only unique inside its drive: two drives can sync
+              // a README.md at the same place at the same time.
+              key={`${file.label}\u0000${file.path}`}
               file={file}
               isRetrying={retryingPaths.has(file.path)}
               onShowInFolder={onShowInFolder}
