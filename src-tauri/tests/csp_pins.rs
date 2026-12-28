@@ -43,11 +43,21 @@ fn pictures_never_come_from_any_https_host() {
 #[test]
 fn the_page_connects_only_to_rust_the_assets_and_the_chat_homeserver() {
     let connect = sources("connect-src");
-    let allowed = ["'self'", "ipc:", "http://ipc.localhost", "asset:", "http://asset.localhost", "https://chat.hippius.com"];
+    let allowed = [
+        "'self'",
+        "ipc:",
+        "http://ipc.localhost",
+        "asset:",
+        "http://asset.localhost",
+        "https://chat.hippius.com",
+    ];
     for source in &connect {
         assert!(allowed.contains(&source.as_str()), "connect-src has {source}, which the page never calls");
     }
-    assert!(connect.iter().any(|s| s == "https://chat.hippius.com"), "chat talks to its homeserver from the page");
+    assert!(
+        connect.iter().any(|s| s == "https://chat.hippius.com"),
+        "chat talks to its homeserver from the page"
+    );
     assert!(connect.iter().any(|s| s == "ipc:"), "every command goes through ipc:");
 }
 
