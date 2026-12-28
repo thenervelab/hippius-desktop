@@ -33,6 +33,7 @@ const EXPECTED_TABLES: &[&str] = &[
     "user_preferences",
     "share_keystore",
     "share_file_link_key",
+    "share_pending_complete",
     "share_origin",
     "folder_share_origin",
     "shared_link_history",
@@ -159,6 +160,7 @@ pub async fn ensure_table_schema(pool: &SqlitePool) -> Result<(), sqlx::Error> {
     step!("user_preferences", ensure_user_preferences);
     step!("share_keystore", ensure_share_keystore);
     step!("share_file_link_key", ensure_share_file_link_key);
+    step!("share_pending_complete", ensure_share_pending_complete);
     step!("share_origin", ensure_share_origin);
     step!("folder_share_origin", ensure_folder_share_origin);
     step!("credit_notification_flags", ensure_credit_notification_flags);
@@ -1093,6 +1095,27 @@ pub fn share_file_link_key_ddl() -> &'static str {
         share_token TEXT PRIMARY KEY,
         share_key BLOB NOT NULL CHECK (length(share_key) = 32),
         created_at INTEGER NOT NULL DEFAULT (unixepoch())
+    )"
+}
+
+/// `share_pending_complete`: file links handed out whose chunks are all on the
+/// server but whose `complete` it has not taken yet, finished in the
+/// background across restarts (`crate::shares::pending_complete`).
+async fn ensure_share_pending_complete(conn: &mut SqliteConnection) -> Result<(), sqlx::Error> {
+    sqlx::query(share_pending_complete_ddl()).execute(&mut *conn).await?;
+    Ok(())
+}
+
+/// `share_pending_complete`'s DDL, shared with the tests so they never test
+/// against a copy.
+pub fn share_pending_complete_ddl() -> &'static str {
+    "CREATE TABLE IF NOT EXISTS share_pending_complete (
+        share_token TEXT PRIMARY KEY,
+        account_id TEXT NOT NULL,
+        file_name TEXT NOT NULL,
+        started_at INTEGER NOT NULL,
+        attempts INTEGER NOT NULL DEFAULT 0,
+        next_at INTEGER NOT NULL
     )"
 }
 

@@ -4770,6 +4770,11 @@ async fn link_first(
         let link = minted_link_state(&minted, copied, copied_early.is_some());
         announce_minted(app, &state.capture, id, &minted, link);
     }
+    // A link whose `complete` the server did not take yet is finished in the
+    // background; nothing runs when none is pending.
+    if minted.share_token.is_some() {
+        crate::shares::pending_complete::resume(app, account_id);
+    }
     LinkFirst { minted, copied }
 }
 
@@ -5220,7 +5225,7 @@ pub(super) fn redeliver_kept_card(app: &AppHandle) -> Option<std::path::PathBuf>
     Some(file)
 }
 
-pub(super) fn notify(app: &AppHandle, title: String, body: String) {
+pub(crate) fn notify(app: &AppHandle, title: String, body: String) {
     use tauri_plugin_notification::NotificationExt;
     if let Err(e) = app.notification().builder().title(title).body(body).show() {
         tracing::warn!(error = %e, "capture notification not shown");
@@ -6310,6 +6315,29 @@ pub async fn capture_preview_revoke_link(state: tauri::State<'_, AppState>, app:
         c.status = with_link_fields(&c.status, false, None);
     });
     Ok(())
+}
+
+/// A capture link handed out whose share could not be finished in the
+/// background (`shares::pending_complete`): if the card on screen holds that
+/// link, it now says the copied link won't open, with Retry, as for an
+/// upload that failed while the card waited.
+pub(crate) fn link_lost(app: &AppHandle, share_token: &str) {
+    let state = app.state::<AppState>();
+    let id = lock(&state.capture.preview)
+        .as_ref()
+        .filter(|c| c.share_token.as_deref() == Some(share_token))
+        .map(|c| c.id);
+    let Some(id) = id else { return };
+    update_card(app, &state.capture, id, |c| {
+        c.share_url = None;
+        c.share_token = None;
+        c.link_expires_at = None;
+        c.link = LinkState::Broken {
+            message: super::deliver::LINK_BROKEN.into(),
+        };
+        let (copied, link_error) = c.link_fields();
+        c.status = with_link_fields(&c.status, copied, link_error);
+    });
 }
 
 /// What Manage link sends the main window: the share's token, which names

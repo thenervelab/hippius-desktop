@@ -7,6 +7,7 @@ import PaymentBrandMarks from "@/components/ui/PaymentBrandMarks";
 import { CoinsIcon } from "@/components/ui/icons";
 import { openLinkByKey } from "@/app/lib/utils/links";
 import { cn } from "@/lib/utils";
+import { formatBalanceUsdFromDollars } from "@/lib/utils/formatBalanceUsd";
 
 export type PaymentRail = "credits" | "card";
 
@@ -59,7 +60,7 @@ const BalanceChip: FC<{ balance: number; short: boolean }> = ({
         : "border-drive-border bg-drive-muted text-drive-text-stat",
     )}
   >
-    ${balance.toFixed(2)} available
+    {formatBalanceUsdFromDollars(balance)} available
   </span>
 );
 
