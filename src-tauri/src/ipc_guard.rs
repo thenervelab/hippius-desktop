@@ -44,6 +44,7 @@ pub const MAIN_WINDOW_ONLY: &[&str] = &[
     "login_with_mnemonic",
     "seal_and_upload_mnemonic",
     "create_encrypted_backup",
+    "copy_secret_to_clipboard",
     "probe_rekey_recovery",
     "chat_derive_secret_storage_key",
     "chat_get_session",
@@ -509,6 +510,7 @@ mod tests {
         for window in ["tray-panel", "capture-preview", "capture-overlay-1", "capture-controls", "capture-camera"] {
             for command in [
                 "get_drive_mnemonic",
+                "copy_secret_to_clipboard",
                 "chat_derive_secret_storage_key",
                 "delete_files",
                 "move_to_trash",
