@@ -12,7 +12,6 @@ import { cn } from "@/lib/utils";
 export default function Panel({
   label,
   icon,
-  info,
   action,
   children,
   stretch = false,
@@ -21,8 +20,6 @@ export default function Panel({
   label: string;
   /** Drawn before the label, 18px with the design's 1.5px line. */
   icon: ReactNode;
-  /** An info button beside the label. */
-  info?: ReactNode;
   /** At the right of the head: the panel's own buttons, 30px. */
   action?: ReactNode;
   children: ReactNode;
@@ -44,7 +41,6 @@ export default function Panel({
             {icon}
           </span>
         }
-        info={info}
         headerAction={action}
       >
         {children}

@@ -23,6 +23,7 @@ import {
 import { requestUploadDialog, requestUploadPicker } from "@/app/lib/drive/uploadDialogRequest";
 import { useCreditCheck } from "@/app/lib/hooks/useCreditCheck";
 import { cn } from "@/app/lib/utils";
+import { lastInputWasPointer } from "@/lib/utils/input-modality";
 
 /**
  * The "+ New" menu: a new folder, a folder synced from this computer, or an
@@ -125,6 +126,11 @@ export default function NewMenu({
         <DropdownMenuContent
           align={align}
           sideOffset={6}
+          // As in `ui/Menu`: closed with the mouse, it leaves no focus ring on
+          // its button; Escape and Enter still hand the focus back.
+          onCloseAutoFocus={(event) => {
+            if (lastInputWasPointer()) event.preventDefault();
+          }}
           className={cn(variant === "full" ? "w-[288px]" : "w-[220px]", contentClassName)}
         >
           {variant === "full" && <DropdownMenuLabel>Create</DropdownMenuLabel>}

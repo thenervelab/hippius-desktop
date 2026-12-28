@@ -1,6 +1,6 @@
 import InfoTooltip from "@/components/ui/info-tooltip";
 
-export const BILLING_DOCS_URL = "https://docs.hippius.com/use/desktop/billing";
+import { BILLING_DOCS_URL } from "./billingDocs";
 
 /** The two ways to pay for a plan, behind an icon beside the plans. */
 export default function PaymentGuide() {
@@ -9,7 +9,7 @@ export default function PaymentGuide() {
       ariaLabel="Ways to pay for a plan"
       align="start"
       learnMoreUrl={BILLING_DOCS_URL}
-      className="size-5 border-transparent bg-transparent dark:border-transparent"
+      className="size-5 border-transparent bg-transparent shadow-none"
       contentClassName="max-w-[320px]"
     >
       <span className="mb-1 block text-drive-text">Two ways to pay for a plan</span>

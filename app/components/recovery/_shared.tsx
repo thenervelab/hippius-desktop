@@ -18,7 +18,7 @@ import { isNewPasswordReady, isPasswordMismatch } from "./recoveryRotationLogic"
 
 /** Documentation URL explaining unlock-password and encryption flow. */
 export const UNLOCK_PASSWORD_DOCS_URL =
-  "https://docs.hippius.com/use/desktop/file-system#unlock-password";
+  "https://docs.hippius.com/use/desktop/drive#unlock-password";
 
 /**
  * Shared recovery-dialog UI primitives. Used across the

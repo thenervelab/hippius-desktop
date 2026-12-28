@@ -12,6 +12,7 @@ import {
   SHARES_HIGHLIGHT_PARAM,
 } from "@/app/lib/utils/sharesPageLink";
 import DashboardTitleWrapper from "@/components/dashboard-title-wrapper";
+import { PAGE_INFO } from "@/components/dashboard-title-wrapper/pageInfo";
 import SharedPageFrame, { SHARED_TITLE } from "@/components/page-sections/shared-drives/SharedPageFrame";
 import PanelState from "@/components/ui/PanelState";
 import ActiveSharesTable from "@/components/page-sections/shares/links/ActiveSharesTable";
@@ -96,7 +97,7 @@ function MySharesContent() {
   const historyCount = historyData?.length ?? 0;
 
   return (
-    <DashboardTitleWrapper mainText={SHARED_TITLE}>
+    <DashboardTitleWrapper mainText={SHARED_TITLE} info={PAGE_INFO.sharedLinks}>
       <SharedPageFrame tab="links">
         {!shareEnabled ? (
           <FeatureUnavailable />

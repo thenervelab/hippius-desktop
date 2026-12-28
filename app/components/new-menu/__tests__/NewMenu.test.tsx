@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { Provider, createStore } from "jotai";
 
@@ -277,6 +277,36 @@ describe("SidebarNewButton", () => {
     expect(trigger).toHaveAttribute("aria-haspopup", "menu");
     await openMenu("New");
     expect(screen.getByRole("menuitem", { name: "New folder" })).toBeInTheDocument();
+  });
+});
+
+describe("SidebarNewButton focus ring", () => {
+  // WebKit draws the ring on focus a script moves, so handing focus back after
+  // a click left a ring on New for someone who only used the mouse.
+  it("takes the focus back after Escape, not after a click", async () => {
+    mount(<SidebarNewButton collapsed={false} />);
+    const trigger = screen.getByRole("button", { name: "New" });
+
+    fireEvent.keyDown(await openMenu("New"), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    await waitFor(() => expect(trigger).toHaveFocus());
+
+    await openMenu("New");
+    const item = screen.getByRole("menuitem", { name: "Upload files" });
+    fireEvent.pointerDown(item);
+    fireEvent.click(item);
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(trigger).not.toHaveFocus();
+  });
+
+  // The sidebar clips at the button's top edge: a ring outside it is cut.
+  it.each([false, true])("draws the ring inside the button (collapsed: %s)", (collapsed) => {
+    mount(<SidebarNewButton collapsed={collapsed} />);
+    const classes = screen.getByRole("button", { name: "New" }).className.split(" ");
+    expect(classes).toEqual(expect.arrayContaining(["focus-visible:ring-2", "focus-visible:ring-inset"]));
+    expect(classes.filter((name) => name.includes("ring-offset"))).toEqual([]);
+    expect(classes.filter((name) => name.includes("ring-drive"))).toEqual(["focus-visible:ring-drive-on-accent"]);
   });
 });
 

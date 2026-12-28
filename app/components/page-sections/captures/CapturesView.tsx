@@ -5,6 +5,7 @@ import { useSetAtom } from "jotai";
 import { Camera, HardDrive } from "lucide-react";
 
 import DashboardTitleWrapper from "@/components/dashboard-title-wrapper";
+import { PAGE_INFO } from "@/components/dashboard-title-wrapper/pageInfo";
 import { Button } from "@/components/ui/button";
 import Skeleton from "@/components/ui/skeleton";
 import CaptureButtons from "@/app/components/capture/CaptureButtons";
@@ -73,7 +74,7 @@ export default function CapturesView() {
   // Screenshot are in the drive's own toolbar, and before the drive exists in
   // the card that offers to make it.
   return (
-    <DashboardTitleWrapper mainText={CAPTURES_TITLE}>
+    <DashboardTitleWrapper mainText={CAPTURES_TITLE} info={PAGE_INFO.captures}>
       <h1 className="sr-only">{CAPTURES_TITLE}</h1>
       {recordingsUsed && (
         <p data-testid="captures-free-recordings" className="px-4 pb-1 pt-2 text-body-03 text-drive-text-subtle">

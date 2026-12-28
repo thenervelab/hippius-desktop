@@ -16,9 +16,13 @@ function isTyping(target: EventTarget | null): boolean {
   return el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName);
 }
 
-/** The primary action's look, shared by the button and the rail's tile. */
+/**
+ * The primary action's look, shared by the button and the rail's tile. The
+ * focus ring is drawn inside: the sidebar clips at the button's top edge, so
+ * a ring outside it loses its top. White, since the accent is the fill.
+ */
 const PRIMARY =
-  "border border-drive-accent bg-drive-accent text-drive-on-accent hover:opacity-90 data-[state=open]:opacity-90";
+  "border border-drive-accent bg-drive-accent text-drive-on-accent hover:opacity-90 data-[state=open]:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-drive-on-accent";
 
 /**
  * The sidebar's "+ New": the app's one primary action, in the accent colour
@@ -81,7 +85,6 @@ const NewButtonTrigger = forwardRef<
       className={cn(
         "flex h-10 w-full items-center justify-between rounded-xl p-[10px] text-left text-[16px] font-medium leading-5 tracking-[-0.32px] transition-opacity",
         PRIMARY,
-        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent focus-visible:ring-offset-2",
         className,
       )}
       {...props}

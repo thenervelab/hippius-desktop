@@ -34,7 +34,8 @@ vi.mock("@/components/ui/plan-chip/PlanActionButton", () => ({ default: () => nu
 vi.mock("@/components/ui/plan-chip/usePlanActionView", () => ({ usePlanActionView: () => null }));
 
 import Billing from "..";
-import PaymentGuide, { BILLING_DOCS_URL } from "../PaymentGuide";
+import { BILLING_DOCS_URL } from "../billingDocs";
+import PaymentGuide from "../PaymentGuide";
 
 function renderPage() {
   const store = createStore();

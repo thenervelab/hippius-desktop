@@ -8,6 +8,7 @@ import SegmentedControl from "@/components/ui/SegmentedControl";
 import UnderlineTabs from "@/components/ui/tabs/UnderlineTabs";
 import { Bell, ChevronLeft, Settings } from "lucide-react";
 import DashboardTitleWrapper from "@/components/dashboard-title-wrapper";
+import { PAGE_INFO } from "@/components/dashboard-title-wrapper/pageInfo";
 import NotificationList from "./NotificationList";
 import NotificationDetailView from "./NotificationDetailView";
 import NoNotificationsFound from "./NoNotificationsFound";
@@ -267,7 +268,7 @@ const Notifications = () => {
   };
 
   return (
-    <DashboardTitleWrapper mainText="Notifications">
+    <DashboardTitleWrapper mainText="Notifications" info={PAGE_INFO.notifications}>
       {/* The page fills the window and never scrolls; the list and the open
           notification each scroll inside it, so the one clicked is always in
           view. A basis of 0px, not flex-1's 0%: the page column has no height

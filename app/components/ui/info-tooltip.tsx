@@ -2,9 +2,9 @@
 
 import { type ReactNode } from "react";
 import * as Tooltip from "@radix-ui/react-tooltip";
-import { Info } from "lucide-react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 
+import InfoCircle from "@/components/ui/icons/InfoCircle";
 import { cn } from "@/app/lib/utils";
 
 interface InfoTooltipProps {
@@ -17,7 +17,8 @@ interface InfoTooltipProps {
 }
 
 /**
- * Shared information tooltip for page and section headings.
+ * Shared information tooltip for page and section headings, drawn as Drive
+ * web's page info badge.
  *
  * Documentation links open through Tauri instead of navigating the app webview,
  * keeping users on their current desktop route.
@@ -37,11 +38,11 @@ const InfoTooltip = ({
           type="button"
           aria-label={ariaLabel}
           className={cn(
-            "inline-flex h-7 w-7 items-center justify-center rounded-full border border-drive-border bg-drive-surface text-drive-text-account transition-colors hover:bg-drive-method-hover hover:text-drive-text dark:border-drive-border-strong",
+            "inline-flex size-6 shrink-0 items-center justify-center rounded-[4px] border border-drive-border bg-drive-muted text-drive-icon shadow-bevel-both outline-none transition-colors hover:bg-drive-method-hover hover:text-drive-text focus-visible:ring-2 focus-visible:ring-drive-accent",
             className,
           )}
         >
-          <Info className="size-3.5" />
+          <InfoCircle aria-hidden className="size-3.5 opacity-60" />
         </button>
       </Tooltip.Trigger>
       <Tooltip.Portal>

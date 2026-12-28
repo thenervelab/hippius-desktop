@@ -37,7 +37,6 @@ import { HcfsSetupDialog } from "@/components/page-sections/settings/HcfsSetupDi
 import { Button } from "@/components/ui/button";
 import FolderList from "./folder-list/FolderList";
 import { DRIVE_LIST_PAGE_SIZE } from "./folder-list/folderListPaging";
-import InfoTooltip from "@/components/ui/info-tooltip";
 import NewMenu from "@/components/new-menu/NewMenu";
 import { requestUploadDialog, requestUploadPicker } from "@/app/lib/drive/uploadDialogRequest";
 import FolderListEmptyState from "./folder-list/FolderListEmptyState";
@@ -71,8 +70,6 @@ import {
 import { applyDriveStatusToRow } from "@/app/lib/utils/driveRowStatus";
 import { useAtomValue, useSetAtom } from "jotai";
 import { useCreditCheck } from "@/lib/hooks/useCreditCheck";
-
-const DRIVE_DOCS_URL = "https://docs.hippius.com/use/desktop/drive";
 
 interface DriveOnboardingProps {
   // Fired when a folder is added or a remote folder is synced. `newLabel`
@@ -637,19 +634,6 @@ const DriveOnboarding: React.FC<DriveOnboardingProps> = ({
           // Ten a page, like Shared Drives: drives shared with you moved
           // there, so this list no longer makes room for them below it.
           pageSize={DRIVE_LIST_PAGE_SIZE}
-          labelInfo={
-            <InfoTooltip
-              ariaLabel="About your folders"
-              align="start"
-              contentClassName="max-w-[280px]"
-              className="relative size-[19px] rounded border-transparent bg-drive-row-active before:absolute before:-inset-1 before:content-[''] dark:border-transparent [&_svg]:size-3"
-              learnMoreUrl={DRIVE_DOCS_URL}
-            >
-              Every folder you sync from this computer shows up here. Files are
-              encrypted on your device before they upload, so only your unlock
-              password can open them.
-            </InfoTooltip>
-          }
           headerAction={
             /* Add puts something INTO a drive, so it waits for there to be
                one; Sync a folder sets a drive up. */

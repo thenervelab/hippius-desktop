@@ -3,6 +3,7 @@
 import { FC } from "react";
 
 import DashboardTitleWrapper from "@/components/dashboard-title-wrapper";
+import { PAGE_INFO } from "@/components/dashboard-title-wrapper/pageInfo";
 import FeatureDisabledRedirect from "@/components/FeatureDisabledRedirect";
 import SharedDrivesView from "@/components/page-sections/shared-drives/SharedDrivesView";
 import SharedDriveOpenView from "@/components/page-sections/shared-drives/SharedDriveOpenView";
@@ -32,7 +33,7 @@ const SharedDrivesPage: FC = () => {
   // The top bar names the page, with a drive open too, as on My Drive and
   // Starred; without it the bar kept the default "Welcome to Hippius Drive".
   return (
-    <DashboardTitleWrapper mainText={SHARED_TITLE}>
+    <DashboardTitleWrapper mainText={SHARED_TITLE} info={PAGE_INFO.sharedDrives}>
       <FeatureDisabledRedirect enabled={SHARED_DRIVES_ENABLED}>
         {driveOpen && <SharedDriveOpenView />}
         {/* The list stays mounted, hidden, while a drive is open, so coming

@@ -23,7 +23,7 @@ function sourceFiles(dir: string): string[] {
     if (name === "node_modules" || name === "__tests__") return [];
     const path = join(dir, name);
     if (statSync(path).isDirectory()) return sourceFiles(path);
-    return /\.tsx?$/.test(name) ? [path] : [];
+    return /\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name) ? [path] : [];
   });
 }
 
@@ -52,6 +52,21 @@ describe("page titles", () => {
   it("stay out of sight on the pages that still draw one", () => {
     expect(VM_FEATURE_ENABLED).toBe(false);
     expect(REFERRALS_FEATURE_ENABLED).toBe(false);
+  });
+
+  // The info icon belongs beside the name, in the top bar. My Drive and Shared
+  // each drew their own in the page, in two places and two looks. The ways to
+  // pay are about the plans they stand beside, not about the page.
+  it("carry the page's info icon with them, so no page draws its own", () => {
+    const importers = sourceFiles(appRoot)
+      .filter((path) => /from\s+["'][^"']*\/info-tooltip["']/.test(readFileSync(path, "utf8")))
+      .map((path) => relative(appRoot, path).split(sep).join("/"))
+      .sort();
+    expect(importers).toEqual([
+      "components/page-sections/billing/PaymentGuide.tsx",
+      "components/page-sections/referrals/index.tsx",
+      "components/top-bar/TopBarTitle.tsx",
+    ]);
   });
 
   // The scan is only as good as its pattern: it must see the imports the

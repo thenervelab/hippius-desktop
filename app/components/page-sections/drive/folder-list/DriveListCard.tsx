@@ -9,14 +9,11 @@ import React from "react";
 export default function DriveListCard({
   label,
   icon,
-  info,
   headerAction,
   children,
 }: {
   label: string;
   icon?: React.ReactNode;
-  /** An info button beside the name. */
-  info?: React.ReactNode;
   /** Right-aligned on the name's line; wraps under it when there is no room. */
   headerAction?: React.ReactNode;
   children: React.ReactNode;
@@ -28,7 +25,6 @@ export default function DriveListCard({
         <h2 className="truncate font-mono text-mono-label uppercase text-drive-accent-deep">
           {label}
         </h2>
-        {info}
         {headerAction && (
           <div className="ml-auto flex flex-wrap items-center justify-end gap-3">
             {headerAction}

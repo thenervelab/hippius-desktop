@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 
 import ChatRoute from "@/components/chat/ChatRoute";
 import DashboardTitleWrapper from "@/components/dashboard-title-wrapper";
+import { PAGE_INFO } from "@/components/dashboard-title-wrapper/pageInfo";
 
 export const metadata: Metadata = {
   title: "Hippius Drive - Chat",
@@ -14,7 +15,7 @@ export const metadata: Metadata = {
  * page title, like the other `(pages)` entries.
  */
 const ChatPage: React.FC = () => (
-  <DashboardTitleWrapper mainText="Team chat">
+  <DashboardTitleWrapper mainText="Team chat" info={PAGE_INFO.chat}>
     <ChatRoute />
   </DashboardTitleWrapper>
 );
