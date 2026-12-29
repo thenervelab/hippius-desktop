@@ -49,6 +49,8 @@ const SYNCING = snap({
 const FAILED = snap({
   files: [file({ status: "error", error: "Your storage is full" })],
   widgetState: "completed",
+  effectiveCompleted: true,
+  statusVariant: "error",
   totalFiles: 1,
   failedFiles: 1,
   actualTotal: 1,
@@ -111,8 +113,11 @@ describe("trayIconFor: before Rust has answered", () => {
         snap({
           files: [file({})],
           widgetState: "completed",
+          effectiveCompleted: true,
+          statusVariant: "success",
           totalFiles: 1,
           completedFiles: 1,
+          syncedCount: 1,
           actualTotal: 1,
           overallPercent: 100,
           startedAt: 1000,

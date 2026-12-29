@@ -335,12 +335,18 @@ describe("useTrayInit — tray creation", () => {
         files: [],
         widgetState: "completed",
         effectiveInProgress: false,
+        effectiveCompleted: true,
+        statusVariant: "success",
         totalFiles: 3,
         completedFiles: 3,
         failedFiles: 0,
         overallPercent: 100,
         progressBytes: 300,
         startedAt: 1000,
+        actualTotal: 3,
+        syncedCount: 3,
+        deletedCount: 0,
+        widgetVisible: true,
       },
     });
 
