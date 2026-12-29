@@ -17,7 +17,9 @@ const auth = vi.hoisted(() => ({ authType: "oauth" as "oauth" | "mnemonic" }));
 vi.mock("@/app/lib/wallet-auth-context", () => ({
   useWalletAuth: () => ({ polkadotAddress: "5Account", authType: auth.authType }),
 }));
-vi.mock("@tanstack/react-query", () => ({ useQueryClient: () => ({}) }));
+// One client for the whole test, as the app's provider gives.
+const queryClient = vi.hoisted(() => ({}));
+vi.mock("@tanstack/react-query", () => ({ useQueryClient: () => queryClient }));
 const mutated = vi.hoisted(() => vi.fn(async () => {}));
 vi.mock("@/app/lib/utils/fileMutationEvents", () => ({ notifyFilesMutated: mutated }));
 const saveConfig = vi.hoisted(() => vi.fn(async () => {}));
@@ -75,7 +77,7 @@ describe("FirstFolderHost", () => {
   beforeEach(() => {
     store = createStore();
     auth.authType = "oauth";
-    ipc.create.mockReset();
+    ipc.create.mockReset().mockResolvedValue({ kind: "nothing" });
     ipc.choose.mockReset().mockResolvedValue(undefined);
     toasts.success.mockReset();
     toasts.error.mockReset();
@@ -146,6 +148,7 @@ describe("FirstFolderHost", () => {
     ipc.create.mockResolvedValueOnce({ kind: "needsPassword" });
     await mount();
     expect(screen.getByRole("dialog", { name: "Set up sync" })).toBeInTheDocument();
+    expect(ipc.create).toHaveBeenCalledTimes(1);
 
     ipc.create.mockResolvedValueOnce({ kind: "added", label: "Hippius Drive", name: "Hippius Drive" });
     await act(async () => {
