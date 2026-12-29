@@ -41,7 +41,9 @@ export function useCreditsNotification() {
         });
 
         if (result.shouldNotify) {
-          const bal = result.creditBalance.toFixed(4);
+          // Cut down, never rounded up: the warning must not claim more
+          // than is left.
+          const bal = (Math.floor(result.creditBalance * 1e4 + 1e-9) / 1e4).toFixed(4);
           const timestamp = new Date().toISOString();
           await addNotification({
             userAddress,

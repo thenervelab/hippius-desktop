@@ -1584,9 +1584,7 @@ pub async fn stop_sync(app: AppHandle) -> Result<()> {
 /// the row + `is_paused=true`). Renamed from `stop_drive` in the
 /// per-drive status migration to make the destructive intent explicit.
 ///
-/// Used for the 3-dot menu's "Remove from sync" action and for
-/// `change_sync_folder`'s teardown step before re-initializing with a
-/// new path.
+/// Used for the 3-dot menu's "Remove from sync" action.
 /// Resolve which account a drive teardown scopes its `sync_paths` row delete
 /// and on-disk baseline wipe to. The caller's explicit account (when known —
 /// e.g. the `remove_sync_path` IPC carries it in its params) takes precedence
@@ -2126,43 +2124,6 @@ pub async fn resume_drive(app: AppHandle, label: String, mnemonic: Option<String
     }
 }
 
-/// Reset sync data for an account, clearing all local sync state.
-/// This allows starting fresh without corrupted or stale sync data.
-///
-/// Stop the current drive for a label, set a new sync path, and initialize
-/// the drive with the new path — all in one atomic command.
-///
-/// Replaces the `stop_sync()` → `tryInitializeSync()` chain that was in
-/// `UpdateSyncFolder.tsx`.
-#[tauri::command]
-pub async fn change_sync_folder(
-    app: AppHandle,
-    state: tauri::State<'_, crate::app_state::AppState>,
-    account_id: String,
-    new_path: String,
-    label: String,
-    mnemonic: Option<String>,
-) -> Result<InitSyncResult> {
-    let account_id = state.require_session_account(&account_id)?;
-    let pool = state.pool()?;
-
-    // Tear down the existing drive (fire and forget if it doesn't exist) so we
-    // can re-initialize it with the new path. Thread the explicit `account_id`
-    // (parity with `remove_sync_path`) so the baseline wipe stays account-correct
-    // if the session flips mid-call — the session-deriving `remove_drive` would
-    // scope the wipe to the wrong account during an account switch, which is the
-    // stale-baseline-survives precondition `clear_persisted_sync_state` guards.
-    let _ = remove_drive_for_account(app.clone(), label.clone(), Some(account_id.clone())).await;
-
-    // Set the new sync path in the DB
-    crate::sync::paths::set_sync_path_internal(pool, &account_id, &new_path, false, crate::sync::paths::LabelMode::Exact(&label)).await?;
-
-    info!(label = %label, path = %new_path, "Sync folder changed, initializing new drive");
-
-    // Initialize the drive with the new path
-    initialize_sync(app, account_id, label, mnemonic).await
-}
-
 /// Auto-initialize all configured sync paths on login.
 ///
 /// Replaces the 9-step `tryAutoInitSync()` orchestration that was in
@@ -2207,6 +2168,9 @@ pub async fn auto_init_sync(
             crate::sync::drive_move::abort_left_behind_moves(&state, &account_id).await;
         });
     }
+    // Finish the file links whose `complete` a quit or a crash left unsent,
+    // so a link already handed out starts opening (`shares::pending_complete`).
+    crate::shares::pending_complete::resume(&app, &account_id);
     // Register the configured drive roots with the macOS Finder extension so a
     // right-click inside a synced folder offers "Share via Hippius". Best-effort.
     #[cfg(target_os = "macos")]
@@ -3017,43 +2981,6 @@ mod tests {
     fn teardown_account_none_when_neither_available() {
         // No account context at all → the caller skips persistent cleanup and warns.
         assert_eq!(teardown_account(None, None), None);
-    }
-
-    // change_sync_folder holds an explicit account_id, so its teardown MUST go
-    // through remove_drive_for_account (threading that account) and NOT the
-    // session-deriving remove_drive wrapper — otherwise an account flip mid-call
-    // would wipe the wrong account's baseline (or leave A's stale baseline alive
-    // across a path change, the clear_persisted_sync_state data-loss precondition).
-    // Static source assertion mirrors remove_sync_path_delegates_to_remove_drive_for_account.
-    #[test]
-    fn change_sync_folder_tears_down_with_explicit_account() {
-        let src = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/sync/drive/lifecycle.rs")).expect("read lifecycle.rs");
-        let sig = src.find("pub async fn change_sync_folder(").expect("change_sync_folder present");
-        let body_start = src[sig..].find('{').expect("fn body opens") + sig;
-        let mut depth = 0usize;
-        let mut body_end = body_start;
-        for (i, ch) in src[body_start..].char_indices() {
-            match ch {
-                '{' => depth += 1,
-                '}' => {
-                    depth -= 1;
-                    if depth == 0 {
-                        body_end = body_start + i;
-                        break;
-                    }
-                }
-                _ => {}
-            }
-        }
-        let body = &src[body_start..=body_end];
-        assert!(
-            body.contains("remove_drive_for_account(app.clone(), label.clone(), Some(account_id.clone()))"),
-            "change_sync_folder must tear down via remove_drive_for_account with the explicit account",
-        );
-        assert!(
-            !body.contains("remove_drive(app"),
-            "change_sync_folder must NOT use the session-deriving remove_drive wrapper",
-        );
     }
 
     // A failed init with no automatic retry path must flag the drive, with the

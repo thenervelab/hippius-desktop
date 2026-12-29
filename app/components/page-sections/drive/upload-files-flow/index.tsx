@@ -24,6 +24,7 @@ import { useCreditCheck } from "@/lib/hooks/useCreditCheck";
 import { isNotReady } from "@/lib/utils/dispatchTauriError";
 import { UPLOAD_PROCESSING_TOAST_ID } from "@/lib/hooks/useUploadProcessing";
 import { rememberUploadDrive } from "@/app/lib/drive/lastUploadDrive";
+import { resolveUploadClashes } from "@/app/lib/tauri/uploadClashes";
 
 // ── Shared types ───────────────────────────────────────────────────────────────
 
@@ -246,19 +247,44 @@ const UploadFilesFlow: FC<UploadFilesFlowProps> = (props) => {
     }
 
     props.onCancel(); // Close dialog
+    const into = props.subfolder?.split("/").filter(Boolean).pop() ?? props.folderName;
+
+    // Ask about any name already used in this folder first (Keep both,
+    // Replace or Skip), before anything is shown as uploading.
+    let baseSyncPath: string;
+    let resolved: Awaited<ReturnType<typeof resolveUploadClashes>>;
+    try {
+      baseSyncPath =
+        syncBasePath ||
+        ((await getPrivateSyncPath(polkadotAddress ?? undefined))?.path ?? "");
+      resolved = await resolveUploadClashes(
+        polkadotAddress,
+        { kind: "local", syncPath: baseSyncPath, subfolder: props.subfolder ?? null },
+        files.map((file) => file.path),
+        into || "this folder",
+      );
+    } catch (error) {
+      toast.error(`Failed to add ${files.length === 1 ? "file" : "files"}: ${errorMessage(error)}`, {
+        closeButton: true,
+      });
+      return;
+    }
+    if (!resolved) return;
+    const { paths: filePaths, onClash } = resolved;
+
     rememberUploadDrive(polkadotAddress, props.driveLabel);
     setIsUploading(true);
     setUploadProgress(0);
 
-    const fileCount = files.length;
+    const fileCount = filePaths.length;
+    const firstName = files.find((file) => file.path === filePaths[0])?.name ?? "";
     // Use the shared UPLOAD_PROCESSING_TOAST_ID so this toast persists
     // until Rust's `hcfs_upload_processing { active: false }` event
     // (handled in `useUploadProcessing`). `duration: Infinity` keeps
     // it visible across the disk-copy + encryption + sync-prep window.
     const loadingToastId = UPLOAD_PROCESSING_TOAST_ID;
-    const into = props.subfolder?.split("/").filter(Boolean).pop() ?? props.folderName;
     toast.loading(
-      uploadingMessage(fileCount === 1 ? formatDisplayName(files[0].name) : `${fileCount} files`, into),
+      uploadingMessage(fileCount === 1 ? formatDisplayName(firstName) : `${fileCount} files`, into),
       { id: loadingToastId, duration: Infinity, closeButton: true },
     );
 
@@ -273,10 +299,6 @@ const UploadFilesFlow: FC<UploadFilesFlowProps> = (props) => {
     );
 
     try {
-      const baseSyncPath =
-        syncBasePath ||
-        ((await getPrivateSyncPath(polkadotAddress ?? undefined))?.path ?? "");
-
       // Single batch call — Rust handles subfolder join, file copy, and sync trigger.
       // `forFolder: true` because this code path is reached only from the
       // folder-upload flow (`uploadFilesFolder` above bails for non-folder
@@ -286,9 +308,10 @@ const UploadFilesFlow: FC<UploadFilesFlowProps> = (props) => {
         failed: Array<{ name: string; error: string }>;
       }>("add_files", {
         syncPath: baseSyncPath,
-        filePaths: files.map((file) => file.path),
+        filePaths,
         subfolder: props.subfolder ?? null,
         forFolder: true,
+        onClash,
       });
 
       if (result.failed.length > 0) {

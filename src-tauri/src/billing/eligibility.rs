@@ -502,8 +502,7 @@ pub(crate) async fn check_action_eligibility_inner(
     }
 
     // 3. Chain balance check (only for actions that sign extrinsics —
-    //    currently just `VmCreation`). Mirrors the existing
-    //    `check_sync_eligibility` substrate path. Clone the Arc and
+    //    currently just `VmCreation`). Clone the Arc and
     //    drop the lock guard before any .await.
     if action.requires_chain_balance() {
         // Best-effort: the spawn endpoint is the authoritative gate, so any

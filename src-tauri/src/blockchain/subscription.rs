@@ -222,13 +222,6 @@ pub(crate) async fn stop_block_subscription_inner(app: &tauri::AppHandle) {
     info!("Block subscription stopped");
 }
 
-/// Stop the background block subscription (IPC wrapper). Idempotent.
-#[tauri::command]
-pub async fn stop_block_subscription(app: tauri::AppHandle) -> crate::error::Result<()> {
-    stop_block_subscription_inner(&app).await;
-    Ok(())
-}
-
 /// The latest block and connection state, for a webview that starts listening
 /// to `block_number_updated` late.
 ///

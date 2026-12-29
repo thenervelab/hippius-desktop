@@ -53,10 +53,10 @@ export const notificationsLoadFailedAtom = atom(false);
 // Atom to store enabled notification types
 export const enabledNotificationTypesAtom = atom<string[]>([]);
 
-// Atom to refresh the enabled notification types
+// Reads the enabled categories again. A failed read keeps the ones shown.
 export const refreshEnabledTypesAtom = atom(null, async (_, set) => {
   const types = await getEnabledNotificationTypes();
-  set(enabledNotificationTypesAtom, types);
+  if (types !== null) set(enabledNotificationTypesAtom, types);
 });
 
 /** Map one Rust notification row to the UI view model. */
@@ -108,6 +108,11 @@ export function buildNotificationView(
 // let Rust scope.
 export const refreshNotificationsAtom = atom(null, async (_get, set) => {
   const enabledTypes = await getEnabledNotificationTypes();
+  if (enabledTypes === null) {
+    // Which rows to show is not known: keep what is shown, and say so.
+    set(notificationsLoadFailedAtom, true);
+    return;
+  }
   set(enabledNotificationTypesAtom, enabledTypes);
 
   // 1000-row window: must comfortably cover the account's whole backlog so the

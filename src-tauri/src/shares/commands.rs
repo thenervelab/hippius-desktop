@@ -771,9 +771,13 @@ pub(crate) async fn share_external_file(
 /// go up (hcfs-client's `create_share_reporting_link`). A capture's link is
 /// copied from there while its file is still uploading.
 ///
-/// Until the upload completes the link does not open, and if it then fails
+/// Until the upload completes the link does not open. If a chunk fails,
 /// hcfs-client revokes the share and forgets its secret: the call returns
-/// the error and the link reported through `on_link` never works.
+/// the error and the link reported through `on_link` never works. Once a
+/// link `on_link` handed out has all its chunks on the server, a failing
+/// `complete` no longer revokes it: the share is finished here, and in the
+/// background if the server keeps failing (`pending_complete`), and the
+/// call returns the link.
 #[cfg(any(unix, windows))]
 pub(crate) async fn share_external_file_reporting_link(
     state: &AppState,
@@ -782,7 +786,7 @@ pub(crate) async fn share_external_file_reporting_link(
     ttl: ShareTtl,
     choice: ShareChoice,
     progress: Option<ShareProgressFn>,
-    on_link: Option<hcfs_client::client::share::ShareLinkFn>,
+    link_out: Option<super::pending_complete::LinkOut>,
 ) -> Result<ShareLink> {
     require_shares_supported(state, account_id).await?;
 
@@ -811,38 +815,46 @@ pub(crate) async fn share_external_file_reporting_link(
     let mut reader = tokio::fs::File::open(abs_path).await?;
     let keystore = SqliteShareKeystore::new(pool.clone());
     let drive_base = drive_base_url();
-    let result = client
-        .create_share_reporting_link(
-            &mut reader,
-            plaintext_size,
-            &ShareOptions {
-                filename,
-                mime_type: &mime_type,
-                ttl,
-                password: choice.password(),
-                console_base_url: &drive_base,
-            },
-            &keystore,
-            progress,
-            on_link,
-        )
-        .await
-        .map_err(|e| {
-            warn!(error = %e, "create_share failed");
-            AppError::Hcfs(format!("create_share: {e}"))
-        })?;
+    let options = ShareOptions {
+        filename,
+        mime_type: &mime_type,
+        ttl,
+        password: choice.password(),
+        console_base_url: &drive_base,
+    };
+    let create_failed = |e: hcfs_client::client::share::ShareError| {
+        warn!(error = %e, "create_share failed");
+        AppError::Hcfs(format!("create_share: {e}"))
+    };
+    let (result, finish) = match link_out {
+        None => {
+            let result = client
+                .create_share_reporting_link(&mut reader, plaintext_size, &options, &keystore, progress, None)
+                .await
+                .map_err(create_failed)?;
+            (result, super::pending_complete::Finish::Completed)
+        }
+        Some(out) => {
+            use super::pending_complete::{Created, create_keeping_link, finish_now};
+            match create_keeping_link(&client, &mut reader, plaintext_size, &options, &keystore, progress, out)
+                .await
+                .map_err(create_failed)?
+            {
+                Created::Finished(result) => (result, super::pending_complete::Finish::Completed),
+                Created::ChunksUp(result) => {
+                    let finish = finish_now(state, account_id, &result.share_token, filename).await?;
+                    (result, finish)
+                }
+            }
+        }
+    };
 
     refuse_if_source_moved(&client, &keystore, abs_path, before, &result.share_token).await?;
 
-    super::file_link_key::keep_after_mint(
-        &client,
-        &keystore,
-        &super::file_link_key::FileLinkKeys::new(pool.clone()),
-        &result.share_token,
-    )
-    .await;
-    if let Ok(Some(secret)) = keystore.get(&result.share_token) {
-        super::owner_wrap::push_for_account(state, account_id, &[(result.share_token.clone(), secret)]).await;
+    // A share still finishing gets these once it is complete
+    // (`pending_complete::try_once`): its key cannot be opened before.
+    if finish == super::pending_complete::Finish::Completed {
+        keep_new_file_link(state, account_id, &client, &keystore, &result.share_token).await;
     }
 
     Ok(ShareLink {
@@ -851,6 +863,38 @@ pub(crate) async fn share_external_file_reporting_link(
         expires_at: result.expires_at.map(|e| e.to_rfc3339()),
         password: choice.into_password(),
     })
+}
+
+/// After a file link is complete: keep its share key (a `#s=` link's,
+/// `file_link_key::keep_after_mint`) and push its owner wrap, so other
+/// devices can rebuild it. Best effort: the link already works.
+async fn keep_new_file_link(
+    state: &AppState,
+    account_id: &str,
+    client: &hcfs_client::client::HcfsClient,
+    keystore: &SqliteShareKeystore,
+    token: &str,
+) {
+    let Ok(pool) = state.pool() else { return };
+    super::file_link_key::keep_after_mint(client, keystore, &super::file_link_key::FileLinkKeys::new(pool.clone()), token).await;
+    if let Ok(Some(secret)) = keystore.get(token) {
+        super::owner_wrap::push_for_account(state, account_id, &[(token.to_owned(), secret)]).await;
+    }
+}
+
+/// [`keep_new_file_link`] for a share finished later, in the background
+/// (`pending_complete`), with its own client.
+pub(crate) async fn after_file_mint(state: &AppState, account_id: &str, token: &str) {
+    let Ok(pool) = state.pool() else { return };
+    let client = match build_account_client(pool, account_id).await {
+        Ok(client) => client,
+        Err(e) => {
+            warn!(error = %e, "finished link's key and owner wrap not kept; they are fetched again on first use");
+            return;
+        }
+    };
+    let keystore = SqliteShareKeystore::new(pool.clone());
+    keep_new_file_link(state, account_id, &client, &keystore, token).await;
 }
 
 // ─── Remote (server-only) file shares ──────────────────────────────────────

@@ -1306,7 +1306,7 @@ impl Api {
     pub(super) async fn for_account(state: &AppState, account_id: &str) -> Result<Self> {
         let pool = state.pool()?;
         let server_url = crate::sync::remote::get_server_url(pool, account_id).await?;
-        let base = crate::sync::region::resolve_base_url(&server_url).trim_end_matches('/').to_string();
+        let base = state.hcfs_region.base_url(&server_url).await.trim_end_matches('/').to_string();
         let bearer = get_api_token(pool, account_id)
             .await?
             .ok_or_else(|| AppError::Auth("No authentication token found. Please log in again.".into()))?;
