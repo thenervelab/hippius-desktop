@@ -22,6 +22,7 @@ import {
   SHOW_LINK,
   UNLOCK_TO_COPY,
   HIDDEN_DOTS,
+  linkCopiedToast,
   maskedLink,
   type PanelLink,
 } from "./panelLinkMedia";
@@ -56,7 +57,7 @@ export function ListingKeeper() {
 async function copy(url: string) {
   try {
     await navigator.clipboard.writeText(url);
-    toast.success(LINK_COPIED);
+    toast.success(LINK_COPIED, linkCopiedToast(url));
   } catch {
     toast.error(COPY_FAILED);
   }

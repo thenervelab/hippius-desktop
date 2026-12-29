@@ -236,6 +236,8 @@ pub async fn place(
             destination.folder_hash.clone(),
             capture,
             backup,
+            // A capture is named so it never clashes; nothing to ask.
+            None,
         )
         .await?;
         if let Some(failure) = failures.into_iter().next() {

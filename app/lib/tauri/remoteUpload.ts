@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { DriveTarget } from "@/app/lib/tauri/sharedDrives";
+import type { UploadClashChoice, UploadClashChoices } from "@/app/lib/tauri/uploadClashes";
 
 /**
  * The identity args the remote-upload IPCs accept, normalised to nulls.
@@ -40,6 +41,8 @@ export async function uploadFilesToRemoteFolder(
   filePaths: string[],
   parentPath?: string,
   target?: DriveTarget,
+  /** What to do with each picked file whose name is taken there. */
+  onClash?: UploadClashChoices,
 ): Promise<RemoteUploadFailure[]> {
   return invoke<RemoteUploadFailure[]>("upload_files_to_remote_folder", {
     accountId,
@@ -47,6 +50,7 @@ export async function uploadFilesToRemoteFolder(
     parentPath: parentPath ?? null,
     filePaths,
     ...targetArgs(target),
+    onClash: onClash ?? null,
   });
 }
 
@@ -65,6 +69,8 @@ export async function uploadFolderToRemoteFolder(
   folderPath: string,
   parentPath?: string,
   target?: DriveTarget,
+  /** What to do when a folder of that name is already there. */
+  onClash?: UploadClashChoice,
 ): Promise<RemoteUploadFailure[]> {
   return invoke<RemoteUploadFailure[]>("upload_folder_to_remote_folder", {
     accountId,
@@ -72,5 +78,6 @@ export async function uploadFolderToRemoteFolder(
     parentPath: parentPath ?? null,
     folderPath,
     ...targetArgs(target),
+    onClash: onClash ?? null,
   });
 }

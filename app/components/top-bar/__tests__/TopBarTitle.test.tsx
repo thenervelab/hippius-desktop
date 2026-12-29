@@ -6,11 +6,12 @@ import { describe, expect, it, vi } from "vitest";
 const { openUrlMock } = vi.hoisted(() => ({ openUrlMock: vi.fn() }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: openUrlMock }));
 
-import TopBarTitle from "../TopBarTitle";
+import TopBarTitle, { isSidebarToggleShortcut } from "../TopBarTitle";
 import { sidebarCollapsedAtom } from "@/components/sidebar/sideBarAtoms";
 import { routeSidebarAtom } from "@/components/shell/routeSidebar";
 import { dashboardPageHeaderAtom } from "@/components/dashboard-title-wrapper/dashboardAtoms";
 import { PAGE_INFO } from "@/components/dashboard-title-wrapper/pageInfo";
+import { isMacPlatform } from "@/app/lib/utils/isMacPlatform";
 
 function renderTitle() {
   const store = createStore();
@@ -75,5 +76,50 @@ describe("the info icon beside the page's name", () => {
     const store = renderTitle();
     nameThePage(store, "Virtual Machines");
     expect(screen.queryByRole("button", { name: /^About / })).toBeNull();
+  });
+});
+
+describe("the sidebar toggle's keys and state", () => {
+  it("says whether the sidebar is open, and its shortcut", () => {
+    const store = renderTitle();
+    act(() => store.set(sidebarCollapsedAtom, false));
+    const toggle = screen.getByRole("button", { name: "Collapse sidebar" });
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(toggle.getAttribute("title")).toMatch(/^Hide sidebar \((\u2318|Ctrl\+)\\\)$/);
+    act(() => store.set(sidebarCollapsedAtom, true));
+    expect(screen.getByRole("button", { name: "Expand sidebar" })).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("folds and opens the sidebar with Cmd or Ctrl and backslash", () => {
+    const store = renderTitle();
+    act(() => store.set(sidebarCollapsedAtom, false));
+    const mac = isMacPlatform();
+    fireEvent.keyDown(window, { key: "\\", metaKey: mac, ctrlKey: !mac });
+    expect(store.get(sidebarCollapsedAtom)).toBe(true);
+    fireEvent.keyDown(window, { key: "\\", metaKey: mac, ctrlKey: !mac });
+    expect(store.get(sidebarCollapsedAtom)).toBe(false);
+  });
+
+  it("leaves the sidebar alone over an open menu, and in Settings", () => {
+    const store = renderTitle();
+    act(() => store.set(sidebarCollapsedAtom, false));
+    const mac = isMacPlatform();
+    const menu = document.createElement("div");
+    menu.setAttribute("role", "menu");
+    document.body.appendChild(menu);
+    fireEvent.keyDown(window, { key: "\\", metaKey: mac, ctrlKey: !mac });
+    expect(store.get(sidebarCollapsedAtom)).toBe(false);
+    menu.remove();
+
+    act(() => store.set(routeSidebarAtom, "settings"));
+    fireEvent.keyDown(window, { key: "\\", metaKey: mac, ctrlKey: !mac });
+    expect(store.get(sidebarCollapsedAtom)).toBe(false);
+  });
+
+  it("knows the shortcut per platform", () => {
+    expect(isSidebarToggleShortcut({ key: "\\", metaKey: true, ctrlKey: false, altKey: false, shiftKey: false }, true)).toBe(true);
+    expect(isSidebarToggleShortcut({ key: "\\", metaKey: false, ctrlKey: true, altKey: false, shiftKey: false }, true)).toBe(false);
+    expect(isSidebarToggleShortcut({ key: "\\", metaKey: false, ctrlKey: true, altKey: false, shiftKey: false }, false)).toBe(true);
+    expect(isSidebarToggleShortcut({ key: "\\", metaKey: false, ctrlKey: true, altKey: false, shiftKey: true }, false)).toBe(false);
   });
 });

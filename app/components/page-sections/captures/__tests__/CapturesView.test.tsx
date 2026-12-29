@@ -146,14 +146,13 @@ describe("the Captures page", () => {
     expect(await screen.findByTestId("drive")).toHaveAttribute("data-remote", "true");
   });
 
-  it("before the drive exists, explains it and offers to capture or set it up", async () => {
+  it("before the drive exists, offers to capture or set it up, with no paragraph", async () => {
     tauri.onInvoke("capture_drive_status", () => ({ state: "needsSetup", suggested: DOCS, waiting: 0 }));
     const store = renderView();
     const empty = await screen.findByTestId("captures-empty");
     expect(empty).toHaveTextContent("No captures yet");
-    // Recording leads the invitation, as Record leads the buttons.
-    expect(empty).toHaveTextContent("Record your screen or take a screenshot.");
-    expect(empty).toHaveTextContent("Documents › Hippius Captures");
+    // The heading and the buttons say it; the setup dialog shows the folder.
+    expect(empty.querySelector("p")).toBeNull();
     expect(within(empty).getByTestId("capture-buttons")).toBeInTheDocument();
     expect(screen.queryByTestId("drive")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Set up the folder now" }));

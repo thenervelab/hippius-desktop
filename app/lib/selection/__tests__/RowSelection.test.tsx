@@ -148,6 +148,18 @@ describe("the keyboard", () => {
     expect(renamed).toHaveBeenCalledWith("c");
   });
 
+  it("keeps Space on a row from scrolling the list, and leaves it to a row's own button", () => {
+    render(<List />);
+    click("b");
+    press("ArrowDown");
+    expect(document.activeElement).toBe(screen.getByTestId("c"));
+    // fireEvent answers false when the default was prevented.
+    expect(fireEvent.keyDown(screen.getByTestId("c"), { key: " " })).toBe(false);
+    const own = screen.getByRole("button", { name: "menu c" });
+    own.focus();
+    expect(fireEvent.keyDown(own, { key: " " })).toBe(true);
+  });
+
   it("leaves the keys to a field and to an open dialog", () => {
     render(
       <>

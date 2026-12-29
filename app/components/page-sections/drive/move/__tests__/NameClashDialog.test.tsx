@@ -87,4 +87,20 @@ describe("NameClashDialog", () => {
     expect(screen.getByRole("button", { name: "Keep both" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Skip" })).toBeTruthy();
   });
+
+  it("leaves Replace out for a clash that rules it out itself", () => {
+    // An upload whose name differs from the one there only in capitals.
+    render(
+      <NameClashDialog
+        request={{
+          clashes: [{ ...fileClash("Report.pdf"), replaceable: false }],
+          destinationName: "Reports",
+        }}
+        layer="gate"
+        onDone={vi.fn()}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: "Replace" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Keep both" })).toBeTruthy();
+  });
 });

@@ -13,6 +13,8 @@ import { deleteRulesAtom, offersDeleteOnRow } from "@/app/lib/trash/deleteMode";
 
 const h = vi.hoisted(() => ({ writable: new Set<string>(), members: new Set<string>() }));
 
+// No folder of this drive is shared on its own (Manage access stays out).
+vi.mock("@/app/lib/hooks/useOwnedFolderSharing", () => ({ useOwnedFolderSharing: () => new Map() }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(() => Promise.resolve(null)) }));
 vi.mock("@/app/lib/wallet-auth-context", () => ({ useWalletAuth: () => ({ polkadotAddress: "5Me" }) }));
 vi.mock("@/app/utils/hooks/useUrlParams", () => ({ useUrlParams: () => ({ getParam: () => null }) }));
@@ -149,5 +151,21 @@ describe("Move to Trash in the menu", () => {
     expect(screen.queryByText("Select")).toBeNull();
     fireEvent.click(screen.getByText("Move to Trash"));
     expect(onDelete).toHaveBeenCalledWith(file);
+  });
+});
+
+// A file still uploading keeps the item's own name, greyed, and says when it
+// will work, instead of a "Delete (Syncing in progress...)" label.
+describe("Move to Trash on a file still uploading", () => {
+  it("is greyed under its usual name and does nothing", () => {
+    const onDelete = vi.fn();
+    const uploading = { ...SYNCED_FILE, isAssigned: false } as FormattedUserFile;
+    renderMenu(uploading, true, true, onDelete);
+    expect(screen.queryByText(/Syncing in progress/)).toBeNull();
+    const item = screen.getByText("Move to Trash").closest("[role='menuitem']");
+    expect(item).toHaveAttribute("aria-disabled", "true");
+    expect(item?.parentElement).toHaveAttribute("title", "Available when the upload finishes");
+    fireEvent.click(screen.getByText("Move to Trash"));
+    expect(onDelete).not.toHaveBeenCalled();
   });
 });

@@ -70,7 +70,7 @@ export function useRpcEndpoint() {
     setSaving(true);
     try {
       await invoke("update_wss_endpoint_command", { endpoint });
-      toast.success("RPC endpoint updated successfully", {
+      toast.success("RPC endpoint updated", {
         description: "Application will restart now to apply changes...",
       });
       setTimeout(() => void relaunch(), 2000);

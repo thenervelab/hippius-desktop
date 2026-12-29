@@ -1,7 +1,7 @@
 // File Details must show the Arion BLAKE3 content hash (`arionCid`), never
 // the path id (`arionHash`). The footer already existed; these tests pin
 // that it reads the right field so a mapping inversion cannot silently
-// paint the path id — or "Not yet synced" — over a real digest.
+// paint the path id — or "Available after upload" — over a real digest.
 
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
@@ -149,7 +149,7 @@ describe("FileDetailsDialog Arion hash", () => {
   it("says not yet synced when the content hash is missing, even if a path id is present", () => {
     renderPanel(makeFile({ arionCid: "", arionHash: PATH_ID }));
 
-    expect(screen.getByText("Not yet synced")).toBeInTheDocument();
+    expect(screen.getByText("Available after upload")).toBeInTheDocument();
     expect(screen.queryByTitle("Copy Arion Hash")).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: /view on file tracker/i }),

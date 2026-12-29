@@ -5,7 +5,8 @@ import { useFinderExtension } from "@/app/lib/hooks/useFinderExtension";
 import { SettingRow } from "./SettingRow";
 
 /**
- * The switch for "Share with Hippius" in Finder. It renders Rust's answer
+ * The switch for the Finder extension: the sync badges on files and "Share
+ * with Hippius" in Finder's right-click menu, which turn off together. It renders Rust's answer
  * and relays the click (`useFinderExtension`). It is the way back for a user
  * who chose "Don't ask again" on the nudge, which is why it shows `muted` as
  * off rather than hiding.
@@ -22,11 +23,11 @@ export default function FinderExtensionSetting() {
   return (
     <SettingRow
       settingId="finder"
-      title={<>Show &ldquo;Share with Hippius&rdquo; in Finder</>}
-      description="Right-click a file to share it."
+      title="Finder integration"
+      description="Sync badges and right-click sharing."
       control={
         <ToggleSwitch
-          ariaLabel="Show Share with Hippius in Finder"
+          ariaLabel="Finder integration"
           checked={state === "enabled"}
           disabled={busy}
           focusableWhenDisabled

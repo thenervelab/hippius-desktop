@@ -23,6 +23,29 @@ import {
   reportRemoteUploadStarted,
 } from "@/app/lib/remote-upload/reportOutcome";
 import { requestUnlockRecheck } from "@/app/lib/golden-hippo/unlock-watch";
+import {
+  folderDisplayName,
+  resolveUploadClashes,
+  type UploadDestination,
+} from "@/app/lib/tauri/uploadClashes";
+
+/** Where a browsed-drive upload goes, as the name check takes it. */
+function remoteDestination(label: string, parentPath?: string): UploadDestination {
+  const identity = parseSharedDriveLabel(label);
+  return {
+    kind: "remote",
+    label,
+    parentPath: parentPath ?? null,
+    ownerSs58: identity?.ownerSs58 ?? null,
+    folderHash: identity?.folderHash ?? null,
+  };
+}
+
+/** The folder named in "is already in ...": the open folder, else the drive. */
+function remoteDestinationName(label: string, parentPath?: string): string {
+  const fallback = parseSharedDriveLabel(label) ? "this drive" : label;
+  return folderDisplayName(parentPath, fallback);
+}
 
 /**
  * A file landed in a browsed drive: the Golden Hippo gift reads its state
@@ -78,10 +101,20 @@ export async function uploadPathsToRemoteFolder({
   account,
   label,
   parentPath,
-  paths,
+  paths: picked,
   onUploaded,
   onStorageFull,
 }: RemotePathsUpload & { paths: string[] }): Promise<void> {
+  // Ask first about any name already used there: Keep both, Replace or
+  // Skip. Nothing to upload (closed, or all skipped) ends here quietly.
+  const resolved = await resolveUploadClashes(
+    account,
+    remoteDestination(label, parentPath),
+    picked,
+    remoteDestinationName(label, parentPath),
+  );
+  if (!resolved) return;
+  const paths = resolved.paths;
   // A brief "it started" toast, then out of the way. The sync widget
   // shows each file moving, but it lives in the sidebar and is easy to
   // miss, so an upload could look like nothing had happened; a toast
@@ -98,6 +131,7 @@ export async function uploadPathsToRemoteFolder({
       // A shared drive browsed without syncing it carries its wire
       // identity IN the label, so nothing has to thread it separately.
       parseSharedDriveLabel(label) ?? undefined,
+      resolved.onClash,
     );
     reportRemoteUploadOutcome(paths.length, failures);
     if (paths.length - failures.length > 0) {
@@ -128,6 +162,13 @@ export async function uploadFolderPathToRemoteFolder({
   onUploaded,
   onStorageFull,
 }: RemotePathsUpload & { folderPath: string }): Promise<void> {
+  const resolved = await resolveUploadClashes(
+    account,
+    remoteDestination(label, parentPath),
+    [folderPath],
+    remoteDestinationName(label, parentPath),
+  );
+  if (!resolved) return;
   // The file count is not known until Rust has walked the tree, so the
   // start notice speaks of the folder rather than promising a number
   // that would be wrong.
@@ -139,6 +180,7 @@ export async function uploadFolderPathToRemoteFolder({
       folderPath,
       parentPath,
       parseSharedDriveLabel(label) ?? undefined,
+      resolved.onClash[folderPath],
     );
     reportRemoteUploadOutcomeForFolder(failures);
     onUploaded?.();

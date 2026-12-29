@@ -5,7 +5,7 @@ import { ChevronDown, Plus } from "lucide-react";
 
 import NewMenu from "@/components/new-menu/NewMenu";
 import { cn } from "@/app/lib/utils";
-import { isMacPlatform } from "@/app/lib/utils/isMacPlatform";
+import { modKeyAria, modKeyHint } from "@/app/lib/utils/shortcutHint";
 import { isOtherModalOpen } from "./isOtherModalOpen";
 import { RAIL_LABEL, RAIL_LABELS, RAIL_TILE } from "./RailTile";
 
@@ -68,8 +68,8 @@ const NewButtonTrigger = forwardRef<
       ref={ref}
       type="button"
       aria-label={RAIL_LABELS.new}
-      title={isMacPlatform() ? "New (\u2318N)" : "New (Ctrl+N)"}
-      aria-keyshortcuts={isMacPlatform() ? "Meta+N" : "Control+N"}
+      title={`New (${modKeyHint("N")})`}
+      aria-keyshortcuts={modKeyAria("N")}
       className={cn(RAIL_TILE, PRIMARY, className)}
       {...props}
     >
@@ -80,8 +80,8 @@ const NewButtonTrigger = forwardRef<
     <button
       ref={ref}
       type="button"
-      title={isMacPlatform() ? "New (\u2318N)" : "New (Ctrl+N)"}
-      aria-keyshortcuts={isMacPlatform() ? "Meta+N" : "Control+N"}
+      title={`New (${modKeyHint("N")})`}
+      aria-keyshortcuts={modKeyAria("N")}
       className={cn(
         "flex h-10 w-full items-center justify-between rounded-xl p-[10px] text-left text-[16px] font-medium leading-5 tracking-[-0.32px] transition-opacity",
         PRIMARY,

@@ -116,9 +116,9 @@ const CARD_QUESTION: Record<CardQuestion, { text: string; keep: string; confirm:
     confirm: "Delete",
   },
   revoke: {
-    text: "Turn off this link? Anyone who has it won't be able to open it.",
+    text: "Revoke this link? Anyone who has it won't be able to open it.",
     keep: "Keep link",
-    confirm: "Revoke",
+    confirm: "Revoke link",
   },
 };
 
@@ -522,8 +522,9 @@ export default function CapturePreviewPage() {
           className={`group relative block aspect-[16/9] w-full overflow-hidden rounded-[9px] bg-white/5 ${GLASS_FOCUS}`}
         >
           {card.thumbnail ? (
-            // A data: URL from Rust; next/image does not apply.
-            <img src={card.thumbnail} alt="" draggable={false} className="size-full select-none object-cover" />
+            // A data: URL from Rust; next/image does not apply. Contained, not
+            // cropped: a tall capture shows whole, so the card shows what was taken.
+            <img src={card.thumbnail} alt="" draggable={false} className="size-full select-none object-contain" />
           ) : (
             <div className="grid size-full place-items-center text-white/40">
               <Video className="size-8" />

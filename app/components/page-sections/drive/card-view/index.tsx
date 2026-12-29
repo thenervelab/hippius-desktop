@@ -68,7 +68,7 @@ import { selectionKey } from "@/app/contexts/fileSelectionLogic";
 import { RowSelectionArea } from "@/app/lib/selection/RowSelection";
 import { isSelectableRow } from "@/app/lib/utils/selectableRow";
 import useDeleteFile from "@/app/lib/hooks/use-delete-file";
-import { offersDeleteOnRow, useDeleteMenuAction, type DeleteMode } from "@/app/lib/trash/deleteMode";
+import { DELETE_AFTER_UPLOAD_HINT, offersDeleteOnRow, useDeleteMenuAction, type DeleteMode } from "@/app/lib/trash/deleteMode";
 import { revealFile } from "@/lib/utils/revealFile";
 import { saveFileToDesktop } from "@/lib/utils/saveFileToDesktop";
 import { revealMenuLabel } from "@/lib/utils/isMacPlatform";
@@ -77,6 +77,10 @@ import { toast } from "sonner";
 import { rowLabels, useStars } from "@/app/lib/starred/useStars";
 import { canStar } from "@/app/lib/starred/starState";
 import { starMenuItem } from "@/app/lib/starred/starMenu";
+import { queryClientAtom } from "jotai-tanstack-query";
+import { useFolderAccessItems } from "../folderAccessItems";
+import { failedRowMenuItem } from "../files-table/failedRowMenu";
+import { resolveRowRelativePath } from "@/app/lib/utils/rowRelativePath";
 
 const TIME_BEFORE_ERR = 30 * 60 * 1000;
 
@@ -149,6 +153,12 @@ const CardView: FC<CardViewProps> = ({
   // Star / Unstar in every card menu; the drives on screen are fetched once.
   const starLabels = React.useMemo(() => rowLabels(files), [files]);
   const stars = useStars(starLabels);
+  // Share folder and Manage access; one drive per listing, so the first
+  // folder's label names it.
+  const listingDriveLabel = React.useMemo(() => files.find((f) => f.isFolder)?.label ?? null, [files]);
+  const folderAccessItems = useFolderAccessItems(listingDriveLabel);
+  // Retry sync / Dismiss read the drive's saved failures from the cache.
+  const queryClient = useAtomValue(queryClientAtom);
 
   // State for captured files to delete (to handle timing issue with clearSelection)
   const [filesToDelete, setFilesToDelete] = useState<FormattedUserFile[]>([]);
@@ -418,6 +428,12 @@ const CardView: FC<CardViewProps> = ({
                               shareTargetFor(file, currentSubfolderPath).relativePath,
                               () => setOpenMenuKey(null),
                             ),
+                            // Share folder and Manage access, as in the
+                            // row and right-click menus.
+                            ...folderAccessItems(file, {
+                              basePath: currentSubfolderPath,
+                              onOpen: () => setOpenMenuKey(null),
+                            }),
                             ],
                             [
                             ...(cardStar ? [cardStar] : []),
@@ -548,6 +564,22 @@ const CardView: FC<CardViewProps> = ({
                                 ]),
                             ],
                             [
+                            // Retry sync or Dismiss on a file that failed
+                            // to upload, before its details.
+                            ...(() => {
+                              if (file.isFolder || file.syncStatus !== "failed" || !file.label) return [];
+                              const item = failedRowMenuItem({
+                                label: file.label,
+                                relativePath: resolveRowRelativePath(
+                                  currentSubfolderPath ?? "",
+                                  file.actualFileName || file.name,
+                                ),
+                                queryClient,
+                                polkadotAddress,
+                                disabled: false,
+                              });
+                              return item ? [item] : [];
+                            })(),
                             {
                               icon: <Icons.InfoCircle className="size-4" />,
                               itemTitle: `${file?.isFolder ? "Folder" : "File"} details`,
@@ -576,15 +608,13 @@ const CardView: FC<CardViewProps> = ({
                               : [
                                   {
                                     icon: <Trash2 className="size-4" />,
-                                    itemTitle: !file.isAssigned
-                                      ? "Delete (Syncing in progress...)"
-                                      : deleteMenu.labelFor(file),
+                                    itemTitle: deleteMenu.labelFor(file),
                                     disabled: !file.isAssigned,
                                     className: !file.isAssigned
                                       ? "cursor-not-allowed opacity-60"
                                       : "",
                                     tooltip: !file.isAssigned
-                                      ? "This file is currently being synced and cannot be deleted yet. Please wait for the sync to complete."
+                                      ? DELETE_AFTER_UPLOAD_HINT
                                       : undefined,
                                     onItemClick: (e?: React.MouseEvent) => {
                                       // Always prevent event bubbling to avoid triggering card's onClick

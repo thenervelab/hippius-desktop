@@ -9,6 +9,8 @@ import "@testing-library/jest-dom";
 import { Provider, createStore } from "jotai";
 
 const invoke = vi.hoisted(() => vi.fn());
+// No folder of this drive is shared on its own (Manage access stays out).
+vi.mock("@/app/lib/hooks/useOwnedFolderSharing", () => ({ useOwnedFolderSharing: () => new Map() }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: (...args: unknown[]) => invoke(...args) }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/app/lib/featureFlags", () => ({
@@ -201,6 +203,22 @@ describe("right-click menu groups", () => {
     expect(screen.queryByRole("menuitem", { name: "Save" })).toBeNull();
     expect(screen.queryByText("Save to Desktop")).toBeNull();
     expect(screen.queryByText(REVEAL())).toBeNull();
+  });
+
+  it("offers Retry sync on a file that failed to upload, as the row menu does", async () => {
+    open({ ...zip, syncStatus: "failed" } as FormattedUserFile);
+    const items = groups().flat();
+    expect(items.indexOf("Retry sync")).toBeGreaterThan(-1);
+    expect(items.indexOf("Retry sync")).toBeLessThan(items.indexOf("File details"));
+    fireEvent.click(screen.getByText("Retry sync"));
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith("retry_file_failure", { label: "My Drive", path: "Notes.zip" }),
+    );
+  });
+
+  it("offers no Retry sync on a synced file", () => {
+    open(zip);
+    expect(screen.queryByText("Retry sync")).toBeNull();
   });
 
   it("groups a folder with its own items, and no View or Edit image", async () => {

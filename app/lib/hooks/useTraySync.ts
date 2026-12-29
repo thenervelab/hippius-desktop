@@ -16,6 +16,7 @@ import type { SyncSnapshot } from "../types/syncSnapshot";
 import { errorMessage } from "@/app/lib/utils/errorUtils";
 import { singleFlight } from "@/app/lib/utils/singleFlight";
 import { deriveTrayIconState } from "@/app/lib/tray/trayIconState";
+import { TRAY_TOOLTIP_NAME, getTrayTooltip } from "@/app/lib/tray/traySyncSummary";
 import { isLinuxPlatform as detectLinuxPlatform } from "@/lib/utils/isMacPlatform";
 
 /* ─ IDs ───────────────────────────────────────────────────────── */
@@ -35,6 +36,10 @@ let completedIconPath: string | null = null;
 let trayIconState: "default" | "syncing" | "completed" | "unknown" = "default";
 // The last icon asked for, re-applied when Rust hands the icon back.
 let lastIconRequest = { isSyncing: false, isCompleted: false };
+// The tooltip this page last wrote ("Hippius Drive: up to date"), so a
+// snapshot that says the same thing writes nothing, and a recreated icon
+// starts with it.
+let trayTooltip = TRAY_TOOLTIP_NAME;
 
 // Rust marks the icon while a recording runs on Windows (its tray has no
 // title for the time) and says when it is done; only this page knows which
@@ -196,16 +201,20 @@ async function buildTrayContextMenu(): Promise<Menu> {
     );
   }
 
-  const openFiles = await MenuItem.new({
-    id: CTX_OPEN_FILES_ID,
-    text: "Open Drive",
-    enabled: loggedIn,
-    action: async () => {
-      // Guard against a stale `enabled` if login changed between renders.
-      if (!isUserLoggedIn() && !(await refreshLoginStatus())) return;
-      await openFilesPage();
-    },
-  });
+  // Linux leads with "Open Hippius Drive", which opens the same window, so a
+  // second "Open Drive" under it would read as a duplicate.
+  const openFiles = isLinuxPlatform
+    ? null
+    : await MenuItem.new({
+        id: CTX_OPEN_FILES_ID,
+        text: "Open Drive",
+        enabled: loggedIn,
+        action: async () => {
+          // Guard against a stale `enabled` if login changed between renders.
+          if (!isUserLoggedIn() && !(await refreshLoginStatus())) return;
+          await openFilesPage();
+        },
+      });
 
   // Omitted entirely while VMs are gated off ("Coming Soon") — the page
   // redirects to the overview anyway, so a menu entry would be a dead end.
@@ -240,7 +249,7 @@ async function buildTrayContextMenu(): Promise<Menu> {
   return Menu.new({
     items: [
       ...leadingItems,
-      openFiles,
+      ...(openFiles ? [openFiles] : []),
       ...(openVm ? [openVm] : []),
       separator,
       quit,
@@ -296,11 +305,12 @@ export function useTrayInit(isAuthenticated: boolean) {
     void reportSignedIn(isAuthenticated);
   }, [isAuthenticated]);
 
-  // Signed out: the default icon, and nothing latched from the account that
-  // left. While signed in, `startSyncActivityWatcher` owns the icon.
+  // Signed out: the default icon and tooltip, and nothing latched from the
+  // account that left. While signed in, `startSyncActivityWatcher` owns both.
   useEffect(() => {
     if (isAuthenticated) return;
     void setTrayIconSyncing(false, false);
+    void setTrayTooltip(TRAY_TOOLTIP_NAME);
     latchedComplete = false;
     latchedSnapshot = null;
     lastSyncSummarySignature = "";
@@ -360,7 +370,7 @@ export function useTrayInit(isAuthenticated: boolean) {
         id: TRAY_ID,
         icon: defaultIconPath!,
         iconAsTemplate: false,
-        tooltip: "Hippius Drive",
+        tooltip: trayTooltip,
         menu: contextMenu,
         showMenuOnLeftClick: isLinuxPlatform,
       });
@@ -374,6 +384,7 @@ export function useTrayInit(isAuthenticated: boolean) {
       void listen(TRAY_ICON_RELEASED_EVENT, () => {
         trayIconState = "unknown";
         void setTrayIconSyncing(lastIconRequest.isSyncing, lastIconRequest.isCompleted);
+        void setTrayTooltip(trayTooltip, { force: true });
         // Linux: Rust put the recording's own menu (Stop, Pause, Show) on the
         // icon, since AppIndicator sends no click. Its items' actions are
         // Rust's; this page's are not, so the page puts its menu back.
@@ -511,7 +522,7 @@ async function setTrayIconSyncing(
         id: TRAY_ID,
         icon: iconPath,
         iconAsTemplate: false,
-        tooltip: "Hippius Drive",
+        tooltip: trayTooltip,
         menu: contextMenu,
         showMenuOnLeftClick: isLinuxPlatform,
       });
@@ -524,6 +535,24 @@ async function setTrayIconSyncing(
     }
   } catch (err) {
     logTrayAction("Error in setTrayIconSyncing", err);
+  }
+}
+
+/**
+ * Write the icon's tooltip when it says something new. Rust writes it too:
+ * a recording's time while one runs, and the app's name when it ends. Where
+ * Rust says it is done with the icon (`capture_tray_icon_released`) the state
+ * is written back at once; elsewhere it comes back with the next change.
+ */
+async function setTrayTooltip(text: string, { force = false } = {}) {
+  if (text === trayTooltip && !force) return;
+  try {
+    const tray = await TrayIcon.getById(TRAY_ID);
+    if (!tray) return;
+    await tray.setTooltip(text);
+    trayTooltip = text;
+  } catch (e) {
+    logTrayAction("Failed to set the tray tooltip", e);
   }
 }
 
@@ -588,6 +617,10 @@ function startSyncActivityWatcher() {
         lastSyncSummarySignature = "";
         return;
       }
+
+      // Before the icon's dedup: the remaining count can change while the
+      // icon's signature does not.
+      await setTrayTooltip(getTrayTooltip(progress));
 
       const { icon, latch, signature } = deriveTrayIconState(progress, {
         complete: latchedComplete,

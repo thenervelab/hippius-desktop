@@ -30,7 +30,7 @@ import { useWalletAuth } from "@/app/lib/wallet-auth-context";
 import {
   COPY_FAILED,
   LINK_COPIED,
-  LINK_NEEDS_PASSWORD,
+  linkCopiedToast,
 } from "@/components/page-sections/shares/insights/panelLinkMedia";
 import {
   copyLinkLabel,
@@ -51,7 +51,7 @@ export interface LinkTarget {
 export async function copyLinkToClipboard(url: string, needsPassword: boolean): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(url);
-    toast.success(LINK_COPIED, needsPassword ? { description: LINK_NEEDS_PASSWORD } : undefined);
+    toast.success(LINK_COPIED, linkCopiedToast(url, needsPassword));
     return true;
   } catch {
     toast.error(COPY_FAILED);
