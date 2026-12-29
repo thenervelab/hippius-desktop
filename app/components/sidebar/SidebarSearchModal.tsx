@@ -2,12 +2,15 @@
 
 import {
   FC,
+  type RefObject,
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
 } from "react";
+import { useAtomValue } from "jotai";
 import { createPortal } from "react-dom";
 import cn from "@/app/lib/utils/cn";
 import { Icons } from "@/components/ui";
@@ -22,7 +25,8 @@ import type { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
 import { useGlobalFileSearch } from "@/app/lib/hooks/useGlobalFileSearch";
 import useRecentUploads from "@/app/lib/hooks/useRecentUploads";
 import { useUnclearDrives } from "@/app/lib/hooks/useUnclearDrives";
-import { withClearDrives } from "@/app/lib/drive/unclearDrive";
+import { unclearDriveName, withClearDrives } from "@/app/lib/drive/unclearDrive";
+import { driveStatusesAtom } from "@/app/lib/global-atoms/unpinAtoms";
 import { isLoadError } from "@/app/lib/utils/errorUtils";
 import { getFileIcon } from "@/lib/utils/fileTypeUtils";
 import { getFilePartsFromFileName } from "@/lib/utils/getFilePartsFromFileName";
@@ -33,7 +37,7 @@ import {
   isSearchTermTooShort,
   SEARCH_TERM_TOO_SHORT_HINT,
 } from "@/app/lib/utils/searchTerm";
-import { getSidebarSearchView } from "./sidebarSearchState";
+import { getSidebarSearchView, searchRowDriveName, searchRowLocation } from "./sidebarSearchState";
 
 // The palette is a screen-centered overlay (ClickUp-style command bar)
 // portalled to <body>, so the sidebar's `overflow-hidden` can't clip it and
@@ -51,6 +55,11 @@ interface SidebarSearchModalProps {
    * (recent uploads or search results).
    */
   onSelect: (file: FormattedUserFile, list: FormattedUserFile[]) => void;
+  /**
+   * Where focus goes on close when nothing in the page had it before the
+   * palette opened (it was opened by a shortcut): the Search Files field.
+   */
+  returnFocusTo?: RefObject<HTMLElement | null>;
 }
 
 /** "Last uploads" count shown on an empty query — matches the console's limit. */
@@ -111,8 +120,18 @@ const SidebarSearchModal: FC<SidebarSearchModalProps> = ({
   onClose,
   accountId,
   onSelect,
+  returnFocusTo,
 }) => {
   const [value, setValue] = useState("");
+  const dialogRef = useRef<HTMLDivElement>(null);
+  // What had focus when the palette opened, read at first render: the
+  // effect below runs after the field has already taken focus.
+  const [openedFrom] = useState(() =>
+    typeof document === "undefined" ? null : (document.activeElement as HTMLElement | null),
+  );
+  const listId = useId();
+  const optionId = (index: number) => `${listId}-option-${index}`;
+  const driveStatuses = useAtomValue(driveStatusesAtom);
   const [activeIndex, setActiveIndex] = useState(0);
   // Mount → "shown" on the next frame drives the open transition.
   const [shown, setShown] = useState(false);
@@ -190,6 +209,43 @@ const SidebarSearchModal: FC<SidebarSearchModalProps> = ({
     };
   }, [onClose]);
 
+  // Closing gives focus back to what had it before the palette opened, or
+  // to the Search Files field, never to the page's body. Mount-only: the
+  // effect above re-runs whenever its `onClose` changes.
+  useEffect(() => {
+    const previous = openedFrom;
+    const fallback = returnFocusTo;
+    return () => {
+      const target =
+        previous && previous !== document.body && previous.isConnected ? previous : fallback?.current;
+      target?.focus();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Tab stays inside the palette: it is modal, and the page behind it is
+  // inert to the eye. The rows are reached with the arrow keys (they are
+  // the field's options), so Tab moves between the field and Clear.
+  const handleDialogKeyDown = useCallback((event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== "Tab") return;
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    const stops = Array.from(
+      dialog.querySelectorAll<HTMLElement>('input, button:not([tabindex="-1"]):not([disabled])'),
+    );
+    if (stops.length === 0) return;
+    const first = stops[0];
+    const last = stops[stops.length - 1];
+    const active = document.activeElement;
+    if (event.shiftKey && (active === first || !dialog.contains(active))) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && (active === last || !dialog.contains(active))) {
+      event.preventDefault();
+      first.focus();
+    }
+  }, []);
+
   // Reset the highlight whenever the query changes (the list underneath it
   // changes too). Clamping above keeps it valid as a list shrinks.
   useEffect(() => setActiveIndex(0), [value]);
@@ -241,10 +297,12 @@ const SidebarSearchModal: FC<SidebarSearchModalProps> = ({
       )}
     >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         data-search-palette=""
         aria-label="Search files"
+        onKeyDown={handleDialogKeyDown}
         onMouseDown={(event) => event.stopPropagation()}
         className={cn(
           "flex w-full max-w-[640px] flex-col overflow-hidden rounded-[14px] border",
@@ -262,6 +320,12 @@ const SidebarSearchModal: FC<SidebarSearchModalProps> = ({
             value={value}
             onChange={(event) => setValue(event.target.value)}
             onKeyDown={handleInputKeyDown}
+            role="combobox"
+            aria-label="Search Files"
+            aria-autocomplete="list"
+            aria-expanded={visibleFiles.length > 0}
+            aria-controls={listId}
+            aria-activedescendant={visibleFiles.length > 0 ? optionId(clampedActive) : undefined}
             placeholder="Search Files"
             autoComplete="off"
             spellCheck={false}
@@ -343,6 +407,12 @@ const SidebarSearchModal: FC<SidebarSearchModalProps> = ({
             />
           )}
 
+          <div
+            role="listbox"
+            id={listId}
+            aria-label={view === "recent" ? "Last uploads" : "Search results"}
+            className="flex flex-col"
+          >
           {(view === "results" || view === "recent") &&
             visibleFiles.map((file, index) => {
               const { fileFormat } = getFilePartsFromFileName(file.name);
@@ -351,10 +421,20 @@ const SidebarSearchModal: FC<SidebarSearchModalProps> = ({
                 fileType || "document",
                 false,
               );
+              // Second line: where the file is, "My Drive / Work". The size
+              // only stands in when the drive is not known.
+              const location = searchRowLocation(
+                file,
+                searchRowDriveName(
+                  unclearDriveName(file) ?? file.label,
+                  file.label ? driveStatuses.get(file.label)?.folderName : undefined,
+                ),
+              );
               const sizeText =
                 typeof file.size === "number" && file.size > 0
                   ? formatBytes(file.size, 2)
-                  : "—";
+                  : "";
+              const subtitle = location ?? sizeText;
               const uploadedText = formatUploadedDate(file.createdAt);
               // These rows come from /search_files (recent uploads + search),
               // which is NOT deduped — two same-named files in different folders
@@ -368,6 +448,10 @@ const SidebarSearchModal: FC<SidebarSearchModalProps> = ({
                     rowRefs.current[index] = el;
                   }}
                   type="button"
+                  id={optionId(index)}
+                  role="option"
+                  aria-selected={index === clampedActive}
+                  tabIndex={-1}
                   onMouseEnter={() => setActiveIndex(index)}
                   onClick={() => handleSelect(file)}
                   className={cn(
@@ -379,14 +463,16 @@ const SidebarSearchModal: FC<SidebarSearchModalProps> = ({
                   )}
                 >
                   <Icon className={cn("size-5 flex-shrink-0", color)} />
-                  {/* Name on top, file size as a muted subtitle below it. */}
+                  {/* Name on top, where it is as a muted line below it. */}
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span className="truncate text-body-03 text-drive-text">
                       {file.name}
                     </span>
-                    <span className="truncate text-body-04 text-drive-text-subtle">
-                      {sizeText}
-                    </span>
+                    {subtitle && (
+                      <span className="truncate text-body-04 text-drive-text-subtle" title={location ?? undefined}>
+                        {subtitle}
+                      </span>
+                    )}
                   </span>
                   {/* Uploaded date replaces the old right-aligned size cell. */}
                   {uploadedText && (
@@ -397,6 +483,7 @@ const SidebarSearchModal: FC<SidebarSearchModalProps> = ({
                 </button>
               );
             })}
+          </div>
         </div>
       </div>
     </div>,

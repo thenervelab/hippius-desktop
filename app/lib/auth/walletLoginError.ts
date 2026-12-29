@@ -17,7 +17,7 @@ export const WALLET_VERIFICATION_REQUIRED = "This wallet must be verified once";
  */
 export const CHALLENGE_REFUSED_KIND = "ChallengeRefused";
 
-const GENERIC = "Invalid access key. Please ensure you've entered a valid 12-word mnemonic phrase.";
+const GENERIC = "That access key didn't work. Check the 12 words and try again.";
 
 function errorKind(error: unknown): unknown {
   return error && typeof error === "object" ? (error as { kind?: unknown }).kind : undefined;

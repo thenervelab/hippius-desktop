@@ -168,14 +168,10 @@ export default function CaptureDriveDialog() {
       }
     >
         {ready ? (
-          <p className={TEXT}>
-            New screenshots and recordings are saved in the folder you choose. Captures you already took stay where
-            they are.
-          </p>
+          <p className={TEXT}>New captures are saved in the folder you choose; earlier ones stay where they are.</p>
         ) : (
           <p className={TEXT}>
-            Hippius Drive saves your screenshots and recordings in the folder below and backs them up, so each capture gets a
-            link you can share.
+            Screenshots and recordings are saved and backed up in this folder.
             {waiting > 0 && (
               <>
                 {" "}

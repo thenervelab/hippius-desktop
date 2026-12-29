@@ -125,6 +125,7 @@ export function RowConfirm({
   confirmLabel,
   onConfirm,
   onCancel,
+  cancelLabel = "Cancel",
   destructive = true,
   className,
 }: {
@@ -138,6 +139,8 @@ export function RowConfirm({
   confirmLabel: string;
   onConfirm: () => void;
   onCancel: () => void;
+  /** The button that puts the question away, when "Cancel" says less. */
+  cancelLabel?: string;
   /** A role change is not a removal: its button is the primary one. */
   destructive?: boolean;
   className?: string;
@@ -193,7 +196,7 @@ export function RowConfirm({
           onClick={onCancel}
           className="h-8 shrink-0 rounded-[6px] px-3 text-xs font-medium"
         >
-          Cancel
+          {cancelLabel}
         </Button>
       </div>
     </div>

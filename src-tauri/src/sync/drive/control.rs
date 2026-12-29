@@ -18,7 +18,7 @@ const WATCHER_REENABLE_DELAY: std::time::Duration = std::time::Duration::from_se
 /// Pauses auto-sync while the user reviews.
 ///
 /// The `label` parameter identifies which drive to stage changes for.
-/// This must match a label that was registered via `set_sync_path`.
+/// This must match the label of a registered sync folder.
 #[tauri::command]
 pub async fn stage_changes(app: tauri::AppHandle, label: String) -> Result<StagedChanges> {
     use tauri::Manager;

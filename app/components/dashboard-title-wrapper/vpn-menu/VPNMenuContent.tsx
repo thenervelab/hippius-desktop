@@ -45,7 +45,7 @@ const VPNMenuContent = () => {
         backendMessage.includes("user canceled");
 
       if (isCancelled) {
-        toast.info("Permission Required", {
+        toast.info("Permission required", {
           description:
             "Administrator access is needed to create secure VPN connections. " +
             "Toggle the VPN again to retry.",

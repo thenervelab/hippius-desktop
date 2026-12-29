@@ -59,7 +59,7 @@ export const getDesktopColumns = (onDelete?: (sshKey: SSHKey) => void) => [
       <div className="overflow-hidden">
         <CopyableCell
           title="Copy Public Key"
-          toastMessage="Public Key Copied Successfully!"
+          toastMessage="Public key copied"
           copyAbleText={d.getValue()}
           numberOfCharactersFromStartAndEnd={30}
           className="h-full font-medium text-[12px] tracking-[-0.24px]"
@@ -80,7 +80,7 @@ export const getDesktopColumns = (onDelete?: (sshKey: SSHKey) => void) => [
       <div className="overflow-hidden">
         <CopyableCell
           title="Copy Fingerprint"
-          toastMessage="Fingerprint Copied Successfully!"
+          toastMessage="Fingerprint copied"
           copyAbleText={d.getValue()}
           numberOfCharactersFromStartAndEnd={30}
           className="h-full font-medium text-[12px] tracking-[-0.24px]"

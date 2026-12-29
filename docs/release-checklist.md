@@ -276,7 +276,6 @@ flag flips ON for a release, pull the matching pack into the main run:
 
 ## Appendix B — known dead/unwired surfaces (do not test, consider removing)
 
-- `change_sync_folder` IPC is registered but has no frontend caller.
 - `get_vpn_status` is referenced by the (hidden) VPN menu but not registered.
 
 ---

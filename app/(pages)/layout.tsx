@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import SidebarSlot from "@/components/shell/SidebarSlot";
 import MainColumn from "@/components/shell/MainColumn";
+import SkipToContent from "@/components/shell/SkipToContent";
 import SettingsReturnTracker from "@/components/shell/SettingsReturnTracker";
 import TopBar from "@/components/top-bar";
 import ResponsiveContent from "./ResponsiveContent";
@@ -10,6 +11,7 @@ import ConflictEventListener from "./ConflictEventListener";
 import InsufficientCreditsDialog from "@/components/page-sections/drive/InsufficientCreditsDialog";
 import FailedFilesListener from "./FailedFilesListener";
 import FinderShareListener from "./FinderShareListener";
+import FinderExtensionGuard from "@/components/FinderExtensionGuard";
 import InviteAutoSealListener from "./InviteAutoSealListener";
 import FailedFilesModal from "@/components/page-sections/drive/FailedFilesModal";
 import ShareFileModal from "@/components/page-sections/drive/ShareFileModal";
@@ -46,6 +48,9 @@ export default function ProtectedLayout({
         <ConflictEventListener />
         <FailedFilesListener />
         <FinderShareListener />
+        {/* Here, not in the app shell, so the Finder notice waits until
+            someone is signed in and past the tour. */}
+        <FinderExtensionGuard />
         {/* Delivers emailed invitation keys; does nothing while SHARED_DRIVES_ENABLED is off. */}
         <InviteAutoSealListener />
         <InsufficientCreditsDialog />
@@ -83,6 +88,7 @@ export default function ProtectedLayout({
             left, and the main column (top bar over the page) beside it.
             A route swaps the sidebar with `useRouteSidebar`. */}
         <div className="flex h-screen w-full overflow-hidden bg-cover bg-center bg-no-repeat bg-fixed bg-[url('/logged-in-app-background.png')] dark:bg-[url('/logged-in-app-background-dark.png')]">
+          <SkipToContent />
           <SidebarSlot />
           <MainColumn>
             <TopBar />

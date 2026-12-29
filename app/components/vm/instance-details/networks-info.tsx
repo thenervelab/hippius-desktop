@@ -64,7 +64,7 @@ const NetworksInfo: React.FC<NetworksInfoProps> = ({
           ) : (
             <CopyableCell
               title="Copy Public Key"
-              toastMessage="Public Key Copied Successfully!"
+              toastMessage="Public key copied"
               copyAbleText={
                 instanceData?.ssh_public_key ? instanceData.ssh_public_key : "—"
               }
@@ -87,7 +87,7 @@ const NetworksInfo: React.FC<NetworksInfoProps> = ({
           ) : (
             <CopyableCell
               title="Copy Nebula IP"
-              toastMessage="Nebula IP Copied Successfully!"
+              toastMessage="Nebula IP copied"
               copyAbleText={instanceData?.nebula_ip || "—"}
               className="w-full text-[14px] font-medium leading-[22px] tracking-[-0.28px] text-black-700 dark:text-grey-light-300"
               textColor="text-black-700 dark:text-grey-light-300"

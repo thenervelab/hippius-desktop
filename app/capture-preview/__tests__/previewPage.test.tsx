@@ -416,7 +416,7 @@ describe("the preview card", () => {
     // The question holds the card however long it takes to answer.
     await advance(AUTO_HIDE_MS * 2);
     expect(dismissed()).toBe(0);
-    fireEvent.click(screen.getByRole("button", { name: "Revoke" }));
+    fireEvent.click(screen.getByRole("button", { name: "Revoke link" }));
     await advance(5_900);
     expect(dismissed()).toBe(0);
     await advance(200);
@@ -733,7 +733,7 @@ describe("the card's actions (Rust decides which)", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: "Revoke link" }));
     expect(screen.queryByRole("menu")).toBeNull();
     // Revoking asks first: anyone with the link loses it.
-    expect(screen.getByTestId("capture-question")).toHaveTextContent("Turn off this link?");
+    expect(screen.getByTestId("capture-question")).toHaveTextContent("Revoke this link?");
     fireEvent.click(screen.getByRole("button", { name: "Keep link" }));
     await act(async () => {
       await Promise.resolve();
@@ -742,7 +742,7 @@ describe("the card's actions (Rust decides which)", () => {
     // The row is drawn again once the question goes.
     fireEvent.click(screen.getByRole("button", { name: "More" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Revoke link" }));
-    fireEvent.click(screen.getByRole("button", { name: "Revoke" }));
+    fireEvent.click(screen.getByRole("button", { name: "Revoke link" }));
     await act(async () => {
       await Promise.resolve();
     });

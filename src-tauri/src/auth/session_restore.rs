@@ -506,9 +506,9 @@ enum RestoreTokenOutcome {
 /// whether the keychain could be read, otherwise a permanently broken
 /// keychain would keep an expired row alive across launches (audit M-1).
 ///
-/// A `None` expiry means "no expiry recorded", which is treated as alive
-/// — the same meaning as the `0` sentinel used by `is_token_valid`. Only
-/// a positive expiry in the past kills the session.
+/// A `None` expiry means "no expiry recorded", which is treated as alive,
+/// the same meaning as a `0` expiry. Only a positive expiry in the past
+/// kills the session.
 fn classify_restore_token(row: Option<TokenStatus>, now_ms: i64) -> RestoreTokenOutcome {
     let Some(status) = row else {
         return RestoreTokenOutcome::Missing;
@@ -799,23 +799,6 @@ pub async fn restore_session(app: tauri::AppHandle, state: tauri::State<'_, crat
         redirect_to: if auth_type == "oauth" { None } else { Some("/".into()) },
         sync_requires_reauth,
     })
-}
-
-/// Server-side token expiry check. Returns `true` if the token exists
-/// in `auth_session` and has not expired, `false` otherwise.
-///
-/// Used by the frontend's `useTokenValidation` hook to decide whether
-/// to nudge the user to re-authenticate. Lives in `session_restore`
-/// because it's a read-only inspection of session validity, the same
-/// concern as `restore_session`.
-#[tauri::command]
-pub async fn is_token_valid(state: tauri::State<'_, crate::app_state::AppState>, account_id: String) -> Result<bool, AppError> {
-    let row = auth_session_repo::get_token_and_expiry(state.pool()?, &account_id).await?;
-    Ok(matches!(
-        row,
-        Some(TokenStatus { token: Some(_), expiry_ms: Some(expiry), .. })
-            if expiry == 0 || expiry > chrono::Utc::now().timestamp_millis()
-    ))
 }
 
 #[cfg(test)]

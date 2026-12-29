@@ -206,6 +206,13 @@ export function RowSelectionArea({
       }
 
       if (command || event.shiftKey || ownControl(target)) return;
+      // Space on a focused row is the browser's "scroll the page", which
+      // jumped the list from under the row. Taken here; a control inside the
+      // row (`ownControl`) keeps its own Space.
+      if (event.key === " " && inArea && target?.closest("[data-row-key]")) {
+        event.preventDefault();
+        return;
+      }
       const entry = cursor.current ? rows.current.get(cursor.current)?.current : undefined;
       if (!entry) return;
       // On the name itself Enter is the name's own click.

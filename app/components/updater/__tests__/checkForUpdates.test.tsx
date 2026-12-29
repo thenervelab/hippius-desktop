@@ -52,13 +52,32 @@ describe("checkForUpdates", () => {
     expect(db.addNotification).not.toHaveBeenCalled();
   });
 
-  it("shows Rust's own words when the check is refused", async () => {
+  it("shows Rust's own words when a check the person started is refused", async () => {
     updates.checkForUpdate.mockRejectedValue({ kind: "Updater", message: "Get it from the release page." });
-    await checkForUpdates();
+    await checkForUpdates({ userStarted: true });
     expect(isOpen()).toBe(false);
     expect(toast.error).toHaveBeenCalledWith(
       "Update failed",
       expect.objectContaining({ description: "Get it from the release page." }),
+    );
+  });
+
+  // Offline at launch, or Rust's hourly check: nobody asked, so nothing red.
+  it("says nothing when a background check fails", async () => {
+    updates.checkForUpdate.mockRejectedValue({ message: "offline" });
+    await checkForUpdates();
+    expect(isOpen()).toBe(false);
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it("puts the update in the bell in sentence case", async () => {
+    await checkForUpdates();
+    expect(db.addNotification).toHaveBeenCalledWith(
+      expect.objectContaining({
+        notificationTitleText: "Update available",
+        notificationLinkText: "Install update",
+        notificationLink: "Install Update",
+      }),
     );
   });
 });

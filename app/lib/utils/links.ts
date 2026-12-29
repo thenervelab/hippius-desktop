@@ -77,7 +77,7 @@ export const handleButtonLink = (
       showHeldDelete(heldDelete);
       router.push(HELD_DELETE_PAGE);
     } else if (buttonLink.includes("Install")) {
-      void checkForUpdates();
+      void checkForUpdates({ userStarted: true });
     } else if (buttonLink.includes("BILLING")) {
       // Older rows: Storage & Plan is in the app, so it opens here.
       router.push(BILLING_ROUTE);

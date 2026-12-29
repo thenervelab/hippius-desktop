@@ -57,12 +57,12 @@ import { SYNC_FOLDER_HINT, SYNC_FOLDER_LABEL } from "./uploadActions";
 import { RefreshCw } from "lucide-react";
 import {
   RemoveFolderDialog,
-  PauseSyncDialog,
   SyncDestinationDialog,
   DeleteServerDialog,
   RemoteFolderBrowser,
   ExclusionsDialog,
 } from "@/components/page-sections/settings/multi-folder-sync";
+import { useFolderPause } from "@/components/page-sections/settings/multi-folder-sync/useFolderPause";
 import {
   triggerSyncPathRefreshAtom,
   driveStatusesAtom,
@@ -143,7 +143,6 @@ const DriveOnboarding: React.FC<DriveOnboardingProps> = ({
   }>({ open: false, folderId: null, folderName: null, mode: "remove" });
   const [isRemoving, setIsRemoving] = useState(false);
 
-  // Pause sync dialog state
   // Drive label whose exclusions are being edited, or null when closed.
   const [exclusionsLabel, setExclusionsLabel] = useState<string | null>(null);
 
@@ -173,11 +172,6 @@ const DriveOnboarding: React.FC<DriveOnboardingProps> = ({
     [requireUploadRoom, isStorageFull],
   );
   usePageContextActions(contextActions);
-  const [pauseDialog, setPauseDialog] = useState<{
-    open: boolean;
-    folder: SyncFolder | null;
-  }>({ open: false, folder: null });
-  const [isPausing, setIsPausing] = useState(false);
 
   // Sync destination dialog state
   const { destination, ...syncDestination } = useSyncDestination();
@@ -299,49 +293,8 @@ const DriveOnboarding: React.FC<DriveOnboardingProps> = ({
     }
   };
 
-  const handlePauseSync = async () => {
-    const folder = pauseDialog.folder;
-    if (!folder || !polkadotAddress) return;
-
-    setIsPausing(true);
-    try {
-      await invoke("pause_drive", { label: folder.id });
-      toast.success(`Sync paused for "${folder.folderName}"`);
-      // The per-drive Paused status from Rust lands in
-      // driveStatusesAtom and the reconciliation effect above
-      // flips this folder's status — no manual mutation needed.
-    } catch (error) {
-      console.error("Failed to pause sync:", error);
-      toast.error("Failed to pause sync");
-    } finally {
-      setIsPausing(false);
-      setPauseDialog({ open: false, folder: null });
-    }
-  };
-
-  const handleResumeSync = async (folder: SyncFolder) => {
-    if (!polkadotAddress) return;
-    try {
-      const mnemonic = (await getMnemonic()) ?? undefined;
-      // `resume_drive`, not `initialize_sync`: resume must clear the
-      // persisted `is_paused` flag (and emit the right Error status on
-      // failure). Plain `initialize_sync` started the drive but left the
-      // DB row paused, so the next auto_init pass re-paused the folder.
-      // Same IPC the settings page and tray submenu use.
-      await invoke("resume_drive", { label: folder.id, mnemonic });
-
-      // Per-drive Active status is emitted by Rust via the
-      // hcfs_drive_status_changed event — see useDriveStatuses.
-      // hasConfiguredDrivesAtom recomputes from that automatically.
-
-      toast.success(`Sync resumed for "${folder.folderName}"`);
-      // Per-drive Active status from Rust lands in driveStatusesAtom
-      // and the reconciliation effect flips this folder's status.
-    } catch (error) {
-      console.error("Failed to resume sync:", error);
-      toast.error("Failed to resume sync");
-    }
-  };
+  // Pausing asks nothing first; its toast carries Resume.
+  const { pause: handlePauseSync, resume: handleResumeSync } = useFolderPause();
 
   // ── Remote folder sync ────────────────────────────────────────────────
 
@@ -457,7 +410,7 @@ const DriveOnboarding: React.FC<DriveOnboardingProps> = ({
 
   const handleStartSync = async () => {
     if (!polkadotAddress) {
-      toast.error("Wallet authentication is required");
+      toast.error("Sign in to sync a folder.");
       return;
     }
     if (!destination.folder) return;
@@ -588,7 +541,7 @@ const DriveOnboarding: React.FC<DriveOnboardingProps> = ({
       onShareDrive: () => setInviteDialogTarget(folderRowShareTarget(row)),
       onShareRemoteDrive: () => setInviteDialogTarget(folderRowShareTarget(row)),
       onOpen: handleOpenRow,
-      onPause: (folder) => setPauseDialog({ open: true, folder }),
+      onPause: (folder) => void handlePauseSync(folder),
       onResume: (folder) => void handleResumeSync(folder),
       onManageExclusions: (folder) => setExclusionsLabel(folder.id),
       onRemove: (folder, mode) =>
@@ -707,14 +660,6 @@ const DriveOnboarding: React.FC<DriveOnboardingProps> = ({
         open={exclusionsLabel !== null}
         label={exclusionsLabel ?? undefined}
         onClose={() => setExclusionsLabel(null)}
-      />
-
-      <PauseSyncDialog
-        open={pauseDialog.open}
-        folderName={pauseDialog.folder?.folderName}
-        isPausing={isPausing}
-        onClose={() => setPauseDialog({ open: false, folder: null })}
-        onConfirm={handlePauseSync}
       />
 
       <HcfsSetupDialog

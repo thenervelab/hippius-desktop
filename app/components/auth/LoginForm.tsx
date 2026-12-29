@@ -18,11 +18,7 @@ import { AuthCard, AuthLegal } from "./AuthCard";
 import DevCallbackForm, { DEV_CALLBACK_FORM_ENABLED } from "./DevCallbackForm";
 import { Button } from "@/components/ui/button";
 
-export function LoginForm({
-  onHideHeaderChange,
-}: {
-  onHideHeaderChange?: (hide: boolean) => void;
-}) {
+export function LoginForm() {
   const searchParams = useSearchParams();
   // In re-auth mode (`/login?reauth=1`, from the sync re-auth banner) jump
   // straight to the seed-phrase form instead of the OAuth chooser — that's the
@@ -38,13 +34,6 @@ export function LoginForm({
   useEffect(() => {
     getVersion().then((v) => setVersion(v));
   }, []);
-
-  useEffect(() => {
-    // Notify parent when header visibility should change
-    if (onHideHeaderChange) {
-      onHideHeaderChange(showAccessKeyForm);
-    }
-  }, [showAccessKeyForm, onHideHeaderChange]);
 
   // Still signed in: the form was opened from the app to unlock this computer.
   // The way back is the app, not the sign-in options, whose callbacks are
