@@ -79,8 +79,18 @@ describe("the Screen Recording permission dialog", () => {
     expect(await screen.findByRole("status")).toHaveTextContent(
       "macOS is asking now. Choose Open System Settings in its message, switch Hippius on, then relaunch Hippius.",
     );
-    // Asked now: the next press opens System Settings.
+    // Asked now: the next press opens System Settings, and a relaunch can apply it.
     expect(await screen.findByRole("button", { name: "Open System Settings" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Relaunch Hippius" })).toBeInTheDocument();
+  });
+
+  // Nothing has been allowed yet, so there is nothing for a relaunch to apply.
+  it("has Allow as its one button before macOS is asked", async () => {
+    backend({ status: { state: "notAsked", adHocSigned: false } });
+    renderOpen("Screen Recording");
+    expect(await screen.findByRole("button", { name: "Allow" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Relaunch Hippius" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Open System Settings" })).toBeNull();
   });
 
   it("stays open, with no extra line, when Rust opened System Settings", async () => {
