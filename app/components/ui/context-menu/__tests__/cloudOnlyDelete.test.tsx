@@ -13,6 +13,8 @@ import { deleteRulesAtom, offersDeleteOnRow } from "@/app/lib/trash/deleteMode";
 
 const h = vi.hoisted(() => ({ writable: new Set<string>(), members: new Set<string>() }));
 
+// No folder of this drive is shared on its own (Manage access stays out).
+vi.mock("@/app/lib/hooks/useOwnedFolderSharing", () => ({ useOwnedFolderSharing: () => new Map() }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(() => Promise.resolve(null)) }));
 vi.mock("@/app/lib/wallet-auth-context", () => ({ useWalletAuth: () => ({ polkadotAddress: "5Me" }) }));
 vi.mock("@/app/utils/hooks/useUrlParams", () => ({ useUrlParams: () => ({ getParam: () => null }) }));
