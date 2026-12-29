@@ -15,7 +15,7 @@ export const metadata: Metadata = {
  * page title, like the other `(pages)` entries.
  */
 const ChatPage: React.FC = () => (
-  <DashboardTitleWrapper mainText="Team chat" info={PAGE_INFO.chat}>
+  <DashboardTitleWrapper mainText="Chat" info={PAGE_INFO.chat}>
     <ChatRoute />
   </DashboardTitleWrapper>
 );

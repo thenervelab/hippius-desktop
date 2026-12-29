@@ -24,7 +24,7 @@ When you resolve a conflict in this file, check that no entry was dropped.
 - **Keep both or Replace when an upload's name is already used.** Uploading a file or folder whose name is already in that place no longer fails: choose Keep both to add it as "report (1).pdf", Replace to put the new file in place of the old one, or Skip, with "Do this for all" when several names clash.
 - **One "+ New".** The big blue button in the top bar is gone; the sidebar's "+ New" is now the main action, in blue, and the rail's New tile matches. Press Cmd N (Ctrl N on Windows and Linux) to open its menu from any Drive page.
 - **Drop files on a folder to upload them into it.** Dragging files or a folder from your computer over a folder in My Drive lights that folder, and letting go puts them inside it, as on drive.hippius.com. Anywhere else in the folder they go into the folder that is open, as before.
-- **Open Drive on the web from the account menu.** The menu is laid out like the one on drive.hippius.com: who is signed in, Theme, Settings, Open Drive on the web, Check for updates, then Log Out. Your account address, with Copy and View on Hipstats, is now in Settings, Security.
+- **Open Drive on the web from the account menu.** The menu is laid out like the one on drive.hippius.com: who is signed in, Theme, Settings, Open Drive on the web, then Log Out. Check for updates and the beta channel are in Settings, Updates. Your account address, with Copy and View on Hipstats, is now in Settings, Security.
 - **Sync a folder from the New menu.** The "+ New" menus in the top bar and the sidebar now offer Sync a folder, from any page.
 - **Search Settings.** Type in the field at the top of the Settings sidebar, or press Cmd K (Ctrl K on Windows and Linux), to find any setting by its name or a word you would use for it, like "dark" or "password". Pick a result to go straight to it.
 - **Help shows whether Hippius is up.** A System status card beside Docs and Community says if all systems are normal, slow or down, and opens the status page. Your tickets can be filtered to open or solved ones and sorted by status or by when they were last updated.
@@ -80,6 +80,8 @@ When you resolve a conflict in this file, check that no entry was dropped.
 - **Signing in with Google, GitHub or Apple only finishes the sign-in you started.** Hippius Drive accepts the browser's answer only for a sign-in it opened in the last ten minutes, and if that sign-in is for a different account from the one on this computer, it asks "Sign in as ...?" before switching.
 - **Exclude rules match the way you write them.** A rule that starts with `/` now matches only at the top of the drive (before, it matched nothing), and a rule with accented letters matches those names however your computer stores them. Files a rule newly matches stop syncing; nothing is deleted on either side.
 - The bottom of the sidebar now says your files are end-to-end encrypted, above the app's version.
+- **Chat shows unread messages in the sidebar.** The Chat item and its rail tile carry the same count as the Dock, and the page is called Chat, as in the sidebar.
+- **The top bar shows where you are on Help and Notifications.** The "?" and the bell stay highlighted while their page is open. On very wide windows the top bar lines up with the page under it, and on short windows the collapsed sidebar fits every item.
 
 ### Removed
 

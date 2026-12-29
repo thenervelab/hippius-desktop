@@ -20,3 +20,11 @@ export const chatConfigAtom = atom<ChatConfig | null>(null);
  * `false` while the config is unknown.
  */
 export const chatEnabledAtom = atom((get) => get(chatConfigAtom)?.enabled === true);
+
+/**
+ * The chat attention count (unread DMs and channel mentions) this window
+ * last reported to Rust for the Dock badge (`useChatUnreadBadge`). The
+ * sidebar's Chat item and rail tile show the same number, so the app and
+ * the Dock never disagree.
+ */
+export const chatUnreadCountAtom = atom(0);

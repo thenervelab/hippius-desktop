@@ -2,6 +2,8 @@
 import { useAtomValue } from "jotai";
 import { usePathname } from "next/navigation";
 import { shellSidebarCollapsedAtom } from "@/components/sidebar/sideBarAtoms";
+import { CONTENT_COLUMN_MAX_W } from "@/components/shell/contentColumn";
+import cn from "@/app/lib/utils/cn";
 import ConflictsBanner from "@/components/ui/ConflictsBanner";
 import MassDeleteBanner from "@/components/ui/MassDeleteBanner";
 import EmptyRemoteBanner from "@/components/ui/EmptyRemoteBanner";
@@ -63,7 +65,7 @@ export default function ResponsiveContent({
               a no-op. Note the @container above is the uncapped scroll
               area, so container-query breakpoints still see the full
               viewport width — fine, since 1800px fits every max layout. */}
-          <div className="w-full max-w-[1800px] mx-auto flex-1 flex flex-col font-geist">
+          <div className={cn("w-full mx-auto flex-1 flex flex-col font-geist", CONTENT_COLUMN_MAX_W)}>
             {/* The December gift (Golden Hippo) on every signed-in page,
                 while the sidebar's gift card is not on screen: one way in
                 at a time. Nothing when the campaign has nothing to say. */}
