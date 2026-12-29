@@ -40,6 +40,9 @@ type OAuthSessionPayload = {
     expiresAt: string;
 };
 
+/** How long "Signing you in" waits before it offers the way back, as on Drive web. */
+const SIGN_IN_STALL_MS = 8000;
+
 /** What Rust did with the callback (`OAuthCompletion` in oauth.rs). */
 type OAuthCompletion =
     | { status: "signedIn"; session: OAuthSessionPayload }
@@ -54,6 +57,9 @@ export default function OAuthCallbackPage() {
     const hasProcessed = useRef(false);
     // Set while "Sign in as <account>?" is waiting for an answer.
     const [confirm, setConfirm] = useState<{ confirmId: string; account: string } | null>(null);
+    // Past SIGN_IN_STALL_MS with no answer, the card says so and offers the
+    // way back, so a hand-off that never finishes is not a spinner forever.
+    const [stalled, setStalled] = useState(false);
 
     // Everything after Rust has persisted the session, shared by a direct
     // sign-in and a confirmed one.
@@ -207,6 +213,19 @@ export default function OAuthCallbackPage() {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
+    const waiting = !error && !confirm;
+    useEffect(() => {
+        if (!waiting) return;
+        const timer = window.setTimeout(() => setStalled(true), SIGN_IN_STALL_MS);
+        return () => window.clearTimeout(timer);
+    }, [waiting]);
+
+    const backToSignIn = () => {
+        // Mark as manual navigation to prevent deep link re-processing
+        sessionStorage.setItem("manual_navigation", "true");
+        router.replace("/login");
+    };
+
     // Reached straight from the sign-in screen, so it stands on the same
     // backdrop with the same card: going from one to the other changes only
     // what the card says. It covers the whole window, so it brings its own
@@ -216,26 +235,24 @@ export default function OAuthCallbackPage() {
             <div data-tauri-drag-region className={`absolute inset-x-0 top-0 ${TITLEBAR_BAND_H_44}`} />
             <AuthCard
                 title={error ? "We couldn't sign you in" : "Signing you in"}
-                description={error ?? undefined}
+                description={error ?? (stalled && waiting ? "Taking longer than usual." : undefined)}
             >
                 {error ? (
-                    <Button
-                        type="button"
-                        variant="primary"
-                        size="gate"
-                        onClick={() => {
-                            // Mark as manual navigation to prevent deep link re-processing
-                            sessionStorage.setItem("manual_navigation", "true");
-                            router.replace("/login");
-                        }}
-                    >
+                    <Button type="button" variant="primary" size="gate" onClick={backToSignIn}>
                         Back to sign in
                     </Button>
                 ) : (
-                    <Loader2
-                        aria-hidden
-                        className="size-5 animate-spin self-center text-drive-accent"
-                    />
+                    <>
+                        <Loader2
+                            aria-hidden
+                            className="size-5 animate-spin self-center text-drive-accent"
+                        />
+                        {stalled && waiting ? (
+                            <Button type="button" variant="secondary" size="gate" onClick={backToSignIn}>
+                                Back to sign in
+                            </Button>
+                        ) : null}
+                    </>
                 )}
 
                 <p className="text-center text-body-04 text-drive-text-muted">

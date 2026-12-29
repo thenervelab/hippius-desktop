@@ -44,6 +44,18 @@ describe("OnboardingLeftPanel", () => {
     expect(screen.queryByRole("note")).toBeNull();
   });
 
+  // An access-key account has no unlock password yet, so the screen tells it
+  // where to set one instead of describing a password it does not have.
+  it("tells an access-key account where to set its unlock password", () => {
+    renderPanel("Security", { isAccessKeyAccount: true });
+    expect(screen.getByText(/Set one in Settings, under Security/)).toBeInTheDocument();
+    expect(screen.queryByText(/Your unlock password works/)).toBeNull();
+    cleanup();
+
+    renderPanel("Security", { isAccessKeyAccount: false });
+    expect(screen.getByText(/Your unlock password works/)).toBeInTheDocument();
+  });
+
   it("says which step this is, and moves with Continue and Back", () => {
     const next = vi.fn();
     const back = vi.fn();

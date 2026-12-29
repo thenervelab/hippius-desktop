@@ -47,3 +47,23 @@ describe("a provider's sign-in page", () => {
     }
   });
 });
+
+describe("offline", () => {
+  it("waits for a connection instead of opening a provider page that cannot load", () => {
+    const onLine = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    try {
+      render(<OAuthButtonsGroup onAccessKeyClick={vi.fn()} />);
+      expect(google()).toBeDisabled();
+      expect(screen.getByRole("status")).toHaveTextContent("You're offline.");
+      // The access key form says offline itself, after it is tried.
+      expect(screen.getByRole("button", { name: "Continue with access key" })).toBeEnabled();
+
+      onLine.mockReturnValue(true);
+      act(() => void window.dispatchEvent(new Event("online")));
+      expect(google()).toBeEnabled();
+      expect(screen.queryByRole("status")).toBeNull();
+    } finally {
+      onLine.mockRestore();
+    }
+  });
+});

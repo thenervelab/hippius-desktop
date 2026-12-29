@@ -11,6 +11,7 @@ import ConflictEventListener from "./ConflictEventListener";
 import InsufficientCreditsDialog from "@/components/page-sections/drive/InsufficientCreditsDialog";
 import FailedFilesListener from "./FailedFilesListener";
 import FinderShareListener from "./FinderShareListener";
+import FinderExtensionGuard from "@/components/FinderExtensionGuard";
 import InviteAutoSealListener from "./InviteAutoSealListener";
 import FailedFilesModal from "@/components/page-sections/drive/FailedFilesModal";
 import ShareFileModal from "@/components/page-sections/drive/ShareFileModal";
@@ -47,6 +48,9 @@ export default function ProtectedLayout({
         <ConflictEventListener />
         <FailedFilesListener />
         <FinderShareListener />
+        {/* Here, not in the app shell, so the Finder notice waits until
+            someone is signed in and past the tour. */}
+        <FinderExtensionGuard />
         {/* Delivers emailed invitation keys; does nothing while SHARED_DRIVES_ENABLED is off. */}
         <InviteAutoSealListener />
         <InsufficientCreditsDialog />

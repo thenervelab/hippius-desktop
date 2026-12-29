@@ -8,8 +8,6 @@ import LeftCarouselPanel from "./LeftCarouselPanel";
 
 interface AuthLayoutProps {
   children: ReactNode;
-  isVerify?: boolean;
-  hideHeader?: boolean;
 }
 
 const AuthLayout = ({ children }: AuthLayoutProps) => {

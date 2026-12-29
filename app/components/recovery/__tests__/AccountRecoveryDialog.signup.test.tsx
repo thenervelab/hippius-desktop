@@ -65,7 +65,7 @@ const unlockCheck: RecoveryCheck = {
 const ALREADY_SET = {
   kind: "Validation",
   message:
-    "An unlock password is already set for this account — it may have been set on Hippius Console or another device. Unlock with that password instead of creating a new one.",
+    "An unlock password is already set for this account, maybe on the web or on another device. Unlock with that password instead of creating a new one.",
 };
 
 const STRONG = "correct horse battery staple extra";

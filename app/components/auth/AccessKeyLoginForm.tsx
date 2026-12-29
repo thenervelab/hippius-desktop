@@ -48,7 +48,7 @@ export function AccessKeyLoginForm({
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!mnemonic.trim()) {
-      setError("Please enter your access key");
+      setError("Enter your access key.");
       return;
     }
 

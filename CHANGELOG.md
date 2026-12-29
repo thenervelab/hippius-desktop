@@ -147,6 +147,7 @@ When you resolve a conflict in this file, check that no entry was dropped.
 - **Sync a folder says what went wrong in the dialog.** A folder that is already synced, sits inside one, cannot be read or cannot reach Hippius is explained under the folder you picked, in plain words, so you can pick another one. A folder that was added but could not start syncing closes the dialog and shows up in Your folders with its error. Your folders updates in place after you add one, without the list blinking.
 - **Fewer update and sync messages that say nothing useful.** A background update check that fails, for example when the computer starts offline, no longer shows a red "Update failed"; one you started still does. Sync notifications name the folder instead of an internal label or the word "default", and a signed-out add or upload says to sign in rather than mentioning a wallet.
 - **Sync messages read as plain sentences.** A file waiting to retry says so simply, and a payment shortfall now talks about your account balance instead of credits.
+- **Signing in says what is going on.** Offline, the Apple, Google and GitHub buttons wait for a connection and say so. A browser sign-in that takes too long offers Back to sign in. An expired session now has a Sign in again button, a wrong access key is explained in plain words, and the Finder extension notice waits until you are signed in.
 
 ### Security
 
