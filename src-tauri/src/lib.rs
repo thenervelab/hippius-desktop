@@ -33,6 +33,7 @@ pub mod process_memory;
 pub mod recovery;
 pub mod recovery_binding;
 pub mod recovery_proof;
+pub mod recovery_seed_backup;
 pub mod release_channel;
 pub mod runtime_watchdog;
 pub mod shared_drives;
