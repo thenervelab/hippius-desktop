@@ -39,7 +39,6 @@ export interface FolderActionHandlers {
   onDeleteFromServer?: (folderName: string, folderId?: string) => void;
   onSyncRemote?: (folder: RemoteFolder) => void;
   onBrowseRemote?: (folder: RemoteFolder) => void;
-  /** Selective-sync picker for a LOCAL drive. */
   /** Only offered while `SHARED_DRIVES_ENABLED`, and never on a member row. */
   onShareDrive?: (folder: SyncFolder) => void;
   /**

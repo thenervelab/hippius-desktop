@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import SidebarSlot from "@/components/shell/SidebarSlot";
 import MainColumn from "@/components/shell/MainColumn";
+import SkipToContent from "@/components/shell/SkipToContent";
 import SettingsReturnTracker from "@/components/shell/SettingsReturnTracker";
 import TopBar from "@/components/top-bar";
 import ResponsiveContent from "./ResponsiveContent";
@@ -83,6 +84,7 @@ export default function ProtectedLayout({
             left, and the main column (top bar over the page) beside it.
             A route swaps the sidebar with `useRouteSidebar`. */}
         <div className="flex h-screen w-full overflow-hidden bg-cover bg-center bg-no-repeat bg-fixed bg-[url('/logged-in-app-background.png')] dark:bg-[url('/logged-in-app-background-dark.png')]">
+          <SkipToContent />
           <SidebarSlot />
           <MainColumn>
             <TopBar />

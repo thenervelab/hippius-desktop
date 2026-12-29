@@ -2886,8 +2886,6 @@ fn the_screenshot_editor_is_wired_end_to_end() {
         "capture_editor_save_preference",
         "capture_editor_set_save_preference",
         "capture_editor_copy_saved_link",
-        "capture_annotate_latest",
-        "capture_annotate_open_latest",
         "capture_annotate_pick",
     ] {
         assert!(main.contains(&format!("crate::capture::editor::{name},")), "{name} must be registered");

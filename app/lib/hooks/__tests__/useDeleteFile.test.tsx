@@ -182,7 +182,7 @@ describe("useDeleteFile: Also turn off its links", () => {
       [SHOT.name, ["tok-1"]],
       ["notes.txt", []],
     ]);
-    expect(toast.success).toHaveBeenCalledWith("Successfully deleted 2 files. Its link is turned off.");
+    expect(toast.success).toHaveBeenCalledWith("Deleted 2 files. Its link is turned off.");
     // The turned-off link leaves Shared Links and the Insights buttons.
     expect(invalidate.mock.calls.some((c) => (c[0] as { queryKey: unknown[] }).queryKey[0] === "shares-list")).toBe(true);
   });

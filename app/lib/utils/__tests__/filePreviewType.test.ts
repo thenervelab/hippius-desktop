@@ -43,7 +43,20 @@ describe("derivePreviewType: every required format", () => {
     ["deck.pptx", "presentation"],
     ["package.json", "json"],
     ["logo.svg", "svg"],
+    ["server.log", "text"],
+    ["main.py", "text"],
+    ["app.js", "text"],
+    ["deploy.sh", "text"],
+    ["schema.sql", "text"],
+    ["ci.yml", "text"],
+    ["compose.yaml", "text"],
+    ["Cargo.toml", "text"],
+    ["setup.ini", "text"],
   ];
+
+  it("does not read .ts as text: it is also a video stream extension", () => {
+    expect(derivePreviewType("clip.ts")).toBeNull();
+  });
 
   it.each(cases)("classifies %s as %s", (filename, expected) => {
     expect(derivePreviewType(filename)).toBe(expected);
@@ -122,7 +135,7 @@ describe("derivePreviewType: names that are not extensions", () => {
   });
 
   it("returns null for recognised but unpreviewable extensions", () => {
-    for (const name of ["bundle.zip", "script.py", "lib.rs", "db.sqlite", "song.mp3"]) {
+    for (const name of ["bundle.zip", "lib.rs", "db.sqlite", "song.mp3"]) {
       expect(derivePreviewType(name)).toBeNull();
       expect(isPreviewableFileName(name)).toBe(false);
     }
@@ -142,7 +155,7 @@ describe("derivePreviewType: misleading names and MIME hints", () => {
     // `payload.zip` announced as JSON stays unpreviewable; the extension is
     // the more trustworthy of the two.
     expect(derivePreviewType("payload.zip", "application/json")).toBeNull();
-    expect(derivePreviewType("script.py", "text/plain")).toBeNull();
+    expect(derivePreviewType("lib.rs", "text/plain")).toBeNull();
   });
 
   it("falls back to the MIME hint only for names that say nothing", () => {

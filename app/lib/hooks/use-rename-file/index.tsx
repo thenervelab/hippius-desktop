@@ -35,7 +35,7 @@ export const useRenameFile = () => {
 
     return useMutation({
         mutationFn: async ({ file, newName }: RenameFileArgs) => {
-            if (!polkadotAddress) throw new Error("Wallet not connected");
+            if (!polkadotAddress) throw new Error("Sign in first.");
 
             // A row in a browsed REMOTE drive has nothing on disk to move,
             // so it renames on the server instead. The same resolver the

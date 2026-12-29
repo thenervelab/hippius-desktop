@@ -153,7 +153,7 @@ export function useUserFiles() {
     staleTime: Infinity,
     queryFn: async (): Promise<UserFilesData> => {
       if (!polkadotAddress) {
-        throw new Error("Wallet not connected");
+        throw new Error("Sign in first.");
       }
 
       // Single Rust call: fetches from all sync paths, resolves timestamps,

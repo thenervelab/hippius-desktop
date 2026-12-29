@@ -313,7 +313,7 @@ const CreateVMModal: React.FC<Props> = ({
 
       await createVM(payload);
 
-      toast.success("Virtual Machine Created Successfully");
+      toast.success("Virtual machine created");
 
       // Pass data to parent component
       onSubmit({
@@ -349,7 +349,7 @@ const CreateVMModal: React.FC<Props> = ({
         name: data.keyName,
         public_key: data.publicKey,
       });
-      toast.success("SSH Key created successfully!");
+      toast.success("SSH key created");
       setOpenCreateSSHKeyModal(false);
       // Refetch SSH keys to update the dropdown
       await refetchSSHKeys();

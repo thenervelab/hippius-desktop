@@ -121,7 +121,7 @@ export const REVOKE_CONFIRM = "Revoke link";
 /** Puts the revoke question away; says what staying means. */
 export const KEEP_LINK = "Keep link";
 
-export const LINK_COPIED = "Link copied to clipboard";
+export const LINK_COPIED = "Link copied";
 export const LINK_REVOKED = "Share link revoked";
 export const copyLinkFailed = (reason: string) => `Could not copy link: ${reason}`;
 export const openLinkFailed = (reason: string) => `Could not open link: ${reason}`;
