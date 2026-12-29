@@ -83,6 +83,7 @@ When you resolve a conflict in this file, check that no entry was dropped.
 - **Chat shows unread messages in the sidebar.** The Chat item and its rail tile carry the same count as the Dock, and the page is called Chat, as in the sidebar.
 - **The top bar shows where you are on Help and Notifications.** The "?" and the bell stay highlighted while their page is open. On very wide windows the top bar lines up with the page under it, and on short windows the collapsed sidebar fits every item.
 - **Point at the menu bar icon to see if you are synced.** Its tooltip now says Hippius Drive is up to date, how many files are syncing, or how many failed. On Linux the tray menu has a single Open item, and the menu bar window no longer shows a chain block number under an access-key account.
+- **Pausing a synced folder no longer asks first.** Pause syncing takes effect at once, and its message has a Resume button. In Settings the Finder switch is now called Finder integration, and says it covers the sync badges and right-click sharing.
 
 ### Removed
 
@@ -142,6 +143,7 @@ When you resolve a conflict in this file, check that no entry was dropped.
 - Changing a capture option in the capture bar no longer undoes a link lifetime, or any other choice, you just set in Settings.
 - Plan and cancellation screens now say why a payment page wasn't opened, instead of a general error.
 - **Sync a folder says what went wrong in the dialog.** A folder that is already synced, sits inside one, cannot be read or cannot reach Hippius is explained under the folder you picked, in plain words, so you can pick another one. A folder that was added but could not start syncing closes the dialog and shows up in Your folders with its error. Your folders updates in place after you add one, without the list blinking.
+- **Fewer update and sync messages that say nothing useful.** A background update check that fails, for example when the computer starts offline, no longer shows a red "Update failed"; one you started still does. Sync notifications name the folder instead of an internal label or the word "default", and a signed-out add or upload says to sign in rather than mentioning a wallet.
 
 ### Security
 

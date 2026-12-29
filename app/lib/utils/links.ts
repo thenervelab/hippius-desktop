@@ -76,7 +76,7 @@ export const handleButtonLink = (
       showHeldDelete(heldDelete);
       router.push(HELD_DELETE_PAGE);
     } else if (buttonLink.includes("Install")) {
-      void checkForUpdates();
+      void checkForUpdates({ userStarted: true });
     } else if (buttonLink.includes("BILLING")) {
       void openLinkByKey("BILLING");
     } else {

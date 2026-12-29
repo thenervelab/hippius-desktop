@@ -80,9 +80,9 @@ export const SETTINGS_SEARCH_INDEX: readonly SettingsSearchEntry[] = [
     id: "finder",
     section: "general",
     group: "This computer",
-    title: "Show “Share with Hippius” in Finder",
-    description: "Right-click a file in your Hippius folder to share it.",
-    keywords: ["extension", "context menu", "right click", "mac"],
+    title: "Finder integration",
+    description: "Sync badges and right-click sharing.",
+    keywords: ["extension", "context menu", "right click", "mac", "share with hippius", "badge", "icon"],
     when: "mac",
   },
   {
