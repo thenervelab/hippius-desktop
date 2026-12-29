@@ -115,8 +115,8 @@ const SidebarSearch: React.FC = () => {
         <span className="flex size-[18px] flex-shrink-0 items-center justify-center text-drive-text/30">
           <Icons.Search className="size-[18px]" />
         </span>
-        <span className="min-w-0 flex-1 truncate text-[16px] font-medium leading-[22px] tracking-[-0.32px] text-drive-text/30">
-          Search Files
+        <span className="min-w-0 flex-1 truncate text-[16px] font-medium leading-[22px] tracking-[-0.32px] text-drive-text-subtle">
+          Search files
         </span>
         <SearchShortcutHint className="gap-1 px-0 text-[16px] leading-5" />
       </button>

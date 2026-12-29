@@ -4,6 +4,7 @@ import { ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Provider as JotaiProvider } from "jotai";
 import { useHydrateAtoms } from "jotai/react/utils";
+import { MotionConfig } from "framer-motion";
 import { queryClientAtom } from "jotai-tanstack-query";
 
 import { PolkadotApiProvider } from "@/lib/polkadot-api-context";
@@ -20,6 +21,9 @@ const HydrateAtoms: React.FC<{ children: ReactNode }> = ({ children }) => {
 
 const Providers: React.FC<{ children: ReactNode }> = ({ children }) => {
   return (
+    // Reduce Motion in the system settings stops Framer Motion's slides and
+    // moves too (the CSS rule in globals.css cannot reach them).
+    <MotionConfig reducedMotion="user">
     <QueryClientProvider client={queryClient}>
       <JotaiProvider store={appStore}>
         <HydrateAtoms>
@@ -31,6 +35,7 @@ const Providers: React.FC<{ children: ReactNode }> = ({ children }) => {
         </HydrateAtoms>
       </JotaiProvider>
     </QueryClientProvider>
+    </MotionConfig>
   );
 };
 

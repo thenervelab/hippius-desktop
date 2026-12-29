@@ -114,6 +114,7 @@ When you resolve a conflict in this file, check that no entry was dropped.
 - While a list loads, its column names stay at the top and the loading rows sit under them, in Trash, Shared Links, Help, Invoices and Billing history.
 - **A notification you click far down the list opens in view.** The list and the open notification now scroll on their own, so you never scroll back up to read it. The up and down arrows show the next one, and Delete removes it. In a narrow window the notification opens in place of the list, with a way back.
 - The close button on the sidebar's gift card shows in dark mode.
+- **Easier to read and to use without a mouse.** Search placeholders are easier to read, tabs are readable in dark mode, and a few leftovers (the shared link badge, "coming soon" items, the account name) now follow dark mode. With Reduce Motion on, side panels, slides and fades stop moving too. Screen readers hear which folder an arrow opens, the page arrows by name and how a column is sorted.
 - **Trash and "Skip Trash when deleting" no longer disappear after a slow start.** If the network was not ready when Hippius opened, Trash, its setting and sharing stayed hidden until the next launch. Hippius now asks again until the server answers.
 - In Recent files, Captures and other lists with no folder, file names start at the left edge, without the empty space kept for a folder's arrow.
 - Storage & Plan offers a plan only once it knows which one you have, and shows a card payment you finished in the browser when you come back.

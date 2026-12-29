@@ -38,6 +38,7 @@ export const MiniPaginationControl: React.FC<MiniPaginationControlProps> = ({
         type="button"
         onClick={onPrev}
         disabled={currentPage <= 1}
+        aria-label="Previous page"
         className={cn(
           "flex size-5 items-center justify-center rounded transition-colors",
           currentPage <= 1 ? "opacity-40" : "hover:bg-drive-row-active",
@@ -54,6 +55,7 @@ export const MiniPaginationControl: React.FC<MiniPaginationControlProps> = ({
         type="button"
         onClick={onNext}
         disabled={currentPage >= totalPages}
+        aria-label="Next page"
         className={cn(
           "flex size-5 items-center justify-center rounded transition-colors",
           currentPage >= totalPages

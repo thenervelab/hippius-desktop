@@ -115,6 +115,7 @@ export function useFilesTableColumns({
               expanded={isExpanded}
               interactive={canExpand}
               isFolder={Boolean(file.isFolder)}
+              name={file.actualFileName || file.name}
               onToggle={canExpand ? () => toggleFolderExpanded(folderKey) : undefined}
             />
           }

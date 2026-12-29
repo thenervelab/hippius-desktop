@@ -182,7 +182,7 @@ const NavItem: React.FC<NavItemProps> = ({
           className={cn(
             "text-[14px] font-medium leading-5 tracking-[-0.28px] whitespace-nowrap overflow-hidden text-ellipsis transition-opacity duration-300",
             active ? "text-drive-text" : "text-drive-text-nav",
-            comingSoon && "text-gray-400",
+            comingSoon && "text-drive-text-muted",
           )}
         >
           {label}

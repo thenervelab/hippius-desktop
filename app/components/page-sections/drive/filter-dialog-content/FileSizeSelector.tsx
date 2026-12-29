@@ -105,7 +105,7 @@ export function FileSizeSelector({
             value={inputValue}
             onChange={handleInputChange}
             placeholder="0"
-            className="w-[11.25rem] h-12 font-medium font-grotesk pl-3 pr-16 py-3 text-base text-grey-60 placeholder-grey-70 border border-grey-80 rounded-xl focus:outline-none focus:ring-1 focus:ring-gray-300 focus:border-gray-300 hover:border-grey-70 transition-colors"
+            className="w-[11.25rem] h-12 font-medium font-geist pl-3 pr-16 py-3 text-base text-grey-60 placeholder-grey-70 border border-grey-80 rounded-xl focus:outline-none focus:ring-1 focus:ring-gray-300 focus:border-gray-300 hover:border-grey-70 transition-colors"
           />
           <div className="absolute right-0 top-1/2  h-full">
             <Menubar.Root>

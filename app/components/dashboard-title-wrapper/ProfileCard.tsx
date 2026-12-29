@@ -181,7 +181,7 @@ const ProfileCard: React.FC<ProfileCardProps> = ({
             count cannot know the window, the zoom or the font. */}
         <MiddleTruncate
           text={identity.primary}
-          className="text-sm font-medium font-inter leading-[18px] text-zinc-800 dark:text-grey-light-600 tracking-[-0.4px] text-left"
+          className="text-sm font-medium font-inter leading-[18px] text-drive-text tracking-[-0.4px] text-left"
         />
       </span>
       {/* The address, under the sign-in identity — the console's layout.
