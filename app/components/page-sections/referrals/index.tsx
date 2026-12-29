@@ -117,7 +117,7 @@ const Referrals: React.FC = () => {
       // Rust checks `accountId` against the session and sends that account's
       // token, so a referral is only ever generated for the signed-in account.
       await invoke("generate_referral_link", { accountId: polkadotAddress });
-      toast.success("Referral Code Generated Successfully!");
+      toast.success("Referral code created");
       reloadLinks?.();
       refetchReferrals();
     } catch (err) {
