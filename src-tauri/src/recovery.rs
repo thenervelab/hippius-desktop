@@ -391,9 +391,9 @@ enum SealOrigin {
     ExistingMaster,
 }
 
-const UNLOCK_PASSWORD_ALREADY_SET: &str = "An unlock password is already set for this account — it may have been set on Hippius Console or \
-                                          another device. Unlock with that password instead of creating a new one.";
-const UNLOCK_PASSWORD_SET_ELSEWHERE: &str = "This device already holds your seed, and an unlock password was set elsewhere (Hippius Console or \
+const UNLOCK_PASSWORD_ALREADY_SET: &str = "An unlock password is already set for this account, maybe on the web or on another device. \
+                                          Unlock with that password instead of creating a new one.";
+const UNLOCK_PASSWORD_SET_ELSEWHERE: &str = "This device already holds your seed, and an unlock password was set elsewhere (on the web or \
                                             another device). Use Change Unlock Password → Forgot current password? to make the server match \
                                             this device.";
 const UNLOCK_PASSWORD_PROBE_FAILED: &str =
@@ -1938,7 +1938,7 @@ mod tests {
         match decide_seal_upload(&present, SealOrigin::FreshSignup).unwrap_err() {
             AppError::Validation(msg) => {
                 assert!(msg.contains("already set"), "fresh signup must say the password is already set: {msg}");
-                assert!(msg.contains("Hippius Console"), "fresh signup must name the other writer: {msg}");
+                assert!(msg.contains("on the web"), "fresh signup must name the other writer: {msg}");
                 assert!(msg.contains("Unlock with that password"), "fresh signup's remedy is to unlock: {msg}");
             }
             other => panic!("present blob must be a Validation error, got {other:?}"),

@@ -68,7 +68,7 @@ describe("PaymentMethodChoice", () => {
 
   it("explains the selected rail under the tiles, not inside them", () => {
     const { rerender } = renderChoice({ value: "card" });
-    expect(screen.getByText(/Checkout opens on Stripe/i)).toBeTruthy();
+    expect(screen.getByText(/Checkout opens in your browser/i)).toBeTruthy();
     expect(screen.queryByText(/Charged from your/i)).toBeNull();
 
     rerender(
@@ -80,7 +80,7 @@ describe("PaymentMethodChoice", () => {
       />,
     );
     expect(screen.getByText("Charged from your account balance.")).toBeTruthy();
-    expect(screen.queryByText(/Checkout opens on Stripe/i)).toBeNull();
+    expect(screen.queryByText(/Checkout opens in your browser/i)).toBeNull();
   });
 
   it("keeps credits selectable when the balance is short", () => {

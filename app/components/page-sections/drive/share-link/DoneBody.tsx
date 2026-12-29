@@ -14,10 +14,10 @@ import { FirstViewEmailSwitch, SecureLinkSection } from "../SecureLinkSection";
 import ChatPreviewSwitch from "./ChatPreviewSwitch";
 import {
   BACK,
-  CANCEL,
   COPY_LINK,
   COPY_PASSWORD,
   DONE,
+  KEEP_LINK,
   LINK_COPIED,
   MORE_SETTINGS,
   OPEN_IN_BROWSER,
@@ -310,7 +310,7 @@ export default function DoneBody({
             disabled={revoking}
             onClick={() => setConfirmingRevoke(false)}
           >
-            {CANCEL}
+            {KEEP_LINK}
           </Button>
           <Button
             type="button"

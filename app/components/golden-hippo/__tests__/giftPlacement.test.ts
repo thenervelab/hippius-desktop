@@ -2,7 +2,7 @@
 // else the banner at the top of the page.
 import { describe, expect, it } from "vitest";
 
-import { sidebarShowsGiftCard } from "../giftPlacement";
+import { pageShowsGiftBanner, sidebarShowsGiftCard } from "../giftPlacement";
 
 describe("sidebarShowsGiftCard", () => {
   it("is the sidebar card while the sidebar is open", () => {
@@ -17,5 +17,17 @@ describe("sidebarShowsGiftCard", () => {
   it("is the banner on Settings, which has no main sidebar", () => {
     expect(sidebarShowsGiftCard(false, "/settings")).toBe(false);
     expect(sidebarShowsGiftCard(false, null)).toBe(true);
+  });
+});
+
+describe("pageShowsGiftBanner", () => {
+  it("is the banner where the sidebar card is not on screen", () => {
+    expect(pageShowsGiftBanner(true, "/")).toBe(true);
+    expect(pageShowsGiftBanner(false, "/")).toBe(false);
+  });
+
+  it("is never on Settings", () => {
+    expect(pageShowsGiftBanner(false, "/settings")).toBe(false);
+    expect(pageShowsGiftBanner(true, "/settings")).toBe(false);
   });
 });

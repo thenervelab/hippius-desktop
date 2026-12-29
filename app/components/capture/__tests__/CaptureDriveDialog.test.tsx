@@ -134,7 +134,7 @@ describe("the first capture's question", () => {
     fireEvent.click(screen.getByRole("button", { name: "Choose another location" }));
     expect(await screen.findByText("/Users/a/hipp.captures")).toBeInTheDocument();
     expect(screen.queryByTestId("capture-drive-made-inside")).toBeNull();
-    expect(screen.getByText(/saves your screenshots and recordings in the folder below/)).toBeInTheDocument();
+    expect(screen.getByText(/Screenshots and recordings are saved and backed up in this folder/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Use this folder" }));
     await waitFor(() =>
       expect(tauri.core.invoke).toHaveBeenCalledWith("capture_drive_create", { folder: PICKED.path }),
@@ -208,8 +208,9 @@ describe("moving the captures folder", () => {
     tauri.onInvoke("capture_drive_create", () => ({ ...READY, location: PICTURES }));
     openWith(READY);
     expect(await screen.findByText("Move your captures folder")).toBeInTheDocument();
-    expect(screen.getByText(/saved in the folder you choose/)).toBeInTheDocument();
-    expect(screen.getByText(/Captures you already took stay where they are/)).toBeInTheDocument();
+    expect(
+      screen.getByText("New captures are saved in the folder you choose; earlier ones stay where they are."),
+    ).toBeInTheDocument();
     const use = screen.getByRole("button", { name: "Use this folder" });
     expect(use).toBeDisabled();
 

@@ -48,7 +48,7 @@ const DEBOUNCE_MS = 250;
 // dispatches while completions keep arriving.
 const MIN_DISPATCH_INTERVAL_MS = 3000;
 
-function renderHookWithStore() {
+function renderHookWithStore(options?: Parameters<typeof useSyncEvents>[0]) {
   const store = createStore();
   // The hook reads queryClientAtom; seed it with a real QueryClient so
   // invalidateQueries calls are no-ops instead of throwing.
@@ -56,7 +56,7 @@ function renderHookWithStore() {
   const wrapper = ({ children }: { children: React.ReactNode }) => (
     <Provider store={store}>{children}</Provider>
   );
-  return { store, ...renderHook(() => useSyncEvents(), { wrapper }) };
+  return { store, ...renderHook(() => useSyncEvents(options), { wrapper }) };
 }
 
 async function waitForHandlerRegistration() {
@@ -402,5 +402,26 @@ describe("useSyncEvents — auth relogin toast (PR #102 follow-up)", () => {
       // engine's repeated per-cycle emits.
       expect(call[1]).toMatchObject({ id: AUTH_RELOGIN_TOAST_ID });
     }
+  });
+
+  it("offers Sign in again, which runs the sign-out the toast used to ask for", async () => {
+    const onSignInAgain = vi.fn();
+    renderHookWithStore({ onSignInAgain });
+    await waitFor(() => {
+      expect(listenHandlers.has("hcfs_auth_relogin_required")).toBe(true);
+    });
+
+    const { toast } = await import("sonner");
+    const errorSpy = toast.error as unknown as Mock;
+    errorSpy.mockClear();
+
+    act(() => { listenHandlers.get("hcfs_auth_relogin_required")!({ payload: { error: "401" } }); });
+
+    const [message, options] = errorSpy.mock.calls[0];
+    expect(message).toBe("Your session has expired. Sign in again to keep syncing.");
+    expect(options.action.label).toBe("Sign in again");
+    expect(onSignInAgain).not.toHaveBeenCalled();
+    options.action.onClick();
+    expect(onSignInAgain).toHaveBeenCalledTimes(1);
   });
 });

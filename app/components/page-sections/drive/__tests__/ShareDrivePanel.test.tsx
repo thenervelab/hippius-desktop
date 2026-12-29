@@ -288,7 +288,7 @@ describe("a plan without sharing (Free, Starter)", () => {
     expect(screen.getByText("mia@example.com")).toBeInTheDocument();
     const links = within(await waitFor(() => group(/^Links/)));
     fireEvent.click(links.getByRole("button", { name: "Revoke" }));
-    fireEvent.click(within(screen.getByRole("group", { name: "Revoke this link?" })).getByRole("button", { name: "Revoke" }));
+    fireEvent.click(within(screen.getByRole("group", { name: "Revoke this link?" })).getByRole("button", { name: "Revoke link" }));
     await waitFor(() => expect(revokeMock).toHaveBeenCalledWith("team-docs", "l1", undefined));
     fireEvent.click(screen.getByRole("button", { name: "Remove access" }));
     fireEvent.click(await screen.findByRole("button", { name: "Remove" }));
@@ -592,7 +592,7 @@ describe("changes are pessimistic", () => {
     const links = within(await waitFor(() => group(/^Links/)));
     fireEvent.click(links.getByRole("button", { name: "Revoke" }));
     expect(revokeMock).not.toHaveBeenCalled();
-    fireEvent.click(within(screen.getByRole("group", { name: "Revoke this link?" })).getByRole("button", { name: "Revoke" }));
+    fireEvent.click(within(screen.getByRole("group", { name: "Revoke this link?" })).getByRole("button", { name: "Revoke link" }));
     await waitFor(() => expect(revokeMock).toHaveBeenCalledWith("team-docs", "l1", undefined));
     expect(await screen.findByText("Revoking…")).toBeInTheDocument();
     listAccessPanelMock.mockResolvedValue(panel({ members: [member()] }));
@@ -1019,7 +1019,7 @@ describe("a big drive", () => {
     renderPanel();
     const links = within(await waitFor(() => group(/^Links/)));
     fireEvent.click(links.getAllByRole("button", { name: "Revoke" })[0]);
-    fireEvent.click(within(screen.getByRole("group", { name: "Revoke this link?" })).getByRole("button", { name: "Revoke" }));
+    fireEvent.click(within(screen.getByRole("group", { name: "Revoke this link?" })).getByRole("button", { name: "Revoke link" }));
     const busy = await links.findByText("Revoking…");
     const row = busy.closest("[aria-busy]");
     expect(row).toHaveClass("opacity-60");
@@ -1116,7 +1116,7 @@ describe("a big drive", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Show all 45 links" }));
     const list = within(fullList("Links"));
     fireEvent.click(list.getAllByRole("button", { name: "Revoke" })[0]);
-    fireEvent.click(within(screen.getByRole("group", { name: "Revoke this link?" })).getByRole("button", { name: "Revoke" }));
+    fireEvent.click(within(screen.getByRole("group", { name: "Revoke this link?" })).getByRole("button", { name: "Revoke link" }));
     await waitFor(() => expect(revokeMock).toHaveBeenCalledWith("team-docs", "link-0", undefined));
     expect(await screen.findByText("Revoking…")).toBeInTheDocument();
 
@@ -1235,8 +1235,10 @@ describe("one dialog at a time", () => {
     const question = screen.getByRole("group", { name: "Revoke this link?" });
     expect(screen.getAllByRole("dialog")).toHaveLength(1);
     expect(links.getByRole("group", { name: "Revoke this link?" })).toBe(question);
-    await waitFor(() => expect(within(question).getByRole("button", { name: "Revoke" })).toHaveFocus());
-    fireEvent.click(within(question).getByRole("button", { name: "Revoke" }));
+    // The same words as every other revoke question in the app.
+    expect(within(question).getByRole("button", { name: "Keep link" })).toBeInTheDocument();
+    await waitFor(() => expect(within(question).getByRole("button", { name: "Revoke link" })).toHaveFocus());
+    fireEvent.click(within(question).getByRole("button", { name: "Revoke link" }));
     await waitFor(() => expect(revokeMock).toHaveBeenCalledWith("team-docs", "l1", undefined));
     expect(await links.findByText("Revoking…")).toBeInTheDocument();
   });

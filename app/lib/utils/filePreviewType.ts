@@ -147,6 +147,16 @@ const PREVIEW_EXTENSIONS: Record<string, PreviewType> = {
   htm: "html",
   txt: "text",
   log: "text",
+  // Code and config read as plain text (one text node, never run). `.ts` is
+  // left out: it is also the MPEG transport stream video extension.
+  py: "text",
+  js: "text",
+  sh: "text",
+  sql: "text",
+  yml: "text",
+  yaml: "text",
+  toml: "text",
+  ini: "text",
   docx: "document",
   xlsx: "spreadsheet",
   csv: "spreadsheet",

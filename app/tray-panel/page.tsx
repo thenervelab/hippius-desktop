@@ -59,29 +59,27 @@ const Avatar = dynamic(() => import("boring-avatars"), { ssr: false });
  * was tried first but WebKit does not blur the desktop behind a transparent
  * macOS window (it just alpha-blends it), so the desktop showed straight
  * through. With the native material doing the real blur, the card itself is a
- * TRANSLUCENT tint (the Drive overlay token at 70%, light and dark) so the frost shows through it. The card fills the window
- * edge-to-edge (the window IS the 460×672 Figma card) and its rounded corners
- * line up with the material's 16px radius; the native window shadow provides
- * elevation. Light/dark follow the OS via Tailwind's media strategy
- * (`darkMode: "class"` is off), exactly like the rest of the app. The search
- * field mirrors the sidebar's search styling.
+ * TRANSLUCENT tint (the Drive overlay token at 70%, light and dark) so the
+ * frost shows through it. The card sits inside a padded, transparent shell
+ * (`.tray-panel-shell`) rather than filling the window, so its CSS shadow has
+ * room to show. Light and dark follow the user's choice in Settings (System,
+ * Light or Dark) through the `.dark` class `AppThemeProvider` sets, like the
+ * rest of the app. The search field mirrors the sidebar's search styling.
  */
 export default function TrayPanelPage() {
   const { view: captureView, shortcut } = useTrayCaptureView();
   // This popover lives hidden for the whole run: reload it after hours out
   // of sight, which frees what WebView2 keeps (`webview_reload_due`).
   useIdleWebviewReload();
-  // Capture is on for this computer: the flag AND Rust's support, which
-  // production gives macOS only. Rows offer Edit and the Captures list is
-  // fetched only then.
+  // Capture is on for this computer: the flag AND Rust's support for this
+  // platform and release lane (`capture::rollout`). Rows offer Edit and the
+  // Captures list is fetched only then.
   const capturesOn = captureView.state === "ready";
   const {
     menu,
     feed,
     captures,
     snapshot,
-    blockNumber,
-    isConnected,
     unreadCount,
     chatUnread,
     updateVersion,
@@ -262,8 +260,6 @@ export default function TrayPanelPage() {
         <Footer
           address={menu?.substrateAddress ?? null}
           accountLabel={menu?.accountLabel ?? null}
-          blockNumber={blockNumber}
-          isConnected={isConnected}
         />
       </div>
     </div>
@@ -582,21 +578,17 @@ function uploadRowKey(item: UploadFeedItem): string {
  *  Rust: email, or `@handle` for GitHub) with its SS58 underneath in small
  *  type, because a Drive user knows themselves by their email and has no use
  *  for a block height. An access-key account has no such identity, so it
- *  keeps the short address over the live chain block. */
+ *  shows its short address alone. */
 function Footer({
   address,
   accountLabel,
-  blockNumber,
-  isConnected,
 }: {
   address: string | null;
   accountLabel: string | null;
-  blockNumber: number | null;
-  isConnected: boolean;
 }) {
   // Click-to-copy the full address, like the sidebar's ProfileCard. The panel
   // has no Toaster (it's provider-free), so feedback is a brief inline "Copied!"
-  // swapped in for the block-number line.
+  // under the name.
   const [copied, setCopied] = useState(false);
   const handleCopyAddress = () => {
     if (!address) return;
@@ -660,13 +652,6 @@ function Footer({
                   kind="address"
                   className="font-geist text-[10px] font-medium leading-[14px] tracking-[-0.2px] text-drive-accent-link"
                 />
-              </span>
-            ) : isConnected && blockNumber !== null ? (
-              <span className="flex items-center gap-1">
-                <BoxSimple className="size-[13px] shrink-0 text-drive-text-muted" />
-                <span className="font-geist text-[10px] font-medium leading-[14px] tracking-[-0.2px] text-drive-accent-link">
-                  #&nbsp;{blockNumber}
-                </span>
               </span>
             ) : null}
           </div>

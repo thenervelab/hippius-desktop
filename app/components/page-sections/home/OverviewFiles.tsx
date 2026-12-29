@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
-import type { SortingState } from "@tanstack/react-table";
+import { useSessionSort } from "@/app/lib/drive/sessionSort";
 
 import { useShowQueuedFileInFolder } from "@/app/(pages)/useShowQueuedFileInFolder";
 import { FileSelectionProvider } from "@/app/contexts/FileSelectionContext";
@@ -59,7 +59,8 @@ const noMore = () => {};
 export default function OverviewFiles() {
   const { viewMode, handleViewModeChange } = useDriveViewMode();
   const [filters, setFilters] = useState<RecentFilesFilters>({});
-  const [sorting, setSorting] = useState<SortingState>([]);
+  // Kept for the session, so coming back to the Overview keeps its order.
+  const [sorting, setSorting] = useSessionSort("overview");
   const recent = useRecentFiles(filters, sorting);
 
   const change = useCallback(

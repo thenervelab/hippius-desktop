@@ -9,7 +9,6 @@ import {
   openCapturePrivacySettings,
   saveCaptureOptions,
   upgradeFromRecordingLimit,
-  type CaptureDestination,
   type CaptureDevice,
   type CaptureKind,
   type CaptureMode,
@@ -181,7 +180,6 @@ function OptionsMenu({
   menuRef,
   kind,
   options,
-  destination,
   showClicksAvailable,
   screenshotTimer,
   recordCountdown,
@@ -194,7 +192,6 @@ function OptionsMenu({
   className: string;
   kind: CaptureKind;
   options: CaptureOptions;
-  destination: CaptureDestination | null;
   showClicksAvailable: boolean;
   /** Whether this platform offers the screenshot timer (Rust's `screenshotTimer`). */
   screenshotTimer: boolean;
@@ -211,13 +208,9 @@ function OptionsMenu({
       aria-label="Capture options"
       className={`overflow-y-auto rounded-panel p-1.5 ${className}`}
     >
-      {/* Captures have a drive of their own; where it is changes in Hippius
-          (Settings, the Captures page), not per capture here. */}
-      <MenuHeading>Save to</MenuHeading>
-      <p data-testid="capture-save-to" className={`truncate px-2.5 py-1.5 text-[13px] ${GLASS_MUTED}`}>
-        {destination?.displayName ?? "Hippius Captures"}
-      </p>
-
+      {/* No "Save to" here: where captures go is chosen in Settings and
+          shown on the card after a capture, and a line that could not be
+          clicked read like a control. */}
       {kind === "screenshot" ? (
         screenshotTimer && (
           <>
@@ -684,7 +677,6 @@ interface Props {
   kind: CaptureKind;
   mode: CaptureMode;
   options: CaptureOptions;
-  destination: CaptureDestination | null;
   recordingAvailable: boolean;
   /** Why the Record modes are shown disabled (`disabledRecordingNote`); null shows them normally or not at all. */
   recordingNote?: string | null;
@@ -732,7 +724,7 @@ interface Props {
 }
 
 export default function CaptureBar(props: Props) {
-  const { kind, mode, options, destination, hint } = props;
+  const { kind, mode, options, hint } = props;
   const layout = props.layout ?? "overlay";
   const classes = barClasses(layout);
   // In the panel the bar's empty parts move the window, as its title bar would.
@@ -936,7 +928,6 @@ export default function CaptureBar(props: Props) {
               className={classes.optionsMenu}
               kind={kind}
               options={options}
-              destination={destination}
               showClicksAvailable={props.showClicksAvailable}
               screenshotTimer={props.screenshotTimer ?? true}
               recordCountdown={props.recordCountdown ?? true}

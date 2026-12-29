@@ -40,7 +40,7 @@ export const useRebootInstance = (options?: UseRebootInstanceOptions) => {
     try {
       await rebootVM(selectedInstance.id);
 
-      toast.success("Instance Rebooted Successfully");
+      toast.success("Instance rebooted");
       setOpenConfirmModal(false);
       setSelectedInstance(null);
 

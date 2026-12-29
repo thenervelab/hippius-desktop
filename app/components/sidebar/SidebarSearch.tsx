@@ -1,9 +1,11 @@
 import cn from "@/app/lib/utils/cn";
 import { Icons } from "@/components/ui";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useAtomValue } from "jotai";
 import { listen } from "@tauri-apps/api/event";
 import SearchShortcutHint from "./SearchShortcutHint";
 import { isOtherModalOpen } from "./isOtherModalOpen";
+import { opensSearchPalette } from "./searchShortcut";
 import SidebarSearchModal from "./SidebarSearchModal";
 import { useWalletAuth } from "@/app/lib/wallet-auth-context";
 import type { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
@@ -12,6 +14,7 @@ import { refuseUnclearDrive } from "@/app/lib/drive/unclearDrive";
 import { downloadFile } from "@/app/lib/utils/downloadFile";
 import { FileSelectionProvider } from "@/app/contexts/FileSelectionContext";
 import DeleteFileConfirmDialog from "@/app/components/page-sections/drive/DeleteFileConfirmDialog";
+import { routeSidebarAtom } from "@/components/shell/routeSidebar";
 
 /**
  * The top bar's search field. It opens the search palette
@@ -31,13 +34,17 @@ const SidebarSearch: React.FC = () => {
 
   const { polkadotAddress } = useWalletAuth();
 
-  // ⌘/Ctrl+F opens the palette from anywhere, except over another dialog or
-  // the file viewer: the palette would open behind them, take focus and eat
-  // the keys.
+  // ⌘/Ctrl+F opens the palette from anywhere, and ⌘/Ctrl+K from anywhere but
+  // Settings, where K is the settings search's (`SettingsSearchField`).
+  // Never over another dialog, a menu or the file viewer: the palette would
+  // open behind them, take focus and eat the keys.
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const onSettings = useAtomValue(routeSidebarAtom) === "settings";
+  const onSettingsRef = useRef(onSettings);
+  onSettingsRef.current = onSettings;
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key.toLowerCase() !== "f") return;
-      if (!event.ctrlKey && !event.metaKey) return;
+      if (!opensSearchPalette(event, onSettingsRef.current)) return;
       event.preventDefault();
       if (isOtherModalOpen(document)) return;
       setSearchOpen(true);
@@ -94,6 +101,7 @@ const SidebarSearch: React.FC = () => {
   return (
     <>
       <button
+        ref={triggerRef}
         type="button"
         aria-label="Search Files"
         title="Search all your drives"
@@ -107,8 +115,8 @@ const SidebarSearch: React.FC = () => {
         <span className="flex size-[18px] flex-shrink-0 items-center justify-center text-drive-text/30">
           <Icons.Search className="size-[18px]" />
         </span>
-        <span className="min-w-0 flex-1 truncate text-[16px] font-medium leading-[22px] tracking-[-0.32px] text-drive-text/30">
-          Search Files
+        <span className="min-w-0 flex-1 truncate text-[16px] font-medium leading-[22px] tracking-[-0.32px] text-drive-text-subtle">
+          Search files
         </span>
         <SearchShortcutHint className="gap-1 px-0 text-[16px] leading-5" />
       </button>
@@ -116,6 +124,7 @@ const SidebarSearch: React.FC = () => {
       {searchOpen && (
         <SidebarSearchModal
           onClose={() => setSearchOpen(false)}
+          returnFocusTo={triggerRef}
           accountId={polkadotAddress}
           onSelect={handleSelect}
         />

@@ -56,6 +56,11 @@ export interface OnboardingScreen {
   badges: OnboardingBadge[];
   heading: string;
   subtitle: string;
+  /**
+   * The subtitle for an access-key account, where `subtitle` describes
+   * something it does not have yet (an unlock password).
+   */
+  accessKeySubtitle?: string;
   featureLink: string;
   featureIcon: LucideIcon;
   /** One row of equal cells, so no pill is ever left alone on a line. */
@@ -100,7 +105,7 @@ export const ONBOARDING_SCREENS: OnboardingScreen[] = [
     badges: [{ text: "Sync" }],
     heading: "Pick a folder. It's backed up.",
     subtitle:
-      "Everything you put in your Hippius folder syncs to your drive and your other devices.",
+      "Everything in a folder you sync goes to your drive and your other devices.",
     featureLink: "Works like the folders you already use",
     featureIcon: Folder,
     pills: [
@@ -164,6 +169,9 @@ export const ONBOARDING_SCREENS: OnboardingScreen[] = [
     heading: "One password opens your files everywhere.",
     subtitle:
       "Your unlock password works on desktop, web and the mobile app. Keep it safe: we can't reset it for you.",
+    // An access-key account has no unlock password until it sets one.
+    accessKeySubtitle:
+      "Set one in Settings, under Security, and it works on desktop, web and the mobile app.",
     featureLink: "Same password on every device",
     featureIcon: KeyRound,
     pills: [

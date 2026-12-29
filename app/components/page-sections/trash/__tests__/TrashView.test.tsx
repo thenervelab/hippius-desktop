@@ -585,7 +585,7 @@ describe("TrashView", () => {
     it("starts names at the heading when no folder is listed: no chevron rail", async () => {
       renderView();
       await screen.findByText("report.pdf");
-      expect(screen.queryByRole("button", { name: /Expand folder|Collapse folder/ })).toBeNull();
+      expect(screen.queryByRole("button", { name: /^(Expand|Collapse) / })).toBeNull();
       expect((screen.getByRole("columnheader", { name: /Name/ }) as HTMLElement).style.paddingLeft).toBe("");
     });
 
@@ -593,7 +593,7 @@ describe("TrashView", () => {
       listing.items = [row(), row({ itemId: "i2", isFolder: true, name: "Trip", path: "Work/Trip", storedPath: "Work/Trip", parentPath: "Work", fileCount: 5 })];
       renderView();
       await screen.findByText("report.pdf");
-      expect(screen.getAllByRole("button", { name: "Expand folder" })).toHaveLength(1);
+      expect(screen.getAllByRole("button", { name: "Expand Trip" })).toHaveLength(1);
       expect((screen.getByRole("columnheader", { name: /Name/ }) as HTMLElement).style.paddingLeft).toBe("25px");
     });
   });
@@ -606,7 +606,7 @@ describe("TrashView", () => {
 
     it("opens in place to show what it holds, and closes again", async () => {
       renderView();
-      fireEvent.click(await screen.findByRole("button", { name: "Expand folder" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Expand Trip" }));
       expect(await screen.findByText("day1/a.jpg")).toBeTruthy();
       expect(screen.getByText("notes.txt")).toBeTruthy();
       expect(screen.getByText("3 more files")).toBeTruthy();
@@ -618,14 +618,14 @@ describe("TrashView", () => {
       });
       // Opening it selects nothing.
       expect(screen.queryByRole("toolbar", { name: "Selected items" })).toBeNull();
-      fireEvent.click(screen.getByRole("button", { name: "Collapse folder" }));
+      fireEvent.click(screen.getByRole("button", { name: "Collapse Trip" }));
       expect(screen.queryByText("day1/a.jpg")).toBeNull();
     });
 
     it("is restored as a whole from its own row while open", async () => {
       restoreAnswers = [[{ label: "hippius", itemId: "i1", status: "restored", error: null, path: "Work/Trip" }]];
       renderView();
-      fireEvent.click(await screen.findByRole("button", { name: "Expand folder" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Expand Trip" }));
       await screen.findByText("day1/a.jpg");
       await chooseFromMenu("Trip", "Restore");
       await waitFor(() => expect(commands()).toContain("restore_trash_items"));
@@ -636,7 +636,7 @@ describe("TrashView", () => {
     it("says when it is empty", async () => {
       itemFiles = { files: [], more: false };
       renderView();
-      fireEvent.click(await screen.findByRole("button", { name: "Expand folder" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Expand Trip" }));
       expect(await screen.findByText("This folder is empty.")).toBeTruthy();
     });
   });

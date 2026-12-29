@@ -104,7 +104,7 @@ describe("the menu's keys", () => {
 
 describe("where the menu goes", () => {
   it("names pages, and the main window maps them to its routes", () => {
-    expect(trayPageRoute("plans")).toBe("/drive-plans");
+    expect(trayPageRoute("plans")).toBe("/billing");
     expect(trayPageRoute("settings")).toBe("/settings");
     expect(trayPageRoute("support")).toBe("/support");
     expect(trayPageRoute("captures")).toBe("/captures");

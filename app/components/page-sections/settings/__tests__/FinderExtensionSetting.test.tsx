@@ -48,6 +48,15 @@ describe("FinderExtensionSetting", () => {
     });
   });
 
+  // Turning it off removes the sync badges too, so the row names both.
+  it("names everything the switch turns off", async () => {
+    state = "enabled";
+    render(<FinderExtensionSetting />);
+
+    expect(await screen.findByRole("switch", { name: "Finder integration" })).toBeInTheDocument();
+    expect(screen.getByText("Sync badges and right-click sharing.")).toBeInTheDocument();
+  });
+
   it("renders the switch on for an enabled extension", async () => {
     state = "enabled";
     render(<FinderExtensionSetting />);

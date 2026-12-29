@@ -1,6 +1,8 @@
 "use client";
 
+import { useCallback } from "react";
 import { useSyncEvents } from "@/lib/hooks/useSyncEvents";
+import { useWalletAuth } from "@/app/lib/wallet-auth-context";
 import { useSyncSnapshotListener } from "@/lib/hooks/useSyncSnapshot";
 import { useRemoteUploadFeedListener } from "@/app/lib/remote-upload/useRemoteUploadFeed";
 import { useDriveStatuses } from "@/lib/hooks/useDriveStatuses";
@@ -37,7 +39,9 @@ import { useSyncRecorder } from "@/lib/sync/syncEventRecorder";
  * Must be rendered within an authenticated layout.
  */
 export default function SyncEventLogger() {
-  useSyncEvents();
+  const { logout } = useWalletAuth();
+  const signInAgain = useCallback(() => void logout("/login"), [logout]);
+  useSyncEvents({ onSignInAgain: signInAgain });
   useUploadProcessing();
   useSyncSnapshotListener();
   // Uploads into folders this device does not sync happen outside the

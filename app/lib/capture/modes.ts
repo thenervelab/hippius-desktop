@@ -24,8 +24,12 @@ export function modeLabel(kind: CaptureKind, mode: CaptureMode): string {
   return `${kind === "recording" ? "Record" : "Capture"} ${OBJECT[mode]}`;
 }
 
-/** The order the Capture menu lists modes in (the bar keeps macOS's order). */
-export const MENU_MODES: readonly CaptureMode[] = ["area", "window", "screen"];
+/**
+ * The one order every surface lists modes in, the menus and the bar alike,
+ * so a mode sits in the same place wherever it is picked. Area leads: it is
+ * the mode people pick most.
+ */
+export const MODE_ORDER: readonly CaptureMode[] = ["area", "window", "screen"];
 
 /**
  * The modes each kind may offer on this platform, as Rust reports them in
@@ -39,12 +43,12 @@ export function supportedModesOf(answer: Partial<Pick<CaptureSurfaces, "modes">>
 }
 
 /**
- * The modes a menu offers for `kind`, in {@link MENU_MODES} order: those Rust
+ * The modes a menu offers for `kind`, in {@link MODE_ORDER}: those Rust
  * says this platform supports, or all three before its answer has arrived.
  */
 export function offeredModes(kind: CaptureKind, supported: SupportedModes | null): CaptureMode[] {
   const allowed = supported?.[kind];
-  return allowed ? MENU_MODES.filter((m) => allowed.includes(m)) : [...MENU_MODES];
+  return allowed ? MODE_ORDER.filter((m) => allowed.includes(m)) : [...MODE_ORDER];
 }
 
 /**

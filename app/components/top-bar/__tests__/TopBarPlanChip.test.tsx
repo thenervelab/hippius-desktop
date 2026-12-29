@@ -17,9 +17,13 @@ vi.mock("@/app/lib/hooks/api/useStorageOverview", () => ({
   useStorageOverview: () => query,
 }));
 
+const nav = vi.hoisted(() => ({ pathname: "/" }));
+vi.mock("next/navigation", () => ({ usePathname: () => nav.pathname }));
+
 import TopBarPlanChip from "../TopBarPlanChip";
 
 beforeEach(() => {
+  nav.pathname = "/";
   query.data = overviewFixture();
   query.isLoading = false;
   query.isError = false;
@@ -49,6 +53,14 @@ describe("TopBarPlanChip", () => {
     query.data = overviewFixture({ planAction: "top-up-credits" });
     render(<TopBarPlanChip />);
     expect(screen.getByRole("link", { name: "Top up" })).toHaveAttribute("href", "/billing");
+  });
+
+  it("offers nothing on Storage & Plan itself, where the button would link to the same page", () => {
+    nav.pathname = "/billing";
+    query.data = overviewFixture({ planAction: "upgrade" });
+    render(<TopBarPlanChip />);
+    expect(chip()).toHaveTextContent("Plus");
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
   });
 
   it("says there is no plan when there is none, and nothing when it could not be read", () => {

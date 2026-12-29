@@ -26,6 +26,13 @@ export const TOP_BAR_ICON_BUTTON_CLASS = cn(
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-50 focus-visible:ring-offset-2",
 );
 
+/**
+ * The chip while the page it leads to is open (the bell on Notifications,
+ * the "?" on Help): the hover fill, held, so the top bar shows where you
+ * are on the pages the sidebar does not list.
+ */
+export const TOP_BAR_ICON_BUTTON_CURRENT_CLASS = "bg-[rgba(0,0,0,0.12)] dark:bg-white/15";
+
 /** The glyph inside that chip: 14px, the bell's grey. */
 export const TOP_BAR_ICON_CLASS =
   "size-3.5 text-grey-10 opacity-40 dark:text-grey-light-100 dark:opacity-70";

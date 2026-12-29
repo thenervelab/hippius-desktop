@@ -50,7 +50,7 @@ const ReferralLinkHeader: React.FC<ReferralLinkHeaderProps> = ({
   const handleCopy = useCallback(() => {
     if (!referralUrl) return;
     navigator.clipboard.writeText(referralUrl);
-    toast.success("Referral link copied to clipboard!");
+    toast.success("Referral link copied");
   }, [referralUrl]);
 
   // External URLs must be opened via Tauri's opener plugin —

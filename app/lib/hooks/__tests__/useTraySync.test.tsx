@@ -25,6 +25,7 @@ const mocks = vi.hoisted(() => {
   const trayNewCalls: TrayNewOpts[] = [];
   const trayCloseCalls: number[] = [];
   const setIconCalls: string[] = [];
+  const setTooltipCalls: string[] = [];
   const invokeCmds: string[] = [];
   const invokeCalls: { cmd: string; args: unknown }[] = [];
   const setMenuCalls: { items?: { text: string }[] }[] = [];
@@ -44,6 +45,10 @@ const mocks = vi.hoisted(() => {
     overallPercent: 33,
     progressBytes: 100,
     startedAt: 1000,
+    actualTotal: 3,
+    syncedCount: 1,
+    deletedCount: 0,
+    widgetVisible: true,
   };
 
   class MockMenuItem {
@@ -100,6 +105,9 @@ const mocks = vi.hoisted(() => {
       }
       setIconCalls.push(p);
     }
+    async setTooltip(t: string) {
+      setTooltipCalls.push(t);
+    }
     async close() {
       trayCloseCalls.push(Date.now());
       MockTrayIcon.current = null;
@@ -117,6 +125,7 @@ const mocks = vi.hoisted(() => {
     trayNewCalls,
     trayCloseCalls,
     setIconCalls,
+    setTooltipCalls,
     invokeCmds,
     invokeCalls,
     setMenuCalls,
@@ -189,6 +198,7 @@ async function mountTray(
   mocks.trayNewCalls.length = 0;
   mocks.trayCloseCalls.length = 0;
   mocks.setIconCalls.length = 0;
+  mocks.setTooltipCalls.length = 0;
   mocks.invokeCmds.length = 0;
   mocks.invokeCalls.length = 0;
   mocks.setMenuCalls.length = 0;
@@ -267,6 +277,43 @@ describe("useTrayInit — tray creation", () => {
     expect(mocks.setIconCalls.some((p) => p.includes("Syncing"))).toBe(true);
   });
 
+  it("says the sync state in the icon's tooltip", async () => {
+    await mountTray();
+    // The seeded snapshot: 3 planned, 1 done.
+    await waitFor(() =>
+      expect(mocks.setTooltipCalls).toContain("Hippius Drive: syncing 2 files"),
+    );
+    await waitFor(() => expect(mocks.getSnapshotListener()).toBeTruthy());
+
+    mocks.getSnapshotListener()!({ payload: { ...mocks.SYNCING_SNAPSHOT } });
+    mocks.getSnapshotListener()!({
+      payload: {
+        files: [],
+        widgetState: "idle",
+        effectiveInProgress: false,
+        totalFiles: 0,
+        completedFiles: 0,
+        failedFiles: 0,
+        overallPercent: 0,
+        progressBytes: 0,
+        startedAt: null,
+        actualTotal: 0,
+        syncedCount: 0,
+        deletedCount: 0,
+        widgetVisible: false,
+      },
+    });
+    await waitFor(() =>
+      expect(mocks.setTooltipCalls[mocks.setTooltipCalls.length - 1]).toBe(
+        "Hippius Drive: up to date",
+      ),
+    );
+    // The same words are not written twice in a row.
+    expect(
+      mocks.setTooltipCalls.filter((t) => t === "Hippius Drive: syncing 2 files"),
+    ).toHaveLength(1);
+  });
+
   it("repaints the icon when a completed snapshot is pushed", async () => {
     await mountTray();
     await waitFor(() => expect(mocks.getSnapshotListener()).toBeTruthy());
@@ -308,6 +355,12 @@ describe("useTrayInit: after a recording's mark", () => {
     mocks.getReleasedListener()!({ payload: null });
     await waitFor(() => expect(mocks.setIconCalls.length).toBe(before + 1));
     expect(mocks.setIconCalls[mocks.setIconCalls.length - 1]).toContain("Syncing");
+    // Rust put the app's name in the tooltip; the state goes back too.
+    await waitFor(() =>
+      expect(
+        mocks.setTooltipCalls.filter((t) => t === "Hippius Drive: syncing 2 files"),
+      ).toHaveLength(2),
+    );
     // macOS and Windows keep their menu through a recording.
     expect(mocks.setMenuCalls.length).toBe(0);
   });
@@ -451,6 +504,8 @@ describe("useTrayInit — Linux context menu", () => {
 
     const texts = (mocks.trayNewCalls[0].menu?.items ?? []).map((i) => i.text);
     expect(texts[0]).toBe("Open Hippius Drive");
+    // One way to open the window, not two.
+    expect(texts).not.toContain("Open Drive");
     // On Linux the menu shows on left-click.
     expect(
       (mocks.trayNewCalls[0] as { showMenuOnLeftClick?: boolean })
