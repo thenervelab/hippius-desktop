@@ -166,6 +166,21 @@ describe("TrashView", () => {
     await waitFor(() => expect(commands()).toContain("restore_trash_items"));
   });
 
+  // A call that fails outright says what could not be done, not "Something went wrong".
+  it("says it couldn't restore when the restore call fails outright", async () => {
+    restoreGate = Promise.reject({ kind: "Other", message: "boom" });
+    restoreGate.catch(() => {});
+    try {
+      renderView();
+      fireEvent.click(await screen.findByRole("button", { name: "Restore report.pdf" }));
+      await waitFor(() =>
+        expect(toast.error).toHaveBeenCalledWith("Couldn't restore it. Try again.", expect.objectContaining({ id: "t" })),
+      );
+    } finally {
+      restoreGate = null;
+    }
+  });
+
   it("offers no Delete forever button where only an owner or manager can delete", async () => {
     listing.items = [row({ canDeleteForever: false, shared: true })];
     renderView();

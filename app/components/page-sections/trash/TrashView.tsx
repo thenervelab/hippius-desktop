@@ -67,6 +67,21 @@ const ALL_DRIVES = "__all__";
 
 export const TRASH_TITLE = "Trash";
 
+/** What a Trash call that failed outright could not do, said per action. */
+function failedMessage(action: TrashProgress["action"], count: number): string {
+  const them = count === 1 ? "it" : "them";
+  switch (action) {
+    case "restore":
+      return `Couldn't restore ${them}. Try again.`;
+    case "empty":
+      return "Couldn't empty Trash. Try again.";
+    case "trash":
+      return `Couldn't move ${them} to Trash. Try again.`;
+    default:
+      return `Couldn't delete ${them}. Try again.`;
+  }
+}
+
 /**
  * Drive Trash: every item deleted from this account's drives and the drives
  * shared with it. The server deletes each one forever after the retention
@@ -187,7 +202,7 @@ export default function TrashView() {
       try {
         return { result: await run(jobId), toastId };
       } catch (err) {
-        toast.error("Something went wrong", { id: toastId, description: errorMessage(err) });
+        toast.error(failedMessage(action, count), { id: toastId, description: errorMessage(err) });
         throw err;
       } finally {
         stop?.();

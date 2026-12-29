@@ -89,7 +89,7 @@ export function failureMessage(rec: FileFailureRecord): string {
       // `FileFailureKindPayload::Gone::display_reason()`. A local file that
       // left disk between plan and open — not a connection fault, not a
       // missing server object.
-      return "File disappeared before upload. Retrying soon.";
+      return "The file was moved or deleted before it uploaded.";
     case "undecryptable":
       // Must read identically to Rust's `UNDECRYPTABLE_DISPLAY_REASON`.
       // Deliberately NOT "will retry": hcfs quarantines the file after two

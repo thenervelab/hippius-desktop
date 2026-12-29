@@ -149,7 +149,7 @@ export function useSharedLinkActions(folderData: FolderShareSummary[] | undefine
 
   const onCopy = async (url: string | null) => {
     if (!url) {
-      toast.error("This link's key isn't on this computer. Copy it on the device that made it.");
+      toast.error("This link was made on another computer. Copy it there.");
       return;
     }
     try {

@@ -57,7 +57,7 @@ interface SidebarSearchModalProps {
   onSelect: (file: FormattedUserFile, list: FormattedUserFile[]) => void;
   /**
    * Where focus goes on close when nothing in the page had it before the
-   * palette opened (it was opened by a shortcut): the Search Files field.
+   * palette opened (it was opened by a shortcut): the Search files field.
    */
   returnFocusTo?: RefObject<HTMLElement | null>;
 }
@@ -210,7 +210,7 @@ const SidebarSearchModal: FC<SidebarSearchModalProps> = ({
   }, [onClose]);
 
   // Closing gives focus back to what had it before the palette opened, or
-  // to the Search Files field, never to the page's body. Mount-only: the
+  // to the Search files field, never to the page's body. Mount-only: the
   // effect above re-runs whenever its `onClose` changes.
   useEffect(() => {
     const previous = openedFrom;
@@ -321,12 +321,12 @@ const SidebarSearchModal: FC<SidebarSearchModalProps> = ({
             onChange={(event) => setValue(event.target.value)}
             onKeyDown={handleInputKeyDown}
             role="combobox"
-            aria-label="Search Files"
+            aria-label="Search files"
             aria-autocomplete="list"
             aria-expanded={visibleFiles.length > 0}
             aria-controls={listId}
             aria-activedescendant={visibleFiles.length > 0 ? optionId(clampedActive) : undefined}
-            placeholder="Search Files"
+            placeholder="Search files"
             autoComplete="off"
             spellCheck={false}
             className="min-w-0 flex-1 border-0 bg-transparent p-0 outline-none text-[15px] leading-6 font-medium text-drive-text placeholder:text-drive-text-subtle"

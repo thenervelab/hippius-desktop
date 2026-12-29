@@ -1869,7 +1869,7 @@ const QUOTA_DENIED_DISPLAY_REASON: &str = "Storage full. Upgrade your plan or fr
 
 /// User-facing copy for a local file that vanished between plan and open.
 /// The next cycle's plan will not include it. Do not blame the connection.
-const GONE_DISPLAY_REASON: &str = "File disappeared before upload. Retrying soon.";
+const GONE_DISPLAY_REASON: &str = "The file was moved or deleted before it uploaded.";
 
 /// User-facing copy for a ciphertext this device's key cannot open.
 ///

@@ -24,9 +24,9 @@ export function deleteDriveCopy(trashEnabled: boolean): DeleteDriveCopy {
     };
   }
   return {
-    title: "Delete Folder from Server",
-    lead: "This will permanently delete all files for ",
-    tail: " from the server. This action cannot be undone.",
+    title: "Delete folder from Hippius Drive?",
+    lead: "Every file in ",
+    tail: " is deleted from Hippius Drive for good. This can't be undone.",
     button: "Delete forever",
   };
 }

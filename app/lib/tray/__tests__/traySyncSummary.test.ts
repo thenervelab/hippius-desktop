@@ -103,7 +103,7 @@ describe("getTraySyncSummary", () => {
         effectiveCompleted: true,
         widgetVisible: true,
         files: [
-          errorFile("vanished.tmp", "File disappeared before upload. Retrying soon."),
+          errorFile("vanished.tmp", "The file was moved or deleted before it uploaded."),
         ],
       }),
     );
