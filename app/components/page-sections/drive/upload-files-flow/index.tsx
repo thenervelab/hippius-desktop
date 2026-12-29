@@ -234,7 +234,7 @@ const UploadFilesFlow: FC<UploadFilesFlowProps> = (props) => {
     if (!isFolder || !files.length) return;
 
     if (!polkadotAddress) {
-      toast.error("Wallet not connected. Please connect your wallet.");
+      toast.error("Sign in to upload.");
       return;
     }
 

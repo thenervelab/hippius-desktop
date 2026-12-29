@@ -41,21 +41,23 @@ describe("the sidebar footer", () => {
     expect(version.className).toContain("truncate");
   });
 
-  // The rail has no room for the words: the lock stays, the words are
-  // still read out and shown beside it on hover.
-  it("keeps only the lock on the rail, still named", async () => {
+  // The rail has no room for the words: the lock stays and the words are
+  // still read out, but no tooltip: the rail shows names, never tooltips.
+  it("keeps only the lock on the rail, still named, with no tooltip", async () => {
     render(<SidebarFooter collapsed />);
     const e2e = screen.getByText("End-to-end encrypted");
     expect(e2e).toHaveClass("sr-only");
     expect(e2e.closest("p")?.querySelector("svg")).not.toBeNull();
     fireEvent.pointerMove(e2e.closest("p")!);
-    expect(await screen.findByRole("tooltip")).toHaveTextContent("End-to-end encrypted");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByRole("tooltip")).toBeNull();
   });
 
-  // The account menu keeps Check for updates, without the number beside it.
-  it("leaves the number out of the account menu", () => {
+  // Updates live in Settings, Updates, with the version; the account menu
+  // carries neither.
+  it("leaves the number and the updater out of the account menu", () => {
     const menu = readFileSync(join(process.cwd(), "app/components/dashboard-title-wrapper/ProfileCard.tsx"), "utf8");
-    expect(menu).toContain("Check for updates");
+    expect(menu).not.toContain("Check for updates");
     expect(menu).not.toContain("<AppVersion");
   });
 });

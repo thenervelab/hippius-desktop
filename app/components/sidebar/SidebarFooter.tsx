@@ -5,7 +5,6 @@ import { Lock } from "lucide-react";
 import cn from "@/app/lib/utils/cn";
 import AppVersion from "@/components/ui/AppVersion";
 import ProfileCard from "@/components/dashboard-title-wrapper/ProfileCard";
-import CustomTooltip2 from "@/components/ui/CustomTooltip2";
 
 interface SidebarFooterProps {
   collapsed: boolean;
@@ -38,13 +37,12 @@ const SidebarFooter: React.FC<SidebarFooterProps> = ({ collapsed }) => {
     >
       <ProfileCard collapsed={collapsed} />
       {collapsed ? (
-        // The lock alone, its words read out and shown beside it on hover.
-        <CustomTooltip2 tooltipContent={E2E_LINE} side="right">
-          <p className="flex h-4 items-center text-drive-text-subtle">
-            <Lock aria-hidden className="size-3 shrink-0" strokeWidth={2} />
-            <span className="sr-only">{E2E_LINE}</span>
-          </p>
-        </CustomTooltip2>
+        // The lock alone, its words read out. No hover tooltip: the rail
+        // shows names, never tooltips, and the open sidebar spells it out.
+        <p className="flex h-4 items-center text-drive-text-subtle">
+          <Lock aria-hidden className="size-3 shrink-0" strokeWidth={2} />
+          <span className="sr-only">{E2E_LINE}</span>
+        </p>
       ) : (
         <>
           {/* One muted line: the promise on the left, the build on the right.

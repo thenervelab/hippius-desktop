@@ -544,7 +544,8 @@ describe("the drag overlay", () => {
     onView({ destination: { kind: "local", label: "Photos" }, name: "Photos" });
     await mount();
     await dragIn(["/a.png"]);
-    expect(screen.getByTestId("os-drop-overlay")).toHaveTextContent("Photos");
+    // One line, in the pill: where the drop goes.
+    expect(screen.getByTestId("os-drop-overlay")).toHaveTextContent(/^Drop to upload to Photos$/);
     await act(async () => drag.handler?.({ payload: { type: "leave" } }));
     expect(screen.queryByTestId("os-drop-overlay")).not.toBeInTheDocument();
   });

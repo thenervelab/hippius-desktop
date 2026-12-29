@@ -181,17 +181,6 @@ pub async fn login_with_mnemonic(
     })
 }
 
-/// Validates whether the given string is a valid BIP-39 mnemonic.
-///
-/// The input is zeroized after validation to prevent the mnemonic
-/// from lingering in freed heap memory.
-#[tauri::command]
-pub fn validate_mnemonic(mnemonic: String) -> bool {
-    let mnemonic = zeroize::Zeroizing::new(mnemonic);
-    // Same rule as `login_with_mnemonic`, so a phrase this accepts logs in.
-    crate::auth::mnemonic::canonical_phrase(&mnemonic).is_ok()
-}
-
 /// Generates a new 12-word BIP-39 mnemonic.
 ///
 /// Returns a [`zeroize::Zeroizing<String>`] so callers benefit from automatic
@@ -199,36 +188,4 @@ pub fn validate_mnemonic(mnemonic: String) -> bool {
 /// memory after use.
 pub fn generate_mnemonic_internal() -> Result<zeroize::Zeroizing<String>, AppError> {
     crate::auth::mnemonic::generate()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::validate_mnemonic;
-
-    /// A well-known 12-word BIP-39 mnemonic (test vector from the BIP-39 spec).
-    const VALID_MNEMONIC: &str = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
-
-    #[test]
-    fn validate_mnemonic_accepts_valid_12_word() {
-        assert!(
-            validate_mnemonic(VALID_MNEMONIC.to_string()),
-            "Expected a valid 12-word BIP-39 mnemonic to be accepted"
-        );
-    }
-
-    /// Spacing and capitals do not make a valid phrase invalid, so what this
-    /// accepts is what `login_with_mnemonic` logs in with.
-    #[test]
-    fn validate_mnemonic_accepts_messy_spacing_and_case() {
-        assert!(validate_mnemonic(format!("  {}\n", VALID_MNEMONIC.replace(' ', "  "))));
-        assert!(validate_mnemonic(VALID_MNEMONIC.to_uppercase()));
-    }
-
-    #[test]
-    fn validate_mnemonic_rejects_garbage() {
-        assert!(
-            !validate_mnemonic("this is not a valid mnemonic at all xyzzy".to_string()),
-            "Expected a garbage string to be rejected"
-        );
-    }
 }

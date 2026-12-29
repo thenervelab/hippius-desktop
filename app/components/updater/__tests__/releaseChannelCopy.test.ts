@@ -139,17 +139,14 @@ describe("wiring", () => {
     );
   });
 
-  it("offers the item in the address menu", () => {
-    const card = read(
-      "app",
-      "components",
-      "dashboard-title-wrapper",
-      "ProfileCard.tsx",
-    );
-
-    expect(card).toContain("openChannelDialog");
-    // Hidden on the internal lane, which cannot switch in either direction.
-    expect(card).toContain('channel !== "staging"');
+  // The switch is an app setting: it lives in Settings, Updates, and the
+  // account menu no longer carries it.
+  it("offers the switch in Settings, Updates", () => {
+    const settings = read("app", "components", "page-sections", "settings", "ReleaseChannelSettings.tsx");
+    expect(settings).toContain("openChannelDialog");
+    // Disabled on the internal lane, which cannot switch in either direction.
+    expect(settings).toContain('current !== "staging"');
+    expect(read("app", "components", "dashboard-title-wrapper", "ProfileCard.tsx")).not.toContain("openChannelDialog");
   });
 
   it("does not open GitHub Releases when the epoch guard blocked the switch", () => {

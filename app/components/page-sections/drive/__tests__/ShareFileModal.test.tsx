@@ -959,7 +959,7 @@ describe("ShareFileModal", () => {
     render(withProvider(<ShareFileModal />, { name: "doc.pdf", actualFileName: "doc.pdf", label: "Drive" }));
     confirmChooser();
     await screen.findByDisplayValue(/tok-auto/);
-    expect(await screen.findByText("Link copied to clipboard")).toHaveAttribute("role", "status");
+    expect(await screen.findByText("Link copied")).toHaveAttribute("role", "status");
     expect(screen.getByRole("button", { name: "Copy link" })).toHaveAttribute("title", "Copied!");
     expect(toast.success).not.toHaveBeenCalled();
   });
