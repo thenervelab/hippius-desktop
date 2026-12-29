@@ -200,7 +200,7 @@ describe("AccountRecoveryDialog — Signup branch after a refused seal", () => {
   });
 });
 
-describe("AccountRecoveryDialog — the seed, once, after the first password", () => {
+describe("AccountRecoveryDialog: the seed, once, after the first password", () => {
   const PHRASE = "alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima";
 
   beforeEach(() => {
