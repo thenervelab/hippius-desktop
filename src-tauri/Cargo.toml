@@ -2,7 +2,8 @@
 name = "Hippius"
 version = "0.7.0-dev.1"
 description = "Hippius Desktop App"
-authors = ["you"]
+# The Linux .deb's Maintainer field is read from here.
+authors = ["Hippius"]
 edition = "2024"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
