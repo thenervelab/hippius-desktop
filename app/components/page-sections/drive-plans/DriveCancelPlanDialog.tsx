@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import Dialog from "@/components/ui/Dialog";
 import { NO_PLAN_RETENTION_DAYS } from "@/components/page-sections/drive/service-status/driveStatusBannerState";
 import { drivePlanLabel, formatPlanPrice, formatPlanStorage, type DrivePlan } from "@/lib/types/drive-plans";
+import { trimSizeZeros } from "@/lib/utils/trimSizeZeros";
 
 export interface DriveCancelPlanDialogProps {
   open: boolean;
@@ -16,8 +17,14 @@ export interface DriveCancelPlanDialogProps {
   endsOn: string | null;
   /** What the account falls back to; null when it has no free tier. */
   freePlan: DrivePlan | null;
-  /** Bytes stored, null while unknown. */
+  /** Bytes stored, null while unknown. Decides whether the warning shows. */
   usedBytes: number | null;
+  /**
+   * The same amount as the sidebar's storage card words it (Rust's
+   * `usedDisplay`, decimal units), so this dialog and the card never quote
+   * one account two numbers. Null while unknown.
+   */
+  usedDisplay: string | null;
   /** The smallest paid plan that holds what is stored, when Free does not. */
   fitPlan: DrivePlan | null;
   /** The plan can own shared drives and Free cannot. */
@@ -48,6 +55,7 @@ const DriveCancelPlanDialog: FC<DriveCancelPlanDialogProps> = ({
   endsOn,
   freePlan,
   usedBytes,
+  usedDisplay,
   fitPlan,
   losesSharedDrives,
   busy,
@@ -107,7 +115,11 @@ const DriveCancelPlanDialog: FC<DriveCancelPlanDialogProps> = ({
             <div className="flex min-w-0 flex-col gap-1">
               {freePlan && freeSize && typeof usedBytes === "number" ? (
                 <>
-                  <p className="font-medium">{`You store ${formatPlanStorage(usedBytes)}. ${drivePlanLabel(freePlan)} has ${freeSize}.`}</p>
+                  <p className="font-medium">
+                    {usedDisplay
+                      ? `You store ${trimSizeZeros(usedDisplay)}. ${drivePlanLabel(freePlan)} has ${freeSize}.`
+                      : `${drivePlanLabel(freePlan)} has ${freeSize}.`}
+                  </p>
                   <p>{`${endsOn ? `From ${endsOn}, uploads` : "Uploads"} pause until you're under ${freeSize}.`}</p>
                   <p>
                     {fitPlan

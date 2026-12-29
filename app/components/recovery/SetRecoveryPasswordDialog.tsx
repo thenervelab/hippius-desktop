@@ -51,9 +51,8 @@ const SetRecoveryPasswordDialog: React.FC<Props> = ({
     setSubmitting(true);
     try {
       await sealAndUploadMnemonic(password);
-      toast.success(
-        "Unlock password set. You can now access your files on other devices and Console."
-      );
+      // The web is drive.hippius.com, the Settings row's own words.
+      toast.success("Unlock password set. Your files now open on the web and on other computers.");
       reset();
       onOpenChange(false);
       onSuccess?.();

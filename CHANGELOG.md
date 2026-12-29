@@ -93,6 +93,10 @@ When you resolve a conflict in this file, check that no entry was dropped.
 
 ### Fixed
 
+- **Cancelling a plan quotes the same storage figure as the sidebar.** The cancel dialog said "You store 197.44 GB" while the sidebar said 212 GB for the same files; both now say 212 GB.
+- **No "plan cancelled" banner while you have a plan.** After you subscribe again, or while a plan set to end is still running, My Drive no longer says your plan has been cancelled.
+- **Top up on the "Account balance too low" banner opens Storage & Plan in the app** instead of the browser.
+- Setting an unlock password now says your files open on the web and on other computers, instead of naming the old Hippius Console.
 - **Your Account Balance is never shown higher than it is.** Balances are now cut down to the cent instead of rounded, so $9.999 shows as $9.99, the same figure Drive on the web shows.
 - **A recording link you already copied keeps working when the server is slow to finish it.** Once the whole recording is uploaded, Hippius Drive keeps trying to finish the link in the background, even after a restart, instead of turning it off. You are told only if it really can't be finished.
 - **A move no longer hangs when you leave the folder.** If you went to another page while a move was asking about a name that is taken or a shared folder, the "Moving" message stayed for good; the move now ends without moving those items. A video you made fullscreen no longer leaves the window fullscreen when you go to the next file or close it, and a video card that cannot show a frame shows its icon instead of loading forever.

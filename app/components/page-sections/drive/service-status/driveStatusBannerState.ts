@@ -173,7 +173,13 @@ export function getDriveStatusBanner(
     };
   }
 
-  if (state === "canceled") {
+  // Not while the account has a paid plan: the services status still says
+  // "canceled" for the old plan after a new one is bought (or until a plan
+  // set to end runs out), and telling someone who is subscribed that their
+  // plan is cancelled is wrong. An account left with no storage at all got
+  // the no-plan banner above, with its deletion deadline. Drive web does
+  // the same.
+  if (state === "canceled" && capacitySource !== "subscription") {
     return {
       tone: "warning",
       title: "Your Drive plan has been cancelled",
