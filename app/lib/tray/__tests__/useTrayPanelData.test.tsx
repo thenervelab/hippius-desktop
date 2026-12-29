@@ -24,6 +24,8 @@ let menuPending: Promise<unknown> | null = null;
 
 let updateSeed: string | null = null;
 
+let syncStateSeed: unknown = null;
+
 let capturesResult: unknown = { label: null, files: [] };
 
 // Answers for the polled lists; an Error makes the call fail.
@@ -54,6 +56,8 @@ vi.mock("@tauri-apps/api/core", () => ({
         return Promise.resolve(chatUnreadSeed);
       case "update_available_version":
         return Promise.resolve(updateSeed);
+      case "get_sync_state":
+        return Promise.resolve(syncStateSeed);
       default:
         return Promise.resolve(undefined);
     }
@@ -264,7 +268,7 @@ describe("useTrayPanelData captures", () => {
 // progress, direct uploads) are listened to only while it is on screen, and
 // re-read when it opens. The chain block is not listened to at all.
 describe("useTrayPanelData live feeds follow visibility", () => {
-  const LIVE = ["sync_progress_snapshot", "remote_upload_progress"];
+  const LIVE = ["sync_progress_snapshot", "remote_upload_progress", "sync_state_changed"];
 
   beforeEach(() => {
     eventHandlers.clear();
@@ -334,6 +338,24 @@ describe("useTrayPanelData live feeds follow visibility", () => {
     act(() => focusHandler?.({ payload: true }));
     await waitFor(() => expect(eventHandlers.has("remote_upload_progress")).toBe(true));
     expect(result.current.snapshot.files.map((f) => f.path)).not.toContain("Captures/clip.mov");
+  });
+
+  it("reads Rust's sync state when shown and follows its changes", async () => {
+    syncStateSeed = { state: { kind: "paused" }, lastSyncedAt: null, folders: [] };
+    const { result } = renderHook(() => useTrayPanelData(flags.capture));
+    await waitFor(() => expect(focusHandler).not.toBeNull());
+    expect(result.current.syncState).toBeNull();
+
+    act(() => focusHandler?.({ payload: true }));
+    await waitFor(() => expect(result.current.syncState?.state).toEqual({ kind: "paused" }));
+
+    act(() => {
+      eventHandlers.get("sync_state_changed")?.({
+        payload: { state: { kind: "failed", files: 2 }, lastSyncedAt: 5, folders: [] },
+      });
+    });
+    expect(result.current.syncState?.state).toEqual({ kind: "failed", files: 2 });
+    syncStateSeed = null;
   });
 
   it("shows the update Rust found when it opens", async () => {

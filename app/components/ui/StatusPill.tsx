@@ -4,20 +4,30 @@ export type StatusPillState =
   | { kind: "progress"; percent: number }
   | { kind: "pending" }
   | { kind: "synced" }
+  | { kind: "active" }
   | { kind: "error" };
 
+type SettledKind = "pending" | "synced" | "active" | "error";
+
 /** The dot each settled state draws: a solid centre on a pale ring. */
-const DOT: Record<"pending" | "synced" | "error", { ring: string; core: string; label: string }> = {
+const DOT: Record<SettledKind, { ring: string; core: string; label: string }> = {
   pending: { ring: "color-mix(in srgb, #feb101 22%, transparent)", core: "#feb101", label: "Pending" },
   synced: { ring: "color-mix(in srgb, #04c870 20%, transparent)", core: "#04c870", label: "Synced" },
+  active: { ring: "color-mix(in srgb, var(--drive-accent) 20%, transparent)", core: "var(--drive-accent)", label: "Syncing" },
   error: { ring: "color-mix(in srgb, #ff6d61 20%, transparent)", core: "#ff6d61", label: "Error" },
 };
 
-/** The same three states where the pill itself takes their colour (a drive's). */
-const TINT: Record<"pending" | "synced" | "error", string> = {
-  pending: "bg-[#fbecd0] text-[#e89702] dark:bg-drive-warning/15 dark:text-drive-warning",
-  synced: "bg-[#d7ebe2] text-[#04c870] dark:bg-drive-success/15 dark:text-drive-success",
-  error: "bg-[#fbdedb] text-[#fb4337] dark:bg-drive-danger-solid/15 dark:text-drive-danger",
+/**
+ * The same states where the pill itself takes their colour (a drive's).
+ * The words are a darker shade of the tint, so the 10px text keeps at least
+ * 4.5:1 against its own fill (WCAG AA) in light: 5.3 green, 5.5 amber, 6.2
+ * blue, 5.2 red. Dark already passes with the theme's tokens (5.4 to 6.1).
+ */
+const TINT: Record<SettledKind, string> = {
+  pending: "bg-[#fbecd0] text-[#875400] dark:bg-drive-warning/15 dark:text-drive-warning",
+  synced: "bg-[#d7ebe2] text-[#036b3c] dark:bg-drive-success/15 dark:text-drive-success",
+  active: "bg-drive-accent/10 text-drive-accent-deep dark:bg-drive-accent/10 dark:text-drive-accent-deep",
+  error: "bg-[#fbdedb] text-[#b42318] dark:bg-drive-danger-solid/15 dark:text-drive-danger",
 };
 
 /**

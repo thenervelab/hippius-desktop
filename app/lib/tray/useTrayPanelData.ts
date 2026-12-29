@@ -14,6 +14,7 @@ import {
 import { useRetainedCompletedUploads } from "@/app/lib/upload-feed/useRetainedCompletedUploads";
 import { storedUnclearDrives, withClearDrives } from "@/app/lib/drive/unclearDrive";
 import { singleFlight } from "@/app/lib/utils/singleFlight";
+import { SYNC_STATE_CHANGED, type SyncStateReport } from "@/app/lib/sync/syncState";
 import {
   applyRemoteUpload,
   mergeRemoteUploads,
@@ -92,6 +93,9 @@ export function useTrayPanelData(capturesEnabled: boolean) {
   // Rust decides them (the capture folder; `get_recent_captures`).
   const [recentCaptures, setRecentCaptures] = useState<RecentCaptures>(NO_CAPTURES);
   const [snapshot, setSnapshot] = useState<SyncSnapshot>(EMPTY_SNAPSHOT);
+  // Rust's one sync state (`get_sync_state`, `sync_state_changed`): what the
+  // sync line says. Followed only while shown, like the snapshot.
+  const [syncState, setSyncState] = useState<SyncStateReport | null>(null);
   // Uploads that go straight to the server (a capture, a file dropped on a
   // drive not synced here): outside the engine's snapshot, so folded in the
   // same way the main window's sync widget folds them.
@@ -268,6 +272,21 @@ export function useTrayPanelData(capturesEnabled: boolean) {
           if (generation === liveGeneration) setSnapshot(next);
         })
         .catch((error) => console.error("[TrayPanel] Failed to read snapshot:", error));
+      // An event heard while the first read is on its way is newer than
+      // that read's answer.
+      let heardSyncState = false;
+      void listen<SyncStateReport>(SYNC_STATE_CHANGED, (event) => {
+        heardSyncState = true;
+        setSyncState(event.payload);
+      })
+        .then((un) => {
+          keep(generation, un);
+          return invoke<SyncStateReport>("get_sync_state");
+        })
+        .then((report) => {
+          if (generation === liveGeneration && !heardSyncState && report) setSyncState(report);
+        })
+        .catch((error) => console.error("[TrayPanel] sync state failed:", error));
       void invoke<string | null>("update_available_version")
         .then((version) => {
           if (generation === liveGeneration) setUpdateVersion(version ?? null);
@@ -413,6 +432,7 @@ export function useTrayPanelData(capturesEnabled: boolean) {
     feed,
     captures,
     snapshot: liveSnapshot,
+    syncState,
     unreadCount,
     chatUnread,
     updateVersion,
