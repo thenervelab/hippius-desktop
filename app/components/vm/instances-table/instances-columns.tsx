@@ -157,7 +157,7 @@ export const getDesktopColumns = (
         <div className="overflow-hidden">
           <CopyableCell
             title="Copy Nebula IP"
-            toastMessage="Nebula IP Copied Successfully!"
+            toastMessage="Nebula IP copied"
             copyAbleText={ip}
             numberOfCharactersFromStartAndEnd={30}
             className="h-full font-medium text-[12px] tracking-[-0.24px] text-[#1d1d1d] dark:text-white"

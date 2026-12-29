@@ -255,7 +255,7 @@ describe("useDeleteFile in trash mode", () => {
     await waitFor(() => expect(toast.success).toHaveBeenCalled());
     expect(invokeCalls.map(([cmd]) => cmd)).toContain("delete_files");
     expect(invokeCalls.map(([cmd]) => cmd)).not.toContain("move_to_trash");
-    expect(vi.mocked(toast.success).mock.calls[0][0]).toBe('Successfully deleted "Docs/report.pdf"');
+    expect(vi.mocked(toast.success).mock.calls[0][0]).toBe('Deleted "Docs/report.pdf"');
   });
 
   it("deletes forever through Rust's Trash-aware command, never the engine's local delete", async () => {

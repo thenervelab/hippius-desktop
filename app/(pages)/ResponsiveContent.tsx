@@ -2,6 +2,8 @@
 import { useAtomValue } from "jotai";
 import { usePathname } from "next/navigation";
 import { shellSidebarCollapsedAtom } from "@/components/sidebar/sideBarAtoms";
+import { CONTENT_COLUMN_MAX_W } from "@/components/shell/contentColumn";
+import cn from "@/app/lib/utils/cn";
 import ConflictsBanner from "@/components/ui/ConflictsBanner";
 import MassDeleteBanner from "@/components/ui/MassDeleteBanner";
 import EmptyRemoteBanner from "@/components/ui/EmptyRemoteBanner";
@@ -17,6 +19,7 @@ import ShareDialog from "../components/page-sections/drive/share-dialog/ShareDia
 import GoldenHippoBanner from "@/components/golden-hippo/GoldenHippoBanner";
 import { sidebarShowsGiftCard } from "@/components/golden-hippo/giftPlacement";
 import SyncFilesHandler from "./SyncFilesHandler";
+import { MAIN_CONTENT_ID } from "@/components/shell/SkipToContent";
 
 export default function ResponsiveContent({
   children,
@@ -30,7 +33,12 @@ export default function ResponsiveContent({
     // The margin that clears the sidebar, and the collapse animation, belong
     // to the shell's MainColumn around this, so the top bar moves with it.
     <div className="flex min-h-0 w-full flex-1 overflow-hidden">
-      <main className="flex h-full w-full flex-col overflow-hidden">
+      {/* Focusable so "Skip to content" can land here; no ring, as on Drive web. */}
+      <main
+        id={MAIN_CONTENT_ID}
+        tabIndex={-1}
+        className="flex h-full w-full flex-col overflow-hidden outline-none"
+      >
         {/* System alerts: sticky so they stay visible while scrolling. 14px
             between them and to the page, the gap its cards have; nothing at
             all while there is none. */}
@@ -57,7 +65,7 @@ export default function ResponsiveContent({
               a no-op. Note the @container above is the uncapped scroll
               area, so container-query breakpoints still see the full
               viewport width — fine, since 1800px fits every max layout. */}
-          <div className="w-full max-w-[1800px] mx-auto flex-1 flex flex-col font-geist">
+          <div className={cn("w-full mx-auto flex-1 flex flex-col font-geist", CONTENT_COLUMN_MAX_W)}>
             {/* The December gift (Golden Hippo) on every signed-in page,
                 while the sidebar's gift card is not on screen: one way in
                 at a time. Nothing when the campaign has nothing to say. */}

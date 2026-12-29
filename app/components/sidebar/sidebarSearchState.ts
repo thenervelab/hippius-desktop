@@ -1,3 +1,5 @@
+import { isSharedDriveLabel } from "@/app/lib/shared-drives/sharedDriveLabel";
+
 /**
  * Pure view-state resolver for the sidebar search palette.
  *
@@ -79,4 +81,35 @@ export function getSidebarSearchView(
   if (isFetching) return "skeleton";
   if (searchFailed) return "search-failed";
   return "no-results";
+}
+
+/**
+ * The drive a search row is in, by name: the folder it is synced to here,
+ * else its label. A shared drive's label is a wire id, never a name, so one
+ * not synced here reads "Shared drive". Null for a row with no drive.
+ */
+export function searchRowDriveName(
+  label: string | null | undefined,
+  syncedFolderName: string | null | undefined,
+): string | null {
+  const synced = syncedFolderName?.trim();
+  if (synced && !isSharedDriveLabel(synced)) return synced;
+  const own = label?.trim();
+  if (!own) return null;
+  return isSharedDriveLabel(own) ? "Shared drive" : own;
+}
+
+/**
+ * Where a search row lives, as its second line: "My Drive / Work / 2026",
+ * the drive then its folders (the file's own name is the first line).
+ * `actualFileName` is the drive-relative path on these rows.
+ */
+export function searchRowLocation(
+  file: { actualFileName?: string; name: string },
+  driveName: string | null,
+): string | null {
+  if (!driveName) return null;
+  const path = (file.actualFileName || file.name).replace(/^\/+|\/+$/g, "");
+  const folders = path.split("/").slice(0, -1).filter(Boolean);
+  return [driveName, ...folders].join(" / ");
 }

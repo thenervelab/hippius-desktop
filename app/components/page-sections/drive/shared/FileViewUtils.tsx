@@ -4,7 +4,6 @@ import { useState, useCallback } from "react";
 import { useAtom } from "jotai";
 import { refuseUnclearDrive } from "@/app/lib/drive/unclearDrive";
 import { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
-import useDeleteFile from "@/app/lib/hooks/use-delete-file";
 import { getFilePartsFromFileName } from "@/lib/utils/getFilePartsFromFileName";
 import { getFileTypeFromExtension } from "@/lib/utils/getTileTypeFromExtension";
 import { fileDetailsPanelAtom } from "@/app/lib/global-atoms/fileDetailsAtoms";
@@ -24,10 +23,6 @@ export interface FileViewContextMenu {
 }
 
 export interface FileViewSharedState {
-  fileToDelete: FormattedUserFile | null;
-  setFileToDelete: (file: FormattedUserFile | null) => void;
-  openDeleteModal: boolean;
-  setOpenDeleteModal: (open: boolean) => void;
   selectedFile: FormattedUserFile | null;
   /** Opens `file` in the media viewer. `previewList` is the sibling list
    *  the file was opened from (an inline-expanded folder's rows); the
@@ -42,10 +37,6 @@ export interface FileViewSharedState {
   previewList: FormattedUserFile[] | null;
   fileDetailsFile: FormattedUserFile | null;
   setFileDetailsFile: (file: FormattedUserFile | null) => void;
-  deleteFile: () => Promise<void>;
-  isDeleting: boolean;
-  handleDelete: () => void;
-
   handleShowFileDetails: (file: FormattedUserFile) => void;
   getFileType: (file: FormattedUserFile) => string | null;
   contextMenu: FileViewContextMenu | null;
@@ -58,14 +49,6 @@ export interface FileViewSharedState {
 }
 
 export function useFileViewShared(): FileViewSharedState {
-
-  const [fileToDelete, setFileToDelete] =
-    useState<FormattedUserFile | null>(null);
-  const [openDeleteModal, setOpenDeleteModal] = useState(false);
-  const { mutateAsync: deleteFileMutation, isPending: isDeleting } =
-    useDeleteFile({
-      files: fileToDelete ? [fileToDelete] : [],
-    });
 
   // Selected file + its preview list are one state value (see
   // viewerSelection.ts) so a viewer open can never pair a nested file with
@@ -90,14 +73,6 @@ export function useFileViewShared(): FileViewSharedState {
   const [contextMenu, setContextMenu] = useState<FileViewContextMenu | null>(
     null,
   );
-
-  const deleteFile = async () => {
-    await deleteFileMutation();
-  };
-
-  const handleDelete = () => {
-    setOpenDeleteModal(true);
-  };
 
   const handleShowFileDetails = useCallback(
     (file: FormattedUserFile) => {
@@ -136,18 +111,11 @@ export function useFileViewShared(): FileViewSharedState {
   );
 
   return {
-    fileToDelete,
-    setFileToDelete,
-    openDeleteModal,
-    setOpenDeleteModal,
     selectedFile: viewerSelection.file,
     setSelectedFile,
     previewList: viewerSelection.previewList,
     fileDetailsFile,
     setFileDetailsFile,
-    deleteFile,
-    isDeleting,
-    handleDelete,
     handleShowFileDetails,
     getFileType,
     contextMenu,

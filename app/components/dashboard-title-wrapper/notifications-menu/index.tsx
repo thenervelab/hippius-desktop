@@ -12,7 +12,11 @@ import {
   unreadCountAtom,
   refreshUnreadCountAtom,
 } from "@/components/page-sections/notifications/notificationStore";
-import NotificationIconButton from "./NotificationIconButton";
+import { usePathname } from "next/navigation";
+
+import NotificationIconButton, { TOP_BAR_ICON_BUTTON_CURRENT_CLASS } from "./NotificationIconButton";
+import { isOnRoute } from "@/components/top-bar/isOnRoute";
+import cn from "@/app/lib/utils/cn";
 import NotificationMenuContent from "./NotificationMenuContent";
 import { useNotificationPreferences } from "@/app/lib/hooks/useNotificationPreferences";
 import { useNotifications } from "@/lib/hooks/useNotifications";
@@ -25,6 +29,8 @@ type Props = {
 };
 
 export default function NotificationMenu({ className = "delay-500" }: Props) {
+  // Held as pressed while the Notifications page is open.
+  const onNotificationsPage = isOnRoute(usePathname(), "/notifications");
   useCreditsNotification();
   useNotificationPreferences();
   useFilesNotification();
@@ -85,7 +91,11 @@ export default function NotificationMenu({ className = "delay-500" }: Props) {
       >
         <Menubar.Menu value="notifications">
           <Menubar.Trigger asChild>
-            <NotificationIconButton className={className} count={count} />
+            <NotificationIconButton
+              className={cn(className, onNotificationsPage && TOP_BAR_ICON_BUTTON_CURRENT_CLASS)}
+              data-current={onNotificationsPage ? "" : undefined}
+              count={count}
+            />
           </Menubar.Trigger>
 
           <Menubar.Portal>

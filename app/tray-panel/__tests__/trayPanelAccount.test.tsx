@@ -25,8 +25,6 @@ vi.mock("@/app/lib/tray/useTrayPanelData", () => ({
     feed: [],
     captures: [],
     snapshot: EMPTY_SNAPSHOT,
-    blockNumber: 7792047,
-    isConnected: true,
     unreadCount: 0,
     chatUnread: 0,
     loading: false,
@@ -142,18 +140,18 @@ describe("tray popover header name", () => {
 });
 
 describe("tray popover account chip", () => {
-  it("leads an OAuth account with its email, the SS58 underneath, no block", () => {
+  it("leads an OAuth account with its email, the SS58 underneath", () => {
     seed({ accountLabel: "ahmad@example.com" });
     render(<TrayPanelPage />);
     expect(screen.getByTitle("ahmad@example.com")).toBeInTheDocument();
     expect(screen.getByTitle(ADDRESS)).toBeInTheDocument();
-    expect(screen.queryByText(/7792047/)).not.toBeInTheDocument();
   });
 
-  it("keeps the address and live block for an access-key account", () => {
+  // A chain block number means nothing to a person checking their files.
+  it("shows an access-key account's short address, and no block number", () => {
     seed({ accountLabel: null });
     render(<TrayPanelPage />);
     expect(screen.getByText("5CPQ46…qFdJ")).toBeInTheDocument();
-    expect(screen.getByText(/7792047/)).toBeInTheDocument();
+    expect(screen.queryByText(/#\s*\d+/)).not.toBeInTheDocument();
   });
 });

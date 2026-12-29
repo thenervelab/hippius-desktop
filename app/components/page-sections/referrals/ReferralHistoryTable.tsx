@@ -90,7 +90,7 @@ const ReferralHistoryTable: React.FC<ReferralHistoryTableProps> = ({
           <CopyableCell
             copyAbleText={info.getValue()}
             title="Copy User ID"
-            toastMessage="User ID Copied Successfully!"
+            toastMessage="User ID copied"
             textColor="text-drive-text-menu"
             isTable
           />

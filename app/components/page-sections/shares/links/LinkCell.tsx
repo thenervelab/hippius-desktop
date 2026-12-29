@@ -15,7 +15,7 @@ export default function LinkCell({ shareUrl }: { shareUrl: string | null }) {
     if (!shareUrl || copied) return;
     try {
       await navigator.clipboard.writeText(shareUrl);
-      toast.success("Link copied to clipboard");
+      toast.success("Link copied");
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {

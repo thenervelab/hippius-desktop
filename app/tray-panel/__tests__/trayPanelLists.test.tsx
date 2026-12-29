@@ -39,8 +39,6 @@ vi.mock("@/app/lib/tray/useTrayPanelData", () => ({
     feed: data.feed,
     captures: data.captures,
     snapshot: data.snapshot ?? EMPTY_SNAPSHOT,
-    blockNumber: 1,
-    isConnected: true,
     unreadCount: 0,
     chatUnread: 0,
     loading: data.loading,

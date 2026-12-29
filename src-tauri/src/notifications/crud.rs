@@ -436,24 +436,6 @@ pub async fn delete_all_notifications(state: tauri::State<'_, AppState>) -> Resu
     Ok(())
 }
 
-/// Soft-delete a system notification by its version (notification_subtype).
-#[tauri::command]
-pub async fn delete_system_notification_by_version(state: tauri::State<'_, AppState>, version: String) -> Result<(), AppError> {
-    // Require an active session (audit NOTIF-2) so a logged-out/out-of-band
-    // caller can't suppress an app-wide system notice (e.g. "Update Available").
-    let _ = state.current_account_id()?;
-    let pool = state.pool()?;
-
-    sqlx::query(
-        "UPDATE notifications SET is_deleted = 1, deleted_at = CAST(strftime('%s','now') * 1000 AS INTEGER) WHERE user_address = 'system' AND notification_subtype = ?",
-    )
-    .bind(&version)
-    .execute(pool)
-    .await?;
-
-    Ok(())
-}
-
 /// Pool-scoped implementation of [`get_unread_count`], extracted so the
 /// integration tests can exercise the production query directly instead
 /// of mirroring it.
@@ -499,66 +481,6 @@ pub async fn get_unread_count(state: tauri::State<'_, AppState>) -> Result<i64, 
     // unread count. unread_count_inner keeps its explicit-address param for tests.
     let user_address = state.current_account_id()?;
     unread_count_inner(state.pool()?, &user_address).await
-}
-
-/// Check if a credit notification with the given timestamp already exists.
-#[tauri::command]
-pub async fn credit_already_notified(state: tauri::State<'_, AppState>, timestamp: String) -> Result<bool, AppError> {
-    // Scope to the active account (audit NOTIF-1): credit notifications are
-    // per-account, so an unscoped probe leaked one account's credit timing to
-    // another and could wrongly suppress the caller's own notification.
-    let user_address = state.current_account_id()?;
-    let pool = state.pool()?;
-    let subtype = format!("MintedAccountCredits-{timestamp}");
-
-    let row = sqlx::query_as::<_, (i64,)>(
-        "SELECT COUNT(*) FROM notifications WHERE user_address = ? AND notification_type = 'Credits' AND notification_subtype = ?",
-    )
-    .bind(&user_address)
-    .bind(&subtype)
-    .fetch_one(pool)
-    .await?;
-
-    Ok(row.0 > 0)
-}
-
-/// Check if a low-credit notification with the given subtype exists.
-#[tauri::command]
-pub async fn low_credit_subtype_exists(state: tauri::State<'_, AppState>, subtype: String) -> Result<bool, AppError> {
-    // Scope to the active account (audit NOTIF-1).
-    let user_address = state.current_account_id()?;
-    let pool = state.pool()?;
-
-    let row = sqlx::query_as::<_, (i64,)>(
-        "SELECT COUNT(*) FROM notifications WHERE user_address = ? AND notification_type = 'Credits' AND notification_subtype = ?",
-    )
-    .bind(&user_address)
-    .bind(&subtype)
-    .fetch_one(pool)
-    .await?;
-
-    Ok(row.0 > 0)
-}
-
-/// Check if there is any active (non-deleted) low-credit warning notification
-/// FOR THE CALLER. Scoped by the session account so one account's warning never
-/// leaks into another's gate. Shares the scoped query with
-/// `check_low_credit_notification` via the `credits` helper.
-#[tauri::command]
-pub async fn has_active_low_credit_notification(state: tauri::State<'_, AppState>) -> Result<bool, AppError> {
-    let user_address = state.current_account_id()?;
-    let pool = state.pool()?;
-    Ok(crate::notifications::credits::active_low_credit_count(pool, &user_address).await? > 0)
-}
-
-/// Get the deleted_at timestamp of the caller's most recently deleted low-credit
-/// warning. Scoped by the session account (see
-/// `has_active_low_credit_notification`).
-#[tauri::command]
-pub async fn get_last_deleted_low_credit_time(state: tauri::State<'_, AppState>) -> Result<Option<i64>, AppError> {
-    let user_address = state.current_account_id()?;
-    let pool = state.pool()?;
-    crate::notifications::credits::last_deleted_low_credit_at(pool, &user_address).await
 }
 
 /// Check if a Hippius system notification with the given version already exists.

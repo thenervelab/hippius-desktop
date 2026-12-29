@@ -735,6 +735,18 @@ input[type="password"]::-ms-clear {
   padding-right: 2rem !important;
 }
 
+/* Toasts centre on the content column, not the whole window, so they sit
+   under the page rather than half over the sidebar. `MainColumn` sets
+   --app-content-left to the sidebar's width while the shell is mounted; on
+   pages without a sidebar it is unset and this is Sonner's own 50%. `html`
+   outranks Sonner's rule, whose stylesheet lands after this one. Phone
+   widths keep Sonner's inset layout. */
+@media (min-width: 601px) {
+  html [data-sonner-toaster][data-x-position="center"] {
+    left: calc(50% + var(--app-content-left, 0px) / 2);
+  }
+}
+
 /* Pixel grid loader (plan flow dialogs): each cell breathes between its dim
    and lit state on its own offset, so the block reads as activity rather
    than a static pattern. `PixelGridLoader` animates with
