@@ -178,14 +178,10 @@ pub fn folder_state(facts: &FolderFacts, signed_in: bool, connection: Connection
         return SyncState::StorageFull;
     }
     if facts.syncing_files > 0 || facts.preparing {
-        return SyncState::Syncing {
-            files: facts.syncing_files,
-        };
+        return SyncState::Syncing { files: facts.syncing_files };
     }
     if facts.failed_files > 0 || facts.cycle_failed {
-        return SyncState::Failed {
-            files: facts.failed_files,
-        };
+        return SyncState::Failed { files: facts.failed_files };
     }
     SyncState::UpToDate
 }
@@ -268,10 +264,9 @@ fn count_snapshot(snapshot: &SyncSnapshot) -> HashMap<String, LiveCounts> {
     for file in &snapshot.files {
         let entry = counts.entry(file.label.to_string()).or_default();
         match file.status {
-            FileProgressStatus::Pending
-            | FileProgressStatus::InProgress
-            | FileProgressStatus::Encrypting
-            | FileProgressStatus::Decrypting => entry.syncing = entry.syncing.saturating_add(1),
+            FileProgressStatus::Pending | FileProgressStatus::InProgress | FileProgressStatus::Encrypting | FileProgressStatus::Decrypting => {
+                entry.syncing = entry.syncing.saturating_add(1)
+            }
             FileProgressStatus::Error => {
                 let reason = file.error.as_deref().unwrap_or("");
                 if crate::sync::events::is_storage_full_reason(reason) {
@@ -683,15 +678,21 @@ mod tests {
 
     #[test]
     fn overall_paused_only_when_nothing_more_urgent() {
-        let paused = FolderFacts {
-            paused: true,
-            ..folder("a")
-        };
-        assert_eq!(derive_report(true, Connection::Online, &[paused.clone()]).state, SyncState::Paused);
+        let paused = FolderFacts { paused: true, ..folder("a") };
+        assert_eq!(
+            derive_report(true, Connection::Online, std::slice::from_ref(&paused)).state,
+            SyncState::Paused
+        );
         // Every folder paused: offline does not matter, nothing would sync.
-        assert_eq!(derive_report(true, Connection::Offline, &[paused.clone()]).state, SyncState::Paused);
+        assert_eq!(
+            derive_report(true, Connection::Offline, std::slice::from_ref(&paused)).state,
+            SyncState::Paused
+        );
         // One paused, one quiet: the pause is still worth saying.
-        assert_eq!(derive_report(true, Connection::Online, &[paused.clone(), folder("b")]).state, SyncState::Paused);
+        assert_eq!(
+            derive_report(true, Connection::Online, &[paused.clone(), folder("b")]).state,
+            SyncState::Paused
+        );
         // One paused, one syncing: the work comes first.
         let syncing = FolderFacts {
             syncing_files: 2,
@@ -722,7 +723,10 @@ mod tests {
             failed_files: 2,
             ..folder("d")
         };
-        assert_eq!(derive_report(true, Connection::Online, &[c, d, folder("e")]).state, SyncState::Failed { files: 3 });
+        assert_eq!(
+            derive_report(true, Connection::Online, &[c, d, folder("e")]).state,
+            SyncState::Failed { files: 3 }
+        );
     }
 
     #[test]
@@ -826,14 +830,7 @@ mod tests {
         assert_eq!(folder_report(&tracker, "a"), SyncState::UpToDate);
         tracker.set_folder("a", "a", "/Users/me/a", &DriveStatus::Paused);
         assert_eq!(folder_report(&tracker, "a"), SyncState::Paused);
-        tracker.set_folder(
-            "a",
-            "a",
-            "/Users/me/a",
-            &DriveStatus::Error {
-                message: "x".to_string(),
-            },
-        );
+        tracker.set_folder("a", "a", "/Users/me/a", &DriveStatus::Error { message: "x".to_string() });
         assert_eq!(folder_report(&tracker, "a"), SyncState::Failed { files: 0 });
     }
 
