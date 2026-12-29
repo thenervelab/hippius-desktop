@@ -2030,6 +2030,14 @@ pub fn is_gone_reason(reason: &str) -> bool {
     reason == GONE_DISPLAY_REASON
 }
 
+/// Whether a snapshot row's authored `error` is the storage-full copy (a
+/// 402 or `QuotaDenied`). The one sync state (`sync::sync_state`) reads it
+/// to say "Storage full" rather than "can't sync". Authored string only,
+/// like [`is_gone_reason`].
+pub fn is_storage_full_reason(reason: &str) -> bool {
+    reason == QUOTA_DENIED_DISPLAY_REASON
+}
+
 /// hcfs-server session cap (`error=session_limit`, HTTP 429). hcfs-client
 /// types it as `SyncError::Http { 429 }` (#608), which classifies as
 /// `ServerError { 429 }`; this text match is the fallback for the marker

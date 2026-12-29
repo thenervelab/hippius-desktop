@@ -415,6 +415,7 @@ pub const TRAY_PANEL_COMMANDS: &[&str] = &[
     "get_recent_captures",
     "get_recent_uploads",
     "get_storage_overview",
+    "get_sync_state",
     "get_tray_menu_data",
     "get_tray_thumbnail",
     "get_unread_count",

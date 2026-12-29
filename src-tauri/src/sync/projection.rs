@@ -9,5 +9,6 @@ pub mod logic;
 pub mod preparing;
 pub mod progress;
 pub mod status;
+pub mod sync_state;
 pub mod tauri_bridge;
 pub mod upload_processing;

@@ -290,6 +290,14 @@ pub(crate) fn handle_sync_completed(app: &AppHandle, mut payload: events::SyncCo
     // Update per-file failure counters from the finalized session.
     update_failure_counts(app, &payload.label);
 
+    // The one sync state latches what this cycle left behind. After the
+    // `emit_snapshot` above, so the cycle's own last snapshot is observed.
+    let now_ms = chrono::Utc::now().timestamp_millis();
+    if let Some(persist) = app_state.sync_state.finish_cycle(&payload.label, now_ms, payload.files_uploaded) {
+        crate::sync::sync_state::spawn_persist_last_synced(&app_state, persist);
+    }
+    crate::sync::sync_state::publish(app);
+
     let max_files = reported_count.min(crate::sync::progress::MAX_NOTIFICATION_FILES);
     payload.files = crate::sync::progress::collect_cycle_files_for_label(&app_state.sync, &payload.label, max_files);
     events::mark_trashed_deletes(&mut payload.files, payload.files_deleted_remotely, payload.files_trashed_remotely);
@@ -438,7 +446,15 @@ pub(crate) fn handle_sync_error(app: &AppHandle, payload: events::SyncErrorPaylo
     use tauri::Manager;
     let app_state = app.state::<crate::app_state::AppState>();
 
-    match classify_sync_error(&payload.error) {
+    let disposition = classify_sync_error(&payload.error);
+    // Every error but a cancel leaves the folder unable to sync until a
+    // cycle completes (the one sync state says so).
+    if disposition != SyncErrorDisposition::SilencedCancel {
+        app_state.sync_state.fail_cycle(&payload.label);
+        crate::sync::sync_state::publish(app);
+    }
+
+    match disposition {
         // 1. Cancels are never user-actionable — silence them, but still clear
         //    the preparing widget (a paused/removed drive would otherwise leak
         //    a stuck "Preparing sync…" badge). Banner clear is skipped for
@@ -1098,6 +1114,8 @@ fn handle_sync_stopped(app: &AppHandle, label: String) {
     // path that skips the progress emit. If ANOTHER drive is still
     // transferring, the fresh snapshot keeps the hold.
     reevaluate_keep_awake(&app_state, "sync stopped");
+    app_state.sync_state.stop_folder(&label);
+    crate::sync::sync_state::publish(app);
     let _ = app.emit(events::SYNC_STOPPED, events::LabelPayload { label });
 }
 
@@ -1158,6 +1176,10 @@ fn handle_sync_reset<R: tauri::Runtime>(app: &AppHandle<R>, account_id: String, 
     // once `clear_all_data` has run; this covers orderings where the reset
     // event lands first).
     reevaluate_keep_awake(&app_state, "sync reset");
+    // The folders are the previous account's; a new account's arrive with
+    // its drive statuses.
+    app_state.sync_state.reset();
+    crate::sync::sync_state::publish(app);
     let _ = app.emit(events::SYNC_RESET, events::SyncResetPayload { account_id, message });
 }
 
@@ -1345,6 +1367,11 @@ fn handle_progress_snapshot(app: &AppHandle, mut snapshot: SyncSnapshot) {
         .keep_awake
         .apply(crate::power::should_hold_keep_awake(&snapshot), "progress snapshot");
 
+    // The one sync state counts every file, before the emit path caps the
+    // list (`prepare_snapshot_for_emit`).
+    app_state.sync_state.observe_snapshot(&snapshot);
+    crate::sync::sync_state::publish(app);
+
     // Once a label has real files in the session, its
     // "preparing" override has served its purpose — the
     // regular per-file widget takes over. Clearing here
@@ -1508,6 +1535,14 @@ impl SyncEventHandler for TauriSyncBridge {
                 },
             ),
             SyncEvent::HealthChanged { health } => {
+                // From the payload, never `get_health()`: hcfs may hold its
+                // health lock while it calls the bridge.
+                {
+                    use tauri::Manager;
+                    let connection = crate::sync::sync_state::Connection::from_health(&health.status);
+                    app.state::<crate::app_state::AppState>().sync_state.set_connection(connection);
+                }
+                crate::sync::sync_state::publish(&app);
                 let _ = app.emit(events::CONNECTIVITY_CHANGED, &health);
             }
             SyncEvent::FolderRecovered { label } => handle_folder_recovered(&app, label),
@@ -1526,6 +1561,11 @@ impl SyncEventHandler for TauriSyncBridge {
                 let _ = app.emit(events::ACTIVITY_UPDATED, events::LabelPayload { label });
             }
             SyncEvent::AuthRequired { error } => {
+                {
+                    use tauri::Manager;
+                    app.state::<crate::app_state::AppState>().sync_state.note_auth_required();
+                }
+                crate::sync::sync_state::publish(&app);
                 let _ = app.emit(events::AUTH_RELOGIN_REQUIRED, events::AuthRequiredPayload { error });
             }
             SyncEvent::ProgressSnapshot { snapshot } => handle_progress_snapshot(&app, snapshot),

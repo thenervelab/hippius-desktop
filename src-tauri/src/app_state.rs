@@ -306,6 +306,9 @@ pub struct AppState {
     /// disk — an Error state is transient and should not survive app
     /// restart.
     pub drive_status_cache: Mutex<HashMap<String, DriveStatus>>,
+    /// The one sync state every surface shows (tray, folder rows), fed by
+    /// the bridge and the drive status helpers. See `crate::sync::sync_state`.
+    pub sync_state: crate::sync::sync_state::SyncStateTracker,
     /// Per-label pause epochs + commit locks serializing the lifecycle
     /// state writes (pause/resume/init). See sync::lifecycle_guard.
     pub drive_lifecycle: crate::sync::lifecycle_guard::DriveLifecycle,
@@ -484,6 +487,7 @@ impl AppState {
             file_failures: crate::sync::failure_tracking::FileFailureState::new(),
             refresh_locks: Mutex::new(HashMap::new()),
             drive_status_cache: Mutex::new(HashMap::new()),
+            sync_state: crate::sync::sync_state::SyncStateTracker::new(),
             drive_lifecycle: crate::sync::lifecycle_guard::DriveLifecycle::default(),
             // Default `Skipped` — non-OAuth login paths (mnemonic login,
             // session restore for a returning user) never need the dialog,
