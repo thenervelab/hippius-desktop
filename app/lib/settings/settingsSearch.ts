@@ -356,6 +356,14 @@ export const SETTINGS_SEARCH_INDEX: readonly SettingsSearchEntry[] = [
     // devices, and this computer signs out from the account menu.
     keywords: ["unlink", "phone", "computer", "mobile", "remove device"],
   },
+  {
+    id: "mobile-app",
+    section: "devices",
+    group: "Apps",
+    title: "Mobile app",
+    description: "Your files on iPhone and Android.",
+    keywords: ["phone", "ios", "android", "app store", "google play", "download", "install"],
+  },
 
   // Updates
   {

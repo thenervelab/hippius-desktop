@@ -21,6 +21,7 @@ When you resolve a conflict in this file, check that no entry was dropped.
 
 ### Added
 
+- **Get the phone app from Settings, Devices.** Under your devices, App Store and Google Play buttons open the Hippius Drive app's store pages, as on drive.hippius.com. This computer's row has Rename, which opens its Device name in General.
 - **Keep both or Replace when an upload's name is already used.** Uploading a file or folder whose name is already in that place no longer fails: choose Keep both to add it as "report (1).pdf", Replace to put the new file in place of the old one, or Skip, with "Do this for all" when several names clash.
 - **One "+ New".** The big blue button in the top bar is gone; the sidebar's "+ New" is now the main action, in blue, and the rail's New tile matches. Press Cmd N (Ctrl N on Windows and Linux) to open its menu from any Drive page.
 - **Drop files on a folder to upload them into it.** Dragging files or a folder from your computer over a folder in My Drive lights that folder, and letting go puts them inside it, as on drive.hippius.com. Anywhere else in the folder they go into the folder that is open, as before.
