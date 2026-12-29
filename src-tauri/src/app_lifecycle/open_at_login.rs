@@ -64,13 +64,27 @@ pub enum DefaultStep {
     },
 }
 
-/// The default, decided. `already_applied`: [`DEFAULT_APPLIED_KEY`] is set.
-/// `existing_install`: the app's setup was finished before this launch.
-pub fn default_step(already_applied: bool, registrable: bool, dev_build: bool, existing_install: bool) -> DefaultStep {
-    if already_applied || !registrable || dev_build {
+/// What the default is decided from.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct DefaultFacts {
+    /// [`DEFAULT_APPLIED_KEY`] is set: applied before, or the user chose.
+    pub already_applied: bool,
+    /// This copy can register itself.
+    pub registrable: bool,
+    /// A debug build.
+    pub dev_build: bool,
+    /// The app's setup was finished before this launch (an update).
+    pub existing_install: bool,
+}
+
+/// The default, decided.
+pub fn default_step(facts: DefaultFacts) -> DefaultStep {
+    if facts.already_applied || !facts.registrable || facts.dev_build {
         DefaultStep::Nothing
     } else {
-        DefaultStep::TurnOn { tell: existing_install }
+        DefaultStep::TurnOn {
+            tell: facts.existing_install,
+        }
     }
 }
 
@@ -185,7 +199,12 @@ pub async fn apply_default_at_launch(app: AppHandle<Wry>) {
             return;
         }
     };
-    let step = default_step(already_applied, registrable(&app), cfg!(debug_assertions), setup_was_finished(pool).await);
+    let step = default_step(DefaultFacts {
+        already_applied,
+        registrable: registrable(&app),
+        dev_build: cfg!(debug_assertions),
+        existing_install: setup_was_finished(pool).await,
+    });
     let DefaultStep::TurnOn { tell } = step else {
         return;
     };
@@ -212,25 +231,67 @@ mod tests {
 
     #[test]
     fn a_new_install_is_turned_on_quietly() {
-        assert_eq!(default_step(false, true, false, false), DefaultStep::TurnOn { tell: false });
+        assert_eq!(
+            default_step(DefaultFacts {
+                already_applied: false,
+                registrable: true,
+                dev_build: false,
+                existing_install: false
+            }),
+            DefaultStep::TurnOn { tell: false }
+        );
     }
 
     #[test]
     fn an_update_is_turned_on_once_with_the_notice() {
-        assert_eq!(default_step(false, true, false, true), DefaultStep::TurnOn { tell: true });
+        assert_eq!(
+            default_step(DefaultFacts {
+                already_applied: false,
+                registrable: true,
+                dev_build: false,
+                existing_install: true
+            }),
+            DefaultStep::TurnOn { tell: true }
+        );
     }
 
     #[test]
     fn the_default_never_overrides_a_choice() {
         for existing in [false, true] {
-            assert_eq!(default_step(true, true, false, existing), DefaultStep::Nothing);
+            assert_eq!(
+                default_step(DefaultFacts {
+                    already_applied: true,
+                    registrable: true,
+                    dev_build: false,
+                    existing_install: existing
+                }),
+                DefaultStep::Nothing
+            );
         }
     }
 
     #[test]
     fn dev_builds_and_unregistrable_copies_are_left_alone() {
-        assert_eq!(default_step(false, true, true, true), DefaultStep::Nothing, "a developer's build");
-        assert_eq!(default_step(false, false, false, true), DefaultStep::Nothing, "a translocated copy");
+        assert_eq!(
+            default_step(DefaultFacts {
+                already_applied: false,
+                registrable: true,
+                dev_build: true,
+                existing_install: true
+            }),
+            DefaultStep::Nothing,
+            "a developer's build"
+        );
+        assert_eq!(
+            default_step(DefaultFacts {
+                already_applied: false,
+                registrable: false,
+                dev_build: false,
+                existing_install: true
+            }),
+            DefaultStep::Nothing,
+            "a translocated copy"
+        );
     }
 
     #[test]

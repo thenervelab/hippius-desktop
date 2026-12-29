@@ -33,7 +33,7 @@ pub const RESTART_MARKER: &str = "show-window-after-restart";
 /// How long a restart marker counts. A restart takes seconds; a marker older
 /// than this was left by a restart that never came back, and must not make a
 /// later login launch show its window.
-pub const MARKER_FRESH_FOR: Duration = Duration::from_secs(10 * 60);
+pub const MARKER_FRESH_FOR: Duration = Duration::from_mins(10);
 
 /// True when argv carries [`HIDDEN_FLAG`]. `skip(1)` is the caller's.
 pub fn argv_requests_hidden<I, S>(args: I) -> bool
