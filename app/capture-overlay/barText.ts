@@ -6,7 +6,7 @@ import type {
   CaptureOptionsPatch,
   ShareTab,
 } from "@/app/lib/tauri/capture";
-import { modeLabel } from "@/app/lib/capture/modes";
+import { MODE_ORDER, modeLabel } from "@/app/lib/capture/modes";
 
 /**
  * What the capture bar shows, decided without React so it can be tested:
@@ -23,8 +23,8 @@ export interface BarMode {
   unavailable?: string;
 }
 
-/** macOS's order on the bar: entire screen, window, area. */
-const BAR_ORDER: readonly CaptureMode[] = ["screen", "window", "area"];
+/** The bar lists modes in the same order as every menu. */
+const BAR_ORDER = MODE_ORDER;
 
 const SHOTS: BarMode[] = BAR_ORDER.map((mode) => ({ kind: "screenshot", mode, label: modeLabel("screenshot", mode) }));
 const RECORDINGS: BarMode[] = BAR_ORDER.map((mode) => ({ kind: "recording", mode, label: modeLabel("recording", mode) }));
@@ -96,10 +96,10 @@ export function barHint(
  * switches to clicking a window here.
  */
 export function instantHint(mode: CaptureMode, spaceForWindow: boolean): string {
-  if (mode === "window") return "Click a window to capture it. Space to drag an area, Esc to cancel";
-  return spaceForWindow
-    ? "Drag to capture an area. Hold Space to move it, press Space for a window, Esc to cancel"
-    : "Drag to capture an area. Hold Space to move it, Esc to cancel";
+  // Short sentences, one per key. Holding Space to move the area while
+  // dragging works as on macOS and is left for people to find.
+  if (mode === "window") return "Click a window. Space for an area. Esc to cancel.";
+  return spaceForWindow ? "Drag an area. Space for a window. Esc to cancel." : "Drag an area. Esc to cancel.";
 }
 
 /**

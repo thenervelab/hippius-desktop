@@ -1573,7 +1573,9 @@ recordings an earlier build sealed under `~/.hippius/held-recordings`
   pinned in `capture_wiring.rs`. Settings and the Capture menus' "Captures
   folder…" open the same dialog to move it: the new folder becomes the
   captures drive and the old one stays a drive with its captures in it. The
-  bar's Options menu only names it (`capture-save-to`). Delivery only ever
+  bar's Options menu does not show it (a line that could not be clicked read
+  like a control); the card's folder line names the drive and the folders of
+  the card's own `relPath` (`destinationText`). Delivery only ever
   removes the temp folder via `remove_temp_dir` (a kept capture's parent is
   the user's folder), pinned in `capture_wiring.rs`.
 - **Captures page** (`/captures`, sidebar under Drive, `featureFlag:

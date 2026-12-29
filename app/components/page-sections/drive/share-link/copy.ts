@@ -33,7 +33,7 @@ export const CHAT_PREVIEW_NOTE = "The preview picture and file name aren't encry
  * password is not stored), so they can only be read on the link's page.
  * The Comments switch is not offered for one, and this says why.
  */
-export const PASSWORD_NO_COMMENTS = "Comments aren't offered for a password link, because they could only be read on the link's page.";
+export const PASSWORD_NO_COMMENTS = "Comments are off for password links.";
 
 export const REFUSAL_WAY_BACK =
   "Once that is fixed, right-click the folder in Finder and choose Share with Hippius again.";
@@ -114,10 +114,12 @@ export const OPEN_IN_BROWSER = "Open in browser";
 export const DONE = "Done";
 /** The finished link's rules, links per person and emails. */
 export const MORE_SETTINGS = "More settings";
-export const REVOKE = "Revoke share";
+export const REVOKE = "Revoke link";
 export const REVOKE_QUESTION = "Revoke this link?";
 export const REVOKE_WARNING = "Anyone with the link will lose access immediately. This can't be undone.";
 export const REVOKE_CONFIRM = "Revoke link";
+/** Puts the revoke question away; says what staying means. */
+export const KEEP_LINK = "Keep link";
 
 export const LINK_COPIED = "Link copied";
 export const LINK_REVOKED = "Share link revoked";

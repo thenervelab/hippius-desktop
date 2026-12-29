@@ -70,7 +70,7 @@ const captureButton = cva(
       size: {
         // The folder list's header, beside File / Folder / Sync a Folder.
         compact: "h-[26px] gap-1.5 rounded-[6px] text-[12px] font-medium tracking-normal",
-        // The drive toolbar and the Overview header: the white pill.
+        // The drive toolbar and the empty Captures page: the white pill.
         regular: SECONDARY_PILL_CLASSES,
       },
       labels: {

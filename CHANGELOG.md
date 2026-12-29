@@ -84,6 +84,8 @@ When you resolve a conflict in this file, check that no entry was dropped.
 - **The top bar shows where you are on Help and Notifications.** The "?" and the bell stay highlighted while their page is open. On very wide windows the top bar lines up with the page under it, and on short windows the collapsed sidebar fits every item.
 - **Point at the menu bar icon to see if you are synced.** Its tooltip now says Hippius Drive is up to date, how many files are syncing, or how many failed. On Linux the tray menu has a single Open item, and the menu bar window no longer shows a chain block number under an access-key account.
 - **Pausing a synced folder no longer asks first.** Pause syncing takes effect at once, and its message has a Resume button. In Settings the Finder switch is now called Finder integration, and says it covers the sync badges and right-click sharing.
+- **Capturing is calmer.** The card after a capture shows the whole picture, not a cropped middle, and names the folder it really went to. Capture modes are listed in the same order in every menu and on the capture bar, the screenshot hint is one short line, and the Captures page and its folder dialog say less.
+- **Revoking a link asks the same question everywhere:** "Revoke this link?", with Keep link and Revoke link. Copying a link now reminds you to share all of it, since the part after # is what opens it.
 
 ### Removed
 
