@@ -151,3 +151,19 @@ describe("Move to Trash in the menu", () => {
     expect(onDelete).toHaveBeenCalledWith(file);
   });
 });
+
+// A file still uploading keeps the item's own name, greyed, and says when it
+// will work, instead of a "Delete (Syncing in progress...)" label.
+describe("Move to Trash on a file still uploading", () => {
+  it("is greyed under its usual name and does nothing", () => {
+    const onDelete = vi.fn();
+    const uploading = { ...SYNCED_FILE, isAssigned: false } as FormattedUserFile;
+    renderMenu(uploading, true, true, onDelete);
+    expect(screen.queryByText(/Syncing in progress/)).toBeNull();
+    const item = screen.getByText("Move to Trash").closest("[role='menuitem']");
+    expect(item).toHaveAttribute("aria-disabled", "true");
+    expect(item?.parentElement).toHaveAttribute("title", "Available when the upload finishes");
+    fireEvent.click(screen.getByText("Move to Trash"));
+    expect(onDelete).not.toHaveBeenCalled();
+  });
+});

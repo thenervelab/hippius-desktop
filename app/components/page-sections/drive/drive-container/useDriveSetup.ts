@@ -230,7 +230,7 @@ export function useDriveSetup({
         setShowHcfsSetup(false);
 
         if (initResult) {
-          toast.success("Sync folder set — syncing started!");
+          toast.success("Syncing started");
           // Mark sync path as configured and hide selectors so files view shows
           setIsSyncPathConfigured(true);
           setShowPrivateStartSyncingSelector(false);

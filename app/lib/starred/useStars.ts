@@ -7,7 +7,7 @@
 // a surface rendered without a QueryClientProvider (a leaf test) still works:
 // it simply has no account and asks Rust nothing.
 
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { atom, useAtom, useAtomValue } from "jotai";
 import { useQueries, useQuery, type QueryClient } from "@tanstack/react-query";
 import { queryClientAtom } from "jotai-tanstack-query";
@@ -214,7 +214,16 @@ export function useStars(labels: Iterable<string | null | undefined> = []) {
           const out = { ...prev, [result.key]: result.favorite };
           return out;
         });
-        toast.success(starToast(target.name, result.favorite));
+        // The star itself shows a star went on, so only an unstar speaks,
+        // and offers it back: on the Starred page the row leaves at once.
+        if (!result.favorite) {
+          toast.success(starToast(target.name, false), {
+            action: {
+              label: "Undo",
+              onClick: () => void toggleTargetRef.current(target, true, result.key),
+            },
+          });
+        }
         void afterChange();
         return true;
       } catch (error) {
@@ -232,6 +241,9 @@ export function useStars(labels: Iterable<string | null | undefined> = []) {
     },
     [account, keyOf, toggles, writeToggles, afterChange],
   );
+  // The toast's Undo runs after this render's closure may be stale.
+  const toggleTargetRef = useRef(toggleTarget);
+  toggleTargetRef.current = toggleTarget;
 
   /** Star an unstarred row, unstar a starred one. */
   const toggleRow = useCallback(
@@ -306,7 +318,16 @@ export function useStars(labels: Iterable<string | null | undefined> = []) {
           return out;
         });
         if (result.failed.length === 0) {
-          toast.success(starBatchToast(result.done.length, next));
+          // As for one row: starring is silent, unstarring offers Undo.
+          if (!next && result.done.length > 0) {
+            const undoRows = targets.map(({ row }) => row);
+            toast.success(starBatchToast(result.done.length, false), {
+              action: {
+                label: "Undo",
+                onClick: () => void toggleRowsRef.current(undoRows, basePath),
+              },
+            });
+          }
         } else {
           toast.error(starBatchFailure(result.failed.length, result.done.length, next, result.full));
         }
@@ -327,6 +348,8 @@ export function useStars(labels: Iterable<string | null | undefined> = []) {
     },
     [account, starredFor, keyOf, toggles, writeToggles, afterChange],
   );
+  const toggleRowsRef = useRef(toggleRows);
+  toggleRowsRef.current = toggleRows;
 
   /** Whether every starrable row of a selection is starred (the batch then unstars). */
   const allStarred = useCallback(

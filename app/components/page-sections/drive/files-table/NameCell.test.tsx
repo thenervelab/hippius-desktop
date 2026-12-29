@@ -177,7 +177,7 @@ describe("NameCell sync-status badge", () => {
     render(<NameCell {...baseProps} syncStatus="failed" />);
     const badge = screen.getByTestId("sync-status-failed");
     expect(badge).toHaveAttribute("role", "button");
-    expect(badge).toHaveAttribute("aria-label", "Upload failed — click to retry");
+    expect(badge).toHaveAttribute("aria-label", "Upload failed. Click to retry.");
     failureOverride = null;
   });
 
