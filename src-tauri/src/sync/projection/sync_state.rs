@@ -265,7 +265,7 @@ fn count_snapshot(snapshot: &SyncSnapshot) -> HashMap<String, LiveCounts> {
         let entry = counts.entry(file.label.to_string()).or_default();
         match file.status {
             FileProgressStatus::Pending | FileProgressStatus::InProgress | FileProgressStatus::Encrypting | FileProgressStatus::Decrypting => {
-                entry.syncing = entry.syncing.saturating_add(1)
+                entry.syncing = entry.syncing.saturating_add(1);
             }
             FileProgressStatus::Error => {
                 let reason = file.error.as_deref().unwrap_or("");
