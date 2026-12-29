@@ -54,7 +54,9 @@ fn the_bridge_feeds_the_tracker_and_publishes() {
 fn a_cancel_never_counts_as_a_failed_cycle() {
     let src = read("src/sync/projection/tauri_bridge.rs");
     let body = fn_body(&src, "fn handle_sync_error(");
-    let guard = body.find("SyncErrorDisposition::SilencedCancel").expect("the error arm checks for a silenced cancel");
+    let guard = body
+        .find("SyncErrorDisposition::SilencedCancel")
+        .expect("the error arm checks for a silenced cancel");
     let fail = body.find("sync_state.fail_cycle(").expect("the error arm records the failure");
     assert!(guard < fail, "the cancel check must come before fail_cycle");
 }
@@ -63,8 +65,17 @@ fn a_cancel_never_counts_as_a_failed_cycle() {
 #[test]
 fn health_and_auth_events_reach_the_tracker() {
     let src = read("src/sync/projection/tauri_bridge.rs");
-    assert!(src.contains("sync_state.set_connection("), "HealthChanged must update the connection");
-    assert!(src.contains("sync_state.note_auth_required()"), "AuthRequired must mark the folders as needing sign in");
+    assert!(src.contains("SyncEvent::HealthChanged { health } => handle_health_changed(&app, &health)"));
+    assert!(src.contains("SyncEvent::AuthRequired { error } => handle_auth_required(&app, error)"));
+    let health = fn_body(&src, "fn handle_health_changed(");
+    assert!(health.contains("sync_state.set_connection("), "HealthChanged must update the connection");
+    assert!(health.contains("sync_state::publish(app)"), "a connection change must be published");
+    let auth = fn_body(&src, "fn handle_auth_required(");
+    assert!(
+        auth.contains("sync_state.note_auth_required()"),
+        "AuthRequired must mark the folders as needing sign in"
+    );
+    assert!(auth.contains("sync_state::publish(app)"), "a sign-in change must be published");
 }
 
 /// Pause, resume, error and removal all go through the two status emitters.
