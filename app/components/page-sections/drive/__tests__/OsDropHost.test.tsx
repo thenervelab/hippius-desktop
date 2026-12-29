@@ -127,6 +127,12 @@ vi.mock("@/app/components/page-sections/drive/FolderToFolderUploadDialog", () =>
     ) : null,
 }));
 
+// Sync a folder, opened for an account with no drive yet.
+vi.mock("@/app/components/page-sections/settings/AddLocalFolderDialog", () => ({
+  AddLocalFolderDialog: (props: { open: boolean; initialPath?: string }) =>
+    props.open ? <div role="dialog" aria-label="Sync a folder" data-path={props.initialPath ?? ""} /> : null,
+}));
+
 import OsDropHost, { NO_DRIVE_FOR_DROP } from "../OsDropHost";
 import { requestUploadPicker } from "@/app/lib/drive/uploadDialogRequest";
 import {
@@ -271,12 +277,30 @@ describe("where no drive is on screen (Overview, the drive list, Shared Drives)"
     expect(toast.warning).not.toHaveBeenCalled();
   });
 
-  it("says so when the account has no drive at all", async () => {
+  it("says so when the account has no drive at all, with the way to one", async () => {
     onView(choose);
     await mount();
     await drop(["/Users/me/a.png"]);
-    expect(toast.warning).toHaveBeenCalledWith(NO_DRIVE_FOR_DROP);
+    expect(toast.warning).toHaveBeenCalledWith(NO_DRIVE_FOR_DROP, {
+      action: expect.objectContaining({ label: "Sync a folder" }),
+    });
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    // The toast's button opens Sync a folder, nothing chosen yet.
+    const [, options] = toast.warning.mock.calls[0] as [string, { action: { onClick: () => void } }];
+    act(() => options.action.onClick());
+    expect(screen.getByRole("dialog", { name: "Sync a folder" })).toHaveAttribute("data-path", "");
+  });
+
+  // The folder dropped becomes the first drive, after the same Sync a
+  // folder dialog the buttons open, never an upload with nowhere to go.
+  it("opens Sync a folder with a dropped folder when the account has no drive", async () => {
+    classified.folders = new Set(["/Users/me/Trip"]);
+    onView(choose);
+    await mount();
+    await drop(["/Users/me/Trip"]);
+    expect(screen.getByRole("dialog", { name: "Sync a folder" })).toHaveAttribute("data-path", "/Users/me/Trip");
+    expect(screen.queryByRole("dialog", { name: "Upload Folder" })).not.toBeInTheDocument();
+    expect(toast.warning).not.toHaveBeenCalled();
   });
 });
 
@@ -495,7 +519,18 @@ describe("an upload from a New menu", () => {
   it("says so when the account has no drive at all", async () => {
     await mount();
     await act(async () => requestUploadPicker("files"));
-    expect(toast.warning).toHaveBeenCalledWith(NO_DRIVE_FOR_DROP);
+    expect(toast.warning).toHaveBeenCalledWith(NO_DRIVE_FOR_DROP, {
+      action: expect.objectContaining({ label: "Sync a folder" }),
+    });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  // Upload folder from a menu has no folder picked yet, so it is told the
+  // way rather than handed a dialog for something it did not ask.
+  it("tells an Upload folder with no drive the way to one", async () => {
+    await mount();
+    await act(async () => requestUploadPicker("folder"));
+    expect(toast.warning).toHaveBeenCalledWith(NO_DRIVE_FOR_DROP, expect.anything());
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
