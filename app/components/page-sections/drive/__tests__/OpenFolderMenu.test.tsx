@@ -1,27 +1,21 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom";
-
-const push = vi.hoisted(() => vi.fn());
-vi.mock("@/app/lib/hooks/useNavigationLoader", () => ({ default: () => ({ push }) }));
 
 import OpenFolderMenu from "../OpenFolderMenu";
 
 const renderMenu = (props: React.ComponentProps<typeof OpenFolderMenu>) => render(<OpenFolderMenu {...props} />);
 const open = (name: string) => fireEvent.keyDown(screen.getByRole("button", { name }), { key: "Enter" });
 
-beforeEach(() => push.mockClear());
-
 describe("OpenFolderMenu", () => {
-  it("downloads the folder and goes to Shared links", async () => {
+  it("downloads the folder, and offers nothing account-wide", async () => {
     const onDownloadFolder = vi.fn();
     renderMenu({ onDownloadFolder });
     open("Folder actions");
+    // "Shared links" opened every link in the account, not this folder's.
+    expect(screen.queryByRole("menuitem", { name: "Shared links" })).toBeNull();
     fireEvent.click(await screen.findByRole("menuitem", { name: "Download folder" }));
     expect(onDownloadFolder).toHaveBeenCalledTimes(1);
-    open("Folder actions");
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Shared links" }));
-    expect(push).toHaveBeenCalledWith("/shares");
   });
 
   it("says the folder is being packed, and does not start it twice", async () => {
@@ -65,9 +59,14 @@ describe("OpenFolderMenu", () => {
   });
 
   it("offers no download where the folder cannot be packed", async () => {
-    renderMenu({});
+    renderMenu({ onRefresh: vi.fn() });
     open("Folder actions");
-    expect(await screen.findByRole("menuitem", { name: "Shared links" })).toBeInTheDocument();
+    expect(await screen.findByRole("menuitem", { name: "Refresh" })).toBeInTheDocument();
     expect(screen.queryByRole("menuitem", { name: "Download folder" })).toBeNull();
+  });
+
+  it("is not drawn with nothing to offer", () => {
+    renderMenu({});
+    expect(screen.queryByRole("button", { name: "Folder actions" })).toBeNull();
   });
 });

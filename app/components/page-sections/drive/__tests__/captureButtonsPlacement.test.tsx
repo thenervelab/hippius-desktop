@@ -97,12 +97,12 @@ describe("the title line of an open drive", () => {
     expect(screen.getByRole("button", { name: "Back to Hippius Captures" })).toBeInTheDocument();
   });
 
-  it("offers Download folder inside a folder, and Shared links", async () => {
+  it("offers Download folder inside a folder, and nothing account-wide", async () => {
     const onDownloadFolder = vi.fn();
     renderHeader({ isNested: true, nestedFolderName: "Photos", onDownloadFolder });
     fireEvent.keyDown(screen.getByRole("button", { name: "Folder actions" }), { key: "Enter" });
-    expect(await screen.findByRole("menuitem", { name: "Shared links" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("menuitem", { name: "Download folder" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Download folder" }));
+    expect(screen.queryByRole("menuitem", { name: "Shared links" })).toBeNull();
     expect(onDownloadFolder).toHaveBeenCalledTimes(1);
   });
 });

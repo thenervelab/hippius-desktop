@@ -1,8 +1,11 @@
-// The seed copied from the backup dialog leaves the clipboard after 30
-// seconds, also when the dialog was closed right after copying.
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+// The seed copied from the backup dialog is copied by Rust, which takes it
+// off the clipboard again later, also when the dialog was closed right after
+// copying: closing it has nothing left to do.
+import { beforeEach, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 
+const invoke = vi.hoisted(() => vi.fn<(command: string, args?: unknown) => Promise<unknown>>());
+vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 vi.mock("@/app/lib/hooks/useMainWindowCaptureProtection", () => ({ useMainWindowCaptureProtection: vi.fn() }));
 vi.mock("react-intersection-observer", () => ({
   InView: ({ children }: { children: (args: { inView: boolean; ref: () => void }) => React.ReactNode }) =>
@@ -11,41 +14,35 @@ vi.mock("react-intersection-observer", () => ({
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 import { MnemonicBackupDialog } from "../MnemonicBackupDialog";
-import { COPIED_SECRET_TTL_MS } from "@/app/lib/utils/copiedSecret";
 
 const PHRASE = "alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima";
 const writeText = vi.fn<(_text: string) => Promise<void>>(async () => undefined);
 
 beforeEach(() => {
-  vi.useFakeTimers();
+  invoke.mockReset();
+  invoke.mockResolvedValue(undefined);
   writeText.mockClear();
   Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
 });
-afterEach(() => vi.useRealTimers());
 
 async function copyIt() {
   fireEvent.click(screen.getByRole("button", { name: /Show My Recovery Seed/i }));
   await act(async () => {
     fireEvent.click(screen.getByRole("button", { name: /copy/i }));
   });
-  expect(writeText).toHaveBeenLastCalledWith(PHRASE);
 }
 
-const passTheWait = () => act(() => vi.advanceTimersByTimeAsync(COPIED_SECRET_TTL_MS));
+it("copies the seed through Rust, never the page's clipboard", async () => {
+  render(<MnemonicBackupDialog open mnemonic={PHRASE} onConfirm={() => {}} />);
+  await copyIt();
+  expect(invoke).toHaveBeenCalledWith("copy_secret_to_clipboard", { secret: PHRASE });
+  expect(writeText).not.toHaveBeenCalled();
+});
 
-it("is cleared when the dialog was closed", async () => {
+it("leaves the clear to Rust when the dialog is closed", async () => {
   const { rerender } = render(<MnemonicBackupDialog open mnemonic={PHRASE} onConfirm={() => {}} />);
   await copyIt();
   rerender(<MnemonicBackupDialog open={false} mnemonic="" onConfirm={() => {}} />);
-  expect(writeText).toHaveBeenCalledTimes(1);
-  await passTheWait();
-  expect(writeText).toHaveBeenLastCalledWith("");
-});
-
-it("is cleared when the page behind the dialog is gone", async () => {
-  const { unmount } = render(<MnemonicBackupDialog open mnemonic={PHRASE} onConfirm={() => {}} />);
-  await copyIt();
-  unmount();
-  await passTheWait();
-  expect(writeText).toHaveBeenLastCalledWith("");
+  expect(invoke).toHaveBeenCalledTimes(1);
+  expect(writeText).not.toHaveBeenCalled();
 });

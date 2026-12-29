@@ -36,6 +36,18 @@ interface NavItemProps {
   subMenuItems?: SubMenuItemData[];
   // When true, `href` is a full external URL opened in the system browser.
   external?: boolean;
+  /** An unread count (Chat): a pill at the row's end, a dot on the rail's icon. Nothing at 0. */
+  badge?: number;
+}
+
+/** "99+" past two digits, so the pill never outgrows the row. */
+export function badgeText(count: number): string {
+  return count > 99 ? "99+" : String(count);
+}
+
+/** What a screen reader hears for the count, after the item's name. */
+export function badgeLabel(count: number): string {
+  return count === 1 ? "1 unread" : `${count} unread`;
 }
 
 const NavItem: React.FC<NavItemProps> = ({
@@ -50,6 +62,7 @@ const NavItem: React.FC<NavItemProps> = ({
   onClick,
   subMenuItems = [],
   external,
+  badge = 0,
 }) => {
   const hasSubMenu = subMenuItems.length > 0;
   const setSidebarCollapsed = useSetAtom(sidebarCollapsedAtom);
@@ -81,7 +94,24 @@ const NavItem: React.FC<NavItemProps> = ({
   // On the collapsed rail: the icon with the item's name under it, as in the
   // expanded sidebar. The name is shown, so there is no tooltip.
   if (collapsed) {
-    const body = <RailTileBody icon={icon} label={label} active={active} />;
+    const body = (
+      <>
+        <RailTileBody icon={icon} label={label} active={active} />
+        {badge > 0 && (
+          <>
+            {/* On the icon's top right corner; the count is read out. */}
+            <span
+              aria-hidden
+              data-testid="nav-badge"
+              className="absolute left-1/2 top-[5px] ml-[5px] flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-drive-accent px-1 text-[9px] font-semibold leading-none tabular-nums text-drive-on-accent"
+            >
+              {badgeText(badge)}
+            </span>
+            <span className="sr-only">, {badgeLabel(badge)}</span>
+          </>
+        )}
+      </>
+    );
     let tile: React.ReactNode;
     if (comingSoon) {
       tile = (
@@ -157,6 +187,19 @@ const NavItem: React.FC<NavItemProps> = ({
         >
           {label}
         </span>
+
+        {badge > 0 && (
+          <>
+            <span
+              aria-hidden
+              data-testid="nav-badge"
+              className="ml-auto flex h-[18px] min-w-[18px] flex-shrink-0 items-center justify-center rounded-full bg-drive-accent px-1.5 text-[11px] font-semibold leading-none tabular-nums text-drive-on-accent"
+            >
+              {badgeText(badge)}
+            </span>
+            <span className="sr-only">, {badgeLabel(badge)}</span>
+          </>
+        )}
 
         {/* Leaves the app for the system browser. */}
         {external && (

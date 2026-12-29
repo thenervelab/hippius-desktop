@@ -136,7 +136,7 @@ const VirtualMachines: FC = () => {
   // Use delete SSH key mutation
   const { mutate: deleteSSHKey } = useDeleteSSHKey({
     onSuccess: () => {
-      toast.success("SSH Key deleted successfully!");
+      toast.success("SSH key deleted");
       setOpenDeleteSSHKeyModal(false);
       setSelectedSSHKeyToDelete(null);
       setIsDeletingInProgress(false);
@@ -189,7 +189,7 @@ const VirtualMachines: FC = () => {
         name: data.keyName,
         public_key: data.publicKey,
       });
-      toast.success("SSH Key created successfully!");
+      toast.success("SSH key created");
       setOpenCreateSSHKeyModal(false);
       // Trigger refresh of SSH keys table
       setSSHKeyRefreshTrigger((prev) => prev + 1);

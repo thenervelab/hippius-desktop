@@ -36,6 +36,7 @@ import { useClaimOsDrops } from "@/app/lib/drive/useOsDropTarget";
 import { useDroppedFolder } from "@/app/lib/drive/useDroppedFolder";
 import { parseSharedDriveLabel } from "@/app/lib/shared-drives/sharedDriveLabel";
 import { rememberUploadDrive } from "@/app/lib/drive/lastUploadDrive";
+import { resolveUploadClashes } from "@/app/lib/tauri/uploadClashes";
 
 type Props = {
   open: boolean;
@@ -76,6 +77,8 @@ export default function FolderUploadDialog({
     defaultFolderLabel ?? null,
   );
   const [selectedSyncPath, setSelectedSyncPath] = useState<string | null>(null);
+  // The drive's name as the select shows it, for "is already in ...".
+  const [selectedDriveName, setSelectedDriveName] = useState<string | null>(null);
   // This dialog stays mounted between uploads (OsDropHost keeps one), so the
   // drive it opens on is set again each time it opens: the state above only
   // read the first `defaultFolderLabel` it was given.
@@ -137,11 +140,38 @@ export default function FolderUploadDialog({
     }
 
     setIsSubmitting(true);
-    rememberUploadDrive(polkadotAddress, selectedFolderLabel);
+    // What the form held, before closing it clears the fields.
+    const picked = folderPath;
+    const remoteLabel = selectedIsRemote ? selectedFolderLabel : null;
+    const driveName = selectedDriveName ?? "this drive";
     handleClose();
 
     try {
-      if (selectedIsRemote && selectedFolderLabel) {
+      const syncPath = remoteLabel
+        ? ""
+        : (selectedSyncPath ??
+          (await getPrivateSyncPath(polkadotAddress || ""))?.path ??
+          "");
+      const sharedIdentity = remoteLabel ? parseSharedDriveLabel(remoteLabel) : null;
+      // A folder of the same name already there: Keep both or Skip.
+      const resolved = await resolveUploadClashes(
+        polkadotAddress,
+        remoteLabel
+          ? {
+              kind: "remote",
+              label: remoteLabel,
+              ownerSs58: sharedIdentity?.ownerSs58 ?? null,
+              folderHash: sharedIdentity?.folderHash ?? null,
+            }
+          : { kind: "local", syncPath, subfolder: null },
+        [picked],
+        driveName,
+      );
+      if (!resolved) return;
+      const onClash = resolved.onClash[picked] ?? null;
+      rememberUploadDrive(polkadotAddress, selectedFolderLabel);
+
+      if (remoteLabel) {
         // Straight to the server. Rust owns the walk and the wire paths;
         // the widget shows the batch the same way an in-folder upload does.
         reportRemoteFolderUploadStarted();
@@ -149,27 +179,23 @@ export default function FolderUploadDialog({
         // without it the upload would go to this account's own namespace.
         const failures = await uploadFolderToRemoteFolder(
           polkadotAddress || "",
-          selectedFolderLabel,
-          folderPath,
+          remoteLabel,
+          picked,
           undefined,
-          parseSharedDriveLabel(selectedFolderLabel) ?? undefined,
+          sharedIdentity ?? undefined,
+          onClash ?? undefined,
         );
         reportRemoteUploadOutcomeForFolder(failures);
-        setIsSubmitting(false);
         return;
       }
-
-      const syncPath =
-        selectedSyncPath ??
-        (await getPrivateSyncPath(polkadotAddress || ""))?.path ??
-        "";
 
       const result = await invoke<{ name: string; skippedHidden: number }>(
         "add_folder",
         {
           syncPath,
-          folderPath,
+          folderPath: picked,
           subfolder: null,
+          onClash,
         },
       );
       const name = result.name;
@@ -252,10 +278,11 @@ export default function FolderUploadDialog({
           // sync: Rust walks the tree and posts each file with the wire
           // path that reproduces the structure on the server.
           includeRemote
-          onChange={(label, path, remote) => {
+          onChange={(label, path, remote, name) => {
             setSelectedFolderLabel(label);
             setSelectedSyncPath(path);
             setSelectedIsRemote(remote);
+            setSelectedDriveName(name ?? null);
           }}
         />
 

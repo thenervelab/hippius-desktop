@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSetAtom, useStore } from "jotai";
 import { useQueryClient } from "@tanstack/react-query";
-import { CloudUploadIcon, HardDrive } from "lucide-react";
+import { CloudUploadIcon } from "lucide-react";
 import { toast } from "sonner";
 
 import UploadFileDialog, {
@@ -408,21 +408,19 @@ export default function OsDropHost() {
   return (
     <>
       {overlayName !== null && (
+        // One calm pill over a dashed edge, as on drive.hippius.com: where
+        // the drop goes, in one line. Never takes the pointer, so the folder
+        // row under it can still light.
         <div
           data-testid="os-drop-overlay"
           className={cn(
             "fixed inset-0 z-[60] pointer-events-none flex flex-col items-center justify-center",
-            "bg-grey-light-300/50 dark:bg-[#000]/40",
-            "border-2 border-dashed border-primary-50 rounded-lg",
+            "border-2 border-dashed border-drive-accent bg-drive-canvas/60",
           )}
         >
-          <CloudUploadIcon className="size-10 text-[#3167dc] animate-slide-up motion-reduce:animate-none" />
-          <div className="mt-2 font-medium text-center bg-primary-50 p-4 rounded-lg shadow-lg max-w-[calc(100vw-32px)]">
-            <div className="text-white text-base">Drop files here to upload them to</div>
-            <div className="flex items-center justify-center min-w-0">
-              <HardDrive className="size-6 text-white mr-2 shrink-0" />
-              <div className="text-white text-lg font-bold truncate">{overlayName}</div>
-            </div>
+          <CloudUploadIcon className="size-10 text-drive-accent animate-slide-up motion-reduce:animate-none" />
+          <div className="mt-2 max-w-[min(32rem,calc(100vw-32px))] truncate rounded-lg bg-drive-accent px-4 py-3 text-center text-body-03 font-medium text-drive-on-accent shadow-overlay">
+            Drop to upload to {overlayName}
           </div>
         </div>
       )}

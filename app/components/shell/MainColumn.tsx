@@ -14,6 +14,9 @@ import { RAIL_ML, RAIL_WIDTH_CSS, SIDEBAR_ML, SIDEBAR_WIDTH_CSS } from "./sideba
  */
 export const COLLAPSE_SHIFT_CSS = `calc(${SIDEBAR_WIDTH_CSS} - ${RAIL_WIDTH_CSS})`;
 
+/** CSS variable on <html> holding the content column's left edge. */
+export const CONTENT_LEFT_VAR = "--app-content-left";
+
 /**
  * `useLayoutEffect` on the server is a no-op that React warns about. The app is a
  * static export (client components are still prerendered in Node at build time),
@@ -79,6 +82,19 @@ export default function MainColumn({ children }: { children: React.ReactNode }) 
       el.style.willChange = "";
     };
   }, [collapsed]);
+
+  // Where the content column starts, for what centres on it outside this
+  // subtree: the toasts (`globals.css`), which portal onto <body>.
+  useIsomorphicLayoutEffect(() => {
+    const root = document.documentElement;
+    root.style.setProperty(CONTENT_LEFT_VAR, collapsed ? RAIL_WIDTH_CSS : SIDEBAR_WIDTH_CSS);
+  }, [collapsed]);
+  useEffect(
+    () => () => {
+      document.documentElement.style.removeProperty(CONTENT_LEFT_VAR);
+    },
+    [],
+  );
 
   return (
     <div

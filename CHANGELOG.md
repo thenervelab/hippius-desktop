@@ -21,15 +21,19 @@ When you resolve a conflict in this file, check that no entry was dropped.
 
 ### Added
 
+- **Keep both or Replace when an upload's name is already used.** Uploading a file or folder whose name is already in that place no longer fails: choose Keep both to add it as "report (1).pdf", Replace to put the new file in place of the old one, or Skip, with "Do this for all" when several names clash.
 - **One "+ New".** The big blue button in the top bar is gone; the sidebar's "+ New" is now the main action, in blue, and the rail's New tile matches. Press Cmd N (Ctrl N on Windows and Linux) to open its menu from any Drive page.
 - **Drop files on a folder to upload them into it.** Dragging files or a folder from your computer over a folder in My Drive lights that folder, and letting go puts them inside it, as on drive.hippius.com. Anywhere else in the folder they go into the folder that is open, as before.
-- **Open Drive on the web from the account menu.** The menu is laid out like the one on drive.hippius.com: who is signed in, Theme, Settings, Open Drive on the web, Check for updates, then Log Out. Your account address, with Copy and View on Hipstats, is now in Settings, Security.
+- **Open Drive on the web from the account menu.** The menu is laid out like the one on drive.hippius.com: who is signed in, Theme, Settings, Open Drive on the web, then Log Out. Check for updates and the beta channel are in Settings, Updates. Your account address, with Copy and View on Hipstats, is now in Settings, Security.
 - **Sync a folder from the New menu.** The "+ New" menus in the top bar and the sidebar now offer Sync a folder, from any page.
 - **Search Settings.** Type in the field at the top of the Settings sidebar, or press Cmd K (Ctrl K on Windows and Linux), to find any setting by its name or a word you would use for it, like "dark" or "password". Pick a result to go straight to it.
 - **Help shows whether Hippius is up.** A System status card beside Docs and Community says if all systems are normal, slow or down, and opens the status page. Your tickets can be filtered to open or solved ones and sorted by status or by when they were last updated.
 
 ### Changed
 
+- **Downloads are quieter and end with Show in Finder.** Nothing shows while you pick where to save, cancelling the Save dialog no longer shows an error, and a finished download offers Show in Finder (Show in Explorer on Windows). A folder download shows one progress message that turns into the result.
+- **Starring is silent; unstarring can be undone.** The star itself shows that a file is starred, so no message pops up. Unstarring shows a message with Undo.
+- **A file still uploading shows Move to Trash greyed out**, with "Available when the upload finishes" on hover, instead of "Delete (Syncing in progress...)".
 - **The sidebar matches drive.hippius.com.** Captures now sits right under Shared, and in dark mode the icon of the page you are on is the same deeper blue as on the web.
 - **Every page shows its name the same way.** Overview and My Drive no longer repeat a large title and subtitle under the top bar; like Shared, Starred and the rest, they show their name once, in the top bar.
 - **Every page explains itself in the same place.** The small info icon now sits right beside the page name at the top of every page, as on drive.hippius.com. Point at it for a short line about the page, and open its guide from Learn more on My Drive, Shared, Starred, Captures, Storage & Plan, Notifications, Help and Settings.
@@ -37,6 +41,9 @@ When you resolve a conflict in this file, check that no entry was dropped.
 - **Settings always shows its full sidebar, and the version sits beside "End-to-end encrypted".** Settings no longer collapses to a rail, so the sidebar toggle is hidden there and your Drive sidebar choice comes back untouched when you leave. At the foot of the sidebar the version (for example v0.6.28) is now on the same line as the encryption note.
 - **The collapsed sidebar shows each item's name under its icon.** The same names as the open sidebar, on up to two lines, in Settings too. It is wide enough for the Mac window buttons, which no longer hang over the page, and Back and Search in Settings are full size. Your storage shows as a small ring with the percent used.
 - **Help and Docs are in the top bar.** The "?" beside the bell opens Support (the Help page) and the docs; Settings is now last under Account in the sidebar.
+- **Search shows where each file is.** Every result now has its drive and folder under its name, like "My Drive / Work", and Cmd K (Ctrl K on Windows and Linux) opens search on every page outside Settings, as well as Cmd F.
+- **Hide or show the sidebar with Cmd \\ (Ctrl \\ on Windows and Linux).** Pointing at the page name says so. Every shortcut is listed under "?", Keyboard shortcuts, and they are written the same way everywhere, like "Ctrl+F". The "?" menu's Support is now called Help, like the page it opens.
+- **Easier with a keyboard or screen reader.** Tab first offers "Skip to content", search keeps Tab inside it and puts you back where you were when it closes, and a screen reader hears the highlighted result. Shortcuts no longer open search or the New menu behind a menu that is already open.
 - **Upload files and Upload folder from My Drive open the short dialog.** Choose or drop what to upload, and it goes to the drive you uploaded to last, or pick another under "Upload to". No more browsing folders first.
 - **Switching how your plan is paid now takes two clear steps.** Switch payment cancels the subscription you pay for today, and once it ends a banner lets you subscribe again with a card or your Account Balance. You never pay for two plans at once, and a reminder tells you when it is time for the second step.
 - **Settings look like Settings on drive.hippius.com.** Each group is an open band with its name in blue over it, and every switch or button sits right beside what it changes instead of across the window.
@@ -57,9 +64,15 @@ When you resolve a conflict in this file, check that no entry was dropped.
 - On and off switches look like switches, in light and dark.
 - **Pick files with a click, and open them by name.** A click picks a file or folder, Cmd or Ctrl adds more and Shift takes everything in between; a click on the name or a double click opens it. The arrow keys, Enter, F2 and Delete work too, and a right click acts on everything you picked. The "Select" menu item is gone, as a click does it.
 - **My Drive's lists are easier to read.** Folders show their size, files and date on one line, every menu in the app looks the same, and file details and the share dialog are short cards in the middle of the window. A new link's rules, links per person and emails are under More settings.
+- **The same file menu wherever you open it.** Right-click and the card menu now offer Retry sync on a file that failed to upload, and Share folder and Manage access on a folder, like the row's menu. The folder's "..." menu no longer lists Shared links, which is in the sidebar.
+- **Code and config files open in the viewer.** Python, JavaScript, shell scripts, SQL, YAML, TOML and INI files now show their text instead of asking you to download them.
+- **Drive remembers how you sorted.** A folder or Overview sorted by name or size stays that way while you move around the app, and the grid no longer flashes the list for a moment when it opens.
+- **Selecting a whole page says what it covers.** With a long folder split into pages, the selection reads "20 of 3,214 selected", so it is clear only the page on screen was picked.
+- Dropping files from your computer now shows one clear "Drop to upload to" line over the folder, and Space on a selected row no longer scrolls the list.
 - **Pick files with a click, and open them by name or with a double click.** Cmd or Ctrl adds to the selection and Shift takes everything in between. While something is picked, the line above the files shows how many, their size and what you can do with all of them. The arrow keys, Enter, F2 and Delete work too.
 - My Drive shows each folder's size, number of files and date on one line, then where it is on this computer.
 - The messages at the top of a page look the same everywhere and use fewer words: amber needs an answer, red is a stop, blue is under way.
+- **Shorter, calmer messages.** Confirmations read "Link copied", "Ticket created" or "Copied" instead of "Copied Successfully!" or "copied to clipboard!", and they now appear centred under the page instead of half over the sidebar.
 - **The Overview starts with your latest files.** It lists them from every drive and every device, and you can narrow the list by file type, size and date. Above it, your storage shows how full it is and what fills it, and a new card shows how much came from this app, the web and your phone. Your drives are on My Drive.
 - The sidebar and the top bar have a lighter look, and your storage and plan are always in view in the sidebar. The app's version is now in the account menu, beside Check for updates.
 - **Settings is easier to find your way around.** It now opens on General, with the choices people look for first on one screen: theme, "Skip Trash when deleting", how long links last, "Share with Hippius" in Finder and this computer's name. The rest is grouped under General, Account and App, and Back always returns you to the page you came from.
@@ -67,6 +80,8 @@ When you resolve a conflict in this file, check that no entry was dropped.
 - **Signing in with Google, GitHub or Apple only finishes the sign-in you started.** Hippius Drive accepts the browser's answer only for a sign-in it opened in the last ten minutes, and if that sign-in is for a different account from the one on this computer, it asks "Sign in as ...?" before switching.
 - **Exclude rules match the way you write them.** A rule that starts with `/` now matches only at the top of the drive (before, it matched nothing), and a rule with accented letters matches those names however your computer stores them. Files a rule newly matches stop syncing; nothing is deleted on either side.
 - The bottom of the sidebar now says your files are end-to-end encrypted, above the app's version.
+- **Chat shows unread messages in the sidebar.** The Chat item and its rail tile carry the same count as the Dock, and the page is called Chat, as in the sidebar.
+- **The top bar shows where you are on Help and Notifications.** The "?" and the bell stay highlighted while their page is open. On very wide windows the top bar lines up with the page under it, and on short windows the collapsed sidebar fits every item.
 - **Point at the menu bar icon to see if you are synced.** Its tooltip now says Hippius Drive is up to date, how many files are syncing, or how many failed. On Linux the tray menu has a single Open item, and the menu bar window no longer shows a chain block number under an access-key account.
 
 ### Removed
@@ -139,6 +154,8 @@ When you resolve a conflict in this file, check that no entry was dropped.
 - **New screenshot, recording and Copy link links now expire after 30 days.** You can choose a different time, or Never, in Settings, under General.
 - **Only the main window can create links or invite people.** Creating or changing share links, inviting people to a drive, approving invitations, resolving sync conflicts and starting or stopping virtual machines now work only from the main Hippius window. The menu bar's Copy link still makes a link for the file you pick.
 - **Adding or uploading a linked folder to a drive is refused, like a linked file, so nothing outside what you picked is uploaded.** Hippius says the folder is a shortcut and asks you to add the folder it points to instead.
+- **The app loads pictures only from Hippius.** Pictures inside previews and chat still show; the app no longer reaches other websites for them.
+- **A copied recovery phrase no longer clears what you copy after it.** Hippius still takes the phrase off the clipboard after 30 seconds, but only if it is still there, and keeps it out of clipboard history.
 
 ## [0.6.30] - 2026-12-18
 

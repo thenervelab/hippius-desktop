@@ -11,14 +11,16 @@ import type { Clash, ClashAnswers } from "@/app/lib/drive-move/runMove";
  * already taken at the destination: Keep both, Replace (files only, never
  * over a folder, and never into another drive: `noReplace`) or Skip. With more than one clash, "Do this for all"
  * answers the rest with the same choice. Closing the dialog skips what is
- * left.
+ * left. Uploads ask here too, on the `gate` layer above their own dialogs.
  */
 export default function NameClashDialog({
   request,
   onDone,
+  layer,
 }: {
   request: { clashes: Clash[]; destinationName: string; noReplace?: boolean } | null;
   onDone: (answers: ClashAnswers | null) => void;
+  layer?: "dialog" | "gate";
 }) {
   const [index, setIndex] = useState(0);
   const [answers, setAnswers] = useState<ClashAnswers>(new Map());
@@ -32,7 +34,10 @@ export default function NameClashDialog({
 
   const clash = request?.clashes[index] ?? null;
   const remaining = request ? request.clashes.length - index : 0;
-  const canReplace = clash && !request?.noReplace ? !clash.item.isFolder && !clash.takenByFolder : false;
+  // A clash may also rule Replace out itself (`replaceable: false`): an
+  // upload whose name differs from the one there only in capitals.
+  const fitsReplace = (c: Clash) => !c.item.isFolder && !c.takenByFolder && c.replaceable !== false;
+  const canReplace = clash && !request?.noReplace ? fitsReplace(clash) : false;
 
   const answer = (choice: "keepBoth" | "replace" | "skip") => {
     if (!request || !clash) return;
@@ -40,7 +45,7 @@ export default function NameClashDialog({
     const rest = forAll ? request.clashes.slice(index) : [clash];
     for (const c of rest) {
       // Replace never applies to a folder, so "for all" skips those.
-      const fits = choice !== "replace" || (!c.item.isFolder && !c.takenByFolder);
+      const fits = choice !== "replace" || fitsReplace(c);
       next.set(c.item.path, fits ? choice : "skip");
     }
     const nextIndex = forAll ? request.clashes.length : index + 1;
@@ -58,6 +63,7 @@ export default function NameClashDialog({
       onClose={() => onDone(answers.size > 0 ? answers : null)}
       title="Name already used"
       size="md"
+      layer={layer}
       footer={
         clash ? (
           <>

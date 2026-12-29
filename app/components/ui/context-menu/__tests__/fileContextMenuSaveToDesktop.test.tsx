@@ -9,6 +9,8 @@ import { Provider, createStore } from "jotai";
 
 const invoke = vi.hoisted(() => vi.fn());
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
+// No folder of this drive is shared on its own (Manage access stays out).
+vi.mock("@/app/lib/hooks/useOwnedFolderSharing", () => ({ useOwnedFolderSharing: () => new Map() }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: (...args: unknown[]) => invoke(...args) }));
 vi.mock("sonner", () => ({ toast }));
 vi.mock("@/app/lib/featureFlags", () => ({

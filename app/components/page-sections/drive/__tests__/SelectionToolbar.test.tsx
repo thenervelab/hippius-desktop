@@ -23,7 +23,7 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(() => Promise.resolve(nul
 
 import FilesPanel from "../FilesPanel";
 import SelectionActionBar from "../SelectionActionBar";
-import { selectionSize } from "../SelectionToolbar";
+import { selectionCountLabel, selectionSize, SelectionToolbarButton } from "../SelectionToolbar";
 import { SelectionToolbarProvider } from "../SelectionToolbarSlot";
 
 const file = (name: string, size?: number) =>
@@ -110,5 +110,45 @@ describe("selectionSize", () => {
     expect(selectionSize([{ size: 1 }, { size: undefined }])).toBeNull();
     expect(selectionSize([{ size: 0 }])).toBeNull();
     expect(selectionSize([])).toBeNull();
+  });
+});
+
+describe("an action's tooltip", () => {
+  it("names the action only while its words are hidden", () => {
+    // jsdom lays nothing out: every width is 0, as for a hidden label.
+    render(<SelectionToolbarButton icon={null} label="Delete" onClick={() => {}} />);
+    expect(screen.getByRole("button", { name: "Delete" }).parentElement).toHaveAttribute("title", "Delete");
+  });
+
+  it("has no tooltip while the words show", () => {
+    const spy = vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(40);
+    try {
+      render(<SelectionToolbarButton icon={null} label="Delete" onClick={() => {}} />);
+      expect(screen.getByRole("button", { name: "Delete" }).parentElement).not.toHaveAttribute("title");
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("keeps a disabled action's reason either way", () => {
+    const spy = vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(40);
+    try {
+      render(<SelectionToolbarButton icon={null} label="Share" title="Pick one file" disabled onClick={() => {}} />);
+      expect(screen.getByRole("button", { name: "Share" }).parentElement).toHaveAttribute("title", "Pick one file");
+    } finally {
+      spy.mockRestore();
+    }
+  });
+});
+
+describe("the selection count on a paged folder", () => {
+  it("says what of the folder a whole page is", () => {
+    expect(selectionCountLabel(20, { pageRows: 20, total: 3214 })).toBe("20 of 3,214 selected");
+  });
+
+  it("stays short for part of a page, a folder on one page, or no pages", () => {
+    expect(selectionCountLabel(3, { pageRows: 20, total: 3214 })).toBe("3 selected");
+    expect(selectionCountLabel(12, { pageRows: 12, total: 12 })).toBe("12 selected");
+    expect(selectionCountLabel(20, null)).toBe("20 selected");
   });
 });

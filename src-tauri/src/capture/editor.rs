@@ -654,29 +654,11 @@ pub fn edited_copy_name(original: &str) -> String {
     numbered_copy_name(original, 1)
 }
 
-/// The newest picture the editor can open among a folder's files (name,
-/// modified time); hidden files (a save's staging file among them) never.
-#[must_use]
-pub fn newest_editable(files: impl IntoIterator<Item = (String, std::time::SystemTime)>) -> Option<String> {
-    files
-        .into_iter()
-        .filter(|(name, _)| !name.starts_with('.') && EditableFormat::from_name(name).is_some())
-        .max_by(|a, b| a.1.cmp(&b.1).then_with(|| a.0.cmp(&b.0)))
-        .map(|(name, _)| name)
-}
-
 /// Where the file dialog opens: the first of `candidates` (the capture
 /// folder synced here, then Pictures, then Desktop) that is a folder.
 #[must_use]
 pub fn picker_start(candidates: impl IntoIterator<Item = Option<PathBuf>>, is_dir: impl Fn(&Path) -> bool) -> Option<PathBuf> {
     candidates.into_iter().flatten().find(|p| is_dir(p))
-}
-
-/// The latest screenshot Annotate offers, for the popover's menu.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct LatestScreenshot {
-    pub file_name: String,
 }
 
 // ── Commands ────────────────────────────────────────────────────────────────
@@ -1176,6 +1158,7 @@ async fn upload_remote_copy(
             // A screenshot: the server counts none, so none is declared.
             None,
             false,
+            None,
         )
         .await
         {
@@ -1389,6 +1372,7 @@ async fn write_edited(state: &AppState, app: &AppHandle, account_id: &str, sessi
                 // A screenshot: the server counts none, so none is declared.
                 None,
                 false,
+                None,
             )
             .await;
             let failure = match uploaded {
@@ -1449,42 +1433,6 @@ async fn replace_link(
     }
 }
 
-/// Where the latest screenshot is: on the capture card still showing (its
-/// link is replaced on save, as from the card), or the newest picture in
-/// the capture folder of a drive synced here (edited as from Drive).
-enum Latest {
-    Card,
-    InFolder { label: String, rel_path: String, file_name: String },
-}
-
-async fn find_latest(state: &AppState, account_id: &str) -> Result<Option<Latest>> {
-    if lock(&state.capture.preview).as_ref().is_some_and(|c| c.actions.edit) {
-        return Ok(Some(Latest::Card));
-    }
-    let pool = state.pool()?;
-    let Some(destination) = super::destination::load(pool, account_id).await.ok().flatten() else {
-        return Ok(None);
-    };
-    let Some(root) = super::destination::own_local_path(pool, account_id, &destination.label).await? else {
-        return Ok(None);
-    };
-    let dir = root.join(&destination.folder);
-    let newest = tokio::task::spawn_blocking(move || {
-        let Ok(entries) = std::fs::read_dir(&dir) else { return None };
-        newest_editable(entries.flatten().filter_map(|entry| {
-            let meta = entry.metadata().ok().filter(std::fs::Metadata::is_file)?;
-            Some((entry.file_name().to_str()?.to_string(), meta.modified().ok()?))
-        }))
-    })
-    .await
-    .map_err(|e| AppError::Other(format!("latest screenshot task failed: {e}")))?;
-    Ok(newest.map(|file_name| Latest::InFolder {
-        rel_path: destination.rel_path(&file_name),
-        label: destination.label,
-        file_name,
-    }))
-}
-
 /// Tell the user why Annotate opened nothing: the popover is already gone.
 fn tell_not_opened(app: &AppHandle, e: &AppError) {
     let body = match e {
@@ -1495,39 +1443,6 @@ fn tell_not_opened(app: &AppHandle, e: &AppError) {
         }
     };
     super::commands::notify(app, "Couldn't open the picture".into(), body);
-}
-
-/// The tray's Annotate: the latest screenshot, when there is one.
-#[tauri::command]
-pub async fn capture_annotate_latest(state: tauri::State<'_, AppState>) -> Result<Option<LatestScreenshot>> {
-    let account_id = state.current_account_id()?;
-    let file_name = match find_latest(&state, &account_id).await? {
-        Some(Latest::Card) => lock(&state.capture.preview).as_ref().map(|c| c.file_name.clone()),
-        Some(Latest::InFolder { file_name, .. }) => Some(file_name),
-        None => None,
-    };
-    Ok(file_name.map(|file_name| LatestScreenshot { file_name }))
-}
-
-/// "Latest screenshot" in the tray's Annotate menu: decided again here, so
-/// the page names nothing. `false` when there is none any more.
-#[tauri::command]
-pub async fn capture_annotate_open_latest(state: tauri::State<'_, AppState>, app: AppHandle) -> Result<bool> {
-    let opened = async {
-        let account_id = state.current_account_id()?;
-        match find_latest(&state, &account_id).await? {
-            Some(Latest::Card) => capture_preview_edit(state.clone(), app.clone()).await.map(|()| true),
-            Some(Latest::InFolder { label, rel_path, .. }) => capture_editor_open_file(state.clone(), app.clone(), label, rel_path, None, None)
-                .await
-                .map(|()| true),
-            None => Ok(false),
-        }
-    }
-    .await;
-    if let Err(e) = &opened {
-        tell_not_opened(&app, e);
-    }
-    opened
 }
 
 /// One file dialog at a time: a second Annotate press while one is open
@@ -2108,22 +2023,6 @@ mod tests {
         let name = edited_copy_name("a|b*c.png");
         assert!(!name.contains([':', '*', '?', '"', '<', '>', '|', '/', '\\']), "{name}");
         assert_eq!(EditableFormat::from_name(&edited_copy_name("x.jpeg")), Some(EditableFormat::Jpeg));
-    }
-
-    #[test]
-    fn the_latest_screenshot_is_the_newest_picture_in_the_folder() {
-        use std::time::{Duration, SystemTime};
-        let t = |s| SystemTime::UNIX_EPOCH + Duration::from_secs(s);
-        let files = vec![
-            ("Old.png".to_string(), t(10)),
-            ("New.jpg".to_string(), t(30)),
-            ("Recording.mp4".to_string(), t(50)),
-            (".hippius-incoming-capture-1.part".to_string(), t(60)),
-            (".hidden.png".to_string(), t(70)),
-        ];
-        assert_eq!(newest_editable(files), Some("New.jpg".into()));
-        assert_eq!(newest_editable(vec![("Recording.mp4".to_string(), t(1))]), None);
-        assert_eq!(newest_editable(Vec::new()), None);
     }
 
     #[test]

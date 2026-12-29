@@ -60,8 +60,8 @@ export const useStartStopInstance = (options?: UseStartStopInstanceOptions) => {
         await stopVM(selectedInstance.id);
       }
 
-      const actionText = action === "start" ? "Started" : "Stopped";
-      toast.success(`Instance ${actionText} Successfully`);
+      const actionText = action === "start" ? "started" : "stopped";
+      toast.success(`Instance ${actionText}`);
       setOpenConfirmModal(false);
       setSelectedInstance(null);
 

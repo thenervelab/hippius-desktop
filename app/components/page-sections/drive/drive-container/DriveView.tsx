@@ -1,5 +1,6 @@
 "use client";
 
+import { useMemo } from "react";
 import { SyncConnectivityAlert } from "@/components/ui/SyncConnectivityAlert";
 import { Pagination } from "@/components/ui/table";
 import { FileSelectionProvider } from "@/app/contexts/FileSelectionContext";
@@ -11,6 +12,7 @@ import { folderTotals } from "../folderTotals";
 import { DriveIndexerBanner } from "../driveIndexerStatus";
 import DriveMoveProvider from "../move/DriveMoveProvider";
 import { SelectionToolbarProvider } from "../SelectionToolbarSlot";
+import { SelectionScopeContext } from "../SelectionToolbar";
 import type { BrowsedDrive } from "./useBrowsedDrive";
 import type { DriveActions } from "./useDriveActions";
 import type { DriveListing } from "./useDriveListing";
@@ -214,6 +216,15 @@ export default function DriveView({
       />
     ) : null;
 
+  // A level cut into pages: the selection says how much of it the page is.
+  const selectionScope = useMemo(
+    () =>
+      showBrowsePager && browsePageRows
+        ? { pageRows: browsePageRows.length, total: browseTotalItems }
+        : null,
+    [showBrowsePager, browsePageRows, browseTotalItems],
+  );
+
   // Inside a folder the drive's totals would answer another question: the
   // folder's own are given instead, as far as its level says them.
   const totals = isNested
@@ -308,9 +319,11 @@ export default function DriveView({
         <DriveIndexerBanner error={indexerBannerError} />
 
         <SelectionToolbarProvider>
-          {/* The move provider wraps the header and the files, so a breadcrumb
-              crumb takes a drop like a folder row. */}
-          <DriveMoveProvider target={moveTarget}>{driveHeader}</DriveMoveProvider>
+          <SelectionScopeContext.Provider value={selectionScope}>
+            {/* The move provider wraps the header and the files, so a breadcrumb
+                crumb takes a drop like a folder row. */}
+            <DriveMoveProvider target={moveTarget}>{driveHeader}</DriveMoveProvider>
+          </SelectionScopeContext.Provider>
         </SelectionToolbarProvider>
       </div>
     </FileSelectionProvider>
