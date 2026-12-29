@@ -21,6 +21,7 @@ When you resolve a conflict in this file, check that no entry was dropped.
 
 ### Added
 
+- **Hippius opens when you log in.** It starts quietly in the tray (the menu bar on a Mac), so your files keep syncing after a restart without a window popping up. It is on by default and can be turned off in Settings, General, under This computer. If you used Hippius before, it tells you once that this was turned on.
 - **Keep both or Replace when an upload's name is already used.** Uploading a file or folder whose name is already in that place no longer fails: choose Keep both to add it as "report (1).pdf", Replace to put the new file in place of the old one, or Skip, with "Do this for all" when several names clash.
 - **One "+ New".** The big blue button in the top bar is gone; the sidebar's "+ New" is now the main action, in blue, and the rail's New tile matches. Press Cmd N (Ctrl N on Windows and Linux) to open its menu from any Drive page.
 - **Drop files on a folder to upload them into it.** Dragging files or a folder from your computer over a folder in My Drive lights that folder, and letting go puts them inside it, as on drive.hippius.com. Anywhere else in the folder they go into the folder that is open, as before.

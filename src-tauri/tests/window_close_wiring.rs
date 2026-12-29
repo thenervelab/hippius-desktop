@@ -194,7 +194,7 @@ fn every_hide_gives_the_one_time_notice() {
 fn the_lifecycle_state_is_managed_on_the_builder() {
     let src = main_src();
     let builder = src.find("let builder = Builder::default()").expect("builder");
-    let manage = src.find(".manage(crate::app_lifecycle::Lifecycle::default())").expect("managed");
+    let manage = src.find(".manage(crate::app_lifecycle::Lifecycle::new(").expect("managed");
     let plugins = src[builder..].find(".plugin(").expect("plugins") + builder;
     assert!(builder < manage && manage < plugins, "managed at the top of the builder chain");
 }

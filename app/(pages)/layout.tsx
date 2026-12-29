@@ -12,6 +12,7 @@ import InsufficientCreditsDialog from "@/components/page-sections/drive/Insuffic
 import FailedFilesListener from "./FailedFilesListener";
 import FinderShareListener from "./FinderShareListener";
 import FinderExtensionGuard from "@/components/FinderExtensionGuard";
+import OpenAtLoginNotice from "@/components/OpenAtLoginNotice";
 import InviteAutoSealListener from "./InviteAutoSealListener";
 import FailedFilesModal from "@/components/page-sections/drive/FailedFilesModal";
 import ShareFileModal from "@/components/page-sections/drive/ShareFileModal";
@@ -51,6 +52,8 @@ export default function ProtectedLayout({
         {/* Here, not in the app shell, so the Finder notice waits until
             someone is signed in and past the tour. */}
         <FinderExtensionGuard />
+        {/* Once, after an update turned Open at login on for this computer. */}
+        <OpenAtLoginNotice />
         {/* Delivers emailed invitation keys; does nothing while SHARED_DRIVES_ENABLED is off. */}
         <InviteAutoSealListener />
         <InsufficientCreditsDialog />

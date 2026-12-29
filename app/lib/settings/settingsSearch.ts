@@ -77,6 +77,14 @@ export const SETTINGS_SEARCH_INDEX: readonly SettingsSearchEntry[] = [
     keywords: ["share", "expiry", "expiration", "days", "never", "copy link"],
   },
   {
+    id: "open-at-login",
+    section: "general",
+    group: "This computer",
+    title: "Open at login",
+    description: "Starts in the tray, so your files keep syncing after a restart.",
+    keywords: ["startup", "start up", "boot", "launch", "login", "log in", "sign in", "background", "tray", "restart"],
+  },
+  {
     id: "finder",
     section: "general",
     group: "This computer",
