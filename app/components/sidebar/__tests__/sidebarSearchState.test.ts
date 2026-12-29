@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   getSidebarSearchView,
+  searchRowDriveName,
+  searchRowLocation,
   type SidebarSearchViewInput,
 } from "../sidebarSearchState";
 
@@ -115,5 +117,32 @@ describe("getSidebarSearchView", () => {
     expect(getSidebarSearchView(failed)).toBe("search-failed");
     expect(getSidebarSearchView({ ...failed, isFetching: true })).toBe("skeleton");
     expect(getSidebarSearchView({ ...failed, resultCount: 1 })).toBe("results");
+  });
+});
+
+describe("where a search row lives", () => {
+  it("names the drive by the folder it is synced to, then the row's folders", () => {
+    const drive = searchRowDriveName("default", "My Drive");
+    expect(searchRowLocation({ name: "report.pdf", actualFileName: "Work/2026/report.pdf" }, drive)).toBe(
+      "My Drive / Work / 2026",
+    );
+  });
+
+  it("is just the drive for a file at its top", () => {
+    expect(searchRowLocation({ name: "a.png", actualFileName: "a.png" }, "Photos")).toBe("Photos");
+  });
+
+  it("falls back to the label for a drive not synced here", () => {
+    expect(searchRowDriveName("Archive", undefined)).toBe("Archive");
+  });
+
+  it("never shows a shared drive's wire label as its name", () => {
+    expect(searchRowDriveName("shared:5Abc~ff00", undefined)).toBe("Shared drive");
+    expect(searchRowDriveName("shared:5Abc~ff00", "Team docs")).toBe("Team docs");
+  });
+
+  it("says nothing for a row with no drive", () => {
+    expect(searchRowDriveName(undefined, undefined)).toBeNull();
+    expect(searchRowLocation({ name: "a.txt" }, null)).toBeNull();
   });
 });
